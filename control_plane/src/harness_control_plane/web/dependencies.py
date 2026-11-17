@@ -8,12 +8,11 @@ from fastapi import Depends, Request, Response
 from starlette.responses import RedirectResponse
 
 from harness_control_plane import contract
-from harness_control_plane.memory.cache import IndexCache
-from harness_control_plane.screens.pages import PageDrawer
 from harness_control_plane.screens.screens import SCREENS, ScreenArgs
 from harness_control_plane.screens.waiting import waiting_total
 from harness_control_plane.web.errors import ViewNotFound
 from harness_control_plane.web.responses import PageResponse
+from harness_control_plane.web.services import services_of
 
 HTTP_FOUND = 302
 
@@ -39,8 +38,8 @@ WaitingTypes = Annotated[tuple[str, ...], Depends(waiting_types_asked)]
 
 
 def serve_page(request: Request, screen_name: str, args: ScreenArgs) -> Response:
-    cache: IndexCache = request.app.state.cache
-    drawer: PageDrawer = request.app.state.drawer
+    services = services_of(request)
+    cache, drawer = services.cache, services.drawer
     index = cache.current()
     screen = SCREENS[screen_name]
     view = screen.build(index, args)
@@ -54,8 +53,7 @@ def serve_page(request: Request, screen_name: str, args: ScreenArgs) -> Response
 
 
 def serve_envelope(request: Request, screen_name: str, args: ScreenArgs) -> Response:
-    cache: IndexCache = request.app.state.cache
-    index = cache.current()
+    index = services_of(request).cache.current()
     view = SCREENS[screen_name].build(index, args)
     if view is None:
         raise ViewNotFound

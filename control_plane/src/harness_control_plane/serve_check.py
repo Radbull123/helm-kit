@@ -64,7 +64,7 @@ async def home_status(app: FastAPI, port: int) -> int:
     async def send(message):
         sent.append(message)
 
-    # The pane's LocalHostGate refuses any Host that is not a loopback name with the port it would listen on.
+    # The Control Plane's HostGate refuses any Host that is not a loopback name with its public port, here the settings' port.
     scope = {"type": "http", "asgi": ASGI, "http_version": "1.1", "method": "GET", "scheme": "http", "path": HOME_PATH,
              "raw_path": HOME_PATH.encode(), "query_string": b"", "root_path": "", "state": {},
              "headers": [(b"host", f"{LOOPBACK_HOST}:{port}".encode())], "client": (LOOPBACK_HOST, 0), "server": (LOOPBACK_HOST, port)}

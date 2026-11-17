@@ -131,7 +131,7 @@ Intake fetches data from the sources the project declares in the intake skill's 
 | The pages | Served on `127.0.0.1` only. A request with another Host header is refused. | The pane reads `<memory>` and runs `git log` in it. |
 | Key | `HELM_CONTROL_PLANE_ENCRYPTION_KEY`, from the process environment, else from `<project>/.env` | At least 32 bytes. A shorter key counts as no key. |
 | Login | `harness web unlock` prints a one-time code. The owner types it into the pane. The login then lives in the memory of the server process only. | One login per server start, 12 hours at most. A restart ends it. |
-| Cookie | `cp_owner` in the owner's browser | HttpOnly, SameSite=Strict, path `/` |
+| Cookie | `cp_owner_<port>` in the owner's browser, named for the port the browser opens | HttpOnly, SameSite=Strict, path `/` |
 | Settings | `<state>/harness-web.json` (optional) and the `HARNESS_WEB_*` variables | No secret is read from the settings file. |
 | Attempts log | `.claude/state/control-pane/attempts.jsonl` below `HARNESS_WEB_WORKSPACE_ROOT`, default `<project>` | See section 3. It does not follow `<state>`. |
 

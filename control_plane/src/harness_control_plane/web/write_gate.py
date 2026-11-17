@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Request
 
 from harness_control_plane.owner.gate import OwnerGate, OwnerRequest
 from harness_control_plane.owner.runner import OwnerRunner
+from harness_control_plane.web.services import services_of
 
 METHOD_NOT_ALLOWED = 405
 NOT_FOUND = 404
@@ -15,7 +16,7 @@ ALLOWED_METHODS = "GET"
 
 
 def owner_gate_of(request: Request) -> OwnerGate | None:
-    return getattr(request.app.state, "owner_gate", None)
+    return services_of(request).owner_gate
 
 
 async def write_gate(request: Request) -> OwnerRequest:
@@ -37,8 +38,9 @@ async def unlock_gate(request: Request) -> dict[str, str]:
     return await require_owner_gate(request).admit_unlock(request)
 
 
-def owner_runner(request: Request) -> OwnerRunner:
-    return request.app.state.runner
+def owner_runner(request: Request) -> OwnerRunner | None:
+    """Only routes behind write_gate ask, and an owner key that made the gate also made the runner."""
+    return services_of(request).runner
 
 
 OwnerRequestDep = Annotated[OwnerRequest, Depends(write_gate)]

@@ -58,10 +58,10 @@ intake = ["claude-agent-sdk>=0.2.178"]
 # av is pinned: faster-whisper opens audio with an argument av 16 and later no longer accept.
 media = ["faster-whisper>=1.1", "av>=11,<16"]
 # The tests, and kit/classifier, which calls the SDK whatever intake does. Never installed into a project.
-dev = ["pytest>=8", "claude-agent-sdk>=0.2.178"]
+dev = ["pytest>=8", "claude-agent-sdk>=0.2.178", "httpx>=0.28.1"]
 
 [tool.pytest.ini_options]
-testpaths = ["kit/tests"]
+testpaths = ["kit/tests", "control_plane/tests"]
 # Puts the repository root on sys.path so `kit.classifier` and `kit.tests` resolve; `kit/` is a namespace
 # package with no installed distribution. pytest's own setting, so conftest.py does not have to do it by hand.
 pythonpath = ["."]

@@ -24,6 +24,20 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 FIRST_RELEASE = "v2026.01.01.1"
 NEXT_RELEASE = "v2026.01.01.2"
 THIRD_RELEASE = "v2026.01.01.3"
+TEST_GIT_CONFIG = """[user]
+\tname = helm-kit tests
+\temail = tests@example.invalid
+[commit]
+\tgpgSign = false
+[tag]
+\tgpgSign = false
+[init]
+\tdefaultBranch = main
+[maintenance]
+\tauto = false
+[gc]
+\tauto = 0
+"""
 INSTALL_OPTIONS = ("--profile", "~/.claude-test", "--owner", "human:anna", "--scope", "local")
 # The empty Stop event is there so the install record shows that an event with no groups reaches nothing.
 RELEASE_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start"}]}], "Stop": []}
@@ -270,6 +284,14 @@ def stand_on_release(project: Path, kit: Path, environ: Mapping[str, str], files
     record["installed_tag"], record["installed_commit"] = tag, commit
     record_file.write_text(json.dumps(record, indent=2) + "\n")
     return commit
+
+
+def isolated_git_environ(home: Path) -> dict[str, str]:
+    """A git that reads only this config: an identity, no signing, no background maintenance, nothing of the
+    machine's own. Maintenance would rewrite a repository's `.git/objects` behind a test that compares it."""
+    config = home / ".gitconfig"
+    config.write_text(TEST_GIT_CONFIG)
+    return {"PATH": os.environ["PATH"], "HOME": str(home), "GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_NOSYSTEM": "1"}
 
 
 def offline_uv_variables(folder: Path) -> dict[str, str]:

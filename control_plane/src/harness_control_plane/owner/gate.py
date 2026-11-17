@@ -11,16 +11,16 @@ from fastapi import HTTPException, Request
 
 from harness_control_plane.contract import PAGE_SECURITY_HEADERS
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import Attempt, AttemptLog, utc_text
 from harness_control_plane.owner.forms import CSRF_FIELD, FormRefused, OwnerAction, form_fields
-from harness_control_plane.owner.keys import OWNER_HOST_NAME, LaunchKeys
+from harness_control_plane.owner.keys import LaunchKeys
 from harness_control_plane.owner.results import KeptResult, ResultStore, SpentConfirms
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import OwnerSession, SessionStore, UnlockOutcome, UnlockResult
 from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, csrf_matches, csrf_token, issue_confirm
 from harness_control_plane.owner.unlock import UnlockCodes
 
-COOKIE_NAME = "cp_owner"
 FORM_TYPE = "application/x-www-form-urlencoded"
 SAME_ORIGIN = "same-origin"
 MAX_BODY_BYTES = 8192
@@ -61,29 +61,29 @@ class OwnerRequest(FrozenModel):
     fields: dict[str, str]
 
 
-def server_port(request: Request) -> int | None:
-    server = request.scope.get("server")
-    return server[1] if server else None
-
-
 class OwnerGate:
     """Holds this launch's login state; refuses with the security headers and one attempts-log line per refusal."""
 
-    def __init__(self, sessions: SessionStore, keys: LaunchKeys, codes: UnlockCodes, log: AttemptLog, clock: Callable[[], float], limiter: RateLimiter | None = None) -> None:
+    def __init__(self, sessions: SessionStore, keys: LaunchKeys, codes: UnlockCodes, log: AttemptLog, origin: PublicOrigin, clock: Callable[[], float],
+                 limiter: RateLimiter | None = None) -> None:
         self.sessions = sessions
         self.keys = keys
         self.codes = codes
         self.log = log
+        self.origin = origin
         self.clock = clock
         self.limiter = limiter or RateLimiter()
         self.spent_confirms = SpentConfirms()
         self.results = ResultStore()
 
-    def owner_origin(self, request: Request) -> str:
-        return f"http://{OWNER_HOST_NAME}:{server_port(request)}"
+    def owner_origin(self) -> str:
+        return self.origin.owner_origin()
+
+    def cookie_name(self) -> str:
+        return self.origin.cookie_name()
 
     def on_owner_host(self, request: Request) -> bool:
-        return request.headers.get("host") == f"{OWNER_HOST_NAME}:{server_port(request)}"
+        return request.headers.get("host") == self.origin.owner_host()
 
     def record(self, request: Request, result: str, **details: object) -> None:
         self.log.append(Attempt(at=utc_text(self.clock()), route=request.url.path, result=result, **details))  # type: ignore[arg-type]
@@ -96,7 +96,7 @@ class OwnerGate:
         """Host, Origin, Sec-Fetch-Site, rate, type and length, all before the body is read."""
         if not self.on_owner_host(request):
             raise self.refuse(request, HTTP_FORBIDDEN, "host")
-        if request.headers.get("origin") != self.owner_origin(request):
+        if request.headers.get("origin") != self.owner_origin():
             raise self.refuse(request, HTTP_FORBIDDEN, "origin")
         if request.headers.get("sec-fetch-site", SAME_ORIGIN) != SAME_ORIGIN:
             raise self.refuse(request, HTTP_FORBIDDEN, "fetch site")
@@ -117,7 +117,7 @@ class OwnerGate:
             raise self.refuse(request, HTTP_BAD_REQUEST, "form") from error
 
     def session_of(self, request: Request) -> OwnerSession | None:
-        cookie = request.cookies.get(COOKIE_NAME, "")
+        cookie = request.cookies.get(self.cookie_name(), "")
         return self.sessions.find(cookie, self.clock()) if cookie and self.on_owner_host(request) else None
 
     async def admit_unlock(self, request: Request) -> dict[str, str]:

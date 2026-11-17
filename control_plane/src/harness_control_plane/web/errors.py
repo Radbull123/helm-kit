@@ -7,11 +7,11 @@ from fastapi.exception_handlers import http_exception_handler
 from starlette.exceptions import HTTPException
 
 from harness_control_plane import contract
-from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.screens import pages
-from harness_control_plane.screens.pages import Drawn, PageDrawer
+from harness_control_plane.screens.pages import Drawn
 from harness_control_plane.screens.waiting import waiting_total
 from harness_control_plane.web.responses import PageResponse
+from harness_control_plane.web.services import services_of
 
 API_SEGMENT = "api"
 HTTP_NOT_FOUND = 404
@@ -29,8 +29,8 @@ def is_api_path(path: str) -> bool:
 
 def framed_page(request: Request, drawn: Drawn, modules: list[str] | None, status_code: int) -> Response:
     """The error page inside the usual frame; `modules` of None means every module the cache knows (and the waiting count with it)."""
-    cache: IndexCache = request.app.state.cache
-    drawer: PageDrawer = request.app.state.drawer
+    services = services_of(request)
+    cache, drawer = services.cache, services.drawer
     if modules is None:
         index = cache.current()
         return PageResponse(drawer.frame(drawn, index.modules, cache.loaded_at, waiting_total(index), cache.failure_note()), status_code=status_code)
