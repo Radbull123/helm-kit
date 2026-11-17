@@ -53,9 +53,11 @@ def server_error(request: Request, error: Exception) -> Response:
 
 
 async def http_error(request: Request, error: HTTPException) -> Response:
-    """A 404 from the router gets today's page or envelope; any other status keeps the framework's reply."""
+    """A 404 gets today's page or envelope; any other status is an envelope under /api/ and the framework's reply elsewhere."""
     if error.status_code == HTTP_NOT_FOUND:
         return not_found(request)
+    if is_api_path(request.url.path):
+        return envelope.EnvelopeResponse(envelope.error(error.detail), status_code=error.status_code, headers=error.headers)
     return await http_exception_handler(request, error)
 
 

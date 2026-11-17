@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, Generic, Self, TypeVar
 
@@ -40,21 +41,24 @@ class Meta(FrozenModel):
                    failure_note=snapshot.failure_note(), waiting_total=len(snapshot.waiting), pr_url_base=settings.pr_url_base)
 
 
-class Envelope(FrozenModel, Generic[ViewT]):
-    """`alias`, not `serialization_alias`: FastAPI dumps a returned model by alias and validates the dump against the response model."""
+class VersionedReply(FrozenModel):
+    """`alias`, not `serialization_alias`: FastAPI dumps a returned model by alias and validates the dump against the response model.
 
-    model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
+    Every reply carries `schema`, so the schema the front end's types come from marks it required, default or not.
+    """
+
+    model_config = ConfigDict(populate_by_name=True, json_schema_serialization_defaults_required=True)  # merged with FrozenModel's
 
     schema_version: int = Field(SCHEMA_VERSION, alias="schema")
+
+
+class Envelope(VersionedReply, Generic[ViewT]):
     modules: list[str]
     meta: Meta
     view: ViewT
 
 
-class ErrorEnvelope(FrozenModel):
-    model_config = ConfigDict(frozen=True, extra="forbid", populate_by_name=True)
-
-    schema_version: int = Field(SCHEMA_VERSION, alias="schema")
+class ErrorEnvelope(VersionedReply):
     error: str
 
 
@@ -74,5 +78,6 @@ def api_reply_headers(response: Response) -> None:
 class EnvelopeResponse(JSONResponse):
     """An error reply, built outside a route (an exception handler, the host gate), so it carries the /api headers itself."""
 
-    def __init__(self, content: ErrorEnvelope, status_code: int) -> None:
-        super().__init__(content=content.model_dump(mode="json", by_alias=True), status_code=status_code, headers=API_REPLY_HEADERS)
+    def __init__(self, content: ErrorEnvelope, status_code: int, headers: Mapping[str, str] | None = None) -> None:
+        """`headers` are the error's own, such as a 405's Allow; the /api headers are added to them."""
+        super().__init__(content=content.model_dump(mode="json", by_alias=True), status_code=status_code, headers={**(headers or {}), **API_REPLY_HEADERS})
