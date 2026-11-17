@@ -8,6 +8,8 @@ from kit.tests.helm_kit_runs import (
     EXECUTABLE_MODE,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
+    STAND_IN_NODE,
+    STAND_IN_NPM,
     isolated_git_environ,
     make_repo,
     offline_uv_variables,
@@ -22,6 +24,9 @@ from kit.tests.hook_runs import installed_project
 # stands in for each, so no test depends on the machine having them.
 LOOKED_UP_TOOLS = ("jq", "gitleaks")
 DOES_NOTHING = "#!/bin/sh\nexit 0\n"
+# Node's two tools as preflight finds them; a test marked `front_end` gets the machine's own instead.
+NODE_STAND_INS = {"node": STAND_IN_NODE, "npm": STAND_IN_NPM}
+FRONT_END_MARKER = "front_end"
 
 
 @pytest.fixture
@@ -32,14 +37,20 @@ def git_environ(tmp_path: Path) -> dict[str, str]:
 
 
 @pytest.fixture
-def install_environ(tmp_path: Path, git_environ: dict[str, str]) -> dict[str, str]:
-    """What install finds on PATH before the machine's own: the two looked-up tools, and `python3` as the suite's
-    interpreter, so the kit's version check and the harness command see that one; and a uv that stays offline."""
+def install_environ(
+    request: pytest.FixtureRequest, tmp_path: Path, git_environ: dict[str, str]
+) -> dict[str, str]:
+    """What install finds on PATH before the machine's own: the two looked-up tools, stand-ins for node and npm unless
+    the test is `front_end`, and `python3` as the suite's interpreter, so the kit's version check and the harness
+    command see that one; and a uv that stays offline."""
     tools = tmp_path / "tools"
     tools.mkdir()
-    for tool in LOOKED_UP_TOOLS:
+    scripts = dict.fromkeys(LOOKED_UP_TOOLS, DOES_NOTHING)
+    if request.node.get_closest_marker(FRONT_END_MARKER) is None:
+        scripts |= NODE_STAND_INS
+    for tool, text in scripts.items():
         script = tools / tool
-        script.write_text(DOES_NOTHING)
+        script.write_text(text)
         script.chmod(EXECUTABLE_MODE)
     (tools / "python3").symlink_to(sys.executable)
     return {

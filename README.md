@@ -50,7 +50,7 @@ Change this file with a normal commit, like any file in this repository; a relea
 
 - **Your own terminal.** helm-kit refuses to run inside a Claude Code session (when `CLAUDECODE=1`):
   `helm-kit does not run inside a Claude Code session; its owner runs it in their own terminal`.
-- **Tools.** `git` and Python for every command. The repository pins one Python for everything in it, 3.12, in `.python-version` and `pyproject.toml`; make its environment once with `uv sync --group dev` in this folder (a plain `uv sync` leaves out the `dev` group, the test tools, because what it installs is what a project gets; the `media` group, speech-to-text for intake, is needed by no test and stays out), and `./helm-kit` then runs on that environment whichever `python3` starts it, and without it refuses, naming the command that builds it. The `helm-kit` command that `uv tool install` puts on PATH does not use that `.venv/`: uv gives it an environment of its own. Install, upgrade and rollback also check, before they write anything, for `python3` 3.12 or newer, `uv` and `jq` on PATH. Uninstall and status need only `git`.
+- **Tools.** `git` and Python for every command. The repository pins one Python for everything in it, 3.12, in `.python-version` and `pyproject.toml`; make its environment once with `uv sync --group dev` in this folder (a plain `uv sync` leaves out the `dev` group, the test tools, because what it installs is what a project gets; the `media` group, speech-to-text for intake, is needed by no test and stays out), and `./helm-kit` then runs on that environment whichever `python3` starts it, and without it refuses, naming the command that builds it. The `helm-kit` command that `uv tool install` puts on PATH does not use that `.venv/`: uv gives it an environment of its own. Install, upgrade and rollback also check, before they write anything, for `python3` 3.12 or newer, `uv`, `jq`, `npm` and a `node` inside the Node range the release's front end states (`engines.node` in `control_plane/web/package.json`) on PATH. Uninstall and status need only `git`.
 - **gitleaks** (required, 8.20 or newer: `brew install gitleaks`). Every commit to a memory that install creates runs gitleaks first. An install that creates a memory refuses without gitleaks on PATH: `gitleaks is not on PATH; install gitleaks 8.20 or newer, for example: brew install gitleaks (every commit to the new memory runs it)`. An install onto an existing memory, upgrade and rollback only print `warning: gitleaks is not on PATH; …`. If gitleaks goes missing later, the memory refuses every commit, harness records included: `<memory>: commit refused: gitleaks is not on PATH, so the staged changes cannot be scanned for secrets.`
 - **Git identity.** A new memory's first commit needs a git `user.name` and `user.email`, global or by an `includeIf "gitdir:…"` rule of your git config that covers the project. Without one the install stops and is undone; helm-kit never sets one.
 - **When a tool is missing.** What each command prints, and what to do, is in "Assumptions and failure modes" below.
@@ -200,7 +200,7 @@ An empty value given for any of these four (`--profile ""`, `--owner ""`, `--mem
 After the questions (on a terminal; see above), install prints one line per step: a mark, the step's short label, and the fact that step established. Then it ends with the lines that need your attention:
 
 ```text
-✓ tools         git, python3 3.12, uv, jq, gitleaks
+✓ tools         git, python3 3.12, uv, jq, node 22.12.0, npm, gitleaks
 ✓ release       v2026.11.16.1 cloned into harness/
 ✓ project file  .harness/project.json: owner human:anna, profile ~/.claude
 ✓ memory        helm-memory/ created
@@ -279,6 +279,7 @@ The checks run before anything is written. Name clashes are all listed at once. 
 - `<tool> is not on PATH; …` or `python3 on PATH is 3.x; the harness needs 3.12 or newer`: install the tool it names.
 - `<project> already has harness/ and .harness/, which install writes itself; …` (or only `harness/`, or only `.harness/`): a path of that name stands in the project. When the project is installed, change it with upgrade or uninstall. When the folder is your own, or a file or a link by that name, move it away first: install cannot tell it from its own.
 - `uv refuses release <tag>: …`: the uv on PATH is outside the versions the release accepts, which `[tool.uv] required-version` names in the release's `pyproject.toml` or in a `uv.toml` of yours. Install a uv in that range, or choose another release with `--to`; when the range is in your own `uv.toml`, edit that file. Nothing was written.
+- `node on PATH is <version>; release <tag> needs node <range>; …`: the node on PATH is outside the Node range the release's front end states. Install Node.js 22.12 or newer, or choose another release with `--to`. Nothing was written. "Node.js" under "Assumptions and failure modes" lists the other Node refusals.
 - `--scope must be one of local, project, not '<value>'`: pass `--scope local` or `--scope project`.
 - `helm-kit install was given a value it cannot use; …`: `--profile` or `--module` was given a JSON object, `true`, `false` or a nested list (`--profile '{}'`, `--profile true`, `--profile '[["a"]]'`) where a folder or a module was needed. A scalar option such as `--owner '{}'` reads that as text, and its own rule judges it. The words `not given`, and a list entry written `null`, are no value at all. Run `helm-kit install --help` to see what each option takes.
 - `<file> already has extraKnownMarketplaces.helm, which the kit did not write; …`: the settings file already registers a marketplace or a plugin under the kit's own names. Remove that entry, or uninstall an older install first.
@@ -457,6 +458,18 @@ The hook entries read their input with `jq`. The hook programs themselves do not
 | Install, upgrade or rollback: no `jq` on PATH | Refused, exit 2: `jq is not on PATH; install jq, for example: brew install jq (the hook commands read their input with it)` *(not reproduced)* |
 | Later: no `jq`, a hook file is missing | The warning `WARNING: hook file missing, check skipped: <file>. …` comes on every tool call, not once per session. |
 | Later: no `jq`, two live sessions share a name | The session-start warning about the shared name is not shown *(not reproduced)* |
+
+### Node.js
+
+The Control Plane's front end runs on Node.js, and the kit installs its packages with `npm`. A release states the Node it needs as `engines.node` in `control_plane/web/package.json`; helm-kit reads it from the release before writing anything and asks `node --version`.
+
+| Case | What you see |
+|---|---|
+| Install, upgrade or rollback: no `node` on PATH | Refused before anything is written, exit 2: `node is not on PATH; install Node.js 22.12 or newer, for example: brew install node (the Control Plane's front end runs on it)` |
+| Install, upgrade or rollback: no `npm` on PATH | Refused before anything is written, exit 2: `npm is not on PATH; it comes with Node.js: install Node.js 22.12 or newer, for example: brew install node` |
+| Install, upgrade or rollback: `node` is outside the release's range | Refused before anything is written, exit 2: `node on PATH is <version>; release <tag> needs node <range>; install Node.js 22.12 or newer, for example: brew install node`. A version node does not report is shown as `unknown (<what node said>)`. |
+| Install, upgrade or rollback: the release states a range helm-kit cannot read | Refused before anything is written, exit 2: `release <tag> states its node range as <range>, which helm-kit cannot read; choose another release`. helm-kit reads terms `^X.Y.Z` (X at least 1) or `>=X.Y.Z`, joined by `\|\|`. |
+| Install, upgrade or rollback: the release's `control_plane/web/package.json` has no text at `engines.node` | Refused before anything is written, exit 2: `release <tag>: control_plane/web/package.json holds no text at "engines"."node", so helm-kit cannot tell which Node the release's front end needs; choose another release` |
 
 ### git
 

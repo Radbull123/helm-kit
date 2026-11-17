@@ -16,6 +16,9 @@ from kit.tests.helm_kit_runs import (
     INSTALL_OPTIONS,
     NEXT_RELEASE,
     RELEASE_PYPROJECT,
+    VITE_ENGINES,
+    NodeAnswers,
+    front_end_manifest,
     install,
     project_files,
     release_files,
@@ -90,3 +93,71 @@ def test_install__when_uv_fails_its_version_question_for_another_reason__then_th
     outcome = install(host_project, environ, released_kit, *INSTALL_OPTIONS)
     assert outcome.exit_code == 0, outcome.text
     assert (host_project / "harness" / ".venv" / "pyvenv.cfg").is_file()
+
+
+NODE_FIX = "install Node.js 22.12 or newer, for example: brew install node"
+NO_RELEASE_FIX = "choose another release"
+
+
+@pytest.mark.parametrize(
+    ("node", "npm_present", "engines", "expected"),
+    [
+        (None, True, None, ("node is not on PATH", NODE_FIX)),
+        (
+            "20.18.9",
+            True,
+            None,
+            ("node on PATH is 20.18.9", f"release {NEXT_RELEASE} needs node {VITE_ENGINES}", NODE_FIX),
+        ),
+        ("20.19.0", True, None, None),
+        ("21.7.0", True, None, ("node on PATH is 21.7.0", NODE_FIX)),
+        ("22.11.0", True, None, ("node on PATH is 22.11.0", NODE_FIX)),
+        ("22.12.0", True, None, None),
+        ("22.12.0", False, None, ("npm is not on PATH", "it comes with Node.js")),
+        (
+            "22.12.0",
+            True,
+            {"node": ">=20 <23"},
+            (f"release {NEXT_RELEASE} states its node range as >=20 <23, which helm-kit cannot read", NO_RELEASE_FIX),
+        ),
+        (
+            "22.12.0",
+            True,
+            "node 22",
+            ('control_plane/web/package.json holds no text at "engines"."node"', NO_RELEASE_FIX),
+        ),
+    ],
+    ids=[
+        "node missing",
+        "20.18.9",
+        "20.19.0",
+        "21.7.0",
+        "22.11.0",
+        "22.12.0",
+        "npm missing",
+        "engines.node outside the grammar",
+        "engines not an object",
+    ],
+)
+def test_install__when_node_cannot_run_the_release_s_front_end__then_refused_before_writing(
+    host_project, released_kit, install_environ, node, npm_present, engines, expected
+):
+    tag_release(
+        released_kit,
+        install_environ,
+        {**release_files(standard="# STANDARD 2\n"), **front_end_manifest(engines)},
+        NEXT_RELEASE,
+    )
+    before = project_files(host_project)
+    runner = NodeAnswers(install_environ, node, npm_present)
+
+    outcome = run_helm_kit(
+        ["install", "--project", str(host_project), *INSTALL_OPTIONS], install_environ, released_kit, runner=runner
+    )
+
+    if expected is None:
+        assert outcome.exit_code == 0, outcome.text
+    else:
+        assert outcome.exit_code == 2, outcome.text
+        assert all(fragment in outcome.text for fragment in expected), outcome.text
+        assert project_files(host_project) == before

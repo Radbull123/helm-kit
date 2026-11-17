@@ -392,8 +392,8 @@ class Installer:
             raise refusing(str(error)) from error
 
     def _refuse_before_moving(self, project: ProjectParts, target: Tag) -> None:
-        """Reads the target's tree from the kit's object store, so a clash or a uv it refuses stops the move before any
-        write."""
+        """Reads the target's tree from the kit's object store, so a clash, or a uv or a node it refuses, stops the move
+        before any write."""
         try:
             target_tree = project.kit.tree_of(target)
         except StepFailed as error:
@@ -403,6 +403,7 @@ class Installer:
             [
                 *(Refusal(conflict) for conflict in conflicts),
                 *self.preflight.uv_refusals(target_tree.release_project, target.name),
+                *self.preflight.node_refusals(target_tree.front_end_engines, target.name),
             ]
         )
 

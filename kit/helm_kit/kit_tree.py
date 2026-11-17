@@ -28,6 +28,8 @@ LOCK_FILE = "uv.lock"
 # The file that answers `harness web check`; a release without it cannot be asked.
 PANE_QUESTION_PATH = "control_plane/src/harness_control_plane/serve_check.py"
 WORKSPACE_TABLE_PATH = ("tool", "uv", "workspace")
+# The Control Plane's front end; its `engines.node` names the Node it runs on, which the kit checks before writing.
+FRONT_END_MANIFEST_PATH = "control_plane/web/package.json"
 
 NOT_JSON = "{origin}: {release_path} is not valid JSON ({error})"
 WRONG_PLUGIN = "{origin}: {release_path} names the plugin {name!r}, not {plugin!r}"
@@ -42,6 +44,10 @@ CARRIES_UV_SETTINGS_FILE = (
     "which uv versions and groups the release accepts; the release must keep its uv settings in pyproject.toml"
 )
 TEMPLATE_SHAPE = '{origin}: {release_path} must be one object with only "{hooks_key}": event → list'
+FRONT_END_MANIFEST_SHAPE = (
+    '{origin}: control_plane/web/package.json holds no text at "engines"."node", so helm-kit cannot tell which Node '
+    "the release's front end needs; choose another release"
+)
 
 
 class PluginManifest(BaseModel):
@@ -56,6 +62,20 @@ class WiringTemplate(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     hooks: dict[str, list[Any]]
+
+
+class NodeEngines(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    node: str
+
+
+class FrontEndManifest(BaseModel):
+    """The one key of the front end's `package.json` the kit reads; every other key is npm's and is ignored."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    engines: NodeEngines
 
 
 class ReleaseProject(BaseModel):
@@ -81,9 +101,11 @@ class WiringTree(BaseModel):
 
 
 class KitTree(WiringTree):
-    """What one release asks a project to wire, and the Python project it brings."""
+    """What one release asks a project to wire, the Python project it brings, and the Node range of its front end
+    (None for a release that has no front end)."""
 
     release_project: ReleaseProject
+    front_end_engines: str | None = None
 
 
 def json_document(text: str, origin: str, release_path: str) -> object:
@@ -116,6 +138,15 @@ def check_plugin_manifest(manifest_text: str, origin: str) -> None:
         raise StepFailed(
             WRONG_PLUGIN.format(origin=origin, release_path=PLUGIN_MANIFEST_PATH, name=name, plugin=PLUGIN_NAME)
         ) from error
+
+
+def front_end_engines(manifest_text: str, origin: str) -> str:
+    """The Node range the release's front end states, refused in one sentence when it states none as text."""
+    document = json_document(manifest_text, origin, FRONT_END_MANIFEST_PATH)
+    try:
+        return FrontEndManifest.model_validate(document).engines.node
+    except ValidationError as error:
+        raise StepFailed(FRONT_END_MANIFEST_SHAPE.format(origin=origin)) from error
 
 
 def require_own_workspace(project_text: str, path: str) -> None:
@@ -153,7 +184,8 @@ def read_release(
     After the wiring part it needs the release's Python project with its own uv workspace, its lock and the pane
     question: a release without them cannot be installed, whatever it wires. It must also carry no `uv.toml` at its
     root: uv reads that file in place of the `[tool.uv]` table, so the range and the groups the kit read from
-    `pyproject.toml` would not be the ones uv uses, and the check before writing would disagree with the sync.
+    `pyproject.toml` would not be the ones uv uses, and the check before writing would disagree with the sync. A
+    release with a front end must state its Node range as text, so preflight can judge the node on PATH.
 
     `has_file(path)` says whether a file of that name is in the release, as `require_file` asks it without raising.
     """
@@ -166,9 +198,13 @@ def read_release(
     require_file(PANE_QUESTION_PATH)
     if has_file(RELEASE_UV_SETTINGS_FILE):
         raise StepFailed(CARRIES_UV_SETTINGS_FILE.format(origin=origin))
+    engines = (
+        front_end_engines(read_file(FRONT_END_MANIFEST_PATH), origin) if has_file(FRONT_END_MANIFEST_PATH) else None
+    )
     return KitTree(
         wiring_template=wiring.wiring_template,
         release_project=ReleaseProject(origin=origin, text=project_text, groups=groups),
+        front_end_engines=engines,
     )
 
 

@@ -91,6 +91,19 @@ UV_OUTSIDE_RANGE = CommandResult(
     "error: Required uv version `>=99` does not match the running version `0.13.3`. "
     "Update `uv` by running `uv self update`.\n",
 )
+# What install finds as Node when a test is not `front_end`: a node inside the release's range that answers only
+# `--version`, and an npm that runs nothing, so no kit test that is not `front_end` needs the machine's Node.
+STAND_IN_NODE_VERSION = "22.12.0"
+STAND_IN_NODE = (
+    '#!/bin/sh\nif [ "$1" = --version ]; then echo v'
+    + STAND_IN_NODE_VERSION
+    + '; exit 0; fi\necho "the stand-in node answers only --version" >&2\nexit 1\n'
+)
+STAND_IN_NPM = '#!/bin/sh\necho "the stand-in npm runs nothing: $*" >&2\nexit 1\n'
+# The Node range Vite 8 states, which the release's front end inherits.
+VITE_ENGINES = "^20.19.0 || >=22.12.0"
+FRONT_END_MANIFEST_FILE = "control_plane/web/package.json"
+NODE_VERSION_QUESTION = ("node", "--version")
 OWN_GIT_FOLDER = ".git"
 # Install writes its block into the host repository's exclude file, so that one file of `.git/` is compared too.
 KEPT_GIT_FILE = ".git/info/exclude"
@@ -168,6 +181,37 @@ class InterruptedAt(ToolRunner):
         return all(word in remaining for word in self.words)
 
 
+class NodeAnswers(ToolRunner):
+    """Every tool runs for real but Node's: `node --version` answers `node_version`, and either tool can be off PATH.
+
+    The version is scripted because a test cannot choose the machine's Node; `None` hides node, and `npm_present=False`
+    hides npm.
+    """
+
+    def __init__(self, environ: Mapping[str, str], node_version: str | None, npm_present: bool = True) -> None:
+        super().__init__(dict(environ))
+        self.node_version = node_version
+        self.npm_present = npm_present
+
+    def find(self, tool: str) -> str | None:
+        if (tool == "node" and self.node_version is None) or (tool == "npm" and not self.npm_present):
+            return None
+        return super().find(tool)
+
+    def run(
+        self,
+        command: Sequence[str],
+        cwd: Path | None = None,
+        extra_environ: Mapping[str, str] | None = None,
+        inherit: bool = True,
+        echo: TextIO | None = None,
+        stdin_text: str | None = None,
+    ) -> CommandResult:
+        if tuple(str(word) for word in command) == NODE_VERSION_QUESTION:
+            return CommandResult(0, f"v{self.node_version}\n", "")
+        return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
+
+
 def run_helm_kit(
     argv: Sequence[str],
     environ: Mapping[str, str],
@@ -243,6 +287,13 @@ def release_files(
         "pyproject.toml": RELEASE_PYPROJECT,
         ".gitignore": RELEASE_GITIGNORE,
     }
+
+
+def front_end_manifest(engines: object = None) -> dict[str, str]:
+    """A release's front-end manifest, stating Vite's Node range unless `engines` replaces the whole `engines` value."""
+    stated = {"node": VITE_ENGINES} if engines is None else engines
+    manifest = {"name": "release-web", "private": True, "engines": stated}
+    return {FRONT_END_MANIFEST_FILE: json.dumps(manifest) + "\n"}
 
 
 def commit_and_tag(folder: Path, environ: Mapping[str, str], tag: str, message: str | None = None) -> str:
