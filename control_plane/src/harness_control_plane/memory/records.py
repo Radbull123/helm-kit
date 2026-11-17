@@ -1,0 +1,271 @@
+"""Turns memory files into Records: roadmap tasks, questions, decisions, escalations, evidence, actions, and answers."""
+
+from __future__ import annotations
+
+import json
+import re
+from functools import partial
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import Field
+
+from harness_control_plane.memory.created import FeatureDates
+from harness_control_plane.memory.rectag import own_tag_of
+from harness_control_plane.memory.redact import scrub, scrub_value
+from harness_control_plane.memory.sources import FileMemo, Source, SourceKind, list_sources
+from harness_control_plane.models import FrozenModel
+
+Kind = Literal["task", "question", "decision", "escalation", "evidence", "action"]
+CreatedSource = Literal["recorded_at", "git", "evidence", "none"]
+
+BODY_LIMIT = 6000
+TITLE_LIMIT = 300
+ITERATION_GOAL_LIMIT = 400
+FRONT_MATTER_FENCE = "---"
+HIDDEN_FRONT_KEYS = {"source", "recorded_by"}
+TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids")
+RECORD_SOURCE_KINDS = ("question", "decision", "escalation", "evidence", "action")
+FRONT_LINE = re.compile(r"^([a-z_]+):\s*(.*)$")
+
+
+class Section(FrozenModel):
+    name: str
+    text: str
+
+
+class Record(FrozenModel):
+    id: str
+    kind: Kind
+    module: str
+    title: str
+    status: str
+    recorded_at: str
+    front: dict[str, Any] = Field(default_factory=dict)
+    sections: list[Section] = Field(default_factory=list)
+    created_at: str = ""
+    created_source: CreatedSource = "none"
+    own_tag: str = ""
+
+
+class AnswerNote(FrozenModel):
+    decision: str | None
+    replaced: str | None
+    answered_by: str | None
+    answered_at: str | None
+    text: str
+
+
+class ParsedFile(FrozenModel):
+    front: dict[str, Any]
+    body: str
+
+
+class ParsedBody(FrozenModel):
+    heading: str
+    sections: list[Section]
+
+
+def text_or_none(value: object) -> str | None:
+    return None if value is None else str(value)
+
+
+def text_list(value: object) -> list[str]:
+    return [str(item) for item in value] if isinstance(value, list) else []
+
+
+def parse_value(raw: str) -> Any:
+    value = raw.strip()
+    if value.startswith("[") and value.endswith("]"):
+        return [part.strip().strip("\"'") for part in value[1:-1].split(",") if part.strip()]
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return None if value in ("null", "") else value
+
+
+def parse_file(text: str) -> ParsedFile:
+    if not text.startswith(FRONT_MATTER_FENCE):
+        return ParsedFile(front={}, body=text)
+    end = text.find("\n" + FRONT_MATTER_FENCE, len(FRONT_MATTER_FENCE))
+    if end < 0:
+        return ParsedFile(front={}, body=text)
+    front: dict[str, Any] = {}
+    for line in text[len(FRONT_MATTER_FENCE) : end].splitlines():
+        match = FRONT_LINE.match(line)
+        if match:
+            front[match.group(1)] = parse_value(match.group(2))
+    return ParsedFile(front=front, body=text[end + len(FRONT_MATTER_FENCE) + 1 :])
+
+
+def parse_body(body: str) -> ParsedBody:
+    heading = ""
+    sections: list[Section] = []
+    section_name, section_lines = "Text", []
+    for line in body.splitlines():
+        if line.startswith("# ") and not heading:
+            heading = line[2:].strip()
+        elif line.startswith("## "):
+            if "".join(section_lines).strip():
+                sections.append(Section(name=section_name, text="\n".join(section_lines).strip()))
+            section_name, section_lines = line[3:].strip(), []
+        else:
+            section_lines.append(line)
+    if "".join(section_lines).strip():
+        sections.append(Section(name=section_name, text="\n".join(section_lines).strip()))
+    kept = [Section(name=scrub(section.name), text=scrub(section.text)[:BODY_LIMIT]) for section in sections if section.text.strip().lower() != "none"]
+    return ParsedBody(heading=heading, sections=kept)
+
+
+def title_of(heading: str, record_id: str) -> str:
+    title = heading.split("·", 1)[1].strip() if "·" in heading else heading
+    return scrub(title or record_id)[:TITLE_LIMIT]
+
+
+def module_of(front: dict[str, Any], module_hint: str) -> str:
+    modules = front.get("modules")
+    first_listed = modules[0] if isinstance(modules, list) and modules else ""
+    return str(front.get("module") or first_listed or module_hint)
+
+
+def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None = None) -> Record:
+    raw_text = path.read_text(encoding="utf-8", errors="replace")
+    parsed = parse_file(raw_text)
+    record_id = str(parsed.front.get("id") or path.stem)
+    body = parse_body(parsed.body)
+    front = {key: scrub_value(value) for key, value in parsed.front.items() if key not in HIDDEN_FRONT_KEYS}
+    if place is not None:
+        front["place"] = place
+    if kind == "evidence":
+        title = scrub(str(parsed.front.get("criterion") or record_id))[:TITLE_LIMIT]
+    elif kind == "action":
+        title = scrub(f"{parsed.front.get('kind', '')}: {parsed.front.get('target', '')}")[:TITLE_LIMIT]
+    else:
+        title = title_of(body.heading, record_id)
+    status = str(parsed.front.get("status") or "")
+    recorded_at = str(parsed.front.get("recorded_at") or "")
+    return Record(
+        id=record_id,
+        kind=kind,
+        module=module_of(parsed.front, module_hint),
+        title=title,
+        status=status,
+        recorded_at=recorded_at,
+        front=front,
+        sections=body.sections,
+        created_at=recorded_at,
+        created_source="recorded_at" if recorded_at else "none",
+        own_tag=own_tag_of(kind, raw_text),
+    )
+
+
+def read_roadmap(roadmap_path: Path) -> dict[str, Any] | None:
+    """A roadmap that is half-written, not JSON or not UTF-8 is skipped, so one bad file never hides the rest."""
+    try:
+        roadmap = json.loads(roadmap_path.read_text(encoding="utf-8"))
+    except ValueError:
+        return None
+    return roadmap if isinstance(roadmap, dict) else None
+
+
+def tasks_of_roadmap(roadmap_path: Path) -> list[Record]:
+    roadmap = read_roadmap(roadmap_path)
+    if roadmap is None:
+        return []
+    tasks: list[Record] = []
+    module = str(roadmap.get("module") or roadmap_path.parent.name)
+    goals = {iteration.get("id"): iteration.get("goal", "") for iteration in roadmap.get("iterations") or [] if isinstance(iteration, dict)}
+    for feature in roadmap.get("features") or []:
+        if not isinstance(feature, dict) or not feature.get("id"):
+            continue
+        front: dict[str, Any] = {key: scrub_value(feature.get(key)) for key in TASK_KEYS}
+        front["iteration_goal"] = scrub(str(goals.get(feature.get("iteration")) or ""))[:ITERATION_GOAL_LIMIT]
+        title = scrub(str(feature.get("title") or ""))[:TITLE_LIMIT]
+        tasks.append(Record(id=str(feature["id"]), kind="task", module=module, title=title, status=str(feature.get("status") or ""), recorded_at="", front=front))
+    return tasks
+
+
+def read_source_record(source: Source) -> Record:
+    if source.kind not in RECORD_SOURCE_KINDS:
+        raise ValueError(f"a {source.kind} source is not a record file")
+    return read_record(source.path, source.kind, source.module_hint, source.place)
+
+
+def with_created_dates(tasks: list[Record], evidence: list[Record], feature_dates: dict[str, str]) -> list[Record]:
+    """A task is created when git first saw it in a roadmap, else when its first evidence was recorded, else unknown."""
+    first_evidence: dict[str, str] = {}
+    for item in sorted(evidence, key=lambda entry: entry.recorded_at):
+        feature = item.front.get("feature")
+        if isinstance(feature, str) and item.recorded_at:
+            first_evidence.setdefault(feature, item.recorded_at)
+    dated = []
+    for task in tasks:
+        if task.id in feature_dates:
+            dated.append(task.model_copy(update={"created_at": feature_dates[task.id], "created_source": "git"}))
+        elif task.id in first_evidence:
+            dated.append(task.model_copy(update={"created_at": first_evidence[task.id], "created_source": "evidence"}))
+        else:
+            dated.append(task)
+    return dated
+
+
+def read_all(memory: Path, feature_dates: FeatureDates | None = None, memo: FileMemo | None = None, sources: dict[SourceKind, list[Source]] | None = None) -> list[Record]:
+    """Every record, in a fixed order. With a memo, a file whose stamp did not change is not parsed again."""
+    memo = FileMemo() if memo is None else memo
+    sources = list_sources(memory) if sources is None else sources
+
+    def records_of(sources_of_kind: list[Source]) -> list[Record]:
+        return [memo.read(source.location, partial(read_source_record, source)) for source in sources_of_kind]
+
+    tasks = [task for source in sources["roadmap"] for task in memo.read(source.location, partial(tasks_of_roadmap, source.path))]
+    evidence = records_of(sources["evidence"])
+    found = with_created_dates(tasks, evidence, (feature_dates or FeatureDates()).of(memory))
+    for kind in ("question", "decision", "escalation"):
+        found += records_of(sources[kind])
+    found += evidence
+    found += records_of(sources["action"])
+    return found
+
+
+def read_note(path: Path) -> ParsedFile:
+    return parse_file(path.read_text(encoding="utf-8", errors="replace"))
+
+
+def read_replacements(memory: Path, memo: FileMemo | None = None, sources: dict[SourceKind, list[Source]] | None = None) -> dict[str, str]:
+    """Each correction note in the outbox: the decision it replaces, mapped to the decision now in force."""
+    memo = FileMemo() if memo is None else memo
+    sources = list_sources(memory) if sources is None else sources
+    replacements: dict[str, str] = {}
+    for source in sources["corrected"]:
+        front = memo.read(source.location, partial(read_note, source.path)).front
+        replaced, in_force = text_or_none(front.get("replaces")), text_or_none(front.get("decision"))
+        if replaced and in_force:
+            replacements[replaced] = in_force
+    return replacements
+
+
+def decision_in_force(decision: str | None, replacements: dict[str, str]) -> str | None:
+    seen: set[str] = set()
+    while decision in replacements and decision not in seen:
+        seen.add(decision)
+        decision = replacements[decision]
+    return decision
+
+
+def read_answers(memory: Path, memo: FileMemo | None = None, sources: dict[SourceKind, list[Source]] | None = None) -> dict[str, AnswerNote]:
+    memo = FileMemo() if memo is None else memo
+    sources = list_sources(memory) if sources is None else sources
+    replacements = read_replacements(memory, memo, sources)
+    answers: dict[str, AnswerNote] = {}
+    for source in sources["answered"]:
+        parsed = memo.read(source.location, partial(read_note, source.path))
+        question_id = str(parsed.front.get("question") or source.path.name.split(".")[0])
+        answered_with = text_or_none(parsed.front.get("decision"))
+        in_force = decision_in_force(answered_with, replacements)
+        answers[question_id] = AnswerNote(
+            decision=in_force,
+            replaced=answered_with if in_force != answered_with else None,
+            answered_by=text_or_none(scrub_value(parsed.front.get("answered_by"))),
+            answered_at=text_or_none(parsed.front.get("answered_at")),
+            text=scrub(parsed.body.strip())[:BODY_LIMIT],
+        )
+    return answers

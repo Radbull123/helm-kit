@@ -1,0 +1,66 @@
+"""Turns a missing view, an unknown path and a crash into today's replies: an envelope under /api/, the framed page elsewhere."""
+
+from __future__ import annotations
+
+from fastapi import FastAPI, Request, Response
+from fastapi.exception_handlers import http_exception_handler
+from starlette.exceptions import HTTPException
+
+from harness_control_plane import contract
+from harness_control_plane.memory.cache import IndexCache
+from harness_control_plane.screens import pages
+from harness_control_plane.screens.pages import Drawn, PageDrawer
+from harness_control_plane.screens.waiting import waiting_total
+from harness_control_plane.web.responses import PageResponse
+
+API_SEGMENT = "api"
+HTTP_NOT_FOUND = 404
+HTTP_SERVER_ERROR = 500
+SERVER_ERROR_MESSAGE = "server error"
+
+
+class ViewNotFound(Exception):
+    """A route matched but its screen has nothing to show (an unknown record or module)."""
+
+
+def is_api_path(path: str) -> bool:
+    return path.strip("/").split("/", 1)[0] == API_SEGMENT
+
+
+def framed_page(request: Request, drawn: Drawn, modules: list[str] | None, status_code: int) -> Response:
+    """The error page inside the usual frame; `modules` of None means every module the cache knows (and the waiting count with it)."""
+    cache: IndexCache = request.app.state.cache
+    drawer: PageDrawer = request.app.state.drawer
+    if modules is None:
+        index = cache.current()
+        return PageResponse(drawer.frame(drawn, index.modules, cache.loaded_at, waiting_total(index), cache.failure_note()), status_code=status_code)
+    return PageResponse(drawer.frame(drawn, modules, cache.loaded_at, failure_note=cache.failure_note()), status_code=status_code)
+
+
+def not_found(request: Request) -> Response:
+    if is_api_path(request.url.path):
+        return contract.EnvelopeResponse(contract.error(contract.NOT_FOUND), status_code=HTTP_NOT_FOUND)
+    return framed_page(request, pages.NOT_FOUND, None, HTTP_NOT_FOUND)
+
+
+def server_error(request: Request, error: Exception) -> Response:
+    if is_api_path(request.url.path):
+        return contract.EnvelopeResponse(contract.error(SERVER_ERROR_MESSAGE), status_code=HTTP_SERVER_ERROR)
+    return framed_page(request, pages.SERVER_ERROR, [], HTTP_SERVER_ERROR)
+
+
+async def http_error(request: Request, error: HTTPException) -> Response:
+    """A 404 from the router gets today's page or envelope; any other status keeps the framework's reply."""
+    if error.status_code == HTTP_NOT_FOUND:
+        return not_found(request)
+    return await http_exception_handler(request, error)
+
+
+def view_not_found(request: Request, error: ViewNotFound) -> Response:
+    return not_found(request)
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(HTTPException, http_error)  # type: ignore[arg-type]
+    app.add_exception_handler(ViewNotFound, view_not_found)  # type: ignore[arg-type]
+    app.add_exception_handler(Exception, server_error)

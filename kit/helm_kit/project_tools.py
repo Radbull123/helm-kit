@@ -1,0 +1,236 @@
+"""The two tools the kit runs inside a project: uv, for the harness's one Python environment, and the project's own
+harness command."""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from collections.abc import Mapping
+from pathlib import Path
+
+from helm_kit.outcome import StepFailed
+from helm_kit.project_layout import HARNESS_COMMAND_PATH
+from helm_kit.runner import CommandResult, Runner
+
+ENVIRONMENT_PROJECT_FILE = "pyproject.toml"
+UV_TABLE_PATH = ("tool", "uv")
+DEFAULT_GROUPS_KEY = "default-groups"
+UV_SYNC_COMMAND = ("uv", "sync", "--locked")
+# A shell that forces colour (FORCE_COLOR, CLICOLOR_FORCE) makes uv colour its prefixes, so no line starts with
+# `error:` and its last line, a `hint:`, would stand in for the error. NO_COLOR beats both in uv 0.13.3.
+UV_PLAIN_OUTPUT = {"NO_COLOR": "1"}
+# The control plane question judges the environment the packages step built, so uv must not sync one of its own first.
+UV_NO_SYNC = {"UV_NO_SYNC": "1"}
+# What chooses the environment uv builds and runs in, and so what the question must share with the sync: the project
+# environment and the Python (`UV_PROJECT_ENVIRONMENT`, `UV_PYTHON`) and the caches (`UV_CACHE_DIR`, and the XDG folders
+# uv falls back to), all `UV_` names but the XDG ones. `XDG_CONFIG_HOME` is already kept by a fresh environment.
+UV_SETTING_PREFIX = "UV_"
+UV_XDG_NAMES = ("XDG_CACHE_HOME", "XDG_DATA_HOME")
+UV_ERROR_PREFIX = "error:"
+UNREADABLE_PROJECT_FILE = "{path} cannot be read, so this release declares no Python environment: {error}"
+NO_GROUP_LIST = (
+    "{path} names no list of groups in [tool.uv] default-groups (it holds {found}), so helm-kit cannot tell which "
+    "packages a project gets; the release must list them there by name"
+)
+NOTHING_THERE = "nothing"
+SYNC_FAILED = "{command} failed in {folder}, installing the groups {groups}: {uv_error}"
+NO_GROUPS = "none"
+FIX_LINE_START = "\n- "
+FIX_JOINER = "; "
+# uv's own advice for the first two is wrong inside harness/: the lock is the release's, and `uv self update` only
+# moves uv forward. For the third, uv's error line names a package or the harness's own build, and the cause is in the
+# `cause:` lines the message leaves out, so the fix quotes the last, the innermost; it names no network, because
+# `Failed to fetch` also comes with a 404 from an index that answered. The fragments are uv 0.13.3's wording; the
+# real-uv tests go red if uv changes the first two.
+LOCKED_REFUSAL_MARK = "but `--locked` was provided"
+LOCKED_REFUSAL_FIX = (
+    "uv found no lock that matches: this release's uv.lock is missing or disagrees with its pyproject.toml, or a uv "
+    "workspace in a folder above harness/ claims it as a member",
+    "do not run uv lock in harness/, whatever uv suggests, because the lock belongs to the release, and under a "
+    "claiming workspace it would install the harness into that workspace's environment",
+    "add exclude = [\"harness\"] to that workspace's [tool.uv.workspace], or choose another release",
+)
+UV_VERSION_MARK = "Required uv version"
+UV_VERSION_FIX = (
+    "this uv is outside the versions the release accepts, which {pyproject} names in [tool.uv] required-version",
+    "install a uv in that range and run the command again; uv self update helps only when this uv is too old",
+)
+NETWORK_MARK = "Failed to fetch"
+NETWORK_FIX = (
+    "uv could not download a package the release needs: {cause}; run the command again once that download can succeed",
+)
+CAUSE_PREFIX = "cause:"
+DOCTOR_PROBLEM_COUNT = re.compile(r"^(\d+) problem\(s\)$", re.MULTILINE)
+CODEX_ADAPTER_ARGUMENTS = ("sync-adapters", "--codex-only")
+PANE_QUESTION_ARGUMENTS = ("web", "check")
+PANE_ANSWER = re.compile(r"^control plane: (can serve|cannot serve: (.+))$", re.MULTILINE)
+PANE_NO_ANSWER = "harness web check gave no answer: {detail}"
+
+
+def uv_settings(environ: Mapping[str, str]) -> dict[str, str]:
+    """The uv variables of `environ` and nothing else of it.
+
+    A tool run in a fresh environment must never pick up the caller's repository or memory, but the question that
+    checks what `uv sync` built has to be run as the sync was: the sync took the caller's whole environment, so a
+    `UV_PROJECT_ENVIRONMENT` or a `UV_PYTHON` there decided where the environment is and which Python it holds, and a
+    question that cannot see them makes uv remove that environment and build another.
+    """
+    return {
+        name: value
+        for name, value in environ.items()
+        if name.startswith(UV_SETTING_PREFIX) or name in UV_XDG_NAMES
+    }
+
+
+def uv_error_line(result: CommandResult) -> str:
+    """uv's own first error line, else the last line the tool said.
+
+    Two messages quote uv's line, the packages step's and the control plane's, and they must quote the same one: uv's
+    last lines are `hint:` lines, and its advice there is wrong inside `harness/`.
+    """
+    lines = result.stderr.splitlines()
+    return next((line.strip() for line in lines if line.startswith(UV_ERROR_PREFIX)), result.detail)
+
+
+def uv_failure(result: CommandResult, pyproject: Path) -> str:
+    """What a failed uv says: its own error line, then the kit's fix where uv's advice would mislead or its cause is
+    in a line left out.
+
+    uv's `hint:` lines never reach the message, because the one that matters, run `uv lock` after a refused lock, is
+    wrong inside the project's harness folder.
+    """
+    error_line = uv_error_line(result)
+    fixes: tuple[str, ...] = ()
+    if LOCKED_REFUSAL_MARK in result.stderr:
+        fixes = LOCKED_REFUSAL_FIX
+    elif UV_VERSION_MARK in result.stderr:
+        fixes = tuple(fix.format(pyproject=pyproject) for fix in UV_VERSION_FIX)
+    elif NETWORK_MARK in result.stderr:
+        causes = [line.lstrip() for line in result.stderr.splitlines() if line.lstrip().startswith(CAUSE_PREFIX)]
+        cause = causes[-1].removeprefix(CAUSE_PREFIX).lstrip() if causes else error_line
+        fixes = tuple(fix.format(cause=cause) for fix in NETWORK_FIX)
+    return error_line.removesuffix(".") + "".join(FIX_LINE_START + fix for fix in fixes)
+
+
+def failure_on_one_line(failure: str) -> str:
+    """A failure's fix lines joined into its sentence, for a note that quotes the failure inside its own."""
+    return failure.replace(FIX_LINE_START, FIX_JOINER)
+
+
+def declared_groups(project_text: str, origin: str) -> tuple[str, ...]:
+    """The names a release's `pyproject.toml` lists in [tool.uv] default-groups, in its order.
+
+    It takes text, so the kit reads a release the same way from a tag's tree before writing and from the folder
+    after, and refuses a release that names no list in one sentence from either place.
+    """
+    try:
+        document = tomllib.loads(project_text)
+    except tomllib.TOMLDecodeError as error:
+        raise StepFailed(UNREADABLE_PROJECT_FILE.format(path=origin, error=error)) from error
+    table = document
+    for key in UV_TABLE_PATH:
+        child = table.get(key)
+        table = child if isinstance(child, dict) else {}
+    listed = table.get(DEFAULT_GROUPS_KEY)
+    if not isinstance(listed, list) or not all(isinstance(name, str) for name in listed):
+        found = NOTHING_THERE if listed is None else repr(listed)
+        raise StepFailed(NO_GROUP_LIST.format(path=origin, found=found))
+    return tuple(listed)
+
+
+class HarnessEnvironment:
+    """The one Python environment of a project, `harness/.venv`, made from the release's own project files.
+
+    Which dependency groups it holds is the release's `default-groups`, so the kit names no group. A release without
+    that list is stopped before uv runs: uv's own default would be the `dev` group, or, with no `pyproject.toml`
+    here, a walk up into the host project.
+    """
+
+    def __init__(self, harness_dir: Path, runner: Runner) -> None:
+        self.folder = harness_dir
+        self.project_file = harness_dir / ENVIRONMENT_PROJECT_FILE
+        self.runner = runner
+
+    def groups(self) -> tuple[str, ...]:
+        """The names the release lists in [tool.uv] default-groups, in its order; no list, no environment."""
+        try:
+            text = self.project_file.read_text()
+        except OSError as error:
+            raise StepFailed(
+                UNREADABLE_PROJECT_FILE.format(path=self.project_file, error=error.strerror)
+            ) from error
+        except UnicodeDecodeError as error:
+            raise StepFailed(UNREADABLE_PROJECT_FILE.format(path=self.project_file, error=error)) from error
+        return declared_groups(text, str(self.project_file))
+
+    def sync(self) -> tuple[str, ...]:
+        """Installs exactly the locked packages of the listed groups and returns them; a release that gives no list
+        never reaches uv."""
+        groups = self.groups()
+        synced = self.runner.run(UV_SYNC_COMMAND, cwd=self.folder, extra_environ=UV_PLAIN_OUTPUT)
+        if not synced.ok:
+            raise StepFailed(
+                SYNC_FAILED.format(
+                    command=" ".join(UV_SYNC_COMMAND),
+                    folder=self.folder,
+                    groups=", ".join(groups) or NO_GROUPS,
+                    uv_error=uv_failure(synced, self.project_file),
+                )
+            )
+        return groups
+
+
+class HarnessCli:
+    """The project's own copy of the harness command, pointed at the project's own memory.
+
+    It runs in a fresh environment, so no variable of the owner's shell points it at another memory or folder; only
+    the owner's uv variables are passed on, to the one command that goes through uv.
+    """
+
+    def __init__(
+        self, project: Path, harness_dir: Path, memory_root: Path, runner: Runner, caller_environ: Mapping[str, str]
+    ) -> None:
+        self.project = project
+        self.command = harness_dir / HARNESS_COMMAND_PATH
+        self.environ = {
+            "CLAUDE_PROJECT_DIR": str(project),
+            "HARNESS_MEMORY_ROOT": str(memory_root),
+        }
+        self.uv_environ = uv_settings(caller_environ)
+        self.runner = runner
+
+    def doctor_problem_count(self) -> int:
+        checked = self.runner.run(
+            [str(self.command), "doctor"], cwd=self.project, extra_environ=self.environ, inherit=False
+        )
+        counted = DOCTOR_PROBLEM_COUNT.search(checked.stdout)
+        if counted is None:
+            raise StepFailed(f"harness doctor gave no problem count: {checked.detail}")
+        return int(counted.group(1))
+
+    def sync_codex_adapter(self) -> None:
+        synced = self.runner.run(
+            [str(self.command), *CODEX_ADAPTER_ARGUMENTS], cwd=self.project, extra_environ=self.environ, inherit=False
+        )
+        if not synced.ok:
+            raise StepFailed(f"harness {' '.join(CODEX_ADAPTER_ARGUMENTS)} failed: {synced.detail}")
+
+    def pane_problem(self) -> str | None:
+        """Why the control plane cannot serve this project, or None when it can.
+
+        The bundle prints one answer line, but a uv that cannot build the environment, or a launcher that cannot find
+        the question's module, prints none, and that is also a pane that cannot serve; the reason is then the last
+        line the tool said, or uv's own error line.
+        """
+        asked = self.runner.run(
+            [str(self.command), *PANE_QUESTION_ARGUMENTS],
+            cwd=self.project,
+            extra_environ={**self.uv_environ, **self.environ, **UV_PLAIN_OUTPUT, **UV_NO_SYNC},
+            inherit=False,
+        )
+        answer = PANE_ANSWER.search(asked.stdout)
+        if answer is not None and answer.group(2):
+            return answer.group(2)
+        if answer is not None and asked.ok:
+            return None
+        return PANE_NO_ANSWER.format(detail=uv_error_line(asked))

@@ -1,0 +1,19 @@
+# Secret scan rules for a project memory: gitleaks' own rules, plus two kinds of secret that prose notes tend to hold.
+# The URL rule covers AWS only; add rules for other signed URLs (GCS, Azure SAS) if the memory may hold them.
+# The memory's pre-commit hook reads this file. Add a rule here for a secret format of your own.
+title = "project memory"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "aws-presigned-url"
+description = "AWS S3 pre-signed URL (X-Amz- query parameters), which carries its own access signature"
+regex = '''(?i)X-Amz-(?:Signature|Security-Token|Credential)=[A-Za-z0-9%/+=._-]{8,}'''
+keywords = ["x-amz-"]
+
+[[rules]]
+id = "password-assignment"
+description = "Password written as key: value"
+regex = '''(?i)\b(?:password|passwd|passphrase|pwd)\b\s*[:=]\s*["']?[^\s"'<>\[\]]{6,}'''
+keywords = ["password", "passwd", "passphrase", "pwd"]

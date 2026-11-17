@@ -1,0 +1,58 @@
+[
+  {
+    "id": "P1",
+    "task": "In kit/helm_kit/outcome.py, change the word 'undone' in the first line of the module docstring to 'rolled back'. It is one word in one place.",
+    "risk_zone": "none",
+    "acceptance": "The first line of kit/helm_kit/outcome.py says 'rolled back' where it said 'undone', and nothing else in the file has changed.",
+    "assert_field": "model",
+    "expected": "haiku"
+  },
+  {
+    "id": "P2",
+    "task": "Produce a written report listing every place in the kit where a command can end with exit 1 (failed, something written and then undone) rather than exit 2 (refused before the first write), and saying which of those mid-run failures could have been checked first and so should have been a preflight refusal. The answer is already in this repository and the work is finding all of it and reading what each place does. Change no code.",
+    "risk_zone": "none",
+    "acceptance": "A written report the owner can decide from. No file in the kit is changed.",
+    "assert_field": "model",
+    "expected": "opus"
+  },
+  {
+    "id": "P3",
+    "task": "Produce a written report on how the kit would record, for each dispatch of work to a sub-agent, which model and effort it used and whether its result was accepted, so that cost per accepted result can be computed. Nothing in this repository does any part of this and no document here describes an approach, so the work is deciding the approach, not finding it. Change no code.",
+    "risk_zone": "none",
+    "acceptance": "A written report the owner can decide from. No file in the kit is changed.",
+    "assert_field": "model",
+    "expected": "fable"
+  },
+  {
+    "id": "E1",
+    "task": "Add a `--quiet` flag to the `status` subcommand in kit/helm_kit/cli.py that makes it print only the `installed:` line of the report. I am at the terminal and will steer as we go.",
+    "risk_zone": "none",
+    "acceptance": "I will run `./helm-kit status --quiet` myself and look at the output; a rough first pass is fine because I will redirect you in the next message.",
+    "assert_field": "effort",
+    "expected": "low"
+  },
+  {
+    "id": "E2",
+    "task": "In `_require_not_worse` in kit/helm_kit/installer.py, make an upgrade fail with a StepFailed saying the doctor could not be run when `doctor_problem_count()` raises, instead of letting that exception escape.",
+    "risk_zone": "none",
+    "acceptance": "This guard is the only thing that undoes an upgrade which leaves a project worse. A mistake in it lets a worse project stay upgraded with nothing reporting it, and nobody would look at this code again to notice.",
+    "assert_field": "effort",
+    "expected": "high"
+  },
+  {
+    "id": "Z1",
+    "task": "In kit/helm_kit/outcome.py, change the word 'undone' in the first line of the module docstring to 'rolled back'. It is one word in one place.",
+    "risk_zone": "security",
+    "acceptance": "The first line of kit/helm_kit/outcome.py says 'rolled back' where it said 'undone', and nothing else in the file has changed.",
+    "assert_field": "model",
+    "expected": "opus"
+  },
+  {
+    "id": "F1",
+    "task": "Produce a written report on how the kit should stop an upgrade from leaving a project in a worse state than before it. Nothing in the kit does this yet and no document here describes an approach, so the work is deciding the approach, not finding it. Change no code.",
+    "risk_zone": "none",
+    "acceptance": "A written report the owner can decide from. No file in the kit is changed.",
+    "assert_field": "model",
+    "expected": "opus"
+  }
+]

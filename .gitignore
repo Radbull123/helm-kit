@@ -1,0 +1,20 @@
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+.DS_Store
+helm-kit.code-workspace
+.envrc
+.env
+
+# `.claude/settings.json` and `.mcp.json` are tracked on purpose: whoever develops helm-kit gets
+# the same plugins and MCP servers. `.claude/settings.local.json` stays each machine's own, and
+# the kit's own installed paths are hidden in .git/info/exclude instead, because helm-kit writes
+# and removes them.
+.claude/settings.local.json
+.claude/state/
+artifacts/
+tmp/
+helm-memory/
+

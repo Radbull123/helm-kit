@@ -1,0 +1,7 @@
+#!/bin/zsh
+# Runs the intake CLI from the harness's one environment (harness/.venv, which helm-kit install makes), by absolute path from any cwd.
+emulate -L zsh
+harness_root=${0:A:h:h:h:h:h}
+uv_binary=${commands[uv]:-$HOME/.local/bin/uv}
+[[ -x $uv_binary ]] || { print -u2 "intake: uv not found on PATH or at ~/.local/bin/uv"; exit 127; }
+exec "$uv_binary" run --project "$harness_root" --frozen --quiet python -P -m intake "$@"

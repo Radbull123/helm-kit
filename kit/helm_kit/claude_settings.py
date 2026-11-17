@@ -1,0 +1,169 @@
+"""The project's Claude settings file: add and remove the kit's entries, leave every other entry alone.
+
+Two files can hold them — `.claude/settings.local.json`, which git does not track, and `.claude/settings.json`,
+which the project commits — and the owner chooses between them at install. Both also hold the user's own
+permissions, hooks and plugins, so neither is ever rewritten from a template: the kit adds what it needs, records
+exactly that, and takes exactly that out again.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from helm_kit.plugin import ENABLED_PLUGINS_KEY, KNOWN_MARKETPLACES_KEY
+
+JsonObject = dict[str, object]
+# Hook event name → the matcher groups listed for it, in the shape of the settings file's "hooks" object.
+HookEntries = dict[str, list[JsonObject]]
+
+DEFAULT_INDENT = "  "
+FIRST_INDENTED_LINE = re.compile(r"^([ \t]+)\S", re.MULTILINE)
+HOOKS_KEY = "hooks"
+TEMPORARY_SUFFIX = ".helm-kit-new"
+
+
+class SettingsFileError(Exception):
+    """The file is not the JSON object the kit can merge into."""
+
+
+def created_event_key(event: str) -> str:
+    return f"{HOOKS_KEY}/{event}"
+
+
+@dataclass(frozen=True)
+class KitHooks:
+    """What the kit put into the file: its hook entries, and the keys that were not there before it came."""
+
+    entries: HookEntries = field(default_factory=dict)
+    created_keys: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class KitPlugins:
+    """What the kit put into the file to make the plugin load: the marketplaces, the plugin ids, the new keys."""
+
+    marketplaces: JsonObject = field(default_factory=dict)
+    plugins: JsonObject = field(default_factory=dict)
+    created_keys: list[str] = field(default_factory=list)
+
+
+@dataclass
+class ClaudeSettings:
+    path: Path
+    document: JsonObject
+    indent: str
+    existed: bool
+
+    @classmethod
+    def load(cls, path: Path) -> ClaudeSettings:
+        if not path.exists():
+            return cls(path=path, document={}, indent=DEFAULT_INDENT, existed=False)
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as error:
+            raise SettingsFileError(f"{path} is not UTF-8 text ({error.reason} at byte {error.start})") from error
+        try:
+            document = json.loads(text)
+        except json.JSONDecodeError as error:
+            raise SettingsFileError(f"{path} is not valid JSON ({error})") from error
+        if not isinstance(document, dict):
+            raise SettingsFileError(f"{path} must hold one JSON object")
+        hooks = document.get(HOOKS_KEY, {})
+        if not isinstance(hooks, dict) or not all(isinstance(groups, list) for groups in hooks.values()):
+            raise SettingsFileError(f"{path}: {HOOKS_KEY} must be an object of lists")
+        for plugin_key in (KNOWN_MARKETPLACES_KEY, ENABLED_PLUGINS_KEY):
+            if not isinstance(document.get(plugin_key, {}), dict):
+                raise SettingsFileError(f"{path}: {plugin_key} must be an object")
+        indented_line = FIRST_INDENTED_LINE.search(text)
+        indent = indented_line.group(1) if indented_line else DEFAULT_INDENT
+        return cls(path=path, document=document, indent=indent, existed=True)
+
+    def entry_of(self, key: str, name: str) -> object | None:
+        """What the file already says under one of the plugin keys, or None when it says nothing."""
+        section = self.document.get(key)
+        return section.get(name) if isinstance(section, dict) else None
+
+    def add_hooks(self, entries: HookEntries) -> KitHooks:
+        """Appends the kit's groups after the user's own and returns what the install record must keep."""
+        created_keys = []
+        if HOOKS_KEY not in self.document:
+            self.document[HOOKS_KEY] = {}
+            created_keys.append(HOOKS_KEY)
+        current_hooks = self.document[HOOKS_KEY]
+        added: HookEntries = {}
+        for event, groups in entries.items():
+            if not groups:
+                continue
+            if event not in current_hooks:
+                current_hooks[event] = []
+                created_keys.append(created_event_key(event))
+            current_hooks[event].extend(copy.deepcopy(groups))
+            added[event] = copy.deepcopy(groups)
+        return KitHooks(entries=added, created_keys=created_keys)
+
+    def remove_hooks(self, kit_hooks: KitHooks) -> None:
+        """Removes one copy of each recorded group; a key goes only when the kit created it and it is empty again."""
+        current_hooks = self.document.get(HOOKS_KEY, {})
+        for event, groups in kit_hooks.entries.items():
+            current_groups = current_hooks.get(event, [])
+            for group in groups:
+                if group in current_groups:
+                    current_groups.remove(group)
+            if created_event_key(event) in kit_hooks.created_keys and current_hooks.get(event) == []:
+                del current_hooks[event]
+        if HOOKS_KEY in kit_hooks.created_keys and self.document.get(HOOKS_KEY) == {}:
+            del self.document[HOOKS_KEY]
+
+    def add_plugins(self, marketplaces: JsonObject, plugins: JsonObject) -> KitPlugins:
+        """Writes only the names the file does not already carry; an entry of the owner's is theirs and stays."""
+        created_keys = []
+        added_marketplaces: JsonObject = {}
+        added_plugins: JsonObject = {}
+        for key, wanted, added in (
+            (KNOWN_MARKETPLACES_KEY, marketplaces, added_marketplaces),
+            (ENABLED_PLUGINS_KEY, plugins, added_plugins),
+        ):
+            if key not in self.document:
+                self.document[key] = {}
+                created_keys.append(key)
+            section = self.document[key]
+            for name, value in wanted.items():
+                if name not in section:
+                    section[name] = copy.deepcopy(value)
+                    added[name] = copy.deepcopy(value)
+        return KitPlugins(marketplaces=added_marketplaces, plugins=added_plugins, created_keys=created_keys)
+
+    def remove_plugins(self, kit_plugins: KitPlugins) -> None:
+        """Removes a recorded entry only while it still holds what the kit wrote; an edited one is the owner's."""
+        for key, recorded in (
+            (KNOWN_MARKETPLACES_KEY, kit_plugins.marketplaces),
+            (ENABLED_PLUGINS_KEY, kit_plugins.plugins),
+        ):
+            section = self.document.get(key)
+            if not isinstance(section, dict):
+                continue
+            for name, value in recorded.items():
+                if section.get(name) == value:
+                    del section[name]
+            if key in kit_plugins.created_keys and section == {}:
+                del self.document[key]
+
+    def save(self) -> None:
+        """Replaces the file in one step and keeps its mode, because it can hold the user's tokens."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_file = self.path.with_name(self.path.name + TEMPORARY_SUFFIX)
+        text = json.dumps(self.document, indent=self.indent, ensure_ascii=False) + "\n"
+        # A link at that name, which a repository can commit, is removed and never written through: "x" creates the file
+        # and fails on anything that stands there again.
+        temporary_file.unlink(missing_ok=True)
+        with temporary_file.open("x", encoding="utf-8") as written:
+            written.write(text)
+        if self.path.exists():
+            shutil.copymode(self.path, temporary_file)
+        os.replace(temporary_file, self.path)

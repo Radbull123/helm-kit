@@ -1,0 +1,112 @@
+"""Lays out a project the way install leaves one, and starts a hook the way Claude Code does: through the kit's one process boundary."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sys
+from collections.abc import Mapping
+from pathlib import Path
+from typing import NamedTuple
+
+from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, parse_wiring_template
+from helm_kit.runner import ToolRunner
+from kit.tests.helm_kit_runs import REPOSITORY_ROOT
+
+HOOKS_SOURCE = REPOSITORY_ROOT / "hooks"
+# Not the default `helm-memory`: a hook that ignored the project's `memory_dir` would then watch an empty folder.
+MEMORY_FOLDER = "records"
+HELM_SESSION_ID = "helm-main"
+TEAM_MODULES = ("billing", "ops")
+ROLE_FILE_NAME = "helm-session-id"
+DEFAULT_STATE_FOLDER = ".harness/state"
+PROJECT_FILE: dict[str, object] = {
+    "schema_version": 1,
+    "memory_dir": MEMORY_FOLDER,
+    "owner": "human:anna",
+    "profiles": ["~/.claude"],
+}
+
+
+class HookOutcome(NamedTuple):
+    exit_code: int
+    output: dict
+    errors: str
+
+
+def project_layout(folder: Path, **project_file: object) -> Path:
+    """A project without hooks, for example another project on the machine."""
+    settings = {**PROJECT_FILE, **project_file}
+    settings_file = folder / ".harness" / "project.json"
+    settings_file.parent.mkdir(parents=True)
+    settings_file.write_text(json.dumps(settings))
+    role_file = folder / str(settings.get("state_dir") or DEFAULT_STATE_FOLDER) / ROLE_FILE_NAME
+    role_file.parent.mkdir(parents=True, exist_ok=True)
+    role_file.write_text(HELM_SESSION_ID + "\n")
+    memory = folder / MEMORY_FOLDER
+    (memory / "archive").mkdir(parents=True)
+    (memory / "archive" / ".migrated").touch()
+    for module in TEAM_MODULES:
+        (memory / "modules" / module).mkdir(parents=True)
+    return folder
+
+
+def installed_project(folder: Path, **project_file: object) -> Path:
+    """A project with the hooks installed. The hooks are copied because they find their workspace two folders above
+    their own file: run in place, they would read whatever `.harness/` lies above this repository."""
+    shutil.copytree(HOOKS_SOURCE, folder / "harness" / "hooks", ignore=shutil.ignore_patterns("__pycache__"))
+    return project_layout(folder, **project_file)
+
+
+def tool_call(
+    project: Path,
+    tool_name: str,
+    tool_input: Mapping[str, str],
+    session_id: str = "s1",
+    agent_id: str | None = None,
+) -> dict:
+    call: dict = {"session_id": session_id, "tool_name": tool_name, "tool_input": dict(tool_input), "cwd": str(project)}
+    if agent_id is not None:
+        call["agent_id"] = agent_id
+    return call
+
+
+def _outcome(exit_code: int, stdout: str, errors: str) -> HookOutcome:
+    return HookOutcome(exit_code, json.loads(stdout) if stdout.strip() else {}, errors)
+
+
+def run_hook(project: Path, hook_file: str, payload: Mapping[str, object] | str, environ: Mapping[str, str]) -> HookOutcome:
+    """`payload` as a `str` is sent as it is, so a test can send input that is not JSON.
+
+    Every run must be clean, exit 0 with nothing on stderr: a hook's last-resort handler prints its error there and
+    still exits 0, which would otherwise read as an allow.
+    """
+    finished = ToolRunner(environ).run(
+        [sys.executable, "-S", project / "harness" / "hooks" / hook_file],
+        cwd=project,
+        extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
+        stdin_text=payload if isinstance(payload, str) else json.dumps(payload),
+    )
+    assert (finished.exit_code, finished.stderr) == (0, ""), f"{hook_file} did not run cleanly: {finished}"
+    return _outcome(finished.exit_code, finished.stdout, finished.stderr)
+
+
+def run_shell(command: str, project: Path, environ: Mapping[str, str]) -> HookOutcome:
+    """Not checked for a clean run, unlike `run_hook`: the wrapper hides its hook's stderr on purpose."""
+    finished = ToolRunner(environ).run(
+        ["sh", "-c", command],
+        cwd=project,
+        extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
+        stdin_text="",
+    )
+    return _outcome(finished.exit_code, finished.stdout, finished.stderr)
+
+
+def denial(outcome: HookOutcome) -> str | None:
+    decision = outcome.output.get("hookSpecificOutput", {})
+    return decision["permissionDecisionReason"] if decision.get("permissionDecision") == "deny" else None
+
+
+def template_entries(event: str) -> list[tuple[str | None, str]]:
+    template = parse_wiring_template((REPOSITORY_ROOT / WIRING_TEMPLATE_PATH).read_text(), WIRING_TEMPLATE_PATH)
+    return [(group.get("matcher"), hook["command"]) for group in template.hooks[event] for hook in group["hooks"]]

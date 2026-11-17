@@ -1,0 +1,74 @@
+"""What the session-start hook tells the model and the owner, run as Claude Code runs it."""
+
+import pytest
+
+from kit.tests.hook_runs import HELM_SESSION_ID, MEMORY_FOLDER, installed_project, run_hook, run_shell, template_entries
+
+SESSION_START_HOOK = "helm_session_start.py"
+QUESTION = "---\nid: Q-billing-0001\nstatus: open\n---\n# A question\n"
+
+
+def start(session_id="sess-42", **more):
+    return {"session_id": session_id, "source": "startup", **more}
+
+
+def session_start_command() -> str:
+    return next(command for _, command in template_entries("SessionStart") if SESSION_START_HOOK in command)
+
+
+# Red when, in a scratch copy, the session line, `principles_summary` or `inbox_summary` is deleted (each alone).
+def test_session_start__when_it_starts__then_the_model_gets_the_session_principles_and_open_questions(hook_project, git_environ):
+    memory = hook_project / MEMORY_FOLDER
+    (memory / "principles.md").write_text("- Prefer the smallest change that works\n")
+    (memory / "inbox" / "helm").mkdir(parents=True)
+    (memory / "inbox" / "helm" / "Q-billing-0001.md").write_text(QUESTION)
+    outcome = run_hook(hook_project, SESSION_START_HOOK, start(cwd=str(hook_project)), git_environ)
+    context = outcome.output["hookSpecificOutput"]["additionalContext"]
+    assert "sess-42" in context and "Prefer the smallest change that works" in context and "1 open questions" in context
+
+
+# Red when, in a scratch copy, the input-error line or the `if visible: output["systemMessage"]` branch is deleted: the
+# `unreadable input` case.
+@pytest.mark.parametrize(("stdin", "message"), [
+    (None, None),
+    ("{", "could not read its input"),
+], ids=["a readable start", "unreadable input"])
+def test_session_start__when_it_cannot_read_its_input__then_the_owner_sees_why(hook_project, git_environ, stdin, message):
+    outcome = run_hook(hook_project, SESSION_START_HOOK, start(cwd=str(hook_project)) if stdin is None else stdin, git_environ)
+    shown = outcome.output.get("systemMessage")
+    assert (shown is not None) is (message is not None)
+    assert message is None or message in shown
+
+
+# Red when, in a scratch copy, the owner-visible list is `loud` alone (the broken-settings line then reaches the model only).
+def test_session_start__when_the_project_settings_are_broken__then_the_owner_sees_which_field(tmp_path, git_environ):
+    project = installed_project(tmp_path / "project", wiring="nonsense")
+    outcome = run_hook(project, SESSION_START_HOOK, start(cwd=str(project)), git_environ)
+    assert "wiring" in outcome.output["systemMessage"]
+
+
+# Red when, in a scratch copy, the ritual line is deleted: the `Helm's main thread` case.
+@pytest.mark.parametrize(("session_id", "agent_id", "told"), [
+    (HELM_SESSION_ID, None, True),
+    ("s1", None, False),
+    (HELM_SESSION_ID, "a1", False),
+], ids=["Helm's main thread", "another session", "a sub-agent of Helm"])
+def test_session_start__when_helms_main_thread_starts__then_it_is_told_to_run_the_ritual(hook_project, git_environ, session_id, agent_id, told):
+    payload = start(session_id, cwd=str(hook_project), **({"agent_id": agent_id} if agent_id else {}))
+    context = run_hook(hook_project, SESSION_START_HOOK, payload, git_environ).output["hookSpecificOutput"]["additionalContext"]
+    assert ("helm-ritual" in context) is told
+
+
+# Red when, in a scratch copy, an apostrophe is added to the new text in the template: both cases.
+@pytest.mark.parametrize(("hook_text", "cause"), [
+    (None, "hook file missing"),
+    ("raise SystemExit(3)\n", "exit 3"),
+], ids=["file missing", "hook fails"])
+def test_session_start_command__when_the_hook_cannot_run__then_the_owner_is_told_why(tmp_path, git_environ, hook_text, cause):
+    project = tmp_path / "project"
+    hook_file = project / "harness" / "hooks" / SESSION_START_HOOK
+    hook_file.parent.mkdir(parents=True)
+    if hook_text is not None:
+        hook_file.write_text(hook_text)
+    message = run_shell(session_start_command(), project, git_environ).output["systemMessage"]
+    assert cause in message and str(hook_file) in message

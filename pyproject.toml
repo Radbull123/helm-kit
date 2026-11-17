@@ -1,0 +1,68 @@
+[project]
+name = "helm-kit"
+version = "0.0.0"
+description = "Installs the Helm harness into projects; one environment for the tool, the control plane and intake."
+requires-python = ">=3.12"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+# What the tool itself may import beyond the standard library, and nothing else. The control plane needs both as well
+# and takes them from here; every other package belongs to the group of the part that needs it.
+dependencies = [
+    "pydantic>=2.14,<3",
+    # 2.16.1: the first release that works with pydantic 2.14 and raises SettingsError for a subcommand's parse
+    # error, with 2.16.0's two command-line regressions fixed.
+    "pydantic-settings>=2.16.1,<3",
+]
+
+[project.scripts]
+# What `uv tool install --editable <clone>` puts on PATH: `helm-kit`, which starts the same `main` as the repository's
+# own `./helm-kit` launcher, and `harness`, which runs the harness command of the installed project it is typed in.
+# The install must be editable: the tool reads the release tags and the payload from the clone it runs from, so a plain
+# `uv tool install`, which copies the code into site-packages, refuses every command but `uninstall`.
+helm-kit = "helm_kit.cli:console_main"
+harness = "helm_kit.harness_command:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# Three packages, none where a backend looks by default. Naming them here is also what makes the editable install
+# that `uv sync` makes put kit/, control_plane/src/ and core/skills/intake/src/ on sys.path through one .pth file, so
+# one environment imports all three, under `python -I` too. The control plane and intake find harness/ from their own
+# __file__, so they work only from an editable install: never sync with --no-editable. The bundle reaches a project
+# as a git clone of a release tag, never from inside the wheel.
+packages = ["kit/helm_kit", "control_plane/src/harness_control_plane", "core/skills/intake/src/intake"]
+
+[tool.uv]
+required-version = ">=0.13.3,<0.14"
+# What every installed project gets, and all it gets. helm-kit reads this list and runs a plain `uv sync --locked` in
+# the project's harness/, naming no group itself: a group listed here reaches every project, a group left out (dev)
+# reaches none. uv records the list in uv.lock, so relock after changing it. Developing this repository needs these
+# groups and dev, not media: `uv sync --group dev`.
+default-groups = ["control-pane", "intake"]
+# No exclude-newer: uv.lock is the one pin, and every sync in a project is --locked. A fixed date would have to move
+# with each dependency change; the control plane's old 2026-10-26 already refused claude-agent-sdk 0.2.178.
+
+# A release is its own uv workspace root, so no uv workspace of a host project can take harness/ as a member and
+# install the harness into the host's environment: uv stops looking upward here. The host's own uv then refuses to
+# go on until the host's workspace excludes harness (and its memory folder, when the glob matches that too).
+# helm-kit refuses a release without this table.
+[tool.uv.workspace]
+
+[dependency-groups]
+control-pane = ["fastapi>=0.161,<0.163", "uvicorn>=0.53,<0.55"]
+intake = ["claude-agent-sdk>=0.2.178"]
+# Local speech-to-text for recordings with no captions: `uv sync --group media`. A project with no recordings skips it,
+# so it is not a default group and no install brings it.
+# av is pinned: faster-whisper opens audio with an argument av 16 and later no longer accept.
+media = ["faster-whisper>=1.1", "av>=11,<16"]
+# The tests, and kit/classifier, which calls the SDK whatever intake does. Never installed into a project.
+dev = ["pytest>=8", "claude-agent-sdk>=0.2.178"]
+
+[tool.pytest.ini_options]
+testpaths = ["kit/tests"]
+# Puts the repository root on sys.path so `kit.classifier` and `kit.tests` resolve; `kit/` is a namespace
+# package with no installed distribution. pytest's own setting, so conftest.py does not have to do it by hand.
+pythonpath = ["."]
+markers = ["live: calls a real model; costs money and needs network"]

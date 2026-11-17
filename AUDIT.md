@@ -1,0 +1,210 @@
+# Audit guide
+
+This page answers three questions a reviewer asks about a project that runs the harness:
+
+1. What data does the harness touch?
+2. Which identities does it act under?
+3. What logs does it leave?
+
+The page describes one release of the harness as `helm-kit install` puts it into a project. Paths are given for each item.
+
+## Terms
+
+| Term | Meaning |
+|---|---|
+| `<project>` | The project root. It holds `harness/` and `.harness/`. |
+| `<memory>` | The memory folder, `<project>/<name>`. The name is `memory_dir` in `<project>/.harness/project.json`. The default is `helm-memory`. It is a git repo of its own. |
+| `<state>` | The state folder. It is `state_dir` in `<project>/.harness/project.json`. The default is `<project>/.harness/state`. |
+| `<profile>` | A Claude profile folder that the project's sessions run under. The list is `profiles` in `<project>/.harness/project.json`. |
+| Owner | The person named in `owner` in `<project>/.harness/project.json`. |
+| Control plane | The local web page that `harness web` serves. |
+| Intake | The read-only agent that fetches mail, meeting and chat data into a run folder. Its launcher is `harness/core/skills/intake/bin/intake`. |
+
+The CLI and intake find `<project>` from the place of their own files. No environment variable changes it. The control plane does the same, unless a variable says otherwise: `HARNESS_WEB_WORKSPACE_ROOT` sets the project folder it reads `.env` from and writes its attempts log below, and `HARNESS_WEB_MEMORY_ROOT` (or `harness web --memory <folder>`) sets the memory it reads. A hook serves the nearest `.harness/project.json` at or above `CLAUDE_PROJECT_DIR`, which Claude Code sets. With no such file, a hook serves the project that its own files sit in. The memory guard and the role guard also guard the project that their own files sit in, whatever project the session is in. `HARNESS_MEMORY_ROOT` points the CLI and the hooks at another memory folder, for example a copy for a dry run.
+
+## 1. What data the harness touches
+
+### 1.1 Memory records
+
+| Data | Path | Who writes it |
+|---|---|---|
+| Decisions and their index | `<memory>/decisions/` | The `harness` CLI |
+| Questions | `<memory>/inbox/helm/`, `processing/`, `archive/` | The CLI |
+| Answers and corrections for a team | `<memory>/outbox/<module>/` | The CLI |
+| Escalations | `<memory>/escalations/` | The CLI |
+| Daily digests and their verdicts | `<memory>/digest/` | The CLI |
+| Module plan | `<memory>/modules/<module>/roadmap.json` | The CLI. A guard refuses a direct write to the fields that the CLI owns. `harness/core/skills/dossier-init/scripts/apply_dossier.py` sets its summary and `done_when`. |
+| Evidence records | `<memory>/modules/<module>/evidence/EV-<module>-nnnn.md` | The CLI |
+| Action records | `<memory>/modules/<module>/actions/A-<module>-nnnn.md` | The CLI |
+| Answered-question log | `<memory>/modules/<module>/qa.md` | The CLI |
+| Prose: dossier, domain topics, progress blocks | `<memory>/modules/<module>/dossier.md`, `domain/`, `progress.md` | An agent session, directly, or `harness/core/skills/dossier-init/scripts/apply_dossier.py` |
+| The standard | `<memory>/STANDARD.md`, `<memory>/standard/` | `helm-kit install` and `helm-kit upgrade` |
+| Secret-scan rules | `<memory>/.gitleaks.toml` | `helm-kit install`, in the first commit of a memory it creates |
+| Lock file | `<memory>/.lock`, and `.lock` in a module folder | The CLI and the Stop hook. It is empty. Git ignores it in a memory that the kit made. |
+
+- Records are Markdown files with YAML frontmatter. They are plain text. Nothing encrypts them.
+- A record holds what a session or the owner wrote into it. That can include names, quotes from meetings and business facts. Treat `<memory>` as confidential.
+- The CLI commits each write to the local branch `main` of `<memory>`. It never pushes. The Stop hook and `apply_dossier.py --commit` also commit in `<memory>` (section 3).
+- A memory that `helm-kit install` makes gets two git hooks. The `pre-push` hook refuses every push. The `pre-commit` hook, `<memory>/.git/hooks/pre-commit`, runs `gitleaks` on the staged changes and refuses a commit that holds a secret, or any commit when `gitleaks` is not on PATH. A memory that existed before the install is left as it is, so it has those hooks only if someone added them.
+- A guard hook refuses a direct write by an agent to a path that the CLI owns. It also refuses an agent's write inside `<project>/harness/`, the installed release, which changes only through `helm-kit upgrade`. The guard reads Bash commands on a best-effort basis. It is a guardrail against agent mistakes. It is not a security boundary.
+- No hook refuses installing, updating or enabling a Claude Code plugin, or adding a plugin marketplace: section 8 of the STANDARD makes such an install the owner's decision, and Claude Code's own permission prompt is what stands in the way.
+- The memory guard refuses every Bash command and file write when the settings of the session's project or of the project its own files sit in cannot be read, or when that second project's `.harness/` folder has no `project.json` and holds anything but a `state/` folder.
+
+### 1.2 Project files
+
+`helm-kit install` writes the paths below inside `<project>`. It also runs `uv sync --locked` in `<project>/harness`. That `uv` call writes outside `<project>`:
+
+- `uv` keeps its package cache in `~/.cache/uv`. `UV_CACHE_DIR` or `XDG_CACHE_HOME` changes that folder.
+- The harness's `pyproject.toml` asks for Python 3.12. When `uv` finds no Python 3.12, it can download one into `~/.local/share/uv/python`.
+
+An upgrade or a rollback runs the same `uv sync` on every move, and again while undoing one; with nothing to install it writes nothing and needs no network.
+
+`uv` makes one Python environment inside `<project>`: `<project>/harness/.venv`, at install. The control plane and intake both run from it. The release's `.gitignore` hides it from git, so `helm-kit status` does not list it as untracked files. Uninstall removes it with `harness/`.
+
+The paths inside `<project>`:
+
+| Path | What it holds |
+|---|---|
+| `<project>/harness/` | A git clone of one release. Its push address is a fixed address that no transport serves. |
+| `<project>/.harness/project.json` | Owner, memory folder, profile folders. |
+| `<project>/.harness/install.json` | The list of what the kit wrote. Upgrade and uninstall use it. |
+| `<project>/.claude/settings.local.json` or `.claude/settings.json` | The one file `--scope` chose: the Helm plugin's marketplace and `enabledPlugins` entries, and the guard hooks as commands naming `harness/hooks/*.py`. |
+| `<project>/.claude/settings.local.json` | The kit's hook entries, added to the entries that were there. |
+| `.git/info/exclude` of the host repo | One marked block that hides the paths above. |
+| `<project>/AGENTS.md`, `<project>/.agents/skills/` | Only with `--codex`. |
+
+The hooks run inside each Claude Code session of the project. They read this data:
+
+| Data | Read by | Purpose |
+|---|---|---|
+| The tool call of the session: the tool name, the file path, the Bash command text | The guard hooks before a tool runs | To refuse a write to a CLI-owned path, a read or write of a `.env` file, or a command that only the owner may run |
+| `<project>/.harness/project.json` | Every hook and the CLI | To find the owner, the memory and the state folder |
+| Files under `<memory>/modules/` that a session wrote | The check after a write, and the Stop hook | To check the format, and to commit the prose |
+
+- The `.env` blocker refuses Read, Write and Edit of a file named `.env` or `.env.<name>` by an agent. Template files such as `.env.example` pass.
+- Two programs read `<project>/.env` themselves: the control plane and `harness owner` read the control-plane key from it, and intake reads its `INTAKE_` settings from it. No hook and no other CLI command reads it.
+
+### 1.3 Session transcripts
+
+Claude Code keeps a transcript file for each session under `<profile>/projects/`. These parts of the harness read transcripts:
+
+| Reader | When | What it takes from the transcript | What it writes |
+|---|---|---|---|
+| `harness/hooks/memory_stop.py` | When a session stops | The files that the session and its sub-agents wrote | A commit in `<memory>` of those prose files |
+| `harness/hooks/handoff_stop.py` | When a session stops | The context size and the handoff writes | Nothing |
+| `harness/hooks/handoff_snapshot.py` | Before a compaction and at session end | The record ids in the last 200 entries and the last 10 write targets | `<state>/handoff-snapshots/<session id>.md` |
+| `harness/hooks/helm_stop.py` | When the lead session (Helm) stops | The decision ids that the session's CLI calls printed | Nothing |
+| `harness/hooks/helm_precompact.py` | Before a compaction of the lead session | The question ids that the lead session showed the owner, with their times | `<state>/helm-processing.json` |
+| `harness/bin/check_relay_quote.py` | When the lead session runs it | One line of a transcript: the text the owner typed | Nothing |
+| `harness/bin/check_read_order.py` | When a person or a session runs it | The order of the tool calls | Nothing |
+| `harness/bin/extract_metrics.py` | When a person runs it | Timing of sessions | Week files `<state>/metrics/<week>.json` (the default of `--out`). They hold ids, counts and timestamps only. |
+
+Two scripts also read the session registry, `<profile>/sessions/*.json`, to find live sessions and their names: `harness/bin/session_names_check.py` and `harness/bin/lead_address.py`. They read only the `.json` files in that folder.
+
+### 1.4 Intake run folders
+
+Intake fetches data from the sources the project declares in the intake skill's `profile.md`: connectors of the Claude login (mail, work chat, meeting tools), a folder of local files, recordings. No source is built in. It writes files only. It never writes `<memory>`. The session that started it reads the rows and writes the records.
+
+| Data | Path | Notes |
+|---|---|---|
+| Run folder | The folder given with `--out`. The intake skill uses `<project>/tmp/intake/<date>-<name>/`. | One sub-folder per source |
+| Raw tool results | `<out>/<source>/raw/<day>/NNNNN-<tool>.json` | The full answer of each connector call. This is personal data. |
+| Item rows | `<out>/<source>/items.jsonl` | One row per finding |
+| Summary | `<out>/<source>/summary.md` | Written at the end of the run |
+| Run log | `<out>/<source>/run.json` | See section 3 |
+| Attachments | `<out>/<source>/attachments/AT-nnnn-<name>`, listed in `attachments.jsonl` | Saved read-only (mode 0400). The model sees only the name, type and size. A file over 25 MB is listed but not saved. |
+| Kept attachments | `<project>/artifacts/<topic>/` | Only the files that a row marks to keep |
+| Fetch state | `<project>/tmp/intake/state/` | Times, counts and SHA-256 keys of rows. No item text. |
+| Checkpoints | `<out>/<source>/checkpoint-N.md`, and `checkpoint-N.rejected.md` when a checkpoint lacks a part | The model's summary of the run before a compaction: findings, conversations with short quotes, open threads. This is personal data. |
+| Failed replies | `<out>/<source>/failed-reply-N.md` | The text of a model reply that ended the run in an unexpected way |
+| Compaction snapshots | `<out>/<source>/precompact-snapshot-N.json` | The cursor, the counts and the list of fetched parts at a compaction |
+| Routing table | `<out>/<source>/intake-routing.json` | The item rows as a routing table. `intake to-routing <out>/<source>` writes it. |
+| Child logs | `<out>/<source>-child.log` | The output of each source's run, for a run with `--source all` |
+
+- A run folder holds personal data, attachments included. The intake guide tells the operator to delete each run folder after its rows are routed.
+- A source's `scope` attribute in `profile.md` limits a connector source to named values, for example chat channels. Without a `scope`, intake can read everything that the login can read through that connector. The old `INTAKE_SLACK_CHANNELS` variable is gone: intake refuses a run while it is set.
+
+### 1.5 Control-plane state
+
+| Data | Path | Notes |
+|---|---|---|
+| The pages | Served on `127.0.0.1` only. A request with another Host header is refused. | The pane reads `<memory>` and runs `git log` in it. |
+| Key | `HELM_CONTROL_PLANE_ENCRYPTION_KEY`, from the process environment, else from `<project>/.env` | At least 32 bytes. A shorter key counts as no key. |
+| Login | `harness web unlock` prints a one-time code. The owner types it into the pane. The login then lives in the memory of the server process only. | One login per server start, 12 hours at most. A restart ends it. |
+| Cookie | `cp_owner` in the owner's browser | HttpOnly, SameSite=Strict, path `/` |
+| Settings | `<state>/harness-web.json` (optional) and the `HARNESS_WEB_*` variables | No secret is read from the settings file. |
+| Attempts log | `.claude/state/control-pane/attempts.jsonl` below `HARNESS_WEB_WORKSPACE_ROOT`, default `<project>` | See section 3. It does not follow `<state>`. |
+
+- Before a page shows text from `<memory>`, the pane replaces e-mail addresses, tokens, IBANs, phone numbers and long digit runs with a label such as `[email]`. This changes what the page shows.
+- The pane never writes `<memory>` itself. For each owner write it starts `harness owner` with a small, fresh environment. The key is not in that environment. A proof made with the key is.
+
+### 1.6 What leaves the machine
+
+- `<memory>` and `<project>/harness/` are local git repos. The kit sets each one to refuse a push.
+- The control plane listens on `127.0.0.1` only.
+- Intake sends requests to the connectors the profile declares and to the model, through the Claude login. The model in that session sees what the connectors return, except the bytes of attachments.
+- `harness progress` and the pace-estimate skill call `gh`, which talks to GitHub.
+- Install downloads Python packages through `uv` when they are not in its cache. An upgrade or a rollback does the same for any package its release adds, and asks pypi.org for hatchling, the build backend, when its release's `pyproject.toml` differs from the installed one. Because the control plane and intake share one environment, install also downloads intake's Claude Agent SDK, nearly all of the environment's 370 MB, where before only intake's first run did; intake then runs from that environment and downloads only a package missing from it. `harness web` does not download anything: it runs `uv` with `--offline`.
+- An agent session sends what it reads to the model. This is a general fact about Claude Code sessions, not a property of the harness. The `.env` blocker and the intake rules above are the harness's own limits on it.
+
+## 2. Which identities it acts under
+
+| Identity | Where it is used | What it can do |
+|---|---|---|
+| The operating-system user | Every process: the CLI, the hooks, the control plane, intake, `helm-kit` | Read and write every file that the user can. The harness has no user of its own, and none of its programs calls `sudo`. |
+| The Claude login of the profile | Every agent session | What that login can do in Claude Code |
+| The Claude login, for intake | Each intake run | Intake refuses to start when one of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` or `ANTHROPIC_PROFILE` is set. It then runs on the interactive login only. |
+| The owner's accounts behind the connectors (MCP) | Intake, `intake run --source <name>` or `all`: the connectors of that login that the profile's `mcp` sources name | Intake allows only the read tools that the profile lists for one source per run. A guard denies every other tool, and a deny pattern covers every other connector. The connector itself may offer write tools; intake does not allow them. |
+| The owner's accounts behind the connectors, in an agent session | Any agent session of the project | No hook entry of the kit blocks a connector tool. `harness/ENTRY.md` tells the session to write an action record before and after an external action (section 3). |
+| The git identity of the memory repo (`user.name`, `user.email`) | Every commit in `<memory>`, as committer | The kit never sets it. It comes from the user's git config. |
+| The agent git author | Every commit that the CLI, the Stop hook or `harness/core/skills/dossier-init/scripts/apply_dossier.py --commit` makes in `<memory>`, as author | The default is `Helm agents <helm-agents@noreply.invalid>`. `HARNESS_GIT_AUTHOR_NAME` and `HARNESS_GIT_AUTHOR_EMAIL` change it. A value that equals the repo's own identity is ignored with a warning. |
+| The user's git identity, as tagger, author and committer | A release tag cut by hand in the kit repo, and the first commits of a new memory | The user's own identity |
+| `github-actions[bot]`, as tagger | A release tag the release workflow cuts on a push to main | Tags the commit it checked out; pushes that tag and creates its GitHub Release with the workflow's own token (`contents: write`) |
+| The commit and tag signing key | Any commit, and the release tag that `helm-kit release` writes, when the user's git config turns signing on (`commit.gpgSign` for a commit, `tag.gpgSign` for the annotated tag, with `gpg.format` and `user.signingKey`) | The harness and the kit pass no signing option. Git signs or does not sign as the config says. A tag that cannot be signed is not written, and `release` fails with nothing left behind. See the note below. |
+| The `gh` login | `harness progress` (`gh pr view`) and the pace-estimate skill (`gh pr list`, `gh api`) | These calls only read. |
+| The owner, in the control plane | An owner answer or a digest verdict | Proved by the key: an unlock code made with the key, then a proof for each write. The record names the owner as the decider and `control-pane` as the recorder. |
+| The lead session (Helm) | The record commands that only the lead may run | Its session id is in `<state>/helm-session-id`. A hook refuses those commands in every other session. This is a guardrail, not a security boundary. |
+
+Note on signing. Helm has no signing check of its own. Git signs a commit when the user's git config says so, with the key wherever the user keeps it, and reports a signing failure itself.
+
+Note on roles. `HARNESS_AGENT` sets the name in the `By` line of a commit and in `recorded_by` of a record. The default is `claude-code`. It is a label that the environment of the session sets.
+
+## 3. What logs it leaves
+
+| Log | Path | What one entry holds | Who writes it |
+|---|---|---|---|
+| Git history of the memory | `git -C <memory> log` | One commit per CLI write. Subject: `<module>: <record> — <summary>`. Body: the reason (`--why`). Trailers: `Record`, `Module`, `By`, `Source`, `Job`, and others by record type. Author: the agent author. Committer: the repo identity. | The CLI |
+| Stop-hook commits | The same history | One commit of the prose that a session wrote, with trailers `Files`, `Session`, `By`, `Job` | `harness/hooks/memory_stop.py` |
+| Action records | `<memory>/modules/<module>/actions/A-<module>-nnnn.md` | `kind`, `target`, `status` (`requested`, `succeeded`, `failed`, `uncertain`), `receipt`, and `outcome_of` on the record that closes an earlier one | A session, through `harness act`, before and after an external action |
+| Evidence records | `<memory>/modules/<module>/evidence/EV-<module>-nnnn.md` | `criterion`, `feature`, `checker`, `artifact_rev` (the revision that was checked), `result` (`pass`, `fail`, `inconclusive`), `ref`, `checked_at` | A session, through `harness evidence` |
+| Record envelope | The frontmatter of every record | `recorded_at`, `recorded_by`, `provenance`, `why`, `source` | The CLI |
+| Dossier commits | The same history | One commit of a module's dossier, domain topics and roadmap summary, with trailers `Module` and `Job` | `harness/core/skills/dossier-init/scripts/apply_dossier.py --commit` |
+| Control-plane commits | The same history; `harness pane-log --since <revision>` lists them | The trailers `Channel: control-pane` and `Rec-Tag` | `harness owner`, started by the pane |
+| Control-plane attempts | `.claude/state/control-pane/attempts.jsonl` below `HARNESS_WEB_WORKSPACE_ROOT`, default `<project>` | One JSON line per unlock or write attempt: `at`, `route`, `result`, `kind`, `id`, `rec_tag`, `commits`. It never holds the key, a code, the cookie, a token, the proof or the owner's words. | The pane |
+| Handoff snapshots | `<state>/handoff-snapshots/<session id>.md` | The newest progress block that names the session, the open features of that module, record ids, the last 10 write targets, the transcript path. A new snapshot of the same session replaces the old one. | `harness/hooks/handoff_snapshot.py` |
+| Lead-session state | `<state>/helm-processing.json` | The claimed questions, and the ids shown to the owner with their times | `harness/hooks/helm_precompact.py` |
+| Change-notice state | `<state>/change-notice.json` | Per session: what it watches, its jobs, the time of the last check | `harness/hooks/change_notice.py` |
+| Lead-session id | `<state>/helm-session-id` | The full id of the lead session | The hooks only read it. A guard refuses an agent's write to it. |
+| Missing-hook markers | `$CLAUDE_PROJECT_DIR/.claude/state/missing-hooks/<hook file>.<session id>/`. This path does not follow `<state>`. | An empty folder. It means: this session was told once that the hook file is missing. | The kit's hook commands in `.claude/settings.local.json` |
+| Missing-helper markers | `<state>/missing-hooks/change_notice_core.py.<session id>/`, or beside the file that `CHANGE_NOTICE_STATE` names | An empty folder. It means: this session was told once that the change-notice helper is missing or broken. | `harness/hooks/change_notice.py` |
+| Intake run log | `<out>/<source>/run.json` | The parameters, start and end time, the status of the source connector, the other connectors that were denied, counts, warnings, errors, the exit code | Intake |
+| Intake fan-out log | `<out>/fanout.json` | The exit code of each source, for a run with `--source all` | Intake |
+| Intake fetch state | `<project>/tmp/intake/state/last-fetch-<source>.json`, `seen-<source>.json`, `LAST-FETCH.md` | The last fetch time, the window, the run folder, the item count, the exit code; SHA-256 keys of rows seen in the last 7 days | Intake |
+| Install record | `<project>/.harness/install.json` | The installed and the previous release (commit and tag), the hook entries and the exclude lines that the kit wrote | `helm-kit` |
+| Release history | `git -C <kit repo> log` and the tags `vYYYY.MM.DD.N` | One annotated tag per release, on a commit of the kit repo | `helm-kit release`, by hand or in the release workflow |
+
+How to use the logs:
+
+- **Who wrote this record?** Read `recorded_by` and `source` in the record, then `git -C <memory> log -- <file>`. The `By` and `Job` trailers name the agent and the job. `Job` is `unspecified` when the session did not set `HARNESS_JOB`.
+- **Which external actions ran?** List `<memory>/modules/<module>/actions/`. An action with status `requested` and no later record with `outcome_of` did not get a final status. An external action that a session did not record is not in this list.
+- **What did the owner do in the control plane?** Run `harness pane-log --since <revision>`. Compare it with `attempts.jsonl`, which also holds the refused attempts.
+- **Is everything committed?** Run `harness doctor`. It reports uncommitted files in `<memory>`, a stale git lock and a missing `user.name` or `user.email`.
+
+## 4. Limits of this page
+
+- The control plane does not keep an access log of page views. It starts its web server with the access log off.
+- A hook reports through its output. Claude Code shows a hook error as a notice in the session; the full error text needs Claude Code's debug log.
+- The handoff snapshot, the lead-session state and the change-notice state are working files, not audit logs. A new snapshot replaces the old one of the same session.
+- The guard hooks protect Claude Code sessions only. A Codex session has no hooks, so nothing guards its direct writes and nothing commits its prose.
+- Nothing in Helm's code stops a session from installing, updating or enabling a Claude Code plugin, or from adding a plugin marketplace; the owner decides such an install (section 8 of the STANDARD), and only Claude Code's own permission prompt stands in its way.
+- A git commit takes each file's whole content. If two sessions wrote the same prose file, the commit of the first session to stop also holds the other session's lines.

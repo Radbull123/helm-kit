@@ -1,0 +1,32 @@
+#!/bin/sh
+# helm-kit: memory secret scan
+# helm-kit upgrade and rollback replace this file only while line 2 reads as above; change line 2 and the file is yours.
+# Every commit to the memory passes gitleaks first; without gitleaks on PATH no commit is made.
+memory="$(git rev-parse --show-toplevel)" || exit 1
+label="${memory##*/}"
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "$label: commit refused: gitleaks is not on PATH, so the staged changes cannot be scanned for secrets." >&2
+  echo "Install gitleaks 8.20 or newer (macOS: brew install gitleaks; other systems: https://github.com/gitleaks/gitleaks#installing), then commit again." >&2
+  exit 1
+fi
+# gitleaks cannot read a coloured diff, so colour is off for its git calls; git 2.31 or newer reads these variables.
+config_index="${GIT_CONFIG_COUNT:-0}"
+export "GIT_CONFIG_KEY_$config_index=color.ui" "GIT_CONFIG_VALUE_$config_index=never"
+config_index=$((config_index + 1))
+export "GIT_CONFIG_KEY_$config_index=color.diff" "GIT_CONFIG_VALUE_$config_index=never"
+GIT_CONFIG_COUNT=$((config_index + 1))
+export GIT_CONFIG_COUNT
+if [ "$(git config --get-colorbool color.diff false)" != "false" ]; then
+  echo "$label: commit refused: git still colours its diff output (color.diff or color.ui \"always\" from git -c, or a git older than 2.31), so gitleaks cannot read the staged changes." >&2
+  echo "Commit again without that git -c option, or with git 2.31 or newer." >&2
+  exit 1
+fi
+if [ -f "$memory/.gitleaks.toml" ]; then
+  set -- --config "$memory/.gitleaks.toml"
+fi
+if gitleaks git --pre-commit --staged --ignore-gitleaks-allow --redact --no-banner --no-color --verbose --log-level warn "$@" "$memory"; then
+  exit 0
+fi
+echo "$label: commit refused: gitleaks found a secret in the staged changes, or could not scan them (its report is above; the scan needs gitleaks 8.20 or newer)." >&2
+echo "Take the secret out, stage the file again and commit; write where the secret lives (an environment variable, a vault path) instead." >&2
+exit 1

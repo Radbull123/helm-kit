@@ -1,0 +1,85 @@
+{
+ "who": "Example Author (example-login), example-org/example-shop",
+ "repo": "example-org/example-shop",
+ "note": "Invented example config for an online shop. Copy it and edit topics/features for another person, team or repo. Rules are regexes on 'title + branch', case-insensitive; first match wins.",
+ "generated_pattern": "(\\.generated\\.|/generated/|[\\w.-]*lock\\.(yaml|json)|\\.snap$|\\.min\\.js$)",
+ "migration_pattern": "(migrations?/.*\\.(sql|ts)$)",
+ "test_pattern": "(\\.test\\.|\\.spec\\.|__tests__|__fixtures__|/e2e/|\\.integration\\.)",
+ "size_classes": [
+  {
+   "label": "XL",
+   "min_code_lines": 2000,
+   "min_files": 60
+  },
+  {
+   "label": "L",
+   "min_code_lines": 700,
+   "min_files": 25
+  },
+  {
+   "label": "M",
+   "min_code_lines": 200,
+   "min_files": 8
+  }
+ ],
+ "topics": [
+  {
+   "name": "catalog",
+   "pattern": "catalog|product|category|inventory|sku"
+  },
+  {
+   "name": "cart and checkout",
+   "pattern": "cart|checkout|coupon|shipping|order"
+  },
+  {
+   "name": "notifications",
+   "pattern": "notification|email template|sms|push|webhook"
+  },
+  {
+   "name": "search",
+   "pattern": "search|facet|index|autocomplete|ranking"
+  },
+  {
+   "name": "accounts / auth",
+   "pattern": "login|account|profile|session|password|oauth"
+  },
+  {
+   "name": "skills / docs / tooling",
+   "pattern": "skill|docs|tooling|storybook|shared ui"
+  }
+ ],
+ "features": [
+  {
+   "name": "Catalog: product pages + categories",
+   "pattern": "PROJ-10[1-6]|PROJ-110|product page|category tree"
+  },
+  {
+   "name": "Catalog: inventory sync",
+   "pattern": "PROJ-12[0-4]|inventory-sync|stock level"
+  },
+  {
+   "name": "Cart: persistent cart + coupons",
+   "pattern": "PROJ-13[0-5]|PROJ-141|coupon"
+  },
+  {
+   "name": "Checkout: address, shipping and order summary",
+   "pattern": "PROJ-14[2-9]|PROJ-15[0-3]|checkout"
+  },
+  {
+   "name": "Notifications: order emails",
+   "pattern": "PROJ-16[0-4]|order-email|email template"
+  },
+  {
+   "name": "Notifications: webhooks + delivery log",
+   "pattern": "PROJ-17[0-3]|webhook"
+  },
+  {
+   "name": "Search: index + facets",
+   "pattern": "PROJ-18[0-6]|PROJ-190|facet"
+  },
+  {
+   "name": "Search: autocomplete",
+   "pattern": "PROJ-19[2-5]|autocomplete"
+  }
+ ]
+}

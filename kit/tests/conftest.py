@@ -1,0 +1,98 @@
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+from kit.tests.helm_kit_runs import (
+    EXECUTABLE_MODE,
+    FIRST_RELEASE,
+    INSTALL_OPTIONS,
+    make_repo,
+    offline_uv_variables,
+    release_files,
+    run_helm_kit,
+    tag_release,
+)
+from kit.tests.hook_runs import installed_project
+
+TEST_GIT_CONFIG = """[user]
+\tname = helm-kit tests
+\temail = tests@example.invalid
+[commit]
+\tgpgSign = false
+[tag]
+\tgpgSign = false
+[init]
+\tdefaultBranch = main
+[maintenance]
+\tauto = false
+[gc]
+\tauto = 0
+"""
+# The kit only looks these two up on PATH and runs neither: jq runs inside a session's hook commands, and gitleaks in
+# the memory's pre-commit hook, which the kit's own memory commits skip with --no-verify. A script that does nothing
+# stands in for each, so no test depends on the machine having them.
+LOOKED_UP_TOOLS = ("jq", "gitleaks")
+DOES_NOTHING = "#!/bin/sh\nexit 0\n"
+
+
+@pytest.fixture
+def git_environ(tmp_path: Path) -> dict[str, str]:
+    """A git that reads only this config: an identity, no signing, no background maintenance, nothing of the
+    machine's own. Maintenance would rewrite a repository's `.git/objects` behind a test that compares it."""
+    home = tmp_path / "home"
+    home.mkdir()
+    config = home / ".gitconfig"
+    config.write_text(TEST_GIT_CONFIG)
+    return {"PATH": os.environ["PATH"], "HOME": str(home), "GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+@pytest.fixture
+def install_environ(tmp_path: Path, git_environ: dict[str, str]) -> dict[str, str]:
+    """What install finds on PATH before the machine's own: the two looked-up tools, and `python3` as the suite's
+    interpreter, so the kit's version check and the harness command see that one; and a uv that stays offline."""
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for tool in LOOKED_UP_TOOLS:
+        script = tools / tool
+        script.write_text(DOES_NOTHING)
+        script.chmod(EXECUTABLE_MODE)
+    (tools / "python3").symlink_to(sys.executable)
+    return {
+        **git_environ,
+        "PATH": os.pathsep.join([str(tools), git_environ["PATH"]]),
+        **offline_uv_variables(tmp_path),
+    }
+
+
+@pytest.fixture
+def released_kit(tmp_path: Path, install_environ: dict[str, str]) -> Path:
+    """A kit repository with one release, FIRST_RELEASE; a test tags later ones on it."""
+    kit = tmp_path / "release-kit"
+    tag_release(kit, install_environ, release_files(), FIRST_RELEASE)
+    return kit
+
+
+@pytest.fixture
+def host_project(tmp_path: Path, install_environ: dict[str, str]) -> Path:
+    return make_repo(tmp_path / "project", install_environ, {"README.md": "the owner's project\n"})
+
+
+@pytest.fixture
+def installed_host_project(host_project: Path, released_kit: Path, install_environ: dict[str, str]) -> Path:
+    """The host project with FIRST_RELEASE installed by the real command, as the later commands find it."""
+    options = ["install", "--project", str(host_project), *INSTALL_OPTIONS]
+    installed = run_helm_kit(options, install_environ, released_kit)
+    assert installed.exit_code == 0, installed.text
+    return host_project
+
+
+@pytest.fixture
+def committed_repo(tmp_path: Path, git_environ: dict[str, str]) -> Path:
+    return make_repo(tmp_path / "kit", git_environ, {"README.md": "kit\n"})
+
+
+@pytest.fixture
+def hook_project(tmp_path: Path) -> Path:
+    return installed_project(tmp_path / "project")

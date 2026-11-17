@@ -1,0 +1,280 @@
+"""Make a project's settings entries and exclude lines equal to what the checked-out release asks for.
+
+`reconcile` is the one routine behind install, upgrade and rollback: desired state from the tree, recorded state
+from the install record, then remove and add the difference.
+
+A project loads the harness as a Claude Code plugin, so there is nothing under `.claude/` to link: the settings
+file names the marketplace in `harness/` and turns the plugin on, and the guard hooks stay what they always were,
+command entries that name a file by its path.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from helm_kit.claude_settings import ClaudeSettings, HookEntries, JsonObject, SettingsFileError
+from helm_kit.exclude_file import exclude_pattern, remove_block, write_block
+from helm_kit.install_record import InstallRecord
+from helm_kit.kit_tree import WiringTree
+from helm_kit.outcome import StepFailed
+from helm_kit.plugin import (
+    ENABLED_PLUGINS_KEY,
+    KNOWN_MARKETPLACES_KEY,
+    MARKETPLACE_NAME,
+    PLUGIN_ID,
+    PLUGIN_IDS,
+    PLUGIN_MANIFEST_PATH,
+    marketplace_entry,
+)
+from helm_kit.project_layout import (
+    CODEX_AGENTS_FILE,
+    CODEX_SKILLS_FOLDER,
+    CONTROL_FOLDER,
+    HARNESS_FOLDER,
+    MISSING_HOOK_NOTES_PATH,
+)
+from helm_kit.runner import Runner, git
+
+REPO_ROOT_PREFIX = "/"
+EXCLUDE_GIT_PATH = "info/exclude"
+
+
+@dataclass(frozen=True)
+class DesiredWiring:
+    """What one release wants in the project's settings file: the hook entries and the plugin entries."""
+
+    hook_entries: HookEntries
+    marketplaces: JsonObject
+    plugins: JsonObject
+
+
+@dataclass(frozen=True)
+class ExcludeLocation:
+    """The host repo's exclude file and the project's place inside that repo, as an anchored prefix."""
+
+    exclude_file: Path
+    project_prefix: str
+    shared_by_worktrees: bool
+
+
+class ProjectWiring:
+    def __init__(self, project: Path, memory_dir: str, settings_path: str, runner: Runner) -> None:
+        self.project = project
+        self.memory_dir = memory_dir
+        self.settings_file = settings_path
+        self.settings_path = project / settings_path
+        self.runner = runner
+
+    def desired(self, tree: WiringTree) -> DesiredWiring:
+        hook_entries = {event: groups for event, groups in tree.wiring_template.hooks.items() if groups}
+        return DesiredWiring(
+            hook_entries=hook_entries,
+            marketplaces={MARKETPLACE_NAME: marketplace_entry()},
+            plugins={plugin_id: True for plugin_id in PLUGIN_IDS},
+        )
+
+    def conflicts(self, tree: WiringTree, record: InstallRecord, with_codex: bool = False) -> list[str]:
+        """What stands in the way of this tree's wiring; nothing is written while the list is not empty."""
+        written_paths = [self.settings_file]
+        if with_codex or record.codex_paths:
+            written_paths.append(CODEX_SKILLS_FOLDER)
+        found = [
+            f"{written_path} is a link; the kit never writes through a link out of the project"
+            for written_path in dict.fromkeys(written_paths)
+            if self._passes_through_a_link(written_path)
+        ]
+        try:
+            settings = ClaudeSettings.load(self.settings_path)
+        except SettingsFileError as error:
+            return [*found, str(error)]
+        return [*found, *self._standing_plugin_entries(settings, record)]
+
+    def reconcile(self, tree: WiringTree, record: InstallRecord) -> InstallRecord:
+        """The record follows each write, so a failure half-way leaves a record that matches the disk."""
+        found = self.conflicts(tree, record)
+        if found:
+            raise StepFailed("; ".join(found))
+        self._reconcile_settings(self.desired(tree), record)
+        record.save()
+        self.hide_from_host_repo(record)
+        return record
+
+    def hide_from_host_repo(self, record: InstallRecord) -> None:
+        """Rewrites this project's block in the host repo's exclude file; a project outside any repo gets none."""
+        location = self._exclude_location()
+        if location is None:
+            record.exclude_lines = []
+        else:
+            record.exclude_lines = [
+                exclude_pattern(location.project_prefix + path) for path in self._hidden_paths(record)
+            ]
+            write_block(location.exclude_file, location.project_prefix, record.exclude_lines)
+        record.save()
+
+    def host_repo_notes(self) -> list[str]:
+        """What the owner should know about the host repo after the kit's paths were hidden in it."""
+        location = self._exclude_location()
+        if location is None or not location.shared_by_worktrees:
+            return []
+        return [
+            f"warning: {self.project} is a linked git worktree, so the kit's exclude lines are in the shared file "
+            f"{location.exclude_file}; untracked paths with the same names are hidden in the repo's other "
+            "worktrees too"
+        ]
+
+    def is_in_host_repo(self) -> bool:
+        return self._exclude_location() is not None
+
+    def remove_all(self, record: InstallRecord) -> None:
+        """Takes out exactly what the record lists; entries the kit did not write stay."""
+        for recorded_path in record.codex_paths:
+            self._remove_codex_path(recorded_path)
+        if self.settings_path.exists():
+            settings = ClaudeSettings.load(self.settings_path)
+            settings.remove_hooks(record.kit_hooks)
+            settings.remove_plugins(record.kit_plugins)
+            if record.created_settings_file and not settings.document:
+                self.settings_path.unlink()
+            else:
+                settings.save()
+        location = self._exclude_location()
+        if location is not None:
+            remove_block(location.exclude_file, location.project_prefix)
+        for folder in sorted(record.created_folders, key=lambda created: created.count("/"), reverse=True):
+            created_folder = self.project / folder
+            if created_folder.is_dir() and not os.listdir(created_folder):
+                created_folder.rmdir()
+        record.codex_paths, record.exclude_lines, record.created_folders = [], [], []
+        record.keep_kit_entries(settings_hooks=None, settings_plugins=None)
+        record.created_settings_file = False
+
+    def settings_bytes(self) -> bytes | None:
+        """The settings file as it stands, or None when there is none."""
+        return self.settings_path.read_bytes() if self.settings_path.is_file() else None
+
+    def restore_settings(self, bytes_before: bytes | None) -> None:
+        """Writes a settings file that stood before the install back byte for byte; its mode never changed."""
+        if bytes_before is not None:
+            self.settings_path.write_bytes(bytes_before)
+
+    def prepare_codex_adapter(self, record: InstallRecord) -> None:
+        """Before the harness writes its Codex adapter: its folder exists and links to skills that left are gone."""
+        self.make_folder(self.project / CODEX_SKILLS_FOLDER, record)
+        for recorded_path in record.codex_paths:
+            recorded_link = self.project / recorded_path
+            if recorded_link.is_symlink() and not recorded_link.exists():
+                recorded_link.unlink()
+
+    def adopt_codex_adapter(self, record: InstallRecord) -> None:
+        """After the harness wrote its Codex adapter: record AGENTS.md and the skill links, and hide them."""
+        harness_root = (self.project / HARNESS_FOLDER).resolve()
+        skill_links = sorted(
+            f"{CODEX_SKILLS_FOLDER}/{entry.name}"
+            for entry in (self.project / CODEX_SKILLS_FOLDER).iterdir()
+            if entry.is_symlink() and entry.resolve().is_relative_to(harness_root)
+        )
+        record.codex_paths = [CODEX_AGENTS_FILE, *skill_links]
+        self.hide_from_host_repo(record)
+
+    def cannot_load_notes(self, record: InstallRecord) -> list[str]:
+        """Why a session in this project would come up without Helm; an empty list means it loads."""
+        if not (self.project / HARNESS_FOLDER / PLUGIN_MANIFEST_PATH).is_file():
+            return [
+                f"warning: {self.project / HARNESS_FOLDER} has no {PLUGIN_MANIFEST_PATH}, so no session in this "
+                "project loads Helm; run helm-kit upgrade to put a release there that carries one"
+            ]
+        try:
+            settings = ClaudeSettings.load(self.settings_path)
+        except SettingsFileError as error:
+            return [f"warning: {error}, so no session in this project loads Helm"]
+        missing = [
+            f"{key} has no entry for {name}"
+            for key, name in ((KNOWN_MARKETPLACES_KEY, MARKETPLACE_NAME), (ENABLED_PLUGINS_KEY, PLUGIN_ID))
+            if settings.entry_of(key, name) is None
+        ]
+        if not missing:
+            return []
+        return [
+            f"warning: {self.settings_path} {' and '.join(missing)}, so no session in this project loads Helm; "
+            "run helm-kit upgrade to write them again"
+        ]
+
+    def make_folder(self, folder: Path, record: InstallRecord) -> None:
+        """Creates the folder and notes each level that was not there, so uninstall can take them away again."""
+        missing_levels = []
+        level = folder
+        while not level.exists():
+            missing_levels.append(level)
+            level = level.parent
+        for missing_level in reversed(missing_levels):
+            missing_level.mkdir()
+            record.created_folders.append(missing_level.relative_to(self.project).as_posix())
+
+    def _passes_through_a_link(self, written_path: str) -> bool:
+        written = self.project / written_path
+        levels_inside_project = [level for level in (written, *written.parents) if self.project in level.parents]
+        return any(level.is_symlink() for level in levels_inside_project)
+
+    def _standing_plugin_entries(self, settings: ClaudeSettings, record: InstallRecord) -> list[str]:
+        """An entry of the owner's under the kit's own names is theirs; the kit says so rather than overwriting it."""
+        recorded = record.kit_plugins
+        found = []
+        for key, name, already_the_kit_s in (
+            (KNOWN_MARKETPLACES_KEY, MARKETPLACE_NAME, MARKETPLACE_NAME in recorded.marketplaces),
+            (ENABLED_PLUGINS_KEY, PLUGIN_ID, PLUGIN_ID in recorded.plugins),
+        ):
+            standing = settings.entry_of(key, name)
+            if standing is not None and not already_the_kit_s:
+                found.append(
+                    f"{self.settings_path} already has {key}.{name}, which the kit did not write; remove that "
+                    "entry, or run helm-kit uninstall first if an older install left it"
+                )
+        return found
+
+    def _reconcile_settings(self, desired: DesiredWiring, record: InstallRecord) -> None:
+        try:
+            settings = ClaudeSettings.load(self.settings_path)
+        except SettingsFileError as error:
+            raise StepFailed(str(error)) from error
+        settings.remove_hooks(record.kit_hooks)
+        settings.remove_plugins(record.kit_plugins)
+        self.make_folder(self.settings_path.parent, record)
+        record.keep_kit_entries(
+            settings_hooks=settings.add_hooks(desired.hook_entries),
+            settings_plugins=settings.add_plugins(desired.marketplaces, desired.plugins),
+        )
+        record.created_settings_file = record.created_settings_file or not settings.existed
+        record.settings_file = self.settings_file
+        settings.save()
+
+    def _remove_codex_path(self, recorded_path: str) -> None:
+        """The Codex skill links, and the AGENTS.md file the harness generated for this project."""
+        path = self.project / recorded_path
+        if path.is_symlink() or (recorded_path == CODEX_AGENTS_FILE and path.is_file()):
+            path.unlink()
+
+    def _hidden_paths(self, record: InstallRecord) -> list[str]:
+        hidden = [f"{HARNESS_FOLDER}/", f"{CONTROL_FOLDER}/", f"{self.memory_dir}/", MISSING_HOOK_NOTES_PATH]
+        if record.created_settings_file:
+            hidden.append(self.settings_file)
+        return [*hidden, *record.codex_paths]
+
+    def _exclude_location(self) -> ExcludeLocation | None:
+        top_level = git(self.runner, self.project, "rev-parse", "--show-toplevel")
+        if not top_level.ok:
+            return None
+        host_root = Path(top_level.stdout.strip()).resolve()
+        exclude_path = git(self.runner, host_root, "rev-parse", "--git-path", EXCLUDE_GIT_PATH).stdout.strip()
+        own_git_folder = git(self.runner, host_root, "rev-parse", "--absolute-git-dir").stdout.strip()
+        shared_git_folder = git(
+            self.runner, host_root, "rev-parse", "--path-format=absolute", "--git-common-dir"
+        ).stdout.strip()
+        # Git names the project's place as it is spelled on disk, whatever letter case the path was typed in.
+        place_in_host = git(self.runner, self.project, "rev-parse", "--show-prefix").stdout.rstrip("\n")
+        return ExcludeLocation(
+            exclude_file=(host_root / exclude_path).resolve(),
+            project_prefix=REPO_ROOT_PREFIX + place_in_host,
+            shared_by_worktrees=Path(own_git_folder).resolve() != Path(shared_git_folder).resolve(),
+        )

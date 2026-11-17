@@ -1,0 +1,141 @@
+"""The harness's one Python environment: real uv on a release folder that needs nothing from the network, and a
+scripted Runner only for what a script alone can produce, a download that fails."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+from helm_kit.outcome import StepFailed
+from helm_kit.project_tools import HarnessEnvironment
+from helm_kit.runner import CommandResult, ToolRunner
+from kit.tests.helm_kit_runs import offline_uv_variables
+
+PROJECT_TABLE = '[project]\nname = "release"\nversion = "0.0.0"\nrequires-python = ">=3.12"\ndependencies = []\n\n'
+LISTED_GROUPS = '[tool.uv]\ndefault-groups = ["intake", "control-pane"]\n\n'
+DEFINED_GROUPS = '[dependency-groups]\ncontrol-pane = []\nintake = []\ndocs = []\ndev = []\n'
+UV_ERROR_LINE = "error: Failed to download `claude-agent-sdk==0.2.182`"
+FAILED_DOWNLOAD = CommandResult(  # uv 0.13.3's own stderr for a download it could not make (probe)
+    2,
+    "",
+    "Resolved 43 packages in 3ms\n"
+    f"{UV_ERROR_LINE}\n"
+    "  cause: Failed to fetch: https://files.pythonhosted.org/packages/2a/97/claude_agent_sdk-0.2.182-py3-none-macosx_11_0_arm64.whl\n"
+    "  cause: Connection refused (os error 61)\n"
+    "hint: `claude-agent-sdk` (v0.2.182) was included because `helm-kit:intake` (v0.0.0) depends on `claude-agent-sdk`\n",
+)
+
+
+class ScriptedRunner:
+    """uv as the kit sees it: one scripted answer, and a record of each command and the folder it ran in."""
+
+    def __init__(self, result: CommandResult) -> None:
+        self.result = result
+        self.calls: list[tuple[tuple[str, ...], Path | None]] = []
+
+    def find(self, tool: str) -> str | None:
+        return None
+
+    def run(self, command, cwd=None, extra_environ=None, inherit=True, echo=None) -> CommandResult:
+        self.calls.append((tuple(command), cwd))
+        return self.result
+
+
+@pytest.fixture
+def offline_uv(tmp_path: Path) -> dict[str, str]:
+    """A uv that cannot reach the network, a Python download, or the owner's cache and config."""
+    home = tmp_path / "home"
+    home.mkdir()
+    return {"PATH": os.environ["PATH"], "HOME": str(home), **offline_uv_variables(tmp_path)}
+
+
+def release_folder(tmp_path: Path, tables: str | None) -> Path:
+    harness = tmp_path / "project" / "harness"
+    harness.mkdir(parents=True)
+    if tables is not None:
+        (harness / "pyproject.toml").write_text(PROJECT_TABLE + tables)
+    return harness
+
+
+def locked_release(tmp_path: Path, environ: dict[str, str]) -> Path:
+    harness = release_folder(tmp_path, LISTED_GROUPS + DEFINED_GROUPS)
+    locked = ToolRunner(environ).run(["uv", "lock"], cwd=harness)
+    assert locked.ok, locked.stderr
+    return harness
+
+
+def test_groups__when_the_release_lists_default_groups__then_those_names_in_order(tmp_path):
+    harness = release_folder(tmp_path, LISTED_GROUPS + DEFINED_GROUPS)
+    assert HarnessEnvironment(harness, ScriptedRunner(FAILED_DOWNLOAD)).groups() == ("intake", "control-pane")
+
+
+@pytest.mark.parametrize(
+    "tables",
+    [None, DEFINED_GROUPS, '[tool.uv]\ndefault-groups = "all"\n\n' + DEFINED_GROUPS],
+    ids=["no pyproject.toml", "no default-groups", "every group"],
+)
+def test_sync__when_the_release_names_no_group_list__then_it_fails_before_uv_runs(tmp_path, tables):
+    harness = release_folder(tmp_path, tables)
+    runner = ScriptedRunner(FAILED_DOWNLOAD)
+    with pytest.raises(StepFailed) as failure:
+        HarnessEnvironment(harness, runner).sync()
+    assert str(harness / "pyproject.toml") in str(failure.value)
+    assert str(failure.value).count(str(harness / "pyproject.toml")) == 1
+    assert runner.calls == []
+
+
+def test_sync__when_the_release_is_locked__then_uv_makes_the_environment_inside_harness(tmp_path, offline_uv):
+    harness = locked_release(tmp_path, offline_uv)
+    HarnessEnvironment(harness, ToolRunner(offline_uv)).sync()
+    assert (harness / ".venv" / "pyvenv.cfg").is_file()
+    assert [entry.name for entry in harness.parent.iterdir()] == ["harness"]
+
+
+@pytest.mark.parametrize(
+    ("edit", "shell", "kit_fix"),
+    [
+        (
+            lambda text: text.replace('["intake", "control-pane"]', '["intake"]'),
+            {"FORCE_COLOR": "1"},
+            "do not run uv lock in harness/",
+        ),
+        (
+            lambda text: text.replace("[tool.uv]\n", '[tool.uv]\nrequired-version = ">=99"\n'),
+            {},
+            "install a uv in that range",
+        ),
+    ],
+    ids=["lock does not match, in a shell that forces colour", "uv outside required-version"],
+)
+def test_sync__when_uv_refuses_with_advice_that_is_wrong_in_harness__then_the_failure_gives_the_kit_s_fix(
+    tmp_path, offline_uv, edit, shell, kit_fix
+):
+    harness = locked_release(tmp_path, offline_uv)
+    pyproject = harness / "pyproject.toml"
+    pyproject.write_text(edit(pyproject.read_text()))
+    with pytest.raises(StepFailed) as failure:
+        HarnessEnvironment(harness, ToolRunner({**offline_uv, **shell})).sync()
+    message = str(failure.value)
+    assert str(harness) in message
+    assert "error:" in message
+    assert kit_fix in message
+    assert "hint:" not in message
+
+
+def test_sync__when_uv_fails__then_the_failure_carries_what_a_person_needs_to_act(tmp_path):
+    harness = release_folder(tmp_path, LISTED_GROUPS + DEFINED_GROUPS)
+    runner = ScriptedRunner(FAILED_DOWNLOAD)
+    with pytest.raises(StepFailed) as failure:
+        HarnessEnvironment(harness, runner).sync()
+    message = str(failure.value)
+    assert runner.calls == [(("uv", "sync", "--locked"), harness)]
+    assert str(harness) in message
+    assert "intake, control-pane" in message
+    assert UV_ERROR_LINE in message
+    assert (
+        "uv could not download a package the release needs: Connection refused (os error 61); run the command "
+        "again once that download can succeed" in message
+    )
+    assert "could not reach its package index" not in message

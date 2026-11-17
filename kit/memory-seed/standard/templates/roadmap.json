@@ -1,0 +1,128 @@
+{
+  "schema_version": "1.0",
+  "module": "example",
+  "feature_prefix": "EXM",
+  "summary": "The scheduler core (EXM-001, EXM-003) merged in #118 at c41d92e07. The tables, the CSV writer and the queue worker are in progress. v1 waits on Q-example-9002 and Q-example-9003.",
+  "iterations": [
+    {
+      "id": "v0",
+      "goal": "A saved report runs on a daily, weekly or monthly schedule and its creator gets an emailed link to the CSV file.",
+      "done_when": "A schedule created in the UI writes a CSV at its creator's local time and emails a working link, and a run that fails is retried once and then reported to its creator.",
+      "acceptance": [
+        "AC-v0-1: A daily, weekly or monthly schedule starts within one minute of its local time in its creator's time zone, including on the two clock-change days of the year.",
+        "AC-v0-2: Each run writes a new CSV file named from the report id and the run's UTC time; no earlier file is overwritten.",
+        "AC-v0-3: A failed run is retried once after 15 minutes; if the retry fails, the creator is emailed the reason and no partial file is left.",
+        "AC-v0-4: The emailed link opens the file for 7 days and shows a clear expired page afterwards.",
+        "AC-v0-5: Editing or pausing a schedule changes its next run at once and never starts a run by itself.",
+        "AC-v0-6: A report of up to 100,000 rows exports within five minutes without meeting the 60-second request limit."
+      ],
+      "artifact_rev": "c41d92e07",
+      "legacy_ids": ["scheduled-export"]
+    },
+    {
+      "id": "v1",
+      "goal": "Let a schedule send its file to a list of recipients, and add an Export now button.",
+      "done_when": "Every recipient on a schedule gets the link, and Export now writes a file named like a scheduled one.",
+      "legacy_ids": ["scheduled-export/v1"]
+    },
+    {
+      "id": "v2",
+      "goal": "Deliver the file to a shared folder as well as by email.",
+      "done_when": "A schedule with a folder target writes its file there when the email goes out, and an unreachable folder is reported like a failed run.",
+      "legacy_ids": ["scheduled-export/v2"]
+    }
+  ],
+  "features": [
+    {
+      "id": "EXM-001",
+      "iteration": "v0",
+      "title": "Schedule model: report, frequency, time of day, time zone",
+      "status": "done",
+      "priority": 1,
+      "depends_on": [],
+      "parallel_with": ["EXM-002"],
+      "acceptance": [],
+      "decision_refs": ["D-T-9010"],
+      "passes_review": true,
+      "artifact_rev": "c41d92e07",
+      "legacy_ids": ["scheduled-export/T0.1"]
+    },
+    {
+      "id": "EXM-002",
+      "iteration": "v0",
+      "title": "Tables export_schedules and export_runs",
+      "status": "in_progress",
+      "priority": 2,
+      "depends_on": [],
+      "parallel_with": ["EXM-001"],
+      "acceptance": [],
+      "decision_refs": ["D-CTO-9001"],
+      "passes_review": false,
+      "artifact_rev": null,
+      "legacy_ids": ["scheduled-export/T0.2"]
+    },
+    {
+      "id": "EXM-003",
+      "iteration": "v0",
+      "title": "Next-run calculator: local time to a UTC instant, clock changes included",
+      "status": "done",
+      "priority": 3,
+      "depends_on": ["EXM-001"],
+      "parallel_with": [],
+      "acceptance": [],
+      "decision_refs": ["D-T-9010"],
+      "passes_review": true,
+      "artifact_rev": "c41d92e07",
+      "legacy_ids": ["scheduled-export/T0.3"]
+    },
+    {
+      "id": "EXM-004",
+      "iteration": "v0",
+      "title": "CSV writer: header row, UTF-8, quoted fields, one new file per run",
+      "status": "in_progress",
+      "priority": 4,
+      "depends_on": ["EXM-003"],
+      "parallel_with": [],
+      "acceptance": [
+        "AC-v0-2: Each run writes a new CSV file named from the report id and the run's UTC time; no earlier file is overwritten."
+      ],
+      "decision_refs": ["D-T-9001", "D-T-9005"],
+      "passes_review": false,
+      "artifact_rev": null,
+      "legacy_ids": ["scheduled-export/T0.4"]
+    },
+    {
+      "id": "EXM-005",
+      "iteration": "v0",
+      "title": "Queue worker: run the report, write the file, retry once, reschedule",
+      "status": "in_progress",
+      "priority": 5,
+      "depends_on": ["EXM-002", "EXM-004"],
+      "parallel_with": ["EXM-006"],
+      "acceptance": [
+        "AC-v0-3: A failed run is retried once after 15 minutes; if the retry fails, the creator is emailed the reason and no partial file is left.",
+        "AC-v0-6: A report of up to 100,000 rows exports within five minutes without meeting the 60-second request limit."
+      ],
+      "decision_refs": ["D-T-9013", "D-T-9019"],
+      "passes_review": false,
+      "artifact_rev": null,
+      "legacy_ids": ["scheduled-export/T0.5"]
+    },
+    {
+      "id": "EXM-006",
+      "iteration": "v0",
+      "title": "Email the download link and expire it after 7 days",
+      "status": "pending",
+      "priority": 6,
+      "depends_on": ["EXM-004"],
+      "parallel_with": ["EXM-005"],
+      "acceptance": [
+        "AC-v0-4: The emailed link opens the file for 7 days and shows a clear expired page afterwards."
+      ],
+      "decision_refs": ["D-T-9007", "D-T-9016", "D-T-9017"],
+      "passes_review": false,
+      "artifact_rev": null,
+      "legacy_ids": ["scheduled-export/T0.6"]
+    }
+  ]
+}

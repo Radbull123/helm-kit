@@ -1,0 +1,8 @@
+{
+  "name": "helm",
+  "owner": { "name": "helm-kit" },
+  "description": "The one plugin a helm-kit project loads: the harness checked out in harness/.",
+  "plugins": [
+    { "name": "helm", "source": "." }
+  ]
+}

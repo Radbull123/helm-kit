@@ -1,0 +1,4 @@
+#!/bin/sh
+if [ "$1" = "web" ]; then shift; exec "$(dirname "$0")/harness-web" "$@"; fi
+if [ "$1" = "progress" ]; then shift; exec python3 "$(dirname "$0")/harness_progress.py" "$@"; fi
+exec python3 "$(dirname "$0")/harness.py" "$@"

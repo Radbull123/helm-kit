@@ -1,0 +1,112 @@
+"""Turns a urlencoded owner form into one validated action, with the standard library's parse_qs (no python-multipart)."""
+
+from __future__ import annotations
+
+import re
+from typing import Annotated, Literal, Self
+from urllib.parse import parse_qs
+
+from pydantic import AfterValidator, Field, StringConstraints, ValidationError, model_validator
+
+from harness_control_plane.models import FrozenModel
+
+QUESTION_ID = r"^Q-[a-z]+-[0-9]{4}$"
+DECISION_ID = r"^D-(?:T|CTO|P)-[0-9]{4}$"
+REC_TAG = r"^rec:[0-9a-f]{8}$"
+MAX_WORDS = 2000
+MAX_FORM_FIELDS = 12
+CSRF_FIELD = "csrf"
+CONFIRM_FIELD = "confirm"
+CODE_FIELD = "code"
+TOKEN_FIELDS = frozenset({CSRF_FIELD, CONFIRM_FIELD})
+WORDLESS_CHOICES = frozenset({"approve", "ok"})
+
+WORD_CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def without_control_characters(words: str) -> str:
+    """Tab, newline and the carriage return a textarea sends are text; every other C0 control and DEL is refused."""
+    if WORD_CONTROL_CHARACTERS.search(words):
+        raise ValueError("words hold a control character")
+    return words
+
+
+Words = Annotated[str, StringConstraints(max_length=MAX_WORDS), AfterValidator(without_control_characters)]
+
+
+class FormRefused(Exception):
+    """The body is not exactly one well-formed owner form."""
+
+
+def require_words_rule(choice: str, words: str) -> None:
+    if choice in WORDLESS_CHOICES and words:
+        raise ValueError(f"{choice} carries no words")
+    if choice not in WORDLESS_CHOICES and not words.strip():
+        raise ValueError(f"{choice} needs words")
+
+
+class AnswerAction(FrozenModel):
+    kind: Literal["answer"]
+    question_id: Annotated[str, StringConstraints(pattern=QUESTION_ID)]
+    mode: Literal["approve", "answer", "partial"]
+    rec_tag: Annotated[str, StringConstraints(pattern=REC_TAG)]
+    words: Words = ""
+
+    @model_validator(mode="after")
+    def words_fit_the_mode(self) -> Self:
+        require_words_rule(self.mode, self.words)
+        return self
+
+    @property
+    def target_id(self) -> str:
+        return self.question_id
+
+
+class VerdictAction(FrozenModel):
+    kind: Literal["verdict"]
+    decision_id: Annotated[str, StringConstraints(pattern=DECISION_ID)]
+    verdict: Literal["ok", "no", "clarify"]
+    rec_tag: Annotated[str, StringConstraints(pattern=REC_TAG)]
+    words: Words = ""
+
+    @model_validator(mode="after")
+    def words_fit_the_verdict(self) -> Self:
+        require_words_rule(self.verdict, self.words)
+        return self
+
+    @property
+    def target_id(self) -> str:
+        return self.decision_id
+
+
+OwnerAction = Annotated[AnswerAction | VerdictAction, Field(discriminator="kind")]
+
+
+class OwnerForm(FrozenModel):
+    action: OwnerAction
+    confirm: str = ""
+
+
+def form_fields(body: bytes) -> dict[str, str]:
+    """Strict urlencoded parsing: UTF-8 only, at most a few fields, and a field named twice is refused."""
+    try:
+        parsed = parse_qs(body.decode("utf-8"), keep_blank_values=True, strict_parsing=True, max_num_fields=MAX_FORM_FIELDS, errors="strict")
+    except (UnicodeDecodeError, ValueError) as error:
+        raise FormRefused("not a well-formed urlencoded form") from error
+    if any(len(values) != 1 for values in parsed.values()):
+        raise FormRefused("a field is given more than once")
+    return {name: values[0] for name, values in parsed.items()}
+
+
+def owner_form(fields: dict[str, str]) -> OwnerForm:
+    action_fields = {name: value for name, value in fields.items() if name not in TOKEN_FIELDS}
+    try:
+        return OwnerForm.model_validate({"action": action_fields, "confirm": fields.get(CONFIRM_FIELD, "")})
+    except ValidationError as error:
+        raise FormRefused("the form does not describe one owner action") from error
+
+
+def unlock_code(fields: dict[str, str]) -> str:
+    if set(fields) != {CODE_FIELD}:
+        raise FormRefused("the unlock form holds exactly one field, code")
+    return fields[CODE_FIELD]

@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""helm-kit: tag releases of the harness and install them into projects. Run it in your own terminal.
+
+Whichever python3 the shell found starts this file first, so it is written for any Python from 3.8 on. It hands the
+work to this clone's own environment, `.venv/`, because that is where the tool's libraries are; without that
+environment it says how to build it, and it restarts into it at most once.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sys
+from pathlib import Path
+
+# One version for the whole repository. This copy is read before kit/ is on sys.path, so it cannot be imported from
+# helm_kit.pinned_python; it is kept equal to .python-version, pyproject.toml and that module by hand.
+PINNED_PYTHON = (3, 12)
+ENTRY_FILE = Path(__file__).resolve()
+KIT_ROOT = ENTRY_FILE.parent
+REPOSITORY_ENVIRONMENT = KIT_ROOT / ".venv"
+REPOSITORY_PYTHON = REPOSITORY_ENVIRONMENT / "bin" / "python"
+ENVIRONMENT_FILE = REPOSITORY_ENVIRONMENT / "pyvenv.cfg"
+# uv writes `version_info = 3.12`, `python -m venv` writes `version = 3.12.15`.
+ENVIRONMENT_VERSION = re.compile(r"^version(?:_info)?\s*=\s*((\d+)\.(\d+)\S*)", re.MULTILINE)
+EXIT_REFUSED = 2
+RELAUNCH_MARKER = "HELM_KIT_RELAUNCHED"
+NEEDS_ITS_ENVIRONMENT = (
+    "helm-kit runs on this clone's own Python environment, {environment}, {problem}; "
+    "build it with: uv sync --group dev --project {clone}"
+)
+RESTARTED_ONCE = (
+    "helm-kit is not running on this clone's own Python environment, {environment}, although {marker} says it "
+    "already restarted there (this run's python is {python}); unset {marker} if your shell sets it, or else "
+    "rebuild the environment with: uv sync --group dev --project {clone}"
+)
+OLD_PYTHON = "helm-kit needs Python {needed} or newer; this is {found}"
+NO_INTERPRETER = "which is missing or has no bin/python that can be started"
+NO_VERSION = "whose pyvenv.cfg names no Python version"
+CANNOT_IMPORT = "which cannot import {name}"
+OWN_PACKAGE = "helm_kit"
+
+
+def refuse(text: str) -> None:
+    sys.stderr.write(text + "\n")
+    sys.exit(EXIT_REFUSED)
+
+
+def refuse_environment(problem: str) -> None:
+    refuse(NEEDS_ITS_ENVIRONMENT.format(environment=REPOSITORY_ENVIRONMENT, problem=problem, clone=KIT_ROOT))
+
+
+def environment_version() -> tuple[str, tuple[int, int]] | None:
+    """The Python version this clone's environment was built for, as its pyvenv.cfg writes it."""
+    try:
+        found = ENVIRONMENT_VERSION.search(ENVIRONMENT_FILE.read_text())
+    except (OSError, UnicodeDecodeError):
+        return None
+    return None if found is None else (found.group(1), (int(found.group(2)), int(found.group(3))))
+
+
+# Popped, so that the tool never passes the marker on to anything it starts.
+relaunched = os.environ.pop(RELAUNCH_MARKER, None) is not None
+
+if not os.access(REPOSITORY_PYTHON, os.X_OK):
+    refuse_environment(NO_INTERPRETER)
+
+# Decided before any restart, so a python that is not an environment's interpreter is refused, never restarted into.
+version = environment_version()
+if version is None:
+    refuse_environment(NO_VERSION)
+elif version[1] < PINNED_PYTHON:
+    sys.exit(OLD_PYTHON.format(needed=".".join(str(part) for part in PINNED_PYTHON), found=version[0]))
+
+if Path(sys.prefix).resolve() != REPOSITORY_ENVIRONMENT.resolve():
+    if relaunched:
+        refuse(
+            RESTARTED_ONCE.format(
+                environment=REPOSITORY_ENVIRONMENT, marker=RELAUNCH_MARKER, python=sys.executable, clone=KIT_ROOT
+            )
+        )
+    os.environ[RELAUNCH_MARKER] = "1"
+    os.execv(str(REPOSITORY_PYTHON), [str(REPOSITORY_PYTHON), str(ENTRY_FILE), *sys.argv[1:]])
+
+# The kit repo's working tree stays free of byte-code folders.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(KIT_ROOT / "kit"))
+
+try:
+    from helm_kit.cli import console_main
+except ImportError as error:
+    # A library the environment lacks, or holds without a name the tool imports, is refused;
+    # the package's own missing module is a defect and stays a traceback.
+    if error.name is None or error.name == OWN_PACKAGE or error.name.startswith(OWN_PACKAGE + "."):
+        raise
+    refuse_environment(CANNOT_IMPORT.format(name=error.name))
+
+if __name__ == "__main__":
+    sys.exit(console_main())

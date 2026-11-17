@@ -1,0 +1,103 @@
+{
+  "spec": "rec-tag-v1",
+  "sections": [
+    {
+      "name": "plain",
+      "section": "B plus C.",
+      "normalised": "B plus C.",
+      "tag": "rec:114d8583"
+    },
+    {
+      "name": "surrounding-whitespace",
+      "section": "\n\n  B plus C.  \n\n",
+      "normalised": "B plus C.",
+      "tag": "rec:114d8583"
+    },
+    {
+      "name": "internal-newlines-and-tabs",
+      "section": "B plus\n\tC.",
+      "normalised": "B plus C.",
+      "tag": "rec:114d8583"
+    },
+    {
+      "name": "crlf",
+      "section": "B plus\r\nC.",
+      "normalised": "B plus C.",
+      "tag": "rec:114d8583"
+    },
+    {
+      "name": "html-comment",
+      "section": "B <!-- a note\nover two lines --> plus C.",
+      "normalised": "B plus C.",
+      "tag": "rec:114d8583"
+    },
+    {
+      "name": "nfd-accent",
+      "section": "Café first.",
+      "normalised": "Café first.",
+      "tag": "rec:3cccedf2"
+    },
+    {
+      "name": "nfc-accent",
+      "section": "Café first.",
+      "normalised": "Café first.",
+      "tag": "rec:3cccedf2"
+    },
+    {
+      "name": "non-ascii-space-kept",
+      "section": "B plus C.",
+      "normalised": "B plus C.",
+      "tag": "rec:8febe234"
+    },
+    {
+      "name": "empty",
+      "section": "   \n  ",
+      "normalised": "",
+      "tag": "rec:none"
+    },
+    {
+      "name": "different-recommendation",
+      "section": "A, keep as is.",
+      "normalised": "A, keep as is.",
+      "tag": "rec:684746cd"
+    }
+  ],
+  "records": [
+    {
+      "name": "question",
+      "id": "Q-alpha-0001",
+      "text": "---\nid: Q-alpha-0001\nstatus: open\n---\n# Q-alpha-0001 · T\n\n## Context\nC.\n\n## What the team would do\nR1: ship option one.\n\n## Already checked\n- x\n",
+      "tag": "rec:c0fdecaf"
+    },
+    {
+      "name": "question-changed",
+      "id": "Q-alpha-0001",
+      "text": "---\nid: Q-alpha-0001\nstatus: open\n---\n# Q-alpha-0001 · T\n\n## Context\nC.\n\n## What the team would do\nR2: keep the export format rule.\n\n## Already checked\n- x\n",
+      "tag": "rec:147db08e"
+    },
+    {
+      "name": "question-no-section",
+      "id": "Q-alpha-0002",
+      "text": "---\nid: Q-alpha-0002\n---\n# Q-alpha-0002 · T\n\n## Context\nC.\n",
+      "tag": "rec:none"
+    },
+    {
+      "name": "escalation",
+      "id": "E-0009",
+      "text": "---\nid: E-0009\nstatus: open\n---\n# E-0009 · T\n\n## Options\n- A\n\n## Recommendation\nB, because it has no bias.\n\n## Owner's answer\n_Open._\n",
+      "tag": "rec:b0776e69"
+    },
+    {
+      "name": "escalation-ignores-would-do",
+      "id": "E-0010",
+      "text": "---\nid: E-0010\n---\n# E-0010 · T\n\n## What the team would do\nIgnored for an escalation.\n\n## Recommendation\nB.\n",
+      "tag": "rec:be651d5a"
+    },
+    {
+      "name": "heading-in-frontmatter-ignored",
+      "id": "Q-alpha-0003",
+      "text": "---\nid: Q-alpha-0003\nnote: \"## What the team would do\"\n---\n# Q-alpha-0003 · T\n\n## What the team would do\nReal one.\n",
+      "tag": "rec:1ee8b24c"
+    }
+  ]
+}

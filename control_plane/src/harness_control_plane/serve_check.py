@@ -1,0 +1,106 @@
+"""`harness web check`: helm-kit must know the pane can serve before it says so, and must leave nothing running.
+
+The app is started in this process through the ASGI protocol and asked for its home page once, so the whole pane
+answers (settings, memory, app, lifespan, gates, a page) and no port is bound, no thread outlives the call.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from fastapi import FastAPI
+
+CAN_SERVE = "control plane: can serve"
+CANNOT_SERVE = "control plane: cannot serve: {reason}"
+HOME_PATH = "/"
+HTTP_OK = 200
+VALUE_ERROR_PREFIX = "Value error, "
+# The same value as settings.LOOPBACK_HOST, which this module cannot import at its top: settings reads the project file when it is imported.
+LOOPBACK_HOST = "127.0.0.1"
+ASGI = {"version": "3.0"}
+STARTUP_FAILED = "lifespan.startup.failed"
+ERROR_SEPARATOR = "; "
+START_UP_FAILED = "its start-up failed"
+NO_ANSWER = "its home page sent no answer"
+NOT_OK = "its home page answered {status}"
+
+
+class StartUpFailed(RuntimeError):
+    """The app's lifespan failed to start; the message is the error it ended with, already one line."""
+
+
+def build_app() -> tuple[FastAPI, int]:
+    """The app and the port it would listen on. The imports are here so that a pane missing a library says so, not a traceback."""
+    import uvicorn  # noqa: F401 - the server `harness web` starts; a pane without it cannot serve
+
+    from harness_control_plane.app import create_app
+    from harness_control_plane.settings import WebSettings
+
+    settings = WebSettings()
+    return create_app(settings), settings.port
+
+
+async def home_status(app: FastAPI, port: int) -> int:
+    """The status of one `GET HOME_PATH` served to the app itself, between its lifespan's startup and shutdown."""
+    startup, events = asyncio.Queue(), asyncio.Queue()
+    await startup.put({"type": "lifespan.startup"})
+    lifespan = asyncio.create_task(app({"type": "lifespan", "asgi": ASGI, "state": {}}, startup.get, events.put))
+    started = await events.get()
+    if started["type"] == STARTUP_FAILED:
+        await asyncio.gather(lifespan, return_exceptions=True)
+        message = started.get("message", "").strip()
+        raise StartUpFailed(message.splitlines()[-1] if message else START_UP_FAILED)  # the last line of a traceback names the error
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    # The pane's LocalHostGate refuses any Host that is not a loopback name with the port it would listen on.
+    scope = {"type": "http", "asgi": ASGI, "http_version": "1.1", "method": "GET", "scheme": "http", "path": HOME_PATH,
+             "raw_path": HOME_PATH.encode(), "query_string": b"", "root_path": "", "state": {},
+             "headers": [(b"host", f"{LOOPBACK_HOST}:{port}".encode())], "client": (LOOPBACK_HOST, 0), "server": (LOOPBACK_HOST, port)}
+    try:
+        await app(scope, receive, send)
+    finally:
+        await startup.put({"type": "lifespan.shutdown"})
+        await events.get()
+        await lifespan
+    answered = [message["status"] for message in sent if message["type"] == "http.response.start"]
+    if not answered:
+        raise RuntimeError(NO_ANSWER)
+    return answered[0]
+
+
+def failure_reason(error: Exception) -> str:
+    """One line: a refused setting as the setting's own sentence, anything else as its type and first line."""
+    if isinstance(error, StartUpFailed):
+        return str(error)
+    pydantic = sys.modules.get("pydantic")
+    if pydantic is not None and isinstance(error, pydantic.ValidationError):
+        return ERROR_SEPARATOR.join(detail["msg"].removeprefix(VALUE_ERROR_PREFIX) for detail in error.errors())
+    return f"{type(error).__name__}: {(str(error).splitlines() or [''])[0]}"
+
+
+def main() -> int:
+    """Print the one line and return the exit code; whatever stops the pane is the answer, so this never raises."""
+    try:
+        app, port = build_app()
+        status = asyncio.run(home_status(app, port))
+    except Exception as error:  # noqa: BLE001 - whatever stops the pane is the answer, never a traceback
+        print(CANNOT_SERVE.format(reason=failure_reason(error)))
+        return 1
+    if status != HTTP_OK:
+        print(CANNOT_SERVE.format(reason=NOT_OK.format(status=status)))
+        return 1
+    print(CAN_SERVE)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,251 @@
+"""The guard's refusals, pinned through the one door Claude Code uses: a guard that stops refusing still exits 0
+and allows the call, so only a test that sends it real tool calls notices.
+
+`role_guard.py` has no entry point of its own and loads inside `memory_guard.py`, the PreToolUse hook Claude Code runs.
+Its rules are therefore tested through that door.
+"""
+
+import shutil
+
+import pytest
+
+from kit.tests.hook_runs import (
+    HELM_SESSION_ID,
+    MEMORY_FOLDER,
+    ROLE_FILE_NAME,
+    denial,
+    installed_project,
+    project_layout,
+    run_hook,
+    template_entries,
+    tool_call,
+)
+
+GUARD_HOOK = "memory_guard.py"
+HELM_ONLY_COMMAND = "harness decide helm --statement x"
+GUARD_MATCHER = "Write|Edit|MultiEdit|NotebookEdit|Bash"
+STATE_FOLDER = "helm-state"
+
+
+def bash(project, command, **who):
+    return tool_call(project, "Bash", {"command": command}, **who)
+
+
+def write(project, path, **who):
+    return tool_call(project, "Write", {"file_path": str(path), "content": "x"}, **who)
+
+
+# Red when, in a scratch copy, R5 is deleted: all 13 refused cases. Each R13 form on its own (`sed w`, `find -delete`,
+# `find -exec rm`, and each of the eight names in `EXTRA_OPERAND_WRITERS`) turns exactly its own case red.
+@pytest.mark.parametrize(("tool_name", "tool_input", "denied"), [
+    ("Write", {"file_path": "{project}/.harness/project.json", "content": "x"}, True),
+    ("Bash", {"command": "echo x > .harness/notes"}, True),
+    ("Bash", {"command": "sed -n 'w .harness/copy' README.md"}, True),
+    ("Bash", {"command": "find .harness -name '*.json' -delete"}, True),
+    ("Bash", {"command": "find .harness -type f -exec rm {} +"}, True),
+    ("Bash", {"command": "chmod 600 .harness/project.json"}, True),
+    ("Bash", {"command": "chown anna .harness/project.json"}, True),
+    ("Bash", {"command": "chgrp staff .harness/project.json"}, True),
+    ("Bash", {"command": "chflags uchg .harness/project.json"}, True),
+    ("Bash", {"command": "touch .harness/stamp"}, True),
+    ("Bash", {"command": "mkdir .harness/extra"}, True),
+    ("Bash", {"command": "rmdir .harness/state"}, True),
+    ("Bash", {"command": "unlink .harness/project.json"}, True),
+    ("Write", {"file_path": "{project}/notes.md", "content": "x"}, False),
+], ids=["write tool", "redirect", "sed w", "find delete", "find exec rm", "chmod", "chown", "chgrp", "chflags", "touch",
+        "mkdir", "rmdir", "unlink", "outside the folder"])
+def test_write__when_it_lands_in_a_control_folder__then_denied(hook_project, git_environ, tool_name, tool_input, denied):
+    filled = {key: value.replace("{project}", str(hook_project)) for key, value in tool_input.items()}
+    reason = denial(run_hook(hook_project, GUARD_HOOK, tool_call(hook_project, tool_name, filled), git_environ))
+    assert (reason is not None) is denied
+    assert not denied or "only helm-kit and the lead write it" in reason
+
+
+# Red when, in a scratch copy, R6 is deleted: the 3 refused cases. `own_module`'s Helm-sub-agent branch deleted turns
+# the `Helm sub-agent, other module` case red.
+@pytest.mark.parametrize(("memory_path", "who", "own_module"), [
+    ("modules/billing/notes.md", {"role": "team:billing"}, None),
+    ("modules/ops/notes.md", {"role": "team:billing"}, "modules/billing/"),
+    ("principles.md", {"role": "team:billing"}, "modules/billing/"),
+    ("modules/helm/notes.md", {"agent_id": "a1"}, None),
+    ("modules/billing/notes.md", {"agent_id": "a1"}, "modules/helm/"),
+], ids=["team, own module", "team, other module", "team, memory root", "Helm sub-agent, helm", "Helm sub-agent, other module"])
+def test_bound_write__when_outside_the_sessions_own_module__then_denied_naming_it(hook_project, git_environ, memory_path, who, own_module):
+    environ = {**git_environ, **({"HARNESS_ROLE": who["role"]} if "role" in who else {})}
+    session = {"session_id": HELM_SESSION_ID, "agent_id": who["agent_id"]} if "agent_id" in who else {}
+    call = write(hook_project, hook_project / MEMORY_FOLDER / memory_path, **session)
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, environ))
+    assert (reason is not None) is (own_module is not None)
+    assert own_module is None or own_module in reason
+
+
+# Red when, in a scratch copy, R1 is deleted: the 4 refused cases.
+@pytest.mark.parametrize(("command", "named_call"), [
+    ("harness owner approve Q-billing-0001", "harness owner"),
+    ("harness web unlock", "harness web unlock"),
+    ("harness-web unlock", "harness web unlock"),
+    ("sh -c 'harness owner approve Q-billing-0001'", "harness owner"),
+    ("harness status helm", None),
+], ids=["harness owner", "harness web unlock", "harness-web unlock", "inside sh -c", "any other harness call"])
+def test_owner_only_call__when_even_helms_main_thread_runs_it__then_denied_naming_the_call(hook_project, git_environ, command, named_call):
+    reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command, session_id=HELM_SESSION_ID), git_environ))
+    assert (reason is not None) is (named_call is not None)
+    assert named_call is None or named_call in reason
+
+
+# Red when, in a scratch copy, R2 is deleted: the 2 refused cases.
+@pytest.mark.parametrize(("session_id", "agent_id", "role", "denied"), [
+    ("s1", None, "team:billing", True),
+    (HELM_SESSION_ID, "a1", None, True),
+    (HELM_SESSION_ID, None, None, False),
+], ids=["a team session", "a sub-agent of Helm", "Helm's main thread"])
+def test_helm_only_command__when_not_run_by_helms_main_thread__then_denied_naming_harness_ask(hook_project, git_environ, session_id, agent_id, role, denied):
+    environ = {**git_environ, **({"HARNESS_ROLE": role} if role else {})}
+    call = bash(hook_project, HELM_ONLY_COMMAND, session_id=session_id, agent_id=agent_id)
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, environ))
+    assert (reason is not None) is denied
+    assert not denied or "harness ask" in reason
+
+
+# Red when, in a scratch copy, R3 is deleted: the 2 refused cases.
+@pytest.mark.parametrize(("command", "denied"), [
+    ("HARNESS_ROLE=team:ops harness status helm", True),
+    ("export HARNESS_ROLE=team:ops", True),
+    ('echo "$HARNESS_ROLE"', False),
+], ids=["assignment", "export", "reading it"])
+def test_role_variable__when_a_command_sets_it__then_denied(hook_project, git_environ, command, denied):
+    reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), git_environ))
+    assert (reason is not None) is denied
+    assert not denied or "HARNESS_ROLE" in reason
+
+
+# Red when, in a scratch copy, R14 is deleted: the 2 refused cases.
+@pytest.mark.parametrize(("command", "denied"), [
+    ("rg --pre cat needle .", True),
+    ("rg --pre=cat needle .", True),
+    ("rg needle .", False),
+], ids=["separate value", "joined value", "plain search"])
+def test_ripgrep__when_given_a_preprocessor__then_denied(hook_project, git_environ, command, denied):
+    reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), git_environ))
+    assert (reason is not None) is denied
+    assert not denied or "rg --pre" in reason
+
+
+# Red when, in a scratch copy, R11 is deleted: the 2 refused cases.
+@pytest.mark.parametrize(("command", "session_id", "role", "denied"), [
+    ("harness ask ops Q-ops-0001 --question y", "s1", "team:billing", True),
+    ("harness ask billing Q-billing-0001 --question y", "s1", "team:billing", False),
+    ("harness ask ops Q-ops-0001 --question y", HELM_SESSION_ID, None, True),
+    ("harness ask ops Q-ops-0001 --add-tag owner --approved-by D-T-9001", HELM_SESSION_ID, None, False),
+], ids=["team, other team's", "team, its own", "Helm, other team's", "Helm, owner backfill"])
+def test_question_revision__when_it_is_another_teams_question__then_denied_naming_it(hook_project, git_environ, command, session_id, role, denied):
+    environ = {**git_environ, **({"HARNESS_ROLE": role} if role else {})}
+    reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command, session_id=session_id), environ))
+    assert (reason is not None) is denied
+    assert not denied or "Q-ops-0001" in reason
+
+
+# Red when, in a scratch copy, R4 is deleted: the 3 refused cases. `guarded_scopes` dropping guarded projects turns the
+# `a guarded project's` case red.
+@pytest.mark.parametrize(("target", "tool", "denied"), [
+    ("project", "Write", True),
+    ("project", "Bash", True),
+    ("other", "Write", True),
+    ("sibling", "Write", False),
+], ids=["own, write tool", "own, redirect", "a guarded project's", "a file beside it"])
+def test_role_file__when_a_session_writes_it__then_denied(tmp_path, git_environ, target, tool, denied):
+    # state_dir outside .harness/, so the control-folder rule cannot answer for R4
+    other = project_layout(tmp_path / "other", state_dir=STATE_FOLDER)
+    project = installed_project(tmp_path / "project", state_dir=STATE_FOLDER, guarded_projects=[str(other)])
+    path = {"project": project / STATE_FOLDER / ROLE_FILE_NAME, "other": other / STATE_FOLDER / ROLE_FILE_NAME,
+            "sibling": project / STATE_FOLDER / "notes.md"}[target]
+    call = bash(project, f"echo x > {path}") if tool == "Bash" else write(project, path)
+    reason = denial(run_hook(project, GUARD_HOOK, call, git_environ))
+    assert (reason is not None) is denied
+    assert not denied or "Helm's session" in reason
+
+
+# Red when, in a scratch copy, the `guarded_roots=` argument in `settings_from_file` is deleted: this case, plus the
+# guarded-project cases of the role-file and broken-settings tests. `memory_guard` ignoring other memories turns the
+# `listed` case red.
+@pytest.mark.parametrize("listed", [True, False], ids=["listed in guarded_projects", "not listed"])
+def test_other_memory__when_its_project_is_guarded__then_its_records_are_guarded_too(tmp_path, git_environ, listed):
+    other = project_layout(tmp_path / "other")
+    project = installed_project(tmp_path / "project", **({"guarded_projects": [str(other)]} if listed else {}))
+    record = other / MEMORY_FOLDER / "decisions" / "D-T-9001.md"
+    reason = denial(run_hook(project, GUARD_HOOK, write(project, record), git_environ))
+    assert (reason is not None) is listed
+    assert not listed or "harness decide" in reason
+
+
+# Red when, in a scratch copy, `memory_guard`'s broken-settings refusal is deleted: both refused cases. The `wiring=`
+# argument in `settings_from_file` deleted turns the `a bad wiring` case red.
+@pytest.mark.parametrize(("broken", "tool", "named_field"), [
+    ({}, "Write", None),
+    ({"wiring": "nonsense"}, "Write", "wiring"),
+    ({"guarded_projects": "x"}, "Bash", "guarded_projects"),
+], ids=["sound settings", "a bad wiring, a write", "a bad guarded_projects, a command"])
+def test_any_call__when_the_project_settings_are_broken__then_denied_naming_the_field(tmp_path, git_environ, broken, tool, named_field):
+    project = installed_project(tmp_path / "project", **broken)
+    call = bash(project, "ls") if tool == "Bash" else write(project, project / "notes.md")
+    reason = denial(run_hook(project, GUARD_HOOK, call, git_environ))
+    assert (reason is not None) is (named_field is not None)
+    assert named_field is None or named_field in reason
+
+
+# Red when, in a scratch copy, `memory_guard`'s fallback is deleted (`return fallback_helm_only_refusal(…)` becomes
+# `return None`): the refused case.
+@pytest.mark.parametrize(("command", "denied"), [
+    (HELM_ONLY_COMMAND, True),
+    ("harness status helm", False),
+], ids=["a Helm-only command", "any other command"])
+def test_helm_only_command__when_the_role_guard_cannot_load__then_denied_even_to_helm(hook_project, git_environ, command, denied):
+    (hook_project / "harness" / "hooks" / "role_guard.py").unlink()
+    reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command, session_id=HELM_SESSION_ID), git_environ))
+    assert (reason is not None) is denied
+    assert not denied or "ROLE GUARD MISSING" in reason
+
+
+# Red when, in a scratch copy, `Bash` is dropped from the template's matcher.
+def test_guard_matcher__when_read_from_the_template__then_it_is_exactly_the_calls_the_guard_reads():
+    """Compared whole: it must still send the guard every file write by a tool and every Bash command."""
+    matchers = [matcher for matcher, command in template_entries("PreToolUse") if GUARD_HOOK in command]
+    assert matchers == [GUARD_MATCHER]
+
+
+def hooks_belong_to(project, workspace):
+    """Lets `project` run the hooks of `workspace`: the hooks find their workspace from where their own files resolve."""
+    shutil.rmtree(project / "harness" / "hooks")
+    (project / "harness" / "hooks").symlink_to(workspace / "harness" / "hooks")
+
+
+# Red when, in a scratch copy, the new check in `target_refusal` is deleted: the 5 refused cases. Taking the hooks' own
+# workspace out of `guarded_scopes` turns the `hooks' own workspace` case red, taking guarded projects out turns the
+# `a guarded project's release` case red, and dropping `inside`'s case folding turns the `another letter case` case red.
+@pytest.mark.parametrize(("target", "denied"), [
+    ("a hook file, write tool", True),
+    ("a hook file, redirect", True),
+    ("a guarded project's release", True),
+    ("the hooks' own workspace's release", True),
+    ("a release reached by another letter case", True),
+    ("a folder merely named harness", False),
+    ("uv sync in the release", False),
+])
+def test_write__when_it_lands_in_an_installed_release__then_denied_naming_the_upgrade(tmp_path, git_environ, target, denied):
+    other = project_layout(tmp_path / "other")
+    workspace = installed_project(tmp_path / "workspace")
+    project = installed_project(tmp_path / "project", guarded_projects=[str(other)])
+    if target == "the hooks' own workspace's release":
+        hooks_belong_to(project, workspace)
+    call = {
+        "a hook file, write tool": write(project, project / "harness" / "hooks" / "role_guard.py"),
+        "a hook file, redirect": bash(project, "echo x >> harness/hooks/memory_guard.py"),
+        "a guarded project's release": write(project, other / "harness" / "bin" / "harness.py"),
+        "the hooks' own workspace's release": write(project, workspace / "harness" / "hooks" / "role_guard.py"),
+        "a release reached by another letter case": write(project, project / "Harness" / "hooks" / "role_guard.py"),
+        "a folder merely named harness": write(project, project / "src" / "harness" / "runner.py"),
+        "uv sync in the release": bash(project, "cd harness && uv sync --locked"),
+    }[target]
+    reason = denial(run_hook(project, GUARD_HOOK, call, git_environ))
+    assert (reason is not None) is denied
+    assert not denied or "helm-kit upgrade" in reason

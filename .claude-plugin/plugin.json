@@ -1,0 +1,14 @@
+{
+  "name": "helm",
+  "description": "Helm: the harness's skills and agents for this project, loaded from the project's own harness/ folder.",
+  "license": "Apache-2.0",
+  "skills": ["./core/skills"],
+  "commands": ["./core/commands"],
+  "agents": [
+    "./core/agents/architecture-adviser.md",
+    "./core/agents/designer.md",
+    "./core/agents/developer.md",
+    "./core/agents/planner.md",
+    "./core/agents/reviewer.md"
+  ]
+}

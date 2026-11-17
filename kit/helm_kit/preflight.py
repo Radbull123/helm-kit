@@ -1,0 +1,216 @@
+"""Checks that run before the first write: tools, the project root and what already stands in the project."""
+
+from __future__ import annotations
+
+import os
+import re
+import tempfile
+from collections.abc import Sequence
+from pathlib import Path
+
+from helm_kit.folders import lies_in, same_folder
+from helm_kit.install_record import InstallRecord
+from helm_kit.kit_repo import is_a_checkout
+from helm_kit.kit_tree import KitTree, ReleaseProject
+from helm_kit.memory_seed import MemorySeed
+from helm_kit.module_skeleton import ModuleSeed, module_problems
+from helm_kit.outcome import Refusal
+from helm_kit.pinned_python import PINNED_PYTHON, REPORT_VERSION_SCRIPT, pinned_version
+from helm_kit.project_layout import (
+    CODEX_AGENTS_FILE,
+    CONTROL_FOLDER,
+    HARNESS_FOLDER,
+    INSTALL_RECORD_PATH,
+    PROJECT_FILE_PATH,
+)
+from helm_kit.project_settings_file import ProjectSettingsFile, profile_folder
+from helm_kit.project_tools import ENVIRONMENT_PROJECT_FILE, UV_ERROR_PREFIX, UV_PLAIN_OUTPUT, UV_VERSION_MARK
+from helm_kit.runner import Runner
+from helm_kit.wiring import ProjectWiring
+
+TOOL_FIXES = {
+    "git": "install the Xcode command line tools (xcode-select --install) or git from https://git-scm.com",
+    "python3": f"install Python {pinned_version()} or newer, for example: brew install python",
+    "uv": "install uv: https://docs.astral.sh/uv/getting-started/installation/",
+    "jq": "install jq, for example: brew install jq (the hook commands read their input with it)",
+}
+READ_ONLY_TOOLS = ("git",)
+SECRET_SCAN_TOOL = "gitleaks"
+SECRET_SCAN_FIX = (
+    "install gitleaks 8.20 or newer, for example: brew install gitleaks (every commit to the new memory runs it)"
+)
+SECRET_SCAN_WARNING = (
+    "warning: gitleaks is not on PATH; a memory with the kit's secret scan refuses every commit until it is "
+    "installed, for example: brew install gitleaks"
+)
+# The bare name is deliberate: the installed harness runs `exec python3`, so this asks the same PATH lookup the
+# harness will make, not the interpreter helm-kit itself happens to run on.
+PYTHON_VERSION_COMMAND = ("python3", "-c", REPORT_VERSION_SCRIPT)
+PYTHON_VERSION = re.compile(r"(\d+)\.(\d+)")
+# uv checks `required-version` before any project command, writes nothing and needs no interpreter, so asking it for
+# its version in a folder that holds only the release's pyproject.toml is the cheapest question it answers about the
+# range. Any other failure of the question (a broken uv.toml, UV_FROZEN, a dynamic version) is the sync's to report.
+UV_VERSION_COMMAND = ("uv", "version", "--short")
+UV_REFUSES_RELEASE = (
+    "uv refuses release {tag}: {uv_error}; [tool.uv] required-version, in the release's pyproject.toml or in a "
+    "uv.toml of yours, names the uv versions it accepts, so install a uv in that range, or, where the "
+    "command takes --to, choose another release, then run the command again; uv self update helps only when this uv "
+    "is too old"
+)
+# What uv appends after its error, advice that is wrong or not enough inside a project's harness/.
+UV_ADVICE_SEPARATOR = ". "
+# The check knows that a path of that name stands in the project, not that the project is installed: an owner's own
+# `harness/`, a file or a link by that name is refused the same way, and no install record is there to upgrade.
+INSTALL_PATHS_TAKEN = (
+    "{root} already has {found}, which install writes itself; an installed project is changed with upgrade or "
+    "uninstall, and anything else by that name must be moved away first"
+)
+NOT_A_CLONE = (
+    "helm-kit runs from {kit_root}, which is not the top of a helm-kit clone, so it has no releases to read; run "
+    "./helm-kit inside a clone, or install the command from one with: uv tool install --editable <clone>"
+)
+
+
+def kit_checkout_refusals(kit_root: Path) -> list[Refusal]:
+    """Why the folder this copy runs from holds no releases; checked before the command writes anything.
+
+    A copy installed as a plain package sits in site-packages, where no clone surrounds it, and git would answer
+    from whatever repository lies above.
+    """
+    return [] if is_a_checkout(kit_root) else [Refusal(NOT_A_CLONE.format(kit_root=kit_root))]
+
+
+class Preflight:
+    def __init__(self, runner: Runner, home: Path, kit_root: Path) -> None:
+        self.runner = runner
+        self.home = home.resolve()
+        self.kit_root = kit_root.resolve()
+
+    def missing_tools(self, tools: Sequence[str] = tuple(TOOL_FIXES)) -> list[Refusal]:
+        """Tools that are not on PATH, and a `python3` that is too old to run the harness."""
+        refusals = [
+            Refusal(f"{tool} is not on PATH; {TOOL_FIXES[tool]}") for tool in tools if self.runner.find(tool) is None
+        ]
+        if "python3" in tools and self.runner.find("python3") is not None:
+            refusals += self._old_python_refusals()
+        return refusals
+
+    def found_tools(self, tools: Sequence[str]) -> str:
+        """The tools on PATH, named in the order given; `python3` with the version the harness will run on."""
+        found = [tool for tool in tools if self.runner.find(tool) is not None]
+        if "python3" in found:
+            version, _ = self._python3_version()
+            found[found.index("python3")] = f"python3 {version}" if version else "python3"
+        return ", ".join(found)
+
+    def secret_scan_warnings(self) -> list[str]:
+        """Upgrade, rollback and an install onto an existing memory need no gitleaks, but the memory's commits do."""
+        return [] if self.runner.find(SECRET_SCAN_TOOL) else [SECRET_SCAN_WARNING]
+
+    def project_root_refusals(self, project: Path, profiles: Sequence[str] = ()) -> list[Refusal]:
+        """Why this folder cannot become a helm-kit project."""
+        if not project.is_dir():
+            return [Refusal(f"{project} is not a folder")]
+        root = project.resolve()
+        if lies_in(self.home, root):
+            return [Refusal(f"{root} is the home folder or lies above it; a project is a folder inside home")]
+        # The kit repo's own root is a project like any other: Helm runs over the kit's own development. A folder
+        # below it is still refused. The rule was written when a release deleted files inside the kit's own folders,
+        # and that reason is gone; it stands until the owner decides whether to keep it.
+        if lies_in(root, self.kit_root) and not same_folder(root, self.kit_root):
+            return [Refusal(f"{root} lies inside the kit repo; only the kit repo's own root can be a project")]
+        refusals = [
+            Refusal(f"{root} is the Claude profile folder {profile} or lies inside it; nothing is installed there")
+            for profile in profiles
+            if lies_in(root, profile_folder(profile, self.home))
+        ]
+        refusals += [
+            Refusal(f"{root} lies inside the installed project {outer_folder}")
+            for outer_folder in root.parents
+            if (outer_folder / PROJECT_FILE_PATH).exists() or (outer_folder / INSTALL_RECORD_PATH).exists()
+        ]
+        found = [f"{name}/" for name in (HARNESS_FOLDER, CONTROL_FOLDER) if os.path.lexists(root / name)]
+        if found:
+            refusals.append(Refusal(INSTALL_PATHS_TAKEN.format(root=root, found=" and ".join(found))))
+        return refusals
+
+    def memory_refusals(self, memory: MemorySeed, modules: Sequence[ModuleSeed]) -> list[Refusal]:
+        """An existing memory must be its own git repo; module seeds and a missing gitleaks matter for a new one."""
+        refusals = [Refusal(problem) for problem in module_problems(modules)]
+        if not memory.exists() and self.runner.find(SECRET_SCAN_TOOL) is None:
+            refusals.append(Refusal(f"{SECRET_SCAN_TOOL} is not on PATH; {SECRET_SCAN_FIX}"))
+        if memory.exists():
+            if not memory.is_its_own_repo():
+                refusals.append(
+                    Refusal(
+                        f"{memory.memory_root} exists but is not the top level of its own git repo; "
+                        "choose another --memory-dir, or make it a repo of its own first"
+                    )
+                )
+            if modules:
+                refusals.append(
+                    Refusal(
+                        f"--module seeds a new memory only; {memory.memory_root} already exists and is left as it is"
+                    )
+                )
+        return refusals
+
+    def uv_refusals(self, release: ReleaseProject, tag: str) -> list[Refusal]:
+        """A uv outside the range the release (or a uv.toml of the owner's) accepts, found before anything is written.
+
+        Only uv's own version mark refuses: uv is the one authority on its range, and any other failure of the question
+        would refuse an install the sync accepts.
+        """
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / ENVIRONMENT_PROJECT_FILE).write_text(release.text, encoding="utf-8")
+            asked = self.runner.run(UV_VERSION_COMMAND, cwd=Path(folder), extra_environ=UV_PLAIN_OUTPUT)
+        if asked.ok or UV_VERSION_MARK not in asked.stderr:
+            return []
+        error_lines = (line for line in asked.stderr.splitlines() if line.startswith(UV_ERROR_PREFIX))
+        error_line = next(error_lines, asked.detail)
+        uv_error = error_line.removeprefix(UV_ERROR_PREFIX).strip().split(UV_ADVICE_SEPARATOR)[0]
+        return [Refusal(UV_REFUSES_RELEASE.format(tag=tag, uv_error=uv_error))]
+
+    def check_install(
+        self,
+        project: Path,
+        settings_file: ProjectSettingsFile,
+        wiring: ProjectWiring,
+        memory: MemorySeed,
+        modules: Sequence[ModuleSeed],
+        tree: KitTree,
+        tag: str,
+    ) -> list[Refusal]:
+        """Every reason to refuse an install, found without writing; the name clashes are all listed at once."""
+        refusals = self.project_root_refusals(project, settings_file.profiles)
+        if refusals:
+            return refusals
+        refusals = self.memory_refusals(memory, modules)
+        refusals += [
+            Refusal(conflict)
+            for conflict in wiring.conflicts(tree, InstallRecord(project=project), settings_file.codex)
+        ]
+        if settings_file.codex and os.path.lexists(project / CODEX_AGENTS_FILE):
+            refusals.append(
+                Refusal(f"{project / CODEX_AGENTS_FILE} is the project's own file; --codex never overwrites it")
+            )
+        refusals += self.uv_refusals(tree.release_project, tag)
+        return refusals
+
+    def _python3_version(self) -> tuple[str | None, str]:
+        """`python3`'s major.minor as the harness will see it, or None; with what the question said when it is None."""
+        reported = self.runner.run(PYTHON_VERSION_COMMAND)
+        version = PYTHON_VERSION.search(reported.stdout)
+        return (version.group(0), "") if version else (None, reported.detail)
+
+    def _old_python_refusals(self) -> list[Refusal]:
+        version, detail = self._python3_version()
+        if version and tuple(int(part) for part in version.split(".")) >= PINNED_PYTHON:
+            return []
+        found = version or f"unknown ({detail})"
+        return [
+            Refusal(
+                f"python3 on PATH is {found}; the harness needs {pinned_version()} or newer; "
+                f"{TOOL_FIXES['python3']}"
+            )
+        ]

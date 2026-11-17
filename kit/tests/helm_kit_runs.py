@@ -1,0 +1,378 @@
+"""Helpers the kit's tests share: a command run through `cli.main`, and git repositories made through the kit's Runner.
+
+The commands under test clone, check out and sync releases, so the fixture builds real ones: a kit repository whose
+annotated tags name commits that real uv has locked, with a stand-in only for the release's own harness command.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import shutil
+import sys
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import NamedTuple, TextIO
+
+from helm_kit.cli import main
+from helm_kit.report import Report
+from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+
+FIRST_RELEASE = "v2026.01.01.1"
+NEXT_RELEASE = "v2026.01.01.2"
+THIRD_RELEASE = "v2026.01.01.3"
+INSTALL_OPTIONS = ("--profile", "~/.claude-test", "--owner", "human:anna", "--scope", "local")
+# The empty Stop event is there so the install record shows that an event with no groups reaches nothing.
+RELEASE_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start"}]}], "Stop": []}
+TEMPLATE_INDENT = 2
+PLUGIN_MANIFEST = '{"name": "helm"}\n'
+HARNESS_COMMAND = "bin/harness"
+PANE_QUESTION_FILE = "control_plane/src/harness_control_plane/serve_check.py"
+EXECUTABLE_MODE = 0o755
+HARNESS_STAND_IN = """#!/bin/sh
+# A stand-in for the harness command, answering only what the kit asks of it; B27 crosses the real one.
+case "$1" in
+doctor) echo "{doctor_problems} problem(s)" ;;
+sync-adapters) : > "$CLAUDE_PROJECT_DIR/AGENTS.md" ;;
+web)
+  if [ "$2" != check ]; then echo "the stand-in harness does not answer web $2" >&2; exit 2; fi
+  if [ -e "$CLAUDE_PROJECT_DIR/pane-says-nothing" ]; then
+    echo "error: the stand-in was told to say nothing" >&2
+    exit 1
+  fi
+  if [ {pane_serves} = yes ] && [ ! -e "$CLAUDE_PROJECT_DIR/pane-cannot-serve" ]; then
+    echo "control plane: can serve"
+  else
+    echo "control plane: cannot serve: the stand-in was told it cannot"
+    exit 1
+  fi ;;
+*) echo "the stand-in harness does not answer $1" >&2; exit 2 ;;
+esac
+"""
+# A release declares itself a uv workspace root, as this repository's pyproject.toml does, so that no uv workspace of a
+# host project can take its copy in harness/ as a member.
+WORKSPACE_TABLE = "\n[tool.uv.workspace]\n"
+RELEASE_PYPROJECT = """[project]
+name = "release"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+default-groups = ["pane"]
+
+[dependency-groups]
+pane = []
+""" + WORKSPACE_TABLE
+RELEASE_GITIGNORE = ".venv/\n"
+RELEASE_TAG_MESSAGE = "release {tag}"
+UV_SYNC = ("uv", "sync")
+# uv 0.13.3's own answer to a command in a project whose release or whose owner's uv.toml names a range it is outside.
+UV_OUTSIDE_RANGE = CommandResult(
+    2,
+    "",
+    "error: Required uv version `>=99` does not match the running version `0.13.3`. "
+    "Update `uv` by running `uv self update`.\n",
+)
+OWN_GIT_FOLDER = ".git"
+# Install writes its block into the host repository's exclude file, so that one file of `.git/` is compared too.
+KEPT_GIT_FILE = ".git/info/exclude"
+FOLDER_MARK = b"<folder>"
+LINK_MARK = b"<link>"
+
+
+class CommandOutcome(NamedTuple):
+    exit_code: int
+    text: str
+
+
+class TerminalStream(io.StringIO):
+    """A stream that says it is a terminal, so install asks its question through `input()` as it would on one."""
+
+    def isatty(self) -> bool:
+        return True
+
+
+class SyncRefused(ToolRunner):
+    """Every tool runs for real but `uv sync`, which is answered as uv answers outside its range.
+
+    The kit now refuses a uv outside the release's range before it writes, so a test needs a script to make a sync fail
+    for that reason during an undo. The real uv's wording is pinned by `test_harness_environment.py`'s real-uv case.
+    """
+
+    answer = UV_OUTSIDE_RANGE
+
+    def run(
+        self,
+        command: Sequence[str],
+        cwd: Path | None = None,
+        extra_environ: Mapping[str, str] | None = None,
+        inherit: bool = True,
+        echo: TextIO | None = None,
+        stdin_text: str | None = None,
+    ) -> CommandResult:
+        if tuple(str(word) for word in command[: len(UV_SYNC)]) == UV_SYNC:
+            return self.answer
+        return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
+
+
+class InterruptedAt(ToolRunner):
+    """Every tool runs for real, but the `occurrence`-th command holding `words` in order is stopped as Ctrl-C stops it.
+
+    A test can reach a cancel at any step a command takes; whatever runs after the interrupt, the undo's own commands
+    included, runs for real.
+    """
+
+    def __init__(self, environ: Mapping[str, str], words: Sequence[str], occurrence: int = 1) -> None:
+        super().__init__(dict(environ))
+        self.words = tuple(words)
+        self.occurrence = occurrence
+        self.seen = 0
+        self.interrupted = False
+
+    def run(
+        self,
+        command: Sequence[str],
+        cwd: Path | None = None,
+        extra_environ: Mapping[str, str] | None = None,
+        inherit: bool = True,
+        echo: TextIO | None = None,
+        stdin_text: str | None = None,
+    ) -> CommandResult:
+        if not self.interrupted and self._holds_the_words(command):
+            self.seen += 1
+            if self.seen == self.occurrence:
+                self.interrupted = True
+                raise KeyboardInterrupt
+        return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
+
+    def _holds_the_words(self, command: Sequence[str]) -> bool:
+        remaining = iter(str(word) for word in command)
+        return all(word in remaining for word in self.words)
+
+
+def run_helm_kit(
+    argv: Sequence[str],
+    environ: Mapping[str, str],
+    kit_root: Path,
+    runner: Runner | None = None,
+    report: Report | None = None,
+) -> CommandOutcome:
+    """One command as the owner would run it. `environ` never holds CLAUDECODE, so the session refusal stays quiet."""
+    lines: list[str] = []
+    tools = ToolRunner(dict(environ)) if runner is None else runner
+    exit_code = main(
+        list(argv),
+        environ=dict(environ),
+        runner=tools,
+        kit_root=kit_root,
+        out=lines.append,
+        report=report,
+    )
+    return CommandOutcome(exit_code, "\n".join(lines))
+
+
+def install(project: Path, environ: Mapping[str, str], kit: Path, *options: str) -> CommandOutcome:
+    return run_helm_kit(["install", "--project", str(project), *options], environ, kit)
+
+
+def git_lines(repo: Path, environ: Mapping[str, str], *arguments: str) -> list[str]:
+    return git_output(ToolRunner(dict(environ)), repo, *arguments).splitlines()
+
+
+def commit_of(kit: Path, environ: Mapping[str, str], tag: str) -> str:
+    """The commit a release tag names."""
+    return git_lines(kit, environ, "rev-parse", f"{tag}^{{commit}}")[0]
+
+
+def make_repo(folder: Path, environ: Mapping[str, str], files: Mapping[str, str]) -> Path:
+    """A repository with one commit holding `files`, each a relative path and its text."""
+    folder.mkdir(parents=True)
+    runner = ToolRunner(dict(environ))
+    git_output(runner, folder, "init", "--quiet")
+    write_files(folder, files)
+    git_output(runner, folder, "add", "--all")
+    git_output(runner, folder, "commit", "--quiet", "-m", "first")
+    return folder
+
+
+def write_files(folder: Path, files: Mapping[str, str]) -> None:
+    for relative_path, text in files.items():
+        written = folder / relative_path
+        written.parent.mkdir(parents=True, exist_ok=True)
+        written.write_text(text)
+
+
+def release_files(
+    doctor_problems: int = 0,
+    standard: str = "# STANDARD 1\n",
+    hooks: Mapping[str, list[object]] = RELEASE_HOOKS,
+    pane_serves: bool = True,
+) -> dict[str, str]:
+    """The files a release needs for install to take it: the plugin's two manifests, the wiring template, a memory seed,
+    the harness command, the file that marks the control plane question as answered, and a Python project with no
+    dependency, so uv locks and syncs it offline. `pane_serves=False` makes the harness command say the pane cannot."""
+    return {
+        ".claude-plugin/plugin.json": PLUGIN_MANIFEST,
+        ".claude-plugin/marketplace.json": PLUGIN_MANIFEST,
+        "kit/wiring.template.json": json.dumps({"hooks": hooks}, indent=TEMPLATE_INDENT) + "\n",
+        "kit/memory-seed/STANDARD.md": standard,
+        HARNESS_COMMAND: HARNESS_STAND_IN.format(
+            doctor_problems=doctor_problems, pane_serves="yes" if pane_serves else "no"
+        ),
+        PANE_QUESTION_FILE: (
+            "# The fixture's bin/harness answers the pane question; this file marks that the release has one.\n"
+        ),
+        "pyproject.toml": RELEASE_PYPROJECT,
+        ".gitignore": RELEASE_GITIGNORE,
+    }
+
+
+def commit_and_tag(folder: Path, environ: Mapping[str, str], tag: str, message: str | None = None) -> str:
+    """What is in `folder` committed (as `message`, else as the tag) and tagged as a release; returns the commit."""
+    runner = ToolRunner(dict(environ))
+    if not (folder / OWN_GIT_FOLDER).exists():
+        git_output(runner, folder, "init", "--quiet")
+    git_output(runner, folder, "add", "--all")
+    git_output(runner, folder, "commit", "--quiet", "-m", tag if message is None else message)
+    git_output(runner, folder, "tag", "-a", tag, "-m", RELEASE_TAG_MESSAGE.format(tag=tag))
+    return git_output(runner, folder, "rev-parse", "HEAD")
+
+
+def tag_release(
+    kit: Path, environ: Mapping[str, str], files: Mapping[str, str], tag: str, lock: bool = True
+) -> str:
+    """`files` written into the kit, locked by real uv, committed and tagged; returns the tagged commit.
+
+    `lock=False` skips uv, so a test can tag a release that has no `pyproject.toml` or no `uv.lock` once it has
+    removed them from the kit's working tree."""
+    kit.mkdir(parents=True, exist_ok=True)
+    write_files(kit, files)
+    (kit / HARNESS_COMMAND).chmod(EXECUTABLE_MODE)
+    if lock:
+        locked = ToolRunner(dict(environ)).run(["uv", "lock"], cwd=kit)
+        assert locked.ok, locked.stderr
+    return commit_and_tag(kit, environ, tag)
+
+
+def stand_on_release(project: Path, kit: Path, environ: Mapping[str, str], files: Mapping[str, str], tag: str) -> str:
+    """Tags `files` as `tag` and leaves the project standing on it as an older helm-kit would have: checked out in
+    `harness/` and written into the install record, with no upgrade run. Returns the release's commit."""
+    commit = tag_release(kit, environ, files, tag)
+    runner = ToolRunner(dict(environ))
+    git_output(runner, project / "harness", "fetch", "--quiet", "--tags", str(kit))
+    git_output(runner, project / "harness", "checkout", "--quiet", commit)
+    record_file = project / ".harness" / "install.json"
+    record = json.loads(record_file.read_text())
+    record["installed_tag"], record["installed_commit"] = tag, commit
+    record_file.write_text(json.dumps(record, indent=2) + "\n")
+    return commit
+
+
+def offline_uv_variables(folder: Path) -> dict[str, str]:
+    """A uv that cannot reach the network, a Python download, or the owner's cache."""
+    return {
+        "UV_CACHE_DIR": str(folder / "uv-cache"),
+        "UV_OFFLINE": "1",
+        "UV_PYTHON": sys.executable,
+        "UV_PYTHON_DOWNLOADS": "never",
+    }
+
+
+def project_files(project: Path) -> dict[str, bytes]:
+    """Every path under `project`, sorted, with what it holds: a file its bytes, a folder a mark, a link its target.
+
+    The project's own `.git/` is left out but for its exclude file: git rewrites its other files as it pleases.
+    """
+    entries = {}
+    for folder, folder_names, file_names in os.walk(project):
+        here = Path(folder)
+        if here == project and OWN_GIT_FOLDER in folder_names:
+            folder_names.remove(OWN_GIT_FOLDER)
+        for name in [*folder_names, *file_names]:
+            entries[(here / name).relative_to(project).as_posix()] = held_by(here / name)
+    if os.path.lexists(project / KEPT_GIT_FILE):
+        entries[KEPT_GIT_FILE] = held_by(project / KEPT_GIT_FILE)
+    return dict(sorted(entries.items()))
+
+
+def held_by(path: Path) -> bytes:
+    if path.is_symlink():
+        return LINK_MARK + os.readlink(path).encode()
+    if path.is_dir():
+        return FOLDER_MARK
+    return path.read_bytes()
+
+
+def working_tree_copy(destination: Path, environ: Mapping[str, str]) -> Path:
+    """Every file git lists in this repository, as it is on disk now, copied into `destination`.
+
+    The pane question is tested on the tree as it is, uncommitted edits included; B27 installs from `HEAD`.
+    """
+    listed = ToolRunner(dict(environ)).run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=REPOSITORY_ROOT
+    )
+    assert listed.ok, listed.stderr
+    for relative_path in filter(None, listed.stdout.split("\0")):
+        source = REPOSITORY_ROOT / relative_path
+        if not source.is_file():  # a deletion not yet staged
+            continue
+        (destination / relative_path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination / relative_path)
+    return destination
+
+
+STAND_IN_UV = """#!{executable}
+\"\"\"A stand-in for uv in the tests that run the harness command of a copy of this repository.
+
+It exists because the project's real environment, `harness/.venv`, takes a network to build. It answers `uv sync` with
+success, and turns `uv run --project <harness> ... python ... -m <module>` into running that module from that
+harness copy on the suite's own interpreter; anything else goes to the real uv. It does NOT prove that a project's
+real environment holds the pane's libraries: only a real `uv sync` proves that, and the owner's checklist covers it.
+It never checks `--locked`, so a lock that disagrees with `pyproject.toml` passes. And the suite's own environment stays
+on `sys.path`, with its editable install pointing at the checkout the suite runs from: a package that the copy's
+`pyproject.toml` does not list is found in that checkout instead of failing. It never does what real uv does before a
+run: it neither syncs nor writes into `.venv`, never builds, removes or recreates an environment, and never fails
+offline for a missing package. So the environment a question runs in, which real uv picks from `UV_PROJECT_ENVIRONMENT`,
+`UV_PYTHON` and the cache, is never exercised here.
+When it is given a record file, it appends one line per `uv run` of a module, the values of the variables that choose
+that environment as it received them, so a test can see what the kit's question was run with.
+\"\"\"
+import os, runpy, sys, tomllib
+from pathlib import Path
+
+RECORD = {record!r}
+RECORDED_NAMES = ("UV_NO_SYNC", "UV_PROJECT_ENVIRONMENT", "XDG_CACHE_HOME")
+arguments = sys.argv[1:]
+if arguments[:1] == ["sync"]:
+    sys.exit(0)
+if arguments[:1] == ["run"] and "python" in arguments:
+    if RECORD:
+        with open(RECORD, "a") as record:
+            record.write(" ".join("%s=%s" % (name, os.environ.get(name, "")) for name in RECORDED_NAMES) + "\\n")
+    harness = Path(arguments[arguments.index("--project") + 1])
+    module = arguments[arguments.index("-m") + 1]
+    wheel = tomllib.loads((harness / "pyproject.toml").read_text())["tool"]["hatch"]["build"]["targets"]["wheel"]
+    # `python -I` puts neither this script's folder nor PYTHONPATH on sys.path: only the packages' own roots are found.
+    ignored = os.environ.get("PYTHONPATH", "").split(os.pathsep)
+    sys.path[:] = [str((harness / package).parent) for package in wheel["packages"]] + [
+        entry for entry in sys.path[1:] if entry not in ignored
+    ]
+    sys.argv = [module]
+    runpy.run_module(module, run_name="__main__", alter_sys=True)
+    sys.exit(0)
+os.execv({real_uv!r}, [{real_uv!r}, *arguments])
+"""
+
+
+def stand_in_uv(folder: Path, real_uv: str, record: Path | None = None) -> Path:
+    """`folder / "uv"`, the script above; `real_uv` is the uv everything else is passed to; `record` is the file it
+    appends a line to for each module run, if any. Returns `folder`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    script = folder / "uv"
+    script.write_text(STAND_IN_UV.format(executable=sys.executable, real_uv=real_uv, record=str(record or "")))
+    script.chmod(EXECUTABLE_MODE)
+    return folder

@@ -1,0 +1,80 @@
+# Cuts a release on every push to main: the free tests, then `./helm-kit release`, then publishing the tag it made.
+#
+# Every step that does work is a command that behaves the same on a laptop, so this file can be run locally with
+# `act` first. Publishing is in this same job because a tag pushed with the workflow's own token starts no other
+# workflow. Live tests never run here: they call a real model, need a credential the runner does not hold, and cost
+# money on every run.
+name: release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+# One run at a time, so two merges cannot number their tags from the same list. A run in progress is never
+# cancelled: it may already have pushed its tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out with every tag
+        uses: actions/checkout@v4
+        with:
+          # release numbers the next tag from the tags it can see; a shallow clone sees none.
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          # Inside pyproject.toml's required-version (>=0.13.3,<0.14), and the uv the suite was proven with on Linux.
+          # Named here so the action never chooses a uv for itself; move it whenever required-version moves.
+          version: "0.13.8"
+          enable-cache: true
+
+      # .python-version pins the interpreter and uv honours it. default-groups leaves dev (pytest) out, so dev is named;
+      # media (speech-to-text) is needed by no test and stays out. --locked fails when uv.lock disagrees with
+      # pyproject.toml.
+      - name: Sync the default groups and dev
+        run: uv sync --locked --group dev
+
+      - name: Run the free tests
+        run: uv run pytest -m "not live"
+
+      # An annotated tag needs a tagger; the bot's identity names no person.
+      - name: Name the tagger
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # Git, not the command's wording, says whether this run made a tag: a release tag on HEAD now that was not
+      # there before. An already-released commit leaves the output empty and the job ends green. Under uv run the
+      # launcher starts on the synced interpreter, so the runner's own Python does not matter.
+      - name: Release
+        id: release
+        run: |
+          before="$(git tag --points-at HEAD --list 'v*')"
+          uv run ./helm-kit release
+          after="$(git tag --points-at HEAD --list 'v*')"
+          if [ -z "$before" ] && [ -n "$after" ]; then
+            echo "tag=$after" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push the tag
+        if: steps.release.outputs.tag != ''
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: git push origin "refs/tags/$TAG"
+
+      - name: Create the GitHub Release
+        if: steps.release.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: gh release create "$TAG" --verify-tag --generate-notes --repo "$GITHUB_REPOSITORY"
