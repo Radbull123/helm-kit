@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import importlib.util
 import re
-import sys
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BeforeValidator, DirectoryPath, Field, StringConstraints, field_validator
+from pydantic import BeforeValidator, DirectoryPath, Field, StringConstraints, field_validator, model_validator
 from pydantic_settings import BaseSettings, JsonConfigSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
 
+from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.models import FrozenModel
 
 DEFAULT_PORT = 8765
@@ -20,10 +19,6 @@ MAX_PORT = 65535
 LOOPBACK_HOST = "127.0.0.1"
 MODULES_FOLDER = "modules"
 STANDARD_FILE = "STANDARD.md"
-HARNESS_FOLDER_LEVELS_UP = 3  # harness/control_plane/src/harness_control_plane/settings.py
-HARNESS_ROOT = Path(__file__).resolve().parents[HARNESS_FOLDER_LEVELS_UP]
-PROFILES_MODULE_FILE = HARNESS_ROOT / "bin" / "project_profiles.py"
-PROFILES_MODULE_NAME = "helm_project_profiles"
 SETTINGS_FILE_NAME = "harness-web.json"
 PullUrlBase = Annotated[str, StringConstraints(pattern=r'^https://[^"<>\s]+/$')]
 PrefixText = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2,6}$")]
@@ -32,21 +27,6 @@ ANY_FEATURE_PREFIX = r"[A-Z]{2,6}"
 STANDARD_ID_FAMILIES = r"Q-[a-z]+-\d{4}|D-(?:T|CTO|P)-\d{4}|E-\d{4}|EV-[a-z]+-\d{4}|A-[a-z]+-\d{4}"
 PR_NUMBER = r"\d+"
 NOT_AFTER_WORD_OR_AMPERSAND = r"(?<![\w&])"
-
-
-def project_locations(home: Path) -> Any:
-    """Memory, workspace and state folder of the project this copy sits in, from its project file or the generic defaults."""
-    module_spec = importlib.util.spec_from_file_location(PROFILES_MODULE_NAME, PROFILES_MODULE_FILE)
-    if not PROFILES_MODULE_FILE.is_file() or module_spec is None or module_spec.loader is None:
-        raise ImportError(f"{PROFILES_MODULE_FILE} is missing: this package needs harness/bin/project_profiles.py next to it")
-    profiles_module = importlib.util.module_from_spec(module_spec)
-    sys.modules[PROFILES_MODULE_NAME] = profiles_module
-    module_spec.loader.exec_module(profiles_module)
-    return profiles_module.project_locations(home)
-
-
-PROJECT_LOCATIONS = project_locations(Path.home())
-DEFAULT_SETTINGS_FILE = PROJECT_LOCATIONS.state_dir / SETTINGS_FILE_NAME
 
 
 def shown_from_home(path: Path) -> str:
@@ -71,13 +51,18 @@ def split_comma(raw: Any) -> Any:
     return raw
 
 
+def default_settings_file(project: ProjectLocations) -> Path:
+    return project.state_dir / SETTINGS_FILE_NAME
+
+
 class WebSettings(BaseSettings):
-    """Priority, highest first: init arguments, HARNESS_WEB_* variables, the JSON settings file, the defaults below."""
+    """Priority, highest first: init arguments, HARNESS_WEB_* variables, the JSON settings file, the project's locations, the defaults below."""
 
     model_config = SettingsConfigDict(env_prefix="HARNESS_WEB_", frozen=True)
 
-    memory_root: DirectoryPath = Field(PROJECT_LOCATIONS.memory_dir, validate_default=True)
-    workspace_root: DirectoryPath = PROJECT_LOCATIONS.workspace_root
+    project: ProjectLocations = Field(exclude=True)
+    memory_root: DirectoryPath
+    workspace_root: DirectoryPath
     host: Literal["127.0.0.1"] = LOOPBACK_HOST
     port: int = Field(DEFAULT_PORT, ge=0, le=MAX_PORT)
     refresh_seconds: float = Field(DEFAULT_REFRESH_SECONDS, ge=0, description="How often memory is checked for changes, in seconds; 0 reads it again on every request. The check reads .git/logs/HEAD, so in a memory root whose .git is a file, a commit that changes no source file is seen only when a source file next changes.")
@@ -86,7 +71,12 @@ class WebSettings(BaseSettings):
     pr_url_base: PullUrlBase | None = Field(None, description="Links PR numbers when set; without it they stay plain text.")
     pr_repo_name: str = "the repository"
     git_timeout_seconds: float = Field(DEFAULT_GIT_TIMEOUT_SECONDS, gt=0)
-    settings_file: Path = DEFAULT_SETTINGS_FILE
+    settings_file: Path
+
+    @classmethod
+    def for_copy(cls, layout: HarnessLayout, home: Path, **chosen: object) -> Self:
+        """The settings of the project this copy of the harness sits in."""
+        return cls(project=ProjectLocations.of(layout, home), **chosen)
 
     @classmethod
     def settings_customise_sources(
@@ -97,9 +87,19 @@ class WebSettings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """The settings file's own path is a setting too (init, then env, then the default); a missing file is ignored."""
-        chosen_file = init_settings().get("settings_file") or env_settings().get("settings_file") or DEFAULT_SETTINGS_FILE
+        """The settings file's own path is a setting too (init, then env, then the project's state folder); a missing file is ignored."""
+        init_values = init_settings()
+        chosen_file = init_values.get("settings_file") or env_settings().get("settings_file") or default_settings_file(init_values["project"])
         return init_settings, env_settings, JsonConfigSettingsSource(settings_cls, json_file=chosen_file)
+
+    @model_validator(mode="before")
+    @classmethod
+    def project_defaults(cls, chosen: Any) -> Any:
+        """The project's own folders count only where no init argument, variable or settings file chose one."""
+        if isinstance(chosen, dict) and isinstance(project := chosen.get("project"), ProjectLocations):
+            project_folders = {"memory_root": project.memory_dir, "workspace_root": project.workspace_root, "settings_file": default_settings_file(project)}
+            return project_folders | chosen
+        return chosen
 
     @field_validator("memory_root")
     @classmethod

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -18,7 +19,6 @@ CANNOT_SERVE = "control plane: cannot serve: {reason}"
 HOME_PATH = "/"
 HTTP_OK = 200
 VALUE_ERROR_PREFIX = "Value error, "
-# The same value as settings.LOOPBACK_HOST, which this module cannot import at its top: settings reads the project file when it is imported.
 LOOPBACK_HOST = "127.0.0.1"
 ASGI = {"version": "3.0"}
 STARTUP_FAILED = "lifespan.startup.failed"
@@ -33,14 +33,17 @@ class StartUpFailed(RuntimeError):
 
 
 def build_app() -> tuple[FastAPI, int]:
-    """The app and the port it would listen on. The imports are here so that a pane missing a library says so, not a traceback."""
+    """The app and the port it would listen on."""
+    # Imported here, not at the top, so that a Control Plane missing a library says so instead of a traceback.
     import uvicorn  # noqa: F401 - the server `harness web` starts; a pane without it cannot serve
 
     from harness_control_plane.app import create_app
+    from harness_control_plane.layout import HarnessLayout
     from harness_control_plane.settings import WebSettings
 
-    settings = WebSettings()
-    return create_app(settings), settings.port
+    layout = HarnessLayout.of_this_copy()
+    settings = WebSettings.for_copy(layout, Path.home())
+    return create_app(settings, layout=layout), settings.port
 
 
 async def home_status(app: FastAPI, port: int) -> int:

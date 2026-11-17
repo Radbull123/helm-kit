@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import sys
 import time
+from pathlib import Path
 
+from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OWNER_HOST_NAME, OwnerKeySettings
 from harness_control_plane.owner.unlock import CODE_LIFETIME_SECONDS, UnlockCodes
 from harness_control_plane.settings import WebSettings
@@ -14,7 +16,7 @@ SECONDS_PER_MINUTE = 60
 
 
 def main() -> int:
-    settings = WebSettings()
+    settings = WebSettings.for_copy(HarnessLayout.of_this_copy(), Path.home())
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     if owner_key is None:
         print(f"harness web unlock: no owner key: add {KEY_NAME} ({MIN_KEY_BYTES}+ bytes) to {settings.workspace_root / '.env'}", file=sys.stderr)

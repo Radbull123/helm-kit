@@ -7,9 +7,11 @@ import secrets
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 
+from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.gate import OwnerGate
@@ -48,16 +50,18 @@ async def refresher_lifespan(app: FastAPI) -> AsyncIterator[None]:
         cache.stop()
 
 
-def create_app(settings: WebSettings | None = None, *, runner: OwnerRunner | None = None, clock: Callable[[], float] = time.time) -> FastAPI:
+def create_app(settings: WebSettings | None = None, *, layout: HarnessLayout | None = None, runner: OwnerRunner | None = None,
+               clock: Callable[[], float] = time.time) -> FastAPI:
     """One app from one settings object; tests pass their own settings, runner and clock, uvicorn's --factory passes none (env)."""
-    settings = settings if settings is not None else WebSettings()
+    layout = layout or HarnessLayout.of_this_copy()
+    settings = settings or WebSettings.for_copy(layout, Path.home())
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, lifespan=refresher_lifespan)
     app.state.settings = settings
     app.state.cache = IndexCache(settings)
     app.state.drawer = PageDrawer(settings.pr_url_base, memory_name=settings.memory_root.name)
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     app.state.owner_gate = owner_gate_for(owner_key, settings, clock) if owner_key is not None else None
-    app.state.runner = runner if runner is not None or owner_key is None else CliRunner(owner_key, settings.memory_root)
+    app.state.runner = runner if runner is not None or owner_key is None else CliRunner(owner_key, settings.memory_root, harness_py=layout.harness_py)
     if owner_key is None:
         logger.warning(WRITES_OFF_LINE)
     install_error_handlers(app)
