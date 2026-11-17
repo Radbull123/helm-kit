@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import BeforeValidator, DirectoryPath, Field, StringConstraints, field_validator, model_validator
-from pydantic_settings import BaseSettings, JsonConfigSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
+from pydantic.fields import FieldInfo
+from pydantic_settings import BaseSettings, EnvSettingsSource, JsonConfigSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
 
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.models import FrozenModel
@@ -20,7 +21,7 @@ LOOPBACK_HOST = "127.0.0.1"
 MODULES_FOLDER = "modules"
 STANDARD_FILE = "STANDARD.md"
 SETTINGS_FILE_NAME = "harness-web.json"
-INIT_ONLY_FIELD = "project"  # the project's locations come from the caller, never from a variable or the settings file
+INIT_ONLY_FIELD = "project"
 PullUrlBase = Annotated[str, StringConstraints(pattern=r'^https://[^"<>\s]+/$')]
 PrefixText = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2,6}$")]
 ANY_FEATURE_PREFIX = r"[A-Z]{2,6}"
@@ -54,6 +55,15 @@ def split_comma(raw: Any) -> Any:
 
 def default_settings_file(project: ProjectLocations) -> Path:
     return project.state_dir / SETTINGS_FILE_NAME
+
+
+class EnvWithoutProject(EnvSettingsSource):
+    """The project comes from the caller, not from a variable; init arguments already outrank the settings file, so only the variable needs this."""
+
+    def get_field_value(self, field: FieldInfo, field_name: str) -> tuple[Any, str, bool]:
+        if field_name == INIT_ONLY_FIELD:
+            return None, field_name, False
+        return super().get_field_value(field, field_name)
 
 
 class WebSettings(BaseSettings):
@@ -90,11 +100,10 @@ class WebSettings(BaseSettings):
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         """The settings file's own path is a setting too (init, then env, then the project's state folder); a missing file is ignored."""
         init_values = init_settings()
-        env_settings.env_vars.pop(f"{env_settings.env_prefix}{INIT_ONLY_FIELD}".lower(), None)
-        project = init_values.get("project")
+        env_settings = EnvWithoutProject(settings_cls)
+        project = init_values.get(INIT_ONLY_FIELD)
         chosen_file = init_values.get("settings_file") or env_settings().get("settings_file") or (default_settings_file(project) if project else None)
         file_settings = JsonConfigSettingsSource(settings_cls, json_file=chosen_file)
-        file_settings.json_data.pop(INIT_ONLY_FIELD, None)
         return init_settings, env_settings, file_settings
 
     @model_validator(mode="before")
