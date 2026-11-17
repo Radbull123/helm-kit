@@ -58,9 +58,9 @@ def create_app(settings: WebSettings | None = None, origin: PublicOrigin | None 
 
     The public origin is the port the browser opens; without one it is the settings' port, which uvicorn binds itself.
     """
-    layout = layout or HarnessLayout.of_this_copy()
-    settings = settings or WebSettings.for_copy(layout, Path.home())
-    origin = origin or PublicOrigin(port=settings.port)
+    layout = layout if layout is not None else HarnessLayout.of_this_copy()
+    settings = settings if settings is not None else WebSettings.for_copy(layout, Path.home())
+    origin = origin if origin is not None else PublicOrigin(port=settings.port)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, lifespan=refresher_lifespan)
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     app.state.services = Services(

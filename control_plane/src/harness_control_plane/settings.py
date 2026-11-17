@@ -20,6 +20,7 @@ LOOPBACK_HOST = "127.0.0.1"
 MODULES_FOLDER = "modules"
 STANDARD_FILE = "STANDARD.md"
 SETTINGS_FILE_NAME = "harness-web.json"
+INIT_ONLY_FIELD = "project"  # the project's locations come from the caller, never from a variable or the settings file
 PullUrlBase = Annotated[str, StringConstraints(pattern=r'^https://[^"<>\s]+/$')]
 PrefixText = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2,6}$")]
 ANY_FEATURE_PREFIX = r"[A-Z]{2,6}"
@@ -89,8 +90,12 @@ class WebSettings(BaseSettings):
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         """The settings file's own path is a setting too (init, then env, then the project's state folder); a missing file is ignored."""
         init_values = init_settings()
-        chosen_file = init_values.get("settings_file") or env_settings().get("settings_file") or default_settings_file(init_values["project"])
-        return init_settings, env_settings, JsonConfigSettingsSource(settings_cls, json_file=chosen_file)
+        env_settings.env_vars.pop(f"{env_settings.env_prefix}{INIT_ONLY_FIELD}".lower(), None)
+        project = init_values.get("project")
+        chosen_file = init_values.get("settings_file") or env_settings().get("settings_file") or (default_settings_file(project) if project else None)
+        file_settings = JsonConfigSettingsSource(settings_cls, json_file=chosen_file)
+        file_settings.json_data.pop(INIT_ONLY_FIELD, None)
+        return init_settings, env_settings, file_settings
 
     @model_validator(mode="before")
     @classmethod
