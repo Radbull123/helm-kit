@@ -96,7 +96,8 @@ def preview(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, 
     if result.status != "preview" or result.preview is None:
         return owner_page(request, owner_pages.draw_cli_result(form.action, result), HTTP_CONFLICT)
     confirm = owner_gate.confirm_for(owner.session, form.action, result.preview_digest())
-    type_label = type_label_of(services.cache.current(), form.action.target_id, is_verdict=form.action.kind == "verdict")
+    snapshot = services.cache.current()
+    type_label = type_label_of(snapshot.index, snapshot.waiting, form.action.target_id, is_verdict=form.action.kind == "verdict")
     return owner_page(request, owner_pages.draw_preview(form.action, result, owner_gate.csrf_for(owner.session), confirm, type_label))
 
 

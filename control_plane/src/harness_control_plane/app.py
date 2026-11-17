@@ -12,7 +12,6 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from harness_control_plane.layout import HarnessLayout
-from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.gate import OwnerGate
@@ -22,6 +21,7 @@ from harness_control_plane.owner.sessions import SessionStore
 from harness_control_plane.owner.unlock import UnlockCodes
 from harness_control_plane.screens.pages import PageDrawer
 from harness_control_plane.settings import WebSettings
+from harness_control_plane.snapshot import IndexCache
 from harness_control_plane.web.api_routes import api_router
 from harness_control_plane.web.errors import install_error_handlers
 from harness_control_plane.web.gates import HostGate, PathNormaliser

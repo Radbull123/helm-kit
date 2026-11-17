@@ -6,10 +6,9 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exception_handlers import http_exception_handler
 from starlette.exceptions import HTTPException
 
-from harness_control_plane import contract
+from harness_control_plane.api import envelope
 from harness_control_plane.screens import pages
 from harness_control_plane.screens.pages import Drawn
-from harness_control_plane.screens.waiting import waiting_total
 from harness_control_plane.web.responses import PageResponse
 from harness_control_plane.web.services import services_of
 
@@ -28,24 +27,28 @@ def is_api_path(path: str) -> bool:
 
 
 def framed_page(request: Request, drawn: Drawn, modules: list[str] | None, status_code: int) -> Response:
-    """The error page inside the usual frame; `modules` of None means every module the cache knows (and the waiting count with it)."""
+    """The error page inside the usual frame; `modules` of None means every module the cache knows (and the waiting count with it).
+
+    With `modules` given, the snapshot already held is drawn from: a server error must not set off a reload.
+    """
     services = services_of(request)
     cache, drawer = services.cache, services.drawer
     if modules is None:
-        index = cache.current()
-        return PageResponse(drawer.frame(drawn, index.modules, cache.loaded_at, waiting_total(index), cache.failure_note()), status_code=status_code)
-    return PageResponse(drawer.frame(drawn, modules, cache.loaded_at, failure_note=cache.failure_note()), status_code=status_code)
+        snapshot = cache.current()
+        return PageResponse(drawer.frame(drawn, snapshot.index.modules, snapshot.loaded_at, len(snapshot.waiting), snapshot.failure_note()), status_code=status_code)
+    held = cache.snapshot
+    return PageResponse(drawer.frame(drawn, modules, held.loaded_at, failure_note=held.failure_note()), status_code=status_code)
 
 
 def not_found(request: Request) -> Response:
     if is_api_path(request.url.path):
-        return contract.EnvelopeResponse(contract.error(contract.NOT_FOUND), status_code=HTTP_NOT_FOUND)
+        return envelope.EnvelopeResponse(envelope.error(envelope.NOT_FOUND), status_code=HTTP_NOT_FOUND)
     return framed_page(request, pages.NOT_FOUND, None, HTTP_NOT_FOUND)
 
 
 def server_error(request: Request, error: Exception) -> Response:
     if is_api_path(request.url.path):
-        return contract.EnvelopeResponse(contract.error(SERVER_ERROR_MESSAGE), status_code=HTTP_SERVER_ERROR)
+        return envelope.EnvelopeResponse(envelope.error(SERVER_ERROR_MESSAGE), status_code=HTTP_SERVER_ERROR)
     return framed_page(request, pages.SERVER_ERROR, [], HTTP_SERVER_ERROR)
 
 

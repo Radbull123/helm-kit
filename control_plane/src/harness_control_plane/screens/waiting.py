@@ -197,9 +197,8 @@ def neighbour_id(shown: list[WaitingItem], position: int) -> str:
     return shown[position].id if 0 <= position < len(shown) else ""
 
 
-def build_waiting(index: MemoryIndex, chosen: list[str], asked: WaitingAsk = WaitingAsk()) -> WaitingView:
+def build_waiting(index: MemoryIndex, every_item: list[WaitingItem], chosen: list[str], asked: WaitingAsk = WaitingAsk()) -> WaitingView:
     """Type counts cover every type even when the list is filtered; module and priority counts are what each chip would give."""
-    every_item = WaitingBuilder(index).build()
     counts = {waiting_type: sum(1 for item in every_item if item.type == waiting_type) for waiting_type in WAITING_TYPES}
     of_types = [item for item in every_item if not chosen or item.type in chosen]
     modules = sorted({item.module for item in every_item if item.module})
@@ -218,13 +217,9 @@ def build_waiting(index: MemoryIndex, chosen: list[str], asked: WaitingAsk = Wai
     )
 
 
-def waiting_total(index: MemoryIndex) -> int:
-    return len(WaitingBuilder(index).build())
-
-
-def reply_item(index: MemoryIndex, record_id: str) -> WaitingItem | None:
+def reply_item(index: MemoryIndex, waiting: list[WaitingItem], record_id: str) -> WaitingItem | None:
     """What a record page offers: the waiting item the record is shown or bound in; else an open question bound to itself; else nothing."""
-    for item in WaitingBuilder(index).build():
+    for item in waiting:
         if record_id in (item.id, item.bound_id):
             return item
     record = index.records.get(record_id)
@@ -233,9 +228,9 @@ def reply_item(index: MemoryIndex, record_id: str) -> WaitingItem | None:
     return None
 
 
-def type_label_of(index: MemoryIndex, target_id: str, is_verdict: bool) -> str:
+def type_label_of(index: MemoryIndex, waiting: list[WaitingItem], target_id: str, is_verdict: bool) -> str:
     """The type the item has on the waiting page: a verdict targets the bound decision, an answer the question shown."""
-    for item in WaitingBuilder(index).build():
+    for item in waiting:
         if (item.type in VERDICT_TYPES) == is_verdict and target_id == (item.bound_id if is_verdict else item.id):
             return TYPE_LABELS[item.type]
     target = index.records.get(target_id)

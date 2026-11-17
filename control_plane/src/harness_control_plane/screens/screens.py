@@ -5,13 +5,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import cast
 
-from harness_control_plane.memory.graph import MemoryIndex
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.screens import listings, views, waiting
 from harness_control_plane.screens.listings import DecisionAsk, QuestionAsk
 from harness_control_plane.screens.owner_pages import OwnerAccess, access_line, reply_block
 from harness_control_plane.screens.pages import Drawn, PageDrawer, ReplyDrawer
 from harness_control_plane.screens.views import RETIRED_SWITCH_ON, BoardOptions, SearchView, View
+from harness_control_plane.snapshot import Snapshot
 
 
 class DesignView(FrozenModel):
@@ -19,7 +19,7 @@ class DesignView(FrozenModel):
 
 
 ScreenView = View | waiting.WaitingView | DesignView
-Build = Callable[[MemoryIndex, "ScreenArgs"], ScreenView | None]
+Build = Callable[[Snapshot, "ScreenArgs"], ScreenView | None]
 Draw = Callable[[PageDrawer, ScreenView, "ScreenArgs", list[str]], Drawn]
 Redirect = Callable[[ScreenView], str | None]
 BLOCKING_SWITCH_ON = "1"
@@ -48,46 +48,46 @@ class Screen(FrozenModel):
     redirect: Redirect = no_redirect
 
 
-def build_home(index: MemoryIndex, args: ScreenArgs) -> ScreenView | None:
-    return views.home(index)
+def build_home(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
+    return views.home(snapshot.index)
 
 
-def build_board(index: MemoryIndex, args: ScreenArgs) -> ScreenView | None:
+def build_board(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
     options = BoardOptions(status=args.query.get("status", ""), sort=args.query.get("sort", ""), direction=args.query.get("dir", ""),
                            show_retired=args.shows_retired_by_default or args.query.get("retired") == RETIRED_SWITCH_ON)
-    return views.board(index, args.argument, args.query.get("it", ""), options)
+    return views.board(snapshot.index, args.argument, args.query.get("it", ""), options)
 
 
-def record_with_reply(index: MemoryIndex, record_id: str) -> views.RecordView | None:
-    found = views.record(index, record_id)
-    return found.model_copy(update={"reply": waiting.reply_item(index, found.id)}) if found is not None else None
+def record_with_reply(snapshot: Snapshot, record_id: str) -> views.RecordView | None:
+    found = views.record(snapshot.index, record_id)
+    return found.model_copy(update={"reply": waiting.reply_item(snapshot.index, snapshot.waiting, found.id)}) if found is not None else None
 
 
-def build_record(index: MemoryIndex, args: ScreenArgs) -> ScreenView | None:
-    return record_with_reply(index, args.argument)
+def build_record(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
+    return record_with_reply(snapshot, args.argument)
 
 
-def build_questions(index: MemoryIndex, args: ScreenArgs) -> ScreenView | None:
+def build_questions(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
     asked = QuestionAsk(module=args.query.get("module", ""), state=args.query.get("state", ""), priority=args.query.get("priority", ""), blocking=args.query.get("blocking") == BLOCKING_SWITCH_ON,
                         q=args.query.get("q", ""), sort=args.query.get("sort", ""), direction=args.query.get("dir", ""))
-    return listings.questions(index, asked)
+    return listings.questions(snapshot.index, asked)
 
 
-def build_decisions(index: MemoryIndex, args: ScreenArgs) -> ScreenView | None:
+def build_decisions(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
     asked = DecisionAsk(status=args.query.get("status", ""), by=args.query.get("by", ""), q=args.query.get("q", ""), sort=args.query.get("sort", ""),
                         direction=args.query.get("dir", ""), limit=args.query.get("limit", ""))
-    return listings.decisions(index, asked)
+    return listings.decisions(snapshot.index, asked)
 
 
-def build_waiting(index: MemoryIndex, args: ScreenArgs) -> ScreenView | None:
+def build_waiting(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
     asked = waiting.WaitingAsk(module=args.query.get("module", ""), priority=args.query.get("priority", ""), order=args.query.get("order", ""), open_id=args.query.get("open", ""))
-    view = waiting.build_waiting(index, waiting.chosen_types(args.choices), asked)
+    view = waiting.build_waiting(snapshot.index, snapshot.waiting, waiting.chosen_types(args.choices), asked)
     opened = next((item for item in view.items if item.id == view.open_id), view.items[0] if view.items else None)
-    return view.model_copy(update={"open_record": record_with_reply(index, opened.id)}) if opened is not None else view
+    return view.model_copy(update={"open_record": record_with_reply(snapshot, opened.id)}) if opened is not None else view
 
 
-def build_search(index: MemoryIndex, args: ScreenArgs) -> ScreenView | None:
-    return views.search(index, args.query.get("q", ""))
+def build_search(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
+    return views.search(snapshot.index, args.query.get("q", ""))
 
 
 def draw_home(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules: list[str]) -> Drawn:
@@ -119,7 +119,7 @@ def draw_waiting(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules
     return drawer.draw_waiting(cast(waiting.WaitingView, view), access_line(access), reply_drawer(drawer, access))
 
 
-def build_design(index: MemoryIndex, args: ScreenArgs) -> ScreenView | None:
+def build_design(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
     return DesignView()
 
 

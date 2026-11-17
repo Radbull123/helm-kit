@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from harness_control_plane import contract
+from harness_control_plane.api.envelope import EnvelopeResponse, error
 from harness_control_plane.origin import PublicOrigin
 
 HOST_HEADER = b"host"
@@ -44,7 +44,7 @@ class HostGate:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and not self.host_is_local(scope):
-            refusal = contract.EnvelopeResponse(contract.error(FORBIDDEN_HOST), status_code=HTTP_FORBIDDEN)
+            refusal = EnvelopeResponse(error(FORBIDDEN_HOST), status_code=HTTP_FORBIDDEN)
             await refusal(scope, receive, send)
             return
         await self.app(scope, receive, send)

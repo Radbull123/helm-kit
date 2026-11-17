@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, Request, Response
 from starlette.responses import RedirectResponse
 
-from harness_control_plane import contract
+from harness_control_plane.api.envelope import Envelope, envelope
 from harness_control_plane.screens.screens import SCREENS, ScreenArgs
-from harness_control_plane.screens.waiting import waiting_total
 from harness_control_plane.web.errors import ViewNotFound
 from harness_control_plane.web.responses import PageResponse
-from harness_control_plane.web.services import services_of
+from harness_control_plane.web.services import Services, services_of
 
 HTTP_FOUND = 302
 
@@ -39,22 +38,22 @@ WaitingTypes = Annotated[tuple[str, ...], Depends(waiting_types_asked)]
 
 def serve_page(request: Request, screen_name: str, args: ScreenArgs) -> Response:
     services = services_of(request)
-    cache, drawer = services.cache, services.drawer
-    index = cache.current()
+    drawer = services.drawer
+    snapshot = services.cache.current()
     screen = SCREENS[screen_name]
-    view = screen.build(index, args)
+    view = screen.build(snapshot, args)
     if view is None:
         raise ViewNotFound
     location = screen.redirect(view)
     if location:
         return RedirectResponse(location, status_code=HTTP_FOUND)
-    drawn = screen.draw(drawer, view, args, index.modules)
-    return PageResponse(drawer.frame(drawn, index.modules, cache.loaded_at, waiting_total(index), cache.failure_note()))
+    drawn = screen.draw(drawer, view, args, snapshot.index.modules)
+    return PageResponse(drawer.frame(drawn, snapshot.index.modules, snapshot.loaded_at, len(snapshot.waiting), snapshot.failure_note()))
 
 
-def serve_envelope(request: Request, screen_name: str, args: ScreenArgs) -> Response:
-    index = services_of(request).cache.current()
-    view = SCREENS[screen_name].build(index, args)
+def served_envelope(services: Services, screen_name: str, args: ScreenArgs) -> Envelope[Any]:
+    snapshot = services.cache.current()
+    view = SCREENS[screen_name].build(snapshot, args)
     if view is None:
         raise ViewNotFound
-    return contract.EnvelopeResponse(contract.envelope(index, view))
+    return envelope(snapshot, services.settings, view)

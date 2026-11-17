@@ -7,12 +7,12 @@ from typing import Annotated
 from fastapi import Depends, Request
 from pydantic import BaseModel, ConfigDict, SkipValidation
 
-from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.gate import OwnerGate
 from harness_control_plane.owner.runner import OwnerRunner
 from harness_control_plane.screens.pages import PageDrawer
 from harness_control_plane.settings import WebSettings
+from harness_control_plane.snapshot import IndexCache
 
 
 class Services(BaseModel):
