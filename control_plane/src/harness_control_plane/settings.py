@@ -100,11 +100,11 @@ class WebSettings(BaseSettings):
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         """The settings file's own path is a setting too (init, then env, then the project's state folder); a missing file is ignored."""
         init_values = init_settings()
-        env_settings = EnvWithoutProject(settings_cls)
+        env_source = EnvWithoutProject(settings_cls)
         project = init_values.get(INIT_ONLY_FIELD)
-        chosen_file = init_values.get("settings_file") or env_settings().get("settings_file") or (default_settings_file(project) if project else None)
+        chosen_file = init_values.get("settings_file") or env_source().get("settings_file") or (default_settings_file(project) if project else None)
         file_settings = JsonConfigSettingsSource(settings_cls, json_file=chosen_file)
-        return init_settings, env_settings, file_settings
+        return init_settings, env_source, file_settings
 
     @model_validator(mode="before")
     @classmethod

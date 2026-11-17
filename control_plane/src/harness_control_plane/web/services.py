@@ -16,7 +16,7 @@ from harness_control_plane.snapshot import IndexCache
 
 
 class Services(BaseModel):
-    """Everything a route may use; `owner_gate` and `runner` are None when no owner key was found, so writes are off."""
+    """Everything a route may use; `owner_gate` is None with no owner key, and `runner` None with no owner key and no injected runner; writes are then off."""
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 

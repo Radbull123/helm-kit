@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from starlette.responses import RedirectResponse
 
 from harness_control_plane.contract import PAGE_SECURITY_HEADERS
+from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.forms import FormRefused, OwnerForm, owner_form, unlock_code
 from harness_control_plane.owner.gate import HTTP_BAD_REQUEST, HTTP_FORBIDDEN, OwnerGate
 from harness_control_plane.owner.keys import ENV_FILE_NAME
@@ -20,7 +21,7 @@ from harness_control_plane.screens.pages import Drawn
 from harness_control_plane.screens.waiting import type_label_of
 from harness_control_plane.settings import shown_from_home
 from harness_control_plane.web.errors import framed_page
-from harness_control_plane.web.services import Services, ServicesDep
+from harness_control_plane.web.services import ServicesDep
 from harness_control_plane.web.write_gate import OwnerGateDep, OwnerRequestDep, RunnerDep, UnlockFieldsDep, unlock_gate, write_gate
 
 HTTP_CONFLICT = 409
@@ -44,8 +45,8 @@ def ends_at(session: OwnerSession) -> str:
     return datetime.fromtimestamp(session.created + LOGIN_MAX_SECONDS, UTC).strftime(ENDS_AT_FORMAT)
 
 
-def unlock_href(services: Services) -> str:
-    return services.origin.owner_url(UNLOCK_PATH)
+def unlock_href(origin: PublicOrigin) -> str:
+    return origin.owner_url(UNLOCK_PATH)
 
 
 def owner_access_of(request: Request, services: ServicesDep) -> OwnerAccess:
@@ -55,7 +56,7 @@ def owner_access_of(request: Request, services: ServicesDep) -> OwnerAccess:
         return OwnerAccess(state="off", env_file=shown_from_home(services.settings.workspace_root / ENV_FILE_NAME))
     session = owner_gate.session_of(request)
     if session is None:
-        return OwnerAccess(state="locked", unlock_href=unlock_href(services))
+        return OwnerAccess(state="locked", unlock_href=unlock_href(services.origin))
     return OwnerAccess(state="unlocked", csrf=owner_gate.csrf_for(session), ends_at=ends_at(session))
 
 
@@ -74,7 +75,7 @@ def record_result(request: Request, owner_gate: OwnerGate, form: OwnerForm, resu
 
 @unlock_router.get("/unlock")
 def unlock_form(request: Request, owner_gate: OwnerGateDep, services: ServicesDep) -> Response:
-    return owner_page(request, owner_pages.draw_unlock_form(owner_gate.on_owner_host(request), unlock_href(services)))
+    return owner_page(request, owner_pages.draw_unlock_form(owner_gate.on_owner_host(request), unlock_href(services.origin)))
 
 
 @unlock_router.post("/unlock", dependencies=[Depends(unlock_gate)])

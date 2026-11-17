@@ -19,10 +19,14 @@ def owner_gate_of(request: Request) -> OwnerGate | None:
     return services_of(request).owner_gate
 
 
+def writes_off() -> HTTPException:
+    return HTTPException(status_code=METHOD_NOT_ALLOWED, detail="writes are not enabled", headers={"Allow": ALLOWED_METHODS})
+
+
 async def write_gate(request: Request) -> OwnerRequest:
     owner_gate = owner_gate_of(request)
     if owner_gate is None:
-        raise HTTPException(status_code=METHOD_NOT_ALLOWED, detail="writes are not enabled", headers={"Allow": ALLOWED_METHODS})
+        raise writes_off()
     return await owner_gate.admit(request)
 
 
@@ -38,9 +42,12 @@ async def unlock_gate(request: Request) -> dict[str, str]:
     return await require_owner_gate(request).admit_unlock(request)
 
 
-def owner_runner(request: Request) -> OwnerRunner | None:
-    """Only routes behind write_gate ask, and an owner key that made the gate also made the runner."""
-    return services_of(request).runner
+def owner_runner(request: Request) -> OwnerRunner:
+    """Only routes behind write_gate ask, and an owner key that made the gate also made the runner; without one, writes are off."""
+    runner = services_of(request).runner
+    if runner is None:
+        raise writes_off()
+    return runner
 
 
 OwnerRequestDep = Annotated[OwnerRequest, Depends(write_gate)]

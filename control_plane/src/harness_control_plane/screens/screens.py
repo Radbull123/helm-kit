@@ -81,7 +81,7 @@ def build_decisions(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
 
 def build_waiting(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
     asked = waiting.WaitingAsk(module=args.query.get("module", ""), priority=args.query.get("priority", ""), order=args.query.get("order", ""), open_id=args.query.get("open", ""))
-    view = waiting.build_waiting(snapshot.index, snapshot.waiting, waiting.chosen_types(args.choices), asked)
+    view = waiting.build_waiting(snapshot.waiting, waiting.chosen_types(args.choices), asked)
     opened = next((item for item in view.items if item.id == view.open_id), view.items[0] if view.items else None)
     return view.model_copy(update={"open_record": record_with_reply(snapshot, opened.id)}) if opened is not None else view
 

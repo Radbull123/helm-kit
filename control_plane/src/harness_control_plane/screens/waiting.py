@@ -197,7 +197,7 @@ def neighbour_id(shown: list[WaitingItem], position: int) -> str:
     return shown[position].id if 0 <= position < len(shown) else ""
 
 
-def build_waiting(index: MemoryIndex, every_item: list[WaitingItem], chosen: list[str], asked: WaitingAsk = WaitingAsk()) -> WaitingView:
+def build_waiting(every_item: list[WaitingItem], chosen: list[str], asked: WaitingAsk = WaitingAsk()) -> WaitingView:
     """Type counts cover every type even when the list is filtered; module and priority counts are what each chip would give."""
     counts = {waiting_type: sum(1 for item in every_item if item.type == waiting_type) for waiting_type in WAITING_TYPES}
     of_types = [item for item in every_item if not chosen or item.type in chosen]

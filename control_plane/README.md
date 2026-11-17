@@ -112,6 +112,8 @@ harness/bin/harness web --port 8767
 
 Each pane runs in the foreground, so each needs its own terminal. Run each unlock from its own project, with that pane's port.
 
+Every pane's owner pages live on `helm-cp.localhost`, and each login cookie is named for the port you open (`cp_owner_<port>`). So unlocking one pane neither reads nor ends another's login in the same browser.
+
 ### The pane's variables
 
 No variable is required. All of them come from the environment of `harness web`. The pane does not read them from `.env`; only the owner key comes from there. A JSON settings file can hold the same values, with the names in lower case and without the prefix, for example `{"feature_prefixes": ["ABC", "XY"]}`. The environment wins over the file.
@@ -132,8 +134,6 @@ No variable is required. All of them come from the environment of `harness web`.
 A session's guard hook refuses agent writes under `.harness/`, so make the settings file yourself in a terminal.
 
 ### Limits today, and what to do
-
-**One host name, one cookie per port.** Every Control Plane's owner pages live on `helm-cp.localhost`, and each login cookie is named for its port (`cp_owner_<port>`), the port you open. So unlocking one Control Plane no longer ends another's login in the same browser.
 
 **A code covers only its issue time.** An unlock code carries its issue time and a signature made with the owner key, nothing else. It does not name a port, a project or a memory folder. Two panes that use the same key accept each other's codes.
 *What to do:* give each project its own key, in that project's `.env`. Never export the key in your shell: a shell key wins over every project's `.env`.

@@ -14,12 +14,13 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
+    from harness_control_plane.settings import WebSettings
+
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: {reason}"
 HOME_PATH = "/"
 HTTP_OK = 200
 VALUE_ERROR_PREFIX = "Value error, "
-LOOPBACK_HOST = "127.0.0.1"
 ASGI = {"version": "3.0"}
 STARTUP_FAILED = "lifespan.startup.failed"
 ERROR_SEPARATOR = "; "
@@ -32,8 +33,8 @@ class StartUpFailed(RuntimeError):
     """The app's lifespan failed to start; the message is the error it ended with, already one line."""
 
 
-def build_app() -> tuple[FastAPI, int]:
-    """The app and the port it would listen on."""
+def build_app() -> tuple[FastAPI, WebSettings]:
+    """The app and the settings it would listen with."""
     # Imported here, not at the top, so that a Control Plane missing a library says so instead of a traceback.
     import uvicorn  # noqa: F401 - the server `harness web` starts; a pane without it cannot serve
 
@@ -43,10 +44,10 @@ def build_app() -> tuple[FastAPI, int]:
 
     layout = HarnessLayout.of_this_copy()
     settings = WebSettings.for_copy(layout, Path.home())
-    return create_app(settings, layout=layout), settings.port
+    return create_app(settings, layout=layout), settings
 
 
-async def home_status(app: FastAPI, port: int) -> int:
+async def home_status(app: FastAPI, settings: WebSettings) -> int:
     """The status of one `GET HOME_PATH` served to the app itself, between its lifespan's startup and shutdown."""
     startup, events = asyncio.Queue(), asyncio.Queue()
     await startup.put({"type": "lifespan.startup"})
@@ -65,9 +66,10 @@ async def home_status(app: FastAPI, port: int) -> int:
         sent.append(message)
 
     # The Control Plane's HostGate refuses any Host that is not a loopback name with its public port, here the settings' port.
+    host, port = settings.host, settings.port
     scope = {"type": "http", "asgi": ASGI, "http_version": "1.1", "method": "GET", "scheme": "http", "path": HOME_PATH,
              "raw_path": HOME_PATH.encode(), "query_string": b"", "root_path": "", "state": {},
-             "headers": [(b"host", f"{LOOPBACK_HOST}:{port}".encode())], "client": (LOOPBACK_HOST, 0), "server": (LOOPBACK_HOST, port)}
+             "headers": [(b"host", f"{host}:{port}".encode())], "client": (host, 0), "server": (host, port)}
     try:
         await app(scope, receive, send)
     finally:
@@ -93,8 +95,8 @@ def failure_reason(error: Exception) -> str:
 def main() -> int:
     """Print the one line and return the exit code; whatever stops the pane is the answer, so this never raises."""
     try:
-        app, port = build_app()
-        status = asyncio.run(home_status(app, port))
+        app, settings = build_app()
+        status = asyncio.run(home_status(app, settings))
     except Exception as error:  # noqa: BLE001 - whatever stops the pane is the answer, never a traceback
         print(CANNOT_SERVE.format(reason=failure_reason(error)))
         return 1
