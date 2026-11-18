@@ -30,10 +30,10 @@ from harness_control_plane.design.components import (
 )
 from harness_control_plane.design.components import card as card_html
 from harness_control_plane.design.stylesheet import DESIGN_STYLE
-from harness_control_plane.views.board import RETIRED_ITERATION, RETIRED_SWITCH_ON, SORT_KEYS, STATUSES, BoardView, Card
+from harness_control_plane.views.board import RETIRED_ITERATION, SORT_KEYS, STATUSES, BoardView, Card
 from harness_control_plane.views.decisions import DECISION_AUTHORS, DECISION_LIMIT_ALL, DEFAULT_DECISION_SORT, DecisionsView, author_group
 from harness_control_plane.views.home import HomeView
-from harness_control_plane.views.lists import NO_PRIORITY, PRIORITY_FILTERS, SORT_DIRECTIONS
+from harness_control_plane.views.lists import NO_PRIORITY, PRIORITY_FILTERS, SORT_DIRECTIONS, SWITCH_ON
 from harness_control_plane.views.queue import TYPE_LABELS, WAITING_TYPES, WaitingItem
 from harness_control_plane.views.questions import DEFAULT_QUESTION_SORT, DEFAULT_QUESTION_STATE, QuestionsView
 from harness_control_plane.views.record import RecordView
@@ -133,7 +133,7 @@ def flipped_direction(current_sort: str, current_direction: str, column: str) ->
 
 def board_href(view: BoardView, **changes: str) -> str:
     """The board URL for the view's current filters with some changed; a value left empty drops its key."""
-    current = {"it": view.iteration, "status": view.status, "sort": view.sort, "dir": view.direction, "retired": RETIRED_SWITCH_ON if view.retired else ""}
+    current = {"it": view.iteration, "status": view.status, "sort": view.sort, "dir": view.direction, "retired": SWITCH_ON if view.retired else ""}
     params = {**current, **changes}
     if not params["sort"]:
         params["dir"] = ""
@@ -143,7 +143,7 @@ def board_href(view: BoardView, **changes: str) -> str:
 def retired_switch_changes(view: BoardView) -> dict[str, str]:
     """Turning the switch off also drops a chosen `retired` iteration, which would otherwise leave an empty board."""
     if not view.retired:
-        return {"retired": RETIRED_SWITCH_ON}
+        return {"retired": SWITCH_ON}
     return {"retired": "", "it": "" if view.iteration == RETIRED_ITERATION else view.iteration}
 
 

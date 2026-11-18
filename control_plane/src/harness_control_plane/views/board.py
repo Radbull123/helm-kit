@@ -2,33 +2,44 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal, get_args
+
+from pydantic import Field
 
 from harness_control_plane.memory.created import created_date
 from harness_control_plane.memory.records import Record
-from harness_control_plane.models import FrozenModel
+from harness_control_plane.models import FrozenModel, Lenient, ListQuery
 from harness_control_plane.snapshot import Snapshot
-from harness_control_plane.views.lists import ASCENDING, SORT_DIRECTIONS, ListEngine, SortChoice, SortColumn, created_day_of, priority_rank, ticket_key
+from harness_control_plane.views.lists import (
+    ASCENDING,
+    SWITCH_ON,
+    Direction,
+    ListEngine,
+    SortChoice,
+    SortColumn,
+    Switch,
+    created_day_of,
+    priority_rank,
+    ticket_key,
+)
 from harness_control_plane.views.repository import RecordRepository, is_open_question
 from harness_control_plane.views.tokens import Token
 
-COLUMNS = (("pending", "Pending"), ("in_progress", "In progress"), ("blocked", "Blocked"), ("done", "Done"))
-STATUSES = tuple(status for status, _ in COLUMNS)
-SORT_KEYS = ("created", "ticket")
-DEFAULT_SORT_DIRECTION = ASCENDING
+BoardStatus = Literal["pending", "in_progress", "blocked", "done"]
+STATUSES: tuple[BoardStatus, ...] = get_args(BoardStatus)
+COLUMNS = tuple(zip(STATUSES, ("Pending", "In progress", "Blocked", "Done"), strict=True))
+BoardSort = Literal["created", "ticket"]
 RETIRED_ITERATION = "retired"
-RETIRED_SWITCH_ON = "1"
 DEFAULT_ORDER = ""
 
 # The default order is priority then id; a chosen sort puts tasks without a created day last in both directions.
-BOARD_ENGINE: ListEngine[Record] = ListEngine(
-    columns={
-        DEFAULT_ORDER: SortColumn(key=lambda task: (priority_rank(task.front.get("priority")), task.id)),
-        "created": SortColumn(key=lambda task: (created_day_of(task), ticket_key(task.id)), is_empty=lambda task: not created_day_of(task)),
-        "ticket": SortColumn(key=lambda task: ticket_key(task.id)),
-    },
-    tie_key=lambda task: ticket_key(task.id),
-)
+BOARD_COLUMNS: dict[Literal["", BoardSort], SortColumn[Record]] = {
+    DEFAULT_ORDER: SortColumn(key=lambda task: (priority_rank(task.front.get("priority")), task.id)),
+    "created": SortColumn(key=lambda task: (created_day_of(task), ticket_key(task.id)), is_empty=lambda task: not created_day_of(task)),
+    "ticket": SortColumn(key=lambda task: ticket_key(task.id)),
+}
+BOARD_ENGINE: ListEngine[Record] = ListEngine(BOARD_COLUMNS, tie_key=lambda task: ticket_key(task.id))
+SORT_KEYS: tuple[BoardSort, ...] = tuple(column for column in BOARD_COLUMNS if column != DEFAULT_ORDER)
 
 
 class Card(FrozenModel):
@@ -58,13 +69,12 @@ class BoardView(FrozenModel):
     retired: bool
 
 
-class BoardOptions(FrozenModel):
-    """What the board request asked for, as typed: `board_view` falls back to the default for any value it does not know."""
-
-    status: str = ""
-    sort: str = ""
-    direction: str = ""
-    show_retired: bool = False
+class BoardQuery(ListQuery):
+    iteration: str = Field("", alias="it")
+    status: Lenient[Literal["", BoardStatus]] = ""
+    sort: Lenient[Literal["", BoardSort]] = DEFAULT_ORDER
+    direction: Lenient[Direction] = Field(ASCENDING, alias="dir")
+    retired: Lenient[Switch] = ""
 
 
 def open_question_count(repository: RecordRepository, task: Record) -> int:
@@ -76,27 +86,22 @@ def card_of(repository: RecordRepository, task: Record) -> Card:
                 open_questions=open_question_count(repository, task), decisions=len(repository.related(task.id).get("decisions", set())), created=created_date(task.created_at))
 
 
-def normalised_options(asked: BoardOptions) -> BoardOptions:
-    """The request as the board will honour it: unknown status, sort or direction fall back to the default."""
-    sort = asked.sort if asked.sort in SORT_KEYS else ""
-    direction = (asked.direction if asked.direction in SORT_DIRECTIONS else DEFAULT_SORT_DIRECTION) if sort else ""
-    status = asked.status if asked.status in STATUSES else ""
-    return BoardOptions(status=status, sort=sort, direction=direction, show_retired=asked.show_retired)
-
-
-def board_view(snapshot: Snapshot, module: str, iteration: str, options: BoardOptions) -> BoardView | None:
+def board_view(snapshot: Snapshot, module: str, query: BoardQuery) -> BoardView | None:
+    """The default order, priority then id, has no direction, so a direction counts only with a chosen sort."""
     repository = RecordRepository(snapshot.index)
     module_tasks = repository.tasks_of(module)
     if not module_tasks:
         return None
-    chosen = normalised_options(options)
-    visible = [task for task in module_tasks if chosen.show_retired or str(task.front.get("iteration")) != RETIRED_ITERATION]
-    shown = [task for task in visible if not iteration or str(task.front.get("iteration")) == iteration]
-    order = SortChoice(column=chosen.sort, direction=chosen.direction or ASCENDING)
+    shows_retired = query.retired == SWITCH_ON
+    visible = [task for task in module_tasks if shows_retired or str(task.front.get("iteration")) != RETIRED_ITERATION]
+    shown = [task for task in visible if not query.iteration or str(task.front.get("iteration")) == query.iteration]
+    direction = query.direction if query.sort else ""
+    order = SortChoice(column=query.sort, direction=direction or ASCENDING)
     columns = []
     for column_status, label in COLUMNS:
-        wanted = not chosen.status or column_status == chosen.status
+        wanted = not query.status or column_status == query.status
         in_column = BOARD_ENGINE.apply([task for task in shown if wanted and task.status == column_status], {}, order).rows
         columns.append(Column(status=column_status, label=label, cards=[card_of(repository, task) for task in in_column]))
     iterations = sorted({str(task.front.get("iteration")) for task in visible})
-    return BoardView(module=module, iteration=iteration, iterations=iterations, columns=columns, status=chosen.status, sort=chosen.sort, direction=chosen.direction, retired=chosen.show_retired)
+    return BoardView(module=module, iteration=query.iteration, iterations=iterations, columns=columns, status=query.status, sort=query.sort,
+                     direction=direction, retired=shows_retired)

@@ -1,7 +1,8 @@
-"""What routes share: the query read with today's first-non-blank rule, and the screen served as a page or as an envelope."""
+"""What routes share: the query read with today's first-non-blank rule, a screen served as a page, and a view served as an envelope."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import Depends, Request, Response
@@ -9,6 +10,7 @@ from starlette.responses import RedirectResponse
 
 from harness_control_plane.api.envelope import Envelope, envelope
 from harness_control_plane.screens.screens import SCREENS, ScreenArgs
+from harness_control_plane.snapshot import Snapshot
 from harness_control_plane.web.errors import ViewNotFound
 from harness_control_plane.web.responses import PageResponse
 from harness_control_plane.web.services import Services, services_of
@@ -51,9 +53,9 @@ def serve_page(request: Request, screen_name: str, args: ScreenArgs) -> Response
     return PageResponse(drawer.frame(drawn, snapshot.index.modules, snapshot.loaded_at, len(snapshot.waiting), snapshot.failure_note()))
 
 
-def served_envelope(services: Services, screen_name: str, args: ScreenArgs) -> Envelope[Any]:
+def served_envelope(services: Services, build: Callable[[Snapshot], object | None]) -> Envelope[Any]:
     snapshot = services.cache.current()
-    view = SCREENS[screen_name].build(snapshot, args)
+    view = build(snapshot)
     if view is None:
         raise ViewNotFound
     return envelope(snapshot, services.settings, view)

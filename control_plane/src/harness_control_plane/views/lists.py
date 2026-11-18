@@ -16,11 +16,16 @@ from harness_control_plane.views.summary import as_text
 Direction = Literal["asc", "desc"]
 SORT_DIRECTIONS: tuple[Direction, ...] = get_args(Direction)
 ASCENDING, DESCENDING = SORT_DIRECTIONS
-NO_PRIORITY = "none"
-PRIORITY_FILTERS = ("P0", "P1", "P2", "P3", NO_PRIORITY)
+Priority = Literal["P0", "P1", "P2", "P3", "none"]
+PRIORITY_FILTERS: tuple[Priority, ...] = get_args(Priority)
+NO_PRIORITY = PRIORITY_FILTERS[-1]
+PriorityChoice = Literal["", Priority]
+# A query's on/off switch keeps the `1` old URLs carry; blank is off.
+Switch = Literal["", "1"]
+SWITCH_ON = "1"
 TICKET_NUMBER = re.compile(r"^(.*?)(\d+)$")
 
-Predicate = Callable[[Record], bool]
+type Predicate[ItemT] = Callable[[ItemT], bool]
 
 
 def never_empty(item: object) -> bool:
@@ -75,7 +80,7 @@ def lowered_title(record: Record) -> str:
     return record.title.lower()
 
 
-def words_in_title(text: str) -> Predicate:
+def words_in_title(text: str) -> Predicate[Record]:
     wanted = text.lower().split()
     return lambda record: all(word in record.title.lower() for word in wanted)
 
@@ -96,18 +101,12 @@ class ListEngine[ItemT]:
         self.columns = columns
         self.tie_key = tie_key
 
-    def choice(self, asked_sort: str, asked_direction: str, default: SortChoice) -> SortChoice:
-        """A known column with a known direction (ascending when missing or unknown); any other sort is the default order."""
-        if asked_sort not in self.columns:
-            return default
-        return SortChoice(column=asked_sort, direction=asked_direction if asked_direction in SORT_DIRECTIONS else ASCENDING)
-
-    def apply(self, items: list[ItemT], predicates: Mapping[str, Callable[[ItemT], bool]], choice: SortChoice) -> ListResult[ItemT]:
+    def apply(self, items: list[ItemT], predicates: Mapping[str, Predicate[ItemT]], choice: SortChoice) -> ListResult[ItemT]:
         passing_all_but = {name: self._let_through(items, (predicate for other, predicate in predicates.items() if other != name)) for name in predicates}
         return ListResult(rows=self._sorted(self._let_through(items, predicates.values()), choice), passing_all_but=passing_all_but)
 
     @staticmethod
-    def _let_through(items: list[ItemT], predicates: Iterable[Callable[[ItemT], bool]]) -> list[ItemT]:
+    def _let_through(items: list[ItemT], predicates: Iterable[Predicate[ItemT]]) -> list[ItemT]:
         active = list(predicates)
         return [item for item in items if all(predicate(item) for predicate in active)]
 

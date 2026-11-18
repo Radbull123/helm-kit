@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal, get_args
 
 from pydantic import Field
 
 from harness_control_plane.memory.created import created_date
 from harness_control_plane.memory.records import Record
-from harness_control_plane.models import FrozenModel
+from harness_control_plane.models import FrozenModel, Lenient, ListQuery
 from harness_control_plane.snapshot import Snapshot
 from harness_control_plane.views.lists import (
     DESCENDING,
+    Direction,
     ListEngine,
     Predicate,
     SortChoice,
@@ -27,20 +28,24 @@ from harness_control_plane.views.summary import RELATED_TITLE_LIMIT, optional_to
 from harness_control_plane.views.tokens import Token
 
 DECISIONS_LIMIT = 200
-DEFAULT_DECISION_SORT = "created"
+DecisionColumn = Literal["id", "status", "created", "by", "question", "title"]
+DEFAULT_DECISION_SORT: DecisionColumn = "created"
 DECISION_LIMIT_ALL = "all"
-DECISION_STATUS_GROUPS = ("waiting", "active", "replaced")
+DecisionStatusGroup = Literal["waiting", "active", "replaced"]
+DECISION_STATUS_GROUPS: tuple[DecisionStatusGroup, ...] = get_args(DecisionStatusGroup)
+EVERY_DECISION_STATUS = "all"
 OWNER_DECISION_PREFIX = "D-T-"
-DECISION_AUTHORS = ("owner", "product", "lead", "default", "inferred")
+DecisionAuthor = Literal["owner", "product", "lead", "default", "inferred"]
+DECISION_AUTHORS: tuple[DecisionAuthor, ...] = get_args(DecisionAuthor)
 
 
-class DecisionAsk(FrozenModel):
-    status: str = ""
-    by: str = ""
-    q: str = ""
-    sort: str = ""
-    direction: str = ""
-    limit: str = ""
+class DecisionsQuery(ListQuery):
+    status: Lenient[Literal["all", DecisionStatusGroup]] = EVERY_DECISION_STATUS
+    by: Lenient[Literal["", DecisionAuthor]] = ""
+    words: str = Field("", alias="q")
+    sort: Lenient[DecisionColumn] = DEFAULT_DECISION_SORT
+    direction: Lenient[Direction] = Field(DESCENDING, alias="dir")
+    limit: Lenient[Literal["", "all"]] = ""
 
 
 class DecisionRow(FrozenModel):
@@ -94,7 +99,7 @@ def decision_status_group(record: Record) -> str:
     return "replaced" if record.status in REPLACED_STATUSES else "other"
 
 
-DECISION_COLUMNS: dict[str, SortColumn[Record]] = {
+DECISION_COLUMNS: dict[DecisionColumn, SortColumn[Record]] = {
     "id": SortColumn(key=lambda record: ticket_key(record.id)),
     "status": SortColumn(key=lambda record: record.status),
     "created": SortColumn(key=lambda record: (created_day_of(record), record.recorded_at), is_empty=lambda record: not created_day_of(record)),
@@ -110,26 +115,24 @@ def decision_row(repository: RecordRepository, item: Record) -> DecisionRow:
                        question=optional_tokens(repository, item.front.get("question")), created=created_date(item.created_at))
 
 
-def decisions_view(snapshot: Snapshot, asked: DecisionAsk) -> DecisionsView:
+def decisions_view(snapshot: Snapshot, query: DecisionsQuery) -> DecisionsView:
     repository = RecordRepository(snapshot.index)
     every_decision = repository.of_kind("decision")
-    status = asked.status if asked.status in DECISION_STATUS_GROUPS else "all"
-    author = asked.by if asked.by in DECISION_AUTHORS else ""
-    text = asked.q.strip()
-    predicates: dict[str, Predicate] = {
-        "status": lambda item: status == "all" or decision_status_group(item) == status,
-        "by": lambda item: not author or decision_author(item) == author,
+    text = query.words.strip()
+    predicates: dict[str, Predicate[Record]] = {
+        "status": lambda item: query.status == EVERY_DECISION_STATUS or decision_status_group(item) == query.status,
+        "by": lambda item: not query.by or decision_author(item) == query.by,
         "words": words_in_title(text),
     }
-    sort = DECISION_ENGINE.choice(asked.sort, asked.direction, SortChoice(column=DEFAULT_DECISION_SORT, direction=DESCENDING))
-    listed = DECISION_ENGINE.apply(every_decision, predicates, sort)
+    listed = DECISION_ENGINE.apply(every_decision, predicates, SortChoice(column=query.sort, direction=query.direction))
     chosen = listed.rows
-    shows_all = asked.limit == DECISION_LIMIT_ALL
+    shows_all = query.limit == DECISION_LIMIT_ALL
     without_status, without_author = listed.passing_all_but["status"], listed.passing_all_but["by"]
     waiting = sorted((item for item in every_decision if item.status == PENDING_REVIEW), key=lambda item: (item.recorded_at, item.id))
     return DecisionsView(
         rows=[decision_row(repository, item) for item in (chosen if shows_all else chosen[:DECISIONS_LIMIT])], waiting=[decision_row(repository, item) for item in waiting],
-        status=status, by=author, q=text, sort=sort.column, direction=sort.direction, limit=DECISION_LIMIT_ALL if shows_all else "", matched=len(chosen),
-        status_counts={**{group: sum(1 for item in without_status if decision_status_group(item) == group) for group in DECISION_STATUS_GROUPS}, "all": len(without_status)},
+        status=query.status, by=query.by, q=text, sort=query.sort, direction=query.direction, limit=query.limit, matched=len(chosen),
+        status_counts={**{group: sum(1 for item in without_status if decision_status_group(item) == group) for group in DECISION_STATUS_GROUPS},
+                       EVERY_DECISION_STATUS: len(without_status)},
         by_counts={name: sum(1 for item in without_author if decision_author(item) == name) for name in DECISION_AUTHORS},
     )

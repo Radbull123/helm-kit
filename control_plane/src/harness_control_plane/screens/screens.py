@@ -9,13 +9,13 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.screens.owner_pages import OwnerAccess, access_line, reply_block
 from harness_control_plane.screens.pages import Drawn, PageDrawer, ReplyDrawer
 from harness_control_plane.snapshot import Snapshot
-from harness_control_plane.views.board import RETIRED_SWITCH_ON, BoardOptions, BoardView, board_view
-from harness_control_plane.views.decisions import DecisionAsk, DecisionsView, decisions_view
+from harness_control_plane.views.board import BoardQuery, BoardView, board_view
+from harness_control_plane.views.decisions import DecisionsQuery, DecisionsView, decisions_view
 from harness_control_plane.views.home import HomeView, home_view
-from harness_control_plane.views.questions import QuestionAsk, QuestionsView, questions_view
+from harness_control_plane.views.questions import QuestionsQuery, QuestionsView, questions_view
 from harness_control_plane.views.record import RecordView, record_view
-from harness_control_plane.views.search import SearchView, search_view
-from harness_control_plane.views.waiting import WaitingAsk, WaitingView, chosen_types, waiting_view
+from harness_control_plane.views.search import SearchQuery, SearchView, search_view
+from harness_control_plane.views.waiting import WaitingQuery, WaitingView, waiting_view
 
 
 class DesignView(FrozenModel):
@@ -26,13 +26,11 @@ ScreenView = HomeView | BoardView | RecordView | QuestionsView | DecisionsView |
 Build = Callable[[Snapshot, "ScreenArgs"], ScreenView | None]
 Draw = Callable[[PageDrawer, ScreenView, "ScreenArgs", list[str]], Drawn]
 Redirect = Callable[[ScreenView], str | None]
-BLOCKING_SWITCH_ON = "1"
 
 
 class ScreenArgs(FrozenModel):
     argument: str
     query: dict[str, str]
-    shows_retired_by_default: bool = False
     choices: tuple[str, ...] = ()
     owner_access: OwnerAccess = OwnerAccess()
 
@@ -57,9 +55,7 @@ def build_home(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
 
 
 def build_board(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
-    options = BoardOptions(status=args.query.get("status", ""), sort=args.query.get("sort", ""), direction=args.query.get("dir", ""),
-                           show_retired=args.shows_retired_by_default or args.query.get("retired") == RETIRED_SWITCH_ON)
-    return board_view(snapshot, args.argument, args.query.get("it", ""), options)
+    return board_view(snapshot, args.argument, BoardQuery.model_validate(args.query))
 
 
 def build_record(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
@@ -67,24 +63,19 @@ def build_record(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
 
 
 def build_questions(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
-    asked = QuestionAsk(module=args.query.get("module", ""), state=args.query.get("state", ""), priority=args.query.get("priority", ""), blocking=args.query.get("blocking") == BLOCKING_SWITCH_ON,
-                        q=args.query.get("q", ""), sort=args.query.get("sort", ""), direction=args.query.get("dir", ""))
-    return questions_view(snapshot, asked)
+    return questions_view(snapshot, QuestionsQuery.model_validate(args.query))
 
 
 def build_decisions(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
-    asked = DecisionAsk(status=args.query.get("status", ""), by=args.query.get("by", ""), q=args.query.get("q", ""), sort=args.query.get("sort", ""),
-                        direction=args.query.get("dir", ""), limit=args.query.get("limit", ""))
-    return decisions_view(snapshot, asked)
+    return decisions_view(snapshot, DecisionsQuery.model_validate(args.query))
 
 
 def build_waiting(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
-    asked = WaitingAsk(module=args.query.get("module", ""), priority=args.query.get("priority", ""), order=args.query.get("order", ""), open_id=args.query.get("open", ""))
-    return waiting_view(snapshot, chosen_types(args.choices), asked)
+    return waiting_view(snapshot, WaitingQuery.model_validate({**args.query, "type": list(args.choices)}))
 
 
 def build_search(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
-    return search_view(snapshot, args.query.get("q", ""))
+    return search_view(snapshot, SearchQuery.model_validate(args.query))
 
 
 def draw_home(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules: list[str]) -> Drawn:
