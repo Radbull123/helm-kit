@@ -124,13 +124,13 @@ Probe = Callable[[TestClient], object]
 Change = Callable[[Path, Mapping[str, str]], None]
 
 
-def record_status(record: str) -> Probe:
-    """`record` is `<collection>/<id>`."""
-    return lambda client: client.get(f"/api/{record}").status_code
+def record_status(record_path: str) -> Probe:
+    """`record_path` is `<collection>/<id>`."""
+    return lambda client: client.get(f"/api/{record_path}").status_code
 
 
-def record_title(record: str) -> Probe:
-    return lambda client: shown_text(client.get(f"/api/{record}").json()["view"]["title"])
+def record_title(record_path: str) -> Probe:
+    return lambda client: shown_text(client.get(f"/api/{record_path}").json()["view"]["title"])
 
 
 def answered_by(question_id: str) -> Probe:

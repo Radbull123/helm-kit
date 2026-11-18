@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
+from starlette.status import HTTP_308_PERMANENT_REDIRECT
 from starlette.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import PUBLIC_PORT, control_plane_app
@@ -29,7 +30,6 @@ SECRET_HOLDERS = ["questions/Q-billing-0001", "decisions/D-T-0001", "tasks/BIL-0
 # D-CTO-0003 is the file decisions/D-CTO-0003.md in read_memory.py, so its own collection is decisions.
 WRONG_KIND_PATH = "/api/tasks/D-CTO-0003"
 OWN_KIND_LOCATION = "/api/decisions/D-CTO-0003"
-HTTP_PERMANENT_REDIRECT = 308
 
 
 def api_client(locations: ProjectLocations) -> TestClient:
@@ -52,7 +52,7 @@ def test_read_view__when_served_from_the_fixture_memory__then_it_is_the_view_cap
 
 def test_record__when_asked_under_another_kinds_collection__then_it_is_redirected_permanently_to_its_own(read_memory_project):
     reply = api_client(read_memory_project).get(WRONG_KIND_PATH, follow_redirects=False)
-    assert (reply.status_code, reply.headers.get("location")) == (HTTP_PERMANENT_REDIRECT, OWN_KIND_LOCATION)
+    assert (reply.status_code, reply.headers.get("location")) == (HTTP_308_PERMANENT_REDIRECT, OWN_KIND_LOCATION)
 
 
 def memory_tree(memory: Path) -> dict[str, bytes]:

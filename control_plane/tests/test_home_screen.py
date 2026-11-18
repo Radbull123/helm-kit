@@ -8,11 +8,10 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from control_plane.tests.control_plane_runs import control_plane_project
+from control_plane.tests.control_plane_runs import PAGE_SECONDS, control_plane_project
 
 pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
 
-PAGE_SECONDS = 30  # the first load waits for Vite to pre-bundle Vue and its libraries
 HOME_MEMORY = {
     "STANDARD.md": "# STANDARD\n",
     "modules/billing/roadmap.json": json.dumps({"module": "billing", "features": [

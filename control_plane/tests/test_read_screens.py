@@ -5,11 +5,10 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import Page, expect
 
-from control_plane.tests.control_plane_runs import LOOPBACK
+from control_plane.tests.control_plane_runs import LOOPBACK, PAGE_SECONDS
 
 pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
 
-PAGE_SECONDS = 30  # the first load waits for Vite to pre-bundle Vue and its libraries, as in test_home_screen.py
 READ_SCREENS = [
     pytest.param("/modules/billing/board", ("Send the invoice",), ("Fax the invoice",), id="board"),
     # BIL-005 is the fixture's one retired task; its card names its iteration.

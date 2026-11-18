@@ -71,6 +71,7 @@ RUN_FOLDER = Path(".harness") / "state" / "control-plane"
 LOOPBACK = "127.0.0.1"
 PREFERRED_PORT_FIRST, PREFERRED_PORT_COUNT, RUN_KEY_DIGITS = 18766, 100, 12  # the spec's rules, §7.1
 START_SECONDS, STOP_SECONDS, POLL_SECONDS = 30, 10, 0.05
+PAGE_SECONDS = 30  # the first page load waits for Vite to pre-bundle Vue and its libraries
 FETCH_SECONDS = 10  # a reply through Vite's proxy, the first one compiling nothing
 CONNECT_SECONDS = 2  # a loopback connect answers at once or is refused
 URL_LINE = re.compile(r"^Control Plane: http://127\.0\.0\.1:(\d+)/$", re.MULTILINE)

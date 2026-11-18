@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
+from starlette.status import HTTP_404_NOT_FOUND, HTTP_422_UNPROCESSABLE_CONTENT, HTTP_500_INTERNAL_SERVER_ERROR
 
 from harness_control_plane.api import envelope
 from harness_control_plane.screens import pages
@@ -15,9 +16,6 @@ from harness_control_plane.web.responses import PageResponse
 from harness_control_plane.web.services import services_of
 
 API_SEGMENT = "api"
-HTTP_NOT_FOUND = 404
-HTTP_SERVER_ERROR = 500
-HTTP_UNPROCESSABLE = 422
 SERVER_ERROR_MESSAGE = "server error"
 INVALID_REQUEST_MESSAGE = "invalid request"
 
@@ -46,19 +44,19 @@ def framed_page(request: Request, drawn: Drawn, modules: list[str] | None, statu
 
 def not_found(request: Request) -> Response:
     if is_api_path(request.url.path):
-        return envelope.EnvelopeResponse(envelope.error(envelope.NOT_FOUND), status_code=HTTP_NOT_FOUND)
-    return framed_page(request, pages.NOT_FOUND, None, HTTP_NOT_FOUND)
+        return envelope.EnvelopeResponse(envelope.error(envelope.NOT_FOUND), status_code=HTTP_404_NOT_FOUND)
+    return framed_page(request, pages.NOT_FOUND, None, HTTP_404_NOT_FOUND)
 
 
 def server_error(request: Request, error: Exception) -> Response:
     if is_api_path(request.url.path):
-        return envelope.EnvelopeResponse(envelope.error(SERVER_ERROR_MESSAGE), status_code=HTTP_SERVER_ERROR)
-    return framed_page(request, pages.SERVER_ERROR, [], HTTP_SERVER_ERROR)
+        return envelope.EnvelopeResponse(envelope.error(SERVER_ERROR_MESSAGE), status_code=HTTP_500_INTERNAL_SERVER_ERROR)
+    return framed_page(request, pages.SERVER_ERROR, [], HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 async def http_error(request: Request, error: HTTPException) -> Response:
     """A 404 gets today's page or envelope; any other status is an envelope under /api/ and the framework's reply elsewhere."""
-    if error.status_code == HTTP_NOT_FOUND:
+    if error.status_code == HTTP_404_NOT_FOUND:
         return not_found(request)
     if is_api_path(request.url.path):
         return envelope.EnvelopeResponse(envelope.error(error.detail), status_code=error.status_code, headers=error.headers)
@@ -68,7 +66,7 @@ async def http_error(request: Request, error: HTTPException) -> Response:
 async def invalid_request(request: Request, error: RequestValidationError) -> Response:
     """An envelope under /api/, like every other /api error; FastAPI's own reply elsewhere."""
     if is_api_path(request.url.path):
-        return envelope.EnvelopeResponse(envelope.error(INVALID_REQUEST_MESSAGE), status_code=HTTP_UNPROCESSABLE)
+        return envelope.EnvelopeResponse(envelope.error(INVALID_REQUEST_MESSAGE), status_code=HTTP_422_UNPROCESSABLE_CONTENT)
     return await request_validation_exception_handler(request, error)
 
 

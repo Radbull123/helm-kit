@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The records whose titles hold the words; an exact id is not a list but a record, which the server's page opens (it is Python's until S3).
+// The records whose titles hold the words; an exact id is not a list but a record, which the server's page opens.
 import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { searchView } from '../api/views';

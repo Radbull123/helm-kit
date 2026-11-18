@@ -5,7 +5,7 @@ export const QUESTIONS_PATH = '/questions';
 export const DECISIONS_PATH = '/decisions';
 export const WAITING_PATH = '/waiting';
 export const SEARCH_PATH = '/search';
-// "Give verdicts in Waiting for you" (pages.py:43); /waiting is the server's page until S3.
+// The Waiting list narrowed to what the owner gives a verdict on: decisions and held defaults.
 export const WAITING_VERDICTS_PATH = '/waiting?type=decision&type=held-default';
 
 export function recordPath(recordId: string): string {
