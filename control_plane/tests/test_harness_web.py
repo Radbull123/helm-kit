@@ -31,6 +31,7 @@ from control_plane.tests.control_plane_runs import (
     LOOPBACK,
     MEMORY_FILES,
     MEMORY_FOLDER,
+    PREFERRED_PORT_COUNT,
     RECORDING_NODE,
     SILENT_NODE,
     SLOW_VERSION_NODE,
@@ -100,7 +101,7 @@ def test_harness_web__when_its_preferred_port_is_held__then_it_opens_a_later_por
     with socket.create_server((LOOPBACK, preferred)):
         port = start_harness_web(project, owner_environ).port()
 
-        assert port > preferred
+        assert preferred < port < preferred + PREFERRED_PORT_COUNT
         assert fetch(port, "/api/home", f"{LOOPBACK}:{port}").status == 200
 
 

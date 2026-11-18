@@ -87,9 +87,11 @@ NPM_CI_FAILED = "the Control Plane's front end could not be installed: npm ci fa
 # with the cause: `network` for a name that does not resolve, `FetchError:` for a refused connection, none offline.
 NPM_DOWNLOAD_FAILURE = re.compile(r"^npm error .*request to \S+ failed", re.MULTILINE)
 NPM_DOWNLOAD_FIX = "run the command again once npm can download the packages the release's lock names"
-# ENOTCACHED: the shell's npm_config_offline keeps npm to its cache, and would keep it there on a second run too.
+# ENOTCACHED: npm's offline setting, from the shell or an .npmrc, keeps npm to its cache, and would on a second run too.
 NPM_NOT_CACHED = re.compile(r"^npm error code ENOTCACHED$", re.MULTILINE)
-NPM_NOT_CACHED_FIX = f"unset npm_config_offline, or {NPM_DOWNLOAD_FIX}"
+NPM_NOT_CACHED_FIX = (
+    f"turn off npm's offline setting (npm_config_offline in the shell, offline=true in an .npmrc), or {NPM_DOWNLOAD_FIX}"
+)
 FRONT_END_INSTALLED = f"{{count}} package(s) from {FRONT_END_FOLDER}/{FRONT_END_LOCK}"
 NO_FRONT_END = "none: this release has no front end"
 UNREADABLE_INSTALLED_PACKAGES = (

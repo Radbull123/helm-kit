@@ -56,7 +56,8 @@ MEMORY_FOLDER = "helm-memory"
 FIX_LINE_MARK = "- "
 DOWNLOAD_FIX_LINE = "- run the command again once npm can download the packages the release's lock names"
 OFFLINE_FIX_LINE = (
-    "- unset npm_config_offline, or run the command again once npm can download the packages the release's lock names"
+    "- turn off npm's offline setting (npm_config_offline in the shell, offline=true in an .npmrc), or run the command "
+    "again once npm can download the packages the release's lock names"
 )
 # npm's own settings, which a shell may export to reach a registry through a proxy; neither changes this offline install.
 NPM_SETTINGS = {"HTTPS_PROXY": "http://proxy.invalid:3128", "npm_config_update_notifier": "false"}
@@ -311,7 +312,7 @@ def test_install__when_npm_ci_fails__then_the_install_is_undone_quoting_npm(host
         pytest.param(NPM_CI_OUT_OF_SYNC, [], id="the lock disagrees with package.json"),
     ],
 )
-def test_install__when_npm_ci_fails__then_the_download_fix_follows_only_a_failed_download(
+def test_install__when_npm_ci_fails__then_the_fix_fits_the_failure(
     host_project, released_kit, install_environ, npm_answer, fix_lines
 ):
     tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")

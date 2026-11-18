@@ -154,7 +154,7 @@ NPM_CI_CONNECTION_REFUSED = CommandResult(
     "request to https://registry.npmjs.org/vite/-/vite-8.3.5.tgz failed, reason: connect ECONNREFUSED "
     "<address>:<port>\nnpm error     at <npm's stack>\n",
 )
-# npm 11's answer when the shell's npm_config_offline, which reaches npm, keeps it to a cache that lacks a package.
+# npm 11's answer when its offline setting, from the shell or an .npmrc, keeps it to a cache that lacks a package.
 NPM_CI_NOT_CACHED = CommandResult(
     1,
     "",
