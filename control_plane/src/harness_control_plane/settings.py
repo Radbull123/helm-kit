@@ -71,15 +71,15 @@ class SettingsFileUnreadable(Exception):
     """The settings file is not JSON, or JSON that is no object; the message is the sentence to show, naming the file."""
 
 
-class JsonObjectFile(JsonConfigSettingsSource):
-    """The settings file as pydantic-settings reads it, refused unless it holds one JSON object: the library would turn a
-    list of pairs into settings, and a list of two-letter strings into unknown keys."""
-
-    def _read_file(self, file_path: Path) -> dict[str, Any]:
-        read = super()._read_file(file_path)
-        if not isinstance(read, dict):
-            raise SettingsFileUnreadable(SETTINGS_FILE_NOT_OBJECT.format(path=file_path))
-        return read
+def require_json_object(settings_file: Path | str | None) -> None:
+    """Refuses a settings file whose JSON is not one object, before pydantic-settings reads it: the library would turn a
+    list of pairs into settings, and a list of two-letter strings into unknown keys. Empty means no settings, as there."""
+    path = None if settings_file is None else Path(settings_file).expanduser()
+    if path is None or not path.is_file():
+        return
+    text = path.read_text(encoding="utf-8")
+    if text.strip() and not isinstance(json.loads(text), dict):
+        raise SettingsFileUnreadable(SETTINGS_FILE_NOT_OBJECT.format(path=settings_file))
 
 
 class EnvWithoutProject(EnvSettingsSource):
@@ -129,7 +129,8 @@ class WebSettings(BaseSettings):
         project = init_values.get(INIT_ONLY_FIELD)
         chosen_file = init_values.get("settings_file") or env_source().get("settings_file") or (default_settings_file(project) if project else None)
         try:
-            file_settings = JsonObjectFile(settings_cls, json_file=chosen_file)
+            require_json_object(chosen_file)
+            file_settings = JsonConfigSettingsSource(settings_cls, json_file=chosen_file)
         except (json.JSONDecodeError, UnicodeDecodeError) as error:
             raise SettingsFileUnreadable(SETTINGS_FILE_NOT_JSON.format(path=chosen_file, reason=error)) from error
         return init_settings, env_source, file_settings
