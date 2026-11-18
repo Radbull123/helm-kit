@@ -684,7 +684,7 @@
    "type": "escalation",
    "id": "Q-billing-0001",
    "bound_id": "E-0001",
-   "rec_tag": "rec:15549e03",
+   "rec_tag": "rec:f0d658c7",
    "bound_section": "Recommendation",
    "module": "",
    "status": "open",
@@ -712,7 +712,7 @@
      "name": "Recommendation",
      "tokens": [
       {
-       "text": "Euro only."
+       "text": "Euro only; ask [email] first."
       }
      ]
     }
@@ -1747,7 +1747,7 @@
     "type": "escalation",
     "id": "Q-billing-0001",
     "bound_id": "E-0001",
-    "rec_tag": "rec:15549e03",
+    "rec_tag": "rec:f0d658c7",
     "bound_section": "Recommendation",
     "module": "",
     "status": "open",
@@ -1775,7 +1775,7 @@
       "name": "Recommendation",
       "tokens": [
        {
-        "text": "Euro only."
+        "text": "Euro only; ask [email] first."
        }
       ]
      }
@@ -2305,7 +2305,7 @@
     "type": "escalation",
     "id": "Q-billing-0001",
     "bound_id": "E-0001",
-    "rec_tag": "rec:15549e03",
+    "rec_tag": "rec:f0d658c7",
     "bound_section": "Recommendation",
     "module": "",
     "status": "open",
@@ -2333,7 +2333,7 @@
       "name": "Recommendation",
       "tokens": [
        {
-        "text": "Euro only."
+        "text": "Euro only; ask [email] first."
        }
       ]
      }
@@ -2517,7 +2517,7 @@
     "type": "escalation",
     "id": "Q-billing-0001",
     "bound_id": "E-0001",
-    "rec_tag": "rec:15549e03",
+    "rec_tag": "rec:f0d658c7",
     "bound_section": "Recommendation",
     "module": "",
     "status": "open",
@@ -2545,7 +2545,7 @@
       "name": "Recommendation",
       "tokens": [
        {
-        "text": "Euro only."
+        "text": "Euro only; ask [email] first."
        }
       ]
      }
@@ -2735,7 +2735,7 @@
     "type": "escalation",
     "id": "Q-billing-0001",
     "bound_id": "E-0001",
-    "rec_tag": "rec:15549e03",
+    "rec_tag": "rec:f0d658c7",
     "bound_section": "Recommendation",
     "module": "",
     "status": "open",
@@ -2763,7 +2763,7 @@
       "name": "Recommendation",
       "tokens": [
        {
-        "text": "Euro only."
+        "text": "Euro only; ask [email] first."
        }
       ]
      }
@@ -3039,7 +3039,7 @@
     "type": "escalation",
     "id": "Q-billing-0001",
     "bound_id": "E-0001",
-    "rec_tag": "rec:15549e03",
+    "rec_tag": "rec:f0d658c7",
     "bound_section": "Recommendation",
     "module": "",
     "status": "open",
@@ -3067,7 +3067,7 @@
       "name": "Recommendation",
       "tokens": [
        {
-        "text": "Euro only."
+        "text": "Euro only; ask [email] first."
        }
       ]
      }

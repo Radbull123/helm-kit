@@ -88,9 +88,10 @@ READ_MEMORY_FILES: dict[str, str] = {
     "decisions/D-CTO-0007.md": record_text(
         {"id": "D-CTO-0007", "status": "pending-review", "decided_by": "default:policy", "recorded_at": "2026-11-05T12:00:00Z"},
         "D-CTO-0007 · Archive paid invoices after a year", {"Decision": "Archive after a year."}),
+    # an email in the Recommendation: the waiting item must show it scrubbed, yet take its rec tag from the raw text
     "escalations/E-0001.md": record_text(
         {"id": "E-0001", "status": "open", "question": "Q-billing-0001", "recorded_at": "2026-11-03T12:00:00Z"},
-        "E-0001 · The currency blocks the invoice", {"Options": "Euro only; both.", "Recommendation": "Euro only."}),
+        "E-0001 · The currency blocks the invoice", {"Options": "Euro only; both.", "Recommendation": "Euro only; ask billing.lead@example.com first."}),
     "modules/billing/evidence/EV-billing-0001.md": record_text(
         {"id": "EV-billing-0001", "feature": "BIL-002", "criterion": "a failed payment is retried", "result": "pass",
          "recorded_at": "2026-11-02T15:00:00Z"},
