@@ -1,10 +1,8 @@
 <script setup lang="ts">
 // Every decision as a table, under the filters that live in the URL; the foot says when the list holds rows back.
 import { computed } from 'vue';
-import type { components } from '../api/types.gen';
 import { decisionsView } from '../api/views';
 import DataTable from '../components/DataTable.vue';
-import type { FilterChip, FilterGroup } from '../components/filters';
 import FilterBar from '../components/FilterBar.vue';
 import Foot from '../components/Foot.vue';
 import { BTN_BASE, BTN_LOOKS, CELL_LOOKS, HEADING_COUNT_LOOK } from '../components/looks';
@@ -18,27 +16,16 @@ import Tools from '../components/Tools.vue';
 import { useListQuery } from '../composables/useListQuery';
 import { useView } from '../composables/useView';
 import { DECISIONS_PATH, recordPath, WAITING_VERDICTS_PATH } from '../paths';
-import { heldBackLine, nextSort } from './listControls';
-
-type DecisionsView = components['schemas']['DecisionsView'];
+import { decisionsGroups } from './listChips';
+import { heldBackLine, nextSort, sortedDirection } from './listControls';
 
 const COLUMNS = [['Id', 'id'], ['Decision', 'title'], ['Status', 'status'], ['By', 'by'], ['Question', 'question'], ['Created', 'created']] as const;
-const STATUSES = [['all', 'all'], ['waiting for approval', 'waiting'], ['active', 'active'], ['replaced', 'replaced']] as const;
-const AUTHORS = ['owner', 'product', 'lead', 'default', 'inferred'] as const;
 const QUIET_BUTTON_LOOK = `${BTN_BASE} ${BTN_LOOKS.quiet}`;
 
 const { query, linkTo, carried } = useListQuery('decisions');
 const { view, meta } = useView(() => decisionsView(query.value));
 
-function chipsOf(view: DecisionsView): readonly FilterGroup[] {
-  const chip = (text: string, to: string, active: boolean, count?: number): FilterChip => ({ text, to, active, count });
-  return [
-    { name: 'Status', chips: STATUSES.map(([text, status]) => chip(text, linkTo({ status }), view.status === status, view.status_counts?.[status])) },
-    { name: 'By', chips: [chip('anyone', linkTo({ by: '' }), view.by === ''),
-      ...AUTHORS.map((author) => chip(author, linkTo({ by: author }), view.by === author, view.by_counts?.[author]))] },
-  ];
-}
-const groups = computed(() => (view.value ? chipsOf(view.value) : []));
+const groups = computed(() => (view.value ? decisionsGroups(view.value, linkTo) : []));
 const heldBack = computed(() => (view.value ? heldBackLine(view.value.rows.length, view.value.matched) : null));
 </script>
 
@@ -54,7 +41,7 @@ const heldBack = computed(() => (view.value ? heldBackLine(view.value.rows.lengt
     <DataTable>
       <template #head>
         <SortHeader v-for="[text, key] in COLUMNS" :key="key" :text="text" :to="linkTo(nextSort(view, key))"
-                    :direction="key === view.sort ? (view.direction === 'desc' ? 'desc' : 'asc') : undefined" />
+                    :direction="sortedDirection(view, key)" />
       </template>
       <tr v-for="row in view.rows" :key="row.id">
         <td :class="CELL_LOOKS.id"><TextLink :to="recordPath(row.id)" mono>{{ row.id }}</TextLink></td>

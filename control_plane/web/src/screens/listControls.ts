@@ -9,6 +9,12 @@ export function nextSort<Column extends string>(current: SortState, column: Colu
   return { sort: column, dir: column === current.sort && current.direction === 'asc' ? 'desc' : 'asc' };
 }
 
+/** The arrow a column's header shows: its direction while the list is sorted by it, none otherwise. */
+export function sortedDirection(view: SortState, column: string): SortDirection | undefined {
+  if (column !== view.sort) return undefined;
+  return view.direction === 'desc' ? 'desc' : 'asc';
+}
+
 /** "Showing 200 of 250" when the list holds rows back; nothing when every matched row is shown. */
 export function heldBackLine(shown: number, matched: number): string | null {
   return matched > shown ? `Showing ${shown} of ${matched}` : null;
