@@ -431,7 +431,7 @@ class Installer:
             memory=MemorySeed(memory_root, clone.path, self.runner),
             commit_scan=CommitScan(memory_root, clone.path / SEED_FOLDER, self.runner),
             environment=HarnessEnvironment(clone.path, self.runner),
-            front_end=FrontEndPackages(clone.path, self.runner),
+            front_end=FrontEndPackages(clone.path, self.runner, self.environ),
             harness_cli=HarnessCli(root, clone.path, memory_root, self.runner, self.environ),
             profile_marketplaces=ProfileMarketplaces(
                 root, tuple(profile_folder(profile, self.home) for profile in settings.profiles)

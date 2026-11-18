@@ -292,12 +292,16 @@ exec {real_npm} "$@"
 """
 
 
+# npm's own settings, which a shell may export to reach a registry through a proxy; neither changes this offline install.
+NPM_SETTINGS = {"HTTPS_PROXY": "http://proxy.invalid:3128", "npm_config_update_notifier": "false"}
+
+
 @pytest.mark.front_end
-def test_install__when_the_shell_exports_the_owner_key__then_npm_runs_without_it(
+def test_install__when_the_shell_exports_npm_settings_and_the_owner_key__then_npm_sees_only_its_settings(
     tmp_path, host_project, released_kit, install_environ
 ):
-    """npm is a Node program the kit starts for the owner; the key that unlocks the Control Plane's owner writes is
-    never in its environment, whatever the owner's shell exports."""
+    """npm is a Node program the kit starts for the owner: the proxy and npm settings of the owner's shell reach it,
+    and the key that unlocks the Control Plane's owner writes never does."""
     tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
     record = tmp_path / "npm-environment"
     recording = tmp_path / "npm-bin"
@@ -309,13 +313,15 @@ def test_install__when_the_shell_exports_the_owner_key__then_npm_runs_without_it
     (recording / "npm").chmod(EXECUTABLE_MODE)
     environ = {
         **install_environ,
+        **NPM_SETTINGS,
         OWNER_KEY_NAME: "the-owner-key",
         "PATH": os.pathsep.join([str(recording), install_environ["PATH"]]),
     }
     outcome = install(host_project, environ, released_kit, *INSTALL_OPTIONS)
     assert outcome.exit_code == 0, outcome.text
-    assert record.is_file()
-    assert OWNER_KEY_NAME not in record.read_text()
+    seen = dict(line.split("=", 1) for line in record.read_text().splitlines() if "=" in line)
+    assert {name: seen.get(name) for name in NPM_SETTINGS} == NPM_SETTINGS
+    assert OWNER_KEY_NAME not in seen
 
 
 def a_harness_that_says_it_cannot_serve(project: Path, kit: Path, environ: dict[str, str]) -> str:

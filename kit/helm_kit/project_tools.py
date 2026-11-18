@@ -77,6 +77,10 @@ INSTALLED_PACKAGE_PREFIX = "node_modules/"
 NPM_CI_COMMAND = ("npm", "ci", "--omit=dev", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund")
 NPM_PLAIN_OUTPUT = {"NO_COLOR": "1"}
 NPM_ERROR_PREFIX = "npm error"
+# What npm reads from the shell to reach a registry: the proxies it honours, in either case, and its own settings,
+# `npm_config_*` in any case. Nothing else of the owner's shell reaches npm.
+NPM_PROXY_NAMES = frozenset({"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"})
+NPM_SETTING_PREFIX = "npm_config_"
 NPM_CI_FAILED = "the Control Plane's front end could not be installed: npm ci failed in {web}: {npm_error}"
 FRONT_END_INSTALLED = f"{{count}} package(s) from {FRONT_END_FOLDER}/{FRONT_END_LOCK}"
 NO_FRONT_END = "none: this release has no front end"
@@ -94,6 +98,15 @@ def uv_settings(environ: Mapping[str, str]) -> dict[str, str]:
         name: value
         for name, value in environ.items()
         if name.startswith(UV_SETTING_PREFIX) or name in UV_XDG_NAMES
+    }
+
+
+def npm_settings(environ: Mapping[str, str]) -> dict[str, str]:
+    """The proxy and npm variables of `environ` and nothing else of it, so a shell's registry setup reaches npm."""
+    return {
+        name: value
+        for name, value in environ.items()
+        if name in NPM_PROXY_NAMES or name.lower().startswith(NPM_SETTING_PREFIX)
     }
 
 
@@ -198,19 +211,21 @@ class HarnessEnvironment:
 class FrontEndPackages:
     """The Control Plane's front-end packages, `harness/control_plane/web/node_modules`, made equal to the release's lock.
 
-    npm runs in a fresh environment, so no variable of the owner's shell, the Control Plane's owner key among them,
-    reaches it; a release with no lock gets no `node_modules`, so a move away from a front end leaves nothing behind.
+    npm runs in a fresh environment that keeps only npm's own settings from the owner's shell, so no other variable,
+    the Control Plane's owner key among them, reaches it; a release with no lock gets no `node_modules`, so a move
+    away from a front end leaves nothing behind.
     """
 
-    def __init__(self, harness_dir: Path, runner: Runner) -> None:
+    def __init__(self, harness_dir: Path, runner: Runner, caller_environ: Mapping[str, str]) -> None:
         self.folder = harness_dir / FRONT_END_FOLDER
         self.runner = runner
+        self.npm_environ = {**npm_settings(caller_environ), **NPM_PLAIN_OUTPUT}
 
     def sync(self) -> str:
         if not (self.folder / FRONT_END_LOCK).is_file():
             shutil.rmtree(self.folder / NODE_MODULES, ignore_errors=True)
             return NO_FRONT_END
-        installed = self.runner.run(NPM_CI_COMMAND, cwd=self.folder, extra_environ=NPM_PLAIN_OUTPUT, inherit=False)
+        installed = self.runner.run(NPM_CI_COMMAND, cwd=self.folder, extra_environ=self.npm_environ, inherit=False)
         if not installed.ok:
             raise StepFailed(NPM_CI_FAILED.format(web=self.folder, npm_error=npm_error_line(installed)))
         return FRONT_END_INSTALLED.format(count=self._installed_count())
