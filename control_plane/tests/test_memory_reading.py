@@ -13,9 +13,9 @@ import pytest
 from fastapi import FastAPI
 from starlette.testclient import TestClient
 
-from control_plane.tests.control_plane_runs import PUBLIC_PORT, checked_by_hand, control_plane_app, run_the_refreshers_check
+from control_plane.tests.control_plane_runs import PUBLIC_PORT, checked_by_hand, control_plane_app, run_the_refreshers_check, shown_text
 from control_plane.tests.list_memory import dated
-from control_plane.tests.read_memory import READ_MEMORY_FILES, memory_locations, record_text
+from control_plane.tests.read_memory import READ_MEMORY_FILES, READ_MEMORY_FOLDER, memory_locations, record_text
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.memory import loader as loader_module
 from harness_control_plane.memory.created import FeatureDates, created_date
@@ -57,10 +57,6 @@ def created_days(client: TestClient, record_ids: list[str]) -> dict[str, str]:
     return {record_id: client.get(f"/api/record/{record_id}").json()["view"]["created"] for record_id in record_ids}
 
 
-def shown_text(tokens: list[dict[str, object]]) -> str:
-    return "".join(str(token.get("text") or token.get("id") or f"#{token.get('pr')}") for token in tokens)
-
-
 @pytest.mark.parametrize(("timestamp", "day"), [
     pytest.param("2026-11-01T10:00:00Z", "2026-11-01", id="Z"),
     pytest.param("2026-10-15T23:30:00-05:00", "2026-10-16", id="late evening at -05:00 is the next UTC day"),
@@ -77,14 +73,14 @@ FEATURE_DAY_SECOND_TASKS = [{"id": "PAY-001", "title": "Bill the customer monthl
 FEATURE_DAY_ON_DISK_TASKS = [*FEATURE_DAY_SECOND_TASKS, {"id": "PAY-003", "title": "Refund", "status": "pending"},
                              {"id": "PAY-004", "title": "Export", "status": "pending"}]
 # PAY-001's evidence is older than its roadmap commit; PAY-003's later evidence file is listed first.
-FEATURE_DAY_EVIDENCE = {**evidence("EV-pay-0001", "PAY-001", "2026-09-20T10:00:00Z"), **evidence("EV-pay-0002", "PAY-003", "2026-11-05T09:00:00Z"),
-                        **evidence("EV-pay-0003", "PAY-003", "2026-11-03T10:00:00Z")}
+COMMITTED_EVIDENCE = evidence("EV-pay-0001", "PAY-001", "2026-09-20T10:00:00Z")
+FEATURE_DAY_EVIDENCE = {**COMMITTED_EVIDENCE, **evidence("EV-pay-0002", "PAY-003", "2026-11-05T09:00:00Z"), **evidence("EV-pay-0003", "PAY-003", "2026-11-03T10:00:00Z")}
 
 
 def memory_in_git(root: Path, git_environ: Mapping[str, str]) -> ProjectLocations:
     """PAY-001 committed first, PAY-002 added (and PAY-001 edited) late one evening, PAY-003 and PAY-004 never committed."""
     locations = memory_locations(root, dated(git_environ, FIRST_COMMIT_MOMENT), {
-        **STANDARD_FILE, PAY_ROADMAP: roadmap_text("pay", FEATURE_DAY_FIRST_TASKS), **evidence("EV-pay-0001", "PAY-001", "2026-09-20T10:00:00Z")})
+        **STANDARD_FILE, PAY_ROADMAP: roadmap_text("pay", FEATURE_DAY_FIRST_TASKS), **COMMITTED_EVIDENCE})
     write_files(locations.memory_dir, {PAY_ROADMAP: roadmap_text("pay", FEATURE_DAY_SECOND_TASKS)})
     commit_all(locations.memory_dir, git_environ, LATE_EVENING_COMMIT_MOMENT)
     write_files(locations.memory_dir, {PAY_ROADMAP: roadmap_text("pay", FEATURE_DAY_ON_DISK_TASKS), **FEATURE_DAY_EVIDENCE})
@@ -93,8 +89,8 @@ def memory_in_git(root: Path, git_environ: Mapping[str, str]) -> ProjectLocation
 
 def memory_without_git(root: Path, git_environ: Mapping[str, str]) -> ProjectLocations:
     workspace = root / "project"
-    write_files(workspace / "helm-memory", {**STANDARD_FILE, PAY_ROADMAP: roadmap_text("pay", FEATURE_DAY_ON_DISK_TASKS), **FEATURE_DAY_EVIDENCE})
-    return ProjectLocations(workspace_root=workspace, memory_dir=workspace / "helm-memory", state_dir=workspace / ".harness" / "state")
+    write_files(workspace / READ_MEMORY_FOLDER, {**STANDARD_FILE, PAY_ROADMAP: roadmap_text("pay", FEATURE_DAY_ON_DISK_TASKS), **FEATURE_DAY_EVIDENCE})
+    return ProjectLocations(workspace_root=workspace, memory_dir=workspace / READ_MEMORY_FOLDER, state_dir=workspace / ".harness" / "state")
 
 
 @pytest.mark.parametrize(("make_memory", "days"), [
@@ -107,9 +103,7 @@ def test_feature_day__when_shown__then_it_is_the_first_roadmap_commit_adding_it_
 
 
 def test_feature_day__when_history_is_rewritten_without_the_commit_that_added_it__then_the_feature_loses_that_day(tmp_path, git_environ):
-    locations = memory_locations(tmp_path, dated(git_environ, FIRST_COMMIT_MOMENT), {**STANDARD_FILE, PAY_ROADMAP: roadmap_text("pay", FEATURE_DAY_FIRST_TASKS)})
-    write_files(locations.memory_dir, {PAY_ROADMAP: roadmap_text("pay", FEATURE_DAY_SECOND_TASKS)})
-    commit_all(locations.memory_dir, git_environ, LATE_EVENING_COMMIT_MOMENT)
+    locations = memory_in_git(tmp_path, git_environ)
     client = api_client(control_plane_app(locations))
     before = created_days(client, ["PAY-002"])
 
@@ -242,17 +236,18 @@ def test_snapshot__when_a_request_finds_it_due_while_a_reload_runs__then_it_gets
     added_decision(read_memory_project.memory_dir, {})
     held.hold()
     reload = threading.Thread(target=cache.refresh_now)
+    request = ThreadPoolExecutor(max_workers=1)
     reload.start()
     try:
         assert held.started.wait(HELD_RELOAD_GUARD_SECONDS)
         clock.now += REFRESH_SECONDS
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            served_during = pool.submit(cache.current).result(timeout=HELD_RELOAD_GUARD_SECONDS)
+        served_during = request.submit(cache.current).result(timeout=HELD_RELOAD_GUARD_SECONDS)
     finally:
         held.released.set()
         reload.join()
+        request.shutdown()
 
-    assert (served_during.repository.get("D-T-0009"), cache.current().repository.get("D-T-0009") is not None) == (None, True)
+    assert (served_during.repository.get("D-T-0009") is not None, cache.current().repository.get("D-T-0009") is not None) == (False, True)
 
 
 OPEN_QUESTION = "inbox/helm/Q-helm-0003.md"

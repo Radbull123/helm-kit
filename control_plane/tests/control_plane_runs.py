@@ -55,6 +55,11 @@ def run_the_refreshers_check(app: FastAPI) -> None:
     app.state.services.cache.refresh_now()
 
 
+def shown_text(tokens: list[dict[str, object]]) -> str:
+    """A view's tokens as the page reads them: text as written, an id by its id, a PR as #N."""
+    return "".join(str(token.get("text") or token.get("id") or f"#{token.get('pr')}") for token in tokens)
+
+
 PROJECT_FOLDER = "my project"  # a space, so every path the launcher passes on must be quoted
 PROJECT_FILE = (
     '{"schema_version": 1, "owner": "human:anna", "memory_dir": "helm-memory", "profiles": ["~/.claude"], '

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from control_plane.tests.control_plane_runs import PUBLIC_PORT, REPOSITORY_ROOT, control_plane_app
+from control_plane.tests.control_plane_runs import PUBLIC_PORT, REPOSITORY_ROOT, control_plane_app, shown_text
 from control_plane.tests.read_memory import READ_MEMORY_FILES, memory_locations, record_text
 from harness_control_plane.layout import ProjectLocations
 from helm_kit.runner import ToolRunner
@@ -34,10 +34,6 @@ def cli_rec_tag(tmp_path: Path, home: str, memory: Path, record_id: str) -> str:
     finished = ToolRunner({"PATH": os.environ["PATH"], "HOME": home, "HARNESS_MEMORY_ROOT": str(memory)}).run([sys.executable, str(cli), "rectag", record_id])
     assert finished.ok, finished.stderr
     return finished.stdout.strip()
-
-
-def shown_text(tokens: list[dict[str, object]]) -> str:
-    return "".join(str(token.get("text") or token.get("id") or f"#{token.get('pr')}") for token in tokens)
 
 
 @pytest.mark.parametrize(("record_id", "waiting_type", "bound_id", "bound_text"), [
