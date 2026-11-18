@@ -13,7 +13,6 @@ import signal
 import socket
 import sys
 import time
-from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
@@ -57,22 +56,30 @@ STARTING = ("is starting", "run harness web unlock again in a few seconds")
 
 
 @pytest.mark.front_end
-@pytest.mark.parametrize("preferred_held", [False, True], ids=["its preferred port free", "its preferred port held"])
-def test_harness_web__when_started_without_a_port__then_it_opens_its_preferred_port_or_the_next_free_one_and_prints_it(
-    project, owner_environ, start_harness_web, record_property, preferred_held
+def test_harness_web__when_started_without_a_port__then_it_opens_its_preferred_port_and_prints_it(
+    project, owner_environ, start_harness_web, record_property
 ):
     preferred = preferred_port(project, project / MEMORY_FOLDER)
-    with ExitStack() as held:
-        if preferred_held:
-            held.enter_context(socket.create_server((LOOPBACK, preferred)))
-        expected = preferred + preferred_held
-        assert port_is_free(expected), f"port {expected} is taken on this machine, so this case cannot tell"
-        started_at = time.monotonic()
+    assert port_is_free(preferred), f"port {preferred} is taken on this machine, so this case cannot tell"
+    started_at = time.monotonic()
 
+    port = start_harness_web(project, owner_environ).port()
+
+    record_property("start_to_url_seconds", round(time.monotonic() - started_at, 2))
+    assert port == preferred
+    assert fetch(port, "/api/home", f"{LOOPBACK}:{port}").status == 200
+
+
+@pytest.mark.front_end
+def test_harness_web__when_its_preferred_port_is_held__then_it_opens_a_later_port_and_prints_it(
+    project, owner_environ, start_harness_web
+):
+    preferred = preferred_port(project, project / MEMORY_FOLDER)
+    # Only the port this case holds is asserted on: a port it merely checked another process could take before Vite.
+    with socket.create_server((LOOPBACK, preferred)):
         port = start_harness_web(project, owner_environ).port()
 
-        record_property("start_to_url_seconds", round(time.monotonic() - started_at, 2))
-        assert port == expected
+        assert port > preferred
         assert fetch(port, "/api/home", f"{LOOPBACK}:{port}").status == 200
 
 
