@@ -21,9 +21,9 @@ class Source(Enum):
     FILE = "the settings file"
 
 
-def write_settings_file(project: ProjectLocations, values: dict[str, object]) -> None:
+def write_settings_file(project: ProjectLocations, values: dict[str, object] | str) -> None:
     project.state_dir.mkdir(parents=True, exist_ok=True)
-    (project.state_dir / SETTINGS_FILE_NAME).write_text(json.dumps(values))
+    (project.state_dir / SETTINGS_FILE_NAME).write_text(values if isinstance(values, str) else json.dumps(values))
 
 
 def settings_or_refusal(project: ProjectLocations) -> WebSettings | ValidationError:
@@ -70,9 +70,9 @@ def test_feature_prefixes__when_set__then_only_a_list_of_two_to_six_capitals_is_
 
 @pytest.mark.parametrize(
     ("file_values", "refused_key"),
-    [({}, None), (None, None), ({"feature_prefix": ["ABC"]}, "feature_prefix"),
+    [({}, None), ("", None), (" \n\t\n", None), (None, None), ({"feature_prefix": ["ABC"]}, "feature_prefix"),
      ({"allowed_host_names": ["attacker.example"]}, "allowed_host_names"), ({KEY_NAME: "k" * 32}, KEY_NAME)],
-    ids=["an empty file", "no file", "a typo", "a host list that would widen the gate", "the owner key"],
+    ids=["an object with no keys", "an empty file", "a whitespace-only file", "no file", "a typo", "a host list that would widen the gate", "the owner key"],
 )
 def test_settings_file__when_it_holds_a_key_that_is_no_setting__then_it_is_refused_naming_the_key(
     memory_project, file_values, refused_key
