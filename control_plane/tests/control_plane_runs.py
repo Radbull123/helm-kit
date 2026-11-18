@@ -1,16 +1,30 @@
-"""Helpers the Control Plane's tests share: the real app over a real memory, called in-process at a port nothing binds."""
+"""Helpers the Control Plane's tests share: the real app over a real memory, called in-process at a port nothing binds,
+and `harness web` as the owner starts it, in a project whose harness is a copy of this tree."""
 
 from __future__ import annotations
 
+import hashlib
+import http.client
 import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import threading
+import time
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from fastapi import FastAPI
+from pydantic import BaseModel, ConfigDict
 
 from harness_control_plane.app import create_app
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.settings import WebSettings
+from helm_kit.runner import CommandResult, ToolRunner
+from kit.tests.helm_kit_runs import EXECUTABLE_MODE, FRONT_END_PACKAGES, make_repo, working_tree_copy
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_PORT = 18800  # nothing binds it: the app is called in-process
@@ -26,3 +40,185 @@ def control_plane_app(locations: ProjectLocations, port: int = PUBLIC_PORT) -> F
     """The real app over a real memory, reading it again on every request, at a public port nothing binds."""
     settings = WebSettings(project=locations, refresh_seconds=0)
     return create_app(settings, PublicOrigin(port=port), layout=HarnessLayout(root=REPOSITORY_ROOT))
+
+
+PROJECT_FOLDER = "my project"  # a space, so every path the launcher passes on must be quoted
+PROJECT_FILE = (
+    '{"schema_version": 1, "owner": "human:anna", "memory_dir": "helm-memory", "profiles": ["~/.claude"], '
+    '"wiring": "settings.local.json"}\n'
+)
+WEB_PACKAGES = Path("harness") / "control_plane" / "web" / "node_modules"
+RUN_FOLDER = Path(".harness") / "state" / "control-plane"
+LOOPBACK = "127.0.0.1"
+PREFERRED_PORT_FIRST, PREFERRED_PORT_COUNT, RUN_KEY_DIGITS = 18766, 100, 12  # the spec's rules, §7.1
+START_SECONDS, STOP_SECONDS, POLL_SECONDS = 30, 10, 0.05
+URL_LINE = re.compile(r"^Control Plane: http://127\.0\.0\.1:(\d+)/$", re.MULTILINE)
+UNLOCK_URL = re.compile(r"Type it at http://helm-cp\.localhost:(\d+)/owner/unlock")
+UNLOCK_CODE = re.compile(r"^Unlock code: (\S+)$", re.MULTILINE)
+REPORT_FD_NAME = "HELM_CP_REPORT_FD"
+CHOSEN_NAMES = {"HELM_CP_API_ORIGIN", "HELM_CP_PREFERRED_PORT", "HELM_CP_STRICT_PORT", "HELM_CP_PARENT_PID", REPORT_FD_NAME}
+RECORDING_NODE = '#!/bin/sh\nenv >> {record}\necho -- >> {record}\nexec {node} "$@"\n'
+FALSE_REPORT_NODE = """#!{python}
+import os, sys, time
+if sys.argv[1:] == ["--version"]:
+    print("v22.12.0")
+    sys.exit(0)
+os.write(int(os.environ["HELM_CP_REPORT_FD"]), b'{{"address": "0.0.0.0", "port": {port}}}\\n')
+time.sleep(60)
+"""
+LEFTOVER_RECORD = {"ui_address": LOOPBACK, "ui_port": 1, "api_address": LOOPBACK, "api_port": 2,
+                   "started_at": "2026-11-17T00:00:00Z"}
+
+
+class Reply(BaseModel):
+    """One HTTP reply; header names lower-cased, because uvicorn sends them so and Vite as written."""
+
+    model_config = ConfigDict(frozen=True)
+
+    status: int
+    headers: dict[str, str]
+    body: bytes
+
+
+def control_plane_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
+    """A project whose harness is a copy of this tree, with this checkout's front-end packages linked in."""
+    project = tmp_path.resolve() / PROJECT_FOLDER
+    working_tree_copy(project / "harness", git_environ)
+    if FRONT_END_PACKAGES.is_dir():
+        (project / WEB_PACKAGES).symlink_to(FRONT_END_PACKAGES, target_is_directory=True)
+    (project / ".harness").mkdir()
+    (project / ".harness" / "project.json").write_text(PROJECT_FILE)
+    make_repo(project / MEMORY_FOLDER, git_environ, MEMORY_FILES)
+    return project
+
+
+def run_key(memory: Path) -> str:
+    return hashlib.sha256(str(memory.resolve()).encode()).hexdigest()[:RUN_KEY_DIGITS]
+
+
+def preferred_port(project: Path, memory: Path) -> int:
+    digest = hashlib.sha256(f"{project.resolve()}\0{memory.resolve()}".encode()).hexdigest()
+    return PREFERRED_PORT_FIRST + int(digest, 16) % PREFERRED_PORT_COUNT
+
+
+def record_file(project: Path, memory: Path) -> Path:
+    return project / RUN_FOLDER / f"{run_key(memory)}.json"
+
+
+def lock_file(project: Path, memory: Path) -> Path:
+    return project / RUN_FOLDER / f"{run_key(memory)}.lock"
+
+
+def leftover_record(project: Path, memory: Path, text: str) -> None:
+    """A record left by a run that ended, beside a lock file nobody holds."""
+    record_file(project, memory).parent.mkdir(parents=True, exist_ok=True)
+    record_file(project, memory).write_text(text)
+    lock_file(project, memory).touch()
+
+
+def port_is_free(port: int) -> bool:
+    with socket.socket() as probe:
+        try:
+            probe.bind((LOOPBACK, port))
+        except OSError:
+            return False
+    return True
+
+
+def accepts(host: str, port: int) -> bool:
+    try:
+        socket.create_connection((host, port), timeout=2).close()
+    except OSError:
+        return False
+    return True
+
+
+def pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def wait_until(condition: Callable[[], bool], timeout: float, what: str) -> None:
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() > deadline:
+            raise AssertionError(f"{what} did not happen within {timeout} s")
+        time.sleep(POLL_SECONDS)
+
+
+def fetch(port: int, path: str, host: str, method: str = "GET", headers: Mapping[str, str] | None = None,
+          body: bytes | None = None, connect_to: str = LOOPBACK) -> Reply:
+    connection = http.client.HTTPConnection(connect_to, port, timeout=10)
+    try:
+        connection.request(method, path, body=body, headers={"Host": host, **(headers or {})})
+        answer = connection.getresponse()
+        received = {name.lower(): value for name, value in answer.getheaders()}
+        return Reply(status=answer.status, headers=received, body=answer.read())
+    finally:
+        connection.close()
+
+
+def stand_in_node(folder: Path, script: str) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "node").write_text(script)
+    (folder / "node").chmod(EXECUTABLE_MODE)
+    return folder
+
+
+def run_unlock(project: Path, environ: Mapping[str, str], *arguments: str) -> CommandResult:
+    return ToolRunner(dict(environ)).run([str(project / "harness/bin/harness"), "web", "unlock", *arguments], cwd=project)
+
+
+class HarnessWeb:
+    """`harness web` as the owner starts it, in a session of its own so a test signals it alone; output read as it comes."""
+
+    def __init__(self, project: Path, environ: Mapping[str, str], *arguments: str) -> None:
+        self.project = project
+        self.front_end_pid: int | None = None
+        self.lines: list[str] = []
+        self.changed = threading.Condition()
+        self.process = subprocess.Popen(
+            [str(project / "harness/bin/harness"), "web", *arguments], cwd=project, env=dict(environ),
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+        )
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        for line in self.process.stdout:
+            with self.changed:
+                self.lines.append(line.rstrip("\n"))
+                self.changed.notify_all()
+
+    def output(self) -> str:
+        with self.changed:
+            return "\n".join(self.lines)
+
+    def has_url(self) -> bool:
+        return URL_LINE.search(self.output()) is not None
+
+    def port(self, timeout: float = START_SECONDS, memory: Path | None = None) -> int:
+        wait_until(lambda: self.has_url() or self.process.poll() is not None, timeout, "the URL line")
+        found = URL_LINE.search(self.output())
+        assert found is not None, self.output()
+        self.front_end_pid = self.record(memory)["front_end_pid"]
+        return int(found.group(1))
+
+    def record(self, memory: Path | None = None) -> dict[str, object]:
+        return json.loads(record_file(self.project, memory or self.project / MEMORY_FOLDER).read_text())
+
+    def signal(self, number: int) -> None:
+        os.killpg(self.process.pid, number)
+
+    def ended(self, timeout: float = STOP_SECONDS) -> int:
+        return self.process.wait(timeout)
+
+    def stop(self) -> None:
+        """Teardown: the launcher's group, then the front end it was seen to start; nothing else is ever signalled."""
+        if self.process.poll() is None:
+            self.signal(signal.SIGKILL)
+        self.process.wait(STOP_SECONDS)
+        if self.front_end_pid is not None and pid_alive(self.front_end_pid):
+            os.killpg(self.front_end_pid, signal.SIGKILL)

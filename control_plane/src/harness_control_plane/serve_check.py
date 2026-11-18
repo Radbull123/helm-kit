@@ -14,8 +14,6 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from fastapi import FastAPI
 
-    from harness_control_plane.settings import WebSettings
-
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: {reason}"
 HOME_PATH = "/"
@@ -33,21 +31,24 @@ class StartUpFailed(RuntimeError):
     """The app's lifespan failed to start; the message is the error it ended with, already one line."""
 
 
-def build_app() -> tuple[FastAPI, WebSettings]:
-    """The app and the settings it would listen with."""
+def build_app() -> FastAPI:
+    """The app as a start would serve it, at the port the start would try first; nothing binds that port here."""
     # Imported here, not at the top, so that a Control Plane missing a library says so instead of a traceback.
     import uvicorn  # noqa: F401 - the server `harness web` starts; a pane without it cannot serve
 
     from harness_control_plane.app import create_app
+    from harness_control_plane.launch.launcher import preferred_port
     from harness_control_plane.layout import HarnessLayout
+    from harness_control_plane.origin import PublicOrigin
     from harness_control_plane.settings import WebSettings
 
     layout = HarnessLayout.of_this_copy()
     settings = WebSettings.for_copy(layout, Path.home())
-    return create_app(settings, layout=layout), settings
+    first_port = settings.port if settings.port is not None else preferred_port(settings.workspace_root, settings.memory_root)
+    return create_app(settings, PublicOrigin(port=first_port), layout=layout)
 
 
-async def home_status(app: FastAPI, settings: WebSettings) -> int:
+async def home_status(app: FastAPI) -> int:
     """The status of one `GET HOME_PATH` served to the app itself, between its lifespan's startup and shutdown."""
     startup, events = asyncio.Queue(), asyncio.Queue()
     await startup.put({"type": "lifespan.startup"})
@@ -65,8 +66,9 @@ async def home_status(app: FastAPI, settings: WebSettings) -> int:
     async def send(message):
         sent.append(message)
 
-    # The Control Plane's HostGate refuses any Host that is not a loopback name with its public port, here the settings' port.
-    host, port = settings.host, settings.port
+    # The Control Plane's HostGate refuses any Host that is not a loopback name with its public port.
+    services = app.state.services
+    host, port = services.settings.host, services.origin.port
     scope = {"type": "http", "asgi": ASGI, "http_version": "1.1", "method": "GET", "scheme": "http", "path": HOME_PATH,
              "raw_path": HOME_PATH.encode(), "query_string": b"", "root_path": "", "state": {},
              "headers": [(b"host", f"{host}:{port}".encode())], "client": (host, 0), "server": (host, port)}
@@ -95,8 +97,7 @@ def failure_reason(error: Exception) -> str:
 def main() -> int:
     """Print the one line and return the exit code; whatever stops the pane is the answer, so this never raises."""
     try:
-        app, settings = build_app()
-        status = asyncio.run(home_status(app, settings))
+        status = asyncio.run(home_status(build_app()))
     except Exception as error:  # noqa: BLE001 - whatever stops the pane is the answer, never a traceback
         print(CANNOT_SERVE.format(reason=failure_reason(error)))
         return 1

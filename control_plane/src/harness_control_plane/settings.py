@@ -13,7 +13,6 @@ from pydantic_settings import BaseSettings, EnvSettingsSource, JsonConfigSetting
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.models import FrozenModel
 
-DEFAULT_PORT = 8765
 DEFAULT_REFRESH_SECONDS = 2
 DEFAULT_GIT_TIMEOUT_SECONDS = 30
 MAX_PORT = 65535
@@ -75,7 +74,7 @@ class WebSettings(BaseSettings):
     memory_root: DirectoryPath
     workspace_root: DirectoryPath
     host: Literal["127.0.0.1"] = LOOPBACK_HOST
-    port: int = Field(DEFAULT_PORT, ge=0, le=MAX_PORT)
+    port: int | None = Field(None, ge=1, le=MAX_PORT, description="Pins the Control Plane's port; unset, it takes this project's preferred port or the next free one above it.")
     refresh_seconds: float = Field(DEFAULT_REFRESH_SECONDS, ge=0, description="How often memory is checked for changes, in seconds; 0 reads it again on every request. The check reads .git/logs/HEAD, so in a memory root whose .git is a file, a commit that changes no source file is seen only when a source file next changes.")
     feature_prefixes: Annotated[tuple[PrefixText, ...], NoDecode, BeforeValidator(split_comma)] = Field(
         (), description="Feature id prefixes; with none set, any 2 to 6 capital letters count. A set list may not be empty.")

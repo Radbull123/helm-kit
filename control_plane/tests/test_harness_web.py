@@ -1,0 +1,257 @@
+"""`harness web` and `harness web unlock` as the owner runs them, in a project whose harness is a copy of this tree:
+a real launcher, a real Vite and a real API; each test has its own project, memory and ports."""
+
+from __future__ import annotations
+
+import fcntl
+import json
+import math
+import os
+import shlex
+import shutil
+import signal
+import socket
+import sys
+import time
+from contextlib import ExitStack
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import urlencode
+
+import pytest
+
+from control_plane.tests.control_plane_runs import (
+    CHOSEN_NAMES,
+    FALSE_REPORT_NODE,
+    LEFTOVER_RECORD,
+    LOOPBACK,
+    MEMORY_FILES,
+    MEMORY_FOLDER,
+    RECORDING_NODE,
+    START_SECONDS,
+    STOP_SECONDS,
+    UNLOCK_CODE,
+    UNLOCK_URL,
+    accepts,
+    fetch,
+    leftover_record,
+    lock_file,
+    pid_alive,
+    port_is_free,
+    preferred_port,
+    record_file,
+    run_unlock,
+    stand_in_node,
+    wait_until,
+)
+from harness_control_plane.owner.keys import KEY_NAME
+from kit.tests.helm_kit_runs import make_repo
+
+OWNER_HOST_NAME = "helm-cp.localhost"
+FORM_TYPE = "application/x-www-form-urlencoded"
+
+
+@pytest.mark.front_end
+@pytest.mark.parametrize("preferred_held", [False, True], ids=["its preferred port free", "its preferred port held"])
+def test_harness_web__when_started_without_a_port__then_it_opens_its_preferred_port_or_the_next_free_one_and_prints_it(
+    project, owner_environ, start_harness_web, record_property, preferred_held
+):
+    preferred = preferred_port(project, project / MEMORY_FOLDER)
+    with ExitStack() as held:
+        if preferred_held:
+            held.enter_context(socket.create_server((LOOPBACK, preferred)))
+        expected = preferred + preferred_held
+        assert port_is_free(expected), f"port {expected} is taken on this machine, so this case cannot tell"
+        started_at = time.monotonic()
+
+        port = start_harness_web(project, owner_environ).port()
+
+        record_property("start_to_url_seconds", round(time.monotonic() - started_at, 2))
+        assert port == expected
+        assert fetch(port, "/api/home", f"{LOOPBACK}:{port}").status == 200
+
+
+@pytest.mark.front_end
+def test_unlock__when_its_control_plane_took_the_next_free_port__then_it_names_that_port(
+    project, owner_environ, start_harness_web
+):
+    preferred = preferred_port(project, project / MEMORY_FOLDER)
+    with socket.create_server((LOOPBACK, preferred)):
+        port = start_harness_web(project, owner_environ).port()
+        unlocked = run_unlock(project, owner_environ)
+    assert unlocked.exit_code == 0, unlocked
+    assert port != preferred
+    assert [int(found) for found in UNLOCK_URL.findall(unlocked.stdout)] == [port]
+
+
+@pytest.mark.front_end
+def test_owner_unlock__when_typed_through_the_front_end__then_its_checks_and_cookie_use_the_front_end_s_port(
+    project, owner_environ, start_harness_web
+):
+    web = start_harness_web(project, owner_environ)
+    port = web.port()
+    record = web.record()
+    # The API refuses a code issued in the second it started, as it would one from before a restart.
+    started = datetime.fromisoformat(record["started_at"]).timestamp()
+    wait_until(lambda: time.time() >= math.ceil(started), STOP_SECONDS, "the second after the start")
+    unlocked = run_unlock(project, owner_environ)
+    code = UNLOCK_CODE.search(unlocked.stdout)
+    assert code is not None, unlocked
+    owner_host = f"{OWNER_HOST_NAME}:{port}"
+
+    granted = fetch(port, "/owner/unlock", owner_host, "POST", {"Origin": f"http://{owner_host}", "Content-Type": FORM_TYPE},
+                    urlencode({"code": code.group(1)}).encode())
+
+    assert record["api_port"] != port
+    assert granted.status == 200, granted
+    assert granted.headers["set-cookie"].startswith(f"cp_owner_{port}="), granted.headers
+
+
+@pytest.mark.front_end
+def test_harness_web__when_a_leftover_record_names_a_live_process__then_a_new_start_is_not_blocked(
+    project, owner_environ, start_harness_web
+):
+    memory = project / MEMORY_FOLDER
+    leftover_record(project, memory, json.dumps(
+        {"pid": os.getpid(), "front_end_pid": os.getpid(), "memory_root": str(memory), **LEFTOVER_RECORD}))
+    web = start_harness_web(project, owner_environ)
+    port = web.port()
+    assert (web.record()["pid"], web.record()["ui_port"]) == (web.process.pid, port)
+
+
+@pytest.mark.front_end
+def test_harness_web__when_a_memory_copy_runs_beside_the_project_s_own__then_each_unlock_names_its_own_url(
+    project, owner_environ, git_environ, start_harness_web
+):
+    copy = make_repo(project / "memory copy", git_environ, MEMORY_FILES)
+    own_port = start_harness_web(project, owner_environ).port()
+    copy_port = start_harness_web(project, owner_environ, "--memory", "./memory copy/").port(memory=copy)
+
+    own_unlock = run_unlock(project, owner_environ)
+    copy_unlock = run_unlock(project, owner_environ, "--memory", str(copy))
+
+    assert own_port != copy_port
+    assert [int(found) for found in UNLOCK_URL.findall(own_unlock.stdout)] == [own_port], own_unlock
+    assert [int(found) for found in UNLOCK_URL.findall(copy_unlock.stdout)] == [copy_port], copy_unlock
+
+
+@pytest.mark.front_end
+def test_harness_web__when_the_same_control_plane_is_started_twice_at_once__then_exactly_one_runs(
+    project, owner_environ, start_harness_web
+):
+    starts = [start_harness_web(project, owner_environ), start_harness_web(project, owner_environ)]
+    wait_until(lambda: any(web.has_url() for web in starts) and any(web.process.poll() is not None for web in starts),
+               START_SECONDS, "one start serving and the other ending")
+    (serving,) = [web for web in starts if web.has_url()]
+    (refused,) = [web for web in starts if web.process.poll() is not None]
+    assert refused.process.returncode == 2, refused.output()
+    port = serving.port()
+    assert (f"is already running at http://127.0.0.1:{port}/" in refused.output()
+            or "is starting; run harness web again in a few seconds" in refused.output()), refused.output()
+
+
+def none_ran(project: Path, memory: Path) -> int | None:
+    return None
+
+
+def a_leftover_record(project: Path, memory: Path) -> int | None:
+    leftover_record(project, memory, json.dumps(
+        {"pid": os.getpid(), "front_end_pid": os.getpid(), "memory_root": str(memory), **LEFTOVER_RECORD}))
+    return None
+
+
+def an_unreadable_record(project: Path, memory: Path) -> int | None:
+    leftover_record(project, memory, '{"pid": ')
+    return None
+
+
+def a_lock_held_with_no_record(project: Path, memory: Path) -> int | None:
+    lock_file(project, memory).parent.mkdir(parents=True)
+    held = os.open(lock_file(project, memory), os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    return held
+
+
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        (none_ran, "is not running for"),
+        (a_leftover_record, "is not running for"),
+        (an_unreadable_record, "is not running for"),
+        (a_lock_held_with_no_record, "is starting; run harness web unlock again in a few seconds"),
+    ],
+    ids=["none ran", "a leftover record with a free lock", "an unreadable record with a free lock", "a lock held with no record"],
+)
+def test_unlock__when_its_control_plane_is_not_running__then_it_refuses_saying_how_to_go_on(
+    project, owner_environ, case, expected
+):
+    held = case(project, project / MEMORY_FOLDER)
+    try:
+        unlocked = run_unlock(project, owner_environ)
+    finally:
+        if held is not None:
+            os.close(held)
+    assert unlocked.exit_code == 2, unlocked
+    assert expected in unlocked.stderr
+    assert "Unlock code" not in unlocked.stdout
+
+
+@pytest.mark.front_end
+def test_front_end__when_the_owner_key_is_in_the_launcher_s_environment__then_the_front_end_starts_without_it(
+    tmp_path, project, owner_environ, start_harness_web
+):
+    recorded = tmp_path / "node-environments"
+    node_folder = stand_in_node(tmp_path / "node-bin", RECORDING_NODE.format(
+        record=shlex.quote(str(recorded)), node=shlex.quote(shutil.which("node"))))
+    environ = {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}",
+               "SOME_SHELL_VAR": "from the owner's shell"}
+
+    start_harness_web(project, environ).port()
+
+    names = {line.split("=", 1)[0] for line in recorded.read_text().splitlines() if "=" in line}
+    assert KEY_NAME not in names
+    assert "SOME_SHELL_VAR" not in names
+    assert CHOSEN_NAMES <= names
+
+
+@pytest.mark.front_end
+def test_control_plane__when_running__then_both_servers_listen_on_127_0_0_1_only(project, owner_environ, start_harness_web):
+    web = start_harness_web(project, owner_environ)
+    port = web.port()
+    record = web.record()
+    assert (record["ui_address"], record["api_address"]) == (LOOPBACK, LOOPBACK)
+    for listening in (port, record["api_port"]):
+        assert accepts(LOOPBACK, listening)
+        assert not accepts("::1", listening)
+
+
+@pytest.mark.front_end
+def test_harness_web__when_the_front_end_reports_another_address__then_it_starts_nothing(
+    tmp_path, project, owner_environ, start_harness_web
+):
+    reported_port = next(port for port in range(18900, 18999) if port_is_free(port))
+    node_folder = stand_in_node(tmp_path / "node-bin", FALSE_REPORT_NODE.format(python=sys.executable, port=reported_port))
+    environ = {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}"}
+    web = start_harness_web(project, environ)
+    assert web.ended(START_SECONDS) == 1, web.output()
+    assert "the front end did not start, so nothing is running" in web.output()
+    assert not record_file(project, project / MEMORY_FOLDER).exists()
+
+
+@pytest.mark.front_end
+@pytest.mark.parametrize("stop_signal", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP],
+                         ids=["Ctrl-C", "SIGTERM", "a closed terminal's SIGHUP"])
+def test_harness_web__when_stopped_by_a_signal__then_it_stops_the_front_end_and_the_api_and_exits_0(
+    project, owner_environ, start_harness_web, stop_signal
+):
+    web = start_harness_web(project, owner_environ)
+    web.port()
+    record = web.record()
+
+    web.signal(stop_signal)
+
+    assert web.ended() == 0, web.output()
+    wait_until(lambda: not pid_alive(record["front_end_pid"]), STOP_SECONDS, "the front end ending")
+    assert not accepts(LOOPBACK, record["api_port"])
+    assert not record_file(project, project / MEMORY_FOLDER).exists()
+    assert "front end stopped" not in web.output()

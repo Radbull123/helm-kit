@@ -1,4 +1,4 @@
-"""The FastAPI app factory behind `uvicorn harness_control_plane.app:create_app --factory`."""
+"""The FastAPI app the launcher serves behind Vite, and `harness web check` asks in-process."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import secrets
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI
 
@@ -52,15 +51,12 @@ async def refresher_lifespan(app: FastAPI) -> AsyncIterator[None]:
         cache.stop()
 
 
-def create_app(settings: WebSettings | None = None, origin: PublicOrigin | None = None, *, layout: HarnessLayout | None = None,
-               runner: OwnerRunner | None = None, clock: Callable[[], float] = time.time) -> FastAPI:
-    """One app from one settings object; tests pass their own settings, runner and clock, uvicorn's --factory passes none (env).
+def create_app(settings: WebSettings, origin: PublicOrigin, *, layout: HarnessLayout, runner: OwnerRunner | None = None,
+               clock: Callable[[], float] = time.time) -> FastAPI:
+    """One app from one settings object; tests pass their own runner and clock.
 
-    The public origin is the port the browser opens; without one it is the settings' port, which uvicorn binds itself.
+    The public origin is the port the browser opens, Vite's, never the API socket's own.
     """
-    layout = layout if layout is not None else HarnessLayout.of_this_copy()
-    settings = settings if settings is not None else WebSettings.for_copy(layout, Path.home())
-    origin = origin if origin is not None else PublicOrigin(port=settings.port)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, lifespan=refresher_lifespan)
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     app.state.services = Services(

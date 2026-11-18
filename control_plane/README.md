@@ -60,34 +60,44 @@ So keep the key in `<project>/.env` and do not export it in your shell. A key in
 
 ```sh
 cd <project>
-harness/bin/harness web --port 8766
+harness/bin/harness web
 ```
 
-`helm-kit install` and `helm-kit upgrade` end by printing this line for the project, with a port that was free at that moment.
+It prints two lines:
 
-- `--port N` sets the port. Without it, the pane uses `HARNESS_WEB_PORT`, else 8765.
-- `--memory DIR` shows another memory folder, for example a copy. Without it, the pane uses `HARNESS_WEB_MEMORY_ROOT`, else `<project>/<memory>`. The folder must hold a `modules/` folder or the `STANDARD.md` every memory starts with, or the pane does not start.
+```text
+Control Plane: http://127.0.0.1:<port>/
+Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
+```
+
+- The port is this project and memory folder's preferred port, one of 18766–18865, the same at every start; when that one is taken, the next free one above it.
+- `--port N`, `HARNESS_WEB_PORT` or `port` in the settings file pins the port instead. A pinned Control Plane refuses to start when that port is taken.
+- `--memory DIR` shows another memory folder, for example a copy. Without it, the Control Plane uses `HARNESS_WEB_MEMORY_ROOT`, else `<project>/<memory>`. The folder must hold a `modules/` folder or the `STANDARD.md` every memory starts with, or the Control Plane does not start.
 - `harness web` takes no other options except `--help`.
+- The page is served by Vite from `harness/control_plane/web/node_modules`, which helm-kit installs; nothing is downloaded at start. Vite and the API both listen on 127.0.0.1 only, and Vite hands every page and every `/api` call to the API.
+- Only one Control Plane runs per project and memory folder. A second `harness web` for the same pair says where the first one runs, and stops.
 
-Open `http://127.0.0.1:8766/` to read. The pane runs in the foreground until you stop it.
+Open the `Control Plane:` address to read. The Control Plane runs in the foreground until you stop it.
 
-`harness web check` answers, without starting a server, whether the pane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It judges the pane as `harness web` would start it, with the port from `HARNESS_WEB_PORT`, else 8765. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
+`harness web check` answers, without starting a server, whether the Control Plane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It judges the Control Plane as `harness web` would start it, at the port a start would try first: the pinned port, else the preferred one. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
 
 ## Unlock
 
-In a second terminal, with the same port:
+In a second terminal:
 
 ```sh
 cd <project>
-harness/bin/harness web unlock --port 8766
+harness/bin/harness web unlock
 ```
 
-`harness web unlock` takes only `--port`. It finds the project and the key the same way as the pane. It prints a code and the address to type it at:
+`harness web unlock` takes no port: it finds the running Control Plane of this project and memory folder and names its address. For a Control Plane started with `--memory DIR`, give unlock the same `--memory DIR`. It finds the project and the key the same way as the Control Plane. It prints a code and the address to type it at:
 
 ```text
 Unlock code: XXXX-XXXX-XXXX-XXXX
-Valid for 5 minutes, once. Type it at http://helm-cp.localhost:8766/owner/unlock
+Valid for 5 minutes, once. Type it at http://helm-cp.localhost:<port>/owner/unlock
 ```
+
+It refuses, exit 2, and prints no code, when that Control Plane is not running (`the Control Plane of this project is not running for <memory>; start it with: harness web (with the same --memory, if you used one), then run unlock again`) or is still starting (`the Control Plane of this project is starting; run harness web unlock again in a few seconds`).
 
 Open that address and type the code. Letter case, dashes and spaces do not matter.
 
@@ -102,23 +112,23 @@ Each write is a preview first. You confirm it within 10 minutes, and it runs onc
 ## Lock and stop
 
 - **Lock:** press Lock at the top of the Waiting for you page (`http://helm-cp.localhost:<port>/waiting`). Only that page shows it. The login ends; the pane keeps running for reading.
-- **Stop:** press Ctrl-C in the terminal that runs `harness web`. A stop ends the login. The next start needs a new code.
+- **Stop:** press Ctrl-C in the terminal that runs `harness web`; a SIGTERM, or closing that terminal, stops it the same way. Both servers stop. A stop ends the login. The next start needs a new code.
 
 ## Several panes, one per project
 
-Each project runs its own pane from its own `harness/` copy. Each pane has its own memory, key, log and settings, because it takes them from its own project. Give each pane its own port.
+Each project runs its own Control Plane from its own `harness/` copy. Each has its own memory, key, log and settings, because it takes them from its own project. There is no port to give: each takes its own preferred port, or the next free one, and prints its own URL.
 
 ```sh
 # terminal 1: project A
 cd ~/work/project-a
-harness/bin/harness web --port 8766
+harness/bin/harness web
 
 # terminal 2: project B
 cd ~/work/project-b
-harness/bin/harness web --port 8767
+harness/bin/harness web
 ```
 
-Each pane runs in the foreground, so each needs its own terminal. Run each unlock from its own project, with that pane's port.
+Each Control Plane runs in the foreground, so each needs its own terminal. Run each unlock from its own project, with the same `--memory` if you gave one; it names that Control Plane's address. A copy of the memory, started with `--memory DIR`, runs beside the project's own.
 
 Every pane's owner pages live on `helm-cp.localhost`, and each login cookie is named for the port you open (`cp_owner_<port>`). So unlocking one pane neither reads nor ends another's login in the same browser.
 
@@ -130,7 +140,7 @@ No variable is required. All of them come from the environment of `harness web`.
 |---|---|---|
 | `HARNESS_WEB_MEMORY_ROOT` | `<project>/<memory>` | The memory folder the pane shows and writes to. `--memory` sets it. |
 | `HARNESS_WEB_WORKSPACE_ROOT` | `<project>` | The folder whose `.env` the pane and `harness web unlock` read; the unlock and write log goes to `.claude/state/control-pane/attempts.jsonl` below it. Leave it unset. |
-| `HARNESS_WEB_PORT` | `8765` | The port. `--port` sets it. |
+| `HARNESS_WEB_PORT` | none | Pins the port, and the Control Plane refuses to start when it is taken. Unset, it takes its preferred port or the next free one. `--port` sets it; `port` in the settings file does the same. |
 | `HARNESS_WEB_HOST` | `127.0.0.1` | The only accepted value. |
 | `HARNESS_WEB_REFRESH_SECONDS` | `2` | How often the pane checks memory for changes; `0` reads it on every request. |
 | `HARNESS_WEB_FEATURE_PREFIXES` | none | The feature id prefixes the pane links, comma-separated, 2 to 6 capital letters each. With none set, any 2 to 6 capital letters count. |
@@ -146,8 +156,8 @@ A session's guard hook refuses agent writes under `.harness/`, so make the setti
 **A code covers only its issue time.** An unlock code carries its issue time and a signature made with the owner key, nothing else. It does not name a port, a project or a memory folder. Two panes that use the same key accept each other's codes.
 *What to do:* give each project its own key, in that project's `.env`. Never export the key in your shell: a shell key wins over every project's `.env`.
 
-**The memory folder must exist.** `harness web` and `harness web unlock` both stop with a ValidationError when the memory folder is missing or holds neither a `modules/` folder nor `STANDARD.md`. Unlock checks it too and has no `--memory` option.
-*What to do:* when the project's own memory folder does not exist and you start the pane with `--memory DIR`, run unlock with `HARNESS_WEB_MEMORY_ROOT=DIR`.
+**The memory folder must exist.** `harness web` and `harness web unlock` both stop with a ValidationError when the memory folder is missing or holds neither a `modules/` folder nor `STANDARD.md`.
+*What to do:* when you start the Control Plane with `--memory DIR`, run unlock with the same `--memory DIR`.
 
 **The pane does not follow `HARNESS_MEMORY_ROOT`.** That variable moves the CLI and the hooks to another memory folder. The pane still shows the project's own memory.
 *What to do:* pass `--memory DIR` to the pane.

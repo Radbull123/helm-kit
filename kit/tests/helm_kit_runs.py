@@ -481,7 +481,7 @@ STAND_IN_UV = """#!{executable}
 
 It exists because the project's real environment, `harness/.venv`, takes a network to build. It answers `uv sync` with
 success, and turns `uv run --project <harness> ... python ... -m <module>` into running that module from that
-harness copy on the suite's own interpreter; anything else goes to the real uv. It does NOT prove that a project's
+harness copy, with the arguments after it, on the suite's own interpreter; anything else goes to the real uv. It does NOT prove that a project's
 real environment holds the pane's libraries: only a real `uv sync` proves that, and the owner's checklist covers it.
 It never checks `--locked`, so a lock that disagrees with `pyproject.toml` passes. And the suite's own environment stays
 on `sys.path`, with its editable install pointing at the checkout the suite runs from: a package that the copy's
@@ -512,7 +512,7 @@ if arguments[:1] == ["run"] and "python" in arguments:
     sys.path[:] = [str((harness / package).parent) for package in wheel["packages"]] + [
         entry for entry in sys.path[1:] if entry not in ignored
     ]
-    sys.argv = [module]
+    sys.argv = [module, *arguments[arguments.index("-m") + 2:]]
     runpy.run_module(module, run_name="__main__", alter_sys=True)
     sys.exit(0)
 os.execv({real_uv!r}, [{real_uv!r}, *arguments])

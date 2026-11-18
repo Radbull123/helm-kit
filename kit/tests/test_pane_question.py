@@ -24,16 +24,16 @@ CANNOT_SERVE = "control plane: cannot serve: "
 
 
 @pytest.mark.parametrize(
-    ("memory_files", "state_file", "can_serve"),
+    ("memory_files", "state_file", "expected"),
     [
-        pytest.param({"STANDARD.md": "# STANDARD\n"}, None, True, id="a memory as install makes it"),
-        pytest.param({"modules/billing/dossier.md": "x\n"}, None, True, id="a memory with modules and no STANDARD.md"),
-        pytest.param({"notes.md": "mine\n"}, None, False, id="a folder that is no memory"),
-        pytest.param({"STANDARD.md": "# STANDARD\n"}, '{"port": 70000}\n', True, id="a state file port that the start would not use"),
+        pytest.param({"STANDARD.md": "# STANDARD\n"}, None, None, id="a memory as install makes it"),
+        pytest.param({"modules/billing/dossier.md": "x\n"}, None, None, id="a memory with modules and no STANDARD.md"),
+        pytest.param({"notes.md": "mine\n"}, None, "is not a memory folder", id="a folder that is no memory"),
+        pytest.param({"STANDARD.md": "# STANDARD\n"}, '{"port": 70000}\n', "65535", id="a settings file whose port is no port"),
     ],
 )
 def test_pane_question__when_the_harness_is_asked__then_it_says_whether_the_pane_can_serve(
-    tmp_path, git_environ, memory_files, state_file, can_serve
+    tmp_path, git_environ, memory_files, state_file, expected
 ):
     project = tmp_path.resolve() / "project"
     working_tree_copy(project / "harness", git_environ)
@@ -51,10 +51,12 @@ def test_pane_question__when_the_harness_is_asked__then_it_says_whether_the_pane
 
     assert project_files(memory) == memory_before
     lines = asked.stdout.splitlines()
-    if can_serve:
+    if expected is None:
         assert (asked.exit_code, CAN_SERVE in lines) == (0, True), asked
     else:
         assert asked.exit_code == 1, asked
         assert len(lines) == 1, asked
         assert lines[0].startswith(CANNOT_SERVE), asked
-        assert "is not a memory folder" in lines[0] and str(memory) in lines[0], asked
+        assert expected in lines[0], asked
+        if state_file is None:
+            assert str(memory) in lines[0], asked
