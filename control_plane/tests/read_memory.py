@@ -98,9 +98,10 @@ READ_MEMORY_FILES: dict[str, str] = {
     "modules/billing/actions/A-billing-0001.md": record_text(
         {"id": "A-billing-0001", "kind": "deploy", "target": "staging", "status": "done", "recorded_at": "2026-11-02T16:00:00Z"},
         "A-billing-0001", {"Text": "Deployed BIL-001 to staging."}),
+    # an email and a token in the answer note, so the record view shows whether memory text is scrubbed
     "outbox/helm/Q-shipping-0004.answered.md": note_text(
         {"question": "Q-shipping-0004", "decision": "D-P-0002", "answered_by": "human:owner", "answered_at": "2026-10-31T09:00:00Z"},
-        "Keep the old printer for now."),
+        "Keep the old printer for now; ask ops@example.com, key sk-live-abcdefghijkl0123."),
     "outbox/helm/D-P-0002.corrected.md": note_text({"replaces": "D-P-0002", "decision": "D-T-0001"}),
     "digest/2026-11-05.md": OPEN_DIGEST,
 }
