@@ -98,7 +98,7 @@ Open the `Control Plane:` address to read. The Control Plane runs in the foregro
 
 | Address | What it shows |
 |---|---|
-| `/` | each module's tasks by status, and the newest decisions |
+| `/` | each module's tasks by status and its open questions, and the newest decisions |
 | `/modules/<module>/board` | one module's board; `?iteration=`, `?status=`, `?sort=` with `?dir=`, and `?retired=1` filter and order it |
 | `/questions`, `/decisions` | the lists, each filtered and sorted by its own query |
 | `/search?q=<words>` | the records whose titles hold the words; an exact id opens its record |
