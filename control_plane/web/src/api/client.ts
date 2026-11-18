@@ -9,6 +9,7 @@ export const BUILT_SCHEMA: SchemaVersion = 2;
 const HTTP_SUCCESS_FIRST = 200;
 const HTTP_REDIRECT_FIRST = 300;
 const HTTP_NOT_FOUND = 404;
+const HTTP_METHOD_NOT_ALLOWED = 405;
 const HTTP_SERVER_ERROR_FIRST = 500;
 
 export type Meta = components['schemas']['Meta'];
@@ -21,6 +22,7 @@ export interface ViewEnvelope {
 
 export type ApiError =
   | { readonly kind: 'not-found' }
+  | { readonly kind: 'off' }
   | { readonly kind: 'refused'; readonly reason: string }
   | { readonly kind: 'server-down' }
   | { readonly kind: 'stale' };
@@ -70,6 +72,7 @@ export function readReply<Envelope extends ViewEnvelope>(status: number, body: u
     return { ok: true, envelope: body as Envelope };
   }
   if (status === HTTP_NOT_FOUND) return failure({ kind: 'not-found' });
+  if (status === HTTP_METHOD_NOT_ALLOWED) return failure({ kind: 'off' });  // only an owner write answers 405: writes are off without an owner key
   if (status >= HTTP_SERVER_ERROR_FIRST) return SERVER_DOWN;
   if (typeof body.error === 'string') return failure({ kind: 'refused', reason: body.error });
   return SERVER_DOWN;

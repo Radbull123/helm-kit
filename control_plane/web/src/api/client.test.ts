@@ -35,6 +35,7 @@ test.each([
 
 test.each([
   [404, 'not found', { kind: 'not-found' }],
+  [405, 'writes are not enabled', { kind: 'off' }],
   [403, 'forbidden host', { kind: 'refused', reason: 'forbidden host' }],
   [500, 'server error', { kind: 'server-down' }],
 ])('apiReply__when_an_error_envelope_arrives__then_its_status_names_the_problem (%i)', async (status, message, problem) => {

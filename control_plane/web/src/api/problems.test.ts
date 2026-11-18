@@ -5,6 +5,8 @@ import { problemSentence } from './problems';
 // The sentences control_plane/README.md quotes, written out here rather than imported, so a changed sentence shows.
 test.each<[string, ApiError, string]>([
   ['not-found', { kind: 'not-found' }, 'The Control Plane has nothing at this address.'],
+  ['off', { kind: 'off' }, 'Answering here is off: this Control Plane has no owner key.'],
+  ['refused, by an owner check that names itself', { kind: 'refused', reason: 'refused: csrf' }, 'The Control Plane refused this request: csrf.'],
   ['refused', { kind: 'refused', reason: 'forbidden host' }, 'The Control Plane refused this request: forbidden host.'],
   ['refused, with a reason that reads like a replacement pattern', { kind: 'refused', reason: 'host $& is $$ foreign' },
     'The Control Plane refused this request: host $& is $$ foreign.'],

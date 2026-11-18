@@ -5,6 +5,7 @@ export const QUESTIONS_PATH = '/questions';
 export const DECISIONS_PATH = '/decisions';
 export const WAITING_PATH = '/waiting';
 export const SEARCH_PATH = '/search';
+export const UNLOCK_PATH = '/owner/unlock';
 // The Waiting list narrowed to what the owner gives a verdict on: decisions and held defaults.
 export const WAITING_VERDICTS_PATH = '/waiting?type=decision&type=held-default';
 

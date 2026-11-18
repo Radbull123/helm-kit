@@ -116,7 +116,8 @@ A page the app draws reads the API in the background. When a read gives no view,
 - `The Control Plane's server is not answering. Showing what was last read.`: the API sent no reply, an error, or a reply that is not one of its own; the page asks twice more before it says so.
 - `The Control Plane was upgraded. Reload the page.`: the API answers in another shape than the one the open page was built for.
 - `The Control Plane has nothing at this address.`: the API has no view at the address asked.
-- `The Control Plane refused this request: <reason>.`: the API refused the request, for example for a foreign host, and `<reason>` is its own.
+- `Answering here is off: this Control Plane has no owner key.`: an owner action reached a Control Plane started without `HELM_CONTROL_PLANE_ENCRYPTION_KEY`.
+- `The Control Plane refused this request: <reason>.`: the API refused the request, for example for a foreign host, and `<reason>` is its own; an owner check's reason is named once, without its `refused: `.
 
 ## Unlock
 
