@@ -1,9 +1,11 @@
-"""The two tools the kit runs inside a project: uv, for the harness's one Python environment, and the project's own
-harness command."""
+"""The tools the kit runs inside a project: uv, for the harness's one Python environment, npm, for the Control Plane's
+front end, and the project's own harness command."""
 
 from __future__ import annotations
 
+import json
 import re
+import shutil
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
@@ -65,6 +67,19 @@ CODEX_ADAPTER_ARGUMENTS = ("sync-adapters", "--codex-only")
 PANE_QUESTION_ARGUMENTS = ("web", "check")
 PANE_ANSWER = re.compile(r"^control plane: (can serve|cannot serve: (.+))$", re.MULTILINE)
 PANE_NO_ANSWER = "harness web check gave no answer: {detail}"
+FRONT_END_FOLDER = "control_plane/web"
+FRONT_END_LOCK = "package-lock.json"
+# npm's own record of what it installed, written by every `npm ci`.
+INSTALLED_PACKAGES_FILE = "node_modules/.package-lock.json"
+NODE_MODULES = "node_modules"
+INSTALLED_PACKAGE_PREFIX = "node_modules/"
+# No install script ever runs: the front end's native parts come as prebuilt platform packages.
+NPM_CI_COMMAND = ("npm", "ci", "--omit=dev", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund")
+NPM_PLAIN_OUTPUT = {"NO_COLOR": "1"}
+NPM_ERROR_PREFIX = "npm error"
+NPM_CI_FAILED = "the Control Plane's front end could not be installed: npm ci failed in {web}: {npm_error}"
+FRONT_END_INSTALLED = f"{{count}} package(s) from {FRONT_END_FOLDER}/{FRONT_END_LOCK}"
+NO_FRONT_END = "none: this release has no front end"
 
 
 def uv_settings(environ: Mapping[str, str]) -> dict[str, str]:
@@ -178,6 +193,40 @@ class HarnessEnvironment:
                 )
             )
         return groups
+
+
+class FrontEndPackages:
+    """The Control Plane's front-end packages, `harness/control_plane/web/node_modules`, made equal to the release's lock.
+
+    npm runs in a fresh environment, so no variable of the owner's shell, the Control Plane's owner key among them,
+    reaches it; a release with no lock gets no `node_modules`, so a move away from a front end leaves nothing behind.
+    """
+
+    def __init__(self, harness_dir: Path, runner: Runner) -> None:
+        self.folder = harness_dir / FRONT_END_FOLDER
+        self.runner = runner
+
+    def sync(self) -> str:
+        if not (self.folder / FRONT_END_LOCK).is_file():
+            shutil.rmtree(self.folder / NODE_MODULES, ignore_errors=True)
+            return NO_FRONT_END
+        installed = self.runner.run(NPM_CI_COMMAND, cwd=self.folder, extra_environ=NPM_PLAIN_OUTPUT, inherit=False)
+        if not installed.ok:
+            raise StepFailed(NPM_CI_FAILED.format(web=self.folder, npm_error=npm_error_line(installed)))
+        return FRONT_END_INSTALLED.format(count=self._installed_count())
+
+    def _installed_count(self) -> int:
+        try:
+            record = json.loads((self.folder / INSTALLED_PACKAGES_FILE).read_text())
+        except FileNotFoundError:
+            return 0
+        return sum(name.startswith(INSTALLED_PACKAGE_PREFIX) for name in record.get("packages", {}))
+
+
+def npm_error_line(result: CommandResult) -> str:
+    """npm's first `npm error` line, which names the code; its later lines are the detail and the log's path."""
+    lines = result.stderr.splitlines()
+    return next((line.strip() for line in lines if line.startswith(NPM_ERROR_PREFIX)), result.detail)
 
 
 class HarnessCli:

@@ -49,10 +49,14 @@ Free tests carry no ceiling beyond the skill's: one test per rule, however many 
 ## Commands
 
 - Everything free, no model call: `uv run pytest -m "not live"`
+- Everything free, and no Node needed: `uv run pytest -m "not live and not front_end"`
+- Once, and again after every change to the front end's lock: `cd control_plane/web && npm ci --ignore-scripts`
 - Everything, including thirty paid model calls, about two and a half minutes: `uv run pytest`
 - One file: `uv run pytest <path>`
 
 A bare `uv run pytest` costs money. Say so before suggesting it.
+
+`front_end` tests fail, never skip, when their prerequisites are missing.
 
 ## Tests
 

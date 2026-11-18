@@ -44,6 +44,17 @@ jobs:
       - name: Sync the default groups and dev
         run: uv sync --locked --group dev
 
+      # The front end's tests run real npm and, from the launcher on, real Vite; Node 22 is inside the engines.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # Dev included: the suite's front_end tests need the packages a developer has. No install script runs.
+      - name: Install the front end's packages
+        working-directory: control_plane/web
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Run the free tests
         run: uv run pytest -m "not live"
 

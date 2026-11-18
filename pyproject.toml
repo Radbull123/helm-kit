@@ -65,4 +65,7 @@ testpaths = ["kit/tests", "control_plane/tests"]
 # Puts the repository root on sys.path so `kit.classifier` and `kit.tests` resolve; `kit/` is a namespace
 # package with no installed distribution. pytest's own setting, so conftest.py does not have to do it by hand.
 pythonpath = ["."]
-markers = ["live: calls a real model; costs money and needs network"]
+markers = [
+    "live: calls a real model; costs money and needs network",
+    "front_end: needs node, npm and control_plane/web/node_modules; such a test fails, never skips, when one is missing",
+]

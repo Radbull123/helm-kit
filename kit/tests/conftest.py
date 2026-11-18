@@ -7,9 +7,11 @@ import pytest
 from kit.tests.helm_kit_runs import (
     EXECUTABLE_MODE,
     FIRST_RELEASE,
+    FRONT_END_MARKER,
     INSTALL_OPTIONS,
     STAND_IN_NODE,
     STAND_IN_NPM,
+    front_end_prerequisites,  # noqa: F401 - a fixture registers by being imported
     isolated_git_environ,
     make_repo,
     offline_uv_variables,
@@ -26,7 +28,6 @@ LOOKED_UP_TOOLS = ("jq", "gitleaks")
 DOES_NOTHING = "#!/bin/sh\nexit 0\n"
 # Node's two tools as preflight finds them; a test marked `front_end` gets the machine's own instead.
 NODE_STAND_INS = {"node": STAND_IN_NODE, "npm": STAND_IN_NPM}
-FRONT_END_MARKER = "front_end"
 
 
 @pytest.fixture

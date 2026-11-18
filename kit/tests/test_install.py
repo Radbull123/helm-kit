@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import shlex
 import shutil
 import sys
 import tarfile
@@ -20,9 +21,12 @@ from helm_kit.report import Report
 from helm_kit.runner import ToolRunner, git_output
 from kit.tests.helm_kit_runs import (
     CommandOutcome,
+    EXECUTABLE_MODE,
     FIRST_RELEASE,
+    FRONT_END_PACKAGES,
     INSTALL_OPTIONS,
     NEXT_RELEASE,
+    NpmCiFails,
     PANE_QUESTION_FILE,
     RELEASE_PYPROJECT,
     REPOSITORY_ROOT,
@@ -32,15 +36,18 @@ from kit.tests.helm_kit_runs import (
     commit_of,
     git_lines,
     install,
+    linking_npm,
     make_repo,
     project_files,
     release_files,
     run_helm_kit,
     stand_in_uv,
+    tag_front_end_release,
     tag_release,
 )
 
 MEMORY_FOLDER = "helm-memory"
+WEB = Path("harness") / "control_plane" / "web"
 PLAIN = (
     '{\n  "schema_version": 1,\n  "owner": "human:anna",\n  "product_deciders": [],\n  "memory_dir": "helm-memory",\n'
     '  "profiles": [\n'
@@ -243,6 +250,72 @@ def test_install__when_a_step_fails__then_the_project_is_as_it_was(
     assert "is as it was before the install" in outcome.text
     assert project_files(host_project) == before
     assert "helm" not in profile_marketplaces(install_environ)
+
+
+@pytest.mark.front_end
+def test_install__when_the_release_has_a_front_end__then_its_locked_packages_are_installed(
+    host_project, released_kit, install_environ
+):
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
+    shown = io.StringIO()
+    outcome = run_helm_kit(
+        ["install", "--project", str(host_project), *INSTALL_OPTIONS],
+        install_environ,
+        released_kit,
+        report=Report(shown),
+    )
+    assert outcome.exit_code == 0, outcome.text
+    assert (host_project / WEB / "node_modules" / "local-thing" / "package.json").is_file()
+    assert "✓ front end     1 package(s) from control_plane/web/package-lock.json" in shown.getvalue().splitlines()
+
+
+@pytest.mark.front_end
+def test_install__when_npm_ci_fails__then_the_install_is_undone_quoting_npm(host_project, released_kit, install_environ):
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
+    before = project_files(host_project)
+    outcome = run_helm_kit(
+        ["install", "--project", str(host_project), *INSTALL_OPTIONS],
+        install_environ,
+        released_kit,
+        runner=NpmCiFails(install_environ),
+    )
+    assert outcome.exit_code == 1, outcome.text
+    assert "the Control Plane's front end could not be installed: npm ci failed in" in outcome.text
+    assert "npm error code ENOTCACHED" in outcome.text
+    assert project_files(host_project) == before
+
+
+OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"
+RECORDING_NPM = """#!/bin/sh
+env > {record}
+exec {real_npm} "$@"
+"""
+
+
+@pytest.mark.front_end
+def test_install__when_the_shell_exports_the_owner_key__then_npm_runs_without_it(
+    tmp_path, host_project, released_kit, install_environ
+):
+    """npm is a Node program the kit starts for the owner; the key that unlocks the Control Plane's owner writes is
+    never in its environment, whatever the owner's shell exports."""
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
+    record = tmp_path / "npm-environment"
+    recording = tmp_path / "npm-bin"
+    recording.mkdir()
+    real_npm = shutil.which("npm", path=install_environ["PATH"])
+    (recording / "npm").write_text(
+        RECORDING_NPM.format(record=shlex.quote(str(record)), real_npm=shlex.quote(real_npm))
+    )
+    (recording / "npm").chmod(EXECUTABLE_MODE)
+    environ = {
+        **install_environ,
+        OWNER_KEY_NAME: "the-owner-key",
+        "PATH": os.pathsep.join([str(recording), install_environ["PATH"]]),
+    }
+    outcome = install(host_project, environ, released_kit, *INSTALL_OPTIONS)
+    assert outcome.exit_code == 0, outcome.text
+    assert record.is_file()
+    assert OWNER_KEY_NAME not in record.read_text()
 
 
 def a_harness_that_says_it_cannot_serve(project: Path, kit: Path, environ: dict[str, str]) -> str:
@@ -868,8 +941,8 @@ def install_this_repository(
     tmp_path: Path, project: Path, environ: dict[str, str], record: Path | None = None
 ) -> tuple[CommandOutcome, Path]:
     """This repository's HEAD, taken by `git archive` from the commit so no uncommitted edit reaches it, committed and
-    tagged as a release of a kit of its own, and installed into `project` with the stand-in uv first on `PATH`; returns
-    the outcome and that kit."""
+    tagged as a release of a kit of its own, and installed into `project` with the stand-in uv and the linking npm first
+    on `PATH`; returns the outcome and that kit."""
     runner = ToolRunner(environ)
     archive = tmp_path / "release.tar"
     git_output(runner, REPOSITORY_ROOT, "archive", "--format=tar", "-o", str(archive), "HEAD")
@@ -879,10 +952,12 @@ def install_this_repository(
     commit_and_tag(release, environ, FIRST_RELEASE, "this repository's HEAD")
     options = ["install", "--project", str(project), *INSTALL_OPTIONS]
     uv_folder = stand_in_uv(tmp_path / "uv-bin", shutil.which("uv", path=environ["PATH"]), record)
-    with_stand_in = {**environ, "PATH": os.pathsep.join([str(uv_folder), environ["PATH"]])}
+    npm_folder = linking_npm(tmp_path / "npm-bin", shutil.which("npm", path=environ["PATH"]), FRONT_END_PACKAGES)
+    with_stand_in = {**environ, "PATH": os.pathsep.join([str(uv_folder), str(npm_folder), environ["PATH"]])}
     return run_helm_kit(options, with_stand_in, release, runner=ToolRunner(with_stand_in)), release
 
 
+@pytest.mark.front_end
 def test_install__when_the_release_is_this_repository__then_its_own_doctor_passes_and_its_hooks_are_wired(
     tmp_path, host_project, install_environ
 ):
@@ -894,7 +969,8 @@ def test_install__when_the_release_is_this_repository__then_its_own_doctor_passe
     release's copy on the suite's interpreter. Install's exit 0 also means the real pane answered `can serve` for a
     memory with no modules. Not proved, because the stand-in never does it: what real uv does before a run (its sync,
     its writes into `.venv`, building, removing or recreating the environment, its failures offline), so which
-    environment the question runs in is not exercised here."""
+    environment the question runs in is not exercised here. `npm ci` is answered by linking this checkout's own
+    packages, because a real one downloads."""
     outcome, release = install_this_repository(tmp_path, host_project, install_environ)
     assert outcome.exit_code == 0, outcome.text
     template = json.loads((release / "kit" / "wiring.template.json").read_text())
@@ -903,11 +979,13 @@ def test_install__when_the_release_is_this_repository__then_its_own_doctor_passe
     assert SECRET_SCAN_MARKER in (host_project / MEMORY_FOLDER / ".git" / "hooks" / "pre-commit").read_text()
 
 
+@pytest.mark.front_end
 def test_install__when_the_shell_sets_uv_variables__then_the_pane_question_runs_with_them_and_never_syncs(
     tmp_path, host_project, install_environ
 ):
     """The sync builds the environment where the shell's uv variables say, so the question that judges it must be run
-    with the same ones and must not build another: through the stand-in uv, which records the variables it received."""
+    with the same ones and must not build another: through the stand-in uv, which records the variables it received.
+    `npm ci` is answered by linking this checkout's own packages, because a real one downloads."""
     record = tmp_path / "uv-runs"
     environ = {
         **install_environ,

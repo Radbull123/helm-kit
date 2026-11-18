@@ -1,0 +1,11 @@
+{
+  "name": "helm-control-plane-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
+  "dependencies": {
+    "vite": "8.3.5"
+  }
+}

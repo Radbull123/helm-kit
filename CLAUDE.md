@@ -28,6 +28,8 @@ helm-kit **refuses to run when `CLAUDECODE=1`** (`cli.py:run_command`), so you c
 
 The repository pins one Python, **3.12**, in `.python-version` and `pyproject.toml`. Make its environment once with `uv sync --group dev` in a real terminal, then always run the tests through `uv run` (or `./.venv/bin/python`) — a bare `python3` is whatever that shell resolved. A plain `uv sync` leaves out the `dev` group (pytest, the classifier's SDK), because what it installs is exactly what an installed project gets; `uv run pytest` then fails with `Failed to spawn: pytest`. Nothing enforces this any more: `test_pinned_python.py` went with the rest of the old suite.
 
+Install the Control Plane's front-end packages once, and again after every change to its lock: `cd control_plane/web && npm ci --ignore-scripts`.
+
 **pytest is the repository's runner**: `uv run pytest`. The old `unittest discover -s kit/tests` now exits 5 with `NO TESTS RAN`.
 
 ```sh
@@ -37,9 +39,12 @@ uv run pytest
 
 # Everything else, free and with no model call.
 uv run pytest -m "not live"
+
+# Everything free, and no Node needed:
+uv run pytest -m "not live and not front_end"
 ```
 
-Of these two, CI runs only the free line; live tests never run in CI.
+A `front_end` test needs node, npm and `control_plane/web/node_modules`, and fails, never skips, when one is missing. Of these lines, CI runs only `-m "not live"`; live tests never run in CI.
 
 `kit/classifier/` is hand-written and is not one of the three `packages` roots in `pyproject.toml`, so nothing built from this project packages it. Run it with `uv run python -m kit.classifier`.
 

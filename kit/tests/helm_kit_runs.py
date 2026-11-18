@@ -9,17 +9,29 @@ from __future__ import annotations
 import io
 import json
 import os
+import shlex
 import shutil
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple, TextIO
 
+import pytest
+
 from helm_kit.cli import main
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+# This checkout's own front-end packages, which a developer and CI install with `npm ci --ignore-scripts`.
+FRONT_END_PACKAGES = REPOSITORY_ROOT / "control_plane" / "web" / "node_modules"
+FRONT_END_MARKER = "front_end"
+VITE_ENTRY = "vite/bin/vite.js"
+NODE_TOOLS = ("node", "npm")
+NODE_NOT_ON_PATH = "node or npm is not on PATH; install Node.js 22.12 or newer, for example: brew install node"
+FRONT_END_PACKAGES_MISSING = (
+    "the front end's packages are missing; run: cd control_plane/web && npm ci --ignore-scripts"
+)
 
 FIRST_RELEASE = "v2026.01.01.1"
 NEXT_RELEASE = "v2026.01.01.2"
@@ -102,8 +114,32 @@ STAND_IN_NODE = (
 STAND_IN_NPM = '#!/bin/sh\necho "the stand-in npm runs nothing: $*" >&2\nexit 1\n'
 # The Node range Vite 8 states, which the release's front end inherits.
 VITE_ENGINES = "^20.19.0 || >=22.12.0"
-FRONT_END_MANIFEST_FILE = "control_plane/web/package.json"
+FRONT_END_FOLDER = "control_plane/web"
+FRONT_END_MANIFEST_FILE = f"{FRONT_END_FOLDER}/package.json"
 NODE_VERSION_QUESTION = ("node", "--version")
+# A release front end whose one dependency is a folder of its own, so npm locks and installs it with no network.
+FRONT_END_FILES = {
+    FRONT_END_MANIFEST_FILE: json.dumps(
+        {
+            "name": "release-web",
+            "private": True,
+            "engines": {"node": VITE_ENGINES},
+            "dependencies": {"local-thing": "file:vendor/local-thing"},
+        }
+    )
+    + "\n",
+    f"{FRONT_END_FOLDER}/vendor/local-thing/package.json": '{"name": "local-thing", "version": "1.0.0"}\n',
+    ".gitignore": ".venv/\nnode_modules/\n",
+}
+NPM_LOCK_COMMAND = ("npm", "install", "--package-lock-only", "--ignore-scripts", "--offline", "--no-audit", "--no-fund")
+NPM_CI = ("npm", "ci")
+# npm 11's answer to `npm ci` when it cannot reach the registry and its cache lacks a package.
+NPM_CI_REFUSED = CommandResult(
+    1,
+    "",
+    "npm error code ENOTCACHED\nnpm error request to https://registry.npmjs.org/vite failed: cache mode is "
+    "'only-if-cached' but no cached response is available.\n",
+)
 OWN_GIT_FOLDER = ".git"
 # Install writes its block into the host repository's exclude file, so that one file of `.git/` is compared too.
 KEPT_GIT_FILE = ".git/info/exclude"
@@ -210,6 +246,38 @@ class NodeAnswers(ToolRunner):
         if tuple(str(word) for word in command) == NODE_VERSION_QUESTION:
             return CommandResult(0, f"v{self.node_version}\n", "")
         return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
+
+
+class NpmCiFails(ToolRunner):
+    """Every tool runs for real but `npm ci`, which fails as npm fails when it cannot download a package.
+
+    A real failure would need the network to be cut, so the answer is scripted; the install of a release with a lock
+    crosses the real `npm ci`.
+    """
+
+    def run(
+        self,
+        command: Sequence[str],
+        cwd: Path | None = None,
+        extra_environ: Mapping[str, str] | None = None,
+        inherit: bool = True,
+        echo: TextIO | None = None,
+        stdin_text: str | None = None,
+    ) -> CommandResult:
+        if tuple(str(word) for word in command[: len(NPM_CI)]) == NPM_CI:
+            return NPM_CI_REFUSED
+        return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
+
+
+@pytest.fixture(autouse=True)
+def front_end_prerequisites(request: pytest.FixtureRequest) -> None:
+    """A `front_end` test fails, never skips, when what it runs is missing: a skipped one would read as a pass."""
+    if request.node.get_closest_marker(FRONT_END_MARKER) is None:
+        return
+    if any(shutil.which(tool) is None for tool in NODE_TOOLS):
+        pytest.fail(NODE_NOT_ON_PATH)
+    if not (FRONT_END_PACKAGES / VITE_ENTRY).is_file():
+        pytest.fail(FRONT_END_PACKAGES_MISSING)
 
 
 def run_helm_kit(
@@ -321,6 +389,16 @@ def tag_release(
         locked = ToolRunner(dict(environ)).run(["uv", "lock"], cwd=kit)
         assert locked.ok, locked.stderr
     return commit_and_tag(kit, environ, tag)
+
+
+def tag_front_end_release(kit: Path, environ: Mapping[str, str], tag: str, **release_options: object) -> str:
+    """A release with `FRONT_END_FILES`, its `package-lock.json` made by real npm offline; returns the tagged commit."""
+    kit.mkdir(parents=True, exist_ok=True)
+    write_files(kit, release_files(**release_options))
+    write_files(kit, FRONT_END_FILES)
+    locked = ToolRunner(dict(environ)).run(NPM_LOCK_COMMAND, cwd=kit / FRONT_END_FOLDER)
+    assert locked.ok, locked.stderr
+    return tag_release(kit, environ, {}, tag)
 
 
 def stand_on_release(project: Path, kit: Path, environ: Mapping[str, str], files: Mapping[str, str], tag: str) -> str:
@@ -447,5 +525,22 @@ def stand_in_uv(folder: Path, real_uv: str, record: Path | None = None) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / "uv"
     script.write_text(STAND_IN_UV.format(executable=sys.executable, real_uv=real_uv, record=str(record or "")))
+    script.chmod(EXECUTABLE_MODE)
+    return folder
+
+
+LINKING_NPM = """#!/bin/sh
+# Answers npm ci by linking packages already installed, because a real one downloads; passes the rest to the real npm.
+if [ "$1" = ci ]; then exec ln -s {packages} node_modules; fi
+exec {real_npm} "$@"
+"""
+
+
+def linking_npm(folder: Path, real_npm: str, packages: Path) -> Path:
+    """`folder / "npm"`, the script above, linking `packages` and passing everything else to `real_npm`. Returns
+    `folder`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    script = folder / "npm"
+    script.write_text(LINKING_NPM.format(packages=shlex.quote(str(packages)), real_npm=shlex.quote(real_npm)))
     script.chmod(EXECUTABLE_MODE)
     return folder

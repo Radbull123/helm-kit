@@ -72,6 +72,7 @@ def an_install_with_codex(host_project: Path, kit: Path, environ: dict[str, str]
         "✓ hooks         1 hook group(s) and the Helm plugin in .claude/settings.local.json",
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ packages      pane",
+        "✓ front end     none: this release has no front end",
         "✓ codex         AGENTS.md and 0 skill link(s)",
         PANE_LINE_START + THE_PORT,
         "✓ doctor        0 problem(s)",
@@ -92,6 +93,7 @@ def an_install_with_other_inputs(host_project: Path, kit: Path, environ: dict[st
         "✓ hooks         3 hook group(s) and the Helm plugin in .claude/settings.json",
         "✓ skills        use them as helm:<name>; registered in ~/.claude-a, ~/.claude-b",
         "✓ packages      pane",
+        "✓ front end     none: this release has no front end",
         "✓ codex         AGENTS.md and 0 skill link(s)",
         PANE_LINE_START + THE_PORT,
         "✓ doctor        0 problem(s)",
@@ -111,6 +113,7 @@ def an_upgrade(host_project: Path, kit: Path, environ: dict[str, str], report: R
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ memory        STANDARD files as in v2026.01.01.2",
         "✓ packages      pane",
+        "✓ front end     none: this release has no front end",
         PANE_LINE_START + THE_PORT,
         "✓ doctor        0 problem(s), 0 before",
     ]
@@ -132,6 +135,7 @@ def an_upgrade_from_a_release_with_problems(
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ memory        STANDARD files as in v2026.01.01.3",
         "✓ packages      pane",
+        "✓ front end     none: this release has no front end",
         PANE_LINE_START + THE_PORT,
         "✓ doctor        1 problem(s), 2 before",
     ]

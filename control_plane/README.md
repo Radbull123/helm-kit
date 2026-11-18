@@ -22,7 +22,15 @@ uv sync --locked
 
 That makes `<project>/harness/.venv` with exactly the packages in `uv.lock`, for the groups the release's `pyproject.toml` lists in `[tool.uv] default-groups`: the pane's among them, the test tools never. `helm-kit upgrade` and `helm-kit rollback` run it again on every move. When nothing changed it changes nothing and needs no network; a move to a release whose `pyproject.toml` differs rebuilds the editable install and needs pypi.org, for hatchling, once uv's cached answer is about ten minutes old. The pane needs Python 3.12 or newer and uv 0.13.3 or newer, below 0.14.
 
-`harness web` starts the pane with `uv run --locked --offline` in that environment, so it never downloads packages. If the packages are missing, run the `uv sync` line above yourself in `harness/`.
+Its **front end** step then makes `<project>/harness/control_plane/web/node_modules` equal to the release's `package-lock.json`, with no install script run:
+
+```sh
+npm ci --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund
+```
+
+`--omit=dev` leaves the test and type tools out, as `default-groups` does for Python. A release with no lock gets no `node_modules`: the step removes it. Upgrade and rollback run the step on every move, and npm downloads only what its cache lacks.
+
+`harness web` starts the pane with `uv run --locked --offline` in that environment, so it never downloads packages. If the packages are missing, run the `uv sync` line above yourself in `harness/`; if the front end's are, run `npm ci --omit=dev --ignore-scripts` in `harness/control_plane/web`.
 
 In a clone of helm-kit itself, `uv sync --all-groups` at its root makes the same environment with the test tools added.
 

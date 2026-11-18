@@ -151,6 +151,7 @@ sequenceDiagram
     K->>P: the memory folder — decisions and questions live here
     K->>P: .claude/settings — the Helm plugin and the guard hooks
     K->>P: harness/.venv — the Python packages
+    K->>P: harness/control_plane/web/node_modules — the Control Plane's front end, from the release's lock
     K->>P: asks the project's own harness: can the control plane start? any problems?
     K->>You: a line as each step ends, marked ✓, then "installed" and the tag
     You->>C: cd your project && CLAUDE_CONFIG_DIR=… claude, the line install printed
@@ -207,6 +208,7 @@ After the questions (on a terminal; see above), install prints one line per step
 ✓ hooks         15 hook group(s) and the Helm plugin in .claude/settings.local.json
 ✓ skills        use them as helm:<name>; registered in ~/.claude
 ✓ packages      control-pane, intake
+✓ front end     16 package(s) from control_plane/web/package-lock.json
 ✓ control plane ready; start it in the project with: harness web --port 18791
 ✓ doctor        0 problem(s)
 ✓ record        .harness/install.json records v2026.11.16.1
@@ -216,7 +218,7 @@ superpowers@anthropic-plugin-directory is enabled in .claude/settings.local.json
 start Helm under the profile: cd /Users/you/work/shop && CLAUDE_CONFIG_DIR=~/.claude claude
 ```
 
-The numbers and names are this run's. Each fact is what the step found or did, never a fixed text: `tools` lists the tools found on `PATH` (`gitleaks` is missing from the list on a run that does not need it and does not have it), `python3` with the version the harness will run on; `release` the tag cloned; `project file` the owner and profiles written; `memory` the folder created (with the modules seeded), or `kept as it was` for a memory that existed; `hooks` the hook groups recorded in the settings file; `skills` the profiles the plugin was registered in (they are used as `helm:<name>`, and the line names no count because the kit does not read Claude Code's manifests); `packages` the groups `uv sync` installed; `codex` (only with `--codex`) the files it wrote; `control plane` the answer and the port the pane would take; `doctor` its problem count; `record` the tag recorded. The `superpowers@anthropic-plugin-directory` line names the one command to run once per project: three of Helm's agents use that plugin, and a settings entry does not fetch it.
+The numbers and names are this run's. Each fact is what the step found or did, never a fixed text: `tools` lists the tools found on `PATH` (`gitleaks` is missing from the list on a run that does not need it and does not have it), `python3` with the version the harness will run on; `release` the tag cloned; `project file` the owner and profiles written; `memory` the folder created (with the modules seeded), or `kept as it was` for a memory that existed; `hooks` the hook groups recorded in the settings file; `skills` the profiles the plugin was registered in (they are used as `helm:<name>`, and the line names no count because the kit does not read Claude Code's manifests); `packages` the groups `uv sync` installed; `front end` the packages `npm ci` installed from the release's lock, or `none: this release has no front end`, when `node_modules` was removed because the release has none; `codex` (only with `--codex`) the files it wrote; `control plane` the answer and the port the pane would take; `doctor` its problem count; `record` the tag recorded. The `superpowers@anthropic-plugin-directory` line names the one command to run once per project: three of Helm's agents use that plugin, and a settings entry does not fetch it.
 
 On a terminal, each step's label stands on its line while it runs, replaced by its result, so a long `uv sync` is never silent, and the marks are coloured (green `✓`, red `✗`, yellow `↩`). `NO_COLOR` set to anything but an empty value removes the colour only: the running label stays. A `!` in yellow stands where a fact is true and is not good news, such as `! control plane cannot serve, as before the upgrade: <reason>` on an upgrade of a project whose pane did not serve before either. When the output is piped or redirected, the lines are plain: no colour, no running label, no escape sequence and no carriage return, so a log is one clean line per step.
 
@@ -469,6 +471,8 @@ The Control Plane's front end runs on Node.js, and the kit installs its packages
 | Install, upgrade or rollback: no `npm` on PATH | Refused before anything is written, exit 2: `npm is not on PATH; it comes with Node.js: install Node.js 22.12 or newer, for example: brew install node` |
 | Install, upgrade or rollback: `node` is outside the release's range | Refused before anything is written, exit 2: `node on PATH is <version>; release <tag> needs node <range>; install Node.js 22.12 or newer, for example: brew install node`. A version node does not report is shown as `unknown (<what node said>)`. |
 | Install, upgrade or rollback: the release states a range helm-kit cannot read | Refused before anything is written, exit 2: `release <tag> states its node range as <range>, which helm-kit cannot read; choose another release`. helm-kit reads terms `^X.Y.Z` (X at least 1) or `>=X.Y.Z`, joined by `\|\|`. |
+| Install: `npm ci` fails in `harness/control_plane/web` | `install failed: step 'front end' failed: the Control Plane's front end could not be installed: npm ci failed in <project>/harness/control_plane/web: <npm's first "npm error" line>`, then `<project> is as it was before the install`, exit 1. With no network and nothing cached, npm's line is `npm error code ENOTCACHED` *(scripted in the tests)* |
+| Upgrade or rollback: `npm ci` fails | `upgrade undone: step 'front end' failed: …` (or `rollback undone: …`), then `<project>/harness is back at <tag> (<commit>)`, exit 1. If the undo's own `npm ci` fails too, `the undo could not put everything back:` stands in place of the `is back at` line, and this line follows it: `npm could not reinstall the Control Plane's front end of <project>/harness for <tag> while undoing (…); the harness command, the hooks and intake do not use it; rebuild it once the cause is fixed: cd <project>/harness/control_plane/web && npm ci --omit=dev --ignore-scripts` |
 | Install, upgrade or rollback: the release's `control_plane/web/package.json` has no text at `engines.node` | Refused before anything is written, exit 2: `release <tag>: control_plane/web/package.json holds no text at "engines"."node", so helm-kit cannot tell which Node the release's front end needs; choose another release` |
 
 ### git
