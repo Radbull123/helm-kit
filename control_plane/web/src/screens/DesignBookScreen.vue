@@ -15,6 +15,7 @@ import Note from '../components/Note.vue';
 import OwnBox from '../components/OwnBox.vue';
 import Page from '../components/Page.vue';
 import Pill from '../components/Pill.vue';
+import ScreenProblem from '../components/ScreenProblem.vue';
 import Pri from '../components/Pri.vue';
 import ReplyFrame from '../components/ReplyFrame.vue';
 import Sections from '../components/Sections.vue';
@@ -27,7 +28,7 @@ import WordsLabel from '../components/WordsLabel.vue';
 import { DESIGN_PATH, recordPath } from '../paths';
 import {
   CARD_LEAD, LEAD, RULES, SAMPLE_CARDS, SAMPLE_COLUMNS, SAMPLE_FACTS, SAMPLE_FILTER_PLACEHOLDER, SAMPLE_HINT, SAMPLE_LABELS,
-  SAMPLE_NOTE, SAMPLE_PR_BASE, SAMPLE_PRIORITIES, SAMPLE_REPLY_TEXT, SAMPLE_ROWS, SAMPLE_SECTIONS, SAMPLE_STATUSES, SAMPLE_STATUS_TOOLS,
+  SAMPLE_NOTE, SAMPLE_PROBLEM, SAMPLE_PR_BASE, SAMPLE_PRIORITIES, SAMPLE_REPLY_TEXT, SAMPLE_ROWS, SAMPLE_SECTIONS, SAMPLE_STATUSES, SAMPLE_STATUS_TOOLS,
   SAMPLE_TECHNICAL, SAMPLE_TOKENS, SWATCH_LOOKS, TOKEN_GROUPS,
 } from './designBookSamples';
 
@@ -111,6 +112,9 @@ const ROW_OF_PARTS = 'flex flex-wrap items-center gap-1.5';  // .tools without a
 
     <h2>Note</h2>
     <Note>{{ SAMPLE_NOTE }}</Note>
+
+    <h2>Screen problem</h2>
+    <ScreenProblem :error="SAMPLE_PROBLEM" />
 
     <h2>Text sections</h2>
     <Sections :sections="SAMPLE_SECTIONS"><template #body="{ section }">{{ section.text }}</template></Sections>

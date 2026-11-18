@@ -1,4 +1,5 @@
 // The design book's fixed samples, from design/book.py at 6cb0a52 as the owner's commit anonymised them; nothing here is memory.
+import type { ApiError } from '../api/client';
 import type { Token } from '../api/tokens';
 import type { LabelHue, SortDirection } from '../components/looks';
 
@@ -73,6 +74,7 @@ export const SAMPLE_ROWS = [
 export const SAMPLE_TOKENS: readonly Token[] = [{ text: 'Blocks ' }, { id: 'TASK-001', kind: 'task' }, { text: ' until ' }, { pr: 42 }];
 export const SAMPLE_PR_BASE = 'https://github.com/acme/app/pull/';
 export const SAMPLE_NOTE = 'Nothing waits on you here.';
+export const SAMPLE_PROBLEM: ApiError = { kind: 'not-found' };
 export const SAMPLE_SECTIONS = [
   { name: 'Question', text: 'Should the first release include the sorting controls?' },
   { name: 'Options', text: 'A: yes, in the first release. B: no, in the second.' },

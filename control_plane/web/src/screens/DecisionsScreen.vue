@@ -1,15 +1,14 @@
 <script setup lang="ts">
 // Every decision as a table, under the filters that live in the URL; the foot says when the list holds rows back.
 import { computed } from 'vue';
-import { problemSentence } from '../api/problems';
 import { decisionsView } from '../api/views';
 import DataTable from '../components/DataTable.vue';
 import FilterBar from '../components/FilterBar.vue';
 import Foot from '../components/Foot.vue';
 import { BTN_BASE, BTN_LOOKS, CELL_LOOKS, HEADING_COUNT_LOOK } from '../components/looks';
-import Note from '../components/Note.vue';
 import Page from '../components/Page.vue';
 import Pill from '../components/Pill.vue';
+import ScreenProblem from '../components/ScreenProblem.vue';
 import SortHeader from '../components/SortHeader.vue';
 import TextFilter from '../components/TextFilter.vue';
 import TextLink from '../components/TextLink.vue';
@@ -32,7 +31,7 @@ const heldBack = computed(() => (view.value ? heldBackLine(view.value.rows.lengt
 </script>
 
 <template>
-  <Page v-if="error"><Note>{{ problemSentence(error) }}</Note></Page>
+  <ScreenProblem :error="error" />
   <Page v-if="view">
     <h1>Decisions<span :class="HEADING_COUNT_LOOK">{{ view.matched }}</span></h1>
     <FilterBar :groups="groups">

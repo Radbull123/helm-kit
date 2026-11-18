@@ -25,6 +25,11 @@ function homeEnvelope(failureNote: string): HomeEnvelope {
   };
 }
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
 test.each([
   ['a fresh read', '', 1],
   ['a failed reload', FAILURE_NOTE, 2],
@@ -42,11 +47,6 @@ test.each([
   expect(frame.getComponent(CountBadge).text()).toBe('3');
 });
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
-
 test('search__when_the_words_are_a_records_id__then_the_page_replaces_itself_with_that_record', async () => {
   const replace = vi.fn();
   vi.stubGlobal('location', { replace });  // a full load is the only way to the server's record page
@@ -62,14 +62,38 @@ test('search__when_the_words_are_a_records_id__then_the_page_replaces_itself_wit
   expect(replace).toHaveBeenCalledExactlyOnceWith('/r/BIL-001');
 });
 
-test('screen__when_its_own_read_is_refused__then_the_frame_shows_why_in_a_note', async () => {
-  // Only the screen's own read is asked: Home is seeded below and stays fresh.
+const REFUSED_SENTENCE = problemSentence({ kind: 'refused', reason: 'forbidden host' });
+
+function refuseEveryRead(): void {
   vi.spyOn(api, 'GET').mockResolvedValue({ error: { schema: BUILT_SCHEMA, error: 'forbidden host' }, response: new Response(null, { status: 403 }) } as never);
+}
+
+test.each([
+  ['questions', '/questions'],
+  ['decisions', '/decisions'],
+  ['board', '/modules/billing/board'],
+  ['search', '/search?q=words'],
+])('%s_screen__when_its_own_read_is_refused__then_the_screen_shows_why_in_a_note', async (_screen, path) => {
+  // Only the screen's own read is asked: Home is seeded below and stays fresh.
+  refuseEveryRead();
   const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
   queryClient.setQueryData(homeView.key, homeEnvelope(''));
+  const router = createAppRouter(createMemoryHistory());
+  await router.push(path);
+
+  const frame = mount(App, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } });
+  await vi.waitFor(() => expect(frame.findAllComponents(Note).map((note) => note.text())).toEqual([REFUSED_SENTENCE]));
+});
+
+test('screen__when_every_read_is_refused__then_the_same_sentence_is_shown_once', async () => {
+  refuseEveryRead();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createAppRouter(createMemoryHistory());
   await router.push('/questions');
 
   const frame = mount(App, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } });
-  await vi.waitFor(() => expect(frame.findAllComponents(Note).map((note) => note.text())).toEqual([problemSentence({ kind: 'refused', reason: 'forbidden host' })]));
+  await vi.waitFor(() => expect(frame.findAllComponents(Note).length).toBeGreaterThan(0));
+  await flushPromises();
+
+  expect(frame.findAllComponents(Note).map((note) => note.text())).toEqual([REFUSED_SENTENCE]);
 });
