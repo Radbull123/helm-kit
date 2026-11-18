@@ -584,7 +584,8 @@ Intake runs on the interactive Claude login of the profile. It reads the sources
 | A setting is no valid value, for example `--port 0` or `HARNESS_WEB_PORT=abc` | Refused before anything starts, exit 2, one line per setting: `harness web: <setting>: <reason>; harness web --help says what each option takes`, for example `harness web: port: Input should be greater than or equal to 1; …`. A `--port` that is no number is refused by the option reader: `harness web: error: --port: Input should be a valid integer, …` |
 | The front end does not say within 30 seconds which port it took, or says an address other than 127.0.0.1 | Exit 1: `harness web: the front end did not start, so nothing is running; its last lines are above` |
 | The API does not start within 10 seconds of the front end reporting its port | Exit 1: `harness web: the API did not start, so nothing is running; its last lines are above` *(not reproduced)* |
-| The front end ends while the Control Plane runs | `harness web: the front end stopped, so the Control Plane stopped too; start it again with: harness web`, exit 1. *(Not printed yet: this release does not watch the front end once it has started.)* |
+| The front end ends while the Control Plane runs | `harness web: the front end stopped, so the Control Plane stopped too; start it again with: harness web`, exit 1, within a second; the API stops with it and the run record goes |
+| `harness web` itself is killed outright (SIGKILL) | Nothing is printed; the front end it left behind sees it gone and ends itself within two seconds |
 
 ### The control-plane key
 

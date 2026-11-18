@@ -55,6 +55,20 @@ FORM_TYPE = "application/x-www-form-urlencoded"
 # What `unlock` must say when no Control Plane serves: the state it found, and the command that moves past it.
 NOT_RUNNING = ("is not running for", "start it with: harness web")
 STARTING = ("is starting", "run harness web unlock again in a few seconds")
+SUPERVISED_STOP_SECONDS = 5  # the supervision tick, or the orphan watchdog's, plus a stop, with room to spare
+STOP_SIGNALS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]
+STOP_SIGNAL_NAMES = ["Ctrl-C", "SIGTERM", "a closed terminal's SIGHUP"]
+# Answers the version, says it has started, and never reports a port, so a signal it outlives found the launcher waiting.
+SILENT_NODE = """#!{python}
+import os, sys, time
+if sys.argv[1:] == ["--version"]:
+    print("v22.12.0")
+    sys.exit(0)
+with open({started!r} + ".part", "w") as started:
+    started.write(str(os.getpid()))
+os.replace({started!r} + ".part", {started!r})
+time.sleep(60)
+"""
 
 
 @pytest.mark.front_end
@@ -263,8 +277,7 @@ def test_harness_web__when_the_front_end_reports_another_address__then_it_starts
 
 
 @pytest.mark.front_end
-@pytest.mark.parametrize("stop_signal", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP],
-                         ids=["Ctrl-C", "SIGTERM", "a closed terminal's SIGHUP"])
+@pytest.mark.parametrize("stop_signal", STOP_SIGNALS, ids=STOP_SIGNAL_NAMES)
 def test_harness_web__when_stopped_by_a_signal__then_it_stops_the_front_end_and_the_api_and_exits_0(
     project, owner_environ, start_harness_web, stop_signal
 ):
@@ -337,3 +350,47 @@ def test_harness_web__when_the_port_given_is_no_port__then_it_refuses_naming_it(
     assert named in web.output()
     assert "Traceback" not in web.output()
     assert not record_file(project, project / MEMORY_FOLDER).exists()
+
+
+@pytest.mark.front_end
+@pytest.mark.parametrize("stop_signal", STOP_SIGNALS, ids=STOP_SIGNAL_NAMES)
+def test_harness_web__when_stopped_by_a_signal_while_its_front_end_starts__then_it_stops_the_front_end_and_exits_0(
+    tmp_path, project, owner_environ, start_harness_web, stop_signal
+):
+    started = tmp_path / "front-end-pid"
+    node_folder = stand_in_node(tmp_path / "node-bin", SILENT_NODE.format(python=sys.executable, started=str(started)))
+    web = start_harness_web(project, {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}"})
+    wait_until(started.is_file, START_SECONDS, "the front end starting")
+    web.front_end_pid = int(started.read_text())  # so teardown stops it when the launcher did not
+
+    web.signal(stop_signal)
+
+    assert web.ended() == 0, web.output()
+    wait_until(lambda: not pid_alive(web.front_end_pid), STOP_SECONDS, "the front end ending")
+
+
+@pytest.mark.front_end
+def test_harness_web__when_the_front_end_ends__then_the_api_stops_the_record_goes_and_it_exits_1(
+    project, owner_environ, start_harness_web
+):
+    web = start_harness_web(project, owner_environ)
+    web.port()
+    record = web.record()
+
+    os.kill(record["front_end_pid"], signal.SIGKILL)
+
+    wait_until(lambda: not accepts(LOOPBACK, record["api_port"]), SUPERVISED_STOP_SECONDS, "the API port closing")
+    assert web.ended() == 1, web.output()
+    assert "the front end stopped, so the Control Plane stopped too" in web.output()
+    assert not record_file(project, project / MEMORY_FOLDER).exists()
+
+
+@pytest.mark.front_end
+def test_front_end__when_its_launcher_is_killed__then_it_exits_on_its_own(project, owner_environ, start_harness_web):
+    web = start_harness_web(project, owner_environ)
+    web.port()
+    front_end_pid = web.record()["front_end_pid"]
+
+    web.signal(signal.SIGKILL)
+
+    wait_until(lambda: not pid_alive(front_end_pid), SUPERVISED_STOP_SECONDS, "the orphaned front end ending")

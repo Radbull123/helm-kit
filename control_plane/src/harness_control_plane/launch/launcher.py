@@ -78,11 +78,14 @@ class Launcher:
             for refusal in refusals:
                 self.say_error(refusal)
             return EXIT_REFUSED
+        # Until supervision starts, every stop signal is Ctrl-C, so the stack below unwinds whatever has started.
+        for stop_signal in STOP_SIGNALS:
+            signal.signal(stop_signal, signal.default_int_handler)
         with ExitStack() as cleanup:
             cleanup.callback(guard.forget)
             try:
                 return self._serve(guard, cleanup)
-            except KeyboardInterrupt:  # Ctrl-C before the launcher's own handlers were in place
+            except KeyboardInterrupt:  # a stop signal before supervision began
                 return EXIT_STOPPED
 
     def _serve(self, guard: RunGuard, cleanup: ExitStack) -> int:
@@ -145,7 +148,8 @@ class Launcher:
     def _supervise(self, stop_requested: threading.Event, front_end: FrontEndProcess, api_thread: threading.Thread) -> bool:
         """True when the Control Plane stopped on its own rather than on a stop signal."""
         while not stop_requested.wait(SUPERVISION_SECONDS):
-            pass
+            if not front_end.alive() or not api_thread.is_alive():
+                return True
         return False
 
 

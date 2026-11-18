@@ -87,6 +87,9 @@ Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
 
 Open the `Control Plane:` address to read. The Control Plane runs in the foreground until you stop it.
 
+- Neither half runs alone. When the front end stops, the Control Plane stops too, within a second, exits 1 and says `harness web: the front end stopped, so the Control Plane stopped too; start it again with: harness web`.
+- A front end left behind by a killed `harness web` (SIGKILL, which nothing can catch) sees its launcher gone and ends itself within two seconds.
+
 `harness web check` answers, without starting a server, whether the Control Plane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It judges the Control Plane as `harness web` would start it, at the port a start would try first: the pinned port, else the preferred one. It asks the API for `GET /api/home` inside its own process and binds no port, then checks the front end the way `harness web` would start it: `node` on PATH and inside the range `control_plane/web/package.json` states, Vite installed in `control_plane/web/node_modules`, and `node <Vite's entry> --version` exiting 0 within 10 seconds. The first reason it finds is the one it prints, with its fix: the `harness web` sentences above, `the Control Plane's front end does not run: node <entry> --version exited <code>; reinstall it with: cd <web> && npm ci --omit=dev --ignore-scripts`, or `GET /api/home answered <status>; run harness web and open its address to see the API's error in that terminal`. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
 
 ## Unlock
@@ -120,7 +123,7 @@ Each write is a preview first. You confirm it within 10 minutes, and it runs onc
 ## Lock and stop
 
 - **Lock:** press Lock at the top of the Waiting for you page (`http://helm-cp.localhost:<port>/waiting`). Only that page shows it. The login ends; the pane keeps running for reading.
-- **Stop:** press Ctrl-C in the terminal that runs `harness web`; a SIGTERM, or closing that terminal, stops it the same way. Both servers stop. A stop ends the login. The next start needs a new code.
+- **Stop:** press Ctrl-C in the terminal that runs `harness web`; a SIGTERM, or closing that terminal, stops it the same way, also while it is still starting. Both servers stop. A stop ends the login. The next start needs a new code.
 
 ## Several panes, one per project
 

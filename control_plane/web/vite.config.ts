@@ -9,6 +9,7 @@ const STRICT_PORT_ON = '1';
 const API_PATHS = '^/(?!@|src/|node_modules/)';
 
 const launcher = process.env;
+const PARENT_CHECK_MS = 1000;
 
 function portReport(): Plugin {
   return {
@@ -28,6 +29,19 @@ function portReport(): Plugin {
   };
 }
 
+// The launcher may die without a word (SIGKILL); a front end whose parent changed is an orphan, and ends itself.
+function parentWatchdog(): Plugin {
+  return {
+    name: 'helm-cp-parent-watchdog',
+    configureServer() {
+      const launcherPid = Number(launcher.HELM_CP_PARENT_PID);
+      setInterval(() => {
+        if (process.ppid !== launcherPid) process.exit(0);
+      }, PARENT_CHECK_MS).unref();
+    },
+  };
+}
+
 export default defineConfig({
   clearScreen: false,
   logLevel: 'warn',
@@ -39,5 +53,5 @@ export default defineConfig({
       [API_PATHS]: { target: launcher.HELM_CP_API_ORIGIN, changeOrigin: false, xfwd: false },
     },
   },
-  plugins: [portReport()],
+  plugins: [portReport(), parentWatchdog()],
 });
