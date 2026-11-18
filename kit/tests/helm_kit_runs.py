@@ -312,15 +312,17 @@ class NpmCiFails(ScriptedNpmCi):
 
 
 class NpmCiLeavesRecord(ScriptedNpmCi):
-    """`npm ci` succeeds and leaves `record_text` as npm's record of what it installed, so a test can hand the kit a
+    """`npm ci` succeeds and leaves `record_bytes` as npm's record of what it installed, so a test can hand the kit a
     record no real npm writes."""
 
-    def __init__(self, environ: Mapping[str, str], record_text: str) -> None:
+    def __init__(self, environ: Mapping[str, str], record_bytes: bytes) -> None:
         super().__init__(dict(environ))
-        self.record_text = record_text
+        self.record_bytes = record_bytes
 
     def answer_npm_ci(self, web: Path) -> CommandResult:
-        write_files(web, {INSTALLED_PACKAGES_FILE: self.record_text})
+        record = web / INSTALLED_PACKAGES_FILE
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_bytes(self.record_bytes)
         return CommandResult(0, "", "")
 
 

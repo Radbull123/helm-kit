@@ -258,7 +258,7 @@ class FrontEndPackages:
     def _installed_count(self) -> int:
         record_file = self.folder / INSTALLED_PACKAGES_FILE
         try:
-            record = InstalledPackages.model_validate_json(record_file.read_text())
+            record = InstalledPackages.model_validate_json(record_file.read_bytes())
         except FileNotFoundError:
             return 0
         except ValidationError as error:

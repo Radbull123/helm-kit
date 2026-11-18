@@ -323,8 +323,11 @@ def test_install__when_npm_ci_fails__then_the_download_fix_follows_only_a_failed
 
 
 @pytest.mark.front_end
+@pytest.mark.parametrize(
+    "record_bytes", [pytest.param(b"{not json", id="not JSON"), pytest.param(b"\xff\xfe{}", id="not UTF-8")]
+)
 def test_install__when_npm_leaves_a_record_that_is_not_json__then_the_failure_names_that_record(
-    host_project, released_kit, install_environ
+    host_project, released_kit, install_environ, record_bytes
 ):
     tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
     before = project_files(host_project)
@@ -332,7 +335,7 @@ def test_install__when_npm_leaves_a_record_that_is_not_json__then_the_failure_na
         ["install", "--project", str(host_project), *INSTALL_OPTIONS],
         install_environ,
         released_kit,
-        runner=NpmCiLeavesRecord(install_environ, "{not json"),
+        runner=NpmCiLeavesRecord(install_environ, record_bytes),
     )
     assert outcome.exit_code == 1, outcome.text
     assert f"{host_project / WEB / INSTALLED_PACKAGES_FILE} is not the record" in outcome.text
