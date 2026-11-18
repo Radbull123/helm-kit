@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Details for whoever wants them, folded away (stylesheet.py:101).
+// Details for whoever wants them, folded away (`details.tech`).
 import { FOCUS_LOOK, SQUARE_FOCUS_LOOK } from './looks';
 </script>
 

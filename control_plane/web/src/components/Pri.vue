@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The priority badge: solid red for P0, tints for P1 and P2, grey otherwise (stylesheet.py:56-57).
+// The priority badge: solid red for P0, tints for P1 and P2, grey otherwise (`.pri`).
 import { computed } from 'vue';
 
 const props = defineProps<{ priority: string | null }>();

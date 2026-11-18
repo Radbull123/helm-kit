@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The words filter of a list: a GET form that carries the list's other filters along (components.py:75-79; stylesheet.py:28, 144).
+// The words filter of a list: a GET form that carries the list's other filters along (`.field`; the Python text_filter it replaces is gone).
 import { computed } from 'vue';
 import Btn from './Btn.vue';
 import { FIELD_LOOK, FOCUS_LOOK } from './looks';

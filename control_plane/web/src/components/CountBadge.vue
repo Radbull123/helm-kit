@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// How many things wait, beside the link to them (stylesheet.py:26).
+// How many things wait, beside the link to them (`.count`).
 defineProps<{ count: number }>();
 </script>
 

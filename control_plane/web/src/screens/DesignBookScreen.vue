@@ -32,7 +32,7 @@ import {
   SAMPLE_TECHNICAL, SAMPLE_TOKENS, SWATCH_LOOKS, TOKEN_GROUPS,
 } from './designBookSamples';
 
-const LEAD_LOOK = '-mt-1.5 mb-0 max-w-[76ch] text-muted';  // .muted.lead (stylesheet.py:19, 147)
+const LEAD_LOOK = '-mt-1.5 mb-0 max-w-[76ch] text-muted';  // .muted.lead (`.muted`, `.lead` in stylesheet.py)
 const SAMPLE_GROUPS: readonly FilterGroup[] = [
   { name: 'Status', chips: SAMPLE_STATUS_TOOLS.map((tool) => ({ ...tool, to: DESIGN_PATH })) },
   { name: 'Text', chips: [] },

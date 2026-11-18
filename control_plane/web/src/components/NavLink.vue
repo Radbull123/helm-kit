@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One link of the top bar; the screen being shown is raised and keeps that look under the pointer (stylesheet.py:24-25).
+// One link of the top bar; the screen being shown is raised and keeps that look under the pointer (`.top nav a`).
 import type { NavItem } from '../frame';
 import CountBadge from './CountBadge.vue';
 import TextLink from './TextLink.vue';

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The rows of tools above a list (stylesheet.py:41).
+// The rows of tools above a list (`.toolbar`).
 </script>
 
 <template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The page shell: its width and padding, and the h1 and h2 look of every page (stylesheet.py:62-64, 129).
+// The page shell: its width and padding, and the h1 and h2 look of every page (`.page`).
 import { PAGE_WIDTH_LOOK } from './looks';
 
 const PAGE_LOOK = `${PAGE_WIDTH_LOOK} pt-[18px] pb-12 max-wide:pt-3.5 max-wide:pb-10 `

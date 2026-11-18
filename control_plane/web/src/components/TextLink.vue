@@ -6,7 +6,7 @@ import { NOT_FOUND_ROUTE } from '../routeNames';
 import { FOCUS_LOOK, MONO_LOOK, SQUARE_FOCUS_LOOK } from './looks';
 
 const props = defineProps<{ to: string; external?: boolean; look?: string; mono?: boolean }>();
-const DEFAULT_LINK_LOOK = `text-link no-underline hover:underline ${SQUARE_FOCUS_LOOK}`;  // a{…} (stylesheet.py:16)
+const DEFAULT_LINK_LOOK = `text-link no-underline hover:underline ${SQUARE_FOCUS_LOOK}`;  // a{…} (`a` in stylesheet.py)
 const router = useRouter();
 const drawnHere = computed(() => !props.external && router.resolve(props.to).name !== NOT_FOUND_ROUTE);
 const classes = computed(() => [props.look ?? DEFAULT_LINK_LOOK, FOCUS_LOOK, props.mono ? MONO_LOOK : '']);

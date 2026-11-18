@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A label: grey, or one of four solid hues (stylesheet.py:58-59).
+// A label: grey, or one of four solid hues (`.label`).
 import type { LabelHue } from './looks';
 
 const props = withDefaults(defineProps<{ text: string; hue?: LabelHue }>(), { hue: 'plain' });

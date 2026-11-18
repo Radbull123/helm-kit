@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The small line under a page (stylesheet.py:124).
+// The small line under a page (`.foot`).
 </script>
 
 <template>

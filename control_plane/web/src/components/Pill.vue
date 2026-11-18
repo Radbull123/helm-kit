@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A status always looks the same: on the board, in tables, on a record and in the inbox (stylesheet.py:46-55).
+// A status always looks the same: on the board, in tables, on a record and in the inbox (`.pill`).
 import { computed } from 'vue';
 
 const props = defineProps<{ status: string }>();

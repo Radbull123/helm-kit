@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A line that says what a button will do (stylesheet.py:99).
+// A line that says what a button will do (`.hint`).
 </script>
 
 <template>

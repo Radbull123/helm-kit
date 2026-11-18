@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A table heading; a link when its column sorts, and the sorted one bright with its arrow (stylesheet.py:78-79; components.py:135-139).
+// A table heading; a link when its column sorts, and the sorted one bright with its arrow (`th a`, `th.sorted`; `sort_header` in components.py).
 import { SQUARE_FOCUS_LOOK, type SortDirection } from './looks';
 import TextLink from './TextLink.vue';
 

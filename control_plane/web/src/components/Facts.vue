@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="Row extends { readonly name: string }">
-// A record's facts: a name, then a value the caller draws (stylesheet.py:85).
+// A record's facts: a name, then a value the caller draws (`.facts`).
 defineProps<{ rows: readonly Row[] }>();
 defineSlots<{ value(props: { row: Row }): unknown }>();
 </script>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A quiet dashed note: nothing to show, or something about what is shown (stylesheet.py:100).
+// A quiet dashed note: nothing to show, or something about what is shown (`.note`).
 </script>
 
 <template>

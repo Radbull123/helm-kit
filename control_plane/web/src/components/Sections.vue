@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="Section extends { readonly name: string }">
-// Titled text blocks of a record; the caller draws each body, as plain text or as TokenText (stylesheet.py:83-84).
+// Titled text blocks of a record; the caller draws each body, as plain text or as TokenText (`.sec`).
 defineProps<{ sections: readonly Section[] }>();
 defineSlots<{ body(props: { section: Section }): unknown }>();
 </script>

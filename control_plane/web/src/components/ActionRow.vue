@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The buttons under a box (stylesheet.py:98).
+// The buttons under a box (`.acts`).
 </script>
 
 <template>

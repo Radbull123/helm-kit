@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A bordered box: a head with a violet label and an action right after it, then the body text (stylesheet.py:91-94, 140).
+// A bordered box: a head with a violet label and an action right after it, then the body text (`.box`, `.bh`, `.bb`).
 import { BOX_LOOK } from './looks';
 </script>
 

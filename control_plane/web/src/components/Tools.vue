@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One row of tools under a small caps name (stylesheet.py:42-43).
+// One row of tools under a small caps name (`.tools`).
 defineProps<{ name: string }>();
 </script>
 

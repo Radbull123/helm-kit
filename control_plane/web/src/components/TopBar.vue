@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The bar on every page: the brand, one link per screen, and the id-or-words search the server answers (stylesheet.py:22-28, 128).
+// The bar on every page: the brand, one link per screen, and the id-or-words search the server answers (`.top`).
 import { BRAND, SEARCH_PLACEHOLDER, type NavItem } from '../frame';
 import { HOME_PATH, SEARCH_PATH } from '../paths';
 import { FIELD_LOOK, FOCUS_LOOK, SQUARE_FOCUS_LOOK } from './looks';

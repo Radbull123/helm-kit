@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // A round button for a choice that keeps you on the page, a filter or a sort; the chosen one is violet and keeps its look
-// under the pointer (stylesheet.py:37-40).
+// under the pointer (`.tool`).
 import TextLink from './TextLink.vue';
 
 defineProps<{ to: string; active: boolean; count?: number }>();

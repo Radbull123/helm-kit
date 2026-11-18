@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A small caps name above the field it labels (stylesheet.py:138-139).
+// A small caps name above the field it labels (`.box.own label`).
 defineProps<{ text: string }>();
 </script>
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The box for the owner's own words; S3's form goes inside it (stylesheet.py:91, 95).
+// The box for the owner's own words; S3's form goes inside it (`.box.own`).
 import { BOX_LOOK } from './looks';
 </script>
 
