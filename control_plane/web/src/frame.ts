@@ -7,6 +7,11 @@ export const BRAND = 'Control Plane';
 export const SEARCH_PLACEHOLDER = 'Go to id (PROJ-001, Q-team-0001, D-T-0001) or search titles';
 export const DESIGN_NAV = 'design';
 
+/** The top-bar key of a module's board, which the router sets on the board's route. */
+export function boardNav(module: string): string {
+  return `board:${module}`;
+}
+
 export interface NavItem {
   readonly key: string;
   readonly to: string;
@@ -15,7 +20,7 @@ export interface NavItem {
 }
 
 export function navigationFor(meta: Meta | undefined): readonly NavItem[] {
-  const boards = (meta?.modules ?? []).map((module) => ({ key: `board:${module}`, to: boardPath(module), label: `${capitalised(module)} board` }));
+  const boards = (meta?.modules ?? []).map((module) => ({ key: boardNav(module), to: boardPath(module), label: `${capitalised(module)} board` }));
   const waiting = meta ? { count: meta.waiting_total } : {};
   return [
     ...boards,

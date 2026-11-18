@@ -11,7 +11,7 @@ defineProps<{ groups: readonly FilterGroup[] }>();
 <template>
   <Toolbar>
     <Tools v-for="group in groups" :key="group.name" :name="group.name">
-      <Tool v-for="chip in group.chips" :key="chip.text" :to="chip.to" :active="chip.active" :count="chip.count">{{ chip.text }}</Tool>
+      <Tool v-for="chip in group.chips" :key="chip.to" :to="chip.to" :active="chip.active" :count="chip.count">{{ chip.text }}</Tool>
       <slot :name="group.name" />
     </Tools>
     <slot />

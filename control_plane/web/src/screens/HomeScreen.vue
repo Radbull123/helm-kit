@@ -3,6 +3,7 @@
 import type { components } from '../api/types.gen';
 import { homeView } from '../api/views';
 import Card from '../components/Card.vue';
+import { footText } from '../components/footText';
 import { CARDS_LOOK } from '../components/looks';
 import Page from '../components/Page.vue';
 import Pill from '../components/Pill.vue';
@@ -15,8 +16,7 @@ type Summary = components['schemas']['Summary'];
 const { view } = useView(homeView);
 
 function decisionFoot(decision: Summary): string {
-  const parts = [decision.created ? `Recorded ${decision.created}` : '', decision.question ? `question ${decision.question}` : ''];
-  return parts.filter((part) => part !== '').join(' · ');
+  return footText([decision.created ? `Recorded ${decision.created}` : '', decision.question ? `question ${decision.question}` : '']);
 }
 </script>
 

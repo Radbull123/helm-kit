@@ -1,6 +1,6 @@
 // The screens the front end draws, by path; any other path gets the Not found screen, inside the frame.
 import { createRouter, type Router, type RouterHistory, type RouteRecordRaw } from 'vue-router';
-import { BRAND, DESIGN_NAV } from './frame';
+import { boardNav, BRAND, DESIGN_NAV } from './frame';
 import { BOARD_ROUTE_PATH, DECISIONS_PATH, DESIGN_PATH, HOME_PATH, QUESTIONS_PATH, SEARCH_PATH } from './paths';
 import { BOARD_ROUTE, NOT_FOUND_ROUTE } from './routeNames';
 import BoardScreen from './screens/BoardScreen.vue';
@@ -38,7 +38,7 @@ export function createAppRouter(history: RouterHistory): Router {
     if (to.name !== BOARD_ROUTE) return;
     const module = String(to.params.module);
     to.meta.title = `${module} board`;
-    to.meta.nav = `board:${module}`;
+    to.meta.nav = boardNav(module);
   });
   router.afterEach((to) => {
     document.title = `${to.meta.title}${TITLE_SUFFIX}`;

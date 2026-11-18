@@ -6,14 +6,16 @@ type BoardView = components['schemas']['BoardView'];
 const SHOWING_RETIRED: BoardView = {
   module: 'billing', iteration: '', iterations: ['it-1', 'retired'], columns: [], status: '', sort: '', direction: '', retired: true,
 };
-// Hands back the changes a chip asks for, so a case reads them instead of parsing a URL.
-const asked: BoardLink = (changes) => JSON.stringify(changes);
+// Merges the changes into the query being shown, as the real link does, and hands back the whole query so a case reads it instead of a URL.
+function mergingLink(current: Record<string, string>): BoardLink {
+  return (changes) => JSON.stringify({ ...current, ...changes });
+}
 
 test.each([
-  ['the retired iteration', 'retired', { retired: '', iteration: '' }],
-  ['another iteration', 'it-1', { retired: '', iteration: 'it-1' }],
+  ['the retired iteration', 'retired', { iteration: '', retired: '' }],
+  ['another iteration', 'it-1', { iteration: 'it-1', retired: '' }],
 ] as const)('boardGroups__when_show_retired_is_turned_off_with_%s_chosen__then_the_link_keeps_the_iteration_only_if_it_is_not_retired', (_case, iteration, changes) => {
-  const chip = boardGroups({ ...SHOWING_RETIRED, iteration }, asked)
+  const chip = boardGroups({ ...SHOWING_RETIRED, iteration }, mergingLink({ iteration, retired: '1' }))
     .flatMap((group) => group.chips)
     .find((candidate) => candidate.text === SHOW_RETIRED);
   expect(chip === undefined ? undefined : JSON.parse(chip.to)).toEqual(changes);
