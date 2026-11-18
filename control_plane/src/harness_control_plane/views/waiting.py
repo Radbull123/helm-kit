@@ -8,7 +8,7 @@ from pydantic import Field
 
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.snapshot import Snapshot
-from harness_control_plane.views.lists import PRIORITY_FILTERS, priority_group
+from harness_control_plane.views.lists import ASCENDING, DESCENDING, PRIORITY_FILTERS, ListEngine, SortChoice, SortColumn, priority_group
 from harness_control_plane.views.queue import VERDICT_TYPES, WAITING_TYPES, WaitingItem
 from harness_control_plane.views.record import RecordView, record_view
 
@@ -51,17 +51,17 @@ def priority_of(item: WaitingItem) -> str:
     return priority_group(item.priority)
 
 
-def in_order(items: list[WaitingItem], order: str) -> list[WaitingItem]:
-    """Priority order is P0 to P3, none last, then oldest; the dated sorts put items without a day last; ties go by id."""
-    if order == DEFAULT_ORDER:
-        return sorted(items, key=lambda item: (PRIORITY_FILTERS.index(priority_of(item)), not item.created, item.created, item.id))
-    by_id = sorted(items, key=lambda item: item.id)
-    dated = sorted((item for item in by_id if item.created), key=lambda item: item.created, reverse=order == "newest")
-    return dated + [item for item in by_id if not item.created]
+BY_CREATED_DAY: SortColumn[WaitingItem] = SortColumn(key=lambda item: item.created, is_empty=lambda item: not item.created)
 
-
-def passing(items: list[WaitingItem], module: str, priority: str) -> list[WaitingItem]:
-    return [item for item in items if (not module or item.module == module) and (not priority or priority_of(item) == priority)]
+# Priority order is P0 to P3, none last, then oldest; the dated orders put items without a day last; ties go by id.
+WAITING_ENGINE: ListEngine[WaitingItem] = ListEngine(
+    columns={
+        "priority": SortColumn(key=lambda item: (PRIORITY_FILTERS.index(priority_of(item)), not item.created, item.created, item.id)),
+        "oldest": BY_CREATED_DAY,
+        "newest": BY_CREATED_DAY,
+    },
+    tie_key=lambda item: item.id,
+)
 
 
 def opened_position(shown: list[WaitingItem], open_id: str) -> int | None:
@@ -80,12 +80,17 @@ def waiting_view(snapshot: Snapshot, chosen: list[str], asked: WaitingAsk) -> Wa
     """Type counts cover every type even when the list is filtered; module and priority counts are what each chip would give."""
     every_item = snapshot.waiting
     counts = {waiting_type: sum(1 for item in every_item if item.type == waiting_type) for waiting_type in WAITING_TYPES}
-    of_types = [item for item in every_item if not chosen or item.type in chosen]
     modules = sorted({item.module for item in every_item if item.module})
     module = asked.module if asked.module in modules else ""
     priority = asked.priority if asked.priority in PRIORITY_FILTERS else ""
     order = asked.order if asked.order in WAITING_ORDERS else DEFAULT_ORDER
-    shown = in_order(passing(of_types, module, priority), order)
+    predicates = {
+        "type": lambda item: not chosen or item.type in chosen,
+        "module": lambda item: not module or item.module == module,
+        "priority": lambda item: not priority or priority_of(item) == priority,
+    }
+    listed = WAITING_ENGINE.apply(every_item, predicates, SortChoice(column=order, direction=DESCENDING if order == "newest" else ASCENDING))
+    shown = listed.rows
     position = opened_position(shown, asked.open_id)
     opened = shown[position] if position is not None else (shown[0] if shown else None)
     return WaitingView(
@@ -93,7 +98,7 @@ def waiting_view(snapshot: Snapshot, chosen: list[str], asked: WaitingAsk) -> Wa
         open_id="" if position is None else shown[position].id,
         previous_id="" if position is None else neighbour_id(shown, position - 1),
         next_id="" if position is None else neighbour_id(shown, position + 1),
-        module_counts={name: len(passing(of_types, name, priority)) for name in modules},
-        priority_counts={name: len(passing(of_types, module, name)) for name in PRIORITY_FILTERS},
+        module_counts={name: sum(1 for item in listed.passing_all_but["module"] if item.module == name) for name in modules},
+        priority_counts={name: sum(1 for item in listed.passing_all_but["priority"] if priority_of(item) == name) for name in PRIORITY_FILTERS},
         open_record=record_view(snapshot, opened.id) if opened is not None else None,
     )

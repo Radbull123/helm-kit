@@ -12,15 +12,13 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.snapshot import Snapshot
 from harness_control_plane.views.lists import (
     DESCENDING,
+    ListEngine,
     Predicate,
     SortChoice,
     SortColumn,
-    chosen_sort,
     created_day_of,
     front_text,
     lowered_title,
-    matching,
-    sort_records,
     ticket_key,
     words_in_title,
 )
@@ -96,7 +94,7 @@ def decision_status_group(record: Record) -> str:
     return "replaced" if record.status in REPLACED_STATUSES else "other"
 
 
-DECISION_COLUMNS: dict[str, SortColumn] = {
+DECISION_COLUMNS: dict[str, SortColumn[Record]] = {
     "id": SortColumn(key=lambda record: ticket_key(record.id)),
     "status": SortColumn(key=lambda record: record.status),
     "created": SortColumn(key=lambda record: (created_day_of(record), record.recorded_at), is_empty=lambda record: not created_day_of(record)),
@@ -104,6 +102,7 @@ DECISION_COLUMNS: dict[str, SortColumn] = {
     "question": SortColumn(key=lambda record: ticket_key(front_text(record, "question")), is_empty=lambda record: not front_text(record, "question")),
     "title": SortColumn(key=lowered_title),
 }
+DECISION_ENGINE: ListEngine[Record] = ListEngine(DECISION_COLUMNS, tie_key=lambda record: ticket_key(record.id))
 
 
 def decision_row(repository: RecordRepository, item: Record) -> DecisionRow:
@@ -122,10 +121,11 @@ def decisions_view(snapshot: Snapshot, asked: DecisionAsk) -> DecisionsView:
         "by": lambda item: not author or decision_author(item) == author,
         "words": words_in_title(text),
     }
-    sort = chosen_sort(DECISION_COLUMNS, asked.sort, asked.direction, SortChoice(column=DEFAULT_DECISION_SORT, direction=DESCENDING))
-    chosen = sort_records(matching(every_decision, predicates), DECISION_COLUMNS[sort.column], sort.direction)
+    sort = DECISION_ENGINE.choice(asked.sort, asked.direction, SortChoice(column=DEFAULT_DECISION_SORT, direction=DESCENDING))
+    listed = DECISION_ENGINE.apply(every_decision, predicates, sort)
+    chosen = listed.rows
     shows_all = asked.limit == DECISION_LIMIT_ALL
-    without_status, without_author = matching(every_decision, predicates, "status"), matching(every_decision, predicates, "by")
+    without_status, without_author = listed.passing_all_but["status"], listed.passing_all_but["by"]
     waiting = sorted((item for item in every_decision if item.status == PENDING_REVIEW), key=lambda item: (item.recorded_at, item.id))
     return DecisionsView(
         rows=[decision_row(repository, item) for item in (chosen if shows_all else chosen[:DECISIONS_LIMIT])], waiting=[decision_row(repository, item) for item in waiting],

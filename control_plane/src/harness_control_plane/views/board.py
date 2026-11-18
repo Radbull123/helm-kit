@@ -8,7 +8,7 @@ from harness_control_plane.memory.created import created_date
 from harness_control_plane.memory.records import Record
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.snapshot import Snapshot
-from harness_control_plane.views.lists import ASCENDING, SORT_DIRECTIONS, created_day_of, priority_rank, ticket_key
+from harness_control_plane.views.lists import ASCENDING, SORT_DIRECTIONS, ListEngine, SortChoice, SortColumn, created_day_of, priority_rank, ticket_key
 from harness_control_plane.views.repository import RecordRepository, is_open_question
 from harness_control_plane.views.tokens import Token
 
@@ -18,6 +18,17 @@ SORT_KEYS = ("created", "ticket")
 DEFAULT_SORT_DIRECTION = ASCENDING
 RETIRED_ITERATION = "retired"
 RETIRED_SWITCH_ON = "1"
+DEFAULT_ORDER = ""
+
+# The default order is priority then id; a chosen sort puts tasks without a created day last in both directions.
+BOARD_ENGINE: ListEngine[Record] = ListEngine(
+    columns={
+        DEFAULT_ORDER: SortColumn(key=lambda task: (priority_rank(task.front.get("priority")), task.id)),
+        "created": SortColumn(key=lambda task: (created_day_of(task), ticket_key(task.id)), is_empty=lambda task: not created_day_of(task)),
+        "ticket": SortColumn(key=lambda task: ticket_key(task.id)),
+    },
+    tie_key=lambda task: ticket_key(task.id),
+)
 
 
 class Card(FrozenModel):
@@ -65,18 +76,6 @@ def card_of(repository: RecordRepository, task: Record) -> Card:
                 open_questions=open_question_count(repository, task), decisions=len(repository.related(task.id).get("decisions", set())), created=created_date(task.created_at))
 
 
-def ordered(tasks: list[Record], sort: str, direction: str) -> list[Record]:
-    """Default order is priority then id; a chosen sort puts tasks without a created day last in both directions."""
-    if not sort:
-        return sorted(tasks, key=lambda task: (priority_rank(task.front.get("priority")), task.id))
-    descending = direction == "desc"
-    if sort == "ticket":
-        return sorted(tasks, key=lambda task: ticket_key(task.id), reverse=descending)
-    dated = sorted((task for task in tasks if created_day_of(task)), key=lambda task: (created_day_of(task), ticket_key(task.id)), reverse=descending)
-    undated = sorted((task for task in tasks if not created_day_of(task)), key=lambda task: ticket_key(task.id))
-    return dated + undated
-
-
 def normalised_options(asked: BoardOptions) -> BoardOptions:
     """The request as the board will honour it: unknown status, sort or direction fall back to the default."""
     sort = asked.sort if asked.sort in SORT_KEYS else ""
@@ -93,10 +92,11 @@ def board_view(snapshot: Snapshot, module: str, iteration: str, options: BoardOp
     chosen = normalised_options(options)
     visible = [task for task in module_tasks if chosen.show_retired or str(task.front.get("iteration")) != RETIRED_ITERATION]
     shown = [task for task in visible if not iteration or str(task.front.get("iteration")) == iteration]
+    order = SortChoice(column=chosen.sort, direction=chosen.direction or ASCENDING)
     columns = []
     for column_status, label in COLUMNS:
         wanted = not chosen.status or column_status == chosen.status
-        in_column = ordered([task for task in shown if wanted and task.status == column_status], chosen.sort, chosen.direction)
+        in_column = BOARD_ENGINE.apply([task for task in shown if wanted and task.status == column_status], {}, order).rows
         columns.append(Column(status=column_status, label=label, cards=[card_of(repository, task) for task in in_column]))
     iterations = sorted({str(task.front.get("iteration")) for task in visible})
     return BoardView(module=module, iteration=iteration, iterations=iterations, columns=columns, status=chosen.status, sort=chosen.sort, direction=chosen.direction, retired=chosen.show_retired)

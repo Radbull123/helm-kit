@@ -14,16 +14,14 @@ from harness_control_plane.views.lists import (
     ASCENDING,
     NO_PRIORITY,
     PRIORITY_FILTERS,
+    ListEngine,
     Predicate,
     SortChoice,
     SortColumn,
-    chosen_sort,
     created_day_of,
     front_text,
     lowered_title,
-    matching,
     priority_group,
-    sort_records,
     ticket_key,
     words_in_title,
 )
@@ -78,7 +76,7 @@ def is_blocking(record: Record) -> bool:
     return record.front.get("blocking") == "true"
 
 
-QUESTION_COLUMNS: dict[str, SortColumn] = {
+QUESTION_COLUMNS: dict[str, SortColumn[Record]] = {
     "id": SortColumn(key=lambda record: ticket_key(record.id)),
     "status": SortColumn(key=lambda record: record.status),
     "created": SortColumn(key=created_day_of, is_empty=lambda record: not created_day_of(record)),
@@ -89,6 +87,7 @@ QUESTION_COLUMNS: dict[str, SortColumn] = {
     "task": SortColumn(key=lambda record: ticket_key(front_text(record, "feature")), is_empty=lambda record: not front_text(record, "feature")),
     "title": SortColumn(key=lowered_title),
 }
+QUESTION_ENGINE: ListEngine[Record] = ListEngine(QUESTION_COLUMNS, tie_key=lambda record: ticket_key(record.id))
 
 
 def question_row(repository: RecordRepository, item: Record) -> QuestionRow:
@@ -111,11 +110,11 @@ def questions_view(snapshot: Snapshot, asked: QuestionAsk) -> QuestionsView:
         "blocking": lambda item: not asked.blocking or is_blocking(item),
         "words": words_in_title(text),
     }
-    sort = chosen_sort(QUESTION_COLUMNS, asked.sort, asked.direction, SortChoice(column=DEFAULT_QUESTION_SORT, direction=ASCENDING))
-    chosen = sort_records(matching(every_question, predicates), QUESTION_COLUMNS[sort.column], sort.direction)
-    without_state, without_module, without_priority, without_blocking = (matching(every_question, predicates, skip) for skip in ("state", "module", "priority", "blocking"))
+    sort = QUESTION_ENGINE.choice(asked.sort, asked.direction, SortChoice(column=DEFAULT_QUESTION_SORT, direction=ASCENDING))
+    listed = QUESTION_ENGINE.apply(every_question, predicates, sort)
+    without_state, without_module, without_priority, without_blocking = (listed.passing_all_but[name] for name in ("state", "module", "priority", "blocking"))
     return QuestionsView(
-        module=module, state=state, rows=[question_row(repository, item) for item in chosen], priority=priority, blocking=asked.blocking, q=text, sort=sort.column, direction=sort.direction,
+        module=module, state=state, rows=[question_row(repository, item) for item in listed.rows], priority=priority, blocking=asked.blocking, q=text, sort=sort.column, direction=sort.direction,
         state_counts={"open": sum(1 for item in without_state if is_open_question(item)), "all": len(without_state)},
         module_counts={name: sum(1 for item in without_module if item.module == name) for name in modules},
         priority_counts={name: sum(1 for item in without_priority if priority_group(item.front.get("priority")) == name) for name in PRIORITY_FILTERS},

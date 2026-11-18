@@ -1,9 +1,9 @@
-"""The ordering and filtering every list shares: priorities, ticket numbers, sort columns and the filters a chip counts from."""
+"""The ordering and filtering every list shares: priorities, ticket numbers, and one engine that filters, sorts and counts a list."""
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict
@@ -23,18 +23,18 @@ TICKET_NUMBER = re.compile(r"^(.*?)(\d+)$")
 Predicate = Callable[[Record], bool]
 
 
-def never_empty(record: object) -> bool:
-    """The default of a column every record has a value in."""
+def never_empty(item: object) -> bool:
+    """The default of a column every item has a value in."""
     return False
 
 
-class SortColumn(BaseModel):
-    """How to order records by one column; a record with no value in it goes last in both directions."""
+class SortColumn[ItemT](BaseModel):
+    """How to order items by one column; an item with no value in it goes last in both directions."""
 
     model_config = ConfigDict(frozen=True)
 
-    key: Callable[[Record], Any]
-    is_empty: Callable[[Record], bool] = never_empty
+    key: Callable[[ItemT], Any]
+    is_empty: Callable[[ItemT], bool] = never_empty
 
 
 class SortChoice(FrozenModel):
@@ -80,21 +80,40 @@ def words_in_title(text: str) -> Predicate:
     return lambda record: all(word in record.title.lower() for word in wanted)
 
 
-def chosen_sort(columns: dict[str, SortColumn], asked_sort: str, asked_direction: str, default: SortChoice) -> SortChoice:
-    """A known column with a known direction (ascending when missing or unknown); any other sort is the default order."""
-    if asked_sort not in columns:
-        return default
-    return SortChoice(column=asked_sort, direction=asked_direction if asked_direction in SORT_DIRECTIONS else ASCENDING)
+class ListResult[ItemT](BaseModel):
+    """The rows a list shows, and per filter the items every other filter lets through: what that filter's chips count from."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    rows: list[ItemT]
+    passing_all_but: dict[str, list[ItemT]]
 
 
-def sort_records(records: list[Record], column: SortColumn, direction: str) -> list[Record]:
-    """Ties go by natural id, in both directions, because the sort is stable."""
-    by_id = sorted(records, key=lambda record: ticket_key(record.id))
-    present = sorted((record for record in by_id if not column.is_empty(record)), key=column.key, reverse=direction == DESCENDING)
-    return present + [record for record in by_id if column.is_empty(record)]
+class ListEngine[ItemT]:
+    """Filters, sorts and counts one kind of list, so a list adds a column table and a tie order instead of a sorter."""
 
+    def __init__(self, columns: Mapping[str, SortColumn[ItemT]], tie_key: Callable[[ItemT], Any]) -> None:
+        self.columns = columns
+        self.tie_key = tie_key
 
-def matching(records: list[Record], predicates: dict[str, Predicate], skip: str = "") -> list[Record]:
-    """The records every filter but `skip` lets through: what a chip of the skipped filter counts from."""
-    active = [predicate for name, predicate in predicates.items() if name != skip]
-    return [record for record in records if all(predicate(record) for predicate in active)]
+    def choice(self, asked_sort: str, asked_direction: str, default: SortChoice) -> SortChoice:
+        """A known column with a known direction (ascending when missing or unknown); any other sort is the default order."""
+        if asked_sort not in self.columns:
+            return default
+        return SortChoice(column=asked_sort, direction=asked_direction if asked_direction in SORT_DIRECTIONS else ASCENDING)
+
+    def apply(self, items: list[ItemT], predicates: Mapping[str, Callable[[ItemT], bool]], choice: SortChoice) -> ListResult[ItemT]:
+        passing_all_but = {name: self._let_through(items, (predicate for other, predicate in predicates.items() if other != name)) for name in predicates}
+        return ListResult(rows=self._sorted(self._let_through(items, predicates.values()), choice), passing_all_but=passing_all_but)
+
+    @staticmethod
+    def _let_through(items: list[ItemT], predicates: Iterable[Callable[[ItemT], bool]]) -> list[ItemT]:
+        active = list(predicates)
+        return [item for item in items if all(predicate(item) for predicate in active)]
+
+    def _sorted(self, items: list[ItemT], choice: SortChoice) -> list[ItemT]:
+        """Ties go by the tie order in both directions, because the sort is stable; empty values go last in that order."""
+        column = self.columns[choice.column]
+        by_tie = sorted(items, key=self.tie_key)
+        present = sorted((item for item in by_tie if not column.is_empty(item)), key=column.key, reverse=choice.direction == DESCENDING)
+        return present + [item for item in by_tie if column.is_empty(item)]
