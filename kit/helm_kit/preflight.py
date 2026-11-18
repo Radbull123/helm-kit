@@ -32,13 +32,14 @@ from helm_kit.wiring import ProjectWiring
 NODE_FIX = "install Node.js {wanted}, for example: brew install node"
 # A missing tool is named before any release is read, so that fix cannot quote the range.
 NODE_WANTED_BY_ANY_RELEASE = "in the range the release's control_plane/web/package.json states as engines.node"
+NODE_FIX_FOR_ANY_RELEASE = NODE_FIX.format(wanted=NODE_WANTED_BY_ANY_RELEASE)
 TOOL_FIXES = {
     "git": "install the Xcode command line tools (xcode-select --install) or git from https://git-scm.com",
     "python3": f"install Python {pinned_version()} or newer, for example: brew install python",
     "uv": "install uv: https://docs.astral.sh/uv/getting-started/installation/",
     "jq": "install jq, for example: brew install jq (the hook commands read their input with it)",
-    "node": f"{NODE_FIX.format(wanted=NODE_WANTED_BY_ANY_RELEASE)} (the Control Plane's front end runs on it)",
-    "npm": f"it comes with Node.js: {NODE_FIX.format(wanted=NODE_WANTED_BY_ANY_RELEASE)}",
+    "node": f"{NODE_FIX_FOR_ANY_RELEASE} (the Control Plane's front end runs on it)",
+    "npm": f"it comes with Node.js: {NODE_FIX_FOR_ANY_RELEASE}",
 }
 READ_ONLY_TOOLS = ("git",)
 SECRET_SCAN_TOOL = "gitleaks"
