@@ -30,29 +30,17 @@ from harness_control_plane.design.components import (
 )
 from harness_control_plane.design.components import card as card_html
 from harness_control_plane.design.stylesheet import DESIGN_STYLE
-from harness_control_plane.screens.listings import DECISION_AUTHORS, DECISION_LIMIT_ALL, DEFAULT_DECISION_SORT, DEFAULT_QUESTION_SORT, author_group
-from harness_control_plane.screens.tokens import IdToken, PrToken, TextToken, Token
-from harness_control_plane.screens.views import (
-    DEFAULT_QUESTION_STATE,
-    NO_PRIORITY,
-    PRIORITY_FILTERS,
-    RETIRED_ITERATION,
-    RETIRED_SWITCH_ON,
-    SORT_DIRECTIONS,
-    SORT_KEYS,
-    STATUSES,
-    BoardView,
-    Card,
-    DecisionsView,
-    HomeView,
-    QuestionsView,
-    RecordView,
-    SearchView,
-    Summary,
-    TextSection,
-    WaitingItem,
-)
-from harness_control_plane.screens.waiting import DEFAULT_ORDER, TYPE_LABELS, WAITING_ORDERS, WAITING_TYPES, WaitingView
+from harness_control_plane.views.board import RETIRED_ITERATION, RETIRED_SWITCH_ON, SORT_KEYS, STATUSES, BoardView, Card
+from harness_control_plane.views.decisions import DECISION_AUTHORS, DECISION_LIMIT_ALL, DEFAULT_DECISION_SORT, DecisionsView, author_group
+from harness_control_plane.views.home import HomeView
+from harness_control_plane.views.lists import NO_PRIORITY, PRIORITY_FILTERS, SORT_DIRECTIONS
+from harness_control_plane.views.queue import TYPE_LABELS, WAITING_TYPES, WaitingItem
+from harness_control_plane.views.questions import DEFAULT_QUESTION_SORT, DEFAULT_QUESTION_STATE, QuestionsView
+from harness_control_plane.views.record import RecordView
+from harness_control_plane.views.search import SearchView
+from harness_control_plane.views.summary import Summary, TextSection
+from harness_control_plane.views.tokens import IdToken, PrToken, TextToken, Token
+from harness_control_plane.views.waiting import DEFAULT_ORDER, WAITING_ORDERS, WaitingView
 
 WAITING_DECISIONS_HREF = "/waiting?type=decision&type=held-default"
 READ_ONLY_LINE = "Read-only. Answering here is off: it needs the owner-writes package and HELM_CONTROL_PLANE_ENCRYPTION_KEY in {env_file}."

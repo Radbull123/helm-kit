@@ -11,8 +11,7 @@ from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import UnlockResult
 from harness_control_plane.design.components import action_row, box, button, esc, facts, hint, id_link, note, own_box, page, reply_frame, technical, words_label
 from harness_control_plane.screens.pages import READ_ONLY_LINE, Drawn, ReplyBlock
-from harness_control_plane.screens.views import WaitingItem
-from harness_control_plane.screens.waiting import VERDICT_TYPES, has_recommendation
+from harness_control_plane.views.queue import VERDICT_TYPES, WaitingItem, has_recommendation
 
 AccessState = Literal["off", "locked", "unlocked"]
 

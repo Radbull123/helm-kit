@@ -18,7 +18,7 @@ from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession
 from harness_control_plane.screens import owner_pages
 from harness_control_plane.screens.owner_pages import OwnerAccess
 from harness_control_plane.screens.pages import Drawn
-from harness_control_plane.screens.waiting import type_label_of
+from harness_control_plane.views.queue import type_label_of
 from harness_control_plane.settings import shown_from_home
 from harness_control_plane.web.errors import framed_page
 from harness_control_plane.web.services import ServicesDep

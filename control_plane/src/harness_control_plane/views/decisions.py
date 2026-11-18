@@ -1,0 +1,135 @@
+"""Decisions as a sortable, filterable list, with the ones waiting on review beside it."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import Field
+
+from harness_control_plane.memory.created import created_date
+from harness_control_plane.memory.records import Record
+from harness_control_plane.models import FrozenModel
+from harness_control_plane.snapshot import Snapshot
+from harness_control_plane.views.lists import (
+    DESCENDING,
+    Predicate,
+    SortChoice,
+    SortColumn,
+    chosen_sort,
+    created_day_of,
+    front_text,
+    lowered_title,
+    matching,
+    sort_records,
+    ticket_key,
+    words_in_title,
+)
+from harness_control_plane.views.repository import ACTIVE_STATUS, PENDING_REVIEW, REPLACED_STATUSES, RecordRepository
+from harness_control_plane.views.summary import RELATED_TITLE_LIMIT, optional_tokens
+from harness_control_plane.views.tokens import Token
+
+DECISIONS_LIMIT = 200
+DEFAULT_DECISION_SORT = "created"
+DECISION_LIMIT_ALL = "all"
+DECISION_STATUS_GROUPS = ("waiting", "active", "replaced")
+OWNER_DECISION_PREFIX = "D-T-"
+DECISION_AUTHORS = ("owner", "product", "lead", "default", "inferred")
+
+
+class DecisionAsk(FrozenModel):
+    status: str = ""
+    by: str = ""
+    q: str = ""
+    sort: str = ""
+    direction: str = ""
+    limit: str = ""
+
+
+class DecisionRow(FrozenModel):
+    id: str
+    kind: str
+    status: str
+    title: str
+    by: Any
+    question: list[Token]
+    created: str
+
+
+class DecisionsView(FrozenModel):
+    rows: list[DecisionRow]
+    waiting: list[DecisionRow]
+    status: str = "all"
+    by: str = ""
+    q: str = ""
+    sort: str = "created"
+    direction: str = "desc"
+    limit: str = ""
+    matched: int = 0
+    status_counts: dict[str, int] = Field(default_factory=dict)
+    by_counts: dict[str, int] = Field(default_factory=dict)
+
+
+def author_group(decided_by: str, decision_id: str = "") -> str:
+    """Which bucket a decision falls in. The owner is named by the record's own prefix rather than by a person's
+    name: STANDARD section 4 gives `D-T` to the owner and `D-P` to a product person, so the bucket stays right in
+    a project whose owner is not the one who wrote this file."""
+    if decision_id.startswith(OWNER_DECISION_PREFIX):
+        return "owner"
+    if decided_by.startswith("human:"):
+        return "product"
+    if decided_by.startswith("default:"):
+        return "default"
+    if decided_by.startswith("inferred:"):
+        return "inferred"
+    return "lead"
+
+
+def decision_author(record: Record) -> str:
+    return author_group(front_text(record, "decided_by"), front_text(record, "id"))
+
+
+def decision_status_group(record: Record) -> str:
+    if record.status == PENDING_REVIEW:
+        return "waiting"
+    if record.status == ACTIVE_STATUS:
+        return "active"
+    return "replaced" if record.status in REPLACED_STATUSES else "other"
+
+
+DECISION_COLUMNS: dict[str, SortColumn] = {
+    "id": SortColumn(key=lambda record: ticket_key(record.id)),
+    "status": SortColumn(key=lambda record: record.status),
+    "created": SortColumn(key=lambda record: (created_day_of(record), record.recorded_at), is_empty=lambda record: not created_day_of(record)),
+    "by": SortColumn(key=lambda record: front_text(record, "decided_by").lower(), is_empty=lambda record: not front_text(record, "decided_by")),
+    "question": SortColumn(key=lambda record: ticket_key(front_text(record, "question")), is_empty=lambda record: not front_text(record, "question")),
+    "title": SortColumn(key=lowered_title),
+}
+
+
+def decision_row(repository: RecordRepository, item: Record) -> DecisionRow:
+    return DecisionRow(id=item.id, kind=item.kind, status=item.status, title=item.title[:RELATED_TITLE_LIMIT], by=item.front.get("decided_by"),
+                       question=optional_tokens(repository, item.front.get("question")), created=created_date(item.created_at))
+
+
+def decisions_view(snapshot: Snapshot, asked: DecisionAsk) -> DecisionsView:
+    repository = RecordRepository(snapshot.index)
+    every_decision = repository.of_kind("decision")
+    status = asked.status if asked.status in DECISION_STATUS_GROUPS else "all"
+    author = asked.by if asked.by in DECISION_AUTHORS else ""
+    text = asked.q.strip()
+    predicates: dict[str, Predicate] = {
+        "status": lambda item: status == "all" or decision_status_group(item) == status,
+        "by": lambda item: not author or decision_author(item) == author,
+        "words": words_in_title(text),
+    }
+    sort = chosen_sort(DECISION_COLUMNS, asked.sort, asked.direction, SortChoice(column=DEFAULT_DECISION_SORT, direction=DESCENDING))
+    chosen = sort_records(matching(every_decision, predicates), DECISION_COLUMNS[sort.column], sort.direction)
+    shows_all = asked.limit == DECISION_LIMIT_ALL
+    without_status, without_author = matching(every_decision, predicates, "status"), matching(every_decision, predicates, "by")
+    waiting = sorted((item for item in every_decision if item.status == PENDING_REVIEW), key=lambda item: (item.recorded_at, item.id))
+    return DecisionsView(
+        rows=[decision_row(repository, item) for item in (chosen if shows_all else chosen[:DECISIONS_LIMIT])], waiting=[decision_row(repository, item) for item in waiting],
+        status=status, by=author, q=text, sort=sort.column, direction=sort.direction, limit=DECISION_LIMIT_ALL if shows_all else "", matched=len(chosen),
+        status_counts={**{group: sum(1 for item in without_status if decision_status_group(item) == group) for group in DECISION_STATUS_GROUPS}, "all": len(without_status)},
+        by_counts={name: sum(1 for item in without_author if decision_author(item) == name) for name in DECISION_AUTHORS},
+    )

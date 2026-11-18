@@ -14,9 +14,9 @@ from harness_control_plane.memory.created import FeatureDates
 from harness_control_plane.memory.graph import MemoryIndex
 from harness_control_plane.memory.loader import IndexLoader
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.screens.views import WaitingItem
-from harness_control_plane.screens.waiting import WaitingBuilder
 from harness_control_plane.settings import IdVocabulary, WebSettings
+from harness_control_plane.views.queue import WaitingBuilder, WaitingItem
+from harness_control_plane.views.repository import RecordRepository
 
 STAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
 STOP_JOIN_SECONDS = 5.0
@@ -61,7 +61,7 @@ class SnapshotBuilder:
 
     def build(self, full: bool = False) -> Snapshot:
         index = self.loader.load(full)
-        return Snapshot(index=index, waiting=WaitingBuilder(index).build(), loaded_at=self.clock())
+        return Snapshot(index=index, waiting=WaitingBuilder(RecordRepository(index)).build(), loaded_at=self.clock())
 
 
 class IndexCache:

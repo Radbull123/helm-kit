@@ -8,8 +8,13 @@ from fastapi import APIRouter, Depends
 
 from harness_control_plane.api.envelope import Envelope, ErrorEnvelope, api_reply_headers
 from harness_control_plane.screens.screens import ScreenArgs
-from harness_control_plane.screens.views import BoardView, DecisionsView, HomeView, QuestionsView, RecordView, SearchView
-from harness_control_plane.screens.waiting import WaitingView
+from harness_control_plane.views.board import BoardView
+from harness_control_plane.views.decisions import DecisionsView
+from harness_control_plane.views.home import HomeView
+from harness_control_plane.views.questions import QuestionsView
+from harness_control_plane.views.record import RecordView
+from harness_control_plane.views.search import SearchView
+from harness_control_plane.views.waiting import WaitingView
 from harness_control_plane.web.dependencies import QueryValues, WaitingTypes, served_envelope
 from harness_control_plane.web.errors import HTTP_NOT_FOUND, HTTP_SERVER_ERROR, HTTP_UNPROCESSABLE
 from harness_control_plane.web.services import ServicesDep
