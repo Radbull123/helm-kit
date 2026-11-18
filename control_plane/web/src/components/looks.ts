@@ -18,3 +18,8 @@ export type BtnLook = 'plain' | 'primary' | 'quiet';
 export type SortDirection = 'asc' | 'desc';
 /** td.id, td.num, td.title (stylesheet.py:80), for the cells callers put in a DataTable. */
 export const CELL_LOOKS = { id: 'whitespace-nowrap', num: 'whitespace-nowrap text-muted', title: 'text-strong' } as const;
+/** .box (stylesheet.py:91): the bordered card that both the recommendation box and the owner's own box are. */
+export const BOX_LOOK = 'mt-3 rounded-xl border border-line bg-card';
+/** The owner's words box (stylesheet.py:96-97); its own focus look outranked the global ring there, and still does. */
+export const WORDS_FIELD_LOOK = 'block min-h-[104px] w-full resize-y rounded-lg border border-line bg-bg px-[11px] py-[9px] text-strong '
+  + 'focus:border-transparent focus:outline-2 focus:-outline-offset-1 focus:outline-accent';

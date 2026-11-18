@@ -1,25 +1,35 @@
 <script setup lang="ts">
 // The design book: every part, drawn from fixed samples by the same components the screens use, so it cannot drift from them.
+import ActionRow from '../components/ActionRow.vue';
+import Box from '../components/Box.vue';
 import Btn from '../components/Btn.vue';
 import Card from '../components/Card.vue';
 import DataTable from '../components/DataTable.vue';
+import Facts from '../components/Facts.vue';
+import Hint from '../components/Hint.vue';
 import Label from '../components/Label.vue';
-import { CARDS_LOOK, CELL_LOOKS, MONO_LOOK } from '../components/looks';
+import { CARDS_LOOK, CELL_LOOKS, MONO_LOOK, WORDS_FIELD_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
+import OwnBox from '../components/OwnBox.vue';
 import Page from '../components/Page.vue';
 import Pill from '../components/Pill.vue';
 import Pri from '../components/Pri.vue';
+import ReplyFrame from '../components/ReplyFrame.vue';
+import Sections from '../components/Sections.vue';
 import SortHeader from '../components/SortHeader.vue';
+import Technical from '../components/Technical.vue';
 import TextFilter from '../components/TextFilter.vue';
 import TextLink from '../components/TextLink.vue';
 import TokenText from '../components/TokenText.vue';
 import Tool from '../components/Tool.vue';
 import Toolbar from '../components/Toolbar.vue';
 import Tools from '../components/Tools.vue';
+import WordsLabel from '../components/WordsLabel.vue';
 import { recordPath } from '../paths';
 import {
-  BOOK_PATH, CARD_LEAD, LEAD, RULES, SAMPLE_CARDS, SAMPLE_COLUMNS, SAMPLE_FILTER_PLACEHOLDER, SAMPLE_LABELS, SAMPLE_NOTE,
-  SAMPLE_PR_BASE, SAMPLE_PRIORITIES, SAMPLE_ROWS, SAMPLE_STATUSES, SAMPLE_STATUS_TOOLS, SAMPLE_TOKENS, SWATCH_LOOKS, TOKEN_GROUPS,
+  BOOK_PATH, CARD_LEAD, LEAD, RULES, SAMPLE_CARDS, SAMPLE_COLUMNS, SAMPLE_FACTS, SAMPLE_FILTER_PLACEHOLDER, SAMPLE_HINT, SAMPLE_LABELS,
+  SAMPLE_NOTE, SAMPLE_PR_BASE, SAMPLE_PRIORITIES, SAMPLE_REPLY_TEXT, SAMPLE_ROWS, SAMPLE_SECTIONS, SAMPLE_STATUSES, SAMPLE_STATUS_TOOLS,
+  SAMPLE_TECHNICAL, SAMPLE_TOKENS, SWATCH_LOOKS, TOKEN_GROUPS,
 } from './designBookSamples';
 
 const LEAD_LOOK = '-mt-1.5 mb-0 max-w-[76ch] text-muted';  // .muted.lead (stylesheet.py:19, 147)
@@ -101,5 +111,39 @@ const ROW_OF_PARTS = 'flex flex-wrap items-center gap-1.5';  // .tools without a
 
     <h2>Note</h2>
     <Note>{{ SAMPLE_NOTE }}</Note>
+
+    <h2>Text sections</h2>
+    <Sections :sections="SAMPLE_SECTIONS"><template #body="{ section }">{{ section.text }}</template></Sections>
+
+    <h2>Facts</h2>
+    <Facts :rows="SAMPLE_FACTS">
+      <template #value="{ row }">
+        <Pill v-if="row.status" :status="row.status" />
+        <TextLink v-else-if="row.recordId" :to="recordPath(row.recordId)">{{ row.recordId }}</TextLink>
+        <template v-else>{{ row.text }}</template>
+      </template>
+    </Facts>
+
+    <h2>Answer block (the same wherever a record is opened)</h2>
+    <div class="flex flex-col gap-3.5">
+      <ReplyFrame heading="Your answer">
+        <Box>
+          <template #label>The team recommends</template>
+          <template #action><Btn look="primary" type="button">Approve</Btn></template>
+          {{ SAMPLE_REPLY_TEXT }}
+        </Box>
+        <OwnBox>
+          <WordsLabel text="Or write your own"><textarea aria-label="Your own words" :class="WORDS_FIELD_LOOK"></textarea></WordsLabel>
+          <ActionRow>
+            <Btn look="primary" type="button">Answer and close</Btn>
+            <Btn type="button">Send as note, keep open</Btn>
+          </ActionRow>
+        </OwnBox>
+        <Hint>{{ SAMPLE_HINT }}</Hint>
+      </ReplyFrame>
+    </div>
+
+    <h2>Technical details</h2>
+    <Technical>{{ SAMPLE_TECHNICAL }}</Technical>
   </Page>
 </template>

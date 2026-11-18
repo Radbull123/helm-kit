@@ -74,3 +74,13 @@ export const SAMPLE_ROWS = [
 export const SAMPLE_TOKENS: readonly Token[] = [{ text: 'Blocks ' }, { id: 'TASK-001' }, { text: ' until ' }, { pr: 42 }];
 export const SAMPLE_PR_BASE = 'https://github.com/acme/app/pull/';
 export const SAMPLE_NOTE = 'Nothing waits on you here.';
+export const SAMPLE_SECTIONS = [
+  { name: 'Question', text: 'Should the first release include the sorting controls?' },
+  { name: 'Options', text: 'A: yes, in the first release. B: no, in the second.' },
+] as const;
+export const SAMPLE_FACTS: readonly { readonly name: string; readonly status?: string; readonly recordId?: string; readonly text?: string }[] = [
+  { name: 'Status', status: 'open' }, { name: 'Module', text: 'team' }, { name: 'Task', recordId: 'TASK-001' }, { name: 'Asked', text: '2026-01-10' },
+];
+export const SAMPLE_REPLY_TEXT = 'A. Keep the current plan and review it after the next release.';
+export const SAMPLE_HINT = 'Answer closes the question with your words as your decision. A note goes to the team and the question stays open. You confirm on the next page; nothing is written before that.';
+export const SAMPLE_TECHNICAL = 'harness owner wrote one record and committed it once.';
