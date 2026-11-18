@@ -21,6 +21,11 @@ API_ERRORS = [
     pytest.param("GET", CRASH_PATH, 500, "server error", id="a route that crashes"),
     pytest.param("GET", f"{VALIDATED_PATH}?count=many", 422, "invalid request", id="a parameter that fails validation"),
 ]
+OWN_HOST = f"127.0.0.1:{PUBLIC_PORT}"
+FOREIGN_HOST = f"evil.test:{PUBLIC_PORT}"
+# FastAPI serves these unless an app turns them off; the API's shape is no business of a page on another origin.
+DOCUMENTATION_PATHS = ["/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"]
+DOCUMENTATION_MARKS = ("swagger", "redoc", '"openapi"')  # what each of those pages holds
 
 
 def crash() -> None:
@@ -40,7 +45,7 @@ def app_with_test_only_routes(locations: ProjectLocations) -> FastAPI:
 
 
 def api_client(locations: ProjectLocations) -> TestClient:
-    return TestClient(app_with_test_only_routes(locations), base_url=f"http://127.0.0.1:{PUBLIC_PORT}", raise_server_exceptions=False)
+    return TestClient(app_with_test_only_routes(locations), base_url=f"http://{OWN_HOST}", raise_server_exceptions=False)
 
 
 @pytest.mark.parametrize("reload_fails", [False, True], ids=["a fresh read", "a reload that fails"])
@@ -66,10 +71,13 @@ def test_envelope__when_memory_is_read__then_meta_carries_the_read_time_and_a_no
         assert meta["failure_note"] == ""
 
 
-@pytest.mark.parametrize(("method", "path", "status"), [pytest.param("GET", "/api/home", 200, id="a view"),
-                                                        *[pytest.param(*error.values[:3], id=error.id) for error in API_ERRORS]])
-def test_api_reply__when_served__then_it_can_be_neither_stored_sniffed_nor_framed(memory_project, method, path, status):
-    reply = api_client(memory_project).request(method, path)
+@pytest.mark.parametrize(("method", "path", "status", "host"), [
+    pytest.param("GET", "/api/home", 200, OWN_HOST, id="a view"),
+    *[pytest.param(*error.values[:3], OWN_HOST, id=error.id) for error in API_ERRORS],
+    pytest.param("GET", "/api/home", 403, FOREIGN_HOST, id="a host that is not its own"),
+])
+def test_api_reply__when_served__then_it_can_be_neither_stored_sniffed_nor_framed(memory_project, method, path, status, host):
+    reply = api_client(memory_project).request(method, path, headers={"Host": host})
     assert reply.status_code == status
     assert reply.headers["cache-control"] == "no-store"
     assert reply.headers["x-content-type-options"] == "nosniff"
@@ -80,6 +88,13 @@ def test_api_reply__when_served__then_it_can_be_neither_stored_sniffed_nor_frame
 def test_api_error__when_a_request_fails__then_the_reply_is_an_error_envelope(memory_project, method, path, status, message):
     reply = api_client(memory_project).request(method, path)
     assert (reply.status_code, reply.json()) == (status, {"schema": 1, "error": message})
+
+
+@pytest.mark.parametrize("path", DOCUMENTATION_PATHS)
+def test_api__when_asked_for_its_own_documentation__then_it_serves_none(memory_project, path):
+    reply = api_client(memory_project).get(path)
+    assert reply.status_code == 404
+    assert [mark for mark in DOCUMENTATION_MARKS if mark in reply.text.lower()] == []
 
 
 def test_openapi__when_generated__then_every_api_reply_requires_its_schema_version(memory_project):
