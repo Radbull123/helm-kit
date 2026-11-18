@@ -86,9 +86,9 @@ class Launcher:
             return EXIT_REFUSED
         with ExitStack() as cleanup:
             cleanup.callback(guard.forget)
-            # Until supervision starts, every stop signal is Ctrl-C, so the stack unwinds whatever has started.
-            on_stop_signals(signal.default_int_handler)
             try:
+                # Until supervision starts, every stop signal is Ctrl-C, so the stack unwinds whatever has started.
+                on_stop_signals(signal.default_int_handler)
                 refusals = self._refusals()
                 if refusals:
                     say_errors(refusals, self.err)
