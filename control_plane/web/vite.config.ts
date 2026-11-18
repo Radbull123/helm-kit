@@ -23,6 +23,7 @@ const API_PATHS = `^/(?:$|\\?|(?:api|${SERVER_PAGES.join('|')})(?:[/?]|$))`;
 // serverConfigDefaults.fs.deny (lines 25176-25183 in 8.3.5). Re-copy it whenever the vite pin moves.
 const VITE_DEFAULT_DENY = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**'];
 // The web folder's own configuration is not a page: Vite serves the app's sources, never these.
+// Vite puts `**/` before a pattern with no slash (fsDenyGlob, node.js:37957 in 8.3.5), so a src/x.config.ts is refused too.
 const CONFIG_FILES = ['package.json', 'package-lock.json', 'tsconfig.json', '*.config.ts', '*.config.js'];
 
 const LAUNCHER_CHECK_MS = 1000;
