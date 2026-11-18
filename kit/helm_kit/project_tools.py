@@ -26,8 +26,8 @@ UV_NO_SYNC = {"UV_NO_SYNC": "1"}
 # What chooses the environment uv builds and runs in, and so what the question must share with the sync: the project
 # environment and the Python (`UV_PROJECT_ENVIRONMENT`, `UV_PYTHON`) and the caches (`UV_CACHE_DIR`, and the XDG folders
 # uv falls back to), all `UV_` names but the XDG ones. `XDG_CONFIG_HOME` is already kept by a fresh environment.
-UV_SETTING_PREFIX = "UV_"
-UV_XDG_NAMES = ("XDG_CACHE_HOME", "XDG_DATA_HOME")
+UV_SETTING_PREFIX = re.compile("UV_")
+UV_XDG_NAMES = frozenset({"XDG_CACHE_HOME", "XDG_DATA_HOME"})
 UV_ERROR_PREFIX = "error:"
 UNREADABLE_PROJECT_FILE = "{path} cannot be read, so this release declares no Python environment: {error}"
 NO_GROUP_LIST = (
@@ -80,10 +80,15 @@ NPM_ERROR_PREFIX = "npm error"
 # What npm reads from the shell to reach a registry: the proxies it honours, in either case, and its own settings,
 # `npm_config_*` in any case. Nothing else of the owner's shell reaches npm.
 NPM_PROXY_NAMES = frozenset({"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"})
-NPM_SETTING_PREFIX = "npm_config_"
+NPM_SETTING_PREFIX = re.compile("npm_config_", re.IGNORECASE)
 NPM_CI_FAILED = "the Control Plane's front end could not be installed: npm ci failed in {web}: {npm_error}"
 FRONT_END_INSTALLED = f"{{count}} package(s) from {FRONT_END_FOLDER}/{FRONT_END_LOCK}"
 NO_FRONT_END = "none: this release has no front end"
+
+
+def settings_of(environ: Mapping[str, str], names: frozenset[str], prefix: re.Pattern[str]) -> dict[str, str]:
+    """The variables of `environ` that are one of `names` or start with `prefix`, and nothing else of it."""
+    return {name: value for name, value in environ.items() if name in names or prefix.match(name)}
 
 
 def uv_settings(environ: Mapping[str, str]) -> dict[str, str]:
@@ -94,20 +99,18 @@ def uv_settings(environ: Mapping[str, str]) -> dict[str, str]:
     `UV_PROJECT_ENVIRONMENT` or a `UV_PYTHON` there decided where the environment is and which Python it holds, and a
     question that cannot see them makes uv remove that environment and build another.
     """
-    return {
-        name: value
-        for name, value in environ.items()
-        if name.startswith(UV_SETTING_PREFIX) or name in UV_XDG_NAMES
-    }
+    return settings_of(environ, UV_XDG_NAMES, UV_SETTING_PREFIX)
 
 
 def npm_settings(environ: Mapping[str, str]) -> dict[str, str]:
     """The proxy and npm variables of `environ` and nothing else of it, so a shell's registry setup reaches npm."""
-    return {
-        name: value
-        for name, value in environ.items()
-        if name in NPM_PROXY_NAMES or name.lower().startswith(NPM_SETTING_PREFIX)
-    }
+    return settings_of(environ, NPM_PROXY_NAMES, NPM_SETTING_PREFIX)
+
+
+def first_line_starting(result: CommandResult, prefix: str) -> str:
+    """The tool's first stderr line that starts with `prefix`, else the last line the tool said."""
+    lines = result.stderr.splitlines()
+    return next((line.strip() for line in lines if line.startswith(prefix)), result.detail)
 
 
 def uv_error_line(result: CommandResult) -> str:
@@ -116,8 +119,7 @@ def uv_error_line(result: CommandResult) -> str:
     Two messages quote uv's line, the packages step's and the control plane's, and they must quote the same one: uv's
     last lines are `hint:` lines, and its advice there is wrong inside `harness/`.
     """
-    lines = result.stderr.splitlines()
-    return next((line.strip() for line in lines if line.startswith(UV_ERROR_PREFIX)), result.detail)
+    return first_line_starting(result, UV_ERROR_PREFIX)
 
 
 def uv_failure(result: CommandResult, pyproject: Path) -> str:
@@ -240,8 +242,7 @@ class FrontEndPackages:
 
 def npm_error_line(result: CommandResult) -> str:
     """npm's first `npm error` line, which names the code; its later lines are the detail and the log's path."""
-    lines = result.stderr.splitlines()
-    return next((line.strip() for line in lines if line.startswith(NPM_ERROR_PREFIX)), result.detail)
+    return first_line_starting(result, NPM_ERROR_PREFIX)
 
 
 class HarnessCli:

@@ -11,7 +11,7 @@ from pathlib import Path
 from helm_kit.folders import lies_in, same_folder
 from helm_kit.install_record import InstallRecord
 from helm_kit.kit_repo import is_a_checkout
-from helm_kit.kit_tree import KitTree, ReleaseProject
+from helm_kit.kit_tree import FRONT_END_MANIFEST_PATH, KitTree, ReleaseProject
 from helm_kit.memory_seed import MemorySeed
 from helm_kit.module_skeleton import ModuleSeed, module_problems
 from helm_kit.node_range import allows, is_readable, version_of
@@ -31,7 +31,7 @@ from helm_kit.wiring import ProjectWiring
 
 NODE_FIX = "install Node.js {wanted}, for example: brew install node"
 # A missing tool is named before any release is read, so that fix cannot quote the range.
-NODE_WANTED_BY_ANY_RELEASE = "in the range the release's control_plane/web/package.json states as engines.node"
+NODE_WANTED_BY_ANY_RELEASE = f"in the range the release's {FRONT_END_MANIFEST_PATH} states as engines.node"
 NODE_FIX_FOR_ANY_RELEASE = NODE_FIX.format(wanted=NODE_WANTED_BY_ANY_RELEASE)
 TOOL_FIXES = {
     "git": "install the Xcode command line tools (xcode-select --install) or git from https://git-scm.com",
