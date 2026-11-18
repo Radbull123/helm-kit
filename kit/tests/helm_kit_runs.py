@@ -142,6 +142,14 @@ NPM_CI_REFUSED = CommandResult(
     "npm error code ENOTCACHED\nnpm error request to https://registry.npmjs.org/vite failed: cache mode is "
     "'only-if-cached' but no cached response is available.\n",
 )
+# npm 11's answer to `npm ci` when the lock disagrees with package.json; no download failed.
+NPM_CI_OUT_OF_SYNC = CommandResult(
+    1,
+    "",
+    "npm error code EUSAGE\nnpm error\nnpm error `npm ci` can only install packages when your package.json and "
+    "package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before "
+    "continuing.\n",
+)
 OWN_GIT_FOLDER = ".git"
 # Install writes its block into the host repository's exclude file, so that one file of `.git/` is compared too.
 KEPT_GIT_FILE = ".git/info/exclude"
@@ -251,11 +259,16 @@ class NodeAnswers(ToolRunner):
 
 
 class NpmCiFails(ToolRunner):
-    """Every tool runs for real but `npm ci`, which fails as npm fails when it cannot download a package.
+    """Every tool runs for real but `npm ci`, which fails with `answer`, by default as npm fails when it cannot
+    download a package.
 
     A real failure would need the network to be cut, so the answer is scripted; the install of a release with a lock
     crosses the real `npm ci`.
     """
+
+    def __init__(self, environ: Mapping[str, str], answer: CommandResult = NPM_CI_REFUSED) -> None:
+        super().__init__(dict(environ))
+        self.answer = answer
 
     def run(
         self,
@@ -267,7 +280,7 @@ class NpmCiFails(ToolRunner):
         stdin_text: str | None = None,
     ) -> CommandResult:
         if tuple(str(word) for word in command[: len(NPM_CI)]) == NPM_CI:
-            return NPM_CI_REFUSED
+            return self.answer
         return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
 
 

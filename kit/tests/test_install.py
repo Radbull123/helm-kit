@@ -26,6 +26,8 @@ from kit.tests.helm_kit_runs import (
     FRONT_END_PACKAGES,
     INSTALL_OPTIONS,
     NEXT_RELEASE,
+    NPM_CI_OUT_OF_SYNC,
+    NPM_CI_REFUSED,
     NpmCiFails,
     PANE_QUESTION_FILE,
     RELEASE_PYPROJECT,
@@ -47,6 +49,8 @@ from kit.tests.helm_kit_runs import (
 )
 
 MEMORY_FOLDER = "helm-memory"
+FIX_LINE_MARK = "- "
+DOWNLOAD_FIX_LINE = "- run the command again once npm can download the packages the release's lock names"
 WEB = Path("harness") / "control_plane" / "web"
 PLAIN = (
     '{\n  "schema_version": 1,\n  "owner": "human:anna",\n  "product_deciders": [],\n  "memory_dir": "helm-memory",\n'
@@ -283,6 +287,28 @@ def test_install__when_npm_ci_fails__then_the_install_is_undone_quoting_npm(host
     assert "the Control Plane's front end could not be installed: npm ci failed in" in outcome.text
     assert "npm error code ENOTCACHED" in outcome.text
     assert project_files(host_project) == before
+
+
+@pytest.mark.front_end
+@pytest.mark.parametrize(
+    ("npm_answer", "fix_lines"),
+    [
+        pytest.param(NPM_CI_REFUSED, [DOWNLOAD_FIX_LINE], id="a download failed"),
+        pytest.param(NPM_CI_OUT_OF_SYNC, [], id="the lock disagrees with package.json"),
+    ],
+)
+def test_install__when_npm_ci_fails__then_the_download_fix_follows_only_a_failed_download(
+    host_project, released_kit, install_environ, npm_answer, fix_lines
+):
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
+    outcome = run_helm_kit(
+        ["install", "--project", str(host_project), *INSTALL_OPTIONS],
+        install_environ,
+        released_kit,
+        runner=NpmCiFails(install_environ, npm_answer),
+    )
+    assert outcome.exit_code == 1, outcome.text
+    assert [line for line in outcome.text.splitlines() if line.startswith(FIX_LINE_MARK)] == fix_lines
 
 
 OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"

@@ -82,6 +82,9 @@ NPM_ERROR_PREFIX = "npm error"
 NPM_PROXY_NAMES = frozenset({"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"})
 NPM_SETTING_PREFIX = re.compile("npm_config_", re.IGNORECASE)
 NPM_CI_FAILED = "the Control Plane's front end could not be installed: npm ci failed in {web}: {npm_error}"
+# npm 11 words every failed registry download so, a cache miss offline and a refused connection alike.
+NPM_DOWNLOAD_MARK = "npm error request to "
+NPM_DOWNLOAD_FIX = "run the command again once npm can download the packages the release's lock names"
 FRONT_END_INSTALLED = f"{{count}} package(s) from {FRONT_END_FOLDER}/{FRONT_END_LOCK}"
 NO_FRONT_END = "none: this release has no front end"
 
@@ -229,7 +232,7 @@ class FrontEndPackages:
             return NO_FRONT_END
         installed = self.runner.run(NPM_CI_COMMAND, cwd=self.folder, extra_environ=self.npm_environ, inherit=False)
         if not installed.ok:
-            raise StepFailed(NPM_CI_FAILED.format(web=self.folder, npm_error=npm_error_line(installed)))
+            raise StepFailed(NPM_CI_FAILED.format(web=self.folder, npm_error=npm_failure(installed)))
         return FRONT_END_INSTALLED.format(count=self._installed_count())
 
     def _installed_count(self) -> int:
@@ -240,9 +243,11 @@ class FrontEndPackages:
         return sum(name.startswith(INSTALLED_PACKAGE_PREFIX) for name in record.get("packages", {}))
 
 
-def npm_error_line(result: CommandResult) -> str:
-    """npm's first `npm error` line, which names the code; its later lines are the detail and the log's path."""
-    return first_line_starting(result, NPM_ERROR_PREFIX)
+def npm_failure(result: CommandResult) -> str:
+    """npm's first `npm error` line, which names the code, then the kit's fix when a download failed; npm's later
+    lines are the detail and the log's path."""
+    fixes = (NPM_DOWNLOAD_FIX,) if NPM_DOWNLOAD_MARK in result.stderr else ()
+    return first_line_starting(result, NPM_ERROR_PREFIX) + "".join(FIX_LINE_START + fix for fix in fixes)
 
 
 class HarnessCli:
