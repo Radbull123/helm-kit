@@ -49,6 +49,7 @@ STARTING = "the Control Plane of this project and memory folder is starting; run
 FRONT_END_DID_NOT_START = "the front end did not start, so nothing is running; its last lines are above"
 API_DID_NOT_START = "the API did not start, so nothing is running; its last lines are above"
 FRONT_END_STOPPED = "the front end stopped, so the Control Plane stopped too; start it again with: harness web"
+API_STOPPED = "the API stopped, so the Control Plane stopped too; its last lines are above; start it again with: harness web"
 PORT_IN_USE = "port {port} is in use; choose another with --port, or leave --port out to take the next free one"
 INVALID_SETTING = "{field}: {reason}; harness web --help says what each option takes"
 URL_LINE = "Control Plane: {url}"
@@ -120,8 +121,9 @@ class Launcher:
         print(OWNER_LINE.format(owner_url=origin.owner_url()), file=self.out, flush=True)
         stop_requested = threading.Event()
         on_stop_signals(lambda *_: stop_requested.set())
-        if self._supervise(stop_requested, front_end, api_thread):
-            self.say_error(FRONT_END_STOPPED)
+        stopped = supervise(stop_requested, front_end, api_thread)
+        if stopped is not None:
+            self.say_error(stopped)
             return EXIT_FAILED
         return EXIT_STOPPED
 
@@ -146,12 +148,16 @@ class Launcher:
             time.sleep(STARTUP_POLL_SECONDS)
         return True
 
-    def _supervise(self, stop_requested: threading.Event, front_end: FrontEndProcess, api_thread: threading.Thread) -> bool:
-        """True when the Control Plane stopped on its own rather than on a stop signal."""
-        while not stop_requested.wait(SUPERVISION_SECONDS):
-            if not front_end.alive() or not api_thread.is_alive():
-                return True
-        return False
+
+
+def supervise(stop_requested: threading.Event, front_end: FrontEndProcess, api_thread: threading.Thread) -> str | None:
+    """What to say when the Control Plane stopped on its own; None when a stop signal ended it."""
+    while not stop_requested.wait(SUPERVISION_SECONDS):
+        if not front_end.alive():
+            return FRONT_END_STOPPED
+        if not api_thread.is_alive():
+            return API_STOPPED
+    return None
 
 
 def on_stop_signals(handler: Callable[[int, FrameType | None], object] | int) -> None:

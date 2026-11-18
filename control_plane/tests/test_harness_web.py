@@ -11,7 +11,9 @@ import shlex
 import shutil
 import signal
 import socket
+import subprocess
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -50,6 +52,8 @@ from control_plane.tests.control_plane_runs import (
     stand_in_node,
     wait_until,
 )
+from harness_control_plane.launch.front_end import FrontEndProcess
+from harness_control_plane.launch.launcher import supervise
 from harness_control_plane.owner.keys import KEY_NAME
 from kit.tests.helm_kit_runs import make_repo
 
@@ -63,6 +67,9 @@ STARTING = ("is starting", "run harness web unlock again in a few seconds")
 SUPERVISED_STOP_SECONDS = 5  # the supervision tick, or the orphan watchdog's, plus a stop, with room to spare
 STOP_SIGNALS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]
 STOP_SIGNAL_NAMES = ["Ctrl-C", "SIGTERM", "a closed terminal's SIGHUP"]
+# What `harness web` must say when one half stops on its own: which half, and the command that starts it again.
+FRONT_END_STOPPED = ("the front end stopped", "start it again with: harness web")
+API_STOPPED = ("the API stopped", "start it again with: harness web")
 
 
 @pytest.mark.front_end
@@ -408,8 +415,26 @@ def test_harness_web__when_the_front_end_ends__then_the_api_stops_the_record_goe
 
     wait_until(lambda: not accepts(LOOPBACK, record["api_port"]), SUPERVISED_STOP_SECONDS, "the API port closing")
     assert web.ended() == 1, web.output()
-    assert "the front end stopped, so the Control Plane stopped too" in web.output()
+    assert all(part in web.output() for part in FRONT_END_STOPPED), web.output()
     assert not record_file(project, project / MEMORY_FOLDER).exists()
+
+
+def test_supervision__when_the_api_stops_while_the_front_end_runs__then_it_names_the_api(tmp_path):
+    # Nothing outside the launcher can end its API thread, so this drives supervision itself; the case above is the real one.
+    front_end_process = subprocess.Popen(["sleep", str(START_SECONDS)])
+    report_reader, report_writer = os.pipe()
+    stopped_api = threading.Thread(target=lambda: None)
+    stopped_api.start()
+    stopped_api.join()
+    try:
+        stopped = supervise(threading.Event(), FrontEndProcess(front_end_process, report_reader), stopped_api)
+    finally:
+        front_end_process.kill()
+        front_end_process.wait()
+        os.close(report_reader)
+        os.close(report_writer)
+    assert stopped is not None
+    assert all(part in stopped for part in API_STOPPED), stopped
 
 
 @pytest.mark.front_end
