@@ -39,9 +39,9 @@ async function mountForm(session: Pick<OwnerSession, 'state'> & Partial<OwnerSes
 }
 
 // A decision's record as the API serves it, carrying its waiting item; `recTag` is the version of its bound text.
-function decisionRecord(id: string, recTag: string): RecordEnvelope {
+function decisionRecord(id: string, recTag: string, sections: WaitingItem['sections'] = []): RecordEnvelope {
   return { schema: BUILT_SCHEMA, meta: META, view: { id, kind: 'decision', kind_label: 'Decision', module: 'billing', status: 'pending-review',
-    title: [{ text: id }], facts: [], sections: [], answer: null, related: [], prs: [], created: '2026-11-05',
+    title: [{ text: id }], facts: [], sections, answer: null, related: [], prs: [], created: '2026-11-05',
     reply: { ...DECISION, id, bound_id: id, rec_tag: recTag } } };
 }
 
@@ -169,4 +169,42 @@ test('recordPanel__when_the_owner_moves_from_the_offer_to_the_confirmation__then
   await press(panel, 'Confirm');
 
   expect(headings()).toEqual(['Decision']);
+});
+
+const BOUND_TEXT = 'Archive after a year.';
+const timesShown = (block: VueWrapper): number => block.text().split(BOUND_TEXT).length - 1;
+
+test('recordScreen__when_a_preview_is_refused_because_the_text_changed_and_the_owner_goes_back__then_the_bound_text_shows_once', async () => {
+  let shownTag = 'rec:dd0a9124';
+  vi.spyOn(api, 'GET').mockImplementation(((path: string) => Promise.resolve({
+    data: path === '/api/owner/session' ? sessionEnvelope(UNLOCKED) : decisionRecord('D-CTO-0007', shownTag, DECISION.sections),
+    response: new Response(null, { status: 200 }),
+  })) as never);
+  answerPosts({ status: 409, error: { schema: BUILT_SCHEMA, error: CHANGED_REFUSAL } });
+  const router = createAppRouter(createMemoryHistory());
+  await router.push('/decisions/D-CTO-0007');
+  const screen = mount(RecordScreen, { props: { collection: 'decisions', id: 'D-CTO-0007' },
+    global: { plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } });
+  await flushPromises();
+  await press(screen, 'Confirm');
+  shownTag = CHANGED_TAG;
+
+  await press(screen, 'Back');
+
+  expect(timesShown(screen)).toBe(1);  // the approve box shows it; the record's own section stays hidden
+});
+
+test('recordPanel__when_the_panel_is_reused_for_another_record__then_the_bound_text_shows_once', async () => {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  queryClient.setQueryData(ownerSessionView.key, sessionEnvelope(UNLOCKED));
+  const router = createAppRouter(createMemoryHistory());
+  await router.push('/decisions/D-CTO-0007');
+  const panel = mount(RecordPanel, { props: { view: decisionRecord('D-CTO-0007', 'rec:dd0a9124', DECISION.sections).view, prUrlBase: null },
+                                     global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } });
+  await flushPromises();
+
+  await panel.setProps({ view: decisionRecord('D-CTO-0008', 'rec:dd0a9124', DECISION.sections).view });
+  await flushPromises();
+
+  expect(timesShown(panel)).toBe(1);
 });

@@ -2,7 +2,7 @@
 // The owner's answer to one waiting item, in four stages: the offer, the preview of exactly what would be written, the write on
 // confirmation, and what happened. The server checks every step again; this block only shows what it answers.
 import { useQueryClient } from '@tanstack/vue-query';
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import type { ApiError } from '../api/client';
 import { preview, reply, type CliResult, type OwnerFields, type PreviewView } from '../api/owner';
@@ -46,10 +46,10 @@ const ownForm = ref<HTMLFormElement>();
 const refusal = computed(() => (stage.value.kind === 'refused' ? refusalNote(props.item, stage.value.error) : { heading: '', text: '' }));
 
 // The record page hides the bound section only while the approve box shows it (the Python page drew the box with the offer alone).
+// No emit on unmount: a re-keyed form's old unmount would run after the new form said true and show the section twice.
 const emit = defineEmits<{ ownBox: [shown: boolean] }>();
 const boxShown = computed(() => session.value?.state === 'unlocked' && stage.value.kind === 'offer' && boxesOwnText(props.item));
 watch(boxShown, (shown) => emit('ownBox', shown), { immediate: true });
-onUnmounted(() => emit('ownBox', false));
 
 async function ask(choice: Choice, withWords: boolean): Promise<void> {
   if (busy.value || (withWords && !ownForm.value?.reportValidity())) return;
