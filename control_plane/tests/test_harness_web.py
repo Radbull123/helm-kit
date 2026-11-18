@@ -550,7 +550,7 @@ def test_harness_web__when_node_runs_under_a_wrapper_that_does_not_exec_it__then
 
 
 @pytest.mark.parametrize("key", [None, "k" * (MIN_KEY_BYTES - 1)], ids=["no key", "a key of 31 bytes"])
-def test_unlock__when_there_is_no_owner_key__then_it_prints_no_code_and_names_the_key_and_the_env_file(project, owner_environ, key):
+def test_unlock__when_there_is_no_owner_key__then_it_prints_no_code_but_where_to_add_one(project, owner_environ, key):
     environ = {name: value for name, value in owner_environ.items() if name != KEY_NAME} | ({KEY_NAME: key} if key else {})
 
     unlocked = run_unlock(project, environ)
