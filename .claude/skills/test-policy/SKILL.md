@@ -123,7 +123,7 @@ on the day that stops being true, nothing here will notice.
 
 ## 3. What never to write
 
-> *Profile section **Standing checks** adds to this list. It does not shorten it — these eleven hold in every project.*
+> *Profile section **Standing checks** adds to this list. It does not shorten it — these twelve hold in every project.*
 
 1. **A stand-in for the boundary the test exists to exercise.** If the test is there because the code
    talks to storage, storage is not replaced. **This forbids the double in the test that is about the
@@ -160,6 +160,15 @@ on the day that stops being true, nothing here will notice.
     shape earns its place only if the rule is yours rather than the library's **and** no test of a
     user can reach it. Fail either question and you have written a second copy of a test you already
     have (§3.6).
+12. **Real data in a test.** No real person's name, email, handle, home folder, account or machine
+    name, no real organisation's, and nothing copied from a real record, transcript or log — not even
+    the user's own, not even "just to reproduce the bug". A test travels further than the bug: into
+    every clone, every CI log and every release that carries it. **Before a value goes into a test,
+    ask whether it came from someone real.** If it did, invent one that exercises the same case — the
+    same capital, the same double space, the same length — from made-up names (`anna`, `Anna Doe`),
+    `example.com` addresses and made-up ids. What may stay real is what is not about anyone: a
+    library's version, a format, a public standard the test is about. When you cannot tell whether a
+    value is personal, treat it as personal.
 
 **When you touch a file whose tests break these rules, fix them in the same change.** Not as a
 separate task that will not happen.
