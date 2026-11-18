@@ -58,7 +58,7 @@ URL_LINE = re.compile(r"^Control Plane: http://127\.0\.0\.1:(\d+)/$", re.MULTILI
 UNLOCK_URL = re.compile(r"Type it at http://helm-cp\.localhost:(\d+)/owner/unlock")
 UNLOCK_CODE = re.compile(r"^Unlock code: (\S+)$", re.MULTILINE)
 REPORT_FD_NAME = "HELM_CP_REPORT_FD"
-CHOSEN_NAMES = {"HELM_CP_API_ORIGIN", "HELM_CP_PREFERRED_PORT", "HELM_CP_STRICT_PORT", "HELM_CP_PARENT_PID", REPORT_FD_NAME}
+CHOSEN_NAMES = {"HELM_CP_API_ORIGIN", "HELM_CP_PREFERRED_PORT", "HELM_CP_STRICT_PORT", "HELM_CP_LAUNCHER_PID", REPORT_FD_NAME}
 RECORDING_NODE = '#!/bin/sh\nenv >> {record}\necho -- >> {record}\nexec {node} "$@"\n'
 # A version manager's shim: node runs as the shim's child, so the front end's parent is the shim, not the launcher.
 WRAPPER_NODE = '#!/bin/sh\n{node} "$@"\n'

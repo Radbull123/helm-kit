@@ -13,7 +13,7 @@ const STRICT_PORT_ON = '1';
 // Vite's own paths (/@vite, /@fs, /@id), the app's sources and its packages stay with Vite; the rest is the API's.
 const API_PATHS = '^/(?!@|src/|node_modules/)';
 
-const PARENT_CHECK_MS = 1000;
+const LAUNCHER_CHECK_MS = 1000;
 const ORPHAN_EXIT_CODE = 1;
 // Signal 0 delivers nothing: it only asks whether a process with that pid exists.
 const EXISTENCE_PROBE = 0;
@@ -73,14 +73,14 @@ function processExists(pid: number): boolean {
 
 // The launcher may die without a word (SIGKILL); a front end whose launcher is gone is an orphan, and ends itself.
 // The launcher is looked up by pid, not as the parent, because a version manager's shim may sit between them.
-function parentWatchdog(): Plugin {
+function launcherWatchdog(): Plugin {
   return {
-    name: 'helm-cp-parent-watchdog',
+    name: 'helm-cp-launcher-watchdog',
     configureServer() {
-      const launcherPid = Number(launcher.HELM_CP_PARENT_PID);
+      const launcherPid = Number(launcher.HELM_CP_LAUNCHER_PID);
       setInterval(() => {
         if (!processExists(launcherPid)) process.exit(ORPHAN_EXIT_CODE);
-      }, PARENT_CHECK_MS).unref();
+      }, LAUNCHER_CHECK_MS).unref();
     },
   };
 }
@@ -102,5 +102,5 @@ export default defineConfig({
       [API_PATHS]: { target: launcher.HELM_CP_API_ORIGIN, changeOrigin: false, xfwd: false },
     },
   },
-  plugins: [portReport(), parentWatchdog(), securityHeaders()],
+  plugins: [portReport(), launcherWatchdog(), securityHeaders()],
 });

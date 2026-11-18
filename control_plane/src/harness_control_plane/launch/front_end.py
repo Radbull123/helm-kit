@@ -25,7 +25,7 @@ COLOUR_SWITCH = "NO_COLOR"
 API_ORIGIN_NAME = "HELM_CP_API_ORIGIN"
 PREFERRED_PORT_NAME = "HELM_CP_PREFERRED_PORT"
 STRICT_PORT_NAME = "HELM_CP_STRICT_PORT"
-PARENT_PID_NAME = "HELM_CP_PARENT_PID"
+LAUNCHER_PID_NAME = "HELM_CP_LAUNCHER_PID"
 REPORT_FD_NAME = "HELM_CP_REPORT_FD"
 STRICT_PORT_ON = "1"
 STRICT_PORT_OFF = "0"
@@ -85,7 +85,7 @@ def front_end_environment(environ: Mapping[str, str], api_origin: str, preferred
         API_ORIGIN_NAME: api_origin,
         PREFERRED_PORT_NAME: str(preferred_port),
         STRICT_PORT_NAME: STRICT_PORT_ON if strict else STRICT_PORT_OFF,
-        PARENT_PID_NAME: str(os.getpid()),
+        LAUNCHER_PID_NAME: str(os.getpid()),
     }
 
 
