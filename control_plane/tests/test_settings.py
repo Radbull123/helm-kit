@@ -1,6 +1,5 @@
 """The Control Plane's own rules on its settings, read through WebSettings over a real memory: not pydantic-settings' precedence."""
 
-
 import json
 from enum import Enum
 from pathlib import Path
