@@ -12,7 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from control_plane.tests.control_plane_runs import CLI_PROOF_CONTRACT_LABEL, TEST_OWNER_KEY
+from control_plane.tests.control_plane_runs import CLI_PROOF_CONTRACT_LABEL, MEMORY_FOLDER, TEST_OWNER_KEY, control_plane_project
+from control_plane.tests.read_memory import READ_MEMORY_FILES
 from harness_control_plane.owner.forms import AnswerAction, VerdictAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import CliRunner
@@ -122,3 +123,30 @@ def test_cli_runner__when_the_cli_answers_no_json__then_the_attempt_ends_without
     assert result.status == status
     assert "exit 2" in result.reason
     assert TOOL_OUTPUT not in result.model_dump_json()
+
+
+# The CLI keeps a line's words as typed; a newline it would fold into a space, so these hostile words stay on one line.
+REAL_CLI_WORDS = 'x"; rm -rf ~ $(id) `whoami` --words=-x'
+# D-CTO-0007 waits in read_memory.py's open digest; a category lets the CLI record a rejection of it.
+VERDICT_MEMORY = {**READ_MEMORY_FILES, "decisions/D-CTO-0007.md": READ_MEMORY_FILES["decisions/D-CTO-0007.md"].replace(
+    "decided_by: default:policy", "decided_by: default:policy\ncategory: product")}
+REJECTION_DECISION = Path("decisions") / "D-T-0002.md"  # the memory holds D-T-0001 only, so the CLI numbers the new one 0002
+UNKNOWN_TAG = "rec:00000000"
+
+
+def test_cli_runner__when_the_real_cli_rejects_a_decision_with_hostile_words__then_the_new_decision_holds_them_as_typed(
+    tmp_path, git_environ, monkeypatch
+):
+    project = control_plane_project(tmp_path, git_environ, memory_files=VERDICT_MEMORY)
+    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")  # harness owner reads the key from the project's .env alone
+    monkeypatch.setenv("HOME", git_environ["HOME"])  # the CLI's git commits with the test's identity, never the developer's
+    owner_key = OwnerKey.from_text(TEST_OWNER_KEY)
+    assert owner_key is not None
+    runner = CliRunner(owner_key, project / MEMORY_FOLDER, harness_py=project / "harness" / "bin" / "harness.py")
+    asked = VerdictAction(kind="verdict", decision_id="D-CTO-0007", verdict="no", rec_tag=UNKNOWN_TAG, words=REAL_CLI_WORDS)
+    current_tag = runner.run(asked, dry_run=True).current_rec_tag  # the CLI names the tag the bound text has now
+
+    result = runner.run(asked.model_copy(update={"rec_tag": current_tag}), dry_run=False)
+
+    assert result.status == "written", result.reason
+    assert f"## Decision\n{REAL_CLI_WORDS}\n" in (project / MEMORY_FOLDER / REJECTION_DECISION).read_text()

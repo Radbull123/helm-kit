@@ -9,7 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.responses import RedirectResponse
-from starlette.status import HTTP_200_OK
+from starlette.status import HTTP_200_OK, HTTP_409_CONFLICT
 
 from harness_control_plane.api.envelope import Envelope, EnvelopeResponse, ErrorEnvelope, envelope
 from harness_control_plane.contract import PAGE_SECURITY_HEADERS
@@ -32,7 +32,7 @@ from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession
 from harness_control_plane.screens import owner_pages
 from harness_control_plane.screens.owner_pages import OwnerAccess
 from harness_control_plane.screens.pages import Drawn
-from harness_control_plane.views.queue import type_label_of
+from harness_control_plane.views.queue import ReplyType, reply_type_of, type_label_of
 from harness_control_plane.settings import shown_from_home
 from harness_control_plane.web.errors import framed_page
 from harness_control_plane.web.services import Services, ServicesDep
@@ -47,6 +47,7 @@ from harness_control_plane.web.write_gate import (
 )
 
 HTTP_CONFLICT = 409
+CONFIRM_SPENT = "refused: confirm spent"
 HTTP_SEE_OTHER = 303
 HTTP_NOT_FOUND = 404
 REASON_LIMIT = 200
@@ -160,6 +161,49 @@ def end_login(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep
     return reply
 
 
+class PreviewView(FrozenModel):
+    """What the write would do, as the CLI's dry run says; `confirm` lets this login write exactly it within 10 minutes;
+    `waiting_type` is the type the item has in Waiting for you, None when it does not wait."""
+
+    result: CliResult
+    confirm: str
+    waiting_type: ReplyType | None
+
+
+@owner_writes_router.post("/previews", response_model=Envelope[PreviewView], openapi_extra=FORM_BODY)
+def make_preview(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, runner: RunnerDep, services: ServicesDep) -> EnvelopeResponse:
+    """A dry run of the owner's action; the CLI's refusal, a changed text among them, is a 409 that names its reason."""
+    form = parsed(request, owner_gate, owner_form, owner.fields)
+    result = runner.run(form.action, dry_run=True)
+    record_result(request, owner_gate, form, result)
+    if result.status != "preview" or result.preview is None:
+        raise HTTPException(status_code=HTTP_409_CONFLICT, detail=f"refused: {result.reason}")
+    snapshot = services.cache.current()
+    waiting_type = reply_type_of(snapshot.repository, snapshot.waiting, form.action.target_id, is_verdict=form.action.kind == "verdict")
+    confirm = owner_gate.confirm_for(owner.session, form.action, result.preview_digest())
+    return owner_reply(services, PreviewView(result=result, confirm=confirm, waiting_type=waiting_type))
+
+
+@owner_writes_router.post("/replies", response_model=Envelope[CliResult], openapi_extra=FORM_BODY)
+def make_reply(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, runner: RunnerDep, services: ServicesDep) -> EnvelopeResponse:
+    """The confirm token is spent before the CLI runs, so a double click writes once; a written or stopped write is the CLI's result."""
+    form = parsed(request, owner_gate, owner_form, owner.fields)
+    match owner_gate.take_confirm(owner.session, form.action, form.confirm):
+        case "invalid":
+            raise owner_gate.refuse(request, HTTP_FORBIDDEN, "confirm")
+        case "spent":
+            owner_gate.record(request, CONFIRM_SPENT, kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag)
+            raise HTTPException(status_code=HTTP_409_CONFLICT, detail=CONFIRM_SPENT)
+        case "fresh":
+            pass
+    result = runner.run(form.action, dry_run=False)
+    record_result(request, owner_gate, form, result)
+    services.cache.refresh_now()
+    if result.status == "refused":
+        raise HTTPException(status_code=HTTP_409_CONFLICT, detail=f"refused: {result.reason}")
+    return owner_reply(services, result)
+
+
 @unlock_router.get("/unlock")
 def unlock_form(request: Request, owner_gate: OwnerGateDep, services: ServicesDep) -> Response:
     return owner_page(request, owner_pages.draw_unlock_form(owner_gate.on_owner_host(request), services.origin.unlock_url()))
@@ -197,7 +241,7 @@ def write(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, ru
         case "invalid":
             raise owner_gate.refuse(request, HTTP_FORBIDDEN, "confirm")
         case "spent":
-            owner_gate.record(request, "refused: confirm spent", kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag)
+            owner_gate.record(request, CONFIRM_SPENT, kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag)
             return owner_page(request, owner_pages.draw_spent_confirm(form.action), HTTP_CONFLICT)
         case "fresh":
             pass

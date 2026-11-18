@@ -165,12 +165,17 @@ def reply_item(repository: RecordRepository, waiting: list[WaitingItem], record_
     return None
 
 
-def type_label_of(repository: RecordRepository, waiting: list[WaitingItem], target_id: str, is_verdict: bool) -> str:
-    """The type the item has on the waiting page: a verdict targets the bound decision, an answer the question shown."""
+def reply_type_of(repository: RecordRepository, waiting: list[WaitingItem], target_id: str, is_verdict: bool) -> ReplyType | None:
+    """The type the item has in Waiting for you: a verdict targets the bound decision, an answer the question shown; None when it does not wait."""
     for item in waiting:
         if (item.type in VERDICT_TYPES) == is_verdict and target_id == (item.bound_id if is_verdict else item.id):
-            return TYPE_LABELS[item.type]
+            return item.type
     target = repository.get(target_id)
     if not is_verdict and target is not None and is_open_question(target):
-        return TYPE_LABELS[OPEN_QUESTION]
-    return NOT_WAITING_LABEL
+        return OPEN_QUESTION
+    return None
+
+
+def type_label_of(repository: RecordRepository, waiting: list[WaitingItem], target_id: str, is_verdict: bool) -> str:
+    waiting_type = reply_type_of(repository, waiting, target_id, is_verdict)
+    return TYPE_LABELS[waiting_type] if waiting_type is not None else NOT_WAITING_LABEL

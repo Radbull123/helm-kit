@@ -152,6 +152,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Preview
+         * @description A dry run of the owner's action; the CLI's refusal, a changed text among them, is a 409 that names its reason.
+         */
+        post: operations["make_preview_api_owner_previews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Reply
+         * @description The confirm token is spent before the CLI runs, so a double click writes once; a written or stopped write is the CLI's result.
+         */
+        post: operations["make_reply_api_owner_replies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/owner/session": {
         parameters: {
             query?: never;
@@ -336,6 +376,96 @@ export interface components {
             /** Title */
             title: (components["schemas"]["TextToken"] | components["schemas"]["IdToken"] | components["schemas"]["PrToken"])[];
         };
+        /** CliPreview */
+        CliPreview: {
+            /**
+             * Answer
+             * @default
+             */
+            answer: string;
+            /**
+             * Files
+             * @default []
+             */
+            files: string[];
+            /**
+             * Source
+             * @default
+             */
+            source: string;
+            /**
+             * Statement
+             * @default
+             */
+            statement: string;
+        };
+        /** CliRecord */
+        CliRecord: {
+            /**
+             * Commit
+             * @default
+             */
+            commit: string;
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /**
+             * Step
+             * @default
+             */
+            step: string;
+        };
+        /** CliResult */
+        CliResult: {
+            /**
+             * Answered
+             * @default []
+             */
+            answered: string[];
+            /**
+             * Commits
+             * @default []
+             */
+            commits: string[];
+            /**
+             * Current Rec Tag
+             * @default
+             */
+            current_rec_tag: string;
+            /**
+             * Echo
+             * @default
+             */
+            echo: string;
+            preview?: components["schemas"]["CliPreview"] | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Rec Tag
+             * @default
+             */
+            rec_tag: string;
+            /**
+             * Records
+             * @default []
+             */
+            records: components["schemas"]["CliRecord"][];
+            /**
+             * Released
+             * @default []
+             */
+            released: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "written" | "refused" | "stopped" | "preview";
+        };
         /** Column */
         Column: {
             /** Cards */
@@ -428,6 +558,17 @@ export interface components {
             schema: 2;
             view: components["schemas"]["BoardView"];
         };
+        /** Envelope[CliResult] */
+        Envelope_CliResult_: {
+            meta: components["schemas"]["Meta"];
+            /**
+             * Schema
+             * @default 2
+             * @constant
+             */
+            schema: 2;
+            view: components["schemas"]["CliResult"];
+        };
         /** Envelope[DecisionsView] */
         Envelope_DecisionsView_: {
             meta: components["schemas"]["Meta"];
@@ -460,6 +601,17 @@ export interface components {
              */
             schema: 2;
             view: components["schemas"]["OwnerSessionView"];
+        };
+        /** Envelope[PreviewView] */
+        Envelope_PreviewView_: {
+            meta: components["schemas"]["Meta"];
+            /**
+             * Schema
+             * @default 2
+             * @constant
+             */
+            schema: 2;
+            view: components["schemas"]["PreviewView"];
         };
         /** Envelope[QuestionsView] */
         Envelope_QuestionsView_: {
@@ -610,6 +762,18 @@ export interface components {
         PrToken: {
             /** Pr */
             pr: number;
+        };
+        /**
+         * PreviewView
+         * @description What the write would do, as the CLI's dry run says; `confirm` lets this login write exactly it within 10 minutes;
+         *     `waiting_type` is the type the item has in Waiting for you, None when it does not wait.
+         */
+        PreviewView: {
+            /** Confirm */
+            confirm: string;
+            result: components["schemas"]["CliResult"];
+            /** Waiting Type */
+            waiting_type: ("escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision") | "open-question" | null;
         };
         /** QuestionRow */
         QuestionRow: {
@@ -1286,6 +1450,220 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_OwnerSessionView_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Length Required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    make_preview_api_owner_previews_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    [key: string]: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_PreviewView_"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Length Required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    make_reply_api_owner_replies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    [key: string]: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_CliResult_"];
                 };
             };
             /** @description Bad Request */

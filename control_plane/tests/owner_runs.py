@@ -1,5 +1,6 @@
 """What the owner API's tests share: the real app over a real memory, asked on the owner host the way the front end asks it,
-a login made from a freshly minted code, and a clock the test moves."""
+a login made from a freshly minted code, and a clock the test moves. The scripted `harness owner` is allowed above the CLI
+boundary because test_owner_runner.py's real-CLI test and the slice's e2e cross it."""
 
 from __future__ import annotations
 
@@ -20,8 +21,9 @@ from control_plane.tests.control_plane_runs import PUBLIC_PORT, REPOSITORY_ROOT,
 from harness_control_plane.app import create_app
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.origin import PublicOrigin
+from harness_control_plane.owner.forms import OwnerAction
 from harness_control_plane.owner.keys import OwnerKey
-from harness_control_plane.owner.runner import OwnerRunner
+from harness_control_plane.owner.runner import CliPreview, CliRecord, CliResult, OwnerRunner
 from harness_control_plane.owner.unlock import UnlockCodes
 from harness_control_plane.settings import WebSettings
 
@@ -107,3 +109,36 @@ def attempt_results(locations: ProjectLocations) -> list[str]:
 def with_last_character_changed(text: str) -> str:
     """A token one character off: it cannot pass by accident, as an empty or random one might."""
     return text[:-1] + ("a" if text[-1] != "a" else "b")
+
+
+class RunnerCall(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    action: OwnerAction
+    dry_run: bool
+
+
+PREVIEWED = CliResult(status="preview", rec_tag="rec:dd0a9124",
+                      preview=CliPreview(statement="ok", files=["decisions/D-CTO-0007.md"], source="Mira via control plane; rec:dd0a9124"))
+WRITTEN = CliResult(status="written", rec_tag="rec:dd0a9124", commits=["c0ffee1"], echo="Recorded via control plane: D-CTO-0007 = 'ok'",
+                    records=[CliRecord(step="verdict", id="D-CTO-0007", commit="c0ffee1")])
+
+
+class ScriptedRunner:
+    """Answers a dry run and a write as scripted and records every call; `on_write` stands for what the write changes in memory."""
+
+    def __init__(self, previewed: CliResult = PREVIEWED, written: CliResult = WRITTEN, on_write: Callable[[], None] = lambda: None) -> None:
+        self.previewed = previewed
+        self.written = written
+        self.on_write = on_write
+        self.calls: list[RunnerCall] = []
+
+    def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
+        self.calls.append(RunnerCall(action=action, dry_run=dry_run))
+        if dry_run:
+            return self.previewed
+        self.on_write()
+        return self.written
+
+    def writes(self) -> list[RunnerCall]:
+        return [call for call in self.calls if not call.dry_run]
