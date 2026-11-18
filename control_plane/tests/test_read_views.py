@@ -17,7 +17,7 @@ from harness_control_plane.layout import ProjectLocations
 CAPTURED_VIEWS = json.loads((Path(__file__).parent / "read_views.json").read_text(encoding="utf-8"))
 # Each secret matches one scrub rule, and sits where memory text reaches a view by its own path.
 SECRET_IN_A_LIST = "ghp_abcdefghijklmnopqrstuvwx"
-SECRET_IN_A_SECTION_NAME = "anna.secret@example.org"
+SECRET_IN_A_SECTION_NAME = "mira.secret@example.org"
 SECRET_IN_A_TASK_FIELD = "AKIAABCDEFGHIJKLMNOP"
 SECRET_IN_ANSWERED_BY = "ops-lead@example.net"
 SECRET_PLACES = {

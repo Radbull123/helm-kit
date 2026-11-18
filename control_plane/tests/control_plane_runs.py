@@ -62,7 +62,7 @@ def shown_text(tokens: list[dict[str, object]]) -> str:
 
 PROJECT_FOLDER = "my project"  # a space, so every path the launcher passes on must be quoted
 PROJECT_FILE = (
-    '{"schema_version": 1, "owner": "human:anna", "memory_dir": "helm-memory", "profiles": ["~/.claude"], '
+    '{"schema_version": 1, "owner": "human:mira", "memory_dir": "helm-memory", "profiles": ["~/.claude"], '
     '"wiring": "settings.local.json"}\n'
 )
 WEB_FOLDER = Path("harness") / "control_plane" / "web"
