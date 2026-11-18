@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from harness_control_plane.memory.created import created_date
-from harness_control_plane.memory.graph import MENTIONED_IN
+from harness_control_plane.memory.graph import MENTIONED_IN, RelationName
 from harness_control_plane.memory.records import Record, text_list
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.snapshot import Snapshot
@@ -15,8 +15,8 @@ from harness_control_plane.views.repository import RecordRepository, newest_firs
 from harness_control_plane.views.summary import Summary, TextSection, as_text, kind_label_of, summary_of
 from harness_control_plane.views.tokens import Token
 
-RELATION_ORDER = ("tasks", "questions", "decisions", "escalations", "evidence", "actions", MENTIONED_IN)
-RELATION_LABELS = {"tasks": "Tasks", "questions": "Questions", "decisions": "Decisions", "escalations": "Escalations",
+RELATION_ORDER: tuple[RelationName, ...] = ("tasks", "questions", "decisions", "escalations", "evidence", "actions", MENTIONED_IN)
+RELATION_LABELS: dict[RelationName, str] = {"tasks": "Tasks", "questions": "Questions", "decisions": "Decisions", "escalations": "Escalations",
                    "evidence": "Evidence", "actions": "Actions (external steps)", MENTIONED_IN: "Mentioned in"}
 GENERIC_HIDDEN_FACTS = frozenset({"id", "legacy_ids", "provenance", "recorded_at"})
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from typing import Literal
 
 from pydantic import Field
 
@@ -10,10 +11,11 @@ from harness_control_plane.memory.records import AnswerNote, Kind, Record, text_
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.settings import IdVocabulary
 
-RELATION_OF_KIND: dict[Kind, str] = {"task": "tasks", "question": "questions", "decision": "decisions", "escalation": "escalations", "evidence": "evidence", "action": "actions"}
-MENTIONED_IN = "mentioned_in"
+RelationName = Literal["tasks", "questions", "decisions", "escalations", "evidence", "actions", "mentioned_in"]
+RELATION_OF_KIND: dict[Kind, RelationName] = {"task": "tasks", "question": "questions", "decision": "decisions", "escalation": "escalations", "evidence": "evidence", "action": "actions"}
+MENTIONED_IN: RelationName = "mentioned_in"
 
-Relations = dict[str, set[str]]
+Relations = dict[RelationName, set[str]]
 
 
 class MemoryIndex(FrozenModel):

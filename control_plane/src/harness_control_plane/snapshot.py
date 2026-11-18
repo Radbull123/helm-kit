@@ -60,7 +60,7 @@ class SnapshotBuilder:
         return self.loader.fingerprint()
 
     def build(self, full: bool = False) -> Snapshot:
-        repository = RecordRepository(index=self.loader.load(full))
+        repository = RecordRepository.of(self.loader.load(full))
         return Snapshot(repository=repository, waiting=WaitingBuilder(repository).build(), loaded_at=self.clock())
 
 

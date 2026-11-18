@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from harness_control_plane.memory.graph import MemoryIndex, Relations
+from pydantic import PrivateAttr
+
+from harness_control_plane.memory.graph import MemoryIndex, RelationName, Relations
 from harness_control_plane.memory.records import AnswerNote, Kind, Record
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.views import tokens
@@ -24,17 +26,25 @@ def newest_first(records: list[Record]) -> list[Record]:
 
 
 class RecordRepository(FrozenModel):
-    index: MemoryIndex
+    """Built by `of(index)`; the index stays private, so a view reaches records only through these methods."""
+
+    _index: MemoryIndex = PrivateAttr()
+
+    @classmethod
+    def of(cls, index: MemoryIndex) -> RecordRepository:
+        repository = cls()
+        repository._index = index
+        return repository
 
     @property
     def modules(self) -> list[str]:
-        return self.index.modules
+        return self._index.modules
 
     def get(self, record_id: str) -> Record | None:
-        return self.index.records.get(record_id)
+        return self._index.records.get(record_id)
 
     def all_records(self) -> list[Record]:
-        return list(self.index.records.values())
+        return list(self._index.records.values())
 
     def of_kind(self, kind: Kind) -> list[Record]:
         return [record for record in self.all_records() if record.kind == kind]
@@ -46,26 +56,26 @@ class RecordRepository(FrozenModel):
         return [record for record in self.all_records() if is_open_question(record) and record.module == module]
 
     def related(self, record_id: str) -> Relations:
-        return self.index.relations[record_id]
+        return self._index.relations[record_id]
 
-    def related_records(self, record_id: str, relation: str) -> list[Record]:
+    def related_records(self, record_id: str, relation: RelationName) -> list[Record]:
         """The index relates only records it holds, so a linked id it lacks is a broken index and raises."""
-        return [self.index.records[linked_id] for linked_id in self.related(record_id).get(relation, set())]
+        return [self._index.records[linked_id] for linked_id in self.related(record_id).get(relation, set())]
 
     def prs_of(self, record: Record) -> list[int]:
         """A record's own PRs; a task also has those of its actions and evidence."""
-        pr_numbers = set(self.index.prs.get(record.id, []))
+        pr_numbers = set(self._index.prs.get(record.id, []))
         if record.kind == "task":
             for relation in PR_SOURCES_OF_A_TASK:
                 for linked_id in self.related(record.id).get(relation, set()):
-                    pr_numbers.update(self.index.prs.get(linked_id, []))
+                    pr_numbers.update(self._index.prs.get(linked_id, []))
         return sorted(pr_numbers)
 
     def answer_to(self, question_id: str) -> AnswerNote | None:
-        return self.index.answers.get(question_id)
+        return self._index.answers.get(question_id)
 
     def open_digest_day(self, decision_id: str) -> str:
-        return self.index.open_digest_days.get(decision_id, "")
+        return self._index.open_digest_days.get(decision_id, "")
 
     def tokens(self, text: str) -> list[Token]:
-        return tokens.split(self.index, text)
+        return tokens.split(self._index, text)
