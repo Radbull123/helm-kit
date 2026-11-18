@@ -19,16 +19,18 @@ from typing import NamedTuple, TextIO
 import pytest
 
 from helm_kit.cli import main
+from helm_kit.kit_tree import FRONT_END_MANIFEST_PATH, front_end_engines
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 # This checkout's own front-end packages, which a developer and CI install with `npm ci --ignore-scripts`.
 FRONT_END_PACKAGES = REPOSITORY_ROOT / "control_plane" / "web" / "node_modules"
+FRONT_END_MANIFEST = REPOSITORY_ROOT / FRONT_END_MANIFEST_PATH
 FRONT_END_MARKER = "front_end"
 VITE_ENTRY = "vite/bin/vite.js"
 NODE_TOOLS = ("node", "npm")
-NODE_NOT_ON_PATH = "node or npm is not on PATH; install Node.js 22.12 or newer, for example: brew install node"
+NODE_NOT_ON_PATH = "node or npm is not on PATH; install Node.js {engines}, for example: brew install node"
 FRONT_END_PACKAGES_MISSING = (
     "the front end's packages are missing; run: cd control_plane/web && npm ci --ignore-scripts"
 )
@@ -275,7 +277,8 @@ def front_end_prerequisites(request: pytest.FixtureRequest) -> None:
     if request.node.get_closest_marker(FRONT_END_MARKER) is None:
         return
     if any(shutil.which(tool) is None for tool in NODE_TOOLS):
-        pytest.fail(NODE_NOT_ON_PATH)
+        engines = front_end_engines(FRONT_END_MANIFEST.read_text(), str(REPOSITORY_ROOT))
+        pytest.fail(NODE_NOT_ON_PATH.format(engines=engines))
     if not (FRONT_END_PACKAGES / VITE_ENTRY).is_file():
         pytest.fail(FRONT_END_PACKAGES_MISSING)
 

@@ -51,7 +51,7 @@ def allows(engines: str, version: str) -> bool:
     """Whether `version` (`X.Y.Z`) lies inside one of the range's terms; raises `UnreadableRange` for a range or a
     version outside the grammar.
 
-    A pre-release is never inside: npm lets one through only for a term that names a pre-release, and no term here can.
+    A pre-release is never inside, whatever the range: stricter than npm, whose engines check lets one through.
     """
     matched = VERSION.match(version)
     if matched is None:
