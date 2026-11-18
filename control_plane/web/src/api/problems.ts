@@ -7,6 +7,10 @@ const PROBLEM_SENTENCES = {
   'not-found': 'The Control Plane has nothing at this address.',
 } as const;
 
+function refusedSentence(reason: string): string {
+  return `The Control Plane refused this request: ${reason}.`;  // a template, not String.replace, so a `$&` in the reason stays text
+}
+
 export function problemSentence(problem: ApiError): string {
   switch (problem.kind) {
     case 'server-down':
@@ -14,7 +18,7 @@ export function problemSentence(problem: ApiError): string {
     case 'not-found':
       return PROBLEM_SENTENCES[problem.kind];
     case 'refused':
-      return `The Control Plane refused this request: ${problem.reason}.`;  // a template, so a `$&` in the reason stays text
+      return refusedSentence(problem.reason);
     default:
       return assertNever(problem);
   }
