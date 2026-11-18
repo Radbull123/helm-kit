@@ -55,6 +55,9 @@ from kit.tests.helm_kit_runs import (
 MEMORY_FOLDER = "helm-memory"
 FIX_LINE_MARK = "- "
 DOWNLOAD_FIX_LINE = "- run the command again once npm can download the packages the release's lock names"
+OFFLINE_FIX_LINE = (
+    "- unset npm_config_offline, or run the command again once npm can download the packages the release's lock names"
+)
 # npm's own settings, which a shell may export to reach a registry through a proxy; neither changes this offline install.
 NPM_SETTINGS = {"HTTPS_PROXY": "http://proxy.invalid:3128", "npm_config_update_notifier": "false"}
 OWNER_KEY = "the-owner-key"
@@ -304,7 +307,7 @@ def test_install__when_npm_ci_fails__then_the_install_is_undone_quoting_npm(host
     [
         pytest.param(NPM_CI_NO_DNS, [DOWNLOAD_FIX_LINE], id="the registry's name does not resolve"),
         pytest.param(NPM_CI_CONNECTION_REFUSED, [DOWNLOAD_FIX_LINE], id="the registry refuses the connection"),
-        pytest.param(NPM_CI_NOT_CACHED, [DOWNLOAD_FIX_LINE], id="the shell keeps npm offline and its cache lacks a package"),
+        pytest.param(NPM_CI_NOT_CACHED, [OFFLINE_FIX_LINE], id="the shell keeps npm offline and its cache lacks a package"),
         pytest.param(NPM_CI_OUT_OF_SYNC, [], id="the lock disagrees with package.json"),
     ],
 )
