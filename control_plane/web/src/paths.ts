@@ -2,3 +2,7 @@
 export function recordPath(recordId: string): string {
   return `/r/${encodeURIComponent(recordId)}`;
 }
+
+export function boardPath(module: string): string {
+  return `/board/${encodeURIComponent(module)}`;
+}

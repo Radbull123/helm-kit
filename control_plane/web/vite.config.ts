@@ -1,8 +1,11 @@
-// The page a person opens: on 127.0.0.1 only, it tells the launcher the port it took and hands every path but its
-// own to the API, with Host, Origin and cookies unchanged.
+// The page a person opens: on 127.0.0.1 only, it tells the launcher the port it took, draws the app, hands /api and the
+// pages the server still draws to the API (with Host, Origin and cookies unchanged), and serves nothing of its own folder
+// but the app.
 import { closeSync, writeSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import tailwindcss from '@tailwindcss/vite';
+import vue from '@vitejs/plugin-vue';
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 
 const LOOPBACK_HOST = '127.0.0.1';
@@ -11,8 +14,16 @@ const OWNER_HOST = 'helm-cp.localhost';
 // Vite injects this file's own URL when it bundles the config, so this is control_plane/web wherever the copy lives.
 const WEB_FOLDER = fileURLToPath(new URL('.', import.meta.url));
 const STRICT_PORT_ON = '1';
-// Vite's own paths (/@vite, /@fs, /@id), the app's sources and its packages stay with Vite; the rest is the API's.
-const API_PATHS = '^/(?!@|src/|node_modules/)';
+// Pages the server still draws; each slice that draws a screen in Vue takes its prefix out. Everything else is the app's.
+const SERVER_PAGES = ['board', 'r', 'questions', 'decisions', 'search', 'waiting', 'owner', 'design'];
+// Home (`/`, with or without a query) stays the server's until the app draws it.
+const API_PATHS = `^/(?:$|\\?|(?:api|${SERVER_PAGES.join('|')})(?:[/?]|$))`;
+// Vite 8.3.5's own default deny list, copied whole: a `deny` given here replaces the default rather than adding to it
+// (mergeWithDefaultsRecursively), and the default is not exported. Source: node_modules/vite/dist/node/chunks/node.js,
+// serverConfigDefaults.fs.deny (lines 25176-25183 in 8.3.5). Re-copy it whenever the vite pin moves.
+const VITE_DEFAULT_DENY = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**'];
+// The web folder's own configuration is not a page: Vite serves the app's sources, never these.
+const CONFIG_FILES = ['package.json', 'package-lock.json', 'tsconfig.json', '*.config.ts', '*.config.js'];
 
 const LAUNCHER_CHECK_MS = 1000;
 const ORPHAN_EXIT_CODE = 1;
@@ -101,12 +112,10 @@ export default defineConfig({
     allowedHosts: [OWNER_HOST],
     // Vite's default answers any localhost origin, another dev server's page included; nothing here is shared cross-origin.
     cors: false,
-    // No deny list is given: a list would replace Vite's default (.env, .env.*, keys and certificates, .npmrc, .yarnrc.yml,
-    // .git; Vite's serverConfigDefaults), and that default must hold.
-    fs: { strict: true, allow: [WEB_FOLDER] },
+    fs: { strict: true, allow: [WEB_FOLDER], deny: [...VITE_DEFAULT_DENY, ...CONFIG_FILES] },
     proxy: {
       [API_PATHS]: { target: launcher.HELM_CP_API_ORIGIN, changeOrigin: false, xfwd: false },
     },
   },
-  plugins: [portReport(), launcherWatchdog(), securityHeaders()],
+  plugins: [vue(), tailwindcss(), portReport(), launcherWatchdog(), securityHeaders()],
 });

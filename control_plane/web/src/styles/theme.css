@@ -1,0 +1,15 @@
+@import "tailwindcss" source(none);
+/* Scan the app's own sources only, whatever the host's .gitignore says about harness/. */
+@source "../";
+@source "../../index.html";
+@theme static {
+  --color-*: initial;                /* no default palette: colours come only from the tokens */
+  --color-bg: #101012; --color-card: #19191c; --color-raised: #212125; --color-hover: #26262b; --color-line: #2b2b31;
+  --color-strong: #ececf0; --color-ink: #c6c7ce; --color-muted: #8a8c96; --color-faint: #5e6069;
+  --color-accent: #a093f5; --color-accent-bg: #27223f; --color-accent-solid: #5f50cf; --color-on-solid: #f4f4f8; --color-link: #a093f5;
+  --color-s-neutral: #8a8c96; --color-s-blue: #3572d4; --color-s-purple: #6a58d6; --color-s-red: #c2494d; --color-s-green: #2b8a59; --color-s-amber: #cfa046;
+  --color-t-blue: #1b2740; --color-t-purple: #27223f; --color-t-red: #3a2022; --color-t-green: #19301f; --color-t-amber: #322a17;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --breakpoint-wide: 900px;
+}

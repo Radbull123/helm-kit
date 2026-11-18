@@ -42,6 +42,9 @@ CROSS_ORIGIN_PATHS = (VITE_SOURCE, "/api/home")  # Vite's own file, and a reply 
 # Files inside the front end's own folder that Vite's default deny list keeps back; a list that drops them serves them.
 WEB_SECRETS = {".npmrc": "//registry.npmjs.org/:_authToken=npm-test-token\n", "x.key": "-----BEGIN PRIVATE KEY-----\n",
                ".env.local": "VITE_TOKEN=local-test-token\n"}
+FRONT_END_PAGE = b'<div id="app"></div>'
+SERVER_PAGE = b'<header class="top">'
+CONFIG_FILES = ("/package.json", "/package-lock.json", "/tsconfig.json", "/vite.config.ts", "/vitest.config.ts", "/eslint.config.js")
 
 
 def raw_file_path(file: Path) -> str:
@@ -146,8 +149,30 @@ def test_front_end_server__when_another_origin_asks__then_no_reply_allows_it(pro
 
 def test_page__when_the_browser_loads_it__then_it_cannot_be_framed(project, owner_environ, start_harness_web):
     port = start_harness_web(project, owner_environ).port()
-    for path in ("/", f"/board/{MODULE}", VITE_SOURCE):
+    for path in ("/", "/no/such/screen", f"/board/{MODULE}", VITE_SOURCE):
         reply = fetch(port, path, f"{LOOPBACK}:{port}")
         assert reply.status == 200, path
         assert "frame-ancestors 'none'" in reply.headers.get("content-security-policy", ""), path
         assert reply.headers.get("x-frame-options") == "DENY", path
+
+
+@pytest.mark.parametrize(("path", "drawn_by_the_front_end"), [
+    ("/", False), ("/no/such/screen", True), (f"/board/{MODULE}", False), ("/design", False),
+])
+def test_page__when_the_browser_asks_for_it__then_the_server_that_draws_its_screen_answers(
+    project, owner_environ, start_harness_web, path, drawn_by_the_front_end
+):
+    port = start_harness_web(project, owner_environ).port()
+    reply = fetch(port, path, f"{LOOPBACK}:{port}")
+    assert reply.status == 200, reply.body
+    assert (FRONT_END_PAGE in reply.body, SERVER_PAGE in reply.body) == (drawn_by_the_front_end, not drawn_by_the_front_end)
+
+
+def test_front_end_server__when_asked_for_its_own_configuration__then_it_refuses(project, owner_environ, start_harness_web):
+    # The secrets Vite's default deny list covers sit in the web folder, so a default dropped from `deny` goes red.
+    for name, text in WEB_SECRETS.items():
+        (project / WEB_FOLDER / name).write_text(text)
+    asked = (*CONFIG_FILES, *(f"/{name}" for name in WEB_SECRETS))
+    port = start_harness_web(project, owner_environ).port()
+    statuses = {path: fetch(port, path, f"{LOOPBACK}:{port}").status for path in asked}
+    assert statuses == dict.fromkeys(asked, HTTPStatus.FORBIDDEN)

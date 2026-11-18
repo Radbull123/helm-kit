@@ -590,6 +590,10 @@ Intake runs on the interactive Claude login of the profile. It reads the sources
 | The API does not start within 10 seconds of the front end reporting its port | Exit 1: `harness web: the API did not start, so nothing is running; its last lines are above` *(not reproduced)* |
 | The front end ends while the Control Plane runs | `harness web` notices within a second, stops the API, removes the run record and exits 1: `harness web: the front end stopped, so the Control Plane stopped too; start it again with: harness web` |
 | The API ends while the Control Plane runs | `harness web` notices within a second, stops the front end, removes the run record and exits 1: `harness web: the API stopped, so the Control Plane stopped too; its last lines are above; start it again with: harness web` *(not reproduced: nothing outside the launcher can end its API)* |
+| The API stops answering while a page is open | The page says `The Control Plane's server is not answering. Showing what was last read.` and keeps what it shows |
+| The Control Plane was upgraded while a page was open | `The Control Plane was upgraded. Reload the page.` |
+| The API has no view at the address asked | `The Control Plane has nothing at this address.` |
+| The API refuses the request, for example for a foreign host | `The Control Plane refused this request: <reason>.` |
 | `harness web` itself is killed outright (SIGKILL) | Nothing is printed; the front end it left behind looks its launcher up by pid, finds it gone and ends itself within two seconds. A `node` that is a version manager's shim, which runs the real node as its child, does not count as gone |
 
 ### The control-plane key

@@ -1,0 +1,8 @@
+import { expect, test } from 'vitest';
+import { boardPath } from './paths';
+
+const RESERVED = 'a b/c&d';
+
+test('paths__when_a_module_name_has_reserved_characters__then_it_stays_one_value', () => {
+  expect([boardPath(RESERVED)]).toEqual(['/board/a%20b%2Fc%26d']);
+});

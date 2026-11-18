@@ -1,0 +1,41 @@
+// What the frame draws from a view's meta: the top bar's links and the foot line (pages.py:52-54, 365-378).
+import type { Meta } from './api/client';
+import { boardPath } from './paths';
+
+export const BRAND = 'Control Plane';
+export const SEARCH_PLACEHOLDER = 'Go to id (PROJ-001, Q-team-0001, D-T-0001) or search titles';
+export const DESIGN_NAV = 'design';
+
+export interface NavItem {
+  readonly key: string;
+  readonly to: string;
+  readonly label: string;
+  readonly count?: number;
+}
+
+export function navigationFor(meta: Meta | undefined): readonly NavItem[] {
+  const boards = (meta?.modules ?? []).map((module) => ({ key: `board:${module}`, to: boardPath(module), label: `${capitalised(module)} board` }));
+  const waiting = meta ? { count: meta.waiting_total } : {};
+  return [
+    ...boards,
+    { key: 'questions', to: '/questions', label: 'Questions' },
+    { key: 'decisions', to: '/decisions', label: 'Decisions' },
+    { key: 'waiting', to: '/waiting', label: 'Waiting for you', ...waiting },
+    { key: DESIGN_NAV, to: '/design', label: 'Design book' },
+  ];
+}
+
+export function footLine(meta: Meta): string {
+  return `Read-only view of ${meta.memory_name}, read at ${readTime(meta.loaded_at)}.`;
+}
+
+function capitalised(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();  // Python's str.capitalize, as top_links used
+}
+
+function readTime(loadedAt: string): string {
+  const read = new Date(loadedAt);
+  const twoDigits = (part: number) => String(part).padStart(2, '0');
+  return `${read.getFullYear()}-${twoDigits(read.getMonth() + 1)}-${twoDigits(read.getDate())} `
+    + `${twoDigits(read.getHours())}:${twoDigits(read.getMinutes())}:${twoDigits(read.getSeconds())}`;
+}

@@ -1,2 +1,9 @@
-// The Vue app mounts here from S1b on; until then the API serves every page through Vite's proxy.
-export {};
+// The app: its router, Vue Query for every read, and the one stylesheet.
+import './styles/theme.css';
+import { VueQueryPlugin } from '@tanstack/vue-query';
+import { createApp } from 'vue';
+import { createWebHistory } from 'vue-router';
+import App from './App.vue';
+import { createAppRouter } from './router';
+
+createApp(App).use(createAppRouter(createWebHistory())).use(VueQueryPlugin).mount('#app');

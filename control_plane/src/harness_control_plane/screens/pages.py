@@ -50,7 +50,7 @@ QUESTION_COLUMNS = (("Pri", "priority"), ("Id", "id"), ("Question", "title"), ("
 DECISION_COLUMNS = (("Id", "id"), ("Decision", "title"), ("Status", "status"), ("By", "by"), ("Question", "question"), ("Created", "created"))
 DECISION_STATUS_CHIPS = (("all", ""), ("waiting for approval", "waiting"), ("active", "active"), ("replaced", "replaced"))
 FOOT_PREFIX = "Read-only view of {memory}, read at "
-BRAND_HTML = '<a href="/">Control plane</a>'
+BRAND_HTML = '<a href="/">Control Plane</a>'
 SEARCH_PLACEHOLDER = "Go to id (PROJ-001, Q-team-0001, D-T-0001) or search titles"
 
 
@@ -373,7 +373,7 @@ class PageDrawer:
         failure_line = components.foot(failure_note) if failure_note else ""
         top = components.top_bar(BRAND_HTML, self.top_links(modules, waiting_count), drawn.current, SEARCH_PLACEHOLDER)
         return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{esc(drawn.title)} · Control plane</title><style>{DESIGN_STYLE}</style></head><body>
+<title>{esc(drawn.title)} · Control Plane</title><style>{DESIGN_STYLE}</style></head><body>
 {top}
 <main>{drawn.body}</main>{components.foot(f"{FOOT_PREFIX.format(memory=esc(self.memory_name))}{stamp}.")}{failure_line}</body></html>""".encode("utf-8")
 
