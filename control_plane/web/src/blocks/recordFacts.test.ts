@@ -40,8 +40,9 @@ test.each([
 });
 
 test('priorityOf__when_the_facts_carry_a_priority__then_it_is_the_badge_and_the_rail_leaves_it_out', () => {
-  const facts = [{ label: 'Priority', tokens: [{ text: 'P1' }] }, { label: 'Where', tokens: [{ text: 'billing' }] }];
-  expect(priorityOf(facts)).toBe('P1');
-  expect(railFacts(facts)).toEqual([{ name: 'Where', tokens: [{ text: 'billing' }] }]);
-  expect(priorityOf([facts[1]!])).toBeNull();
+  const priorityFact = { label: 'Priority', tokens: [{ text: 'P1' }] };
+  const whereFact = { label: 'Where', tokens: [{ text: 'billing' }] };
+  expect(priorityOf([priorityFact, whereFact])).toBe('P1');
+  expect(railFacts([priorityFact, whereFact])).toEqual([{ name: 'Where', tokens: [{ text: 'billing' }] }]);
+  expect(priorityOf([whereFact])).toBeNull();
 });
