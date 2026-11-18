@@ -2,19 +2,22 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 from pydantic_settings import CliApp, CliSettingsSource
 
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.settings import ENV_PREFIX, setting_reason
 
 LAUNCH_PROGRAM = "harness web"
 UNLOCK_PROGRAM = "harness web unlock"
 SETTING_OF_OPTION = {"port": "port", "memory": "memory_root"}
 REASON_SEPARATOR = "; "
 OPTION_MARK = "--"
+LOCATION_SEPARATOR = "."
+INVALID_SETTING = "{setting}: {reason}; {program} --help says what each option takes"
 
 
 class WebOptions(FrozenModel):
@@ -45,3 +48,19 @@ def read_options[Options: BaseModel](model: type[Options], argv: Sequence[str], 
         return CliApp.run(model, cli_args=list(argv), cli_settings_source=source)
     except ValidationError as error:
         source.root_parser.error(REASON_SEPARATOR.join(f"--{detail['loc'][0]}: {detail['msg']}" for detail in error.errors()))
+
+
+def typed_as(setting: str, options: WebOptions, environ: Mapping[str, str]) -> str | None:
+    """The option or variable that chose `setting`, as the owner typed it; None when neither did."""
+    variable = ENV_PREFIX + setting.upper()
+    # pydantic-settings reads variables whatever their case.
+    return options.option_for(setting) or next((variable for name in environ if name.upper() == variable), None)
+
+
+def invalid_settings(error: ValidationError, options: WebOptions, environ: Mapping[str, str], program: str) -> list[str]:
+    """One line per refused setting, named as the owner typed it, else as the settings file names it."""
+    return [INVALID_SETTING.format(
+                setting=typed_as(str(detail["loc"][0]), options, environ)
+                or LOCATION_SEPARATOR.join(str(part) for part in detail["loc"]),
+                reason=setting_reason(detail), program=program)
+            for detail in error.errors()]

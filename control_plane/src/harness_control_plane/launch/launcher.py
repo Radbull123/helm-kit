@@ -20,19 +20,13 @@ import uvicorn
 from pydantic import ValidationError
 
 from harness_control_plane.app import create_app
-from harness_control_plane.launch.command_line import LAUNCH_PROGRAM, LaunchOptions, read_options
+from harness_control_plane.launch.command_line import LAUNCH_PROGRAM, LaunchOptions, invalid_settings, read_options, typed_as
 from harness_control_plane.launch.front_end import FrontEndProcess, front_end_environment, front_end_problems
 from harness_control_plane.launch.ports import first_port
 from harness_control_plane.launch.run_guard import RunGuard, RunRecord
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.settings import (
-    ENV_PREFIX,
-    LOOPBACK_HOST,
-    SettingsFileUnreadable,
-    WebSettings,
-    setting_reason,
-)
+from harness_control_plane.settings import LOOPBACK_HOST, SettingsFileUnreadable, WebSettings
 
 PORT_REPORT_SECONDS = 30
 API_START_SECONDS = 10
@@ -45,7 +39,6 @@ EXIT_STOPPED = 0
 EXIT_FAILED = 1
 EXIT_REFUSED = 2
 API_LOG_LEVEL = "warning"
-LOCATION_SEPARATOR = "."
 PORT_SETTING = "port"
 
 MESSAGE_PREFIX = f"{LAUNCH_PROGRAM}: "
@@ -58,7 +51,6 @@ FRONT_END_STOPPED = "the front end stopped, so the Control Plane stopped too; st
 API_STOPPED = "the API stopped, so the Control Plane stopped too; its last lines are above; start it again with: harness web"
 PORT_IN_USE = "port {port} is in use; {source} pins it: choose another port there, or remove it to take the next free one"
 SETTINGS_FILE_PIN = "port in {settings_file}"
-INVALID_SETTING = "{setting}: {reason}; harness web --help says what each option takes"
 URL_LINE = "Control Plane: {url}"
 OWNER_LINE = "Owner: {owner_url} (unlock with harness web unlock)"
 
@@ -189,29 +181,13 @@ def port_is_free(port: int) -> bool:
     return True
 
 
-def typed_as(setting: str, options: LaunchOptions, environ: Mapping[str, str]) -> str | None:
-    """The option or variable that chose `setting`, as the owner typed it; None when neither did."""
-    variable = ENV_PREFIX + setting.upper()
-    # pydantic-settings reads variables whatever their case.
-    return options.option_for(setting) or next((variable for name in environ if name.upper() == variable), None)
-
-
-def invalid_settings(error: ValidationError, options: LaunchOptions, environ: Mapping[str, str]) -> list[str]:
-    """One line per refused setting, named as the owner typed it, else as the settings file names it."""
-    return [INVALID_SETTING.format(
-                setting=typed_as(str(detail["loc"][0]), options, environ)
-                or LOCATION_SEPARATOR.join(str(part) for part in detail["loc"]),
-                reason=setting_reason(detail))
-            for detail in error.errors()]
-
-
 def main(argv: Sequence[str]) -> int:
     options = read_options(LaunchOptions, argv, LAUNCH_PROGRAM)
     layout = HarnessLayout.of_this_copy()
     try:
         settings = WebSettings.for_copy(layout, Path.home(), **options.chosen())
     except ValidationError as error:
-        say_errors(invalid_settings(error, options, os.environ), sys.stderr)
+        say_errors(invalid_settings(error, options, os.environ, LAUNCH_PROGRAM), sys.stderr)
         return EXIT_REFUSED
     except SettingsFileUnreadable as error:
         say_errors([str(error)], sys.stderr)

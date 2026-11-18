@@ -395,6 +395,28 @@ def test_unlock__when_its_settings_file_is_not_a_json_object__then_it_refuses_in
 
 
 @pytest.mark.parametrize(
+    ("arguments", "settings_text", "named"),
+    [
+        (("--memory", NO_MEMORY_FOLDER), None, "harness web unlock: --memory: "),
+        ((), '{"port": 0}\n', "harness web unlock: port: "),
+    ],
+    ids=["--memory that is no memory folder", "a settings file's port 0"],
+)
+def test_unlock__when_a_setting_is_no_valid_value__then_it_refuses_in_one_line_naming_it_as_typed(
+    project, owner_environ, arguments, settings_text, named
+):
+    (project / NO_MEMORY_FOLDER).mkdir()
+    if settings_text is not None:
+        write_settings_file(project, settings_text)
+
+    unlocked = run_unlock(project, owner_environ, *arguments)
+
+    assert (unlocked.exit_code, unlocked.stdout) == (2, ""), unlocked
+    assert unlocked.stderr.splitlines() == [unlocked.stderr.rstrip("\n")], unlocked
+    assert unlocked.stderr.startswith(named), unlocked
+
+
+@pytest.mark.parametrize(
     ("remove_front_end", "node", "expected"),
     [
         (True, "22.12.0", ("the Control Plane's front end is not installed in", "npm ci --omit=dev --ignore-scripts")),

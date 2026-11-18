@@ -109,7 +109,7 @@ Unlock code: XXXX-XXXX-XXXX-XXXX
 Valid for 5 minutes, once. Type it at http://helm-cp.localhost:<port>/owner/unlock
 ```
 
-It refuses, exit 2, and prints no code, when that Control Plane is not running (`the Control Plane of this project is not running for <memory>; start it with: harness web (with the same --memory, if you used one), then run unlock again`) or is still starting (`the Control Plane of this project is starting; run harness web unlock again in a few seconds`). A settings file that is not a JSON object is refused the same way, exit 2, with the `harness web` sentence for it.
+It refuses, exit 2, and prints no code, when that Control Plane is not running (`the Control Plane of this project is not running for <memory>; start it with: harness web (with the same --memory, if you used one), then run unlock again`) or is still starting (`the Control Plane of this project is starting; run harness web unlock again in a few seconds`). A settings file that is not a JSON object is refused the same way, exit 2, with the `harness web` sentence for it. So is a setting that is no valid value, such as a `--memory` that is no memory folder or `port` 0 in the settings file: `harness web unlock: <setting>: <reason>; harness web unlock --help says what each option takes`, the setting named as it was typed.
 
 Open that address and type the code. Letter case, dashes and spaces do not matter.
 
@@ -168,7 +168,7 @@ A session's guard hook refuses agent writes under `.harness/`, so make the setti
 **A code covers only its issue time.** An unlock code carries its issue time and a signature made with the owner key, nothing else. It does not name a port, a project or a memory folder. Two panes that use the same key accept each other's codes.
 *What to do:* give each project its own key, in that project's `.env`. Never export the key in your shell: a shell key wins over every project's `.env`.
 
-**The memory folder must exist.** `harness web` and `harness web unlock` both stop with a ValidationError when the memory folder is missing or holds neither a `modules/` folder nor `STANDARD.md`.
+**The memory folder must exist.** `harness web` and `harness web unlock` both refuse in one line, exit 2, when the memory folder is missing or holds neither a `modules/` folder nor `STANDARD.md`.
 *What to do:* when you start the Control Plane with `--memory DIR`, run unlock with the same `--memory DIR`.
 
 **The pane does not follow `HARNESS_MEMORY_ROOT`.** That variable moves the CLI and the hooks to another memory folder. The pane still shows the project's own memory.
