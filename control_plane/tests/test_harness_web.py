@@ -621,7 +621,7 @@ def test_harness_web__when_no_npm_can_run__then_it_still_serves(tmp_path, projec
     ],
     ids=["port 1", "port 65535", "port 0", "port 65536", "a string", "a fraction", "a boolean", "no port"],
 )
-def test_port_report__when_the_port_is_not_one_integer_in_1_to_65535__then_it_is_refused(report, expected):
+def test_port_report__when_read__then_only_one_integer_in_1_to_65535_is_taken(report, expected):
     # The report comes through a pipe the test writes, as the front end would; the process only owns it.
     front_end_process = subprocess.Popen(["true"])
     report_reader, report_writer = os.pipe()
