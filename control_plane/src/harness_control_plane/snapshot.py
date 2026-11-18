@@ -40,7 +40,7 @@ def stamp_text(moment: float) -> str:
 class Snapshot(FrozenModel):
     """`failure` is set while the last check failed: the index shown is then the one read at `loaded_at`."""
 
-    index: MemoryIndex
+    repository: RecordRepository
     waiting: list[WaitingItem]
     loaded_at: float
     failure: ReloadFailure | None = None
@@ -60,8 +60,8 @@ class SnapshotBuilder:
         return self.loader.fingerprint()
 
     def build(self, full: bool = False) -> Snapshot:
-        index = self.loader.load(full)
-        return Snapshot(index=index, waiting=WaitingBuilder(RecordRepository(index)).build(), loaded_at=self.clock())
+        repository = RecordRepository(index=self.loader.load(full))
+        return Snapshot(repository=repository, waiting=WaitingBuilder(repository).build(), loaded_at=self.clock())
 
 
 class IndexCache:

@@ -92,16 +92,11 @@ def generic_facts(record: Record) -> list[FactEntry]:
 FACTS_BY_KIND: dict[str, Callable[[Record], list[FactEntry]]] = {"task": task_facts, "question": question_facts, "decision": decision_facts}
 
 
-def records_named(repository: RecordRepository, record_ids: set[str]) -> list[Record]:
-    return [record for record_id in record_ids if (record := repository.get(record_id)) is not None]
-
-
 def related_groups(repository: RecordRepository, found: Record) -> list[RelatedGroup]:
-    relations = repository.related(found.id)
     return [
-        RelatedGroup(relation=relation, label=RELATION_LABELS[relation], items=[summary_of(item) for item in newest_first(records_named(repository, relations[relation]))])
+        RelatedGroup(relation=relation, label=RELATION_LABELS[relation], items=[summary_of(item) for item in newest_first(linked)])
         for relation in RELATION_ORDER
-        if relations.get(relation)
+        if (linked := repository.related_records(found.id, relation))
     ]
 
 
@@ -127,7 +122,7 @@ def facts_of(repository: RecordRepository, found: Record) -> list[Fact]:
 
 
 def record_view(snapshot: Snapshot, record_id: str) -> RecordView | None:
-    repository = RecordRepository(snapshot.index)
+    repository = snapshot.repository
     found = repository.get(record_id)
     if found is None:
         return None

@@ -102,7 +102,7 @@ def question_row(repository: RecordRepository, item: Record) -> QuestionRow:
 
 def questions_view(snapshot: Snapshot, query: QuestionsQuery) -> QuestionsView:
     """A module the memory does not list is no module filter."""
-    repository = RecordRepository(snapshot.index)
+    repository = snapshot.repository
     every_question = repository.of_kind("question")
     modules = sorted({*repository.modules, *(item.module for item in every_question if item.module)})
     module = query.module if query.module in modules else ""

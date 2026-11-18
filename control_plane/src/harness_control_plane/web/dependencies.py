@@ -49,8 +49,8 @@ def serve_page(request: Request, screen_name: str, args: ScreenArgs) -> Response
     location = screen.redirect(view)
     if location:
         return RedirectResponse(location, status_code=HTTP_FOUND)
-    drawn = screen.draw(drawer, view, args, snapshot.index.modules)
-    return PageResponse(drawer.frame(drawn, snapshot.index.modules, snapshot.loaded_at, len(snapshot.waiting), snapshot.failure_note()))
+    drawn = screen.draw(drawer, view, args, snapshot.repository.modules)
+    return PageResponse(drawer.frame(drawn, snapshot.repository.modules, snapshot.loaded_at, len(snapshot.waiting), snapshot.failure_note()))
 
 
 def served_envelope(services: Services, build: Callable[[Snapshot], object | None]) -> Envelope[Any]:

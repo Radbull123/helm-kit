@@ -116,7 +116,7 @@ def decision_row(repository: RecordRepository, item: Record) -> DecisionRow:
 
 
 def decisions_view(snapshot: Snapshot, query: DecisionsQuery) -> DecisionsView:
-    repository = RecordRepository(snapshot.index)
+    repository = snapshot.repository
     every_decision = repository.of_kind("decision")
     text = query.words.strip()
     predicates: dict[str, Predicate[Record]] = {

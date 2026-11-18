@@ -78,7 +78,7 @@ class BoardQuery(ListQuery):
 
 
 def open_question_count(repository: RecordRepository, task: Record) -> int:
-    return sum(1 for question_id in repository.related(task.id).get("questions", set()) if (question := repository.get(question_id)) is not None and is_open_question(question))
+    return sum(1 for question in repository.related_records(task.id, "questions") if is_open_question(question))
 
 
 def card_of(repository: RecordRepository, task: Record) -> Card:
@@ -88,7 +88,7 @@ def card_of(repository: RecordRepository, task: Record) -> Card:
 
 def board_view(snapshot: Snapshot, module: str, query: BoardQuery) -> BoardView | None:
     """The default order, priority then id, has no direction, so a direction counts only with a chosen sort."""
-    repository = RecordRepository(snapshot.index)
+    repository = snapshot.repository
     module_tasks = repository.tasks_of(module)
     if not module_tasks:
         return None

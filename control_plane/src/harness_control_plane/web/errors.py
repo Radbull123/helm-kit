@@ -39,7 +39,7 @@ def framed_page(request: Request, drawn: Drawn, modules: list[str] | None, statu
     cache, drawer = services.cache, services.drawer
     if modules is None:
         snapshot = cache.current()
-        return PageResponse(drawer.frame(drawn, snapshot.index.modules, snapshot.loaded_at, len(snapshot.waiting), snapshot.failure_note()), status_code=status_code)
+        return PageResponse(drawer.frame(drawn, snapshot.repository.modules, snapshot.loaded_at, len(snapshot.waiting), snapshot.failure_note()), status_code=status_code)
     held = cache.snapshot
     return PageResponse(drawer.frame(drawn, modules, held.loaded_at, failure_note=held.failure_note()), status_code=status_code)
 

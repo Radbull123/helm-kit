@@ -8,7 +8,6 @@ from typing import Any, Literal, get_args
 from pydantic import Field
 
 from harness_control_plane.memory.created import created_date
-from harness_control_plane.memory.graph import MemoryIndex
 from harness_control_plane.memory.records import Record, text_list
 from harness_control_plane.memory.rectag import OWN_SECTION_OF_KIND
 from harness_control_plane.models import FrozenModel
@@ -167,12 +166,12 @@ def reply_item(repository: RecordRepository, waiting: list[WaitingItem], record_
     return None
 
 
-def type_label_of(index: MemoryIndex, waiting: list[WaitingItem], target_id: str, is_verdict: bool) -> str:
+def type_label_of(repository: RecordRepository, waiting: list[WaitingItem], target_id: str, is_verdict: bool) -> str:
     """The type the item has on the waiting page: a verdict targets the bound decision, an answer the question shown."""
     for item in waiting:
         if (item.type in VERDICT_TYPES) == is_verdict and target_id == (item.bound_id if is_verdict else item.id):
             return TYPE_LABELS[item.type]
-    target = index.records.get(target_id)
+    target = repository.get(target_id)
     if not is_verdict and target is not None and is_open_question(target):
         return TYPE_LABELS[OPEN_QUESTION]
     return NOT_WAITING_LABEL

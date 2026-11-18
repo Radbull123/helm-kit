@@ -5,7 +5,7 @@ from __future__ import annotations
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.snapshot import Snapshot
 from harness_control_plane.views.board import COLUMNS
-from harness_control_plane.views.repository import RecordRepository, newest_first
+from harness_control_plane.views.repository import newest_first
 from harness_control_plane.views.summary import Summary, summary_of
 
 NEWEST_DECISIONS_ON_HOME = 8
@@ -24,7 +24,7 @@ class HomeView(FrozenModel):
 
 
 def home_view(snapshot: Snapshot) -> HomeView:
-    repository = RecordRepository(snapshot.index)
+    repository = snapshot.repository
     per_module = []
     for module in repository.modules:
         module_tasks = repository.tasks_of(module)

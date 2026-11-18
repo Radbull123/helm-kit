@@ -37,7 +37,7 @@ class Meta(FrozenModel):
 
     @classmethod
     def of(cls, snapshot: Snapshot, settings: WebSettings) -> Self:
-        return cls(memory_name=settings.memory_root.name, modules=snapshot.index.modules, loaded_at=datetime.fromtimestamp(snapshot.loaded_at, UTC),
+        return cls(memory_name=settings.memory_root.name, modules=snapshot.repository.modules, loaded_at=datetime.fromtimestamp(snapshot.loaded_at, UTC),
                    failure_note=snapshot.failure_note(), waiting_total=len(snapshot.waiting), pr_url_base=settings.pr_url_base)
 
 
@@ -63,7 +63,7 @@ class ErrorEnvelope(VersionedReply):
 
 
 def envelope(snapshot: Snapshot, settings: WebSettings, view: Any) -> Envelope[Any]:
-    return Envelope(modules=snapshot.index.modules, meta=Meta.of(snapshot, settings), view=view)
+    return Envelope(modules=snapshot.repository.modules, meta=Meta.of(snapshot, settings), view=view)
 
 
 def error(message: str) -> ErrorEnvelope:

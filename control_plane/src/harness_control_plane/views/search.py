@@ -6,7 +6,6 @@ from pydantic import Field
 
 from harness_control_plane.models import FrozenModel, ListQuery
 from harness_control_plane.snapshot import Snapshot
-from harness_control_plane.views.repository import RecordRepository
 from harness_control_plane.views.summary import Summary, summary_of
 
 SEARCH_LIMIT = 100
@@ -22,7 +21,7 @@ class SearchView(FrozenModel):
 
 
 def search_view(snapshot: Snapshot, query: SearchQuery) -> SearchView:
-    repository = RecordRepository(snapshot.index)
+    repository = snapshot.repository
     wanted = query.words.strip()
     spellings = (wanted, wanted.upper(), wanted[:2].upper() + wanted[2:].lower())
     for spelling in spellings:
