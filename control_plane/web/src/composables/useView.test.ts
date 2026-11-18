@@ -13,11 +13,11 @@ function errorEnvelope(status: number, message: string): () => Promise<Response>
     { status, headers: { 'Content-Type': 'application/json' } }));
 }
 
-test.each<[ApiError['kind'], number, () => Promise<Response>]>([
-  ['server-down', 3, () => Promise.reject(new TypeError('fetch failed'))],
-  ['refused', 1, errorEnvelope(403, 'forbidden host')],
-  ['not-found', 1, errorEnvelope(404, 'not found')],
-])('useView__when_a_read_fails_as_%s__then_the_api_is_asked_%i_times', async (kind, asks, answer) => {
+test.each<[ApiError['kind'], string, number, () => Promise<Response>]>([
+  ['server-down', 'three_times', 3, () => Promise.reject(new TypeError('fetch failed'))],
+  ['refused', 'once', 1, errorEnvelope(403, 'forbidden host')],
+  ['not-found', 'once', 1, errorEnvelope(404, 'not found')],
+])('useView__when_a_read_fails_as_%s__then_the_api_is_asked_%s', async (kind, _asksInWords, asks, answer) => {
   const fetchView = vi.fn(answer);
   const source: ViewSource<ViewEnvelope> = {
     key: ['/api/home'],
