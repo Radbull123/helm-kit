@@ -23,7 +23,6 @@ NOT_RUNNING_EXIT = 2
 SETTINGS_REFUSED_EXIT = 2
 SECONDS_PER_MINUTE = 60
 UNLOCK_PATH = "/owner/unlock"
-MESSAGE_PREFIX = f"{UNLOCK_PROGRAM}: "
 NOT_RUNNING = ("the Control Plane of this project is not running for {memory}; start it with: harness web "
                "(with the same --memory, if you used one), then run unlock again")
 UNLOCK_STARTING = "the Control Plane of this project is starting; run harness web unlock again in a few seconds"
@@ -37,16 +36,16 @@ def main(argv: Sequence[str]) -> int:
         say_errors(invalid_settings(error, options, os.environ, UNLOCK_PROGRAM), sys.stderr, UNLOCK_PROGRAM)
         return SETTINGS_REFUSED_EXIT
     except SettingsFileUnreadable as error:
-        print(f"{MESSAGE_PREFIX}{error}", file=sys.stderr)
+        say_errors([str(error)], sys.stderr, UNLOCK_PROGRAM)
         return SETTINGS_REFUSED_EXIT
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     if owner_key is None:
-        print(f"{MESSAGE_PREFIX}no owner key: add {KEY_NAME} ({MIN_KEY_BYTES}+ bytes) to {settings.workspace_root / '.env'}", file=sys.stderr)
+        say_errors([f"no owner key: add {KEY_NAME} ({MIN_KEY_BYTES}+ bytes) to {settings.workspace_root / '.env'}"], sys.stderr, UNLOCK_PROGRAM)
         return NO_KEY_EXIT
     lookup = RunGuard.for_settings(settings).look()
     if lookup.record is None:
         refusal = UNLOCK_STARTING if lookup.state == "starting" else NOT_RUNNING.format(memory=shown_from_home(settings.memory_root.resolve()))
-        print(MESSAGE_PREFIX + refusal, file=sys.stderr)
+        say_errors([refusal], sys.stderr, UNLOCK_PROGRAM)
         return NOT_RUNNING_EXIT
     code = UnlockCodes(owner_key).mint(time.time())
     print(f"Unlock code: {code}")
