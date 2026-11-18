@@ -20,6 +20,7 @@ import pytest
 
 from helm_kit.cli import main
 from helm_kit.kit_tree import FRONT_END_MANIFEST_PATH, front_end_engines
+from helm_kit.project_tools import INSTALLED_PACKAGES_FILE
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
 
@@ -135,8 +136,6 @@ FRONT_END_FILES = {
 }
 NPM_LOCK_COMMAND = ("npm", "install", "--package-lock-only", "--ignore-scripts", "--offline", "--no-audit", "--no-fund")
 NPM_CI = ("npm", "ci")
-# Where every npm 7 or newer records, after `npm ci`, what it installed.
-NPM_INSTALLED_RECORD = "node_modules/.package-lock.json"
 # npm 11.20's answers to the kit's `npm ci` (--prefer-offline) when a package is not cached and the registry's name
 # does not resolve, or its port refuses the connection; the first lines npm prints, the URL and host made the registry's.
 NPM_CI_NO_DNS = CommandResult(
@@ -277,39 +276,11 @@ class NodeAnswers(ToolRunner):
         return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
 
 
-class NpmCiFails(ToolRunner):
-    """Every tool runs for real but `npm ci`, which fails with `answer`, by default as npm fails when it cannot
-    download a package.
+class ScriptedNpmCi(ToolRunner):
+    """Every tool runs for real but `npm ci`, which `answer_npm_ci` answers in the folder npm was run in."""
 
-    A real failure would need the network to be cut, so the answer is scripted; the install of a release with a lock
-    crosses the real `npm ci`.
-    """
-
-    def __init__(self, environ: Mapping[str, str], answer: CommandResult = NPM_CI_NO_DNS) -> None:
-        super().__init__(dict(environ))
-        self.answer = answer
-
-    def run(
-        self,
-        command: Sequence[str],
-        cwd: Path | None = None,
-        extra_environ: Mapping[str, str] | None = None,
-        inherit: bool = True,
-        echo: TextIO | None = None,
-        stdin_text: str | None = None,
-    ) -> CommandResult:
-        if tuple(str(word) for word in command[: len(NPM_CI)]) == NPM_CI:
-            return self.answer
-        return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
-
-
-class NpmCiLeavesRecord(ToolRunner):
-    """Every tool runs for real but `npm ci`, which succeeds and leaves `record_text` as npm's record of what it
-    installed, so a test can hand the kit a record no real npm writes."""
-
-    def __init__(self, environ: Mapping[str, str], record_text: str) -> None:
-        super().__init__(dict(environ))
-        self.record_text = record_text
+    def answer_npm_ci(self, web: Path) -> CommandResult:
+        raise NotImplementedError
 
     def run(
         self,
@@ -321,9 +292,36 @@ class NpmCiLeavesRecord(ToolRunner):
         stdin_text: str | None = None,
     ) -> CommandResult:
         if tuple(str(word) for word in command[: len(NPM_CI)]) == NPM_CI and cwd is not None:
-            write_files(cwd, {NPM_INSTALLED_RECORD: self.record_text})
-            return CommandResult(0, "", "")
+            return self.answer_npm_ci(cwd)
         return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
+
+
+class NpmCiFails(ScriptedNpmCi):
+    """`npm ci` fails with `answer`, by default as npm fails when it cannot download a package.
+
+    A real failure would need the network to be cut, so the answer is scripted; the install of a release with a lock
+    crosses the real `npm ci`.
+    """
+
+    def __init__(self, environ: Mapping[str, str], answer: CommandResult = NPM_CI_NO_DNS) -> None:
+        super().__init__(dict(environ))
+        self.answer = answer
+
+    def answer_npm_ci(self, web: Path) -> CommandResult:
+        return self.answer
+
+
+class NpmCiLeavesRecord(ScriptedNpmCi):
+    """`npm ci` succeeds and leaves `record_text` as npm's record of what it installed, so a test can hand the kit a
+    record no real npm writes."""
+
+    def __init__(self, environ: Mapping[str, str], record_text: str) -> None:
+        super().__init__(dict(environ))
+        self.record_text = record_text
+
+    def answer_npm_ci(self, web: Path) -> CommandResult:
+        write_files(web, {INSTALLED_PACKAGES_FILE: self.record_text})
+        return CommandResult(0, "", "")
 
 
 @pytest.fixture(autouse=True)

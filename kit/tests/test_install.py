@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from harness_control_plane.owner.keys import KEY_NAME
+from helm_kit.project_tools import INSTALLED_PACKAGES_FILE
 from helm_kit.report import Report
 from helm_kit.runner import ToolRunner, git_output
 from kit.tests.helm_kit_runs import (
@@ -29,7 +30,6 @@ from kit.tests.helm_kit_runs import (
     NPM_CI_NO_DNS,
     NPM_CI_NOT_CACHED,
     NPM_CI_OUT_OF_SYNC,
-    NPM_INSTALLED_RECORD,
     NpmCiFails,
     NpmCiLeavesRecord,
     PANE_QUESTION_FILE,
@@ -335,7 +335,7 @@ def test_install__when_npm_leaves_a_record_that_is_not_json__then_the_failure_na
         runner=NpmCiLeavesRecord(install_environ, "{not json"),
     )
     assert outcome.exit_code == 1, outcome.text
-    assert f"{host_project / WEB / NPM_INSTALLED_RECORD} is not the record" in outcome.text
+    assert f"{host_project / WEB / INSTALLED_PACKAGES_FILE} is not the record" in outcome.text
     assert project_files(host_project) == before
 
 
