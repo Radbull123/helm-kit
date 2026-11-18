@@ -6,7 +6,6 @@ const PROBLEM_SENTENCES = {
   stale: 'The Control Plane was upgraded. Reload the page.',
   'not-found': 'The Control Plane has nothing at this address.',
 } as const;
-const REFUSED_SENTENCE = 'The Control Plane refused this request: {reason}.';
 
 export function problemSentence(problem: ApiError): string {
   switch (problem.kind) {
@@ -15,7 +14,7 @@ export function problemSentence(problem: ApiError): string {
     case 'not-found':
       return PROBLEM_SENTENCES[problem.kind];
     case 'refused':
-      return REFUSED_SENTENCE.replace('{reason}', problem.reason);
+      return `The Control Plane refused this request: ${problem.reason}.`;  // a template, so a `$&` in the reason stays text
     default:
       return assertNever(problem);
   }
