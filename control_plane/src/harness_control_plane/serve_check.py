@@ -37,15 +37,14 @@ def build_app() -> FastAPI:
     import uvicorn  # noqa: F401 - the server `harness web` starts; a pane without it cannot serve
 
     from harness_control_plane.app import create_app
-    from harness_control_plane.launch.launcher import preferred_port
+    from harness_control_plane.launch.ports import first_port
     from harness_control_plane.layout import HarnessLayout
     from harness_control_plane.origin import PublicOrigin
     from harness_control_plane.settings import WebSettings
 
     layout = HarnessLayout.of_this_copy()
     settings = WebSettings.for_copy(layout, Path.home())
-    first_port = settings.port if settings.port is not None else preferred_port(settings.workspace_root, settings.memory_root)
-    return create_app(settings, PublicOrigin(port=first_port), layout=layout)
+    return create_app(settings, PublicOrigin(port=first_port(settings)), layout=layout)
 
 
 async def home_status(app: FastAPI) -> int:
