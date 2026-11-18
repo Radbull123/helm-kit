@@ -2,7 +2,6 @@
 import type { Token } from '../api/tokens';
 import type { LabelHue, SortDirection } from '../components/looks';
 
-export const BOOK_PATH = '/design';  // every sample link points back at the book
 export const LEAD = 'The parts every page is built from. This page is drawn by the same components as the other pages, so it cannot drift from them.';
 export const CARD_LEAD = 'Five lines, always in this order: kind and id (priority at the right when the object has one), title, one context line, status and labels, one foot line.';
 export const RULES = [

@@ -1,7 +1,7 @@
 // What the frame draws from a view's meta: the top bar's links and the foot line
 // (pages.py BRAND_HTML, FOOT_PREFIX, SEARCH_PLACEHOLDER, top_links, frame).
 import type { Meta } from './api/client';
-import { boardPath } from './paths';
+import { boardPath, DECISIONS_PATH, DESIGN_PATH, QUESTIONS_PATH, WAITING_PATH } from './paths';
 
 export const BRAND = 'Control Plane';
 export const SEARCH_PLACEHOLDER = 'Go to id (PROJ-001, Q-team-0001, D-T-0001) or search titles';
@@ -19,10 +19,10 @@ export function navigationFor(meta: Meta | undefined): readonly NavItem[] {
   const waiting = meta ? { count: meta.waiting_total } : {};
   return [
     ...boards,
-    { key: 'questions', to: '/questions', label: 'Questions' },
-    { key: 'decisions', to: '/decisions', label: 'Decisions' },
-    { key: 'waiting', to: '/waiting', label: 'Waiting for you', ...waiting },
-    { key: DESIGN_NAV, to: '/design', label: 'Design book' },
+    { key: 'questions', to: QUESTIONS_PATH, label: 'Questions' },
+    { key: 'decisions', to: DECISIONS_PATH, label: 'Decisions' },
+    { key: 'waiting', to: WAITING_PATH, label: 'Waiting for you', ...waiting },
+    { key: DESIGN_NAV, to: DESIGN_PATH, label: 'Design book' },
   ];
 }
 

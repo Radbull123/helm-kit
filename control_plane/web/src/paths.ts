@@ -1,4 +1,11 @@
 // The app's addresses, each value encoded once, so a name with a space or a slash stays one segment or one value.
+export const HOME_PATH = '/';
+export const DESIGN_PATH = '/design';
+export const QUESTIONS_PATH = '/questions';
+export const DECISIONS_PATH = '/decisions';
+export const WAITING_PATH = '/waiting';
+export const SEARCH_PATH = '/search';
+
 export function recordPath(recordId: string): string {
   return `/r/${encodeURIComponent(recordId)}`;
 }
@@ -8,5 +15,5 @@ export function boardPath(module: string): string {
 }
 
 export function questionsPath(module: string): string {
-  return `/questions?module=${encodeURIComponent(module)}`;
+  return `${QUESTIONS_PATH}?module=${encodeURIComponent(module)}`;
 }

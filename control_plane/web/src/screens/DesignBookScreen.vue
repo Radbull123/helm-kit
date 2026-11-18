@@ -25,9 +25,9 @@ import Tool from '../components/Tool.vue';
 import Toolbar from '../components/Toolbar.vue';
 import Tools from '../components/Tools.vue';
 import WordsLabel from '../components/WordsLabel.vue';
-import { recordPath } from '../paths';
+import { DESIGN_PATH, recordPath } from '../paths';
 import {
-  BOOK_PATH, CARD_LEAD, LEAD, RULES, SAMPLE_CARDS, SAMPLE_COLUMNS, SAMPLE_FACTS, SAMPLE_FILTER_PLACEHOLDER, SAMPLE_HINT, SAMPLE_LABELS,
+  CARD_LEAD, LEAD, RULES, SAMPLE_CARDS, SAMPLE_COLUMNS, SAMPLE_FACTS, SAMPLE_FILTER_PLACEHOLDER, SAMPLE_HINT, SAMPLE_LABELS,
   SAMPLE_NOTE, SAMPLE_PR_BASE, SAMPLE_PRIORITIES, SAMPLE_REPLY_TEXT, SAMPLE_ROWS, SAMPLE_SECTIONS, SAMPLE_STATUSES, SAMPLE_STATUS_TOOLS,
   SAMPLE_TECHNICAL, SAMPLE_TOKENS, SWATCH_LOOKS, TOKEN_GROUPS,
 } from './designBookSamples';
@@ -67,9 +67,9 @@ const ROW_OF_PARTS = 'flex flex-wrap items-center gap-1.5';  // .tools without a
     <h2>Tool buttons (filter, sort)</h2>
     <Toolbar>
       <Tools name="Status">
-        <Tool v-for="tool in SAMPLE_STATUS_TOOLS" :key="tool.text" :to="BOOK_PATH" :active="tool.active" :count="tool.count">{{ tool.text }}</Tool>
+        <Tool v-for="tool in SAMPLE_STATUS_TOOLS" :key="tool.text" :to="DESIGN_PATH" :active="tool.active" :count="tool.count">{{ tool.text }}</Tool>
       </Tools>
-      <Tools name="Text"><TextFilter :action="BOOK_PATH" :hidden="[]" text="" :placeholder="SAMPLE_FILTER_PLACEHOLDER" /></Tools>
+      <Tools name="Text"><TextFilter :action="DESIGN_PATH" :hidden="[]" text="" :placeholder="SAMPLE_FILTER_PLACEHOLDER" /></Tools>
     </Toolbar>
 
     <h2>Buttons</h2>
@@ -96,7 +96,7 @@ const ROW_OF_PARTS = 'flex flex-wrap items-center gap-1.5';  // .tools without a
     <h2>Table with a sortable heading</h2>
     <DataTable>
       <template #head>
-        <SortHeader v-for="column in SAMPLE_COLUMNS" :key="column.text" :text="column.text" :to="BOOK_PATH" :direction="column.direction" />
+        <SortHeader v-for="column in SAMPLE_COLUMNS" :key="column.text" :text="column.text" :to="DESIGN_PATH" :direction="column.direction" />
       </template>
       <tr v-for="row in SAMPLE_ROWS" :key="row.id">
         <td><Pri :priority="row.priority" /></td>
