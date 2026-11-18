@@ -122,7 +122,7 @@ class Reply(BaseModel):
     body: bytes
 
 
-def control_plane_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
+def control_plane_project(tmp_path: Path, git_environ: dict[str, str], memory_files: Mapping[str, str] = MEMORY_FILES) -> Path:
     """A project whose harness is a copy of this tree, with this checkout's front-end packages linked in."""
     project = tmp_path.resolve() / PROJECT_FOLDER
     working_tree_copy(project / "harness", git_environ)
@@ -130,7 +130,7 @@ def control_plane_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
         (project / WEB_PACKAGES).symlink_to(FRONT_END_PACKAGES, target_is_directory=True)
     (project / ".harness").mkdir()
     (project / ".harness" / "project.json").write_text(PROJECT_FILE)
-    make_repo(project / MEMORY_FOLDER, git_environ, MEMORY_FILES)
+    make_repo(project / MEMORY_FOLDER, git_environ, memory_files)
     return project
 
 

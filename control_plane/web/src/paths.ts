@@ -6,3 +6,7 @@ export function recordPath(recordId: string): string {
 export function boardPath(module: string): string {
   return `/board/${encodeURIComponent(module)}`;
 }
+
+export function questionsPath(module: string): string {
+  return `/questions?module=${encodeURIComponent(module)}`;
+}

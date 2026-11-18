@@ -26,7 +26,7 @@ Working documents — PRDs, reports, dumps, scratch notes — go in the git-igno
 
 helm-kit **refuses to run when `CLAUDECODE=1`** (`cli.py:run_command`), so you cannot run `./helm-kit release|install|upgrade|...` from inside a session. The `!` prefix does not help: it runs in this session's shell, which also carries `CLAUDECODE=1`. Ask the user to run it in a real terminal. You *can* run the tests. `harness` is the other console script (`harness_command.py`): it finds the installed project the current folder is in and runs that project's own `harness/bin/harness`, and it does **not** refuse inside a session. `[project.scripts]` in `pyproject.toml` names both, and its comment says `uv tool install --editable` puts both on PATH.
 
-The repository pins one Python, **3.12**, in `.python-version` and `pyproject.toml`. Make its environment once with `uv sync --group dev` in a real terminal, then always run the tests through `uv run` (or `./.venv/bin/python`) — a bare `python3` is whatever that shell resolved. A plain `uv sync` leaves out the `dev` group (pytest, the classifier's SDK), because what it installs is exactly what an installed project gets; `uv run pytest` then fails with `Failed to spawn: pytest`. Nothing enforces this any more: `test_pinned_python.py` went with the rest of the old suite.
+The repository pins one Python, **3.12**, in `.python-version` and `pyproject.toml`. Make its environment once with `uv sync --group dev` in a real terminal, then always run the tests through `uv run` (or `./.venv/bin/python`) — a bare `python3` is whatever that shell resolved. A plain `uv sync` leaves out the `dev` group (pytest, the classifier's SDK), because what it installs is exactly what an installed project gets; `uv run pytest` then fails with `Failed to spawn: pytest`. Nothing enforces this any more: `test_pinned_python.py` went with the rest of the old suite. Install the e2e test's browser once, and again whenever `uv.lock` moves playwright: `uv run playwright install chromium`.
 
 Install the Control Plane's front-end packages once, and again after every change to its lock: `cd control_plane/web && npm ci --ignore-scripts`. The front end's unit tests run with `cd control_plane/web && npm test`. After changing a model an `/api` route returns, regenerate the types with `cd control_plane/web && uv run npm run types`, and commit `src/api/types.gen.ts`. The front end's dev tools need a newer Node than a project does: 22.22.2 or newer on 22, 24.15 or newer on 24, or 26 (jsdom 30.1.3 and vitest 5.1.0). A project needs only the release's `engines` range.
 
@@ -40,11 +40,11 @@ uv run pytest
 # Everything else, free and with no model call.
 uv run pytest -m "not live"
 
-# Everything free, and no Node needed:
-uv run pytest -m "not live and not front_end"
+# Everything free, with no Node and no browser:
+uv run pytest -m "not live and not front_end and not e2e"
 ```
 
-A `front_end` test needs node, npm and `control_plane/web/node_modules`, and fails, never skips, when one is missing. Of these lines, CI runs only `-m "not live"`; live tests never run in CI.
+A `front_end` test needs node, npm and `control_plane/web/node_modules`, and fails, never skips, when one is missing. An `e2e` test is also a `front_end` test and needs the Playwright browser too; like `front_end`, it fails, never skips. It runs headless, and no test or CI step passes `--headed`. Of these lines, CI runs only `-m "not live"`; live tests never run in CI.
 
 `kit/classifier/` is hand-written and is not one of the three `packages` roots in `pyproject.toml`, so nothing built from this project packages it. Run it with `uv run python -m kit.classifier`.
 

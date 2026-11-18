@@ -10,3 +10,5 @@ export const MONO_LOOK = 'font-mono text-[12px]';
 export const FIELD_LOOK = 'w-[min(300px,34vw)] rounded-full border border-line bg-card px-3 py-[5px] text-[13px] text-ink';
 /** The page's width and side padding (stylesheet.py:62, 129), shared by the page and the frame's problem note. */
 export const PAGE_WIDTH_LOOK = 'mx-auto max-w-[1500px] px-5 max-wide:px-4';
+/** .cards (stylesheet.py:69): the grid every list of cards sits in. */
+export const CARDS_LOOK = 'grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3.5';

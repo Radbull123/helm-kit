@@ -49,6 +49,8 @@ def serve_page(request: Request, screen_name: str, args: ScreenArgs) -> Response
     location = screen.redirect(view)
     if location:
         return RedirectResponse(location, status_code=HTTP_FOUND)
+    if screen.draw is None:  # a screen with no page draw is answered only under /api
+        raise ViewNotFound
     drawn = screen.draw(drawer, view, args, snapshot.repository.modules)
     return PageResponse(drawer.frame(drawn, snapshot.repository.modules, snapshot.loaded_at, len(snapshot.waiting), snapshot.failure_note()))
 

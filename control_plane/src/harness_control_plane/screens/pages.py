@@ -32,13 +32,12 @@ from harness_control_plane.design.components import card as card_html
 from harness_control_plane.design.stylesheet import DESIGN_STYLE
 from harness_control_plane.views.board import RETIRED_ITERATION, SORT_KEYS, STATUSES, BoardView, Card
 from harness_control_plane.views.decisions import DECISION_AUTHORS, DECISION_LIMIT_ALL, DEFAULT_DECISION_SORT, EVERY_DECISION_STATUS, DecisionsView, author_group
-from harness_control_plane.views.home import HomeView
 from harness_control_plane.views.lists import NO_PRIORITY, PRIORITY_FILTERS, SORT_DIRECTIONS, SWITCH_ON
 from harness_control_plane.views.queue import TYPE_LABELS, WAITING_TYPES, WaitingItem
 from harness_control_plane.views.questions import DEFAULT_QUESTION_SORT, DEFAULT_QUESTION_STATE, EVERY_QUESTION_STATE, QuestionsView
 from harness_control_plane.views.record import RecordView
 from harness_control_plane.views.search import SearchView
-from harness_control_plane.views.summary import Summary, TextSection
+from harness_control_plane.views.summary import TextSection
 from harness_control_plane.views.tokens import IdToken, PrToken, TextToken, Token
 from harness_control_plane.views.waiting import DEFAULT_ORDER, WAITING_ORDERS, WaitingView
 
@@ -164,12 +163,6 @@ def task_card(task: Card, title_html: str, column_status: str) -> str:
     return card_html("Task", task.id, title_html, f"In {task.iteration}", pill(column_status) + (pill("retired") if is_retired else ""), foot, task.priority)
 
 
-def decision_card(decision: Summary) -> str:
-    by = decision.decided_by or "unknown"
-    foot = " · ".join(part for part in (f"Recorded {decision.created}" if decision.created else "", f"question {decision.question}" if decision.question else "") if part)
-    return card_html("Decision", decision.id, esc(decision.title), f"Decided by {by}", pill(decision.status), foot)
-
-
 class PageDrawer:
     """Draws each view as an HTML page; every id token becomes a link to its record page, every PR token a GitHub link."""
 
@@ -196,16 +189,6 @@ class PageDrawer:
 
     def task_card_html(self, task: Card, column_status: str) -> str:
         return task_card(task, self.linked(task.title), column_status)
-
-    def draw_home(self, view: HomeView) -> Drawn:
-        module_cards = []
-        for module in view.modules:
-            counts = "".join(f"{pill(status)}<span>{count}</span>" for status, count in module.counts.items())
-            module_cards.append(f'<div class="card"><div class="ct"><a href="/board/{esc(module.module)}">{esc(module.module)}</a></div><div class="prop">{counts}</div>'
-                                f'<div class="prop"><a href="/questions?module={esc(module.module)}">{module.open_questions} open questions</a></div></div>')
-        decisions = "".join(decision_card(decision) for decision in view.newest_decisions)
-        body = page(f'<h1>Where things stand</h1><div class="cards">{"".join(module_cards)}</div><h2>Newest decisions</h2><div class="cards">{decisions}</div>')
-        return Drawn(title="Home", body=body)
 
     def draw_board(self, view: BoardView) -> Drawn:
         columns = []

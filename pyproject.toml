@@ -58,7 +58,14 @@ intake = ["claude-agent-sdk>=0.2.178"]
 # av is pinned: faster-whisper opens audio with an argument av 16 and later no longer accept.
 media = ["faster-whisper>=1.1", "av>=11,<16"]
 # The tests, and kit/classifier, which calls the SDK whatever intake does. Never installed into a project.
-dev = ["pytest>=8", "claude-agent-sdk>=0.2.178", "httpx>=0.28.1"]
+dev = [
+    "pytest>=8",
+    "claude-agent-sdk>=0.2.178",
+    "httpx>=0.28.1",
+    # playwright is pinned: the Chromium that `uv run playwright install` fetches belongs to this version.
+    "pytest-playwright==0.10.0",
+    "playwright==1.64.1",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["kit/tests", "control_plane/tests"]
@@ -68,4 +75,5 @@ pythonpath = ["."]
 markers = [
     "live: calls a real model; costs money and needs network",
     "front_end: needs node, npm and control_plane/web/node_modules; such a test fails, never skips, when one is missing",
+    "e2e: drives a real browser, headless, through the real launcher; needs the Playwright browser as well as front_end's prerequisites, and fails, never skips, when one is missing",
 ]

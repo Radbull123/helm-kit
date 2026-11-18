@@ -44,6 +44,10 @@ jobs:
       - name: Sync the default groups and dev
         run: uv sync --locked --group dev
 
+      # The e2e test's browser, of the version uv.lock pins; --with-deps installs its system libraries on ubuntu. It runs headless.
+      - name: Install the Playwright browser
+        run: uv run playwright install --with-deps chromium
+
       # The front end's tests run real npm and, from the launcher on, real Vite; Node 22 is inside the engines.
       # 22.22.x is jsdom 30.1.3's floor (^22.22.2) and a range, so a runner's older cached 22 is not taken.
       - name: Set up Node

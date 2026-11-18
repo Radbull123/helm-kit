@@ -14,6 +14,7 @@ this assertion actually fail — has no section here and cannot be overridden.
 | integration | a real temporary git repository driven through `ToolRunner` with an environment the test builds, or a scripted `Runner`; a real file system | none |
 | unit | pure decision code only — no file system, no subprocess, no clock, no model | none |
 | unit (front end) | pure TypeScript, or one component mounted on jsdom; Vitest, through `npm test` in `control_plane/web` | none |
+| e2e | a real browser, headless, through the real launcher; Playwright via pytest-playwright, one per slice | `@pytest.mark.e2e` (with `front_end`) |
 
 **The subprocess boundary is `kit/helm_kit/runner.py` and nothing else.** Every external tool starts
 there. A test runs real git through `ToolRunner` with an environment it builds, or gives it a scripted `Runner`; it never patches `subprocess`. Patching `subprocess` in
@@ -50,15 +51,16 @@ Free tests carry no ceiling beyond the skill's: one test per rule, however many 
 ## Commands
 
 - Everything free, no model call: `uv run pytest -m "not live"`
-- Everything free, and no Node needed: `uv run pytest -m "not live and not front_end"`
+- Everything free, with no Node and no browser: `uv run pytest -m "not live and not front_end and not e2e"`
 - Once, and again after every change to the front end's lock: `cd control_plane/web && npm ci --ignore-scripts`
+- The e2e test's browser, once, and again when `uv.lock` moves playwright: `uv run playwright install chromium`
 - Everything, including thirty paid model calls, about two and a half minutes: `uv run pytest`
 - One file: `uv run pytest <path>`
 - The front end's unit tests: `cd control_plane/web && npm test`
 
 A bare `uv run pytest` costs money. Say so before suggesting it.
 
-`front_end` tests fail, never skip, when their prerequisites are missing.
+`front_end` and `e2e` tests fail, never skip, when their prerequisites are missing; no test or CI step passes `--headed`.
 
 ## Tests
 

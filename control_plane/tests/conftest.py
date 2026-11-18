@@ -1,9 +1,11 @@
+import functools
 import os
 import shutil
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import sync_playwright
 
 from control_plane.tests.control_plane_runs import (
     MEMORY_FILES,
@@ -22,6 +24,28 @@ from kit.tests.helm_kit_runs import (
     make_repo,
     stand_in_uv,
 )
+
+E2E_MARKER = "e2e"
+BROWSER_MISSING = "the Playwright browser is missing; run: uv run playwright install chromium"
+
+
+@functools.cache
+def chromium_is_installed() -> bool:
+    with sync_playwright() as playwright:
+        return Path(playwright.chromium.executable_path).is_file()
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """An e2e test fails, never skips, without its browser; this runs before pytest-playwright's session fixtures launch it."""
+    if item.get_closest_marker(E2E_MARKER) is not None and not chromium_is_installed():
+        pytest.fail(BROWSER_MISSING)
+
+
+@pytest.fixture(scope="session")
+def browser_type_launch_args(browser_type_launch_args: dict[str, object]) -> dict[str, object]:
+    """Headless always, the owner's rule: no test opens a window, on a laptop or in CI, whatever --headed says."""
+    return {**browser_type_launch_args, "headless": True}
 
 
 @pytest.fixture

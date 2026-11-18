@@ -46,7 +46,7 @@ def to_found_record(view: ScreenView) -> str | None:
 class Screen(FrozenModel):
     name: str
     build: Build
-    draw: Draw
+    draw: Draw | None = None
     redirect: Redirect = no_redirect
 
 
@@ -76,10 +76,6 @@ def build_waiting(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
 
 def build_search(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
     return search_view(snapshot, SearchQuery.model_validate(args.query))
-
-
-def draw_home(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules: list[str]) -> Drawn:
-    return drawer.draw_home(cast(HomeView, view))
 
 
 def draw_board(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules: list[str]) -> Drawn:
@@ -122,7 +118,7 @@ def draw_search(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules:
 SCREENS: dict[str, Screen] = {
     screen.name: screen
     for screen in (
-        Screen(name="home", build=build_home, draw=draw_home),
+        Screen(name="home", build=build_home),
         Screen(name="board", build=build_board, draw=draw_board),
         Screen(name="record", build=build_record, draw=draw_record),
         Screen(name="questions", build=build_questions, draw=draw_questions),
