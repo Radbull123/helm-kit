@@ -7,6 +7,7 @@ import fcntl
 import json
 import math
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -37,6 +38,7 @@ from control_plane.tests.control_plane_runs import (
     SLOW_VERSION_NODE,
     START_SECONDS,
     STOP_SECONDS,
+    TEST_OWNER_KEY,
     UNLOCK_CODE,
     UNLOCK_URL,
     VERSION_NODE,
@@ -48,6 +50,7 @@ from control_plane.tests.control_plane_runs import (
     leftover_record,
     lock_file,
     node_first,
+    path_without,
     pid_alive,
     port_is_free,
     preferred_port,
@@ -56,9 +59,9 @@ from control_plane.tests.control_plane_runs import (
     stand_in_node,
     wait_until,
 )
-from harness_control_plane.launch.front_end import FrontEndProcess
+from harness_control_plane.launch.front_end import FrontEndProcess, PortReport
 from harness_control_plane.launch.launcher import supervise
-from harness_control_plane.owner.keys import KEY_NAME
+from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES
 from kit.tests.helm_kit_runs import make_repo
 
 OWNER_HOST_NAME = "helm-cp.localhost"
@@ -78,6 +81,10 @@ FRONT_END_STOPPED = ("the front end stopped", "start it again with: harness web"
 # A settings file each command must refuse in one line, and what the line must say is wrong with it.
 UNREADABLE_SETTINGS_FILES = [('{"port": 18000,}\n', "is not JSON"), ("[1]\n", "is not a JSON object")]
 UNREADABLE_SETTINGS_FILE_IDS = ["not JSON", "a JSON list"]
+NODE_TOOLS = frozenset({"node", "npm", "npx", "corepack"})
+NPM_TOOLS = frozenset({"npm", "npx", "corepack"})
+ANY_URL = re.compile(r"https?://\S+")
+NO_MEMORY_FOLDER = "notes, not a memory"
 API_STOPPED = ("the API stopped", "start it again with: harness web")
 
 
@@ -143,6 +150,8 @@ def test_owner_unlock__when_typed_through_the_front_end__then_its_checks_and_coo
     assert record["api_port"] != port
     assert granted.status == 200, granted
     assert granted.headers["set-cookie"].startswith(f"cp_owner_{port}="), granted.headers
+    assert TEST_OWNER_KEY not in unlocked.stdout + unlocked.stderr
+    assert [url for url in ANY_URL.findall(unlocked.stdout) if code.group(1).replace("-", "") in url.replace("-", "")] == []
 
 
 @pytest.mark.front_end
@@ -277,12 +286,16 @@ def test_harness_web__when_the_front_end_reports_another_address__then_it_starts
     tmp_path, project, owner_environ, start_harness_web
 ):
     reported_port = next(port for port in REPORTED_PORT_SEARCH if port_is_free(port))
-    node_folder = stand_in_node(tmp_path / "node-bin", FALSE_REPORT_NODE.format(python=sys.executable, port=reported_port))
+    started = tmp_path / "front-end-pid"
+    node_folder = stand_in_node(tmp_path / "node-bin", FALSE_REPORT_NODE.format(
+        python=sys.executable, port=reported_port, started=str(started)))
     environ = node_first(owner_environ, node_folder)
     web = start_harness_web(project, environ)
     assert web.ended(START_SECONDS) == 1, web.output()
+    web.adopt_front_end(int(started.read_text()))
     assert "the front end did not start, so nothing is running" in web.output()
     assert not record_file(project, project / MEMORY_FOLDER).exists()
+    assert not pid_alive(web.front_end_pid)
 
 
 @pytest.mark.front_end
@@ -386,19 +399,25 @@ def test_unlock__when_its_settings_file_is_not_a_json_object__then_it_refuses_in
     [
         (True, "22.12.0", ("the Control Plane's front end is not installed in", "npm ci --omit=dev --ignore-scripts")),
         (False, "22.11.0", ("node on PATH is 22.11.0", "^20.19.0 || >=22.12.0", "brew install node")),
+        (False, None, ("node is not on PATH", "^20.19.0 || >=22.12.0", "brew install node")),
     ],
-    ids=["node_modules absent", "node 22.11.0"],
+    ids=["node_modules absent", "node 22.11.0", "no node on PATH"],
 )
 def test_harness_web__when_its_front_end_cannot_run__then_it_starts_nothing_and_names_the_fix(
     tmp_path, project, owner_environ, start_harness_web, remove_front_end, node, expected
 ):
     if remove_front_end and (project / WEB_PACKAGES).is_symlink():
         (project / WEB_PACKAGES).unlink()
-    version_node = version_node_environ(tmp_path, owner_environ, node)
+    if node is None:
+        version_node = VersionNodeEnviron(environ=path_without(owner_environ, NODE_TOOLS, tmp_path / "bin"),
+                                          asked=tmp_path / "node-asked")
+    else:
+        version_node = version_node_environ(tmp_path, owner_environ, node)
     web = start_harness_web(project, version_node.environ)
     assert web.ended(START_SECONDS) == 2, web.output()
     assert all(fragment in web.output() for fragment in expected), web.output()
-    assert version_node.asked.read_text().splitlines() == ["--version"]
+    asked = version_node.asked.read_text().splitlines() if version_node.asked.exists() else []
+    assert asked == ([] if node is None else ["--version"])
 
 
 @pytest.mark.parametrize(
@@ -406,9 +425,10 @@ def test_harness_web__when_its_front_end_cannot_run__then_it_starts_nothing_and_
     [
         (("--port", "0"), {}, "harness web: --port: "),
         (("--port", "x"), {}, "--port: "),
+        (("--port", "65536"), {}, "harness web: --port: "),
         ((), {"HARNESS_WEB_PORT": "abc"}, "harness web: HARNESS_WEB_PORT: "),
     ],
-    ids=["--port 0", "--port x", "HARNESS_WEB_PORT=abc"],
+    ids=["--port 0", "--port x", "--port 65536", "HARNESS_WEB_PORT=abc"],
 )
 def test_harness_web__when_the_port_given_is_no_port__then_it_refuses_naming_it_as_typed(
     tmp_path, project, owner_environ, start_harness_web, arguments, variables, named
@@ -527,3 +547,65 @@ def test_harness_web__when_node_runs_under_a_wrapper_that_does_not_exec_it__then
 
     assert holds_for(lambda: web.process.poll() is None, SUPERVISED_STOP_SECONDS), web.output()
     assert fetch(port, "/api/home", f"{LOOPBACK}:{port}").status == 200
+
+
+@pytest.mark.parametrize("key", [None, "k" * (MIN_KEY_BYTES - 1)], ids=["no key", "a key of 31 bytes"])
+def test_unlock__when_there_is_no_owner_key__then_it_prints_no_code_and_names_the_key_and_the_env_file(project, owner_environ, key):
+    environ = {name: value for name, value in owner_environ.items() if name != KEY_NAME} | ({KEY_NAME: key} if key else {})
+
+    unlocked = run_unlock(project, environ)
+
+    assert (unlocked.exit_code, unlocked.stdout) == (1, ""), unlocked
+    assert all(part in unlocked.stderr for part in (KEY_NAME, str(project / ".env"))), unlocked
+    assert key is None or key not in unlocked.stderr
+
+
+def test_harness_web__when_its_memory_folder_holds_no_modules__then_it_starts_nothing_and_names_the_folder(
+    tmp_path, project, owner_environ, start_harness_web
+):
+    not_a_memory = project / NO_MEMORY_FOLDER
+    not_a_memory.mkdir()
+    (not_a_memory / "notes.md").write_text("mine\n")
+    version_node = version_node_environ(tmp_path, owner_environ, "22.12.0")
+
+    web = start_harness_web(project, version_node.environ, "--memory", str(not_a_memory))
+
+    assert web.ended(START_SECONDS) == 2, web.output()
+    assert all(part in web.output() for part in ("--memory", str(not_a_memory), "modules/")), web.output()
+    assert not version_node.asked.exists()
+
+
+@pytest.mark.front_end
+def test_harness_web__when_no_npm_can_run__then_it_still_serves(tmp_path, project, owner_environ, start_harness_web):
+    environ = {**path_without(owner_environ, NPM_TOOLS, tmp_path / "bin"), "npm_config_offline": "true"}
+
+    port = start_harness_web(project, environ).port()
+
+    assert fetch(port, "/api/home", f"{LOOPBACK}:{port}").status == 200
+
+
+@pytest.mark.parametrize(
+    ("report", "expected"),
+    [
+        (b'{"address": "127.0.0.1", "port": 1}\n', 1),
+        (b'{"address": "127.0.0.1", "port": 65535}\n', 65535),
+        (b'{"address": "127.0.0.1", "port": 0}\n', None),
+        (b'{"address": "127.0.0.1", "port": 65536}\n', None),
+        (b'{"address": "127.0.0.1", "port": "18000"}\n', None),
+        (b'{"address": "127.0.0.1", "port": 18000.5}\n', None),
+        (b'{"address": "127.0.0.1", "port": true}\n', None),
+        (b'{"address": "127.0.0.1"}\n', None),
+    ],
+    ids=["port 1", "port 65535", "port 0", "port 65536", "a string", "a fraction", "a boolean", "no port"],
+)
+def test_port_report__when_the_port_is_not_one_integer_in_1_to_65535__then_it_is_refused(report, expected):
+    # The report comes through a pipe the test writes, as the front end would; the process only owns it.
+    front_end_process = subprocess.Popen(["true"])
+    report_reader, report_writer = os.pipe()
+    try:
+        os.write(report_writer, report)
+        os.close(report_writer)
+        reported = FrontEndProcess(front_end_process, report_reader).reported(STOP_SECONDS)
+    finally:
+        front_end_process.wait()
+    assert (reported.port if isinstance(reported, PortReport) else None) == expected

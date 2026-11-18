@@ -47,7 +47,8 @@ PROJECT_FILE = (
     '{"schema_version": 1, "owner": "human:anna", "memory_dir": "helm-memory", "profiles": ["~/.claude"], '
     '"wiring": "settings.local.json"}\n'
 )
-WEB_PACKAGES = Path("harness") / "control_plane" / "web" / "node_modules"
+WEB_FOLDER = Path("harness") / "control_plane" / "web"
+WEB_PACKAGES = WEB_FOLDER / "node_modules"
 RUN_FOLDER = Path(".harness") / "state" / "control-plane"
 LOOPBACK = "127.0.0.1"
 PREFERRED_PORT_FIRST, PREFERRED_PORT_COUNT, RUN_KEY_DIGITS = 18766, 100, 12  # the spec's rules, §7.1
@@ -71,7 +72,10 @@ if sys.argv[1:] == ["--version"]:
     print("v22.12.0")
     sys.exit(0)
 """
-FALSE_REPORT_NODE = STAND_IN_FRONT_END_PRELUDE + """os.write(int(os.environ["HELM_CP_REPORT_FD"]), b'{{"address": "0.0.0.0", "port": {port}}}\\n')
+# Notes its pid before it reports, so a test can tell whether the launcher stopped it.
+FALSE_REPORT_NODE = STAND_IN_FRONT_END_PRELUDE + """with open({started!r}, "w") as started:
+    started.write(str(os.getpid()))
+os.write(int(os.environ["HELM_CP_REPORT_FD"]), b'{{"address": "0.0.0.0", "port": {port}}}\\n')
 time.sleep(60)
 """
 # Says it has started and never reports a port, so a signal it outlives found the launcher waiting.
@@ -196,6 +200,26 @@ def stand_in_node(folder: Path, script: str) -> Path:
     (folder / "node").write_text(script)
     (folder / "node").chmod(EXECUTABLE_MODE)
     return folder
+
+
+def path_without(environ: Mapping[str, str], tools: frozenset[str], folder: Path) -> dict[str, str]:
+    """`environ` with a PATH of one folder linking every program its PATH finds but `tools`, the first found of each name."""
+    folder.mkdir(parents=True)
+    for path_folder in map(Path, environ["PATH"].split(os.pathsep)):
+        programs = sorted(path_folder.iterdir()) if path_folder.is_dir() else []
+        for program in programs:
+            link = folder / program.name
+            if program.name not in tools and not link.is_symlink() and is_program(program):
+                link.symlink_to(program)
+    return {**environ, "PATH": str(folder)}
+
+
+def is_program(path: Path) -> bool:
+    """An executable file; one this user may not even look at (some of /usr/sbin) is none."""
+    try:
+        return path.is_file() and os.access(path, os.X_OK)
+    except PermissionError:
+        return False
 
 
 def node_first(environ: Mapping[str, str], node_folder: Path) -> dict[str, str]:
