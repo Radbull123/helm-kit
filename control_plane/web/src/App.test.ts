@@ -52,12 +52,17 @@ test('search__when_the_words_are_a_records_id__then_the_record_s_own_address_rep
   const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   queryClient.setQueryData(searchView('bil-001').key, found);
   const router = createAppRouter(createMemoryHistory());
+  await router.push('/');
   await router.push('/search?q=bil-001');
 
   mount(App, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } });
   await flushPromises();
 
   expect(router.currentRoute.value.fullPath).toBe('/tasks/BIL-001');
+
+  router.back();  // replaced: one step back leaves the search behind; after a push it would land on the search itself
+  await flushPromises();
+  expect(router.currentRoute.value.fullPath).toBe('/');
 });
 
 const REFUSED_SENTENCE = problemSentence({ kind: 'refused', reason: 'forbidden host' });

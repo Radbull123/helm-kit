@@ -4,14 +4,13 @@
 // straight in the card, in ink, as the design book's swatches sit in it (`.swatch`).
 import { computed } from 'vue';
 import { recordPath, type RecordRef } from '../paths';
-import { SQUARE_FOCUS_LOOK } from './looks';
+import { ROW_LOOK, SQUARE_FOCUS_LOOK } from './looks';
 import Pri from './Pri.vue';
 import TextLink from './TextLink.vue';
 
 const props = defineProps<{ kind?: string; record?: RecordRef; priority?: string | null; context?: string; foot?: string }>();
 const PRIORITY_BADGES: readonly string[] = ['P0', 'P1', 'P2', 'P3'];
 const ID_LOOK = `font-normal normal-case tracking-normal text-link no-underline hover:underline ${SQUARE_FOCUS_LOOK}`;
-const ROW_LOOK = 'flex flex-wrap items-center gap-2 text-[13px] text-muted';
 const badge = computed(() => (props.priority && PRIORITY_BADGES.includes(props.priority) ? props.priority : null));
 </script>
 

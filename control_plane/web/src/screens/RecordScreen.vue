@@ -3,14 +3,15 @@
 // the view shown is that record: the screen is reused from record to record, and useView keeps the last view while the next loads.
 import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import type { RecordCollection } from '../api/tokens';
 import { recordView } from '../api/views';
 import RecordPanel from '../blocks/RecordPanel.vue';
-import { BTN_BASE, BTN_LOOKS } from '../components/looks';
+import { BTN_BASE, BTN_LOOKS, ROW_LOOK } from '../components/looks';
 import Page from '../components/Page.vue';
 import ScreenProblem from '../components/ScreenProblem.vue';
 import TextLink from '../components/TextLink.vue';
 import { useView } from '../composables/useView';
-import { RECORD_COLLECTIONS, recordPath, WAITING_PATH, type RecordCollection } from '../paths';
+import { RECORD_COLLECTIONS, recordPath, WAITING_PATH } from '../paths';
 
 const props = defineProps<{ collection: RecordCollection; id: string }>();
 const router = useRouter();
@@ -27,7 +28,7 @@ watch(misplaced, (wrongKind) => {
 <template>
   <ScreenProblem :error="error" />
   <Page v-if="view && !misplaced">
-    <div class="mb-2 flex flex-wrap items-center gap-2 text-[13px] text-muted"><TextLink :to="WAITING_PATH" :look="BACK_LOOK">← Waiting for you</TextLink></div>
+    <div :class="[ROW_LOOK, 'mb-2']"><TextLink :to="WAITING_PATH" :look="BACK_LOOK">← Waiting for you</TextLink></div>
     <RecordPanel :view="view" :pr-url-base="meta?.pr_url_base ?? null" />
   </Page>
 </template>

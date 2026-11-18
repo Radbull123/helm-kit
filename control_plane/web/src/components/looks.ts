@@ -13,6 +13,9 @@ export const PAGE_WIDTH_LOOK = 'mx-auto max-w-[1500px] px-5 max-wide:px-4';
 /** .cards (stylesheet.py): the grid every list of cards sits in. */
 export const CARDS_LOOK = 'grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3.5';
 
+/** A row of small parts under a heading: a record's meta lines, a card's chips and foot. */
+export const ROW_LOOK = 'flex flex-wrap items-center gap-2 text-[13px] text-muted';
+
 export type LabelHue = 'plain' | 'purple' | 'green' | 'blue' | 'red';
 export type BtnLook = 'plain' | 'primary' | 'quiet';
 /** .btn (stylesheet.py): a button's shape, and its three looks; a link takes them too, to look like a quiet button. */

@@ -1,5 +1,6 @@
 // The screens the front end draws, by path; any other path gets the Not found screen, inside the frame.
 import { createRouter, type Router, type RouterHistory, type RouteRecordRaw } from 'vue-router';
+import type { RecordCollection } from './api/tokens';
 import { boardNav, BRAND, DESIGN_NAV } from './frame';
 import { BOARD_ROUTE_PATH, DECISIONS_PATH, DESIGN_PATH, HOME_PATH, QUESTIONS_PATH, RECORD_ROUTE_PATH, SEARCH_PATH, UNLOCK_PATH } from './paths';
 import { BOARD_ROUTE, NOT_FOUND_ROUTE, RECORD_ROUTE } from './routeNames';
@@ -21,7 +22,7 @@ declare module 'vue-router' {
 }
 
 // A record's top-bar key: Questions and Decisions are lists of its kind; the other kinds have no list in the top bar.
-const NAV_OF_COLLECTION: Readonly<Record<string, string>> = { questions: 'questions', decisions: 'decisions' };
+const NAV_OF_COLLECTION: Readonly<Partial<Record<RecordCollection, string>>> = { questions: 'questions', decisions: 'decisions' };
 
 export const TITLE_SUFFIX = ` · ${BRAND}`;
 
@@ -49,7 +50,7 @@ export function createAppRouter(history: RouterHistory): Router {
     }
     if (to.name === RECORD_ROUTE) {
       to.meta.title = String(to.params.id);  // the record page's title was its id
-      to.meta.nav = NAV_OF_COLLECTION[String(to.params.collection)] ?? '';
+      to.meta.nav = NAV_OF_COLLECTION[to.params.collection as RecordCollection] ?? '';
     }
   });
   router.afterEach((to) => {

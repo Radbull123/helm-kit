@@ -1,5 +1,5 @@
 // The app's addresses, each value encoded once, so a name with a space or a slash stays one segment or one value.
-import type { RecordKind } from './api/tokens';
+import type { RecordCollection, RecordKind } from './api/tokens';
 import type { operations } from './api/types.gen';
 
 export const HOME_PATH = '/';
@@ -15,8 +15,7 @@ export const WAITING_VERDICTS_PATH = '/waiting?type=decision&type=held-default';
 // Each record lives in its kind's collection, the plural the server's RELATION_OF_KIND (memory/graph.py) gives it.
 export const RECORD_COLLECTIONS = {
   task: 'tasks', question: 'questions', decision: 'decisions', escalation: 'escalations', evidence: 'evidence', action: 'actions',
-} as const satisfies Record<RecordKind, string>;
-export type RecordCollection = (typeof RECORD_COLLECTIONS)[RecordKind];
+} as const satisfies Record<RecordKind, RecordCollection>;
 export interface RecordRef { readonly id: string; readonly kind: RecordKind }
 
 // Each kind's record route, by the operation id FastAPI names it with (route name `${kind}_record`, fastapi/utils.py); a collection

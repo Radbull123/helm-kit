@@ -1,6 +1,6 @@
 // Where each screen's view comes from: its query key and its call, typed by the generated paths.
 import { api, type ReplyOutcome, type ViewEnvelope } from './client';
-import type { RecordCollection } from '../paths';
+import type { RecordCollection } from './tokens';
 import type { components, paths } from './types.gen';
 
 export interface ViewSource<Envelope extends ViewEnvelope> {

@@ -6,6 +6,8 @@ export type IdToken = components['schemas']['IdToken'];
 export type PrToken = components['schemas']['PrToken'];
 export type Token = TextToken | IdToken | PrToken;
 export type RecordKind = IdToken['kind'];
+/** The plural each kind's records are served under (/api/<collection>/{id}); paths.ts maps every kind to one. */
+export type RecordCollection = 'tasks' | 'questions' | 'decisions' | 'escalations' | 'evidence' | 'actions';
 
 export function isIdToken(token: Token): token is IdToken {
   return 'id' in token;

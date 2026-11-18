@@ -7,9 +7,9 @@ import type { LabelHue } from '../components/looks';
 type Fact = components['schemas']['Fact'];
 type Answer = components['schemas']['Answer'];
 type WaitingItem = components['schemas']['WaitingItem'];
+/** A name and the record text under it: a section's heading and body, or a rail fact's name and value. */
 export interface TokenSection { readonly name: string; readonly tokens: readonly Token[] }
 export interface RecordLabel { readonly text: string; readonly hue: LabelHue }
-export interface RailFact { readonly name: string; readonly tokens: readonly Token[] }
 
 const PRIORITY_FACT = 'Priority';
 const BLOCKS_FACT = 'Blocks work';
@@ -27,7 +27,7 @@ function plainText(tokens: readonly Token[]): string {
 }
 
 function factText(facts: readonly Fact[], label: string): string {
-  const fact = facts.find((one) => one.label === label);
+  const fact = facts.find((candidate) => candidate.label === label);
   return fact ? plainText(fact.tokens) : '';
 }
 
@@ -40,7 +40,7 @@ export function recordLabels(facts: readonly Fact[]): readonly RecordLabel[] {
   return [...(factText(facts, BLOCKS_FACT) === BLOCKS_WORK ? [BLOCKS_LABEL] : []), ...tags.map((tag): RecordLabel => ({ text: tag, hue: 'plain' }))];
 }
 
-export function railFacts(facts: readonly Fact[]): readonly RailFact[] {
+export function railFacts(facts: readonly Fact[]): readonly TokenSection[] {
   return facts.filter((fact) => fact.label !== PRIORITY_FACT).map((fact) => ({ name: fact.label, tokens: fact.tokens }));
 }
 
