@@ -1,4 +1,6 @@
-"""How a list reads its URL: unknown values fall back, a sort value alone meets the other's default, repeated keys take their first non-blank value, retired work stays hidden."""
+"""How a list reads its URL (unknown values fall back, a sort value alone meets the other's default, repeated keys take their
+first non-blank value, retired work stays hidden), and the rules it lists by: sorts and ties, chips and filters, the limit,
+and the opened item's neighbours."""
 
 from __future__ import annotations
 
@@ -217,6 +219,15 @@ TYPES_WITHOUT_QUESTIONS_ALONE = "/api/waiting?type=escalation&type=held-default&
 def test_waiting__when_an_item_is_opened__then_its_neighbours_are_those_of_the_filtered_order(read_memory_project, open_id, opened, previous, following):
     view = view_of(read_memory_project, f"{TYPES_WITHOUT_QUESTIONS_ALONE}&open={open_id}")
     assert (view["open_id"], view["previous_id"], view["next_id"]) == (opened, previous, following)
+
+
+@pytest.mark.parametrize(("module", "items"), [
+    pytest.param("ops", ["Q-pay-0002"], id="ops"),
+    pytest.param("pay", ["Q-pay-0004", "Q-pay-8999", "Q-pay-10000"], id="pay"),
+])
+def test_waiting__when_filtered_by_a_module__then_only_that_modules_items_are_listed(list_memory_project, module, items):
+    view = view_of(list_memory_project, f"/api/waiting?module={module}")
+    assert (view["module"], listed_ids(view)) == (module, items)
 
 
 def test_questions__when_open_ones_are_listed__then_a_partial_question_counts_and_an_answered_one_does_not(list_memory_project):
