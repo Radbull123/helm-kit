@@ -2,7 +2,7 @@
 
 The control plane is a small local web page over one project's memory. It shows the board, the questions that wait for the owner and the records behind them. Anyone on the machine can read it. Only the owner can write through it, and only after an unlock: answers to questions, and digest verdicts (ok, no or clarify on a decision listed in a digest). The pane never writes memory itself. Each write runs the project's own `harness owner` command, which commits one record.
 
-The Control Plane listens on `127.0.0.1` only. It refuses a request whose `Host` is not `127.0.0.1`, `localhost` or `helm-cp.localhost` with the port you open. Owner pages work only on `http://helm-cp.localhost:<port>`, at that same port.
+The Control Plane runs two servers, the front-end server you open and the API behind it, and both listen on `127.0.0.1` only. It refuses a request whose `Host` is not `127.0.0.1`, `localhost` or `helm-cp.localhost` with the port you open. Owner pages work only on `http://helm-cp.localhost:<port>`, at that same port. The front-end server serves no file outside `control_plane/web`, so never the project's `.env`, and inside that folder it keeps back `.env` files, keys and certificates, `.npmrc`, `.yarnrc.yml` and `.git`. CORS is off, so no reply lets another site's page read it. Every page carries `frame-ancestors 'none'` and `X-Frame-Options: DENY`, so no other page can frame it.
 
 Every variable named below is listed, with its default, in `../.env.example`.
 
