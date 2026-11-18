@@ -2,17 +2,27 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 from starlette.testclient import TestClient
 
 from fastapi import FastAPI
 
-from control_plane.tests.control_plane_runs import MEMORY_FOLDER, MODULE, PUBLIC_PORT, control_plane_app
-from harness_control_plane.layout import ProjectLocations
+from control_plane.tests.control_plane_runs import MEMORY_FOLDER, MODULE, PUBLIC_PORT, REPOSITORY_ROOT, ROADMAP, control_plane_app
+from control_plane.tests.read_memory import record_text
+from harness_control_plane.app import create_app
+from harness_control_plane.layout import HarnessLayout, ProjectLocations
+from harness_control_plane.origin import PublicOrigin
+from harness_control_plane.settings import WebSettings
 
 BROKEN_QUESTION = "inbox/helm/Q-billing-0002.md"
+ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
+NEVER_DUE_SECONDS = 3600.0  # longer than any test runs, so memory is read again only at the test's own check
+OPEN_QUESTION = record_text({"id": "Q-billing-0002", "status": "open", "module": MODULE, "recorded_at": "2026-11-04T10:00:00Z"},
+                            "Q-billing-0002 · How often do we retry a payment?", {"Question": "Three times or five?"})
 CRASH_PATH = "/api/test-only-crash"
 VALIDATED_PATH = "/api/test-only-count"
 API_ERRORS = [
@@ -44,6 +54,16 @@ def app_with_test_only_routes(locations: ProjectLocations) -> FastAPI:
     return app
 
 
+def checked_by_hand(locations: ProjectLocations) -> FastAPI:
+    """The real app with no refresher running and no check falling due: memory is read again only when the test runs the refresher's check."""
+    settings = WebSettings(project=locations, refresh_seconds=NEVER_DUE_SECONDS)
+    return create_app(settings, PublicOrigin(port=PUBLIC_PORT), layout=HarnessLayout(root=REPOSITORY_ROOT))
+
+
+def run_the_refreshers_check(app: FastAPI) -> None:
+    app.state.services.cache.refresh_now()
+
+
 def api_client(locations: ProjectLocations) -> TestClient:
     return TestClient(app_with_test_only_routes(locations), base_url=f"http://{OWN_HOST}", raise_server_exceptions=False)
 
@@ -69,6 +89,57 @@ def test_envelope__when_memory_is_read__then_meta_carries_the_read_time_and_a_no
         assert "Showing the copy read at" in meta["failure_note"]
     else:
         assert meta["failure_note"] == ""
+
+
+def test_envelope__when_a_check_finds_nothing_changed__then_meta_loaded_at_moves_to_the_check(memory_project):
+    app = checked_by_hand(memory_project)
+    client = TestClient(app, base_url=f"http://127.0.0.1:{PUBLIC_PORT}")
+    first = client.get("/api/home").json()
+
+    before = datetime.now(UTC)
+    run_the_refreshers_check(app)
+    after = datetime.now(UTC)
+
+    reply = client.get("/api/home").json()
+    assert before <= datetime.fromisoformat(reply["meta"]["loaded_at"]) <= after
+    assert reply["view"] == first["view"]
+
+
+def question_path_made_a_folder(memory: Path) -> None:
+    (memory / BROKEN_QUESTION).mkdir(parents=True)
+
+
+def roadmap_whose_features_are_a_number(memory: Path) -> None:
+    (memory / ROADMAP_FILE).write_text(json.dumps({"module": MODULE, "features": 1}))
+
+
+def memory_read_again_with_an_open_question(memory: Path) -> None:
+    question = memory / BROKEN_QUESTION
+    if question.is_dir():
+        question.rmdir()
+    question.parent.mkdir(parents=True, exist_ok=True)
+    question.write_text(OPEN_QUESTION)
+    (memory / ROADMAP_FILE).write_text(json.dumps(ROADMAP) + "\n")
+
+
+@pytest.mark.parametrize(("break_memory", "error_name"), [
+    pytest.param(question_path_made_a_folder, "IsADirectoryError", id="an OSError"),
+    pytest.param(roadmap_whose_features_are_a_number, "TypeError", id="an error that is not an OSError"),
+])
+def test_envelope__when_memory_reads_again_after_a_failed_check__then_the_failure_note_goes_and_the_new_memory_shows(
+    memory_project, break_memory, error_name
+):
+    app = checked_by_hand(memory_project)
+    client = TestClient(app, base_url=f"http://127.0.0.1:{PUBLIC_PORT}")
+    break_memory(memory_project.memory_dir)
+    run_the_refreshers_check(app)
+    assert error_name in client.get("/api/home").json()["meta"]["failure_note"]
+
+    memory_read_again_with_an_open_question(memory_project.memory_dir)
+    run_the_refreshers_check(app)
+
+    reply = client.get("/api/home").json()
+    assert (reply["meta"]["failure_note"], [module["open_questions"] for module in reply["view"]["modules"]]) == ("", [1])
 
 
 @pytest.mark.parametrize(("method", "path", "status", "host"), [
