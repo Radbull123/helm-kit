@@ -47,9 +47,7 @@ test.each([
   expect(frame.getComponent(CountBadge).text()).toBe('3');
 });
 
-test('search__when_the_words_are_a_records_id__then_the_page_replaces_itself_with_that_record', async () => {
-  const replace = vi.fn();
-  vi.stubGlobal('location', { replace });  // a full load is the only way to the server's record page
+test('search__when_the_words_are_a_records_id__then_the_record_s_own_address_replaces_the_search', async () => {
   const found: SearchEnvelope = { ...homeEnvelope(''), view: { hits: [], go_to: { id: 'BIL-001', kind: 'task' } } };
   const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   queryClient.setQueryData(searchView('bil-001').key, found);
@@ -59,7 +57,7 @@ test('search__when_the_words_are_a_records_id__then_the_page_replaces_itself_wit
   mount(App, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } });
   await flushPromises();
 
-  expect(replace).toHaveBeenCalledExactlyOnceWith('/r/BIL-001');
+  expect(router.currentRoute.value.fullPath).toBe('/tasks/BIL-001');
 });
 
 const REFUSED_SENTENCE = problemSentence({ kind: 'refused', reason: 'forbidden host' });

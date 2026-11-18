@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// The records whose titles hold the words; an exact id is not a list but a record, which the server's page opens.
+// The records whose titles hold the words; an exact id is not a list but a record, whose own address opens.
 import { computed, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { searchView } from '../api/views';
 import DataTable from '../components/DataTable.vue';
 import { CELL_LOOKS, HEADING_COUNT_LOOK } from '../components/looks';
@@ -17,12 +17,13 @@ import { recordPath } from '../paths';
 const COLUMNS = ['Id', 'Kind', 'Status', 'Created', 'Title'] as const;
 
 const route = useRoute();
+const router = useRouter();
 const words = computed(() => String(queryValue(route.query.q, '')));
 const { view, error } = useView(() => searchView(words.value));
 
-// replace keeps the search out of the history; a full load, because the record page is the server's.
+// replace keeps the search out of the history; the record's own address is a screen of the front end.
 watch(view, (loaded) => {
-  if (loaded?.go_to) window.location.replace(recordPath(loaded.go_to.id));
+  if (loaded?.go_to) void router.replace(recordPath(loaded.go_to));
 }, { immediate: true });
 </script>
 
@@ -35,7 +36,7 @@ watch(view, (loaded) => {
         <SortHeader v-for="text in COLUMNS" :key="text" :text="text" />
       </template>
       <tr v-for="hit in view.hits" :key="hit.id">
-        <td :class="CELL_LOOKS.id"><TextLink :to="recordPath(hit.id)" mono>{{ hit.id }}</TextLink></td>
+        <td :class="CELL_LOOKS.id"><TextLink :to="recordPath(hit)" mono>{{ hit.id }}</TextLink></td>
         <td>{{ hit.kind_label }}</td>
         <td><Pill :status="hit.status" /></td>
         <td :class="CELL_LOOKS.num">{{ hit.created }}</td>

@@ -11,7 +11,7 @@ import ScreenProblem from '../components/ScreenProblem.vue';
 import TokenText from '../components/TokenText.vue';
 import { useListQuery } from '../composables/useListQuery';
 import { useView } from '../composables/useView';
-import { cardFoot, iterationContext } from './boardCards';
+import { cardFoot, iterationContext, taskRef } from './boardCards';
 import { boardGroups, RETIRED_ITERATION } from './boardChips';
 
 const props = defineProps<{ module: string }>();
@@ -30,7 +30,7 @@ const groups = computed(() => (view.value ? boardGroups(view.value, linkTo) : []
         <div class="flex items-center gap-2.5 px-0.5 pt-0.5 pb-1">
           <Pill :status="column.status" /><span :class="COLUMN_COUNT_LOOK">{{ column.cards.length }}</span>
         </div>
-        <Card v-for="task in column.cards" :key="task.id" kind="Task" :record-id="task.id"
+        <Card v-for="task in column.cards" :key="task.id" kind="Task" :record="taskRef(task.id)"
               :priority="typeof task.priority === 'string' ? task.priority : null" :context="iterationContext(task.iteration)" :foot="cardFoot(task)">
           <template #title><TokenText :tokens="task.title" :pr-url-base="meta?.pr_url_base ?? null" /></template>
           <template #chips>

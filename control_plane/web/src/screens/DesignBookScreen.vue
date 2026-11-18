@@ -84,7 +84,7 @@ const ROW_OF_PARTS = 'flex flex-wrap items-center gap-1.5';  // .tools without a
     <h2>Card: one shape for every object</h2>
     <p :class="LEAD_LOOK">{{ CARD_LEAD }}</p>
     <div :class="CARDS_LOOK">
-      <Card v-for="card in SAMPLE_CARDS" :key="card.id" :kind="card.kind" :record-id="card.id" :priority="card.priority"
+      <Card v-for="card in SAMPLE_CARDS" :key="card.id" :kind="card.kind" :record="{ id: card.id, kind: card.recordKind }" :priority="card.priority"
             :context="card.context" :foot="card.foot">
         <template #title>{{ card.title }}</template>
         <template #chips>
@@ -101,7 +101,7 @@ const ROW_OF_PARTS = 'flex flex-wrap items-center gap-1.5';  // .tools without a
       </template>
       <tr v-for="row in SAMPLE_ROWS" :key="row.id">
         <td><Pri :priority="row.priority" /></td>
-        <td :class="CELL_LOOKS.id"><TextLink :to="recordPath(row.id)" mono>{{ row.id }}</TextLink></td>
+        <td :class="CELL_LOOKS.id"><TextLink :to="recordPath(row)" mono>{{ row.id }}</TextLink></td>
         <td :class="CELL_LOOKS.title">{{ row.title }}</td>
         <td><Pill :status="row.status" /></td>
       </tr>
@@ -123,7 +123,7 @@ const ROW_OF_PARTS = 'flex flex-wrap items-center gap-1.5';  // .tools without a
     <Facts :rows="SAMPLE_FACTS">
       <template #value="{ row }">
         <Pill v-if="row.status" :status="row.status" />
-        <TextLink v-else-if="row.recordId" :to="recordPath(row.recordId)">{{ row.recordId }}</TextLink>
+        <TextLink v-else-if="row.record" :to="recordPath(row.record)">{{ row.record.id }}</TextLink>
         <template v-else>{{ row.text }}</template>
       </template>
     </Facts>

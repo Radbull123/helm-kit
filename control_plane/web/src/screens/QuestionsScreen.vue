@@ -46,7 +46,7 @@ const groups = computed(() => (view.value ? questionsGroups(view.value, linkTo) 
       </template>
       <tr v-for="row in view.rows" :key="row.id">
         <td><Pri :priority="row.priority == null ? null : String(row.priority)" /></td>
-        <td :class="CELL_LOOKS.id"><TextLink :to="recordPath(row.id)" mono>{{ row.id }}</TextLink></td>
+        <td :class="CELL_LOOKS.id"><TextLink :to="recordPath(row)" mono>{{ row.id }}</TextLink></td>
         <td :class="CELL_LOOKS.title">{{ row.title }}</td>
         <td><Pill :status="row.status" /></td>
         <td><Label v-if="row.blocking" text="blocks" hue="red" /></td>

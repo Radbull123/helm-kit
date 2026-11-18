@@ -5,7 +5,7 @@ import { createAppRouter } from '../router';
 import Card from './Card.vue';
 
 test.each([
-  ['every row', { kind: 'Decision', recordId: 'D-T-0001', priority: 'P1', context: 'Decided by a team lead', foot: 'Recorded 2026-11-01' },
+  ['every row', { kind: 'Decision', record: { id: 'D-T-0001', kind: 'decision' as const }, priority: 'P1', context: 'Decided by a team lead', foot: 'Recorded 2026-11-01' },
     { title: 'Invoices go out in euro', chips: 'active' },
     ['DecisionD-T-0001P1', 'Invoices go out in euro', 'Decided by a team lead', 'active', 'Recorded 2026-11-01']],
   ['only a title', {}, { title: 'billing' }, ['billing']],

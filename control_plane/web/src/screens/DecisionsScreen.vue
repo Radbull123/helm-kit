@@ -46,7 +46,7 @@ const heldBack = computed(() => (view.value ? heldBackLine(view.value.rows.lengt
                     :direction="sortedDirection(view, key)" />
       </template>
       <tr v-for="row in view.rows" :key="row.id">
-        <td :class="CELL_LOOKS.id"><TextLink :to="recordPath(row.id)" mono>{{ row.id }}</TextLink></td>
+        <td :class="CELL_LOOKS.id"><TextLink :to="recordPath(row)" mono>{{ row.id }}</TextLink></td>
         <td :class="CELL_LOOKS.title">{{ row.title }}</td>
         <td><Pill :status="row.status" /></td>
         <td>{{ row.author }}</td>

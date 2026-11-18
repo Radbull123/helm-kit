@@ -1,5 +1,6 @@
 import { createMemoryHistory } from 'vue-router';
 import { expect, test } from 'vitest';
+import { NOT_FOUND_ROUTE } from './routeNames';
 import { createAppRouter, TITLE_SUFFIX } from './router';
 
 test.each([
@@ -10,4 +11,8 @@ test.each([
   for (const path of paths) await router.push(path);
   expect(document.title).toBe(`${module} board${TITLE_SUFFIX}`);
   expect(router.currentRoute.value.meta.nav).toBe(`board:${module}`);
+});
+
+test('router__when_a_record_address_is_written_in_another_case__then_it_is_not_found', () => {
+  expect(createAppRouter(createMemoryHistory()).resolve('/TASKS/BIL-001').name).toBe(NOT_FOUND_ROUTE);
 });

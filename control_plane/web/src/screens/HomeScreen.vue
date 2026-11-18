@@ -34,7 +34,7 @@ function decisionFoot(decision: Summary): string {
     </div>
     <h2>Newest decisions</h2>
     <div :class="CARDS_LOOK">
-      <Card v-for="decision in view.newest_decisions" :key="decision.id" kind="Decision" :record-id="decision.id"
+      <Card v-for="decision in view.newest_decisions" :key="decision.id" kind="Decision" :record="decision"
             :context="`Decided by ${decision.decided_by || 'unknown'}`" :foot="decisionFoot(decision)">
         <template #title>{{ decision.title }}</template>
         <template #chips><Pill :status="decision.status" /></template>

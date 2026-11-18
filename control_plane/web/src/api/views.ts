@@ -1,5 +1,6 @@
 // Where each screen's view comes from: its query key and its call, typed by the generated paths.
 import { api, type ReplyOutcome, type ViewEnvelope } from './client';
+import type { RecordCollection } from '../paths';
 import type { components, paths } from './types.gen';
 
 export interface ViewSource<Envelope extends ViewEnvelope> {
@@ -59,4 +60,13 @@ export function decisionsView(query: ListQuery<'decisions'>): ViewSource<Decisio
     key: ['/api/decisions', query],
     load: (signal) => api.GET('/api/decisions', { params: { query }, signal }),
   };
+}
+
+export type RecordEnvelope = components['schemas']['Envelope_RecordView_'];
+export type RecordView = RecordEnvelope['view'];
+type RecordApiPath = `/api/${RecordCollection}/{record_id}`;
+
+export function recordView(collection: RecordCollection, recordId: string): ViewSource<RecordEnvelope> {
+  const path: RecordApiPath = `/api/${collection}/{record_id}`;
+  return { key: [path, recordId], load: (signal) => api.GET(path, { params: { path: { record_id: recordId } }, signal }) };
 }

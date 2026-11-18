@@ -5,6 +5,7 @@ export type TextToken = components['schemas']['TextToken'];
 export type IdToken = components['schemas']['IdToken'];
 export type PrToken = components['schemas']['PrToken'];
 export type Token = TextToken | IdToken | PrToken;
+export type RecordKind = IdToken['kind'];
 
 export function isIdToken(token: Token): token is IdToken {
   return 'id' in token;

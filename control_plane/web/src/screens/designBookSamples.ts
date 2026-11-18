@@ -1,7 +1,8 @@
 // The design book's fixed samples, from design/book.py at 6cb0a52 as the owner's commit anonymised them; nothing here is memory.
 import type { ApiError } from '../api/client';
-import type { Token } from '../api/tokens';
+import type { RecordKind, Token } from '../api/tokens';
 import type { LabelHue, SortDirection } from '../components/looks';
+import type { RecordRef } from '../paths';
 
 export const LEAD = 'The parts every page is built from. This page is drawn by the same components as the other pages, so it cannot drift from them.';
 export const CARD_LEAD = 'Five lines, always in this order: kind and id (priority at the right when the object has one), title, one context line, status and labels, one foot line.';
@@ -46,21 +47,21 @@ export const SAMPLE_STATUS_TOOLS = [
 export const SAMPLE_FILTER_PLACEHOLDER = 'Filter by words in the question';
 
 interface SampleCard {
-  readonly kind: string; readonly id: string; readonly title: string; readonly context: string;
+  readonly kind: string; readonly recordKind: RecordKind; readonly id: string; readonly title: string; readonly context: string;
   readonly status: string; readonly labels: readonly SampleLabel[]; readonly foot: string; readonly priority?: string;
 }
 export const SAMPLE_CARDS: readonly SampleCard[] = [
-  { kind: 'Task', id: 'TASK-001', title: 'Scheduled CSV export for saved reports', context: 'In iteration one', status: 'in_progress',
+  { kind: 'Task', recordKind: 'task', id: 'TASK-001', title: 'Scheduled CSV export for saved reports', context: 'In iteration one', status: 'in_progress',
     labels: [{ text: 'design', hue: 'purple' }, { text: 'feature', hue: 'green' }], foot: 'Created 2026-01-10 · 5 decisions' },
-  { kind: 'Question', id: 'Q-team-0001', title: 'Retry a failed export once, or alert the creator straight away?', context: 'team → architecture',
+  { kind: 'Question', recordKind: 'question', id: 'Q-team-0001', title: 'Retry a failed export once, or alert the creator straight away?', context: 'team → architecture',
     status: 'open', labels: [{ text: 'blocks', hue: 'red' }, { text: 'owner-only', hue: 'plain' }], foot: 'Asked 2026-01-10 · task TASK-001', priority: 'P1' },
-  { kind: 'Decision', id: 'D-T-0001', title: 'A failed export is retried once, then its creator is emailed', context: 'Decided by a team lead',
+  { kind: 'Decision', recordKind: 'decision', id: 'D-T-0001', title: 'A failed export is retried once, then its creator is emailed', context: 'Decided by a team lead',
     status: 'active', labels: [{ text: 'product', hue: 'blue' }], foot: 'Recorded 2026-01-10 · 1 task' },
-  { kind: 'Escalation', id: 'E-0001', title: 'Does a download link need a sign-in?', context: 'On Q-team-0002 · security zone', status: 'closed',
+  { kind: 'Escalation', recordKind: 'escalation', id: 'E-0001', title: 'Does a download link need a sign-in?', context: 'On Q-team-0002 · security zone', status: 'closed',
     labels: [{ text: 'security', hue: 'red' }], foot: 'Opened 2026-01-09 · 1 question' },
-  { kind: 'Evidence', id: 'EV-team-0001', title: 'AC-1', context: 'For TASK-001 · checked by the build lead', status: 'pass',
+  { kind: 'Evidence', recordKind: 'evidence', id: 'EV-team-0001', title: 'AC-1', context: 'For TASK-001 · checked by the build lead', status: 'pass',
     labels: [{ text: 'pkg-sample', hue: 'plain' }], foot: 'Checked 2026-01-09 · 1 task' },
-  { kind: 'Action', id: 'A-team-0001', title: 'deploy: the export worker to staging', context: 'Outcome of A-team-0002', status: 'succeeded',
+  { kind: 'Action', recordKind: 'action', id: 'A-team-0001', title: 'deploy: the export worker to staging', context: 'Outcome of A-team-0002', status: 'succeeded',
     labels: [{ text: 'install', hue: 'plain' }], foot: 'Done 2026-01-09' },
 ];
 
@@ -68,8 +69,8 @@ export const SAMPLE_COLUMNS: readonly { readonly text: string; readonly directio
   { text: 'Pri', direction: 'asc' }, { text: 'Id' }, { text: 'Question' }, { text: 'Status' },
 ];
 export const SAMPLE_ROWS = [
-  { priority: 'P0', id: 'Q-team-0001', title: 'Does a download link need a sign-in?', status: 'open' },
-  { priority: 'P2', id: 'Q-team-0002', title: 'Keep the current plan?', status: 'answered' },
+  { priority: 'P0', id: 'Q-team-0001', kind: 'question', title: 'Does a download link need a sign-in?', status: 'open' },
+  { priority: 'P2', id: 'Q-team-0002', kind: 'question', title: 'Keep the current plan?', status: 'answered' },
 ] as const;
 export const SAMPLE_TOKENS: readonly Token[] = [{ text: 'Blocks ' }, { id: 'TASK-001', kind: 'task' }, { text: ' until ' }, { pr: 42 }];
 export const SAMPLE_PR_BASE = 'https://github.com/acme/app/pull/';
@@ -79,8 +80,8 @@ export const SAMPLE_SECTIONS = [
   { name: 'Question', text: 'Should the first release include the sorting controls?' },
   { name: 'Options', text: 'A: yes, in the first release. B: no, in the second.' },
 ] as const;
-export const SAMPLE_FACTS: readonly { readonly name: string; readonly status?: string; readonly recordId?: string; readonly text?: string }[] = [
-  { name: 'Status', status: 'open' }, { name: 'Module', text: 'team' }, { name: 'Task', recordId: 'TASK-001' }, { name: 'Asked', text: '2026-01-10' },
+export const SAMPLE_FACTS: readonly { readonly name: string; readonly status?: string; readonly record?: RecordRef; readonly text?: string }[] = [
+  { name: 'Status', status: 'open' }, { name: 'Module', text: 'team' }, { name: 'Task', record: { id: 'TASK-001', kind: 'task' } }, { name: 'Asked', text: '2026-01-10' },
 ];
 export const SAMPLE_REPLY_TEXT = 'A. Keep the current plan and review it after the next release.';
 export const SAMPLE_HINT = 'Answer closes the question with your words as your decision. A note goes to the team and the question stays open. You confirm on the next page; nothing is written before that.';

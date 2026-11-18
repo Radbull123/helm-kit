@@ -16,6 +16,8 @@ READ_SCREENS = [
     pytest.param("/questions?priority=P1", ("Which currency does the invoice use?",), ("How often do we retry a payment?",), id="questions"),
     pytest.param("/decisions?by=lead", ("Retry a payment three times",), ("Invoices go out in euro",), id="decisions"),
     pytest.param("/search?q=invoice", ("Send the invoice",), ("Print the label",), id="search"),
+    # Its answer note holds an email the scrub hides (read_memory.py), so the row also shows the screen draws the scrubbed text.
+    pytest.param("/questions/Q-shipping-0004", ("Which label printer do we use?", "Keep the old printer for now"), ("ops@example.com",), id="record"),
 ]
 
 
@@ -30,3 +32,20 @@ def test_read_screen__when_opened_at_its_url__then_the_front_end_draws_what_the_
         expect(app).to_contain_text(text, timeout=PAGE_SECONDS * 1000)
     for text in not_shown:
         expect(app).not_to_contain_text(text)
+
+
+CANONICAL_ADDRESSES = [
+    # D-CTO-0003 is the file decisions/D-CTO-0003.md in read_memory.py, so its own collection is decisions.
+    pytest.param("/tasks/D-CTO-0003", "/decisions/D-CTO-0003", "Retry a payment three times", id="a record under another kind's collection"),
+    pytest.param("/search?q=bil-001", "/tasks/BIL-001", "Send the invoice", id="a search for a record's id in lower case"),
+]
+
+
+@pytest.mark.parametrize(("path", "own_path", "title"), CANONICAL_ADDRESSES)
+def test_record_screen__when_reached_by_an_address_that_is_not_its_own__then_the_address_becomes_its_own(
+    read_project, owner_environ, start_harness_web, page: Page, path, own_path, title
+):
+    origin = f"http://{LOOPBACK}:{start_harness_web(read_project, owner_environ).port()}"
+    page.goto(f"{origin}{path}")
+    expect(page).to_have_url(f"{origin}{own_path}", timeout=PAGE_SECONDS * 1000)
+    expect(page.locator("#app")).to_contain_text(title)

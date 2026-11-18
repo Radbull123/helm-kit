@@ -72,7 +72,7 @@ export function readReply<Envelope extends ViewEnvelope>(status: number, body: u
     return { ok: true, envelope: body as Envelope };
   }
   if (status === HTTP_NOT_FOUND) return failure({ kind: 'not-found' });
-  if (status === HTTP_METHOD_NOT_ALLOWED) return failure({ kind: 'off' });  // only an owner write answers 405: writes are off without an owner key
+  if (status === HTTP_METHOD_NOT_ALLOWED) return failure({ kind: 'off' });  // the typed client sends only the methods the API states, so a 405 is an owner write with no owner key
   if (status >= HTTP_SERVER_ERROR_FIRST) return SERVER_DOWN;
   if (typeof body.error === 'string') return failure({ kind: 'refused', reason: body.error });
   return SERVER_DOWN;

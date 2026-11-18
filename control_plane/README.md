@@ -75,7 +75,7 @@ Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
 - `--memory DIR` shows another memory folder, for example a copy. Without it, the Control Plane uses `HARNESS_WEB_MEMORY_ROOT`, else `<project>/<memory>`. The folder must hold a `modules/` folder or the `STANDARD.md` every memory starts with, or the Control Plane does not start.
 - `harness web` takes no other options except `--help`.
 - The page is served by Vite from `harness/control_plane/web/node_modules`, which helm-kit installs; nothing is downloaded at start. Vite and the API both listen on 127.0.0.1 only.
-- Vite draws the app itself: Home, the design book (`/design`), each module's board (`/modules/<module>/board`), Questions (`/questions`), Decisions (`/decisions`), Search (`/search`) and the Not found page for an address no page claims, `/board/<module>` included. It hands `/api`, the record pages (`/r/…`), Waiting for you (`/waiting`) and the owner pages (`/owner/…`) to the API, and never serves its own `package.json`, lock or configuration files.
+- Vite draws the app itself: Home, the design book (`/design`), each module's board (`/modules/<module>/board`), Questions (`/questions`), Decisions (`/decisions`), Search (`/search`), each record at its kind's collection (`/tasks/<id>`, `/questions/<id>`, `/decisions/<id>`, `/escalations/<id>`, `/evidence/<id>`, `/actions/<id>`) and the Not found page for an address no page claims, `/board/<module>` included. It hands `/api`, `/r/…`, Waiting for you (`/waiting`) and the owner pages (`/owner/…`) to the API, and never serves its own `package.json`, lock or configuration files.
 - Only one Control Plane runs per project and memory folder. A second `harness web` for the same pair says where the first one runs, and stops.
 - `harness web` starts nothing, exits 2 and says the fix in one line each when:
   - `node` is not on PATH: `harness web: node is not on PATH; install Node.js <range>, for example: brew install node`;
@@ -102,7 +102,8 @@ Open the `Control Plane:` address to read. The Control Plane runs in the foregro
 | `/modules/<module>/board` | one module's board; `?iteration=`, `?status=`, `?sort=` with `?dir=`, and `?retired=1` filter and order it |
 | `/questions`, `/decisions` | the lists, each filtered and sorted by its own query |
 | `/search?q=<words>` | the records whose titles hold the words; an exact id opens its record |
-| `/r/<id>` | one record |
+| `/tasks/<id>`, `/questions/<id>`, `/decisions/<id>`, `/escalations/<id>`, `/evidence/<id>`, `/actions/<id>` | one record, under its kind's collection; under another kind's collection the address becomes its own |
+| `/r/<id>` | one record, drawn by the server; until the owner's answer forms move to the front end |
 | `/waiting` | what waits on you |
 | `/design` | the design book |
 | `/owner/unlock` | where you type the unlock code |

@@ -10,7 +10,7 @@ defineProps<{ tokens: readonly Token[]; prUrlBase: string | null }>();
 <template>
   <span>
     <template v-for="(token, position) in tokens" :key="position">
-      <TextLink v-if="isIdToken(token)" :to="recordPath(token.id)">{{ token.id }}</TextLink>
+      <TextLink v-if="isIdToken(token)" :to="recordPath(token)">{{ token.id }}</TextLink>
       <TextLink v-else-if="isPrToken(token) && prUrlBase !== null" :to="`${prUrlBase}${token.pr}`" external>#{{ token.pr }}</TextLink>
       <template v-else-if="isPrToken(token)">#{{ token.pr }}</template>
       <template v-else>{{ token.text }}</template>

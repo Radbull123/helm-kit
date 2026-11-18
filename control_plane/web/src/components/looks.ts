@@ -35,3 +35,5 @@ export const WORDS_FIELD_LOOK = 'block min-h-[104px] w-full resize-y rounded-lg 
 export const HEADING_COUNT_LOOK = 'ml-1.5 font-normal text-muted';
 /** A board column's card count; the Python board's `.col` rules are gone. */
 export const COLUMN_COUNT_LOOK = 'text-[14px] text-muted';
+/** A record's section heading (`.sec h3`); the record's "From" heading shares it. */
+export const SECTION_HEADING_LOOK = 'mt-5 mb-[5px] text-[11px] font-semibold uppercase tracking-[.06em] text-faint';
