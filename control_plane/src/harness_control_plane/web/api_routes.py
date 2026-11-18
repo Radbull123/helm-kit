@@ -11,10 +11,14 @@ from harness_control_plane.screens.screens import ScreenArgs
 from harness_control_plane.screens.views import BoardView, DecisionsView, HomeView, QuestionsView, RecordView, SearchView
 from harness_control_plane.screens.waiting import WaitingView
 from harness_control_plane.web.dependencies import QueryValues, WaitingTypes, served_envelope
+from harness_control_plane.web.errors import HTTP_NOT_FOUND, HTTP_SERVER_ERROR, HTTP_UNPROCESSABLE
 from harness_control_plane.web.services import ServicesDep
 
+# Declaring 422 makes OpenAPI show the envelope the validation handler sends, in place of FastAPI's HTTPValidationError.
+ERROR_STATUSES = (HTTP_NOT_FOUND, HTTP_UNPROCESSABLE, HTTP_SERVER_ERROR)
+
 api_router = APIRouter(prefix="/api", dependencies=[Depends(api_reply_headers)],
-                       responses={404: {"model": ErrorEnvelope}, 500: {"model": ErrorEnvelope}})
+                       responses={status: {"model": ErrorEnvelope} for status in ERROR_STATUSES})
 
 
 @api_router.get("/home", response_model=Envelope[HomeView])

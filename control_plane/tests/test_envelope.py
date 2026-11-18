@@ -21,7 +21,6 @@ API_ERRORS = [
     pytest.param("GET", CRASH_PATH, 500, "server error", id="a route that crashes"),
     pytest.param("GET", f"{VALIDATED_PATH}?count=many", 422, "invalid request", id="a parameter that fails validation"),
 ]
-FASTAPI_VALIDATION_STATUS = "422"  # FastAPI documents it on every route with parameters; no /api parameter can fail validation
 
 
 def crash() -> None:
@@ -90,6 +89,6 @@ def test_openapi__when_generated__then_every_api_reply_requires_its_schema_versi
     reply_schemas = {response["content"]["application/json"]["schema"]["$ref"].rsplit("/", 1)[1]
                      for path, operations in document["paths"].items() if path.startswith("/api/")
                      for operation in operations.values() for status, response in operation["responses"].items()
-                     if "content" in response and status != FASTAPI_VALIDATION_STATUS}
+                     if "content" in response}
     assert {"ErrorEnvelope", "Envelope_HomeView_"} <= reply_schemas
     assert [name for name in sorted(reply_schemas) if "schema" not in components[name].get("required", [])] == []
