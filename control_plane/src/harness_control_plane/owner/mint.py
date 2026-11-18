@@ -11,7 +11,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from harness_control_plane.launch.command_line import UNLOCK_PROGRAM, UnlockOptions, invalid_settings, read_options
+from harness_control_plane.launch.command_line import UNLOCK_PROGRAM, UnlockOptions, invalid_settings, read_options, say_errors
 from harness_control_plane.launch.run_guard import RunGuard
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKeySettings
@@ -34,8 +34,7 @@ def main(argv: Sequence[str]) -> int:
     try:
         settings = WebSettings.for_copy(HarnessLayout.of_this_copy(), Path.home(), **options.chosen())
     except ValidationError as error:
-        for refusal in invalid_settings(error, options, os.environ, UNLOCK_PROGRAM):
-            print(MESSAGE_PREFIX + refusal, file=sys.stderr)
+        say_errors(invalid_settings(error, options, os.environ, UNLOCK_PROGRAM), sys.stderr, UNLOCK_PROGRAM)
         return SETTINGS_REFUSED_EXIT
     except SettingsFileUnreadable as error:
         print(f"{MESSAGE_PREFIX}{error}", file=sys.stderr)

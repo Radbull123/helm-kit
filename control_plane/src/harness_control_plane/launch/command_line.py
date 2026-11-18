@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import TextIO
 
 from pydantic import BaseModel, Field, ValidationError
 from pydantic_settings import CliApp, CliSettingsSource
@@ -64,3 +65,9 @@ def invalid_settings(error: ValidationError, options: WebOptions, environ: Mappi
                 or LOCATION_SEPARATOR.join(str(part) for part in detail["loc"]),
                 reason=setting_reason(detail), program=program)
             for detail in error.errors()]
+
+
+def say_errors(messages: Iterable[str], err: TextIO, program: str) -> None:
+    """One line per message on the error stream, each led by the program that refuses."""
+    for message in messages:
+        print(f"{program}: {message}", file=err, flush=True)

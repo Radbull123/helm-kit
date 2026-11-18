@@ -9,7 +9,7 @@ import socket
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,7 +20,7 @@ import uvicorn
 from pydantic import ValidationError
 
 from harness_control_plane.app import create_app
-from harness_control_plane.launch.command_line import LAUNCH_PROGRAM, LaunchOptions, invalid_settings, read_options, typed_as
+from harness_control_plane.launch.command_line import LAUNCH_PROGRAM, LaunchOptions, invalid_settings, read_options, say_errors, typed_as
 from harness_control_plane.launch.front_end import FrontEndProcess, front_end_environment, front_end_problems
 from harness_control_plane.launch.ports import first_port
 from harness_control_plane.launch.run_guard import RunGuard, RunRecord
@@ -41,7 +41,6 @@ EXIT_REFUSED = 2
 API_LOG_LEVEL = "warning"
 PORT_SETTING = "port"
 
-MESSAGE_PREFIX = f"{LAUNCH_PROGRAM}: "
 ALREADY_RUNNING = ("the Control Plane of this project and memory folder is already running at {url}; "
                    "stop it with Ctrl-C in its terminal first")
 STARTING = "the Control Plane of this project and memory folder is starting; run harness web again in a few seconds"
@@ -68,7 +67,7 @@ class Launcher:
         self.err = err
 
     def say_error(self, message: str) -> None:
-        say_errors([message], self.err)
+        say_errors([message], self.err, LAUNCH_PROGRAM)
 
     def run(self) -> int:
         guard = RunGuard.for_settings(self.settings)
@@ -83,7 +82,7 @@ class Launcher:
                 on_stop_signals(signal.default_int_handler)
                 refusals = self._refusals()
                 if refusals:
-                    say_errors(refusals, self.err)
+                    say_errors(refusals, self.err, LAUNCH_PROGRAM)
                     return EXIT_REFUSED
                 return self._serve(guard, cleanup)
             except KeyboardInterrupt:  # a stop signal before supervision began
@@ -162,11 +161,6 @@ def supervise(stop_requested: threading.Event, front_end: FrontEndProcess, api_t
     return None
 
 
-def say_errors(messages: Iterable[str], err: TextIO) -> None:
-    for message in messages:
-        print(MESSAGE_PREFIX + message, file=err, flush=True)
-
-
 def on_stop_signals(handler: Callable[[int, FrameType | None], object] | int) -> None:
     for stop_signal in STOP_SIGNALS:
         signal.signal(stop_signal, handler)
@@ -187,9 +181,9 @@ def main(argv: Sequence[str]) -> int:
     try:
         settings = WebSettings.for_copy(layout, Path.home(), **options.chosen())
     except ValidationError as error:
-        say_errors(invalid_settings(error, options, os.environ, LAUNCH_PROGRAM), sys.stderr)
+        say_errors(invalid_settings(error, options, os.environ, LAUNCH_PROGRAM), sys.stderr, LAUNCH_PROGRAM)
         return EXIT_REFUSED
     except SettingsFileUnreadable as error:
-        say_errors([str(error)], sys.stderr)
+        say_errors([str(error)], sys.stderr, LAUNCH_PROGRAM)
         return EXIT_REFUSED
     return Launcher(settings, options, layout, os.environ, sys.stdout, sys.stderr).run()
