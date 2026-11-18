@@ -45,10 +45,11 @@ jobs:
         run: uv sync --locked --group dev
 
       # The front end's tests run real npm and, from the launcher on, real Vite; Node 22 is inside the engines.
+      # 22.22.x is jsdom 30.1.3's floor (^22.22.2) and a range, so a runner's older cached 22 is not taken.
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "22.22.x"
 
       # Dev included: the suite's front_end tests need the packages a developer has. No install script runs.
       - name: Install the front end's packages
