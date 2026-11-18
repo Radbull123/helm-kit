@@ -2,8 +2,8 @@
 
 `harness_command` is the `harness` console script; it, `helm_kit/__init__.py`, `outcome` and `project_layout` load
 before the project's own tool starts, so a library they pulled in would be paid for on every call. `runner` is held to
-the same rule though `harness_command` does not load it, and `node_range` because the harness is to read it when it
-starts. Two tests hold that from two sides: one runs them in a fresh
+the same rule though `harness_command` does not load it, and `node_range` because `harness web` and `harness web check`
+import it when they start. Two tests hold that from two sides: one runs them in a fresh
 interpreter and sees what loads, the other reads their source and every helm_kit module they reach, so an import
 inside a function that no run touches is found too.
 """

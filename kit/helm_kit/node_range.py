@@ -1,9 +1,9 @@
 """Whether a node version satisfies the Node range a release's front end states in its `engines.node`.
 
 This is the one reading of that range, so that whatever asks which Node a release runs on gets one answer: the kit's
-preflight reads it today, and `harness web check` and the Control Plane's launcher are to read it too. It reads a small
-grammar on purpose, terms `^X.Y.Z` or `>=X.Y.Z` joined by `||`, and calls anything else unreadable rather than guessing
-what npm would mean by it. Standard library only, because the harness will import it when it starts.
+preflight, `harness web check` and the Control Plane's launcher all read it. It reads a small grammar on purpose, terms
+`^X.Y.Z` or `>=X.Y.Z` joined by `||`, and calls anything else unreadable rather than guessing what npm would mean by
+it. Standard library only, because `harness web` and `harness web check` import it when they start.
 """
 
 from __future__ import annotations
