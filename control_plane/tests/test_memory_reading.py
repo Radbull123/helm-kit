@@ -97,7 +97,11 @@ def memory_without_git(root: Path, git_environ: Mapping[str, str]) -> ProjectLoc
     pytest.param(memory_in_git, {"PAY-001": "2026-10-01", "PAY-002": "2026-10-16", "PAY-003": "2026-11-03", "PAY-004": ""}, id="a git memory"),
     pytest.param(memory_without_git, {"PAY-001": "2026-09-20", "PAY-002": "", "PAY-003": "2026-11-03", "PAY-004": ""}, id="a memory that is not a repository"),
 ])
-def test_feature_day__when_shown__then_it_is_the_first_roadmap_commit_adding_it_else_its_first_evidence_else_empty(tmp_path, git_environ, make_memory, days):
+def test_feature_day__when_shown__then_it_is_the_first_roadmap_commit_adding_it_else_its_first_evidence_else_empty(
+    tmp_path, git_environ, monkeypatch, make_memory, days
+):
+    # git must not find a repository above tmp_path, or the memory that is not one would read its history
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
     client = api_client(control_plane_app(make_memory(tmp_path, git_environ)))
     assert created_days(client, list(days)) == days
 
@@ -302,24 +306,31 @@ def served_tasks(client: TestClient) -> dict[str, dict[str, str]]:
             for module in modules}
 
 
+def served_with_billing_roadmap(root: Path, git_environ: Mapping[str, str], billing_roadmap: str | bytes) -> dict[str, dict[str, str]]:
+    locations = memory_locations(root, git_environ, SHIPPING_ONLY)
+    (locations.memory_dir / BILLING_ROADMAP).parent.mkdir(parents=True)
+    if isinstance(billing_roadmap, bytes):
+        (locations.memory_dir / BILLING_ROADMAP).write_bytes(billing_roadmap)
+    else:
+        (locations.memory_dir / BILLING_ROADMAP).write_text(billing_roadmap)
+    return served_tasks(api_client(control_plane_app(locations)))
+
+
 @pytest.mark.parametrize(("billing_roadmap", "tasks"), [
     pytest.param(roadmap_text("billing", [{"title": "No id", "status": "pending"}, {"id": "BIL-001", "title": "Send", "status": "pending"}]),
                  {"billing": {"BIL-001": "Send"}, "shipping": {"SHP-001": "Print the label"}}, id="a feature with no id"),
-    pytest.param(roadmap_text("billing", [{"id": "BIL-001", "title": None, "status": "pending"}]),
-                 {"billing": {"BIL-001": ""}, "shipping": {"SHP-001": "Print the label"}}, id="a feature with a null title"),
     pytest.param('{"features": [', {"shipping": {"SHP-001": "Print the label"}}, id="a roadmap that is not JSON"),
     pytest.param(b"\xff\xfe\x00bad", {"shipping": {"SHP-001": "Print the label"}}, id="a roadmap that is not UTF-8"),
 ])
 def test_memory_read__when_a_roadmap_or_one_of_its_features_is_malformed__then_it_is_skipped_and_the_rest_is_served(
     tmp_path, git_environ, billing_roadmap, tasks
 ):
-    locations = memory_locations(tmp_path, git_environ, SHIPPING_ONLY)
-    (locations.memory_dir / BILLING_ROADMAP).parent.mkdir(parents=True)
-    if isinstance(billing_roadmap, bytes):
-        (locations.memory_dir / BILLING_ROADMAP).write_bytes(billing_roadmap)
-    else:
-        (locations.memory_dir / BILLING_ROADMAP).write_text(billing_roadmap)
-    assert served_tasks(api_client(control_plane_app(locations))) == tasks
+    assert served_with_billing_roadmap(tmp_path, git_environ, billing_roadmap) == tasks
+
+
+def test_memory_read__when_a_features_title_is_null__then_the_feature_is_served_with_a_blank_title(tmp_path, git_environ):
+    billing_roadmap = roadmap_text("billing", [{"id": "BIL-001", "title": None, "status": "pending"}])
+    assert served_with_billing_roadmap(tmp_path, git_environ, billing_roadmap) == {"billing": {"BIL-001": ""}, "shipping": {"SHP-001": "Print the label"}}
 
 
 TEXT_HOLDER = "Q-pay-0001"
@@ -366,7 +377,7 @@ def test_memory_text__when_shown__then_only_known_ids_and_pr_references_are_reco
     pytest.param("call +44 20 7946 0958", "call [phone]", id="international phone"),
     pytest.param("call (555) 123-4567", "call [phone]", id="phone with an area code in brackets"),
     pytest.param("call 555-123-4567", "call [phone]", id="phone"),
-    pytest.param("account 123456789012", "account [number]", id="a long number"),
+    pytest.param("account 12345678", "account [number]", id="an eight-digit number"),
     pytest.param("on 2026-10-28 at 12:00", "on 2026-10-28 at 12:00", id="kept: a date and a time"),
     pytest.param("PR #7358", "PR #7358", id="kept: a PR number"),
     pytest.param("ticket 1234567", "ticket 1234567", id="kept: a seven-digit number"),
