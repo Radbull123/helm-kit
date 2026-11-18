@@ -10,14 +10,12 @@ from harness_control_plane.screens.owner_pages import OwnerAccess, access_line, 
 from harness_control_plane.screens.pages import Drawn, PageDrawer, ReplyDrawer
 from harness_control_plane.snapshot import Snapshot
 from harness_control_plane.views.record import RecordView, record_view
-from harness_control_plane.views.search import SearchQuery, SearchView, search_view
 from harness_control_plane.views.waiting import WaitingQuery, WaitingView, waiting_view
 
 
-ScreenView = RecordView | SearchView | WaitingView
+ScreenView = RecordView | WaitingView
 Build = Callable[[Snapshot, "ScreenArgs"], ScreenView | None]
 Draw = Callable[[PageDrawer, ScreenView, "ScreenArgs", list[str]], Drawn]
-Redirect = Callable[[ScreenView], str | None]
 
 
 class ScreenArgs(FrozenModel):
@@ -27,19 +25,10 @@ class ScreenArgs(FrozenModel):
     owner_access: OwnerAccess = OwnerAccess()
 
 
-def no_redirect(view: ScreenView) -> str | None:
-    return None
-
-
-def to_found_record(view: ScreenView) -> str | None:
-    return f"/r/{view.go_to.id}" if isinstance(view, SearchView) and view.go_to else None
-
-
 class Screen(FrozenModel):
     name: str
     build: Build
     draw: Draw
-    redirect: Redirect = no_redirect
 
 
 def build_record(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
@@ -48,10 +37,6 @@ def build_record(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
 
 def build_waiting(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
     return waiting_view(snapshot, WaitingQuery.model_validate({**args.query, "type": list(args.choices)}))
-
-
-def build_search(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
-    return search_view(snapshot, SearchQuery.model_validate(args.query))
 
 
 def reply_drawer(drawer: PageDrawer, access: OwnerAccess) -> ReplyDrawer:
@@ -67,15 +52,10 @@ def draw_waiting(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules
     return drawer.draw_waiting(cast(WaitingView, view), access_line(access), reply_drawer(drawer, access))
 
 
-def draw_search(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules: list[str]) -> Drawn:
-    return drawer.draw_search(cast(SearchView, view), args.query.get("q", ""))
-
-
 SCREENS: dict[str, Screen] = {
     screen.name: screen
     for screen in (
         Screen(name="record", build=build_record, draw=draw_record),
-        Screen(name="search", build=build_search, draw=draw_search, redirect=to_found_record),
         Screen(name="waiting", build=build_waiting, draw=draw_waiting),
     )
 }

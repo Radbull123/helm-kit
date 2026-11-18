@@ -1,7 +1,7 @@
 // The screens the front end draws, by path; any other path gets the Not found screen, inside the frame.
 import { createRouter, type Router, type RouterHistory, type RouteRecordRaw } from 'vue-router';
 import { BRAND, DESIGN_NAV } from './frame';
-import { BOARD_ROUTE_PATH, DECISIONS_PATH, DESIGN_PATH, HOME_PATH, QUESTIONS_PATH } from './paths';
+import { BOARD_ROUTE_PATH, DECISIONS_PATH, DESIGN_PATH, HOME_PATH, QUESTIONS_PATH, SEARCH_PATH } from './paths';
 import { BOARD_ROUTE, NOT_FOUND_ROUTE } from './routeNames';
 import BoardScreen from './screens/BoardScreen.vue';
 import DecisionsScreen from './screens/DecisionsScreen.vue';
@@ -9,6 +9,7 @@ import DesignBookScreen from './screens/DesignBookScreen.vue';
 import HomeScreen from './screens/HomeScreen.vue';
 import NotFoundScreen from './screens/NotFoundScreen.vue';
 import QuestionsScreen from './screens/QuestionsScreen.vue';
+import SearchScreen from './screens/SearchScreen.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -25,6 +26,7 @@ const routes: readonly RouteRecordRaw[] = [
   { path: BOARD_ROUTE_PATH, name: BOARD_ROUTE, component: BoardScreen, props: true, meta: { title: 'Board' } },
   { path: QUESTIONS_PATH, component: QuestionsScreen, meta: { title: 'Questions', nav: 'questions' } },
   { path: DECISIONS_PATH, component: DecisionsScreen, meta: { title: 'Decisions', nav: 'decisions' } },
+  { path: SEARCH_PATH, component: SearchScreen, meta: { title: 'Search' } },
   { path: '/:unknown(.*)*', name: NOT_FOUND_ROUTE, component: NotFoundScreen, meta: { title: 'Not found' } },
 ];
 

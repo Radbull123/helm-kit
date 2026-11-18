@@ -34,6 +34,15 @@ export function boardView(module: string, query: ListQuery<'board'>): ViewSource
   };
 }
 
+export type SearchEnvelope = components['schemas']['Envelope_SearchView_'];
+
+export function searchView(words: string): ViewSource<SearchEnvelope> {
+  return {
+    key: ['/api/search', words],
+    load: (signal) => api.GET('/api/search', { params: { query: { q: words } }, signal }),
+  };
+}
+
 export type QuestionsEnvelope = components['schemas']['Envelope_QuestionsView_'];
 
 export function questionsView(query: ListQuery<'questions'>): ViewSource<QuestionsEnvelope> {

@@ -6,7 +6,6 @@ from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import Depends, Request, Response
-from starlette.responses import RedirectResponse
 
 from harness_control_plane.api.envelope import Envelope, envelope
 from harness_control_plane.screens.screens import SCREENS, ScreenArgs
@@ -14,8 +13,6 @@ from harness_control_plane.snapshot import Snapshot
 from harness_control_plane.web.errors import ViewNotFound
 from harness_control_plane.web.responses import PageResponse
 from harness_control_plane.web.services import Services, services_of
-
-HTTP_FOUND = 302
 
 
 def first_non_blank_query(request: Request) -> dict[str, str]:
@@ -46,9 +43,6 @@ def serve_page(request: Request, screen_name: str, args: ScreenArgs) -> Response
     view = screen.build(snapshot, args)
     if view is None:
         raise ViewNotFound
-    location = screen.redirect(view)
-    if location:
-        return RedirectResponse(location, status_code=HTTP_FOUND)
     drawn = screen.draw(drawer, view, args, snapshot.repository.modules)
     return PageResponse(drawer.frame(drawn, snapshot.repository.modules, snapshot.loaded_at, len(snapshot.waiting), snapshot.failure_note()))
 

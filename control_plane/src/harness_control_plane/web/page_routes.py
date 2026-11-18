@@ -19,11 +19,6 @@ def record(request: Request, record_id: str, access: Annotated[OwnerAccess, Depe
     return serve_page(request, "record", ScreenArgs(argument=record_id, query={}, owner_access=access))
 
 
-@page_router.get("/search")
-def search(request: Request, query: QueryValues) -> Response:
-    return serve_page(request, "search", ScreenArgs(argument="", query=query))
-
-
 @page_router.get("/waiting")
 def waiting(request: Request, types: WaitingTypes, query: QueryValues, access: Annotated[OwnerAccess, Depends(owner_access_of)]) -> Response:
     return serve_page(request, "waiting", ScreenArgs(argument="", query=query, choices=types, owner_access=access))

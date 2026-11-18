@@ -162,7 +162,7 @@ def test_page__when_the_browser_loads_it__then_it_cannot_be_framed(project, owne
 @pytest.mark.parametrize(("path", "drawn_by_the_front_end"), [
     ("/", True), ("/no/such/screen", True), (f"/modules/{MODULE}/board", True), (f"/board/{MODULE}", True), ("/design", True),
     (f"//r//{FEATURE_ID}", False), (f"/r/{FEATURE_ID}", False), ("/questions", True), ("/decisions", True),
-    (f"/search?q={SEARCH_WORD}", False), ("/waiting", False),
+    (f"/search?q={SEARCH_WORD}", True), ("/waiting", False),
 ])
 def test_page__when_the_browser_asks_for_it__then_the_server_that_draws_its_screen_answers(
     project, owner_environ, start_harness_web, path, drawn_by_the_front_end

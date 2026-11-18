@@ -29,7 +29,6 @@ from harness_control_plane.design.stylesheet import DESIGN_STYLE
 from harness_control_plane.views.lists import NO_PRIORITY
 from harness_control_plane.views.queue import TYPE_LABELS, WAITING_TYPES, WaitingItem
 from harness_control_plane.views.record import RecordView
-from harness_control_plane.views.search import SearchView
 from harness_control_plane.views.summary import TextSection
 from harness_control_plane.views.tokens import IdToken, PrToken, TextToken, Token
 from harness_control_plane.views.waiting import DEFAULT_ORDER, WAITING_ORDERS, WaitingView
@@ -215,12 +214,6 @@ class PageDrawer:
         pane = self.waiting_pane(view, opened, previous_id, next_id, reply_for)
         body = f'<div class="inbox {state}"><div class="queue">{head}<div class="rows">{rows}</div></div><div class="detail">{pane}</div></div>'
         return Drawn(title="Waiting for you", body=body, current="waiting")
-
-    def draw_search(self, view: SearchView, query: str) -> Drawn:
-        head = "".join(sort_header(name, None, "") for name in ("Id", "Kind", "Status", "Created", "Title"))
-        rows = [[f'<td class="id">{id_link(item.id, mono=True)}</td>', f"<td>{esc(item.kind_label)}</td>", f"<td>{pill(item.status)}</td>", created_cell(item.created), f'<td class="title">{esc(item.title)}</td>']
-                for item in view.hits]
-        return Drawn(title="Search", body=page(f'<h1>Search: {esc(query)}<span class="n">{len(view.hits)}</span></h1>{table(head, rows)}'))
 
     def top_links(self, modules: list[str], waiting_count: int | None) -> list[NavLink]:
         waiting_html = "Waiting for you" + ("" if waiting_count is None else components.count_badge(waiting_count))

@@ -16,6 +16,7 @@ READ_SCREENS = [
     pytest.param("/modules/billing/board?retired=1", ("Fax the invoice", "In retired"), (), id="board with retired tasks"),
     pytest.param("/questions?priority=P1", ("Which currency does the invoice use?",), ("How often do we retry a payment?",), id="questions"),
     pytest.param("/decisions?by=lead", ("Retry a payment three times",), ("Invoices go out in euro",), id="decisions"),
+    pytest.param("/search?q=invoice", ("Send the invoice",), ("Print the label",), id="search"),
 ]
 
 
