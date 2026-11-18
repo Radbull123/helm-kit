@@ -21,10 +21,6 @@ def is_open_question(record: Record) -> bool:
     return record.kind == "question" and record.status in OPEN_QUESTION_STATES
 
 
-def newest_first(records: list[Record]) -> list[Record]:
-    return sorted(records, key=lambda record: (record.recorded_at, record.id), reverse=True)
-
-
 class RecordRepository(FrozenModel):
     """Built by `of(index)`; the index stays private, so a view reaches records only through these methods."""
 

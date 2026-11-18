@@ -52,6 +52,16 @@ def ticket_key(record_id: str) -> tuple[str, int]:
     return (match.group(1), int(match.group(2))) if match else (record_id, 0)
 
 
+def oldest_first(records: Iterable[Record]) -> list[Record]:
+    return sorted(records, key=lambda record: (record.recorded_at, ticket_key(record.id)))
+
+
+def newest_first(records: Iterable[Record]) -> list[Record]:
+    """Records written in the same second keep natural id order, as they do in every list."""
+    by_natural_id = sorted(records, key=lambda record: ticket_key(record.id))
+    return sorted(by_natural_id, key=lambda record: record.recorded_at, reverse=True)
+
+
 def priority_rank(priority: Any) -> tuple[int, int, str]:
     """Numbers first in numeric order (0 included), then text priorities such as P2, then none."""
     if isinstance(priority, int) and not isinstance(priority, bool):

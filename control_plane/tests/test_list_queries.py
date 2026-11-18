@@ -122,9 +122,9 @@ LIST_ORDERS = [
                  id="decisions: id asc"),
     pytest.param("/api/decisions?sort=id&dir=desc", ["D-T-10000", "D-T-8999", "D-P-0002", "D-CTO-0010", "D-CTO-0006", "D-CTO-0005", "D-CTO-0001"],
                  id="decisions: id desc"),
-    pytest.param("/api/decisions?sort=status&dir=asc", ["D-CTO-0010", "D-T-8999", "D-T-10000", "D-CTO-0001", "D-CTO-0005", "D-CTO-0006", "D-P-0002"],
+    pytest.param("/api/decisions?sort=status&dir=asc", ["D-CTO-0010", "D-CTO-0001", "D-CTO-0005", "D-T-8999", "D-T-10000", "D-CTO-0006", "D-P-0002"],
                  id="decisions: status asc"),
-    pytest.param("/api/decisions?sort=status&dir=desc", ["D-P-0002", "D-CTO-0006", "D-CTO-0001", "D-CTO-0005", "D-CTO-0010", "D-T-8999", "D-T-10000"],
+    pytest.param("/api/decisions?sort=status&dir=desc", ["D-P-0002", "D-CTO-0006", "D-CTO-0001", "D-CTO-0005", "D-T-8999", "D-T-10000", "D-CTO-0010"],
                  id="decisions: status desc"),
     pytest.param("/api/decisions?sort=created&dir=asc", ["D-CTO-0005", "D-CTO-0006", "D-T-8999", "D-T-10000", "D-CTO-0001", "D-P-0002", "D-CTO-0010"],
                  id="decisions: created asc"),
@@ -147,9 +147,12 @@ LIST_ORDERS = [
     pytest.param("/api/board/pay?sort=ticket&dir=desc", ["PAY-1001", "PAY-1000", "PAY-999", "PAY-10", "PAY-007", "PAY-005"], id="board: ticket desc"),
     pytest.param("/api/board/pay?sort=created&dir=asc", ["PAY-999", "PAY-1000", "PAY-005", "PAY-10", "PAY-007", "PAY-1001"], id="board: created asc"),
     pytest.param("/api/board/pay?sort=created&dir=desc", ["PAY-10", "PAY-005", "PAY-1000", "PAY-999", "PAY-007", "PAY-1001"], id="board: created desc"),
-    pytest.param("/api/waiting", ["Q-pay-0004", "Q-pay-8999", "Q-pay-10000", "D-CTO-0005", "D-CTO-0001", "Q-pay-0002"], id="waiting: default, priority"),
-    pytest.param("/api/waiting?order=oldest", ["D-CTO-0005", "D-CTO-0001", "Q-pay-8999", "Q-pay-10000", "Q-pay-0004", "Q-pay-0002"], id="waiting: oldest"),
-    pytest.param("/api/waiting?order=newest", ["Q-pay-0004", "D-CTO-0001", "Q-pay-8999", "Q-pay-10000", "D-CTO-0005", "Q-pay-0002"], id="waiting: newest"),
+    pytest.param("/api/waiting", ["Q-pay-0004", "Q-pay-8999", "Q-pay-10000", "D-CTO-0005", "D-CTO-0001", "D-T-8999", "D-T-10000", "Q-pay-0002"],
+                 id="waiting: default, priority"),
+    pytest.param("/api/waiting?order=oldest", ["D-CTO-0005", "D-CTO-0001", "D-T-8999", "D-T-10000", "Q-pay-8999", "Q-pay-10000", "Q-pay-0004", "Q-pay-0002"],
+                 id="waiting: oldest"),
+    pytest.param("/api/waiting?order=newest", ["Q-pay-0004", "D-CTO-0001", "D-T-8999", "D-T-10000", "Q-pay-8999", "Q-pay-10000", "D-CTO-0005", "Q-pay-0002"],
+                 id="waiting: newest"),
 ]
 
 
@@ -158,17 +161,17 @@ def test_list__when_sorted_by_a_column_either_way__then_ties_go_by_natural_id_an
     assert listed_ids(view_of(list_memory_project, path)) == order
 
 
-PENDING_REVIEW_OLDEST_FIRST = ["D-CTO-0005", "D-CTO-0001"]
+PENDING_REVIEW_OLDEST_FIRST = ["D-CTO-0005", "D-T-8999", "D-T-10000", "D-CTO-0001"]
 DECISION_CHIPS = [
-    pytest.param("status=waiting", {"D-CTO-0001", "D-CTO-0005"}, id="waiting: pending-review"),
-    pytest.param("status=active", {"D-CTO-0010", "D-T-8999", "D-T-10000"}, id="active"),
+    pytest.param("status=waiting", {"D-CTO-0001", "D-CTO-0005", "D-T-8999", "D-T-10000"}, id="waiting: pending-review"),
+    pytest.param("status=active", {"D-CTO-0010"}, id="active"),
     pytest.param("status=replaced", {"D-P-0002", "D-CTO-0006"}, id="replaced: superseded and revoked"),
     pytest.param("by=owner", {"D-T-8999", "D-T-10000"}, id="owner: D-T"),
     pytest.param("by=product", {"D-P-0002"}, id="product: a person"),
     pytest.param("by=lead", {"D-CTO-0001", "D-CTO-0010"}, id="lead: an agent's session"),
     pytest.param("by=default", {"D-CTO-0005"}, id="default"),
     pytest.param("by=inferred", {"D-CTO-0006"}, id="inferred"),
-    pytest.param("status=active&by=owner&q=cards", {"D-T-8999"}, id="chips and words together"),
+    pytest.param("status=waiting&by=owner&q=cards", {"D-T-8999"}, id="chips and words together"),
 ]
 
 
@@ -176,6 +179,17 @@ DECISION_CHIPS = [
 def test_decisions__when_a_chip_is_chosen__then_rows_are_its_standard_bucket_and_the_waiting_list_stays_whole(list_memory_project, query, chosen):
     view = view_of(list_memory_project, f"/api/decisions?{query}")
     assert ({row["id"] for row in view["rows"]}, [row["id"] for row in view["waiting"]]) == (chosen, PENDING_REVIEW_OLDEST_FIRST)
+
+
+def test_record__when_related_records_were_written_in_the_same_second__then_they_list_newest_first_and_ties_by_natural_id(list_memory_project):
+    groups = view_of(list_memory_project, "/api/record/PAY-10")["related"]
+    evidence = next(group for group in groups if group["relation"] == "evidence")
+    assert [item["id"] for item in evidence["items"]] == ["EV-pay-999", "EV-pay-1000", "EV-pay-1001", "EV-pay-0001"]
+
+
+def test_waiting__when_two_held_questions_bind_one_decision__then_its_page_replies_with_the_oldest_and_ties_go_by_natural_id(list_memory_project):
+    reply = view_of(list_memory_project, "/api/record/D-CTO-0010")["reply"]
+    assert (reply["type"], reply["id"], reply["bound_id"]) == ("held-default", "Q-pay-8999", "D-CTO-0010")
 
 
 DECISIONS_SHOWN_AT_MOST = 200

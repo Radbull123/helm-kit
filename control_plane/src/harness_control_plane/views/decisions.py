@@ -20,6 +20,7 @@ from harness_control_plane.views.lists import (
     created_day_of,
     front_text,
     lowered_title,
+    oldest_first,
     ticket_key,
     words_in_title,
 )
@@ -130,7 +131,7 @@ def decisions_view(snapshot: Snapshot, query: DecisionsQuery) -> DecisionsView:
     chosen = listed.rows
     shows_all = query.limit == DECISION_LIMIT_ALL
     without_status, without_author = listed.passing_all_but["status"], listed.passing_all_but["by"]
-    waiting = sorted((item for item in every_decision if item.status == PENDING_REVIEW), key=lambda item: (item.recorded_at, item.id))
+    waiting = oldest_first(item for item in every_decision if item.status == PENDING_REVIEW)
     return DecisionsView(
         rows=[decision_row(repository, item) for item in (chosen if shows_all else chosen[:DECISIONS_LIMIT])], waiting=[decision_row(repository, item) for item in waiting],
         status=query.status, by=query.by, q=text, sort=query.sort, direction=query.direction, limit=query.limit, matched=len(chosen),

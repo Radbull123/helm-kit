@@ -10,8 +10,9 @@ from harness_control_plane.memory.graph import MENTIONED_IN, RelationName
 from harness_control_plane.memory.records import Record, text_list
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.snapshot import Snapshot
+from harness_control_plane.views.lists import newest_first
 from harness_control_plane.views.queue import WaitingItem, reply_item
-from harness_control_plane.views.repository import RecordRepository, newest_first
+from harness_control_plane.views.repository import RecordRepository
 from harness_control_plane.views.summary import Summary, TextSection, as_text, kind_label_of, summary_of
 from harness_control_plane.views.tokens import Token
 

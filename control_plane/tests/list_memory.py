@@ -40,6 +40,11 @@ def decision(record_id: str, title: str, **front: str) -> dict[str, str]:
     return {f"decisions/{record_id}.md": record_text({"id": record_id, **front}, f"{record_id} · {title}", {"Decision": "This way."})}
 
 
+def evidence(record_id: str, recorded_at: str) -> dict[str, str]:
+    return {f"modules/pay/evidence/{record_id}.md": record_text(
+        {"id": record_id, "feature": "PAY-10", "criterion": "it works", "result": "pass", "recorded_at": recorded_at}, record_id, {"Text": "Checked."})}
+
+
 LIST_MEMORY_FILES: dict[str, str] = {
     "STANDARD.md": "# STANDARD\n",
     ROADMAP_PATH: roadmap_text(FIRST_TASKS),
@@ -48,10 +53,11 @@ LIST_MEMORY_FILES: dict[str, str] = {
                recorded_at="2026-10-30T09:00:00Z"),
     **question("Q-pay-0004", "Echo", status="open", priority="P0", module="pay", feature="PAY-005", tags="[owner]",
                recorded_at="2026-11-05T09:00:00Z"),
+    # Q-pay-8999 and Q-pay-10000 are held on one lead decision, written in the same second; as text Q-pay-10000 sorts first.
     **question("Q-pay-8999", "Bravo", status="open", priority="P1", blocking="true", module="pay", feature="PAY-1000", tags="[owner]",
-               recorded_at="2026-11-03T09:00:00Z"),
-    # waits for the owner beside Q-pay-8999, on the same priority and day, and sorts before it as text
-    **question("Q-pay-10000", "Alpha", status="open", priority="P1", module="pay", feature="PAY-999", tags="[owner]", recorded_at="2026-11-03T09:00:00Z"),
+               held_until="owner-ok", lead_answer="D-CTO-0010", recorded_at="2026-11-03T09:00:00Z"),
+    **question("Q-pay-10000", "Alpha", status="open", priority="P1", module="pay", feature="PAY-999", tags="[owner]",
+               held_until="owner-ok", lead_answer="D-CTO-0010", recorded_at="2026-11-03T09:00:00Z"),
     **decision("D-CTO-0001", "Retry a payment later", status="pending-review", decided_by="billing (lead)", question="Q-pay-0002",
                recorded_at="2026-11-03T12:00:00Z"),
     **decision("D-CTO-0005", "Archive old invoices", status="pending-review", decided_by="default:policy", recorded_at="2026-11-01T09:00:00Z"),
@@ -60,8 +66,14 @@ LIST_MEMORY_FILES: dict[str, str] = {
     **decision("D-CTO-0010", "Name the ledger", status="active"),
     **decision("D-P-0002", "Keep the euro", status="superseded", decided_by="human:product_owner", question="Q-pay-10000",
                recorded_at="2026-11-04T08:00:00Z"),
-    **decision("D-T-8999", "Use cards", status="active", decided_by="human:owner", question="Q-pay-8999", recorded_at="2026-11-03T10:00:00Z"),
-    **decision("D-T-10000", "Bill monthly", status="active", decided_by="human:owner", recorded_at="2026-11-03T10:00:00Z"),
+    # wait for review side by side, written in the same second; as text D-T-10000 sorts first
+    **decision("D-T-8999", "Use cards", status="pending-review", decided_by="human:owner", question="Q-pay-8999", recorded_at="2026-11-03T10:00:00Z"),
+    **decision("D-T-10000", "Bill monthly", status="pending-review", decided_by="human:owner", recorded_at="2026-11-03T10:00:00Z"),
+    # PAY-10's evidence: three written in the same second, which text would put as EV-pay-1000, EV-pay-1001, EV-pay-999
+    **evidence("EV-pay-0001", "2026-11-02T09:00:00Z"),
+    **evidence("EV-pay-999", "2026-11-04T09:00:00Z"),
+    **evidence("EV-pay-1000", "2026-11-04T09:00:00Z"),
+    **evidence("EV-pay-1001", "2026-11-04T09:00:00Z"),
 }
 
 

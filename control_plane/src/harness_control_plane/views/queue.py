@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from typing import Any, Literal, get_args
 
 from pydantic import Field
@@ -11,6 +11,7 @@ from harness_control_plane.memory.created import created_date
 from harness_control_plane.memory.records import Record, text_list
 from harness_control_plane.memory.rectag import OWN_SECTION_OF_KIND
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.views.lists import oldest_first
 from harness_control_plane.views.repository import PENDING_REVIEW, RecordRepository, is_open_question
 from harness_control_plane.views.summary import TextSection
 from harness_control_plane.views.tokens import TextToken
@@ -59,10 +60,6 @@ def section_text(record: Record | None, name: str) -> str:
     if record is None:
         return ""
     return next((section.text for section in record.sections if section.name == name), "")
-
-
-def oldest_first(chosen: Iterable[Record]) -> list[Record]:
-    return sorted(chosen, key=lambda record: (record.recorded_at, record.id))
 
 
 class WaitingBuilder:

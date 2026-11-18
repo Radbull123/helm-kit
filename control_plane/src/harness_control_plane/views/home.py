@@ -5,7 +5,7 @@ from __future__ import annotations
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.snapshot import Snapshot
 from harness_control_plane.views.board import COLUMNS
-from harness_control_plane.views.repository import newest_first
+from harness_control_plane.views.lists import newest_first
 from harness_control_plane.views.summary import Summary, summary_of
 
 NEWEST_DECISIONS_ON_HOME = 8
