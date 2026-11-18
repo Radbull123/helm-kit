@@ -261,6 +261,18 @@ def test_preview__when_the_item_changed_after_it_was_shown__then_it_is_refused_n
     assert runner.writes() == []
 
 
+def test_reply__when_the_cli_refuses_the_write__then_it_is_refused_naming_the_new_tag(read_memory_project, owner_key_set):
+    runner = ScriptedRunner(written=CHANGED)
+    client = owner_client(owner_app(read_memory_project, runner=runner))
+    login = log_in(client, time.time())
+    confirm = preview_confirm(client, login, verdict_fields(login.csrf))
+
+    refused = post_form(client, REPLIES, verdict_fields(login.csrf, confirm=confirm), login.headers())
+
+    assert refused.status_code == 409
+    assert CHANGED_TAG in refused.json()["error"]
+
+
 SendAttempt = Callable[[], Response]
 
 
