@@ -97,3 +97,19 @@ test('screen__when_every_read_is_refused__then_the_same_sentence_is_shown_once',
 
   expect(frame.findAllComponents(Note).map((note) => note.text())).toEqual([REFUSED_SENTENCE]);
 });
+
+test('screen__when_the_frame_and_the_screen_fail_with_different_sentences__then_both_are_shown', async () => {
+  vi.spyOn(api, 'GET').mockImplementation((async (path: string) =>
+    path === '/api/home'
+      ? { error: { schema: BUILT_SCHEMA, error: 'forbidden host' }, response: new Response(null, { status: 403 }) }
+      : { error: { schema: BUILT_SCHEMA }, response: new Response(null, { status: 404 }) }) as typeof api.GET);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const router = createAppRouter(createMemoryHistory());
+  await router.push('/questions');
+
+  const frame = mount(App, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } });
+  await vi.waitFor(() => expect(frame.findAllComponents(Note)).toHaveLength(2));
+
+  expect(frame.findAllComponents(Note).map((note) => note.text()).sort())
+    .toEqual([REFUSED_SENTENCE, problemSentence({ kind: 'not-found' })].sort());
+});
