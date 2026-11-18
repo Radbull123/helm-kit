@@ -99,6 +99,7 @@ def tool_folder(folder: Path, scripts: dict[str, str]) -> Path:
         pytest.param(INSTALLED_MEMORY, '{"port": 70000}\n', "65535", id="a settings file whose port is no port"),
         pytest.param(INSTALLED_MEMORY, '{"port": 18000,}\n', SETTINGS_FILE_SENTENCE, id="a settings file that is not JSON"),
         pytest.param(INSTALLED_MEMORY, "[1]\n", SETTINGS_FILE_SENTENCE, id="a settings file that is a JSON list"),
+        pytest.param(INSTALLED_MEMORY, '[["port", 18000]]\n', SETTINGS_FILE_SENTENCE, id="a settings file that is a list of pairs"),
     ],
 )
 def test_pane_question__when_the_harness_is_asked__then_it_says_whether_the_pane_can_serve(
