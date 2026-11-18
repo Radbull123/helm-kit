@@ -109,7 +109,7 @@ READ_MEMORY_FILES: dict[str, str] = {
 
 
 # An open question that no digest lists: Waiting for you does not show it, yet the owner can still answer it.
-OPEN_QUESTION_OUTSIDE_WAITING = {"inbox/helm/Q-shipping-0008.md": record_text(
+OPEN_QUESTION_OUTSIDE_WAITING: dict[str, str] = {"inbox/helm/Q-shipping-0008.md": record_text(
     {"id": "Q-shipping-0008", "status": "open", "module": "shipping", "recorded_at": "2026-11-06T09:00:00Z"},
     "Q-shipping-0008 · Which printer prints the returns label?", {"Question": "Old or new?", "What the team would do": "Use the new printer."})}
 

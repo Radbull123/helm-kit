@@ -63,11 +63,16 @@ OwnerState = Literal["off", "locked", "unlocked"]
 FORM_BODY: dict[str, Any] = {
     "requestBody": {"required": True, "content": {FORM_TYPE: {"schema": {"type": "object", "additionalProperties": {"type": "string"}}}}},
 }
-OWNER_REFUSALS: dict[int | str, dict[str, Any]] = {
-    status: {"model": ErrorEnvelope}
-    for status in (HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_NOT_FOUND, METHOD_NOT_ALLOWED, HTTP_CONFLICT, HTTP_LENGTH_REQUIRED,
-                   HTTP_TOO_LARGE, HTTP_UNSUPPORTED_TYPE, HTTP_TOO_MANY)
-}
+TRANSPORT_REFUSALS = (HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_CONFLICT, HTTP_LENGTH_REQUIRED, HTTP_TOO_LARGE, HTTP_UNSUPPORTED_TYPE, HTTP_TOO_MANY)
+
+
+def refusals_of(*statuses: int) -> dict[int | str, dict[str, Any]]:
+    return {status: {"model": ErrorEnvelope} for status in statuses}
+
+
+# Without an owner key the unlock answers 404 (require_owner_gate) and never 405; every write answers 405 (writes_off) and never 404.
+UNLOCK_REFUSALS = refusals_of(*TRANSPORT_REFUSALS, HTTP_NOT_FOUND)
+WRITE_REFUSALS = refusals_of(*TRANSPORT_REFUSALS, METHOD_NOT_ALLOWED)
 
 owner_router = APIRouter(prefix="/owner", dependencies=[Depends(write_gate)], include_in_schema=False)
 unlock_router = APIRouter(prefix="/owner", include_in_schema=False)
@@ -107,7 +112,7 @@ def record_result(request: Request, owner_gate: OwnerGate, form: OwnerForm, resu
 
 # Two trust zones under one prefix: the session and unlock answer without a key (off, not found), every write is behind write_gate.
 owner_session_router = APIRouter(prefix=OWNER_API_PREFIX)
-owner_writes_router = APIRouter(prefix=OWNER_API_PREFIX, dependencies=[Depends(write_gate)], responses=OWNER_REFUSALS)
+owner_writes_router = APIRouter(prefix=OWNER_API_PREFIX, dependencies=[Depends(write_gate)], responses=WRITE_REFUSALS)
 
 
 class OwnerSessionView(FrozenModel):
@@ -143,7 +148,7 @@ def read_session(request: Request, services: ServicesDep) -> EnvelopeResponse:
     return owner_reply(services, session_view(services, owner_gate.session_of(request) if owner_gate is not None else None))
 
 
-@owner_session_router.post("/unlock", response_model=Envelope[OwnerSessionView], openapi_extra=FORM_BODY, responses=OWNER_REFUSALS)
+@owner_session_router.post("/unlock", response_model=Envelope[OwnerSessionView], openapi_extra=FORM_BODY, responses=UNLOCK_REFUSALS)
 def start_login(request: Request, fields: UnlockFieldsDep, owner_gate: OwnerGateDep, services: ServicesDep) -> EnvelopeResponse:
     """The first valid code wins; the reply is the new session, and it sets the cookie named for the public port."""
     outcome = owner_gate.log_in(request, parsed(request, owner_gate, unlock_code, fields))
