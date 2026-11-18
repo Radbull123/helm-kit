@@ -79,8 +79,9 @@ STOP_SIGNAL_NAMES = ["Ctrl-C", "SIGTERM", "a closed terminal's SIGHUP"]
 # What `harness web` must say when one half stops on its own: which half, and the command that starts it again.
 FRONT_END_STOPPED = ("the front end stopped", "start it again with: harness web")
 # A settings file each command must refuse in one line, and what the line must say is wrong with it.
-UNREADABLE_SETTINGS_FILES = [('{"port": 18000,}\n', "is not JSON"), ("[1]\n", "is not a JSON object")]
-UNREADABLE_SETTINGS_FILE_IDS = ["not JSON", "a JSON list"]
+UNREADABLE_SETTINGS_FILES = [('{"port": 18000,}\n', "is not JSON"), ("[1]\n", "is not a JSON object"),
+                             ('[["port", 18000]]\n', "is not a JSON object"), ('["ab"]\n', "is not a JSON object")]
+UNREADABLE_SETTINGS_FILE_IDS = ["not JSON", "a JSON list", "a list of pairs", "a list of a two-letter string"]
 NODE_TOOLS = frozenset({"node", "npm", "npx", "corepack"})
 NPM_TOOLS = frozenset({"npm", "npx", "corepack"})
 ANY_URL = re.compile(r"https?://\S+")

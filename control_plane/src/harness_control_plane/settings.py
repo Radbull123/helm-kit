@@ -71,6 +71,17 @@ class SettingsFileUnreadable(Exception):
     """The settings file is not JSON, or JSON that is no object; the message is the sentence to show, naming the file."""
 
 
+class JsonObjectFile(JsonConfigSettingsSource):
+    """The settings file as pydantic-settings reads it, refused unless it holds one JSON object: the library would turn a
+    list of pairs into settings, and a list of two-letter strings into unknown keys."""
+
+    def _read_file(self, file_path: Path) -> dict[str, Any]:
+        read = super()._read_file(file_path)
+        if not isinstance(read, dict):
+            raise SettingsFileUnreadable(SETTINGS_FILE_NOT_OBJECT.format(path=file_path))
+        return read
+
+
 class EnvWithoutProject(EnvSettingsSource):
     """The project comes from the caller, not from a variable; init arguments already outrank the settings file, so only the variable needs this."""
 
@@ -118,11 +129,9 @@ class WebSettings(BaseSettings):
         project = init_values.get(INIT_ONLY_FIELD)
         chosen_file = init_values.get("settings_file") or env_source().get("settings_file") or (default_settings_file(project) if project else None)
         try:
-            file_settings = JsonConfigSettingsSource(settings_cls, json_file=chosen_file)
+            file_settings = JsonObjectFile(settings_cls, json_file=chosen_file)
         except (json.JSONDecodeError, UnicodeDecodeError) as error:
             raise SettingsFileUnreadable(SETTINGS_FILE_NOT_JSON.format(path=chosen_file, reason=error)) from error
-        except (TypeError, ValueError) as error:  # JSON read, then refused as a mapping: a list, a string, a number
-            raise SettingsFileUnreadable(SETTINGS_FILE_NOT_OBJECT.format(path=chosen_file)) from error
         return init_settings, env_source, file_settings
 
     @model_validator(mode="before")
