@@ -104,8 +104,9 @@ class RunGuard:
                     fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
                 except BlockingIOError:
                     return self._held_run()
+                fcntl.flock(lock, fcntl.LOCK_UN)  # inside the gate, so a start never finds this look holding the lock
         finally:
-            os.close(lock)  # closing it also lets go of the shared lock, if it was taken
+            os.close(lock)
         return RunLookup(state="not-running")
 
     def _held_run(self) -> RunLookup:
