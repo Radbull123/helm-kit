@@ -26,7 +26,13 @@ from harness_control_plane.launch.ports import first_port
 from harness_control_plane.launch.run_guard import RunGuard, RunRecord
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.settings import LOOPBACK_HOST, WebSettings, setting_reason
+from harness_control_plane.settings import (
+    ENV_PREFIX,
+    LOOPBACK_HOST,
+    SettingsFileNotJson,
+    WebSettings,
+    setting_reason,
+)
 
 PORT_REPORT_SECONDS = 30
 API_START_SECONDS = 10
@@ -40,6 +46,7 @@ EXIT_FAILED = 1
 EXIT_REFUSED = 2
 API_LOG_LEVEL = "warning"
 LOCATION_SEPARATOR = "."
+PORT_SETTING = "port"
 
 MESSAGE_PREFIX = f"{LAUNCH_PROGRAM}: "
 ALREADY_RUNNING = ("the Control Plane of this project and memory folder is already running at {url}; "
@@ -49,8 +56,9 @@ FRONT_END_DID_NOT_START = "the front end did not start, so nothing is running; i
 API_DID_NOT_START = "the API did not start, so nothing is running; its last lines are above"
 FRONT_END_STOPPED = "the front end stopped, so the Control Plane stopped too; start it again with: harness web"
 API_STOPPED = "the API stopped, so the Control Plane stopped too; its last lines are above; start it again with: harness web"
-PORT_IN_USE = "port {port} is in use; choose another with --port, or leave --port out to take the next free one"
-INVALID_SETTING = "{field}: {reason}; harness web --help says what each option takes"
+PORT_IN_USE = "port {port} is in use; {source} pins it: choose another port there, or remove it to take the next free one"
+SETTINGS_FILE_PIN = "port in {settings_file}"
+INVALID_SETTING = "{setting}: {reason}; harness web --help says what each option takes"
 URL_LINE = "Control Plane: {url}"
 OWNER_LINE = "Owner: {owner_url} (unlock with harness web unlock)"
 
@@ -58,8 +66,10 @@ OWNER_LINE = "Owner: {owner_url} (unlock with harness web unlock)"
 class Launcher:
     """Runs one Control Plane until a stop signal, and on every path out stops what it started and removes its record."""
 
-    def __init__(self, settings: WebSettings, layout: HarnessLayout, environ: Mapping[str, str], out: TextIO, err: TextIO) -> None:
+    def __init__(self, settings: WebSettings, options: LaunchOptions, layout: HarnessLayout, environ: Mapping[str, str],
+                 out: TextIO, err: TextIO) -> None:
         self.settings = settings
+        self.options = options
         self.layout = layout
         self.environ = environ
         self.out = out
@@ -129,7 +139,10 @@ class Launcher:
         """What stops a start before anything is started, each one line."""
         refusals = front_end_problems(self.layout, self.environ)
         if self.settings.port is not None and not port_is_free(self.settings.port):
-            refusals.append(PORT_IN_USE.format(port=self.settings.port))
+            # Only an option, a variable or the settings file pins a port.
+            source = typed_as(PORT_SETTING, self.options, self.environ) or SETTINGS_FILE_PIN.format(
+                settings_file=self.settings.settings_file)
+            refusals.append(PORT_IN_USE.format(port=self.settings.port, source=source))
         return refusals
 
     def _stop_api(self, server: uvicorn.Server, front_end: FrontEndProcess, api_thread: threading.Thread) -> None:
@@ -177,10 +190,19 @@ def port_is_free(port: int) -> bool:
     return True
 
 
-def invalid_settings(error: ValidationError) -> list[str]:
-    """One line per refused setting, naming it as the settings name it, without pydantic's own prefix."""
-    return [INVALID_SETTING.format(field=LOCATION_SEPARATOR.join(str(part) for part in detail["loc"]),
-                                   reason=setting_reason(detail))
+def typed_as(setting: str, options: LaunchOptions, environ: Mapping[str, str]) -> str | None:
+    """The option or variable that chose `setting`, as the owner typed it; None when neither did."""
+    variable = ENV_PREFIX + setting.upper()
+    # pydantic-settings reads variables whatever their case.
+    return options.option_for(setting) or next((variable for name in environ if name.upper() == variable), None)
+
+
+def invalid_settings(error: ValidationError, options: LaunchOptions, environ: Mapping[str, str]) -> list[str]:
+    """One line per refused setting, named as the owner typed it, else as the settings file names it."""
+    return [INVALID_SETTING.format(
+                setting=typed_as(str(detail["loc"][0]), options, environ)
+                or LOCATION_SEPARATOR.join(str(part) for part in detail["loc"]),
+                reason=setting_reason(detail))
             for detail in error.errors()]
 
 
@@ -190,6 +212,9 @@ def main(argv: Sequence[str]) -> int:
     try:
         settings = WebSettings.for_copy(layout, Path.home(), **options.chosen())
     except ValidationError as error:
-        say_errors(invalid_settings(error), sys.stderr)
+        say_errors(invalid_settings(error, options, os.environ), sys.stderr)
         return EXIT_REFUSED
-    return Launcher(settings, layout, os.environ, sys.stdout, sys.stderr).run()
+    except SettingsFileNotJson as error:
+        say_errors([str(error)], sys.stderr)
+        return EXIT_REFUSED
+    return Launcher(settings, options, layout, os.environ, sys.stdout, sys.stderr).run()

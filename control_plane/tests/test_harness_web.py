@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 from datetime import datetime
+from enum import Enum
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -66,6 +67,8 @@ FORM_TYPE = "application/x-www-form-urlencoded"
 NOT_RUNNING = ("is not running for", "start it with: harness web")
 STARTING = ("is starting", "run harness web unlock again in a few seconds")
 SUPERVISED_STOP_SECONDS = 5  # the supervision tick, or the orphan watchdog's, plus a stop, with room to spare
+SETTINGS_FILE = Path(".harness") / "state" / "harness-web.json"
+PORT_VARIABLE = "HARNESS_WEB_PORT"
 STOP_SIGNALS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]
 STOP_SIGNAL_NAMES = ["Ctrl-C", "SIGTERM", "a closed terminal's SIGHUP"]
 # What `harness web` must say when one half stops on its own: which half, and the command that starts it again.
@@ -295,6 +298,12 @@ def test_harness_web__when_stopped_by_a_signal__then_it_stops_the_front_end_and_
     assert "front end stopped" not in web.output()
 
 
+class PortPin(Enum):
+    OPTION = "--port"
+    VARIABLE = "HARNESS_WEB_PORT"
+    SETTINGS_FILE = "the settings file"
+
+
 class VersionNodeEnviron(BaseModel):
     """An environment whose node only answers its version, and the file it notes each question in."""
 
@@ -310,16 +319,43 @@ def version_node_environ(tmp_path: Path, environ: dict[str, str], version: str) 
     return VersionNodeEnviron(environ={**environ, "PATH": f"{folder}{os.pathsep}{environ['PATH']}"}, asked=asked)
 
 
-def test_harness_web__when_its_pinned_port_is_taken__then_it_starts_nothing_and_names_port(
-    tmp_path, project, owner_environ, start_harness_web
+@pytest.mark.parametrize("pinned_by", list(PortPin), ids=[pin.value for pin in PortPin])
+def test_harness_web__when_its_pinned_port_is_taken__then_it_starts_nothing_and_names_where_the_port_was_pinned(
+    tmp_path, project, owner_environ, start_harness_web, pinned_by
 ):
-    version_node = version_node_environ(tmp_path, owner_environ, "22.12.0")
+    settings_file = project / SETTINGS_FILE
     with socket.create_server((LOOPBACK, 0)) as taken:
         port = taken.getsockname()[1]
-        web = start_harness_web(project, version_node.environ, "--port", str(port))
+        arguments, variables = (), {}
+        if pinned_by is PortPin.OPTION:
+            arguments = ("--port", str(port))
+        elif pinned_by is PortPin.VARIABLE:
+            variables = {PORT_VARIABLE: str(port)}
+        else:
+            settings_file.parent.mkdir(parents=True, exist_ok=True)
+            settings_file.write_text(json.dumps({"port": port}))
+        version_node = version_node_environ(tmp_path, {**owner_environ, **variables}, "22.12.0")
+        web = start_harness_web(project, version_node.environ, *arguments)
         assert web.ended(START_SECONDS) == 2, web.output()
-    assert f"port {port} is in use; choose another with --port" in web.output()
+    named = {PortPin.OPTION: "--port", PortPin.VARIABLE: PORT_VARIABLE, PortPin.SETTINGS_FILE: f"port in {settings_file}"}
+    assert all(part in web.output() for part in (f"port {port} is in use", named[pinned_by], "remove it")), web.output()
     assert version_node.asked.read_text().splitlines() == ["--version"]
+
+
+def test_harness_web__when_its_settings_file_is_not_json__then_it_refuses_naming_the_file(
+    tmp_path, project, owner_environ, start_harness_web
+):
+    settings_file = project / SETTINGS_FILE
+    settings_file.parent.mkdir(parents=True, exist_ok=True)
+    settings_file.write_text('{"port": 18000,}\n')
+    version_node = version_node_environ(tmp_path, owner_environ, "22.12.0")
+
+    web = start_harness_web(project, version_node.environ)
+
+    assert web.ended(START_SECONDS) == 2, web.output()
+    assert web.output().splitlines() == [web.output()], web.output()
+    assert all(part in web.output() for part in (str(settings_file), "is not JSON", "correct it")), web.output()
+    assert not version_node.asked.exists()
 
 
 @pytest.mark.parametrize(
@@ -345,13 +381,13 @@ def test_harness_web__when_its_front_end_cannot_run__then_it_starts_nothing_and_
 @pytest.mark.parametrize(
     ("arguments", "variables", "named"),
     [
-        (("--port", "0"), {}, "harness web: port: "),
+        (("--port", "0"), {}, "harness web: --port: "),
         (("--port", "x"), {}, "--port: "),
-        ((), {"HARNESS_WEB_PORT": "abc"}, "harness web: port: "),
+        ((), {"HARNESS_WEB_PORT": "abc"}, "harness web: HARNESS_WEB_PORT: "),
     ],
     ids=["--port 0", "--port x", "HARNESS_WEB_PORT=abc"],
 )
-def test_harness_web__when_the_port_given_is_no_port__then_it_refuses_naming_it(
+def test_harness_web__when_the_port_given_is_no_port__then_it_refuses_naming_it_as_typed(
     tmp_path, project, owner_environ, start_harness_web, arguments, variables, named
 ):
     version_node = version_node_environ(tmp_path, {**owner_environ, **variables}, "22.12.0")

@@ -14,6 +14,7 @@ LAUNCH_PROGRAM = "harness web"
 UNLOCK_PROGRAM = "harness web unlock"
 SETTING_OF_OPTION = {"port": "port", "memory": "memory_root"}
 REASON_SEPARATOR = "; "
+OPTION_MARK = "--"
 
 
 class WebOptions(FrozenModel):
@@ -21,6 +22,11 @@ class WebOptions(FrozenModel):
 
     def chosen(self) -> dict[str, object]:
         return {SETTING_OF_OPTION[option]: value for option, value in self if value is not None}
+
+    def option_for(self, setting: str) -> str | None:
+        """The option, as typed, that chose `setting`; None when no option did."""
+        return next((OPTION_MARK + option for option, value in self
+                     if value is not None and SETTING_OF_OPTION[option] == setting), None)
 
 
 class LaunchOptions(WebOptions):

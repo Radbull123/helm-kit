@@ -21,6 +21,8 @@ LOOPBACK_HOST = "127.0.0.1"
 MODULES_FOLDER = "modules"
 STANDARD_FILE = "STANDARD.md"
 SETTINGS_FILE_NAME = "harness-web.json"
+ENV_PREFIX = "HARNESS_WEB_"
+SETTINGS_FILE_NOT_JSON = "the settings file {path} is not JSON ({reason}); correct it, or remove it to use the defaults"
 INIT_ONLY_FIELD = "project"
 VALUE_ERROR_PREFIX = "Value error, "  # what pydantic puts before a validator's own sentence
 PullUrlBase = Annotated[str, StringConstraints(pattern=r'^https://[^"<>\s]+/$')]
@@ -63,6 +65,10 @@ def default_settings_file(project: ProjectLocations) -> Path:
     return project.state_dir / SETTINGS_FILE_NAME
 
 
+class SettingsFileNotJson(Exception):
+    """The settings file could not be read as JSON; the message is the sentence to show, naming the file."""
+
+
 class EnvWithoutProject(EnvSettingsSource):
     """The project comes from the caller, not from a variable; init arguments already outrank the settings file, so only the variable needs this."""
 
@@ -75,7 +81,7 @@ class EnvWithoutProject(EnvSettingsSource):
 class WebSettings(BaseSettings):
     """Priority, highest first: init arguments, HARNESS_WEB_* variables, the JSON settings file, the project's locations, the defaults below."""
 
-    model_config = SettingsConfigDict(env_prefix="HARNESS_WEB_", frozen=True)
+    model_config = SettingsConfigDict(env_prefix=ENV_PREFIX, frozen=True)
 
     project: ProjectLocations = Field(exclude=True)
     memory_root: DirectoryPath
@@ -109,7 +115,10 @@ class WebSettings(BaseSettings):
         env_source = EnvWithoutProject(settings_cls)
         project = init_values.get(INIT_ONLY_FIELD)
         chosen_file = init_values.get("settings_file") or env_source().get("settings_file") or (default_settings_file(project) if project else None)
-        file_settings = JsonConfigSettingsSource(settings_cls, json_file=chosen_file)
+        try:
+            file_settings = JsonConfigSettingsSource(settings_cls, json_file=chosen_file)
+        except ValueError as error:  # json's decode error, or a file that is not UTF-8
+            raise SettingsFileNotJson(SETTINGS_FILE_NOT_JSON.format(path=chosen_file, reason=error)) from error
         return init_settings, env_source, file_settings
 
     @model_validator(mode="before")
