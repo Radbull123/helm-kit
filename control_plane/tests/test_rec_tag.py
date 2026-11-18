@@ -15,7 +15,7 @@ VECTORS = json.loads((REPOSITORY_ROOT / "contract" / "rec-tag-vectors.json").rea
 KIND_OF_ID_FAMILY = {"Q": "question", "E": "escalation", "D": "decision"}
 
 
-def contract_cases() -> list[pytest.param]:
+def contract_cases() -> list[pytest.ParameterSet]:
     sections = [pytest.param(partial(rec_tag_of, case["section"]), case["tag"], id=f"section: {case['name']}") for case in VECTORS["sections"]]
     records = [pytest.param(partial(own_tag_of, KIND_OF_ID_FAMILY[case["id"].split("-")[0]], case["text"]), case["tag"], id=f"record: {case['name']}")
                for case in VECTORS["records"]]
