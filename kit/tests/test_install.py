@@ -25,8 +25,10 @@ from kit.tests.helm_kit_runs import (
     FRONT_END_PACKAGES,
     INSTALL_OPTIONS,
     NEXT_RELEASE,
+    NPM_CI_CONNECTION_REFUSED,
+    NPM_CI_NO_DNS,
+    NPM_CI_NOT_CACHED,
     NPM_CI_OUT_OF_SYNC,
-    NPM_CI_REFUSED,
     NPM_INSTALLED_RECORD,
     NpmCiFails,
     NpmCiLeavesRecord,
@@ -292,7 +294,7 @@ def test_install__when_npm_ci_fails__then_the_install_is_undone_quoting_npm(host
     )
     assert outcome.exit_code == 1, outcome.text
     assert "the Control Plane's front end could not be installed: npm ci failed in" in outcome.text
-    assert "npm error code ENOTCACHED" in outcome.text
+    assert "npm error code ENOTFOUND" in outcome.text
     assert project_files(host_project) == before
 
 
@@ -300,7 +302,9 @@ def test_install__when_npm_ci_fails__then_the_install_is_undone_quoting_npm(host
 @pytest.mark.parametrize(
     ("npm_answer", "fix_lines"),
     [
-        pytest.param(NPM_CI_REFUSED, [DOWNLOAD_FIX_LINE], id="a download failed"),
+        pytest.param(NPM_CI_NO_DNS, [DOWNLOAD_FIX_LINE], id="the registry's name does not resolve"),
+        pytest.param(NPM_CI_CONNECTION_REFUSED, [DOWNLOAD_FIX_LINE], id="the registry refuses the connection"),
+        pytest.param(NPM_CI_NOT_CACHED, [DOWNLOAD_FIX_LINE], id="the shell keeps npm offline and its cache lacks a package"),
         pytest.param(NPM_CI_OUT_OF_SYNC, [], id="the lock disagrees with package.json"),
     ],
 )

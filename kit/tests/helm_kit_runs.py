@@ -137,8 +137,25 @@ NPM_LOCK_COMMAND = ("npm", "install", "--package-lock-only", "--ignore-scripts",
 NPM_CI = ("npm", "ci")
 # Where every npm 7 or newer records, after `npm ci`, what it installed.
 NPM_INSTALLED_RECORD = "node_modules/.package-lock.json"
-# npm 11's answer to `npm ci` when it cannot reach the registry and its cache lacks a package.
-NPM_CI_REFUSED = CommandResult(
+# npm 11.20's answers to the kit's `npm ci` (--prefer-offline) when a package is not cached and the registry's name
+# does not resolve, or its port refuses the connection; the first lines npm prints, the URL and host made the registry's.
+NPM_CI_NO_DNS = CommandResult(
+    1,
+    "",
+    "npm error code ENOTFOUND\nnpm error syscall getaddrinfo\nnpm error errno ENOTFOUND\nnpm error network request "
+    "to https://registry.npmjs.org/vite/-/vite-8.3.5.tgz failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org\n"
+    "npm error network This is a problem related to network connectivity.\n",
+)
+NPM_CI_CONNECTION_REFUSED = CommandResult(
+    1,
+    "",
+    "npm error code ECONNREFUSED\nnpm error syscall connect\nnpm error errno ECONNREFUSED\nnpm error FetchError: "
+    "request to https://registry.npmjs.org/vite/-/vite-8.3.5.tgz failed, reason: connect ECONNREFUSED 127.0.0.1:443\n"
+    "npm error     at ClientRequest.<anonymous> (/opt/homebrew/lib/node_modules/npm/node_modules/minipass-fetch/"
+    "lib/index.js:130:14)\n",
+)
+# npm 11's answer when the shell's npm_config_offline, which reaches npm, keeps it to a cache that lacks a package.
+NPM_CI_NOT_CACHED = CommandResult(
     1,
     "",
     "npm error code ENOTCACHED\nnpm error request to https://registry.npmjs.org/vite failed: cache mode is "
@@ -268,7 +285,7 @@ class NpmCiFails(ToolRunner):
     crosses the real `npm ci`.
     """
 
-    def __init__(self, environ: Mapping[str, str], answer: CommandResult = NPM_CI_REFUSED) -> None:
+    def __init__(self, environ: Mapping[str, str], answer: CommandResult = NPM_CI_NO_DNS) -> None:
         super().__init__(dict(environ))
         self.answer = answer
 

@@ -84,8 +84,9 @@ NPM_ERROR_PREFIX = "npm error"
 NPM_PROXY_NAMES = frozenset({"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"})
 NPM_SETTING_PREFIX = re.compile("npm_config_", re.IGNORECASE | re.ASCII)
 NPM_CI_FAILED = "the Control Plane's front end could not be installed: npm ci failed in {web}: {npm_error}"
-# npm 11 words every failed registry download so, a cache miss offline and a refused connection alike.
-NPM_DOWNLOAD_MARK = "npm error request to "
+# npm 11 prints every failed registry download as `npm error … request to <url> failed`, behind a label that varies
+# with the cause: `network` for a name that does not resolve, `FetchError:` for a refused connection, none offline.
+NPM_DOWNLOAD_FAILURE = re.compile(r"^npm error .*request to \S+ failed", re.MULTILINE)
 NPM_DOWNLOAD_FIX = "run the command again once npm can download the packages the release's lock names"
 FRONT_END_INSTALLED = f"{{count}} package(s) from {FRONT_END_FOLDER}/{FRONT_END_LOCK}"
 NO_FRONT_END = "none: this release has no front end"
@@ -269,7 +270,7 @@ class FrontEndPackages:
 def npm_failure(result: CommandResult) -> str:
     """npm's first `npm error` line, which names the code, then the kit's fix when a download failed; npm's later
     lines are the detail and the log's path."""
-    fixes = (NPM_DOWNLOAD_FIX,) if NPM_DOWNLOAD_MARK in result.stderr else ()
+    fixes = (NPM_DOWNLOAD_FIX,) if NPM_DOWNLOAD_FAILURE.search(result.stderr) else ()
     return first_line_starting(result, NPM_ERROR_PREFIX) + fix_lines(fixes)
 
 
