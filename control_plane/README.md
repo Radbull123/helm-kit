@@ -76,6 +76,12 @@ Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
 - `harness web` takes no other options except `--help`.
 - The page is served by Vite from `harness/control_plane/web/node_modules`, which helm-kit installs; nothing is downloaded at start. Vite and the API both listen on 127.0.0.1 only, and Vite hands every page and every `/api` call to the API.
 - Only one Control Plane runs per project and memory folder. A second `harness web` for the same pair says where the first one runs, and stops.
+- `harness web` starts nothing, exits 2 and says the fix in one line each when:
+  - `node` is not on PATH: `harness web: node is not on PATH; install Node.js 22.12 or newer, for example: brew install node`;
+  - `node` is outside the range `control_plane/web/package.json` states: `harness web: node on PATH is <version>; the Control Plane needs node <range> (from control_plane/web/package.json); install Node.js 22.12 or newer, for example: brew install node`;
+  - the front end is not installed: `harness web: the Control Plane's front end is not installed in <web>; install it with: cd <web> && npm ci --omit=dev --ignore-scripts`;
+  - the pinned port is taken: `harness web: port <port> is in use; choose another with --port, or leave --port out to take the next free one`;
+  - a setting is no valid value, such as `--port 0`, `HARNESS_WEB_PORT=abc` or a memory folder that is none: `harness web: <setting>: <reason>; harness web --help says what each option takes`.
 
 Open the `Control Plane:` address to read. The Control Plane runs in the foreground until you stop it.
 

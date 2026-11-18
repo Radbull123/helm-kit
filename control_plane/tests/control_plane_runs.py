@@ -60,6 +60,8 @@ UNLOCK_CODE = re.compile(r"^Unlock code: (\S+)$", re.MULTILINE)
 REPORT_FD_NAME = "HELM_CP_REPORT_FD"
 CHOSEN_NAMES = {"HELM_CP_API_ORIGIN", "HELM_CP_PREFERRED_PORT", "HELM_CP_STRICT_PORT", "HELM_CP_PARENT_PID", REPORT_FD_NAME}
 RECORDING_NODE = '#!/bin/sh\nenv >> {record}\necho -- >> {record}\nexec {node} "$@"\n'
+# Answers every call with a version and records what it was asked, so a start that went past the version shows up.
+VERSION_NODE = '#!/bin/sh\necho "$@" >> {record}\necho v{version}\n'
 FALSE_REPORT_NODE = """#!{python}
 import os, sys, time
 if sys.argv[1:] == ["--version"]:
