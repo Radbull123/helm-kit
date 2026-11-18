@@ -3,6 +3,7 @@ import type { ApiError } from '../api/client';
 import type { RecordKind, Token } from '../api/tokens';
 import type { LabelHue, SortDirection } from '../components/looks';
 import type { RecordRef } from '../paths';
+import { ANSWER_HINT } from '../ownerSentences';
 
 export const LEAD = 'The parts every page is built from. This page is drawn by the same components as the other pages, so it cannot drift from them.';
 export const CARD_LEAD = 'Five lines, always in this order: kind and id (priority at the right when the object has one), title, one context line, status and labels, one foot line.';
@@ -84,5 +85,5 @@ export const SAMPLE_FACTS: readonly { readonly name: string; readonly status?: s
   { name: 'Status', status: 'open' }, { name: 'Module', text: 'team' }, { name: 'Task', record: { id: 'TASK-001', kind: 'task' } }, { name: 'Asked', text: '2026-01-10' },
 ];
 export const SAMPLE_REPLY_TEXT = 'A. Keep the current plan and review it after the next release.';
-export const SAMPLE_HINT = 'Answer closes the question with your words as your decision. A note goes to the team and the question stays open. You confirm on the next page; nothing is written before that.';
+export const SAMPLE_HINT = ANSWER_HINT;
 export const SAMPLE_TECHNICAL = 'harness owner wrote one record and committed it once.';

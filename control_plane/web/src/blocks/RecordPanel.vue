@@ -15,7 +15,10 @@ import Sections from '../components/Sections.vue';
 import SortHeader from '../components/SortHeader.vue';
 import TextLink from '../components/TextLink.vue';
 import TokenText from '../components/TokenText.vue';
+import { useOwnerSession } from '../composables/useOwnerSession';
 import { recordPath } from '../paths';
+import OwnerActionForm from './OwnerActionForm.vue';
+import { boxesOwnText } from './ownerReply';
 import { answerLine, heldSections, prSections, priorityOf, railFacts, recordLabels } from './recordFacts';
 
 const props = defineProps<{ view: RecordView; prUrlBase: string | null; narrow?: boolean }>();
@@ -25,7 +28,12 @@ const HEADING_LOOK = 'mt-7 mb-2.5 text-[13px] font-semibold uppercase tracking-[
 const META_LOOK = 'flex flex-wrap items-center gap-2 text-[13px] text-muted';
 const reply = computed(() => props.view.reply ?? undefined);
 const priority = computed(() => priorityOf(props.view.facts));
-const textSections = computed(() => [...props.view.sections, ...prSections(props.view.prs), ...heldSections(reply.value)]);
+const { session } = useOwnerSession();
+// The approve box shows the bound record's own text, so the record does not show that section twice.
+const ownInBox = computed(() => session.value?.state === 'unlocked' && reply.value !== undefined && boxesOwnText(reply.value));
+const shownSections = computed(() => props.view.sections.filter((section) =>
+  !(ownInBox.value && reply.value?.bound_id === props.view.id && section.name === reply.value.bound_section)));
+const textSections = computed(() => [...shownSections.value, ...prSections(props.view.prs), ...heldSections(reply.value)]);
 </script>
 
 <template>
@@ -56,6 +64,7 @@ const textSections = computed(() => [...props.view.sections, ...prSections(props
           <template #body="{ section }"><TokenText :tokens="section.tokens" :pr-url-base="prUrlBase" /></template>
         </Sections>
       </template>
+      <OwnerActionForm v-if="reply" :key="`${reply.id}:${reply.rec_tag}`" :item="reply" :pr-url-base="prUrlBase" />
       <template v-for="group in view.related" :key="group.relation">
         <h2 :class="HEADING_LOOK">{{ group.label }}<span :class="HEADING_COUNT_LOOK">{{ group.items.length }}</span></h2>
         <DataTable>
