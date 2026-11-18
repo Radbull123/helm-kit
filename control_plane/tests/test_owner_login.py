@@ -10,17 +10,15 @@ from pathlib import Path
 
 import pytest
 
+from control_plane.tests.control_plane_runs import CLI_PROOF_CONTRACT_LABEL, TEST_OWNER_KEY
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, MIN_KEY_BYTES, OwnerKey, OwnerKeySettings
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, SessionStore
 from harness_control_plane.owner.unlock import CODE_LIFETIME_SECONDS, UnlockCodes
 
-OWNER_KEY_TEXT = "k" * MIN_KEY_BYTES
 OTHER_KEY_TEXT = "o" * MIN_KEY_BYTES
 # Two bytes a character, so the key is 32 bytes in 16 characters: the limit is counted in bytes.
 MULTI_BYTE_KEY_TEXT = "é" * (MIN_KEY_BYTES // 2)
-# The label the CLI derives its proof key with (bin/harness.py), written out here so the server's copy is checked.
-CLI_PROOF_CONTRACT_LABEL = b"helm-control-plane/cli-proof/v1"
-START = 1_762_700_000.25  # a launch time inside a second, so "minted before the start" has an edge to fall on
+START = 1_762_700_006.25  # inside a second, so "minted before the start" has an edge; its code holds a 0 and a 1
 CROCKFORD = "[0-9A-HJKMNP-TV-Z]"
 CODE_SHAPE = re.compile(rf"^{CROCKFORD}{{4}}-{CROCKFORD}{{4}}-{CROCKFORD}{{4}}-{CROCKFORD}{{4}}$")
 CLOCK_SKEW_ALLOWED = 5  # seconds a code may be minted ahead of the reader's clock
@@ -31,7 +29,7 @@ def cli_key_of(key_text: str) -> bytes:
     return hmac.new(key_text.encode("utf-8"), CLI_PROOF_CONTRACT_LABEL, hashlib.sha256).digest()
 
 
-def owner_key(text: str = OWNER_KEY_TEXT) -> OwnerKey:
+def owner_key(text: str = TEST_OWNER_KEY) -> OwnerKey:
     key = OwnerKey.from_text(text)
     assert key is not None
     return key
@@ -59,17 +57,17 @@ def cli_key_read_from(workspace: Path) -> bytes | None:
 
 @pytest.mark.parametrize(
     "line",
-    [f"{KEY_NAME}={OWNER_KEY_TEXT}", f'export {KEY_NAME}="{OWNER_KEY_TEXT}"', f"{KEY_NAME}='{OWNER_KEY_TEXT}'"],
+    [f"{KEY_NAME}={TEST_OWNER_KEY}", f'export {KEY_NAME}="{TEST_OWNER_KEY}"', f"{KEY_NAME}='{TEST_OWNER_KEY}'"],
     ids=["bare", "exported and double-quoted", "single-quoted"],
 )
 def test_owner_key__when_the_env_line_takes_any_of_its_three_forms__then_it_is_the_same_key(workspace, line):
     write_env_file(workspace, line)
-    assert cli_key_read_from(workspace) == cli_key_of(OWNER_KEY_TEXT)
+    assert cli_key_read_from(workspace) == cli_key_of(TEST_OWNER_KEY)
 
 
 @pytest.mark.parametrize(
     ("variable", "expected"),
-    [(OWNER_KEY_TEXT, cli_key_of(OWNER_KEY_TEXT)), ("", None)],
+    [(TEST_OWNER_KEY, cli_key_of(TEST_OWNER_KEY)), ("", None)],
     ids=["a key in the variable", "an empty variable"],
 )
 def test_owner_key__when_the_variable_is_set__then_it_decides_before_the_env_file(workspace, monkeypatch, variable, expected):
@@ -83,7 +81,7 @@ def test_owner_key__when_the_variable_is_set__then_it_decides_before_the_env_fil
     [
         (f"{KEY_NAME}={'k' * (MIN_KEY_BYTES - 1)}", None),
         (f"{KEY_NAME}={MULTI_BYTE_KEY_TEXT}", cli_key_of(MULTI_BYTE_KEY_TEXT)),
-        (f"{KEY_NAME.lower()}={OWNER_KEY_TEXT}", None),
+        (f"{KEY_NAME.lower()}={TEST_OWNER_KEY}", None),
         (None, None),
     ],
     ids=["31 bytes", "32 bytes in 16 characters", "the name in lower case", "no .env at all"],
@@ -95,18 +93,18 @@ def test_owner_key__when_the_env_file_holds_no_32_byte_key_under_its_exact_name_
 
 
 def test_owner_key__when_its_holders_are_shown__then_no_text_shows_the_key(workspace):
-    write_env_file(workspace, f"{KEY_NAME}={OWNER_KEY_TEXT}")
+    write_env_file(workspace, f"{KEY_NAME}={TEST_OWNER_KEY}")
     settings = OwnerKeySettings.from_workspace(workspace)
     key = settings.owner_key()
     launch_keys = owner_key().for_launch(LAUNCH_NONCE)
     shown = repr(settings) + str(settings) + repr(key) + str(key) + repr(launch_keys)
     assert key is not None
-    assert OWNER_KEY_TEXT not in shown
+    assert TEST_OWNER_KEY not in shown
     assert launch_keys.session.hex() not in shown and repr(launch_keys.session) not in shown
 
 
 def test_cli_proof_key__when_derived__then_it_is_the_key_the_cli_derives_with_the_contract_label():
-    assert owner_key().derive(CLI_PROOF_LABEL) == cli_key_of(OWNER_KEY_TEXT)
+    assert owner_key().derive(CLI_PROOF_LABEL) == cli_key_of(TEST_OWNER_KEY)
 
 
 def test_launch_keys__when_derived__then_each_launch_and_each_purpose_gets_its_own():
@@ -128,22 +126,22 @@ def as_typed_with_letters_for_digits(code: str) -> str:
 @pytest.mark.parametrize(
     ("typed", "reading_key", "seconds_after_mint", "verdict"),
     [
-        pytest.param(str, OWNER_KEY_TEXT, 10, "valid", id="as printed"),
-        pytest.param(str.lower, OWNER_KEY_TEXT, 10, "valid", id="lower case"),
-        pytest.param(lambda code: code.replace("-", ""), OWNER_KEY_TEXT, 10, "valid", id="without dashes"),
-        pytest.param(lambda code: code.replace("-", " "), OWNER_KEY_TEXT, 10, "valid", id="spaces for dashes"),
-        pytest.param(as_typed_with_letters_for_digits, OWNER_KEY_TEXT, 10, "valid", id="O and I for 0 and 1"),
-        pytest.param(str, OWNER_KEY_TEXT, CODE_LIFETIME_SECONDS, "valid", id="at its last second"),
-        pytest.param(str, OWNER_KEY_TEXT, CODE_LIFETIME_SECONDS + 1, "expired", id="a second past its lifetime"),
-        pytest.param(str, OWNER_KEY_TEXT, -CLOCK_SKEW_ALLOWED, "valid", id="minted as far ahead as the skew allows"),
-        pytest.param(str, OWNER_KEY_TEXT, -CLOCK_SKEW_ALLOWED - 1, "expired", id="minted further ahead"),
+        pytest.param(str, TEST_OWNER_KEY, 10, "valid", id="as printed"),
+        pytest.param(str.lower, TEST_OWNER_KEY, 10, "valid", id="lower case"),
+        pytest.param(lambda code: code.replace("-", ""), TEST_OWNER_KEY, 10, "valid", id="without dashes"),
+        pytest.param(lambda code: code.replace("-", " "), TEST_OWNER_KEY, 10, "valid", id="spaces for dashes"),
+        pytest.param(as_typed_with_letters_for_digits, TEST_OWNER_KEY, 10, "valid", id="O and I for 0 and 1"),
+        pytest.param(str, TEST_OWNER_KEY, CODE_LIFETIME_SECONDS, "valid", id="at its last second"),
+        pytest.param(str, TEST_OWNER_KEY, CODE_LIFETIME_SECONDS + 1, "expired", id="a second past its lifetime"),
+        pytest.param(str, TEST_OWNER_KEY, -CLOCK_SKEW_ALLOWED, "valid", id="minted as far ahead as the skew allows"),
+        pytest.param(str, TEST_OWNER_KEY, -CLOCK_SKEW_ALLOWED - 1, "expired", id="minted further ahead"),
         pytest.param(str, OTHER_KEY_TEXT, 10, "forged", id="read with another key"),
-        pytest.param(with_last_character_changed, OWNER_KEY_TEXT, 10, "forged", id="one character changed"),
-        pytest.param(lambda code: code[:-1], OWNER_KEY_TEXT, 10, "malformed", id="a character short"),
-        pytest.param(lambda code: code + "A", OWNER_KEY_TEXT, 10, "malformed", id="a character long"),
-        pytest.param(lambda code: code[:-1] + "U", OWNER_KEY_TEXT, 10, "malformed", id="a letter outside the alphabet"),
-        pytest.param(lambda code: "", OWNER_KEY_TEXT, 10, "malformed", id="empty"),
-        pytest.param(lambda code: "v1.123.abc", OWNER_KEY_TEXT, 10, "malformed", id="another token's shape"),
+        pytest.param(with_last_character_changed, TEST_OWNER_KEY, 10, "forged", id="one character changed"),
+        pytest.param(lambda code: code[:-1], TEST_OWNER_KEY, 10, "malformed", id="a character short"),
+        pytest.param(lambda code: code + "A", TEST_OWNER_KEY, 10, "malformed", id="a character long"),
+        pytest.param(lambda code: code[:-1] + "U", TEST_OWNER_KEY, 10, "malformed", id="a letter outside the alphabet"),
+        pytest.param(lambda code: "", TEST_OWNER_KEY, 10, "malformed", id="empty"),
+        pytest.param(lambda code: "v1.123.abc", TEST_OWNER_KEY, 10, "malformed", id="another token's shape"),
     ],
 )
 def test_unlock_code__when_read__then_it_gets_one_verdict(
@@ -210,7 +208,7 @@ def test_session_store__when_a_code_was_minted_before_the_server_started__then_i
 
 @pytest.mark.parametrize(
     ("reading_key", "typed", "result"),
-    [(OWNER_KEY_TEXT, "nope", "malformed"), (OTHER_KEY_TEXT, None, "forged")],
+    [(TEST_OWNER_KEY, "nope", "malformed"), (OTHER_KEY_TEXT, None, "forged")],
     ids=["malformed", "forged"],
 )
 def test_session_store__when_a_code_does_not_read_valid__then_no_login_is_made(store, codes, reading_key, typed, result):

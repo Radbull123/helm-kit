@@ -12,17 +12,15 @@ from pathlib import Path
 
 import pytest
 
+from control_plane.tests.control_plane_runs import CLI_PROOF_CONTRACT_LABEL, TEST_OWNER_KEY
 from harness_control_plane.owner.forms import AnswerAction, VerdictAction
-from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKey
+from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import CliRunner
 
 STUB_CLI = Path(__file__).with_name("stub_cli.py")
-OWNER_KEY_TEXT = "k" * MIN_KEY_BYTES
 # A shell would run, split or expand each of these; the CLI must get them as one word, as typed.
 HOSTILE_WORDS = 'x"; rm -rf ~ $(id)\n`whoami` --words=-x'
 NOW = 1_762_700_000
-# The label and canonical form the CLI checks a proof with (bin/harness.py), written out here independently.
-CLI_PROOF_CONTRACT_LABEL = b"helm-control-plane/cli-proof/v1"
 CLI_ENVIRONMENT_NAMES = {"PATH", "HOME", "LANG", "HARNESS_MEMORY_ROOT", "HARNESS_JOB", "HARNESS_OWNER_PROOF"}
 MACOS_ADDED_NAMES = {"__CF_USER_TEXT_ENCODING"}  # set by macOS in every process it starts
 TOOL_OUTPUT = "Traceback: boom"
@@ -47,7 +45,7 @@ class StubCli:
         self.calls_file = folder / "calls.jsonl"
 
     def runner(self) -> CliRunner:
-        key = OwnerKey.from_text(OWNER_KEY_TEXT)
+        key = OwnerKey.from_text(TEST_OWNER_KEY)
         assert key is not None
         return CliRunner(key, self.memory, harness_py=self.harness_py, clock=lambda: NOW)
 
@@ -75,7 +73,7 @@ def test_cli_runner__when_it_starts_the_cli__then_python_runs_isolated_on_the_fi
 
 
 def test_cli_runner__when_the_server_holds_the_owner_key__then_the_cli_gets_a_fresh_environment_without_it(stub_cli, monkeypatch):
-    monkeypatch.setenv(KEY_NAME, OWNER_KEY_TEXT)
+    monkeypatch.setenv(KEY_NAME, TEST_OWNER_KEY)
     monkeypatch.setenv("SOME_SERVER_VARIABLE", "from the server's environment")
 
     stub_cli.runner().run(VERDICT, dry_run=True)
@@ -84,7 +82,7 @@ def test_cli_runner__when_the_server_holds_the_owner_key__then_the_cli_gets_a_fr
     environment = call["env"]
     assert set(environment) - MACOS_ADDED_NAMES == CLI_ENVIRONMENT_NAMES
     assert (environment["HARNESS_MEMORY_ROOT"], environment["HARNESS_JOB"]) == (str(stub_cli.memory), "control-pane")
-    assert OWNER_KEY_TEXT not in json.dumps(environment)
+    assert TEST_OWNER_KEY not in json.dumps(environment)
 
 
 def test_cli_runner__when_it_signs_a_call__then_the_proof_is_the_one_the_cli_contract_computes(stub_cli):
@@ -92,7 +90,7 @@ def test_cli_runner__when_it_signs_a_call__then_the_proof_is_the_one_the_cli_con
 
     (call,) = stub_cli.calls()
     signed_tokens = ["verdict", "D-CTO-0004", "--verdict=no", "--rec-tag=rec:ac1fee99", "--words=Use 9000"]
-    assert call["env"]["HARNESS_OWNER_PROOF"] == contract_proof(OWNER_KEY_TEXT, NOW, signed_tokens)
+    assert call["env"]["HARNESS_OWNER_PROOF"] == contract_proof(TEST_OWNER_KEY, NOW, signed_tokens)
 
 
 def no_python_on_this_machine(stub_cli: StubCli, monkeypatch: pytest.MonkeyPatch) -> AnswerAction:
