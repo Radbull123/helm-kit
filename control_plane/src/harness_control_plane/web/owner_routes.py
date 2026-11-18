@@ -1,4 +1,5 @@
-"""The owner routes: unlock (a typed code), preview, write and lock. Writes go only through the CLI runner."""
+"""The owner routes: the pages under /owner (unlock, preview, write, lock) and the JSON under /api/owner (session, unlock, lock, previews,
+replies). Writes go only through the CLI runner."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.responses import RedirectResponse
-from starlette.status import HTTP_200_OK, HTTP_409_CONFLICT
+from starlette.status import HTTP_200_OK
 
 from harness_control_plane.api.envelope import Envelope, EnvelopeResponse, ErrorEnvelope, envelope
 from harness_control_plane.contract import PAGE_SECURITY_HEADERS
@@ -55,6 +56,19 @@ ENDS_AT_FORMAT = "%Y-%m-%d %H:%M UTC"
 UNLOCK_STATUS: dict[UnlockResult, int] = {"granted": 200, "login-active": HTTP_CONFLICT, "malformed": HTTP_BAD_REQUEST,
                                           "used": HTTP_FORBIDDEN, "expired": HTTP_FORBIDDEN, "forged": HTTP_FORBIDDEN}
 
+OWNER_API_PREFIX = "/api/owner"
+OwnerState = Literal["off", "locked", "unlocked"]
+# An owner POST's body is a urlencoded form of text fields, which owner/forms.py reads strictly; the schema says only that much,
+# so the front end's generated types let it post one.
+FORM_BODY: dict[str, Any] = {
+    "requestBody": {"required": True, "content": {FORM_TYPE: {"schema": {"type": "object", "additionalProperties": {"type": "string"}}}}},
+}
+OWNER_REFUSALS: dict[int | str, dict[str, Any]] = {
+    status: {"model": ErrorEnvelope}
+    for status in (HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_NOT_FOUND, METHOD_NOT_ALLOWED, HTTP_CONFLICT, HTTP_LENGTH_REQUIRED,
+                   HTTP_TOO_LARGE, HTTP_UNSUPPORTED_TYPE, HTTP_TOO_MANY)
+}
+
 owner_router = APIRouter(prefix="/owner", dependencies=[Depends(write_gate)], include_in_schema=False)
 unlock_router = APIRouter(prefix="/owner", include_in_schema=False)
 
@@ -91,21 +105,8 @@ def record_result(request: Request, owner_gate: OwnerGate, form: OwnerForm, resu
     owner_gate.record(request, outcome, kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag, commits=result.commits)
 
 
-OWNER_API_PREFIX = "/api/owner"
-OwnerState = Literal["off", "locked", "unlocked"]
-# An owner POST's body is a urlencoded form of text fields, which owner/forms.py reads strictly; the schema says only that much,
-# so the front end's generated types let it post one.
-FORM_BODY: dict[str, Any] = {
-    "requestBody": {"required": True, "content": {FORM_TYPE: {"schema": {"type": "object", "additionalProperties": {"type": "string"}}}}},
-}
-OWNER_REFUSALS: dict[int | str, dict[str, Any]] = {
-    status: {"model": ErrorEnvelope}
-    for status in (HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_NOT_FOUND, METHOD_NOT_ALLOWED, HTTP_CONFLICT, HTTP_LENGTH_REQUIRED,
-                   HTTP_TOO_LARGE, HTTP_UNSUPPORTED_TYPE, HTTP_TOO_MANY)
-}
-
 # Two trust zones under one prefix: the session and unlock answer without a key (off, not found), every write is behind write_gate.
-owner_session_router = APIRouter(prefix=OWNER_API_PREFIX, responses=OWNER_REFUSALS)
+owner_session_router = APIRouter(prefix=OWNER_API_PREFIX)
 owner_writes_router = APIRouter(prefix=OWNER_API_PREFIX, dependencies=[Depends(write_gate)], responses=OWNER_REFUSALS)
 
 
@@ -130,7 +131,7 @@ def session_view(services: Services, session: OwnerSession | None) -> OwnerSessi
 
 
 def owner_reply(services: Services, view: BaseModel) -> EnvelopeResponse:
-    """Every owner reply is built here and carries the /api headers itself: these routers have no dependency to add them, and
+    """Every owner success reply is built here and carries the /api headers itself: these routers have no dependency to add them, and
     unlock and lock must build their own reply to set or delete the cookie on it."""
     return EnvelopeResponse(envelope(services.cache.current(), services.settings, view), status_code=HTTP_200_OK)
 
@@ -142,7 +143,7 @@ def read_session(request: Request, services: ServicesDep) -> EnvelopeResponse:
     return owner_reply(services, session_view(services, owner_gate.session_of(request) if owner_gate is not None else None))
 
 
-@owner_session_router.post("/unlock", response_model=Envelope[OwnerSessionView], openapi_extra=FORM_BODY, dependencies=[Depends(unlock_gate)])
+@owner_session_router.post("/unlock", response_model=Envelope[OwnerSessionView], openapi_extra=FORM_BODY, responses=OWNER_REFUSALS)
 def start_login(request: Request, fields: UnlockFieldsDep, owner_gate: OwnerGateDep, services: ServicesDep) -> EnvelopeResponse:
     """The first valid code wins; the reply is the new session, and it sets the cookie named for the public port."""
     outcome = owner_gate.log_in(request, parsed(request, owner_gate, unlock_code, fields))
@@ -178,7 +179,7 @@ def make_preview(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGate
     result = runner.run(form.action, dry_run=True)
     record_result(request, owner_gate, form, result)
     if result.status != "preview" or result.preview is None:
-        raise HTTPException(status_code=HTTP_409_CONFLICT, detail=f"refused: {result.reason}")
+        raise HTTPException(status_code=HTTP_CONFLICT, detail=f"refused: {result.reason}")
     snapshot = services.cache.current()
     waiting_type = reply_type_of(snapshot.repository, snapshot.waiting, form.action.target_id, is_verdict=form.action.kind == "verdict")
     confirm = owner_gate.confirm_for(owner.session, form.action, result.preview_digest())
@@ -194,14 +195,14 @@ def make_reply(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDe
             raise owner_gate.refuse(request, HTTP_FORBIDDEN, "confirm")
         case "spent":
             owner_gate.record(request, CONFIRM_SPENT, kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag)
-            raise HTTPException(status_code=HTTP_409_CONFLICT, detail=CONFIRM_SPENT)
+            raise HTTPException(status_code=HTTP_CONFLICT, detail=CONFIRM_SPENT)
         case "fresh":
             pass
     result = runner.run(form.action, dry_run=False)
     record_result(request, owner_gate, form, result)
     services.cache.refresh_now()
     if result.status == "refused":
-        raise HTTPException(status_code=HTTP_409_CONFLICT, detail=f"refused: {result.reason}")
+        raise HTTPException(status_code=HTTP_CONFLICT, detail=f"refused: {result.reason}")
     return owner_reply(services, result)
 
 
