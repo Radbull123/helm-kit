@@ -7,8 +7,6 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
-
 from harness_control_plane.memory.digests import digest_files
 from harness_control_plane.models import FrozenModel
 
@@ -84,10 +82,8 @@ def fingerprint_of(memory: Path, sources: dict[SourceKind, list[Source]]) -> Fin
     return {location: stamp for location in [*locations, os.path.join(memory, GIT_HEAD_LOG)] if (stamp := stamp_of(location)) is not None}
 
 
-class MemoEntry(BaseModel):
+class MemoEntry(FrozenModel):
     """A parsed file and the stamp it was parsed at; `parsed` is whatever the file's reader returned."""
-
-    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     stamp: Stamp
     parsed: Any

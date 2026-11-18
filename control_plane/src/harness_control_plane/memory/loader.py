@@ -39,7 +39,7 @@ class IndexLoader:
     def read_index(self) -> MemoryIndex:
         sources = list_sources(self.memory)
         all_records = records.read_all(self.memory, self.feature_dates, self.memo, sources)
-        answers = records.read_answers(self.memory, self.memo, sources)
+        answers = records.read_answers(self.memo, sources)
         digest_days = open_digest_days(self.memory, lambda path: self.memo.read(str(path), lambda: digest_rows(path)))
         self.memo.keep_only({source.location for group in sources.values() for source in group})
         return build(all_records, answers, self.vocabulary, digest_days)

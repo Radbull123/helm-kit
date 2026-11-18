@@ -228,7 +228,7 @@ def read_note(path: Path) -> ParsedFile:
     return parse_file(path.read_text(encoding="utf-8", errors="replace"))
 
 
-def read_replacements(memory: Path, memo: FileMemo, sources: dict[SourceKind, list[Source]]) -> dict[str, str]:
+def read_replacements(memo: FileMemo, sources: dict[SourceKind, list[Source]]) -> dict[str, str]:
     """Each correction note in the outbox: the decision it replaces, mapped to the decision now in force."""
     replacements: dict[str, str] = {}
     for source in sources["corrected"]:
@@ -247,8 +247,8 @@ def decision_in_force(decision: str | None, replacements: dict[str, str]) -> str
     return decision
 
 
-def read_answers(memory: Path, memo: FileMemo, sources: dict[SourceKind, list[Source]]) -> dict[str, AnswerNote]:
-    replacements = read_replacements(memory, memo, sources)
+def read_answers(memo: FileMemo, sources: dict[SourceKind, list[Source]]) -> dict[str, AnswerNote]:
+    replacements = read_replacements(memo, sources)
     answers: dict[str, AnswerNote] = {}
     for source in sources["answered"]:
         parsed = memo.read(source.location, partial(read_note, source.path))
