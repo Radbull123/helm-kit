@@ -16,9 +16,14 @@ function item(changes: Partial<WaitingItem>): WaitingItem {
 const QUESTION = item({ type: 'owner-question', id: 'Q-billing-0006', kind: 'question', bound_id: 'Q-billing-0006', bound_kind: 'question',
   bound_section: 'What the team would do', digest_day: '' });
 
+// An escalation waits as the question it is bound to: the answer lands on the question shown, never on the escalation's own id.
+const ESCALATED = item({ type: 'escalation', id: 'Q-billing-0009', kind: 'question', bound_id: 'E-billing-0003', bound_kind: 'escalation',
+  bound_section: 'Recommendation', digest_day: '' });
+
 test.each<[string, WaitingItem, Choice, string, Record<string, string>]>([
   ['an approval', QUESTION, 'approve', '', { kind: 'answer', question_id: 'Q-billing-0006', mode: 'approve', rec_tag: 'rec:dd0a9124' }],
   ['an answer', QUESTION, 'answer', 'By email.', { kind: 'answer', question_id: 'Q-billing-0006', mode: 'answer', rec_tag: 'rec:dd0a9124', words: 'By email.' }],
+  ['an approval of an escalation', ESCALATED, 'approve', '', { kind: 'answer', question_id: 'Q-billing-0009', mode: 'approve', rec_tag: 'rec:dd0a9124' }],
   ['a note', QUESTION, 'partial', 'Ask first.', { kind: 'answer', question_id: 'Q-billing-0006', mode: 'partial', rec_tag: 'rec:dd0a9124', words: 'Ask first.' }],
   ['an ok', item({}), 'ok', '', { kind: 'verdict', decision_id: 'D-CTO-0007', verdict: 'ok', rec_tag: 'rec:dd0a9124' }],
   ['a rejection of a held default', item({ type: 'held-default', id: 'Q-billing-0002', kind: 'question', bound_id: 'D-CTO-0003' }), 'no', 'Twice.',
