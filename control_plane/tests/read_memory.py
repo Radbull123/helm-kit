@@ -107,11 +107,12 @@ READ_MEMORY_FILES: dict[str, str] = {
 }
 
 
-def dated_memory(folder: Path, git_environ: Mapping[str, str]) -> Path:
-    return make_repo(folder, {**git_environ, "GIT_AUTHOR_DATE": COMMIT_MOMENT, "GIT_COMMITTER_DATE": COMMIT_MOMENT}, READ_MEMORY_FILES)
+def memory_locations(root: Path, git_environ: Mapping[str, str], files: Mapping[str, str]) -> ProjectLocations:
+    """A project under `root` whose memory is one commit holding `files`."""
+    workspace = root / "project"
+    memory = make_repo(workspace / READ_MEMORY_FOLDER, git_environ, files)
+    return ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
 
 
 def read_memory_locations(root: Path, git_environ: Mapping[str, str]) -> ProjectLocations:
-    workspace = root / "project"
-    memory = dated_memory(workspace / READ_MEMORY_FOLDER, git_environ)
-    return ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
+    return memory_locations(root, {**git_environ, "GIT_AUTHOR_DATE": COMMIT_MOMENT, "GIT_COMMITTER_DATE": COMMIT_MOMENT}, READ_MEMORY_FILES)

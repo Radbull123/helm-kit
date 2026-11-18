@@ -10,9 +10,8 @@ import pytest
 from starlette.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import PUBLIC_PORT, control_plane_app
-from control_plane.tests.read_memory import READ_MEMORY_FILES, READ_MEMORY_FOLDER
+from control_plane.tests.read_memory import READ_MEMORY_FILES, memory_locations
 from harness_control_plane.layout import ProjectLocations
-from kit.tests.helm_kit_runs import make_repo
 
 CAPTURED_VIEWS = json.loads((Path(__file__).parent / "read_views.json").read_text(encoding="utf-8"))
 # Each secret matches one scrub rule, and sits where memory text reaches a view by its own path.
@@ -65,10 +64,7 @@ def with_secret(text: str, anchor: str, replacement: str) -> str:
 
 def test_read_views__when_memory_holds_secrets_in_a_list_a_section_name_a_task_field_and_an_answer__then_no_view_shows_one(tmp_path, git_environ):
     files = {**READ_MEMORY_FILES, **{path: with_secret(READ_MEMORY_FILES[path], *change) for path, change in SECRET_PLACES.items()}}
-    workspace = tmp_path / "project"
-    memory = make_repo(workspace / READ_MEMORY_FOLDER, git_environ, files)
-    locations = ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
-    texts = served_texts(locations, [*CAPTURED_VIEWS, *(f"/api/record/{record_id}" for record_id in SECRET_HOLDERS)])
+    texts = served_texts(memory_locations(tmp_path, git_environ, files), [*CAPTURED_VIEWS, *(f"/api/record/{record_id}" for record_id in SECRET_HOLDERS)])
     shown = [secret for secret in (SECRET_IN_A_LIST, SECRET_IN_A_SECTION_NAME, SECRET_IN_A_TASK_FIELD, SECRET_IN_ANSWERED_BY)
              if any(secret in text for text in texts)]
     assert shown == []

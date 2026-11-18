@@ -7,12 +7,11 @@ import json
 from collections.abc import Mapping
 from pathlib import Path
 
-from control_plane.tests.read_memory import record_text
+from control_plane.tests.read_memory import memory_locations, record_text
 from harness_control_plane.layout import ProjectLocations
 from helm_kit.runner import ToolRunner, git_output
-from kit.tests.helm_kit_runs import make_repo, write_files
+from kit.tests.helm_kit_runs import write_files
 
-LIST_MEMORY_FOLDER = "helm-memory"
 ROADMAP_PATH = "modules/pay/roadmap.json"
 FIRST_COMMIT_MOMENT = "2026-11-02T09:00:00+00:00"
 SECOND_COMMIT_MOMENT = "2026-11-03T09:00:00+00:00"
@@ -68,9 +67,8 @@ def dated(git_environ: Mapping[str, str], moment: str) -> dict[str, str]:
 
 
 def list_memory_locations(root: Path, git_environ: Mapping[str, str]) -> ProjectLocations:
-    workspace = root / "project"
-    memory = make_repo(workspace / LIST_MEMORY_FOLDER, dated(git_environ, FIRST_COMMIT_MOMENT), LIST_MEMORY_FILES)
-    write_files(memory, {ROADMAP_PATH: roadmap_text(FIRST_TASKS + SECOND_TASKS)})
-    git_output(ToolRunner(dated(git_environ, SECOND_COMMIT_MOMENT)), memory, "commit", "--quiet", "--all", "-m", "second")
-    write_files(memory, {ROADMAP_PATH: roadmap_text(FIRST_TASKS + SECOND_TASKS + UNCOMMITTED_TASKS)})
-    return ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
+    locations = memory_locations(root, dated(git_environ, FIRST_COMMIT_MOMENT), LIST_MEMORY_FILES)
+    write_files(locations.memory_dir, {ROADMAP_PATH: roadmap_text(FIRST_TASKS + SECOND_TASKS)})
+    git_output(ToolRunner(dated(git_environ, SECOND_COMMIT_MOMENT)), locations.memory_dir, "commit", "--quiet", "--all", "-m", "second")
+    write_files(locations.memory_dir, {ROADMAP_PATH: roadmap_text(FIRST_TASKS + SECOND_TASKS + UNCOMMITTED_TASKS)})
+    return locations

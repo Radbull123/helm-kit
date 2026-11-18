@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from starlette.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import PUBLIC_PORT, control_plane_app
-from control_plane.tests.read_memory import record_text
+from control_plane.tests.read_memory import memory_locations, record_text
 from harness_control_plane.layout import ProjectLocations
+from harness_control_plane.memory.created import UTC_TIMESTAMP_FORMAT
 from harness_control_plane.views.lists import ListEngine, SortColumn
-from kit.tests.helm_kit_runs import make_repo
 
 RETIRED_TASK = "BIL-005"
 RETIRED_ITERATION = "retired"
@@ -177,11 +179,14 @@ def test_decisions__when_a_chip_is_chosen__then_rows_are_its_standard_bucket_and
 DECISIONS_SHOWN_AT_MOST = 200
 
 
+FIRST_DECISION_MOMENT = datetime(2026, 11, 1, tzinfo=UTC)
+
+
 def decision_files(count: int) -> dict[str, str]:
     """`count` decisions, each a minute newer than the one before."""
     return {"STANDARD.md": "# STANDARD\n"} | {
         f"decisions/D-CTO-{number:04d}.md": record_text(
-            {"id": f"D-CTO-{number:04d}", "status": "active", "recorded_at": f"2026-11-01T{number // 60:02d}:{number % 60:02d}:00Z"},
+            {"id": f"D-CTO-{number:04d}", "status": "active", "recorded_at": (FIRST_DECISION_MOMENT + timedelta(minutes=number)).strftime(UTC_TIMESTAMP_FORMAT)},
             f"D-CTO-{number:04d} · Decision {number}", {"Decision": "This way."})
         for number in range(1, count + 1)
     }
@@ -195,10 +200,7 @@ def decision_files(count: int) -> dict[str, str]:
 def test_decisions__when_more_match_than_the_limit__then_at_most_200_show_unless_all_are_asked_and_every_match_counts(
     tmp_path, git_environ, count, query, shown, matched
 ):
-    workspace = tmp_path / "project"
-    memory = make_repo(workspace / "helm-memory", git_environ, decision_files(count))
-    locations = ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
-    view = view_of(locations, f"/api/decisions{query}")
+    view = view_of(memory_locations(tmp_path, git_environ, decision_files(count)), f"/api/decisions{query}")
     assert (len(view["rows"]), view["matched"]) == (shown, matched)
 
 
