@@ -52,6 +52,18 @@ def test_reply_item__when_a_record_is_opened__then_it_binds_to_the_record_and_re
         waiting_type, bound_id, cli_rec_tag(tmp_path, git_environ["HOME"], locations.memory_dir, bound_id), bound_text)
 
 
+@pytest.mark.parametrize("record_id", [
+    pytest.param("Q-helm-0003", id="a helm question"),
+    pytest.param("E-0001", id="an escalation, by its own id"),
+    pytest.param("Q-billing-0002", id="a held default, by its question"),
+    pytest.param("D-CTO-0007", id="a decision pending review"),
+])
+def test_reply_item__when_the_record_is_listed_in_waiting__then_it_is_the_item_waiting_lists(read_memory_project, record_id):
+    client = api_client(read_memory_project)
+    listed = [item for item in client.get("/api/waiting").json()["view"]["items"] if record_id in (item["id"], item["bound_id"])]
+    assert [client.get(f"/api/record/{record_id}").json()["view"]["reply"]] == listed
+
+
 def digest_text(day: str, verdicts: dict[str, str]) -> str:
     """A digest as `harness digest build` writes it: one row per pending decision, its Verdict cell as given."""
     rows = [f"| {decision_id} | A decision | lead | none | {day} | {verdict} |" for decision_id, verdict in verdicts.items()]
