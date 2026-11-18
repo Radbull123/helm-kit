@@ -23,7 +23,7 @@ function givenValues(raw: RawValue): readonly string[] {
   return [raw].flat().filter((value): value is string => typeof value === 'string' && value !== '');
 }
 
-/** One filter as the API reads it (I14): the first non-blank value, else the default; a list default reads every value. */
+/** One filter as the API reads it: the first non-blank value, else the default; a list default reads every value. */
 export function queryValue(raw: RawValue, fallback: FilterValue): FilterValue {
   const given = givenValues(raw);
   if (Array.isArray(fallback)) return given.length > 0 ? given : fallback;
@@ -50,7 +50,7 @@ export function useListQuery<Name extends ListName>(list: Name): ListState<Name>
   ) as ListQuery<Name>);
 
   const offDefault = (current: Readonly<Record<string, FilterValue>>): [string, FilterValue][] =>
-    Object.entries(current).filter(([name, value]) => !sameValue(value, defaults[name] ?? ''));
+    Object.entries(current).filter(([name, value]) => !sameValue(value, defaults[name] ?? ''));  // every name has a default; the fallback only satisfies the index type
 
   return {
     query,
