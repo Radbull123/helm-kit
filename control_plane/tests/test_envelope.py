@@ -11,16 +11,20 @@ from starlette.testclient import TestClient
 
 from fastapi import FastAPI
 
-from control_plane.tests.control_plane_runs import MEMORY_FOLDER, MODULE, PUBLIC_PORT, REPOSITORY_ROOT, ROADMAP, control_plane_app
+from control_plane.tests.control_plane_runs import (
+    MEMORY_FOLDER,
+    MODULE,
+    PUBLIC_PORT,
+    ROADMAP,
+    checked_by_hand,
+    control_plane_app,
+    run_the_refreshers_check,
+)
 from control_plane.tests.read_memory import record_text
-from harness_control_plane.app import create_app
-from harness_control_plane.layout import HarnessLayout, ProjectLocations
-from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.settings import WebSettings
+from harness_control_plane.layout import ProjectLocations
 
 BROKEN_QUESTION = "inbox/helm/Q-billing-0002.md"
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
-NEVER_DUE_SECONDS = 3600.0  # longer than any test runs, so memory is read again only at the test's own check
 OPEN_QUESTION = record_text({"id": "Q-billing-0002", "status": "open", "module": MODULE, "recorded_at": "2026-11-04T10:00:00Z"},
                             "Q-billing-0002 · How often do we retry a payment?", {"Question": "Three times or five?"})
 CRASH_PATH = "/api/test-only-crash"
@@ -52,16 +56,6 @@ def app_with_test_only_routes(locations: ProjectLocations) -> FastAPI:
     app.add_api_route(CRASH_PATH, crash)
     app.add_api_route(VALIDATED_PATH, count_things)
     return app
-
-
-def checked_by_hand(locations: ProjectLocations) -> FastAPI:
-    """The real app with no refresher running and no check falling due: memory is read again only when the test runs the refresher's check."""
-    settings = WebSettings(project=locations, refresh_seconds=NEVER_DUE_SECONDS)
-    return create_app(settings, PublicOrigin(port=PUBLIC_PORT), layout=HarnessLayout(root=REPOSITORY_ROOT))
-
-
-def run_the_refreshers_check(app: FastAPI) -> None:
-    app.state.services.cache.refresh_now()
 
 
 def api_client(locations: ProjectLocations) -> TestClient:

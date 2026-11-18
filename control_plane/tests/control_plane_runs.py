@@ -36,12 +36,23 @@ MEMORY_FOLDER = "helm-memory"
 MODULE = "billing"
 ROADMAP = {"module": MODULE, "features": [{"id": "BIL-001", "title": "Send the invoice", "status": "pending"}]}
 MEMORY_FILES = {"STANDARD.md": "# STANDARD\n", f"modules/{MODULE}/roadmap.json": json.dumps(ROADMAP) + "\n"}
+NEVER_DUE_SECONDS = 3600.0  # longer than any test runs, so memory is read again only at the test's own check
 
 
 def control_plane_app(locations: ProjectLocations, port: int = PUBLIC_PORT) -> FastAPI:
     """The real app over a real memory, reading it again on every request, at a public port nothing binds."""
     settings = WebSettings(project=locations, refresh_seconds=0)
     return create_app(settings, PublicOrigin(port=port), layout=HarnessLayout(root=REPOSITORY_ROOT))
+
+
+def checked_by_hand(locations: ProjectLocations) -> FastAPI:
+    """The real app with no refresher running and no check falling due: memory is read again only when the test runs the refresher's check."""
+    settings = WebSettings(project=locations, refresh_seconds=NEVER_DUE_SECONDS)
+    return create_app(settings, PublicOrigin(port=PUBLIC_PORT), layout=HarnessLayout(root=REPOSITORY_ROOT))
+
+
+def run_the_refreshers_check(app: FastAPI) -> None:
+    app.state.services.cache.refresh_now()
 
 
 PROJECT_FOLDER = "my project"  # a space, so every path the launcher passes on must be quoted
