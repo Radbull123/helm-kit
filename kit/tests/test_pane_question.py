@@ -46,6 +46,8 @@ VERSION_ONLY_NODE = '#!/bin/sh\nif [ "$1" = --version ]; then echo v{version}; f
 SILENT_NODE = "#!/bin/sh\nexit 0\n"
 # How the front end's package.json is quoted in a refusal: from the harness copy's root, as its own docs name it.
 QUOTED_MANIFEST = "cannot serve: control_plane/web/package.json "
+# A settings file that cannot be read is named in a plain sentence, with no exception's type before it.
+SETTINGS_FILE_SENTENCE = CANNOT_SERVE + "the settings file "
 
 
 class NodeOnPath(Enum):
@@ -95,6 +97,8 @@ def tool_folder(folder: Path, scripts: dict[str, str]) -> Path:
         pytest.param({"modules/billing/dossier.md": "x\n"}, None, None, id="a memory with modules and no STANDARD.md"),
         pytest.param({"notes.md": "mine\n"}, None, "is not a memory folder", id="a folder that is no memory"),
         pytest.param(INSTALLED_MEMORY, '{"port": 70000}\n', "65535", id="a settings file whose port is no port"),
+        pytest.param(INSTALLED_MEMORY, '{"port": 18000,}\n', SETTINGS_FILE_SENTENCE, id="a settings file that is not JSON"),
+        pytest.param(INSTALLED_MEMORY, "[1]\n", SETTINGS_FILE_SENTENCE, id="a settings file that is a JSON list"),
     ],
 )
 def test_pane_question__when_the_harness_is_asked__then_it_says_whether_the_pane_can_serve(

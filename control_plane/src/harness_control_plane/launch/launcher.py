@@ -29,7 +29,7 @@ from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.settings import (
     ENV_PREFIX,
     LOOPBACK_HOST,
-    SettingsFileNotJson,
+    SettingsFileUnreadable,
     WebSettings,
     setting_reason,
 )
@@ -213,7 +213,7 @@ def main(argv: Sequence[str]) -> int:
     except ValidationError as error:
         say_errors(invalid_settings(error, options, os.environ), sys.stderr)
         return EXIT_REFUSED
-    except SettingsFileNotJson as error:
+    except SettingsFileUnreadable as error:
         say_errors([str(error)], sys.stderr)
         return EXIT_REFUSED
     return Launcher(settings, options, layout, os.environ, sys.stdout, sys.stderr).run()

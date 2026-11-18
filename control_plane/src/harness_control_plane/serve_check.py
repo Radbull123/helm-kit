@@ -26,7 +26,7 @@ from harness_control_plane.launch.front_end import (
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.settings import LOOPBACK_HOST, setting_reason
+from harness_control_plane.settings import LOOPBACK_HOST, SettingsFileUnreadable, setting_reason
 
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: {reason}"
@@ -121,8 +121,8 @@ async def home_status(question: ServeQuestion) -> int:
 
 
 def failure_reason(error: Exception) -> str:
-    """One line: a refused setting as the setting's own sentence, anything else as its type and first line."""
-    if isinstance(error, StartUpFailed):
+    """One line: a refused setting or settings file as its own sentence, anything else as its type and first line."""
+    if isinstance(error, (StartUpFailed, SettingsFileUnreadable)):
         return str(error)
     pydantic = sys.modules.get("pydantic")
     if pydantic is not None and isinstance(error, pydantic.ValidationError):

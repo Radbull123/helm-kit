@@ -84,7 +84,7 @@ Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
   - the front end is not installed: `harness web: the Control Plane's front end is not installed in <web>; install it with: cd <web> && npm ci --omit=dev --ignore-scripts`;
   - the pinned port is taken: `harness web: port <port> is in use; --port pins it: choose another port there, or remove it to take the next free one`, naming `HARNESS_WEB_PORT` or `port in <settings file>` when that pinned it;
   - a setting is no valid value, such as `--port 0`, `HARNESS_WEB_PORT=abc` or a memory folder that is none: `harness web: <setting>: <reason>; harness web --help says what each option takes`, the setting named as it was typed: `--port`, `HARNESS_WEB_PORT`, or the settings file's key;
-  - the settings file is not JSON: `harness web: the settings file <file> is not JSON (<json's reason>); correct it, or remove it to use the defaults`.
+  - the settings file is not JSON: `harness web: the settings file <file> is not JSON (<json's reason>); correct it, or remove it to use the defaults`, or is JSON but not an object: `harness web: the settings file <file> is not a JSON object; correct it, or remove it to use the defaults`.
 
 Open the `Control Plane:` address to read. The Control Plane runs in the foreground until you stop it.
 
@@ -109,7 +109,7 @@ Unlock code: XXXX-XXXX-XXXX-XXXX
 Valid for 5 minutes, once. Type it at http://helm-cp.localhost:<port>/owner/unlock
 ```
 
-It refuses, exit 2, and prints no code, when that Control Plane is not running (`the Control Plane of this project is not running for <memory>; start it with: harness web (with the same --memory, if you used one), then run unlock again`) or is still starting (`the Control Plane of this project is starting; run harness web unlock again in a few seconds`).
+It refuses, exit 2, and prints no code, when that Control Plane is not running (`the Control Plane of this project is not running for <memory>; start it with: harness web (with the same --memory, if you used one), then run unlock again`) or is still starting (`the Control Plane of this project is starting; run harness web unlock again in a few seconds`). A settings file that is not a JSON object is refused the same way, exit 2, with the `harness web` sentence for it.
 
 Open that address and type the code. Letter case, dashes and spaces do not matter.
 

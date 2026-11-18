@@ -75,6 +75,9 @@ STOP_SIGNALS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]
 STOP_SIGNAL_NAMES = ["Ctrl-C", "SIGTERM", "a closed terminal's SIGHUP"]
 # What `harness web` must say when one half stops on its own: which half, and the command that starts it again.
 FRONT_END_STOPPED = ("the front end stopped", "start it again with: harness web")
+# A settings file each command must refuse in one line, and what the line must say is wrong with it.
+UNREADABLE_SETTINGS_FILES = [('{"port": 18000,}\n', "is not JSON"), ("[1]\n", "is not a JSON object")]
+UNREADABLE_SETTINGS_FILE_IDS = ["not JSON", "a JSON list"]
 API_STOPPED = ("the API stopped", "start it again with: harness web")
 
 
@@ -343,20 +346,39 @@ def test_harness_web__when_its_pinned_port_is_taken__then_it_starts_nothing_and_
     assert version_node.asked.read_text().splitlines() == ["--version"]
 
 
-def test_harness_web__when_its_settings_file_is_not_json__then_it_refuses_naming_the_file(
-    tmp_path, project, owner_environ, start_harness_web
-):
+def write_settings_file(project: Path, text: str) -> Path:
     settings_file = project / SETTINGS_FILE
     settings_file.parent.mkdir(parents=True, exist_ok=True)
-    settings_file.write_text('{"port": 18000,}\n')
+    settings_file.write_text(text)
+    return settings_file
+
+
+@pytest.mark.parametrize(("text", "problem"), UNREADABLE_SETTINGS_FILES, ids=UNREADABLE_SETTINGS_FILE_IDS)
+def test_harness_web__when_its_settings_file_is_not_a_json_object__then_it_refuses_in_one_line_naming_the_file(
+    tmp_path, project, owner_environ, start_harness_web, text, problem
+):
+    settings_file = write_settings_file(project, text)
     version_node = version_node_environ(tmp_path, owner_environ, "22.12.0")
 
     web = start_harness_web(project, version_node.environ)
 
     assert web.ended(START_SECONDS) == 2, web.output()
     assert web.output().splitlines() == [web.output()], web.output()
-    assert all(part in web.output() for part in (str(settings_file), "is not JSON", "correct it")), web.output()
+    assert all(part in web.output() for part in (str(settings_file), problem, "correct it")), web.output()
     assert not version_node.asked.exists()
+
+
+@pytest.mark.parametrize(("text", "problem"), UNREADABLE_SETTINGS_FILES, ids=UNREADABLE_SETTINGS_FILE_IDS)
+def test_unlock__when_its_settings_file_is_not_a_json_object__then_it_refuses_in_one_line_naming_the_file(
+    project, owner_environ, text, problem
+):
+    settings_file = write_settings_file(project, text)
+
+    unlocked = run_unlock(project, owner_environ)
+
+    assert (unlocked.exit_code, unlocked.stdout) == (2, ""), unlocked
+    assert unlocked.stderr.splitlines() == [unlocked.stderr.rstrip("\n")], unlocked
+    assert all(part in unlocked.stderr for part in (str(settings_file), problem, "correct it")), unlocked
 
 
 @pytest.mark.parametrize(

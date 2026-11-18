@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
@@ -23,6 +24,7 @@ STANDARD_FILE = "STANDARD.md"
 SETTINGS_FILE_NAME = "harness-web.json"
 ENV_PREFIX = "HARNESS_WEB_"
 SETTINGS_FILE_NOT_JSON = "the settings file {path} is not JSON ({reason}); correct it, or remove it to use the defaults"
+SETTINGS_FILE_NOT_OBJECT = "the settings file {path} is not a JSON object; correct it, or remove it to use the defaults"
 INIT_ONLY_FIELD = "project"
 VALUE_ERROR_PREFIX = "Value error, "  # what pydantic puts before a validator's own sentence
 PullUrlBase = Annotated[str, StringConstraints(pattern=r'^https://[^"<>\s]+/$')]
@@ -65,8 +67,8 @@ def default_settings_file(project: ProjectLocations) -> Path:
     return project.state_dir / SETTINGS_FILE_NAME
 
 
-class SettingsFileNotJson(Exception):
-    """The settings file could not be read as JSON; the message is the sentence to show, naming the file."""
+class SettingsFileUnreadable(Exception):
+    """The settings file is not JSON, or JSON that is no object; the message is the sentence to show, naming the file."""
 
 
 class EnvWithoutProject(EnvSettingsSource):
@@ -117,8 +119,10 @@ class WebSettings(BaseSettings):
         chosen_file = init_values.get("settings_file") or env_source().get("settings_file") or (default_settings_file(project) if project else None)
         try:
             file_settings = JsonConfigSettingsSource(settings_cls, json_file=chosen_file)
-        except ValueError as error:  # json's decode error, or a file that is not UTF-8
-            raise SettingsFileNotJson(SETTINGS_FILE_NOT_JSON.format(path=chosen_file, reason=error)) from error
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise SettingsFileUnreadable(SETTINGS_FILE_NOT_JSON.format(path=chosen_file, reason=error)) from error
+        except (TypeError, ValueError) as error:  # JSON read, then refused as a mapping: a list, a string, a number
+            raise SettingsFileUnreadable(SETTINGS_FILE_NOT_OBJECT.format(path=chosen_file)) from error
         return init_settings, env_source, file_settings
 
     @model_validator(mode="before")
