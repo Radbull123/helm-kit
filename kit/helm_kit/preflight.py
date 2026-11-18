@@ -29,13 +29,16 @@ from helm_kit.project_tools import ENVIRONMENT_PROJECT_FILE, UV_ERROR_PREFIX, UV
 from helm_kit.runner import Runner
 from helm_kit.wiring import ProjectWiring
 
+NODE_FIX = "install Node.js {wanted}, for example: brew install node"
+# A missing tool is named before any release is read, so that fix cannot quote the range.
+NODE_WANTED_BY_ANY_RELEASE = "in the range the release's control_plane/web/package.json states as engines.node"
 TOOL_FIXES = {
     "git": "install the Xcode command line tools (xcode-select --install) or git from https://git-scm.com",
     "python3": f"install Python {pinned_version()} or newer, for example: brew install python",
     "uv": "install uv: https://docs.astral.sh/uv/getting-started/installation/",
     "jq": "install jq, for example: brew install jq (the hook commands read their input with it)",
-    "node": "install Node.js 22.12 or newer, for example: brew install node (the Control Plane's front end runs on it)",
-    "npm": "it comes with Node.js: install Node.js 22.12 or newer, for example: brew install node",
+    "node": f"{NODE_FIX.format(wanted=NODE_WANTED_BY_ANY_RELEASE)} (the Control Plane's front end runs on it)",
+    "npm": f"it comes with Node.js: {NODE_FIX.format(wanted=NODE_WANTED_BY_ANY_RELEASE)}",
 }
 READ_ONLY_TOOLS = ("git",)
 SECRET_SCAN_TOOL = "gitleaks"
@@ -61,10 +64,7 @@ UV_REFUSES_RELEASE = (
     "is too old"
 )
 NODE_VERSION_COMMAND = ("node", "--version")
-NODE_REFUSES_RELEASE = (
-    "node on PATH is {version}; release {tag} needs node {engines}; install Node.js 22.12 or newer, for example: "
-    "brew install node"
-)
+NODE_REFUSES_RELEASE = "node on PATH is {version}; release {tag} needs node {engines}; {fix}"
 RELEASE_RANGE_UNREADABLE = (
     "release {tag} states its node range as {engines}, which helm-kit cannot read; choose another release"
 )
@@ -201,7 +201,8 @@ class Preflight:
         if version and allows(engines, version):
             return []
         found = version or f"unknown ({reported.detail})"
-        return [Refusal(NODE_REFUSES_RELEASE.format(version=found, tag=tag, engines=engines))]
+        fix = NODE_FIX.format(wanted=engines)
+        return [Refusal(NODE_REFUSES_RELEASE.format(version=found, tag=tag, engines=engines, fix=fix))]
 
     def check_install(
         self,

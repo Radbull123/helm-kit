@@ -1,8 +1,9 @@
-"""Five modules must need nothing outside the standard library, and four of them start on every `harness` call.
+"""Six modules must need nothing outside the standard library, and four of them start on every `harness` call.
 
 `harness_command` is the `harness` console script; it, `helm_kit/__init__.py`, `outcome` and `project_layout` load
 before the project's own tool starts, so a library they pulled in would be paid for on every call. `runner` is held to
-the same rule though `harness_command` does not load it. Two tests hold that from two sides: one runs them in a fresh
+the same rule though `harness_command` does not load it, and `node_range` because the harness is to read it when it
+starts. Two tests hold that from two sides: one runs them in a fresh
 interpreter and sees what loads, the other reads their source and every helm_kit module they reach, so an import
 inside a function that no run touches is found too.
 """
@@ -24,6 +25,7 @@ STDLIB_ONLY_MODULES = (
     "helm_kit.runner",
     "helm_kit.project_layout",
     "helm_kit.harness_command",
+    "helm_kit.node_range",
 )
 OWN_PACKAGE = "helm_kit"
 COMPUTED_IMPORT_CALLS = ("__import__", "import_module")
@@ -35,7 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, sys.argv[1])
 before = set(sys.modules)
-from helm_kit import harness_command, outcome, project_layout, runner
+from helm_kit import harness_command, node_range, outcome, project_layout, runner
 
 assert outcome.refused_because("x").lines == ("refused:", "- x")
 assert outcome.completed("x").text == "x"
@@ -44,6 +46,7 @@ assert runner.ToolRunner({"PATH": "/usr/bin:/bin"}).run([sys.executable, "-c", "
 layout = [project_layout.INSTALL_RECORD_PATH, project_layout.PROJECT_FILE_PATH, project_layout.HARNESS_FOLDER]
 assert all(layout)
 assert harness_command.project_containing(Path(sys.argv[2])) is None
+assert node_range.allows(">=22.12.0", node_range.version_of("v22.12.0"))
 loaded = sorted(
     name
     for name in set(sys.modules) - before

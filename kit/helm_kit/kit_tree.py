@@ -45,7 +45,7 @@ CARRIES_UV_SETTINGS_FILE = (
 )
 TEMPLATE_SHAPE = '{origin}: {release_path} must be one object with only "{hooks_key}": event → list'
 FRONT_END_MANIFEST_SHAPE = (
-    '{origin}: control_plane/web/package.json holds no text at "engines"."node", so helm-kit cannot tell which Node '
+    '{origin}: {release_path} holds no text at "engines"."node", so helm-kit cannot tell which Node '
     "the release's front end needs; choose another release"
 )
 
@@ -146,7 +146,9 @@ def front_end_engines(manifest_text: str, origin: str) -> str:
     try:
         return FrontEndManifest.model_validate(document).engines.node
     except ValidationError as error:
-        raise StepFailed(FRONT_END_MANIFEST_SHAPE.format(origin=origin)) from error
+        raise StepFailed(
+            FRONT_END_MANIFEST_SHAPE.format(origin=origin, release_path=FRONT_END_MANIFEST_PATH)
+        ) from error
 
 
 def require_own_workspace(project_text: str, path: str) -> None:
