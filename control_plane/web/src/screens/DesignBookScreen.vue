@@ -114,7 +114,7 @@ const ROW_OF_PARTS = 'flex flex-wrap items-center gap-1.5';  // .tools without a
     <Note>{{ SAMPLE_NOTE }}</Note>
 
     <h2>Screen problem</h2>
-    <ScreenProblem :error="SAMPLE_PROBLEM" />
+    <ScreenProblem :error="SAMPLE_PROBLEM" bare />
 
     <h2>Text sections</h2>
     <Sections :sections="SAMPLE_SECTIONS"><template #body="{ section }">{{ section.text }}</template></Sections>

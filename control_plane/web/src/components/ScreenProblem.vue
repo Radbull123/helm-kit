@@ -7,7 +7,8 @@ import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import Note from './Note.vue';
 import Page from './Page.vue';
 
-const props = defineProps<{ error: ApiError | undefined }>();
+// `bare` drops the Page around the note, for the design book, whose own page already holds it.
+const props = defineProps<{ error: ApiError | undefined; bare?: boolean }>();
 const frameSentence = inject(FRAME_PROBLEM_SENTENCE, undefined);
 const sentence = computed(() => {
   if (!props.error) return undefined;
@@ -17,5 +18,5 @@ const sentence = computed(() => {
 </script>
 
 <template>
-  <Page v-if="sentence"><Note>{{ sentence }}</Note></Page>
+  <component :is="bare ? 'div' : Page" v-if="sentence"><Note>{{ sentence }}</Note></component>
 </template>
