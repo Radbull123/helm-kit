@@ -7,7 +7,6 @@ from collections.abc import Iterable
 from typing import NamedTuple
 from urllib.parse import quote
 
-PRIORITY_BADGES = ("P0", "P1", "P2", "P3")
 SORT_ARROWS = {"asc": "▲", "desc": "▼"}
 
 
@@ -52,13 +51,6 @@ def label(text: object, hue: str = "") -> str:
     return f'<span class="label{" h-" + esc(hue) if hue else ""}">{esc(text)}</span>'
 
 
-def card(kind: str, record_id: str, title_html: str, context: str, chips_html: str, foot: str, priority: object = None) -> str:
-    """One card shape for every object: kind and id (priority at the right), title, one context line, status and labels, one foot line."""
-    badge = pri(priority) if priority in PRIORITY_BADGES else ""
-    return (f'<div class="card"><div class="kid"><span class="kind">{esc(kind)}</span>{id_link(record_id, mono=True)}{badge}</div><div class="ct">{title_html}</div>'
-            f'<div class="sub">{esc(context)}</div><div class="prop">{chips_html}</div><div class="prop">{esc(foot)}</div></div>')
-
-
 def tool(text: str, href: str, active: bool, count: int | None = None) -> str:
     number = f'<span class="n">{count}</span>' if count is not None else ""
     return f'<a class="tool{" on" if active else ""}" href="{href}">{esc(text)}{number}</a>'
@@ -66,17 +58,6 @@ def tool(text: str, href: str, active: bool, count: int | None = None) -> str:
 
 def tools(name: str, links_html: str, extra_html: str = "") -> str:
     return f'<div class="tools"><span class="lbl">{esc(name)}</span>{links_html}{extra_html}</div>'
-
-
-def toolbar(rows_html: str) -> str:
-    return f'<div class="toolbar">{rows_html}</div>'
-
-
-def text_filter(action: str, hidden: list[tuple[str, str]], text: str, placeholder: str) -> str:
-    """The text box of a list: a GET form that carries the other filters as hidden inputs."""
-    carried = "".join(f'<input type="hidden" name="{esc(name)}" value="{esc(value)}">' for name, value in hidden if value)
-    return (f'<form method="get" action="{esc(action)}">{carried}<input class="field" name="q" value="{esc(text)}" placeholder="{esc(placeholder)}">'
-            '<button class="btn" type="submit">Filter</button></form>')
 
 
 def sections(parts: Iterable[SectionText]) -> str:
