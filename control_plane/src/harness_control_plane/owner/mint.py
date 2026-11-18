@@ -22,7 +22,6 @@ NO_KEY_EXIT = 1
 NOT_RUNNING_EXIT = 2
 SETTINGS_REFUSED_EXIT = 2
 SECONDS_PER_MINUTE = 60
-UNLOCK_PATH = "/owner/unlock"
 NOT_RUNNING = ("the Control Plane of this project is not running for {memory}; start it with: harness web "
                "(with the same --memory, if you used one), then run unlock again")
 UNLOCK_STARTING = "the Control Plane of this project is starting; run harness web unlock again in a few seconds"
@@ -49,7 +48,7 @@ def main(argv: Sequence[str]) -> int:
         return NOT_RUNNING_EXIT
     code = UnlockCodes(owner_key).mint(time.time())
     print(f"Unlock code: {code}")
-    print(f"Valid for {CODE_LIFETIME_SECONDS // SECONDS_PER_MINUTE} minutes, once. Type it at {lookup.record.origin().owner_url(UNLOCK_PATH)}")
+    print(f"Valid for {CODE_LIFETIME_SECONDS // SECONDS_PER_MINUTE} minutes, once. Type it at {lookup.record.origin().unlock_url()}")
     return 0
 
 

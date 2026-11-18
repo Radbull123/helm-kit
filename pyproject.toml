@@ -65,6 +65,7 @@ dev = [
     # playwright is pinned: the Chromium that `uv run playwright install` fetches belongs to this version.
     "pytest-playwright==0.10.0",
     "playwright==1.64.1",
+    "httpx2>=2.16.0",
 ]
 
 [tool.pytest.ini_options]

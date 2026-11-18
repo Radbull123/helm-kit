@@ -471,6 +471,7 @@ control-pane = [
 dev = [
     { name = "claude-agent-sdk" },
     { name = "httpx" },
+    { name = "httpx2" },
     { name = "playwright" },
     { name = "pytest" },
     { name = "pytest-playwright" },
@@ -497,6 +498,7 @@ control-pane = [
 dev = [
     { name = "claude-agent-sdk", specifier = ">=0.2.178" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "httpx2", specifier = ">=2.16.0" },
     { name = "playwright", specifier = "==1.64.1" },
     { name = "pytest", specifier = ">=8" },
     { name = "pytest-playwright", specifier = "==0.10.0" },

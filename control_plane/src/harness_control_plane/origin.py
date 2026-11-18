@@ -11,6 +11,7 @@ from harness_control_plane.settings import LOOPBACK_HOST, MAX_PORT
 LOOPBACK_HOST_NAMES = (LOOPBACK_HOST, "localhost", OWNER_HOST_NAME)
 COOKIE_PREFIX = "cp_owner_"
 HTTP_PREFIX = "http://"
+UNLOCK_PATH = "/owner/unlock"  # where the owner types a code: the front end's screen, and the address `harness web unlock` prints
 
 
 class PublicOrigin(FrozenModel):
@@ -36,3 +37,6 @@ class PublicOrigin(FrozenModel):
 
     def owner_url(self, path: str = "/") -> str:
         return self.owner_origin() + path
+
+    def unlock_url(self) -> str:
+        return self.owner_url(UNLOCK_PATH)

@@ -4,14 +4,28 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel
 from starlette.responses import RedirectResponse
+from starlette.status import HTTP_200_OK
 
+from harness_control_plane.api.envelope import Envelope, EnvelopeResponse, ErrorEnvelope, envelope
 from harness_control_plane.contract import PAGE_SECURITY_HEADERS
-from harness_control_plane.origin import PublicOrigin
+from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import FormRefused, OwnerForm, owner_form, unlock_code
-from harness_control_plane.owner.gate import HTTP_BAD_REQUEST, HTTP_FORBIDDEN, OwnerGate
+from harness_control_plane.owner.gate import (
+    FORM_TYPE,
+    HTTP_BAD_REQUEST,
+    HTTP_FORBIDDEN,
+    HTTP_LENGTH_REQUIRED,
+    HTTP_TOO_LARGE,
+    HTTP_TOO_MANY,
+    HTTP_UNSUPPORTED_TYPE,
+    UNLOCK_LOG_RESULT,
+    OwnerGate,
+)
 from harness_control_plane.owner.keys import ENV_FILE_NAME
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession, UnlockResult
@@ -21,15 +35,22 @@ from harness_control_plane.screens.pages import Drawn
 from harness_control_plane.views.queue import type_label_of
 from harness_control_plane.settings import shown_from_home
 from harness_control_plane.web.errors import framed_page
-from harness_control_plane.web.services import ServicesDep
-from harness_control_plane.web.write_gate import OwnerGateDep, OwnerRequestDep, RunnerDep, UnlockFieldsDep, unlock_gate, write_gate
+from harness_control_plane.web.services import Services, ServicesDep
+from harness_control_plane.web.write_gate import (
+    METHOD_NOT_ALLOWED,
+    OwnerGateDep,
+    OwnerRequestDep,
+    RunnerDep,
+    UnlockFieldsDep,
+    unlock_gate,
+    write_gate,
+)
 
 HTTP_CONFLICT = 409
 HTTP_SEE_OTHER = 303
 HTTP_NOT_FOUND = 404
 REASON_LIMIT = 200
 ENDS_AT_FORMAT = "%Y-%m-%d %H:%M UTC"
-UNLOCK_PATH = "/owner/unlock"
 UNLOCK_STATUS: dict[UnlockResult, int] = {"granted": 200, "login-active": HTTP_CONFLICT, "malformed": HTTP_BAD_REQUEST,
                                           "used": HTTP_FORBIDDEN, "expired": HTTP_FORBIDDEN, "forged": HTTP_FORBIDDEN}
 
@@ -45,10 +66,6 @@ def ends_at(session: OwnerSession) -> str:
     return datetime.fromtimestamp(session.created + LOGIN_MAX_SECONDS, UTC).strftime(ENDS_AT_FORMAT)
 
 
-def unlock_href(origin: PublicOrigin) -> str:
-    return origin.owner_url(UNLOCK_PATH)
-
-
 def owner_access_of(request: Request, services: ServicesDep) -> OwnerAccess:
     """Read on every /waiting request: buttons only for the live login, and only on the owner host."""
     owner_gate = services.owner_gate
@@ -56,7 +73,7 @@ def owner_access_of(request: Request, services: ServicesDep) -> OwnerAccess:
         return OwnerAccess(state="off", env_file=shown_from_home(services.settings.workspace_root / ENV_FILE_NAME))
     session = owner_gate.session_of(request)
     if session is None:
-        return OwnerAccess(state="locked", unlock_href=unlock_href(services.origin))
+        return OwnerAccess(state="locked", unlock_href=services.origin.unlock_url())
     return OwnerAccess(state="unlocked", csrf=owner_gate.csrf_for(session), ends_at=ends_at(session))
 
 
@@ -73,9 +90,79 @@ def record_result(request: Request, owner_gate: OwnerGate, form: OwnerForm, resu
     owner_gate.record(request, outcome, kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag, commits=result.commits)
 
 
+OWNER_API_PREFIX = "/api/owner"
+OwnerState = Literal["off", "locked", "unlocked"]
+# An owner POST's body is a urlencoded form of text fields, which owner/forms.py reads strictly; the schema says only that much,
+# so the front end's generated types let it post one.
+FORM_BODY: dict[str, Any] = {
+    "requestBody": {"required": True, "content": {FORM_TYPE: {"schema": {"type": "object", "additionalProperties": {"type": "string"}}}}},
+}
+OWNER_REFUSALS: dict[int | str, dict[str, Any]] = {
+    status: {"model": ErrorEnvelope}
+    for status in (HTTP_BAD_REQUEST, HTTP_FORBIDDEN, HTTP_NOT_FOUND, METHOD_NOT_ALLOWED, HTTP_CONFLICT, HTTP_LENGTH_REQUIRED,
+                   HTTP_TOO_LARGE, HTTP_UNSUPPORTED_TYPE, HTTP_TOO_MANY)
+}
+
+# Two trust zones under one prefix: the session and unlock answer without a key (off, not found), every write is behind write_gate.
+owner_session_router = APIRouter(prefix=OWNER_API_PREFIX, responses=OWNER_REFUSALS)
+owner_writes_router = APIRouter(prefix=OWNER_API_PREFIX, dependencies=[Depends(write_gate)], responses=OWNER_REFUSALS)
+
+
+class OwnerSessionView(FrozenModel):
+    """off: no owner key, and `env_file` is where it goes; locked: no login for this cookie on this host, and `unlock_url` is where
+    to type a code; unlocked: this login's CSRF token and when the login ends."""
+
+    state: OwnerState
+    csrf: str = ""
+    ends_at: str = ""
+    unlock_url: str = ""
+    env_file: str = ""
+
+
+def session_view(services: Services, session: OwnerSession | None) -> OwnerSessionView:
+    owner_gate = services.owner_gate
+    if owner_gate is None:
+        return OwnerSessionView(state="off", env_file=shown_from_home(services.settings.workspace_root / ENV_FILE_NAME))
+    if session is None:
+        return OwnerSessionView(state="locked", unlock_url=services.origin.unlock_url())
+    return OwnerSessionView(state="unlocked", csrf=owner_gate.csrf_for(session), ends_at=ends_at(session))
+
+
+def owner_reply(services: Services, view: BaseModel) -> EnvelopeResponse:
+    """Every owner reply is built here and carries the /api headers itself: these routers have no dependency to add them, and
+    unlock and lock must build their own reply to set or delete the cookie on it."""
+    return EnvelopeResponse(envelope(services.cache.current(), services.settings, view), status_code=HTTP_200_OK)
+
+
+@owner_session_router.get("/session", response_model=Envelope[OwnerSessionView])
+def read_session(request: Request, services: ServicesDep) -> EnvelopeResponse:
+    """No gate: without an owner key the session is off, which is how the screens learn to offer no owner action."""
+    owner_gate = services.owner_gate
+    return owner_reply(services, session_view(services, owner_gate.session_of(request) if owner_gate is not None else None))
+
+
+@owner_session_router.post("/unlock", response_model=Envelope[OwnerSessionView], openapi_extra=FORM_BODY, dependencies=[Depends(unlock_gate)])
+def start_login(request: Request, fields: UnlockFieldsDep, owner_gate: OwnerGateDep, services: ServicesDep) -> EnvelopeResponse:
+    """The first valid code wins; the reply is the new session, and it sets the cookie named for the public port."""
+    outcome = owner_gate.log_in(request, parsed(request, owner_gate, unlock_code, fields))
+    if outcome.session is None:
+        raise HTTPException(status_code=UNLOCK_STATUS[outcome.result], detail=UNLOCK_LOG_RESULT[outcome.result])
+    reply = owner_reply(services, session_view(services, outcome.session))
+    reply.set_cookie(owner_gate.cookie_name(), owner_gate.cookie_for(outcome.session), path="/", httponly=True, samesite="strict")
+    return reply
+
+
+@owner_writes_router.post("/lock", response_model=Envelope[OwnerSessionView], openapi_extra=FORM_BODY)
+def end_login(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, services: ServicesDep) -> EnvelopeResponse:
+    owner_gate.log_out(request, owner.session)
+    reply = owner_reply(services, session_view(services, None))
+    reply.delete_cookie(owner_gate.cookie_name(), path="/", httponly=True, samesite="strict")
+    return reply
+
+
 @unlock_router.get("/unlock")
 def unlock_form(request: Request, owner_gate: OwnerGateDep, services: ServicesDep) -> Response:
-    return owner_page(request, owner_pages.draw_unlock_form(owner_gate.on_owner_host(request), unlock_href(services.origin)))
+    return owner_page(request, owner_pages.draw_unlock_form(owner_gate.on_owner_host(request), services.origin.unlock_url()))
 
 
 @unlock_router.post("/unlock", dependencies=[Depends(unlock_gate)])

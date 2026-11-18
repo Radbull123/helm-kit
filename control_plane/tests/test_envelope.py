@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from httpx2 import Response
 from starlette.testclient import TestClient
 
 from fastapi import FastAPI
@@ -16,12 +19,15 @@ from control_plane.tests.control_plane_runs import (
     MODULE,
     PUBLIC_PORT,
     ROADMAP,
+    TEST_OWNER_KEY,
     checked_by_hand,
     control_plane_app,
     run_the_refreshers_check,
 )
+from control_plane.tests.owner_runs import OWNER_HOST, fresh_code, log_in, unlock
 from control_plane.tests.read_memory import record_text
 from harness_control_plane.layout import ProjectLocations
+from harness_control_plane.owner.keys import KEY_NAME
 
 BROKEN_QUESTION = "inbox/helm/Q-billing-0002.md"
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
@@ -148,14 +154,30 @@ def test_envelope__when_memory_reads_again_after_a_failed_check__then_the_failur
     assert (reply["meta"]["failure_note"], [module["open_questions"] for module in reply["view"]["modules"]]) == ("", [1])
 
 
-@pytest.mark.parametrize(("method", "path", "status", "host"), [
-    pytest.param("GET", "/api/home", 200, OWN_HOST, id="a view"),
-    pytest.param("GET", "/api/questions/BIL-001", 308, OWN_HOST, id="a record asked under another kind"),
-    *[pytest.param(*error.values[:3], OWN_HOST, id=error.id) for error in API_ERRORS],
-    pytest.param("GET", "/api/home", 403, FOREIGN_HOST, id="a host that is not its own"),
+def asked(method: str, path: str, host: str = OWN_HOST) -> Callable[[TestClient], Response]:
+    return lambda client: client.request(method, path, headers={"Host": host}, follow_redirects=False)
+
+
+def an_unlocked_session(client: TestClient) -> Response:
+    login = log_in(client, time.time())
+    return client.get("/api/owner/session", headers={"Host": OWNER_HOST, **login.headers()})
+
+
+def a_granted_unlock(client: TestClient) -> Response:
+    return unlock(client, fresh_code(time.time()))
+
+
+@pytest.mark.parametrize(("ask", "status"), [
+    pytest.param(asked("GET", "/api/home"), 200, id="a view"),
+    pytest.param(asked("GET", "/api/questions/BIL-001"), 308, id="a record asked under another kind"),
+    *[pytest.param(asked(*error.values[:2]), error.values[2], id=error.id) for error in API_ERRORS],
+    pytest.param(asked("GET", "/api/home", FOREIGN_HOST), 403, id="a host that is not its own"),
+    pytest.param(an_unlocked_session, 200, id="an unlocked owner session, which carries the CSRF token"),
+    pytest.param(a_granted_unlock, 200, id="a granted unlock, which sets the login cookie"),
 ])
-def test_api_reply__when_served__then_it_can_be_neither_stored_sniffed_nor_framed(memory_project, method, path, status, host):
-    reply = api_client(memory_project).request(method, path, headers={"Host": host}, follow_redirects=False)
+def test_api_reply__when_served__then_it_can_be_neither_stored_sniffed_nor_framed(memory_project, monkeypatch, ask, status):
+    monkeypatch.setenv(KEY_NAME, TEST_OWNER_KEY)  # the owner rows need a key; every other row answers the same with one
+    reply = ask(api_client(memory_project))
     assert reply.status_code == status
     assert reply.headers["cache-control"] == "no-store"
     assert reply.headers["x-content-type-options"] == "nosniff"

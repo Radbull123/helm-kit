@@ -24,7 +24,7 @@ from harness_control_plane.snapshot import IndexCache
 from harness_control_plane.web.api_routes import api_router
 from harness_control_plane.web.errors import install_error_handlers
 from harness_control_plane.web.gates import HostGate, PathNormaliser
-from harness_control_plane.web.owner_routes import owner_router, unlock_router
+from harness_control_plane.web.owner_routes import owner_router, owner_session_router, owner_writes_router, unlock_router
 from harness_control_plane.web.page_routes import page_router
 from harness_control_plane.web.services import Services
 
@@ -74,6 +74,8 @@ def create_app(settings: WebSettings, origin: PublicOrigin, *, layout: HarnessLa
     app.include_router(api_router)
     app.include_router(unlock_router)
     app.include_router(owner_router)
+    app.include_router(owner_session_router)
+    app.include_router(owner_writes_router)
     app.add_middleware(HostGate, origin=origin)
     app.add_middleware(PathNormaliser)
     return app

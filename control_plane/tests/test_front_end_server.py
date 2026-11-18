@@ -105,13 +105,13 @@ def test_owner_unlock__when_its_origin_is_not_the_owner_host_on_the_public_port_
     log = project / ATTEMPTS_LOG
     lines_before = log.read_text().splitlines() if log.exists() else []
 
-    refused = fetch(port, "/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",
+    refused = fetch(port, "/api/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",
                     {**form, "Origin": f"http://{OWNER_HOST_NAME}:{api}"}, body)
 
     assert refused.status == 403
     added = log.read_text().splitlines()[len(lines_before):]
     assert [json.loads(line)["result"] for line in added] == ["refused: origin"]
-    granted = fetch(port, "/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",
+    granted = fetch(port, "/api/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",
                     {**form, "Origin": f"http://{OWNER_HOST_NAME}:{port}"}, body)
     assert granted.status == 200, granted
     assert granted.headers["set-cookie"].startswith(f"cp_owner_{port}=")

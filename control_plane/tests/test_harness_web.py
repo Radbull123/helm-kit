@@ -145,7 +145,7 @@ def test_owner_unlock__when_typed_through_the_front_end__then_its_checks_and_coo
     assert code is not None, unlocked
     owner_host = f"{OWNER_HOST_NAME}:{port}"
 
-    granted = fetch(port, "/owner/unlock", owner_host, "POST", {"Origin": f"http://{owner_host}", "Content-Type": FORM_TYPE},
+    granted = fetch(port, "/api/owner/unlock", owner_host, "POST", {"Origin": f"http://{owner_host}", "Content-Type": FORM_TYPE},
                     urlencode({"code": code.group(1)}).encode())
 
     assert record["api_port"] != port

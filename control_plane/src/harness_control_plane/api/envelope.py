@@ -76,8 +76,9 @@ def api_reply_headers(response: Response) -> None:
 
 
 class EnvelopeResponse(JSONResponse):
-    """An error reply, built outside a route (an exception handler, the host gate), so it carries the /api headers itself."""
+    """A reply built outside FastAPI's own reply path (an exception handler, the host gate, an owner route that sets a cookie on it),
+    so it carries the /api headers itself."""
 
-    def __init__(self, content: ErrorEnvelope, status_code: int, headers: Mapping[str, str] | None = None) -> None:
-        """`headers` are the error's own, such as a 405's Allow; the /api headers are added to them."""
+    def __init__(self, content: VersionedReply, status_code: int, headers: Mapping[str, str] | None = None) -> None:
+        """`headers` are the reply's own, such as a 405's Allow; the /api headers are added to them."""
         super().__init__(content=content.model_dump(mode="json", by_alias=True), status_code=status_code, headers={**(headers or {}), **API_REPLY_HEADERS})

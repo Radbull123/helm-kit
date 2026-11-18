@@ -11,13 +11,15 @@ from typing import Any
 from fastapi import FastAPI
 
 from harness_control_plane.web.api_routes import api_router
+from harness_control_plane.web.owner_routes import owner_session_router, owner_writes_router
 
 DOCUMENT_INDENT = 2
 
 
 def api_document() -> dict[str, Any]:
     app = FastAPI()
-    app.include_router(api_router)
+    for router in (api_router, owner_session_router, owner_writes_router):
+        app.include_router(router)
     return app.openapi()
 
 
