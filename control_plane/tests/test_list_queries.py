@@ -140,14 +140,14 @@ LIST_ORDERS = [
                  id="decisions: title asc"),
     pytest.param("/api/decisions?sort=title&dir=desc", ["D-T-8999", "D-CTO-0001", "D-CTO-0010", "D-P-0002", "D-CTO-0006", "D-T-10000", "D-CTO-0005"],
                  id="decisions: title desc"),
-    pytest.param("/api/board/pay", ["PAY-005", "PAY-10", "PAY-1000", "PAY-999", "PAY-007"], id="board: default, priority 0 first"),
-    pytest.param("/api/board/pay?sort=ticket&dir=asc", ["PAY-005", "PAY-007", "PAY-10", "PAY-999", "PAY-1000"], id="board: ticket asc"),
-    pytest.param("/api/board/pay?sort=ticket&dir=desc", ["PAY-1000", "PAY-999", "PAY-10", "PAY-007", "PAY-005"], id="board: ticket desc"),
-    pytest.param("/api/board/pay?sort=created&dir=asc", ["PAY-999", "PAY-1000", "PAY-005", "PAY-10", "PAY-007"], id="board: created asc"),
-    pytest.param("/api/board/pay?sort=created&dir=desc", ["PAY-10", "PAY-005", "PAY-1000", "PAY-999", "PAY-007"], id="board: created desc"),
-    pytest.param("/api/waiting", ["Q-pay-0004", "Q-pay-8999", "D-CTO-0005", "D-CTO-0001", "Q-pay-0002"], id="waiting: default, priority"),
-    pytest.param("/api/waiting?order=oldest", ["D-CTO-0005", "D-CTO-0001", "Q-pay-8999", "Q-pay-0004", "Q-pay-0002"], id="waiting: oldest"),
-    pytest.param("/api/waiting?order=newest", ["Q-pay-0004", "D-CTO-0001", "Q-pay-8999", "D-CTO-0005", "Q-pay-0002"], id="waiting: newest"),
+    pytest.param("/api/board/pay", ["PAY-005", "PAY-10", "PAY-1000", "PAY-999", "PAY-1001", "PAY-007"], id="board: default, priority 0 first"),
+    pytest.param("/api/board/pay?sort=ticket&dir=asc", ["PAY-005", "PAY-007", "PAY-10", "PAY-999", "PAY-1000", "PAY-1001"], id="board: ticket asc"),
+    pytest.param("/api/board/pay?sort=ticket&dir=desc", ["PAY-1001", "PAY-1000", "PAY-999", "PAY-10", "PAY-007", "PAY-005"], id="board: ticket desc"),
+    pytest.param("/api/board/pay?sort=created&dir=asc", ["PAY-999", "PAY-1000", "PAY-005", "PAY-10", "PAY-007", "PAY-1001"], id="board: created asc"),
+    pytest.param("/api/board/pay?sort=created&dir=desc", ["PAY-10", "PAY-005", "PAY-1000", "PAY-999", "PAY-007", "PAY-1001"], id="board: created desc"),
+    pytest.param("/api/waiting", ["Q-pay-0004", "Q-pay-8999", "Q-pay-10000", "D-CTO-0005", "D-CTO-0001", "Q-pay-0002"], id="waiting: default, priority"),
+    pytest.param("/api/waiting?order=oldest", ["D-CTO-0005", "D-CTO-0001", "Q-pay-8999", "Q-pay-10000", "Q-pay-0004", "Q-pay-0002"], id="waiting: oldest"),
+    pytest.param("/api/waiting?order=newest", ["Q-pay-0004", "D-CTO-0001", "Q-pay-8999", "Q-pay-10000", "D-CTO-0005", "Q-pay-0002"], id="waiting: newest"),
 ]
 
 

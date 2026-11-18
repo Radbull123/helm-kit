@@ -23,7 +23,9 @@ SECOND_TASKS = [
     {"id": "PAY-005", "title": "Refund by card", "status": "pending", "priority": 0},
     {"id": "PAY-10", "title": "Refund by bank", "status": "pending", "priority": 5},
 ]
-UNCOMMITTED_TASKS = [{"id": "PAY-007", "title": "Refund in cash", "status": "pending"}]
+# PAY-1001 ties PAY-999 on priority, and sorts before it as text.
+UNCOMMITTED_TASKS = [{"id": "PAY-007", "title": "Refund in cash", "status": "pending"},
+                     {"id": "PAY-1001", "title": "Refund by voucher", "status": "pending", "priority": "P2"}]
 
 
 def roadmap_text(features: list[dict[str, object]]) -> str:
@@ -48,7 +50,8 @@ LIST_MEMORY_FILES: dict[str, str] = {
                recorded_at="2026-11-05T09:00:00Z"),
     **question("Q-pay-8999", "Bravo", status="open", priority="P1", blocking="true", module="pay", feature="PAY-1000", tags="[owner]",
                recorded_at="2026-11-03T09:00:00Z"),
-    **question("Q-pay-10000", "Alpha", status="open", priority="P1", module="pay", feature="PAY-999", recorded_at="2026-11-03T09:00:00Z"),
+    # waits for the owner beside Q-pay-8999, on the same priority and day, and sorts before it as text
+    **question("Q-pay-10000", "Alpha", status="open", priority="P1", module="pay", feature="PAY-999", tags="[owner]", recorded_at="2026-11-03T09:00:00Z"),
     **decision("D-CTO-0001", "Retry a payment later", status="pending-review", decided_by="billing (lead)", question="Q-pay-0002",
                recorded_at="2026-11-03T12:00:00Z"),
     **decision("D-CTO-0005", "Archive old invoices", status="pending-review", decided_by="default:policy", recorded_at="2026-11-01T09:00:00Z"),

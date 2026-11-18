@@ -8,7 +8,18 @@ from pydantic import BeforeValidator, Field
 
 from harness_control_plane.models import FrozenModel, Lenient, ListQuery
 from harness_control_plane.snapshot import Snapshot
-from harness_control_plane.views.lists import ASCENDING, DESCENDING, PRIORITY_FILTERS, ListEngine, Predicate, PriorityChoice, SortChoice, SortColumn, priority_group
+from harness_control_plane.views.lists import (
+    ASCENDING,
+    DESCENDING,
+    PRIORITY_FILTERS,
+    ListEngine,
+    Predicate,
+    PriorityChoice,
+    SortChoice,
+    SortColumn,
+    priority_group,
+    ticket_key,
+)
 from harness_control_plane.views.queue import VERDICT_TYPES, WAITING_TYPES, WaitingItem, WaitingType
 from harness_control_plane.views.record import RecordView, record_view
 
@@ -55,11 +66,11 @@ BY_CREATED_DAY: SortColumn[WaitingItem] = SortColumn(key=lambda item: item.creat
 
 # Priority order is P0 to P3, none last, then oldest; the dated orders put items without a day last; ties go by id.
 WAITING_COLUMNS: dict[WaitingOrder, SortColumn[WaitingItem]] = {
-    DEFAULT_ORDER: SortColumn(key=lambda item: (PRIORITY_FILTERS.index(priority_of(item)), not item.created, item.created, item.id)),
+    DEFAULT_ORDER: SortColumn(key=lambda item: (PRIORITY_FILTERS.index(priority_of(item)), not item.created, item.created, ticket_key(item.id))),
     "oldest": BY_CREATED_DAY,
     NEWEST_FIRST: BY_CREATED_DAY,
 }
-WAITING_ENGINE: ListEngine[WaitingItem] = ListEngine(WAITING_COLUMNS, tie_key=lambda item: item.id, sort_values=get_args(WaitingOrder))
+WAITING_ENGINE: ListEngine[WaitingItem] = ListEngine(WAITING_COLUMNS, tie_key=lambda item: ticket_key(item.id), sort_values=get_args(WaitingOrder))
 WAITING_ORDERS: tuple[WaitingOrder, ...] = tuple(WAITING_COLUMNS)
 
 

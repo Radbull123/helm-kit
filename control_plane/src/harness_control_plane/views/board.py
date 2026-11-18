@@ -35,7 +35,7 @@ DEFAULT_ORDER = ""
 
 # The default order is priority then id; a chosen sort puts tasks without a created day last in both directions.
 BOARD_COLUMNS: dict[BoardOrder, SortColumn[Record]] = {
-    DEFAULT_ORDER: SortColumn(key=lambda task: (priority_rank(task.front.get("priority")), task.id)),
+    DEFAULT_ORDER: SortColumn(key=lambda task: (priority_rank(task.front.get("priority")), ticket_key(task.id))),
     "created": SortColumn(key=lambda task: (created_day_of(task), ticket_key(task.id)), is_empty=lambda task: not created_day_of(task)),
     "ticket": SortColumn(key=lambda task: ticket_key(task.id)),
 }
