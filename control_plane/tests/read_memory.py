@@ -51,34 +51,34 @@ READ_MEMORY_FILES: dict[str, str] = {
     "modules/billing/roadmap.json": json.dumps(BILLING_ROADMAP) + "\n",
     "modules/shipping/roadmap.json": json.dumps(SHIPPING_ROADMAP) + "\n",
     "inbox/helm/Q-billing-0001.md": record_text(
-        {"id": "Q-billing-0001", "status": "open", "priority": "P1", "blocking": "true", "feature": "BIL-001", "tags": "[owner]",
-         "from": "lead", "to": "owner", "recorded_at": "2026-11-03T10:00:00Z"},
+        {"id": "Q-billing-0001", "from": "billing", "module": "billing", "status": "open", "priority": "P1", "blocking": "true", "feature": "BIL-001", "tags": "[owner]",
+         "to": "owner", "recorded_at": "2026-11-03T10:00:00Z"},
         "Q-billing-0001 · Which currency does the invoice use?",
         {"Question": "Euro, or the customer's own currency?", "Options": "Euro only; both.",
          "What the team would do": "Euro only, as D-T-0001 says; see #12."}),
     "inbox/helm/Q-billing-0002.md": record_text(
-        {"id": "Q-billing-0002", "status": "partial", "priority": "P2", "feature": "BIL-002", "lead_answer": "D-CTO-0003",
+        {"id": "Q-billing-0002", "from": "billing", "module": "billing", "status": "partial", "priority": "P2", "feature": "BIL-002", "lead_answer": "D-CTO-0003",
          "held_until": "owner-ok", "recorded_at": "2026-11-04T10:00:00Z"},
         "Q-billing-0002 · How often do we retry a payment?", {"Question": "Three times or five?"}),
     "inbox/helm/Q-helm-0003.md": record_text(
-        {"id": "Q-helm-0003", "status": "open", "recorded_at": "2026-11-04T11:00:00Z"},
+        {"id": "Q-helm-0003", "from": "helm", "module": "helm", "status": "open", "recorded_at": "2026-11-04T11:00:00Z"},
         "Q-helm-0003 · Which digest day suits the owner?", {"Question": "Monday or Friday?"}),
     "inbox/helm/Q-billing-0005.md": record_text(
-        {"id": "Q-billing-0005", "status": "open", "priority": "P0", "feature": "BIL-003", "lead_answer": "D-P-0002",
+        {"id": "Q-billing-0005", "from": "billing", "module": "billing", "status": "open", "priority": "P0", "feature": "BIL-003", "lead_answer": "D-P-0002",
          "recorded_at": "2026-11-05T09:00:00Z"},
         "Q-billing-0005 · May a refund skip review?",
         {"Question": "Under ten euros?", "What the team would do": "Skip review under ten euros."}),
     "inbox/helm/Q-billing-0006.md": record_text(
-        {"id": "Q-billing-0006", "status": "open", "priority": "P2", "kind": "authorization", "recorded_at": "2026-11-06T09:00:00Z"},
+        {"id": "Q-billing-0006", "from": "billing", "module": "billing", "status": "open", "priority": "P2", "kind": "authorization", "recorded_at": "2026-11-06T09:00:00Z"},
         "Q-billing-0006 · May the team send invoices by email?", {"Question": "May we?"}),
     "inbox/helm/archive/Q-shipping-0004.md": record_text(
-        {"id": "Q-shipping-0004", "status": "answered", "feature": "SHP-001", "recorded_at": "2026-10-30T09:00:00Z"},
+        {"id": "Q-shipping-0004", "from": "shipping", "module": "shipping", "status": "answered", "feature": "SHP-001", "recorded_at": "2026-10-30T09:00:00Z"},
         "Q-shipping-0004 · Which label printer do we use?", {"Question": "The old one or the new one?"}),
     "decisions/D-T-0001.md": record_text(
         {"id": "D-T-0001", "status": "active", "decided_by": "human:owner", "category": "product", "recorded_at": "2026-11-01T09:00:00Z"},
         "D-T-0001 · Invoices go out in euro", {"Decision": "Every invoice is in euro."}),
     "decisions/D-P-0002.md": record_text(
-        {"id": "D-P-0002", "status": "superseded", "decided_by": "human:anna", "question": "Q-shipping-0004",
+        {"id": "D-P-0002", "status": "superseded", "decided_by": "human:mira", "question": "Q-shipping-0004",
          "superseded_by": "D-T-0001", "recorded_at": "2026-10-30T12:00:00Z"},
         "D-P-0002 · Keep the old label printer", {"Decision": "Use the old printer."}),
     "decisions/D-CTO-0003.md": record_text(

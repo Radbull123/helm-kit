@@ -9,7 +9,7 @@
      "blocked": 1,
      "done": 1
     },
-    "open_questions": 0
+    "open_questions": 4
    },
    {
     "module": "shipping",
@@ -66,7 +66,7 @@
     "status": "superseded",
     "title": "Keep the old label printer",
     "created": "2026-10-30",
-    "decided_by": "human:anna",
+    "decided_by": "human:mira",
     "question": "Q-shipping-0004"
    }
   ]
@@ -538,7 +538,7 @@
   "id": "Q-billing-0001",
   "kind": "question",
   "kind_label": "Question",
-  "module": "",
+  "module": "billing",
   "status": "open",
   "title": [
    {
@@ -574,7 +574,7 @@
     "label": "From → to",
     "tokens": [
      {
-      "text": "lead → owner"
+      "text": "billing → owner"
      }
     ]
    },
@@ -685,10 +685,12 @@
   "reply": {
    "type": "escalation",
    "id": "Q-billing-0001",
+   "kind": "question",
    "bound_id": "E-0001",
+   "bound_kind": "escalation",
    "rec_tag": "rec:f0d658c7",
    "bound_section": "Recommendation",
-   "module": "",
+   "module": "billing",
    "status": "open",
    "priority": "P1",
    "created": "2026-11-03",
@@ -731,16 +733,14 @@
       }
      ]
     }
-   ],
-   "kind": "question",
-   "bound_kind": "escalation"
+   ]
   }
  },
  "/api/questions/Q-shipping-0004": {
   "id": "Q-shipping-0004",
   "kind": "question",
   "kind_label": "Question",
-  "module": "",
+  "module": "shipping",
   "status": "answered",
   "title": [
    {
@@ -760,7 +760,7 @@
     "label": "From → to",
     "tokens": [
      {
-      "text": "? → ?"
+      "text": "shipping → ?"
      }
     ]
    },
@@ -851,7 +851,7 @@
       "status": "superseded",
       "title": "Keep the old label printer",
       "created": "2026-10-30",
-      "decided_by": "human:anna",
+      "decided_by": "human:mira",
       "question": "Q-shipping-0004"
      }
     ]
@@ -933,10 +933,12 @@
   "reply": {
    "type": "held-default",
    "id": "Q-billing-0002",
+   "kind": "question",
    "bound_id": "D-CTO-0003",
+   "bound_kind": "decision",
    "rec_tag": "rec:51ab66d6",
    "bound_section": "Decision",
-   "module": "",
+   "module": "billing",
    "status": "partial",
    "priority": "P2",
    "created": "2026-11-04",
@@ -962,9 +964,7 @@
    "held_decision": "D-CTO-0003",
    "held_statement": "Retry three times, a day apart.",
    "digest_day": "",
-   "bound_sections": [],
-   "kind": "question",
-   "bound_kind": "decision"
+   "bound_sections": []
   }
  },
  "/api/questions?state=all": {
@@ -976,7 +976,7 @@
     "kind": "question",
     "status": "open",
     "title": "May a refund skip review?",
-    "module": "",
+    "module": "billing",
     "priority": "P0",
     "blocking": false,
     "task": [
@@ -992,7 +992,7 @@
     "kind": "question",
     "status": "open",
     "title": "Which currency does the invoice use?",
-    "module": "",
+    "module": "billing",
     "priority": "P1",
     "blocking": true,
     "task": [
@@ -1008,7 +1008,7 @@
     "kind": "question",
     "status": "partial",
     "title": "How often do we retry a payment?",
-    "module": "",
+    "module": "billing",
     "priority": "P2",
     "blocking": false,
     "task": [
@@ -1024,7 +1024,7 @@
     "kind": "question",
     "status": "open",
     "title": "May the team send invoices by email?",
-    "module": "",
+    "module": "billing",
     "priority": "P2",
     "blocking": false,
     "task": [],
@@ -1035,7 +1035,7 @@
     "kind": "question",
     "status": "open",
     "title": "Which digest day suits the owner?",
-    "module": "",
+    "module": "helm",
     "priority": null,
     "blocking": false,
     "task": [],
@@ -1046,7 +1046,7 @@
     "kind": "question",
     "status": "answered",
     "title": "Which label printer do we use?",
-    "module": "",
+    "module": "shipping",
     "priority": null,
     "blocking": false,
     "task": [
@@ -1068,8 +1068,9 @@
    "all": 6
   },
   "module_counts": {
-   "billing": 0,
-   "shipping": 0
+   "billing": 4,
+   "helm": 1,
+   "shipping": 1
   },
   "priority_counts": {
    "P0": 1,
@@ -1086,30 +1087,48 @@
  "/api/questions?module=billing&priority=P1&blocking=1": {
   "module": "billing",
   "state": "open",
-  "rows": [],
+  "rows": [
+   {
+    "id": "Q-billing-0001",
+    "kind": "question",
+    "status": "open",
+    "title": "Which currency does the invoice use?",
+    "module": "billing",
+    "priority": "P1",
+    "blocking": true,
+    "task": [
+     {
+      "id": "BIL-001",
+      "kind": "task"
+     }
+    ],
+    "created": "2026-11-03"
+   }
+  ],
   "priority": "P1",
   "blocking": true,
   "q": "",
   "sort": "priority",
   "direction": "asc",
   "state_counts": {
-   "open": 0,
-   "all": 0
+   "open": 1,
+   "all": 1
   },
   "module_counts": {
-   "billing": 0,
+   "billing": 1,
+   "helm": 0,
    "shipping": 0
   },
   "priority_counts": {
    "P0": 0,
-   "P1": 0,
+   "P1": 1,
    "P2": 0,
    "P3": 0,
    "none": 0
   },
   "blocking_counts": {
-   "any": 0,
-   "yes": 0
+   "any": 1,
+   "yes": 1
   }
  },
  "/api/questions?state=all&sort=created&dir=desc": {
@@ -1121,7 +1140,7 @@
     "kind": "question",
     "status": "open",
     "title": "May the team send invoices by email?",
-    "module": "",
+    "module": "billing",
     "priority": "P2",
     "blocking": false,
     "task": [],
@@ -1132,7 +1151,7 @@
     "kind": "question",
     "status": "open",
     "title": "May a refund skip review?",
-    "module": "",
+    "module": "billing",
     "priority": "P0",
     "blocking": false,
     "task": [
@@ -1148,7 +1167,7 @@
     "kind": "question",
     "status": "partial",
     "title": "How often do we retry a payment?",
-    "module": "",
+    "module": "billing",
     "priority": "P2",
     "blocking": false,
     "task": [
@@ -1164,7 +1183,7 @@
     "kind": "question",
     "status": "open",
     "title": "Which digest day suits the owner?",
-    "module": "",
+    "module": "helm",
     "priority": null,
     "blocking": false,
     "task": [],
@@ -1175,7 +1194,7 @@
     "kind": "question",
     "status": "open",
     "title": "Which currency does the invoice use?",
-    "module": "",
+    "module": "billing",
     "priority": "P1",
     "blocking": true,
     "task": [
@@ -1191,7 +1210,7 @@
     "kind": "question",
     "status": "answered",
     "title": "Which label printer do we use?",
-    "module": "",
+    "module": "shipping",
     "priority": null,
     "blocking": false,
     "task": [
@@ -1213,8 +1232,9 @@
    "all": 6
   },
   "module_counts": {
-   "billing": 0,
-   "shipping": 0
+   "billing": 4,
+   "helm": 1,
+   "shipping": 1
   },
   "priority_counts": {
    "P0": 1,
@@ -1237,7 +1257,7 @@
     "kind": "question",
     "status": "answered",
     "title": "Which label printer do we use?",
-    "module": "",
+    "module": "shipping",
     "priority": null,
     "blocking": false,
     "task": [
@@ -1253,7 +1273,7 @@
     "kind": "question",
     "status": "open",
     "title": "May a refund skip review?",
-    "module": "",
+    "module": "billing",
     "priority": "P0",
     "blocking": false,
     "task": [
@@ -1269,7 +1289,7 @@
     "kind": "question",
     "status": "partial",
     "title": "How often do we retry a payment?",
-    "module": "",
+    "module": "billing",
     "priority": "P2",
     "blocking": false,
     "task": [
@@ -1285,7 +1305,7 @@
     "kind": "question",
     "status": "open",
     "title": "Which currency does the invoice use?",
-    "module": "",
+    "module": "billing",
     "priority": "P1",
     "blocking": true,
     "task": [
@@ -1301,7 +1321,7 @@
     "kind": "question",
     "status": "open",
     "title": "May the team send invoices by email?",
-    "module": "",
+    "module": "billing",
     "priority": "P2",
     "blocking": false,
     "task": [],
@@ -1312,7 +1332,7 @@
     "kind": "question",
     "status": "open",
     "title": "Which digest day suits the owner?",
-    "module": "",
+    "module": "helm",
     "priority": null,
     "blocking": false,
     "task": [],
@@ -1329,8 +1349,9 @@
    "all": 6
   },
   "module_counts": {
-   "billing": 0,
-   "shipping": 0
+   "billing": 4,
+   "helm": 1,
+   "shipping": 1
   },
   "priority_counts": {
    "P0": 1,
@@ -1352,9 +1373,9 @@
     "status": "pending-review",
     "title": "Archive paid invoices after a year",
     "by": "default:policy",
+    "author": "default",
     "question": [],
-    "created": "2026-11-05",
-    "author": "default"
+    "created": "2026-11-05"
    },
    {
     "id": "D-CTO-0003",
@@ -1362,14 +1383,14 @@
     "status": "pending-review",
     "title": "Retry a payment three times",
     "by": "lead",
+    "author": "lead",
     "question": [
      {
       "id": "Q-billing-0002",
       "kind": "question"
      }
     ],
-    "created": "2026-11-04",
-    "author": "lead"
+    "created": "2026-11-04"
    },
    {
     "id": "D-T-0001",
@@ -1377,24 +1398,24 @@
     "status": "active",
     "title": "Invoices go out in euro",
     "by": "human:owner",
+    "author": "owner",
     "question": [],
-    "created": "2026-11-01",
-    "author": "owner"
+    "created": "2026-11-01"
    },
    {
     "id": "D-P-0002",
     "kind": "decision",
     "status": "superseded",
     "title": "Keep the old label printer",
-    "by": "human:anna",
+    "by": "human:mira",
+    "author": "product",
     "question": [
      {
       "id": "Q-shipping-0004",
       "kind": "question"
      }
     ],
-    "created": "2026-10-30",
-    "author": "product"
+    "created": "2026-10-30"
    }
   ],
   "waiting": [
@@ -1404,14 +1425,14 @@
     "status": "pending-review",
     "title": "Retry a payment three times",
     "by": "lead",
+    "author": "lead",
     "question": [
      {
       "id": "Q-billing-0002",
       "kind": "question"
      }
     ],
-    "created": "2026-11-04",
-    "author": "lead"
+    "created": "2026-11-04"
    },
    {
     "id": "D-CTO-0007",
@@ -1419,9 +1440,9 @@
     "status": "pending-review",
     "title": "Archive paid invoices after a year",
     "by": "default:policy",
+    "author": "default",
     "question": [],
-    "created": "2026-11-05",
-    "author": "default"
+    "created": "2026-11-05"
    }
   ],
   "status": "all",
@@ -1453,14 +1474,14 @@
     "status": "pending-review",
     "title": "Retry a payment three times",
     "by": "lead",
+    "author": "lead",
     "question": [
      {
       "id": "Q-billing-0002",
       "kind": "question"
      }
     ],
-    "created": "2026-11-04",
-    "author": "lead"
+    "created": "2026-11-04"
    }
   ],
   "waiting": [
@@ -1470,14 +1491,14 @@
     "status": "pending-review",
     "title": "Retry a payment three times",
     "by": "lead",
+    "author": "lead",
     "question": [
      {
       "id": "Q-billing-0002",
       "kind": "question"
      }
     ],
-    "created": "2026-11-04",
-    "author": "lead"
+    "created": "2026-11-04"
    },
    {
     "id": "D-CTO-0007",
@@ -1485,9 +1506,9 @@
     "status": "pending-review",
     "title": "Archive paid invoices after a year",
     "by": "default:policy",
+    "author": "default",
     "question": [],
-    "created": "2026-11-05",
-    "author": "default"
+    "created": "2026-11-05"
    }
   ],
   "status": "all",
@@ -1519,9 +1540,9 @@
     "status": "pending-review",
     "title": "Archive paid invoices after a year",
     "by": "default:policy",
+    "author": "default",
     "question": [],
-    "created": "2026-11-05",
-    "author": "default"
+    "created": "2026-11-05"
    },
    {
     "id": "D-CTO-0003",
@@ -1529,14 +1550,14 @@
     "status": "pending-review",
     "title": "Retry a payment three times",
     "by": "lead",
+    "author": "lead",
     "question": [
      {
       "id": "Q-billing-0002",
       "kind": "question"
      }
     ],
-    "created": "2026-11-04",
-    "author": "lead"
+    "created": "2026-11-04"
    }
   ],
   "waiting": [
@@ -1546,14 +1567,14 @@
     "status": "pending-review",
     "title": "Retry a payment three times",
     "by": "lead",
+    "author": "lead",
     "question": [
      {
       "id": "Q-billing-0002",
       "kind": "question"
      }
     ],
-    "created": "2026-11-04",
-    "author": "lead"
+    "created": "2026-11-04"
    },
    {
     "id": "D-CTO-0007",
@@ -1561,9 +1582,9 @@
     "status": "pending-review",
     "title": "Archive paid invoices after a year",
     "by": "default:policy",
+    "author": "default",
     "question": [],
-    "created": "2026-11-05",
-    "author": "default"
+    "created": "2026-11-05"
    }
   ],
   "status": "waiting",
@@ -1595,9 +1616,9 @@
     "status": "pending-review",
     "title": "Archive paid invoices after a year",
     "by": "default:policy",
+    "author": "default",
     "question": [],
-    "created": "2026-11-05",
-    "author": "default"
+    "created": "2026-11-05"
    },
    {
     "id": "D-T-0001",
@@ -1605,9 +1626,9 @@
     "status": "active",
     "title": "Invoices go out in euro",
     "by": "human:owner",
+    "author": "owner",
     "question": [],
-    "created": "2026-11-01",
-    "author": "owner"
+    "created": "2026-11-01"
    }
   ],
   "waiting": [
@@ -1617,14 +1638,14 @@
     "status": "pending-review",
     "title": "Retry a payment three times",
     "by": "lead",
+    "author": "lead",
     "question": [
      {
       "id": "Q-billing-0002",
       "kind": "question"
      }
     ],
-    "created": "2026-11-04",
-    "author": "lead"
+    "created": "2026-11-04"
    },
    {
     "id": "D-CTO-0007",
@@ -1632,9 +1653,9 @@
     "status": "pending-review",
     "title": "Archive paid invoices after a year",
     "by": "default:policy",
+    "author": "default",
     "question": [],
-    "created": "2026-11-05",
-    "author": "default"
+    "created": "2026-11-05"
    }
   ],
   "status": "all",
@@ -1762,10 +1783,12 @@
    {
     "type": "lead-answer",
     "id": "Q-billing-0005",
+    "kind": "question",
     "bound_id": "Q-billing-0005",
+    "bound_kind": "question",
     "rec_tag": "rec:74dda423",
     "bound_section": "What the team would do",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P0",
     "created": "2026-11-05",
@@ -1791,17 +1814,17 @@
     "held_decision": "D-P-0002",
     "held_statement": "Use the old printer.",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "question"
+    "bound_sections": []
    },
    {
     "type": "escalation",
     "id": "Q-billing-0001",
+    "kind": "question",
     "bound_id": "E-0001",
+    "bound_kind": "escalation",
     "rec_tag": "rec:f0d658c7",
     "bound_section": "Recommendation",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P1",
     "created": "2026-11-03",
@@ -1844,17 +1867,17 @@
        }
       ]
      }
-    ],
-    "kind": "question",
-    "bound_kind": "escalation"
+    ]
    },
    {
     "type": "held-default",
     "id": "Q-billing-0002",
+    "kind": "question",
     "bound_id": "D-CTO-0003",
+    "bound_kind": "decision",
     "rec_tag": "rec:51ab66d6",
     "bound_section": "Decision",
-    "module": "",
+    "module": "billing",
     "status": "partial",
     "priority": "P2",
     "created": "2026-11-04",
@@ -1880,17 +1903,17 @@
     "held_decision": "D-CTO-0003",
     "held_statement": "Retry three times, a day apart.",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "decision"
+    "bound_sections": []
    },
    {
     "type": "owner-question",
     "id": "Q-billing-0006",
+    "kind": "question",
     "bound_id": "Q-billing-0006",
+    "bound_kind": "question",
     "rec_tag": "rec:none",
     "bound_section": "What the team would do",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P2",
     "created": "2026-11-06",
@@ -1908,17 +1931,17 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "question"
+    "bound_sections": []
    },
    {
     "type": "helm-question",
     "id": "Q-helm-0003",
+    "kind": "question",
     "bound_id": "Q-helm-0003",
+    "bound_kind": "question",
     "rec_tag": "rec:none",
     "bound_section": "What the team would do",
-    "module": "",
+    "module": "helm",
     "status": "open",
     "priority": null,
     "created": "2026-11-04",
@@ -1936,14 +1959,14 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "question"
+    "bound_sections": []
    },
    {
     "type": "decision",
     "id": "D-CTO-0007",
+    "kind": "decision",
     "bound_id": "D-CTO-0007",
+    "bound_kind": "decision",
     "rec_tag": "rec:dd0a9124",
     "bound_section": "Decision",
     "module": "",
@@ -1964,9 +1987,7 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "2026-11-05",
-    "bound_sections": [],
-    "kind": "decision",
-    "bound_kind": "decision"
+    "bound_sections": []
    }
   ],
   "module": "",
@@ -1975,7 +1996,10 @@
   "open_id": "",
   "previous_id": "",
   "next_id": "",
-  "module_counts": {},
+  "module_counts": {
+   "billing": 4,
+   "helm": 1
+  },
   "priority_counts": {
    "P0": 1,
    "P1": 1,
@@ -1987,7 +2011,7 @@
    "id": "Q-billing-0005",
    "kind": "question",
    "kind_label": "Question",
-   "module": "",
+   "module": "billing",
    "status": "open",
    "title": [
     {
@@ -2015,7 +2039,7 @@
      "label": "From → to",
      "tokens": [
       {
-       "text": "? → ?"
+       "text": "billing → ?"
       }
      ]
     },
@@ -2079,10 +2103,12 @@
    "reply": {
     "type": "lead-answer",
     "id": "Q-billing-0005",
+    "kind": "question",
     "bound_id": "Q-billing-0005",
+    "bound_kind": "question",
     "rec_tag": "rec:74dda423",
     "bound_section": "What the team would do",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P0",
     "created": "2026-11-05",
@@ -2108,9 +2134,7 @@
     "held_decision": "D-P-0002",
     "held_statement": "Use the old printer.",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "question"
+    "bound_sections": []
    }
   }
  },
@@ -2139,10 +2163,12 @@
    {
     "type": "held-default",
     "id": "Q-billing-0002",
+    "kind": "question",
     "bound_id": "D-CTO-0003",
+    "bound_kind": "decision",
     "rec_tag": "rec:51ab66d6",
     "bound_section": "Decision",
-    "module": "",
+    "module": "billing",
     "status": "partial",
     "priority": "P2",
     "created": "2026-11-04",
@@ -2168,14 +2194,14 @@
     "held_decision": "D-CTO-0003",
     "held_statement": "Retry three times, a day apart.",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "decision"
+    "bound_sections": []
    },
    {
     "type": "decision",
     "id": "D-CTO-0007",
+    "kind": "decision",
     "bound_id": "D-CTO-0007",
+    "bound_kind": "decision",
     "rec_tag": "rec:dd0a9124",
     "bound_section": "Decision",
     "module": "",
@@ -2196,9 +2222,7 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "2026-11-05",
-    "bound_sections": [],
-    "kind": "decision",
-    "bound_kind": "decision"
+    "bound_sections": []
    }
   ],
   "module": "",
@@ -2207,7 +2231,10 @@
   "open_id": "Q-billing-0002",
   "previous_id": "",
   "next_id": "D-CTO-0007",
-  "module_counts": {},
+  "module_counts": {
+   "billing": 1,
+   "helm": 0
+  },
   "priority_counts": {
    "P0": 0,
    "P1": 0,
@@ -2219,7 +2246,7 @@
    "id": "Q-billing-0002",
    "kind": "question",
    "kind_label": "Question",
-   "module": "",
+   "module": "billing",
    "status": "partial",
    "title": [
     {
@@ -2247,7 +2274,7 @@
      "label": "From → to",
      "tokens": [
       {
-       "text": "? → ?"
+       "text": "billing → ?"
       }
      ]
     },
@@ -2319,10 +2346,12 @@
    "reply": {
     "type": "held-default",
     "id": "Q-billing-0002",
+    "kind": "question",
     "bound_id": "D-CTO-0003",
+    "bound_kind": "decision",
     "rec_tag": "rec:51ab66d6",
     "bound_section": "Decision",
-    "module": "",
+    "module": "billing",
     "status": "partial",
     "priority": "P2",
     "created": "2026-11-04",
@@ -2348,9 +2377,7 @@
     "held_decision": "D-CTO-0003",
     "held_statement": "Retry three times, a day apart.",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "decision"
+    "bound_sections": []
    }
   }
  },
@@ -2376,10 +2403,12 @@
    {
     "type": "escalation",
     "id": "Q-billing-0001",
+    "kind": "question",
     "bound_id": "E-0001",
+    "bound_kind": "escalation",
     "rec_tag": "rec:f0d658c7",
     "bound_section": "Recommendation",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P1",
     "created": "2026-11-03",
@@ -2422,9 +2451,7 @@
        }
       ]
      }
-    ],
-    "kind": "question",
-    "bound_kind": "escalation"
+    ]
    }
   ],
   "module": "",
@@ -2433,7 +2460,10 @@
   "open_id": "",
   "previous_id": "",
   "next_id": "",
-  "module_counts": {},
+  "module_counts": {
+   "billing": 1,
+   "helm": 0
+  },
   "priority_counts": {
    "P0": 1,
    "P1": 1,
@@ -2445,7 +2475,7 @@
    "id": "Q-billing-0001",
    "kind": "question",
    "kind_label": "Question",
-   "module": "",
+   "module": "billing",
    "status": "open",
    "title": [
     {
@@ -2481,7 +2511,7 @@
      "label": "From → to",
      "tokens": [
       {
-       "text": "lead → owner"
+       "text": "billing → owner"
       }
      ]
     },
@@ -2592,10 +2622,12 @@
    "reply": {
     "type": "escalation",
     "id": "Q-billing-0001",
+    "kind": "question",
     "bound_id": "E-0001",
+    "bound_kind": "escalation",
     "rec_tag": "rec:f0d658c7",
     "bound_section": "Recommendation",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P1",
     "created": "2026-11-03",
@@ -2638,9 +2670,7 @@
        }
       ]
      }
-    ],
-    "kind": "question",
-    "bound_kind": "escalation"
+    ]
    }
   }
  },
@@ -2666,10 +2696,12 @@
    {
     "type": "owner-question",
     "id": "Q-billing-0006",
+    "kind": "question",
     "bound_id": "Q-billing-0006",
+    "bound_kind": "question",
     "rec_tag": "rec:none",
     "bound_section": "What the team would do",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P2",
     "created": "2026-11-06",
@@ -2687,14 +2719,14 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "question"
+    "bound_sections": []
    },
    {
     "type": "decision",
     "id": "D-CTO-0007",
+    "kind": "decision",
     "bound_id": "D-CTO-0007",
+    "bound_kind": "decision",
     "rec_tag": "rec:dd0a9124",
     "bound_section": "Decision",
     "module": "",
@@ -2715,17 +2747,17 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "2026-11-05",
-    "bound_sections": [],
-    "kind": "decision",
-    "bound_kind": "decision"
+    "bound_sections": []
    },
    {
     "type": "lead-answer",
     "id": "Q-billing-0005",
+    "kind": "question",
     "bound_id": "Q-billing-0005",
+    "bound_kind": "question",
     "rec_tag": "rec:74dda423",
     "bound_section": "What the team would do",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P0",
     "created": "2026-11-05",
@@ -2751,17 +2783,17 @@
     "held_decision": "D-P-0002",
     "held_statement": "Use the old printer.",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "question"
+    "bound_sections": []
    },
    {
     "type": "held-default",
     "id": "Q-billing-0002",
+    "kind": "question",
     "bound_id": "D-CTO-0003",
+    "bound_kind": "decision",
     "rec_tag": "rec:51ab66d6",
     "bound_section": "Decision",
-    "module": "",
+    "module": "billing",
     "status": "partial",
     "priority": "P2",
     "created": "2026-11-04",
@@ -2787,17 +2819,17 @@
     "held_decision": "D-CTO-0003",
     "held_statement": "Retry three times, a day apart.",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "decision"
+    "bound_sections": []
    },
    {
     "type": "helm-question",
     "id": "Q-helm-0003",
+    "kind": "question",
     "bound_id": "Q-helm-0003",
+    "bound_kind": "question",
     "rec_tag": "rec:none",
     "bound_section": "What the team would do",
-    "module": "",
+    "module": "helm",
     "status": "open",
     "priority": null,
     "created": "2026-11-04",
@@ -2815,17 +2847,17 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "question"
+    "bound_sections": []
    },
    {
     "type": "escalation",
     "id": "Q-billing-0001",
+    "kind": "question",
     "bound_id": "E-0001",
+    "bound_kind": "escalation",
     "rec_tag": "rec:f0d658c7",
     "bound_section": "Recommendation",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P1",
     "created": "2026-11-03",
@@ -2868,9 +2900,7 @@
        }
       ]
      }
-    ],
-    "kind": "question",
-    "bound_kind": "escalation"
+    ]
    }
   ],
   "module": "",
@@ -2879,7 +2909,10 @@
   "open_id": "",
   "previous_id": "",
   "next_id": "",
-  "module_counts": {},
+  "module_counts": {
+   "billing": 4,
+   "helm": 1
+  },
   "priority_counts": {
    "P0": 1,
    "P1": 1,
@@ -2891,7 +2924,7 @@
    "id": "Q-billing-0006",
    "kind": "question",
    "kind_label": "Question",
-   "module": "",
+   "module": "billing",
    "status": "open",
    "title": [
     {
@@ -2919,7 +2952,7 @@
      "label": "From → to",
      "tokens": [
       {
-       "text": "? → ?"
+       "text": "billing → ?"
       }
      ]
     },
@@ -2949,10 +2982,12 @@
    "reply": {
     "type": "owner-question",
     "id": "Q-billing-0006",
+    "kind": "question",
     "bound_id": "Q-billing-0006",
+    "bound_kind": "question",
     "rec_tag": "rec:none",
     "bound_section": "What the team would do",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P2",
     "created": "2026-11-06",
@@ -2970,9 +3005,7 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "question"
+    "bound_sections": []
    }
   }
  },
@@ -2985,7 +3018,7 @@
     "kind": "question",
     "status": "open",
     "title": "Which digest day suits the owner?",
-    "module": "",
+    "module": "helm",
     "priority": null,
     "blocking": false,
     "task": [],
@@ -3003,6 +3036,7 @@
   },
   "module_counts": {
    "billing": 0,
+   "helm": 1,
    "shipping": 0
   },
   "priority_counts": {
@@ -3025,9 +3059,9 @@
     "status": "pending-review",
     "title": "Archive paid invoices after a year",
     "by": "default:policy",
+    "author": "default",
     "question": [],
-    "created": "2026-11-05",
-    "author": "default"
+    "created": "2026-11-05"
    }
   ],
   "waiting": [
@@ -3037,14 +3071,14 @@
     "status": "pending-review",
     "title": "Retry a payment three times",
     "by": "lead",
+    "author": "lead",
     "question": [
      {
       "id": "Q-billing-0002",
       "kind": "question"
      }
     ],
-    "created": "2026-11-04",
-    "author": "lead"
+    "created": "2026-11-04"
    },
    {
     "id": "D-CTO-0007",
@@ -3052,9 +3086,9 @@
     "status": "pending-review",
     "title": "Archive paid invoices after a year",
     "by": "default:policy",
+    "author": "default",
     "question": [],
-    "created": "2026-11-05",
-    "author": "default"
+    "created": "2026-11-05"
    }
   ],
   "status": "all",
@@ -3100,10 +3134,12 @@
    {
     "type": "lead-answer",
     "id": "Q-billing-0005",
+    "kind": "question",
     "bound_id": "Q-billing-0005",
+    "bound_kind": "question",
     "rec_tag": "rec:74dda423",
     "bound_section": "What the team would do",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P0",
     "created": "2026-11-05",
@@ -3129,17 +3165,17 @@
     "held_decision": "D-P-0002",
     "held_statement": "Use the old printer.",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "question"
+    "bound_sections": []
    },
    {
     "type": "escalation",
     "id": "Q-billing-0001",
+    "kind": "question",
     "bound_id": "E-0001",
+    "bound_kind": "escalation",
     "rec_tag": "rec:f0d658c7",
     "bound_section": "Recommendation",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P1",
     "created": "2026-11-03",
@@ -3182,17 +3218,17 @@
        }
       ]
      }
-    ],
-    "kind": "question",
-    "bound_kind": "escalation"
+    ]
    },
    {
     "type": "held-default",
     "id": "Q-billing-0002",
+    "kind": "question",
     "bound_id": "D-CTO-0003",
+    "bound_kind": "decision",
     "rec_tag": "rec:51ab66d6",
     "bound_section": "Decision",
-    "module": "",
+    "module": "billing",
     "status": "partial",
     "priority": "P2",
     "created": "2026-11-04",
@@ -3218,17 +3254,17 @@
     "held_decision": "D-CTO-0003",
     "held_statement": "Retry three times, a day apart.",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "decision"
+    "bound_sections": []
    },
    {
     "type": "owner-question",
     "id": "Q-billing-0006",
+    "kind": "question",
     "bound_id": "Q-billing-0006",
+    "bound_kind": "question",
     "rec_tag": "rec:none",
     "bound_section": "What the team would do",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P2",
     "created": "2026-11-06",
@@ -3246,86 +3282,31 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "question"
-   },
-   {
-    "type": "helm-question",
-    "id": "Q-helm-0003",
-    "bound_id": "Q-helm-0003",
-    "rec_tag": "rec:none",
-    "bound_section": "What the team would do",
-    "module": "",
-    "status": "open",
-    "priority": null,
-    "created": "2026-11-04",
-    "title": "Which digest day suits the owner?",
-    "sections": [
-     {
-      "name": "Question",
-      "tokens": [
-       {
-        "text": "Monday or Friday?"
-       }
-      ]
-     }
-    ],
-    "held_decision": "",
-    "held_statement": "",
-    "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "question"
-   },
-   {
-    "type": "decision",
-    "id": "D-CTO-0007",
-    "bound_id": "D-CTO-0007",
-    "rec_tag": "rec:dd0a9124",
-    "bound_section": "Decision",
-    "module": "",
-    "status": "pending-review",
-    "priority": null,
-    "created": "2026-11-05",
-    "title": "Archive paid invoices after a year",
-    "sections": [
-     {
-      "name": "Decision",
-      "tokens": [
-       {
-        "text": "Archive after a year."
-       }
-      ]
-     }
-    ],
-    "held_decision": "",
-    "held_statement": "",
-    "digest_day": "2026-11-05",
-    "bound_sections": [],
-    "kind": "decision",
-    "bound_kind": "decision"
+    "bound_sections": []
    }
   ],
-  "module": "",
+  "module": "billing",
   "priority": "",
   "order": "priority",
   "open_id": "",
   "previous_id": "",
   "next_id": "",
-  "module_counts": {},
+  "module_counts": {
+   "billing": 4,
+   "helm": 1
+  },
   "priority_counts": {
    "P0": 1,
    "P1": 1,
    "P2": 2,
    "P3": 0,
-   "none": 2
+   "none": 0
   },
   "open_record": {
    "id": "Q-billing-0005",
    "kind": "question",
    "kind_label": "Question",
-   "module": "",
+   "module": "billing",
    "status": "open",
    "title": [
     {
@@ -3353,7 +3334,7 @@
      "label": "From → to",
      "tokens": [
       {
-       "text": "? → ?"
+       "text": "billing → ?"
       }
      ]
     },
@@ -3417,10 +3398,12 @@
    "reply": {
     "type": "lead-answer",
     "id": "Q-billing-0005",
+    "kind": "question",
     "bound_id": "Q-billing-0005",
+    "bound_kind": "question",
     "rec_tag": "rec:74dda423",
     "bound_section": "What the team would do",
-    "module": "",
+    "module": "billing",
     "status": "open",
     "priority": "P0",
     "created": "2026-11-05",
@@ -3446,9 +3429,7 @@
     "held_decision": "D-P-0002",
     "held_statement": "Use the old printer.",
     "digest_day": "",
-    "bound_sections": [],
-    "kind": "question",
-    "bound_kind": "question"
+    "bound_sections": []
    }
   }
  },
@@ -3461,7 +3442,7 @@
     "kind": "question",
     "status": "open",
     "title": "May a refund skip review?",
-    "module": "",
+    "module": "billing",
     "priority": "P0",
     "blocking": false,
     "task": [
@@ -3477,7 +3458,7 @@
     "kind": "question",
     "status": "open",
     "title": "Which currency does the invoice use?",
-    "module": "",
+    "module": "billing",
     "priority": "P1",
     "blocking": true,
     "task": [
@@ -3493,7 +3474,7 @@
     "kind": "question",
     "status": "partial",
     "title": "How often do we retry a payment?",
-    "module": "",
+    "module": "billing",
     "priority": "P2",
     "blocking": false,
     "task": [
@@ -3509,7 +3490,7 @@
     "kind": "question",
     "status": "open",
     "title": "May the team send invoices by email?",
-    "module": "",
+    "module": "billing",
     "priority": "P2",
     "blocking": false,
     "task": [],
@@ -3520,7 +3501,7 @@
     "kind": "question",
     "status": "open",
     "title": "Which digest day suits the owner?",
-    "module": "",
+    "module": "helm",
     "priority": null,
     "blocking": false,
     "task": [],
@@ -3537,7 +3518,8 @@
    "all": 6
   },
   "module_counts": {
-   "billing": 0,
+   "billing": 4,
+   "helm": 1,
    "shipping": 0
   },
   "priority_counts": {
