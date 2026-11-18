@@ -47,6 +47,7 @@ from control_plane.tests.control_plane_runs import (
     holds_for,
     leftover_record,
     lock_file,
+    node_first,
     pid_alive,
     port_is_free,
     preferred_port,
@@ -247,8 +248,7 @@ def test_front_end__when_the_owner_key_is_in_the_launcher_s_environment__then_th
     recorded = tmp_path / "node-environments"
     node_folder = stand_in_node(tmp_path / "node-bin", RECORDING_NODE.format(
         record=shlex.quote(str(recorded)), node=shlex.quote(shutil.which("node"))))
-    environ = {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}",
-               "SOME_SHELL_VAR": "from the owner's shell"}
+    environ = {**node_first(owner_environ, node_folder), "SOME_SHELL_VAR": "from the owner's shell"}
 
     start_harness_web(project, environ).port()
 
@@ -275,7 +275,7 @@ def test_harness_web__when_the_front_end_reports_another_address__then_it_starts
 ):
     reported_port = next(port for port in REPORTED_PORT_SEARCH if port_is_free(port))
     node_folder = stand_in_node(tmp_path / "node-bin", FALSE_REPORT_NODE.format(python=sys.executable, port=reported_port))
-    environ = {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}"}
+    environ = node_first(owner_environ, node_folder)
     web = start_harness_web(project, environ)
     assert web.ended(START_SECONDS) == 1, web.output()
     assert "the front end did not start, so nothing is running" in web.output()
@@ -317,7 +317,7 @@ class VersionNodeEnviron(BaseModel):
 def version_node_environ(tmp_path: Path, environ: dict[str, str], version: str) -> VersionNodeEnviron:
     asked = tmp_path / "node-asked"
     folder = stand_in_node(tmp_path / "node-bin", VERSION_NODE.format(record=shlex.quote(str(asked)), version=version))
-    return VersionNodeEnviron(environ={**environ, "PATH": f"{folder}{os.pathsep}{environ['PATH']}"}, asked=asked)
+    return VersionNodeEnviron(environ=node_first(environ, folder), asked=asked)
 
 
 @pytest.mark.parametrize("pinned_by", list(PortPin), ids=[pin.value for pin in PortPin])
@@ -406,7 +406,7 @@ def test_harness_web__when_stopped_by_a_signal_while_its_front_end_starts__then_
 ):
     started = tmp_path / "front-end-pid"
     node_folder = stand_in_node(tmp_path / "node-bin", SILENT_NODE.format(python=sys.executable, started=str(started)))
-    web = start_harness_web(project, {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}"})
+    web = start_harness_web(project, node_first(owner_environ, node_folder))
     wait_until(started.is_file, START_SECONDS, "the front end starting")
     web.adopt_front_end(int(started.read_text()))
 
@@ -423,7 +423,7 @@ def test_harness_web__when_a_second_stop_signal_comes_while_it_stops_its_front_e
     started, stop_asked = tmp_path / "front-end-pid", tmp_path / "front-end-stop-asked"
     node_folder = stand_in_node(tmp_path / "node-bin", DEAF_NODE.format(
         python=sys.executable, started=str(started), stop_asked=str(stop_asked)))
-    web = start_harness_web(project, {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}"})
+    web = start_harness_web(project, node_first(owner_environ, node_folder))
     wait_until(started.is_file, START_SECONDS, "the front end starting")
     web.adopt_front_end(int(started.read_text()))
     web.signal(signal.SIGINT)
@@ -440,7 +440,7 @@ def test_harness_web__when_stopped_by_a_signal_while_it_asks_node_its_version__t
 ):
     asked = tmp_path / "node-asked"
     node_folder = stand_in_node(tmp_path / "node-bin", SLOW_VERSION_NODE.format(record=shlex.quote(str(asked))))
-    web = start_harness_web(project, {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}"})
+    web = start_harness_web(project, node_first(owner_environ, node_folder))
     wait_until(asked.is_file, START_SECONDS, "the launcher asking node its version")
 
     web.signal(signal.SIGTERM)
@@ -500,7 +500,7 @@ def test_harness_web__when_node_runs_under_a_wrapper_that_does_not_exec_it__then
     tmp_path, project, owner_environ, start_harness_web
 ):
     node_folder = stand_in_node(tmp_path / "node-bin", WRAPPER_NODE.format(node=shlex.quote(shutil.which("node"))))
-    web = start_harness_web(project, {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}"})
+    web = start_harness_web(project, node_first(owner_environ, node_folder))
     port = web.port()
 
     assert holds_for(lambda: web.process.poll() is None, SUPERVISED_STOP_SECONDS), web.output()

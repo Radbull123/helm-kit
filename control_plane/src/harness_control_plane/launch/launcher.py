@@ -160,7 +160,6 @@ class Launcher:
         return True
 
 
-
 def supervise(stop_requested: threading.Event, front_end: FrontEndProcess, api_thread: threading.Thread) -> str | None:
     """What to say when the Control Plane stopped on its own; None when a stop signal ended it."""
     while not stop_requested.wait(SUPERVISION_SECONDS):

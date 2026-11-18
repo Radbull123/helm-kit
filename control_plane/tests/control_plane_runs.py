@@ -198,6 +198,11 @@ def stand_in_node(folder: Path, script: str) -> Path:
     return folder
 
 
+def node_first(environ: Mapping[str, str], node_folder: Path) -> dict[str, str]:
+    """`environ` with `node_folder` first on PATH, so its node is the one found."""
+    return {**environ, "PATH": f"{node_folder}{os.pathsep}{environ['PATH']}"}
+
+
 def run_unlock(project: Path, environ: Mapping[str, str], *arguments: str) -> CommandResult:
     return ToolRunner(dict(environ)).run([str(project / "harness/bin/harness"), "web", "unlock", *arguments], cwd=project)
 
