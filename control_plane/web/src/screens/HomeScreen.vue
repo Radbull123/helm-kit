@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// Where things stand: each module's tasks by status and its open questions, then the newest decisions
-// (pages.py:179-183, 212-221).
+// Where things stand: each module's tasks by status and its open questions, then the newest decisions.
 import type { components } from '../api/types.gen';
 import { homeView } from '../api/views';
 import Card from '../components/Card.vue';

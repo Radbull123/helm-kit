@@ -1,4 +1,4 @@
-"""One screen table for both transports: each screen builds a view (served as JSON under /api/) and draws it (served as HTML)."""
+"""The pages the server still draws: each screen builds its view from the snapshot and draws it as HTML."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from harness_control_plane.screens.pages import Drawn, PageDrawer, ReplyDrawer
 from harness_control_plane.snapshot import Snapshot
 from harness_control_plane.views.board import BoardQuery, BoardView, board_view
 from harness_control_plane.views.decisions import DecisionsQuery, DecisionsView, decisions_view
-from harness_control_plane.views.home import HomeView, home_view
 from harness_control_plane.views.questions import QuestionsQuery, QuestionsView, questions_view
 from harness_control_plane.views.record import RecordView, record_view
 from harness_control_plane.views.search import SearchQuery, SearchView, search_view
@@ -22,7 +21,7 @@ class DesignView(FrozenModel):
     """The design book has no data of its own: it is drawn from fixed samples."""
 
 
-ScreenView = HomeView | BoardView | RecordView | QuestionsView | DecisionsView | SearchView | WaitingView | DesignView
+ScreenView = BoardView | RecordView | QuestionsView | DecisionsView | SearchView | WaitingView | DesignView
 Build = Callable[[Snapshot, "ScreenArgs"], ScreenView | None]
 Draw = Callable[[PageDrawer, ScreenView, "ScreenArgs", list[str]], Drawn]
 Redirect = Callable[[ScreenView], str | None]
@@ -46,12 +45,8 @@ def to_found_record(view: ScreenView) -> str | None:
 class Screen(FrozenModel):
     name: str
     build: Build
-    draw: Draw | None = None
+    draw: Draw
     redirect: Redirect = no_redirect
-
-
-def build_home(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
-    return home_view(snapshot)
 
 
 def build_board(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
@@ -118,7 +113,6 @@ def draw_search(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules:
 SCREENS: dict[str, Screen] = {
     screen.name: screen
     for screen in (
-        Screen(name="home", build=build_home),
         Screen(name="board", build=build_board, draw=draw_board),
         Screen(name="record", build=build_record, draw=draw_record),
         Screen(name="questions", build=build_questions, draw=draw_questions),
