@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import type { ApiError } from '../api/client';
 import type { PreviewView } from '../api/owner';
+import { NO_BOUND_TEXT_LINE, NOT_OPEN_LINE } from '../ownerSentences';
 import { actionFields, previewRows, refusalNote, replyOffer, type Choice } from './ownerReply';
 import type { WaitingItem } from './waitingTypes';
 
@@ -34,8 +35,8 @@ test.each<[string, WaitingItem, Choice, string, Record<string, string>]>([
 });
 
 test.each([
-  ['bound to no text', item({ rec_tag: 'rec:none' }), "No bound text to approve: answer this one in Helm's chat."],
-  ['a verdict no digest lists yet', item({ digest_day: '' }), "Not open yet. A verdict becomes possible when Helm's next daily digest lists this decision."],
+  ['bound to no text', item({ rec_tag: 'rec:none' }), NO_BOUND_TEXT_LINE],
+  ['a verdict no digest lists yet', item({ digest_day: '' }), NOT_OPEN_LINE],
 ])('replyOffer__when_the_item_is_%s__then_it_offers_no_form_and_says_why', (_case, waiting, why) => {
   expect(replyOffer(waiting)).toEqual({ kind: 'closed', heading: 'Your verdict', why });
 });
@@ -72,7 +73,7 @@ const CHANGED = 'refused: D-CTO-0007 changed after the page showed it: you saw r
 test.each<[string, ApiError, string, readonly string[]]>([
   ['its confirmation was spent', { kind: 'refused', reason: 'refused: confirm spent' }, 'Already used', ['already used', 'Waiting for you']],
   ['the item changed', { kind: 'refused', reason: CHANGED }, 'Not written', ['You saw rec:dd0a9124', 'it is now rec:51ab66d6', 'Nothing was written']],
-  ['the login no longer vouches for it', { kind: 'refused', reason: 'refused: csrf' }, '', ['refused', 'csrf']],
+  ['the login no longer vouches for it', { kind: 'refused', reason: 'refused: csrf' }, '', ['The Control Plane refused this request', 'csrf']],
 ])('refusalNote__when_a_write_is_refused_because_%s__then_it_says_what_happened', (_case, error, heading, carried) => {
   const note = refusalNote(item({}), error);
   expect([note.heading, carried.filter((part) => !note.text.includes(part))]).toEqual([heading, []]);

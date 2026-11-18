@@ -5,7 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { api, BUILT_SCHEMA } from '../api/client';
 import { ownerSessionView, type OwnerSession, type OwnerSessionEnvelope } from '../api/owner';
 import type { RecordEnvelope } from '../api/views';
-import { NO_RECOMMENDATION_LINE } from '../ownerSentences';
+import { NO_RECOMMENDATION_LINE, STOPPED_LINE } from '../ownerSentences';
 import { createAppRouter } from '../router';
 import RecordScreen from '../screens/RecordScreen.vue';
 import OwnerActionForm from './OwnerActionForm.vue';
@@ -79,6 +79,7 @@ test.each([
   expect(buttonsOf(block)).toEqual(buttons);
   expect(block.findAll('a').map((link) => link.attributes('href'))).toEqual(session.state === 'locked' ? [UNLOCK_URL] : []);
   if (note) expect(block.text()).toContain(note);
+  if (session.state === 'off') expect(block.text()).toBe('');  // nothing at all: no frame, no note
 });
 
 test('ownerActionForm__when_a_write_stops_part_way__then_it_says_to_preview_it_again', async () => {
@@ -89,7 +90,7 @@ test('ownerActionForm__when_a_write_stops_part_way__then_it_says_to_preview_it_a
   await press(block, 'Confirm');  // the approve of a decision
   await press(block, 'Write it');
 
-  expect(block.text()).toContain('Part of this was written. Open the item in Waiting for you and preview it again');
+  expect(block.text()).toContain(STOPPED_LINE);
 });
 
 test('ownerActionForm__when_the_team_gave_no_recommendation__then_it_says_there_is_nothing_to_approve', async () => {
