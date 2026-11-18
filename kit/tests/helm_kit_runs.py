@@ -6,6 +6,7 @@ annotated tags name commits that real uv has locked, with a stand-in only for th
 
 from __future__ import annotations
 
+import abc
 import io
 import json
 import os
@@ -137,7 +138,8 @@ FRONT_END_FILES = {
 NPM_LOCK_COMMAND = ("npm", "install", "--package-lock-only", "--ignore-scripts", "--offline", "--no-audit", "--no-fund")
 NPM_CI = ("npm", "ci")
 # npm 11.20's answers to the kit's `npm ci` (--prefer-offline) when a package is not cached and the registry's name
-# does not resolve, or its port refuses the connection; the first lines npm prints, the URL and host made the registry's.
+# does not resolve, or its port refuses the connection; the first lines npm prints, the URL made the registry's and
+# the refused address and npm's stack left as placeholders.
 NPM_CI_NO_DNS = CommandResult(
     1,
     "",
@@ -149,9 +151,8 @@ NPM_CI_CONNECTION_REFUSED = CommandResult(
     1,
     "",
     "npm error code ECONNREFUSED\nnpm error syscall connect\nnpm error errno ECONNREFUSED\nnpm error FetchError: "
-    "request to https://registry.npmjs.org/vite/-/vite-8.3.5.tgz failed, reason: connect ECONNREFUSED 127.0.0.1:443\n"
-    "npm error     at ClientRequest.<anonymous> (/opt/homebrew/lib/node_modules/npm/node_modules/minipass-fetch/"
-    "lib/index.js:130:14)\n",
+    "request to https://registry.npmjs.org/vite/-/vite-8.3.5.tgz failed, reason: connect ECONNREFUSED "
+    "<address>:<port>\nnpm error     at <npm's stack>\n",
 )
 # npm 11's answer when the shell's npm_config_offline, which reaches npm, keeps it to a cache that lacks a package.
 NPM_CI_NOT_CACHED = CommandResult(
@@ -276,11 +277,11 @@ class NodeAnswers(ToolRunner):
         return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
 
 
-class ScriptedNpmCi(ToolRunner):
+class ScriptedNpmCi(ToolRunner, abc.ABC):
     """Every tool runs for real but `npm ci`, which `answer_npm_ci` answers in the folder npm was run in."""
 
-    def answer_npm_ci(self, web: Path) -> CommandResult:
-        raise NotImplementedError
+    @abc.abstractmethod
+    def answer_npm_ci(self, web: Path) -> CommandResult: ...
 
     def run(
         self,

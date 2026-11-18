@@ -14,7 +14,6 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from helm_kit.outcome import StepFailed
 from helm_kit.project_layout import HARNESS_COMMAND_PATH
 from helm_kit.runner import CommandResult, Runner
-from helm_kit.validation_reasons import reasons_from
 
 ENVIRONMENT_PROJECT_FILE = "pyproject.toml"
 UV_TABLE_PATH = ("tool", "uv")
@@ -265,8 +264,7 @@ class FrontEndPackages:
         except FileNotFoundError:
             return 0
         except ValidationError as error:
-            unreadable = UNREADABLE_INSTALLED_PACKAGES.format(path=record_file)
-            raise StepFailed(reasons_from(error, when_malformed=unreadable)[0]) from error
+            raise StepFailed(UNREADABLE_INSTALLED_PACKAGES.format(path=record_file)) from error
         return sum(name.startswith(INSTALLED_PACKAGE_PREFIX) for name in record.packages)
 
 
