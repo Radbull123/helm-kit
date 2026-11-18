@@ -43,7 +43,7 @@ const stage = ref<Stage>({ kind: 'offer' });
 const words = ref('');
 const busy = ref(false);  // one request at a time: a second click while one is out sends nothing
 const ownForm = ref<HTMLFormElement>();
-const refusal = computed(() => (stage.value.kind === 'refused' ? refusalNote(props.item, stage.value.error) : { heading: '', text: '' }));
+const refusal = computed(() => (stage.value.kind === 'refused' ? refusalNote(props.item, stage.value.error) : null));
 
 // The record page hides the bound section only while the approve box shows it (the Python page drew the box with the offer alone).
 // No emit on unmount: a re-keyed form's old unmount would run after the new form said true and show the section twice.
@@ -156,7 +156,7 @@ async function backFromRefusal(): Promise<void> {
         </ActionRow>
       </OwnBox>
     </ReplyFrame>
-    <ReplyFrame v-else :heading="refusal.heading">
+    <ReplyFrame v-else-if="refusal" :heading="refusal.heading">
       <Note>{{ refusal.text }}</Note>
       <ActionRow><Btn look="quiet" type="button" @click="backFromRefusal">Back</Btn></ActionRow>
     </ReplyFrame>
