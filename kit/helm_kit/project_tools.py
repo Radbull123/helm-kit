@@ -3,16 +3,18 @@ front end, and the project's own harness command."""
 
 from __future__ import annotations
 
-import json
 import re
 import shutil
 import tomllib
 from collections.abc import Mapping
 from pathlib import Path
 
+from pydantic import BaseModel, ConfigDict, ValidationError
+
 from helm_kit.outcome import StepFailed
 from helm_kit.project_layout import HARNESS_COMMAND_PATH
 from helm_kit.runner import CommandResult, Runner
+from helm_kit.validation_reasons import reasons_from
 
 ENVIRONMENT_PROJECT_FILE = "pyproject.toml"
 UV_TABLE_PATH = ("tool", "uv")
@@ -87,6 +89,10 @@ NPM_DOWNLOAD_MARK = "npm error request to "
 NPM_DOWNLOAD_FIX = "run the command again once npm can download the packages the release's lock names"
 FRONT_END_INSTALLED = f"{{count}} package(s) from {FRONT_END_FOLDER}/{FRONT_END_LOCK}"
 NO_FRONT_END = "none: this release has no front end"
+UNREADABLE_INSTALLED_PACKAGES = (
+    "{path} is not the record npm 7 or newer writes after npm ci, so helm-kit cannot tell what it installed; run the "
+    "command again with npm 7 or newer"
+)
 
 
 def settings_of(environ: Mapping[str, str], names: frozenset[str], prefix: re.Pattern[str]) -> dict[str, str]:
@@ -213,6 +219,14 @@ class HarnessEnvironment:
         return groups
 
 
+class InstalledPackages(BaseModel):
+    """The one key of npm's record of an install the kit reads: the paths it installed, each under `node_modules/`."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    packages: dict[str, object] = {}
+
+
 class FrontEndPackages:
     """The Control Plane's front-end packages, `harness/control_plane/web/node_modules`, made equal to the release's lock.
 
@@ -236,11 +250,15 @@ class FrontEndPackages:
         return FRONT_END_INSTALLED.format(count=self._installed_count())
 
     def _installed_count(self) -> int:
+        record_file = self.folder / INSTALLED_PACKAGES_FILE
         try:
-            record = json.loads((self.folder / INSTALLED_PACKAGES_FILE).read_text())
+            record = InstalledPackages.model_validate_json(record_file.read_text())
         except FileNotFoundError:
             return 0
-        return sum(name.startswith(INSTALLED_PACKAGE_PREFIX) for name in record.get("packages", {}))
+        except ValidationError as error:
+            unreadable = UNREADABLE_INSTALLED_PACKAGES.format(path=record_file)
+            raise StepFailed(reasons_from(error, when_malformed=unreadable)[0]) from error
+        return sum(name.startswith(INSTALLED_PACKAGE_PREFIX) for name in record.packages)
 
 
 def npm_failure(result: CommandResult) -> str:

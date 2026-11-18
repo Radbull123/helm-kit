@@ -28,7 +28,9 @@ from kit.tests.helm_kit_runs import (
     NEXT_RELEASE,
     NPM_CI_OUT_OF_SYNC,
     NPM_CI_REFUSED,
+    NPM_INSTALLED_RECORD,
     NpmCiFails,
+    NpmCiLeavesRecord,
     PANE_QUESTION_FILE,
     RELEASE_PYPROJECT,
     REPOSITORY_ROOT,
@@ -309,6 +311,23 @@ def test_install__when_npm_ci_fails__then_the_download_fix_follows_only_a_failed
     )
     assert outcome.exit_code == 1, outcome.text
     assert [line for line in outcome.text.splitlines() if line.startswith(FIX_LINE_MARK)] == fix_lines
+
+
+@pytest.mark.front_end
+def test_install__when_npm_leaves_a_record_that_is_not_json__then_the_failure_names_that_record(
+    host_project, released_kit, install_environ
+):
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
+    before = project_files(host_project)
+    outcome = run_helm_kit(
+        ["install", "--project", str(host_project), *INSTALL_OPTIONS],
+        install_environ,
+        released_kit,
+        runner=NpmCiLeavesRecord(install_environ, "{not json"),
+    )
+    assert outcome.exit_code == 1, outcome.text
+    assert f"{host_project / WEB / NPM_INSTALLED_RECORD} is not the record" in outcome.text
+    assert project_files(host_project) == before
 
 
 OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"

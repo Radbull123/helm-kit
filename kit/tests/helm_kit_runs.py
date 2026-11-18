@@ -135,6 +135,8 @@ FRONT_END_FILES = {
 }
 NPM_LOCK_COMMAND = ("npm", "install", "--package-lock-only", "--ignore-scripts", "--offline", "--no-audit", "--no-fund")
 NPM_CI = ("npm", "ci")
+# Where every npm 7 or newer records, after `npm ci`, what it installed.
+NPM_INSTALLED_RECORD = "node_modules/.package-lock.json"
 # npm 11's answer to `npm ci` when it cannot reach the registry and its cache lacks a package.
 NPM_CI_REFUSED = CommandResult(
     1,
@@ -281,6 +283,29 @@ class NpmCiFails(ToolRunner):
     ) -> CommandResult:
         if tuple(str(word) for word in command[: len(NPM_CI)]) == NPM_CI:
             return self.answer
+        return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
+
+
+class NpmCiLeavesRecord(ToolRunner):
+    """Every tool runs for real but `npm ci`, which succeeds and leaves `record_text` as npm's record of what it
+    installed, so a test can hand the kit a record no real npm writes."""
+
+    def __init__(self, environ: Mapping[str, str], record_text: str) -> None:
+        super().__init__(dict(environ))
+        self.record_text = record_text
+
+    def run(
+        self,
+        command: Sequence[str],
+        cwd: Path | None = None,
+        extra_environ: Mapping[str, str] | None = None,
+        inherit: bool = True,
+        echo: TextIO | None = None,
+        stdin_text: str | None = None,
+    ) -> CommandResult:
+        if tuple(str(word) for word in command[: len(NPM_CI)]) == NPM_CI and cwd is not None:
+            write_files(cwd, {NPM_INSTALLED_RECORD: self.record_text})
+            return CommandResult(0, "", "")
         return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
 
 
