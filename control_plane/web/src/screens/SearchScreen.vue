@@ -2,9 +2,11 @@
 // The records whose titles hold the words; an exact id is not a list but a record, which the server's page opens.
 import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import { problemSentence } from '../api/problems';
 import { searchView } from '../api/views';
 import DataTable from '../components/DataTable.vue';
 import { CELL_LOOKS, HEADING_COUNT_LOOK } from '../components/looks';
+import Note from '../components/Note.vue';
 import Page from '../components/Page.vue';
 import Pill from '../components/Pill.vue';
 import SortHeader from '../components/SortHeader.vue';
@@ -17,7 +19,7 @@ const COLUMNS = ['Id', 'Kind', 'Status', 'Created', 'Title'] as const;
 
 const route = useRoute();
 const words = computed(() => String(queryValue(route.query.q, '')));
-const { view } = useView(() => searchView(words.value));
+const { view, error } = useView(() => searchView(words.value));
 
 // replace keeps the search out of the history; a full load, because the record page is the server's.
 watch(view, (loaded) => {
@@ -26,6 +28,7 @@ watch(view, (loaded) => {
 </script>
 
 <template>
+  <Page v-if="error"><Note>{{ problemSentence(error) }}</Note></Page>
   <Page v-if="view && !view.go_to">
     <h1>Search: {{ words }}<span :class="HEADING_COUNT_LOOK">{{ view.hits.length }}</span></h1>
     <DataTable>

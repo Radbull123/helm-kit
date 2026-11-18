@@ -1,10 +1,12 @@
 <script setup lang="ts">
 // One module's tasks as columns by status, under the filters that live in the URL.
 import { computed } from 'vue';
+import { problemSentence } from '../api/problems';
 import { boardView } from '../api/views';
 import Card from '../components/Card.vue';
 import FilterBar from '../components/FilterBar.vue';
 import { COLUMN_COUNT_LOOK } from '../components/looks';
+import Note from '../components/Note.vue';
 import Page from '../components/Page.vue';
 import Pill from '../components/Pill.vue';
 import TokenText from '../components/TokenText.vue';
@@ -15,11 +17,12 @@ import { boardGroups, RETIRED_ITERATION } from './boardChips';
 
 const props = defineProps<{ module: string }>();
 const { query, linkTo } = useListQuery('board');
-const { view, meta } = useView(() => boardView(props.module, query.value));
+const { view, meta, error } = useView(() => boardView(props.module, query.value));
 const groups = computed(() => (view.value ? boardGroups(view.value, linkTo) : []));
 </script>
 
 <template>
+  <Page v-if="error"><Note>{{ problemSentence(error) }}</Note></Page>
   <Page v-if="view">
     <h1>{{ `${module} board` }}</h1>
     <FilterBar :groups="groups" />

@@ -3,10 +3,12 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory } from 'vue-router';
 import { afterEach, expect, test, vi } from 'vitest';
 import App from './App.vue';
-import { BUILT_SCHEMA } from './api/client';
+import { api, BUILT_SCHEMA } from './api/client';
 import { homeView, searchView, type HomeEnvelope, type SearchEnvelope } from './api/views';
 import CountBadge from './components/CountBadge.vue';
 import Foot from './components/Foot.vue';
+import Note from './components/Note.vue';
+import { problemSentence } from './api/problems';
 import { createAppRouter } from './router';
 
 const FAILURE_NOTE = 'The last re-read failed (IsADirectoryError). Showing the copy read at 2026-11-18 08:00:00.';
@@ -40,7 +42,10 @@ test.each([
   expect(frame.getComponent(CountBadge).text()).toBe('3');
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 test('search__when_the_words_are_a_records_id__then_the_page_replaces_itself_with_that_record', async () => {
   const replace = vi.fn();
@@ -55,4 +60,16 @@ test('search__when_the_words_are_a_records_id__then_the_page_replaces_itself_wit
   await flushPromises();
 
   expect(replace).toHaveBeenCalledExactlyOnceWith('/r/BIL-001');
+});
+
+test('screen__when_its_own_read_is_refused__then_the_frame_shows_why_in_a_note', async () => {
+  // Only the screen's own read is asked: Home is seeded below and stays fresh.
+  vi.spyOn(api, 'GET').mockResolvedValue({ error: { schema: BUILT_SCHEMA, error: 'forbidden host' }, response: new Response(null, { status: 403 }) } as never);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  queryClient.setQueryData(homeView.key, homeEnvelope(''));
+  const router = createAppRouter(createMemoryHistory());
+  await router.push('/questions');
+
+  const frame = mount(App, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } });
+  await vi.waitFor(() => expect(frame.findAllComponents(Note).map((note) => note.text())).toEqual([problemSentence({ kind: 'refused', reason: 'forbidden host' })]));
 });

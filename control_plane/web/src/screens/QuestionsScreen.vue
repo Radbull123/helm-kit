@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // Every question as a table, under the filters that live in the URL; the headers sort it, the words filter is a GET form.
 import { computed } from 'vue';
+import { problemSentence } from '../api/problems';
 import { questionsView } from '../api/views';
 import DataTable from '../components/DataTable.vue';
 import FilterBar from '../components/FilterBar.vue';
 import Label from '../components/Label.vue';
 import { CELL_LOOKS, HEADING_COUNT_LOOK } from '../components/looks';
+import Note from '../components/Note.vue';
 import Page from '../components/Page.vue';
 import Pill from '../components/Pill.vue';
 import Pri from '../components/Pri.vue';
@@ -24,12 +26,13 @@ const COLUMNS = [['Pri', 'priority'], ['Id', 'id'], ['Question', 'title'], ['Sta
   ['Task', 'task'], ['Created', 'created']] as const;
 
 const { query, linkTo, carried } = useListQuery('questions');
-const { view, meta } = useView(() => questionsView(query.value));
+const { view, meta, error } = useView(() => questionsView(query.value));
 
 const groups = computed(() => (view.value ? questionsGroups(view.value, linkTo) : []));
 </script>
 
 <template>
+  <Page v-if="error"><Note>{{ problemSentence(error) }}</Note></Page>
   <Page v-if="view">
     <h1>Questions<span :class="HEADING_COUNT_LOOK">{{ view.rows.length }}</span></h1>
     <FilterBar :groups="groups">

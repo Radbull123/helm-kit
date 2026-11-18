@@ -1,11 +1,13 @@
 <script setup lang="ts">
 // Every decision as a table, under the filters that live in the URL; the foot says when the list holds rows back.
 import { computed } from 'vue';
+import { problemSentence } from '../api/problems';
 import { decisionsView } from '../api/views';
 import DataTable from '../components/DataTable.vue';
 import FilterBar from '../components/FilterBar.vue';
 import Foot from '../components/Foot.vue';
 import { BTN_BASE, BTN_LOOKS, CELL_LOOKS, HEADING_COUNT_LOOK } from '../components/looks';
+import Note from '../components/Note.vue';
 import Page from '../components/Page.vue';
 import Pill from '../components/Pill.vue';
 import SortHeader from '../components/SortHeader.vue';
@@ -23,13 +25,14 @@ const COLUMNS = [['Id', 'id'], ['Decision', 'title'], ['Status', 'status'], ['By
 const QUIET_BUTTON_LOOK = `${BTN_BASE} ${BTN_LOOKS.quiet}`;
 
 const { query, linkTo, carried } = useListQuery('decisions');
-const { view, meta } = useView(() => decisionsView(query.value));
+const { view, meta, error } = useView(() => decisionsView(query.value));
 
 const groups = computed(() => (view.value ? decisionsGroups(view.value, linkTo) : []));
 const heldBack = computed(() => (view.value ? heldBackLine(view.value.rows.length, view.value.matched) : null));
 </script>
 
 <template>
+  <Page v-if="error"><Note>{{ problemSentence(error) }}</Note></Page>
   <Page v-if="view">
     <h1>Decisions<span :class="HEADING_COUNT_LOOK">{{ view.matched }}</span></h1>
     <FilterBar :groups="groups">
