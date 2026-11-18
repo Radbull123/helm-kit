@@ -2,7 +2,7 @@
 import { createRouter, type Router, type RouterHistory, type RouteRecordRaw } from 'vue-router';
 import type { RecordCollection } from './api/tokens';
 import { boardNav, BRAND, DESIGN_NAV } from './frame';
-import { BOARD_ROUTE_PATH, DECISIONS_PATH, DESIGN_PATH, HOME_PATH, QUESTIONS_PATH, RECORD_ROUTE_PATH, SEARCH_PATH, UNLOCK_PATH } from './paths';
+import { BOARD_ROUTE_PATH, DECISIONS_PATH, DESIGN_PATH, HOME_PATH, QUESTIONS_PATH, RECORD_ROUTE_PATH, SEARCH_PATH, UNLOCK_PATH, WAITING_PATH } from './paths';
 import { BOARD_ROUTE, NOT_FOUND_ROUTE, RECORD_ROUTE } from './routeNames';
 import BoardScreen from './screens/BoardScreen.vue';
 import DecisionsScreen from './screens/DecisionsScreen.vue';
@@ -13,6 +13,7 @@ import QuestionsScreen from './screens/QuestionsScreen.vue';
 import RecordScreen from './screens/RecordScreen.vue';
 import SearchScreen from './screens/SearchScreen.vue';
 import UnlockScreen from './screens/UnlockScreen.vue';
+import WaitingScreen from './screens/WaitingScreen.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -35,6 +36,7 @@ const routes: readonly RouteRecordRaw[] = [
   { path: SEARCH_PATH, component: SearchScreen, meta: { title: 'Search' } },
   { path: RECORD_ROUTE_PATH, name: RECORD_ROUTE, component: RecordScreen, props: true, sensitive: true, meta: { title: 'Record' } },
   { path: UNLOCK_PATH, component: UnlockScreen, meta: { title: 'Unlock' } },
+  { path: WAITING_PATH, component: WaitingScreen, meta: { title: 'Waiting for you', nav: 'waiting' } },
   { path: '/:unknown(.*)*', name: NOT_FOUND_ROUTE, component: NotFoundScreen, meta: { title: 'Not found' } },
 ];
 

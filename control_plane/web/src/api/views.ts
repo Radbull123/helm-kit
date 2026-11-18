@@ -70,3 +70,12 @@ export function recordView(collection: RecordCollection, recordId: string): View
   const path: RecordApiPath = `/api/${collection}/{record_id}`;
   return { key: [path, recordId], load: (signal) => api.GET(path, { params: { path: { record_id: recordId } }, signal }) };
 }
+
+export type WaitingEnvelope = components['schemas']['Envelope_WaitingView_'];
+
+export function waitingView(query: ListQuery<'waiting'>): ViewSource<WaitingEnvelope> {
+  return {
+    key: ['/api/waiting', query],
+    load: (signal) => api.GET('/api/waiting', { params: { query }, signal }),
+  };
+}

@@ -30,3 +30,5 @@ export const NOTHING_WRITTEN_LINE = 'Nothing was written.';
 export function changedLine(seenTag: string, currentTag: string): string {
   return `This item changed after you opened it. You saw ${seenTag}; it is now ${currentTag}.`;
 }
+
+export const NOTHING_WAITING_LINE = 'Nothing waits on you here.';

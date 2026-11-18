@@ -3,7 +3,7 @@ import type { ApiError } from '../api/client';
 import type { RecordKind, Token } from '../api/tokens';
 import type { LabelHue, SortDirection } from '../components/looks';
 import type { RecordRef } from '../paths';
-import { ANSWER_HINT } from '../ownerSentences';
+import { ANSWER_HINT, NOTHING_WAITING_LINE } from '../ownerSentences';
 
 export const LEAD = 'The parts every page is built from. This page is drawn by the same components as the other pages, so it cannot drift from them.';
 export const CARD_LEAD = 'Five lines, always in this order: kind and id (priority at the right when the object has one), title, one context line, status and labels, one foot line.';
@@ -75,7 +75,7 @@ export const SAMPLE_ROWS = [
 ] as const;
 export const SAMPLE_TOKENS: readonly Token[] = [{ text: 'Blocks ' }, { id: 'TASK-001', kind: 'task' }, { text: ' until ' }, { pr: 42 }];
 export const SAMPLE_PR_BASE = 'https://github.com/acme/app/pull/';
-export const SAMPLE_NOTE = 'Nothing waits on you here.';
+export const SAMPLE_NOTE = NOTHING_WAITING_LINE;
 export const SAMPLE_PROBLEM: ApiError = { kind: 'not-found' };
 export const SAMPLE_SECTIONS = [
   { name: 'Question', text: 'Should the first release include the sorting controls?' },
