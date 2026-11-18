@@ -16,7 +16,7 @@ const READ_LINE = 'Read-only view of helm-memory, read at 2026-11-18 09:00:00.';
 
 function homeEnvelope(failureNote: string): HomeEnvelope {
   return {
-    schema: BUILT_SCHEMA, modules: ['billing'],
+    schema: BUILT_SCHEMA,
     meta: { memory_name: 'helm-memory', modules: ['billing'], loaded_at: LOADED_AT, failure_note: failureNote,
             waiting_total: 3, pr_url_base: null },
     view: { modules: [], columns: [], newest_decisions: [] },

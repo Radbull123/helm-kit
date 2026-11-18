@@ -71,7 +71,7 @@ class BoardView(FrozenModel):
 
 
 class BoardQuery(ListQuery):
-    iteration: str = Field("", alias="it")
+    iteration: str = ""
     status: Lenient[Literal["", BoardStatus]] = ""
     sort: Lenient[BoardOrder] = DEFAULT_ORDER
     direction: Lenient[Direction] = Field(ASCENDING, alias="dir", description="Counts only with a chosen sort: the default order, priority then id, has no direction.")

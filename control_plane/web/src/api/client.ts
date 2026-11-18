@@ -3,7 +3,8 @@ import createClient, { type Client } from 'openapi-fetch';
 import type { components, paths } from './types.gen';
 
 // The `schema` this front end reads; it moves only together with SCHEMA_VERSION in api/envelope.py.
-export const BUILT_SCHEMA = 1;
+type SchemaVersion = components['schemas']['ErrorEnvelope']['schema'];
+export const BUILT_SCHEMA: SchemaVersion = 2;
 
 const HTTP_SUCCESS_FIRST = 200;
 const HTTP_REDIRECT_FIRST = 300;

@@ -302,7 +302,7 @@ BILLING_ROADMAP = "modules/billing/roadmap.json"
 def served_tasks(client: TestClient) -> dict[str, dict[str, str]]:
     """Each module the home view lists, and the title of every task on its board."""
     modules = [module["module"] for module in client.get("/api/home").json()["view"]["modules"]]
-    return {module: {card["id"]: shown_text(card["title"]) for column in client.get(f"/api/board/{module}").json()["view"]["columns"] for card in column["cards"]}
+    return {module: {card["id"]: shown_text(card["title"]) for column in client.get(f"/api/modules/{module}/board").json()["view"]["columns"] for card in column["cards"]}
             for module in modules}
 
 

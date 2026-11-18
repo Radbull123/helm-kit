@@ -71,7 +71,7 @@
    }
   ]
  },
- "/api/board/billing?retired=1": {
+ "/api/modules/billing/board?retired=1": {
   "module": "billing",
   "iteration": "",
   "iterations": [
@@ -175,7 +175,7 @@
   "direction": "",
   "retired": true
  },
- "/api/board/billing?retired=1&sort=created&dir=desc": {
+ "/api/modules/billing/board?retired=1&sort=created&dir=desc": {
   "module": "billing",
   "iteration": "",
   "iterations": [
@@ -279,7 +279,7 @@
   "direction": "desc",
   "retired": true
  },
- "/api/board/billing?retired=1&it=it-1&status=pending": {
+ "/api/modules/billing/board?retired=1&iteration=it-1&status=pending": {
   "module": "billing",
   "iteration": "it-1",
   "iterations": [
@@ -328,7 +328,7 @@
   "direction": "",
   "retired": true
  },
- "/api/board/billing?retired=1&sort=ticket&dir=desc": {
+ "/api/modules/billing/board?retired=1&sort=ticket&dir=desc": {
   "module": "billing",
   "iteration": "",
   "iterations": [

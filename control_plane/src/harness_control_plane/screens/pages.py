@@ -131,7 +131,7 @@ def flipped_direction(current_sort: str, current_direction: str, column: str) ->
 
 def board_href(view: BoardView, **changes: str) -> str:
     """The board URL for the view's current filters with some changed; a value left empty drops its key."""
-    current = {"it": view.iteration, "status": view.status, "sort": view.sort, "dir": view.direction, "retired": SWITCH_ON if view.retired else ""}
+    current = {"iteration": view.iteration, "status": view.status, "sort": view.sort, "dir": view.direction, "retired": SWITCH_ON if view.retired else ""}
     params = {**current, **changes}
     if not params["sort"]:
         params["dir"] = ""
@@ -142,11 +142,11 @@ def retired_switch_changes(view: BoardView) -> dict[str, str]:
     """Turning the switch off also drops a chosen `retired` iteration, which would otherwise leave an empty board."""
     if not view.retired:
         return {"retired": SWITCH_ON}
-    return {"retired": "", "it": "" if view.iteration == RETIRED_ITERATION else view.iteration}
+    return {"retired": "", "iteration": "" if view.iteration == RETIRED_ITERATION else view.iteration}
 
 
 def board_controls(view: BoardView) -> str:
-    iterations = tool("all", board_href(view, it=""), not view.iteration) + "".join(tool(name, board_href(view, it=name), name == view.iteration) for name in view.iterations)
+    iterations = tool("all", board_href(view, iteration=""), not view.iteration) + "".join(tool(name, board_href(view, iteration=name), name == view.iteration) for name in view.iterations)
     statuses = tool("all", board_href(view, status=""), not view.status) + "".join(tool(name.replace("_", " "), board_href(view, status=name), name == view.status) for name in STATUSES)
     sorts = tool("priority", board_href(view, sort="", dir=""), not view.sort) + "".join(
         tool(f"{key} {components.SORT_ARROWS[direction]}", board_href(view, sort=key, dir=direction), view.sort == key and view.direction == direction)

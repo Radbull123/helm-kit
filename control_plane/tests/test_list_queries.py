@@ -18,7 +18,7 @@ from harness_control_plane.views.lists import ListEngine, SortColumn
 RETIRED_TASK = "BIL-005"
 RETIRED_ITERATION = "retired"
 UNKNOWN_VALUES = [
-    pytest.param("/api/board/billing?status=finished&sort=size&dir=sideways&retired=maybe", "/api/board/billing", id="board"),
+    pytest.param("/api/modules/billing/board?status=finished&sort=size&dir=sideways&retired=maybe", "/api/modules/billing/board", id="board"),
     pytest.param("/api/questions?module=nowhere&state=closed&priority=P7&blocking=perhaps&sort=size&dir=sideways", "/api/questions",
                  id="questions"),
     pytest.param("/api/decisions?status=lost&by=nobody&sort=size&dir=sideways&limit=some", "/api/decisions", id="decisions"),
@@ -39,7 +39,7 @@ def test_list__when_a_filter_value_is_unknown__then_the_list_is_the_one_its_defa
 
 @pytest.mark.parametrize(("query", "retired_shown"), [("", False), ("?retired=1", True)], ids=["not asked", "asked"])
 def test_board__when_retired_tasks_are_or_are_not_asked_for__then_they_show_only_when_asked(read_memory_project, query, retired_shown):
-    view = view_of(read_memory_project, f"/api/board/billing{query}")
+    view = view_of(read_memory_project, f"/api/modules/billing/board{query}")
     shown = {card["id"] for column in view["columns"] for card in column["cards"]}
     assert (RETIRED_TASK in shown, RETIRED_ITERATION in view["iterations"]) == (retired_shown, retired_shown)
 
@@ -49,7 +49,7 @@ SORT_VALUE_ALONE = [
                  ["Q-billing-0002", "Q-billing-0006", "Q-billing-0001", "Q-billing-0005", "Q-helm-0003"], id="questions: dir alone"),
     pytest.param("/api/decisions?sort=title", "title", "desc", ["D-CTO-0003", "D-P-0002", "D-T-0001", "D-CTO-0007"],
                  id="decisions: sort alone"),
-    pytest.param("/api/board/billing?retired=1&dir=desc", "", "", ["BIL-002", "BIL-005", "BIL-001", "BIL-003", "BIL-004"],
+    pytest.param("/api/modules/billing/board?retired=1&dir=desc", "", "", ["BIL-002", "BIL-005", "BIL-001", "BIL-003", "BIL-004"],
                  id="board: dir alone keeps the default order"),
 ]
 
@@ -142,11 +142,11 @@ LIST_ORDERS = [
                  id="decisions: title asc"),
     pytest.param("/api/decisions?sort=title&dir=desc", ["D-T-8999", "D-CTO-0001", "D-CTO-0010", "D-P-0002", "D-CTO-0006", "D-T-10000", "D-CTO-0005"],
                  id="decisions: title desc"),
-    pytest.param("/api/board/pay", ["PAY-005", "PAY-10", "PAY-1000", "PAY-999", "PAY-1001", "PAY-007"], id="board: default, priority 0 first"),
-    pytest.param("/api/board/pay?sort=ticket&dir=asc", ["PAY-005", "PAY-007", "PAY-10", "PAY-999", "PAY-1000", "PAY-1001"], id="board: ticket asc"),
-    pytest.param("/api/board/pay?sort=ticket&dir=desc", ["PAY-1001", "PAY-1000", "PAY-999", "PAY-10", "PAY-007", "PAY-005"], id="board: ticket desc"),
-    pytest.param("/api/board/pay?sort=created&dir=asc", ["PAY-999", "PAY-1000", "PAY-005", "PAY-10", "PAY-007", "PAY-1001"], id="board: created asc"),
-    pytest.param("/api/board/pay?sort=created&dir=desc", ["PAY-10", "PAY-005", "PAY-1000", "PAY-999", "PAY-007", "PAY-1001"], id="board: created desc"),
+    pytest.param("/api/modules/pay/board", ["PAY-005", "PAY-10", "PAY-1000", "PAY-999", "PAY-1001", "PAY-007"], id="board: default, priority 0 first"),
+    pytest.param("/api/modules/pay/board?sort=ticket&dir=asc", ["PAY-005", "PAY-007", "PAY-10", "PAY-999", "PAY-1000", "PAY-1001"], id="board: ticket asc"),
+    pytest.param("/api/modules/pay/board?sort=ticket&dir=desc", ["PAY-1001", "PAY-1000", "PAY-999", "PAY-10", "PAY-007", "PAY-005"], id="board: ticket desc"),
+    pytest.param("/api/modules/pay/board?sort=created&dir=asc", ["PAY-999", "PAY-1000", "PAY-005", "PAY-10", "PAY-007", "PAY-1001"], id="board: created asc"),
+    pytest.param("/api/modules/pay/board?sort=created&dir=desc", ["PAY-10", "PAY-005", "PAY-1000", "PAY-999", "PAY-007", "PAY-1001"], id="board: created desc"),
     pytest.param("/api/waiting", ["Q-pay-0004", "Q-pay-8999", "Q-pay-10000", "D-CTO-0005", "D-CTO-0001", "D-T-8999", "D-T-10000", "Q-pay-0002"],
                  id="waiting: default, priority"),
     pytest.param("/api/waiting?order=oldest", ["D-CTO-0005", "D-CTO-0001", "D-T-8999", "D-T-10000", "Q-pay-8999", "Q-pay-10000", "Q-pay-0004", "Q-pay-0002"],

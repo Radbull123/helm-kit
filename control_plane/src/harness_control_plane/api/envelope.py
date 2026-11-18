@@ -1,10 +1,10 @@
-"""Every /api reply is an envelope {schema, modules, meta, view} or {schema, error}; `meta` says which read of memory the view came from."""
+"""Every /api reply is an envelope {schema, meta, view} or {schema, error}; `meta` says which read of memory the view came from."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any, Generic, Self, TypeVar
+from typing import Any, Generic, Literal, Self, TypeVar
 
 from fastapi import Response
 from pydantic import ConfigDict, Field
@@ -14,7 +14,8 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.settings import WebSettings
 from harness_control_plane.snapshot import Snapshot
 
-SCHEMA_VERSION = 1
+SchemaVersion = Literal[2]
+SCHEMA_VERSION: SchemaVersion = 2
 NOT_FOUND = "not found"
 API_REPLY_HEADERS = {
     "Cache-Control": "no-store",
@@ -49,11 +50,10 @@ class VersionedReply(FrozenModel):
 
     model_config = ConfigDict(populate_by_name=True, json_schema_serialization_defaults_required=True)  # merged with FrozenModel's
 
-    schema_version: int = Field(SCHEMA_VERSION, alias="schema")
+    schema_version: SchemaVersion = Field(SCHEMA_VERSION, alias="schema")
 
 
 class Envelope(VersionedReply, Generic[ViewT]):
-    modules: list[str]
     meta: Meta
     view: ViewT
 
@@ -63,7 +63,7 @@ class ErrorEnvelope(VersionedReply):
 
 
 def envelope(snapshot: Snapshot, settings: WebSettings, view: Any) -> Envelope[Any]:
-    return Envelope(modules=snapshot.repository.modules, meta=Meta.of(snapshot, settings), view=view)
+    return Envelope(meta=Meta.of(snapshot, settings), view=view)
 
 
 def error(message: str) -> ErrorEnvelope:

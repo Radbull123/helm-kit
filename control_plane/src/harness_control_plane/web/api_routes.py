@@ -32,7 +32,7 @@ def home(services: ServicesDep) -> Envelope[Any]:
     return served_envelope(services, home_view)
 
 
-@api_router.get("/board/{module}", response_model=Envelope[BoardView])
+@api_router.get("/modules/{module}/board", response_model=Envelope[BoardView])
 def board(services: ServicesDep, module: str, query: BoardQueryDep) -> Envelope[Any]:
     return served_envelope(services, partial(board_view, module=module, query=query))
 

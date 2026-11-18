@@ -8,7 +8,7 @@ const META = {
   failure_note: '', waiting_total: 0, pr_url_base: null,
 };
 const HOME = { modules: [], columns: ['Pending', 'In progress', 'Blocked', 'Done'], newest_decisions: [] };
-const ENVELOPE = { schema: BUILT_SCHEMA, modules: ['billing'], meta: META, view: HOME };
+const ENVELOPE = { schema: BUILT_SCHEMA, meta: META, view: HOME };
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });

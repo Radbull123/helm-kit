@@ -76,6 +76,7 @@ def test_envelope__when_memory_is_read__then_meta_carries_the_read_time_and_a_no
 
     after = datetime.now(UTC)
     meta = reply["meta"]
+    assert (reply["schema"], "modules" in reply) == (2, False)
     assert before <= datetime.fromisoformat(meta["loaded_at"]) <= after
     assert (meta["memory_name"], meta["modules"], reply["view"]) == (MEMORY_FOLDER, [MODULE], first["view"])
     if reload_fails:
@@ -152,7 +153,7 @@ def test_api_reply__when_served__then_it_can_be_neither_stored_sniffed_nor_frame
 @pytest.mark.parametrize(("method", "path", "status", "message"), API_ERRORS)
 def test_api_error__when_a_request_fails__then_the_reply_is_an_error_envelope(memory_project, method, path, status, message):
     reply = api_client(memory_project).request(method, path)
-    assert (reply.status_code, reply.json()) == (status, {"schema": 1, "error": message})
+    assert (reply.status_code, reply.json()) == (status, {"schema": 2, "error": message})
 
 
 @pytest.mark.parametrize("path", DOCUMENTATION_PATHS)

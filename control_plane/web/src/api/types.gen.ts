@@ -4,23 +4,6 @@
  */
 
 export interface paths {
-    "/api/board/{module}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Board */
-        get: operations["board_api_board__module__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/decisions": {
         parameters: {
             query?: never;
@@ -47,6 +30,23 @@ export interface paths {
         };
         /** Home */
         get: operations["home_api_home_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/modules/{module}/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Board */
+        get: operations["board_api_modules__module__board_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -255,85 +255,78 @@ export interface components {
         /** Envelope[BoardView] */
         Envelope_BoardView_: {
             meta: components["schemas"]["Meta"];
-            /** Modules */
-            modules: string[];
             /**
              * Schema
-             * @default 1
+             * @default 2
+             * @constant
              */
-            schema: number;
+            schema: 2;
             view: components["schemas"]["BoardView"];
         };
         /** Envelope[DecisionsView] */
         Envelope_DecisionsView_: {
             meta: components["schemas"]["Meta"];
-            /** Modules */
-            modules: string[];
             /**
              * Schema
-             * @default 1
+             * @default 2
+             * @constant
              */
-            schema: number;
+            schema: 2;
             view: components["schemas"]["DecisionsView"];
         };
         /** Envelope[HomeView] */
         Envelope_HomeView_: {
             meta: components["schemas"]["Meta"];
-            /** Modules */
-            modules: string[];
             /**
              * Schema
-             * @default 1
+             * @default 2
+             * @constant
              */
-            schema: number;
+            schema: 2;
             view: components["schemas"]["HomeView"];
         };
         /** Envelope[QuestionsView] */
         Envelope_QuestionsView_: {
             meta: components["schemas"]["Meta"];
-            /** Modules */
-            modules: string[];
             /**
              * Schema
-             * @default 1
+             * @default 2
+             * @constant
              */
-            schema: number;
+            schema: 2;
             view: components["schemas"]["QuestionsView"];
         };
         /** Envelope[RecordView] */
         Envelope_RecordView_: {
             meta: components["schemas"]["Meta"];
-            /** Modules */
-            modules: string[];
             /**
              * Schema
-             * @default 1
+             * @default 2
+             * @constant
              */
-            schema: number;
+            schema: 2;
             view: components["schemas"]["RecordView"];
         };
         /** Envelope[SearchView] */
         Envelope_SearchView_: {
             meta: components["schemas"]["Meta"];
-            /** Modules */
-            modules: string[];
             /**
              * Schema
-             * @default 1
+             * @default 2
+             * @constant
              */
-            schema: number;
+            schema: 2;
             view: components["schemas"]["SearchView"];
         };
         /** Envelope[WaitingView] */
         Envelope_WaitingView_: {
             meta: components["schemas"]["Meta"];
-            /** Modules */
-            modules: string[];
             /**
              * Schema
-             * @default 1
+             * @default 2
+             * @constant
              */
-            schema: number;
+            schema: 2;
             view: components["schemas"]["WaitingView"];
         };
         /** ErrorEnvelope */
@@ -342,9 +335,10 @@ export interface components {
             error: string;
             /**
              * Schema
-             * @default 1
+             * @default 2
+             * @constant
              */
-            schema: number;
+            schema: 2;
         };
         /** Fact */
         Fact: {
@@ -658,62 +652,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    board_api_board__module__get: {
-        parameters: {
-            query?: {
-                it?: string;
-                status?: "" | "pending" | "in_progress" | "blocked" | "done";
-                sort?: "" | "created" | "ticket";
-                /** @description Counts only with a chosen sort: the default order, priority then id, has no direction. */
-                dir?: "asc" | "desc";
-                retired?: "" | "1";
-            };
-            header?: never;
-            path: {
-                module: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Envelope_BoardView_"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
     decisions_api_decisions_get: {
         parameters: {
             query?: {
@@ -784,6 +722,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_HomeView_"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    board_api_modules__module__board_get: {
+        parameters: {
+            query?: {
+                iteration?: string;
+                status?: "" | "pending" | "in_progress" | "blocked" | "done";
+                sort?: "" | "created" | "ticket";
+                /** @description Counts only with a chosen sort: the default order, priority then id, has no direction. */
+                dir?: "asc" | "desc";
+                retired?: "" | "1";
+            };
+            header?: never;
+            path: {
+                module: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_BoardView_"];
                 };
             };
             /** @description Not Found */
