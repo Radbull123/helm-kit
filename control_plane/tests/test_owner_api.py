@@ -35,6 +35,7 @@ from control_plane.tests.owner_runs import (
     unlock,
     with_last_character_changed,
 )
+from control_plane.tests.read_memory import OPEN_QUESTION_OUTSIDE_WAITING, READ_MEMORY_FILES, memory_locations
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKey
 from harness_control_plane.owner.runner import NOT_STARTED_REASON, CliResult
 from harness_control_plane.owner.unlock import UnlockCodes
@@ -484,12 +485,14 @@ def test_reply__when_written__then_the_next_read_shows_it_without_waiting_for_th
 @pytest.mark.parametrize(("asked", "waiting_type"), [
     pytest.param(lambda csrf: verdict_fields(csrf), "decision", id="a decision"),
     pytest.param(lambda csrf: answer_fields(csrf, "Q-billing-0006"), "owner-question", id="an owner question"),
+    pytest.param(lambda csrf: answer_fields(csrf, "Q-shipping-0008"), "open-question", id="an open question Waiting does not list"),
     pytest.param(lambda csrf: answer_fields(csrf, "Q-shipping-0004"), None, id="a question that does not wait"),
 ])
 def test_preview__when_the_cli_previews__then_the_reply_carries_its_preview_a_confirmation_and_the_item_s_waiting_type(
-    read_memory_project, owner_key_set, asked, waiting_type
+    tmp_path, git_environ, owner_key_set, asked, waiting_type
 ):
-    client = owner_client(owner_app(read_memory_project, runner=ScriptedRunner()))
+    locations = memory_locations(tmp_path, git_environ, {**READ_MEMORY_FILES, **OPEN_QUESTION_OUTSIDE_WAITING})
+    client = owner_client(owner_app(locations, runner=ScriptedRunner()))
     login = log_in(client, time.time())
 
     reply = post_form(client, PREVIEWS, asked(login.csrf), login.headers())

@@ -163,7 +163,8 @@ def end_login(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep
 
 class PreviewView(FrozenModel):
     """What the write would do, as the CLI's dry run says; `confirm` lets this login write exactly it within 10 minutes;
-    `waiting_type` is the type the item has in Waiting for you, None when it does not wait."""
+    `waiting_type` is the type the item has in Waiting for you ("open-question" for an open question it does not list), None when it
+    is neither."""
 
     result: CliResult
     confirm: str

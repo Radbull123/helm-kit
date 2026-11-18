@@ -12,13 +12,9 @@ import pytest
 from starlette.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import PUBLIC_PORT, REPOSITORY_ROOT, control_plane_app, shown_text
-from control_plane.tests.read_memory import READ_MEMORY_FILES, memory_locations, record_text
+from control_plane.tests.read_memory import OPEN_QUESTION_OUTSIDE_WAITING, READ_MEMORY_FILES, memory_locations, record_text
 from harness_control_plane.layout import ProjectLocations
 from helm_kit.runner import ToolRunner
-
-OPEN_QUESTION_OUTSIDE_WAITING = {"inbox/helm/Q-shipping-0008.md": record_text(
-    {"id": "Q-shipping-0008", "status": "open", "module": "shipping", "recorded_at": "2026-11-06T09:00:00Z"},
-    "Q-shipping-0008 · Which printer prints the returns label?", {"Question": "Old or new?", "What the team would do": "Use the new printer."})}
 
 
 def api_client(locations: ProjectLocations) -> TestClient:

@@ -166,7 +166,8 @@ def reply_item(repository: RecordRepository, waiting: list[WaitingItem], record_
 
 
 def reply_type_of(repository: RecordRepository, waiting: list[WaitingItem], target_id: str, is_verdict: bool) -> ReplyType | None:
-    """The type the item has in Waiting for you: a verdict targets the bound decision, an answer the question shown; None when it does not wait."""
+    """The type the item has in Waiting for you: a verdict targets the bound decision, an answer the question shown. An open question
+    Waiting does not list is still an "open-question"; None when the target is neither."""
     for item in waiting:
         if (item.type in VERDICT_TYPES) == is_verdict and target_id == (item.bound_id if is_verdict else item.id):
             return item.type
