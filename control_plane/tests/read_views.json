@@ -1,0 +1,2887 @@
+{
+ "/api/home": {
+  "modules": [
+   {
+    "module": "billing",
+    "counts": {
+     "pending": 2,
+     "in_progress": 1,
+     "blocked": 1,
+     "done": 1
+    },
+    "open_questions": 0
+   },
+   {
+    "module": "shipping",
+    "counts": {
+     "pending": 0,
+     "in_progress": 0,
+     "blocked": 0,
+     "done": 1
+    },
+    "open_questions": 0
+   }
+  ],
+  "columns": [
+   "Pending",
+   "In progress",
+   "Blocked",
+   "Done"
+  ],
+  "newest_decisions": [
+   {
+    "id": "D-CTO-0007",
+    "kind": "decision",
+    "kind_label": "Decision",
+    "status": "pending-review",
+    "title": "Archive paid invoices after a year",
+    "created": "2026-11-05",
+    "decided_by": "default:policy",
+    "question": ""
+   },
+   {
+    "id": "D-CTO-0003",
+    "kind": "decision",
+    "kind_label": "Decision",
+    "status": "pending-review",
+    "title": "Retry a payment three times",
+    "created": "2026-11-04",
+    "decided_by": "lead",
+    "question": "Q-billing-0002"
+   },
+   {
+    "id": "D-T-0001",
+    "kind": "decision",
+    "kind_label": "Decision",
+    "status": "active",
+    "title": "Invoices go out in euro",
+    "created": "2026-11-01",
+    "decided_by": "human:owner",
+    "question": ""
+   },
+   {
+    "id": "D-P-0002",
+    "kind": "decision",
+    "kind_label": "Decision",
+    "status": "superseded",
+    "title": "Keep the old label printer",
+    "created": "2026-10-30",
+    "decided_by": "human:anna",
+    "question": "Q-shipping-0004"
+   }
+  ]
+ },
+ "/api/board/billing?retired=1": {
+  "module": "billing",
+  "iteration": "",
+  "iterations": [
+   "it-1",
+   "it-2",
+   "retired"
+  ],
+  "columns": [
+   {
+    "status": "pending",
+    "label": "Pending",
+    "cards": [
+     {
+      "id": "BIL-002",
+      "title": [
+       {
+        "text": "Retry a failed payment"
+       }
+      ],
+      "iteration": "it-1",
+      "priority": "P2",
+      "open_questions": 1,
+      "decisions": 1,
+      "created": "2026-11-02"
+     },
+     {
+      "id": "BIL-005",
+      "title": [
+       {
+        "text": "Fax the invoice"
+       }
+      ],
+      "iteration": "retired",
+      "priority": "P3",
+      "open_questions": 0,
+      "decisions": 0,
+      "created": "2026-11-02"
+     }
+    ]
+   },
+   {
+    "status": "in_progress",
+    "label": "In progress",
+    "cards": [
+     {
+      "id": "BIL-001",
+      "title": [
+       {
+        "text": "Send the invoice"
+       }
+      ],
+      "iteration": "it-1",
+      "priority": "P1",
+      "open_questions": 1,
+      "decisions": 1,
+      "created": "2026-11-02"
+     }
+    ]
+   },
+   {
+    "status": "blocked",
+    "label": "Blocked",
+    "cards": [
+     {
+      "id": "BIL-003",
+      "title": [
+       {
+        "text": "Refund by card"
+       }
+      ],
+      "iteration": "it-2",
+      "priority": 0,
+      "open_questions": 1,
+      "decisions": 0,
+      "created": "2026-11-02"
+     }
+    ]
+   },
+   {
+    "status": "done",
+    "label": "Done",
+    "cards": [
+     {
+      "id": "BIL-004",
+      "title": [
+       {
+        "text": "Export to the ledger"
+       }
+      ],
+      "iteration": "it-2",
+      "priority": null,
+      "open_questions": 0,
+      "decisions": 0,
+      "created": "2026-11-02"
+     }
+    ]
+   }
+  ],
+  "status": "",
+  "sort": "",
+  "direction": "",
+  "retired": true
+ },
+ "/api/board/billing?retired=1&sort=created&dir=desc": {
+  "module": "billing",
+  "iteration": "",
+  "iterations": [
+   "it-1",
+   "it-2",
+   "retired"
+  ],
+  "columns": [
+   {
+    "status": "pending",
+    "label": "Pending",
+    "cards": [
+     {
+      "id": "BIL-005",
+      "title": [
+       {
+        "text": "Fax the invoice"
+       }
+      ],
+      "iteration": "retired",
+      "priority": "P3",
+      "open_questions": 0,
+      "decisions": 0,
+      "created": "2026-11-02"
+     },
+     {
+      "id": "BIL-002",
+      "title": [
+       {
+        "text": "Retry a failed payment"
+       }
+      ],
+      "iteration": "it-1",
+      "priority": "P2",
+      "open_questions": 1,
+      "decisions": 1,
+      "created": "2026-11-02"
+     }
+    ]
+   },
+   {
+    "status": "in_progress",
+    "label": "In progress",
+    "cards": [
+     {
+      "id": "BIL-001",
+      "title": [
+       {
+        "text": "Send the invoice"
+       }
+      ],
+      "iteration": "it-1",
+      "priority": "P1",
+      "open_questions": 1,
+      "decisions": 1,
+      "created": "2026-11-02"
+     }
+    ]
+   },
+   {
+    "status": "blocked",
+    "label": "Blocked",
+    "cards": [
+     {
+      "id": "BIL-003",
+      "title": [
+       {
+        "text": "Refund by card"
+       }
+      ],
+      "iteration": "it-2",
+      "priority": 0,
+      "open_questions": 1,
+      "decisions": 0,
+      "created": "2026-11-02"
+     }
+    ]
+   },
+   {
+    "status": "done",
+    "label": "Done",
+    "cards": [
+     {
+      "id": "BIL-004",
+      "title": [
+       {
+        "text": "Export to the ledger"
+       }
+      ],
+      "iteration": "it-2",
+      "priority": null,
+      "open_questions": 0,
+      "decisions": 0,
+      "created": "2026-11-02"
+     }
+    ]
+   }
+  ],
+  "status": "",
+  "sort": "created",
+  "direction": "desc",
+  "retired": true
+ },
+ "/api/board/billing?retired=1&it=it-1&status=pending": {
+  "module": "billing",
+  "iteration": "it-1",
+  "iterations": [
+   "it-1",
+   "it-2",
+   "retired"
+  ],
+  "columns": [
+   {
+    "status": "pending",
+    "label": "Pending",
+    "cards": [
+     {
+      "id": "BIL-002",
+      "title": [
+       {
+        "text": "Retry a failed payment"
+       }
+      ],
+      "iteration": "it-1",
+      "priority": "P2",
+      "open_questions": 1,
+      "decisions": 1,
+      "created": "2026-11-02"
+     }
+    ]
+   },
+   {
+    "status": "in_progress",
+    "label": "In progress",
+    "cards": []
+   },
+   {
+    "status": "blocked",
+    "label": "Blocked",
+    "cards": []
+   },
+   {
+    "status": "done",
+    "label": "Done",
+    "cards": []
+   }
+  ],
+  "status": "pending",
+  "sort": "",
+  "direction": "",
+  "retired": true
+ },
+ "/api/board/billing?retired=1&sort=ticket&dir=desc": {
+  "module": "billing",
+  "iteration": "",
+  "iterations": [
+   "it-1",
+   "it-2",
+   "retired"
+  ],
+  "columns": [
+   {
+    "status": "pending",
+    "label": "Pending",
+    "cards": [
+     {
+      "id": "BIL-005",
+      "title": [
+       {
+        "text": "Fax the invoice"
+       }
+      ],
+      "iteration": "retired",
+      "priority": "P3",
+      "open_questions": 0,
+      "decisions": 0,
+      "created": "2026-11-02"
+     },
+     {
+      "id": "BIL-002",
+      "title": [
+       {
+        "text": "Retry a failed payment"
+       }
+      ],
+      "iteration": "it-1",
+      "priority": "P2",
+      "open_questions": 1,
+      "decisions": 1,
+      "created": "2026-11-02"
+     }
+    ]
+   },
+   {
+    "status": "in_progress",
+    "label": "In progress",
+    "cards": [
+     {
+      "id": "BIL-001",
+      "title": [
+       {
+        "text": "Send the invoice"
+       }
+      ],
+      "iteration": "it-1",
+      "priority": "P1",
+      "open_questions": 1,
+      "decisions": 1,
+      "created": "2026-11-02"
+     }
+    ]
+   },
+   {
+    "status": "blocked",
+    "label": "Blocked",
+    "cards": [
+     {
+      "id": "BIL-003",
+      "title": [
+       {
+        "text": "Refund by card"
+       }
+      ],
+      "iteration": "it-2",
+      "priority": 0,
+      "open_questions": 1,
+      "decisions": 0,
+      "created": "2026-11-02"
+     }
+    ]
+   },
+   {
+    "status": "done",
+    "label": "Done",
+    "cards": [
+     {
+      "id": "BIL-004",
+      "title": [
+       {
+        "text": "Export to the ledger"
+       }
+      ],
+      "iteration": "it-2",
+      "priority": null,
+      "open_questions": 0,
+      "decisions": 0,
+      "created": "2026-11-02"
+     }
+    ]
+   }
+  ],
+  "status": "",
+  "sort": "ticket",
+  "direction": "desc",
+  "retired": true
+ },
+ "/api/record/BIL-001": {
+  "id": "BIL-001",
+  "kind": "task",
+  "kind_label": "Task",
+  "module": "billing",
+  "status": "in_progress",
+  "title": [
+   {
+    "text": "Send the invoice"
+   }
+  ],
+  "facts": [
+   {
+    "label": "Iteration",
+    "tokens": [
+     {
+      "text": "it-1"
+     }
+    ]
+   },
+   {
+    "label": "Iteration goal",
+    "tokens": [
+     {
+      "text": "Invoices go out"
+     }
+    ]
+   },
+   {
+    "label": "Priority",
+    "tokens": [
+     {
+      "text": "P1"
+     }
+    ]
+   }
+  ],
+  "sections": [
+   {
+    "name": "Done when",
+    "tokens": [
+     {
+      "text": "• the invoice reaches the customer"
+     }
+    ]
+   }
+  ],
+  "answer": null,
+  "related": [
+   {
+    "relation": "questions",
+    "label": "Questions",
+    "items": [
+     {
+      "id": "Q-billing-0001",
+      "kind": "question",
+      "kind_label": "Question",
+      "status": "open",
+      "title": "Which currency does the invoice use?",
+      "created": "2026-11-03",
+      "decided_by": "",
+      "question": ""
+     }
+    ]
+   },
+   {
+    "relation": "decisions",
+    "label": "Decisions",
+    "items": [
+     {
+      "id": "D-T-0001",
+      "kind": "decision",
+      "kind_label": "Decision",
+      "status": "active",
+      "title": "Invoices go out in euro",
+      "created": "2026-11-01",
+      "decided_by": "human:owner",
+      "question": ""
+     }
+    ]
+   },
+   {
+    "relation": "actions",
+    "label": "Actions (external steps)",
+    "items": [
+     {
+      "id": "A-billing-0001",
+      "kind": "action",
+      "kind_label": "Action",
+      "status": "done",
+      "title": "deploy: staging",
+      "created": "2026-11-02",
+      "decided_by": "",
+      "question": ""
+     }
+    ]
+   }
+  ],
+  "prs": [],
+  "created": "2026-11-02",
+  "reply": null
+ },
+ "/api/record/Q-billing-0001": {
+  "id": "Q-billing-0001",
+  "kind": "question",
+  "kind_label": "Question",
+  "module": "",
+  "status": "open",
+  "title": [
+   {
+    "text": "Which currency does the invoice use?"
+   }
+  ],
+  "facts": [
+   {
+    "label": "Where",
+    "tokens": [
+     {
+      "text": "open"
+     }
+    ]
+   },
+   {
+    "label": "Priority",
+    "tokens": [
+     {
+      "text": "P1"
+     }
+    ]
+   },
+   {
+    "label": "Blocks work",
+    "tokens": [
+     {
+      "text": "true"
+     }
+    ]
+   },
+   {
+    "label": "From → to",
+    "tokens": [
+     {
+      "text": "lead → owner"
+     }
+    ]
+   },
+   {
+    "label": "Task",
+    "tokens": [
+     {
+      "id": "BIL-001"
+     }
+    ]
+   },
+   {
+    "label": "Tags",
+    "tokens": [
+     {
+      "text": "owner"
+     }
+    ]
+   },
+   {
+    "label": "Asked",
+    "tokens": [
+     {
+      "text": "2026-11-03T10:00:00Z"
+     }
+    ]
+   }
+  ],
+  "sections": [
+   {
+    "name": "Question",
+    "tokens": [
+     {
+      "text": "Euro, or the customer's own currency?"
+     }
+    ]
+   },
+   {
+    "name": "Options",
+    "tokens": [
+     {
+      "text": "Euro only; both."
+     }
+    ]
+   },
+   {
+    "name": "What the team would do",
+    "tokens": [
+     {
+      "text": "Euro only, as "
+     },
+     {
+      "id": "D-T-0001"
+     },
+     {
+      "text": " says; see "
+     },
+     {
+      "pr": 12
+     },
+     {
+      "text": "."
+     }
+    ]
+   }
+  ],
+  "answer": null,
+  "related": [
+   {
+    "relation": "tasks",
+    "label": "Tasks",
+    "items": [
+     {
+      "id": "BIL-001",
+      "kind": "task",
+      "kind_label": "Task",
+      "status": "in_progress",
+      "title": "Send the invoice",
+      "created": "2026-11-02",
+      "decided_by": "",
+      "question": ""
+     }
+    ]
+   },
+   {
+    "relation": "escalations",
+    "label": "Escalations",
+    "items": [
+     {
+      "id": "E-0001",
+      "kind": "escalation",
+      "kind_label": "Escalation",
+      "status": "open",
+      "title": "The currency blocks the invoice",
+      "created": "2026-11-03",
+      "decided_by": "",
+      "question": ""
+     }
+    ]
+   }
+  ],
+  "prs": [
+   12
+  ],
+  "created": "2026-11-03",
+  "reply": {
+   "type": "escalation",
+   "id": "Q-billing-0001",
+   "bound_id": "E-0001",
+   "rec_tag": "rec:15549e03",
+   "bound_section": "Recommendation",
+   "module": "",
+   "status": "open",
+   "priority": "P1",
+   "created": "2026-11-03",
+   "title": "Which currency does the invoice use?",
+   "sections": [
+    {
+     "name": "Question",
+     "tokens": [
+      {
+       "text": "Euro, or the customer's own currency?"
+      }
+     ]
+    },
+    {
+     "name": "Options",
+     "tokens": [
+      {
+       "text": "Euro only; both."
+      }
+     ]
+    },
+    {
+     "name": "Recommendation",
+     "tokens": [
+      {
+       "text": "Euro only."
+      }
+     ]
+    }
+   ],
+   "held_decision": "",
+   "held_statement": "",
+   "digest_day": "",
+   "bound_sections": [
+    {
+     "name": "Options",
+     "tokens": [
+      {
+       "text": "Euro only; both."
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "/api/record/Q-shipping-0004": {
+  "id": "Q-shipping-0004",
+  "kind": "question",
+  "kind_label": "Question",
+  "module": "",
+  "status": "answered",
+  "title": [
+   {
+    "text": "Which label printer do we use?"
+   }
+  ],
+  "facts": [
+   {
+    "label": "Where",
+    "tokens": [
+     {
+      "text": "closed"
+     }
+    ]
+   },
+   {
+    "label": "From → to",
+    "tokens": [
+     {
+      "text": "? → ?"
+     }
+    ]
+   },
+   {
+    "label": "Task",
+    "tokens": [
+     {
+      "id": "SHP-001"
+     }
+    ]
+   },
+   {
+    "label": "Asked",
+    "tokens": [
+     {
+      "text": "2026-10-30T09:00:00Z"
+     }
+    ]
+   }
+  ],
+  "sections": [
+   {
+    "name": "Question",
+    "tokens": [
+     {
+      "text": "The old one or the new one?"
+     }
+    ]
+   }
+  ],
+  "answer": {
+   "decision": [
+    {
+     "id": "D-T-0001"
+    }
+   ],
+   "replaced": [
+    {
+     "id": "D-P-0002"
+    }
+   ],
+   "by": "human:owner",
+   "at": "2026-10-31T09:00:00Z",
+   "text": [
+    {
+     "text": "Keep the old printer for now."
+    }
+   ]
+  },
+  "related": [
+   {
+    "relation": "tasks",
+    "label": "Tasks",
+    "items": [
+     {
+      "id": "SHP-001",
+      "kind": "task",
+      "kind_label": "Task",
+      "status": "done",
+      "title": "Print the label",
+      "created": "2026-11-02",
+      "decided_by": "",
+      "question": ""
+     }
+    ]
+   },
+   {
+    "relation": "decisions",
+    "label": "Decisions",
+    "items": [
+     {
+      "id": "D-T-0001",
+      "kind": "decision",
+      "kind_label": "Decision",
+      "status": "active",
+      "title": "Invoices go out in euro",
+      "created": "2026-11-01",
+      "decided_by": "human:owner",
+      "question": ""
+     },
+     {
+      "id": "D-P-0002",
+      "kind": "decision",
+      "kind_label": "Decision",
+      "status": "superseded",
+      "title": "Keep the old label printer",
+      "created": "2026-10-30",
+      "decided_by": "human:anna",
+      "question": "Q-shipping-0004"
+     }
+    ]
+   }
+  ],
+  "prs": [],
+  "created": "2026-10-30",
+  "reply": null
+ },
+ "/api/record/D-CTO-0003": {
+  "id": "D-CTO-0003",
+  "kind": "decision",
+  "kind_label": "Decision",
+  "module": "",
+  "status": "pending-review",
+  "title": [
+   {
+    "text": "Retry a payment three times"
+   }
+  ],
+  "facts": [
+   {
+    "label": "Decided by",
+    "tokens": [
+     {
+      "text": "lead"
+     }
+    ]
+   },
+   {
+    "label": "Question",
+    "tokens": [
+     {
+      "id": "Q-billing-0002"
+     }
+    ]
+   },
+   {
+    "label": "Recorded",
+    "tokens": [
+     {
+      "text": "2026-11-04T12:00:00Z"
+     }
+    ]
+   }
+  ],
+  "sections": [
+   {
+    "name": "Decision",
+    "tokens": [
+     {
+      "text": "Retry three times, a day apart."
+     }
+    ]
+   }
+  ],
+  "answer": null,
+  "related": [
+   {
+    "relation": "questions",
+    "label": "Questions",
+    "items": [
+     {
+      "id": "Q-billing-0002",
+      "kind": "question",
+      "kind_label": "Question",
+      "status": "partial",
+      "title": "How often do we retry a payment?",
+      "created": "2026-11-04",
+      "decided_by": "",
+      "question": ""
+     }
+    ]
+   }
+  ],
+  "prs": [],
+  "created": "2026-11-04",
+  "reply": {
+   "type": "held-default",
+   "id": "Q-billing-0002",
+   "bound_id": "D-CTO-0003",
+   "rec_tag": "rec:51ab66d6",
+   "bound_section": "Decision",
+   "module": "",
+   "status": "partial",
+   "priority": "P2",
+   "created": "2026-11-04",
+   "title": "How often do we retry a payment?",
+   "sections": [
+    {
+     "name": "Question",
+     "tokens": [
+      {
+       "text": "Three times or five?"
+      }
+     ]
+    },
+    {
+     "name": "Decision",
+     "tokens": [
+      {
+       "text": "Retry three times, a day apart."
+      }
+     ]
+    }
+   ],
+   "held_decision": "D-CTO-0003",
+   "held_statement": "Retry three times, a day apart.",
+   "digest_day": "",
+   "bound_sections": []
+  }
+ },
+ "/api/questions?state=all": {
+  "module": "",
+  "state": "all",
+  "rows": [
+   {
+    "id": "Q-billing-0005",
+    "kind": "question",
+    "status": "open",
+    "title": "May a refund skip review?",
+    "module": "",
+    "priority": "P0",
+    "blocking": false,
+    "task": [
+     {
+      "id": "BIL-003"
+     }
+    ],
+    "created": "2026-11-05"
+   },
+   {
+    "id": "Q-billing-0001",
+    "kind": "question",
+    "status": "open",
+    "title": "Which currency does the invoice use?",
+    "module": "",
+    "priority": "P1",
+    "blocking": true,
+    "task": [
+     {
+      "id": "BIL-001"
+     }
+    ],
+    "created": "2026-11-03"
+   },
+   {
+    "id": "Q-billing-0002",
+    "kind": "question",
+    "status": "partial",
+    "title": "How often do we retry a payment?",
+    "module": "",
+    "priority": "P2",
+    "blocking": false,
+    "task": [
+     {
+      "id": "BIL-002"
+     }
+    ],
+    "created": "2026-11-04"
+   },
+   {
+    "id": "Q-billing-0006",
+    "kind": "question",
+    "status": "open",
+    "title": "May the team send invoices by email?",
+    "module": "",
+    "priority": "P2",
+    "blocking": false,
+    "task": [],
+    "created": "2026-11-06"
+   },
+   {
+    "id": "Q-helm-0003",
+    "kind": "question",
+    "status": "open",
+    "title": "Which digest day suits the owner?",
+    "module": "",
+    "priority": null,
+    "blocking": false,
+    "task": [],
+    "created": "2026-11-04"
+   },
+   {
+    "id": "Q-shipping-0004",
+    "kind": "question",
+    "status": "answered",
+    "title": "Which label printer do we use?",
+    "module": "",
+    "priority": null,
+    "blocking": false,
+    "task": [
+     {
+      "id": "SHP-001"
+     }
+    ],
+    "created": "2026-10-30"
+   }
+  ],
+  "priority": "",
+  "blocking": false,
+  "q": "",
+  "sort": "priority",
+  "direction": "asc",
+  "state_counts": {
+   "open": 5,
+   "all": 6
+  },
+  "module_counts": {
+   "billing": 0,
+   "shipping": 0
+  },
+  "priority_counts": {
+   "P0": 1,
+   "P1": 1,
+   "P2": 2,
+   "P3": 0,
+   "none": 2
+  },
+  "blocking_counts": {
+   "any": 6,
+   "yes": 1
+  }
+ },
+ "/api/questions?module=billing&priority=P1&blocking=1": {
+  "module": "billing",
+  "state": "open",
+  "rows": [],
+  "priority": "P1",
+  "blocking": true,
+  "q": "",
+  "sort": "priority",
+  "direction": "asc",
+  "state_counts": {
+   "open": 0,
+   "all": 0
+  },
+  "module_counts": {
+   "billing": 0,
+   "shipping": 0
+  },
+  "priority_counts": {
+   "P0": 0,
+   "P1": 0,
+   "P2": 0,
+   "P3": 0,
+   "none": 0
+  },
+  "blocking_counts": {
+   "any": 0,
+   "yes": 0
+  }
+ },
+ "/api/questions?state=all&sort=created&dir=desc": {
+  "module": "",
+  "state": "all",
+  "rows": [
+   {
+    "id": "Q-billing-0006",
+    "kind": "question",
+    "status": "open",
+    "title": "May the team send invoices by email?",
+    "module": "",
+    "priority": "P2",
+    "blocking": false,
+    "task": [],
+    "created": "2026-11-06"
+   },
+   {
+    "id": "Q-billing-0005",
+    "kind": "question",
+    "status": "open",
+    "title": "May a refund skip review?",
+    "module": "",
+    "priority": "P0",
+    "blocking": false,
+    "task": [
+     {
+      "id": "BIL-003"
+     }
+    ],
+    "created": "2026-11-05"
+   },
+   {
+    "id": "Q-billing-0002",
+    "kind": "question",
+    "status": "partial",
+    "title": "How often do we retry a payment?",
+    "module": "",
+    "priority": "P2",
+    "blocking": false,
+    "task": [
+     {
+      "id": "BIL-002"
+     }
+    ],
+    "created": "2026-11-04"
+   },
+   {
+    "id": "Q-helm-0003",
+    "kind": "question",
+    "status": "open",
+    "title": "Which digest day suits the owner?",
+    "module": "",
+    "priority": null,
+    "blocking": false,
+    "task": [],
+    "created": "2026-11-04"
+   },
+   {
+    "id": "Q-billing-0001",
+    "kind": "question",
+    "status": "open",
+    "title": "Which currency does the invoice use?",
+    "module": "",
+    "priority": "P1",
+    "blocking": true,
+    "task": [
+     {
+      "id": "BIL-001"
+     }
+    ],
+    "created": "2026-11-03"
+   },
+   {
+    "id": "Q-shipping-0004",
+    "kind": "question",
+    "status": "answered",
+    "title": "Which label printer do we use?",
+    "module": "",
+    "priority": null,
+    "blocking": false,
+    "task": [
+     {
+      "id": "SHP-001"
+     }
+    ],
+    "created": "2026-10-30"
+   }
+  ],
+  "priority": "",
+  "blocking": false,
+  "q": "",
+  "sort": "created",
+  "direction": "desc",
+  "state_counts": {
+   "open": 5,
+   "all": 6
+  },
+  "module_counts": {
+   "billing": 0,
+   "shipping": 0
+  },
+  "priority_counts": {
+   "P0": 1,
+   "P1": 1,
+   "P2": 2,
+   "P3": 0,
+   "none": 2
+  },
+  "blocking_counts": {
+   "any": 6,
+   "yes": 1
+  }
+ },
+ "/api/questions?state=all&sort=task&dir=desc": {
+  "module": "",
+  "state": "all",
+  "rows": [
+   {
+    "id": "Q-shipping-0004",
+    "kind": "question",
+    "status": "answered",
+    "title": "Which label printer do we use?",
+    "module": "",
+    "priority": null,
+    "blocking": false,
+    "task": [
+     {
+      "id": "SHP-001"
+     }
+    ],
+    "created": "2026-10-30"
+   },
+   {
+    "id": "Q-billing-0005",
+    "kind": "question",
+    "status": "open",
+    "title": "May a refund skip review?",
+    "module": "",
+    "priority": "P0",
+    "blocking": false,
+    "task": [
+     {
+      "id": "BIL-003"
+     }
+    ],
+    "created": "2026-11-05"
+   },
+   {
+    "id": "Q-billing-0002",
+    "kind": "question",
+    "status": "partial",
+    "title": "How often do we retry a payment?",
+    "module": "",
+    "priority": "P2",
+    "blocking": false,
+    "task": [
+     {
+      "id": "BIL-002"
+     }
+    ],
+    "created": "2026-11-04"
+   },
+   {
+    "id": "Q-billing-0001",
+    "kind": "question",
+    "status": "open",
+    "title": "Which currency does the invoice use?",
+    "module": "",
+    "priority": "P1",
+    "blocking": true,
+    "task": [
+     {
+      "id": "BIL-001"
+     }
+    ],
+    "created": "2026-11-03"
+   },
+   {
+    "id": "Q-billing-0006",
+    "kind": "question",
+    "status": "open",
+    "title": "May the team send invoices by email?",
+    "module": "",
+    "priority": "P2",
+    "blocking": false,
+    "task": [],
+    "created": "2026-11-06"
+   },
+   {
+    "id": "Q-helm-0003",
+    "kind": "question",
+    "status": "open",
+    "title": "Which digest day suits the owner?",
+    "module": "",
+    "priority": null,
+    "blocking": false,
+    "task": [],
+    "created": "2026-11-04"
+   }
+  ],
+  "priority": "",
+  "blocking": false,
+  "q": "",
+  "sort": "task",
+  "direction": "desc",
+  "state_counts": {
+   "open": 5,
+   "all": 6
+  },
+  "module_counts": {
+   "billing": 0,
+   "shipping": 0
+  },
+  "priority_counts": {
+   "P0": 1,
+   "P1": 1,
+   "P2": 2,
+   "P3": 0,
+   "none": 2
+  },
+  "blocking_counts": {
+   "any": 6,
+   "yes": 1
+  }
+ },
+ "/api/decisions?limit=all": {
+  "rows": [
+   {
+    "id": "D-CTO-0007",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Archive paid invoices after a year",
+    "by": "default:policy",
+    "question": [],
+    "created": "2026-11-05"
+   },
+   {
+    "id": "D-CTO-0003",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Retry a payment three times",
+    "by": "lead",
+    "question": [
+     {
+      "id": "Q-billing-0002"
+     }
+    ],
+    "created": "2026-11-04"
+   },
+   {
+    "id": "D-T-0001",
+    "kind": "decision",
+    "status": "active",
+    "title": "Invoices go out in euro",
+    "by": "human:owner",
+    "question": [],
+    "created": "2026-11-01"
+   },
+   {
+    "id": "D-P-0002",
+    "kind": "decision",
+    "status": "superseded",
+    "title": "Keep the old label printer",
+    "by": "human:anna",
+    "question": [
+     {
+      "id": "Q-shipping-0004"
+     }
+    ],
+    "created": "2026-10-30"
+   }
+  ],
+  "waiting": [
+   {
+    "id": "D-CTO-0003",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Retry a payment three times",
+    "by": "lead",
+    "question": [
+     {
+      "id": "Q-billing-0002"
+     }
+    ],
+    "created": "2026-11-04"
+   },
+   {
+    "id": "D-CTO-0007",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Archive paid invoices after a year",
+    "by": "default:policy",
+    "question": [],
+    "created": "2026-11-05"
+   }
+  ],
+  "status": "all",
+  "by": "",
+  "q": "",
+  "sort": "created",
+  "direction": "desc",
+  "limit": "all",
+  "matched": 4,
+  "status_counts": {
+   "waiting": 2,
+   "active": 1,
+   "replaced": 1,
+   "all": 4
+  },
+  "by_counts": {
+   "owner": 1,
+   "product": 1,
+   "lead": 1,
+   "default": 1,
+   "inferred": 0
+  }
+ },
+ "/api/decisions?by=lead&sort=title&dir=asc": {
+  "rows": [
+   {
+    "id": "D-CTO-0003",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Retry a payment three times",
+    "by": "lead",
+    "question": [
+     {
+      "id": "Q-billing-0002"
+     }
+    ],
+    "created": "2026-11-04"
+   }
+  ],
+  "waiting": [
+   {
+    "id": "D-CTO-0003",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Retry a payment three times",
+    "by": "lead",
+    "question": [
+     {
+      "id": "Q-billing-0002"
+     }
+    ],
+    "created": "2026-11-04"
+   },
+   {
+    "id": "D-CTO-0007",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Archive paid invoices after a year",
+    "by": "default:policy",
+    "question": [],
+    "created": "2026-11-05"
+   }
+  ],
+  "status": "all",
+  "by": "lead",
+  "q": "",
+  "sort": "title",
+  "direction": "asc",
+  "limit": "",
+  "matched": 1,
+  "status_counts": {
+   "waiting": 1,
+   "active": 0,
+   "replaced": 0,
+   "all": 1
+  },
+  "by_counts": {
+   "owner": 1,
+   "product": 1,
+   "lead": 1,
+   "default": 1,
+   "inferred": 0
+  }
+ },
+ "/api/decisions?status=waiting": {
+  "rows": [
+   {
+    "id": "D-CTO-0007",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Archive paid invoices after a year",
+    "by": "default:policy",
+    "question": [],
+    "created": "2026-11-05"
+   },
+   {
+    "id": "D-CTO-0003",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Retry a payment three times",
+    "by": "lead",
+    "question": [
+     {
+      "id": "Q-billing-0002"
+     }
+    ],
+    "created": "2026-11-04"
+   }
+  ],
+  "waiting": [
+   {
+    "id": "D-CTO-0003",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Retry a payment three times",
+    "by": "lead",
+    "question": [
+     {
+      "id": "Q-billing-0002"
+     }
+    ],
+    "created": "2026-11-04"
+   },
+   {
+    "id": "D-CTO-0007",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Archive paid invoices after a year",
+    "by": "default:policy",
+    "question": [],
+    "created": "2026-11-05"
+   }
+  ],
+  "status": "waiting",
+  "by": "",
+  "q": "",
+  "sort": "created",
+  "direction": "desc",
+  "limit": "",
+  "matched": 2,
+  "status_counts": {
+   "waiting": 2,
+   "active": 1,
+   "replaced": 1,
+   "all": 4
+  },
+  "by_counts": {
+   "owner": 0,
+   "product": 0,
+   "lead": 1,
+   "default": 1,
+   "inferred": 0
+  }
+ },
+ "/api/decisions?q=invoice": {
+  "rows": [
+   {
+    "id": "D-CTO-0007",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Archive paid invoices after a year",
+    "by": "default:policy",
+    "question": [],
+    "created": "2026-11-05"
+   },
+   {
+    "id": "D-T-0001",
+    "kind": "decision",
+    "status": "active",
+    "title": "Invoices go out in euro",
+    "by": "human:owner",
+    "question": [],
+    "created": "2026-11-01"
+   }
+  ],
+  "waiting": [
+   {
+    "id": "D-CTO-0003",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Retry a payment three times",
+    "by": "lead",
+    "question": [
+     {
+      "id": "Q-billing-0002"
+     }
+    ],
+    "created": "2026-11-04"
+   },
+   {
+    "id": "D-CTO-0007",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Archive paid invoices after a year",
+    "by": "default:policy",
+    "question": [],
+    "created": "2026-11-05"
+   }
+  ],
+  "status": "all",
+  "by": "",
+  "q": "invoice",
+  "sort": "created",
+  "direction": "desc",
+  "limit": "",
+  "matched": 2,
+  "status_counts": {
+   "waiting": 1,
+   "active": 1,
+   "replaced": 0,
+   "all": 2
+  },
+  "by_counts": {
+   "owner": 1,
+   "product": 0,
+   "lead": 0,
+   "default": 1,
+   "inferred": 0
+  }
+ },
+ "/api/search?q=invoice": {
+  "go_to": null,
+  "hits": [
+   {
+    "id": "BIL-001",
+    "kind": "task",
+    "kind_label": "Task",
+    "status": "in_progress",
+    "title": "Send the invoice",
+    "created": "2026-11-02",
+    "decided_by": "",
+    "question": ""
+   },
+   {
+    "id": "BIL-005",
+    "kind": "task",
+    "kind_label": "Task",
+    "status": "pending",
+    "title": "Fax the invoice",
+    "created": "2026-11-02",
+    "decided_by": "",
+    "question": ""
+   },
+   {
+    "id": "Q-billing-0001",
+    "kind": "question",
+    "kind_label": "Question",
+    "status": "open",
+    "title": "Which currency does the invoice use?",
+    "created": "2026-11-03",
+    "decided_by": "",
+    "question": ""
+   },
+   {
+    "id": "Q-billing-0006",
+    "kind": "question",
+    "kind_label": "Question",
+    "status": "open",
+    "title": "May the team send invoices by email?",
+    "created": "2026-11-06",
+    "decided_by": "",
+    "question": ""
+   },
+   {
+    "id": "D-CTO-0007",
+    "kind": "decision",
+    "kind_label": "Decision",
+    "status": "pending-review",
+    "title": "Archive paid invoices after a year",
+    "created": "2026-11-05",
+    "decided_by": "default:policy",
+    "question": ""
+   },
+   {
+    "id": "D-T-0001",
+    "kind": "decision",
+    "kind_label": "Decision",
+    "status": "active",
+    "title": "Invoices go out in euro",
+    "created": "2026-11-01",
+    "decided_by": "human:owner",
+    "question": ""
+   },
+   {
+    "id": "E-0001",
+    "kind": "escalation",
+    "kind_label": "Escalation",
+    "status": "open",
+    "title": "The currency blocks the invoice",
+    "created": "2026-11-03",
+    "decided_by": "",
+    "question": ""
+   }
+  ]
+ },
+ "/api/search?q=bil-001": {
+  "go_to": "BIL-001",
+  "hits": []
+ },
+ "/api/waiting": {
+  "types": [
+   "escalation",
+   "held-default",
+   "lead-answer",
+   "owner-question",
+   "helm-question",
+   "decision"
+  ],
+  "chosen": [],
+  "counts": {
+   "escalation": 1,
+   "held-default": 1,
+   "lead-answer": 1,
+   "owner-question": 1,
+   "helm-question": 1,
+   "decision": 1
+  },
+  "items": [
+   {
+    "type": "lead-answer",
+    "id": "Q-billing-0005",
+    "bound_id": "Q-billing-0005",
+    "rec_tag": "rec:74dda423",
+    "bound_section": "What the team would do",
+    "module": "",
+    "status": "open",
+    "priority": "P0",
+    "created": "2026-11-05",
+    "title": "May a refund skip review?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Under ten euros?"
+       }
+      ]
+     },
+     {
+      "name": "What the team would do",
+      "tokens": [
+       {
+        "text": "Skip review under ten euros."
+       }
+      ]
+     }
+    ],
+    "held_decision": "D-P-0002",
+    "held_statement": "Use the old printer.",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "escalation",
+    "id": "Q-billing-0001",
+    "bound_id": "E-0001",
+    "rec_tag": "rec:15549e03",
+    "bound_section": "Recommendation",
+    "module": "",
+    "status": "open",
+    "priority": "P1",
+    "created": "2026-11-03",
+    "title": "Which currency does the invoice use?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Euro, or the customer's own currency?"
+       }
+      ]
+     },
+     {
+      "name": "Options",
+      "tokens": [
+       {
+        "text": "Euro only; both."
+       }
+      ]
+     },
+     {
+      "name": "Recommendation",
+      "tokens": [
+       {
+        "text": "Euro only."
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "",
+    "bound_sections": [
+     {
+      "name": "Options",
+      "tokens": [
+       {
+        "text": "Euro only; both."
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "held-default",
+    "id": "Q-billing-0002",
+    "bound_id": "D-CTO-0003",
+    "rec_tag": "rec:51ab66d6",
+    "bound_section": "Decision",
+    "module": "",
+    "status": "partial",
+    "priority": "P2",
+    "created": "2026-11-04",
+    "title": "How often do we retry a payment?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Three times or five?"
+       }
+      ]
+     },
+     {
+      "name": "Decision",
+      "tokens": [
+       {
+        "text": "Retry three times, a day apart."
+       }
+      ]
+     }
+    ],
+    "held_decision": "D-CTO-0003",
+    "held_statement": "Retry three times, a day apart.",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "owner-question",
+    "id": "Q-billing-0006",
+    "bound_id": "Q-billing-0006",
+    "rec_tag": "rec:none",
+    "bound_section": "What the team would do",
+    "module": "",
+    "status": "open",
+    "priority": "P2",
+    "created": "2026-11-06",
+    "title": "May the team send invoices by email?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "May we?"
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "helm-question",
+    "id": "Q-helm-0003",
+    "bound_id": "Q-helm-0003",
+    "rec_tag": "rec:none",
+    "bound_section": "What the team would do",
+    "module": "",
+    "status": "open",
+    "priority": null,
+    "created": "2026-11-04",
+    "title": "Which digest day suits the owner?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Monday or Friday?"
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "decision",
+    "id": "D-CTO-0007",
+    "bound_id": "D-CTO-0007",
+    "rec_tag": "rec:dd0a9124",
+    "bound_section": "Decision",
+    "module": "",
+    "status": "pending-review",
+    "priority": null,
+    "created": "2026-11-05",
+    "title": "Archive paid invoices after a year",
+    "sections": [
+     {
+      "name": "Decision",
+      "tokens": [
+       {
+        "text": "Archive after a year."
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "2026-11-05",
+    "bound_sections": []
+   }
+  ],
+  "module": "",
+  "priority": "",
+  "order": "priority",
+  "open_id": "",
+  "previous_id": "",
+  "next_id": "",
+  "module_counts": {},
+  "priority_counts": {
+   "P0": 1,
+   "P1": 1,
+   "P2": 2,
+   "P3": 0,
+   "none": 2
+  },
+  "open_record": {
+   "id": "Q-billing-0005",
+   "kind": "question",
+   "kind_label": "Question",
+   "module": "",
+   "status": "open",
+   "title": [
+    {
+     "text": "May a refund skip review?"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Where",
+     "tokens": [
+      {
+       "text": "open"
+      }
+     ]
+    },
+    {
+     "label": "Priority",
+     "tokens": [
+      {
+       "text": "P0"
+      }
+     ]
+    },
+    {
+     "label": "From → to",
+     "tokens": [
+      {
+       "text": "? → ?"
+      }
+     ]
+    },
+    {
+     "label": "Task",
+     "tokens": [
+      {
+       "id": "BIL-003"
+      }
+     ]
+    },
+    {
+     "label": "Asked",
+     "tokens": [
+      {
+       "text": "2026-11-05T09:00:00Z"
+      }
+     ]
+    }
+   ],
+   "sections": [
+    {
+     "name": "Question",
+     "tokens": [
+      {
+       "text": "Under ten euros?"
+      }
+     ]
+    },
+    {
+     "name": "What the team would do",
+     "tokens": [
+      {
+       "text": "Skip review under ten euros."
+      }
+     ]
+    }
+   ],
+   "answer": null,
+   "related": [
+    {
+     "relation": "tasks",
+     "label": "Tasks",
+     "items": [
+      {
+       "id": "BIL-003",
+       "kind": "task",
+       "kind_label": "Task",
+       "status": "blocked",
+       "title": "Refund by card",
+       "created": "2026-11-02",
+       "decided_by": "",
+       "question": ""
+      }
+     ]
+    }
+   ],
+   "prs": [],
+   "created": "2026-11-05",
+   "reply": {
+    "type": "lead-answer",
+    "id": "Q-billing-0005",
+    "bound_id": "Q-billing-0005",
+    "rec_tag": "rec:74dda423",
+    "bound_section": "What the team would do",
+    "module": "",
+    "status": "open",
+    "priority": "P0",
+    "created": "2026-11-05",
+    "title": "May a refund skip review?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Under ten euros?"
+       }
+      ]
+     },
+     {
+      "name": "What the team would do",
+      "tokens": [
+       {
+        "text": "Skip review under ten euros."
+       }
+      ]
+     }
+    ],
+    "held_decision": "D-P-0002",
+    "held_statement": "Use the old printer.",
+    "digest_day": "",
+    "bound_sections": []
+   }
+  }
+ },
+ "/api/waiting?type=decision&type=held-default&open=D-CTO-0003": {
+  "types": [
+   "escalation",
+   "held-default",
+   "lead-answer",
+   "owner-question",
+   "helm-question",
+   "decision"
+  ],
+  "chosen": [
+   "held-default",
+   "decision"
+  ],
+  "counts": {
+   "escalation": 1,
+   "held-default": 1,
+   "lead-answer": 1,
+   "owner-question": 1,
+   "helm-question": 1,
+   "decision": 1
+  },
+  "items": [
+   {
+    "type": "held-default",
+    "id": "Q-billing-0002",
+    "bound_id": "D-CTO-0003",
+    "rec_tag": "rec:51ab66d6",
+    "bound_section": "Decision",
+    "module": "",
+    "status": "partial",
+    "priority": "P2",
+    "created": "2026-11-04",
+    "title": "How often do we retry a payment?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Three times or five?"
+       }
+      ]
+     },
+     {
+      "name": "Decision",
+      "tokens": [
+       {
+        "text": "Retry three times, a day apart."
+       }
+      ]
+     }
+    ],
+    "held_decision": "D-CTO-0003",
+    "held_statement": "Retry three times, a day apart.",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "decision",
+    "id": "D-CTO-0007",
+    "bound_id": "D-CTO-0007",
+    "rec_tag": "rec:dd0a9124",
+    "bound_section": "Decision",
+    "module": "",
+    "status": "pending-review",
+    "priority": null,
+    "created": "2026-11-05",
+    "title": "Archive paid invoices after a year",
+    "sections": [
+     {
+      "name": "Decision",
+      "tokens": [
+       {
+        "text": "Archive after a year."
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "2026-11-05",
+    "bound_sections": []
+   }
+  ],
+  "module": "",
+  "priority": "",
+  "order": "priority",
+  "open_id": "Q-billing-0002",
+  "previous_id": "",
+  "next_id": "D-CTO-0007",
+  "module_counts": {},
+  "priority_counts": {
+   "P0": 0,
+   "P1": 0,
+   "P2": 1,
+   "P3": 0,
+   "none": 1
+  },
+  "open_record": {
+   "id": "Q-billing-0002",
+   "kind": "question",
+   "kind_label": "Question",
+   "module": "",
+   "status": "partial",
+   "title": [
+    {
+     "text": "How often do we retry a payment?"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Where",
+     "tokens": [
+      {
+       "text": "open"
+      }
+     ]
+    },
+    {
+     "label": "Priority",
+     "tokens": [
+      {
+       "text": "P2"
+      }
+     ]
+    },
+    {
+     "label": "From → to",
+     "tokens": [
+      {
+       "text": "? → ?"
+      }
+     ]
+    },
+    {
+     "label": "Task",
+     "tokens": [
+      {
+       "id": "BIL-002"
+      }
+     ]
+    },
+    {
+     "label": "Asked",
+     "tokens": [
+      {
+       "text": "2026-11-04T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "sections": [
+    {
+     "name": "Question",
+     "tokens": [
+      {
+       "text": "Three times or five?"
+      }
+     ]
+    }
+   ],
+   "answer": null,
+   "related": [
+    {
+     "relation": "tasks",
+     "label": "Tasks",
+     "items": [
+      {
+       "id": "BIL-002",
+       "kind": "task",
+       "kind_label": "Task",
+       "status": "pending",
+       "title": "Retry a failed payment",
+       "created": "2026-11-02",
+       "decided_by": "",
+       "question": ""
+      }
+     ]
+    },
+    {
+     "relation": "decisions",
+     "label": "Decisions",
+     "items": [
+      {
+       "id": "D-CTO-0003",
+       "kind": "decision",
+       "kind_label": "Decision",
+       "status": "pending-review",
+       "title": "Retry a payment three times",
+       "created": "2026-11-04",
+       "decided_by": "lead",
+       "question": "Q-billing-0002"
+      }
+     ]
+    }
+   ],
+   "prs": [],
+   "created": "2026-11-04",
+   "reply": {
+    "type": "held-default",
+    "id": "Q-billing-0002",
+    "bound_id": "D-CTO-0003",
+    "rec_tag": "rec:51ab66d6",
+    "bound_section": "Decision",
+    "module": "",
+    "status": "partial",
+    "priority": "P2",
+    "created": "2026-11-04",
+    "title": "How often do we retry a payment?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Three times or five?"
+       }
+      ]
+     },
+     {
+      "name": "Decision",
+      "tokens": [
+       {
+        "text": "Retry three times, a day apart."
+       }
+      ]
+     }
+    ],
+    "held_decision": "D-CTO-0003",
+    "held_statement": "Retry three times, a day apart.",
+    "digest_day": "",
+    "bound_sections": []
+   }
+  }
+ },
+ "/api/waiting?priority=P1&order=newest": {
+  "types": [
+   "escalation",
+   "held-default",
+   "lead-answer",
+   "owner-question",
+   "helm-question",
+   "decision"
+  ],
+  "chosen": [],
+  "counts": {
+   "escalation": 1,
+   "held-default": 1,
+   "lead-answer": 1,
+   "owner-question": 1,
+   "helm-question": 1,
+   "decision": 1
+  },
+  "items": [
+   {
+    "type": "escalation",
+    "id": "Q-billing-0001",
+    "bound_id": "E-0001",
+    "rec_tag": "rec:15549e03",
+    "bound_section": "Recommendation",
+    "module": "",
+    "status": "open",
+    "priority": "P1",
+    "created": "2026-11-03",
+    "title": "Which currency does the invoice use?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Euro, or the customer's own currency?"
+       }
+      ]
+     },
+     {
+      "name": "Options",
+      "tokens": [
+       {
+        "text": "Euro only; both."
+       }
+      ]
+     },
+     {
+      "name": "Recommendation",
+      "tokens": [
+       {
+        "text": "Euro only."
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "",
+    "bound_sections": [
+     {
+      "name": "Options",
+      "tokens": [
+       {
+        "text": "Euro only; both."
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "module": "",
+  "priority": "P1",
+  "order": "newest",
+  "open_id": "",
+  "previous_id": "",
+  "next_id": "",
+  "module_counts": {},
+  "priority_counts": {
+   "P0": 1,
+   "P1": 1,
+   "P2": 2,
+   "P3": 0,
+   "none": 2
+  },
+  "open_record": {
+   "id": "Q-billing-0001",
+   "kind": "question",
+   "kind_label": "Question",
+   "module": "",
+   "status": "open",
+   "title": [
+    {
+     "text": "Which currency does the invoice use?"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Where",
+     "tokens": [
+      {
+       "text": "open"
+      }
+     ]
+    },
+    {
+     "label": "Priority",
+     "tokens": [
+      {
+       "text": "P1"
+      }
+     ]
+    },
+    {
+     "label": "Blocks work",
+     "tokens": [
+      {
+       "text": "true"
+      }
+     ]
+    },
+    {
+     "label": "From → to",
+     "tokens": [
+      {
+       "text": "lead → owner"
+      }
+     ]
+    },
+    {
+     "label": "Task",
+     "tokens": [
+      {
+       "id": "BIL-001"
+      }
+     ]
+    },
+    {
+     "label": "Tags",
+     "tokens": [
+      {
+       "text": "owner"
+      }
+     ]
+    },
+    {
+     "label": "Asked",
+     "tokens": [
+      {
+       "text": "2026-11-03T10:00:00Z"
+      }
+     ]
+    }
+   ],
+   "sections": [
+    {
+     "name": "Question",
+     "tokens": [
+      {
+       "text": "Euro, or the customer's own currency?"
+      }
+     ]
+    },
+    {
+     "name": "Options",
+     "tokens": [
+      {
+       "text": "Euro only; both."
+      }
+     ]
+    },
+    {
+     "name": "What the team would do",
+     "tokens": [
+      {
+       "text": "Euro only, as "
+      },
+      {
+       "id": "D-T-0001"
+      },
+      {
+       "text": " says; see "
+      },
+      {
+       "pr": 12
+      },
+      {
+       "text": "."
+      }
+     ]
+    }
+   ],
+   "answer": null,
+   "related": [
+    {
+     "relation": "tasks",
+     "label": "Tasks",
+     "items": [
+      {
+       "id": "BIL-001",
+       "kind": "task",
+       "kind_label": "Task",
+       "status": "in_progress",
+       "title": "Send the invoice",
+       "created": "2026-11-02",
+       "decided_by": "",
+       "question": ""
+      }
+     ]
+    },
+    {
+     "relation": "escalations",
+     "label": "Escalations",
+     "items": [
+      {
+       "id": "E-0001",
+       "kind": "escalation",
+       "kind_label": "Escalation",
+       "status": "open",
+       "title": "The currency blocks the invoice",
+       "created": "2026-11-03",
+       "decided_by": "",
+       "question": ""
+      }
+     ]
+    }
+   ],
+   "prs": [
+    12
+   ],
+   "created": "2026-11-03",
+   "reply": {
+    "type": "escalation",
+    "id": "Q-billing-0001",
+    "bound_id": "E-0001",
+    "rec_tag": "rec:15549e03",
+    "bound_section": "Recommendation",
+    "module": "",
+    "status": "open",
+    "priority": "P1",
+    "created": "2026-11-03",
+    "title": "Which currency does the invoice use?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Euro, or the customer's own currency?"
+       }
+      ]
+     },
+     {
+      "name": "Options",
+      "tokens": [
+       {
+        "text": "Euro only; both."
+       }
+      ]
+     },
+     {
+      "name": "Recommendation",
+      "tokens": [
+       {
+        "text": "Euro only."
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "",
+    "bound_sections": [
+     {
+      "name": "Options",
+      "tokens": [
+       {
+        "text": "Euro only; both."
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "/api/waiting?order=newest": {
+  "types": [
+   "escalation",
+   "held-default",
+   "lead-answer",
+   "owner-question",
+   "helm-question",
+   "decision"
+  ],
+  "chosen": [],
+  "counts": {
+   "escalation": 1,
+   "held-default": 1,
+   "lead-answer": 1,
+   "owner-question": 1,
+   "helm-question": 1,
+   "decision": 1
+  },
+  "items": [
+   {
+    "type": "owner-question",
+    "id": "Q-billing-0006",
+    "bound_id": "Q-billing-0006",
+    "rec_tag": "rec:none",
+    "bound_section": "What the team would do",
+    "module": "",
+    "status": "open",
+    "priority": "P2",
+    "created": "2026-11-06",
+    "title": "May the team send invoices by email?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "May we?"
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "decision",
+    "id": "D-CTO-0007",
+    "bound_id": "D-CTO-0007",
+    "rec_tag": "rec:dd0a9124",
+    "bound_section": "Decision",
+    "module": "",
+    "status": "pending-review",
+    "priority": null,
+    "created": "2026-11-05",
+    "title": "Archive paid invoices after a year",
+    "sections": [
+     {
+      "name": "Decision",
+      "tokens": [
+       {
+        "text": "Archive after a year."
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "2026-11-05",
+    "bound_sections": []
+   },
+   {
+    "type": "lead-answer",
+    "id": "Q-billing-0005",
+    "bound_id": "Q-billing-0005",
+    "rec_tag": "rec:74dda423",
+    "bound_section": "What the team would do",
+    "module": "",
+    "status": "open",
+    "priority": "P0",
+    "created": "2026-11-05",
+    "title": "May a refund skip review?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Under ten euros?"
+       }
+      ]
+     },
+     {
+      "name": "What the team would do",
+      "tokens": [
+       {
+        "text": "Skip review under ten euros."
+       }
+      ]
+     }
+    ],
+    "held_decision": "D-P-0002",
+    "held_statement": "Use the old printer.",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "held-default",
+    "id": "Q-billing-0002",
+    "bound_id": "D-CTO-0003",
+    "rec_tag": "rec:51ab66d6",
+    "bound_section": "Decision",
+    "module": "",
+    "status": "partial",
+    "priority": "P2",
+    "created": "2026-11-04",
+    "title": "How often do we retry a payment?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Three times or five?"
+       }
+      ]
+     },
+     {
+      "name": "Decision",
+      "tokens": [
+       {
+        "text": "Retry three times, a day apart."
+       }
+      ]
+     }
+    ],
+    "held_decision": "D-CTO-0003",
+    "held_statement": "Retry three times, a day apart.",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "helm-question",
+    "id": "Q-helm-0003",
+    "bound_id": "Q-helm-0003",
+    "rec_tag": "rec:none",
+    "bound_section": "What the team would do",
+    "module": "",
+    "status": "open",
+    "priority": null,
+    "created": "2026-11-04",
+    "title": "Which digest day suits the owner?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Monday or Friday?"
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "escalation",
+    "id": "Q-billing-0001",
+    "bound_id": "E-0001",
+    "rec_tag": "rec:15549e03",
+    "bound_section": "Recommendation",
+    "module": "",
+    "status": "open",
+    "priority": "P1",
+    "created": "2026-11-03",
+    "title": "Which currency does the invoice use?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Euro, or the customer's own currency?"
+       }
+      ]
+     },
+     {
+      "name": "Options",
+      "tokens": [
+       {
+        "text": "Euro only; both."
+       }
+      ]
+     },
+     {
+      "name": "Recommendation",
+      "tokens": [
+       {
+        "text": "Euro only."
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "",
+    "bound_sections": [
+     {
+      "name": "Options",
+      "tokens": [
+       {
+        "text": "Euro only; both."
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "module": "",
+  "priority": "",
+  "order": "newest",
+  "open_id": "",
+  "previous_id": "",
+  "next_id": "",
+  "module_counts": {},
+  "priority_counts": {
+   "P0": 1,
+   "P1": 1,
+   "P2": 2,
+   "P3": 0,
+   "none": 2
+  },
+  "open_record": {
+   "id": "Q-billing-0006",
+   "kind": "question",
+   "kind_label": "Question",
+   "module": "",
+   "status": "open",
+   "title": [
+    {
+     "text": "May the team send invoices by email?"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Where",
+     "tokens": [
+      {
+       "text": "open"
+      }
+     ]
+    },
+    {
+     "label": "Priority",
+     "tokens": [
+      {
+       "text": "P2"
+      }
+     ]
+    },
+    {
+     "label": "From → to",
+     "tokens": [
+      {
+       "text": "? → ?"
+      }
+     ]
+    },
+    {
+     "label": "Asked",
+     "tokens": [
+      {
+       "text": "2026-11-06T09:00:00Z"
+      }
+     ]
+    }
+   ],
+   "sections": [
+    {
+     "name": "Question",
+     "tokens": [
+      {
+       "text": "May we?"
+      }
+     ]
+    }
+   ],
+   "answer": null,
+   "related": [],
+   "prs": [],
+   "created": "2026-11-06",
+   "reply": {
+    "type": "owner-question",
+    "id": "Q-billing-0006",
+    "bound_id": "Q-billing-0006",
+    "rec_tag": "rec:none",
+    "bound_section": "What the team would do",
+    "module": "",
+    "status": "open",
+    "priority": "P2",
+    "created": "2026-11-06",
+    "title": "May the team send invoices by email?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "May we?"
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "",
+    "bound_sections": []
+   }
+  }
+ }
+}

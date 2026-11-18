@@ -12,6 +12,7 @@ from control_plane.tests.control_plane_runs import (
     HarnessWeb,
     control_plane_project,
 )
+from control_plane.tests.read_memory import read_memory_locations
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.owner.keys import KEY_NAME
 from kit.tests.helm_kit_runs import (
@@ -34,6 +35,11 @@ def memory_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocati
     workspace = tmp_path / "project"
     memory = make_repo(workspace / MEMORY_FOLDER, git_environ, MEMORY_FILES)
     return ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
+
+
+@pytest.fixture
+def read_memory_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocations:
+    return read_memory_locations(tmp_path, git_environ)
 
 
 @pytest.fixture
