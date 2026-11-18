@@ -132,3 +132,23 @@ test('ownerActionForm__when_the_owner_leaves_a_refusal__then_the_item_is_read_ag
 
   expect(screen.text()).toContain(`version ${CHANGED_TAG}`);
 });
+
+test('ownerActionForm__when_the_owner_goes_back_to_the_record_after_a_stopped_write__then_the_offer_shows_again', async () => {
+  vi.spyOn(api, 'GET').mockImplementation(((path: string) => Promise.resolve({
+    data: path === '/api/owner/session' ? sessionEnvelope(UNLOCKED) : decisionRecord('D-CTO-0007', 'rec:dd0a9124'),
+    response: new Response(null, { status: 200 }),
+  })) as never);
+  const stopped = { ...PREVIEWED.view.result, status: 'stopped', reason: 'the commit failed', preview: null };
+  answerPosts({ status: 200, data: PREVIEWED }, { status: 200, data: { schema: BUILT_SCHEMA, meta: META, view: stopped } });
+  const router = createAppRouter(createMemoryHistory());
+  await router.push('/decisions/D-CTO-0007');
+  const screen = mount(RecordScreen, { props: { collection: 'decisions', id: 'D-CTO-0007' },
+    global: { plugins: [router, [VueQueryPlugin, { queryClient: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }]] } });
+  await flushPromises();
+  await press(screen, 'Confirm');
+  await press(screen, 'Write it');
+
+  await press(screen, 'Back to D-CTO-0007');
+
+  expect(buttonsOf(screen)).toEqual(['Confirm', 'Reject with these words', 'Ask to clarify']);
+});

@@ -62,10 +62,12 @@ async function write(): Promise<void> {
 }
 
 // The views are read again only as the owner leaves the result: read at once, the answered item would leave the record and the
-// queue, and this panel with it, before the owner has read what was written.
+// queue, and this panel with it, before the owner has read what was written. A panel that stays (the same record, an item still
+// waiting after a stopped write) goes back to the offer, since the written result is not its state any more.
 async function leaveFor(path: string): Promise<void> {
   await queryClient.invalidateQueries();
   await router.push(path);
+  back();
 }
 
 function back(): void {
