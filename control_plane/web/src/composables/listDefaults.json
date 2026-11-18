@@ -1,0 +1,6 @@
+{
+  "board": {"iteration": "", "status": "", "sort": "", "dir": "asc", "retired": ""},
+  "questions": {"module": "", "state": "open", "priority": "", "blocking": "", "q": "", "sort": "priority", "dir": "asc"},
+  "decisions": {"status": "all", "by": "", "q": "", "sort": "created", "dir": "desc", "limit": ""},
+  "waiting": {"type": [], "module": "", "priority": "", "order": "priority", "open": ""}
+}

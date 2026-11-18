@@ -1,6 +1,6 @@
 // Where each screen's view comes from: its query key and its call, typed by the generated paths.
 import { api, type ReplyOutcome, type ViewEnvelope } from './client';
-import type { components } from './types.gen';
+import type { components, paths } from './types.gen';
 
 export interface ViewSource<Envelope extends ViewEnvelope> {
   readonly key: readonly unknown[];
@@ -13,3 +13,14 @@ export const homeView: ViewSource<HomeEnvelope> = {
   key: ['/api/home'],
   load: (signal) => api.GET('/api/home', { signal }),
 };
+
+// The four lists' query parameters, as the query models document them in OpenAPI: `iteration`, `status`, `sort`, `dir`, `retired`;
+// `module`, `state`, `priority`, `blocking`, `q`; `by`, `limit`; `type`, `order`, `open`.
+type ListPaths = {
+  readonly board: '/api/modules/{module}/board';
+  readonly questions: '/api/questions';
+  readonly decisions: '/api/decisions';
+  readonly waiting: '/api/waiting';
+};
+export type ListName = keyof ListPaths;
+export type ListQuery<Name extends ListName> = Required<NonNullable<paths[ListPaths[Name]]['get']['parameters']['query']>>;

@@ -1,6 +1,6 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
-import { mount } from '@vue/test-utils';
-import { defineComponent } from 'vue';
+import { flushPromises, mount } from '@vue/test-utils';
+import { computed, defineComponent, ref } from 'vue';
 import { expect, test, vi } from 'vitest';
 import { BUILT_SCHEMA, createApiClient, type ApiError, type ViewEnvelope } from '../api/client';
 import type { ViewSource } from '../api/views';
@@ -30,4 +30,25 @@ test.each<[ApiError['kind'], string, number, () => Promise<Response>]>([
 
   await vi.waitFor(() => expect(state?.error.value?.kind).toBe(kind));
   expect(fetchView).toHaveBeenCalledTimes(asks);
+});
+
+const META = { memory_name: 'helm-memory', modules: [], loaded_at: '2026-11-18T09:00:00Z', failure_note: '', waiting_total: 0, pr_url_base: null };
+
+function sourceOf(word: string): ViewSource<ViewEnvelope> {
+  const envelope = { schema: BUILT_SCHEMA, meta: META, view: { word } };
+  return { key: ['/api/probe', word], load: () => Promise.resolve({ data: envelope, response: new Response(null, { status: 200 }) }) };
+}
+
+test('useView__when_its_source_changes__then_it_reads_the_new_source', async () => {
+  const word = ref('first');
+  const held: { view?: () => unknown } = {};
+  mount(defineComponent({ setup() { const { view } = useView(computed(() => sourceOf(word.value))); held.view = () => view.value; return () => null; } }),
+        { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient() }]] } });
+  await flushPromises();
+  expect(held.view?.()).toEqual({ word: 'first' });
+
+  word.value = 'second';
+  await flushPromises();
+
+  expect(held.view?.()).toEqual({ word: 'second' });
 });

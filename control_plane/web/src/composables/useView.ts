@@ -1,6 +1,6 @@
 // One Vue Query query per view: the previous view stays while the next loads, and a failure is one of the API's problems.
 import { keepPreviousData, useQuery } from '@tanstack/vue-query';
-import { computed, type ComputedRef } from 'vue';
+import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue';
 import { settle, type ApiError, type Meta, type ViewEnvelope } from '../api/client';
 import type { ViewSource } from '../api/views';
 
@@ -12,11 +12,11 @@ export interface ViewState<Envelope extends ViewEnvelope> {
   readonly error: ComputedRef<ApiError | undefined>;
 }
 
-export function useView<Envelope extends ViewEnvelope>(source: ViewSource<Envelope>): ViewState<Envelope> {
+export function useView<Envelope extends ViewEnvelope>(source: MaybeRefOrGetter<ViewSource<Envelope>>): ViewState<Envelope> {
   const query = useQuery<Envelope, ApiError>({
-    queryKey: source.key,
+    queryKey: computed(() => toValue(source).key),
     queryFn: async ({ signal }) => {
-      const result = await settle(source.load(signal));
+      const result = await settle(toValue(source).load(signal));
       if (!result.ok) throw result.error;  // Vue Query learns of a failure only from a rejection
       return result.envelope;
     },
