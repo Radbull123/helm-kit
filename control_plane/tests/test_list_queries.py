@@ -187,7 +187,7 @@ def test_record__when_related_records_were_written_in_the_same_second__then_they
     assert [item["id"] for item in evidence["items"]] == ["EV-pay-999", "EV-pay-1000", "EV-pay-1001", "EV-pay-0001"]
 
 
-def test_waiting__when_two_held_questions_bind_one_decision__then_its_page_replies_with_the_oldest_and_ties_go_by_natural_id(list_memory_project):
+def test_waiting__when_two_held_questions_bind_one_decision__then_its_page_replies_with_the_lowest_natural_id(list_memory_project):
     reply = view_of(list_memory_project, "/api/record/D-CTO-0010")["reply"]
     assert (reply["type"], reply["id"], reply["bound_id"]) == ("held-default", "Q-pay-8999", "D-CTO-0010")
 
