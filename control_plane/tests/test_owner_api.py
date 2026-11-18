@@ -7,6 +7,7 @@ import json
 import math
 import time
 from collections.abc import Callable
+from functools import partial
 from http.cookies import SimpleCookie
 from pathlib import Path
 
@@ -45,7 +46,7 @@ LOCK = "/api/owner/lock"
 UNLOCK_ROUTE_END = "/unlock"
 OTHER_KEY_TEXT = "o" * MIN_KEY_BYTES
 NOT_A_CODE = "not-a-code"
-LONGER_THAN_A_CODE_LIVES = 10 * 60  # a code lives 5 minutes (I6)
+LONGER_THAN_A_CODE_LIVES = 10 * 60  # a code lives 5 minutes
 
 
 @pytest.fixture
@@ -164,7 +165,7 @@ CHANGED_TAG = "rec:51ab66d6"
 CHANGED = CliResult(status="refused", rec_tag=SHOWN_TAG, current_rec_tag=CHANGED_TAG,
                     reason=f"{VERDICT_ON} changed after the page showed it: you saw {SHOWN_TAG}; it is now {CHANGED_TAG}. Reload and read it again")
 CANNOT_START = CliResult(status="refused", reason=NOT_STARTED_REASON)
-CONFIRM_LIFETIME = 600  # I9: ten minutes, written out so a changed constant in the code goes red here
+CONFIRM_LIFETIME = 600  # ten minutes, written out so a changed constant in the code goes red here
 # Past Python's 4300-digit limit on reading an integer: an issue time of any length is refused as not fresh anyway, so only the
 # length rule (MAX_ISSUED_DIGITS) stands between this one and a crash.
 OVERLONG_ISSUE_TIME = "1" * 4301
@@ -353,7 +354,7 @@ BROKEN_FORMS = [
 
 
 @pytest.mark.parametrize("body", BROKEN_FORMS)
-def test_owner_form__when_a_field_breaks_its_rule__then_it_is_refused_and_nothing_runs(read_memory_project, owner_key_set, body):
+def test_owner_form__when_a_field_breaks_its_rule__then_it_is_refused_before_the_cli_is_asked(read_memory_project, owner_key_set, body):
     runner = ScriptedRunner()
     client = owner_client(owner_app(read_memory_project, runner=runner))
     login = log_in(client, time.time())
@@ -390,17 +391,17 @@ def a_write(client: TestClient, login: OwnerLogin) -> SendAttempt:
     return lambda: post_form(client, REPLIES, verdict_fields(login.csrf, confirm=confirm), login.headers())
 
 
-@pytest.mark.parametrize(("runner", "attempt", "result", "commits"), [
-    pytest.param(ScriptedRunner(), a_foreign_origin, "refused: origin", [], id="a gate refusal"),
-    pytest.param(ScriptedRunner(), a_preview, "preview", [], id="a preview"),
-    pytest.param(ScriptedRunner(), a_write, "written", WRITTEN.commits, id="a write, with its commit"),
-    pytest.param(ScriptedRunner(previewed=CHANGED), a_preview, f"refused: {CHANGED.reason}", [], id="a refusal of the CLI"),
-    pytest.param(ScriptedRunner(previewed=CANNOT_START), a_preview, f"refused: {NOT_STARTED_REASON}", [], id="a CLI that cannot start"),
+@pytest.mark.parametrize(("make_runner", "attempt", "result", "commits"), [
+    pytest.param(ScriptedRunner, a_foreign_origin, "refused: origin", [], id="a gate refusal"),
+    pytest.param(ScriptedRunner, a_preview, "preview", [], id="a preview"),
+    pytest.param(ScriptedRunner, a_write, "written", WRITTEN.commits, id="a write, with its commit"),
+    pytest.param(partial(ScriptedRunner, previewed=CHANGED), a_preview, f"refused: {CHANGED.reason}", [], id="a refusal of the CLI"),
+    pytest.param(partial(ScriptedRunner, previewed=CANNOT_START), a_preview, f"refused: {NOT_STARTED_REASON}", [], id="a CLI that cannot start"),
 ])
 def test_owner_attempt__when_made__then_exactly_one_log_line_names_its_result_with_its_commits(
-    read_memory_project, owner_key_set, runner, attempt, result, commits
+    read_memory_project, owner_key_set, make_runner, attempt, result, commits
 ):
-    client = owner_client(owner_app(read_memory_project, runner=runner))
+    client = owner_client(owner_app(read_memory_project, runner=make_runner()))
     send = attempt(client, log_in(client, time.time()))
     lines_before = len(attempt_lines(read_memory_project))
 
@@ -482,13 +483,24 @@ def test_reply__when_written__then_the_next_read_shows_it_without_waiting_for_th
     assert VERDICT_ON not in waiting_ids(client)
 
 
+def test_preview__when_the_cli_previews__then_the_reply_is_its_preview_with_a_confirmation(read_memory_project, owner_key_set):
+    client = owner_client(owner_app(read_memory_project, runner=ScriptedRunner()))
+    login = log_in(client, time.time())
+
+    reply = post_form(client, PREVIEWS, verdict_fields(login.csrf), login.headers())
+
+    view = reply.json()["view"]
+    assert (reply.status_code, view["result"]) == (200, PREVIEWED.model_dump(mode="json"))
+    assert view["confirm"] != ""
+
+
 @pytest.mark.parametrize(("asked", "waiting_type"), [
     pytest.param(lambda csrf: verdict_fields(csrf), "decision", id="a decision"),
     pytest.param(lambda csrf: answer_fields(csrf, "Q-billing-0006"), "owner-question", id="an owner question"),
     pytest.param(lambda csrf: answer_fields(csrf, "Q-shipping-0008"), "open-question", id="an open question Waiting does not list"),
     pytest.param(lambda csrf: answer_fields(csrf, "Q-shipping-0004"), None, id="a question that does not wait"),
 ])
-def test_preview__when_the_cli_previews__then_the_reply_carries_its_preview_a_confirmation_and_the_item_s_waiting_type(
+def test_preview__when_the_item_is_asked_about__then_the_reply_names_the_type_it_has_in_waiting(
     tmp_path, git_environ, owner_key_set, asked, waiting_type
 ):
     locations = memory_locations(tmp_path, git_environ, {**READ_MEMORY_FILES, **OPEN_QUESTION_OUTSIDE_WAITING})
@@ -497,6 +509,4 @@ def test_preview__when_the_cli_previews__then_the_reply_carries_its_preview_a_co
 
     reply = post_form(client, PREVIEWS, asked(login.csrf), login.headers())
 
-    view = reply.json()["view"]
-    assert (reply.status_code, view["result"], view["waiting_type"]) == (200, PREVIEWED.model_dump(mode="json"), waiting_type)
-    assert view["confirm"] != ""
+    assert (reply.status_code, reply.json()["view"]["waiting_type"]) == (200, waiting_type)

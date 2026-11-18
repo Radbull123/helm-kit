@@ -14,12 +14,12 @@ from urllib.parse import urlencode
 
 from fastapi import FastAPI
 from httpx2 import Response
-from pydantic import BaseModel, ConfigDict
 from starlette.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import PUBLIC_PORT, REPOSITORY_ROOT, TEST_OWNER_KEY
 from harness_control_plane.app import create_app
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
+from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.forms import OwnerAction
 from harness_control_plane.owner.keys import OwnerKey
@@ -77,10 +77,8 @@ def unlock(client: TestClient, code: str) -> Response:
     return post_form(client, "/api/owner/unlock", {"code": code})
 
 
-class OwnerLogin(BaseModel):
+class OwnerLogin(FrozenModel):
     """What the owner's browser holds after a granted unlock: the cookie, and the CSRF token the reply gave."""
-
-    model_config = ConfigDict(frozen=True)
 
     cookie: str
     csrf: str
@@ -111,9 +109,7 @@ def with_last_character_changed(text: str) -> str:
     return text[:-1] + ("a" if text[-1] != "a" else "b")
 
 
-class RunnerCall(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
+class RunnerCall(FrozenModel):
     action: OwnerAction
     dry_run: bool
 

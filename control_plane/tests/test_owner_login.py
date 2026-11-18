@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from control_plane.tests.control_plane_runs import CLI_PROOF_CONTRACT_LABEL, TEST_OWNER_KEY
+from control_plane.tests.owner_runs import with_last_character_changed
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, MIN_KEY_BYTES, OwnerKey, OwnerKeySettings
 from harness_control_plane.owner.sessions import SessionStore
 from harness_control_plane.owner.unlock import UnlockCodes
@@ -36,10 +37,6 @@ def owner_key(text: str = TEST_OWNER_KEY) -> OwnerKey:
     key = OwnerKey.from_text(text)
     assert key is not None
     return key
-
-
-def with_last_character_changed(text: str) -> str:
-    return text[:-1] + ("1" if text[-1] != "1" else "2")
 
 
 @pytest.fixture

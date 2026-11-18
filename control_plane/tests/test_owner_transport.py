@@ -1,5 +1,5 @@
-"""R3 through the owner's JSON routes, on the real app over a real memory: what an owner POST's headers must say, judged in I4's
-order before its body is read. A lock with no login is the probe: once its headers pass, it is refused for its session."""
+"""The owner's JSON routes, on the real app over a real memory: what an owner POST's headers must say, judged in a fixed order
+before its body is read. A lock with no login is the probe: once its headers pass, it is refused for its session."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ PROBE_FORM = b"csrf=any"
 PADDING_FIELD = b"&pad="
 # The answer that says every transport check passed: the lock reaches its session check, and no login is active.
 PAST_THE_TRANSPORT = (403, "refused: session")
-# I4, written out so a changed constant in the code goes red here.
+# The transport limits, written out so a changed constant in the code goes red here.
 BODY_LIMIT = 8192
 WRITES_PER_MINUTE = 20
 RATE_WINDOW_SECONDS = 60
@@ -72,7 +72,7 @@ def test_owner_post__when_its_headers_say_what_an_owner_post_must__then_it_passe
     pytest.param({"Origin": "http://evil.test", "Content-Type": "text/plain"}, PROBE_FORM, (403, "refused: origin"), id="origin before type"),
     pytest.param({"Sec-Fetch-Site": "cross-site"}, IN_CHUNKS, (403, "refused: fetch site"), id="fetch site before length"),
 ])
-def test_owner_post__when_a_header_fails__then_the_first_failing_check_in_i4_order_refuses_it(read_memory_project, changes, body, refused):
+def test_owner_post__when_a_header_fails__then_the_first_failing_check_in_the_fixed_order_refuses_it(read_memory_project, changes, body, refused):
     assert answer(lock_with(owner_client(owner_app(read_memory_project)), changes, body)) == refused
 
 
