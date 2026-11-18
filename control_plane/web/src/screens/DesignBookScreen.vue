@@ -16,6 +16,7 @@ import OwnBox from '../components/OwnBox.vue';
 import Page from '../components/Page.vue';
 import Pill from '../components/Pill.vue';
 import Pri from '../components/Pri.vue';
+import RecordLinks from '../components/RecordLinks.vue';
 import ReplyFrame from '../components/ReplyFrame.vue';
 import ScreenProblem from '../components/ScreenProblem.vue';
 import Sections from '../components/Sections.vue';
@@ -27,7 +28,7 @@ import TokenText from '../components/TokenText.vue';
 import WordsLabel from '../components/WordsLabel.vue';
 import { DESIGN_PATH, recordPath } from '../paths';
 import {
-  CARD_LEAD, LEAD, RULES, SAMPLE_CARDS, SAMPLE_COLUMNS, SAMPLE_FACTS, SAMPLE_FILTER_PLACEHOLDER, SAMPLE_HINT, SAMPLE_LABELS,
+  CARD_LEAD, LEAD, RULES, SAMPLE_CARDS, SAMPLE_COLUMNS, SAMPLE_FACTS, SAMPLE_FILTER_PLACEHOLDER, SAMPLE_RECORD_LINKS, SAMPLE_HINT, SAMPLE_LABELS,
   SAMPLE_NOTE, SAMPLE_PROBLEM, SAMPLE_PR_BASE, SAMPLE_PRIORITIES, SAMPLE_REPLY_TEXT, SAMPLE_ROWS, SAMPLE_SECTIONS, SAMPLE_STATUSES, SAMPLE_STATUS_TOOLS,
   SAMPLE_TECHNICAL, SAMPLE_TOKENS, SWATCH_LOOKS, TOKEN_GROUPS,
 } from './designBookSamples';
@@ -127,6 +128,9 @@ const ROW_OF_PARTS = 'flex flex-wrap items-center gap-1.5';  // .tools without a
         <template v-else>{{ row.text }}</template>
       </template>
     </Facts>
+
+    <h2>Record links</h2>
+    <p><RecordLinks :records="SAMPLE_RECORD_LINKS" /></p>
 
     <h2>Answer block (the same wherever a record is opened)</h2>
     <div class="flex flex-col gap-3.5">

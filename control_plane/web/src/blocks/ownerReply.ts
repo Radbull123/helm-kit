@@ -31,14 +31,23 @@ export function isVerdict(item: WaitingItem): boolean {
   return VERDICT_TYPES.includes(item.type);
 }
 
+function ownSection(item: WaitingItem): WaitingItem['sections'][number] | undefined {
+  return item.sections.find((section) => section.name === item.bound_section);
+}
+
 /** The bound record's own text, as the approve box shows it. */
 export function ownText(item: WaitingItem): readonly Token[] {
-  return item.sections.find((section) => section.name === item.bound_section)?.tokens ?? [];
+  return ownSection(item)?.tokens ?? [];
+}
+
+/** Question ids as the records they link to. */
+export function questionRefs(ids: readonly string[] | undefined): RecordRef[] {
+  return (ids ?? []).map((id) => ({ id, kind: 'question' }));
 }
 
 /** The own text is shown and says more than a bare "none": an id or a PR counts as saying something. */
 export function hasRecommendation(item: WaitingItem): boolean {
-  const own = item.sections.find((section) => section.name === item.bound_section);
+  const own = ownSection(item);
   if (own === undefined) return false;
   if (own.tokens.some((token) => isIdToken(token) || isPrToken(token))) return true;
   const plain = own.tokens.map((token) => ('text' in token ? token.text : '')).join('');
@@ -87,9 +96,8 @@ export function actionFields(item: WaitingItem, choice: Choice, words: string): 
 
 export function previewRows(item: WaitingItem, choice: Choice, view: PreviewView): readonly PreviewRow[] {
   const preview = view.result.preview;
-  const questions = (ids: readonly string[] | undefined): RecordRef[] => (ids ?? []).map((id) => ({ id, kind: 'question' }));
-  const released = questions(view.result.released);
-  const answered = questions(view.result.answered);
+  const released = questionRefs(view.result.released);
+  const answered = questionRefs(view.result.answered);
   return [
     { name: 'Item', records: [replyTarget(item)], text: choice },
     { name: 'Type', text: typeLabel(view.waiting_type) },

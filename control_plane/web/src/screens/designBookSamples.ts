@@ -81,6 +81,8 @@ export const SAMPLE_SECTIONS = [
   { name: 'Question', text: 'Should the first release include the sorting controls?' },
   { name: 'Options', text: 'A: yes, in the first release. B: no, in the second.' },
 ] as const;
+export const SAMPLE_RECORD_LINKS: readonly RecordRef[] = [{ id: 'Q-billing-0006', kind: 'question' }, { id: 'D-CTO-0007', kind: 'decision' }];
+
 export const SAMPLE_FACTS: readonly { readonly name: string; readonly status?: string; readonly record?: RecordRef; readonly text?: string }[] = [
   { name: 'Status', status: 'open' }, { name: 'Module', text: 'team' }, { name: 'Task', record: { id: 'TASK-001', kind: 'task' } }, { name: 'Asked', text: '2026-01-10' },
 ];

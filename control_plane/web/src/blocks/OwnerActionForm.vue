@@ -2,7 +2,7 @@
 // The owner's answer to one waiting item, in four stages: the offer, the preview of exactly what would be written, the write on
 // confirmation, and what happened. The server checks every step again; this block only shows what it answers.
 import { useQueryClient } from '@tanstack/vue-query';
-import { computed, ref } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import type { ApiError } from '../api/client';
 import { preview, reply, type CliResult, type OwnerFields, type PreviewView } from '../api/owner';
@@ -14,6 +14,7 @@ import Hint from '../components/Hint.vue';
 import { WORDS_FIELD_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
 import OwnBox from '../components/OwnBox.vue';
+import RecordLinks from '../components/RecordLinks.vue';
 import ReplyFrame from '../components/ReplyFrame.vue';
 import TextLink from '../components/TextLink.vue';
 import Technical from '../components/Technical.vue';
@@ -22,7 +23,7 @@ import WordsLabel from '../components/WordsLabel.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { ABOUT_TO_WRITE, NO_RECOMMENDATION_LINE, STOPPED_LINE } from '../ownerSentences';
 import { recordPath, WAITING_PATH } from '../paths';
-import { actionFields, ownText, previewRows, refusalNote, replyOffer, replyTarget, type Choice } from './ownerReply';
+import { actionFields, boxesOwnText, ownText, previewRows, questionRefs, refusalNote, replyOffer, replyTarget, type Choice } from './ownerReply';
 import type { WaitingItem } from './waitingTypes';
 
 type Stage =
@@ -42,6 +43,13 @@ const stage = ref<Stage>({ kind: 'offer' });
 const words = ref('');
 const busy = ref(false);  // one request at a time: a second click while one is out sends nothing
 const ownForm = ref<HTMLFormElement>();
+const refusal = computed(() => (stage.value.kind === 'refused' ? refusalNote(props.item, stage.value.error) : { heading: '', text: '' }));
+
+// The record page hides the bound section only while the approve box shows it (the Python page drew the box with the offer alone).
+const emit = defineEmits<{ ownBox: [shown: boolean] }>();
+const boxShown = computed(() => session.value?.state === 'unlocked' && stage.value.kind === 'offer' && boxesOwnText(props.item));
+watch(boxShown, (shown) => emit('ownBox', shown), { immediate: true });
+onUnmounted(() => emit('ownBox', false));
 
 async function ask(choice: Choice, withWords: boolean): Promise<void> {
   if (busy.value || (withWords && !ownForm.value?.reportValidity())) return;
@@ -116,10 +124,7 @@ async function backFromRefusal(): Promise<void> {
         <p class="mt-0">{{ ABOUT_TO_WRITE }}</p>
         <Facts :rows="previewRows(item, stage.choice, stage.view)">
           <template #value="{ row }">
-            <template v-for="(record, position) in row.records ?? []" :key="record.id">
-              <template v-if="position > 0">, </template>
-              <TextLink :to="recordPath(record)" mono>{{ record.id }}</TextLink>
-            </template>
+            <RecordLinks :records="row.records ?? []" />
             <template v-if="row.records && row.text"> · </template>
             <template v-if="row.text">{{ row.text }}</template>
             <ul v-if="row.files" class="m-0 pl-5"><li v-for="file in row.files" :key="file">{{ file }}</li></ul>
@@ -138,17 +143,11 @@ async function backFromRefusal(): Promise<void> {
         <p>Commits: {{ (stage.result.commits ?? []).join(', ') }}</p>
         <p v-if="(stage.result.released ?? []).length > 0">
           Released:
-          <template v-for="(id, position) in stage.result.released" :key="id">
-            <template v-if="position > 0">, </template>
-            <TextLink :to="recordPath({ id, kind: 'question' })" mono>{{ id }}</TextLink>
-          </template>
+          <RecordLinks :records="questionRefs(stage.result.released)" />
         </p>
         <p v-if="(stage.result.answered ?? []).length > 0">
           Answered:
-          <template v-for="(id, position) in stage.result.answered" :key="id">
-            <template v-if="position > 0">, </template>
-            <TextLink :to="recordPath({ id, kind: 'question' })" mono>{{ id }}</TextLink>
-          </template>
+          <RecordLinks :records="questionRefs(stage.result.answered)" />
         </p>
         <p class="text-muted">Helm will post: {{ stage.result.echo }}</p>
         <ActionRow>
@@ -157,8 +156,8 @@ async function backFromRefusal(): Promise<void> {
         </ActionRow>
       </OwnBox>
     </ReplyFrame>
-    <ReplyFrame v-else :heading="refusalNote(item, stage.error).heading">
-      <Note>{{ refusalNote(item, stage.error).text }}</Note>
+    <ReplyFrame v-else :heading="refusal.heading">
+      <Note>{{ refusal.text }}</Note>
       <ActionRow><Btn look="quiet" type="button" @click="backFromRefusal">Back</Btn></ActionRow>
     </ReplyFrame>
   </template>

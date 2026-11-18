@@ -153,3 +153,20 @@ test('ownerActionForm__when_the_owner_goes_back_to_the_record_after_a_stopped_wr
 
   expect(buttonsOf(screen)).toEqual(['Confirm', 'Reject with these words', 'Ask to clarify']);
 });
+
+test('recordPanel__when_the_owner_moves_from_the_offer_to_the_confirmation__then_the_record_shows_its_bound_section_again', async () => {
+  answerPosts({ status: 200, data: PREVIEWED });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  queryClient.setQueryData(ownerSessionView.key, sessionEnvelope(UNLOCKED));
+  const router = createAppRouter(createMemoryHistory());
+  await router.push('/decisions/D-CTO-0007');
+  const withSection = { ...decisionRecord('D-CTO-0007', 'rec:dd0a9124').view, sections: DECISION.sections };
+  const panel = mount(RecordPanel, { props: { view: withSection, prUrlBase: null }, global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } });
+  const headings = (): string[] => panel.findAll('h3').map((heading) => heading.text()).filter((text) => text === 'Decision');
+  await flushPromises();
+  expect(headings()).toEqual([]);  // the approve box shows the section while the offer stands
+
+  await press(panel, 'Confirm');
+
+  expect(headings()).toEqual(['Decision']);
+});
