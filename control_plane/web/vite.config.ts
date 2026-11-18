@@ -3,9 +3,10 @@
 import { closeSync, writeSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 
 const LOOPBACK_HOST = '127.0.0.1';
+const LOCAL_HOST = 'localhost';
 const OWNER_HOST = 'helm-cp.localhost';
 // Vite injects this file's own URL when it bundles the config, so this is control_plane/web wherever the copy lives.
 const WEB_FOLDER = fileURLToPath(new URL('.', import.meta.url));
@@ -20,16 +21,21 @@ const EXISTENCE_PROBE = 0;
 
 const launcher = process.env;
 
+// A server on a host and port is bound to an AddressInfo; one on a pipe, or not listening, has none.
+function boundAddress(server: ViteDevServer): AddressInfo | undefined {
+  const bound = server.httpServer?.address();
+  return bound !== null && bound !== undefined && typeof bound !== 'string' ? bound : undefined;
+}
+
 function portReport(): Plugin {
   return {
     name: 'helm-cp-port-report',
     configureServer(server) {
-      const httpServer = server.httpServer;
-      httpServer?.once('listening', () => {
-        const bound = httpServer.address();
+      server.httpServer?.once('listening', () => {
+        const bound = boundAddress(server);
         const reportFd = Number(launcher.HELM_CP_REPORT_FD);
-        // A server on a host and port is bound to an AddressInfo; anything else closes the pipe unreported, and nothing starts.
-        if (bound !== null && typeof bound !== 'string') {
+        // No address closes the pipe unreported, and nothing starts.
+        if (bound !== undefined) {
           writeSync(reportFd, `${JSON.stringify({ address: bound.address, port: bound.port })}\n`);
         }
         closeSync(reportFd);
@@ -40,9 +46,10 @@ function portReport(): Plugin {
 
 const PAGE_HEADERS = { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' } as const;
 
-function contentSecurityPolicy(port: number): string {
-  const sockets = [LOOPBACK_HOST, 'localhost', OWNER_HOST].map((host) => `ws://${host}:${port}`).join(' ');
-  return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ${sockets}; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
+// Without a port no dev-client socket is allowed: the policy only narrows.
+function contentSecurityPolicy(port: number | undefined): string {
+  const sockets = port === undefined ? '' : [LOOPBACK_HOST, LOCAL_HOST, OWNER_HOST].map((host) => ` ws://${host}:${port}`).join('');
+  return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'${sockets}; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
 }
 
 // The port is the one Vite opened, known only once it listens, so the policy is written per request.
@@ -52,8 +59,7 @@ function securityHeaders(): Plugin {
     name: 'helm-cp-security-headers',
     configureServer(server) {
       server.middlewares.use((_request, response, next) => {
-        const { port } = server.httpServer?.address() as AddressInfo;
-        response.setHeader('Content-Security-Policy', contentSecurityPolicy(port));
+        response.setHeader('Content-Security-Policy', contentSecurityPolicy(boundAddress(server)?.port));
         for (const [name, value] of Object.entries(PAGE_HEADERS)) response.setHeader(name, value);
         next();
       });
@@ -96,7 +102,7 @@ export default defineConfig({
     // Vite's default answers any localhost origin, another dev server's page included; nothing here is shared cross-origin.
     cors: false,
     // No deny list is given: a list would replace Vite's default (.env, .env.*, keys and certificates, .npmrc, .yarnrc.yml,
-    // .git; vite/dist/node/chunks/node.js, serverConfigDefaults), and that default must hold.
+    // .git; Vite's serverConfigDefaults), and that default must hold.
     fs: { strict: true, allow: [WEB_FOLDER] },
     proxy: {
       [API_PATHS]: { target: launcher.HELM_CP_API_ORIGIN, changeOrigin: false, xfwd: false },
