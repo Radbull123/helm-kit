@@ -152,7 +152,7 @@ def test_front_end_server__when_another_origin_asks__then_no_reply_allows_it(pro
 
 def test_page__when_the_browser_loads_it__then_it_cannot_be_framed(project, owner_environ, start_harness_web):
     port = start_harness_web(project, owner_environ).port()
-    for path in ("/", "/design", "/no/such/screen", f"/board/{MODULE}", VITE_SOURCE):
+    for path in ("/", "/design", "/no/such/screen", f"/modules/{MODULE}/board", VITE_SOURCE):
         reply = fetch(port, path, f"{LOOPBACK}:{port}")
         assert reply.status == 200, path
         assert "frame-ancestors 'none'" in reply.headers.get("content-security-policy", ""), path
@@ -160,9 +160,9 @@ def test_page__when_the_browser_loads_it__then_it_cannot_be_framed(project, owne
 
 
 @pytest.mark.parametrize(("path", "drawn_by_the_front_end"), [
-    ("/", True), ("/no/such/screen", True), (f"/board/{MODULE}", False), ("/design", True), (f"//board//{MODULE}", False),
-    (f"/r/{FEATURE_ID}", False), ("/questions", False), ("/decisions", False), (f"/search?q={SEARCH_WORD}", False),
-    ("/waiting", False),
+    ("/", True), ("/no/such/screen", True), (f"/modules/{MODULE}/board", True), (f"/board/{MODULE}", True), ("/design", True),
+    (f"//r//{FEATURE_ID}", False), (f"/r/{FEATURE_ID}", False), ("/questions", False), ("/decisions", False),
+    (f"/search?q={SEARCH_WORD}", False), ("/waiting", False),
 ])
 def test_page__when_the_browser_asks_for_it__then_the_server_that_draws_its_screen_answers(
     project, owner_environ, start_harness_web, path, drawn_by_the_front_end

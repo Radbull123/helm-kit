@@ -75,7 +75,7 @@ Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
 - `--memory DIR` shows another memory folder, for example a copy. Without it, the Control Plane uses `HARNESS_WEB_MEMORY_ROOT`, else `<project>/<memory>`. The folder must hold a `modules/` folder or the `STANDARD.md` every memory starts with, or the Control Plane does not start.
 - `harness web` takes no other options except `--help`.
 - The page is served by Vite from `harness/control_plane/web/node_modules`, which helm-kit installs; nothing is downloaded at start. Vite and the API both listen on 127.0.0.1 only.
-- Vite draws the app itself: Home, the design book (`/design`) and the Not found page for an address no page claims. It hands `/api` and every page it does not draw yet to the API, and never serves its own `package.json`, lock or configuration files.
+- Vite draws the app itself: Home, the design book (`/design`), each module's board (`/modules/<module>/board`) and the Not found page for an address no page claims, `/board/<module>` included. It hands `/api` and every page it does not draw yet to the API, and never serves its own `package.json`, lock or configuration files.
 - Only one Control Plane runs per project and memory folder. A second `harness web` for the same pair says where the first one runs, and stops.
 - `harness web` starts nothing, exits 2 and says the fix in one line each when:
   - `node` is not on PATH: `harness web: node is not on PATH; install Node.js <range>, for example: brew install node`;
@@ -93,6 +93,21 @@ Open the `Control Plane:` address to read. The Control Plane runs in the foregro
 - A front end left behind by a killed `harness web` (SIGKILL, which nothing can catch) looks its launcher up by pid, finds it gone and ends itself within two seconds. A `node` that is a version manager's shim, running the real node as its child, does not make the front end look orphaned.
 
 `harness web check` answers, without starting a server, whether the Control Plane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It judges the Control Plane as `harness web` would start it, at the port a start would try first: the pinned port, else the preferred one. It asks the API for `GET /api/home` inside its own process and binds no port, then checks the front end the way `harness web` would start it: `node` on PATH and inside the range `control_plane/web/package.json` states, Vite installed in `control_plane/web/node_modules`, and `node <Vite's entry> --version` exiting 0 within 10 seconds. The first reason it finds is the one it prints, with its fix: the `harness web` sentences above, `the Control Plane's front end does not run: node <entry> --version exited <code>; reinstall it with: cd <web> && npm ci --omit=dev --ignore-scripts`, or `GET /api/home answered <status>; run harness web and open its address to see the API's error in that terminal`. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
+
+### Addresses
+
+| Address | What it shows |
+|---|---|
+| `/` | each module's tasks by status, and the newest decisions |
+| `/modules/<module>/board` | one module's board; `?iteration=`, `?status=`, `?sort=` with `?dir=`, and `?retired=1` filter and order it |
+| `/questions`, `/decisions` | the lists, each filtered and sorted by its own query |
+| `/search?q=<words>` | the records whose titles hold the words; an exact id opens its record |
+| `/r/<id>` | one record |
+| `/waiting` | what waits on you |
+| `/design` | the design book |
+| `/owner/unlock` | where you type the unlock code |
+
+An address no screen claims, `/board/<module>` included, shows Not found.
 
 ### When the server does not answer
 

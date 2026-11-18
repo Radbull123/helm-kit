@@ -15,8 +15,8 @@ const OWNER_HOST = 'helm-cp.localhost';
 const WEB_FOLDER = fileURLToPath(new URL('.', import.meta.url));
 const STRICT_PORT_ON = '1';
 // Pages the server still draws; each slice that draws a screen in Vue takes its prefix out. Everything else is the app's.
-const SERVER_PAGES = ['board', 'r', 'questions', 'decisions', 'search', 'waiting', 'owner'];
-// Any number of leading slashes, since the API's PathNormaliser reads `//board//team` as `/board/team`.
+const SERVER_PAGES = ['r', 'questions', 'decisions', 'search', 'waiting', 'owner'];
+// Any number of leading slashes, since the API's PathNormaliser reads `//api//home` as `/api/home`.
 const API_PATHS = `^/+(?:api|${SERVER_PAGES.join('|')})(?:[/?]|$)`;
 // Vite 8.3.5's own default deny list, copied whole: a `deny` given here replaces the default rather than adding to it
 // (mergeWithDefaultsRecursively), and the default is not exported. Source: node_modules/vite/dist/node/chunks/node.js,

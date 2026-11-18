@@ -23,3 +23,7 @@ export const BOX_LOOK = 'mt-3 rounded-xl border border-line bg-card';
 /** The owner's words box (stylesheet.py:96-97); its own focus look outranked the global ring there, and still does. */
 export const WORDS_FIELD_LOOK = 'block min-h-[104px] w-full resize-y rounded-lg border border-line bg-bg px-[11px] py-[9px] text-strong '
   + 'focus:border-transparent focus:outline-2 focus:-outline-offset-1 focus:outline-accent';
+/** .page h1 .n, .record h2 .n (stylesheet.py:63, 65): a count beside a heading. */
+export const HEADING_COUNT_LOOK = 'ml-1.5 font-normal text-muted';
+/** .col .ch .n (stylesheet.py:72): a board column's card count. */
+export const COLUMN_COUNT_LOOK = 'text-[14px] text-muted';

@@ -9,7 +9,6 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.screens.owner_pages import OwnerAccess, access_line, reply_block
 from harness_control_plane.screens.pages import Drawn, PageDrawer, ReplyDrawer
 from harness_control_plane.snapshot import Snapshot
-from harness_control_plane.views.board import BoardQuery, BoardView, board_view
 from harness_control_plane.views.decisions import DecisionsQuery, DecisionsView, decisions_view
 from harness_control_plane.views.questions import QuestionsQuery, QuestionsView, questions_view
 from harness_control_plane.views.record import RecordView, record_view
@@ -17,7 +16,7 @@ from harness_control_plane.views.search import SearchQuery, SearchView, search_v
 from harness_control_plane.views.waiting import WaitingQuery, WaitingView, waiting_view
 
 
-ScreenView = BoardView | RecordView | QuestionsView | DecisionsView | SearchView | WaitingView
+ScreenView = RecordView | QuestionsView | DecisionsView | SearchView | WaitingView
 Build = Callable[[Snapshot, "ScreenArgs"], ScreenView | None]
 Draw = Callable[[PageDrawer, ScreenView, "ScreenArgs", list[str]], Drawn]
 Redirect = Callable[[ScreenView], str | None]
@@ -45,10 +44,6 @@ class Screen(FrozenModel):
     redirect: Redirect = no_redirect
 
 
-def build_board(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
-    return board_view(snapshot, args.argument, BoardQuery.model_validate(args.query))
-
-
 def build_record(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
     return record_view(snapshot, args.argument)
 
@@ -67,10 +62,6 @@ def build_waiting(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
 
 def build_search(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
     return search_view(snapshot, SearchQuery.model_validate(args.query))
-
-
-def draw_board(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules: list[str]) -> Drawn:
-    return drawer.draw_board(cast(BoardView, view))
 
 
 def reply_drawer(drawer: PageDrawer, access: OwnerAccess) -> ReplyDrawer:
@@ -101,7 +92,6 @@ def draw_search(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules:
 SCREENS: dict[str, Screen] = {
     screen.name: screen
     for screen in (
-        Screen(name="board", build=build_board, draw=draw_board),
         Screen(name="record", build=build_record, draw=draw_record),
         Screen(name="questions", build=build_questions, draw=draw_questions),
         Screen(name="decisions", build=build_decisions, draw=draw_decisions),

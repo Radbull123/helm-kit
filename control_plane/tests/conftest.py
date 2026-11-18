@@ -15,7 +15,7 @@ from control_plane.tests.control_plane_runs import (
     control_plane_project,
 )
 from control_plane.tests.list_memory import list_memory_locations
-from control_plane.tests.read_memory import read_memory_locations
+from control_plane.tests.read_memory import READ_MEMORY_FILES, read_memory_locations
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.owner.keys import KEY_NAME
 from kit.tests.helm_kit_runs import (
@@ -75,6 +75,11 @@ def list_memory_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectL
 @pytest.fixture
 def project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
     return control_plane_project(tmp_path, git_environ)
+
+
+@pytest.fixture
+def read_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
+    return control_plane_project(tmp_path, git_environ, memory_files=READ_MEMORY_FILES)
 
 
 @pytest.fixture

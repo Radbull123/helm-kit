@@ -24,3 +24,12 @@ type ListPaths = {
 };
 export type ListName = keyof ListPaths;
 export type ListQuery<Name extends ListName> = Required<NonNullable<paths[ListPaths[Name]]['get']['parameters']['query']>>;
+
+export type BoardEnvelope = components['schemas']['Envelope_BoardView_'];
+
+export function boardView(module: string, query: ListQuery<'board'>): ViewSource<BoardEnvelope> {
+  return {
+    key: ['/api/modules/{module}/board', module, query],
+    load: (signal) => api.GET('/api/modules/{module}/board', { params: { path: { module }, query }, signal }),
+  };
+}

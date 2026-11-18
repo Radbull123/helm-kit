@@ -6,6 +6,8 @@ import Btn from '../components/Btn.vue';
 import Card from '../components/Card.vue';
 import DataTable from '../components/DataTable.vue';
 import Facts from '../components/Facts.vue';
+import FilterBar from '../components/FilterBar.vue';
+import type { FilterGroup } from '../components/filters';
 import Hint from '../components/Hint.vue';
 import Label from '../components/Label.vue';
 import { CARDS_LOOK, CELL_LOOKS, MONO_LOOK, WORDS_FIELD_LOOK } from '../components/looks';
@@ -21,9 +23,6 @@ import Technical from '../components/Technical.vue';
 import TextFilter from '../components/TextFilter.vue';
 import TextLink from '../components/TextLink.vue';
 import TokenText from '../components/TokenText.vue';
-import Tool from '../components/Tool.vue';
-import Toolbar from '../components/Toolbar.vue';
-import Tools from '../components/Tools.vue';
 import WordsLabel from '../components/WordsLabel.vue';
 import { DESIGN_PATH, recordPath } from '../paths';
 import {
@@ -33,6 +32,10 @@ import {
 } from './designBookSamples';
 
 const LEAD_LOOK = '-mt-1.5 mb-0 max-w-[76ch] text-muted';  // .muted.lead (stylesheet.py:19, 147)
+const SAMPLE_GROUPS: readonly FilterGroup[] = [
+  { name: 'Status', chips: SAMPLE_STATUS_TOOLS.map((tool) => ({ ...tool, to: DESIGN_PATH })) },
+  { name: 'Text', chips: [] },
+];
 const ROW_OF_PARTS = 'flex flex-wrap items-center gap-1.5';  // .tools without a name (42)
 </script>
 
@@ -65,12 +68,9 @@ const ROW_OF_PARTS = 'flex flex-wrap items-center gap-1.5';  // .tools without a
     </div>
 
     <h2>Tool buttons (filter, sort)</h2>
-    <Toolbar>
-      <Tools name="Status">
-        <Tool v-for="tool in SAMPLE_STATUS_TOOLS" :key="tool.text" :to="DESIGN_PATH" :active="tool.active" :count="tool.count">{{ tool.text }}</Tool>
-      </Tools>
-      <Tools name="Text"><TextFilter :action="DESIGN_PATH" :hidden="[]" text="" :placeholder="SAMPLE_FILTER_PLACEHOLDER" /></Tools>
-    </Toolbar>
+    <FilterBar :groups="SAMPLE_GROUPS">
+      <template #Text><TextFilter :action="DESIGN_PATH" :hidden="[]" text="" :placeholder="SAMPLE_FILTER_PLACEHOLDER" /></template>
+    </FilterBar>
 
     <h2>Buttons</h2>
     <div :class="ROW_OF_PARTS">

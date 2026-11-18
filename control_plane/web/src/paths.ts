@@ -10,8 +10,10 @@ export function recordPath(recordId: string): string {
   return `/r/${encodeURIComponent(recordId)}`;
 }
 
+export const BOARD_ROUTE_PATH = '/modules/:module/board';
+
 export function boardPath(module: string): string {
-  return `/board/${encodeURIComponent(module)}`;
+  return `/modules/${encodeURIComponent(module)}/board`;
 }
 
 export function questionsPath(module: string): string {

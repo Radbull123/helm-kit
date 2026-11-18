@@ -10,7 +10,7 @@ const DRAWN_PATH = '/drawn';
 
 test.each([
   ['a path the front end draws', DRAWN_PATH, DRAWN_PATH],
-  ['a path only the server draws', '/', '/board/billing'],
+  ['a path no screen draws', '/', '/no/such/screen'],
 ])('textLink__when_it_points_at_%s__then_the_router_ends_at_%s', async (_case, routeAfterClick, to) => {
   const router = createRouter({
     history: createMemoryHistory(),

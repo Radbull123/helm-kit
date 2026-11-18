@@ -27,9 +27,7 @@ from harness_control_plane.design.components import (
     toolbar,
     tools,
 )
-from harness_control_plane.design.components import card as card_html
 from harness_control_plane.design.stylesheet import DESIGN_STYLE
-from harness_control_plane.views.board import RETIRED_ITERATION, SORT_KEYS, STATUSES, BoardView, Card
 from harness_control_plane.views.decisions import DECISION_AUTHORS, DECISION_LIMIT_ALL, DEFAULT_DECISION_SORT, EVERY_DECISION_STATUS, DecisionsView, author_group
 from harness_control_plane.views.lists import NO_PRIORITY, PRIORITY_FILTERS, SORT_DIRECTIONS, SWITCH_ON
 from harness_control_plane.views.queue import TYPE_LABELS, WAITING_TYPES, WaitingItem
@@ -129,39 +127,6 @@ def flipped_direction(current_sort: str, current_direction: str, column: str) ->
     return SORT_DIRECTIONS[0]
 
 
-def board_href(view: BoardView, **changes: str) -> str:
-    """The board URL for the view's current filters with some changed; a value left empty drops its key."""
-    current = {"iteration": view.iteration, "status": view.status, "sort": view.sort, "dir": view.direction, "retired": SWITCH_ON if view.retired else ""}
-    params = {**current, **changes}
-    if not params["sort"]:
-        params["dir"] = ""
-    return query_href(f"/board/{view.module}", list(params.items()))
-
-
-def retired_switch_changes(view: BoardView) -> dict[str, str]:
-    """Turning the switch off also drops a chosen `retired` iteration, which would otherwise leave an empty board."""
-    if not view.retired:
-        return {"retired": SWITCH_ON}
-    return {"retired": "", "iteration": "" if view.iteration == RETIRED_ITERATION else view.iteration}
-
-
-def board_controls(view: BoardView) -> str:
-    iterations = tool("all", board_href(view, iteration=""), not view.iteration) + "".join(tool(name, board_href(view, iteration=name), name == view.iteration) for name in view.iterations)
-    statuses = tool("all", board_href(view, status=""), not view.status) + "".join(tool(name.replace("_", " "), board_href(view, status=name), name == view.status) for name in STATUSES)
-    sorts = tool("priority", board_href(view, sort="", dir=""), not view.sort) + "".join(
-        tool(f"{key} {components.SORT_ARROWS[direction]}", board_href(view, sort=key, dir=direction), view.sort == key and view.direction == direction)
-        for key in SORT_KEYS for direction in SORT_DIRECTIONS)
-    switch = tool("Show retired", board_href(view, **retired_switch_changes(view)), view.retired)
-    return toolbar(tools("Iteration", iterations) + tools("Status", statuses) + tools("Sort", sorts) + tools("Show", switch))
-
-
-def task_card(task: Card, title_html: str, column_status: str) -> str:
-    is_retired = str(task.iteration) == RETIRED_ITERATION
-    foot = " · ".join(part for part in (f"Created {task.created}" if task.created else "", f"{task.decisions} decision{'s' if task.decisions != 1 else ''}" if task.decisions else "",
-                                        f"{task.open_questions} open question{'s' if task.open_questions != 1 else ''}" if task.open_questions else "") if part)
-    return card_html("Task", task.id, title_html, f"In {task.iteration}", pill(column_status) + (pill("retired") if is_retired else ""), foot, task.priority)
-
-
 class PageDrawer:
     """Draws each view as an HTML page; every id token becomes a link to its record page, every PR token a GitHub link."""
 
@@ -185,17 +150,6 @@ class PageDrawer:
             else:
                 out.append(esc(piece.text))
         return "".join(out)
-
-    def task_card_html(self, task: Card, column_status: str) -> str:
-        return task_card(task, self.linked(task.title), column_status)
-
-    def draw_board(self, view: BoardView) -> Drawn:
-        columns = []
-        for column in view.columns:
-            cards = "".join(self.task_card_html(task, column.status) for task in column.cards)
-            columns.append(f'<div class="col"><div class="ch">{pill(column.status)}<span class="n">{len(column.cards)}</span></div>{cards}</div>')
-        body = page(f'<h1>{esc(view.module)} board</h1>{board_controls(view)}<div class="board">{"".join(columns)}</div>')
-        return Drawn(title=f"{view.module} board", body=body, current=f"board:{view.module}")
 
     def draw_answer(self, view: RecordView) -> str:
         if view.answer is None:
@@ -343,7 +297,7 @@ class PageDrawer:
 
     def top_links(self, modules: list[str], waiting_count: int | None) -> list[NavLink]:
         waiting_html = "Waiting for you" + ("" if waiting_count is None else components.count_badge(waiting_count))
-        boards = [NavLink(f"board:{module}", f"/board/{esc(module)}", f"{esc(module.capitalize())} board") for module in modules]
+        boards = [NavLink(f"board:{module}", f"/modules/{esc(module)}/board", f"{esc(module.capitalize())} board") for module in modules]
         return [*boards, NavLink("questions", "/questions", "Questions"), NavLink("decisions", "/decisions", "Decisions"),
                 NavLink("waiting", "/waiting", waiting_html), NavLink("design", "/design", "Design book")]
 

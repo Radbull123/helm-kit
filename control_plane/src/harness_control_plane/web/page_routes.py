@@ -14,11 +14,6 @@ from harness_control_plane.web.owner_routes import owner_access_of
 page_router = APIRouter(include_in_schema=False)
 
 
-@page_router.get("/board/{module}")
-def board(request: Request, module: str, query: QueryValues) -> Response:
-    return serve_page(request, "board", ScreenArgs(argument=module, query=query))
-
-
 @page_router.get("/r/{record_id}")
 def record(request: Request, record_id: str, access: Annotated[OwnerAccess, Depends(owner_access_of)]) -> Response:
     return serve_page(request, "record", ScreenArgs(argument=record_id, query={}, owner_access=access))
