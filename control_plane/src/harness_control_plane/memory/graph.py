@@ -3,13 +3,9 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from pydantic import Field
 
-from harness_control_plane.memory import records
-from harness_control_plane.memory.created import FeatureDates
-from harness_control_plane.memory.digests import open_digest_days
 from harness_control_plane.memory.records import AnswerNote, Kind, Record, text_list
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.settings import IdVocabulary
@@ -95,6 +91,3 @@ def build(all_records: list[Record], answers: dict[str, AnswerNote], vocabulary:
     modules = sorted({record.module for record in by_id.values() if record.kind == "task"})
     return MemoryIndex(records=by_id, relations=relations, answers=answers, prs=prs, modules=modules, vocabulary=vocabulary, open_digest_days=digest_days or {})
 
-
-def load_index(memory: Path, vocabulary: IdVocabulary, feature_dates: FeatureDates | None = None) -> MemoryIndex:
-    return build(records.read_all(memory, feature_dates), records.read_answers(memory), vocabulary, open_digest_days(memory))

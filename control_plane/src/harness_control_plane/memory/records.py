@@ -13,7 +13,7 @@ from pydantic import Field
 from harness_control_plane.memory.created import FeatureDates
 from harness_control_plane.memory.rectag import own_tag_of
 from harness_control_plane.memory.redact import scrub, scrub_value
-from harness_control_plane.memory.sources import FileMemo, Source, SourceKind, list_sources
+from harness_control_plane.memory.sources import FileMemo, Source, SourceKind
 from harness_control_plane.models import FrozenModel
 
 Kind = Literal["task", "question", "decision", "escalation", "evidence", "action"]
@@ -208,17 +208,15 @@ def with_created_dates(tasks: list[Record], evidence: list[Record], feature_date
     return dated
 
 
-def read_all(memory: Path, feature_dates: FeatureDates | None = None, memo: FileMemo | None = None, sources: dict[SourceKind, list[Source]] | None = None) -> list[Record]:
-    """Every record, in a fixed order. With a memo, a file whose stamp did not change is not parsed again."""
-    memo = FileMemo() if memo is None else memo
-    sources = list_sources(memory) if sources is None else sources
+def read_all(memory: Path, feature_dates: FeatureDates, memo: FileMemo, sources: dict[SourceKind, list[Source]]) -> list[Record]:
+    """Every record, in a fixed order. A file whose stamp did not change since the memo parsed it is not parsed again."""
 
     def records_of(sources_of_kind: list[Source]) -> list[Record]:
         return [memo.read(source.location, partial(read_source_record, source)) for source in sources_of_kind]
 
     tasks = [task for source in sources["roadmap"] for task in memo.read(source.location, partial(tasks_of_roadmap, source.path))]
     evidence = records_of(sources["evidence"])
-    found = with_created_dates(tasks, evidence, (feature_dates or FeatureDates()).of(memory))
+    found = with_created_dates(tasks, evidence, feature_dates.of(memory))
     for kind in ("question", "decision", "escalation"):
         found += records_of(sources[kind])
     found += evidence
@@ -230,10 +228,8 @@ def read_note(path: Path) -> ParsedFile:
     return parse_file(path.read_text(encoding="utf-8", errors="replace"))
 
 
-def read_replacements(memory: Path, memo: FileMemo | None = None, sources: dict[SourceKind, list[Source]] | None = None) -> dict[str, str]:
+def read_replacements(memory: Path, memo: FileMemo, sources: dict[SourceKind, list[Source]]) -> dict[str, str]:
     """Each correction note in the outbox: the decision it replaces, mapped to the decision now in force."""
-    memo = FileMemo() if memo is None else memo
-    sources = list_sources(memory) if sources is None else sources
     replacements: dict[str, str] = {}
     for source in sources["corrected"]:
         front = memo.read(source.location, partial(read_note, source.path)).front
@@ -251,9 +247,7 @@ def decision_in_force(decision: str | None, replacements: dict[str, str]) -> str
     return decision
 
 
-def read_answers(memory: Path, memo: FileMemo | None = None, sources: dict[SourceKind, list[Source]] | None = None) -> dict[str, AnswerNote]:
-    memo = FileMemo() if memo is None else memo
-    sources = list_sources(memory) if sources is None else sources
+def read_answers(memory: Path, memo: FileMemo, sources: dict[SourceKind, list[Source]]) -> dict[str, AnswerNote]:
     replacements = read_replacements(memory, memo, sources)
     answers: dict[str, AnswerNote] = {}
     for source in sources["answered"]:
