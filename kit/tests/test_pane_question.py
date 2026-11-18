@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import shutil
+from enum import Enum
 from pathlib import Path
 
 import pytest
@@ -43,11 +44,22 @@ PATH_TOOLS = ("dirname",)
 # A node that answers `--version` with `v<version>` and runs nothing else.
 VERSION_ONLY_NODE = '#!/bin/sh\nif [ "$1" = --version ]; then echo v{version}; fi\nexit 0\n'
 SILENT_NODE = "#!/bin/sh\nexit 0\n"
-# What the parameters below mean by the node on PATH.
-MACHINE_NODE = None
-NO_NODE = ""
-AS_COPIED = None
-NO_MANIFEST = ""
+# How the front end's package.json is quoted in a refusal: from the harness copy's root, as its own docs name it.
+QUOTED_MANIFEST = "cannot serve: control_plane/web/package.json "
+
+
+class NodeOnPath(Enum):
+    """The node a case puts on PATH, when it is not a script of the case's own."""
+
+    MACHINE = "this machine's node"
+    NONE = "no node"
+
+
+class Manifest(Enum):
+    """The front end's package.json, when a case does not write its own text."""
+
+    AS_COPIED = "as copied"
+    ABSENT = "absent"
 
 
 def harness_project(tmp_path: Path, git_environ: dict[str, str], memory_files: dict[str, str]) -> Path:
@@ -117,26 +129,28 @@ def test_pane_question__when_the_harness_is_asked__then_it_says_whether_the_pane
     ("front_end_installed", "node", "manifest", "expected"),
     [
         pytest.param(
-            False, MACHINE_NODE, AS_COPIED, ("the Control Plane's front end is not installed in", FRONT_END_FIX),
+            False, NodeOnPath.MACHINE, Manifest.AS_COPIED, ("the Control Plane's front end is not installed in", FRONT_END_FIX),
             id="no front end installed",
         ),
-        pytest.param(True, NO_NODE, AS_COPIED, ("node is not on PATH", NODE_FIX), id="no node on PATH"),
+        pytest.param(True, NodeOnPath.NONE, Manifest.AS_COPIED, ("node is not on PATH", NODE_FIX), id="no node on PATH"),
         pytest.param(
-            True, VERSION_ONLY_NODE.format(version="18.20.0"), AS_COPIED,
+            True, VERSION_ONLY_NODE.format(version="18.20.0"), Manifest.AS_COPIED,
             ("node on PATH is 18.20.0", f"needs node {VITE_ENGINES}", NODE_FIX), id="node 18",
         ),
         pytest.param(
-            True, SILENT_NODE, AS_COPIED, ("node on PATH reported no version", NODE_FIX), id="a node that names no version"
+            True, SILENT_NODE, Manifest.AS_COPIED, ("node on PATH reported no version", NODE_FIX), id="a node that names no version"
         ),
         pytest.param(
-            True, MACHINE_NODE, '{"engines": {"node": "~22"}}\n',
-            ("states its node range as ~22, which harness web cannot read", UPGRADE_FIX), id="a range outside the grammar",
+            True, NodeOnPath.MACHINE, '{"engines": {"node": "~22"}}\n',
+            (f"{QUOTED_MANIFEST}states its node range as ~22, which harness web cannot read", UPGRADE_FIX),
+            id="a range outside the grammar",
         ),
         pytest.param(
-            True, MACHINE_NODE, NO_MANIFEST, ("package.json holds no text at", UPGRADE_FIX), id="no package.json"
+            True, NodeOnPath.MACHINE, Manifest.ABSENT, (f"{QUOTED_MANIFEST}holds no text at", UPGRADE_FIX),
+            id="no package.json",
         ),
         pytest.param(
-            True, STAND_IN_NODE, AS_COPIED, ("--version exited 1", FRONT_END_FIX), id="a Vite entry that fails"
+            True, STAND_IN_NODE, Manifest.AS_COPIED, ("--version exited 1", FRONT_END_FIX), id="a Vite entry that fails"
         ),
     ],
 )
@@ -146,17 +160,17 @@ def test_pane_question__when_the_front_end_cannot_run__then_it_cannot_serve_nami
     project = harness_project(tmp_path, git_environ, INSTALLED_MEMORY)
     if not front_end_installed:
         (project / WEB_PACKAGES).unlink()
-    if manifest == NO_MANIFEST:
+    if manifest is Manifest.ABSENT:
         (project / WEB_MANIFEST).unlink()
-    elif manifest is not AS_COPIED:
+    elif manifest is not Manifest.AS_COPIED:
         (project / WEB_MANIFEST).write_text(manifest)
     stand_in = stand_in_uv(tmp_path / "uv-bin", shutil.which("uv"))
-    if node == NO_NODE:
+    if node is NodeOnPath.NONE:
         tools = tool_folder(tmp_path / "tools", {})
         for tool in PATH_TOOLS:
             (tools / tool).symlink_to(shutil.which(tool))
         search_path = [stand_in, tools]
-    elif node is MACHINE_NODE:
+    elif node is NodeOnPath.MACHINE:
         search_path = [stand_in, os.environ["PATH"]]
     else:
         search_path = [stand_in, tool_folder(tmp_path / "node-bin", {"node": node}), os.environ["PATH"]]

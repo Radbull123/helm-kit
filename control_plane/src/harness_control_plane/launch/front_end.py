@@ -48,7 +48,7 @@ NODE_NAMES_NO_VERSION = (
 )
 WEB_RANGE_UNREADABLE = WEB_MANIFEST + " states its node range as {engines}, which harness web cannot read; " + UPGRADE_FIX
 WEB_MANIFEST_UNREADABLE = (
-    '{manifest} holds no text at "engines"."node", so harness web cannot tell which Node the front end needs; '
+    WEB_MANIFEST + ' holds no text at "engines"."node", so harness web cannot tell which Node the front end needs; '
     + UPGRADE_FIX
 )
 FRONT_END_NOT_INSTALLED = "the Control Plane's front end is not installed in {web}; install it with: " + FRONT_END_INSTALL
@@ -117,10 +117,10 @@ def web_engines(layout: HarnessLayout) -> str | None:
         return None
 
 
-def node_range_problem(layout: HarnessLayout, engines: str | None, environ: Mapping[str, str]) -> str | None:
+def node_range_problem(engines: str | None, environ: Mapping[str, str]) -> str | None:
     """Why the node on PATH, which is there, cannot run this copy's front end, or None when it can."""
     if engines is None:
-        return WEB_MANIFEST_UNREADABLE.format(manifest=layout.package_json)
+        return WEB_MANIFEST_UNREADABLE
     if not is_readable(engines):
         return WEB_RANGE_UNREADABLE.format(engines=engines)
     fix = NODE_FIX.format(wanted=engines)
@@ -139,7 +139,7 @@ def front_end_problems(layout: HarnessLayout, environ: Mapping[str, str]) -> lis
     if shutil.which(NODE_PROGRAM, path=node_lookup_path(environ)) is None:
         wanted = engines if engines is not None and is_readable(engines) else NODE_WANTED_BY_THE_MANIFEST
         problems.append(NODE_MISSING.format(fix=NODE_FIX.format(wanted=wanted)))
-    elif (range_problem := node_range_problem(layout, engines, environ)) is not None:
+    elif (range_problem := node_range_problem(engines, environ)) is not None:
         problems.append(range_problem)
     if not layout.vite_entry.is_file():
         problems.append(FRONT_END_NOT_INSTALLED.format(web=layout.web_folder))
