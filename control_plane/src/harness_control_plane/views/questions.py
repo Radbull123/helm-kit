@@ -34,7 +34,7 @@ from harness_control_plane.views.summary import RELATED_TITLE_LIMIT, optional_to
 from harness_control_plane.views.tokens import Token
 
 QuestionState = Literal["open", "all"]
-DEFAULT_QUESTION_STATE: QuestionState = get_args(QuestionState)[0]
+DEFAULT_QUESTION_STATE, EVERY_QUESTION_STATE = get_args(QuestionState)
 QuestionColumn = Literal["id", "status", "created", "priority", "blocking", "module", "task", "title"]
 DEFAULT_QUESTION_SORT: QuestionColumn = "priority"
 BLOCKING_ON = "yes"
@@ -92,7 +92,7 @@ QUESTION_COLUMNS: dict[QuestionColumn, SortColumn[Record]] = {
     "task": SortColumn(key=lambda record: ticket_key(front_text(record, "feature")), is_empty=lambda record: not front_text(record, "feature")),
     "title": SortColumn(key=lowered_title),
 }
-QUESTION_ENGINE: ListEngine[Record] = ListEngine(QUESTION_COLUMNS, tie_key=lambda record: ticket_key(record.id))
+QUESTION_ENGINE: ListEngine[Record] = ListEngine(QUESTION_COLUMNS, tie_key=lambda record: ticket_key(record.id), sort_values=get_args(QuestionColumn))
 
 
 def question_row(repository: RecordRepository, item: Record) -> QuestionRow:
@@ -109,7 +109,7 @@ def questions_view(snapshot: Snapshot, query: QuestionsQuery) -> QuestionsView:
     blocking_only = query.blocking == SWITCH_ON
     text = query.words.strip()
     predicates: dict[str, Predicate[Record]] = {
-        "state": lambda item: query.state == "all" or is_open_question(item),
+        "state": lambda item: query.state == EVERY_QUESTION_STATE or is_open_question(item),
         "module": lambda item: not module or item.module == module,
         "priority": lambda item: not query.priority or priority_group(item.front.get("priority")) == query.priority,
         "blocking": lambda item: not blocking_only or is_blocking(item),
@@ -120,7 +120,7 @@ def questions_view(snapshot: Snapshot, query: QuestionsQuery) -> QuestionsView:
     return QuestionsView(
         module=module, state=query.state, rows=[question_row(repository, item) for item in listed.rows], priority=query.priority, blocking=blocking_only, q=text,
         sort=query.sort, direction=query.direction,
-        state_counts={"open": sum(1 for item in without_state if is_open_question(item)), "all": len(without_state)},
+        state_counts={DEFAULT_QUESTION_STATE: sum(1 for item in without_state if is_open_question(item)), EVERY_QUESTION_STATE: len(without_state)},
         module_counts={name: sum(1 for item in without_module if item.module == name) for name in modules},
         priority_counts={name: sum(1 for item in without_priority if priority_group(item.front.get("priority")) == name) for name in PRIORITY_FILTERS},
         blocking_counts={"any": len(without_blocking), BLOCKING_ON: sum(1 for item in without_blocking if is_blocking(item))},

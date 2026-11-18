@@ -29,16 +29,17 @@ BoardStatus = Literal["pending", "in_progress", "blocked", "done"]
 STATUSES: tuple[BoardStatus, ...] = get_args(BoardStatus)
 COLUMNS = tuple(zip(STATUSES, ("Pending", "In progress", "Blocked", "Done"), strict=True))
 BoardSort = Literal["created", "ticket"]
+BoardOrder = Literal["", BoardSort]
 RETIRED_ITERATION = "retired"
 DEFAULT_ORDER = ""
 
 # The default order is priority then id; a chosen sort puts tasks without a created day last in both directions.
-BOARD_COLUMNS: dict[Literal["", BoardSort], SortColumn[Record]] = {
+BOARD_COLUMNS: dict[BoardOrder, SortColumn[Record]] = {
     DEFAULT_ORDER: SortColumn(key=lambda task: (priority_rank(task.front.get("priority")), task.id)),
     "created": SortColumn(key=lambda task: (created_day_of(task), ticket_key(task.id)), is_empty=lambda task: not created_day_of(task)),
     "ticket": SortColumn(key=lambda task: ticket_key(task.id)),
 }
-BOARD_ENGINE: ListEngine[Record] = ListEngine(BOARD_COLUMNS, tie_key=lambda task: ticket_key(task.id))
+BOARD_ENGINE: ListEngine[Record] = ListEngine(BOARD_COLUMNS, tie_key=lambda task: ticket_key(task.id), sort_values=get_args(BoardOrder))
 SORT_KEYS: tuple[BoardSort, ...] = tuple(column for column in BOARD_COLUMNS if column != DEFAULT_ORDER)
 
 
@@ -72,8 +73,8 @@ class BoardView(FrozenModel):
 class BoardQuery(ListQuery):
     iteration: str = Field("", alias="it")
     status: Lenient[Literal["", BoardStatus]] = ""
-    sort: Lenient[Literal["", BoardSort]] = DEFAULT_ORDER
-    direction: Lenient[Direction] = Field(ASCENDING, alias="dir")
+    sort: Lenient[BoardOrder] = DEFAULT_ORDER
+    direction: Lenient[Direction] = Field(ASCENDING, alias="dir", description="Counts only with a chosen sort: the default order, priority then id, has no direction.")
     retired: Lenient[Switch] = ""
 
 

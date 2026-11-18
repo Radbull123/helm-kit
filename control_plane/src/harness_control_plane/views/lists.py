@@ -95,9 +95,14 @@ class ListResult[ItemT](BaseModel):
 
 
 class ListEngine[ItemT]:
-    """Filters, sorts and counts one kind of list, so a list adds a column table and a tie order instead of a sorter."""
+    """Filters, sorts and counts one kind of list, so a list adds a column table and a tie order instead of a sorter.
 
-    def __init__(self, columns: Mapping[str, SortColumn[ItemT]], tie_key: Callable[[ItemT], Any]) -> None:
+    Built at import from its query's sort values, so a value with no column, or a column no value names, stops the app at start."""
+
+    def __init__(self, columns: Mapping[str, SortColumn[ItemT]], tie_key: Callable[[ItemT], Any], sort_values: Iterable[str]) -> None:
+        drifted = set(columns).symmetric_difference(sort_values)
+        if drifted:
+            raise ValueError(f"a list's sort values and its columns differ in: {', '.join(sorted(drifted))}")
         self.columns = columns
         self.tie_key = tie_key
 

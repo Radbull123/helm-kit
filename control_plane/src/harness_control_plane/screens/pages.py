@@ -104,7 +104,7 @@ def waiting_href(view: WaitingView, types: list[str] | None = None, module: str 
 
 def question_params(view: QuestionsView, changes: dict[str, str]) -> list[tuple[str, str]]:
     is_default_sort = (view.sort, view.direction) == (DEFAULT_QUESTION_SORT, SORT_DIRECTIONS[0])
-    current = {"state": "" if view.state == DEFAULT_QUESTION_STATE else view.state, "module": view.module, "priority": view.priority, "blocking": "1" if view.blocking else "",
+    current = {"state": "" if view.state == DEFAULT_QUESTION_STATE else view.state, "module": view.module, "priority": view.priority, "blocking": SWITCH_ON if view.blocking else "",
                "q": view.q, "sort": "" if is_default_sort else view.sort, "dir": "" if is_default_sort else view.direction}
     return list({**current, **changes}.items())
 
@@ -280,8 +280,8 @@ class PageDrawer:
         priorities = [("all", questions_href(view, priority=""), not view.priority, None)] + [
             (name, questions_href(view, priority=name), name == view.priority, view.priority_counts.get(name)) for name in PRIORITY_FILTERS
             if name != NO_PRIORITY or view.priority_counts.get(name) or view.priority == name]
-        blocks = [("any", questions_href(view, blocking=""), not view.blocking, None), ("blocks work", questions_href(view, blocking="1"), view.blocking, view.blocking_counts.get("yes"))]
-        hidden = [("state", "" if view.state == DEFAULT_QUESTION_STATE else view.state), ("module", view.module), ("priority", view.priority), ("blocking", "1" if view.blocking else "")]
+        blocks = [("any", questions_href(view, blocking=""), not view.blocking, None), ("blocks work", questions_href(view, blocking=SWITCH_ON), view.blocking, view.blocking_counts.get("yes"))]
+        hidden = [("state", "" if view.state == DEFAULT_QUESTION_STATE else view.state), ("module", view.module), ("priority", view.priority), ("blocking", SWITCH_ON if view.blocking else "")]
         hidden += [(key, value) for key, value in question_params(view, {}) if key in ("sort", "dir")]
         text = tools("Text", text_filter("/questions", hidden, view.q, "Filter by words in the question"))
         controls = toolbar(count_tools("Show", show) + count_tools("Module", modules) + count_tools("Priority", priorities) + count_tools("Blocks", blocks) + text)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from pydantic import BeforeValidator, Field
 
@@ -59,7 +59,7 @@ WAITING_COLUMNS: dict[WaitingOrder, SortColumn[WaitingItem]] = {
     "oldest": BY_CREATED_DAY,
     NEWEST_FIRST: BY_CREATED_DAY,
 }
-WAITING_ENGINE: ListEngine[WaitingItem] = ListEngine(WAITING_COLUMNS, tie_key=lambda item: item.id)
+WAITING_ENGINE: ListEngine[WaitingItem] = ListEngine(WAITING_COLUMNS, tie_key=lambda item: item.id, sort_values=get_args(WaitingOrder))
 WAITING_ORDERS: tuple[WaitingOrder, ...] = tuple(WAITING_COLUMNS)
 
 

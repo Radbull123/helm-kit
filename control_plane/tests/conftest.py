@@ -12,6 +12,7 @@ from control_plane.tests.control_plane_runs import (
     HarnessWeb,
     control_plane_project,
 )
+from control_plane.tests.list_memory import list_memory_locations
 from control_plane.tests.read_memory import read_memory_locations
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.owner.keys import KEY_NAME
@@ -40,6 +41,11 @@ def memory_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocati
 @pytest.fixture
 def read_memory_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocations:
     return read_memory_locations(tmp_path, git_environ)
+
+
+@pytest.fixture
+def list_memory_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocations:
+    return list_memory_locations(tmp_path, git_environ)
 
 
 @pytest.fixture

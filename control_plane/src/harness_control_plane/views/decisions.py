@@ -30,22 +30,24 @@ from harness_control_plane.views.tokens import Token
 DECISIONS_LIMIT = 200
 DecisionColumn = Literal["id", "status", "created", "by", "question", "title"]
 DEFAULT_DECISION_SORT: DecisionColumn = "created"
-DECISION_LIMIT_ALL = "all"
+DecisionLimit = Literal["", "all"]
+DECISION_LIMIT_CAPPED, DECISION_LIMIT_ALL = get_args(DecisionLimit)
 DecisionStatusGroup = Literal["waiting", "active", "replaced"]
 DECISION_STATUS_GROUPS: tuple[DecisionStatusGroup, ...] = get_args(DecisionStatusGroup)
-EVERY_DECISION_STATUS = "all"
+DecisionStatusChoice = Literal["all", DecisionStatusGroup]
+EVERY_DECISION_STATUS = get_args(DecisionStatusChoice)[0]
 OWNER_DECISION_PREFIX = "D-T-"
 DecisionAuthor = Literal["owner", "product", "lead", "default", "inferred"]
 DECISION_AUTHORS: tuple[DecisionAuthor, ...] = get_args(DecisionAuthor)
 
 
 class DecisionsQuery(ListQuery):
-    status: Lenient[Literal["all", DecisionStatusGroup]] = EVERY_DECISION_STATUS
+    status: Lenient[DecisionStatusChoice] = EVERY_DECISION_STATUS
     by: Lenient[Literal["", DecisionAuthor]] = ""
     words: str = Field("", alias="q")
     sort: Lenient[DecisionColumn] = DEFAULT_DECISION_SORT
     direction: Lenient[Direction] = Field(DESCENDING, alias="dir")
-    limit: Lenient[Literal["", "all"]] = ""
+    limit: Lenient[DecisionLimit] = DECISION_LIMIT_CAPPED
 
 
 class DecisionRow(FrozenModel):
@@ -61,7 +63,7 @@ class DecisionRow(FrozenModel):
 class DecisionsView(FrozenModel):
     rows: list[DecisionRow]
     waiting: list[DecisionRow]
-    status: str = "all"
+    status: str = EVERY_DECISION_STATUS
     by: str = ""
     q: str = ""
     sort: str = "created"
@@ -107,7 +109,7 @@ DECISION_COLUMNS: dict[DecisionColumn, SortColumn[Record]] = {
     "question": SortColumn(key=lambda record: ticket_key(front_text(record, "question")), is_empty=lambda record: not front_text(record, "question")),
     "title": SortColumn(key=lowered_title),
 }
-DECISION_ENGINE: ListEngine[Record] = ListEngine(DECISION_COLUMNS, tie_key=lambda record: ticket_key(record.id))
+DECISION_ENGINE: ListEngine[Record] = ListEngine(DECISION_COLUMNS, tie_key=lambda record: ticket_key(record.id), sort_values=get_args(DecisionColumn))
 
 
 def decision_row(repository: RecordRepository, item: Record) -> DecisionRow:
