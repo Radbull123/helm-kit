@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Action Record
-         * @description A returned Response skips the router's header dependency (fastapi/routing.py:750-753), so the 308 carries the /api headers itself.
+         * @description A Response returned from a route skips the router's dependencies, so the 308 carries the /api headers itself.
          */
         get: operations["action_record_api_actions__record_id__get"];
         put?: never;
@@ -50,7 +50,7 @@ export interface paths {
         };
         /**
          * Decision Record
-         * @description A returned Response skips the router's header dependency (fastapi/routing.py:750-753), so the 308 carries the /api headers itself.
+         * @description A Response returned from a route skips the router's dependencies, so the 308 carries the /api headers itself.
          */
         get: operations["decision_record_api_decisions__record_id__get"];
         put?: never;
@@ -70,7 +70,7 @@ export interface paths {
         };
         /**
          * Escalation Record
-         * @description A returned Response skips the router's header dependency (fastapi/routing.py:750-753), so the 308 carries the /api headers itself.
+         * @description A Response returned from a route skips the router's dependencies, so the 308 carries the /api headers itself.
          */
         get: operations["escalation_record_api_escalations__record_id__get"];
         put?: never;
@@ -90,7 +90,7 @@ export interface paths {
         };
         /**
          * Evidence Record
-         * @description A returned Response skips the router's header dependency (fastapi/routing.py:750-753), so the 308 carries the /api headers itself.
+         * @description A Response returned from a route skips the router's dependencies, so the 308 carries the /api headers itself.
          */
         get: operations["evidence_record_api_evidence__record_id__get"];
         put?: never;
@@ -161,7 +161,7 @@ export interface paths {
         };
         /**
          * Question Record
-         * @description A returned Response skips the router's header dependency (fastapi/routing.py:750-753), so the 308 carries the /api headers itself.
+         * @description A Response returned from a route skips the router's dependencies, so the 308 carries the /api headers itself.
          */
         get: operations["question_record_api_questions__record_id__get"];
         put?: never;
@@ -198,7 +198,7 @@ export interface paths {
         };
         /**
          * Task Record
-         * @description A returned Response skips the router's header dependency (fastapi/routing.py:750-753), so the 308 carries the /api headers itself.
+         * @description A Response returned from a route skips the router's dependencies, so the 308 carries the /api headers itself.
          */
         get: operations["task_record_api_tasks__record_id__get"];
         put?: never;
