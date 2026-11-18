@@ -49,7 +49,15 @@ from helm_kit.project_settings_file import (
     profile_folder,
     stored_profile,
 )
-from helm_kit.project_tools import FrontEndPackages, HarnessCli, HarnessEnvironment, failure_on_one_line
+from helm_kit.project_tools import (
+    FRONT_END_FOLDER,
+    NPM_CI_COMMAND,
+    UV_SYNC_COMMAND,
+    FrontEndPackages,
+    HarnessCli,
+    HarnessEnvironment,
+    failure_on_one_line,
+)
 from helm_kit.report import UNDO_LABEL, Caution, Report
 from helm_kit.runner import NotOwnRepository, Runner
 from helm_kit.wiring import ProjectWiring
@@ -105,12 +113,12 @@ UNDO_SYNC_FAILED = (
     "uv could not rebuild the Python environment of {harness} for {tag} while undoing ({failure}); the harness "
     "command and the hooks do not use that environment, and the control plane and intake run on what it held before "
     "the undo; rebuild it once the cause above is fixed: "
-    "cd {harness} && uv sync --locked"
+    f"cd {{harness}} && {shlex.join(UV_SYNC_COMMAND)}"
 )
 UNDO_FRONT_END_FAILED = (
     "npm could not reinstall the Control Plane's front end of {harness} for {tag} while undoing ({failure}); the "
     "harness command, the hooks and intake do not use it; rebuild it once the cause is fixed: "
-    "cd {harness}/control_plane/web && npm ci --omit=dev --ignore-scripts"
+    f"cd {{harness}}/{FRONT_END_FOLDER} && {shlex.join(NPM_CI_COMMAND)}"
 )
 
 

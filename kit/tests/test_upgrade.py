@@ -39,6 +39,8 @@ from kit.tests.helm_kit_runs import (
 )
 
 FORTY_ZEROS = "0" * 40
+# Where a release with a front end has npm install its packages, inside the project.
+PROJECT_NODE_MODULES = Path("harness") / "control_plane" / "web" / "node_modules"
 # A release that wires another hook than FIRST_RELEASE does, so an undo that left the wiring alone would show.
 OTHER_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start-two"}]}]}
 # The two commits an upgrade leaves in the memory when it is undone after its STANDARD update, newest first.
@@ -302,36 +304,41 @@ def test_upgrade__when_its_undo_cannot_rebuild_the_old_front_end__then_a_note_gi
         f"npm could not reinstall the Control Plane's front end of {harness} for {NEXT_RELEASE} while undoing"
         in outcome.text
     )
-    assert f"cd {harness}/control_plane/web && npm ci --omit=dev --ignore-scripts" in outcome.text
+    assert (
+        f"cd {harness}/control_plane/web && npm ci --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund"
+        in outcome.text
+    )
     assert harness_head(host_project, install_environ) == commit_of(released_kit, install_environ, NEXT_RELEASE)
 
 
 @pytest.mark.front_end
-@pytest.mark.parametrize(
-    "to_a_front_end", [True, False], ids=["to a release with a lock", "to a release without a front end"]
-)
-def test_move__when_a_project_moves__then_harness_holds_exactly_the_front_end_of_its_release(
-    host_project, released_kit, install_environ, to_a_front_end
+def test_upgrade__when_the_next_release_has_a_lock__then_harness_holds_its_locked_packages(
+    host_project, released_kit, install_environ
 ):
-    if to_a_front_end:
-        assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-        tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    else:
-        tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-        assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-        shutil.rmtree(released_kit / "control_plane" / "web")
-        tag_release(released_kit, install_environ, release_files(standard="# STANDARD 3\n"), THIRD_RELEASE)
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
 
     moved = upgrade(host_project, install_environ, released_kit)
 
     assert moved.exit_code == 0, moved.text
-    packages = host_project / "harness" / "control_plane" / "web" / "node_modules"
-    if to_a_front_end:
-        assert (packages / "local-thing" / "package.json").is_file()
-    else:
-        assert not packages.exists()
-        status = run_helm_kit(["status", "--project", str(host_project)], install_environ, released_kit)
-        assert "untracked files: none" in status.text.splitlines()
+    assert (host_project / PROJECT_NODE_MODULES / "local-thing" / "package.json").is_file()
+
+
+@pytest.mark.front_end
+def test_upgrade__when_the_next_release_has_no_front_end__then_the_old_packages_are_removed(
+    host_project, released_kit, install_environ
+):
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    shutil.rmtree(released_kit / "control_plane" / "web")
+    tag_release(released_kit, install_environ, release_files(standard="# STANDARD 3\n"), THIRD_RELEASE)
+
+    moved = upgrade(host_project, install_environ, released_kit)
+
+    assert moved.exit_code == 0, moved.text
+    assert not (host_project / PROJECT_NODE_MODULES).exists()
+    status = run_helm_kit(["status", "--project", str(host_project)], install_environ, released_kit)
+    assert "untracked files: none" in status.text.splitlines()
 
 
 def release_to_install_by_name(
