@@ -1,9 +1,11 @@
-"""Turns a missing view, an unknown path and a crash into today's replies: an envelope under /api/, the framed page elsewhere."""
+"""Turns a missing view, an unknown path, a request that fails validation and a crash into today's replies: an envelope under
+/api/, the framed page or the framework's reply elsewhere."""
 
 from __future__ import annotations
 
 from fastapi import FastAPI, Request, Response
-from fastapi.exception_handlers import http_exception_handler
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
 from harness_control_plane.api import envelope
@@ -15,7 +17,9 @@ from harness_control_plane.web.services import services_of
 API_SEGMENT = "api"
 HTTP_NOT_FOUND = 404
 HTTP_SERVER_ERROR = 500
+HTTP_UNPROCESSABLE = 422
 SERVER_ERROR_MESSAGE = "server error"
+INVALID_REQUEST_MESSAGE = "invalid request"
 
 
 class ViewNotFound(Exception):
@@ -61,11 +65,19 @@ async def http_error(request: Request, error: HTTPException) -> Response:
     return await http_exception_handler(request, error)
 
 
+async def invalid_request(request: Request, error: RequestValidationError) -> Response:
+    """An envelope under /api/, like every other /api error; FastAPI's own reply elsewhere."""
+    if is_api_path(request.url.path):
+        return envelope.EnvelopeResponse(envelope.error(INVALID_REQUEST_MESSAGE), status_code=HTTP_UNPROCESSABLE)
+    return await request_validation_exception_handler(request, error)
+
+
 def view_not_found(request: Request, error: ViewNotFound) -> Response:
     return not_found(request)
 
 
 def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(HTTPException, http_error)  # type: ignore[arg-type]
+    app.add_exception_handler(RequestValidationError, invalid_request)  # type: ignore[arg-type]
     app.add_exception_handler(ViewNotFound, view_not_found)  # type: ignore[arg-type]
     app.add_exception_handler(Exception, server_error)

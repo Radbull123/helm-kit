@@ -14,9 +14,13 @@ from harness_control_plane.layout import ProjectLocations
 
 BROKEN_QUESTION = "inbox/helm/Q-billing-0002.md"
 CRASH_PATH = "/api/test-only-crash"
-API_ERRORS = [("GET", "/api/record/BIL-999", 404, "not found"), ("POST", "/api/home", 405, "Method Not Allowed"),
-              ("GET", CRASH_PATH, 500, "server error")]
-API_ERROR_IDS = ["unknown record", "wrong method", "a route that crashes"]
+VALIDATED_PATH = "/api/test-only-count"
+API_ERRORS = [
+    pytest.param("GET", "/api/record/BIL-999", 404, "not found", id="unknown record"),
+    pytest.param("POST", "/api/home", 405, "Method Not Allowed", id="wrong method"),
+    pytest.param("GET", CRASH_PATH, 500, "server error", id="a route that crashes"),
+    pytest.param("GET", f"{VALIDATED_PATH}?count=many", 422, "invalid request", id="a parameter that fails validation"),
+]
 FASTAPI_VALIDATION_STATUS = "422"  # FastAPI documents it on every route with parameters; no /api parameter can fail validation
 
 
@@ -24,15 +28,20 @@ def crash() -> None:
     raise RuntimeError("a route failed")
 
 
-def app_with_a_crashing_route(locations: ProjectLocations) -> FastAPI:
-    """The real app plus one /api route that raises: a crash reached without patching the app's own code."""
+def count_things(count: int) -> None:
+    """Takes a number, so a request can fail FastAPI's validation, which no /api route of the app's own can today."""
+
+
+def app_with_test_only_routes(locations: ProjectLocations) -> FastAPI:
+    """The real app plus /api routes that raise and validate: errors reached without patching the app's own code."""
     app = control_plane_app(locations)
     app.add_api_route(CRASH_PATH, crash)
+    app.add_api_route(VALIDATED_PATH, count_things)
     return app
 
 
 def api_client(locations: ProjectLocations) -> TestClient:
-    return TestClient(app_with_a_crashing_route(locations), base_url=f"http://127.0.0.1:{PUBLIC_PORT}", raise_server_exceptions=False)
+    return TestClient(app_with_test_only_routes(locations), base_url=f"http://127.0.0.1:{PUBLIC_PORT}", raise_server_exceptions=False)
 
 
 @pytest.mark.parametrize("reload_fails", [False, True], ids=["a fresh read", "a reload that fails"])
@@ -58,8 +67,8 @@ def test_envelope__when_memory_is_read__then_meta_carries_the_read_time_and_a_no
         assert meta["failure_note"] == ""
 
 
-@pytest.mark.parametrize(("method", "path", "status"), [("GET", "/api/home", 200), *[error[:3] for error in API_ERRORS]],
-                         ids=["a view", *API_ERROR_IDS])
+@pytest.mark.parametrize(("method", "path", "status"), [pytest.param("GET", "/api/home", 200, id="a view"),
+                                                        *[pytest.param(*error.values[:3], id=error.id) for error in API_ERRORS]])
 def test_api_reply__when_served__then_it_can_be_neither_stored_sniffed_nor_framed(memory_project, method, path, status):
     reply = api_client(memory_project).request(method, path)
     assert reply.status_code == status
@@ -68,7 +77,7 @@ def test_api_reply__when_served__then_it_can_be_neither_stored_sniffed_nor_frame
     assert "frame-ancestors 'none'" in reply.headers["content-security-policy"]
 
 
-@pytest.mark.parametrize(("method", "path", "status", "message"), API_ERRORS, ids=API_ERROR_IDS)
+@pytest.mark.parametrize(("method", "path", "status", "message"), API_ERRORS)
 def test_api_error__when_a_request_fails__then_the_reply_is_an_error_envelope(memory_project, method, path, status, message):
     reply = api_client(memory_project).request(method, path)
     assert (reply.status_code, reply.json()) == (status, {"schema": 1, "error": message})
