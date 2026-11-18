@@ -34,23 +34,24 @@ REPORT_MAX_BYTES = 256
 LINE_END = b"\n"
 NODE_VERSION_SECONDS = 10
 NODE_VERSION_OPTION = "--version"
-NODE_FIX = "install Node.js 22.12 or newer, for example: brew install node"
 WEB_MANIFEST = "control_plane/web/package.json"
-# What stands for the range in WEB_RANGE_UNREADABLE when the manifest holds no text at engines.node.
-NO_STATED_RANGE = "nothing"
-UNKNOWN_VERSION = "unknown"
-NODE_MISSING = f"node is not on PATH; {NODE_FIX}"
-NODE_OUTSIDE_RANGE = (
-    "node on PATH is {version}; the Control Plane needs node {engines} (from " + WEB_MANIFEST + "); " + NODE_FIX
+NODE_FIX = "install Node.js {wanted}, for example: brew install node"
+# Where the fix points when the front end states no range it can quote.
+NODE_WANTED_BY_THE_MANIFEST = f"in the range {WEB_MANIFEST} states as engines.node"
+FRONT_END_INSTALL = "cd {web} && npm ci --omit=dev --ignore-scripts"
+UPGRADE_FIX = "move the project to another release with: helm-kit upgrade --to <tag>, or helm-kit rollback"
+NODE_MISSING = "node is not on PATH; {fix}"
+NODE_NEEDED = "the Control Plane needs node {engines} (from " + WEB_MANIFEST + "); {fix}"
+NODE_OUTSIDE_RANGE = "node on PATH is {version}; " + NODE_NEEDED
+NODE_NAMES_NO_VERSION = (
+    f"node on PATH reported no version to node {NODE_VERSION_OPTION} within {NODE_VERSION_SECONDS} s; " + NODE_NEEDED
 )
-WEB_RANGE_UNREADABLE = (
-    WEB_MANIFEST + " states its node range as {engines}, which harness web cannot read; move the project to another "
-    "release with: helm-kit upgrade --to <tag>, or helm-kit rollback"
+WEB_RANGE_UNREADABLE = WEB_MANIFEST + " states its node range as {engines}, which harness web cannot read; " + UPGRADE_FIX
+WEB_MANIFEST_UNREADABLE = (
+    '{manifest} holds no text at "engines"."node", so harness web cannot tell which Node the front end needs; '
+    + UPGRADE_FIX
 )
-FRONT_END_NOT_INSTALLED = (
-    "the Control Plane's front end is not installed in {web}; install it with: cd {web} && npm ci --omit=dev "
-    "--ignore-scripts"
-)
+FRONT_END_NOT_INSTALLED = "the Control Plane's front end is not installed in {web}; install it with: " + FRONT_END_INSTALL
 
 
 class WebEngines(FrozenModel):
@@ -116,22 +117,29 @@ def web_engines(layout: HarnessLayout) -> str | None:
         return None
 
 
-def node_range_problem(layout: HarnessLayout, environ: Mapping[str, str]) -> str | None:
-    engines = web_engines(layout)
-    if engines is None or not is_readable(engines):
-        return WEB_RANGE_UNREADABLE.format(engines=engines if engines is not None else NO_STATED_RANGE)
+def node_range_problem(layout: HarnessLayout, engines: str | None, environ: Mapping[str, str]) -> str | None:
+    """Why the node on PATH, which is there, cannot run this copy's front end, or None when it can."""
+    if engines is None:
+        return WEB_MANIFEST_UNREADABLE.format(manifest=layout.package_json)
+    if not is_readable(engines):
+        return WEB_RANGE_UNREADABLE.format(engines=engines)
+    fix = NODE_FIX.format(wanted=engines)
     version = node_version(environ)
-    if version is None or not allows(engines, version):
-        return NODE_OUTSIDE_RANGE.format(version=version or UNKNOWN_VERSION, engines=engines)
+    if version is None:
+        return NODE_NAMES_NO_VERSION.format(engines=engines, fix=fix)
+    if not allows(engines, version):
+        return NODE_OUTSIDE_RANGE.format(version=version, engines=engines, fix=fix)
     return None
 
 
 def front_end_problems(layout: HarnessLayout, environ: Mapping[str, str]) -> list[str]:
     """Why Vite would not start from this copy, as unprefixed sentences: whoever prints them names itself first."""
     problems = []
+    engines = web_engines(layout)
     if shutil.which(NODE_PROGRAM, path=node_lookup_path(environ)) is None:
-        problems.append(NODE_MISSING)
-    elif (range_problem := node_range_problem(layout, environ)) is not None:
+        wanted = engines if engines is not None and is_readable(engines) else NODE_WANTED_BY_THE_MANIFEST
+        problems.append(NODE_MISSING.format(fix=NODE_FIX.format(wanted=wanted)))
+    elif (range_problem := node_range_problem(layout, engines, environ)) is not None:
         problems.append(range_problem)
     if not layout.vite_entry.is_file():
         problems.append(FRONT_END_NOT_INSTALLED.format(web=layout.web_folder))

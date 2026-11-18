@@ -17,7 +17,12 @@ from typing import Any
 
 from pydantic import ConfigDict
 
-from harness_control_plane.launch.front_end import NODE_PROGRAM, base_environment, front_end_problems
+from harness_control_plane.launch.front_end import (
+    FRONT_END_INSTALL,
+    NODE_PROGRAM,
+    base_environment,
+    front_end_problems,
+)
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
@@ -32,11 +37,15 @@ ASGI = {"version": "3.0"}
 STARTUP_FAILED = "lifespan.startup.failed"
 ERROR_SEPARATOR = "; "
 START_UP_FAILED = "its start-up failed"
-NO_ANSWER = "its home page sent no answer"
-NOT_OK = "its home page answered {status}"
+SEE_THE_API_ERROR = "run harness web and open its address to see the API's error in that terminal"
+NO_ANSWER = f"GET {HOME_PATH} sent no answer; {SEE_THE_API_ERROR}"
+NOT_OK = f"GET {HOME_PATH} answered {{status}}; {SEE_THE_API_ERROR}"
 ENTRY_VERSION_SECONDS = 10
 ENTRY_VERSION_OPTION = "--version"
-FRONT_END_DOES_NOT_RUN = "the Control Plane's front end does not run: node {entry} --version {outcome}"
+FRONT_END_DOES_NOT_RUN = (
+    "the Control Plane's front end does not run: node {entry} --version {outcome}; reinstall it with: "
+    + FRONT_END_INSTALL
+)
 ENTRY_EXITED = "exited {code}"
 ENTRY_DID_NOT_FINISH = f"did not finish in {ENTRY_VERSION_SECONDS} s"
 
@@ -136,7 +145,7 @@ def entry_problem(layout: HarnessLayout, environ: Mapping[str, str]) -> str | No
         if finished.returncode == 0:
             return None
         outcome = ENTRY_EXITED.format(code=finished.returncode)
-    return FRONT_END_DOES_NOT_RUN.format(entry=layout.vite_entry, outcome=outcome)
+    return FRONT_END_DOES_NOT_RUN.format(entry=layout.vite_entry, outcome=outcome, web=layout.web_folder)
 
 
 def cannot_serve_reason() -> str | None:
