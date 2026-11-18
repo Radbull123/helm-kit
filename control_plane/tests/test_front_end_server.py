@@ -18,6 +18,7 @@ from control_plane.tests.control_plane_runs import (
     STOP_SECONDS,
     TEST_OWNER_KEY,
     UNLOCK_CODE,
+    WEB_FOLDER,
     fetch,
     run_unlock,
     wait_until,
@@ -27,15 +28,17 @@ from harness_control_plane.owner.keys import KEY_NAME
 pytestmark = pytest.mark.front_end
 
 OWNER_HOST_NAME = "helm-cp.localhost"
+FOREIGN_HOST_NAME = "evil.test"  # a name a rebinding page's own Host would carry
+VITE_SOURCE = "/src/main.ts"  # a file Vite serves itself, not through its proxy
 ATTEMPTS_LOG = Path(".claude") / "state" / "control-pane" / "attempts.jsonl"
-WEB_FOLDER = Path("harness") / "control_plane" / "web"
 FORM_TYPE = "application/x-www-form-urlencoded"
 # Another dev server on the same machine: a loopback origin, so only a CORS policy that is off keeps it out.
 OTHER_LOCAL_ORIGIN = "http://localhost:5173"
 ALLOW_ORIGIN = "access-control-allow-origin"
-CROSS_ORIGIN_PATHS = ("/src/main.ts", "/api/home")  # Vite's own file, and a reply its proxy carries from the API
+CROSS_ORIGIN_PATHS = (VITE_SOURCE, "/api/home")  # Vite's own file, and a reply its proxy carries from the API
 # Files inside the front end's own folder that Vite's default deny list keeps back; a list that drops them serves them.
-WEB_SECRETS = {".npmrc": "//registry.npmjs.org/:_authToken=npm-test-token\n", "x.key": "-----BEGIN PRIVATE KEY-----\n"}
+WEB_SECRETS = {".npmrc": "//registry.npmjs.org/:_authToken=npm-test-token\n", "x.key": "-----BEGIN PRIVATE KEY-----\n",
+               ".env.local": "VITE_TOKEN=local-test-token\n"}
 
 
 def raw_file_path(file: Path) -> str:
@@ -49,12 +52,13 @@ def test_control_plane__when_a_request_names_a_host_that_is_not_its_own__then_it
     port = web.port()
     api = web.record()["api_port"]
     assert fetch(port, "/api/home", f"{OWNER_HOST_NAME}:{port}").status == 200
-    assert fetch(port, "/api/home", f"evil.test:{port}").status == 403
-    assert fetch(api, "/api/home", f"evil.test:{api}").status == 403
+    assert fetch(port, "/api/home", f"{FOREIGN_HOST_NAME}:{port}").status == 403
+    assert fetch(port, VITE_SOURCE, f"{FOREIGN_HOST_NAME}:{port}").status == 403
+    assert fetch(api, "/api/home", f"{FOREIGN_HOST_NAME}:{api}").status == 403
     assert fetch(api, "/api/home", f"{LOOPBACK}:{api}").status == 403
 
 
-def test_owner_unlock__when_its_origin_is_not_the_owner_host_on_the_public_port__then_it_is_refused_and_logged(
+def test_owner_unlock__when_its_origin_is_not_the_owner_host_on_the_public_port__then_it_is_refused_for_its_origin(
     project, owner_environ, start_harness_web
 ):
     web = start_harness_web(project, owner_environ)
@@ -91,7 +95,7 @@ def test_front_end_server__when_asked_for_a_file_outside_its_folder__then_it_ref
     # The memory file is no secret, so only the folder rule keeps it back; Vite's deny list alone already refuses .env.
     for outside in (project / ".env", project / MEMORY_FOLDER / "STANDARD.md"):
         assert fetch(port, raw_file_path(outside), host).status == 403, outside.name
-    assert fetch(port, "/src/main.ts", host).status == 200
+    assert fetch(port, VITE_SOURCE, host).status == 200
 
 
 def test_front_end_server__when_asked_for_a_secret_file_inside_its_folder__then_it_refuses(
@@ -117,7 +121,7 @@ def test_front_end_server__when_another_origin_asks__then_no_reply_allows_it(pro
 
 def test_page__when_the_browser_loads_it__then_it_cannot_be_framed(project, owner_environ, start_harness_web):
     port = start_harness_web(project, owner_environ).port()
-    for path in ("/", f"/board/{MODULE}", "/src/main.ts"):
+    for path in ("/", f"/board/{MODULE}", VITE_SOURCE):
         reply = fetch(port, path, f"{LOOPBACK}:{port}")
         assert reply.status == 200, path
         assert "frame-ancestors 'none'" in reply.headers.get("content-security-policy", ""), path
