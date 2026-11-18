@@ -70,7 +70,7 @@ export const SAMPLE_ROWS = [
   { priority: 'P0', id: 'Q-team-0001', title: 'Does a download link need a sign-in?', status: 'open' },
   { priority: 'P2', id: 'Q-team-0002', title: 'Keep the current plan?', status: 'answered' },
 ] as const;
-export const SAMPLE_TOKENS: readonly Token[] = [{ text: 'Blocks ' }, { id: 'TASK-001' }, { text: ' until ' }, { pr: 42 }];
+export const SAMPLE_TOKENS: readonly Token[] = [{ text: 'Blocks ' }, { id: 'TASK-001', kind: 'task' }, { text: ' until ' }, { pr: 42 }];
 export const SAMPLE_PR_BASE = 'https://github.com/acme/app/pull/';
 export const SAMPLE_NOTE = 'Nothing waits on you here.';
 export const SAMPLE_SECTIONS = [

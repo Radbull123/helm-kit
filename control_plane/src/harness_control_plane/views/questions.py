@@ -7,7 +7,7 @@ from typing import Any, Literal, get_args
 from pydantic import Field
 
 from harness_control_plane.memory.created import created_date
-from harness_control_plane.memory.records import Record
+from harness_control_plane.memory.records import Kind, Record
 from harness_control_plane.models import FrozenModel, Lenient, ListQuery
 from harness_control_plane.snapshot import Snapshot
 from harness_control_plane.views.lists import (
@@ -52,7 +52,7 @@ class QuestionsQuery(ListQuery):
 
 class QuestionRow(FrozenModel):
     id: str
-    kind: str
+    kind: Kind
     status: str
     title: str
     module: str

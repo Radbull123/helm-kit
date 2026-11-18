@@ -432,7 +432,7 @@
   "direction": "desc",
   "retired": true
  },
- "/api/record/BIL-001": {
+ "/api/tasks/BIL-001": {
   "id": "BIL-001",
   "kind": "task",
   "kind_label": "Task",
@@ -534,7 +534,7 @@
   "created": "2026-11-02",
   "reply": null
  },
- "/api/record/Q-billing-0001": {
+ "/api/questions/Q-billing-0001": {
   "id": "Q-billing-0001",
   "kind": "question",
   "kind_label": "Question",
@@ -582,7 +582,8 @@
     "label": "Task",
     "tokens": [
      {
-      "id": "BIL-001"
+      "id": "BIL-001",
+      "kind": "task"
      }
     ]
    },
@@ -627,7 +628,8 @@
       "text": "Euro only, as "
      },
      {
-      "id": "D-T-0001"
+      "id": "D-T-0001",
+      "kind": "decision"
      },
      {
       "text": " says; see "
@@ -729,10 +731,12 @@
       }
      ]
     }
-   ]
+   ],
+   "kind": "question",
+   "bound_kind": "escalation"
   }
  },
- "/api/record/Q-shipping-0004": {
+ "/api/questions/Q-shipping-0004": {
   "id": "Q-shipping-0004",
   "kind": "question",
   "kind_label": "Question",
@@ -764,7 +768,8 @@
     "label": "Task",
     "tokens": [
      {
-      "id": "SHP-001"
+      "id": "SHP-001",
+      "kind": "task"
      }
     ]
    },
@@ -790,12 +795,14 @@
   "answer": {
    "decision": [
     {
-     "id": "D-T-0001"
+     "id": "D-T-0001",
+     "kind": "decision"
     }
    ],
    "replaced": [
     {
-     "id": "D-P-0002"
+     "id": "D-P-0002",
+     "kind": "decision"
     }
    ],
    "by": "human:owner",
@@ -854,7 +861,7 @@
   "created": "2026-10-30",
   "reply": null
  },
- "/api/record/D-CTO-0003": {
+ "/api/decisions/D-CTO-0003": {
   "id": "D-CTO-0003",
   "kind": "decision",
   "kind_label": "Decision",
@@ -878,7 +885,8 @@
     "label": "Question",
     "tokens": [
      {
-      "id": "Q-billing-0002"
+      "id": "Q-billing-0002",
+      "kind": "question"
      }
     ]
    },
@@ -954,7 +962,9 @@
    "held_decision": "D-CTO-0003",
    "held_statement": "Retry three times, a day apart.",
    "digest_day": "",
-   "bound_sections": []
+   "bound_sections": [],
+   "kind": "question",
+   "bound_kind": "decision"
   }
  },
  "/api/questions?state=all": {
@@ -971,7 +981,8 @@
     "blocking": false,
     "task": [
      {
-      "id": "BIL-003"
+      "id": "BIL-003",
+      "kind": "task"
      }
     ],
     "created": "2026-11-05"
@@ -986,7 +997,8 @@
     "blocking": true,
     "task": [
      {
-      "id": "BIL-001"
+      "id": "BIL-001",
+      "kind": "task"
      }
     ],
     "created": "2026-11-03"
@@ -1001,7 +1013,8 @@
     "blocking": false,
     "task": [
      {
-      "id": "BIL-002"
+      "id": "BIL-002",
+      "kind": "task"
      }
     ],
     "created": "2026-11-04"
@@ -1038,7 +1051,8 @@
     "blocking": false,
     "task": [
      {
-      "id": "SHP-001"
+      "id": "SHP-001",
+      "kind": "task"
      }
     ],
     "created": "2026-10-30"
@@ -1123,7 +1137,8 @@
     "blocking": false,
     "task": [
      {
-      "id": "BIL-003"
+      "id": "BIL-003",
+      "kind": "task"
      }
     ],
     "created": "2026-11-05"
@@ -1138,7 +1153,8 @@
     "blocking": false,
     "task": [
      {
-      "id": "BIL-002"
+      "id": "BIL-002",
+      "kind": "task"
      }
     ],
     "created": "2026-11-04"
@@ -1164,7 +1180,8 @@
     "blocking": true,
     "task": [
      {
-      "id": "BIL-001"
+      "id": "BIL-001",
+      "kind": "task"
      }
     ],
     "created": "2026-11-03"
@@ -1179,7 +1196,8 @@
     "blocking": false,
     "task": [
      {
-      "id": "SHP-001"
+      "id": "SHP-001",
+      "kind": "task"
      }
     ],
     "created": "2026-10-30"
@@ -1224,7 +1242,8 @@
     "blocking": false,
     "task": [
      {
-      "id": "SHP-001"
+      "id": "SHP-001",
+      "kind": "task"
      }
     ],
     "created": "2026-10-30"
@@ -1239,7 +1258,8 @@
     "blocking": false,
     "task": [
      {
-      "id": "BIL-003"
+      "id": "BIL-003",
+      "kind": "task"
      }
     ],
     "created": "2026-11-05"
@@ -1254,7 +1274,8 @@
     "blocking": false,
     "task": [
      {
-      "id": "BIL-002"
+      "id": "BIL-002",
+      "kind": "task"
      }
     ],
     "created": "2026-11-04"
@@ -1269,7 +1290,8 @@
     "blocking": true,
     "task": [
      {
-      "id": "BIL-001"
+      "id": "BIL-001",
+      "kind": "task"
      }
     ],
     "created": "2026-11-03"
@@ -1341,7 +1363,8 @@
     "by": "lead",
     "question": [
      {
-      "id": "Q-billing-0002"
+      "id": "Q-billing-0002",
+      "kind": "question"
      }
     ],
     "created": "2026-11-04"
@@ -1363,7 +1386,8 @@
     "by": "human:anna",
     "question": [
      {
-      "id": "Q-shipping-0004"
+      "id": "Q-shipping-0004",
+      "kind": "question"
      }
     ],
     "created": "2026-10-30"
@@ -1378,7 +1402,8 @@
     "by": "lead",
     "question": [
      {
-      "id": "Q-billing-0002"
+      "id": "Q-billing-0002",
+      "kind": "question"
      }
     ],
     "created": "2026-11-04"
@@ -1424,7 +1449,8 @@
     "by": "lead",
     "question": [
      {
-      "id": "Q-billing-0002"
+      "id": "Q-billing-0002",
+      "kind": "question"
      }
     ],
     "created": "2026-11-04"
@@ -1439,7 +1465,8 @@
     "by": "lead",
     "question": [
      {
-      "id": "Q-billing-0002"
+      "id": "Q-billing-0002",
+      "kind": "question"
      }
     ],
     "created": "2026-11-04"
@@ -1494,7 +1521,8 @@
     "by": "lead",
     "question": [
      {
-      "id": "Q-billing-0002"
+      "id": "Q-billing-0002",
+      "kind": "question"
      }
     ],
     "created": "2026-11-04"
@@ -1509,7 +1537,8 @@
     "by": "lead",
     "question": [
      {
-      "id": "Q-billing-0002"
+      "id": "Q-billing-0002",
+      "kind": "question"
      }
     ],
     "created": "2026-11-04"
@@ -1575,7 +1604,8 @@
     "by": "lead",
     "question": [
      {
-      "id": "Q-billing-0002"
+      "id": "Q-billing-0002",
+      "kind": "question"
      }
     ],
     "created": "2026-11-04"
@@ -1687,7 +1717,10 @@
   ]
  },
  "/api/search?q=bil-001": {
-  "go_to": "BIL-001",
+  "go_to": {
+   "id": "BIL-001",
+   "kind": "task"
+  },
   "hits": []
  },
  "/api/waiting": {
@@ -1741,7 +1774,9 @@
     "held_decision": "D-P-0002",
     "held_statement": "Use the old printer.",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "question"
    },
    {
     "type": "escalation",
@@ -1792,7 +1827,9 @@
        }
       ]
      }
-    ]
+    ],
+    "kind": "question",
+    "bound_kind": "escalation"
    },
    {
     "type": "held-default",
@@ -1826,7 +1863,9 @@
     "held_decision": "D-CTO-0003",
     "held_statement": "Retry three times, a day apart.",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "decision"
    },
    {
     "type": "owner-question",
@@ -1852,7 +1891,9 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "question"
    },
    {
     "type": "helm-question",
@@ -1878,7 +1919,9 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "question"
    },
    {
     "type": "decision",
@@ -1904,7 +1947,9 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "2026-11-05",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "decision",
+    "bound_kind": "decision"
    }
   ],
   "module": "",
@@ -1961,7 +2006,8 @@
      "label": "Task",
      "tokens": [
       {
-       "id": "BIL-003"
+       "id": "BIL-003",
+       "kind": "task"
       }
      ]
     },
@@ -2045,7 +2091,9 @@
     "held_decision": "D-P-0002",
     "held_statement": "Use the old printer.",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "question"
    }
   }
  },
@@ -2103,7 +2151,9 @@
     "held_decision": "D-CTO-0003",
     "held_statement": "Retry three times, a day apart.",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "decision"
    },
    {
     "type": "decision",
@@ -2129,7 +2179,9 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "2026-11-05",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "decision",
+    "bound_kind": "decision"
    }
   ],
   "module": "",
@@ -2186,7 +2238,8 @@
      "label": "Task",
      "tokens": [
       {
-       "id": "BIL-002"
+       "id": "BIL-002",
+       "kind": "task"
       }
      ]
     },
@@ -2278,7 +2331,9 @@
     "held_decision": "D-CTO-0003",
     "held_statement": "Retry three times, a day apart.",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "decision"
    }
   }
  },
@@ -2350,7 +2405,9 @@
        }
       ]
      }
-    ]
+    ],
+    "kind": "question",
+    "bound_kind": "escalation"
    }
   ],
   "module": "",
@@ -2415,7 +2472,8 @@
      "label": "Task",
      "tokens": [
       {
-       "id": "BIL-001"
+       "id": "BIL-001",
+       "kind": "task"
       }
      ]
     },
@@ -2460,7 +2518,8 @@
        "text": "Euro only, as "
       },
       {
-       "id": "D-T-0001"
+       "id": "D-T-0001",
+       "kind": "decision"
       },
       {
        "text": " says; see "
@@ -2562,7 +2621,9 @@
        }
       ]
      }
-    ]
+    ],
+    "kind": "question",
+    "bound_kind": "escalation"
    }
   }
  },
@@ -2609,7 +2670,9 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "question"
    },
    {
     "type": "decision",
@@ -2635,7 +2698,9 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "2026-11-05",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "decision",
+    "bound_kind": "decision"
    },
    {
     "type": "lead-answer",
@@ -2669,7 +2734,9 @@
     "held_decision": "D-P-0002",
     "held_statement": "Use the old printer.",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "question"
    },
    {
     "type": "held-default",
@@ -2703,7 +2770,9 @@
     "held_decision": "D-CTO-0003",
     "held_statement": "Retry three times, a day apart.",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "decision"
    },
    {
     "type": "helm-question",
@@ -2729,7 +2798,9 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "question"
    },
    {
     "type": "escalation",
@@ -2780,7 +2851,9 @@
        }
       ]
      }
-    ]
+    ],
+    "kind": "question",
+    "bound_kind": "escalation"
    }
   ],
   "module": "",
@@ -2880,7 +2953,9 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "question"
    }
   }
  },
@@ -2946,7 +3021,8 @@
     "by": "lead",
     "question": [
      {
-      "id": "Q-billing-0002"
+      "id": "Q-billing-0002",
+      "kind": "question"
      }
     ],
     "created": "2026-11-04"
@@ -3033,7 +3109,9 @@
     "held_decision": "D-P-0002",
     "held_statement": "Use the old printer.",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "question"
    },
    {
     "type": "escalation",
@@ -3084,7 +3162,9 @@
        }
       ]
      }
-    ]
+    ],
+    "kind": "question",
+    "bound_kind": "escalation"
    },
    {
     "type": "held-default",
@@ -3118,7 +3198,9 @@
     "held_decision": "D-CTO-0003",
     "held_statement": "Retry three times, a day apart.",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "decision"
    },
    {
     "type": "owner-question",
@@ -3144,7 +3226,9 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "question"
    },
    {
     "type": "helm-question",
@@ -3170,7 +3254,9 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "question"
    },
    {
     "type": "decision",
@@ -3196,7 +3282,9 @@
     "held_decision": "",
     "held_statement": "",
     "digest_day": "2026-11-05",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "decision",
+    "bound_kind": "decision"
    }
   ],
   "module": "",
@@ -3253,7 +3341,8 @@
      "label": "Task",
      "tokens": [
       {
-       "id": "BIL-003"
+       "id": "BIL-003",
+       "kind": "task"
       }
      ]
     },
@@ -3337,7 +3426,9 @@
     "held_decision": "D-P-0002",
     "held_statement": "Use the old printer.",
     "digest_day": "",
-    "bound_sections": []
+    "bound_sections": [],
+    "kind": "question",
+    "bound_kind": "question"
    }
   }
  },
@@ -3355,7 +3446,8 @@
     "blocking": false,
     "task": [
      {
-      "id": "BIL-003"
+      "id": "BIL-003",
+      "kind": "task"
      }
     ],
     "created": "2026-11-05"
@@ -3370,7 +3462,8 @@
     "blocking": true,
     "task": [
      {
-      "id": "BIL-001"
+      "id": "BIL-001",
+      "kind": "task"
      }
     ],
     "created": "2026-11-03"
@@ -3385,7 +3478,8 @@
     "blocking": false,
     "task": [
      {
-      "id": "BIL-002"
+      "id": "BIL-002",
+      "kind": "task"
      }
     ],
     "created": "2026-11-04"

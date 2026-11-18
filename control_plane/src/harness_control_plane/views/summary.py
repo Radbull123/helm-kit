@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from harness_control_plane.memory.created import created_date
-from harness_control_plane.memory.records import Record
+from harness_control_plane.memory.records import Kind, Record
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.views.repository import RecordRepository
 from harness_control_plane.views.tokens import Token
@@ -16,7 +16,7 @@ KIND_LABELS = {"task": "Task", "question": "Question", "decision": "Decision", "
 
 class Summary(FrozenModel):
     id: str
-    kind: str
+    kind: Kind
     kind_label: str
     status: str
     title: str

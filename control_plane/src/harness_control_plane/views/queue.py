@@ -8,7 +8,7 @@ from typing import Any, Literal, get_args
 from pydantic import Field
 
 from harness_control_plane.memory.created import created_date
-from harness_control_plane.memory.records import Record, text_list
+from harness_control_plane.memory.records import Kind, Record, text_list
 from harness_control_plane.memory.rectag import OWN_SECTION_OF_KIND
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.views.lists import oldest_first
@@ -41,7 +41,9 @@ DECISION_SECTION = OWN_SECTION_OF_KIND["decision"]
 class WaitingItem(FrozenModel):
     type: ReplyType
     id: str
+    kind: Kind
     bound_id: str
+    bound_kind: Kind
     rec_tag: str
     bound_section: str
     module: str
@@ -84,7 +86,7 @@ class WaitingBuilder:
         question = shown if shown.kind == "question" else None
         since = bound if bound.kind == "escalation" else shown
         return WaitingItem(
-            type=waiting_type, id=shown.id, bound_id=bound.id, rec_tag=bound.own_tag, bound_section=OWN_SECTION_OF_KIND[bound.kind],
+            type=waiting_type, id=shown.id, kind=shown.kind, bound_id=bound.id, bound_kind=bound.kind, rec_tag=bound.own_tag, bound_section=OWN_SECTION_OF_KIND[bound.kind],
             module=shown.module, status=shown.status, priority=shown.front.get("priority"), created=created_date(since.created_at), title=shown.title,
             sections=self.shown_sections(question, bound if bound.kind == "escalation" else None, bound),
             held_decision=held.id if held else "", held_statement=section_text(held, DECISION_SECTION),

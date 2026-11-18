@@ -35,7 +35,7 @@ def no_redirect(view: ScreenView) -> str | None:
 
 
 def to_found_record(view: ScreenView) -> str | None:
-    return f"/r/{view.go_to}" if isinstance(view, SearchView) and view.go_to else None
+    return f"/r/{view.go_to.id}" if isinstance(view, SearchView) and view.go_to else None
 
 
 class Screen(FrozenModel):

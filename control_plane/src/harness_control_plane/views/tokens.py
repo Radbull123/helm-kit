@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from harness_control_plane.memory.graph import MemoryIndex
+from harness_control_plane.memory.records import Kind
 from harness_control_plane.models import FrozenModel
 
 
@@ -12,6 +13,7 @@ class TextToken(FrozenModel):
 
 class IdToken(FrozenModel):
     id: str
+    kind: Kind
 
 
 class PrToken(FrozenModel):
@@ -39,7 +41,7 @@ def split(index: MemoryIndex, text: str) -> list[Token]:
             continue
         add_text(text[position : match.start()])
         if found_id:
-            pieces.append(IdToken(id=found_id))
+            pieces.append(IdToken(id=found_id, kind=index.records[found_id].kind))
         else:
             add_text(text[match.start() : match.start("pr") - 1])
             pieces.append(PrToken(pr=int(pr_number)))

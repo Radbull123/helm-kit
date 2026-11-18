@@ -46,22 +46,22 @@ def test_reply_item__when_a_record_is_opened__then_it_binds_to_the_record_and_re
     tmp_path, git_environ, record_id, waiting_type, bound_id, bound_text
 ):
     locations = memory_locations(tmp_path, git_environ, {**READ_MEMORY_FILES, **OPEN_QUESTION_OUTSIDE_WAITING})
-    item = api_client(locations).get(f"/api/record/{record_id}").json()["view"]["reply"]
+    item = api_client(locations).get(f"/api/questions/{record_id}").json()["view"]["reply"]
     shown = next(shown_text(section["tokens"]) for section in item["sections"] if section["name"] == item["bound_section"])
     assert (item["type"], item["bound_id"], item["rec_tag"], shown) == (
         waiting_type, bound_id, cli_rec_tag(tmp_path, git_environ["HOME"], locations.memory_dir, bound_id), bound_text)
 
 
-@pytest.mark.parametrize("record_id", [
-    pytest.param("Q-helm-0003", id="a helm question"),
-    pytest.param("E-0001", id="an escalation, by its own id"),
-    pytest.param("Q-billing-0002", id="a held default, by its question"),
-    pytest.param("D-CTO-0007", id="a decision pending review"),
+@pytest.mark.parametrize(("collection", "record_id"), [
+    pytest.param("questions", "Q-helm-0003", id="a helm question"),
+    pytest.param("escalations", "E-0001", id="an escalation, by its own id"),
+    pytest.param("questions", "Q-billing-0002", id="a held default, by its question"),
+    pytest.param("decisions", "D-CTO-0007", id="a decision pending review"),
 ])
-def test_reply_item__when_the_record_is_listed_in_waiting__then_it_is_the_item_waiting_lists(read_memory_project, record_id):
+def test_reply_item__when_the_record_is_listed_in_waiting__then_it_is_the_item_waiting_lists(read_memory_project, collection, record_id):
     client = api_client(read_memory_project)
     listed = [item for item in client.get("/api/waiting").json()["view"]["items"] if record_id in (item["id"], item["bound_id"])]
-    assert [client.get(f"/api/record/{record_id}").json()["view"]["reply"]] == listed
+    assert [client.get(f"/api/{collection}/{record_id}").json()["view"]["reply"]] == listed
 
 
 def digest_text(day: str, verdicts: dict[str, str]) -> str:

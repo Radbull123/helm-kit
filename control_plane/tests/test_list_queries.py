@@ -73,8 +73,8 @@ GIVEN_TWICE = [
     pytest.param("/api/questions?priority=&priority=P1", "priority", "P1", id="blank first"),
     pytest.param("/api/questions?priority=P1&priority=", "priority", "P1", id="blank last"),
     pytest.param("/api/questions?priority=P1&priority=P2", "priority", "P1", id="two values"),
-    pytest.param("/api/search?q=&q=bil-001", "go_to", "BIL-001", id="search: blank first"),
-    pytest.param("/api/search?q=bil-001&q=invoice", "go_to", "BIL-001", id="search: two values"),
+    pytest.param("/api/search?q=&q=bil-001", "go_to", {"id": "BIL-001", "kind": "task"}, id="search: blank first"),
+    pytest.param("/api/search?q=bil-001&q=invoice", "go_to", {"id": "BIL-001", "kind": "task"}, id="search: two values"),
     pytest.param("/api/waiting?type=decision&type=escalation", "chosen", ["escalation", "decision"], id="waiting: type keeps both, in precedence order"),
 ]
 
@@ -182,13 +182,13 @@ def test_decisions__when_a_chip_is_chosen__then_rows_are_its_standard_bucket_and
 
 
 def test_record__when_related_records_were_written_in_the_same_second__then_they_list_newest_first_and_ties_by_natural_id(list_memory_project):
-    groups = view_of(list_memory_project, "/api/record/PAY-10")["related"]
+    groups = view_of(list_memory_project, "/api/tasks/PAY-10")["related"]
     evidence = next(group for group in groups if group["relation"] == "evidence")
     assert [item["id"] for item in evidence["items"]] == ["EV-pay-999", "EV-pay-1000", "EV-pay-1001", "EV-pay-0001"]
 
 
 def test_waiting__when_two_held_questions_bind_one_decision__then_its_page_replies_with_the_lowest_natural_id(list_memory_project):
-    reply = view_of(list_memory_project, "/api/record/D-CTO-0010")["reply"]
+    reply = view_of(list_memory_project, "/api/decisions/D-CTO-0010")["reply"]
     assert (reply["type"], reply["id"], reply["bound_id"]) == ("held-default", "Q-pay-8999", "D-CTO-0010")
 
 

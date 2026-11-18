@@ -30,7 +30,7 @@ OPEN_QUESTION = record_text({"id": "Q-billing-0002", "status": "open", "module":
 CRASH_PATH = "/api/test-only-crash"
 VALIDATED_PATH = "/api/test-only-count"
 API_ERRORS = [
-    pytest.param("GET", "/api/record/BIL-999", 404, "not found", id="unknown record"),
+    pytest.param("GET", "/api/tasks/BIL-999", 404, "not found", id="unknown record"),
     pytest.param("POST", "/api/home", 405, "Method Not Allowed", id="wrong method"),
     pytest.param("GET", CRASH_PATH, 500, "server error", id="a route that crashes"),
     pytest.param("GET", f"{VALIDATED_PATH}?count=many", 422, "invalid request", id="a parameter that fails validation"),
@@ -139,11 +139,12 @@ def test_envelope__when_memory_reads_again_after_a_failed_check__then_the_failur
 
 @pytest.mark.parametrize(("method", "path", "status", "host"), [
     pytest.param("GET", "/api/home", 200, OWN_HOST, id="a view"),
+    pytest.param("GET", "/api/questions/BIL-001", 308, OWN_HOST, id="a record asked under another kind"),
     *[pytest.param(*error.values[:3], OWN_HOST, id=error.id) for error in API_ERRORS],
     pytest.param("GET", "/api/home", 403, FOREIGN_HOST, id="a host that is not its own"),
 ])
 def test_api_reply__when_served__then_it_can_be_neither_stored_sniffed_nor_framed(memory_project, method, path, status, host):
-    reply = api_client(memory_project).request(method, path, headers={"Host": host})
+    reply = api_client(memory_project).request(method, path, headers={"Host": host}, follow_redirects=False)
     assert reply.status_code == status
     assert reply.headers["cache-control"] == "no-store"
     assert reply.headers["x-content-type-options"] == "nosniff"

@@ -53,8 +53,8 @@ def api_client(app: FastAPI) -> TestClient:
     return TestClient(app, base_url=f"http://127.0.0.1:{PUBLIC_PORT}")
 
 
-def created_days(client: TestClient, record_ids: list[str]) -> dict[str, str]:
-    return {record_id: client.get(f"/api/record/{record_id}").json()["view"]["created"] for record_id in record_ids}
+def created_days(client: TestClient, task_ids: list[str]) -> dict[str, str]:
+    return {task_id: client.get(f"/api/tasks/{task_id}").json()["view"]["created"] for task_id in task_ids}
 
 
 @pytest.mark.parametrize(("timestamp", "day"), [
@@ -124,20 +124,21 @@ Probe = Callable[[TestClient], object]
 Change = Callable[[Path, Mapping[str, str]], None]
 
 
-def record_status(record_id: str) -> Probe:
-    return lambda client: client.get(f"/api/record/{record_id}").status_code
+def record_status(record: str) -> Probe:
+    """`record` is `<collection>/<id>`."""
+    return lambda client: client.get(f"/api/{record}").status_code
 
 
-def record_title(record_id: str) -> Probe:
-    return lambda client: shown_text(client.get(f"/api/record/{record_id}").json()["view"]["title"])
+def record_title(record: str) -> Probe:
+    return lambda client: shown_text(client.get(f"/api/{record}").json()["view"]["title"])
 
 
 def answered_by(question_id: str) -> Probe:
-    return lambda client: client.get(f"/api/record/{question_id}").json()["view"]["answer"]["by"]
+    return lambda client: client.get(f"/api/questions/{question_id}").json()["view"]["answer"]["by"]
 
 
-def created_day(record_id: str) -> Probe:
-    return lambda client: created_days(client, [record_id])[record_id]
+def created_day(task_id: str) -> Probe:
+    return lambda client: created_days(client, [task_id])[task_id]
 
 
 def rewritten(relative_path: str, old: str, new: str) -> Change:
@@ -165,16 +166,16 @@ RENAMED_QUESTION = rewritten("inbox/helm/Q-helm-0003.md", "Which digest day", "W
 
 
 @pytest.mark.parametrize(("reads_on_every_request", "change", "probe", "before", "after"), [
-    pytest.param(False, RENAMED_QUESTION, record_title("Q-helm-0003"), "Which digest day suits the owner?", "Which weekday suits the owner?",
+    pytest.param(False, RENAMED_QUESTION, record_title("questions/Q-helm-0003"), "Which digest day suits the owner?", "Which weekday suits the owner?",
                  id="a changed record"),
-    pytest.param(False, added_decision, record_status("D-T-0009"), 404, 200, id="an added record"),
-    pytest.param(False, removed_action, record_status("A-billing-0001"), 200, 404, id="a removed record"),
+    pytest.param(False, added_decision, record_status("decisions/D-T-0009"), 404, 200, id="an added record"),
+    pytest.param(False, removed_action, record_status("actions/A-billing-0001"), 200, 404, id="a removed record"),
     pytest.param(False, rewritten("outbox/helm/Q-shipping-0004.answered.md", "answered_by: human:owner", "answered_by: human:anna"),
                  answered_by("Q-shipping-0004"), "human:owner", "human:anna", id="an answer note"),
     pytest.param(False, rewritten("modules/billing/roadmap.json", "Retry a failed payment", "Retry a declined payment"),
-                 record_title("BIL-002"), "Retry a failed payment", "Retry a declined payment", id="a roadmap"),
+                 record_title("tasks/BIL-002"), "Retry a failed payment", "Retry a declined payment", id="a roadmap"),
     pytest.param(False, committed_without_a_file_change, created_day("SHP-002"), "", "2026-11-06", id="a commit that changes no file"),
-    pytest.param(True, RENAMED_QUESTION, record_title("Q-helm-0003"), "Which digest day suits the owner?",
+    pytest.param(True, RENAMED_QUESTION, record_title("questions/Q-helm-0003"), "Which digest day suits the owner?",
                  "Which weekday suits the owner?", id="refresh_seconds=0, with no check run"),
 ])
 def test_memory_read__when_memory_changed_since_the_last_read__then_the_next_read_serves_the_change(
@@ -348,8 +349,8 @@ def index_with_text(tmp_path: Path, text: str, **chosen: object) -> MemoryIndex:
 
 
 @pytest.mark.parametrize(("chosen", "text", "tokens", "prs"), [
-    pytest.param({"feature_prefixes": ("PAY",)}, "PAY-001 and CRM-003", [{"id": "PAY-001"}, {"text": " and CRM-003"}], [], id="a configured prefix"),
-    pytest.param({}, "PAY-001 and CRM-003", [{"id": "PAY-001"}, {"text": " and "}, {"id": "CRM-003"}], [], id="no prefix set"),
+    pytest.param({"feature_prefixes": ("PAY",)}, "PAY-001 and CRM-003", [{"id": "PAY-001", "kind": "task"}, {"text": " and CRM-003"}], [], id="a configured prefix"),
+    pytest.param({}, "PAY-001 and CRM-003", [{"id": "PAY-001", "kind": "task"}, {"text": " and "}, {"id": "CRM-003", "kind": "task"}], [], id="no prefix set"),
     pytest.param({"pr_repo_name": "webapp"}, "webapp#7400, other#7401", [{"text": "webapp"}, {"pr": 7400}, {"text": ", other#7401"}], [7400], id="repo#N"),
     pytest.param({"pr_repo_name": "webapp"}, "https://github.com/o/webapp/pull/7358", [{"text": "https://github.com/o/webapp/pull/7358"}], [7358],
                  id="/pull/N: listed, the link left whole"),

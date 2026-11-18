@@ -1,5 +1,5 @@
-"""Each read view, served from a memory with one record of each kind, is the view the builders gave before S2 moved them;
-serving them writes nothing to memory and shows no secret memory holds."""
+"""Each read view, served from a memory with one record of each kind, is the view the builders gave before S2 moved them, and a record asked
+under another kind's collection is sent to its own; serving them writes nothing to memory and shows no secret memory holds."""
 
 from __future__ import annotations
 
@@ -25,7 +25,11 @@ SECRET_PLACES = {
     "modules/billing/roadmap.json": ('"id": "BIL-001",', f'"id": "BIL-001", "depends_on": "{SECRET_IN_A_TASK_FIELD}",'),
     "outbox/helm/Q-shipping-0004.answered.md": ("answered_by: human:owner", f"answered_by: human:{SECRET_IN_ANSWERED_BY}"),
 }
-SECRET_HOLDERS = ["Q-billing-0001", "D-T-0001", "BIL-001", "Q-shipping-0004"]
+SECRET_HOLDERS = ["questions/Q-billing-0001", "decisions/D-T-0001", "tasks/BIL-001", "questions/Q-shipping-0004"]
+# D-CTO-0003 is the file decisions/D-CTO-0003.md in read_memory.py, so its own collection is decisions.
+WRONG_KIND_PATH = "/api/tasks/D-CTO-0003"
+OWN_KIND_LOCATION = "/api/decisions/D-CTO-0003"
+HTTP_PERMANENT_REDIRECT = 308
 
 
 def api_client(locations: ProjectLocations) -> TestClient:
@@ -46,6 +50,11 @@ def test_read_view__when_served_from_the_fixture_memory__then_it_is_the_view_cap
     assert reply.json()["view"] == CAPTURED_VIEWS[request_path]
 
 
+def test_record__when_asked_under_another_kinds_collection__then_it_is_redirected_permanently_to_its_own(read_memory_project):
+    reply = api_client(read_memory_project).get(WRONG_KIND_PATH, follow_redirects=False)
+    assert (reply.status_code, reply.headers.get("location")) == (HTTP_PERMANENT_REDIRECT, OWN_KIND_LOCATION)
+
+
 def memory_tree(memory: Path) -> dict[str, bytes]:
     """Every file under the memory, .git included, by its path inside it."""
     return {str(path.relative_to(memory)): path.read_bytes() for path in sorted(memory.rglob("*")) if path.is_file()}
@@ -64,7 +73,7 @@ def with_secret(text: str, anchor: str, replacement: str) -> str:
 
 def test_read_views__when_memory_holds_secrets_in_a_list_a_section_name_a_task_field_and_an_answer__then_no_view_shows_one(tmp_path, git_environ):
     files = {**READ_MEMORY_FILES, **{path: with_secret(READ_MEMORY_FILES[path], *change) for path, change in SECRET_PLACES.items()}}
-    texts = served_texts(memory_locations(tmp_path, git_environ, files), [*CAPTURED_VIEWS, *(f"/api/record/{record_id}" for record_id in SECRET_HOLDERS)])
+    texts = served_texts(memory_locations(tmp_path, git_environ, files), [*CAPTURED_VIEWS, *(f"/api/{record}" for record in SECRET_HOLDERS)])
     shown = [secret for secret in (SECRET_IN_A_LIST, SECRET_IN_A_SECTION_NAME, SECRET_IN_A_TASK_FIELD, SECRET_IN_ANSWERED_BY)
              if any(secret in text for text in texts)]
     assert shown == []

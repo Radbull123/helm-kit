@@ -7,7 +7,7 @@ from typing import Any
 
 from harness_control_plane.memory.created import created_date
 from harness_control_plane.memory.graph import MENTIONED_IN, RelationName
-from harness_control_plane.memory.records import Record, text_list
+from harness_control_plane.memory.records import Kind, Record, text_list
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.snapshot import Snapshot
 from harness_control_plane.views.lists import newest_first
@@ -48,7 +48,7 @@ class RelatedGroup(FrozenModel):
 
 class RecordView(FrozenModel):
     id: str
-    kind: str
+    kind: Kind
     kind_label: str
     module: str
     status: str

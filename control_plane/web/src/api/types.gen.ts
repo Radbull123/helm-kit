@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/actions/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Action Record
+         * @description A returned Response skips the router's header dependency (fastapi/routing.py:750-753), so the 308 carries the /api headers itself.
+         */
+        get: operations["action_record_api_actions__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/decisions": {
         parameters: {
             query?: never;
@@ -13,6 +33,66 @@ export interface paths {
         };
         /** Decisions */
         get: operations["decisions_api_decisions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/decisions/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Decision Record
+         * @description A returned Response skips the router's header dependency (fastapi/routing.py:750-753), so the 308 carries the /api headers itself.
+         */
+        get: operations["decision_record_api_decisions__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/escalations/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Escalation Record
+         * @description A returned Response skips the router's header dependency (fastapi/routing.py:750-753), so the 308 carries the /api headers itself.
+         */
+        get: operations["escalation_record_api_escalations__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/evidence/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Evidence Record
+         * @description A returned Response skips the router's header dependency (fastapi/routing.py:750-753), so the 308 carries the /api headers itself.
+         */
+        get: operations["evidence_record_api_evidence__record_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -72,15 +152,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/record/{record_id}": {
+    "/api/questions/{record_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Record */
-        get: operations["record_api_record__record_id__get"];
+        /**
+         * Question Record
+         * @description A returned Response skips the router's header dependency (fastapi/routing.py:750-753), so the 308 carries the /api headers itself.
+         */
+        get: operations["question_record_api_questions__record_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -98,6 +181,26 @@ export interface paths {
         };
         /** Search */
         get: operations["search_api_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Task Record
+         * @description A returned Response skips the router's header dependency (fastapi/routing.py:750-753), so the 308 carries the /api headers itself.
+         */
+        get: operations["task_record_api_tasks__record_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -193,8 +296,11 @@ export interface components {
             created: string;
             /** Id */
             id: string;
-            /** Kind */
-            kind: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "question" | "decision" | "escalation" | "evidence" | "action";
             /** Question */
             question: (components["schemas"]["TextToken"] | components["schemas"]["IdToken"] | components["schemas"]["PrToken"])[];
             /** Status */
@@ -360,6 +466,11 @@ export interface components {
         IdToken: {
             /** Id */
             id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "question" | "decision" | "escalation" | "evidence" | "action";
         };
         /**
          * Meta
@@ -406,8 +517,11 @@ export interface components {
             created: string;
             /** Id */
             id: string;
-            /** Kind */
-            kind: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "question" | "decision" | "escalation" | "evidence" | "action";
             /** Module */
             module: string;
             /** Priority */
@@ -478,8 +592,11 @@ export interface components {
             facts: components["schemas"]["Fact"][];
             /** Id */
             id: string;
-            /** Kind */
-            kind: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "question" | "decision" | "escalation" | "evidence" | "action";
             /** Kind Label */
             kind_label: string;
             /** Module */
@@ -507,8 +624,7 @@ export interface components {
         };
         /** SearchView */
         SearchView: {
-            /** Go To */
-            go_to: string | null;
+            go_to: components["schemas"]["IdToken"] | null;
             /** Hits */
             hits: components["schemas"]["Summary"][];
         };
@@ -523,8 +639,11 @@ export interface components {
             decided_by: string;
             /** Id */
             id: string;
-            /** Kind */
-            kind: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "question" | "decision" | "escalation" | "evidence" | "action";
             /** Kind Label */
             kind_label: string;
             /**
@@ -553,6 +672,11 @@ export interface components {
         WaitingItem: {
             /** Bound Id */
             bound_id: string;
+            /**
+             * Bound Kind
+             * @enum {string}
+             */
+            bound_kind: "task" | "question" | "decision" | "escalation" | "evidence" | "action";
             /** Bound Section */
             bound_section: string;
             /** Bound Sections */
@@ -576,6 +700,11 @@ export interface components {
             held_statement: string;
             /** Id */
             id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "question" | "decision" | "escalation" | "evidence" | "action";
             /** Module */
             module: string;
             /** Priority */
@@ -652,6 +781,62 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    action_record_api_actions__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RecordView_"];
+                };
+            };
+            /** @description The record is of another kind; Location names its own collection. */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     decisions_api_decisions_get: {
         parameters: {
             query?: {
@@ -676,6 +861,174 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope_DecisionsView_"];
                 };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    decision_record_api_decisions__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RecordView_"];
+                };
+            };
+            /** @description The record is of another kind; Location names its own collection. */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    escalation_record_api_escalations__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RecordView_"];
+                };
+            };
+            /** @description The record is of another kind; Location names its own collection. */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    evidence_record_api_evidence__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RecordView_"];
+                };
+            };
+            /** @description The record is of another kind; Location names its own collection. */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not Found */
             404: {
@@ -864,7 +1217,7 @@ export interface operations {
             };
         };
     };
-    record_api_record__record_id__get: {
+    question_record_api_questions__record_id__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -883,6 +1236,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope_RecordView_"];
                 };
+            };
+            /** @description The record is of another kind; Location names its own collection. */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not Found */
             404: {
@@ -932,6 +1292,62 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope_SearchView_"];
                 };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    task_record_api_tasks__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RecordView_"];
+                };
+            };
+            /** @description The record is of another kind; Location names its own collection. */
+            308: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not Found */
             404: {
