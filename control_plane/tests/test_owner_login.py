@@ -12,8 +12,8 @@ import pytest
 
 from control_plane.tests.control_plane_runs import CLI_PROOF_CONTRACT_LABEL, TEST_OWNER_KEY
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, MIN_KEY_BYTES, OwnerKey, OwnerKeySettings
-from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, SessionStore
-from harness_control_plane.owner.unlock import CODE_LIFETIME_SECONDS, UnlockCodes
+from harness_control_plane.owner.sessions import SessionStore
+from harness_control_plane.owner.unlock import UnlockCodes
 
 OTHER_KEY_TEXT = "o" * MIN_KEY_BYTES
 # Two bytes a character, so the key is 32 bytes in 16 characters: the limit is counted in bytes.
@@ -22,6 +22,9 @@ START = 1_762_700_006.25  # inside a second, so "minted before the start" has an
 CROCKFORD = "[0-9A-HJKMNP-TV-Z]"
 CODE_SHAPE = re.compile(rf"^{CROCKFORD}{{4}}-{CROCKFORD}{{4}}-{CROCKFORD}{{4}}-{CROCKFORD}{{4}}$")
 CLOCK_SKEW_ALLOWED = 5  # seconds a code may be minted ahead of the reader's clock
+# The spec's numbers, written out so that a changed constant in the code goes red here.
+CODE_LIFETIME = 5 * 60
+LOGIN_LIFETIME = 12 * 60 * 60
 LAUNCH_NONCE, OTHER_LAUNCH_NONCE = b"n" * 32, b"m" * 32
 
 
@@ -131,8 +134,8 @@ def as_typed_with_letters_for_digits(code: str) -> str:
         pytest.param(lambda code: code.replace("-", ""), TEST_OWNER_KEY, 10, "valid", id="without dashes"),
         pytest.param(lambda code: code.replace("-", " "), TEST_OWNER_KEY, 10, "valid", id="spaces for dashes"),
         pytest.param(as_typed_with_letters_for_digits, TEST_OWNER_KEY, 10, "valid", id="O and I for 0 and 1"),
-        pytest.param(str, TEST_OWNER_KEY, CODE_LIFETIME_SECONDS, "valid", id="at its last second"),
-        pytest.param(str, TEST_OWNER_KEY, CODE_LIFETIME_SECONDS + 1, "expired", id="a second past its lifetime"),
+        pytest.param(str, TEST_OWNER_KEY, CODE_LIFETIME, "valid", id="at its last second"),
+        pytest.param(str, TEST_OWNER_KEY, CODE_LIFETIME + 1, "expired", id="a second past its lifetime"),
         pytest.param(str, TEST_OWNER_KEY, -CLOCK_SKEW_ALLOWED, "valid", id="minted as far ahead as the skew allows"),
         pytest.param(str, TEST_OWNER_KEY, -CLOCK_SKEW_ALLOWED - 1, "expired", id="minted further ahead"),
         pytest.param(str, OTHER_KEY_TEXT, 10, "forged", id="read with another key"),
@@ -187,7 +190,7 @@ def test_session_store__when_a_second_code_comes_while_a_login_is_active__then_i
 
 @pytest.mark.parametrize(
     ("seconds_after_mint", "result"),
-    [(2, "used"), (CODE_LIFETIME_SECONDS, "used"), (CODE_LIFETIME_SECONDS + 0.5, "used"), (CODE_LIFETIME_SECONDS + 1, "expired")],
+    [(2, "used"), (CODE_LIFETIME, "used"), (CODE_LIFETIME + 0.5, "used"), (CODE_LIFETIME + 1, "expired")],
     ids=["right after", "at its last second", "inside its last second", "a second past its lifetime"],
 )
 def test_session_store__when_a_used_code_is_typed_again__then_it_stays_used_for_as_long_as_it_reads_valid(
@@ -222,9 +225,9 @@ def test_session_store__when_twelve_hours_have_passed__then_the_login_ends(store
     outcome = store.unlock(codes.read(codes.mint(granted_at), granted_at), granted_at)
     cookie = store.cookie_value(outcome.session)
 
-    assert store.find(cookie, granted_at + LOGIN_MAX_SECONDS - 1) == outcome.session
-    assert store.find(cookie, granted_at + LOGIN_MAX_SECONDS) is None
-    later = granted_at + LOGIN_MAX_SECONDS + 1
+    assert store.find(cookie, granted_at + LOGIN_LIFETIME - 1) == outcome.session
+    assert store.find(cookie, granted_at + LOGIN_LIFETIME) is None
+    later = granted_at + LOGIN_LIFETIME + 1
     assert unlock(store, codes, codes.mint(later), later) == "granted"
 
 
