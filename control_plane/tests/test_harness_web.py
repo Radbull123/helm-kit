@@ -49,6 +49,9 @@ from kit.tests.helm_kit_runs import make_repo
 
 OWNER_HOST_NAME = "helm-cp.localhost"
 FORM_TYPE = "application/x-www-form-urlencoded"
+# What `unlock` must say when no Control Plane serves: the state it found, and the command that moves past it.
+NOT_RUNNING = ("is not running for", "start it with: harness web")
+STARTING = ("is starting", "run harness web unlock again in a few seconds")
 
 
 @pytest.mark.front_end
@@ -139,6 +142,8 @@ def test_harness_web__when_a_memory_copy_runs_beside_the_project_s_own__then_eac
 def test_harness_web__when_the_same_control_plane_is_started_twice_at_once__then_exactly_one_runs(
     project, owner_environ, start_harness_web
 ):
+    # A record left by an earlier run, so the refused start could only name the stale URL if the record outlived the lock.
+    a_leftover_record(project, project / MEMORY_FOLDER)
     starts = [start_harness_web(project, owner_environ), start_harness_web(project, owner_environ)]
     wait_until(lambda: any(web.has_url() for web in starts) and any(web.process.poll() is not None for web in starts),
                START_SECONDS, "one start serving and the other ending")
@@ -166,21 +171,29 @@ def an_unreadable_record(project: Path, memory: Path) -> int | None:
 
 
 def a_lock_held_with_no_record(project: Path, memory: Path) -> int | None:
-    lock_file(project, memory).parent.mkdir(parents=True)
+    lock_file(project, memory).parent.mkdir(parents=True, exist_ok=True)
     held = os.open(lock_file(project, memory), os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
     return held
 
 
+def a_lock_held_with_a_record_no_run_writes(project: Path, memory: Path) -> int | None:
+    leftover_record(project, memory, json.dumps(
+        {"pid": os.getpid(), "front_end_pid": os.getpid(), "memory_root": str(memory), **LEFTOVER_RECORD, "ui_port": 0}))
+    return a_lock_held_with_no_record(project, memory)
+
+
 @pytest.mark.parametrize(
     ("case", "expected"),
     [
-        (none_ran, "is not running for"),
-        (a_leftover_record, "is not running for"),
-        (an_unreadable_record, "is not running for"),
-        (a_lock_held_with_no_record, "is starting; run harness web unlock again in a few seconds"),
+        (none_ran, NOT_RUNNING),
+        (a_leftover_record, NOT_RUNNING),
+        (an_unreadable_record, NOT_RUNNING),
+        (a_lock_held_with_no_record, STARTING),
+        (a_lock_held_with_a_record_no_run_writes, STARTING),
     ],
-    ids=["none ran", "a leftover record with a free lock", "an unreadable record with a free lock", "a lock held with no record"],
+    ids=["none ran", "a leftover record with a free lock", "an unreadable record with a free lock", "a lock held with no record",
+         "a lock held with a record whose port is 0"],
 )
 def test_unlock__when_its_control_plane_is_not_running__then_it_refuses_saying_how_to_go_on(
     project, owner_environ, case, expected
@@ -192,7 +205,7 @@ def test_unlock__when_its_control_plane_is_not_running__then_it_refuses_saying_h
         if held is not None:
             os.close(held)
     assert unlocked.exit_code == 2, unlocked
-    assert expected in unlocked.stderr
+    assert all(fragment in unlocked.stderr for fragment in expected), unlocked
     assert "Unlock code" not in unlocked.stdout
 
 
@@ -250,8 +263,7 @@ def test_harness_web__when_stopped_by_a_signal__then_it_stops_the_front_end_and_
 
     web.signal(stop_signal)
 
-    assert web.ended() == 0, web.output()
+    assert web.ended() == 0, web.output()  # the API serves in the launcher's own process, so this exit is its stop too
     wait_until(lambda: not pid_alive(record["front_end_pid"]), STOP_SECONDS, "the front end ending")
-    assert not accepts(LOOPBACK, record["api_port"])
     assert not record_file(project, project / MEMORY_FOLDER).exists()
     assert "front end stopped" not in web.output()

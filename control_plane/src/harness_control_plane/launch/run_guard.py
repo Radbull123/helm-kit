@@ -7,15 +7,17 @@ import fcntl
 import hashlib
 import os
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.settings import WebSettings
+from harness_control_plane.settings import MAX_PORT, WebSettings
 
 RUN_FOLDER_NAME = "control-plane"
 RUN_KEY_DIGITS = 12
@@ -23,6 +25,7 @@ RUN_FOLDER_MODE = 0o700
 RUN_FILE_MODE = 0o600
 LOCK_SUFFIX = ".lock"
 RECORD_SUFFIX = ".json"
+GATE_SUFFIX = ".gate"
 
 RunState = Literal["not-running", "starting", "running"]
 
@@ -39,9 +42,9 @@ class RunRecord(FrozenModel):
     front_end_pid: int
     memory_root: Path
     ui_address: str
-    ui_port: int
+    ui_port: int = Field(ge=1, le=MAX_PORT)
     api_address: str
-    api_port: int
+    api_port: int = Field(ge=1, le=MAX_PORT)
     started_at: datetime
 
     def origin(self) -> PublicOrigin:
@@ -54,13 +57,15 @@ class RunLookup(FrozenModel):
 
 
 class RunGuard:
-    """The lock file is never unlinked or replaced, so two starts always contend for the same file; the record is replaced whole."""
+    """The lock and gate files are never unlinked or replaced, so two starts always contend for the same file; the record is
+    replaced whole."""
 
     def __init__(self, folder: Path, memory_root: Path) -> None:
         key = run_key(memory_root)
         self.folder = folder
         self.lock_path = folder / f"{key}{LOCK_SUFFIX}"
         self.record_path = folder / f"{key}{RECORD_SUFFIX}"
+        self.gate_path = folder / f"{key}{GATE_SUFFIX}"
         self.held_lock: int | None = None
 
     @classmethod
@@ -71,13 +76,14 @@ class RunGuard:
         """The lock stays held until this process ends; its descriptor is not inheritable, so the front end never holds it."""
         self.folder.mkdir(mode=RUN_FOLDER_MODE, parents=True, exist_ok=True)
         lock = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, RUN_FILE_MODE)
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            os.close(lock)
-            return False
-        self.held_lock = lock
-        self.forget()
+        with self._gate(fcntl.LOCK_EX):
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                os.close(lock)
+                return False
+            self.held_lock = lock
+            self.forget()
         return True
 
     def record(self, run: RunRecord) -> None:
@@ -93,14 +99,16 @@ class RunGuard:
         except FileNotFoundError:
             return RunLookup(state="not-running")
         try:
-            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return self.held_run()
+            with self._gate(fcntl.LOCK_SH):
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return self._held_run()
         finally:
             os.close(lock)  # closing it also lets go of the shared lock, if it was taken
         return RunLookup(state="not-running")
 
-    def held_run(self) -> RunLookup:
+    def _held_run(self) -> RunLookup:
         try:
             return RunLookup(state="running", record=RunRecord.model_validate_json(self.record_path.read_bytes()))
         except (FileNotFoundError, ValidationError):
@@ -108,3 +116,13 @@ class RunGuard:
 
     def forget(self) -> None:
         self.record_path.unlink(missing_ok=True)
+
+    @contextmanager
+    def _gate(self, operation: int) -> Iterator[None]:
+        """Taking the lock and deleting the record a crashed run left are one step to a reader, so it never names that run's URL."""
+        gate = os.open(self.gate_path, os.O_RDWR | os.O_CREAT, RUN_FILE_MODE)
+        try:
+            fcntl.flock(gate, operation)
+            yield
+        finally:
+            os.close(gate)
