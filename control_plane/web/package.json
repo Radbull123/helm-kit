@@ -8,7 +8,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "vue-tsc --noEmit",
-    "types": "python -m harness_control_plane.api.openapi | openapi-typescript -o src/api/types.gen.ts"
+    "types": "python -m harness_control_plane.api.openapi | openapi-typescript -o src/api/types.gen.ts",
+    "lint": "eslint"
   },
   "dependencies": {
     "@tailwindcss/vite": "4.3.4",

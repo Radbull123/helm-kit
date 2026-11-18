@@ -1,0 +1,8 @@
+// Class strings and variant names that several parts share; each class string is whole, so Tailwind's scanner finds it.
+
+/** The old global :focus-visible ring (stylesheet.py:17), on every focusable part. */
+export const FOCUS_LOOK = 'focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1';
+/** The ring's 4 px corner, only for parts with no radius of their own: in the old sheet a part's own radius won. */
+export const SQUARE_FOCUS_LOOK = 'focus-visible:rounded';
+/** .mono (stylesheet.py:18), and ids in tables and on cards (136). */
+export const MONO_LOOK = 'font-mono text-[12px]';
