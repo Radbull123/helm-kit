@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import BeforeValidator, DirectoryPath, Field, StringConstraints, field_validator, model_validator
 from pydantic.fields import FieldInfo
+from pydantic_core import ErrorDetails
 from pydantic_settings import BaseSettings, EnvSettingsSource, JsonConfigSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
 
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
@@ -21,6 +22,7 @@ MODULES_FOLDER = "modules"
 STANDARD_FILE = "STANDARD.md"
 SETTINGS_FILE_NAME = "harness-web.json"
 INIT_ONLY_FIELD = "project"
+VALUE_ERROR_PREFIX = "Value error, "  # what pydantic puts before a validator's own sentence
 PullUrlBase = Annotated[str, StringConstraints(pattern=r'^https://[^"<>\s]+/$')]
 PrefixText = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2,6}$")]
 ANY_FEATURE_PREFIX = r"[A-Z]{2,6}"
@@ -50,6 +52,11 @@ def split_comma(raw: Any) -> Any:
     elif isinstance(raw, list) and not raw:
         raise ValueError("feature_prefixes, when set, needs at least one prefix")
     return raw
+
+
+def setting_reason(detail: ErrorDetails) -> str:
+    """Why a setting was refused, in its validator's own sentence when it raised one."""
+    return detail["msg"].removeprefix(VALUE_ERROR_PREFIX)
 
 
 def default_settings_file(project: ProjectLocations) -> Path:

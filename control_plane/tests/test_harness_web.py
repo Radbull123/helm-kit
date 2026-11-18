@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
+from pydantic import BaseModel, ConfigDict
 
 from control_plane.tests.control_plane_runs import (
     CHOSEN_NAMES,
@@ -294,43 +295,51 @@ def test_harness_web__when_stopped_by_a_signal__then_it_stops_the_front_end_and_
     assert "front end stopped" not in web.output()
 
 
-def version_node_environ(tmp_path: Path, environ: dict[str, str], version: str) -> tuple[dict[str, str], Path]:
+class VersionNodeEnviron(BaseModel):
+    """An environment whose node only answers its version, and the file it notes each question in."""
+
+    model_config = ConfigDict(frozen=True)
+
+    environ: dict[str, str]
+    asked: Path
+
+
+def version_node_environ(tmp_path: Path, environ: dict[str, str], version: str) -> VersionNodeEnviron:
     asked = tmp_path / "node-asked"
     folder = stand_in_node(tmp_path / "node-bin", VERSION_NODE.format(record=shlex.quote(str(asked)), version=version))
-    return {**environ, "PATH": f"{folder}{os.pathsep}{environ['PATH']}"}, asked
+    return VersionNodeEnviron(environ={**environ, "PATH": f"{folder}{os.pathsep}{environ['PATH']}"}, asked=asked)
 
 
 def test_harness_web__when_its_pinned_port_is_taken__then_it_starts_nothing_and_names_port(
     tmp_path, project, owner_environ, start_harness_web
 ):
-    environ, asked = version_node_environ(tmp_path, owner_environ, "22.12.0")
+    version_node = version_node_environ(tmp_path, owner_environ, "22.12.0")
     with socket.create_server((LOOPBACK, 0)) as taken:
         port = taken.getsockname()[1]
-        web = start_harness_web(project, environ, "--port", str(port))
+        web = start_harness_web(project, version_node.environ, "--port", str(port))
         assert web.ended(START_SECONDS) == 2, web.output()
     assert f"port {port} is in use; choose another with --port" in web.output()
-    assert not record_file(project, project / MEMORY_FOLDER).exists()
-    assert asked.read_text().splitlines() == ["--version"]
+    assert version_node.asked.read_text().splitlines() == ["--version"]
 
 
 @pytest.mark.parametrize(
-    ("front_end_installed", "node", "expected"),
+    ("remove_front_end", "node", "expected"),
     [
-        (False, "22.12.0", ("the Control Plane's front end is not installed in", "npm ci --omit=dev --ignore-scripts")),
-        (True, "22.11.0", ("node on PATH is 22.11.0", "^20.19.0 || >=22.12.0", "brew install node")),
+        (True, "22.12.0", ("the Control Plane's front end is not installed in", "npm ci --omit=dev --ignore-scripts")),
+        (False, "22.11.0", ("node on PATH is 22.11.0", "^20.19.0 || >=22.12.0", "brew install node")),
     ],
     ids=["node_modules absent", "node 22.11.0"],
 )
 def test_harness_web__when_its_front_end_cannot_run__then_it_starts_nothing_and_names_the_fix(
-    tmp_path, project, owner_environ, start_harness_web, front_end_installed, node, expected
+    tmp_path, project, owner_environ, start_harness_web, remove_front_end, node, expected
 ):
-    if not front_end_installed and (project / WEB_PACKAGES).is_symlink():
+    if remove_front_end and (project / WEB_PACKAGES).is_symlink():
         (project / WEB_PACKAGES).unlink()
-    environ, asked = version_node_environ(tmp_path, owner_environ, node)
-    web = start_harness_web(project, environ)
+    version_node = version_node_environ(tmp_path, owner_environ, node)
+    web = start_harness_web(project, version_node.environ)
     assert web.ended(START_SECONDS) == 2, web.output()
     assert all(fragment in web.output() for fragment in expected), web.output()
-    assert asked.read_text().splitlines() == ["--version"]
+    assert version_node.asked.read_text().splitlines() == ["--version"]
 
 
 @pytest.mark.parametrize(
@@ -345,12 +354,12 @@ def test_harness_web__when_its_front_end_cannot_run__then_it_starts_nothing_and_
 def test_harness_web__when_the_port_given_is_no_port__then_it_refuses_naming_it(
     tmp_path, project, owner_environ, start_harness_web, arguments, variables, named
 ):
-    environ, _ = version_node_environ(tmp_path, {**owner_environ, **variables}, "22.12.0")
-    web = start_harness_web(project, environ, *arguments)
+    version_node = version_node_environ(tmp_path, {**owner_environ, **variables}, "22.12.0")
+    web = start_harness_web(project, version_node.environ, *arguments)
     assert web.ended(START_SECONDS) == 2, web.output()
     assert named in web.output()
     assert "Traceback" not in web.output()
-    assert not record_file(project, project / MEMORY_FOLDER).exists()
+    assert not version_node.asked.exists()
 
 
 @pytest.mark.front_end

@@ -9,7 +9,7 @@ import socket
 import sys
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,7 +26,7 @@ from harness_control_plane.launch.ports import first_port
 from harness_control_plane.launch.run_guard import RunGuard, RunRecord
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.settings import LOOPBACK_HOST, WebSettings
+from harness_control_plane.settings import LOOPBACK_HOST, WebSettings, setting_reason
 
 PORT_REPORT_SECONDS = 30
 API_START_SECONDS = 10
@@ -39,7 +39,6 @@ EXIT_STOPPED = 0
 EXIT_FAILED = 1
 EXIT_REFUSED = 2
 API_LOG_LEVEL = "warning"
-VALUE_ERROR_PREFIX = "Value error, "  # what pydantic puts before a validator's own sentence
 LOCATION_SEPARATOR = "."
 
 MESSAGE_PREFIX = f"{LAUNCH_PROGRAM}: "
@@ -67,7 +66,7 @@ class Launcher:
         self.err = err
 
     def say_error(self, message: str) -> None:
-        print(MESSAGE_PREFIX + message, file=self.err, flush=True)
+        say_errors([message], self.err)
 
     def run(self) -> int:
         guard = RunGuard.for_settings(self.settings)
@@ -82,8 +81,7 @@ class Launcher:
             try:
                 refusals = self._refusals()
                 if refusals:
-                    for refusal in refusals:
-                        self.say_error(refusal)
+                    say_errors(refusals, self.err)
                     return EXIT_REFUSED
                 return self._serve(guard, cleanup)
             except KeyboardInterrupt:  # a stop signal before supervision began
@@ -160,6 +158,11 @@ def supervise(stop_requested: threading.Event, front_end: FrontEndProcess, api_t
     return None
 
 
+def say_errors(messages: Iterable[str], err: TextIO) -> None:
+    for message in messages:
+        print(MESSAGE_PREFIX + message, file=err, flush=True)
+
+
 def on_stop_signals(handler: Callable[[int, FrameType | None], object] | int) -> None:
     for stop_signal in STOP_SIGNALS:
         signal.signal(stop_signal, handler)
@@ -177,7 +180,7 @@ def port_is_free(port: int) -> bool:
 def invalid_settings(error: ValidationError) -> list[str]:
     """One line per refused setting, naming it as the settings name it, without pydantic's own prefix."""
     return [INVALID_SETTING.format(field=LOCATION_SEPARATOR.join(str(part) for part in detail["loc"]),
-                                   reason=detail["msg"].removeprefix(VALUE_ERROR_PREFIX))
+                                   reason=setting_reason(detail))
             for detail in error.errors()]
 
 
@@ -187,7 +190,6 @@ def main(argv: Sequence[str]) -> int:
     try:
         settings = WebSettings.for_copy(layout, Path.home(), **options.chosen())
     except ValidationError as error:
-        for refusal in invalid_settings(error):
-            print(MESSAGE_PREFIX + refusal, file=sys.stderr, flush=True)
+        say_errors(invalid_settings(error), sys.stderr)
         return EXIT_REFUSED
     return Launcher(settings, layout, os.environ, sys.stdout, sys.stderr).run()

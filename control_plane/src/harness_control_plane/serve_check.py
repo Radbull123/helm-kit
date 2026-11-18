@@ -26,13 +26,12 @@ from harness_control_plane.launch.front_end import (
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.settings import LOOPBACK_HOST
+from harness_control_plane.settings import LOOPBACK_HOST, setting_reason
 
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: {reason}"
 HOME_PATH = "/api/home"
 HTTP_OK = 200
-VALUE_ERROR_PREFIX = "Value error, "
 ASGI = {"version": "3.0"}
 STARTUP_FAILED = "lifespan.startup.failed"
 ERROR_SEPARATOR = "; "
@@ -127,7 +126,7 @@ def failure_reason(error: Exception) -> str:
         return str(error)
     pydantic = sys.modules.get("pydantic")
     if pydantic is not None and isinstance(error, pydantic.ValidationError):
-        return ERROR_SEPARATOR.join(detail["msg"].removeprefix(VALUE_ERROR_PREFIX) for detail in error.errors())
+        return ERROR_SEPARATOR.join(setting_reason(detail) for detail in error.errors())
     return f"{type(error).__name__}: {(str(error).splitlines() or [''])[0]}"
 
 
