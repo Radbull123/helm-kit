@@ -31,11 +31,11 @@ from harness_control_plane.design.components import (
 from harness_control_plane.design.components import card as card_html
 from harness_control_plane.design.stylesheet import DESIGN_STYLE
 from harness_control_plane.views.board import RETIRED_ITERATION, SORT_KEYS, STATUSES, BoardView, Card
-from harness_control_plane.views.decisions import DECISION_AUTHORS, DECISION_LIMIT_ALL, DEFAULT_DECISION_SORT, DecisionsView, author_group
+from harness_control_plane.views.decisions import DECISION_AUTHORS, DECISION_LIMIT_ALL, DEFAULT_DECISION_SORT, EVERY_DECISION_STATUS, DecisionsView, author_group
 from harness_control_plane.views.home import HomeView
 from harness_control_plane.views.lists import NO_PRIORITY, PRIORITY_FILTERS, SORT_DIRECTIONS, SWITCH_ON
 from harness_control_plane.views.queue import TYPE_LABELS, WAITING_TYPES, WaitingItem
-from harness_control_plane.views.questions import DEFAULT_QUESTION_SORT, DEFAULT_QUESTION_STATE, QuestionsView
+from harness_control_plane.views.questions import DEFAULT_QUESTION_SORT, DEFAULT_QUESTION_STATE, EVERY_QUESTION_STATE, QuestionsView
 from harness_control_plane.views.record import RecordView
 from harness_control_plane.views.search import SearchView
 from harness_control_plane.views.summary import Summary, TextSection
@@ -115,7 +115,7 @@ def questions_href(view: QuestionsView, **changes: str) -> str:
 
 def decision_params(view: DecisionsView, changes: dict[str, str]) -> list[tuple[str, str]]:
     is_default_sort = (view.sort, view.direction) == (DEFAULT_DECISION_SORT, SORT_DIRECTIONS[1])
-    current = {"status": "" if view.status == "all" else view.status, "by": view.by, "q": view.q, "sort": "" if is_default_sort else view.sort,
+    current = {"status": "" if view.status == EVERY_DECISION_STATUS else view.status, "by": view.by, "q": view.q, "sort": "" if is_default_sort else view.sort,
                "dir": "" if is_default_sort else view.direction, "limit": view.limit}
     return list({**current, **changes}.items())
 
@@ -275,7 +275,7 @@ class PageDrawer:
         def count_tools(name: str, options: list[tuple[str, str, int | None, bool]]) -> str:
             return tools(name, "".join(tool(text, href, active, count) for text, href, active, count in options))
 
-        show = [(state, questions_href(view, state="" if state == DEFAULT_QUESTION_STATE else state), state == view.state, view.state_counts.get(state)) for state in ("open", "all")]
+        show = [(state, questions_href(view, state="" if state == DEFAULT_QUESTION_STATE else state), state == view.state, view.state_counts.get(state)) for state in (DEFAULT_QUESTION_STATE, EVERY_QUESTION_STATE)]
         modules = [("all", questions_href(view, module=""), not view.module, None)] + [(name, questions_href(view, module=name), name == view.module, count) for name, count in view.module_counts.items()]
         priorities = [("all", questions_href(view, priority=""), not view.priority, None)] + [
             (name, questions_href(view, priority=name), name == view.priority, view.priority_counts.get(name)) for name in PRIORITY_FILTERS
@@ -291,10 +291,10 @@ class PageDrawer:
         return Drawn(title="Questions", body=page(f'<h1>Questions<span class="n">{len(rows)}</span></h1>{controls}{table(head, rows)}'), current="questions")
 
     def draw_decisions(self, view: DecisionsView) -> Drawn:
-        statuses = "".join(tool(text, decisions_href(view, status=value), (value or "all") == view.status, view.status_counts.get(value or "all")) for text, value in DECISION_STATUS_CHIPS)
+        statuses = "".join(tool(text, decisions_href(view, status=value), (value or EVERY_DECISION_STATUS) == view.status, view.status_counts.get(value or EVERY_DECISION_STATUS)) for text, value in DECISION_STATUS_CHIPS)
         verdicts = f'<a class="btn quiet" href="{esc(WAITING_DECISIONS_HREF)}">Give verdicts in Waiting for you</a>'
         authors = tool("anyone", decisions_href(view, by=""), not view.by) + "".join(tool(name, decisions_href(view, by=name), name == view.by, view.by_counts.get(name)) for name in DECISION_AUTHORS)
-        hidden = [("status", "" if view.status == "all" else view.status), ("by", view.by)] + [(key, value) for key, value in decision_params(view, {}) if key in ("sort", "dir", "limit")]
+        hidden = [("status", "" if view.status == EVERY_DECISION_STATUS else view.status), ("by", view.by)] + [(key, value) for key, value in decision_params(view, {}) if key in ("sort", "dir", "limit")]
         controls = toolbar(tools("Status", statuses, verdicts) + tools("By", authors) + tools("Text", text_filter("/decisions", hidden, view.q, "Filter by words in the decision")))
         head = self.sortable_head(DECISION_COLUMNS, view.sort, view.direction, lambda key, direction: decisions_href(view, sort=key, dir=direction))
         rows = [[f'<td class="id">{id_link(row.id, mono=True)}</td>', f'<td class="title">{esc(row.title)}</td>', f"<td>{pill(row.status)}</td>", f"<td>{esc(author_group(str(row.by or ''), str(row.id or '')))}</td>",
