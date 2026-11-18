@@ -8,3 +8,5 @@ export const SQUARE_FOCUS_LOOK = 'focus-visible:rounded';
 export const MONO_LOOK = 'font-mono text-[12px]';
 /** .field (stylesheet.py:28): the round text field of the top bar and of a list's words filter. */
 export const FIELD_LOOK = 'w-[min(300px,34vw)] rounded-full border border-line bg-card px-3 py-[5px] text-[13px] text-ink';
+/** The page's width and side padding (stylesheet.py:62, 129), shared by the page and the frame's problem note. */
+export const PAGE_WIDTH_LOOK = 'mx-auto max-w-[1500px] px-5 max-wide:px-4';

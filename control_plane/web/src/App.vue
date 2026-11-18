@@ -5,6 +5,7 @@ import { RouterView, useRoute } from 'vue-router';
 import { problemSentence } from './api/problems';
 import { homeView } from './api/views';
 import Foot from './components/Foot.vue';
+import { PAGE_WIDTH_LOOK } from './components/looks';
 import Note from './components/Note.vue';
 import TopBar from './components/TopBar.vue';
 import { useView } from './composables/useView';
@@ -17,7 +18,7 @@ const links = computed(() => navigationFor(meta.value));
 
 <template>
   <TopBar :links="links" :current="route.meta.nav ?? ''" />
-  <div v-if="error" class="mx-auto max-w-[1500px] px-5"><Note>{{ problemSentence(error) }}</Note></div>
+  <div v-if="error" :class="PAGE_WIDTH_LOOK"><Note>{{ problemSentence(error) }}</Note></div>
   <RouterView />
   <Foot v-if="meta">{{ footLine(meta) }}</Foot>
   <Foot v-if="meta && meta.failure_note">{{ meta.failure_note }}</Foot>
