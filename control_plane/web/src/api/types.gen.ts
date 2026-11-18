@@ -290,6 +290,8 @@ export interface components {
         };
         /** DecisionRow */
         DecisionRow: {
+            /** Author */
+            author: string;
             /** By */
             by: unknown;
             /** Created */

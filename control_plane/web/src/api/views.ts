@@ -33,3 +33,21 @@ export function boardView(module: string, query: ListQuery<'board'>): ViewSource
     load: (signal) => api.GET('/api/modules/{module}/board', { params: { path: { module }, query }, signal }),
   };
 }
+
+export type QuestionsEnvelope = components['schemas']['Envelope_QuestionsView_'];
+
+export function questionsView(query: ListQuery<'questions'>): ViewSource<QuestionsEnvelope> {
+  return {
+    key: ['/api/questions', query],
+    load: (signal) => api.GET('/api/questions', { params: { query }, signal }),
+  };
+}
+
+export type DecisionsEnvelope = components['schemas']['Envelope_DecisionsView_'];
+
+export function decisionsView(query: ListQuery<'decisions'>): ViewSource<DecisionsEnvelope> {
+  return {
+    key: ['/api/decisions', query],
+    load: (signal) => api.GET('/api/decisions', { params: { query }, signal }),
+  };
+}

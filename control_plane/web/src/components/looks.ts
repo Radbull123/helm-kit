@@ -15,6 +15,14 @@ export const CARDS_LOOK = 'grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] 
 
 export type LabelHue = 'plain' | 'purple' | 'green' | 'blue' | 'red';
 export type BtnLook = 'plain' | 'primary' | 'quiet';
+/** .btn (stylesheet.py:31-35): a button's shape, and its three looks; a link takes them too, to look like a quiet button. */
+export const BTN_BASE = 'inline-block cursor-pointer whitespace-nowrap rounded-lg border px-3.5 py-1.5 text-[13px] leading-[1.4] no-underline '
+  + 'hover:no-underline aria-disabled:pointer-events-none aria-disabled:opacity-35';
+export const BTN_LOOKS: Readonly<Record<BtnLook, string>> = {
+  plain: 'border-line bg-raised font-semibold text-ink hover:border-faint',
+  primary: 'border-accent-solid bg-accent-solid font-semibold text-on-solid',
+  quiet: 'border-transparent bg-transparent font-medium text-muted hover:bg-hover',
+};
 export type SortDirection = 'asc' | 'desc';
 /** td.id, td.num, td.title (stylesheet.py:80), for the cells callers put in a DataTable. */
 export const CELL_LOOKS = { id: 'whitespace-nowrap', num: 'whitespace-nowrap text-muted', title: 'text-strong' } as const;

@@ -22,29 +22,21 @@ from harness_control_plane.design.components import (
     sections,
     sort_header,
     table,
-    text_filter,
     tool,
-    toolbar,
     tools,
 )
 from harness_control_plane.design.stylesheet import DESIGN_STYLE
-from harness_control_plane.views.decisions import DECISION_AUTHORS, DECISION_LIMIT_ALL, DEFAULT_DECISION_SORT, EVERY_DECISION_STATUS, DecisionsView, author_group
-from harness_control_plane.views.lists import NO_PRIORITY, PRIORITY_FILTERS, SORT_DIRECTIONS, SWITCH_ON
+from harness_control_plane.views.lists import NO_PRIORITY
 from harness_control_plane.views.queue import TYPE_LABELS, WAITING_TYPES, WaitingItem
-from harness_control_plane.views.questions import DEFAULT_QUESTION_SORT, DEFAULT_QUESTION_STATE, EVERY_QUESTION_STATE, QuestionsView
 from harness_control_plane.views.record import RecordView
 from harness_control_plane.views.search import SearchView
 from harness_control_plane.views.summary import TextSection
 from harness_control_plane.views.tokens import IdToken, PrToken, TextToken, Token
 from harness_control_plane.views.waiting import DEFAULT_ORDER, WAITING_ORDERS, WaitingView
 
-WAITING_DECISIONS_HREF = "/waiting?type=decision&type=held-default"
 READ_ONLY_LINE = "Read-only. Answering here is off: it needs the owner-writes package and HELM_CONTROL_PLANE_ENCRYPTION_KEY in {env_file}."
 NOTHING_WAITING_LINE = "Nothing waits on you here."
 ANSWER_LABEL = "Answer"
-QUESTION_COLUMNS = (("Pri", "priority"), ("Id", "id"), ("Question", "title"), ("Status", "status"), ("Blocks", "blocking"), ("Module", "module"), ("Task", "task"), ("Created", "created"))
-DECISION_COLUMNS = (("Id", "id"), ("Decision", "title"), ("Status", "status"), ("By", "by"), ("Question", "question"), ("Created", "created"))
-DECISION_STATUS_CHIPS = (("all", ""), ("waiting for approval", "waiting"), ("active", "active"), ("replaced", "replaced"))
 FOOT_PREFIX = "Read-only view of {memory}, read at "
 BRAND_HTML = '<a href="/">Control Plane</a>'
 SEARCH_PLACEHOLDER = "Go to id (PROJ-001, Q-team-0001, D-T-0001) or search titles"
@@ -96,35 +88,6 @@ def waiting_href(view: WaitingView, types: list[str] | None = None, module: str 
     wanted_order = view.order if order is None else order
     params += [("order", "" if wanted_order == DEFAULT_ORDER else wanted_order), ("open", open_id)]
     return query_href("/waiting", params)
-
-
-def question_params(view: QuestionsView, changes: dict[str, str]) -> list[tuple[str, str]]:
-    is_default_sort = (view.sort, view.direction) == (DEFAULT_QUESTION_SORT, SORT_DIRECTIONS[0])
-    current = {"state": "" if view.state == DEFAULT_QUESTION_STATE else view.state, "module": view.module, "priority": view.priority, "blocking": SWITCH_ON if view.blocking else "",
-               "q": view.q, "sort": "" if is_default_sort else view.sort, "dir": "" if is_default_sort else view.direction}
-    return list({**current, **changes}.items())
-
-
-def questions_href(view: QuestionsView, **changes: str) -> str:
-    return query_href("/questions", question_params(view, changes))
-
-
-def decision_params(view: DecisionsView, changes: dict[str, str]) -> list[tuple[str, str]]:
-    is_default_sort = (view.sort, view.direction) == (DEFAULT_DECISION_SORT, SORT_DIRECTIONS[1])
-    current = {"status": "" if view.status == EVERY_DECISION_STATUS else view.status, "by": view.by, "q": view.q, "sort": "" if is_default_sort else view.sort,
-               "dir": "" if is_default_sort else view.direction, "limit": view.limit}
-    return list({**current, **changes}.items())
-
-
-def decisions_href(view: DecisionsView, **changes: str) -> str:
-    return query_href("/decisions", decision_params(view, changes))
-
-
-def flipped_direction(current_sort: str, current_direction: str, column: str) -> str:
-    """A click on a column sorts it ascending; a click on the sorted column flips its direction."""
-    if column == current_sort and current_direction == SORT_DIRECTIONS[0]:
-        return SORT_DIRECTIONS[1]
-    return SORT_DIRECTIONS[0]
 
 
 class PageDrawer:
@@ -203,42 +166,6 @@ class PageDrawer:
         back = '<div class="meta"><a class="btn quiet" href="/waiting">← Waiting for you</a></div>'
         current = {"question": "questions", "decision": "decisions"}.get(view.kind, "")
         return Drawn(title=view.id, body=page(back + self.record_component(view, reply_of)), current=current)
-
-    def sortable_head(self, columns: tuple[tuple[str, str], ...], sort: str, direction: str, href_for: Callable[[str, str], str]) -> str:
-        return "".join(sort_header(text, href_for(key, flipped_direction(sort, direction, key)), direction if key == sort else "") for text, key in columns)
-
-    def draw_questions(self, view: QuestionsView) -> Drawn:
-        def count_tools(name: str, options: list[tuple[str, str, int | None, bool]]) -> str:
-            return tools(name, "".join(tool(text, href, active, count) for text, href, active, count in options))
-
-        show = [(state, questions_href(view, state="" if state == DEFAULT_QUESTION_STATE else state), state == view.state, view.state_counts.get(state)) for state in (DEFAULT_QUESTION_STATE, EVERY_QUESTION_STATE)]
-        modules = [("all", questions_href(view, module=""), not view.module, None)] + [(name, questions_href(view, module=name), name == view.module, count) for name, count in view.module_counts.items()]
-        priorities = [("all", questions_href(view, priority=""), not view.priority, None)] + [
-            (name, questions_href(view, priority=name), name == view.priority, view.priority_counts.get(name)) for name in PRIORITY_FILTERS
-            if name != NO_PRIORITY or view.priority_counts.get(name) or view.priority == name]
-        blocks = [("any", questions_href(view, blocking=""), not view.blocking, None), ("blocks work", questions_href(view, blocking=SWITCH_ON), view.blocking, view.blocking_counts.get("yes"))]
-        hidden = [("state", "" if view.state == DEFAULT_QUESTION_STATE else view.state), ("module", view.module), ("priority", view.priority), ("blocking", SWITCH_ON if view.blocking else "")]
-        hidden += [(key, value) for key, value in question_params(view, {}) if key in ("sort", "dir")]
-        text = tools("Text", text_filter("/questions", hidden, view.q, "Filter by words in the question"))
-        controls = toolbar(count_tools("Show", show) + count_tools("Module", modules) + count_tools("Priority", priorities) + count_tools("Blocks", blocks) + text)
-        head = self.sortable_head(QUESTION_COLUMNS, view.sort, view.direction, lambda key, direction: questions_href(view, sort=key, dir=direction))
-        rows = [[f"<td>{pri(row.priority)}</td>", f'<td class="id">{id_link(row.id, mono=True)}</td>', f'<td class="title">{esc(row.title)}</td>', f"<td>{pill(row.status)}</td>",
-                 f'<td>{label("blocks", "red") if row.blocking else ""}</td>', f"<td>{esc(row.module)}</td>", f"<td>{self.linked(row.task)}</td>", created_cell(row.created)] for row in view.rows]
-        return Drawn(title="Questions", body=page(f'<h1>Questions<span class="n">{len(rows)}</span></h1>{controls}{table(head, rows)}'), current="questions")
-
-    def draw_decisions(self, view: DecisionsView) -> Drawn:
-        statuses = "".join(tool(text, decisions_href(view, status=value), (value or EVERY_DECISION_STATUS) == view.status, view.status_counts.get(value or EVERY_DECISION_STATUS)) for text, value in DECISION_STATUS_CHIPS)
-        verdicts = f'<a class="btn quiet" href="{esc(WAITING_DECISIONS_HREF)}">Give verdicts in Waiting for you</a>'
-        authors = tool("anyone", decisions_href(view, by=""), not view.by) + "".join(tool(name, decisions_href(view, by=name), name == view.by, view.by_counts.get(name)) for name in DECISION_AUTHORS)
-        hidden = [("status", "" if view.status == EVERY_DECISION_STATUS else view.status), ("by", view.by)] + [(key, value) for key, value in decision_params(view, {}) if key in ("sort", "dir", "limit")]
-        controls = toolbar(tools("Status", statuses, verdicts) + tools("By", authors) + tools("Text", text_filter("/decisions", hidden, view.q, "Filter by words in the decision")))
-        head = self.sortable_head(DECISION_COLUMNS, view.sort, view.direction, lambda key, direction: decisions_href(view, sort=key, dir=direction))
-        rows = [[f'<td class="id">{id_link(row.id, mono=True)}</td>', f'<td class="title">{esc(row.title)}</td>', f"<td>{pill(row.status)}</td>", f"<td>{esc(author_group(str(row.by or ''), str(row.id or '')))}</td>",
-                 f"<td>{self.linked(row.question)}</td>", created_cell(row.created)] for row in view.rows]
-        more = ""
-        if view.matched > len(view.rows):
-            more = f'<div class="foot">Showing {len(view.rows)} of {view.matched} · <a href="{decisions_href(view, limit=DECISION_LIMIT_ALL)}">show all</a></div>'
-        return Drawn(title="Decisions", body=page(f'<h1>Decisions<span class="n">{view.matched}</span></h1>{controls}{table(head, rows)}{more}'), current="decisions")
 
     def waiting_filters(self, view: WaitingView) -> str:
         total = sum(view.counts.values())

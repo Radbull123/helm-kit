@@ -57,6 +57,7 @@ class DecisionRow(FrozenModel):
     status: str
     title: str
     by: Any
+    author: str
     question: list[Token]
     created: str
 
@@ -115,7 +116,7 @@ DECISION_ENGINE: ListEngine[Record] = ListEngine(DECISION_COLUMNS, tie_key=lambd
 
 def decision_row(repository: RecordRepository, item: Record) -> DecisionRow:
     return DecisionRow(id=item.id, kind=item.kind, status=item.status, title=item.title[:RELATED_TITLE_LIMIT], by=item.front.get("decided_by"),
-                       question=optional_tokens(repository, item.front.get("question")), created=created_date(item.created_at))
+                       author=decision_author(item), question=optional_tokens(repository, item.front.get("question")), created=created_date(item.created_at))
 
 
 def decisions_view(snapshot: Snapshot, query: DecisionsQuery) -> DecisionsView:

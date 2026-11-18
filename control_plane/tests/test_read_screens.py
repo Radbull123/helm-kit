@@ -14,6 +14,8 @@ READ_SCREENS = [
     pytest.param("/modules/billing/board", ("Send the invoice",), ("Fax the invoice",), id="board"),
     # BIL-005 is the fixture's one retired task; its card names its iteration.
     pytest.param("/modules/billing/board?retired=1", ("Fax the invoice", "In retired"), (), id="board with retired tasks"),
+    pytest.param("/questions?priority=P1", ("Which currency does the invoice use?",), ("How often do we retry a payment?",), id="questions"),
+    pytest.param("/decisions?by=lead", ("Retry a payment three times",), ("Invoices go out in euro",), id="decisions"),
 ]
 
 

@@ -19,16 +19,6 @@ def record(request: Request, record_id: str, access: Annotated[OwnerAccess, Depe
     return serve_page(request, "record", ScreenArgs(argument=record_id, query={}, owner_access=access))
 
 
-@page_router.get("/questions")
-def questions(request: Request, query: QueryValues) -> Response:
-    return serve_page(request, "questions", ScreenArgs(argument="", query=query))
-
-
-@page_router.get("/decisions")
-def decisions(request: Request, query: QueryValues) -> Response:
-    return serve_page(request, "decisions", ScreenArgs(argument="", query=query))
-
-
 @page_router.get("/search")
 def search(request: Request, query: QueryValues) -> Response:
     return serve_page(request, "search", ScreenArgs(argument="", query=query))
