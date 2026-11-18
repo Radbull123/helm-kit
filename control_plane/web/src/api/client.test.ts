@@ -19,15 +19,17 @@ function readHome(answer: () => Promise<Response>): Promise<ApiResult<ViewEnvelo
 }
 
 test.each([
-  ['an envelope of the built schema', () => Promise.resolve(json(200, ENVELOPE)), { ok: true, envelope: ENVELOPE }],
-  ['a 502 page from the proxy', () => Promise.resolve(new Response('<html><body>Bad Gateway</body></html>',
+  ['an envelope of the built schema', 'the envelope', () => Promise.resolve(json(200, ENVELOPE)), { ok: true, envelope: ENVELOPE }],
+  ['a 502 page from the proxy', 'server-down', () => Promise.resolve(new Response('<html><body>Bad Gateway</body></html>',
     { status: 502, headers: { 'Content-Type': 'text/html' } })), { ok: false, error: { kind: 'server-down' } }],
-  ['a network error', () => Promise.reject(new TypeError('fetch failed')), { ok: false, error: { kind: 'server-down' } }],
-  ['a 200 that is not JSON', () => Promise.resolve(new Response('<!doctype html><div id="app"></div>',
+  ['a network error', 'server-down', () => Promise.reject(new TypeError('fetch failed')), { ok: false, error: { kind: 'server-down' } }],
+  ['a 200 that is not JSON', 'server-down', () => Promise.resolve(new Response('<!doctype html><div id="app"></div>',
     { status: 200, headers: { 'Content-Type': 'text/html' } })), { ok: false, error: { kind: 'server-down' } }],
-  ['an envelope of another schema', () => Promise.resolve(json(200, { ...ENVELOPE, schema: BUILT_SCHEMA + 1 })),
+  ['an envelope of another schema', 'stale', () => Promise.resolve(json(200, { ...ENVELOPE, schema: BUILT_SCHEMA + 1 })),
     { ok: false, error: { kind: 'stale' } }],
-])('apiReply__when_%s__then_it_is_read_as_expected', async (_case, answer, expected) => {
+  ['a 200 of the built schema without a view', 'server-down', () => Promise.resolve(json(200, { schema: BUILT_SCHEMA })),
+    { ok: false, error: { kind: 'server-down' } }],
+])('apiReply__when_%s__then_it_is_read_as_%s', async (_case, _problem, answer, expected) => {
   expect(await readHome(answer)).toEqual(expected);
 });
 
