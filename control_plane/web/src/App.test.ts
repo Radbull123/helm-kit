@@ -10,7 +10,7 @@ import Foot from './components/Foot.vue';
 import { createAppRouter } from './router';
 
 const FAILURE_NOTE = 'The last re-read failed (IsADirectoryError). Showing the copy read at 2026-11-18 08:00:00.';
-// The server writes the read time in local time (pages.py:373), so the instant is built from local parts too.
+// The server writes the read time in local time (pages.py:355), so the instant is built from local parts too.
 const LOADED_AT = new Date(2026, 10, 18, 9, 0, 0).toISOString();
 const READ_LINE = 'Read-only view of helm-memory, read at 2026-11-18 09:00:00.';
 
