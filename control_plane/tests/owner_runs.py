@@ -105,8 +105,9 @@ def attempt_results(locations: ProjectLocations) -> list[str]:
 
 
 def with_last_character_changed(text: str) -> str:
-    """A token one character off: it cannot pass by accident, as an empty or random one might."""
-    return text[:-1] + ("a" if text[-1] != "a" else "b")
+    """A token one character off: it cannot pass by accident, as an empty or random one might. A digit is swapped, not a letter's
+    case, because unlock codes are read upper-cased and every token here is hex or Crockford, so a digit never reads the same."""
+    return text[:-1] + ("1" if text[-1] != "1" else "2")
 
 
 class RunnerCall(FrozenModel):
