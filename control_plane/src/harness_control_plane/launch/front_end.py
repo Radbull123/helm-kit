@@ -5,17 +5,19 @@ from __future__ import annotations
 
 import os
 import select
+import shutil
 import signal
 import subprocess
 import time
 from collections.abc import Mapping
 from typing import Literal, Self
 
-from pydantic import Field, StrictInt, ValidationError
+from pydantic import ConfigDict, Field, StrictInt, ValidationError
 
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.settings import MAX_PORT
+from helm_kit.node_range import allows, is_readable, version_of
 
 NODE_PROGRAM = "node"
 INHERITED_NAMES = ("PATH", "HOME", "LANG", "TMPDIR")
@@ -30,6 +32,40 @@ STRICT_PORT_OFF = "0"
 STOP_GRACE_SECONDS = 5
 REPORT_MAX_BYTES = 256
 LINE_END = b"\n"
+NODE_VERSION_SECONDS = 10
+NODE_VERSION_OPTION = "--version"
+NODE_FIX = "install Node.js 22.12 or newer, for example: brew install node"
+WEB_MANIFEST = "control_plane/web/package.json"
+# What stands for the range in WEB_RANGE_UNREADABLE when the manifest holds no text at engines.node.
+NO_STATED_RANGE = "nothing"
+UNKNOWN_VERSION = "unknown"
+NODE_MISSING = f"node is not on PATH; {NODE_FIX}"
+NODE_OUTSIDE_RANGE = (
+    "node on PATH is {version}; the Control Plane needs node {engines} (from " + WEB_MANIFEST + "); " + NODE_FIX
+)
+WEB_RANGE_UNREADABLE = (
+    WEB_MANIFEST + " states its node range as {engines}, which harness web cannot read; move the project to another "
+    "release with: helm-kit upgrade --to <tag>, or helm-kit rollback"
+)
+FRONT_END_NOT_INSTALLED = (
+    "the Control Plane's front end is not installed in {web}; install it with: cd {web} && npm ci --omit=dev "
+    "--ignore-scripts"
+)
+
+
+class WebEngines(FrozenModel):
+    model_config = ConfigDict(extra="ignore")
+
+    node: str
+
+
+class WebManifest(FrozenModel):
+    """The one key of the front end's package.json the harness reads; the kit reads the same key through a model of
+    its own, because the harness may import no kit module but node_range."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    engines: WebEngines
 
 
 class PortReport(FrozenModel):
@@ -50,6 +86,56 @@ def front_end_environment(environ: Mapping[str, str], api_origin: str, preferred
         STRICT_PORT_NAME: STRICT_PORT_ON if strict else STRICT_PORT_OFF,
         PARENT_PID_NAME: str(os.getpid()),
     }
+
+
+def node_lookup_path(environ: Mapping[str, str]) -> str:
+    return environ.get("PATH", os.defpath)
+
+
+def node_version(environ: Mapping[str, str]) -> str | None:
+    """The version the node on `environ`'s PATH reports, asked with the environment Vite would get, so the owner key
+    never reaches it; None when there is no node or it names no version."""
+    node = shutil.which(NODE_PROGRAM, path=node_lookup_path(environ))
+    if node is None:
+        return None
+    try:
+        reported = subprocess.run(
+            [node, NODE_VERSION_OPTION], env=base_environment(environ), stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, timeout=NODE_VERSION_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return version_of(reported.stdout)
+
+
+def web_engines(layout: HarnessLayout) -> str | None:
+    """The Node range this copy's front end states, or None when its package.json holds no text at engines.node."""
+    try:
+        return WebManifest.model_validate_json(layout.package_json.read_bytes()).engines.node
+    except (OSError, ValidationError):
+        return None
+
+
+def node_range_problem(layout: HarnessLayout, environ: Mapping[str, str]) -> str | None:
+    engines = web_engines(layout)
+    if engines is None or not is_readable(engines):
+        return WEB_RANGE_UNREADABLE.format(engines=engines if engines is not None else NO_STATED_RANGE)
+    version = node_version(environ)
+    if version is None or not allows(engines, version):
+        return NODE_OUTSIDE_RANGE.format(version=version or UNKNOWN_VERSION, engines=engines)
+    return None
+
+
+def front_end_problems(layout: HarnessLayout, environ: Mapping[str, str]) -> list[str]:
+    """Why Vite would not start from this copy, as unprefixed sentences: whoever prints them names itself first."""
+    problems = []
+    if shutil.which(NODE_PROGRAM, path=node_lookup_path(environ)) is None:
+        problems.append(NODE_MISSING)
+    elif (range_problem := node_range_problem(layout, environ)) is not None:
+        problems.append(range_problem)
+    if not layout.vite_entry.is_file():
+        problems.append(FRONT_END_NOT_INSTALLED.format(web=layout.web_folder))
+    return problems
 
 
 class FrontEndProcess:

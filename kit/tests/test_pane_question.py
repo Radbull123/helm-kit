@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from helm_kit.runner import ToolRunner
-from kit.tests.helm_kit_runs import make_repo, project_files, stand_in_uv, working_tree_copy
+from kit.tests.helm_kit_runs import FRONT_END_PACKAGES, make_repo, project_files, stand_in_uv, working_tree_copy
 
 PROJECT_FILE = (
     '{"schema_version": 1, "owner": "human:anna", "memory_dir": "helm-memory", "profiles": ["~/.claude"], '
@@ -21,22 +21,35 @@ PROJECT_FILE = (
 )
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: "
+FRONT_END_FIX = "npm ci --omit=dev --ignore-scripts"
 
 
+@pytest.mark.front_end
 @pytest.mark.parametrize(
-    ("memory_files", "state_file", "expected"),
+    ("memory_files", "state_file", "front_end_installed", "expected"),
     [
-        pytest.param({"STANDARD.md": "# STANDARD\n"}, None, None, id="a memory as install makes it"),
-        pytest.param({"modules/billing/dossier.md": "x\n"}, None, None, id="a memory with modules and no STANDARD.md"),
-        pytest.param({"notes.md": "mine\n"}, None, "is not a memory folder", id="a folder that is no memory"),
-        pytest.param({"STANDARD.md": "# STANDARD\n"}, '{"port": 70000}\n', "65535", id="a settings file whose port is no port"),
+        pytest.param({"STANDARD.md": "# STANDARD\n"}, None, True, None, id="a memory as install makes it"),
+        pytest.param(
+            {"modules/billing/dossier.md": "x\n"}, None, True, None, id="a memory with modules and no STANDARD.md"
+        ),
+        pytest.param({"notes.md": "mine\n"}, None, True, "is not a memory folder", id="a folder that is no memory"),
+        pytest.param(
+            {"STANDARD.md": "# STANDARD\n"}, '{"port": 70000}\n', True, "65535",
+            id="a settings file whose port is no port",
+        ),
+        pytest.param(
+            {"STANDARD.md": "# STANDARD\n"}, None, False, "the Control Plane's front end is not installed in",
+            id="no front end installed",
+        ),
     ],
 )
 def test_pane_question__when_the_harness_is_asked__then_it_says_whether_the_pane_can_serve(
-    tmp_path, git_environ, memory_files, state_file, expected
+    tmp_path, git_environ, memory_files, state_file, front_end_installed, expected
 ):
     project = tmp_path.resolve() / "project"
     working_tree_copy(project / "harness", git_environ)
+    if front_end_installed:
+        (project / "harness/control_plane/web/node_modules").symlink_to(FRONT_END_PACKAGES, target_is_directory=True)
     (project / ".harness").mkdir()
     (project / ".harness" / "project.json").write_text(PROJECT_FILE)
     if state_file is not None:
@@ -58,5 +71,7 @@ def test_pane_question__when_the_harness_is_asked__then_it_says_whether_the_pane
         assert len(lines) == 1, asked
         assert lines[0].startswith(CANNOT_SERVE), asked
         assert expected in lines[0], asked
-        if state_file is None:
+        if not front_end_installed:
+            assert FRONT_END_FIX in lines[0], asked
+        elif state_file is None:
             assert str(memory) in lines[0], asked

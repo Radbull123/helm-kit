@@ -79,7 +79,7 @@ Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
 
 Open the `Control Plane:` address to read. The Control Plane runs in the foreground until you stop it.
 
-`harness web check` answers, without starting a server, whether the Control Plane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It judges the Control Plane as `harness web` would start it, at the port a start would try first: the pinned port, else the preferred one. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
+`harness web check` answers, without starting a server, whether the Control Plane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It judges the Control Plane as `harness web` would start it, at the port a start would try first: the pinned port, else the preferred one. It asks the API for `GET /api/home` inside its own process and binds no port, then checks the front end the way `harness web` would start it: `node` on PATH and inside the range `control_plane/web/package.json` states, Vite installed in `control_plane/web/node_modules`, and `node <Vite's entry> --version` exiting 0 within 10 seconds. The first reason it finds is the one it prints. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
 
 ## Unlock
 
