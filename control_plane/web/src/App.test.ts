@@ -1,10 +1,10 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory } from 'vue-router';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import App from './App.vue';
 import { BUILT_SCHEMA } from './api/client';
-import { homeView, type HomeEnvelope } from './api/views';
+import { homeView, searchView, type HomeEnvelope, type SearchEnvelope } from './api/views';
 import CountBadge from './components/CountBadge.vue';
 import Foot from './components/Foot.vue';
 import { createAppRouter } from './router';
@@ -38,4 +38,21 @@ test.each([
   expect(feet[0]).toBe(READ_LINE);
   expect(feet.slice(1)).toEqual(failureNote ? [failureNote] : []);
   expect(frame.getComponent(CountBadge).text()).toBe('3');
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+test('search__when_the_words_are_a_records_id__then_the_page_replaces_itself_with_that_record', async () => {
+  const replace = vi.fn();
+  vi.stubGlobal('location', { replace });  // a full load is the only way to the server's record page
+  const found: SearchEnvelope = { ...homeEnvelope(''), view: { hits: [], go_to: { id: 'BIL-001', kind: 'task' } } };
+  const queryClient = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  queryClient.setQueryData(searchView('bil-001').key, found);
+  const router = createAppRouter(createMemoryHistory());
+  await router.push('/search?q=bil-001');
+
+  mount(App, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } });
+  await flushPromises();
+
+  expect(replace).toHaveBeenCalledExactlyOnceWith('/r/BIL-001');
 });
