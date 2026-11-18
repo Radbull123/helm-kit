@@ -18,6 +18,7 @@ from control_plane.tests.control_plane_runs import (
     LOOPBACK,
     MEMORY_FOLDER,
     MODULE,
+    ROADMAP,
     STOP_SECONDS,
     TEST_OWNER_KEY,
     UNLOCK_CODE,
@@ -44,6 +45,8 @@ WEB_SECRETS = {".npmrc": "//registry.npmjs.org/:_authToken=npm-test-token\n", "x
                ".env.local": "VITE_TOKEN=local-test-token\n"}
 FRONT_END_PAGE = b'<div id="app"></div>'
 SERVER_PAGE = b'<header class="top">'
+FEATURE_ID = ROADMAP["features"][0]["id"]  # a record the fixture project has, so /r/<id> draws it
+SEARCH_WORD = "invoice"  # a word of that record's title, so the search page lists it
 CONFIG_FILES = ("/package.json", "/package-lock.json", "/tsconfig.json", "/vite.config.ts", "/vitest.config.ts", "/eslint.config.js")
 
 
@@ -158,6 +161,8 @@ def test_page__when_the_browser_loads_it__then_it_cannot_be_framed(project, owne
 
 @pytest.mark.parametrize(("path", "drawn_by_the_front_end"), [
     ("/", True), ("/no/such/screen", True), (f"/board/{MODULE}", False), ("/design", True), (f"//board//{MODULE}", False),
+    (f"/r/{FEATURE_ID}", False), ("/questions", False), ("/decisions", False), (f"/search?q={SEARCH_WORD}", False),
+    ("/waiting", False),
 ])
 def test_page__when_the_browser_asks_for_it__then_the_server_that_draws_its_screen_answers(
     project, owner_environ, start_harness_web, path, drawn_by_the_front_end
