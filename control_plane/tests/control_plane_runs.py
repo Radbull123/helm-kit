@@ -64,14 +64,28 @@ RECORDING_NODE = '#!/bin/sh\nenv >> {record}\necho -- >> {record}\nexec {node} "
 WRAPPER_NODE = '#!/bin/sh\n{node} "$@"\n'
 # Answers every call with a version and records what it was asked, so a start that went past the version shows up.
 VERSION_NODE = '#!/bin/sh\necho "$@" >> {record}\necho v{version}\n'
-FALSE_REPORT_NODE = """#!{python}
-import os, sys, time
+# Answers the version and asks for nothing, so `harness web` gets past its checks; what follows is the stand-in front end.
+STAND_IN_FRONT_END_PRELUDE = """#!{python}
+import os, signal, sys, time
 if sys.argv[1:] == ["--version"]:
     print("v22.12.0")
     sys.exit(0)
-os.write(int(os.environ["HELM_CP_REPORT_FD"]), b'{{"address": "0.0.0.0", "port": {port}}}\\n')
+"""
+FALSE_REPORT_NODE = STAND_IN_FRONT_END_PRELUDE + """os.write(int(os.environ["HELM_CP_REPORT_FD"]), b'{{"address": "0.0.0.0", "port": {port}}}\\n')
 time.sleep(60)
 """
+# Says it has started and never reports a port, so a signal it outlives found the launcher waiting.
+SILENT_FRONT_END = """with open({started!r} + ".part", "w") as started:
+    started.write(str(os.getpid()))
+os.replace({started!r} + ".part", {started!r})
+time.sleep(60)
+"""
+SILENT_NODE = STAND_IN_FRONT_END_PRELUDE + SILENT_FRONT_END
+# Silent too, and outlives SIGTERM, marking that it was asked: the launcher's stop then waits out its grace.
+DEAF_NODE = STAND_IN_FRONT_END_PRELUDE + """signal.signal(signal.SIGTERM, lambda *_: open({stop_asked!r}, "w").close())
+""" + SILENT_FRONT_END
+# Records that it was asked its version, then takes its time answering.
+SLOW_VERSION_NODE = '#!/bin/sh\necho "$@" >> {record}\nsleep 60\n'
 LEFTOVER_RECORD = {"ui_address": LOOPBACK, "ui_port": 1, "api_address": LOOPBACK, "api_port": 2,
                    "started_at": "2026-11-17T00:00:00Z"}
 
@@ -223,6 +237,10 @@ class HarnessWeb:
 
     def record(self, memory: Path | None = None) -> dict[str, object]:
         return json.loads(record_file(self.project, memory or self.project / MEMORY_FOLDER).read_text())
+
+    def adopt_front_end(self, pid: int) -> None:
+        """A front end the test saw start before the launcher recorded it, so teardown stops it when the launcher did not."""
+        self.front_end_pid = pid
 
     def signal(self, number: int) -> None:
         os.killpg(self.process.pid, number)

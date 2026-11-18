@@ -21,12 +21,15 @@ import pytest
 
 from control_plane.tests.control_plane_runs import (
     CHOSEN_NAMES,
+    DEAF_NODE,
     FALSE_REPORT_NODE,
     LEFTOVER_RECORD,
     LOOPBACK,
     MEMORY_FILES,
     MEMORY_FOLDER,
     RECORDING_NODE,
+    SILENT_NODE,
+    SLOW_VERSION_NODE,
     START_SECONDS,
     STOP_SECONDS,
     UNLOCK_CODE,
@@ -60,17 +63,6 @@ STARTING = ("is starting", "run harness web unlock again in a few seconds")
 SUPERVISED_STOP_SECONDS = 5  # the supervision tick, or the orphan watchdog's, plus a stop, with room to spare
 STOP_SIGNALS = [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]
 STOP_SIGNAL_NAMES = ["Ctrl-C", "SIGTERM", "a closed terminal's SIGHUP"]
-# Answers the version, says it has started, and never reports a port, so a signal it outlives found the launcher waiting.
-SILENT_NODE = """#!{python}
-import os, sys, time
-if sys.argv[1:] == ["--version"]:
-    print("v22.12.0")
-    sys.exit(0)
-with open({started!r} + ".part", "w") as started:
-    started.write(str(os.getpid()))
-os.replace({started!r} + ".part", {started!r})
-time.sleep(60)
-"""
 
 
 @pytest.mark.front_end
@@ -363,12 +355,45 @@ def test_harness_web__when_stopped_by_a_signal_while_its_front_end_starts__then_
     node_folder = stand_in_node(tmp_path / "node-bin", SILENT_NODE.format(python=sys.executable, started=str(started)))
     web = start_harness_web(project, {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}"})
     wait_until(started.is_file, START_SECONDS, "the front end starting")
-    web.front_end_pid = int(started.read_text())  # so teardown stops it when the launcher did not
+    web.adopt_front_end(int(started.read_text()))
 
     web.signal(stop_signal)
 
     assert web.ended() == 0, web.output()
     wait_until(lambda: not pid_alive(web.front_end_pid), STOP_SECONDS, "the front end ending")
+
+
+@pytest.mark.front_end
+def test_harness_web__when_a_second_stop_signal_comes_while_it_stops_its_front_end__then_it_still_stops_it_and_exits_0(
+    tmp_path, project, owner_environ, start_harness_web
+):
+    started, stop_asked = tmp_path / "front-end-pid", tmp_path / "front-end-stop-asked"
+    node_folder = stand_in_node(tmp_path / "node-bin", DEAF_NODE.format(
+        python=sys.executable, started=str(started), stop_asked=str(stop_asked)))
+    web = start_harness_web(project, {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}"})
+    wait_until(started.is_file, START_SECONDS, "the front end starting")
+    web.adopt_front_end(int(started.read_text()))
+    web.signal(signal.SIGINT)
+    wait_until(stop_asked.is_file, STOP_SECONDS, "the launcher asking the front end to stop")
+
+    web.signal(signal.SIGINT)
+
+    assert web.ended() == 0, web.output()
+    assert not pid_alive(web.front_end_pid)
+
+
+def test_harness_web__when_stopped_by_a_signal_while_it_asks_node_its_version__then_it_exits_0_saying_nothing(
+    tmp_path, project, owner_environ, start_harness_web
+):
+    asked = tmp_path / "node-asked"
+    node_folder = stand_in_node(tmp_path / "node-bin", SLOW_VERSION_NODE.format(record=shlex.quote(str(asked))))
+    web = start_harness_web(project, {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}"})
+    wait_until(asked.is_file, START_SECONDS, "the launcher asking node its version")
+
+    web.signal(signal.SIGTERM)
+
+    assert web.ended() == 0, web.output()
+    assert web.output() == ""
 
 
 @pytest.mark.front_end

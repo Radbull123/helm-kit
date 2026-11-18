@@ -9,10 +9,11 @@ import socket
 import sys
 import threading
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
+from types import FrameType
 from typing import TextIO
 
 import uvicorn
@@ -73,20 +74,21 @@ class Launcher:
             running = guard.look().record
             self.say_error(ALREADY_RUNNING.format(url=running.origin().url()) if running is not None else STARTING)
             return EXIT_REFUSED
-        refusals = self._refusals()
-        if refusals:
-            for refusal in refusals:
-                self.say_error(refusal)
-            return EXIT_REFUSED
-        # Until supervision starts, every stop signal is Ctrl-C, so the stack below unwinds whatever has started.
-        for stop_signal in STOP_SIGNALS:
-            signal.signal(stop_signal, signal.default_int_handler)
         with ExitStack() as cleanup:
             cleanup.callback(guard.forget)
+            # Until supervision starts, every stop signal is Ctrl-C, so the stack unwinds whatever has started.
+            on_stop_signals(signal.default_int_handler)
             try:
+                refusals = self._refusals()
+                if refusals:
+                    for refusal in refusals:
+                        self.say_error(refusal)
+                    return EXIT_REFUSED
                 return self._serve(guard, cleanup)
             except KeyboardInterrupt:  # a stop signal before supervision began
                 return EXIT_STOPPED
+            finally:
+                on_stop_signals(signal.SIG_IGN)  # a second signal must not cut the stop short
 
     def _serve(self, guard: RunGuard, cleanup: ExitStack) -> int:
         """Each thing started is handed to `cleanup` as it starts, so every path out stops exactly what was started."""
@@ -117,8 +119,7 @@ class Launcher:
         print(URL_LINE.format(url=origin.url()), file=self.out)
         print(OWNER_LINE.format(owner_url=origin.owner_url()), file=self.out, flush=True)
         stop_requested = threading.Event()
-        for stop_signal in STOP_SIGNALS:
-            signal.signal(stop_signal, lambda *_: stop_requested.set())
+        on_stop_signals(lambda *_: stop_requested.set())
         if self._supervise(stop_requested, front_end, api_thread):
             self.say_error(FRONT_END_STOPPED)
             return EXIT_FAILED
@@ -151,6 +152,11 @@ class Launcher:
             if not front_end.alive() or not api_thread.is_alive():
                 return True
         return False
+
+
+def on_stop_signals(handler: Callable[[int, FrameType | None], object] | int) -> None:
+    for stop_signal in STOP_SIGNALS:
+        signal.signal(stop_signal, handler)
 
 
 def port_is_free(port: int) -> bool:
