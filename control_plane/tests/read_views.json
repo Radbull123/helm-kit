@@ -2883,5 +2883,559 @@
     "bound_sections": []
    }
   }
+ },
+ "/api/questions?priority=none": {
+  "module": "",
+  "state": "open",
+  "rows": [
+   {
+    "id": "Q-helm-0003",
+    "kind": "question",
+    "status": "open",
+    "title": "Which digest day suits the owner?",
+    "module": "",
+    "priority": null,
+    "blocking": false,
+    "task": [],
+    "created": "2026-11-04"
+   }
+  ],
+  "priority": "none",
+  "blocking": false,
+  "q": "",
+  "sort": "priority",
+  "direction": "asc",
+  "state_counts": {
+   "open": 1,
+   "all": 2
+  },
+  "module_counts": {
+   "billing": 0,
+   "shipping": 0
+  },
+  "priority_counts": {
+   "P0": 1,
+   "P1": 1,
+   "P2": 2,
+   "P3": 0,
+   "none": 1
+  },
+  "blocking_counts": {
+   "any": 1,
+   "yes": 0
+  }
+ },
+ "/api/decisions?q=year+invoices": {
+  "rows": [
+   {
+    "id": "D-CTO-0007",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Archive paid invoices after a year",
+    "by": "default:policy",
+    "question": [],
+    "created": "2026-11-05"
+   }
+  ],
+  "waiting": [
+   {
+    "id": "D-CTO-0003",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Retry a payment three times",
+    "by": "lead",
+    "question": [
+     {
+      "id": "Q-billing-0002"
+     }
+    ],
+    "created": "2026-11-04"
+   },
+   {
+    "id": "D-CTO-0007",
+    "kind": "decision",
+    "status": "pending-review",
+    "title": "Archive paid invoices after a year",
+    "by": "default:policy",
+    "question": [],
+    "created": "2026-11-05"
+   }
+  ],
+  "status": "all",
+  "by": "",
+  "q": "year invoices",
+  "sort": "created",
+  "direction": "desc",
+  "limit": "",
+  "matched": 1,
+  "status_counts": {
+   "waiting": 1,
+   "active": 0,
+   "replaced": 0,
+   "all": 1
+  },
+  "by_counts": {
+   "owner": 0,
+   "product": 0,
+   "lead": 0,
+   "default": 1,
+   "inferred": 0
+  }
+ },
+ "/api/waiting?module=billing": {
+  "types": [
+   "escalation",
+   "held-default",
+   "lead-answer",
+   "owner-question",
+   "helm-question",
+   "decision"
+  ],
+  "chosen": [],
+  "counts": {
+   "escalation": 1,
+   "held-default": 1,
+   "lead-answer": 1,
+   "owner-question": 1,
+   "helm-question": 1,
+   "decision": 1
+  },
+  "items": [
+   {
+    "type": "lead-answer",
+    "id": "Q-billing-0005",
+    "bound_id": "Q-billing-0005",
+    "rec_tag": "rec:74dda423",
+    "bound_section": "What the team would do",
+    "module": "",
+    "status": "open",
+    "priority": "P0",
+    "created": "2026-11-05",
+    "title": "May a refund skip review?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Under ten euros?"
+       }
+      ]
+     },
+     {
+      "name": "What the team would do",
+      "tokens": [
+       {
+        "text": "Skip review under ten euros."
+       }
+      ]
+     }
+    ],
+    "held_decision": "D-P-0002",
+    "held_statement": "Use the old printer.",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "escalation",
+    "id": "Q-billing-0001",
+    "bound_id": "E-0001",
+    "rec_tag": "rec:15549e03",
+    "bound_section": "Recommendation",
+    "module": "",
+    "status": "open",
+    "priority": "P1",
+    "created": "2026-11-03",
+    "title": "Which currency does the invoice use?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Euro, or the customer's own currency?"
+       }
+      ]
+     },
+     {
+      "name": "Options",
+      "tokens": [
+       {
+        "text": "Euro only; both."
+       }
+      ]
+     },
+     {
+      "name": "Recommendation",
+      "tokens": [
+       {
+        "text": "Euro only."
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "",
+    "bound_sections": [
+     {
+      "name": "Options",
+      "tokens": [
+       {
+        "text": "Euro only; both."
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "held-default",
+    "id": "Q-billing-0002",
+    "bound_id": "D-CTO-0003",
+    "rec_tag": "rec:51ab66d6",
+    "bound_section": "Decision",
+    "module": "",
+    "status": "partial",
+    "priority": "P2",
+    "created": "2026-11-04",
+    "title": "How often do we retry a payment?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Three times or five?"
+       }
+      ]
+     },
+     {
+      "name": "Decision",
+      "tokens": [
+       {
+        "text": "Retry three times, a day apart."
+       }
+      ]
+     }
+    ],
+    "held_decision": "D-CTO-0003",
+    "held_statement": "Retry three times, a day apart.",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "owner-question",
+    "id": "Q-billing-0006",
+    "bound_id": "Q-billing-0006",
+    "rec_tag": "rec:none",
+    "bound_section": "What the team would do",
+    "module": "",
+    "status": "open",
+    "priority": "P2",
+    "created": "2026-11-06",
+    "title": "May the team send invoices by email?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "May we?"
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "helm-question",
+    "id": "Q-helm-0003",
+    "bound_id": "Q-helm-0003",
+    "rec_tag": "rec:none",
+    "bound_section": "What the team would do",
+    "module": "",
+    "status": "open",
+    "priority": null,
+    "created": "2026-11-04",
+    "title": "Which digest day suits the owner?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Monday or Friday?"
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "",
+    "bound_sections": []
+   },
+   {
+    "type": "decision",
+    "id": "D-CTO-0007",
+    "bound_id": "D-CTO-0007",
+    "rec_tag": "rec:dd0a9124",
+    "bound_section": "Decision",
+    "module": "",
+    "status": "pending-review",
+    "priority": null,
+    "created": "2026-11-05",
+    "title": "Archive paid invoices after a year",
+    "sections": [
+     {
+      "name": "Decision",
+      "tokens": [
+       {
+        "text": "Archive after a year."
+       }
+      ]
+     }
+    ],
+    "held_decision": "",
+    "held_statement": "",
+    "digest_day": "2026-11-05",
+    "bound_sections": []
+   }
+  ],
+  "module": "",
+  "priority": "",
+  "order": "priority",
+  "open_id": "",
+  "previous_id": "",
+  "next_id": "",
+  "module_counts": {},
+  "priority_counts": {
+   "P0": 1,
+   "P1": 1,
+   "P2": 2,
+   "P3": 0,
+   "none": 2
+  },
+  "open_record": {
+   "id": "Q-billing-0005",
+   "kind": "question",
+   "kind_label": "Question",
+   "module": "",
+   "status": "open",
+   "title": [
+    {
+     "text": "May a refund skip review?"
+    }
+   ],
+   "facts": [
+    {
+     "label": "Where",
+     "tokens": [
+      {
+       "text": "open"
+      }
+     ]
+    },
+    {
+     "label": "Priority",
+     "tokens": [
+      {
+       "text": "P0"
+      }
+     ]
+    },
+    {
+     "label": "From → to",
+     "tokens": [
+      {
+       "text": "? → ?"
+      }
+     ]
+    },
+    {
+     "label": "Task",
+     "tokens": [
+      {
+       "id": "BIL-003"
+      }
+     ]
+    },
+    {
+     "label": "Asked",
+     "tokens": [
+      {
+       "text": "2026-11-05T09:00:00Z"
+      }
+     ]
+    }
+   ],
+   "sections": [
+    {
+     "name": "Question",
+     "tokens": [
+      {
+       "text": "Under ten euros?"
+      }
+     ]
+    },
+    {
+     "name": "What the team would do",
+     "tokens": [
+      {
+       "text": "Skip review under ten euros."
+      }
+     ]
+    }
+   ],
+   "answer": null,
+   "related": [
+    {
+     "relation": "tasks",
+     "label": "Tasks",
+     "items": [
+      {
+       "id": "BIL-003",
+       "kind": "task",
+       "kind_label": "Task",
+       "status": "blocked",
+       "title": "Refund by card",
+       "created": "2026-11-02",
+       "decided_by": "",
+       "question": ""
+      }
+     ]
+    }
+   ],
+   "prs": [],
+   "created": "2026-11-05",
+   "reply": {
+    "type": "lead-answer",
+    "id": "Q-billing-0005",
+    "bound_id": "Q-billing-0005",
+    "rec_tag": "rec:74dda423",
+    "bound_section": "What the team would do",
+    "module": "",
+    "status": "open",
+    "priority": "P0",
+    "created": "2026-11-05",
+    "title": "May a refund skip review?",
+    "sections": [
+     {
+      "name": "Question",
+      "tokens": [
+       {
+        "text": "Under ten euros?"
+       }
+      ]
+     },
+     {
+      "name": "What the team would do",
+      "tokens": [
+       {
+        "text": "Skip review under ten euros."
+       }
+      ]
+     }
+    ],
+    "held_decision": "D-P-0002",
+    "held_statement": "Use the old printer.",
+    "digest_day": "",
+    "bound_sections": []
+   }
+  }
+ },
+ "/api/questions": {
+  "module": "",
+  "state": "open",
+  "rows": [
+   {
+    "id": "Q-billing-0005",
+    "kind": "question",
+    "status": "open",
+    "title": "May a refund skip review?",
+    "module": "",
+    "priority": "P0",
+    "blocking": false,
+    "task": [
+     {
+      "id": "BIL-003"
+     }
+    ],
+    "created": "2026-11-05"
+   },
+   {
+    "id": "Q-billing-0001",
+    "kind": "question",
+    "status": "open",
+    "title": "Which currency does the invoice use?",
+    "module": "",
+    "priority": "P1",
+    "blocking": true,
+    "task": [
+     {
+      "id": "BIL-001"
+     }
+    ],
+    "created": "2026-11-03"
+   },
+   {
+    "id": "Q-billing-0002",
+    "kind": "question",
+    "status": "partial",
+    "title": "How often do we retry a payment?",
+    "module": "",
+    "priority": "P2",
+    "blocking": false,
+    "task": [
+     {
+      "id": "BIL-002"
+     }
+    ],
+    "created": "2026-11-04"
+   },
+   {
+    "id": "Q-billing-0006",
+    "kind": "question",
+    "status": "open",
+    "title": "May the team send invoices by email?",
+    "module": "",
+    "priority": "P2",
+    "blocking": false,
+    "task": [],
+    "created": "2026-11-06"
+   },
+   {
+    "id": "Q-helm-0003",
+    "kind": "question",
+    "status": "open",
+    "title": "Which digest day suits the owner?",
+    "module": "",
+    "priority": null,
+    "blocking": false,
+    "task": [],
+    "created": "2026-11-04"
+   }
+  ],
+  "priority": "",
+  "blocking": false,
+  "q": "",
+  "sort": "priority",
+  "direction": "asc",
+  "state_counts": {
+   "open": 5,
+   "all": 6
+  },
+  "module_counts": {
+   "billing": 0,
+   "shipping": 0
+  },
+  "priority_counts": {
+   "P0": 1,
+   "P1": 1,
+   "P2": 2,
+   "P3": 0,
+   "none": 1
+  },
+  "blocking_counts": {
+   "any": 5,
+   "yes": 1
+  }
  }
 }
