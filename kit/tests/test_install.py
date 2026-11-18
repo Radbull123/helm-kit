@@ -355,7 +355,7 @@ def a_file_and_two_bad_values(tmp_path: Path, project: Path, environ: dict[str, 
 
 def the_word_none(tmp_path: Path, project: Path, environ: dict[str, str], kit: Path) -> RefusedCase:
     options = ["--project", str(project), "--profile", "~/p", "--owner", "None", "--scope", "local"]
-    return project, options, "refused:\n- the owner must be a person id like human:<name>, not 'None'"
+    return project, options, "refused:\n- the owner must be a person id like human:<name>, not 'none'"
 
 
 def the_memory_named_harness(tmp_path: Path, project: Path, environ: dict[str, str], kit: Path) -> RefusedCase:

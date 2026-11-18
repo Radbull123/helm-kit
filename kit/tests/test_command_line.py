@@ -77,3 +77,31 @@ def test_command_line__when_a_variable_is_named_like_a_command__then_the_environ
     with pytest.raises(ValidationError) as refused:
         CommandLine(_cli_parse_args=["status"])
     assert [error["loc"] for error in refused.value.errors()] == [("status", "project")]
+
+
+@pytest.mark.parametrize(
+    ("owner_flag", "typed", "expected"),
+    [
+        ("human:Anna", None, "human:anna"),
+        (" human:Anna   Doe ", None, "human:anna-doe"),
+        ("HUMAN:anna doe", None, "human:anna-doe"),
+        (None, "Anna", "human:anna"),
+        (None, "  Anna  \t Doe  ", "human:anna-doe"),
+        (None, "human:ANNA DOE", "human:anna-doe"),
+    ],
+    ids=[
+        "a capital in the flag",
+        "spaces around and inside the flag",
+        "a capital prefix in the flag",
+        "a capital typed",
+        "spaces around and inside the typed name",
+        "the full id typed in capitals",
+    ],
+)
+def test_complete__when_the_owner_has_capitals_or_spaces__then_it_is_lowercase_with_one_dash_between_words(
+    owner_flag, typed, expected
+):
+    owner = ["--owner", owner_flag] if owner_flag else []
+    flags = parse(["install", "--scope", "local", "--profile", "~/p", *owner])
+    command = complete(flags, (lambda prompt: typed) if typed else None, {})
+    assert command.owner == expected

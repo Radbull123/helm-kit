@@ -107,6 +107,17 @@ def ask_for_memory_folder(ask: Ask, default: object) -> str:
     return ask(MEMORY_QUESTION.format(default=default)).strip() or str(default)
 
 
+def one_spelling_of_owner(value: object) -> object:
+    """Every record is signed with the owner exactly as the project file holds it, and the harness compares the two
+    letter for letter, so `Anna`, `anna` and `Anna  Doe` are reduced to one spelling: lowercase, no spaces
+    around it, and one dash for each run of spaces inside it."""
+    if not isinstance(value, str):
+        return value
+    owner = value.strip().lower()
+    prefix = OWNER_PREFIX if owner.startswith(OWNER_PREFIX) else ""
+    return prefix + "-".join(owner[len(prefix) :].split())
+
+
 def ask_for_owner(ask: Ask, default: object) -> str:
     """The owner as a person id: a short name gets `human:` in front, and anything else with a colon is asked again."""
     prompt = OWNER_QUESTION
@@ -179,6 +190,7 @@ class InstallCommand(BaseModel):
     ] = DEFAULT_MEMORY_FOLDER
     owner: Annotated[
         str,
+        BeforeValidator(one_spelling_of_owner),
         Field(description="the person who owns the project's decisions, as human:<name>; asked on a terminal"),
         Unanswered(refusal=OWNER_NEEDED, question=ask_for_owner),
     ]
