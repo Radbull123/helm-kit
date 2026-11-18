@@ -13,8 +13,12 @@ const STRICT_PORT_ON = '1';
 // Vite's own paths (/@vite, /@fs, /@id), the app's sources and its packages stay with Vite; the rest is the API's.
 const API_PATHS = '^/(?!@|src/|node_modules/)';
 
-const launcher = process.env;
 const PARENT_CHECK_MS = 1000;
+const ORPHAN_EXIT_CODE = 1;
+// Signal 0 delivers nothing: it only asks whether a process with that pid exists.
+const EXISTENCE_PROBE = 0;
+
+const launcher = process.env;
 
 function portReport(): Plugin {
   return {
@@ -57,14 +61,25 @@ function securityHeaders(): Plugin {
   };
 }
 
-// The launcher may die without a word (SIGKILL); a front end whose parent changed is an orphan, and ends itself.
+// EPERM means the pid exists under another user, so only "no such process" counts as gone.
+function processExists(pid: number): boolean {
+  try {
+    process.kill(pid, EXISTENCE_PROBE);
+    return true;
+  } catch (error: unknown) {
+    return error instanceof Error && 'code' in error && error.code === 'EPERM';
+  }
+}
+
+// The launcher may die without a word (SIGKILL); a front end whose launcher is gone is an orphan, and ends itself.
+// The launcher is looked up by pid, not as the parent, because a version manager's shim may sit between them.
 function parentWatchdog(): Plugin {
   return {
     name: 'helm-cp-parent-watchdog',
     configureServer() {
       const launcherPid = Number(launcher.HELM_CP_PARENT_PID);
       setInterval(() => {
-        if (process.ppid !== launcherPid) process.exit(0);
+        if (!processExists(launcherPid)) process.exit(ORPHAN_EXIT_CODE);
       }, PARENT_CHECK_MS).unref();
     },
   };

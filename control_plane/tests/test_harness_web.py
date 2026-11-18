@@ -33,8 +33,10 @@ from control_plane.tests.control_plane_runs import (
     UNLOCK_URL,
     VERSION_NODE,
     WEB_PACKAGES,
+    WRAPPER_NODE,
     accepts,
     fetch,
+    holds_for,
     leftover_record,
     lock_file,
     pid_alive,
@@ -392,5 +394,18 @@ def test_front_end__when_its_launcher_is_killed__then_it_exits_on_its_own(projec
     front_end_pid = web.record()["front_end_pid"]
 
     web.signal(signal.SIGKILL)
+    web.ended()  # reaped, as the owner's shell reaps it: a dead launcher nobody reaps still holds its pid
 
     wait_until(lambda: not pid_alive(front_end_pid), SUPERVISED_STOP_SECONDS, "the orphaned front end ending")
+
+
+@pytest.mark.front_end
+def test_harness_web__when_node_runs_under_a_wrapper_that_does_not_exec_it__then_the_control_plane_stays_up(
+    tmp_path, project, owner_environ, start_harness_web
+):
+    node_folder = stand_in_node(tmp_path / "node-bin", WRAPPER_NODE.format(node=shlex.quote(shutil.which("node"))))
+    web = start_harness_web(project, {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}"})
+    port = web.port()
+
+    assert holds_for(lambda: web.process.poll() is None, SUPERVISED_STOP_SECONDS), web.output()
+    assert fetch(port, "/api/home", f"{LOOPBACK}:{port}").status == 200

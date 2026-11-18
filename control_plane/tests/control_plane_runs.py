@@ -60,6 +60,8 @@ UNLOCK_CODE = re.compile(r"^Unlock code: (\S+)$", re.MULTILINE)
 REPORT_FD_NAME = "HELM_CP_REPORT_FD"
 CHOSEN_NAMES = {"HELM_CP_API_ORIGIN", "HELM_CP_PREFERRED_PORT", "HELM_CP_STRICT_PORT", "HELM_CP_PARENT_PID", REPORT_FD_NAME}
 RECORDING_NODE = '#!/bin/sh\nenv >> {record}\necho -- >> {record}\nexec {node} "$@"\n'
+# A version manager's shim: node runs as the shim's child, so the front end's parent is the shim, not the launcher.
+WRAPPER_NODE = '#!/bin/sh\n{node} "$@"\n'
 # Answers every call with a version and records what it was asked, so a start that went past the version shows up.
 VERSION_NODE = '#!/bin/sh\necho "$@" >> {record}\necho v{version}\n'
 FALSE_REPORT_NODE = """#!{python}
@@ -151,6 +153,16 @@ def wait_until(condition: Callable[[], bool], timeout: float, what: str) -> None
         if time.monotonic() > deadline:
             raise AssertionError(f"{what} did not happen within {timeout} s")
         time.sleep(POLL_SECONDS)
+
+
+def holds_for(condition: Callable[[], bool], span: float) -> bool:
+    """Whether `condition` stays true for the whole span; only a span can show that something does not happen."""
+    deadline = time.monotonic() + span
+    while time.monotonic() < deadline:
+        if not condition():
+            return False
+        time.sleep(POLL_SECONDS)
+    return True
 
 
 def fetch(port: int, path: str, host: str, method: str = "GET", headers: Mapping[str, str] | None = None,
