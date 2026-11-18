@@ -80,9 +80,9 @@ NPM_CI_COMMAND = ("npm", "ci", "--omit=dev", "--ignore-scripts", "--prefer-offli
 NPM_PLAIN_OUTPUT = {"NO_COLOR": "1"}
 NPM_ERROR_PREFIX = "npm error"
 # What npm reads from the shell to reach a registry: the proxies it honours, in either case, and its own settings,
-# `npm_config_*` in any case. Nothing else of the owner's shell reaches npm.
+# `npm_config_*` in any ASCII case. Nothing else of the owner's shell reaches npm.
 NPM_PROXY_NAMES = frozenset({"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"})
-NPM_SETTING_PREFIX = re.compile("npm_config_", re.IGNORECASE)
+NPM_SETTING_PREFIX = re.compile("npm_config_", re.IGNORECASE | re.ASCII)
 NPM_CI_FAILED = "the Control Plane's front end could not be installed: npm ci failed in {web}: {npm_error}"
 # npm 11 words every failed registry download so, a cache miss offline and a refused connection alike.
 NPM_DOWNLOAD_MARK = "npm error request to "

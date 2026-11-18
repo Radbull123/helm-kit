@@ -56,6 +56,8 @@ DOWNLOAD_FIX_LINE = "- run the command again once npm can download the packages 
 # npm's own settings, which a shell may export to reach a registry through a proxy; neither changes this offline install.
 NPM_SETTINGS = {"HTTPS_PROXY": "http://proxy.invalid:3128", "npm_config_update_notifier": "false"}
 OWNER_KEY = "the-owner-key"
+# Names that fold to npm_config_ only outside ASCII (dotless ı, dotted İ); npm reads none of them as a setting.
+NPM_SETTING_LOOKALIKES = {"npm_conf\u0131g_x": "1", "npm_conf\u0130g_x": "1", "NPM_CONF\u0130G_X": "1"}
 WEB = Path("harness") / "control_plane" / "web"
 PLAIN = (
     '{\n  "schema_version": 1,\n  "owner": "human:anna",\n  "product_deciders": [],\n  "memory_dir": "helm-memory",\n'
@@ -338,13 +340,14 @@ def test_install__when_the_shell_exports_npm_settings_and_the_owner_key__then_np
     tmp_path, host_project, released_kit, install_environ
 ):
     """npm is a Node program the kit starts for the owner: the proxy and npm settings of the owner's shell reach it,
-    and the key that unlocks the Control Plane's owner writes never does."""
+    and the key that unlocks the Control Plane's owner writes never does, nor a name that only looks like a setting."""
     tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
     record = tmp_path / "npm-environment"
     recording = recording_npm(tmp_path / "npm-bin", shutil.which("npm", path=install_environ["PATH"]), record)
     environ = {
         **install_environ,
         **NPM_SETTINGS,
+        **NPM_SETTING_LOOKALIKES,
         KEY_NAME: OWNER_KEY,
         "PATH": os.pathsep.join([str(recording), install_environ["PATH"]]),
     }
@@ -353,6 +356,7 @@ def test_install__when_the_shell_exports_npm_settings_and_the_owner_key__then_np
     seen = dict(line.split("=", 1) for line in record.read_text().splitlines() if "=" in line)
     assert {name: seen.get(name) for name in NPM_SETTINGS} == NPM_SETTINGS
     assert KEY_NAME not in seen
+    assert [name for name in NPM_SETTING_LOOKALIKES if name in seen] == []
 
 
 def a_harness_that_says_it_cannot_serve(project: Path, kit: Path, environ: dict[str, str]) -> str:
