@@ -13,6 +13,7 @@ this assertion actually fail — has no section here and cannot be overridden.
 | `live` | a real model call. Costs money and needs network. | `@pytest.mark.live` |
 | integration | a real temporary git repository driven through `ToolRunner` with an environment the test builds, or a scripted `Runner`; a real file system | none |
 | unit | pure decision code only — no file system, no subprocess, no clock, no model | none |
+| unit (front end) | pure TypeScript, or one component mounted on jsdom; Vitest, through `npm test` in `control_plane/web` | none |
 
 **The subprocess boundary is `kit/helm_kit/runner.py` and nothing else.** Every external tool starts
 there. A test runs real git through `ToolRunner` with an environment it builds, or gives it a scripted `Runner`; it never patches `subprocess`. Patching `subprocess` in
@@ -53,6 +54,7 @@ Free tests carry no ceiling beyond the skill's: one test per rule, however many 
 - Once, and again after every change to the front end's lock: `cd control_plane/web && npm ci --ignore-scripts`
 - Everything, including thirty paid model calls, about two and a half minutes: `uv run pytest`
 - One file: `uv run pytest <path>`
+- The front end's unit tests: `cd control_plane/web && npm test`
 
 A bare `uv run pytest` costs money. Say so before suggesting it.
 

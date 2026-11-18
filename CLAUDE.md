@@ -28,7 +28,7 @@ helm-kit **refuses to run when `CLAUDECODE=1`** (`cli.py:run_command`), so you c
 
 The repository pins one Python, **3.12**, in `.python-version` and `pyproject.toml`. Make its environment once with `uv sync --group dev` in a real terminal, then always run the tests through `uv run` (or `./.venv/bin/python`) — a bare `python3` is whatever that shell resolved. A plain `uv sync` leaves out the `dev` group (pytest, the classifier's SDK), because what it installs is exactly what an installed project gets; `uv run pytest` then fails with `Failed to spawn: pytest`. Nothing enforces this any more: `test_pinned_python.py` went with the rest of the old suite.
 
-Install the Control Plane's front-end packages once, and again after every change to its lock: `cd control_plane/web && npm ci --ignore-scripts`.
+Install the Control Plane's front-end packages once, and again after every change to its lock: `cd control_plane/web && npm ci --ignore-scripts`. The front end's unit tests run with `cd control_plane/web && npm test`. After changing a model an `/api` route returns, regenerate the types with `cd control_plane/web && uv run npm run types`, and commit `src/api/types.gen.ts`. The front end's dev tools need a newer Node than a project does: 22.22.2 or newer on 22, 24.15 or newer on 24, or 26 (jsdom 30.1.3 and vitest 5.1.0). A project needs only the release's `engines` range.
 
 **pytest is the repository's runner**: `uv run pytest`. The old `unittest discover -s kit/tests` now exits 5 with `NO TESTS RAN`.
 

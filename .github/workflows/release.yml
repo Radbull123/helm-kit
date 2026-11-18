@@ -55,6 +55,11 @@ jobs:
         working-directory: control_plane/web
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      # The front end's unit tests (Vitest); T22a, T22b and the e2e run inside the pytest step below.
+      - name: Run the front end's unit tests
+        working-directory: control_plane/web
+        run: npm test
+
       - name: Run the free tests
         run: uv run pytest -m "not live"
 

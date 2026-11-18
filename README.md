@@ -208,7 +208,7 @@ After the questions (on a terminal; see above), install prints one line per step
 ✓ hooks         15 hook group(s) and the Helm plugin in .claude/settings.local.json
 ✓ skills        use them as helm:<name>; registered in ~/.claude
 ✓ packages      control-pane, intake
-✓ front end     16 package(s) from control_plane/web/package-lock.json
+✓ front end     69 package(s) from control_plane/web/package-lock.json
 ✓ control plane ready; start it in the project with: harness web
 ✓ doctor        0 problem(s)
 ✓ record        .harness/install.json records v2026.11.16.1
