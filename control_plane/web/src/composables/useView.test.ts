@@ -52,3 +52,17 @@ test('useView__when_its_source_changes__then_it_reads_the_new_source', async () 
 
   expect(held.view?.()).toEqual({ word: 'second' });
 });
+
+test('useView__when_an_earlier_key_is_read_again_after_the_source_moved_on__then_it_stores_the_data_of_its_own_source', async () => {
+  const word = ref('first');
+  const queryClient = new QueryClient();
+  mount(defineComponent({ setup() { useView(computed(() => sourceOf(word.value))); return () => null; } }),
+        { global: { plugins: [[VueQueryPlugin, { queryClient }]] } });
+  await flushPromises();
+  word.value = 'second';
+  await flushPromises();
+
+  await queryClient.refetchQueries({ queryKey: ['/api/probe', 'first'] });
+
+  expect(queryClient.getQueryData(['/api/probe', 'first'])).toMatchObject({ view: { word: 'first' } });
+});
