@@ -50,11 +50,12 @@ def test_settings__when_a_stray_project_variable_is_set__then_the_project_argume
         (Source.FILE, [], REFUSED),
         (Source.VARIABLE, "PAY,pay", REFUSED),
         (Source.VARIABLE, "P", REFUSED),
+        (Source.VARIABLE, "SIXCAP", ("SIXCAP",)),
         (Source.VARIABLE, "TOOLONG", REFUSED),
         (Source.VARIABLE, "PAY1", REFUSED),
     ],
     ids=["a comma list with spaces", "an empty variable", "only commas", "an empty list in the file", "lower case",
-         "one capital", "seven capitals", "a digit"],
+         "one capital", "six capitals", "seven capitals", "a digit"],
 )
 def test_feature_prefixes__when_set__then_only_a_list_of_two_to_six_capitals_is_taken(memory_project, monkeypatch, source, value, expected):
     if source is Source.VARIABLE:
