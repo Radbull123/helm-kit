@@ -9,7 +9,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import shlex
 import shutil
 import sys
 import tarfile
@@ -17,11 +16,11 @@ from pathlib import Path
 
 import pytest
 
+from harness_control_plane.owner.keys import KEY_NAME
 from helm_kit.report import Report
 from helm_kit.runner import ToolRunner, git_output
 from kit.tests.helm_kit_runs import (
     CommandOutcome,
-    EXECUTABLE_MODE,
     FIRST_RELEASE,
     FRONT_END_PACKAGES,
     INSTALL_OPTIONS,
@@ -41,6 +40,7 @@ from kit.tests.helm_kit_runs import (
     git_lines,
     install,
     linking_npm,
+    recording_npm,
     make_repo,
     project_files,
     release_files,
@@ -53,6 +53,9 @@ from kit.tests.helm_kit_runs import (
 MEMORY_FOLDER = "helm-memory"
 FIX_LINE_MARK = "- "
 DOWNLOAD_FIX_LINE = "- run the command again once npm can download the packages the release's lock names"
+# npm's own settings, which a shell may export to reach a registry through a proxy; neither changes this offline install.
+NPM_SETTINGS = {"HTTPS_PROXY": "http://proxy.invalid:3128", "npm_config_update_notifier": "false"}
+OWNER_KEY = "the-owner-key"
 WEB = Path("harness") / "control_plane" / "web"
 PLAIN = (
     '{\n  "schema_version": 1,\n  "owner": "human:anna",\n  "product_deciders": [],\n  "memory_dir": "helm-memory",\n'
@@ -330,17 +333,6 @@ def test_install__when_npm_leaves_a_record_that_is_not_json__then_the_failure_na
     assert project_files(host_project) == before
 
 
-OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"
-RECORDING_NPM = """#!/bin/sh
-env > {record}
-exec {real_npm} "$@"
-"""
-
-
-# npm's own settings, which a shell may export to reach a registry through a proxy; neither changes this offline install.
-NPM_SETTINGS = {"HTTPS_PROXY": "http://proxy.invalid:3128", "npm_config_update_notifier": "false"}
-
-
 @pytest.mark.front_end
 def test_install__when_the_shell_exports_npm_settings_and_the_owner_key__then_npm_sees_only_its_settings(
     tmp_path, host_project, released_kit, install_environ
@@ -349,24 +341,18 @@ def test_install__when_the_shell_exports_npm_settings_and_the_owner_key__then_np
     and the key that unlocks the Control Plane's owner writes never does."""
     tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
     record = tmp_path / "npm-environment"
-    recording = tmp_path / "npm-bin"
-    recording.mkdir()
-    real_npm = shutil.which("npm", path=install_environ["PATH"])
-    (recording / "npm").write_text(
-        RECORDING_NPM.format(record=shlex.quote(str(record)), real_npm=shlex.quote(real_npm))
-    )
-    (recording / "npm").chmod(EXECUTABLE_MODE)
+    recording = recording_npm(tmp_path / "npm-bin", shutil.which("npm", path=install_environ["PATH"]), record)
     environ = {
         **install_environ,
         **NPM_SETTINGS,
-        OWNER_KEY_NAME: "the-owner-key",
+        KEY_NAME: OWNER_KEY,
         "PATH": os.pathsep.join([str(recording), install_environ["PATH"]]),
     }
     outcome = install(host_project, environ, released_kit, *INSTALL_OPTIONS)
     assert outcome.exit_code == 0, outcome.text
     seen = dict(line.split("=", 1) for line in record.read_text().splitlines() if "=" in line)
     assert {name: seen.get(name) for name in NPM_SETTINGS} == NPM_SETTINGS
-    assert OWNER_KEY_NAME not in seen
+    assert KEY_NAME not in seen
 
 
 def a_harness_that_says_it_cannot_serve(project: Path, kit: Path, environ: dict[str, str]) -> str:

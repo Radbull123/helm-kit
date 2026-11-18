@@ -577,11 +577,29 @@ exec {real_npm} "$@"
 """
 
 
+RECORDING_NPM = """#!/bin/sh
+# Writes the environment it was started with to a file, then runs the real npm with the same arguments.
+env > {record}
+exec {real_npm} "$@"
+"""
+
+
 def linking_npm(folder: Path, real_npm: str, packages: Path) -> Path:
-    """`folder / "npm"`, the script above, linking `packages` and passing everything else to `real_npm`. Returns
+    """`folder / "npm"`, the LINKING_NPM script, linking `packages` and passing everything else to `real_npm`. Returns
     `folder`."""
+    return npm_script(folder, LINKING_NPM.format(packages=shlex.quote(str(packages)), real_npm=shlex.quote(real_npm)))
+
+
+def recording_npm(folder: Path, real_npm: str, record: Path) -> Path:
+    """`folder / "npm"`, the RECORDING_NPM script, writing its environment to `record` before it runs `real_npm`.
+    Returns `folder`."""
+    return npm_script(folder, RECORDING_NPM.format(record=shlex.quote(str(record)), real_npm=shlex.quote(real_npm)))
+
+
+def npm_script(folder: Path, script_text: str) -> Path:
+    """`script_text` written as `folder / "npm"`, executable, so a PATH that starts with `folder` runs it as npm."""
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / "npm"
-    script.write_text(LINKING_NPM.format(packages=shlex.quote(str(packages)), real_npm=shlex.quote(real_npm)))
+    script.write_text(script_text)
     script.chmod(EXECUTABLE_MODE)
     return folder
