@@ -209,7 +209,7 @@ After the questions (on a terminal; see above), install prints one line per step
 ✓ skills        use them as helm:<name>; registered in ~/.claude
 ✓ packages      control-pane, intake
 ✓ front end     16 package(s) from control_plane/web/package-lock.json
-✓ control plane ready; start it in the project with: harness web --port 18791
+✓ control plane ready; start it in the project with: harness web
 ✓ doctor        0 problem(s)
 ✓ record        .harness/install.json records v2026.11.16.1
 installed v2026.11.16.1 (<commit>) into /Users/you/work/shop
@@ -218,7 +218,7 @@ superpowers@anthropic-plugin-directory is enabled in .claude/settings.local.json
 start Helm under the profile: cd /Users/you/work/shop && CLAUDE_CONFIG_DIR=~/.claude claude
 ```
 
-The numbers and names are this run's. Each fact is what the step found or did, never a fixed text: `tools` lists the tools found on `PATH` (`gitleaks` is missing from the list on a run that does not need it and does not have it), `python3` with the version the harness will run on; `release` the tag cloned; `project file` the owner and profiles written; `memory` the folder created (with the modules seeded), or `kept as it was` for a memory that existed; `hooks` the hook groups recorded in the settings file; `skills` the profiles the plugin was registered in (they are used as `helm:<name>`, and the line names no count because the kit does not read Claude Code's manifests); `packages` the groups `uv sync` installed; `front end` the packages `npm ci` installed from the release's lock, or `none: this release has no front end`, when `node_modules` was removed because the release has none; `codex` (only with `--codex`) the files it wrote; `control plane` the answer and the port the pane would take; `doctor` its problem count; `record` the tag recorded. The `superpowers@anthropic-plugin-directory` line names the one command to run once per project: three of Helm's agents use that plugin, and a settings entry does not fetch it.
+The numbers and names are this run's. Each fact is what the step found or did, never a fixed text: `tools` lists the tools found on `PATH` (`gitleaks` is missing from the list on a run that does not need it and does not have it), `python3` with the version the harness will run on; `release` the tag cloned; `project file` the owner and profiles written; `memory` the folder created (with the modules seeded), or `kept as it was` for a memory that existed; `hooks` the hook groups recorded in the settings file; `skills` the profiles the plugin was registered in (they are used as `helm:<name>`, and the line names no count because the kit does not read Claude Code's manifests); `packages` the groups `uv sync` installed; `front end` the packages `npm ci` installed from the release's lock, or `none: this release has no front end`, when `node_modules` was removed because the release has none; `codex` (only with `--codex`) the files it wrote; `control plane` the answer, and that `harness web` starts it; `doctor` its problem count; `record` the tag recorded. The `superpowers@anthropic-plugin-directory` line names the one command to run once per project: three of Helm's agents use that plugin, and a settings entry does not fetch it.
 
 On a terminal, each step's label stands on its line while it runs, replaced by its result, so a long `uv sync` is never silent, and the marks are coloured (green `✓`, red `✗`, yellow `↩`). `NO_COLOR` set to anything but an empty value removes the colour only: the running label stays. A `!` in yellow stands where a fact is true and is not good news, such as `! control plane cannot serve, as before the upgrade: <reason>` on an upgrade of a project whose pane did not serve before either. When the output is piped or redirected, the lines are plain: no colour, no running label, no escape sequence and no carriage return, so a log is one clean line per step.
 
@@ -241,7 +241,7 @@ The `secret scan:` line names the memory's pre-commit hook. Instead of it you ma
 
 Upgrade and rollback rewrite the hook only while it is the kit's own: its second line starts `# helm-kit: memory secret scan`. Uninstall leaves it.
 
-The `control plane` step names a port that was free when the install ran, from 18766 to 18865. Each project starts its search at its own place in that range, so two projects rarely get the same port. Install stores the port nowhere: no file and no environment variable. If the port is taken by the time you start the pane, pass another free one to `--port`. If no port of the range was free, the line ends in `--port <a free port>`.
+The `control plane` step names `harness web` and no port. `harness web` chooses the port when it starts: the project's preferred port, one of 18766 to 18865 and the same at every start, or the next free one when that is taken. It prints the URL it opened. `--port N` pins a port instead (see "Starting the Control Plane").
 
 If the project is a linked git worktree, a `warning:` line follows: the exclude lines sit in the file all worktrees share.
 

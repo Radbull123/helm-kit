@@ -33,7 +33,6 @@ from helm_kit.outcome import (
     refused_because,
     refusing,
 )
-from helm_kit.pane_start import PortProbe, loopback_port_is_free, pane_port_text
 from helm_kit.plugin import ProfileMarketplaces, superpowers_install_line
 from helm_kit.preflight import READ_ONLY_TOOLS, SECRET_SCAN_TOOL, TOOL_FIXES, Preflight
 from helm_kit.project_layout import (
@@ -92,7 +91,7 @@ STANDARD_AS_RELEASE = "STANDARD files as in {tag}"
 HOOKS_WRITTEN = "{groups} hook group(s) and the Helm plugin in {settings}"
 SKILLS_REGISTERED = "use them as helm:<name>; registered in {profiles}"
 CODEX_WRITTEN = "AGENTS.md and {links} skill link(s)"
-PANE_READY = "ready; start it in the project with: harness web --port {port}"
+PANE_READY = "ready; start it in the project with: harness web"
 PANE_STILL_DOWN = "cannot serve, as before the {verb}: {reason}"
 DOCTOR_COUNT = "{count} problem(s)"
 DOCTOR_COUNT_AFTER_MOVE = "{after} problem(s), {before} before"
@@ -207,14 +206,12 @@ class Installer:
         runner: Runner,
         environ: Mapping[str, str],
         today: Callable[[], date] = date.today,
-        port_is_free: PortProbe = loopback_port_is_free,
         report: Report | None = None,
     ) -> None:
         self.kit = kit
         self.runner = runner
         self.today = today
         self.report = report if report is not None else Report()
-        self.port_is_free = port_is_free
         self.environ = environ
         self.home = Path(environ["HOME"]) if environ.get("HOME") else Path.home()
         self.preflight = Preflight(runner, self.home, kit.root)
@@ -532,7 +529,7 @@ class Installer:
         problem = project.harness_cli.pane_problem()
         if problem is not None:
             raise StepFailed(PANE_CANNOT_SERVE.format(reason=problem))
-        return PANE_READY.format(port=pane_port_text(project.root, self.port_is_free))
+        return PANE_READY
 
     def _require_pane_still_serves(self, project: ProjectParts, problem_before: str | None, verb: str) -> str:
         """A pane that could not serve before may not serve after, the rule doctor's count follows too."""
@@ -541,7 +538,7 @@ class Installer:
             raise StepFailed(PANE_STOPPED.format(verb=verb, reason=problem))
         if problem is not None:
             return Caution(PANE_STILL_DOWN.format(verb=verb, reason=problem))
-        return PANE_READY.format(port=pane_port_text(project.root, self.port_is_free))
+        return PANE_READY
 
     def _record_release(self, project: ProjectParts, release: Tag) -> str:
         project.record.installed_commit = release.commit
