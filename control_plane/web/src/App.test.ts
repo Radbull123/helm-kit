@@ -65,7 +65,7 @@ test('search__when_the_words_are_a_records_id__then_the_page_replaces_itself_wit
 const REFUSED_SENTENCE = problemSentence({ kind: 'refused', reason: 'forbidden host' });
 
 function refuseEveryRead(): void {
-  vi.spyOn(api, 'GET').mockResolvedValue({ error: { schema: BUILT_SCHEMA, error: 'forbidden host' }, response: new Response(null, { status: 403 }) } as never);
+  vi.spyOn(api, 'GET').mockResolvedValue({ error: { schema: BUILT_SCHEMA, error: 'forbidden host' }, response: new Response(null, { status: 403 }) });
 }
 
 test.each([

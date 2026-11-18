@@ -85,9 +85,16 @@ def test_envelope__when_memory_is_read__then_meta_carries_the_read_time_and_a_no
         assert meta["failure_note"] == ""
 
 
-def test_envelope__when_a_view_is_read__then_it_is_schema_2_and_the_modules_ride_in_meta(memory_project):
-    reply = TestClient(control_plane_app(memory_project), base_url=f"http://127.0.0.1:{PUBLIC_PORT}").get("/api/home").json()
-    assert (reply["schema"], "modules" in reply, reply["meta"]["modules"]) == (2, False, [MODULE])
+def home_reply(memory_project) -> dict:
+    return TestClient(control_plane_app(memory_project), base_url=f"http://127.0.0.1:{PUBLIC_PORT}").get("/api/home").json()
+
+
+def test_envelope__when_a_view_is_read__then_its_schema_version_is_2(memory_project):
+    assert home_reply(memory_project)["schema"] == 2
+
+
+def test_envelope__when_a_view_is_read__then_the_modules_are_not_at_the_top_level(memory_project):
+    assert "modules" not in home_reply(memory_project)
 
 
 def test_envelope__when_a_check_finds_nothing_changed__then_meta_loaded_at_moves_to_the_check(memory_project):

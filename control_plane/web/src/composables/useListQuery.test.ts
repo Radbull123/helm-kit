@@ -56,6 +56,6 @@ test.each([
   ['a blank value', '/list?state=', 'open'],
   ['a blank value before a given one', '/list?state=&state=all', 'all'],
   ['repeated values', '/list?state=all&state=answered', 'all'],
-] as const)('useListQuery__when_the_url_holds_%s_for_a_single_value_filter__then_blanks_are_ignored_and_the_first_value_wins', async (_case, path, state) => {
+] as const)('useListQuery__when_the_url_holds_%s_for_a_single_value_filter__then_the_first_non_blank_value_is_read', async (_case, path, state) => {
   expect((await listOn('questions', path)).query.value.state).toBe(state);
 });

@@ -5,7 +5,7 @@ import { NO_PRIORITY, questionsGroups } from './listChips';
 type QuestionsView = components['schemas']['QuestionsView'];
 const QUESTIONS: QuestionsView = {
   rows: [], q: '', state: 'open', module: '', priority: '', blocking: false, sort: 'priority', direction: 'asc',
-} as unknown as QuestionsView;
+};
 const link = (): string => '/questions';
 
 test.each([
