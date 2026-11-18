@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 import shutil
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -148,7 +148,12 @@ def uv_failure(result: CommandResult, pyproject: Path) -> str:
         causes = [line.lstrip() for line in result.stderr.splitlines() if line.lstrip().startswith(CAUSE_PREFIX)]
         cause = causes[-1].removeprefix(CAUSE_PREFIX).lstrip() if causes else error_line
         fixes = tuple(fix.format(cause=cause) for fix in NETWORK_FIX)
-    return error_line.removesuffix(".") + "".join(FIX_LINE_START + fix for fix in fixes)
+    return error_line.removesuffix(".") + fix_lines(fixes)
+
+
+def fix_lines(fixes: Sequence[str]) -> str:
+    """The kit's fixes, each on a line of its own after the tool's error line."""
+    return "".join(FIX_LINE_START + fix for fix in fixes)
 
 
 def failure_on_one_line(failure: str) -> str:
@@ -265,7 +270,7 @@ def npm_failure(result: CommandResult) -> str:
     """npm's first `npm error` line, which names the code, then the kit's fix when a download failed; npm's later
     lines are the detail and the log's path."""
     fixes = (NPM_DOWNLOAD_FIX,) if NPM_DOWNLOAD_MARK in result.stderr else ()
-    return first_line_starting(result, NPM_ERROR_PREFIX) + "".join(FIX_LINE_START + fix for fix in fixes)
+    return first_line_starting(result, NPM_ERROR_PREFIX) + fix_lines(fixes)
 
 
 class HarnessCli:
