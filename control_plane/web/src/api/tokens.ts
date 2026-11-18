@@ -1,4 +1,4 @@
-// Record text as the API splits it (screens/tokens.py): plain text, ids and PRs, named by the generated types.
+// Record text as the API splits it (views/tokens.py): plain text, ids and PRs, named by the generated types.
 import type { components } from './types.gen';
 
 export type TextToken = components['schemas']['TextToken'];

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A path no screen draws (pages.py:86).
+// A path no screen draws (pages.py NOT_FOUND).
 import Page from '../components/Page.vue';
 </script>
 
