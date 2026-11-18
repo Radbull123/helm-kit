@@ -48,6 +48,8 @@ from harness_control_plane.owner.keys import KEY_NAME
 from kit.tests.helm_kit_runs import make_repo
 
 OWNER_HOST_NAME = "helm-cp.localhost"
+LOCK_FILE_MODE = 0o600
+REPORTED_PORT_SEARCH = range(18900, 18999)  # above every preferred port: a port the stand-in front end claims and never binds
 FORM_TYPE = "application/x-www-form-urlencoded"
 # What `unlock` must say when no Control Plane serves: the state it found, and the command that moves past it.
 NOT_RUNNING = ("is not running for", "start it with: harness web")
@@ -172,7 +174,7 @@ def an_unreadable_record(project: Path, memory: Path) -> int | None:
 
 def a_lock_held_with_no_record(project: Path, memory: Path) -> int | None:
     lock_file(project, memory).parent.mkdir(parents=True, exist_ok=True)
-    held = os.open(lock_file(project, memory), os.O_RDWR | os.O_CREAT, 0o600)
+    held = os.open(lock_file(project, memory), os.O_RDWR | os.O_CREAT, LOCK_FILE_MODE)
     fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
     return held
 
@@ -242,7 +244,7 @@ def test_control_plane__when_running__then_both_servers_listen_on_127_0_0_1_only
 def test_harness_web__when_the_front_end_reports_another_address__then_it_starts_nothing(
     tmp_path, project, owner_environ, start_harness_web
 ):
-    reported_port = next(port for port in range(18900, 18999) if port_is_free(port))
+    reported_port = next(port for port in REPORTED_PORT_SEARCH if port_is_free(port))
     node_folder = stand_in_node(tmp_path / "node-bin", FALSE_REPORT_NODE.format(python=sys.executable, port=reported_port))
     environ = {**owner_environ, "PATH": f"{node_folder}{os.pathsep}{owner_environ['PATH']}"}
     web = start_harness_web(project, environ)

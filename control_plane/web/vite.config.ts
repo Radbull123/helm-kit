@@ -1,7 +1,6 @@
 // The page a person opens: on 127.0.0.1 only, it tells the launcher the port it took and hands every path but its
 // own to the API, with Host, Origin and cookies unchanged.
 import { closeSync, writeSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import { defineConfig, type Plugin } from 'vite';
 
 const LOOPBACK_HOST = '127.0.0.1';
@@ -17,9 +16,12 @@ function portReport(): Plugin {
     configureServer(server) {
       const httpServer = server.httpServer;
       httpServer?.once('listening', () => {
-        const { address, port } = httpServer.address() as AddressInfo;
+        const bound = httpServer.address();
         const reportFd = Number(launcher.HELM_CP_REPORT_FD);
-        writeSync(reportFd, `${JSON.stringify({ address, port })}\n`);
+        // A server on a host and port is bound to an AddressInfo; anything else closes the pipe unreported, and nothing starts.
+        if (bound !== null && typeof bound !== 'string') {
+          writeSync(reportFd, `${JSON.stringify({ address: bound.address, port: bound.port })}\n`);
+        }
         closeSync(reportFd);
       });
     },

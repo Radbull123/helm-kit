@@ -52,6 +52,8 @@ RUN_FOLDER = Path(".harness") / "state" / "control-plane"
 LOOPBACK = "127.0.0.1"
 PREFERRED_PORT_FIRST, PREFERRED_PORT_COUNT, RUN_KEY_DIGITS = 18766, 100, 12  # the spec's rules, §7.1
 START_SECONDS, STOP_SECONDS, POLL_SECONDS = 30, 10, 0.05
+FETCH_SECONDS = 10  # a reply through Vite's proxy, the first one compiling nothing
+CONNECT_SECONDS = 2  # a loopback connect answers at once or is refused
 URL_LINE = re.compile(r"^Control Plane: http://127\.0\.0\.1:(\d+)/$", re.MULTILINE)
 UNLOCK_URL = re.compile(r"Type it at http://helm-cp\.localhost:(\d+)/owner/unlock")
 UNLOCK_CODE = re.compile(r"^Unlock code: (\S+)$", re.MULTILINE)
@@ -127,7 +129,7 @@ def port_is_free(port: int) -> bool:
 
 def accepts(host: str, port: int) -> bool:
     try:
-        socket.create_connection((host, port), timeout=2).close()
+        socket.create_connection((host, port), timeout=CONNECT_SECONDS).close()
     except OSError:
         return False
     return True
@@ -151,7 +153,7 @@ def wait_until(condition: Callable[[], bool], timeout: float, what: str) -> None
 
 def fetch(port: int, path: str, host: str, method: str = "GET", headers: Mapping[str, str] | None = None,
           body: bytes | None = None, connect_to: str = LOOPBACK) -> Reply:
-    connection = http.client.HTTPConnection(connect_to, port, timeout=10)
+    connection = http.client.HTTPConnection(connect_to, port, timeout=FETCH_SECONDS)
     try:
         connection.request(method, path, body=body, headers={"Host": host, **(headers or {})})
         answer = connection.getresponse()
@@ -179,7 +181,7 @@ class HarnessWeb:
         self.project = project
         self.front_end_pid: int | None = None
         self.lines: list[str] = []
-        self.changed = threading.Condition()
+        self.lines_guard = threading.Lock()
         self.process = subprocess.Popen(
             [str(project / "harness/bin/harness"), "web", *arguments], cwd=project, env=dict(environ),
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
@@ -188,12 +190,11 @@ class HarnessWeb:
 
     def _read(self) -> None:
         for line in self.process.stdout:
-            with self.changed:
+            with self.lines_guard:
                 self.lines.append(line.rstrip("\n"))
-                self.changed.notify_all()
 
     def output(self) -> str:
-        with self.changed:
+        with self.lines_guard:
             return "\n".join(self.lines)
 
     def has_url(self) -> bool:
