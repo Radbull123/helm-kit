@@ -12,3 +12,9 @@ export const FIELD_LOOK = 'w-[min(300px,34vw)] rounded-full border border-line b
 export const PAGE_WIDTH_LOOK = 'mx-auto max-w-[1500px] px-5 max-wide:px-4';
 /** .cards (stylesheet.py:69): the grid every list of cards sits in. */
 export const CARDS_LOOK = 'grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3.5';
+
+export type LabelHue = 'plain' | 'purple' | 'green' | 'blue' | 'red';
+export type BtnLook = 'plain' | 'primary' | 'quiet';
+export type SortDirection = 'asc' | 'desc';
+/** td.id, td.num, td.title (stylesheet.py:80), for the cells callers put in a DataTable. */
+export const CELL_LOOKS = { id: 'whitespace-nowrap', num: 'whitespace-nowrap text-muted', title: 'text-strong' } as const;

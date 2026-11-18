@@ -75,7 +75,7 @@ Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
 - `--memory DIR` shows another memory folder, for example a copy. Without it, the Control Plane uses `HARNESS_WEB_MEMORY_ROOT`, else `<project>/<memory>`. The folder must hold a `modules/` folder or the `STANDARD.md` every memory starts with, or the Control Plane does not start.
 - `harness web` takes no other options except `--help`.
 - The page is served by Vite from `harness/control_plane/web/node_modules`, which helm-kit installs; nothing is downloaded at start. Vite and the API both listen on 127.0.0.1 only.
-- Vite draws the app itself: Home, the Not found page for an address no page claims, and, from the next commit, the design book. It hands `/api` and every page it does not draw yet to the API, and never serves its own `package.json`, lock or configuration files.
+- Vite draws the app itself: Home, the design book (`/design`) and the Not found page for an address no page claims. It hands `/api` and every page it does not draw yet to the API, and never serves its own `package.json`, lock or configuration files.
 - Only one Control Plane runs per project and memory folder. A second `harness web` for the same pair says where the first one runs, and stops.
 - `harness web` starts nothing, exits 2 and says the fix in one line each when:
   - `node` is not on PATH: `harness web: node is not on PATH; install Node.js <range>, for example: brew install node`;

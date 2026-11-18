@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One shape for every object: kind, id and priority; title; one context line; status and labels; one foot line
 // (stylesheet.py:66-70, 136, 143; components.py:55-59). Each row is drawn only when given; the default slot sits
-// straight in the card, in ink, as the book's swatches did (book.py:62-65, stylesheet.py:145).
+// straight in the card, in ink, as the design book's swatches sit in it (stylesheet.py:145).
 import { computed } from 'vue';
 import { recordPath } from '../paths';
 import { SQUARE_FOCUS_LOOK } from './looks';

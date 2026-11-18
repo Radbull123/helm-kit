@@ -1,0 +1,105 @@
+<script setup lang="ts">
+// The design book: every part, drawn from fixed samples by the same components the screens use, so it cannot drift from them.
+import Btn from '../components/Btn.vue';
+import Card from '../components/Card.vue';
+import DataTable from '../components/DataTable.vue';
+import Label from '../components/Label.vue';
+import { CARDS_LOOK, CELL_LOOKS, MONO_LOOK } from '../components/looks';
+import Note from '../components/Note.vue';
+import Page from '../components/Page.vue';
+import Pill from '../components/Pill.vue';
+import Pri from '../components/Pri.vue';
+import SortHeader from '../components/SortHeader.vue';
+import TextFilter from '../components/TextFilter.vue';
+import TextLink from '../components/TextLink.vue';
+import TokenText from '../components/TokenText.vue';
+import Tool from '../components/Tool.vue';
+import Toolbar from '../components/Toolbar.vue';
+import Tools from '../components/Tools.vue';
+import { recordPath } from '../paths';
+import {
+  BOOK_PATH, CARD_LEAD, LEAD, RULES, SAMPLE_CARDS, SAMPLE_COLUMNS, SAMPLE_FILTER_PLACEHOLDER, SAMPLE_LABELS, SAMPLE_NOTE,
+  SAMPLE_PR_BASE, SAMPLE_PRIORITIES, SAMPLE_ROWS, SAMPLE_STATUSES, SAMPLE_STATUS_TOOLS, SAMPLE_TOKENS, SWATCH_LOOKS, TOKEN_GROUPS,
+} from './designBookSamples';
+
+const LEAD_LOOK = '-mt-1.5 mb-0 max-w-[76ch] text-muted';  // .muted.lead (stylesheet.py:19, 147)
+const ROW_OF_PARTS = 'flex flex-wrap items-center gap-1.5';  // .tools without a name (42)
+</script>
+
+<template>
+  <Page>
+    <h1>Design book</h1>
+    <p :class="LEAD_LOOK">{{ LEAD }}</p>
+
+    <h2>Rules</h2>
+    <ul class="m-0 max-w-[80ch] list-disc pl-5"><li v-for="rule in RULES" :key="rule">{{ rule }}</li></ul>
+
+    <h2>Colour tokens</h2>
+    <div class="grid grid-cols-[repeat(auto-fit,minmax(210px,1fr))] gap-3">
+      <Card v-for="group in TOKEN_GROUPS" :key="group.title">
+        <template #title>{{ group.title }}</template>
+        <div v-for="name in group.names" :key="name" class="flex items-center gap-2.5">
+          <i :class="['block size-[34px] rounded-lg border border-line', SWATCH_LOOKS[name]]"></i>
+          <span :class="MONO_LOOK">--{{ name }}</span>
+        </div>
+      </Card>
+    </div>
+
+    <h2>Status pill</h2>
+    <div :class="ROW_OF_PARTS"><Pill v-for="status in SAMPLE_STATUSES" :key="status" :status="status" /></div>
+
+    <h2>Priority and labels</h2>
+    <div :class="ROW_OF_PARTS">
+      <Pri v-for="priority in SAMPLE_PRIORITIES" :key="priority" :priority="priority" />
+      <Label v-for="label in SAMPLE_LABELS" :key="label.text" :text="label.text" :hue="label.hue" />
+    </div>
+
+    <h2>Tool buttons (filter, sort)</h2>
+    <Toolbar>
+      <Tools name="Status">
+        <Tool v-for="tool in SAMPLE_STATUS_TOOLS" :key="tool.text" :to="BOOK_PATH" :active="tool.active" :count="tool.count">{{ tool.text }}</Tool>
+      </Tools>
+      <Tools name="Text"><TextFilter :action="BOOK_PATH" :hidden="[]" text="" :placeholder="SAMPLE_FILTER_PLACEHOLDER" /></Tools>
+    </Toolbar>
+
+    <h2>Buttons</h2>
+    <div :class="ROW_OF_PARTS">
+      <Btn look="primary" type="button">Approve</Btn>
+      <Btn type="button">Send as note, keep open</Btn>
+      <Btn type="button">↓ Next</Btn>
+      <Btn look="quiet" type="button">← List</Btn>
+    </div>
+
+    <h2>Card: one shape for every object</h2>
+    <p :class="LEAD_LOOK">{{ CARD_LEAD }}</p>
+    <div :class="CARDS_LOOK">
+      <Card v-for="card in SAMPLE_CARDS" :key="card.id" :kind="card.kind" :record-id="card.id" :priority="card.priority"
+            :context="card.context" :foot="card.foot">
+        <template #title>{{ card.title }}</template>
+        <template #chips>
+          <Pill :status="card.status" />
+          <Label v-for="label in card.labels" :key="label.text" :text="label.text" :hue="label.hue" />
+        </template>
+      </Card>
+    </div>
+
+    <h2>Table with a sortable heading</h2>
+    <DataTable>
+      <template #head>
+        <SortHeader v-for="column in SAMPLE_COLUMNS" :key="column.text" :text="column.text" :to="BOOK_PATH" :direction="column.direction" />
+      </template>
+      <tr v-for="row in SAMPLE_ROWS" :key="row.id">
+        <td><Pri :priority="row.priority" /></td>
+        <td :class="CELL_LOOKS.id"><TextLink :to="recordPath(row.id)" mono>{{ row.id }}</TextLink></td>
+        <td :class="CELL_LOOKS.title">{{ row.title }}</td>
+        <td><Pill :status="row.status" /></td>
+      </tr>
+    </DataTable>
+
+    <h2>Record text</h2>
+    <p class="m-0"><TokenText :tokens="SAMPLE_TOKENS" :pr-url-base="SAMPLE_PR_BASE" /></p>
+
+    <h2>Note</h2>
+    <Note>{{ SAMPLE_NOTE }}</Note>
+  </Page>
+</template>

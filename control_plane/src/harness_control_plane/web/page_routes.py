@@ -42,8 +42,3 @@ def search(request: Request, query: QueryValues) -> Response:
 @page_router.get("/waiting")
 def waiting(request: Request, types: WaitingTypes, query: QueryValues, access: Annotated[OwnerAccess, Depends(owner_access_of)]) -> Response:
     return serve_page(request, "waiting", ScreenArgs(argument="", query=query, choices=types, owner_access=access))
-
-
-@page_router.get("/design")
-def design(request: Request) -> Response:
-    return serve_page(request, "design", ScreenArgs(argument="", query={}))

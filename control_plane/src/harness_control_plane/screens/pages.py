@@ -8,7 +8,6 @@ from datetime import date
 
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.design import components
-from harness_control_plane.design.book import design_book
 from harness_control_plane.design.components import (
     NavLink,
     SectionText,
@@ -341,9 +340,6 @@ class PageDrawer:
         rows = [[f'<td class="id">{id_link(item.id, mono=True)}</td>', f"<td>{esc(item.kind_label)}</td>", f"<td>{pill(item.status)}</td>", created_cell(item.created), f'<td class="title">{esc(item.title)}</td>']
                 for item in view.hits]
         return Drawn(title="Search", body=page(f'<h1>Search: {esc(query)}<span class="n">{len(view.hits)}</span></h1>{table(head, rows)}'))
-
-    def draw_design(self) -> Drawn:
-        return Drawn(title="Design book", body=design_book(), current="design")
 
     def top_links(self, modules: list[str], waiting_count: int | None) -> list[NavLink]:
         waiting_html = "Waiting for you" + ("" if waiting_count is None else components.count_badge(waiting_count))

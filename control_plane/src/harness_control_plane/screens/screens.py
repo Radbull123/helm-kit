@@ -17,11 +17,7 @@ from harness_control_plane.views.search import SearchQuery, SearchView, search_v
 from harness_control_plane.views.waiting import WaitingQuery, WaitingView, waiting_view
 
 
-class DesignView(FrozenModel):
-    """The design book has no data of its own: it is drawn from fixed samples."""
-
-
-ScreenView = BoardView | RecordView | QuestionsView | DecisionsView | SearchView | WaitingView | DesignView
+ScreenView = BoardView | RecordView | QuestionsView | DecisionsView | SearchView | WaitingView
 Build = Callable[[Snapshot, "ScreenArgs"], ScreenView | None]
 Draw = Callable[[PageDrawer, ScreenView, "ScreenArgs", list[str]], Drawn]
 Redirect = Callable[[ScreenView], str | None]
@@ -98,14 +94,6 @@ def draw_waiting(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules
     return drawer.draw_waiting(cast(WaitingView, view), access_line(access), reply_drawer(drawer, access))
 
 
-def build_design(snapshot: Snapshot, args: ScreenArgs) -> ScreenView | None:
-    return DesignView()
-
-
-def draw_design(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules: list[str]) -> Drawn:
-    return drawer.draw_design()
-
-
 def draw_search(drawer: PageDrawer, view: ScreenView, args: ScreenArgs, modules: list[str]) -> Drawn:
     return drawer.draw_search(cast(SearchView, view), args.query.get("q", ""))
 
@@ -119,6 +107,5 @@ SCREENS: dict[str, Screen] = {
         Screen(name="decisions", build=build_decisions, draw=draw_decisions),
         Screen(name="search", build=build_search, draw=draw_search, redirect=to_found_record),
         Screen(name="waiting", build=build_waiting, draw=draw_waiting),
-        Screen(name="design", build=build_design, draw=draw_design),
     )
 }
