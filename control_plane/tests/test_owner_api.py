@@ -8,6 +8,7 @@ import json
 import math
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from http.cookies import SimpleCookie
 from pathlib import Path
@@ -312,7 +313,9 @@ def test_owner_post__when_there_is_no_login__then_it_is_refused_before_its_body_
     async def send(message: dict) -> None:
         answered.append(message)
 
-    asyncio.run(app(scope, receive, send))
+    # Its own thread: a browser test earlier in the run can leave an event loop running in this one.
+    with ThreadPoolExecutor(max_workers=1) as thread:
+        thread.submit(asyncio.run, app(scope, receive, send)).result()
 
     assert [message["status"] for message in answered if message["type"] == "http.response.start"] == [403]
     assert body_reads == []
