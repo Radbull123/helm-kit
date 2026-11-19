@@ -28,7 +28,7 @@ watch(misplaced, (wrongKind) => {
 <template>
   <ScreenProblem :error="error" />
   <Page v-if="view && !misplaced">
-    <div :class="[ROW_LOOK, 'mb-2']"><TextLink :to="WAITING_PATH" :look="BACK_LOOK">← Waiting for you</TextLink></div>
+    <div :class="ROW_LOOK"><TextLink :to="WAITING_PATH" :look="BACK_LOOK">← Waiting for you</TextLink></div>
     <RecordPanel :view="view" :pr-url-base="meta?.pr_url_base ?? null" />
   </Page>
 </template>

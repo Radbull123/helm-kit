@@ -45,9 +45,9 @@ async function submit(): Promise<void> {
       <Note v-if="session.state === 'off'">{{ readOnlyLine(session.env_file) }}</Note>
       <OwnBox v-else-if="!onOwnerHost">Type the code on the owner host: <TextLink :to="session.unlock_url">{{ session.unlock_url }}</TextLink>.</OwnBox>
       <OwnBox v-else>
-        <p class="mt-0">Run <code :class="MONO_LOOK">harness web unlock</code> in your terminal and type the code here. It works once, for 5 minutes.</p>
+        <p class="my-4">Run <code :class="MONO_LOOK">harness web unlock</code> in your terminal and type the code here. It works once, for 5 minutes.</p>
         <Note v-if="refusal">{{ refusal }}</Note>
-        <form class="mt-3 flex flex-wrap items-center gap-2" @submit.prevent="submit">
+        <form class="flex flex-wrap items-center gap-2" @submit.prevent="submit">
           <label>Code <input v-model="code" name="code" :class="[FIELD_LOOK, FOCUS_LOOK]" autocomplete="off" autocapitalize="characters"
                              spellcheck="false" :maxlength="CODE_MAX_LENGTH" :placeholder="CODE_EXAMPLE" required></label>
           <Btn look="primary">Unlock</Btn>
