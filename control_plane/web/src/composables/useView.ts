@@ -10,6 +10,8 @@ export interface ViewState<Envelope extends ViewEnvelope> {
   readonly view: ComputedRef<Envelope['view'] | undefined>;
   readonly meta: ComputedRef<Meta | undefined>;
   readonly error: ComputedRef<ApiError | undefined>;
+  /** When the last load finished, in milliseconds; it moves on every load, also when the data came back equal. */
+  readonly dataUpdatedAt: ComputedRef<number>;
 }
 
 export function useView<Envelope extends ViewEnvelope>(source: MaybeRefOrGetter<ViewSource<Envelope>>): ViewState<Envelope> {
@@ -32,5 +34,6 @@ export function useView<Envelope extends ViewEnvelope>(source: MaybeRefOrGetter<
     view: computed(() => query.data.value?.view),
     meta: computed(() => query.data.value?.meta),
     error: computed(() => query.error.value ?? undefined),
+    dataUpdatedAt: computed(() => query.dataUpdatedAt.value),
   };
 }

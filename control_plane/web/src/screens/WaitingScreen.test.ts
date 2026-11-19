@@ -1,7 +1,7 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory } from 'vue-router';
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { BUILT_SCHEMA } from '../api/client';
 import { waitingView, type ListQuery, type WaitingEnvelope } from '../api/views';
 import type { WaitingItem } from '../blocks/waitingTypes';
@@ -47,4 +47,41 @@ test('waiting__when_no_item_is_asked_for__then_the_first_is_the_open_one', async
   const screen = await mountWaiting('/waiting', DEFAULTS, [DECISION, SECOND], '');
   const next = screen.findAll('a').find((link) => link.text() === '↓ Next');
   expect([screen.text().includes('1 of 2'), next?.attributes('href')]).toEqual([true, '/waiting?open=D-CTO-0008#r-D-CTO-0008']);
+});
+
+// The queue as the server answers it: a fresh object for equal data, which is what a refetch of an unchanged queue brings.
+function waitingEnvelope(): WaitingEnvelope {
+  return {
+    schema: BUILT_SCHEMA, meta: META,
+    view: { chosen: [], counts: { decision: 1 }, items: [{ ...DECISION, created: '2026-11-17' }], open_id: '', open_record: null, module: '',
+            priority: '', order: 'priority', previous_id: '', next_id: '' },
+  };
+}
+
+vi.mock('../api/views', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../api/views')>();
+  return { ...original, waitingView: vi.fn(original.waitingView) };
+});
+
+afterEach(() => vi.useRealTimers());
+
+test('waiting__when_the_clock_passes_midnight_and_an_unchanged_queue_is_read_again__then_the_waited_days_move_on', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 10, 18, 23, 50));
+  vi.mocked(waitingView).mockImplementation((query) => ({
+    key: ['/api/waiting', query],
+    load: () => Promise.resolve({ data: waitingEnvelope(), response: new Response(null, { status: 200 }) }),
+  }));
+  const queryClient = new QueryClient();
+  const router = createAppRouter(createMemoryHistory());
+  await router.push('/waiting');
+  const screen = mount(WaitingScreen, { global: { plugins: [router, [VueQueryPlugin, { queryClient }]] } });
+  await flushPromises();
+  expect(screen.text()).toContain('1 day');
+
+  vi.setSystemTime(new Date(2026, 10, 19, 0, 10));
+  await queryClient.refetchQueries();
+  await flushPromises();
+
+  expect(screen.text()).toContain('2 days');
 });

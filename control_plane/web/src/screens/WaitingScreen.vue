@@ -18,12 +18,9 @@ import { waitingGroups } from './waitingChips';
 import { rowMeta } from './waitingRows';
 
 const { query, linkTo } = useListQuery('waiting');
-const { view, meta, error } = useView(() => waitingView(query.value));
-// "waited" counts from the browser's date, read again whenever a view arrives, so a tab left open past midnight stays right.
-const today = computed(() => {
-  void view.value;
-  return new Date();
-});
+const { view, meta, error, dataUpdatedAt } = useView(() => waitingView(query.value));
+// "waited" counts from the browser's date at the last load. The view object stays the same when a load brings equal data, so the load time is what moves it.
+const today = computed(() => new Date(dataUpdatedAt.value));
 const groups = computed(() => (view.value ? waitingGroups(view.value, linkTo) : []));
 
 const QUEUE_ROW_LOOK = 'grid grid-cols-[28px_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 border-b border-line border-l-2 py-2.5 pr-4 pl-3.5 text-inherit no-underline '
