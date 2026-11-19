@@ -13,10 +13,11 @@ from fastapi import FastAPI
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import AttemptLog
-from harness_control_plane.owner.gate import OwnerGate
+from harness_control_plane.owner.desk import OwnerDesk
 from harness_control_plane.owner.keys import OwnerKey, OwnerKeySettings
 from harness_control_plane.owner.runner import CliRunner, OwnerRunner
 from harness_control_plane.owner.sessions import SessionStore
+from harness_control_plane.owner.transport import TransportCheck
 from harness_control_plane.owner.unlock import UnlockCodes
 from harness_control_plane.settings import WebSettings
 from harness_control_plane.snapshot import IndexCache
@@ -31,11 +32,11 @@ WRITES_OFF_LINE = "owner writes off: key missing or too short"
 logger = logging.getLogger("harness_control_plane")
 
 
-def owner_gate_for(owner_key: OwnerKey, settings: WebSettings, origin: PublicOrigin, clock: Callable[[], float]) -> OwnerGate:
+def owner_desk_for(owner_key: OwnerKey, settings: WebSettings, origin: PublicOrigin, clock: Callable[[], float], runner: OwnerRunner) -> OwnerDesk:
     """Fresh launch keys each start: a restart ends the login and every CSRF and confirm token."""
     launch_keys = owner_key.for_launch(secrets.token_bytes(LAUNCH_NONCE_BYTES))
-    return OwnerGate(sessions=SessionStore(launch_keys.session, started_at=clock()), keys=launch_keys, codes=UnlockCodes(owner_key),
-                     log=AttemptLog(settings.workspace_root), origin=origin, clock=clock)
+    return OwnerDesk(sessions=SessionStore(launch_keys.session, started_at=clock()), keys=launch_keys, codes=UnlockCodes(owner_key),
+                     log=AttemptLog(settings.workspace_root), origin=origin, transport=TransportCheck(origin), runner=runner, clock=clock)
 
 
 @asynccontextmanager
@@ -61,8 +62,9 @@ def create_app(settings: WebSettings, origin: PublicOrigin, *, layout: HarnessLa
         settings=settings,
         origin=origin,
         cache=IndexCache(settings),
-        owner_gate=owner_gate_for(owner_key, settings, origin, clock) if owner_key is not None else None,
-        runner=runner if runner is not None or owner_key is None else CliRunner(owner_key, settings.memory_root, harness_py=layout.harness_py),
+        desk=owner_desk_for(owner_key, settings, origin, clock, runner or CliRunner(owner_key, settings.memory_root, harness_py=layout.harness_py))
+        if owner_key is not None
+        else None,
     )
     if owner_key is None:
         logger.warning(WRITES_OFF_LINE)

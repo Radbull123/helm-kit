@@ -5,25 +5,23 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import Depends, Request
-from pydantic import BaseModel, ConfigDict, SkipValidation
+from pydantic import BaseModel, ConfigDict
 
 from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.owner.gate import OwnerGate
-from harness_control_plane.owner.runner import OwnerRunner
+from harness_control_plane.owner.desk import OwnerDesk
 from harness_control_plane.settings import WebSettings
 from harness_control_plane.snapshot import IndexCache
 
 
 class Services(BaseModel):
-    """Everything a route may use; `owner_gate` is None with no owner key, and `runner` None with no owner key and no injected runner; writes are then off."""
+    """Everything a route may use; `desk` is None without an owner key, and every owner write is then off."""
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     settings: WebSettings
     origin: PublicOrigin
     cache: IndexCache
-    owner_gate: OwnerGate | None
-    runner: Annotated[OwnerRunner | None, SkipValidation]  # a Protocol that is not runtime-checkable cannot be isinstance-checked
+    desk: OwnerDesk | None
 
 
 def services_of(request: Request) -> Services:

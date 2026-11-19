@@ -168,7 +168,7 @@ harness/bin/harness web
 
 Each Control Plane runs in the foreground, so each needs its own terminal. Run each unlock from its own project, with the same `--memory` if you gave one; it names that Control Plane's address. A copy of the memory, started with `--memory DIR`, runs beside the project's own.
 
-Every pane's owner pages live on `helm-cp.localhost`, and each login cookie is named for the port you open (`cp_owner_<port>`). So unlocking one pane neither reads nor ends another's login in the same browser.
+Every pane's owner screens live on `helm-cp.localhost`, and each login cookie is named for the port you open (`cp_owner_<port>`). So unlocking one pane neither reads nor ends another's login in the same browser.
 
 ### The pane's variables
 

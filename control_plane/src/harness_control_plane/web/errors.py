@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException
 from starlette.status import HTTP_404_NOT_FOUND, HTTP_422_UNPROCESSABLE_CONTENT, HTTP_500_INTERNAL_SERVER_ERROR
 
 from harness_control_plane.api.envelope import NOT_FOUND, EnvelopeResponse, error
+from harness_control_plane.owner.transport import OwnerRefused
 
 SERVER_ERROR_MESSAGE = "server error"
 INVALID_REQUEST_MESSAGE = "invalid request"
@@ -32,6 +33,11 @@ async def http_error(request: Request, failure: HTTPException) -> Response:
     return EnvelopeResponse(error(failure.detail), status_code=failure.status_code, headers=failure.headers)
 
 
+def owner_refused(request: Request, failure: OwnerRefused) -> Response:
+    """The desk already left the attempt's log line; the reply names the refusal the same way."""
+    return EnvelopeResponse(error(f"refused: {failure.refusal.reason}"), status_code=failure.refusal.status_code)
+
+
 async def invalid_request(request: Request, failure: RequestValidationError) -> Response:
     return EnvelopeResponse(error(INVALID_REQUEST_MESSAGE), status_code=HTTP_422_UNPROCESSABLE_CONTENT)
 
@@ -40,4 +46,5 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(HTTPException, http_error)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, invalid_request)  # type: ignore[arg-type]
     app.add_exception_handler(ViewNotFound, not_found)
+    app.add_exception_handler(OwnerRefused, owner_refused)  # type: ignore[arg-type]
     app.add_exception_handler(Exception, server_error)
