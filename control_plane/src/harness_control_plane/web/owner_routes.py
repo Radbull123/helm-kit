@@ -131,7 +131,10 @@ def make_preview(request: Request, owner: OwnerRequestDep, desk: DeskDep, servic
 
 @owner_writes_router.post("/replies", response_model=Envelope[CliResult], openapi_extra=FORM_BODY)
 def make_reply(request: Request, owner: OwnerRequestDep, desk: DeskDep, services: ServicesDep) -> EnvelopeResponse:
-    """The confirm token is spent before the CLI runs, so a double click writes once; a written or stopped write is the CLI's result."""
-    result = desk.write(request.url.path, owner)
-    services.cache.refresh_now()
+    """Spends the confirm token before the CLI runs, so a double click writes once, then answers the CLI's result: written or stopped,
+    or a 409 naming why it refused. Memory is read again before either answer, so the next read shows what the CLI saw."""
+    try:
+        result = desk.write(request.url.path, owner)
+    finally:
+        services.cache.refresh_now()
     return owner_reply(services, result)

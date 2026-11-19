@@ -183,7 +183,8 @@ export interface paths {
         put?: never;
         /**
          * Make Reply
-         * @description The confirm token is spent before the CLI runs, so a double click writes once; a written or stopped write is the CLI's result.
+         * @description Spends the confirm token before the CLI runs, so a double click writes once, then answers the CLI's result: written or stopped,
+         *     or a 409 naming why it refused. Memory is read again before either answer, so the next read shows what the CLI saw.
          */
         post: operations["make_reply_api_owner_replies_post"];
         delete?: never;

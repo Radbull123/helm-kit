@@ -275,6 +275,24 @@ def test_reply__when_the_cli_refuses_the_write__then_it_is_refused_naming_the_ne
     assert CHANGED_TAG in refused.json()["error"]
 
 
+def test_reply__when_the_cli_refuses_because_the_record_changed__then_the_next_read_already_shows_the_change(read_memory_project, owner_key_set):
+    decision = read_memory_project.memory_dir / "decisions" / f"{VERDICT_ON}.md"
+
+    def the_record_changes_under_the_owner() -> None:
+        decision.write_text(decision.read_text().replace("status: pending-review", "status: active"))
+
+    runner = ScriptedRunner(written=CHANGED, on_write=the_record_changes_under_the_owner)
+    client = owner_client(owner_app(read_memory_project, runner=runner, refresh_seconds=NEVER_DUE_SECONDS))
+    login = log_in(client, time.time())
+    assert VERDICT_ON in waiting_ids(client)
+    confirm = preview_confirm(client, login, verdict_fields(login.csrf))
+
+    refused = post_form(client, REPLIES, verdict_fields(login.csrf, confirm=confirm), login.headers())
+
+    assert refused.status_code == 409
+    assert VERDICT_ON not in waiting_ids(client)
+
+
 SendAttempt = Callable[[], Response]
 
 
