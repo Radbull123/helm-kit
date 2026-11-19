@@ -318,6 +318,8 @@ def test_owner_post__when_there_is_no_login__then_it_is_refused_before_its_body_
         thread.submit(asyncio.run, app(scope, receive, send)).result()
 
     assert [message["status"] for message in answered if message["type"] == "http.response.start"] == [403]
+    reply_body = b"".join(message["body"] for message in answered if message["type"] == "http.response.body")
+    assert json.loads(reply_body)["error"] == "refused: session"
     assert body_reads == []
 
 
