@@ -18,9 +18,10 @@ export const ROW_LOOK = 'flex flex-wrap items-center gap-2 text-[13px] text-mute
 
 export type LabelHue = 'plain' | 'purple' | 'green' | 'blue' | 'red';
 export type BtnLook = 'plain' | 'primary' | 'quiet';
-/** A button's shape, and its three looks; a link takes them too, to look like a quiet button. */
-export const BTN_BASE = 'inline-block cursor-pointer whitespace-nowrap rounded-lg border px-3.5 py-1.5 text-[13px] leading-[1.4] no-underline '
+/** A button's shape without its display (for a link that is hidden at some widths), the same shape as a block, and its three looks; a link takes them too, to look like a quiet button. */
+export const BTN_SHAPE = 'cursor-pointer whitespace-nowrap rounded-lg border px-3.5 py-1.5 text-[13px] leading-[1.4] no-underline '
   + 'hover:no-underline aria-disabled:pointer-events-none aria-disabled:opacity-35';
+export const BTN_BASE = `inline-block ${BTN_SHAPE}`;
 export const BTN_LOOKS: Readonly<Record<BtnLook, string>> = {
   plain: 'border-line bg-raised font-semibold text-ink hover:border-faint',
   primary: 'border-accent-solid bg-accent-solid font-semibold text-on-solid',

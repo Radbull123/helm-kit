@@ -5,7 +5,7 @@ import { waitingView } from '../api/views';
 import OwnerAccess from '../blocks/OwnerAccess.vue';
 import RecordPanel from '../blocks/RecordPanel.vue';
 import FilterBar from '../components/FilterBar.vue';
-import { BTN_BASE, BTN_LOOKS, HEADING_COUNT_LOOK } from '../components/looks';
+import { BTN_BASE, BTN_LOOKS, BTN_SHAPE, HEADING_COUNT_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
 import Pri from '../components/Pri.vue';
 import ScreenProblem from '../components/ScreenProblem.vue';
@@ -28,7 +28,8 @@ const QUEUE_ROW_LOOK = 'grid grid-cols-[28px_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 
 const IDLE_ROW_LOOK = `${QUEUE_ROW_LOOK} border-l-transparent`;
 const OPENED_ROW_LOOK = `${QUEUE_ROW_LOOK} bg-accent-bg border-l-accent`;
 const STEP_LOOK = `${BTN_BASE} ${BTN_LOOKS.quiet}`;
-const LIST_STEP_LOOK = `${STEP_LOOK} hidden max-wide:inline-block`;
+// The list step has no `inline-block` of its own: BTN_BASE's would win over `hidden` on wide screens.
+const LIST_STEP_LOOK = `${BTN_SHAPE} ${BTN_LOOKS.quiet} hidden max-wide:inline-block`;
 
 // Nothing asked for: the first item is the open one.
 const opened = computed(() => {
