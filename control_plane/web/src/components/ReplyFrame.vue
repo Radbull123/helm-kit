@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The answer block's shell; a block with no heading has only its parts (`.reply`; `reply_frame` in components.py).
+// The answer block's shell; a block with no heading has only its parts.
 defineProps<{ heading?: string }>();
 </script>
 

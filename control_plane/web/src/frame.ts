@@ -1,5 +1,4 @@
-// What the frame draws from a view's meta: the top bar's links and the foot line
-// (pages.py BRAND_HTML, FOOT_PREFIX, SEARCH_PLACEHOLDER, top_links, frame).
+// What the frame draws from a view's meta: the brand, the top bar's links and search placeholder, and the foot line.
 import type { Meta } from './api/client';
 import { boardPath, DECISIONS_PATH, DESIGN_PATH, QUESTIONS_PATH, WAITING_PATH } from './paths';
 

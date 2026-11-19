@@ -1,4 +1,4 @@
-// What a list's sort headers link to and what its foot says when rows are held back (pages.py:125-129, 285-286 at 5ae3cfa).
+// What a list's sort headers link to and what its foot says when rows are held back.
 import type { SortDirection } from '../components/looks';
 
 export type SortState = { readonly sort: string; readonly direction: string };

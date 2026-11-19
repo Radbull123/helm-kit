@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Record text: an id links to its record, a PR links only when the PR base is set, and the rest stays text (pages.py PageDrawer.linked).
+// Record text: an id links to its record, a PR links only when the PR base is set, and the rest stays text.
 import { isIdToken, isPrToken, type Token } from '../api/tokens';
 import { recordPath } from '../paths';
 import TextLink from './TextLink.vue';

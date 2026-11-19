@@ -1,4 +1,4 @@
-// The board's filter rows (pages.py:148-155 at 5ae3cfa): the chips it shows and the list each one links to.
+// The board's filter rows: the chips it shows and the list each one links to.
 import type { components } from '../api/types.gen';
 import type { ListQuery } from '../api/views';
 import { filterChip, type FilterChip, type FilterGroup } from '../components/filters';

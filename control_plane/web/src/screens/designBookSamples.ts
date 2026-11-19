@@ -1,4 +1,4 @@
-// The design book's fixed samples, from design/book.py at 6cb0a52 as the owner's commit anonymised them; nothing here is memory.
+// The design book's fixed samples, anonymised; nothing here is memory.
 import type { ApiError } from '../api/client';
 import type { RecordKind, Token } from '../api/tokens';
 import type { LabelHue, SortDirection } from '../components/looks';
