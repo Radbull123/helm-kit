@@ -12,12 +12,11 @@ from starlette.status import HTTP_200_OK, HTTP_404_NOT_FOUND, HTTP_405_METHOD_NO
 from harness_control_plane.api.envelope import Envelope, EnvelopeResponse, ErrorEnvelope, envelope
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.keys import ENV_FILE_NAME
+from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession
 from harness_control_plane.owner.transport import (
     FORM_TYPE,
-    HTTP_BAD_REQUEST,
-    HTTP_CONFLICT,
     HTTP_FORBIDDEN,
     HTTP_LENGTH_REQUIRED,
     HTTP_TOO_LARGE,
@@ -27,7 +26,7 @@ from harness_control_plane.owner.transport import (
 from harness_control_plane.settings import shown_from_home
 from harness_control_plane.views.queue import ReplyType, reply_type_of
 from harness_control_plane.web.services import Services, ServicesDep
-from harness_control_plane.web.write_gate import HOST_HEADER, DeskDep, OwnerRequestDep, TypedCodeDep, write_gate
+from harness_control_plane.web.write_gate import DeskDep, OwnerRequestDep, TypedCodeDep, session_of, write_gate
 
 ENDS_AT_FORMAT = "%Y-%m-%d %H:%M UTC"
 
@@ -89,7 +88,7 @@ def owner_reply(services: Services, view: BaseModel) -> EnvelopeResponse:
 def read_session(request: Request, services: ServicesDep) -> EnvelopeResponse:
     """No gate: without an owner key the session is off, which is how the screens learn to offer no owner action."""
     desk = services.desk
-    session = desk.session(request.cookies.get(desk.cookie_name(), ""), request.headers.get(HOST_HEADER, "")) if desk is not None else None
+    session = session_of(request, desk) if desk is not None else None
     return owner_reply(services, session_view(services, session))
 
 

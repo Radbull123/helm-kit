@@ -1,5 +1,4 @@
-"""TransportCheck: what an owner POST's headers must say before its body is read (I4), in a fixed order, the first failure named;
-and the refusal every owner check raises, which the web layer answers with its status."""
+"""TransportCheck: what an owner POST's headers must say before its body is read (I4), in a fixed order, the first failure named."""
 
 from __future__ import annotations
 
@@ -7,34 +6,19 @@ import threading
 from collections import deque
 from collections.abc import Mapping
 
-from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
+from harness_control_plane.owner.refusal import Refusal
 
 FORM_TYPE = "application/x-www-form-urlencoded"
 SAME_ORIGIN = "same-origin"
 MAX_BODY_BYTES = 8192
 WRITES_PER_MINUTE = 20
 RATE_WINDOW_SECONDS = 60
-HTTP_BAD_REQUEST = 400
 HTTP_FORBIDDEN = 403
-HTTP_CONFLICT = 409
 HTTP_LENGTH_REQUIRED = 411
 HTTP_TOO_LARGE = 413
 HTTP_UNSUPPORTED_TYPE = 415
 HTTP_TOO_MANY = 429
-
-
-class Refusal(FrozenModel):
-    status_code: int
-    reason: str
-
-
-class OwnerRefused(Exception):
-    """An owner request stopped before anything was written; the web layer answers `refused: <reason>` with its status."""
-
-    def __init__(self, refusal: Refusal) -> None:
-        super().__init__(refusal.reason)
-        self.refusal = refusal
 
 
 class RateLimiter:

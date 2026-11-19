@@ -8,7 +8,7 @@ from starlette.exceptions import HTTPException
 from starlette.status import HTTP_404_NOT_FOUND, HTTP_422_UNPROCESSABLE_CONTENT, HTTP_500_INTERNAL_SERVER_ERROR
 
 from harness_control_plane.api.envelope import NOT_FOUND, EnvelopeResponse, error
-from harness_control_plane.owner.transport import OwnerRefused
+from harness_control_plane.owner.refusal import REFUSED_PREFIX, OwnerRefused
 
 SERVER_ERROR_MESSAGE = "server error"
 INVALID_REQUEST_MESSAGE = "invalid request"
@@ -35,7 +35,7 @@ async def http_error(request: Request, failure: HTTPException) -> Response:
 
 def owner_refused(request: Request, failure: OwnerRefused) -> Response:
     """The desk already left the attempt's log line; the reply names the refusal the same way."""
-    return EnvelopeResponse(error(f"refused: {failure.refusal.reason}"), status_code=failure.refusal.status_code)
+    return EnvelopeResponse(error(f"{REFUSED_PREFIX}{failure.refusal.reason}"), status_code=failure.refusal.status_code)
 
 
 async def invalid_request(request: Request, failure: RequestValidationError) -> Response:

@@ -62,7 +62,7 @@ def create_app(settings: WebSettings, origin: PublicOrigin, *, layout: HarnessLa
         settings=settings,
         origin=origin,
         cache=IndexCache(settings),
-        desk=owner_desk_for(owner_key, settings, origin, clock, runner or CliRunner(owner_key, settings.memory_root, harness_py=layout.harness_py))
+        desk=owner_desk_for(owner_key, settings, origin, clock, runner if runner is not None else CliRunner(owner_key, settings.memory_root, harness_py=layout.harness_py))
         if owner_key is not None
         else None,
     )

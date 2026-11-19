@@ -4,7 +4,7 @@ beyond the status a refusal carries, so the routes stay a thin mapping and the r
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import Literal
+from typing import Literal, TypeVar
 
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
@@ -15,21 +15,23 @@ from harness_control_plane.owner.runner import CliResult, OwnerRunner
 from harness_control_plane.owner.sessions import OwnerSession, SessionStore, UnlockResult
 from harness_control_plane.owner.spent_confirms import SpentConfirms
 from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, csrf_matches, csrf_token, issue_confirm
-from harness_control_plane.owner.transport import HTTP_BAD_REQUEST, HTTP_CONFLICT, HTTP_FORBIDDEN, OwnerRefused, Refusal, TransportCheck
+from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, REFUSED_PREFIX, OwnerRefused, Refusal
+from harness_control_plane.owner.transport import HTTP_FORBIDDEN, TransportCheck
 from harness_control_plane.owner.unlock import UnlockCodes
 
 ConfirmState = Literal["fresh", "invalid", "spent"]
+ParsedIn = TypeVar("ParsedIn")
+Parsed = TypeVar("Parsed")
 REASON_LIMIT = 200
 GRANTED = "granted"
 LOCKED = "locked"
-REFUSED_PREFIX = "refused: "
 FORM_REFUSAL = Refusal(status_code=HTTP_BAD_REQUEST, reason="form")
 SESSION_REFUSAL = Refusal(status_code=HTTP_FORBIDDEN, reason="session")
 CSRF_REFUSAL = Refusal(status_code=HTTP_FORBIDDEN, reason="csrf")
 CONFIRM_REFUSAL = Refusal(status_code=HTTP_FORBIDDEN, reason="confirm")
 CONFIRM_SPENT = Refusal(status_code=HTTP_CONFLICT, reason="confirm spent")
-# A code that starts no login, and what the owner is told: the statuses of today's unlock (I6).
-UNLOCK_REFUSALS: dict[UnlockResult, Refusal] = {
+# A code that starts no login, and the status and reason the owner is told (I6).
+UNLOCK_OUTCOME_REFUSALS: dict[UnlockResult, Refusal] = {
     "login-active": Refusal(status_code=HTTP_CONFLICT, reason="login active"),
     "malformed": Refusal(status_code=HTTP_BAD_REQUEST, reason="malformed"),
     "used": Refusal(status_code=HTTP_FORBIDDEN, reason="used"),
@@ -84,15 +86,18 @@ class OwnerDesk:
         """A login is read only from its cookie, and only on the owner host (I3)."""
         return self.sessions.find(cookie, self.clock()) if cookie and host == self.origin.owner_host() else None
 
-    def read_form(self, route: str, body: bytes) -> dict[str, str]:
+    def parsed(self, route: str, parse: Callable[[ParsedIn], Parsed], value: ParsedIn) -> Parsed:
+        """What `parse` reads from `value`; a form it refuses is a 400 with the attempt's log line."""
         try:
-            return form_fields(body)
+            return parse(value)
         except FormRefused as error:
             raise self.refused(route, FORM_REFUSAL) from error
 
-    def logged_in(self, route: str, host: str, cookie: str) -> OwnerSession:
+    def read_form(self, route: str, body: bytes) -> dict[str, str]:
+        return self.parsed(route, form_fields, body)
+
+    def logged_in(self, route: str, session: OwnerSession | None) -> OwnerSession:
         """The session a write needs, asked before its body is read."""
-        session = self.session(cookie, host)
         if session is None:
             raise self.refused(route, SESSION_REFUSAL)
         return session
@@ -105,17 +110,14 @@ class OwnerDesk:
         return OwnerRequest(session=session, fields=fields)
 
     def typed_code(self, route: str, body: bytes) -> str:
-        try:
-            return unlock_code(self.read_form(route, body))
-        except FormRefused as error:
-            raise self.refused(route, FORM_REFUSAL) from error
+        return self.parsed(route, unlock_code, self.read_form(route, body))
 
     def log_in(self, route: str, typed_code: str) -> OwnerSession:
         """The first valid code wins while no login is active; every outcome is logged."""
         now = self.clock()
         outcome = self.sessions.unlock(self.codes.read(typed_code, now), now)
         if outcome.session is None:
-            raise self.refused(route, UNLOCK_REFUSALS[outcome.result])
+            raise self.refused(route, UNLOCK_OUTCOME_REFUSALS[outcome.result])
         self.record(route, GRANTED)
         return outcome.session
 
@@ -130,10 +132,7 @@ class OwnerDesk:
         return self.sessions.cookie_value(session)
 
     def action_form(self, route: str, owner: OwnerRequest) -> OwnerForm:
-        try:
-            return owner_form(owner.fields)
-        except FormRefused as error:
-            raise self.refused(route, FORM_REFUSAL) from error
+        return self.parsed(route, owner_form, owner.fields)
 
     def record_result(self, route: str, action: OwnerAction, result: CliResult) -> None:
         outcome = f"{REFUSED_PREFIX}{result.reason[:REASON_LIMIT]}" if result.status == "refused" else result.status
@@ -145,6 +144,7 @@ class OwnerDesk:
         result = self.runner.run(form.action, dry_run=True)
         self.record_result(route, form.action, result)
         if result.status != "preview" or result.preview is None:
+            # record_result has already logged this attempt, so this raises without a second line.
             raise OwnerRefused(Refusal(status_code=HTTP_CONFLICT, reason=result.reason))
         confirm = issue_confirm(self.keys.confirm, owner.session.session_id, form.action, result.preview_digest(), self.clock())
         return PreviewOutcome(action=form.action, result=result, confirm=confirm)
@@ -162,6 +162,7 @@ class OwnerDesk:
         result = self.runner.run(form.action, dry_run=False)
         self.record_result(route, form.action, result)
         if result.status == "refused":
+            # record_result has already logged this attempt, so this raises without a second line.
             raise OwnerRefused(Refusal(status_code=HTTP_CONFLICT, reason=result.reason))
         return result
 

@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Request
 from starlette.status import HTTP_404_NOT_FOUND, HTTP_405_METHOD_NOT_ALLOWED
 
 from harness_control_plane.owner.desk import OwnerDesk, OwnerRequest
+from harness_control_plane.owner.sessions import OwnerSession
 from harness_control_plane.web.services import services_of
 
 ALLOWED_METHODS = "GET"
@@ -16,6 +17,11 @@ HOST_HEADER = "host"
 
 def desk_of(request: Request) -> OwnerDesk | None:
     return services_of(request).desk
+
+
+def session_of(request: Request, desk: OwnerDesk) -> OwnerSession | None:
+    """The login this request's cookie names on the host it came to, if any."""
+    return desk.session(request.cookies.get(desk.cookie_name(), ""), request.headers.get(HOST_HEADER, ""))
 
 
 def writes_off() -> HTTPException:
@@ -37,7 +43,7 @@ async def write_gate(request: Request) -> OwnerRequest:
         raise writes_off()
     route = request.url.path
     desk.check_transport(route, request.headers)
-    session = desk.logged_in(route, request.headers.get(HOST_HEADER, ""), request.cookies.get(desk.cookie_name(), ""))
+    session = desk.logged_in(route, session_of(request, desk))
     return desk.admit(route, session, await request.body())
 
 
