@@ -18,7 +18,7 @@ export const ROW_LOOK = 'flex flex-wrap items-center gap-2 text-[13px] text-mute
 
 export type LabelHue = 'plain' | 'purple' | 'green' | 'blue' | 'red';
 export type BtnLook = 'plain' | 'primary' | 'quiet';
-/** A button's shape without its display (for a link that is hidden at some widths), the same shape as a block, and its three looks; a link takes them too, to look like a quiet button. */
+/** A button's shape without its display (for a link that is hidden at some widths), and its three looks (BTN_BASE adds an inline block); a link takes them too, to look like a quiet button. */
 export const BTN_SHAPE = 'cursor-pointer whitespace-nowrap rounded-lg border px-3.5 py-1.5 text-[13px] leading-[1.4] no-underline '
   + 'hover:no-underline aria-disabled:pointer-events-none aria-disabled:opacity-35';
 export const BTN_BASE = `inline-block ${BTN_SHAPE}`;
@@ -37,7 +37,7 @@ export const WORDS_FIELD_LOOK = 'block min-h-[104px] w-full resize-y rounded-lg 
   + 'focus:border-transparent focus:outline-2 focus:-outline-offset-1 focus:outline-accent';
 /** A count beside a heading. */
 export const HEADING_COUNT_LOOK = 'ml-1.5 font-normal text-muted';
-/** A board column's card count; the Python board's `.col` rules are gone. */
+/** The card count shown in a board column's header. */
 export const COLUMN_COUNT_LOOK = 'text-[14px] text-muted';
 /** A record's section heading (`.sec h3`); the record's "From" heading shares it. */
 export const SECTION_HEADING_LOOK = 'mt-5 mb-[5px] text-[11px] font-semibold uppercase tracking-[.06em] text-faint';
