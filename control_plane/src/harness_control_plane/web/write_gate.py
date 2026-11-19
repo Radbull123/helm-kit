@@ -31,13 +31,14 @@ def require_desk(request: Request) -> OwnerDesk:
 
 
 async def write_gate(request: Request) -> OwnerRequest:
-    """The transport checks before the body is read, then the session cookie, the form and its CSRF token."""
+    """The transport checks and the session cookie before the body is read, then the form and its CSRF token."""
     desk = desk_of(request)
     if desk is None:
         raise writes_off()
     route = request.url.path
     desk.check_transport(route, request.headers)
-    return desk.admit(route, request.headers.get(HOST_HEADER, ""), request.cookies.get(desk.cookie_name(), ""), await request.body())
+    session = desk.logged_in(route, request.headers.get(HOST_HEADER, ""), request.cookies.get(desk.cookie_name(), ""))
+    return desk.admit(route, session, await request.body())
 
 
 async def unlock_gate(request: Request) -> str:

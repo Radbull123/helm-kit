@@ -90,11 +90,15 @@ class OwnerDesk:
         except FormRefused as error:
             raise self.refused(route, FORM_REFUSAL) from error
 
-    def admit(self, route: str, host: str, cookie: str, body: bytes) -> OwnerRequest:
-        """A write's session cookie, then its strictly parsed form, then the CSRF token bound to that session (I8)."""
+    def logged_in(self, route: str, host: str, cookie: str) -> OwnerSession:
+        """The session a write needs, asked before its body is read."""
         session = self.session(cookie, host)
         if session is None:
             raise self.refused(route, SESSION_REFUSAL)
+        return session
+
+    def admit(self, route: str, session: OwnerSession, body: bytes) -> OwnerRequest:
+        """A write's strictly parsed form, then the CSRF token bound to the session `logged_in` found (I8)."""
         fields = self.read_form(route, body)
         if not csrf_matches(self.keys.csrf, session.session_id, fields.get(CSRF_FIELD, "")):
             raise self.refused(route, CSRF_REFUSAL)

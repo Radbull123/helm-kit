@@ -3,6 +3,7 @@ each with the one attempts-log line it leaves."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import time
@@ -10,6 +11,7 @@ from collections.abc import Callable
 from functools import partial
 from http.cookies import SimpleCookie
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pytest
 from httpx2 import Response
@@ -291,6 +293,29 @@ def test_reply__when_the_cli_refuses_because_the_record_changed__then_the_next_r
 
     assert refused.status_code == 409
     assert VERDICT_ON not in waiting_ids(client)
+
+
+def test_owner_post__when_there_is_no_login__then_it_is_refused_before_its_body_is_read(read_memory_project, owner_key_set):
+    app = owner_app(read_memory_project, runner=ScriptedRunner())
+    body_reads: list[str] = []
+    answered: list[dict] = []
+    body = urlencode(verdict_fields("any")).encode()
+    headers = {**OWNER_POST_HEADERS, "Content-Length": str(len(body))}
+    scope = {"type": "http", "method": "POST", "path": PREVIEWS, "raw_path": PREVIEWS.encode(), "query_string": b"", "scheme": "http",
+             "http_version": "1.1", "server": ("testserver", 80), "client": ("testclient", 50000), "root_path": "",
+             "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()]}
+
+    async def receive() -> dict:
+        body_reads.append("read")
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    async def send(message: dict) -> None:
+        answered.append(message)
+
+    asyncio.run(app(scope, receive, send))
+
+    assert [message["status"] for message in answered if message["type"] == "http.response.start"] == [403]
+    assert body_reads == []
 
 
 SendAttempt = Callable[[], Response]
