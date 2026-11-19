@@ -111,7 +111,7 @@ export function previewRows(item: WaitingItem, choice: Choice, view: PreviewView
   ];
 }
 
-/** A spent confirmation and a changed item in the owner pages' words; the CLI names the tag the text has now (bin/harness.py TagChanged). */
+/** A spent confirmation and a changed item in the owner pages' words; the CLI names the tag the text has now. */
 export function refusalNote(item: WaitingItem, error: ApiError): RefusalNote {
   if (error.kind === 'refused' && error.reason === CONFIRM_SPENT) return { heading: 'Already used', text: SPENT_CONFIRM_LINE };
   const current = error.kind === 'refused' ? error.reason.match(REC_TAG)?.find((tag) => tag !== item.rec_tag) : undefined;

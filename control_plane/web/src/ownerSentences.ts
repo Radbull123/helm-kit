@@ -3,7 +3,7 @@ export const CODE_EXAMPLE = '7R2K-9DPA-M4QX-H1TB';
 const SPENT_CODE = 'This code was used or has expired: run harness web unlock again.';
 
 /** The server's refusal of a typed code, by its error, and what the owner does next. */
-export const UNLOCK_REFUSALS: Readonly<Record<string, string>> = {
+export const UNLOCK_SENTENCES: Readonly<Record<string, string>> = {
   'refused: used': SPENT_CODE,
   'refused: expired': SPENT_CODE,
   'refused: forged': SPENT_CODE,

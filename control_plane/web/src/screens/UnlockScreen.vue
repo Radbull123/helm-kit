@@ -12,7 +12,7 @@ import Page from '../components/Page.vue';
 import ScreenProblem from '../components/ScreenProblem.vue';
 import TextLink from '../components/TextLink.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
-import { CODE_EXAMPLE, readOnlyLine, UNLOCK_REFUSALS } from '../ownerSentences';
+import { CODE_EXAMPLE, readOnlyLine, UNLOCK_SENTENCES } from '../ownerSentences';
 import { WAITING_PATH } from '../paths';
 
 const CODE_MAX_LENGTH = 24;
@@ -23,7 +23,7 @@ const refusal = ref<string>();
 const onOwnerHost = computed(() => session.value !== undefined && new URL(session.value.unlock_url, window.location.href).origin === window.location.origin);
 
 function refusalSentence(problem: ApiError): string {
-  return (problem.kind === 'refused' ? UNLOCK_REFUSALS[problem.reason] : undefined) ?? problemSentence(problem);
+  return (problem.kind === 'refused' ? UNLOCK_SENTENCES[problem.reason] : undefined) ?? problemSentence(problem);
 }
 
 async function submit(): Promise<void> {

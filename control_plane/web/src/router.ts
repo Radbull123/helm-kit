@@ -42,7 +42,7 @@ const routes: readonly RouteRecordRaw[] = [
 
 export function createAppRouter(history: RouterHistory): Router {
   const router = createRouter({ history, routes: [...routes] });
-  // A board's title and top-bar link are named for its module, as the Python board's were (frame.ts navigationFor). A global hook runs on
+  // A board's title and top-bar link are named for its module. A global hook runs on
   // every navigation; a route's own beforeEnter skips a change of query or module, and the board would lose both.
   router.beforeResolve((to) => {
     if (to.name === BOARD_ROUTE) {
