@@ -14,25 +14,18 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.views.lists import oldest_first
 from harness_control_plane.views.repository import PENDING_REVIEW, RecordRepository, is_open_question
 from harness_control_plane.views.summary import TextSection
-from harness_control_plane.views.tokens import TextToken
 
 WaitingType = Literal["escalation", "held-default", "lead-answer", "owner-question", "helm-question", "decision"]
 ReplyType = WaitingType | Literal["open-question"]
 
 WAITING_TYPES: tuple[WaitingType, ...] = get_args(WaitingType)
 OPEN_QUESTION: ReplyType = "open-question"
-TYPE_LABELS: dict[ReplyType, str] = {
-    "escalation": "Escalation", "held-default": "Held default", "lead-answer": "Lead answer",
-    "owner-question": "Owner question", "helm-question": "Helm question", "decision": "Decision", OPEN_QUESTION: "Open question",
-}
 VERDICT_TYPES: frozenset[WaitingType] = frozenset({"held-default", "decision"})
-NOT_WAITING_LABEL = "Not in Waiting for you"
 OWNER_TAGS = frozenset({"owner", "owner-only", "taste"})
 AUTHORIZATION_KIND = "authorization"
 HELM_QUESTION_PREFIX = "Q-helm-"
 HELD_UNTIL_OK = "owner-ok"
 OPEN_ESCALATION = "open"
-NO_RECOMMENDATION_WORDS = frozenset({"", "none"})
 QUESTION_SECTION = "Question"
 OPTIONS_SECTION = "Options"
 DECISION_SECTION = OWN_SECTION_OF_KIND["decision"]
@@ -143,17 +136,6 @@ class WaitingBuilder:
         return self.items
 
 
-def has_recommendation(item: WaitingItem) -> bool:
-    """The bound record's own section is shown and says more than a bare `none`."""
-    own = next((section for section in item.sections if section.name == item.bound_section), None)
-    if own is None:
-        return False
-    if any(not isinstance(token, TextToken) for token in own.tokens):
-        return True
-    plain = "".join(token.text for token in own.tokens if isinstance(token, TextToken))
-    return plain.strip().strip(".").strip().lower() not in NO_RECOMMENDATION_WORDS
-
-
 def reply_item(repository: RecordRepository, waiting: list[WaitingItem], record_id: str) -> WaitingItem | None:
     """What a record page offers: the waiting item the record is shown or bound in; else an open question bound to itself; else nothing."""
     for item in waiting:
@@ -176,7 +158,3 @@ def reply_type_of(repository: RecordRepository, waiting: list[WaitingItem], targ
         return OPEN_QUESTION
     return None
 
-
-def type_label_of(repository: RecordRepository, waiting: list[WaitingItem], target_id: str, is_verdict: bool) -> str:
-    waiting_type = reply_type_of(repository, waiting, target_id, is_verdict)
-    return TYPE_LABELS[waiting_type] if waiting_type is not None else NOT_WAITING_LABEL

@@ -10,7 +10,6 @@ from pydantic import BaseModel, ConfigDict, SkipValidation
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.gate import OwnerGate
 from harness_control_plane.owner.runner import OwnerRunner
-from harness_control_plane.screens.pages import PageDrawer
 from harness_control_plane.settings import WebSettings
 from harness_control_plane.snapshot import IndexCache
 
@@ -23,7 +22,6 @@ class Services(BaseModel):
     settings: WebSettings
     origin: PublicOrigin
     cache: IndexCache
-    drawer: PageDrawer
     owner_gate: OwnerGate | None
     runner: Annotated[OwnerRunner | None, SkipValidation]  # a Protocol that is not runtime-checkable cannot be isinstance-checked
 

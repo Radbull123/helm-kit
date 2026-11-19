@@ -1,6 +1,5 @@
-// The page a person opens: on 127.0.0.1 only, it tells the launcher the port it took, draws the app, hands /api and the
-// pages the server still draws to the API (with Host, Origin and cookies unchanged), and serves nothing of its own folder
-// but the app.
+// The page a person opens: on 127.0.0.1 only, it tells the launcher the port it took, draws the app, hands `/api` to the API
+// (with Host, Origin and cookies unchanged), and serves nothing of its own folder but the app.
 import { closeSync, writeSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -14,10 +13,8 @@ const OWNER_HOST = 'helm-cp.localhost';
 // Vite injects this file's own URL when it bundles the config, so this is control_plane/web wherever the copy lives.
 const WEB_FOLDER = fileURLToPath(new URL('.', import.meta.url));
 const STRICT_PORT_ON = '1';
-// Pages the server still draws; each slice that draws a screen in Vue takes its prefix out. Everything else is the app's.
-const SERVER_PAGES = ['r', 'waiting', 'owner'];
-// Any number of leading slashes, since the API's PathNormaliser reads `//api//home` as `/api/home`.
-const API_PATHS = `^/+(?:api|${SERVER_PAGES.join('|')})(?:[/?]|$)`;
+// Any number of leading slashes, since the API's PathNormaliser reads `//api//home` as `/api/home`. Nothing else is the API's.
+const API_PATHS = '^/+api(?:[/?]|$)';
 // Vite 8.3.5's own default deny list, copied whole: a `deny` given here replaces the default rather than adding to it
 // (mergeWithDefaultsRecursively), and the default is not exported. Source: node_modules/vite/dist/node/chunks/node.js,
 // serverConfigDefaults.fs.deny (lines 25176-25183 in 8.3.5). Re-copy it whenever the vite pin moves.

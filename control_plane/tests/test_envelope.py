@@ -190,6 +190,12 @@ def test_api_error__when_a_request_fails__then_the_reply_is_an_error_envelope(me
     assert (reply.status_code, reply.json()) == (status, {"schema": 2, "error": message})
 
 
+@pytest.mark.parametrize("path", ["/api/home/", f"http://{OWN_HOST}//api//home", "/api//home"])
+def test_api_path__when_written_with_extra_slashes__then_it_is_the_same_view(memory_project, path):
+    client = api_client(memory_project)
+    assert client.get(path).json()["view"] == client.get("/api/home").json()["view"]
+
+
 @pytest.mark.parametrize("path", DOCUMENTATION_PATHS)
 def test_api__when_asked_for_its_own_documentation__then_it_serves_none(memory_project, path):
     reply = api_client(memory_project).get(path)

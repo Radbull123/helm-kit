@@ -1,8 +1,8 @@
 # Control Plane
 
-The control plane is a small local web page over one project's memory. It shows the board, the questions that wait for the owner and the records behind them. Anyone on the machine can read it. Only the owner can write through it, and only after an unlock: answers to questions, and digest verdicts (ok, no or clarify on a decision listed in a digest). The pane never writes memory itself. Each write runs the project's own `harness owner` command, which commits one record.
+The Control Plane is a small local web page over one project's memory. It shows the board, the questions that wait for the owner and the records behind them. Anyone on the machine can read it. Only the owner can write through it, and only after an unlock: answers to questions, and digest verdicts (ok, no or clarify on a decision listed in a digest). It never writes memory itself. Each write runs the project's own `harness owner` command, which commits one record.
 
-The Control Plane runs two servers, the front-end server you open and the API behind it, and both listen on `127.0.0.1` only. It refuses a request whose `Host` is not `127.0.0.1`, `localhost` or `helm-cp.localhost` with the port you open. Owner pages work only on `http://helm-cp.localhost:<port>`, at that same port. The front-end server serves no file outside `control_plane/web`, so never the project's `.env`, and inside that folder it keeps back `.env` files, keys and certificates, `.npmrc`, `.yarnrc.yml` and `.git`. CORS is off, so no reply lets another site's page read it. Every page carries `frame-ancestors 'none'` and `X-Frame-Options: DENY`, so no other page can frame it.
+The Control Plane runs two servers, the front-end server you open and the API behind it, and both listen on `127.0.0.1` only. It refuses a request whose `Host` is not `127.0.0.1`, `localhost` or `helm-cp.localhost` with the port you open. The owner's screens work only on `http://helm-cp.localhost:<port>`, at that same port. The front-end server serves no file outside `control_plane/web`, so never the project's `.env`, and inside that folder it keeps back `.env` files, keys and certificates, `.npmrc`, `.yarnrc.yml` and `.git`. CORS is off, so no reply lets another site's page read it. Every page carries `frame-ancestors 'none'` and `X-Frame-Options: DENY`, so no other page can frame it.
 
 Every variable named below is listed, with its default, in `../.env.example`.
 
@@ -75,7 +75,7 @@ Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
 - `--memory DIR` shows another memory folder, for example a copy. Without it, the Control Plane uses `HARNESS_WEB_MEMORY_ROOT`, else `<project>/<memory>`. The folder must hold a `modules/` folder or the `STANDARD.md` every memory starts with, or the Control Plane does not start.
 - `harness web` takes no other options except `--help`.
 - The page is served by Vite from `harness/control_plane/web/node_modules`, which helm-kit installs; nothing is downloaded at start. Vite and the API both listen on 127.0.0.1 only.
-- Vite draws the app itself: Home, the design book (`/design`), each module's board (`/modules/<module>/board`), Questions (`/questions`), Decisions (`/decisions`), Search (`/search`), each record at its kind's collection (`/tasks/<id>`, `/questions/<id>`, `/decisions/<id>`, `/escalations/<id>`, `/evidence/<id>`, `/actions/<id>`) and the Not found page for an address no page claims, `/board/<module>` included. It hands `/api`, `/r/…`, Waiting for you (`/waiting`) and the owner pages (`/owner/…`) to the API, and never serves its own `package.json`, lock or configuration files.
+- Vite draws the app itself: Home, the design book (`/design`), each module's board (`/modules/<module>/board`), Questions (`/questions`), Decisions (`/decisions`), Search (`/search`), each record at its kind's collection (`/tasks/<id>`, `/questions/<id>`, `/decisions/<id>`, `/escalations/<id>`, `/evidence/<id>`, `/actions/<id>`), Waiting for you (`/waiting`), the unlock screen (`/owner/unlock`) and the Not found page for an address no page claims, `/board/<module>` and `/r/<id>` included. It hands `/api` alone to the API, and never serves its own `package.json`, lock or configuration files.
 - Only one Control Plane runs per project and memory folder. A second `harness web` for the same pair says where the first one runs, and stops.
 - `harness web` starts nothing, exits 2 and says the fix in one line each when:
   - `node` is not on PATH: `harness web: node is not on PATH; install Node.js <range>, for example: brew install node`;
@@ -103,12 +103,11 @@ Open the `Control Plane:` address to read. The Control Plane runs in the foregro
 | `/questions`, `/decisions` | the lists, each filtered and sorted by its own query |
 | `/search?q=<words>` | the records whose titles hold the words; an exact id opens its record |
 | `/tasks/<id>`, `/questions/<id>`, `/decisions/<id>`, `/escalations/<id>`, `/evidence/<id>`, `/actions/<id>` | one record, under its kind's collection; under another kind's collection the address becomes its own |
-| `/r/<id>` | one record, drawn by the server; until the owner's answer forms move to the front end |
-| `/waiting` | what waits on you |
+| `/waiting` | what waits on you; once you are unlocked, Lock is at its top |
 | `/design` | the design book |
 | `/owner/unlock` | where you type the unlock code |
 
-An address no screen claims, `/board/<module>` included, shows Not found.
+An address no screen claims, `/board/<module>` and `/r/<id>` included, shows Not found.
 
 ### When the server does not answer
 
@@ -150,7 +149,7 @@ Each write is a preview first. You confirm it within 10 minutes, and it runs onc
 
 ## Lock and stop
 
-- **Lock:** press Lock at the top of the Waiting for you page (`http://helm-cp.localhost:<port>/waiting`). Only that page shows it. The login ends; the pane keeps running for reading.
+- **Lock:** press Lock at the top of the Waiting for you screen (`http://helm-cp.localhost:<port>/waiting`). Only that screen shows it. The login ends; the pane keeps running for reading.
 - **Stop:** press Ctrl-C in the terminal that runs `harness web`; a SIGTERM, or closing that terminal, stops it the same way, also while it is still starting or checking `node`. Both servers stop. Once the stop has begun, a second Ctrl-C does not cut it short. A stop ends the login. The next start needs a new code.
 
 ## Several panes, one per project

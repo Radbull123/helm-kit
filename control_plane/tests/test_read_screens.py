@@ -18,6 +18,10 @@ READ_SCREENS = [
     pytest.param("/search?q=invoice", ("Send the invoice",), ("Print the label",), id="search"),
     # Its answer note holds an email the scrub hides (read_memory.py), so the row also shows the screen draws the scrubbed text.
     pytest.param("/questions/Q-shipping-0004", ("Which label printer do we use?", "Keep the old printer for now"), ("ops@example.com",), id="record"),
+    # On 127.0.0.1 the owner's form cannot work, so the screen says where to type the code; either way it is no Not found.
+    pytest.param("/owner/unlock", ("Unlock", "Type the code on the owner host"), ("Not found",), id="unlock, at the address unlock prints"),
+    pytest.param("/waiting", ("Archive paid invoices after a year",), ("Not found",), id="waiting"),
+    pytest.param("/waiting?type=decision", ("Archive paid invoices after a year",), ("Which currency does the invoice use?",), id="waiting, decisions only"),
 ]
 
 

@@ -71,7 +71,6 @@ WAITING_COLUMNS: dict[WaitingOrder, SortColumn[WaitingItem]] = {
     NEWEST_FIRST: BY_CREATED_DAY,
 }
 WAITING_ENGINE: ListEngine[WaitingItem] = ListEngine(WAITING_COLUMNS, tie_key=lambda item: ticket_key(item.id), sort_values=get_args(WaitingOrder))
-WAITING_ORDERS: tuple[WaitingOrder, ...] = tuple(WAITING_COLUMNS)
 
 
 def opened_position(shown: list[WaitingItem], open_id: str) -> int | None:

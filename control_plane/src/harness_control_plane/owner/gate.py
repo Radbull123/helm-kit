@@ -9,14 +9,12 @@ from typing import Literal
 
 from fastapi import HTTPException, Request
 
-from harness_control_plane.contract import PAGE_SECURITY_HEADERS
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import Attempt, AttemptLog, utc_text
 from harness_control_plane.owner.forms import CSRF_FIELD, FormRefused, OwnerAction, form_fields
 from harness_control_plane.owner.keys import LaunchKeys
-from harness_control_plane.owner.results import KeptResult, ResultStore, SpentConfirms
-from harness_control_plane.owner.runner import CliResult
+from harness_control_plane.owner.results import SpentConfirms
 from harness_control_plane.owner.sessions import OwnerSession, SessionStore, UnlockOutcome, UnlockResult
 from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, csrf_matches, csrf_token, issue_confirm
 from harness_control_plane.owner.unlock import UnlockCodes
@@ -62,7 +60,7 @@ class OwnerRequest(FrozenModel):
 
 
 class OwnerGate:
-    """Holds this launch's login state; refuses with the security headers and one attempts-log line per refusal."""
+    """Holds this launch's login state; refuses with one attempts-log line per refusal."""
 
     def __init__(self, sessions: SessionStore, keys: LaunchKeys, codes: UnlockCodes, log: AttemptLog, origin: PublicOrigin, clock: Callable[[], float],
                  limiter: RateLimiter | None = None) -> None:
@@ -74,7 +72,6 @@ class OwnerGate:
         self.clock = clock
         self.limiter = limiter or RateLimiter()
         self.spent_confirms = SpentConfirms()
-        self.results = ResultStore()
 
     def owner_origin(self) -> str:
         return self.origin.owner_origin()
@@ -90,7 +87,7 @@ class OwnerGate:
 
     def refuse(self, request: Request, status_code: int, reason: str) -> HTTPException:
         self.record(request, f"refused: {reason}")
-        return HTTPException(status_code=status_code, detail=f"refused: {reason}", headers=PAGE_SECURITY_HEADERS)
+        return HTTPException(status_code=status_code, detail=f"refused: {reason}")
 
     def check_transport(self, request: Request) -> None:
         """Host, Origin, Sec-Fetch-Site, rate, type and length, all before the body is read."""
@@ -161,10 +158,3 @@ class OwnerGate:
         if not confirm_is_valid(self.keys.confirm, session.session_id, action, token, self.clock()):
             return "invalid"
         return "fresh" if self.spent_confirms.spend(token.rpartition(CONFIRM_SEPARATOR)[2], self.clock()) else "spent"
-
-    def keep_result(self, session: OwnerSession, action: OwnerAction, result: CliResult) -> str:
-        return self.results.keep(session.session_id, action, result, self.clock())
-
-    def kept_result(self, request: Request, result_id: str) -> KeptResult | None:
-        session = self.session_of(request)
-        return None if session is None else self.results.find(result_id, session.session_id, self.clock())

@@ -44,8 +44,7 @@ CROSS_ORIGIN_PATHS = (VITE_SOURCE, "/api/home")  # Vite's own file, and a reply 
 WEB_SECRETS = {".npmrc": "//registry.npmjs.org/:_authToken=npm-test-token\n", "x.key": "-----BEGIN PRIVATE KEY-----\n",
                ".env.local": "VITE_TOKEN=local-test-token\n"}
 FRONT_END_PAGE = b'<div id="app"></div>'
-SERVER_PAGE = b'<header class="top">'
-FEATURE_ID = ROADMAP["features"][0]["id"]  # a record the fixture project has, so /r/<id> draws it
+FEATURE_ID = ROADMAP["features"][0]["id"]  # a record the fixture project has
 SEARCH_WORD = "invoice"  # a word of that record's title, so the search page lists it
 CONFIG_FILES = ("/package.json", "/package-lock.json", "/tsconfig.json", "/vite.config.ts", "/vitest.config.ts", "/eslint.config.js")
 
@@ -159,18 +158,20 @@ def test_page__when_the_browser_loads_it__then_it_cannot_be_framed(project, owne
         assert reply.headers.get("x-frame-options") == "DENY", path
 
 
-@pytest.mark.parametrize(("path", "drawn_by_the_front_end"), [
-    ("/", True), ("/no/such/screen", True), (f"/modules/{MODULE}/board", True), (f"/board/{MODULE}", True), ("/design", True),
-    (f"//r//{FEATURE_ID}", False), (f"/r/{FEATURE_ID}", False), ("/questions", True), ("/decisions", True),
-    (f"/search?q={SEARCH_WORD}", True), ("/waiting", False),
-])
-def test_page__when_the_browser_asks_for_it__then_the_server_that_draws_its_screen_answers(
-    project, owner_environ, start_harness_web, path, drawn_by_the_front_end
-):
-    port = start_harness_web(project, owner_environ).port()
+# Every page a person may type or have bookmarked: the screens, an unknown path, and the old addresses that now show Not found.
+FRONT_END_ADDRESSES = ("/", "/no/such/screen", f"/modules/{MODULE}/board", f"/board/{MODULE}", "/design", f"/tasks/{FEATURE_ID}",
+                       f"/r/{FEATURE_ID}", f"//r//{FEATURE_ID}", "/questions", "/decisions", f"/search?q={SEARCH_WORD}", "/waiting", "/owner/unlock")
+
+
+def drawn_by_the_front_end(port: int, path: str) -> bool:
     reply = fetch(port, path, f"{LOOPBACK}:{port}")
-    assert reply.status == 200, reply.body
-    assert (FRONT_END_PAGE in reply.body, SERVER_PAGE in reply.body) == (drawn_by_the_front_end, not drawn_by_the_front_end)
+    return reply.status == HTTPStatus.OK and FRONT_END_PAGE in reply.body
+
+
+def test_page__when_the_browser_asks_for_any_address_outside_the_api__then_the_front_end_answers(project, owner_environ, start_harness_web):
+    port = start_harness_web(project, owner_environ).port()
+    drawn = {path: drawn_by_the_front_end(port, path) for path in FRONT_END_ADDRESSES}
+    assert drawn == dict.fromkeys(FRONT_END_ADDRESSES, True)
 
 
 def test_front_end_server__when_asked_for_its_own_configuration__then_it_refuses(project, owner_environ, start_harness_web):
