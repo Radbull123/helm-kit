@@ -14,7 +14,6 @@ from playwright.sync_api import Page, expect
 from control_plane.tests.control_plane_runs import (
     MEMORY_FOLDER,
     PAGE_SECONDS,
-    STOP_SECONDS,
     TEST_OWNER_KEY,
     UNLOCK_CODE,
     run_unlock,
@@ -29,6 +28,7 @@ OWNER_HOST_NAME = "helm-cp.localhost"
 # D-CTO-0007 is pending review, listed in read_memory.py's open digest, with a decision text to approve: its Confirm writes it.
 VERDICT_ON = "D-CTO-0007"
 PAGE_MS = PAGE_SECONDS * 1000
+NEXT_SECOND_WAIT_SECONDS = 2  # the wait is under one second; the rest is slack for a loaded machine
 
 
 def memory_subjects(project: Path, git_environ: dict[str, str]) -> list[str]:
@@ -44,7 +44,7 @@ def test_owner__when_unlocked_in_a_browser__then_a_confirmed_verdict_commits_one
     owner_url = f"http://{OWNER_HOST_NAME}:{web.port()}"
     started = datetime.fromisoformat(web.record()["started_at"]).timestamp()
     # The server refuses a code issued in the second it started, as it would one from before a restart.
-    wait_until(lambda: time.time() >= math.ceil(started), STOP_SECONDS, "the second after the start")
+    wait_until(lambda: time.time() >= math.ceil(started), NEXT_SECOND_WAIT_SECONDS, "the second after the start")
     unlocked = run_unlock(read_project, owner_environ)
     code = UNLOCK_CODE.search(unlocked.stdout)
     assert code is not None, unlocked
@@ -64,5 +64,6 @@ def test_owner__when_unlocked_in_a_browser__then_a_confirmed_verdict_commits_one
     page.get_by_role("button", name="Lock").click()
     expect(app).to_contain_text("Read-only. Run harness web unlock in your terminal", timeout=PAGE_MS)
 
-    written = memory_subjects(read_project, git_environ)[: -len(subjects_before)]
+    subjects_after = memory_subjects(read_project, git_environ)
+    written = subjects_after[: len(subjects_after) - len(subjects_before)]
     assert [f"{VERDICT_ON} verdict" in subject for subject in written] == [True], written
