@@ -72,3 +72,22 @@ def test_session_start_command__when_the_hook_cannot_run__then_the_owner_is_told
         hook_file.write_text(hook_text)
     message = run_shell(session_start_command(), project, git_environ).output["systemMessage"]
     assert cause in message and str(hook_file) in message
+
+
+# Red when, in a scratch copy, `checked_auto_compact` is deleted: every refused case then starts without a warning.
+@pytest.mark.parametrize(("block", "fragment"), [
+    ({"soft_limit_tokens": 50_000, "compaction_point_tokens": 66_999}, "at least 67000"),
+    ({"soft_limit_tokens": 50_000, "compaction_point_tokens": 67_000}, None),
+    ({"soft_limit_tokens": 620_000}, "620000 / 620000 / 660000"),
+    ({"ceiling_tokens": 620_000}, "600000 / 620000 / 620000"),
+    ({"enable": True}, "holds enable"),
+], ids=["a point whose window is below 100,000", "the lowest point whose window is 100,000", "a point at the soft limit", "a ceiling at the point", "an unknown key"])
+def test_session_start__when_the_auto_compact_block_is_malformed__then_the_owner_sees_which_field(tmp_path, git_environ, block, fragment):
+    project = installed_project(tmp_path / "project", auto_compact=block)
+    outcome = run_hook(project, SESSION_START_HOOK, start(cwd=str(project)), git_environ)
+    shown = outcome.output.get("systemMessage")
+    if fragment is None:
+        assert shown is None
+    else:
+        assert shown is not None, "the broken block was not reported"
+        assert "auto_compact" in shown and fragment in shown

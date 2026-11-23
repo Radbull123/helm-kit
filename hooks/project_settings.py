@@ -5,6 +5,8 @@ a regular file `.harness/project.json`. A session outside any project gets the s
 belong to: the folder that holds their `harness/`, with its own project file when it has one, else the generic
 defaults below. A project file that cannot be read or fails a check is an error, never a silent fall-back; so is a
 workspace's `.harness/` folder that lost its project file (only the generic `state/` folder may stand alone there).
+The optional `auto_compact` block holds the hand-off rule's numbers; a block that fails a check is an error like any
+other field.
 """
 
 from __future__ import annotations
@@ -25,6 +27,21 @@ HELM_SESSION_FILE_NAME = "helm-session-id"
 SUPPORTED_SCHEMA_VERSION = 1
 PROJECT_FILE_BYTE_LIMIT = 64 * 1024
 WORKSPACE_LEVELS_UP = 2  # <workspace>/harness/hooks/project_settings.py, or <workspace>/.claude/hooks/ before the move
+
+# The hand-off rule asks at the soft limit; a session compacts itself at the compaction point, and is let through
+# without a handoff at the ceiling. Claude Code compacts this far below the window it is given (measured on 2.1.330),
+# so the window the kit writes into the settings file is the compaction point plus the offset.
+DEFAULT_SOFT_LIMIT_TOKENS = 600_000
+DEFAULT_COMPACTION_POINT_TOKENS = 620_000
+DEFAULT_CEILING_TOKENS = 660_000
+WINDOW_OFFSET_TOKENS = 33_000
+MINIMUM_WINDOW_TOKENS = 100_000
+AUTO_COMPACT_NUMBERS = {
+    "soft_limit_tokens": DEFAULT_SOFT_LIMIT_TOKENS,
+    "compaction_point_tokens": DEFAULT_COMPACTION_POINT_TOKENS,
+    "ceiling_tokens": DEFAULT_CEILING_TOKENS,
+}
+AUTO_COMPACT_KEYS = ("enabled", *AUTO_COMPACT_NUMBERS)
 
 DEFAULT_OWNER = "human:owner"
 DEFAULT_MEMORY_FOLDER = "helm-memory"
@@ -54,6 +71,20 @@ class ProjectSettingsError(Exception):
 
 
 @dataclass(frozen=True)
+class AutoCompact:
+    """The numbers of the hand-off rule's automatic compaction; `enabled` is read by the kit and doctor, no hook."""
+
+    enabled: bool = True
+    soft_limit_tokens: int = DEFAULT_SOFT_LIMIT_TOKENS
+    compaction_point_tokens: int = DEFAULT_COMPACTION_POINT_TOKENS
+    ceiling_tokens: int = DEFAULT_CEILING_TOKENS
+
+    @property
+    def window_tokens(self) -> int:
+        return self.compaction_point_tokens + WINDOW_OFFSET_TOKENS
+
+
+@dataclass(frozen=True)
 class ProjectSettings:
     root: Path
     memory_folder: str
@@ -66,6 +97,7 @@ class ProjectSettings:
     memory_env_fallback: str | None = None
     wiring: str = LOCAL_WIRING
     guarded_roots: tuple[Path, ...] = ()
+    auto_compact: AutoCompact = AutoCompact()
 
     @property
     def committed_memory_dir(self) -> Path:
@@ -183,6 +215,7 @@ def settings_from_file(project_file: Path, home_dir: Path) -> ProjectSettings:
         memory_env_fallback=checked_memory_env_fallback(document.get("memory_env_fallback"), project_file),
         wiring=checked_wiring(document.get("wiring", LOCAL_WIRING), project_file),
         guarded_roots=checked_guarded_projects(document.get("guarded_projects", []), project_file, home_dir),
+        auto_compact=checked_auto_compact(document.get("auto_compact"), project_file),
     )
 
 
@@ -309,6 +342,42 @@ def checked_guarded_projects(guarded_projects: object, project_file: Path, home_
             f"{project_file}: guarded_projects must be absolute or start with {HOME_PREFIX} ({', '.join(relative)})"
         )
     return guarded_roots
+
+
+def checked_auto_compact(auto_compact: object, project_file: Path) -> AutoCompact:
+    """The optional `auto_compact` block; absent means the defaults, and anything the kit would refuse is refused here."""
+    if auto_compact is None:
+        return AutoCompact()
+    keys = ", ".join(AUTO_COMPACT_KEYS)
+    if not isinstance(auto_compact, dict):
+        raise ProjectSettingsError(f"{project_file}: auto_compact must be an object holding {keys}")
+    unknown = sorted(set(auto_compact) - set(AUTO_COMPACT_KEYS))
+    if unknown:
+        raise ProjectSettingsError(
+            f"{project_file}: auto_compact holds {', '.join(unknown)}, which it does not read; it takes only {keys}"
+        )
+    enabled = auto_compact.get("enabled", True)
+    if not isinstance(enabled, bool):
+        raise ProjectSettingsError(f"{project_file}: auto_compact.enabled must be true or false, not {enabled!r}")
+    numbers = []
+    for key, default in AUTO_COMPACT_NUMBERS.items():
+        value = auto_compact.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ProjectSettingsError(f"{project_file}: auto_compact.{key} must be a whole number of tokens, not {value!r}")
+        numbers.append(value)
+    soft, point, ceiling = numbers
+    if not 0 < soft < point < ceiling:
+        raise ProjectSettingsError(
+            f"{project_file}: auto_compact needs soft_limit_tokens < compaction_point_tokens < ceiling_tokens, not "
+            f"{soft} / {point} / {ceiling}; set compaction_point_tokens above {soft} and below {ceiling}, or move the other two"
+        )
+    if point + WINDOW_OFFSET_TOKENS < MINIMUM_WINDOW_TOKENS:
+        raise ProjectSettingsError(
+            f"{project_file}: auto_compact.compaction_point_tokens must be at least "
+            f"{MINIMUM_WINDOW_TOKENS - WINDOW_OFFSET_TOKENS}, because Claude Code takes no window below "
+            f"{MINIMUM_WINDOW_TOKENS}; it is {point}"
+        )
+    return AutoCompact(enabled, soft, point, ceiling)
 
 
 def shown_with_tilde(path: Path, home_dir: Path) -> str:
