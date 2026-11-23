@@ -34,6 +34,14 @@ class HookOutcome(NamedTuple):
     errors: str
 
 
+class HookRun(NamedTuple):
+    """What a hook that may block, or print plain text, did: its exit code and both streams as they were."""
+
+    exit_code: int
+    stdout: str
+    errors: str
+
+
 def project_layout(folder: Path, **project_file: object) -> Path:
     """A project without hooks, for example another project on the machine."""
     settings = {**PROJECT_FILE, **project_file}
@@ -89,6 +97,17 @@ def run_hook(project: Path, hook_file: str, payload: Mapping[str, object] | str,
     )
     assert (finished.exit_code, finished.stderr) == (0, ""), f"{hook_file} did not run cleanly: {finished}"
     return _outcome(finished.exit_code, finished.stdout, finished.stderr)
+
+
+def run_blocking_hook(project: Path, hook_file: str, payload: Mapping[str, object] | str, environ: Mapping[str, str]) -> HookRun:
+    """Not checked for a clean run, unlike `run_hook`: a PreCompact gate exits 2 to block and prints plain text."""
+    finished = ToolRunner(environ).run(
+        [sys.executable, "-S", project / "harness" / "hooks" / hook_file],
+        cwd=project,
+        extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
+        stdin_text=payload if isinstance(payload, str) else json.dumps(payload),
+    )
+    return HookRun(finished.exit_code, finished.stdout, finished.stderr)
 
 
 def run_shell(command: str, project: Path, environ: Mapping[str, str]) -> HookOutcome:

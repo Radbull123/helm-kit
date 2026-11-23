@@ -174,10 +174,12 @@ def has_recent_handoff(entries: Iterable[dict], now: datetime) -> bool:
     return any(now - RECENT_HANDOFF_WINDOW <= moment <= now for moment in handoff_times(entries))
 
 
-def decide(entries: Iterable[dict], now: datetime, stop_hook_active: bool) -> Decision:
+def decide(
+    entries: Iterable[dict], now: datetime, stop_hook_active: bool, soft_limit_tokens: int = SOFT_LIMIT_TOKENS
+) -> Decision:
     entry_list = list(entries)
     tokens = context_tokens(entry_list)
-    if stop_hook_active or tokens < SOFT_LIMIT_TOKENS:
+    if stop_hook_active or tokens < soft_limit_tokens:
         return Decision(Action.ALLOW, tokens)
     if tokens >= HARD_LIMIT_TOKENS:
         crossing = parse_utc(current_crossing(entry_list, HARD_LIMIT_TOKENS))
@@ -187,7 +189,7 @@ def decide(entries: Iterable[dict], now: datetime, stop_hook_active: bool) -> De
         return Decision(Action.HARD_BLOCK, tokens, reason)
     if has_recent_handoff(entry_list, now):
         return Decision(Action.ALLOW, tokens)
-    reason = SOFT_REASON.format(tokens=tokens, limit=SOFT_LIMIT_TOKENS, rule=RULE_NAME, path=handoff_path_template())
+    reason = SOFT_REASON.format(tokens=tokens, limit=soft_limit_tokens, rule=RULE_NAME, path=handoff_path_template())
     return Decision(Action.SOFT_BLOCK, tokens, reason)
 
 

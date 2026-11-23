@@ -16,13 +16,15 @@ sys.path.insert(0, str(HOOKS_DIR))
 
 from handoff_core import Action, decide, load_entries  # noqa: E402
 from helm_common import read_payload  # noqa: E402
+from project_settings import load_project_settings  # noqa: E402
 
 
 def main() -> int:
     try:
         payload = read_payload(sys.stdin)
         entries = load_entries(Path(str(payload.get("transcript_path") or "")))
-        decision = decide(entries, datetime.now(timezone.utc), bool(payload.get("stop_hook_active")))
+        soft_limit_tokens = load_project_settings().auto_compact.soft_limit_tokens
+        decision = decide(entries, datetime.now(timezone.utc), bool(payload.get("stop_hook_active")), soft_limit_tokens)
     except Exception as error:  # noqa: BLE001 - a stop must never be blocked by a fault in this hook
         print(json.dumps({"systemMessage": f"handoff hook: {type(error).__name__}: {error}"}))
         return 0
