@@ -81,7 +81,12 @@ def test_session_start_command__when_the_hook_cannot_run__then_the_owner_is_told
     ({"soft_limit_tokens": 620_000}, "620000 / 620000 / 660000"),
     ({"ceiling_tokens": 620_000}, "600000 / 620000 / 620000"),
     ({"enable": True}, "holds enable"),
-], ids=["a point whose window is below 100,000", "the lowest point whose window is 100,000", "a point at the soft limit", "a ceiling at the point", "an unknown key"])
+    (5, "must be an object"),
+    ({"enabled": "yes"}, "auto_compact.enabled"),
+    ({"ceiling_tokens": True}, "whole number"),
+    ({"soft_limit_tokens": 0}, "needs soft_limit_tokens"),
+], ids=["a point whose window is below 100,000", "the lowest point whose window is 100,000", "a point at the soft limit", "a ceiling at the point", "an unknown key",
+        "a block that is no object", "a switch that is no boolean", "a boolean where a number belongs", "a soft limit of zero"])
 def test_session_start__when_the_auto_compact_block_is_malformed__then_the_owner_sees_which_field(tmp_path, git_environ, block, fragment):
     project = installed_project(tmp_path / "project", auto_compact=block)
     outcome = run_hook(project, SESSION_START_HOOK, start(cwd=str(project)), git_environ)

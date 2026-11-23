@@ -28,20 +28,19 @@ SUPPORTED_SCHEMA_VERSION = 1
 PROJECT_FILE_BYTE_LIMIT = 64 * 1024
 WORKSPACE_LEVELS_UP = 2  # <workspace>/harness/hooks/project_settings.py, or <workspace>/.claude/hooks/ before the move
 
-# The hand-off rule asks at the soft limit; a session compacts itself at the compaction point, and is let through
-# without a handoff at the ceiling. Claude Code compacts this far below the window it is given (measured on 2.1.330),
-# so the window the kit writes into the settings file is the compaction point plus the offset.
+# The hand-off rule asks at the soft limit, compacts at the point, and lets a session through at the ceiling. Claude
+# Code compacts WINDOW_OFFSET_TOKENS below the window it is given (measured on 2.1.330), so window = point + offset.
 DEFAULT_SOFT_LIMIT_TOKENS = 600_000
 DEFAULT_COMPACTION_POINT_TOKENS = 620_000
 DEFAULT_CEILING_TOKENS = 660_000
 WINDOW_OFFSET_TOKENS = 33_000
 MINIMUM_WINDOW_TOKENS = 100_000
-AUTO_COMPACT_NUMBERS = {
+AUTO_COMPACT_NUMBER_DEFAULTS = {
     "soft_limit_tokens": DEFAULT_SOFT_LIMIT_TOKENS,
     "compaction_point_tokens": DEFAULT_COMPACTION_POINT_TOKENS,
     "ceiling_tokens": DEFAULT_CEILING_TOKENS,
 }
-AUTO_COMPACT_KEYS = ("enabled", *AUTO_COMPACT_NUMBERS)
+AUTO_COMPACT_KEYS = ("enabled", *AUTO_COMPACT_NUMBER_DEFAULTS)
 
 DEFAULT_OWNER = "human:owner"
 DEFAULT_MEMORY_FOLDER = "helm-memory"
@@ -359,25 +358,24 @@ def checked_auto_compact(auto_compact: object, project_file: Path) -> AutoCompac
     enabled = auto_compact.get("enabled", True)
     if not isinstance(enabled, bool):
         raise ProjectSettingsError(f"{project_file}: auto_compact.enabled must be true or false, not {enabled!r}")
-    numbers = []
-    for key, default in AUTO_COMPACT_NUMBERS.items():
-        value = auto_compact.get(key, default)
+    numbers = {key: auto_compact.get(key, default) for key, default in AUTO_COMPACT_NUMBER_DEFAULTS.items()}
+    for key, value in numbers.items():
         if isinstance(value, bool) or not isinstance(value, int):
             raise ProjectSettingsError(f"{project_file}: auto_compact.{key} must be a whole number of tokens, not {value!r}")
-        numbers.append(value)
-    soft, point, ceiling = numbers
+    checked = AutoCompact(enabled=enabled, **numbers)
+    soft, point, ceiling = checked.soft_limit_tokens, checked.compaction_point_tokens, checked.ceiling_tokens
     if not 0 < soft < point < ceiling:
         raise ProjectSettingsError(
             f"{project_file}: auto_compact needs soft_limit_tokens < compaction_point_tokens < ceiling_tokens, not "
             f"{soft} / {point} / {ceiling}; set compaction_point_tokens above {soft} and below {ceiling}, or move the other two"
         )
-    if point + WINDOW_OFFSET_TOKENS < MINIMUM_WINDOW_TOKENS:
+    if checked.window_tokens < MINIMUM_WINDOW_TOKENS:
         raise ProjectSettingsError(
             f"{project_file}: auto_compact.compaction_point_tokens must be at least "
             f"{MINIMUM_WINDOW_TOKENS - WINDOW_OFFSET_TOKENS}, because Claude Code takes no window below "
             f"{MINIMUM_WINDOW_TOKENS}; it is {point}"
         )
-    return AutoCompact(enabled, soft, point, ceiling)
+    return checked
 
 
 def shown_with_tilde(path: Path, home_dir: Path) -> str:
