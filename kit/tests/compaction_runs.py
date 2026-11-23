@@ -21,12 +21,11 @@ SESSION_START_HOOK = "helm_session_start.py"
 HANDOFF_FILE = Path("tmp") / "REL-1" / "HANDOFF-loop-2026-01-01.md"
 STATE_FOLDER = Path(".harness") / "state" / "compaction"
 FORCED_LOG = "forced.jsonl"
-TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%S.%f"
 LOWERED_NUMBERS = {"soft_limit_tokens": 150_000, "compaction_point_tokens": 170_000, "ceiling_tokens": 210_000}
 
 
 def utc_text(moment: datetime) -> str:
-    return moment.strftime(TIMESTAMP_FORMAT)[:-3] + "Z"
+    return moment.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def now() -> datetime:

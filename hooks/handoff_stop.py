@@ -1,5 +1,5 @@
-"""Stop hook for the hand-off rule: blocks a stop once, with a reason, when the session's context is at 600K tokens without a
-recent handoff, or at 800K without a handoff written after the crossing. `stop_hook_active` makes it allow, so it
+"""Stop hook for the hand-off rule: blocks a stop once, with a reason, when the session's context is at the project's soft limit
+(600K tokens by default) without a recent handoff, or at 800K without a handoff written after the crossing. `stop_hook_active` makes it allow, so it
 never loops. Every error (no transcript, not a regular file, bad payload) allows with a one-line systemMessage:
 this is not a security hook. Runs on Python 3.9+.
 """

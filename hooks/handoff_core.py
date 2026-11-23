@@ -1,6 +1,6 @@
 """Hand-off rule: pure functions that decide, from a session transcript, whether the session may stop.
 
-At 600K context tokens a session finishes its task, writes or updates its handoff, and tells its lead or Helm. At 800K
+At the project's soft limit (600K context tokens by default) a session finishes its task, writes or updates its handoff, and tells its lead or Helm. At 800K
 it updates the handoff and hands off at once; a handoff counts at 800K only when written after the current crossing
 (the start of the latest run at or over 800K, since a compaction drops the context). A handoff counts only when the
 transcript shows a Write, Edit or MultiEdit that did not fail, of <project>/tmp/**/HANDOFF*.md; a bash-written file is
@@ -20,9 +20,9 @@ from pathlib import Path
 from typing import NamedTuple
 
 from helm_common import content_blocks, read_regular_bytes
-from project_settings import load_project_settings, shown_with_tilde
+from project_settings import DEFAULT_SOFT_LIMIT_TOKENS, load_project_settings, shown_with_tilde
 
-SOFT_LIMIT_TOKENS = 600_000
+SOFT_LIMIT_TOKENS = DEFAULT_SOFT_LIMIT_TOKENS
 HARD_LIMIT_TOKENS = 800_000
 RECENT_HANDOFF_WINDOW = timedelta(minutes=60)
 HANDOFF_WRITE_TOOLS = frozenset({"Write", "Edit", "MultiEdit"})

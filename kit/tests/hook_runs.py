@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, parse_wiring_template
-from helm_kit.runner import ToolRunner
+from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import REPOSITORY_ROOT
 
 HOOKS_SOURCE = REPOSITORY_ROOT / "hooks"
@@ -83,30 +83,31 @@ def _outcome(exit_code: int, stdout: str, errors: str) -> HookOutcome:
     return HookOutcome(exit_code, json.loads(stdout) if stdout.strip() else {}, errors)
 
 
+def _start_hook(
+    project: Path, hook_file: str, payload: Mapping[str, object] | str, environ: Mapping[str, str]
+) -> CommandResult:
+    return ToolRunner(environ).run(
+        [sys.executable, "-S", project / "harness" / "hooks" / hook_file],
+        cwd=project,
+        extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
+        stdin_text=payload if isinstance(payload, str) else json.dumps(payload),
+    )
+
+
 def run_hook(project: Path, hook_file: str, payload: Mapping[str, object] | str, environ: Mapping[str, str]) -> HookOutcome:
     """`payload` as a `str` is sent as it is, so a test can send input that is not JSON.
 
     Every run must be clean, exit 0 with nothing on stderr: a hook's last-resort handler prints its error there and
     still exits 0, which would otherwise read as an allow.
     """
-    finished = ToolRunner(environ).run(
-        [sys.executable, "-S", project / "harness" / "hooks" / hook_file],
-        cwd=project,
-        extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
-        stdin_text=payload if isinstance(payload, str) else json.dumps(payload),
-    )
+    finished = _start_hook(project, hook_file, payload, environ)
     assert (finished.exit_code, finished.stderr) == (0, ""), f"{hook_file} did not run cleanly: {finished}"
     return _outcome(finished.exit_code, finished.stdout, finished.stderr)
 
 
 def run_blocking_hook(project: Path, hook_file: str, payload: Mapping[str, object] | str, environ: Mapping[str, str]) -> HookRun:
     """Not checked for a clean run, unlike `run_hook`: a PreCompact gate exits 2 to block and prints plain text."""
-    finished = ToolRunner(environ).run(
-        [sys.executable, "-S", project / "harness" / "hooks" / hook_file],
-        cwd=project,
-        extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
-        stdin_text=payload if isinstance(payload, str) else json.dumps(payload),
-    )
+    finished = _start_hook(project, hook_file, payload, environ)
     return HookRun(finished.exit_code, finished.stdout, finished.stderr)
 
 
