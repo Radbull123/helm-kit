@@ -4,7 +4,7 @@ At the project's soft limit (600K context tokens by default) a session finishes 
 it updates the handoff and hands off at once; a handoff counts at 800K only when written after the current crossing
 (the start of the latest run at or over 800K, since a compaction drops the context). A handoff counts only when the
 transcript shows a Write, Edit or MultiEdit that did not fail, of <project>/tmp/**/HANDOFF*.md; a bash-written file is
-not seen. The only file read is `load_entries`, which refuses anything but a regular file. Runs on Python 3.9+.
+not seen. The files read are the transcript (`load_entries`, which refuses anything but a regular file) and each handoff file's first 4 KB (`first_line`). Runs on Python 3.9+.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from helm_common import content_blocks, read_regular_bytes
-from project_settings import DEFAULT_SOFT_LIMIT_TOKENS, load_project_settings, shown_with_tilde
+from project_settings import DEFAULT_SOFT_LIMIT_TOKENS, AutoCompact, load_project_settings, shown_with_tilde
 
 SOFT_LIMIT_TOKENS = DEFAULT_SOFT_LIMIT_TOKENS
 HARD_LIMIT_TOKENS = 800_000
@@ -30,6 +30,8 @@ HANDOFF_BASENAME = re.compile(r"handoff(?:[-_].*)?\.md", re.IGNORECASE)
 RULE_NAME = "the hand-off rule"
 HANDOFF_FILE_TEMPLATE = "<ticket|slug>/HANDOFF-<slug>-<YYYY-MM-DD>.md"
 HANDOFF_FOLDER = "tmp"
+# A handoff's first line holds the session id; the first 4 KB are far more than a line, and bound what is read.
+FIRST_LINE_BYTE_LIMIT = 4096
 
 
 @dataclass(frozen=True)
@@ -191,6 +193,84 @@ def decide(
         return Decision(Action.ALLOW, tokens)
     reason = SOFT_REASON.format(tokens=tokens, limit=soft_limit_tokens, rule=RULE_NAME, path=handoff_path_template())
     return Decision(Action.SOFT_BLOCK, tokens, reason)
+
+
+@dataclass(frozen=True)
+class HandoffFile:
+    """One handoff file of this session as it is on disk: where, when it last changed, and whether it names the session."""
+
+    path: str
+    modified: datetime
+    holds_session_id: bool
+
+
+class Verdict(Enum):
+    """What the hand-off rule says about an automatic compaction, from the context and the handoff alone."""
+
+    BELOW_LIMIT = "below_limit"
+    HANDOFF = "handoff"
+    CEILING = "ceiling"
+    BLOCK = "block"
+
+
+BLOCKED_REASON = (
+    "Context is {tokens:,} tokens, past the {limit:,} soft limit ({rule}), and automatic compaction is waiting for your "
+    "handoff. Write or update it with the Write or Edit tool at {path}, with this session's full id in its first line; "
+    "cover the critical path, findings, pivots, critical conversations, open threads and next steps. Compaction then runs "
+    "by itself. Without a handoff it runs anyway at {ceiling:,} tokens."
+)
+
+
+def blocked_reason(tokens: int, limits: AutoCompact) -> str:
+    """The reason the PreCompact gate blocks with and the Stop hook relays."""
+    return BLOCKED_REASON.format(
+        tokens=tokens, limit=limits.soft_limit_tokens, rule=RULE_NAME, path=handoff_path_template(), ceiling=limits.ceiling_tokens
+    )
+
+
+def first_line(path: str) -> str:
+    """The first line of a regular file, from at most its first 4 KB; OSError for anything else."""
+    head = read_regular_bytes(Path(path), FIRST_LINE_BYTE_LIMIT).decode("utf-8", errors="replace")
+    return head.split("\n", 1)[0]
+
+
+def newest_session_handoff(entries: Iterable[dict], session_id: str) -> HandoffFile | None:
+    """The handoff this session wrote last: its Write/Edit targets that are handoff paths and regular files, by mtime."""
+    found = []
+    for target in handoff_writes(entries):
+        try:
+            holds_id = session_id in first_line(target.path)
+            modified = datetime.fromtimestamp(os.stat(target.path).st_mtime, timezone.utc)
+        except OSError:
+            continue
+        found.append(HandoffFile(target.path, modified, holds_id))
+    return max(found, key=lambda handoff: handoff.modified, default=None)
+
+
+def handoff_counts(handoff: HandoffFile | None, crossing: datetime | None) -> bool:
+    """A handoff counts for a crossing when it names the session and changed after the context passed the soft limit."""
+    return handoff is not None and crossing is not None and handoff.holds_session_id and handoff.modified > crossing
+
+
+def compaction_verdict(tokens: int, crossing: datetime | None, handoff: HandoffFile | None, limits: AutoCompact) -> Verdict:
+    if crossing is None:
+        return Verdict.BELOW_LIMIT
+    if handoff_counts(handoff, crossing):
+        return Verdict.HANDOFF
+    return Verdict.CEILING if tokens >= limits.ceiling_tokens else Verdict.BLOCK
+
+
+def last_usage_point(entries: Iterable[dict]) -> UsagePoint | None:
+    return next(iter(reversed(list(main_thread_usage(entries)))), None)
+
+
+def last_entry_time(entries: Iterable[dict]) -> datetime | None:
+    """When the transcript last moved, from its newest entry that carries a time; None when none does."""
+    for entry in reversed(list(entries)):
+        moment = parse_utc(entry.get("timestamp"))
+        if moment is not None:
+            return moment
+    return None
 
 
 def load_entries(transcript_path: Path) -> list[dict]:

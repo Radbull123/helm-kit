@@ -376,6 +376,13 @@ Upgrade and rollback run `harness doctor` and `harness web check` before and aft
 
 `<project> is already at <tag>` is not a refusal: there was nothing to do.
 
+## Auto-compact after handoff
+
+Long sessions (Helm and every module lead) get past a full context without anyone typing `/compact`. The cycle, step by step:
+
+- At **600,000** tokens the Stop hook asks the session for its handoff, as before.
+- A PreCompact hook (matcher `auto`, `harness/hooks/compaction_gate.py`) blocks an automatic compaction, exit 2, until a handoff of this session exists that was written after the context passed 600,000: a Write or Edit of `<project>/tmp/<ticket|slug>/HANDOFF-<slug>-<YYYY-MM-DD>.md` whose first line holds the session's full id. It tells the session so on stderr. A manual `/compact` and a sub-agent's compaction are never blocked, and the hook fails open: any fault lets the compaction through, so no session is stuck behind it.
+
 ## Assumptions and failure modes
 
 The kit and the harness assume the tools below. For each one, this section says who needs it, what fails without it, and what you see. `helm-kit` checks most of them before it writes. A tool can also go missing later, so the second column of each table says what a project shows then.

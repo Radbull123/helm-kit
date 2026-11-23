@@ -1,0 +1,172 @@
+"""What the PreCompact gate does with an automatic compaction, run as Claude Code runs it: a hook process on a real
+transcript, with the handoff files and the state folder of a real project."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import NamedTuple
+
+import pytest
+
+from kit.tests.compaction_runs import GATE_HOOK, SESSION_ID, Conversation
+from kit.tests.hook_runs import HookRun, installed_project, run_blocking_hook
+
+HANDOFF_RULE_FRAGMENTS = ("HANDOFF-<slug>-<YYYY-MM-DD>.md", "full id")
+SECOND = timedelta(seconds=1)
+
+
+class Expected(NamedTuple):
+    exit_code: int
+    outcome: str | None  # the outcome the gate recorded for the allow; None when it recorded none
+    forced: tuple[str, ...] = ()  # the reasons of the forced-compaction log's lines, in order
+
+
+Scenario = tuple[HookRun, Expected]
+
+
+def manual_compaction_at_630k(c: Conversation) -> Scenario:
+    c.context(630_000, 30)
+    return c.compact("manual"), Expected(0, None)
+
+
+def sub_agent_compaction_at_630k(c: Conversation) -> Scenario:
+    c.context(630_000, 30)
+    return c.compact(agent_id="agent-1"), Expected(0, None)
+
+
+def one_token_under_the_near_limit_band(c: Conversation) -> Scenario:
+    c.context(566_999, 5)
+    return c.compact(), Expected(0, "below_limit")
+
+
+def at_the_soft_limit_with_no_handoff(c: Conversation) -> Scenario:
+    c.context(600_000, 30)
+    return c.compact(), Expected(2, None)
+
+
+def handoff_one_second_after_the_crossing(c: Conversation) -> Scenario:
+    crossing = c.context(630_000, 30)
+    c.handoff(crossing + SECOND)
+    return c.compact(), Expected(0, "handoff")
+
+
+def handoff_one_second_before_the_crossing(c: Conversation) -> Scenario:
+    crossing = c.context(630_000, 30)
+    c.handoff(crossing - SECOND)
+    return c.compact(), Expected(2, None)
+
+
+def handoff_that_does_not_name_the_session(c: Conversation) -> Scenario:
+    crossing = c.context(630_000, 30)
+    c.handoff(crossing + SECOND, first_line="Handoff of another session")
+    return c.compact(), Expected(2, None)
+
+
+def a_transcript_whose_last_line_is_cut_off(c: Conversation) -> Scenario:
+    c.context(630_000, 30)
+    with c.transcript.open("a") as transcript:
+        transcript.write('{"type": "assistant", "timestamp": "2026-01-01T00:00')  # the line Claude Code was still writing
+    return c.compact(), Expected(2, None)
+
+
+def first_cycles_handoff_in_the_second_cycle(c: Conversation) -> Scenario:
+    first = c.context(630_000, 50)
+    c.handoff(first + 5 * SECOND)
+    c.context(30_000, 40)  # the compaction dropped the context
+    c.context(640_000, 30)
+    return c.compact(), Expected(2, None)
+
+
+def same_file_edited_after_the_second_crossing(c: Conversation) -> Scenario:
+    first = c.context(630_000, 50)
+    c.handoff(first + 5 * SECOND)
+    c.context(30_000, 40)
+    second = c.context(640_000, 30)
+    c.handoff(second + SECOND)
+    return c.compact(), Expected(0, "handoff")
+
+
+def one_token_under_the_ceiling(c: Conversation) -> Scenario:
+    c.context(659_999, 30)
+    return c.compact(), Expected(2, None)
+
+
+SCENARIOS = [
+    manual_compaction_at_630k,
+    sub_agent_compaction_at_630k,
+    one_token_under_the_near_limit_band,
+    at_the_soft_limit_with_no_handoff,
+    handoff_one_second_after_the_crossing,
+    handoff_one_second_before_the_crossing,
+    handoff_that_does_not_name_the_session,
+    a_transcript_whose_last_line_is_cut_off,
+    first_cycles_handoff_in_the_second_cycle,
+    same_file_edited_after_the_second_crossing,
+    one_token_under_the_ceiling,
+]
+
+
+# Red when, in a scratch copy, the first line of `compaction_verdict` is deleted or two rows swap places.
+@pytest.mark.parametrize("scenario", SCENARIOS, ids=[scenario.__name__.replace("_", " ") for scenario in SCENARIOS])
+def test_gate__when_an_automatic_compaction_is_attempted__then_the_first_matching_row_decides(conversation, scenario):
+    run, expected = scenario(conversation)
+    assert run.exit_code == expected.exit_code, run
+    record = conversation.state()
+    recorded = record["allowed"]["outcome"] if record and record["allowed"] else None
+    assert recorded == expected.outcome
+    assert [line["reason"] for line in conversation.forced()] == list(expected.forced)
+    assert {line["session_id"] for line in conversation.forced()} <= {SESSION_ID}
+    if expected.exit_code == 2:
+        assert all(fragment in run.errors for fragment in HANDOFF_RULE_FRAGMENTS), run.errors
+    if expected.exit_code == 0 and expected.outcome is None:
+        assert run.stdout == "", "a compaction the gate does not govern gets no instructions"
+
+
+def a_payload_that_is_not_json(tmp_path, git_environ) -> HookRun:
+    return run_blocking_hook(installed_project(tmp_path / "project"), GATE_HOOK, "{", git_environ)
+
+
+def a_session_id_that_climbs_out_of_the_state_folder(tmp_path, git_environ) -> HookRun:
+    project = installed_project(tmp_path / "project")
+    conversation = Conversation(project, git_environ, session_id="../../escape")
+    conversation.context(630_000, 30)
+    run = conversation.compact()
+    assert not (tmp_path / "escape.json").exists() and not (project / "escape.json").exists()
+    return run
+
+
+def a_transcript_that_is_missing(tmp_path, git_environ) -> HookRun:
+    conversation = Conversation(installed_project(tmp_path / "project"), git_environ)
+    conversation.transcript.unlink()
+    return conversation.compact()
+
+
+def an_auto_compact_block_that_is_malformed(tmp_path, git_environ) -> HookRun:
+    conversation = Conversation(installed_project(tmp_path / "project", auto_compact={"enable": True}), git_environ)
+    conversation.context(630_000, 30)
+    return conversation.compact()
+
+
+def a_state_folder_that_cannot_be_written(tmp_path, git_environ) -> HookRun:
+    project = installed_project(tmp_path / "project")
+    conversation = Conversation(project, git_environ)
+    conversation.context(630_000, 30)
+    (project / ".harness" / "state" / "compaction").write_text("a file stands where the folder should be\n")
+    return conversation.compact()
+
+
+FAULTS = [
+    a_payload_that_is_not_json,
+    a_session_id_that_climbs_out_of_the_state_folder,
+    a_transcript_that_is_missing,
+    an_auto_compact_block_that_is_malformed,
+    a_state_folder_that_cannot_be_written,
+]
+
+
+# Red when, in a scratch copy, `main` returns `gate`'s fault instead of 0: every case then ends in a traceback and exit 1.
+@pytest.mark.parametrize("fault", FAULTS, ids=[fault.__name__.replace("_", " ") for fault in FAULTS])
+def test_gate__when_it_cannot_read_its_input_or_write_its_record__then_the_compaction_goes_through(tmp_path, git_environ, fault):
+    run = fault(tmp_path, git_environ)
+    assert (run.exit_code, run.stdout) == (0, "")
+    assert run.errors.startswith("compaction_gate: "), run.errors
