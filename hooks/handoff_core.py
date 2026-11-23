@@ -73,12 +73,17 @@ def main_thread_usage(entries: Iterable[dict]) -> Iterator[UsagePoint]:
                 yield UsagePoint(str(entry.get("timestamp") or ""), tokens)
 
 
+def last_usage_point(entries: Iterable[dict]) -> UsagePoint | None:
+    latest = None
+    for point in main_thread_usage(entries):
+        latest = point
+    return latest
+
+
 def context_tokens(entries: Iterable[dict]) -> int:
     """Context size at the last main-thread usage point; 0 when there is none."""
-    size = 0
-    for point in main_thread_usage(entries):
-        size = point.tokens
-    return size
+    latest = last_usage_point(entries)
+    return latest.tokens if latest is not None else 0
 
 
 def current_crossing(entries: Iterable[dict], threshold: int) -> str | None:
@@ -258,10 +263,6 @@ def compaction_verdict(tokens: int, crossing: datetime | None, handoff: HandoffF
     if handoff_counts(handoff, crossing):
         return Verdict.HANDOFF
     return Verdict.CEILING if tokens >= limits.ceiling_tokens else Verdict.BLOCK
-
-
-def last_usage_point(entries: Iterable[dict]) -> UsagePoint | None:
-    return next(iter(reversed(list(main_thread_usage(entries)))), None)
 
 
 def last_entry_time(entries: Iterable[dict]) -> datetime | None:

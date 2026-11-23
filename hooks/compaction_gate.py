@@ -27,7 +27,7 @@ from handoff_core import (  # noqa: E402
     newest_session_handoff,
     parse_utc,
 )
-from helm_common import SESSION_ID_PATTERN, read_payload  # noqa: E402
+from helm_common import read_payload  # noqa: E402
 from project_settings import load_project_settings  # noqa: E402
 
 BLOCK_EXIT_CODE = 2
@@ -40,8 +40,7 @@ def gate(payload: dict) -> int:
     settings = load_project_settings()
     limits, state_dir = settings.auto_compact, settings.state_dir
     session_id = str(payload.get("session_id") or "")
-    if not SESSION_ID_PATTERN.fullmatch(session_id):
-        raise ValueError("session id is not [A-Za-z0-9-]")
+    # an id that is no file name is refused where it names one, in compaction_state.record_path; `main` then allows
     transcript = Path(str(payload.get("transcript_path") or ""))
     entries = load_entries(transcript)
     now = datetime.now(timezone.utc)

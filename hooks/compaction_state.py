@@ -22,8 +22,8 @@ FORCED_LOG_NAME = "forced.jsonl"
 RECORD_BYTE_LIMIT = 4096
 # Compaction took up to 183 s in this project's own transcripts, so a record stays usable for minutes, not seconds.
 FRESH_FOR = timedelta(minutes=30)
-LOG_FILE_MODE = 0o600
-TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%S.%f"
+# Records and the log name session ids and token counts; they are for their owner only.
+PRIVATE_FILE_MODE = 0o600
 
 
 @dataclass(frozen=True)
@@ -42,7 +42,7 @@ class AllowedState:
 
 
 def utc_text(moment: datetime) -> str:
-    return moment.astimezone(timezone.utc).strftime(TIMESTAMP_FORMAT)[:-3] + "Z"
+    return moment.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def record_path(state_dir: Path, session_id: str) -> Path:
@@ -63,13 +63,21 @@ def read_record(state_dir: Path, session_id: str) -> dict | None:
     return document if isinstance(document, dict) and document.get("session_id") == session_id else None
 
 
+def write_private_file(path: Path, text: str) -> None:
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, PRIVATE_FILE_MODE)
+    try:
+        os.write(descriptor, text.encode("utf-8"))
+    finally:
+        os.close(descriptor)
+
+
 def write_record(state_dir: Path, session_id: str, document: dict) -> None:
     """Atomic, so a reader never sees half a record; OSError when the folder cannot be made or written."""
     path = record_path(state_dir, session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        temporary.write_text(json.dumps(document, indent=2) + "\n")
+        write_private_file(temporary, json.dumps(document, indent=2) + "\n")
         os.replace(temporary, path)
     except OSError:
         temporary.unlink(missing_ok=True)
@@ -143,10 +151,10 @@ def take_resume(state_dir: Path, session_id: str, now: datetime) -> AllowedState
 
 def log_forced(state_dir: Path, session_id: str, tokens: int, ceiling: int, reason: str, now: datetime) -> None:
     """One line a compaction doctor should show: it went through without a handoff, or near the soft limit."""
-    path = record_path(state_dir, session_id).parent / FORCED_LOG_NAME
+    path = state_dir / COMPACTION_FOLDER / FORCED_LOG_NAME
     path.parent.mkdir(parents=True, exist_ok=True)
     line = json.dumps({"at": utc_text(now), "session_id": session_id, "tokens": tokens, "ceiling": ceiling, "reason": reason})
-    descriptor = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, LOG_FILE_MODE)
+    descriptor = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, PRIVATE_FILE_MODE)
     try:
         os.write(descriptor, (line + "\n").encode("utf-8"))
     finally:

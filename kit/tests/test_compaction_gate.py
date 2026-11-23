@@ -3,6 +3,7 @@ transcript, with the handoff files and the state folder of a real project."""
 
 from __future__ import annotations
 
+import stat
 from datetime import timedelta
 from typing import NamedTuple
 
@@ -13,6 +14,7 @@ from kit.tests.hook_runs import HookRun, installed_project, run_blocking_hook
 
 HANDOFF_RULE_FRAGMENTS = ("HANDOFF-<slug>-<YYYY-MM-DD>.md", "full id")
 SECOND = timedelta(seconds=1)
+RECORD_FILE_MODE = 0o600
 
 
 class Expected(NamedTuple):
@@ -108,14 +110,17 @@ SCENARIOS = [
 
 # Red when, in a scratch copy, the first line of `compaction_verdict` is deleted or two rows swap places.
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=[scenario.__name__.replace("_", " ") for scenario in SCENARIOS])
-def test_gate__when_an_automatic_compaction_is_attempted__then_the_first_matching_row_decides(conversation, scenario):
+def test_gate__when_a_compaction_is_attempted__then_the_first_matching_row_decides(conversation, scenario):
     run, expected = scenario(conversation)
     assert run.exit_code == expected.exit_code, run
     record = conversation.state()
     recorded = record["allowed"]["outcome"] if record and record["allowed"] else None
     assert recorded == expected.outcome
     assert [line["reason"] for line in conversation.forced()] == list(expected.forced)
+    # holds trivially while no scenario expects a forced line; it guards the log's session id once one does
     assert {line["session_id"] for line in conversation.forced()} <= {SESSION_ID}
+    if record:
+        assert stat.S_IMODE(conversation.record_file().stat().st_mode) == RECORD_FILE_MODE, "a record is for its owner only"
     if expected.exit_code == 2:
         assert all(fragment in run.errors for fragment in HANDOFF_RULE_FRAGMENTS), run.errors
     if expected.exit_code == 0 and expected.outcome is None:
@@ -131,7 +136,8 @@ def a_session_id_that_climbs_out_of_the_state_folder(tmp_path, git_environ) -> H
     conversation = Conversation(project, git_environ, session_id="../../escape")
     conversation.context(630_000, 30)
     run = conversation.compact()
-    assert not (tmp_path / "escape.json").exists() and not (project / "escape.json").exists()
+    # `<state>/compaction/../../escape.json` is `<project>/.harness/escape.json`
+    assert not (project / ".harness" / "escape.json").exists()
     return run
 
 
