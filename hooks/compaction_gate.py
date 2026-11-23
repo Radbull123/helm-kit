@@ -10,28 +10,41 @@ a sub-agent's compaction never reach it. Runs on Python 3.9+.
 from __future__ import annotations
 
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HOOKS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOKS_DIR))
 
-from compaction_state import record_allow, record_block  # noqa: E402
+from compaction_state import log_forced, record_allow, record_block  # noqa: E402
 from handoff_core import (  # noqa: E402
     Verdict,
     blocked_reason,
     compaction_verdict,
     current_crossing,
+    last_entry_time,
     last_usage_point,
     load_entries,
     newest_session_handoff,
     parse_utc,
 )
 from helm_common import read_payload  # noqa: E402
-from project_settings import load_project_settings  # noqa: E402
+from project_settings import WINDOW_OFFSET_TOKENS, AutoCompact, load_project_settings  # noqa: E402
 
 BLOCK_EXIT_CODE = 2
 NO_HANDOFF = ""
+NEAR_LIMIT = "near_limit"
+# A later Claude Code could compact this far below the soft limit; doctor lists such compactions, so it shows.
+NEAR_LIMIT_BAND_TOKENS = WINDOW_OFFSET_TOKENS
+# Claude Code compacts an interactive conversation by itself after about an hour idle, which is no sign of an offset.
+IDLE_COMPACTION_AGE = timedelta(minutes=50)
+
+
+def is_near_the_soft_limit(entries: list[dict], tokens: int, limits: AutoCompact, now: datetime) -> bool:
+    """Below the soft limit but inside the band under it, and not an idle compaction."""
+    last_moved = last_entry_time(entries)
+    idle = last_moved is None or now - last_moved >= IDLE_COMPACTION_AGE
+    return tokens >= limits.soft_limit_tokens - NEAR_LIMIT_BAND_TOKENS and not idle
 
 
 def gate(payload: dict) -> int:
@@ -55,6 +68,10 @@ def gate(payload: dict) -> int:
         return BLOCK_EXIT_CODE
     handoff_path = handoff.path if verdict is Verdict.HANDOFF else NO_HANDOFF
     record_allow(state_dir, session_id, cycle, verdict.value, handoff_path, tokens, now)
+    if verdict is Verdict.CEILING:
+        log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, verdict.value, now)
+    if verdict is Verdict.BELOW_LIMIT and is_near_the_soft_limit(entries, tokens, limits, now):
+        log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, NEAR_LIMIT, now)
     return 0
 
 

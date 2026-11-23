@@ -36,8 +36,23 @@ def sub_agent_compaction_at_630k(c: Conversation) -> Scenario:
     return c.compact(agent_id="agent-1"), Expected(0, None)
 
 
+def one_token_under_the_soft_limit(c: Conversation) -> Scenario:
+    c.context(599_999, 5)
+    return c.compact(), Expected(0, "below_limit", ("near_limit",))
+
+
+def at_the_lower_edge_of_the_near_limit_band(c: Conversation) -> Scenario:
+    c.context(567_000, 5)
+    return c.compact(), Expected(0, "below_limit", ("near_limit",))
+
+
 def one_token_under_the_near_limit_band(c: Conversation) -> Scenario:
     c.context(566_999, 5)
+    return c.compact(), Expected(0, "below_limit")
+
+
+def in_the_near_limit_band_after_an_idle_hour(c: Conversation) -> Scenario:
+    c.context(567_000, 61)
     return c.compact(), Expected(0, "below_limit")
 
 
@@ -93,10 +108,24 @@ def one_token_under_the_ceiling(c: Conversation) -> Scenario:
     return c.compact(), Expected(2, None)
 
 
+def at_the_ceiling(c: Conversation) -> Scenario:
+    c.context(660_000, 30)
+    return c.compact(), Expected(0, "ceiling", ("ceiling",))
+
+
+def a_counting_handoff_at_the_ceiling(c: Conversation) -> Scenario:
+    crossing = c.context(660_000, 30)
+    c.handoff(crossing + SECOND)
+    return c.compact(), Expected(0, "handoff")  # the handoff row comes first, so nothing is logged as forced
+
+
 SCENARIOS = [
     manual_compaction_at_630k,
     sub_agent_compaction_at_630k,
+    one_token_under_the_soft_limit,
+    at_the_lower_edge_of_the_near_limit_band,
     one_token_under_the_near_limit_band,
+    in_the_near_limit_band_after_an_idle_hour,
     at_the_soft_limit_with_no_handoff,
     handoff_one_second_after_the_crossing,
     handoff_one_second_before_the_crossing,
@@ -105,6 +134,8 @@ SCENARIOS = [
     first_cycles_handoff_in_the_second_cycle,
     same_file_edited_after_the_second_crossing,
     one_token_under_the_ceiling,
+    at_the_ceiling,
+    a_counting_handoff_at_the_ceiling,
 ]
 
 
