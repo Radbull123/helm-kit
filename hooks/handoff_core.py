@@ -210,7 +210,7 @@ class HandoffFile:
 
 
 class Verdict(Enum):
-    """What the hand-off rule says about an automatic compaction, from the context and the handoff alone."""
+    """What the gate decides about an automatic compaction: `compaction_verdict` gives all but NO_NEW_USAGE from the context and the handoff; the gate adds that one from its own state."""
 
     BELOW_LIMIT = "below_limit"
     HANDOFF = "handoff"

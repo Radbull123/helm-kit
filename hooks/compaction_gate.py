@@ -79,6 +79,7 @@ def gate(payload: dict) -> int:
     cycle = current_crossing(entries, limits.soft_limit_tokens)
     handoff = newest_session_handoff(entries, session_id)
     verdict = compaction_verdict(tokens, parse_utc(cycle), handoff, limits)
+    # A round that lands during the re-read is not decided on here: it only waits one more attempt.
     if verdict is Verdict.BLOCK and is_repeat_with_no_new_usage(state_dir, session_id, cycle, point, transcript):
         verdict = Verdict.NO_NEW_USAGE
     if verdict is Verdict.BLOCK:
