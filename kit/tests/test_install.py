@@ -694,7 +694,7 @@ def test_install__when_the_compaction_point_flag_is_not_a_whole_number__then_ref
 def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_is_asked_again(
     host_project, released_kit, install_environ, monkeypatch
 ):
-    monkeypatch.setattr(sys, "stdin", TerminalStream("abc\n640000\n"))
+    monkeypatch.setattr(sys, "stdin", TerminalStream("abc\n６４００００\n٦٤٠٠٠٠\n640000\n"))
     asked = TerminalStream()
     monkeypatch.setattr(sys, "stdout", asked)
     outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS, "--memory-dir", "helm-memory")
@@ -703,8 +703,10 @@ def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_i
     stored = json.loads((host_project / ".harness" / "project.json").read_text())
     assert stored["auto_compact"] == {"compaction_point_tokens": 640_000}
     printed = asked.getvalue()
-    assert "a compaction point typed here is a whole number of tokens, not 'abc'" in printed
-    assert printed.count("Compaction point in tokens [620,000]: ") == 2
+    retry = "a compaction point typed here is a whole number of tokens, not "
+    for answer in ("abc", "６４００００", "٦٤٠٠٠٠"):  # text, then full-width and Arabic-Indic digits
+        assert retry + repr(answer) in printed
+    assert printed.count("Compaction point in tokens [620,000]: ") == 4
 
 
 @pytest.mark.parametrize(

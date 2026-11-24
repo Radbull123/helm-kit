@@ -191,7 +191,8 @@ def ask_for_compaction_point(ask: Ask, default: object) -> object:
         answer = ask(prompt).strip()
         if not answer:
             return default
-        if str(without_digit_separators(answer)).isdecimal():
+        digits = str(without_digit_separators(answer))
+        if digits.isascii() and digits.isdecimal():  # int validation of the model reads ASCII digits only
             return answer
         prompt = COMPACTION_RETRY.format(answer=answer) + "\n" + question
 

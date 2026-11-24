@@ -311,7 +311,12 @@ class Installer:
         root = project_path.resolve() if project_path.is_dir() else project_path
         try:
             settings = ProjectSettingsFile.for_install(
-                command.owner, command.memory_dir, profiles, command.codex, command.scope, command.compaction_point_tokens
+                owner=command.owner,
+                memory_dir=command.memory_dir,
+                profiles=profiles,
+                codex=command.codex,
+                scope=command.scope,
+                compaction_point_tokens=command.compaction_point_tokens,
             )
         except ProjectFileError as error:
             raise Refused(
