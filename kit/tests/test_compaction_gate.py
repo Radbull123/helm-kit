@@ -228,3 +228,30 @@ def test_gate__when_it_cannot_read_its_input_or_write_its_record__then_the_compa
     run = fault(tmp_path, git_environ)
     assert (run.exit_code, run.stdout) == (0, "")
     assert run.errors.startswith("compaction_gate: "), run.errors
+
+
+INVENTED_TOKEN = "zebra-launch-codeword"
+INSTRUCTION_CHARACTER_LIMIT = 2_000
+KEPT_IN_THE_SUMMARY = ("session id", "handoff", "loop", "skill", "pull request", "sub-agent", "next step")
+
+
+def with_a_handoff(c: Conversation) -> tuple[HookRun, str]:
+    crossing = c.context(630_000, 30)
+    path = c.handoff(crossing + SECOND, first_line=f"Handoff of session {SESSION_ID} {INVENTED_TOKEN}")
+    return c.compact(), str(path)
+
+
+def at_the_ceiling_with_no_handoff(c: Conversation) -> tuple[HookRun, str]:
+    c.context(660_000, 30)
+    return c.compact(), "no handoff"
+
+
+# Red when, in a scratch copy, the instructions hold the handoff's first line, or `gate` prints nothing.
+@pytest.mark.parametrize("scenario", [with_a_handoff, at_the_ceiling_with_no_handoff], ids=["with a handoff", "at the ceiling"])
+def test_gate__when_it_lets_a_compaction_through__then_the_instructions_name_the_handoff_and_ask_for_the_loop(conversation, scenario):
+    run, handoff_line = scenario(conversation)
+    assert run.exit_code == 0
+    assert handoff_line in run.stdout and SESSION_ID in run.stdout
+    assert INVENTED_TOKEN not in run.stdout
+    assert len(run.stdout) <= INSTRUCTION_CHARACTER_LIMIT
+    assert [word for word in KEPT_IN_THE_SUMMARY if word not in run.stdout.lower()] == []

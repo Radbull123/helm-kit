@@ -384,6 +384,7 @@ Long sessions (Helm and every module lead) get past a full context without anyon
 - A PreCompact hook (matcher `auto`, `harness/hooks/compaction_gate.py`) blocks an automatic compaction, exit 2, until a handoff of this session exists that was written after the context passed 600,000: a Write or Edit of `<project>/tmp/<ticket|slug>/HANDOFF-<slug>-<YYYY-MM-DD>.md` whose first line holds the session's full id. It tells the session so on stderr. A manual `/compact` and a sub-agent's compaction are never blocked, and the hook fails open: any fault lets the compaction through, so no session is stuck behind it.
 - At **660,000** tokens the compaction goes through without a handoff and is logged in `<state>/compaction/forced.jsonl`. So is a compaction that went through within 33,000 tokens under the soft limit (a sign that Claude Code now compacts earlier than the kit expects), idle compactions excepted.
 - A second automatic attempt that finds no new usage point since the last block (after a 0.3 s re-read of the transcript) goes through too, and is logged, so a session is never left retrying for ever.
+- Every compaction the gate lets through prints instructions for the summary: the handoff path (or that there is none, and why), the loop or skill in progress, the open pull requests, the sub-agents still running and the next step. They never hold the handoff's own text.
 
 ## Assumptions and failure modes
 

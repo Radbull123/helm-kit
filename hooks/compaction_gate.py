@@ -43,6 +43,37 @@ IDLE_COMPACTION_AGE = timedelta(minutes=50)
 # Claude Code flushes transcript writes on a 100 ms timer; three intervals are enough for a finished round to appear.
 SETTLE_SECONDS = 0.3
 
+SUMMARY_INSTRUCTIONS = (
+    "Compaction instructions from the hand-off rule. Keep these in the summary, each on its own line:\n"
+    "Session id: {session_id}\n"
+    "Handoff: {handoff}\n"
+    "Loop or skill in progress and its stage: for example helm-ritual, /loop with its prompt, or "
+    "helm:ai-development-workflow and its stage.\n"
+    "Open pull requests: the number, branch and state of each.\n"
+    "Sub-agents still running, and what each was asked.\n"
+    "Next step: the one thing to do first after this compaction.\n"
+    "Never copy a secret, a token or the body of a record into the summary; name records by id."
+)
+WITHOUT_A_HANDOFF = (
+    "This compaction runs without a handoff, so also keep the critical path and the open threads a handoff would "
+    "have held."
+)
+NO_HANDOFF_BECAUSE = {
+    Verdict.BELOW_LIMIT: "no handoff for this cycle: the context is below the {soft:,} soft limit",
+    Verdict.CEILING: "no handoff for this cycle: the context reached the {ceiling:,} ceiling",
+    Verdict.NO_NEW_USAGE: "no handoff for this cycle: a repeated attempt found no new usage point",
+}
+
+
+def summary_instructions(verdict: Verdict, session_id: str, handoff_path: str, limits: AutoCompact) -> str:
+    """What the summary must keep, printed on stdout; a path and a reason, never a line of the handoff itself."""
+    if verdict is Verdict.HANDOFF:
+        handoff = f"{handoff_path} (read it in full after the compaction)"
+    else:
+        handoff = NO_HANDOFF_BECAUSE[verdict].format(soft=limits.soft_limit_tokens, ceiling=limits.ceiling_tokens)
+    text = SUMMARY_INSTRUCTIONS.format(session_id=session_id, handoff=handoff)
+    return text if verdict in (Verdict.HANDOFF, Verdict.BELOW_LIMIT) else f"{text}\n{WITHOUT_A_HANDOFF}"
+
 
 def is_near_the_soft_limit(entries: list[dict], tokens: int, limits: AutoCompact, now: datetime) -> bool:
     """Inside the band under the soft limit and not an idle compaction; the caller holds the upper bound (below the limit)."""
@@ -92,6 +123,7 @@ def gate(payload: dict) -> int:
         log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, verdict.value, now)
     if verdict is Verdict.BELOW_LIMIT and is_near_the_soft_limit(entries, tokens, limits, now):
         log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, NEAR_LIMIT, now)
+    print(summary_instructions(verdict, session_id, handoff_path, limits))
     return 0
 
 
