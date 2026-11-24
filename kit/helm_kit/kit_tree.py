@@ -14,11 +14,11 @@ import json
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from helm_kit.claude_settings import HOOKS_KEY
+from helm_kit.claude_settings import HOOKS_KEY, HookEntries
 from helm_kit.outcome import StepFailed
 from helm_kit.plugin import MARKETPLACE_MANIFEST_PATH, PLUGIN_MANIFEST_PATH, PLUGIN_NAME
 from helm_kit.project_tools import ENVIRONMENT_PROJECT_FILE, declared_groups
@@ -41,7 +41,11 @@ CARRIES_UV_SETTINGS_FILE = (
     "{origin} carries a uv.toml, which uv reads in place of [tool.uv] in pyproject.toml, so helm-kit cannot tell "
     "which uv versions and groups the release accepts; the release must keep its uv settings in pyproject.toml"
 )
-TEMPLATE_SHAPE = '{origin}: {release_path} must be one object with only "{hooks_key}": event → list'
+AUTO_COMPACT_KEY = "auto_compact"
+TEMPLATE_SHAPE = (
+    '{origin}: {release_path} must be one object with "{hooks_key}": event → list, and optionally '
+    '"{unit_key}": an object holding "{hooks_key}": event → list'
+)
 
 
 class PluginManifest(BaseModel):
@@ -50,12 +54,26 @@ class PluginManifest(BaseModel):
     name: Literal[PLUGIN_NAME]
 
 
-class WiringTemplate(BaseModel):
-    """The template holds hook entries only; the project file alone tells the harness where the memory is."""
+class AutoCompactWiring(BaseModel):
+    """The release's auto-compact unit: the hook groups that gate an automatic compaction. The kit writes them only
+    together with the two settings values that put the compaction point where the project file says, and only while
+    the project's switch is on."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    hooks: dict[str, list[Any]]
+    hooks: HookEntries
+
+
+class WiringTemplate(BaseModel):
+    """Hook entries, and the optional auto-compact unit; the project file alone tells the harness where the memory is.
+
+    A release cut before the unit has none, and wires no gate. The hooks are typed as the settings file holds them, so
+    a group that is not an object is refused here, in the template-shape sentence, and not later as a pydantic error."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    hooks: HookEntries
+    auto_compact: AutoCompactWiring | None = None
 
 
 class ReleaseProject(BaseModel):
@@ -95,14 +113,16 @@ def json_document(text: str, origin: str, release_path: str) -> object:
 
 
 def parse_wiring_template(template_text: str, origin: str) -> WiringTemplate:
-    """A release's wiring template, refused in one sentence unless it is one object holding only hook events,
-    each a list."""
+    """A release's wiring template, refused in one sentence unless it is one object holding hook events, each a list
+    of objects, and at most the auto-compact unit."""
     document = json_document(template_text, origin, WIRING_TEMPLATE_PATH)
     try:
         return WiringTemplate.model_validate(document)
     except ValidationError as error:
         raise StepFailed(
-            TEMPLATE_SHAPE.format(origin=origin, release_path=WIRING_TEMPLATE_PATH, hooks_key=HOOKS_KEY)
+            TEMPLATE_SHAPE.format(
+                origin=origin, release_path=WIRING_TEMPLATE_PATH, hooks_key=HOOKS_KEY, unit_key=AUTO_COMPACT_KEY
+            )
         ) from error
 
 

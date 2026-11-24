@@ -10,7 +10,7 @@ from typing import NamedTuple
 import pytest
 
 from kit.tests.compaction_runs import GATE_HOOK, SESSION_ID, Conversation
-from kit.tests.hook_runs import HookRun, installed_project, run_blocking_hook
+from kit.tests.hook_runs import HookRun, installed_project, run_blocking_hook, run_shell, template_entries
 
 HANDOFF_RULE_FRAGMENTS = ("HANDOFF-<slug>-<YYYY-MM-DD>.md", "full id")
 SECOND = timedelta(seconds=1)
@@ -290,3 +290,16 @@ def test_gate__when_a_compaction_goes_through_without_a_handoff__then_the_instru
 ):
     run, _ = scenario(conversation)
     assert (WITHOUT_A_HANDOFF_ASK in run.stdout) is asks_for_the_critical_path
+
+
+# Red when, in a scratch copy, the unit's command is `python3 "$f"` alone: with the file gone it exits 127, not 0.
+def test_gate_command__when_the_gate_file_is_missing__then_the_compaction_goes_through_and_the_file_is_named(
+    tmp_path, git_environ
+):
+    command = next(command for matcher, command in template_entries("PreCompact") if matcher == "auto")
+    project = tmp_path / "project"
+    gate_file = project / "harness" / "hooks" / GATE_HOOK
+    gate_file.parent.mkdir(parents=True)
+    outcome = run_shell(command, project, git_environ)
+    assert outcome.exit_code == 0
+    assert str(gate_file) in outcome.output["systemMessage"]

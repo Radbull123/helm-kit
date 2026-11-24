@@ -128,5 +128,11 @@ def denial(outcome: HookOutcome) -> str | None:
 
 
 def template_entries(event: str) -> list[tuple[str | None, str]]:
+    """The matcher and command of every hook the release's template wires for an event, the auto-compact unit's included."""
     template = parse_wiring_template((REPOSITORY_ROOT / WIRING_TEMPLATE_PATH).read_text(), WIRING_TEMPLATE_PATH)
-    return [(group.get("matcher"), hook["command"]) for group in template.hooks[event] for hook in group["hooks"]]
+    unit_groups = template.auto_compact.hooks.get(event, []) if template.auto_compact else []
+    return [
+        (group.get("matcher"), hook["command"])
+        for group in [*template.hooks.get(event, []), *unit_groups]
+        for hook in group["hooks"]
+    ]

@@ -160,5 +160,21 @@
         ]
       }
     ]
+  },
+  "auto_compact": {
+    "hooks": {
+      "PreCompact": [
+        {
+          "matcher": "auto",
+          "hooks": [
+            {
+              "type": "command",
+              "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/compaction_gate.py\"; if [ -f \"$f\" ]; then python3 \"$f\"; else s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/compaction_gate.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"WARNING: hook file missing, check skipped: %s. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"}\\n' \"$f\"; fi; fi",
+              "timeout": 30
+            }
+          ]
+        }
+      ]
+    }
   }
 }

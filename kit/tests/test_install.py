@@ -736,7 +736,14 @@ def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_i
         (
             {"kit/wiring.template.json": '{"hooks": {}, "extra": 1}\n'},
             (),
-            'release v2026.01.01.2: kit/wiring.template.json must be one object with only "hooks": event → list',
+            'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list, and '
+            'optionally "auto_compact": an object holding "hooks": event → list',
+        ),
+        (
+            {"kit/wiring.template.json": '{"hooks": {"Stop": ["not a hook group"]}}\n'},
+            (),
+            'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list, and '
+            'optionally "auto_compact": an object holding "hooks": event → list',
         ),
         (
             {"kit/wiring.template.json": "{not json\n"},
@@ -784,6 +791,7 @@ def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_i
         "the manifest names no plugin",
         "the manifest is not an object",
         "the template holds another key",
+        "a hook group of the template is not an object",
         "the template is not JSON",
         "no pyproject.toml",
         "no group list",
