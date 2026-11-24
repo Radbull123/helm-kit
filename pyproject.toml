@@ -58,11 +58,16 @@ intake = ["claude-agent-sdk>=0.2.178"]
 # av is pinned: faster-whisper opens audio with an argument av 16 and later no longer accept.
 media = ["faster-whisper>=1.1", "av>=11,<16"]
 # The tests, and kit/classifier, which calls the SDK whatever intake does. Never installed into a project.
-dev = ["pytest>=8", "claude-agent-sdk>=0.2.178"]
+# The Playwright pair is pinned together: the browser the tests install belongs to that exact version.
+dev = ["pytest>=8", "claude-agent-sdk>=0.2.178", "httpx2>=2.16.0", "pytest-playwright==0.10.0", "playwright==1.64.1"]
 
 [tool.pytest.ini_options]
-testpaths = ["kit/tests"]
+testpaths = ["kit/tests", "control_plane/tests"]
 # Puts the repository root on sys.path so `kit.classifier` and `kit.tests` resolve; `kit/` is a namespace
 # package with no installed distribution. pytest's own setting, so conftest.py does not have to do it by hand.
 pythonpath = ["."]
-markers = ["live: calls a real model; costs money and needs network"]
+markers = [
+    "live: calls a real model; costs money and needs network",
+    "front_end: needs node, npm and control_plane/web/node_modules; such a test fails, never skips, when one is missing",
+    "e2e: drives a real browser, headless, through the real launcher; needs the Playwright browser as well as front_end's prerequisites, and fails, never skips, when one is missing",
+]
