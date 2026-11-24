@@ -10,14 +10,16 @@ a sub-agent's compaction never reach it. Runs on Python 3.9+.
 from __future__ import annotations
 
 import sys
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HOOKS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOKS_DIR))
 
-from compaction_state import log_forced, record_allow, record_block  # noqa: E402
+from compaction_state import last_block, log_forced, record_allow, record_block  # noqa: E402
 from handoff_core import (  # noqa: E402
+    UsagePoint,
     Verdict,
     blocked_reason,
     compaction_verdict,
@@ -38,6 +40,8 @@ NEAR_LIMIT = "near_limit"
 NEAR_LIMIT_BAND_TOKENS = WINDOW_OFFSET_TOKENS
 # Claude Code compacts an interactive conversation by itself after about an hour idle, which is no sign of an offset.
 IDLE_COMPACTION_AGE = timedelta(minutes=50)
+# Claude Code flushes transcript writes on a 100 ms timer; three intervals are enough for a finished round to appear.
+SETTLE_SECONDS = 0.3
 
 
 def is_near_the_soft_limit(entries: list[dict], tokens: int, limits: AutoCompact, now: datetime) -> bool:
@@ -45,6 +49,19 @@ def is_near_the_soft_limit(entries: list[dict], tokens: int, limits: AutoCompact
     last_moved = last_entry_time(entries)
     idle = last_moved is None or now - last_moved >= IDLE_COMPACTION_AGE
     return tokens >= limits.soft_limit_tokens - NEAR_LIMIT_BAND_TOKENS and not idle
+
+
+def is_repeat_with_no_new_usage(
+    state_dir: Path, session_id: str, cycle: str, point: UsagePoint | None, transcript: Path
+) -> bool:
+    """The no-stall valve: the last attempt was blocked at this very usage point, and after the flush interval there
+    is still no newer one, so Claude Code is retrying without a response between (a recovery compaction)."""
+    earlier = last_block(state_dir, session_id, cycle)
+    if earlier is None or point is None or earlier.usage_point != point.timestamp:
+        return False
+    time.sleep(SETTLE_SECONDS)
+    settled = last_usage_point(load_entries(transcript))
+    return settled is not None and settled.timestamp == earlier.usage_point
 
 
 def gate(payload: dict) -> int:
@@ -62,13 +79,15 @@ def gate(payload: dict) -> int:
     cycle = current_crossing(entries, limits.soft_limit_tokens)
     handoff = newest_session_handoff(entries, session_id)
     verdict = compaction_verdict(tokens, parse_utc(cycle), handoff, limits)
+    if verdict is Verdict.BLOCK and is_repeat_with_no_new_usage(state_dir, session_id, cycle, point, transcript):
+        verdict = Verdict.NO_NEW_USAGE
     if verdict is Verdict.BLOCK:
         record_block(state_dir, session_id, cycle, point.timestamp, tokens, now)
         print(blocked_reason(tokens, limits), file=sys.stderr)
         return BLOCK_EXIT_CODE
     handoff_path = handoff.path if verdict is Verdict.HANDOFF else NO_HANDOFF
     record_allow(state_dir, session_id, cycle, verdict.value, handoff_path, tokens, now)
-    if verdict is Verdict.CEILING:
+    if verdict in (Verdict.CEILING, Verdict.NO_NEW_USAGE):
         log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, verdict.value, now)
     if verdict is Verdict.BELOW_LIMIT and is_near_the_soft_limit(entries, tokens, limits, now):
         log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, NEAR_LIMIT, now)

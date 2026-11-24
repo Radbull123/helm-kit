@@ -124,6 +124,19 @@ def a_counting_handoff_at_the_ceiling(c: Conversation) -> Scenario:
     return c.compact(), Expected(0, "handoff")  # the handoff row comes first, so nothing is logged as forced
 
 
+def second_attempt_with_no_new_usage_point(c: Conversation) -> Scenario:
+    c.context(630_000, 30)
+    assert c.compact().exit_code == 2
+    return c.compact(), Expected(0, "no_new_usage", ("no_new_usage",))
+
+
+def second_attempt_after_a_new_usage_point(c: Conversation) -> Scenario:
+    c.context(630_000, 30)
+    assert c.compact().exit_code == 2
+    c.context(640_000, 20)
+    return c.compact(), Expected(2, None)
+
+
 SCENARIOS = [
     manual_compaction_at_630k,
     sub_agent_compaction_at_630k,
@@ -142,6 +155,8 @@ SCENARIOS = [
     one_token_under_the_ceiling,
     at_the_ceiling,
     a_counting_handoff_at_the_ceiling,
+    second_attempt_with_no_new_usage_point,
+    second_attempt_after_a_new_usage_point,
 ]
 
 

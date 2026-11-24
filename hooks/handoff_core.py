@@ -216,6 +216,8 @@ class Verdict(Enum):
     HANDOFF = "handoff"
     CEILING = "ceiling"
     BLOCK = "block"
+    # Never returned by `compaction_verdict`: only the gate, which reads its own state, can tell a repeat from a first try.
+    NO_NEW_USAGE = "no_new_usage"
 
 
 BLOCKED_REASON = (
