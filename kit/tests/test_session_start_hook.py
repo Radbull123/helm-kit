@@ -1,7 +1,10 @@
 """What the session-start hook tells the model and the owner, run as Claude Code runs it."""
 
+from datetime import timedelta
+
 import pytest
 
+from kit.tests.compaction_runs import Conversation, now, utc_text
 from kit.tests.hook_runs import HELM_SESSION_ID, MEMORY_FOLDER, installed_project, run_hook, run_shell, template_entries
 
 SESSION_START_HOOK = "helm_session_start.py"
@@ -96,3 +99,87 @@ def test_session_start__when_the_auto_compact_block_is_malformed__then_the_owner
     else:
         assert shown is not None, "the broken block was not reported"
         assert "auto_compact" in shown and fragment in shown
+
+
+SECOND = timedelta(seconds=1)
+
+
+def let_through_with_a_handoff(c: Conversation) -> str:
+    """The session wrote its handoff and the gate let its compaction through; returns the handoff's path."""
+    crossing = c.context(630_000, 30)
+    path = c.handoff(crossing + SECOND)
+    assert c.compact().exit_code == 0
+    return str(path)
+
+
+def context_of(outcome) -> str:
+    return outcome.output["hookSpecificOutput"]["additionalContext"]
+
+
+def the_first_start_after_a_compaction(c: Conversation) -> bool:
+    path = let_through_with_a_handoff(c)
+    return path in context_of(c.resume())
+
+
+def the_second_start_after_a_compaction(c: Conversation) -> bool:
+    path = let_through_with_a_handoff(c)
+    c.resume()
+    return path in context_of(c.resume())
+
+
+def a_start_with_no_compaction_before(c: Conversation) -> bool:
+    path = c.project / "tmp" / "REL-1" / "HANDOFF-loop-2026-01-01.md"
+    return str(path) in context_of(c.resume())
+
+
+def a_start_of_another_session(c: Conversation) -> bool:
+    path = let_through_with_a_handoff(c)
+    return path in context_of(c.resume(session_id="another-session"))
+
+
+def a_start_31_minutes_after_the_compaction(c: Conversation) -> bool:
+    path = let_through_with_a_handoff(c)
+    c.edit_state(lambda record: record["allowed"].update(at=utc_text(now() - timedelta(minutes=31))))
+    return path in context_of(c.resume())
+
+
+RESUME_SCENARIOS = [
+    (the_first_start_after_a_compaction, True),
+    (the_second_start_after_a_compaction, False),
+    (a_start_with_no_compaction_before, False),
+    (a_start_of_another_session, False),
+    (a_start_31_minutes_after_the_compaction, False),
+]
+
+
+# Red when, in a scratch copy, `take_resume` does not set `resumed_at`, or does not check the 30 minutes.
+@pytest.mark.parametrize(
+    ("scenario", "resumes"), RESUME_SCENARIOS, ids=[scenario.__name__.replace("_", " ") for scenario, _ in RESUME_SCENARIOS]
+)
+def test_session_start__when_it_follows_an_automatic_compaction__then_the_resume_names_the_handoff_once_for_the_session_in_time(
+    conversation, scenario, resumes
+):
+    assert scenario(conversation) is resumes
+
+
+@pytest.mark.parametrize(("session_id", "ritual", "lead"), [
+    (HELM_SESSION_ID, "helm-ritual", "team-start"),
+    ("sess-lead", "team-start", "helm-ritual"),
+], ids=["Helm's main thread", "another main thread"])
+def test_session_start__when_an_automatic_compaction_ran__then_helm_resumes_its_ritual_and_a_lead_its_team_start_before_the_handoff(
+    tmp_path, git_environ, session_id, ritual, lead
+):
+    conversation = Conversation(installed_project(tmp_path / "project"), git_environ, session_id=session_id)
+    path = let_through_with_a_handoff(conversation)
+    context = context_of(conversation.resume())
+    assert lead not in context
+    assert 0 <= context.index(ritual) < context.index(path)
+    assert "without asking the owner" in context
+
+
+def test_session_start__when_the_state_record_names_a_file_that_is_no_handoff__then_the_resume_never_echoes_it(conversation):
+    let_through_with_a_handoff(conversation)
+    conversation.edit_state(lambda record: record["allowed"].update(handoff="/etc/hosts"))
+    context = context_of(conversation.resume())
+    assert "/etc/hosts" not in context
+    assert "continue the loop the summary names" in context

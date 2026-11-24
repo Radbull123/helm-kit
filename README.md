@@ -386,6 +386,7 @@ Long sessions (Helm and every module lead) get past a full context without anyon
 - A second automatic attempt that finds no new usage point since the last block (after a 0.3 s re-read of the transcript) goes through too, and is logged, so a session is never left retrying for ever.
 - Every compaction the gate lets through prints instructions for the summary: the handoff path (or that there is none, and why), the loop or skill in progress, the open pull requests, the sub-agents still running and the next step. They never hold the handoff's own text.
 - If a compaction was blocked, the Stop hook repeats the reason at the end of the turn until a handoff counts, for up to 30 minutes after the block, because the reason of a blocked automatic compaction may never reach the model.
+- After the compaction, the SessionStart hook (source `compact`) tells the session, once and within 30 minutes, to read its handoff in full and continue its loop without asking you. Helm is sent to the `compaction` segment of its ritual first, any other main thread to the `team-start` skill in resume mode.
 
 ## Assumptions and failure modes
 
