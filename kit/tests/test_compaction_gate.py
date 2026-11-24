@@ -292,7 +292,7 @@ def test_gate__when_a_compaction_goes_through_without_a_handoff__then_the_instru
     assert (WITHOUT_A_HANDOFF_ASK in run.stdout) is asks_for_the_critical_path
 
 
-# Red when, in a scratch copy, the unit's command is `python3 "$f"` alone: with the file gone it exits 127, not 0.
+# Red when, in a scratch copy, the unit's command is `python3 "$f"` alone: with the file gone it exits 2, which blocks the compaction.
 def test_gate_command__when_the_gate_file_is_missing__then_the_compaction_goes_through_and_the_file_is_named(
     tmp_path, git_environ
 ):

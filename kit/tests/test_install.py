@@ -736,14 +736,14 @@ def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_i
         (
             {"kit/wiring.template.json": '{"hooks": {}, "extra": 1}\n'},
             (),
-            'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list, and '
-            'optionally "auto_compact": an object holding "hooks": event → list',
+            'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list of objects, and '
+            'optionally "auto_compact": an object holding "hooks": event → list of objects',
         ),
         (
             {"kit/wiring.template.json": '{"hooks": {"Stop": ["not a hook group"]}}\n'},
             (),
-            'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list, and '
-            'optionally "auto_compact": an object holding "hooks": event → list',
+            'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list of objects, and '
+            'optionally "auto_compact": an object holding "hooks": event → list of objects',
         ),
         (
             {"kit/wiring.template.json": "{not json\n"},

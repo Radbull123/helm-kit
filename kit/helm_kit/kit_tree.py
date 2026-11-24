@@ -43,8 +43,8 @@ CARRIES_UV_SETTINGS_FILE = (
 )
 AUTO_COMPACT_KEY = "auto_compact"
 TEMPLATE_SHAPE = (
-    '{origin}: {release_path} must be one object with "{hooks_key}": event → list, and optionally '
-    '"{unit_key}": an object holding "{hooks_key}": event → list'
+    '{origin}: {release_path} must be one object with "{hooks_key}": event → list of objects, and optionally '
+    '"{unit_key}": an object holding "{hooks_key}": event → list of objects'
 )
 
 
