@@ -27,6 +27,9 @@ THIRD_RELEASE = "v2026.01.01.3"
 INSTALL_OPTIONS = ("--profile", "~/.claude-test", "--owner", "human:anna", "--scope", "local")
 # The empty Stop event is there so the install record shows that an event with no groups reaches nothing.
 RELEASE_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start"}]}], "Stop": []}
+# What a release that ships the auto-compact gate adds to its template: the one PreCompact group the unit wires.
+GATE_GROUP = {"matcher": "auto", "hooks": [{"type": "command", "command": "echo gate"}]}
+AUTO_COMPACT_UNIT = {"hooks": {"PreCompact": [GATE_GROUP]}}
 TEMPLATE_INDENT = 2
 PLUGIN_MANIFEST = '{"name": "helm"}\n'
 HARNESS_COMMAND = "bin/harness"
@@ -211,14 +214,17 @@ def release_files(
     standard: str = "# STANDARD 1\n",
     hooks: Mapping[str, list[object]] = RELEASE_HOOKS,
     pane_serves: bool = True,
+    auto_compact: Mapping[str, object] | None = None,
 ) -> dict[str, str]:
     """The files a release needs for install to take it: the plugin's two manifests, the wiring template, a memory seed,
     the harness command, the file that marks the control plane question as answered, and a Python project with no
-    dependency, so uv locks and syncs it offline. `pane_serves=False` makes the harness command say the pane cannot."""
+    dependency, so uv locks and syncs it offline. `pane_serves=False` makes the harness command say the pane cannot.
+    `auto_compact` is the template's auto-compact unit, for a release that ships the gate."""
+    template = {"hooks": hooks, **({} if auto_compact is None else {"auto_compact": auto_compact})}
     return {
         ".claude-plugin/plugin.json": PLUGIN_MANIFEST,
         ".claude-plugin/marketplace.json": PLUGIN_MANIFEST,
-        "kit/wiring.template.json": json.dumps({"hooks": hooks}, indent=TEMPLATE_INDENT) + "\n",
+        "kit/wiring.template.json": json.dumps(template, indent=TEMPLATE_INDENT) + "\n",
         "kit/memory-seed/STANDARD.md": standard,
         HARNESS_COMMAND: HARNESS_STAND_IN.format(
             doctor_problems=doctor_problems, pane_serves="yes" if pane_serves else "no"

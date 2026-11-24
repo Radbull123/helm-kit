@@ -15,7 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from helm_kit.claude_settings import HOOKS_KEY, HookEntries, JsonObject, KitHooks, KitPlugins
+from helm_kit.claude_settings import HOOKS_KEY, HookEntries, JsonObject, KitHooks, KitPlugins, KitValues
 from helm_kit.plugin import ENABLED_PLUGINS_KEY, KNOWN_MARKETPLACES_KEY
 from helm_kit.project_layout import INSTALL_RECORD_PATH, LOCAL_SETTINGS_PATH, SETTINGS_PATH_BY_SCOPE
 from helm_kit.validation_reasons import KitRule, reasons_from
@@ -73,6 +73,8 @@ class InstallRecord(BaseModel):
     settings_file: str = LOCAL_SETTINGS_PATH
     settings_entries: dict[str, HookEntries] = Field(default_factory=empty_settings_entries)
     plugin_entries: dict[str, JsonObject] = Field(default_factory=empty_plugin_entries)
+    # The top-level settings keys the kit wrote, each with its value: the auto-compact window and the precompute switch.
+    settings_values: JsonObject = Field(default_factory=dict)
     created_settings_keys: list[str] = Field(default_factory=list)
     created_plugin_keys: list[str] = Field(default_factory=list)
     # The Claude profile folders whose marketplace cache install wrote, so the first session after it loads Helm.
@@ -128,10 +130,18 @@ class InstallRecord(BaseModel):
             created_keys=self.created_plugin_keys,
         )
 
-    def keep_kit_entries(self, settings_hooks: KitHooks | None, settings_plugins: KitPlugins | None) -> None:
-        """What the kit now holds in the settings file; None for either kind means it holds none of that kind."""
+    @property
+    def kit_values(self) -> KitValues:
+        return KitValues(values=self.settings_values)
+
+    def keep_kit_entries(
+        self, settings_hooks: KitHooks | None, settings_plugins: KitPlugins | None, settings_values: KitValues | None
+    ) -> None:
+        """What the kit now holds in the settings file; None for any kind means it holds none of that kind."""
         hooks = settings_hooks if settings_hooks is not None else KitHooks()
         plugins = settings_plugins if settings_plugins is not None else KitPlugins()
+        values = settings_values if settings_values is not None else KitValues()
+        self.settings_values = values.values
         self.settings_entries = {HOOKS_KEY: hooks.entries}
         self.created_settings_keys = hooks.created_keys
         self.plugin_entries = {

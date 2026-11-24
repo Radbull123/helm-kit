@@ -51,7 +51,7 @@ from helm_kit.project_settings_file import (
 from helm_kit.project_tools import HarnessCli, HarnessEnvironment, failure_on_one_line
 from helm_kit.report import UNDO_LABEL, Caution, Report
 from helm_kit.runner import NotOwnRepository, Runner
-from helm_kit.wiring import ProjectWiring
+from helm_kit.wiring import WINDOW_KEY, ProjectWiring
 
 ALL_TOOLS = tuple(TOOL_FIXES)
 NOTHING_LISTED = "none"
@@ -80,6 +80,12 @@ MEMORY_CREATED_WITH_MODULES = "{folder}/ created with modules {names}"
 MEMORY_KEPT = "{folder}/ kept as it was"
 STANDARD_AS_RELEASE = "STANDARD files as in {tag}"
 HOOKS_WRITTEN = "{groups} hook group(s) and the Helm plugin in {settings}"
+AUTO_COMPACT_ON = (
+    "; auto-compact is on: a session compacts itself at {point:,} tokens (window {window:,}) once its handoff exists, "
+    'and at {ceiling:,} without one; precomputed summaries are off; to turn it off set "auto_compact": '
+    '{{"enabled": false}} in .harness/project.json and run helm-kit upgrade'
+)
+AUTO_COMPACT_OFF = "; auto-compact is off"
 SKILLS_REGISTERED = "use them as helm:<name>; registered in {profiles}"
 CODEX_WRITTEN = "AGENTS.md and {links} skill link(s)"
 PANE_READY = "ready; start it in the project with: harness web --port {port}"
@@ -415,7 +421,7 @@ class Installer:
             settings=settings,
             record=record,
             clone=clone,
-            wiring=ProjectWiring(root, settings.memory_dir, settings_path, self.runner),
+            wiring=ProjectWiring(root, settings.memory_dir, settings_path, self.runner, settings.auto_compact),
             memory=MemorySeed(memory_root, clone.path, self.runner),
             commit_scan=CommitScan(memory_root, clone.path / SEED_FOLDER, self.runner),
             environment=HarnessEnvironment(clone.path, self.runner),
@@ -476,9 +482,19 @@ class Installer:
         return ", ".join(project.environment.sync()) or NOTHING_LISTED
 
     def _wire(self, project: ProjectParts) -> str:
+        """The hooks line; the run that first writes the auto-compact unit says so as a caution, with its numbers."""
+        had_unit = bool(project.record.settings_values)
         project.wiring.reconcile(checked_out_tree(project.clone.path), project.record)
         hook_groups = sum(len(groups) for groups in project.record.kit_hooks.entries.values())
-        return HOOKS_WRITTEN.format(groups=hook_groups, settings=project.record.settings_file)
+        line = HOOKS_WRITTEN.format(groups=hook_groups, settings=project.record.settings_file)
+        window = project.record.settings_values.get(WINDOW_KEY)
+        if window is None:
+            return line + AUTO_COMPACT_OFF if had_unit else line
+        limits = project.settings.auto_compact
+        unit_line = line + AUTO_COMPACT_ON.format(
+            point=limits.compaction_point_tokens, window=window, ceiling=limits.ceiling_tokens
+        )
+        return unit_line if had_unit else Caution(unit_line)
 
     def _wire_installed(self, project: ProjectParts) -> None:
         """The undo's wiring: the release it returns to needs to be wired, not to be installable today."""

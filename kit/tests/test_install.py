@@ -87,6 +87,7 @@ INSTALL_RECORD = r"""{
       "superpowers@anthropic-plugin-directory": true
     }
   },
+  "settings_values": {},
   "created_settings_keys": [
     "hooks",
     "hooks/SessionStart"
@@ -958,7 +959,11 @@ def test_install__when_the_release_is_this_repository__then_its_own_doctor_passe
     assert outcome.exit_code == 0, outcome.text
     template = json.loads((release / "kit" / "wiring.template.json").read_text())
     settings = json.loads((host_project / ".claude" / "settings.local.json").read_text())
-    assert settings["hooks"] == {event: groups for event, groups in template["hooks"].items() if groups}
+    # The release ships the auto-compact unit and the project's switch defaults on, so its gate group joins the hooks.
+    expected = {event: [*groups] for event, groups in template["hooks"].items() if groups}
+    for event, groups in template["auto_compact"]["hooks"].items():
+        expected.setdefault(event, []).extend(groups)
+    assert settings["hooks"] == expected
     assert SECRET_SCAN_MARKER in (host_project / MEMORY_FOLDER / ".git" / "hooks" / "pre-commit").read_text()
 
 

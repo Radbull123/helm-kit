@@ -56,6 +56,14 @@ class KitPlugins(BaseModel):
     created_keys: list[str] = Field(default_factory=list)
 
 
+class KitValues(BaseModel):
+    """The top-level settings keys the kit put into the file, each with the value it wrote."""
+
+    model_config = ConfigDict(frozen=True)
+
+    values: JsonObject = Field(default_factory=dict)
+
+
 class ClaudeSettings(BaseModel):
     """The file as loaded: mutable, because the kit adds and removes its entries in place and then saves."""
 
@@ -156,6 +164,18 @@ class ClaudeSettings(BaseModel):
                 if section.get(name) == value:
                     del section[name]
             if key in kit_plugins.created_keys and section == {}:
+                del self.document[key]
+
+    def add_values(self, values: JsonObject) -> KitValues:
+        """Writes only the keys the file does not already carry; a key of the owner's is theirs and stays."""
+        added = {key: copy.deepcopy(value) for key, value in values.items() if key not in self.document}
+        self.document.update(copy.deepcopy(added))
+        return KitValues(values=added)
+
+    def remove_values(self, kit_values: KitValues) -> None:
+        """Removes a recorded key only while it still holds what the kit wrote; an edited one is the owner's."""
+        for key, value in kit_values.values.items():
+            if key in self.document and self.document[key] == value:
                 del self.document[key]
 
     def save(self) -> None:

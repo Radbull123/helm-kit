@@ -7,12 +7,70 @@ while the project file's switch is on. Every number is written out by hand from 
 
 from __future__ import annotations
 
+import io
 import json
+from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
-from kit.tests.helm_kit_runs import project_files, run_helm_kit
+from helm_kit.report import Report
+from kit.tests.helm_kit_runs import (
+    AUTO_COMPACT_UNIT,
+    GATE_GROUP,
+    INSTALL_OPTIONS,
+    NEXT_RELEASE,
+    install,
+    project_files,
+    release_files,
+    run_helm_kit,
+    tag_release,
+)
+
+DEFAULT_WINDOW = 653_000  # the default compaction point, 620,000, and Claude Code's 33,000 below the window
+HIGHEST_POINT = 659_999  # the highest point a project accepts: one under the ceiling
+WINDOW_FOR_HIGHEST_POINT = 692_999
+LOWEST_POINT = 600_001  # the lowest point a project accepts: one over the handoff soft limit
+WINDOW_FOR_LOWEST_POINT = 633_001
+WINDOW_FOR_640K_POINT = 673_000  # a point of 640,000 edited at the installed release
+SETTINGS_FILE = Path(".claude") / "settings.local.json"
+OWNER_SETTINGS = {
+    "permissions": {"allow": ["Bash(ls)"]},
+    "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]},
+}
+
+
+class UnitState(NamedTuple):
+    """What a project holds of the unit: the two values and the gate group in the settings file, and the record's values."""
+
+    window: object
+    precompute: object
+    gate_wired: bool
+    recorded_values: dict
+
+
+NO_UNIT = UnitState(None, None, False, {})
+
+
+def unit_state(project: Path) -> UnitState:
+    settings = json.loads((project / SETTINGS_FILE).read_text()) if (project / SETTINGS_FILE).is_file() else {}
+    record_file = project / ".harness" / "install.json"
+    record = json.loads(record_file.read_text()) if record_file.is_file() else {}
+    return UnitState(
+        settings.get("autoCompactWindow"),
+        settings.get("precomputeCompactionEnabled"),
+        GATE_GROUP in settings.get("hooks", {}).get("PreCompact", []),
+        record.get("settings_values", {}),
+    )
+
+
+def written_unit(window: int) -> UnitState:
+    return UnitState(window, False, True, {"autoCompactWindow": window, "precomputeCompactionEnabled": False})
+
+
+def a_release_with_the_unit(kit: Path, environ: dict[str, str]) -> None:
+    tag_release(kit, environ, release_files(auto_compact=AUTO_COMPACT_UNIT, standard="# STANDARD 2\n"), NEXT_RELEASE)
 
 
 def edit_project_file(project: Path, **changes: object) -> None:
@@ -20,6 +78,99 @@ def edit_project_file(project: Path, **changes: object) -> None:
     document = json.loads(project_file.read_text())
     document.update(changes)
     project_file.write_text(json.dumps(document, indent=2) + "\n")
+
+
+def installed_with_the_default_point(project: Path, kit: Path, environ: dict[str, str]) -> UnitState:
+    a_release_with_the_unit(kit, environ)
+    assert install(project, environ, kit, *INSTALL_OPTIONS).exit_code == 0
+    stored = json.loads((project / ".harness" / "project.json").read_text())
+    assert stored["auto_compact"] == {"compaction_point_tokens": 620_000}
+    return unit_state(project)
+
+
+def upgraded_with_the_highest_point(project: Path, kit: Path, environ: dict[str, str]) -> UnitState:
+    assert install(project, environ, kit, *INSTALL_OPTIONS).exit_code == 0  # the first release ships no unit
+    edit_project_file(project, auto_compact={"compaction_point_tokens": HIGHEST_POINT})
+    a_release_with_the_unit(kit, environ)
+    moved = run_helm_kit(["upgrade", "--project", str(project)], environ, kit)
+    assert moved.exit_code == 0, moved.text
+    return unit_state(project)
+
+
+def rolled_back_to_a_release_without_the_unit(project: Path, kit: Path, environ: dict[str, str]) -> UnitState:
+    assert upgraded_with_the_highest_point(project, kit, environ) == written_unit(WINDOW_FOR_HIGHEST_POINT)
+    rolled_back = run_helm_kit(["rollback", "--project", str(project)], environ, kit)
+    assert rolled_back.exit_code == 0, rolled_back.text
+    return unit_state(project)
+
+
+def uninstalled_beside_the_owners_own_settings(project: Path, kit: Path, environ: dict[str, str]) -> UnitState:
+    (project / SETTINGS_FILE).parent.mkdir()
+    (project / SETTINGS_FILE).write_text(json.dumps(OWNER_SETTINGS, indent=2) + "\n")
+    assert installed_with_the_default_point(project, kit, environ) == written_unit(DEFAULT_WINDOW)
+    removed = run_helm_kit(["uninstall", "--project", str(project)], environ, kit)
+    assert removed.exit_code == 0, removed.text
+    assert json.loads((project / SETTINGS_FILE).read_text()) == OWNER_SETTINGS
+    return unit_state(project)
+
+
+UNIT_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], UnitState], UnitState]] = [
+    (installed_with_the_default_point, written_unit(DEFAULT_WINDOW)),
+    (upgraded_with_the_highest_point, written_unit(WINDOW_FOR_HIGHEST_POINT)),
+    (rolled_back_to_a_release_without_the_unit, NO_UNIT),
+    (uninstalled_beside_the_owners_own_settings, NO_UNIT),
+]
+
+
+# Red when, in a scratch copy, `desired` never adds the unit's values, or `remove_all` forgets them.
+@pytest.mark.parametrize(
+    ("scenario", "expected"), UNIT_CASES, ids=[scenario.__name__.replace("_", " ") for scenario, _ in UNIT_CASES]
+)
+def test_unit__when_the_installed_release_ships_the_gate__then_the_kit_writes_and_removes_all_three_together(
+    host_project, released_kit, install_environ, scenario, expected
+):
+    assert scenario(host_project, released_kit, install_environ) == expected
+
+
+# Red when, in a scratch copy, `_standing_values` is left out of `conflicts`: both cases then install over the key.
+@pytest.mark.parametrize("owner_key", ["autoCompactWindow", "precomputeCompactionEnabled"])
+def test_install__when_the_owner_already_has_a_key_of_the_unit__then_refused_before_writing(
+    host_project, released_kit, install_environ, owner_key
+):
+    a_release_with_the_unit(released_kit, install_environ)
+    (host_project / SETTINGS_FILE).parent.mkdir()
+    (host_project / SETTINGS_FILE).write_text(json.dumps({owner_key: 1}) + "\n")
+    before = project_files(host_project)
+    outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
+    assert outcome.exit_code == 2, outcome.text
+    assert owner_key in outcome.text and "auto_compact" in outcome.text
+    assert project_files(host_project) == before
+
+
+def test_install__when_a_compaction_point_is_given__then_the_project_is_wired_with_that_point(
+    host_project, released_kit, install_environ
+):
+    a_release_with_the_unit(released_kit, install_environ)
+    options = (*INSTALL_OPTIONS, "--compaction-point-tokens", str(LOWEST_POINT))
+    outcome = install(host_project, install_environ, released_kit, *options)
+    assert outcome.exit_code == 0, outcome.text
+    stored = json.loads((host_project / ".harness" / "project.json").read_text())
+    assert stored["auto_compact"] == {"compaction_point_tokens": LOWEST_POINT}
+    assert unit_state(host_project) == written_unit(WINDOW_FOR_LOWEST_POINT)
+
+
+# Red when, in a scratch copy, the line holds the default 620,000 / 653,000 whatever the project's point is.
+def test_install__when_it_first_writes_the_unit__then_the_hooks_line_states_the_numbers_and_the_off_switch(
+    host_project, released_kit, install_environ
+):
+    a_release_with_the_unit(released_kit, install_environ)
+    shown = io.StringIO()
+    options = ["install", "--project", str(host_project), *INSTALL_OPTIONS, "--compaction-point-tokens", str(LOWEST_POINT)]
+    outcome = run_helm_kit(options, install_environ, released_kit, report=Report(shown))
+    assert outcome.exit_code == 0, outcome.text
+    hooks_line = next(line for line in shown.getvalue().splitlines() if "hook group(s)" in line)
+    for fragment in ("600,001", "633,001", "auto_compact", "enabled"):
+        assert fragment in hooks_line, hooks_line
 
 
 # Red when, in a scratch copy, `AutoCompactSettings` is not a field of `ProjectSettingsFile`: all three cases then
