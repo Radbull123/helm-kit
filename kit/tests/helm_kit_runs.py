@@ -9,21 +9,50 @@ from __future__ import annotations
 import io
 import json
 import os
+import shlex
 import shutil
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple, TextIO
 
+import pytest
+
 from helm_kit.cli import main
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+# This checkout's own front-end packages, which a developer and CI install with `npm ci --ignore-scripts`.
+FRONT_END_PACKAGES = REPOSITORY_ROOT / "control_plane" / "web" / "node_modules"
+FRONT_END_MARKER = "front_end"
+VITE_ENTRY = "vite/bin/vite.js"
+NODE_TOOLS = ("node", "npm")
+NODE_NOT_ON_PATH = (
+    "node or npm is not on PATH; install Node.js in the range control_plane/web/package.json states as engines.node, "
+    "for example: brew install node"
+)
+FRONT_END_PACKAGES_MISSING = (
+    "the front end's packages are missing; run: cd control_plane/web && npm ci --ignore-scripts"
+)
 
 FIRST_RELEASE = "v2026.01.01.1"
 NEXT_RELEASE = "v2026.01.01.2"
 THIRD_RELEASE = "v2026.01.01.3"
+TEST_GIT_CONFIG = """[user]
+\tname = helm-kit tests
+\temail = tests@example.invalid
+[commit]
+\tgpgSign = false
+[tag]
+\tgpgSign = false
+[init]
+\tdefaultBranch = main
+[maintenance]
+\tauto = false
+[gc]
+\tauto = 0
+"""
 INSTALL_OPTIONS = ("--profile", "~/.claude-test", "--owner", "human:anna", "--scope", "local")
 # The empty Stop event is there so the install record shows that an event with no groups reaches nothing.
 RELEASE_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start"}]}], "Stop": []}
@@ -154,6 +183,17 @@ class InterruptedAt(ToolRunner):
         return all(word in remaining for word in self.words)
 
 
+@pytest.fixture(autouse=True)
+def front_end_prerequisites(request: pytest.FixtureRequest) -> None:
+    """A `front_end` test fails, never skips, when what it runs is missing: a skipped one would read as a pass."""
+    if request.node.get_closest_marker(FRONT_END_MARKER) is None:
+        return
+    if any(shutil.which(tool) is None for tool in NODE_TOOLS):
+        pytest.fail(NODE_NOT_ON_PATH)
+    if not (FRONT_END_PACKAGES / VITE_ENTRY).is_file():
+        pytest.fail(FRONT_END_PACKAGES_MISSING)
+
+
 def run_helm_kit(
     argv: Sequence[str],
     environ: Mapping[str, str],
@@ -272,6 +312,14 @@ def stand_on_release(project: Path, kit: Path, environ: Mapping[str, str], files
     return commit
 
 
+def isolated_git_environ(home: Path) -> dict[str, str]:
+    """A git that reads only this config: an identity, no signing, no background maintenance, nothing of the
+    machine's own. Maintenance would rewrite a repository's `.git/objects` behind a test that compares it."""
+    config = home / ".gitconfig"
+    config.write_text(TEST_GIT_CONFIG)
+    return {"PATH": os.environ["PATH"], "HOME": str(home), "GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_NOSYSTEM": "1"}
+
+
 def offline_uv_variables(folder: Path) -> dict[str, str]:
     """A uv that cannot reach the network, a Python download, or the owner's cache."""
     return {
@@ -330,7 +378,7 @@ STAND_IN_UV = """#!{executable}
 
 It exists because the project's real environment, `harness/.venv`, takes a network to build. It answers `uv sync` with
 success, and turns `uv run --project <harness> ... python ... -m <module>` into running that module from that
-harness copy on the suite's own interpreter; anything else goes to the real uv. It does NOT prove that a project's
+harness copy, with the arguments after it, on the suite's own interpreter; anything else goes to the real uv. It does NOT prove that a project's
 real environment holds the pane's libraries: only a real `uv sync` proves that, and the owner's checklist covers it.
 It never checks `--locked`, so a lock that disagrees with `pyproject.toml` passes. And the suite's own environment stays
 on `sys.path`, with its editable install pointing at the checkout the suite runs from: a package that the copy's
@@ -361,7 +409,7 @@ if arguments[:1] == ["run"] and "python" in arguments:
     sys.path[:] = [str((harness / package).parent) for package in wheel["packages"]] + [
         entry for entry in sys.path[1:] if entry not in ignored
     ]
-    sys.argv = [module]
+    sys.argv = [module, *arguments[arguments.index("-m") + 2:]]
     runpy.run_module(module, run_name="__main__", alter_sys=True)
     sys.exit(0)
 os.execv({real_uv!r}, [{real_uv!r}, *arguments])
@@ -374,5 +422,27 @@ def stand_in_uv(folder: Path, real_uv: str, record: Path | None = None) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / "uv"
     script.write_text(STAND_IN_UV.format(executable=sys.executable, real_uv=real_uv, record=str(record or "")))
+    script.chmod(EXECUTABLE_MODE)
+    return folder
+
+
+RECORDING_NPM = """#!/bin/sh
+# Writes the environment it was started with to a file, then runs the real npm with the same arguments.
+env > {record}
+exec {real_npm} "$@"
+"""
+
+
+def recording_npm(folder: Path, real_npm: str, record: Path) -> Path:
+    """`folder / "npm"`, the RECORDING_NPM script, writing its environment to `record` before it runs `real_npm`.
+    Returns `folder`."""
+    return npm_script(folder, RECORDING_NPM.format(record=shlex.quote(str(record)), real_npm=shlex.quote(real_npm)))
+
+
+def npm_script(folder: Path, script_text: str) -> Path:
+    """`script_text` written as `folder / "npm"`, executable, so a PATH that starts with `folder` runs it as npm."""
+    folder.mkdir(parents=True, exist_ok=True)
+    script = folder / "npm"
+    script.write_text(script_text)
     script.chmod(EXECUTABLE_MODE)
     return folder

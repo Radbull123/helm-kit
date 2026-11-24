@@ -7,7 +7,6 @@ from collections.abc import Callable
 from datetime import date
 
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.settings import PROJECT_LOCATIONS, shown_from_home
 from harness_control_plane.design import components
 from harness_control_plane.design.book import design_book
 from harness_control_plane.design.components import (
@@ -56,7 +55,7 @@ from harness_control_plane.screens.views import (
 from harness_control_plane.screens.waiting import DEFAULT_ORDER, TYPE_LABELS, WAITING_ORDERS, WAITING_TYPES, WaitingView
 
 WAITING_DECISIONS_HREF = "/waiting?type=decision&type=held-default"
-READ_ONLY_LINE = f"Read-only. Answering here is off: it needs the owner-writes package and HELM_CONTROL_PLANE_ENCRYPTION_KEY in {shown_from_home(PROJECT_LOCATIONS.workspace_root / '.env')}."
+READ_ONLY_LINE = "Read-only. Answering here is off: it needs the owner-writes package and HELM_CONTROL_PLANE_ENCRYPTION_KEY in {env_file}."
 NOTHING_WAITING_LINE = "Nothing waits on you here."
 ANSWER_LABEL = "Answer"
 QUESTION_COLUMNS = (("Pri", "priority"), ("Id", "id"), ("Question", "title"), ("Status", "status"), ("Blocks", "blocking"), ("Module", "module"), ("Task", "task"), ("Created", "created"))

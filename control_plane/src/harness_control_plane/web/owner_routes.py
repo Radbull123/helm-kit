@@ -12,13 +12,14 @@ from harness_control_plane.contract import PAGE_SECURITY_HEADERS
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.owner.forms import FormRefused, OwnerForm, owner_form, unlock_code
 from harness_control_plane.owner.gate import COOKIE_NAME, HTTP_BAD_REQUEST, HTTP_FORBIDDEN, OwnerGate, server_port
-from harness_control_plane.owner.keys import OWNER_HOST_NAME
+from harness_control_plane.owner.keys import ENV_FILE_NAME, OWNER_HOST_NAME
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession, UnlockResult
 from harness_control_plane.screens import owner_pages
 from harness_control_plane.screens.owner_pages import OwnerAccess
 from harness_control_plane.screens.pages import Drawn
 from harness_control_plane.screens.waiting import type_label_of
+from harness_control_plane.settings import WebSettings, shown_from_home
 from harness_control_plane.web.errors import framed_page
 from harness_control_plane.web.write_gate import OwnerGateDep, OwnerRequestDep, RunnerDep, UnlockFieldsDep, owner_gate_of, unlock_gate, write_gate
 
@@ -50,7 +51,8 @@ def owner_access_of(request: Request) -> OwnerAccess:
     """Read on every /waiting request: buttons only for the live login, and only on the owner host."""
     owner_gate = owner_gate_of(request)
     if owner_gate is None:
-        return OwnerAccess(state="off")
+        settings: WebSettings = request.app.state.settings
+        return OwnerAccess(state="off", env_file=shown_from_home(settings.workspace_root / ENV_FILE_NAME))
     session = owner_gate.session_of(request)
     if session is None:
         return OwnerAccess(state="locked", unlock_href=unlock_href(request))

@@ -44,6 +44,7 @@ class OwnerAccess(FrozenModel):
     csrf: str = ""
     unlock_href: str = ""
     ends_at: str = ""
+    env_file: str = ""
 
 
 def hidden(name: str, value: str) -> str:
@@ -53,7 +54,7 @@ def hidden(name: str, value: str) -> str:
 def access_line(access: OwnerAccess) -> str:
     match access.state:
         case "off":
-            return f'<div class="qnote">{READ_ONLY_LINE}</div>'
+            return f'<div class="qnote">{READ_ONLY_LINE.format(env_file=esc(access.env_file))}</div>'
         case "locked":
             return (f'<div class="qnote">Read-only. Run <code>harness web unlock</code> in your terminal, then type the code at '
                     f'<a href="{esc(access.unlock_href)}">{esc(access.unlock_href)}</a>.</div>')

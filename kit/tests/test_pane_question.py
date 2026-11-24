@@ -19,21 +19,28 @@ PROJECT_FILE = (
     '{"schema_version": 1, "owner": "human:anna", "memory_dir": "helm-memory", "profiles": ["~/.claude"], '
     '"wiring": "settings.local.json"}\n'
 )
+MEMORY_FOLDER = "helm-memory"
+INSTALLED_MEMORY = {"STANDARD.md": "# STANDARD\n"}
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: "
+# A settings file that cannot be read is named in a plain sentence, with no exception's type before it.
+SETTINGS_FILE_SENTENCE = CANNOT_SERVE + "the settings file "
 
 
 @pytest.mark.parametrize(
-    ("memory_files", "state_file", "can_serve"),
+    ("memory_files", "state_file", "expected"),
     [
-        pytest.param({"STANDARD.md": "# STANDARD\n"}, None, True, id="a memory as install makes it"),
-        pytest.param({"modules/billing/dossier.md": "x\n"}, None, True, id="a memory with modules and no STANDARD.md"),
-        pytest.param({"notes.md": "mine\n"}, None, False, id="a folder that is no memory"),
-        pytest.param({"STANDARD.md": "# STANDARD\n"}, '{"port": 70000}\n', True, id="a state file port that the start would not use"),
+        pytest.param(INSTALLED_MEMORY, None, None, id="a memory as install makes it"),
+        pytest.param({"modules/billing/dossier.md": "x\n"}, None, None, id="a memory with modules and no STANDARD.md"),
+        pytest.param({"notes.md": "mine\n"}, None, "is not a memory folder", id="a folder that is no memory"),
+        pytest.param(INSTALLED_MEMORY, '{"port": 70000}\n', "65535", id="a settings file whose port is no port"),
+        pytest.param(INSTALLED_MEMORY, '{"port": 18000,}\n', SETTINGS_FILE_SENTENCE, id="a settings file that is not JSON"),
+        pytest.param(INSTALLED_MEMORY, "[1]\n", SETTINGS_FILE_SENTENCE, id="a settings file that is a JSON list"),
+        pytest.param(INSTALLED_MEMORY, '[["port", 18000]]\n', SETTINGS_FILE_SENTENCE, id="a settings file that is a list of pairs"),
     ],
 )
 def test_pane_question__when_the_harness_is_asked__then_it_says_whether_the_pane_can_serve(
-    tmp_path, git_environ, memory_files, state_file, can_serve
+    tmp_path, git_environ, memory_files, state_file, expected
 ):
     project = tmp_path.resolve() / "project"
     working_tree_copy(project / "harness", git_environ)
@@ -42,7 +49,7 @@ def test_pane_question__when_the_harness_is_asked__then_it_says_whether_the_pane
     if state_file is not None:
         (project / ".harness" / "state").mkdir()
         (project / ".harness" / "state" / "harness-web.json").write_text(state_file)
-    memory = make_repo(project / "helm-memory", git_environ, memory_files)
+    memory = make_repo(project / MEMORY_FOLDER, git_environ, memory_files)
     stand_in = stand_in_uv(tmp_path / "uv-bin", shutil.which("uv"))
     environment = {"PATH": f"{stand_in}{os.pathsep}{os.environ['PATH']}", "HOME": git_environ["HOME"]}
     memory_before = project_files(memory)
@@ -51,10 +58,12 @@ def test_pane_question__when_the_harness_is_asked__then_it_says_whether_the_pane
 
     assert project_files(memory) == memory_before
     lines = asked.stdout.splitlines()
-    if can_serve:
+    if expected is None:
         assert (asked.exit_code, CAN_SERVE in lines) == (0, True), asked
     else:
         assert asked.exit_code == 1, asked
         assert len(lines) == 1, asked
         assert lines[0].startswith(CANNOT_SERVE), asked
-        assert "is not a memory folder" in lines[0] and str(memory) in lines[0], asked
+        assert expected in lines[0], asked
+        if state_file is None:
+            assert str(memory) in lines[0], asked

@@ -34,5 +34,5 @@ harness/
 
 Day-to-day: the `team-start` skill (or `harness status <module>`) at the start, records while working, a progress block and `harness doctor` at the end.
 
-- Control plane (`harness web`): install, start, unlock, and one pane per project in [`control_plane/README.md`](control_plane/README.md).
+- Control Plane (`harness web`): install, start, unlock, and one per project and memory folder in [`control_plane/README.md`](control_plane/README.md).
 - Environment variables: every one the harness reads, required or optional, with its default and the file that loads it, in [`.env.example`](.env.example).

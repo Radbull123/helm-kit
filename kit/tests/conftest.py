@@ -8,6 +8,8 @@ from kit.tests.helm_kit_runs import (
     EXECUTABLE_MODE,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
+    front_end_prerequisites,  # noqa: F401 - a fixture registers by being imported
+    isolated_git_environ,
     make_repo,
     offline_uv_variables,
     release_files,
@@ -16,20 +18,6 @@ from kit.tests.helm_kit_runs import (
 )
 from kit.tests.hook_runs import installed_project
 
-TEST_GIT_CONFIG = """[user]
-\tname = helm-kit tests
-\temail = tests@example.invalid
-[commit]
-\tgpgSign = false
-[tag]
-\tgpgSign = false
-[init]
-\tdefaultBranch = main
-[maintenance]
-\tauto = false
-[gc]
-\tauto = 0
-"""
 # The kit only looks these two up on PATH and runs neither: jq runs inside a session's hook commands, and gitleaks in
 # the memory's pre-commit hook, which the kit's own memory commits skip with --no-verify. A script that does nothing
 # stands in for each, so no test depends on the machine having them.
@@ -39,13 +27,9 @@ DOES_NOTHING = "#!/bin/sh\nexit 0\n"
 
 @pytest.fixture
 def git_environ(tmp_path: Path) -> dict[str, str]:
-    """A git that reads only this config: an identity, no signing, no background maintenance, nothing of the
-    machine's own. Maintenance would rewrite a repository's `.git/objects` behind a test that compares it."""
     home = tmp_path / "home"
     home.mkdir()
-    config = home / ".gitconfig"
-    config.write_text(TEST_GIT_CONFIG)
-    return {"PATH": os.environ["PATH"], "HOME": str(home), "GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_NOSYSTEM": "1"}
+    return isolated_git_environ(home)
 
 
 @pytest.fixture

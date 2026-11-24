@@ -20,7 +20,6 @@ from harness_control_plane.owner.keys import CLI_PROOF_LABEL, OwnerKey
 
 CliStatus = Literal["written", "refused", "stopped", "preview"]
 
-HARNESS_PY = Path(__file__).resolve().parents[4] / "bin" / "harness.py"
 CLI_TIMEOUT_SECONDS = 120
 SAFE_PATH = "/usr/bin:/bin:/opt/homebrew/bin"
 CLI_LANG = "en_US.UTF-8"
@@ -102,7 +101,7 @@ def last_json_line(output: str) -> CliResult | None:
 class CliRunner:
     """Only the CLI writes memory; this class holds the CLI purpose key, never K itself."""
 
-    def __init__(self, owner_key: OwnerKey, memory_root: Path, harness_py: Path = HARNESS_PY, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, owner_key: OwnerKey, memory_root: Path, harness_py: Path, clock: Callable[[], float] = time.time) -> None:
         self.__cli_key = owner_key.derive(CLI_PROOF_LABEL)
         self.memory_root = memory_root
         self.harness_py = harness_py

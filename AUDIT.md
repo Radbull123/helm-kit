@@ -133,6 +133,7 @@ Intake fetches data from the sources the project declares in the intake skill's 
 | Login | `harness web unlock` prints a one-time code. The owner types it into the pane. The login then lives in the memory of the server process only. | One login per server start, 12 hours at most. A restart ends it. |
 | Cookie | `cp_owner` in the owner's browser | HttpOnly, SameSite=Strict, path `/` |
 | Settings | `<state>/harness-web.json` (optional) and the `HARNESS_WEB_*` variables | No secret is read from the settings file. |
+| Run record | `<state>/control-plane/<key>.json`, `.lock` and `.gate` | Written by `harness web` while it runs: the two pids, both loopback ports, the memory folder and the start time, no secret. The record is removed when it stops; the empty `.lock` and `.gate` stay. |
 | Attempts log | `.claude/state/control-pane/attempts.jsonl` below `HARNESS_WEB_WORKSPACE_ROOT`, default `<project>` | See section 3. It does not follow `<state>`. |
 
 - Before a page shows text from `<memory>`, the pane replaces e-mail addresses, tokens, IBANs, phone numbers and long digit runs with a label such as `[email]`. This changes what the page shows.
