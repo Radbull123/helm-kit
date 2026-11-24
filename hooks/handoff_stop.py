@@ -32,10 +32,9 @@ from helm_common import SESSION_ID_PATTERN, read_payload  # noqa: E402
 from project_settings import ProjectSettings, load_project_settings  # noqa: E402
 
 
-def relay_reason(payload: dict, entries: list[dict], settings: ProjectSettings, now: datetime) -> str | None:
+def relay_reason(session_id: str, entries: list[dict], settings: ProjectSettings, now: datetime) -> str | None:
     """The gate's blocked reason, while its block on this crossing is fresh and no handoff of this session counts yet."""
     limits = settings.auto_compact
-    session_id = str(payload.get("session_id") or "")
     cycle = current_crossing(entries, limits.soft_limit_tokens)
     if cycle is None or not SESSION_ID_PATTERN.fullmatch(session_id):
         return None
@@ -56,7 +55,7 @@ def main() -> int:
         decision = decide(entries, now, active, settings.auto_compact.soft_limit_tokens)
         reason = decision.reason if decision.action is not Action.ALLOW else None
         if reason is None and not active:
-            reason = relay_reason(payload, entries, settings, now)
+            reason = relay_reason(str(payload.get("session_id") or ""), entries, settings, now)
     except Exception as error:  # noqa: BLE001 - a stop must never be blocked by a fault in this hook
         print(json.dumps({"systemMessage": f"handoff hook: {type(error).__name__}: {error}"}))
         return 0

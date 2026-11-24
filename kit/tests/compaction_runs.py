@@ -67,8 +67,8 @@ class Conversation:
     def compact(self, trigger: str = "auto", **fields: object) -> HookRun:
         return run_blocking_hook(self.project, GATE_HOOK, self.payload("PreCompact", trigger=trigger, **fields), self.environ)
 
-    def stop(self, **fields: object) -> HookOutcome:
-        return run_hook(self.project, STOP_HOOK, self.payload("Stop", stop_hook_active=False, **fields), self.environ)
+    def stop(self, stop_hook_active: bool = False, **fields: object) -> HookOutcome:
+        return run_hook(self.project, STOP_HOOK, self.payload("Stop", stop_hook_active=stop_hook_active, **fields), self.environ)
 
     def resume(self, **fields: object) -> HookOutcome:
         return run_hook(self.project, SESSION_START_HOOK, self.payload("SessionStart", source="compact", **fields), self.environ)

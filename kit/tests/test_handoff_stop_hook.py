@@ -1,6 +1,7 @@
 """What the Stop hook asks of a session whose context is large, run as Claude Code runs it."""
 
 from datetime import timedelta
+from typing import NamedTuple
 
 import pytest
 
@@ -35,39 +36,67 @@ def test_stop__when_the_context_reaches_the_projects_soft_limit__then_the_sessio
 
 
 SECOND = timedelta(seconds=1)
+FRESH_MINUTES = 30
 
 
-def a_handoff_from_before_the_crossing(c: Conversation) -> tuple[HookOutcome, bool]:
+class Relay(NamedTuple):
+    outcome: HookOutcome
+    asks: bool
+
+
+def a_handoff_from_before_the_crossing(c: Conversation) -> Relay:
     crossing = c.context(630_000, 30)
     c.handoff(crossing - SECOND)
     assert c.compact().exit_code == 2
-    return c.stop(), True
+    return Relay(c.stop(), asks=True)
 
 
-def a_handoff_that_counts(c: Conversation) -> tuple[HookOutcome, bool]:
+def a_handoff_that_counts(c: Conversation) -> Relay:
     crossing = c.context(630_000, 30)
     assert c.compact().exit_code == 2
     c.handoff(crossing + 10 * SECOND)
-    return c.stop(), False
+    return Relay(c.stop(), asks=False)
 
 
-def a_block_last_recorded_31_minutes_ago(c: Conversation) -> tuple[HookOutcome, bool]:
+def a_block_last_recorded_minutes_ago(c: Conversation, minutes: int, asks: bool) -> Relay:
     crossing = c.context(630_000, 30)
     c.handoff(crossing - SECOND)
     assert c.compact().exit_code == 2
-    c.edit_state(lambda record: record["blocked"].update(last_at=utc_text(now() - timedelta(minutes=31))))
-    return c.stop(), False
+    c.edit_state(lambda record: record["blocked"].update(last_at=utc_text(now() - timedelta(minutes=minutes))))
+    return Relay(c.stop(), asks)
 
 
-RELAY_SCENARIOS = [a_handoff_from_before_the_crossing, a_handoff_that_counts, a_block_last_recorded_31_minutes_ago]
+def a_block_last_recorded_29_minutes_ago(c: Conversation) -> Relay:
+    return a_block_last_recorded_minutes_ago(c, FRESH_MINUTES - 1, asks=True)
 
 
-# Red when, in a scratch copy, `relay_reason` returns None: the first case then ends with no block.
+def a_block_last_recorded_31_minutes_ago(c: Conversation) -> Relay:
+    return a_block_last_recorded_minutes_ago(c, FRESH_MINUTES + 1, asks=False)
+
+
+RELAY_SCENARIOS = [
+    a_handoff_from_before_the_crossing,
+    a_handoff_that_counts,
+    a_block_last_recorded_29_minutes_ago,
+    a_block_last_recorded_31_minutes_ago,
+]
+
+
+# Red when, in a scratch copy, `relay_reason` returns None (the asking cases end with no block), or its freshness
+# window is shrunk below 29 minutes or stretched past 31.
 @pytest.mark.parametrize("scenario", RELAY_SCENARIOS, ids=[scenario.__name__.replace("_", " ") for scenario in RELAY_SCENARIOS])
 def test_stop__when_a_compaction_was_blocked_for_want_of_a_handoff__then_it_asks_until_one_counts(conversation, scenario):
-    outcome, asks = scenario(conversation)
-    if asks:
-        assert outcome.output["decision"] == "block"
-        assert all(fragment in outcome.output["reason"] for fragment in ("automatic compaction", "HANDOFF-<slug>-<YYYY-MM-DD>.md", "full id"))
+    relay = scenario(conversation)
+    if relay.asks:
+        assert relay.outcome.output["decision"] == "block"
+        assert all(fragment in relay.outcome.output["reason"] for fragment in ("automatic compaction", "HANDOFF-<slug>-<YYYY-MM-DD>.md", "full id"))
     else:
-        assert outcome.output == {}
+        assert relay.outcome.output == {}
+
+
+# Red when, in a scratch copy, the relay no longer checks `stop_hook_active`: the hook would then block again and loop.
+def test_stop__when_the_stop_hook_is_already_active__then_it_allows_even_with_a_pending_block(conversation):
+    crossing = conversation.context(630_000, 30)
+    conversation.handoff(crossing - SECOND)
+    assert conversation.compact().exit_code == 2
+    assert conversation.stop(stop_hook_active=True).output == {}

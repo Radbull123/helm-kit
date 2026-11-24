@@ -385,7 +385,7 @@ Long sessions (Helm and every module lead) get past a full context without anyon
 - At **660,000** tokens the compaction goes through without a handoff and is logged in `<state>/compaction/forced.jsonl`. So is a compaction that went through within 33,000 tokens under the soft limit (a sign that Claude Code now compacts earlier than the kit expects), idle compactions excepted.
 - A second automatic attempt that finds no new usage point since the last block (after a 0.3 s re-read of the transcript) goes through too, and is logged, so a session is never left retrying for ever.
 - Every compaction the gate lets through prints instructions for the summary: the handoff path (or that there is none, and why), the loop or skill in progress, the open pull requests, the sub-agents still running and the next step. They never hold the handoff's own text.
-- If a compaction was blocked, the Stop hook repeats the reason at the end of the turn, because the reason of a blocked automatic compaction may never reach the model.
+- If a compaction was blocked, the Stop hook repeats the reason at the end of the turn until a handoff counts, for up to 30 minutes after the block, because the reason of a blocked automatic compaction may never reach the model.
 
 ## Assumptions and failure modes
 
