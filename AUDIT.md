@@ -91,7 +91,7 @@ Claude Code keeps a transcript file for each session under `<profile>/projects/`
 | Reader | When | What it takes from the transcript | What it writes |
 |---|---|---|---|
 | `harness/hooks/memory_stop.py` | When a session stops | The files that the session and its sub-agents wrote | A commit in `<memory>` of those prose files |
-| `harness/hooks/handoff_stop.py` | When a session stops | The context size and the handoff writes | Nothing |
+| `harness/hooks/handoff_stop.py` | When a session stops | The context size, the handoff writes, each handoff's modification time and first line (at most 4 KB, never echoed) and the session's compaction record | Nothing |
 | `harness/hooks/compaction_gate.py` | Before an automatic compaction | The last usage point, the Write/Edit targets of handoff files, and each such file's modification time and first line (at most 4 KB, never echoed) | `<state>/compaction/<session id>.json`, and one line of `<state>/compaction/forced.jsonl` when a compaction goes through without a handoff or near the soft limit |
 | `harness/hooks/handoff_snapshot.py` | Before a compaction and at session end | The record ids in the last 200 entries and the last 10 write targets | `<state>/handoff-snapshots/<session id>.md` |
 | `harness/hooks/helm_stop.py` | When the lead session (Helm) stops | The decision ids that the session's CLI calls printed | Nothing |
