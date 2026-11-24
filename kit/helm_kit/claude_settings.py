@@ -13,8 +13,9 @@ import json
 import os
 import re
 import shutil
-from dataclasses import dataclass, field
 from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from helm_kit.plugin import ENABLED_PLUGINS_KEY, KNOWN_MARKETPLACES_KEY
 
@@ -36,25 +37,28 @@ def created_event_key(event: str) -> str:
     return f"{HOOKS_KEY}/{event}"
 
 
-@dataclass(frozen=True)
-class KitHooks:
+class KitHooks(BaseModel):
     """What the kit put into the file: its hook entries, and the keys that were not there before it came."""
 
-    entries: HookEntries = field(default_factory=dict)
-    created_keys: list[str] = field(default_factory=list)
+    model_config = ConfigDict(frozen=True)
+
+    entries: HookEntries = Field(default_factory=dict)
+    created_keys: list[str] = Field(default_factory=list)
 
 
-@dataclass(frozen=True)
-class KitPlugins:
+class KitPlugins(BaseModel):
     """What the kit put into the file to make the plugin load: the marketplaces, the plugin ids, the new keys."""
 
-    marketplaces: JsonObject = field(default_factory=dict)
-    plugins: JsonObject = field(default_factory=dict)
-    created_keys: list[str] = field(default_factory=list)
+    model_config = ConfigDict(frozen=True)
+
+    marketplaces: JsonObject = Field(default_factory=dict)
+    plugins: JsonObject = Field(default_factory=dict)
+    created_keys: list[str] = Field(default_factory=list)
 
 
-@dataclass
-class ClaudeSettings:
+class ClaudeSettings(BaseModel):
+    """The file as loaded: mutable, because the kit adds and removes its entries in place and then saves."""
+
     path: Path
     document: JsonObject
     indent: str

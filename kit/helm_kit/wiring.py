@@ -14,6 +14,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from pydantic import BaseModel, ConfigDict
+
 from helm_kit.claude_settings import ClaudeSettings, HookEntries, JsonObject, SettingsFileError
 from helm_kit.exclude_file import exclude_pattern, remove_block, write_block
 from helm_kit.install_record import InstallRecord
@@ -41,9 +43,10 @@ REPO_ROOT_PREFIX = "/"
 EXCLUDE_GIT_PATH = "info/exclude"
 
 
-@dataclass(frozen=True)
-class DesiredWiring:
+class DesiredWiring(BaseModel):
     """What one release wants in the project's settings file: the hook entries and the plugin entries."""
+
+    model_config = ConfigDict(frozen=True)
 
     hook_entries: HookEntries
     marketplaces: JsonObject
