@@ -51,7 +51,7 @@ from helm_kit.project_settings_file import (
 from helm_kit.project_tools import HarnessCli, HarnessEnvironment, failure_on_one_line
 from helm_kit.report import UNDO_LABEL, Caution, Report
 from helm_kit.runner import NotOwnRepository, Runner
-from helm_kit.wiring import WINDOW_KEY, ProjectWiring
+from helm_kit.wiring import OFF_SWITCH, WINDOW_KEY, ProjectWiring
 
 ALL_TOOLS = tuple(TOOL_FIXES)
 NOTHING_LISTED = "none"
@@ -82,8 +82,7 @@ STANDARD_AS_RELEASE = "STANDARD files as in {tag}"
 HOOKS_WRITTEN = "{groups} hook group(s) and the Helm plugin in {settings}"
 AUTO_COMPACT_ON = (
     "; auto-compact is on: a session compacts itself at {point:,} tokens (window {window:,}) once its handoff exists, "
-    'and at {ceiling:,} without one; precomputed summaries are off; to turn it off set "auto_compact": '
-    '{{"enabled": false}} in .harness/project.json and run helm-kit upgrade'
+    "and at {ceiling:,} without one; precomputed summaries are off; to turn it off {off_switch} and run helm-kit upgrade"
 )
 AUTO_COMPACT_OFF = "; auto-compact is off"
 SKILLS_REGISTERED = "use them as helm:<name>; registered in {profiles}"
@@ -492,7 +491,7 @@ class Installer:
             return line + AUTO_COMPACT_OFF if had_unit else line
         limits = project.settings.auto_compact
         unit_line = line + AUTO_COMPACT_ON.format(
-            point=limits.compaction_point_tokens, window=window, ceiling=limits.ceiling_tokens
+            point=limits.compaction_point_tokens, window=window, ceiling=limits.ceiling_tokens, off_switch=OFF_SWITCH
         )
         return unit_line if had_unit else Caution(unit_line)
 

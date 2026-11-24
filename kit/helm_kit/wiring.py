@@ -10,6 +10,7 @@ command entries that name a file by its path.
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -36,6 +37,7 @@ from helm_kit.project_layout import (
     CONTROL_FOLDER,
     HARNESS_FOLDER,
     MISSING_HOOK_NOTES_PATH,
+    PROJECT_FILE_PATH,
 )
 from helm_kit.project_settings_file import AutoCompactSettings
 from helm_kit.runner import Runner, git
@@ -46,9 +48,15 @@ EXCLUDE_GIT_PATH = "info/exclude"
 # summary from carrying a compaction past the gate.
 WINDOW_KEY = "autoCompactWindow"
 PRECOMPUTE_KEY = "precomputeCompactionEnabled"
+# The one instruction that turns the unit off; every message that tells the owner how to do it carries this clause.
+OFF_SWITCH = f'set "auto_compact": {{"enabled": false}} in {PROJECT_FILE_PATH}'
 STANDING_VALUE = (
-    '{settings_path} already has {key}, which the kit did not write; remove it, or set "auto_compact": '
-    '{{"enabled": false}} in .harness/project.json so the kit writes none of the auto-compact unit'
+    "{settings_path} already has {key}, which the kit did not write; remove it, or {off_switch} so the kit writes "
+    "none of the auto-compact unit"
+)
+EDITED_VALUE = (
+    "{settings_path} holds {key} {found} where the kit wrote {written}; put {written} back, or {off_switch} and run "
+    "helm-kit upgrade, which then leaves {key} as it is"
 )
 
 
@@ -275,12 +283,26 @@ class ProjectWiring:
         return found
 
     def _standing_values(self, settings: ClaudeSettings, values: JsonObject, record: InstallRecord) -> list[str]:
-        """A key of the unit that the owner wrote is theirs; the kit says so rather than overwriting it."""
-        return [
-            STANDING_VALUE.format(settings_path=self.settings_path, key=key)
+        """A key of the unit that the owner wrote is theirs, and so is one the kit wrote that the owner has since
+        changed while the unit is still wanted; the kit says so rather than overwrite either, or drop the key from its
+        record and leave the gate wired beside a window it no longer owns."""
+        owners = [
+            STANDING_VALUE.format(settings_path=self.settings_path, key=key, off_switch=OFF_SWITCH)
             for key in values
             if key in settings.document and key not in record.settings_values
         ]
+        edited = [
+            EDITED_VALUE.format(
+                settings_path=self.settings_path,
+                key=key,
+                found=json.dumps(settings.document[key]),
+                written=json.dumps(written),
+                off_switch=OFF_SWITCH,
+            )
+            for key, written in record.settings_values.items()
+            if values and key in settings.document and settings.document[key] != written
+        ]
+        return [*owners, *edited]
 
     def _reconcile_settings(self, desired: DesiredWiring, record: InstallRecord) -> None:
         try:

@@ -21,6 +21,7 @@ from kit.tests.helm_kit_runs import (
     GATE_GROUP,
     INSTALL_OPTIONS,
     NEXT_RELEASE,
+    THIRD_RELEASE,
     install,
     project_files,
     release_files,
@@ -34,6 +35,7 @@ WINDOW_FOR_HIGHEST_POINT = 692_999
 LOWEST_POINT = 600_001  # the lowest point a project accepts: one over the handoff soft limit
 WINDOW_FOR_LOWEST_POINT = 633_001
 WINDOW_FOR_640K_POINT = 673_000  # a point of 640,000 edited at the installed release
+EDITED_WINDOW = 700_000  # a window the owner typed over the 653,000 the kit wrote
 SETTINGS_FILE = Path(".claude") / "settings.local.json"
 OWNER_SETTINGS = {
     "permissions": {"allow": ["Bash(ls)"]},
@@ -69,6 +71,10 @@ def written_unit(window: int) -> UnitState:
     return UnitState(window, False, True, {"autoCompactWindow": window, "precomputeCompactionEnabled": False})
 
 
+def hooks_line_of(shown: io.StringIO) -> str:
+    return next(line for line in shown.getvalue().splitlines() if "hook group(s)" in line)
+
+
 def a_release_with_the_unit(kit: Path, environ: dict[str, str]) -> None:
     tag_release(kit, environ, release_files(auto_compact=AUTO_COMPACT_UNIT, standard="# STANDARD 2\n"), NEXT_RELEASE)
 
@@ -99,18 +105,23 @@ def upgraded_with_the_highest_point(project: Path, kit: Path, environ: dict[str,
 
 def rolled_back_to_a_release_without_the_unit(project: Path, kit: Path, environ: dict[str, str]) -> UnitState:
     assert upgraded_with_the_highest_point(project, kit, environ) == written_unit(WINDOW_FOR_HIGHEST_POINT)
-    rolled_back = run_helm_kit(["rollback", "--project", str(project)], environ, kit)
+    shown = io.StringIO()
+    rolled_back = run_helm_kit(["rollback", "--project", str(project)], environ, kit, report=Report(shown))
     assert rolled_back.exit_code == 0, rolled_back.text
+    # The run that takes the unit away says so on its hooks line; a line that stayed silent would leave the owner
+    # believing the gate is still there.
+    assert "auto-compact is off" in hooks_line_of(shown)
     return unit_state(project)
 
 
 def uninstalled_beside_the_owners_own_settings(project: Path, kit: Path, environ: dict[str, str]) -> UnitState:
     (project / SETTINGS_FILE).parent.mkdir()
     (project / SETTINGS_FILE).write_text(json.dumps(OWNER_SETTINGS, indent=2) + "\n")
+    owner_bytes = (project / SETTINGS_FILE).read_bytes()
     assert installed_with_the_default_point(project, kit, environ) == written_unit(DEFAULT_WINDOW)
     removed = run_helm_kit(["uninstall", "--project", str(project)], environ, kit)
     assert removed.exit_code == 0, removed.text
-    assert json.loads((project / SETTINGS_FILE).read_text()) == OWNER_SETTINGS
+    assert (project / SETTINGS_FILE).read_bytes() == owner_bytes
     return unit_state(project)
 
 
@@ -147,6 +158,25 @@ def test_install__when_the_owner_already_has_a_key_of_the_unit__then_refused_bef
     assert project_files(host_project) == before
 
 
+# Red when, in a scratch copy, `conflicts` does not look at a recorded key whose value the owner changed: the upgrade then
+# goes through, the record forgets the window, and the gate stays wired beside a window the kit no longer owns.
+def test_upgrade__when_the_owner_changed_a_value_the_kit_wrote__then_refused_before_writing(
+    host_project, released_kit, install_environ
+):
+    assert installed_with_the_default_point(host_project, released_kit, install_environ) == written_unit(DEFAULT_WINDOW)
+    settings_document = json.loads((host_project / SETTINGS_FILE).read_text())
+    settings_document["autoCompactWindow"] = EDITED_WINDOW
+    (host_project / SETTINGS_FILE).write_text(json.dumps(settings_document, indent=2) + "\n")
+    unit_files = release_files(auto_compact=AUTO_COMPACT_UNIT, standard="# STANDARD 3\n")
+    tag_release(released_kit, install_environ, unit_files, THIRD_RELEASE)
+    before = project_files(host_project)
+    outcome = run_helm_kit(["upgrade", "--project", str(host_project)], install_environ, released_kit)
+    assert outcome.exit_code == 2, outcome.text
+    for fragment in ("autoCompactWindow", str(EDITED_WINDOW), str(DEFAULT_WINDOW), "auto_compact"):
+        assert fragment in outcome.text, outcome.text
+    assert project_files(host_project) == before
+
+
 def test_install__when_a_compaction_point_is_given__then_the_project_is_wired_with_that_point(
     host_project, released_kit, install_environ
 ):
@@ -168,7 +198,9 @@ def test_install__when_it_first_writes_the_unit__then_the_hooks_line_states_the_
     options = ["install", "--project", str(host_project), *INSTALL_OPTIONS, "--compaction-point-tokens", str(LOWEST_POINT)]
     outcome = run_helm_kit(options, install_environ, released_kit, report=Report(shown))
     assert outcome.exit_code == 0, outcome.text
-    hooks_line = next(line for line in shown.getvalue().splitlines() if "hook group(s)" in line)
+    hooks_line = hooks_line_of(shown)
+    # The mark is the caution's: the run that first writes the unit is not reported as an ordinary tick.
+    assert hooks_line.startswith("!"), hooks_line
     for fragment in ("600,001", "633,001", "auto_compact", "enabled"):
         assert fragment in hooks_line, hooks_line
 
