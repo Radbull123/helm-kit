@@ -177,6 +177,10 @@ def test_gate__when_a_compaction_is_attempted__then_the_first_matching_row_decid
         assert all(fragment in run.errors for fragment in HANDOFF_RULE_FRAGMENTS), run.errors
     if expected.exit_code == 0 and expected.outcome is None:
         assert run.stdout == "", "a compaction the gate does not govern gets no instructions"
+    if expected.exit_code == 0 and expected.outcome is not None:
+        # every compaction the gate lets through prints its instructions, and a fault in printing them is no silent one
+        assert f"Session id: {SESSION_ID}" in run.stdout.splitlines(), run
+        assert run.errors == ""
 
 
 def a_payload_that_is_not_json(tmp_path, git_environ) -> HookRun:
@@ -232,26 +236,57 @@ def test_gate__when_it_cannot_read_its_input_or_write_its_record__then_the_compa
 
 INVENTED_TOKEN = "zebra-launch-codeword"
 INSTRUCTION_CHARACTER_LIMIT = 2_000
-KEPT_IN_THE_SUMMARY = ("session id", "handoff", "loop", "skill", "pull request", "sub-agent", "next step")
+KEPT_IN_THE_SUMMARY = ("session id", "loop", "skill", "pull request", "sub-agent", "next step")
+WITHOUT_A_HANDOFF_ASK = "critical path"
 
 
-def with_a_handoff(c: Conversation) -> tuple[HookRun, str]:
+class Instructions(NamedTuple):
+    run: HookRun
+    handoff_line: str  # what the instructions must say about the handoff: its path, or that there is none
+
+
+def with_a_handoff(c: Conversation) -> Instructions:
     crossing = c.context(630_000, 30)
     path = c.handoff(crossing + SECOND, first_line=f"Handoff of session {SESSION_ID} {INVENTED_TOKEN}")
-    return c.compact(), str(path)
+    return Instructions(c.compact(), str(path))
 
 
-def at_the_ceiling_with_no_handoff(c: Conversation) -> tuple[HookRun, str]:
+def at_the_ceiling_with_no_handoff(c: Conversation) -> Instructions:
     c.context(660_000, 30)
-    return c.compact(), "no handoff"
+    return Instructions(c.compact(), "no handoff")
+
+
+def at_a_repeated_attempt_with_no_handoff(c: Conversation) -> Instructions:
+    c.context(630_000, 30)
+    assert c.compact().exit_code == 2
+    return Instructions(c.compact(), "no handoff")
 
 
 # Red when, in a scratch copy, the instructions hold the handoff's first line, or `gate` prints nothing.
 @pytest.mark.parametrize("scenario", [with_a_handoff, at_the_ceiling_with_no_handoff], ids=["with a handoff", "at the ceiling"])
-def test_gate__when_it_lets_a_compaction_through__then_the_instructions_name_the_handoff_and_ask_for_the_loop(conversation, scenario):
+def test_gate__when_it_lets_a_compaction_through__then_the_instructions_name_the_handoff_by_path_and_never_quote_it(conversation, scenario):
     run, handoff_line = scenario(conversation)
     assert run.exit_code == 0
-    assert handoff_line in run.stdout and SESSION_ID in run.stdout
+    assert handoff_line in run.stdout
     assert INVENTED_TOKEN not in run.stdout
+
+
+# Red when, in a scratch copy, a line of the list is dropped from SUMMARY_INSTRUCTIONS or the text passes 2,000 characters.
+@pytest.mark.parametrize("scenario", [with_a_handoff, at_the_ceiling_with_no_handoff], ids=["with a handoff", "at the ceiling"])
+def test_gate__when_it_lets_a_compaction_through__then_the_instructions_ask_the_summary_to_keep_the_loop(conversation, scenario):
+    run, _ = scenario(conversation)
     assert len(run.stdout) <= INSTRUCTION_CHARACTER_LIMIT
     assert [word for word in KEPT_IN_THE_SUMMARY if word not in run.stdout.lower()] == []
+
+
+# Red when, in a scratch copy, `summary_instructions` adds WITHOUT_A_HANDOFF for no forced verdict, or for a handoff.
+@pytest.mark.parametrize(
+    ("scenario", "asks_for_the_critical_path"),
+    [(with_a_handoff, False), (at_the_ceiling_with_no_handoff, True), (at_a_repeated_attempt_with_no_handoff, True)],
+    ids=["with a handoff", "at the ceiling", "at a repeated attempt"],
+)
+def test_gate__when_a_compaction_goes_through_without_a_handoff__then_the_instructions_ask_for_the_critical_path(
+    conversation, scenario, asks_for_the_critical_path
+):
+    run, _ = scenario(conversation)
+    assert (WITHOUT_A_HANDOFF_ASK in run.stdout) is asks_for_the_critical_path

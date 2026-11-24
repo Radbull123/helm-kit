@@ -63,6 +63,8 @@ NO_HANDOFF_BECAUSE = {
     Verdict.CEILING: "no handoff for this cycle: the context reached the {ceiling:,} ceiling",
     Verdict.NO_NEW_USAGE: "no handoff for this cycle: a repeated attempt found no new usage point",
 }
+# The verdicts that let a compaction through against the rule: they are logged as forced and ask for what a handoff held.
+FORCED_VERDICTS = (Verdict.CEILING, Verdict.NO_NEW_USAGE)
 
 
 def summary_instructions(verdict: Verdict, session_id: str, handoff_path: str, limits: AutoCompact) -> str:
@@ -72,7 +74,7 @@ def summary_instructions(verdict: Verdict, session_id: str, handoff_path: str, l
     else:
         handoff = NO_HANDOFF_BECAUSE[verdict].format(soft=limits.soft_limit_tokens, ceiling=limits.ceiling_tokens)
     text = SUMMARY_INSTRUCTIONS.format(session_id=session_id, handoff=handoff)
-    return text if verdict in (Verdict.HANDOFF, Verdict.BELOW_LIMIT) else f"{text}\n{WITHOUT_A_HANDOFF}"
+    return f"{text}\n{WITHOUT_A_HANDOFF}" if verdict in FORCED_VERDICTS else text
 
 
 def is_near_the_soft_limit(entries: list[dict], tokens: int, limits: AutoCompact, now: datetime) -> bool:
@@ -119,7 +121,7 @@ def gate(payload: dict) -> int:
         return BLOCK_EXIT_CODE
     handoff_path = handoff.path if verdict is Verdict.HANDOFF else NO_HANDOFF
     record_allow(state_dir, session_id, cycle, verdict.value, handoff_path, tokens, now)
-    if verdict in (Verdict.CEILING, Verdict.NO_NEW_USAGE):
+    if verdict in FORCED_VERDICTS:
         log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, verdict.value, now)
     if verdict is Verdict.BELOW_LIMIT and is_near_the_soft_limit(entries, tokens, limits, now):
         log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, NEAR_LIMIT, now)
