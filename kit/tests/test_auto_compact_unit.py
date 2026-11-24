@@ -22,11 +22,13 @@ def edit_project_file(project: Path, **changes: object) -> None:
     project_file.write_text(json.dumps(document, indent=2) + "\n")
 
 
-# Red when, in a scratch copy, `AutoCompactSettings` is not a field of `ProjectSettingsFile`: both cases then upgrade.
+# Red when, in a scratch copy, `AutoCompactSettings` is not a field of `ProjectSettingsFile`: all three cases then
+# upgrade; red too when its window check or the `least` it names is removed or off by one.
 @pytest.mark.parametrize(("block", "fragment"), [
     ({"soft_limit_tokens": 620_000}, "620000 / 620000 / 660000"),
     ({"enable": True}, "holds enable"),
-], ids=["a point at the soft limit", "an unknown key"])
+    ({"soft_limit_tokens": 50_000, "compaction_point_tokens": 66_999}, "at least 67000"),
+], ids=["a point at the soft limit", "an unknown key", "a point whose window is below 100,000"])
 def test_upgrade__when_the_auto_compact_block_is_malformed__then_refused_naming_the_field_before_writing(
     installed_host_project, released_kit, install_environ, block, fragment
 ):
@@ -34,5 +36,6 @@ def test_upgrade__when_the_auto_compact_block_is_malformed__then_refused_naming_
     before = project_files(installed_host_project)
     outcome = run_helm_kit(["upgrade", "--project", str(installed_host_project)], install_environ, released_kit)
     assert outcome.exit_code == 2, outcome.text
-    assert "auto_compact" in outcome.text and fragment in outcome.text
+    assert "auto_compact" in outcome.text
+    assert fragment in outcome.text
     assert project_files(installed_host_project) == before

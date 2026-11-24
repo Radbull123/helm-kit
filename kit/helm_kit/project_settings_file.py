@@ -153,7 +153,7 @@ class AutoCompactSettings(BaseModel):
         return data
 
     @model_validator(mode="after")
-    def numbers_are_in_order(self) -> AutoCompactSettings:
+    def numbers_are_usable(self) -> AutoCompactSettings:
         if not 0 < self.soft_limit_tokens < self.compaction_point_tokens < self.ceiling_tokens:
             raise KitRule(
                 NUMBERS_NOT_IN_ORDER.format(

@@ -214,7 +214,9 @@ def settings_from_file(project_file: Path, home_dir: Path) -> ProjectSettings:
         memory_env_fallback=checked_memory_env_fallback(document.get("memory_env_fallback"), project_file),
         wiring=checked_wiring(document.get("wiring", LOCAL_WIRING), project_file),
         guarded_roots=checked_guarded_projects(document.get("guarded_projects", []), project_file, home_dir),
-        auto_compact=checked_auto_compact(document.get("auto_compact"), project_file),
+        auto_compact=(
+            checked_auto_compact(document["auto_compact"], project_file) if "auto_compact" in document else AutoCompact()
+        ),
     )
 
 
@@ -344,9 +346,7 @@ def checked_guarded_projects(guarded_projects: object, project_file: Path, home_
 
 
 def checked_auto_compact(auto_compact: object, project_file: Path) -> AutoCompact:
-    """The optional `auto_compact` block; absent means the defaults, and anything the kit would refuse is refused here."""
-    if auto_compact is None:
-        return AutoCompact()
+    """The `auto_compact` block when the file holds one (a null is no object); anything the kit would refuse is refused here."""
     keys = ", ".join(AUTO_COMPACT_KEYS)
     if not isinstance(auto_compact, dict):
         raise ProjectSettingsError(f"{project_file}: auto_compact must be an object holding {keys}")
