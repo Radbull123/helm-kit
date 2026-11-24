@@ -102,6 +102,7 @@ def test_session_start__when_the_auto_compact_block_is_malformed__then_the_owner
 
 
 SECOND = timedelta(seconds=1)
+RESUME_BLOCK = "Automatic compaction under the hand-off rule just ran"
 
 
 def let_through_with_a_handoff(c: Conversation) -> str:
@@ -118,29 +119,29 @@ def context_of(outcome) -> str:
 
 def the_first_start_after_a_compaction(c: Conversation) -> bool:
     path = let_through_with_a_handoff(c)
-    return path in context_of(c.resume())
+    context = context_of(c.resume())
+    return RESUME_BLOCK in context and path in context
 
 
 def the_second_start_after_a_compaction(c: Conversation) -> bool:
-    path = let_through_with_a_handoff(c)
+    let_through_with_a_handoff(c)
     c.resume()
-    return path in context_of(c.resume())
+    return RESUME_BLOCK in context_of(c.resume())
 
 
 def a_start_with_no_compaction_before(c: Conversation) -> bool:
-    path = c.project / "tmp" / "REL-1" / "HANDOFF-loop-2026-01-01.md"
-    return str(path) in context_of(c.resume())
+    return RESUME_BLOCK in context_of(c.resume())
 
 
 def a_start_of_another_session(c: Conversation) -> bool:
-    path = let_through_with_a_handoff(c)
-    return path in context_of(c.resume(session_id="another-session"))
+    let_through_with_a_handoff(c)
+    return RESUME_BLOCK in context_of(c.resume(session_id="another-session"))
 
 
 def a_start_31_minutes_after_the_compaction(c: Conversation) -> bool:
-    path = let_through_with_a_handoff(c)
+    let_through_with_a_handoff(c)
     c.edit_state(lambda record: record["allowed"].update(at=utc_text(now() - timedelta(minutes=31))))
-    return path in context_of(c.resume())
+    return RESUME_BLOCK in context_of(c.resume())
 
 
 RESUME_SCENARIOS = [
@@ -177,9 +178,12 @@ def test_session_start__when_an_automatic_compaction_ran__then_helm_resumes_its_
     assert "without asking the owner" in context
 
 
-def test_session_start__when_the_state_record_names_a_file_that_is_no_handoff__then_the_resume_never_echoes_it(conversation):
+# Red when, in a scratch copy, `usable_handoff` echoes any recorded path, or catches only OSError (the NUL case crashes the hook).
+@pytest.mark.parametrize("forged_path", ["/etc/hosts", "{project}/tmp/REL-1/HANDOFF-\x00.md"], ids=["a file that is no handoff", "a path with a NUL byte"])
+def test_session_start__when_the_state_record_names_a_path_that_is_no_usable_handoff__then_the_resume_never_echoes_it(conversation, forged_path):
     let_through_with_a_handoff(conversation)
-    conversation.edit_state(lambda record: record["allowed"].update(handoff="/etc/hosts"))
+    forged = forged_path.format(project=conversation.project)
+    conversation.edit_state(lambda record: record["allowed"].update(handoff=forged))
     context = context_of(conversation.resume())
-    assert "/etc/hosts" not in context
+    assert forged not in context and "/etc/hosts" not in context
     assert "continue the loop the summary names" in context
