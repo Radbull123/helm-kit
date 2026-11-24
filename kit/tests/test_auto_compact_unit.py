@@ -16,7 +16,9 @@ from typing import NamedTuple
 import pytest
 
 from helm_kit.report import Report
+from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import (
+    CommandOutcome,
     AUTO_COMPACT_UNIT,
     GATE_GROUP,
     INSTALL_OPTIONS,
@@ -222,3 +224,120 @@ def test_upgrade__when_the_auto_compact_block_is_malformed__then_refused_naming_
     assert "auto_compact" in outcome.text
     assert fragment in outcome.text
     assert project_files(installed_host_project) == before
+
+
+# Red when, in a scratch copy, `conflicts` is not asked before the first write of an upgrade at the installed release.
+def test_upgrade__when_the_switch_is_turned_on_beside_a_key_of_the_owners__then_refused_before_writing(
+    host_project, released_kit, install_environ
+):
+    installed_with_the_default_point(host_project, released_kit, install_environ)
+    edit_project_file(host_project, auto_compact={"enabled": False})
+    assert run_helm_kit(["upgrade", "--project", str(host_project)], install_environ, released_kit).exit_code == 0
+    settings = json.loads((host_project / SETTINGS_FILE).read_text())
+    (host_project / SETTINGS_FILE).write_text(json.dumps({**settings, "autoCompactWindow": 1}, indent=2) + "\n")
+    edit_project_file(host_project, auto_compact={"enabled": True})
+    before = project_files(host_project)
+    outcome = run_helm_kit(["upgrade", "--project", str(host_project)], install_environ, released_kit)
+    assert outcome.exit_code == 2, outcome.text
+    assert "autoCompactWindow" in outcome.text and "auto_compact" in outcome.text
+    assert project_files(host_project) == before
+
+
+class ExcludeFileIsAFolder(ToolRunner):
+    """git names the project's own folder where the exclude file should be, so the last write of the hooks step cannot
+    open it, after the settings file and the install record were written."""
+
+    def run(self, command, *arguments, **options):
+        if "info/exclude" in [str(word) for word in command]:
+            return CommandResult(0, ".\n", "")
+        return super().run(command, *arguments, **options)
+
+
+class Applied(NamedTuple):
+    outcome: CommandOutcome
+    state: UnitState
+    files_kept: bool  # the settings file's and the install record's bytes are those before the run
+
+
+def apply_the_project_file(project: Path, kit: Path, environ: dict[str, str], runner: ToolRunner | None = None) -> Applied:
+    files = (project / SETTINGS_FILE, project / ".harness" / "install.json")
+    before = [file.read_bytes() for file in files]
+    outcome = run_helm_kit(["upgrade", "--project", str(project)], environ, kit, runner=runner)
+    return Applied(outcome, unit_state(project), [file.read_bytes() for file in files] == before)
+
+
+def switched_off(project, kit, environ) -> Applied:
+    installed_with_the_default_point(project, kit, environ)
+    edit_project_file(project, auto_compact={"enabled": False})
+    return apply_the_project_file(project, kit, environ)
+
+
+def switched_on_again(project, kit, environ) -> Applied:
+    switched_off(project, kit, environ)
+    edit_project_file(project, auto_compact={"enabled": True})
+    return apply_the_project_file(project, kit, environ)
+
+
+def switched_to_another_point(project, kit, environ) -> Applied:
+    installed_with_the_default_point(project, kit, environ)
+    edit_project_file(project, auto_compact={"compaction_point_tokens": 640_000})
+    return apply_the_project_file(project, kit, environ)
+
+
+def switched_to_the_highest_point(project, kit, environ) -> Applied:
+    installed_with_the_default_point(project, kit, environ)
+    edit_project_file(project, auto_compact={"compaction_point_tokens": HIGHEST_POINT})
+    return apply_the_project_file(project, kit, environ)
+
+
+def with_nothing_to_apply(project, kit, environ) -> Applied:
+    installed_with_the_default_point(project, kit, environ)
+    return apply_the_project_file(project, kit, environ)
+
+
+def standing_on_a_release_without_the_unit(project, kit, environ) -> Applied:
+    assert install(project, environ, kit, *INSTALL_OPTIONS).exit_code == 0
+    return apply_the_project_file(project, kit, environ)
+
+
+def standing_on_a_release_without_the_unit_with_an_older_record(project, kit, environ) -> Applied:
+    """Every project installed before this release holds a record with no `settings_values` key."""
+    assert install(project, environ, kit, *INSTALL_OPTIONS).exit_code == 0
+    record_file = project / ".harness" / "install.json"
+    record = json.loads(record_file.read_text())
+    del record["settings_values"]
+    record_file.write_text(json.dumps(record, indent=2) + "\n")
+    return apply_the_project_file(project, kit, environ)
+
+
+def whose_step_fails_after_the_settings_write(project, kit, environ) -> Applied:
+    installed_with_the_default_point(project, kit, environ)
+    edit_project_file(project, auto_compact={"enabled": False})
+    return apply_the_project_file(project, kit, environ, runner=ExcludeFileIsAFolder(environ))
+
+
+APPLY_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], Applied], int, str, UnitState, bool]] = [
+    (switched_off, 0, "auto-compact off", NO_UNIT, False),
+    (switched_on_again, 0, "auto-compact on", written_unit(DEFAULT_WINDOW), False),
+    (switched_to_another_point, 0, "auto-compact on", written_unit(WINDOW_FOR_640K_POINT), False),
+    (switched_to_the_highest_point, 0, "auto-compact on", written_unit(WINDOW_FOR_HIGHEST_POINT), False),
+    (with_nothing_to_apply, 0, "is already at", written_unit(DEFAULT_WINDOW), True),
+    (standing_on_a_release_without_the_unit, 0, "is already at", NO_UNIT, True),
+    (standing_on_a_release_without_the_unit_with_an_older_record, 0, "is already at", NO_UNIT, True),
+    (whose_step_fails_after_the_settings_write, 1, "as they were", written_unit(DEFAULT_WINDOW), True),
+]
+
+
+# Red when, in a scratch copy, `upgrade` at the installed release answers "already at" before it reads the project file.
+@pytest.mark.parametrize(
+    ("scenario", "exit_code", "said", "state", "files_kept"),
+    APPLY_CASES,
+    ids=[case[0].__name__.replace("_", " ") for case in APPLY_CASES],
+)
+def test_upgrade__when_the_release_is_the_installed_one__then_the_project_file_s_switch_is_applied_as_one_unit(
+    host_project, released_kit, install_environ, scenario, exit_code, said, state, files_kept
+):
+    applied = scenario(host_project, released_kit, install_environ)
+    assert applied.outcome.exit_code == exit_code, applied.outcome.text
+    assert said in applied.outcome.text
+    assert (applied.state, applied.files_kept) == (state, files_kept)

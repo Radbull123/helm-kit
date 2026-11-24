@@ -381,7 +381,7 @@ Upgrade and rollback run `harness doctor` and `harness web check` before and aft
 - `harness doctor does not run in <project>, so there is no baseline: …` (upgrade, rollback): fix the project until `harness/bin/harness doctor` runs.
 - `uv refuses release <tag>: …` (upgrade, rollback): the uv on PATH is outside the versions the release it would move to accepts (for a rollback, the earlier release). Install a uv in that range, or, for an upgrade, choose another release with `--to`; when the range is in your own `uv.toml`, edit that file. A rollback takes no `--to`. Nothing was changed.
 
-`<project> is already at <tag>` is not a refusal: there was nothing to do.
+`<project> is already at <tag>` is not a refusal: there was nothing to do. When `.harness/project.json` asks for another auto-compact switch or point than the project has, upgrade at the installed release applies it instead and says `<project> is already at <tag> (<commit>); .harness/project.json applied: auto-compact on` (or `off`); a step that fails is undone and exit 1 says so (`the settings file and the install record are as they were`).
 
 ## Auto-compact after handoff
 
@@ -397,6 +397,8 @@ Long sessions (Helm and every module lead) get past a full context without anyon
 - After the compaction, the SessionStart hook (source `compact`) tells the session, once and within 30 minutes, to read its handoff in full and continue its loop without asking you. Helm is sent to the `compaction` segment of its ritual first, any other main thread to the `team-start` skill in resume mode.
 
 Set the compaction point at install: `helm-kit install --compaction-point-tokens 640000`, or answer the question (`Compaction point in tokens [620,000]:`). It must be above 600,000 and below 660,000 (600,001 to 659,999); anything else is refused before anything is written. It is stored as `"auto_compact": {"compaction_point_tokens": 640000}` in `.harness/project.json`. To widen the numbers, install at the default, edit the block (`soft_limit_tokens`, `compaction_point_tokens`, `ceiling_tokens`; `0 < soft < point < ceiling`, and the point plus 33,000 at least 100,000) and run `helm-kit upgrade`. `upgrade` and `rollback` never ask.
+
+Turn it off per project with `"auto_compact": {"enabled": false}` in `.harness/project.json`, then run `helm-kit upgrade`: it removes the gate group, `autoCompactWindow` and `precomputeCompactionEnabled` together, so a project never has the window without its gate. Until that run, `harness doctor` says the switch is pending. Turning it on again, or changing the numbers, is the same edit and run. `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `--autocompact` and managed settings override the window; doctor warns when the variable is set.
 
 ## Assumptions and failure modes
 

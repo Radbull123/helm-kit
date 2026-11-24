@@ -16,7 +16,7 @@ from helm_kit.commit_scan import CommitScan
 from helm_kit.harness_clone import HarnessClone, LocalChanges
 from helm_kit.install_record import InstallRecord, InstallRecordError
 from helm_kit.kit_repo import KitRepo, Tag
-from helm_kit.kit_tree import checked_out_tree, checked_out_wiring
+from helm_kit.kit_tree import WiringTree, checked_out_tree, checked_out_wiring
 from helm_kit.claude_settings import SettingsFileError
 from helm_kit.memory_seed import SEED_FOLDER, MemorySeed
 from helm_kit.module_skeleton import ModuleSeed, parse_module_option
@@ -85,6 +85,9 @@ AUTO_COMPACT_ON = (
     "and at {ceiling:,} without one; precomputed summaries are off; to turn it off {off_switch} and run helm-kit upgrade"
 )
 AUTO_COMPACT_OFF = "; auto-compact is off"
+PROJECT_FILE_APPLIED = "{root} is already at {tag} ({commit}); .harness/project.json applied: auto-compact {state}"
+APPLY_UNDONE = "the settings file and the install record are as they were"
+APPLY_NOT_PUT_BACK = "could not put {what} back: {error}"
 SKILLS_REGISTERED = "use them as helm:<name>; registered in {profiles}"
 CODEX_WRITTEN = "AGENTS.md and {links} skill link(s)"
 PANE_READY = "ready; start it in the project with: harness web --port {port}"
@@ -256,7 +259,7 @@ class Installer:
                 "helm-kit rollback is the way back"
             )
         if target.commit == project.record.installed_commit:
-            return completed(f"{project.root} is already at {target.name} ({target.commit})")
+            return self._apply_project_file(project, target)
         self._refuse_before_moving(project, target)
         return self._move(project, target, fetch_first=True, verb=UPGRADE_VERB)
 
@@ -480,10 +483,49 @@ class Installer:
     def _sync_packages(self, project: ProjectParts) -> str:
         return ", ".join(project.environment.sync()) or NOTHING_LISTED
 
+    def _apply_project_file(self, project: ProjectParts, target: Tag) -> Result:
+        """Upgrade at the release a project stands on: nothing moves, but `.harness/project.json` may ask for what the
+        wiring does not hold yet (the auto-compact switch), and a kit run is the only thing that writes a settings file."""
+        wiring = checked_out_wiring(project.clone.path)
+        if project.wiring.is_applied(wiring, project.record):
+            return completed(f"{project.root} is already at {target.name} ({target.commit})")
+        conflicts = project.wiring.conflicts(wiring, project.record, project.settings.codex)
+        refuse_if_any([Refusal(conflict) for conflict in conflicts])
+        settings_before, record_before = project.wiring.settings_bytes(), project.record.path.read_bytes()
+        self._report_tools()
+        undone = run_steps_or_undo(
+            [Step(HOOKS_LABEL, lambda: self._wired(project, wiring))],
+            undo=lambda: self._undo_apply(project, settings_before, record_before),
+            undone_fact=APPLY_UNDONE,
+            report=self.report,
+        )
+        if undone:
+            return failed(f"upgrade failed: {undone.failure}", *undone.closing(APPLY_UNDONE))
+        state = "on" if project.record.settings_values else "off"
+        return completed(
+            PROJECT_FILE_APPLIED.format(root=project.root, tag=target.name, commit=target.commit, state=state)
+        )
+
+    def _undo_apply(self, project: ProjectParts, settings_before: bytes | None, record_before: bytes) -> list[str]:
+        """Writes the settings file's and the record's bytes back, each whatever the other did."""
+        undo_notes = []
+        for what, put_back in (
+            ("the settings file", lambda: project.wiring.restore_settings(settings_before)),
+            ("the install record", lambda: project.record.path.write_bytes(record_before)),
+        ):
+            try:
+                put_back()
+            except Exception as error:  # noqa: BLE001 - each part is put back, whatever failed before it
+                undo_notes.append(APPLY_NOT_PUT_BACK.format(what=what, error=error))
+        return undo_notes
+
     def _wire(self, project: ProjectParts) -> str:
+        return self._wired(project, checked_out_tree(project.clone.path))
+
+    def _wired(self, project: ProjectParts, tree: WiringTree) -> str:
         """The hooks line; the run that first writes the auto-compact unit says so as a caution, with its numbers."""
         had_unit = bool(project.record.settings_values)
-        project.wiring.reconcile(checked_out_tree(project.clone.path), project.record)
+        project.wiring.reconcile(tree, project.record)
         hook_groups = sum(len(groups) for groups in project.record.kit_hooks.entries.values())
         line = HOOKS_WRITTEN.format(groups=hook_groups, settings=project.record.settings_file)
         window = project.record.settings_values.get(WINDOW_KEY)
