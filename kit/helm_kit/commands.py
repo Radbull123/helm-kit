@@ -17,7 +17,14 @@ from pydantic_settings import (
 )
 
 from helm_kit.project_layout import SETTINGS_PATH_BY_SCOPE
-from helm_kit.project_settings_file import DEFAULT_MEMORY_FOLDER, HOME_PREFIX, OWNER_PREFIX
+from helm_kit.project_settings_file import (
+    DEFAULT_CEILING_TOKENS,
+    DEFAULT_COMPACTION_POINT_TOKENS,
+    DEFAULT_MEMORY_FOLDER,
+    DEFAULT_SOFT_LIMIT_TOKENS,
+    HOME_PREFIX,
+    OWNER_PREFIX,
+)
 from helm_kit.validation_reasons import KitRule
 
 Scope = Literal[*SETTINGS_PATH_BY_SCOPE]
@@ -84,6 +91,16 @@ NO_PROFILE_FOLDER = (
     "profile folder; set it to the folder's full path, or pass --profile <dir>"
 )
 SCOPE_QUESTION = "Where should helm-kit register the Helm plugin?"
+COMPACTION_POINT_HELP = (
+    f"tokens at which a session compacts itself, above the {DEFAULT_SOFT_LIMIT_TOKENS:,} where the handoff is asked "
+    f"for and below the {DEFAULT_CEILING_TOKENS:,} ceiling; asked on a terminal"
+)
+COMPACTION_QUESTION = (
+    f"A session compacts itself when its context reaches this many tokens; the handoff is asked for at "
+    f"{DEFAULT_SOFT_LIMIT_TOKENS:,}, so the number must be above that and below the {DEFAULT_CEILING_TOKENS:,} ceiling.\n"
+    "Compaction point in tokens [{default:,}]: "
+)
+COMPACTION_RETRY = "a compaction point typed here is a whole number of tokens, not {answer!r}"
 PROJECT_NEEDED = "helm-kit {command} needs --project <path>; the project is never taken from the current folder"
 UNKNOWN_SCOPE = "--scope must be one of {choices}, not {value!r}"
 # The two words an option may be given to say it was not: the library's own sentinel for None, named once here.
@@ -160,6 +177,25 @@ def profile_from_environment(environ: Mapping[str, str]) -> list[str]:
     return [value]
 
 
+def without_digit_separators(value: object) -> object:
+    """`640,000` and `640_000` read as 640000, on the flag and at the question alike; anything but text passes as it is."""
+    return value.strip().replace(",", "").replace("_", "") if isinstance(value, str) else value
+
+
+def ask_for_compaction_point(ask: Ask, default: object) -> object:
+    """The compaction point typed at the question, left for the model to read; the default when the answer is empty,
+    and asked again until it is a whole number: a range miss is the model's refusal, once every answer is in."""
+    question = COMPACTION_QUESTION.format(default=default)
+    prompt = question
+    while True:
+        answer = ask(prompt).strip()
+        if not answer:
+            return default
+        if str(without_digit_separators(answer)).isdecimal():
+            return answer
+        prompt = COMPACTION_RETRY.format(answer=answer) + "\n" + question
+
+
 def ask_for_scope(ask: Ask, default: object) -> str:
     """The scope the owner picks, asked again until the answer is a number or a name on offer."""
     lines = [SCOPE_QUESTION] + [
@@ -212,6 +248,12 @@ class InstallCommand(BaseModel):
         Field(description="which settings file registers the Helm plugin; asked on a terminal, otherwise"),
         Unanswered(refusal=NO_SCOPE_REFUSAL, question=ask_for_scope),
     ]
+    compaction_point_tokens: Annotated[
+        int,
+        BeforeValidator(without_digit_separators),
+        Field(description=COMPACTION_POINT_HELP),
+        Unanswered(question=ask_for_compaction_point),
+    ] = DEFAULT_COMPACTION_POINT_TOKENS
     to: ReleaseTag = None
     expect: ExpectedCommit = None
 

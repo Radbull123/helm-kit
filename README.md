@@ -169,7 +169,7 @@ The words the rest of this section uses:
 
 ### The questions
 
-One rule holds for each of the four inputs below. A flag you give is used. One you leave out is asked for when both standard input and standard output are a terminal, showing its default when it has one. With no terminal, an input with a default takes it, and install refuses before writing anything only for the inputs that have none, naming every such flag at once.
+One rule holds for each of the five inputs below. A flag you give is used. One you leave out is asked for when both standard input and standard output are a terminal, showing its default when it has one. With no terminal, an input with a default takes it, and install refuses before writing anything only for the inputs that have none, naming every such flag at once.
 
 | Input | Flag | Asked as | Default |
 |---|---|---|---|
@@ -177,8 +177,9 @@ One rule holds for each of the four inputs below. A flag you give is used. One y
 | owner | `--owner human:<name>` | a short name, stored as `human:<name>` | none: refused without a terminal |
 | Claude profile | `--profile <dir>` | one profile folder | `$CLAUDE_CONFIG_DIR`, else `~/.claude` |
 | settings file | `--scope local\|project` | a choice between the two settings files | none: refused without a terminal |
+| compaction point | `--compaction-point-tokens <n>` | a whole number of tokens; `640,000`, `640_000` and `640000` are one number | `620,000` |
 
-They are asked in that order. A run given none of the four asks this, here answered with Enter, `anna`, Enter and `1`:
+They are asked in that order. A run given none of the five asks this, here answered with Enter, `anna`, Enter, `1` and Enter:
 
 ```text
 Helm needs a memory: a folder in this project that keeps decisions and questions.
@@ -189,11 +190,13 @@ Where should helm-kit register the Helm plugin?
   1) .claude/settings.local.json — this machine only; git does not track the file
   2) .claude/settings.json — committed with the project, so everyone who clones it gets Helm
 choose 1/2: 1
+A session compacts itself when its context reaches this many tokens; the handoff is asked for at 600,000, so the number must be above that and below the 660,000 ceiling.
+Compaction point in tokens [620,000]: 
 ```
 
-Enter takes the default in brackets: here `helm-memory`, and `~/.claude` because `CLAUDE_CONFIG_DIR` was not set. The owner and the scope have no default, so an empty answer asks them again. `anna` is stored as `human:anna`. The three commands above pass `--scope local`, so they skip the last question. No email is asked for: the owner is a name, and the memory's commits use your git identity (see "Before you start"). `--module` and `--codex` are flags only and are never asked. Without a terminal, give the two inputs that have no default: `helm-kit install --project ~/work/shop --owner human:anna --scope local`.
+Enter takes the default in brackets: here `helm-memory`, and `~/.claude` because `CLAUDE_CONFIG_DIR` was not set, and `620,000` for the compaction point. The owner and the scope have no default, so an empty answer asks them again. `anna` is stored as `human:anna`. The three commands above pass `--scope local`, so they skip the scope question. No email is asked for: the owner is a name, and the memory's commits use your git identity (see "Before you start"). `--module` and `--codex` are flags only and are never asked. Without a terminal, give the two inputs that have no default: `helm-kit install --project ~/work/shop --owner human:anna --scope local`.
 
-An empty value given for any of these four (`--profile ""`, `--owner ""`, `--memory-dir ""`, `--scope ""`) counts as not given: it is asked, else takes its default, else is refused. A profile folder typed at the question is not expanded by a shell, and neither is `CLAUDE_CONFIG_DIR`, so each must be absolute or start with `~/`: a typed answer that is not is asked again with `a profile folder typed here must be absolute or start with ~/, not '<answer>'`, and a `CLAUDE_CONFIG_DIR` that is not is refused, before anything is asked, when it is what would supply the profile (a `--profile` flag means it is not read). So nothing a question or a default names is created in the current folder. A `--profile` flag is the one exception: a relative path given as a flag is still read from the current folder. An owner typed at the question is a short name (`anna`) or the full `human:<name>`; any other answer with a colon is asked again. The owner, typed or given as `--owner`, is stored lowercase, without the spaces around it, and with one dash for each run of spaces inside it: ` Anna   Doe ` is stored as `human:anna-doe`. Every record is signed with that exact spelling, and the harness compares signatures letter for letter.
+An empty value given for any of these five (`--profile ""`, `--owner ""`, `--memory-dir ""`, `--scope ""`, `--compaction-point-tokens ""`) counts as not given: it is asked, else takes its default, else is refused. A profile folder typed at the question is not expanded by a shell, and neither is `CLAUDE_CONFIG_DIR`, so each must be absolute or start with `~/`: a typed answer that is not is asked again with `a profile folder typed here must be absolute or start with ~/, not '<answer>'`, and a `CLAUDE_CONFIG_DIR` that is not is refused, before anything is asked, when it is what would supply the profile (a `--profile` flag means it is not read). So nothing a question or a default names is created in the current folder. A `--profile` flag is the one exception: a relative path given as a flag is still read from the current folder. An owner typed at the question is a short name (`anna`) or the full `human:<name>`; any other answer with a colon is asked again. The owner, typed or given as `--owner`, is stored lowercase, without the spaces around it, and with one dash for each run of spaces inside it: ` Anna   Doe ` is stored as `human:anna-doe`. Every record is signed with that exact spelling, and the harness compares signatures letter for letter. A compaction point outside 600,001 to 659,999 is refused after all the answers are in, before anything is written (see "Auto-compact after handoff").
 
 ### What it prints
 
@@ -253,6 +256,7 @@ If the project is a linked git worktree, a `warning:` line follows: the exclude 
 | `--owner human:<name>` | The person who owns the project's decisions, as `human:<name>`. Left out, see "The questions". |
 | `--module <name>=<PREFIX>` | Seeds an empty module in a new memory, for example `billing=BIL`. Lower-case name, upper-case prefix. Give it once per module, or separate them with commas; an empty entry among them is ignored. |
 | `--scope local\|project` | Which settings file registers the Helm plugin: `local` writes `.claude/settings.local.json`, which git does not track; `project` writes `.claude/settings.json`, which the project commits. Left out, see "The questions". |
+| `--compaction-point-tokens <n>` | Tokens at which a session compacts itself: above the 600,000 where the handoff is asked for, below the 660,000 ceiling (600,001 to 659,999); `640,000` and `640_000` read as 640000. Left out, see "The questions". |
 | `--to <tag>` | Installs that release instead of the newest. |
 | `--expect <commit>` | Refuses unless the release's commit is exactly this hash. |
 | `--codex` | Also writes the Codex adapter (`AGENTS.md`, `.agents/skills/`). |
@@ -282,6 +286,7 @@ The checks run before anything is written. Name clashes are all listed at once. 
 - `--scope must be one of local, project, not '<value>'`: pass `--scope local` or `--scope project`.
 - `helm-kit install was given a value it cannot use; …`: `--profile` or `--module` was given a JSON object, `true`, `false` or a nested list (`--profile '{}'`, `--profile true`, `--profile '[["a"]]'`) where a folder or a module was needed. A scalar option such as `--owner '{}'` reads that as text, and its own rule judges it. The words `not given`, and a list entry written `null`, are no value at all. Run `helm-kit install --help` to see what each option takes.
 - `<file> already has extraKnownMarketplaces.helm, which the kit did not write; …`: the settings file already registers a marketplace or a plugin under the kit's own names. Remove that entry, or uninstall an older install first.
+- `auto_compact needs soft_limit_tokens < compaction_point_tokens < ceiling_tokens, not <a> / <b> / <c>; …`: `--compaction-point-tokens` (or a typed answer) is not above 600,000 or not below 660,000, or an `auto_compact` block of the project file is out of order. Choose a point from 600,001 to 659,999; to widen the numbers, install at the default, edit `auto_compact` in `.harness/project.json` and run `helm-kit upgrade`. A value that is not a whole number is refused with `helm-kit install was given a value it cannot use; …`, or asked again at the question.
 - `release <tag> has no <file>`: the release lacks a file this helm-kit uses (`.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `kit/wiring.template.json`, `pyproject.toml`, `uv.lock`, or `control_plane/src/harness_control_plane/serve_check.py`, the control plane question), so it was cut before this helm-kit or is broken. Choose another release with `--to`.
 - `release <tag>: pyproject.toml names no list of groups …`: the release does not say which packages a project gets. Choose another release with `--to`.
 - `release <tag>: pyproject.toml declares no [tool.uv.workspace] table, …`: without it a uv workspace in a folder above the project could take `harness/` as its member. An install, upgrade or rollback to a release cut before the table is refused with this line. Choose another release with `--to`.
@@ -387,6 +392,8 @@ Long sessions (Helm and every module lead) get past a full context without anyon
 - Every compaction the gate lets through prints instructions for the summary: the handoff path (or that there is none, and why), the loop or skill in progress, the open pull requests, the sub-agents still running and the next step. They never hold the handoff's own text.
 - If a compaction was blocked, the Stop hook repeats the reason at the end of the turn until a handoff counts, for up to 30 minutes after the block, because the reason of a blocked automatic compaction may never reach the model.
 - After the compaction, the SessionStart hook (source `compact`) tells the session, once and within 30 minutes, to read its handoff in full and continue its loop without asking you. Helm is sent to the `compaction` segment of its ritual first, any other main thread to the `team-start` skill in resume mode.
+
+Set the compaction point at install: `helm-kit install --compaction-point-tokens 640000`, or answer the question (`Compaction point in tokens [620,000]:`). It must be above 600,000 and below 660,000 (600,001 to 659,999); anything else is refused before anything is written. It is stored as `"auto_compact": {"compaction_point_tokens": 640000}` in `.harness/project.json`. To widen the numbers, install at the default, edit the block (`soft_limit_tokens`, `compaction_point_tokens`, `ceiling_tokens`; `0 < soft < point < ceiling`, and the point plus 33,000 at least 100,000) and run `helm-kit upgrade`. `upgrade` and `rollback` never ask.
 
 ## Assumptions and failure modes
 

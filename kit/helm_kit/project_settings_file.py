@@ -208,7 +208,13 @@ class ProjectSettingsFile(BaseModel):
 
     @classmethod
     def for_install(
-        cls, owner: str, memory_dir: str, profiles: Sequence[str], codex: bool, scope: str
+        cls,
+        owner: str,
+        memory_dir: str,
+        profiles: Sequence[str],
+        codex: bool,
+        scope: str,
+        compaction_point_tokens: int,
     ) -> ProjectSettingsFile:
         try:
             return cls(
@@ -217,15 +223,18 @@ class ProjectSettingsFile(BaseModel):
                 profiles=list(profiles),
                 codex=codex,
                 wiring=WIRING_FILE_BY_SCOPE[scope],
+                auto_compact=AutoCompactSettings(compaction_point_tokens=compaction_point_tokens),
             )
         except ValidationError as error:
             raise ProjectFileError(*reasons_from(error, when_malformed=WRONG_TYPES)) from error
 
     def write(self, project: Path) -> None:
-        """Only keys the runtime reads; `codex` is there only when the project asked for the Codex adapter."""
+        """Only keys the runtime reads; `codex` is there only when the project asked for the Codex adapter, and the
+        `auto_compact` block holds only the keys that were given: install gives the compaction point."""
         document = {
             "schema_version": SUPPORTED_SCHEMA_VERSION,
-            **self.model_dump(mode="json", exclude=None if self.codex else {"codex"}),
+            **self.model_dump(mode="json", exclude={"auto_compact"} if self.codex else {"auto_compact", "codex"}),
+            "auto_compact": self.auto_compact.model_dump(mode="json", exclude_unset=True),
         }
         project_file = project / PROJECT_FILE_PATH
         project_file.parent.mkdir(parents=True, exist_ok=True)
