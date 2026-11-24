@@ -41,7 +41,7 @@ IDLE_COMPACTION_AGE = timedelta(minutes=50)
 
 
 def is_near_the_soft_limit(entries: list[dict], tokens: int, limits: AutoCompact, now: datetime) -> bool:
-    """Below the soft limit but inside the band under it, and not an idle compaction."""
+    """Inside the band under the soft limit and not an idle compaction; the caller holds the upper bound (below the limit)."""
     last_moved = last_entry_time(entries)
     idle = last_moved is None or now - last_moved >= IDLE_COMPACTION_AGE
     return tokens >= limits.soft_limit_tokens - NEAR_LIMIT_BAND_TOKENS and not idle

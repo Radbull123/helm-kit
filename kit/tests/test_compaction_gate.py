@@ -51,8 +51,13 @@ def one_token_under_the_near_limit_band(c: Conversation) -> Scenario:
     return c.compact(), Expected(0, "below_limit")
 
 
-def in_the_near_limit_band_after_an_idle_hour(c: Conversation) -> Scenario:
-    c.context(567_000, 61)
+def in_the_near_limit_band_a_minute_before_the_idle_age(c: Conversation) -> Scenario:
+    c.context(567_000, 49)
+    return c.compact(), Expected(0, "below_limit", ("near_limit",))
+
+
+def in_the_near_limit_band_at_the_idle_age(c: Conversation) -> Scenario:
+    c.context(567_000, 50)
     return c.compact(), Expected(0, "below_limit")
 
 
@@ -125,7 +130,8 @@ SCENARIOS = [
     one_token_under_the_soft_limit,
     at_the_lower_edge_of_the_near_limit_band,
     one_token_under_the_near_limit_band,
-    in_the_near_limit_band_after_an_idle_hour,
+    in_the_near_limit_band_a_minute_before_the_idle_age,
+    in_the_near_limit_band_at_the_idle_age,
     at_the_soft_limit_with_no_handoff,
     handoff_one_second_after_the_crossing,
     handoff_one_second_before_the_crossing,
@@ -148,7 +154,7 @@ def test_gate__when_a_compaction_is_attempted__then_the_first_matching_row_decid
     recorded = record["allowed"]["outcome"] if record and record["allowed"] else None
     assert recorded == expected.outcome
     assert [line["reason"] for line in conversation.forced()] == list(expected.forced)
-    # holds trivially while no scenario expects a forced line; it guards the log's session id once one does
+    # a forced line names the session that was compacted
     assert {line["session_id"] for line in conversation.forced()} <= {SESSION_ID}
     if record:
         assert stat.S_IMODE(conversation.record_file().stat().st_mode) == RECORD_FILE_MODE, "a record is for its owner only"
