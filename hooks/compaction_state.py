@@ -58,14 +58,15 @@ def whole_number(value: object) -> int:
 def read_record(state_dir: Path, session_id: str) -> dict | None:
     try:
         document = json.loads(read_regular_bytes(record_path(state_dir, session_id), RECORD_BYTE_LIMIT).decode("utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     return document if isinstance(document, dict) and document.get("session_id") == session_id else None
 
 
-def write_private_file(path: Path, text: str, write_flag: int = os.O_TRUNC) -> None:
-    """Writes `text` to a file only its owner can read; `write_flag` says whether it replaces (O_TRUNC) or appends (O_APPEND)."""
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | write_flag, PRIVATE_FILE_MODE)
+def write_private_file(path: Path, text: str, write_flag: int) -> None:
+    """Writes `text` to a file only its owner can read; `write_flag` says whether the file must be new (O_EXCL) or is
+    appended to (O_APPEND). A link standing at `path` is refused, so a planted one cannot send the write elsewhere."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | write_flag, PRIVATE_FILE_MODE)
     try:
         os.write(descriptor, text.encode("utf-8"))
     finally:
@@ -78,7 +79,7 @@ def write_record(state_dir: Path, session_id: str, document: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     try:
-        write_private_file(temporary, json.dumps(document, indent=2) + "\n")
+        write_private_file(temporary, json.dumps(document, indent=2) + "\n", os.O_EXCL)
         os.replace(temporary, path)
     except OSError:
         temporary.unlink(missing_ok=True)

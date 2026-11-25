@@ -44,17 +44,18 @@ class Conversation:
         self._save()
 
     def context(self, tokens: int, minutes_ago: float = 0.0) -> datetime:
-        """The model answered with `tokens` of context `minutes_ago` minutes ago; returns when."""
+        """The model answered with `tokens` of context `minutes_ago` minutes ago; returns when, to the millisecond the transcript keeps."""
         at = now() - timedelta(minutes=minutes_ago)
+        at = at.replace(microsecond=at.microsecond // 1000 * 1000)
         self.entries.append({"type": "assistant", "timestamp": utc_text(at), "message": {"usage": {"input_tokens": tokens}, "content": []}})
         self._save()
         return at
 
-    def handoff(self, modified: datetime, first_line: str | None = None) -> Path:
+    def handoff(self, modified: datetime, first_line: str | None = None, later_lines: str = "the critical path") -> Path:
         """The session wrote its handoff with the Write tool at `modified`; the first line holds its id unless told otherwise."""
         path = self.project / HANDOFF_FILE
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text((first_line if first_line is not None else f"Handoff of session {self.session_id}") + "\nthe critical path\n")
+        path.write_text((first_line if first_line is not None else f"Handoff of session {self.session_id}") + f"\n{later_lines}\n")
         os.utime(path, (modified.timestamp(), modified.timestamp()))
         write = {"type": "tool_use", "id": f"write-{len(self.entries)}", "name": "Write", "input": {"file_path": str(path)}}
         self.entries.append({"type": "assistant", "timestamp": utc_text(modified), "message": {"content": [write]}})
@@ -70,8 +71,8 @@ class Conversation:
     def stop(self, stop_hook_active: bool = False, **fields: object) -> HookOutcome:
         return run_hook(self.project, STOP_HOOK, self.payload("Stop", stop_hook_active=stop_hook_active, **fields), self.environ)
 
-    def resume(self, **fields: object) -> HookOutcome:
-        return run_hook(self.project, SESSION_START_HOOK, self.payload("SessionStart", source="compact", **fields), self.environ)
+    def resume(self, source: str = "compact", **fields: object) -> HookOutcome:
+        return run_hook(self.project, SESSION_START_HOOK, self.payload("SessionStart", source=source, **fields), self.environ)
 
     def record_file(self) -> Path:
         return self.project / STATE_FOLDER / f"{self.session_id}.json"

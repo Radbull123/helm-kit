@@ -3,13 +3,15 @@ transcript, with the handoff files and the state folder of a real project."""
 
 from __future__ import annotations
 
+import os
+import re
 import stat
 from datetime import timedelta
 from typing import NamedTuple
 
 import pytest
 
-from kit.tests.compaction_runs import GATE_HOOK, SESSION_ID, Conversation
+from kit.tests.compaction_runs import FORCED_LOG, GATE_HOOK, SESSION_ID, STATE_FOLDER, Conversation
 from kit.tests.hook_runs import HookRun, installed_project, run_blocking_hook, run_shell, template_entries
 
 HANDOFF_RULE_FRAGMENTS = ("HANDOFF-<slug>-<YYYY-MM-DD>.md", "full id")
@@ -72,6 +74,12 @@ def handoff_one_second_after_the_crossing(c: Conversation) -> Scenario:
     return c.compact(), Expected(0, "handoff")
 
 
+def handoff_written_the_moment_the_context_crossed(c: Conversation) -> Scenario:
+    crossing = c.context(630_000, 30)
+    c.handoff(crossing)  # a handoff must be newer than the crossing: the same instant is not
+    return c.compact(), Expected(2, None)
+
+
 def handoff_one_second_before_the_crossing(c: Conversation) -> Scenario:
     crossing = c.context(630_000, 30)
     c.handoff(crossing - SECOND)
@@ -81,6 +89,12 @@ def handoff_one_second_before_the_crossing(c: Conversation) -> Scenario:
 def handoff_that_does_not_name_the_session(c: Conversation) -> Scenario:
     crossing = c.context(630_000, 30)
     c.handoff(crossing + SECOND, first_line="Handoff of another session")
+    return c.compact(), Expected(2, None)
+
+
+def handoff_that_names_the_session_only_after_its_first_line(c: Conversation) -> Scenario:
+    crossing = c.context(630_000, 30)
+    c.handoff(crossing + SECOND, first_line="Handoff of another session", later_lines=f"session {SESSION_ID}")
     return c.compact(), Expected(2, None)
 
 
@@ -154,8 +168,10 @@ SCENARIOS = [
     in_the_near_limit_band_at_the_idle_age,
     at_the_soft_limit_with_no_handoff,
     handoff_one_second_after_the_crossing,
+    handoff_written_the_moment_the_context_crossed,
     handoff_one_second_before_the_crossing,
     handoff_that_does_not_name_the_session,
+    handoff_that_names_the_session_only_after_its_first_line,
     a_transcript_whose_last_line_is_cut_off,
     first_cycles_handoff_in_the_second_cycle,
     same_file_edited_after_the_second_crossing,
@@ -217,29 +233,49 @@ def an_auto_compact_block_that_is_malformed(tmp_path, git_environ) -> HookRun:
     return conversation.compact()
 
 
-def a_state_folder_that_cannot_be_written(tmp_path, git_environ) -> HookRun:
-    project = installed_project(tmp_path / "project")
-    conversation = Conversation(project, git_environ)
-    conversation.context(630_000, 30)
-    (project / ".harness" / "state" / "compaction").write_text("a file stands where the folder should be\n")
-    return conversation.compact()
-
-
 FAULTS = [
     a_payload_that_is_not_json,
     a_session_id_that_climbs_out_of_the_state_folder,
     a_transcript_that_is_missing,
     an_auto_compact_block_that_is_malformed,
-    a_state_folder_that_cannot_be_written,
 ]
 
 
 # Red when, in a scratch copy, `main` returns `gate`'s fault instead of 0: every case then ends in a traceback and exit 1.
 @pytest.mark.parametrize("fault", FAULTS, ids=[fault.__name__.replace("_", " ") for fault in FAULTS])
-def test_gate__when_it_cannot_read_its_input_or_write_its_record__then_the_compaction_goes_through(tmp_path, git_environ, fault):
+def test_gate__when_it_cannot_read_its_input__then_the_compaction_goes_through(tmp_path, git_environ, fault):
     run = fault(tmp_path, git_environ)
     assert (run.exit_code, run.stdout) == (0, "")
     assert run.errors.startswith("compaction_gate: "), run.errors
+
+
+# Red when, in a scratch copy, `gate` prints the instructions after the record is written, or lets the block's write fault
+# end the hook before they are printed: the compaction goes through with none.
+@pytest.mark.parametrize(("tokens", "outcome_asked_for"), [(630_000, "a block"), (660_000, "an allow")], ids=["at a block", "at an allow"])
+def test_gate__when_it_cannot_write_its_record__then_the_compaction_goes_through_with_its_instructions(
+    conversation, tokens, outcome_asked_for
+):
+    conversation.context(tokens, 30)
+    (conversation.project / STATE_FOLDER).write_text("a file stands where the folder should be\n")
+    run = conversation.compact()
+    assert run.exit_code == 0, f"{outcome_asked_for}: {run}"
+    assert f"Session id: {SESSION_ID}" in run.stdout.splitlines(), run
+    assert run.errors.startswith("compaction_gate: "), run.errors
+
+
+# Red when, in a scratch copy, the state files are opened without O_NOFOLLOW: the log's line lands in the victim.
+def test_gate__when_the_forced_log_is_a_link_to_another_file__then_that_file_is_untouched_and_the_compaction_goes_through(
+    conversation, tmp_path
+):
+    conversation.context(660_000, 30)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep me\n")
+    log = conversation.project / STATE_FOLDER / FORCED_LOG
+    log.parent.mkdir(parents=True)
+    log.symlink_to(victim)
+    run = conversation.compact()
+    assert victim.read_text() == "keep me\n"
+    assert run.exit_code == 0 and run.errors.startswith("compaction_gate: "), run
 
 
 INVENTED_TOKEN = "zebra-launch-codeword"
@@ -310,14 +346,37 @@ def test_gate__when_a_compaction_is_forced_through__then_the_instructions_ask_fo
     assert (WITHOUT_A_HANDOFF_ASK in run.stdout) is asks_for_the_critical_path
 
 
-# Red when, in a scratch copy, the unit's command is `python3 "$f"` alone: with the file gone it exits 2, which blocks the compaction.
-def test_gate_command__when_the_gate_file_is_missing__then_the_compaction_goes_through_and_the_file_is_named(
-    tmp_path, git_environ
+PRECOMPACT_COMMANDS = [command for _, command in template_entries("PreCompact")]
+HOOK_FILE_IN_COMMAND = re.compile(r"harness/hooks/(\w+\.py)")
+
+
+def hook_file_of(command: str) -> str:
+    return HOOK_FILE_IN_COMMAND.search(command).group(1)
+
+
+def a_missing_file(hook_file) -> None:
+    assert not hook_file.exists()
+
+
+def an_unreadable_file(hook_file) -> None:
+    hook_file.write_text("raise SystemExit(0)\n")
+    hook_file.chmod(0o000)
+
+
+# Red when, in a scratch copy, a PreCompact command is `python3 "$f"` alone, or tests `-f` where it needs `-r`: python3
+# then exits 2 on the file it cannot open, which blocks the compaction.
+@pytest.mark.parametrize("hook_command", PRECOMPACT_COMMANDS, ids=[hook_file_of(command) for command in PRECOMPACT_COMMANDS])
+@pytest.mark.parametrize("prepare", [
+    a_missing_file,
+    pytest.param(an_unreadable_file, marks=pytest.mark.skipif(os.geteuid() == 0, reason="root reads a file whatever its mode, so nothing is unreadable")),
+], ids=["the file is missing", "the file cannot be read"])
+def test_precompact_command__when_its_hook_file_cannot_run__then_the_compaction_goes_through_and_the_file_is_named(
+    tmp_path, git_environ, hook_command, prepare
 ):
-    command = next(command for matcher, command in template_entries("PreCompact") if matcher == "auto")
     project = tmp_path / "project"
-    gate_file = project / "harness" / "hooks" / GATE_HOOK
-    gate_file.parent.mkdir(parents=True)
-    outcome = run_shell(command, project, git_environ)
+    hook_file = project / "harness" / "hooks" / hook_file_of(hook_command)
+    hook_file.parent.mkdir(parents=True)
+    prepare(hook_file)
+    outcome = run_shell(hook_command, project, git_environ)
     assert outcome.exit_code == 0
-    assert str(gate_file) in outcome.output["systemMessage"]
+    assert str(hook_file) in outcome.output["systemMessage"]

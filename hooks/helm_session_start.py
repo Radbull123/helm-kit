@@ -47,7 +47,7 @@ COMPACT_SOURCE = "compact"
 RESUME_MARKER = "Automatic compaction under the hand-off rule just ran; resume the loop you were in."
 # Each start skill restricts what may be read before its report, so the skill comes first and the handoff after it.
 HELM_OPENING = "Finish the start ritual's reads first."
-LEAD_OPENING = "If you lead a module, first run the team-start skill for that module in resume mode."
+LEAD_OPENING = "If you lead a module, first run the helm:team-start skill for that module in resume mode."
 READ_THE_HANDOFF = "Then read your handoff {path} in full and continue the loop it names"
 CONTINUE_THE_SUMMARY = "Then continue the loop the summary names"
 FROM_THE_NEXT_STEP = " from the next step it names, without asking the owner."

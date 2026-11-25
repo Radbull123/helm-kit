@@ -1,6 +1,7 @@
 """What the session-start hook tells the model and the owner, run as Claude Code runs it."""
 
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
@@ -145,12 +146,24 @@ def a_start_31_minutes_after_the_compaction(c: Conversation) -> bool:
     return RESUME_BLOCK in context_of(c.resume())
 
 
+def a_start_that_is_a_resumed_session(c: Conversation) -> bool:
+    let_through_with_a_handoff(c)
+    return RESUME_BLOCK in context_of(c.resume(source="resume"))
+
+
+def a_start_of_a_sub_agent(c: Conversation) -> bool:
+    let_through_with_a_handoff(c)
+    return RESUME_BLOCK in context_of(c.resume(agent_id="agent-1"))
+
+
 RESUME_SCENARIOS = [
     (the_first_start_after_a_compaction, True),
     (the_second_start_after_a_compaction, False),
     (a_start_with_no_compaction_before, False),
     (a_start_of_another_session, False),
     (a_start_31_minutes_after_the_compaction, False),
+    (a_start_that_is_a_resumed_session, False),
+    (a_start_of_a_sub_agent, False),
 ]
 
 
@@ -179,11 +192,27 @@ def test_session_start__when_an_automatic_compaction_ran__then_helm_resumes_its_
     assert "without asking the owner" in context
 
 
-# Red when, in a scratch copy, `usable_handoff` echoes any recorded path, or catches only OSError (the NUL case crashes the hook).
-@pytest.mark.parametrize("forged_path", ["/etc/hosts", "{project}/tmp/REL-1/HANDOFF-\x00.md"], ids=["a file that is no handoff", "a path with a NUL byte"])
-def test_session_start__when_the_state_record_names_a_path_that_is_no_usable_handoff__then_the_resume_never_echoes_it(conversation, forged_path):
-    let_through_with_a_handoff(conversation)
-    forged = forged_path.format(project=conversation.project)
+def a_file_that_is_no_handoff(c: Conversation, handoff: str) -> str:
+    return "/etc/hosts"
+
+
+def a_path_with_a_nul_byte(c: Conversation, handoff: str) -> str:
+    return f"{c.project}/tmp/REL-1/HANDOFF-\x00.md"
+
+
+def a_real_handoff_that_names_another_session(c: Conversation, handoff: str) -> str:
+    Path(handoff).write_text("Handoff of another session\nthe critical path\n")
+    return handoff
+
+
+FORGED_PATHS = [a_file_that_is_no_handoff, a_path_with_a_nul_byte, a_real_handoff_that_names_another_session]
+
+
+# Red when, in a scratch copy, `usable_handoff` echoes any recorded path, catches only OSError (the NUL case crashes the
+# hook), or drops the check of the session id.
+@pytest.mark.parametrize("forge", FORGED_PATHS, ids=[forge.__name__.replace("_", " ") for forge in FORGED_PATHS])
+def test_session_start__when_the_state_record_names_a_path_that_is_no_usable_handoff__then_the_resume_never_echoes_it(conversation, forge):
+    forged = forge(conversation, let_through_with_a_handoff(conversation))
     conversation.edit_state(lambda record: record["allowed"].update(handoff=forged))
     context = context_of(conversation.resume())
     assert forged not in context and "/etc/hosts" not in context

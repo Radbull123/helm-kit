@@ -64,18 +64,22 @@ NO_HANDOFF_BECAUSE = {
     Verdict.CEILING: "no handoff for this cycle: the context reached the {ceiling:,} ceiling",
     Verdict.NO_NEW_USAGE: "no handoff for this cycle: a repeated attempt found no new usage point",
 }
+RECORD_NOT_WRITTEN = "no handoff for this cycle: the gate could not write its record, so it let the compaction through"
 # The verdicts that let a compaction through against the rule: they are logged as forced and ask for what a handoff held.
 FORCED_VERDICTS = (Verdict.CEILING, Verdict.NO_NEW_USAGE)
 
 
-def summary_instructions(verdict: Verdict, session_id: str, handoff_path: str, limits: AutoCompact) -> str:
-    """What the summary must keep, printed on stdout; a path and a reason, never a line of the handoff itself."""
+def handoff_reason(verdict: Verdict, handoff_path: str, limits: AutoCompact) -> str:
+    """What the instructions say of the handoff: its path, or why the compaction has none."""
     if verdict is Verdict.HANDOFF:
-        handoff = f"{handoff_path} (read it in full after the compaction)"
-    else:
-        handoff = NO_HANDOFF_BECAUSE[verdict].format(soft=limits.soft_limit_tokens, ceiling=limits.ceiling_tokens)
-    text = SUMMARY_INSTRUCTIONS.format(session_id=session_id, handoff=handoff)
-    return f"{text}\n{WITHOUT_A_HANDOFF}" if verdict in FORCED_VERDICTS else text
+        return f"{handoff_path} (read it in full after the compaction)"
+    return NO_HANDOFF_BECAUSE[verdict].format(soft=limits.soft_limit_tokens, ceiling=limits.ceiling_tokens)
+
+
+def summary_instructions(session_id: str, handoff_reason: str, without_a_handoff: bool) -> str:
+    """What the summary must keep, printed on stdout; a path and a reason, never a line of the handoff itself."""
+    text = SUMMARY_INSTRUCTIONS.format(session_id=session_id, handoff=handoff_reason)
+    return f"{text}\n{WITHOUT_A_HANDOFF}" if without_a_handoff else text
 
 
 def is_near_the_soft_limit(entries: list[dict], tokens: int, limits: AutoCompact, now: datetime) -> bool:
@@ -117,16 +121,23 @@ def gate(payload: dict) -> int:
     if verdict is Verdict.BLOCK and is_repeat_with_no_new_usage(state_dir, session_id, cycle, point, transcript):
         verdict = Verdict.NO_NEW_USAGE
     if verdict is Verdict.BLOCK:
-        record_block(state_dir, session_id, cycle, point.timestamp, tokens, now)
+        try:
+            record_block(state_dir, session_id, cycle, point.timestamp, tokens, now)
+        except OSError as error:
+            # Without its record the valve never sees a second attempt, so a block could repeat for ever: let it through.
+            print(f"compaction_gate: {type(error).__name__}: {error}", file=sys.stderr)
+            print(summary_instructions(session_id, RECORD_NOT_WRITTEN, without_a_handoff=True))
+            return 0
         print(blocked_reason(tokens, limits), file=sys.stderr)
         return BLOCK_EXIT_CODE
     handoff_path = handoff.path if verdict is Verdict.HANDOFF else NO_HANDOFF
+    # Printed before the writes: a record that cannot be written must not take the instructions with it.
+    print(summary_instructions(session_id, handoff_reason(verdict, handoff_path, limits), verdict in FORCED_VERDICTS))
     record_allow(state_dir, session_id, cycle, verdict.value, handoff_path, tokens, now)
     if verdict in FORCED_VERDICTS:
         log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, verdict.value, now)
     if verdict is Verdict.BELOW_LIMIT and is_near_the_soft_limit(entries, tokens, limits, now):
         log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, NEAR_LIMIT, now)
-    print(summary_instructions(verdict, session_id, handoff_path, limits))
     return 0
 
 
