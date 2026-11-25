@@ -15,7 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from helm_kit.claude_settings import HOOKS_KEY, HookEntries, JsonObject, KitHooks, KitPlugins, KitValues
+from helm_kit.claude_settings import HOOKS_KEY, KIT_VALUE_KEYS, HookEntries, JsonObject, KitHooks, KitPlugins, KitValues
 from helm_kit.plugin import ENABLED_PLUGINS_KEY, KNOWN_MARKETPLACES_KEY
 from helm_kit.project_layout import INSTALL_RECORD_PATH, LOCAL_SETTINGS_PATH, SETTINGS_PATH_BY_SCOPE
 from helm_kit.validation_reasons import KitRule, reasons_from
@@ -38,6 +38,10 @@ OUTSIDE_THE_PROJECT = (
 )
 NOT_A_SETTINGS_FILE = (
     "{record_file} names {settings_file!r} as its settings file, which is not one the kit writes ({known}); the kit "
+    "removes nothing through this record until that entry is corrected"
+)
+NOT_A_KIT_VALUE = (
+    "{record_file} lists {key!r} under settings_values, which is not a settings key the kit writes ({known}); the kit "
     "removes nothing through this record until that entry is corrected"
 )
 LEADS_OUT = (
@@ -112,6 +116,18 @@ class InstallRecord(BaseModel):
                 folder = folder_outside(project, recorded_path)
                 if folder is not None:
                     raise KitRule(LEADS_OUT.format(**facts, folder=folder))
+        return data
+
+    @model_validator(mode="before")
+    @classmethod
+    def settings_values_are_the_kits(cls, data: Any) -> Any:
+        """Uninstall deletes every key listed here from the settings file, so only the two the kit writes may be."""
+        recorded = data.get("settings_values")
+        if isinstance(recorded, dict):
+            for key in recorded:
+                if key not in KIT_VALUE_KEYS:
+                    record_file = Path(data["project"]) / INSTALL_RECORD_PATH
+                    raise KitRule(NOT_A_KIT_VALUE.format(record_file=record_file, key=key, known=", ".join(KIT_VALUE_KEYS)))
         return data
 
     @property

@@ -17,7 +17,7 @@ from helm_kit.harness_clone import HarnessClone, LocalChanges
 from helm_kit.install_record import InstallRecord, InstallRecordError
 from helm_kit.kit_repo import KitRepo, Tag
 from helm_kit.kit_tree import WiringTree, checked_out_tree, checked_out_wiring
-from helm_kit.claude_settings import SettingsFileError
+from helm_kit.claude_settings import WINDOW_KEY, SettingsFileError
 from helm_kit.memory_seed import SEED_FOLDER, MemorySeed
 from helm_kit.module_skeleton import ModuleSeed, parse_module_option
 from helm_kit.outcome import (
@@ -51,7 +51,7 @@ from helm_kit.project_settings_file import (
 from helm_kit.project_tools import HarnessCli, HarnessEnvironment, failure_on_one_line
 from helm_kit.report import UNDO_LABEL, Caution, Report
 from helm_kit.runner import NotOwnRepository, Runner
-from helm_kit.wiring import OFF_SWITCH, WINDOW_KEY, ProjectWiring
+from helm_kit.wiring import OFF_SWITCH, ProjectWiring
 
 ALL_TOOLS = tuple(TOOL_FIXES)
 NOTHING_LISTED = "none"

@@ -149,6 +149,25 @@ def test_unit__when_the_installed_release_ships_the_gate__then_the_kit_writes_an
     assert scenario(host_project, released_kit, install_environ) == expected
 
 
+# Red when, in a scratch copy, the record's settings_values may hold any key: uninstall then takes the owner's permissions
+# out of the settings file, because the value there equals the one the record lists.
+def test_uninstall__when_the_record_lists_a_settings_key_the_kit_never_writes__then_refused_and_the_key_stays(
+    installed_host_project, released_kit, install_environ
+):
+    project = installed_host_project
+    (project / SETTINGS_FILE).write_text(json.dumps(OWNER_SETTINGS, indent=2) + "\n")
+    record_file = project / ".harness" / "install.json"
+    record = json.loads(record_file.read_text())
+    record["settings_values"] = {"permissions": OWNER_SETTINGS["permissions"]}
+    record_file.write_text(json.dumps(record, indent=2) + "\n")
+    before = project_files(project)
+    outcome = run_helm_kit(["uninstall", "--project", str(project)], install_environ, released_kit)
+    assert outcome.exit_code == 2, outcome.text
+    for fragment in (str(record_file), "'permissions'", "settings_values", "autoCompactWindow", "precomputeCompactionEnabled"):
+        assert fragment in outcome.text, outcome.text
+    assert project_files(project) == before
+
+
 # Red when, in a scratch copy, `_standing_values` is left out of `conflicts`: both cases then install over the key.
 @pytest.mark.parametrize("owner_key", ["autoCompactWindow", "precomputeCompactionEnabled"])
 def test_install__when_the_owner_already_has_a_key_of_the_unit__then_refused_before_writing(

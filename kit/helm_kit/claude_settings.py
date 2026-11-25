@@ -26,6 +26,12 @@ HookEntries = dict[str, list[JsonObject]]
 DEFAULT_INDENT = "  "
 FIRST_INDENTED_LINE = re.compile(r"^([ \t]+)\S", re.MULTILINE)
 HOOKS_KEY = "hooks"
+# The two settings keys of the auto-compact unit: where Claude Code compacts, and the switch that keeps a precomputed
+# summary from carrying a compaction past the gate. They are the only top-level keys besides the hooks and the plugin
+# entries that the kit writes, so they are the only ones a record may ask it to remove.
+WINDOW_KEY = "autoCompactWindow"
+PRECOMPUTE_KEY = "precomputeCompactionEnabled"
+KIT_VALUE_KEYS = (WINDOW_KEY, PRECOMPUTE_KEY)
 TEMPORARY_SUFFIX = ".helm-kit-new"
 
 

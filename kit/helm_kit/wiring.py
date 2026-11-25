@@ -18,7 +18,15 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from helm_kit.claude_settings import HOOKS_KEY, ClaudeSettings, HookEntries, JsonObject, SettingsFileError
+from helm_kit.claude_settings import (
+    HOOKS_KEY,
+    PRECOMPUTE_KEY,
+    WINDOW_KEY,
+    ClaudeSettings,
+    HookEntries,
+    JsonObject,
+    SettingsFileError,
+)
 from helm_kit.exclude_file import exclude_pattern, remove_block, write_block
 from helm_kit.install_record import InstallRecord
 from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTree
@@ -46,10 +54,6 @@ from helm_kit.runner import Runner, git
 
 REPO_ROOT_PREFIX = "/"
 EXCLUDE_GIT_PATH = "info/exclude"
-# The two settings keys of the auto-compact unit: where Claude Code compacts, and the switch that keeps a precomputed
-# summary from carrying a compaction past the gate.
-WINDOW_KEY = "autoCompactWindow"
-PRECOMPUTE_KEY = "precomputeCompactionEnabled"
 # The one instruction that turns the unit off; every message that tells the owner how to do it carries this clause.
 OFF_SWITCH = f'set "auto_compact": {{"enabled": false}} in {PROJECT_FILE_PATH}'
 # What a refusal adds to "remove it" once a project exists to hold the switch; at install `.harness/` is not there yet.
