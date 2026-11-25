@@ -15,6 +15,7 @@ from typing import NamedTuple
 
 import pytest
 
+from helm_kit.project_layout import PROJECT_FILE_PATH
 from helm_kit.report import Report
 from helm_kit.wiring import GATE_HOOK_REFERENCE
 from helm_kit.runner import CommandResult, ToolRunner
@@ -159,7 +160,8 @@ def test_install__when_the_owner_already_has_a_key_of_the_unit__then_refused_bef
     before = project_files(host_project)
     outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
     assert outcome.exit_code == 2, outcome.text
-    assert owner_key in outcome.text and "auto_compact" in outcome.text
+    assert owner_key in outcome.text and "remove it" in outcome.text
+    assert PROJECT_FILE_PATH not in outcome.text, "install cannot use the off switch: .harness/ must not exist yet"
     assert project_files(host_project) == before
 
 
@@ -176,7 +178,7 @@ def test_install__when_a_gate_group_the_kit_did_not_write_stands_in_the_settings
     outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
     assert outcome.exit_code == 2, outcome.text
     assert "harness/hooks/compaction_gate.py" in outcome.text and "the kit did not write" in outcome.text
-    assert "install.json" not in outcome.text
+    assert "install.json" not in outcome.text and PROJECT_FILE_PATH not in outcome.text
     assert project_files(host_project) == before
     assert not (host_project / ".harness").exists()
 

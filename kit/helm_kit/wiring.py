@@ -52,10 +52,9 @@ WINDOW_KEY = "autoCompactWindow"
 PRECOMPUTE_KEY = "precomputeCompactionEnabled"
 # The one instruction that turns the unit off; every message that tells the owner how to do it carries this clause.
 OFF_SWITCH = f'set "auto_compact": {{"enabled": false}} in {PROJECT_FILE_PATH}'
-STANDING_VALUE = (
-    "{settings_path} already has {key}, which the kit did not write; remove it, or {off_switch} so the kit writes "
-    "none of the auto-compact unit"
-)
+# What a refusal adds to "remove it" once a project exists to hold the switch; at install `.harness/` is not there yet.
+OFF_SWITCH_ALTERNATIVE = f", or {OFF_SWITCH} so the kit writes none of the auto-compact unit"
+STANDING_VALUE = "{settings_path} already has {key}, which the kit did not write; remove it{alternative}"
 EDITED_VALUE = (
     "{settings_path} holds {key} {found} where the kit wrote {written}; put {written} back, or {off_switch} and run "
     "helm-kit upgrade, which then leaves {key} as it is"
@@ -71,8 +70,7 @@ EDITED_GROUP = (
     "leaves that group as it is"
 )
 FOREIGN_GROUP = (
-    "{settings_path} holds a {event} hook group that runs {gate_hook}, which the kit did not write; remove it, or "
-    "{off_switch} so the kit writes none of the auto-compact unit"
+    "{settings_path} holds a {event} hook group that runs {gate_hook}, which the kit did not write; remove it{alternative}"
 )
 
 
@@ -163,8 +161,11 @@ class ProjectWiring:
         holds_values = all(document.get(key) == written for key, written in record.settings_values.items())
         return holds_values and all(group in (settings_hooks.get(event) or []) for event, group in recorded_groups)
 
-    def conflicts(self, tree: WiringTree, record: InstallRecord, with_codex: bool = False) -> list[str]:
-        """What stands in the way of this tree's wiring; nothing is written while the list is not empty."""
+    def conflicts(
+        self, tree: WiringTree, record: InstallRecord, with_codex: bool = False, at_install: bool = False
+    ) -> list[str]:
+        """What stands in the way of this tree's wiring; nothing is written while the list is not empty. At install the
+        refusals do not offer the off switch, which lives in a project file that does not exist yet."""
         written_paths = [self.settings_file]
         if with_codex or record.codex_paths:
             written_paths.append(CODEX_SKILLS_FOLDER)
@@ -177,11 +178,12 @@ class ProjectWiring:
             settings = ClaudeSettings.load(self.settings_path)
         except SettingsFileError as error:
             return [*found, str(error)]
+        alternative = "" if at_install else OFF_SWITCH_ALTERNATIVE
         return [
             *found,
             *self._standing_plugin_entries(settings, record),
-            *self._standing_values(settings, self.desired(tree).values, record),
-            *self._edited_unit_groups(settings, tree, record),
+            *self._standing_values(settings, self.desired(tree).values, record, alternative),
+            *self._edited_unit_groups(settings, tree, record, alternative),
         ]
 
     def reconcile(self, tree: WiringTree, record: InstallRecord) -> InstallRecord:
@@ -334,12 +336,14 @@ class ProjectWiring:
                 )
         return found
 
-    def _standing_values(self, settings: ClaudeSettings, values: JsonObject, record: InstallRecord) -> list[str]:
+    def _standing_values(
+        self, settings: ClaudeSettings, values: JsonObject, record: InstallRecord, alternative: str
+    ) -> list[str]:
         """A key of the unit that the owner wrote is theirs, and so is one the kit wrote that the owner has since
         changed while the unit is still wanted; the kit says so rather than overwrite either, or drop the key from its
         record and leave the gate wired beside a window it no longer owns."""
         owners = [
-            STANDING_VALUE.format(settings_path=self.settings_path, key=key, off_switch=OFF_SWITCH)
+            STANDING_VALUE.format(settings_path=self.settings_path, key=key, alternative=alternative)
             for key in values
             if key in settings.document and key not in record.settings_values
         ]
@@ -356,7 +360,9 @@ class ProjectWiring:
         ]
         return [*owners, *edited]
 
-    def _edited_unit_groups(self, settings: ClaudeSettings, tree: WiringTree, record: InstallRecord) -> list[str]:
+    def _edited_unit_groups(
+        self, settings: ClaudeSettings, tree: WiringTree, record: InstallRecord, alternative: str
+    ) -> list[str]:
         """One gate: while the unit is wanted, a hook group that runs the gate and is not a copy the kit recorded (the
         owner edited the kit's, or wrote their own) is refused, because the kit removes only an exact copy and would
         leave it standing beside the group it adds."""
@@ -376,6 +382,7 @@ class ProjectWiring:
                 harness_folder=HARNESS_FOLDER,
                 template_file=WIRING_TEMPLATE_PATH,
                 off_switch=OFF_SWITCH,
+                alternative=alternative,
             )
             for event, standing_groups in settings_hooks.items()
             for group in (standing_groups if isinstance(standing_groups, list) else [])
