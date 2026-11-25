@@ -49,6 +49,8 @@ class ProjectIdentity:
     codex: bool = False
     memory_env_fallback: str | None = None
     shared_wiring: bool = False
+    auto_compact: object = None  # the project's AutoCompact numbers; None outside a project
+    state_dir: Path | None = None
 
 
 def project_identity() -> ProjectIdentity:
@@ -75,7 +77,8 @@ def project_identity() -> ProjectIdentity:
         return replace(generic, problem=f"this project's helm-kit settings cannot be read: {type(error).__name__}: {error}")
     return ProjectIdentity(owner=settings.owner, memory_folder=settings.memory_folder, product_deciders=settings.product_deciders, in_project=True,
                            codex=settings.codex, memory_env_fallback=settings.memory_env_fallback,
-                           shared_wiring=settings.wiring == SHARED_WIRING_FILE)
+                           shared_wiring=settings.wiring == SHARED_WIRING_FILE, auto_compact=settings.auto_compact,
+                           state_dir=settings.state_dir)
 
 
 PROJECT = project_identity()
@@ -308,6 +311,15 @@ LOCAL_SETTINGS_FILE = "settings.local.json"
 DISABLE_ALL_HOOKS = "disableAllHooks"
 DIGEST_DIR_NAME = "digest"
 DIGEST_WINDOW_DAYS = 7
+# Auto-compact: the gate hook, the state module doctor reads the forced-compaction log through, and the settings key.
+AUTO_COMPACT_GATE_HOOK = "compaction_gate.py"
+AUTO_COMPACT_STATE_FILE = "compaction_state.py"
+AUTO_COMPACT_STATE_MODULE_NAME = "helm_compaction_state"
+AUTO_COMPACT_WINDOW_KEY = "autoCompactWindow"
+AUTO_COMPACT_WINDOW_ENV = "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+AUTO_COMPACT_STATE_FOLDER = "compaction"
+FORCED_COMPACTION_DAYS = 7
+INSTALL_RECORD_PARTS = (CONTROL_FOLDER, "install.json")
 ISO_DATE_LENGTH = len("YYYY-MM-DD")
 ISO_DAY_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 DIGEST_TABLE_HEAD_LINES = 2
@@ -6268,6 +6280,133 @@ def env_blocker_wiring_paths() -> tuple[Path, ...]:
     return (claude_dir / "settings.json", claude_dir / LOCAL_SETTINGS_FILE)
 
 
+@dataclass(frozen=True)
+class WiredUnit:
+    """What the wired settings file holds of the auto-compact unit: its gate group, and the window it sets."""
+
+    gate: bool
+    window: int | None
+
+    @property
+    def in_effect(self) -> bool:
+        return self.gate and self.window is not None
+
+
+def wired_unit() -> WiredUnit:
+    """The unit as the settings file the project is wired in holds it; a missing or unreadable file holds none."""
+    claude_dir = Path(os.environ.get(CLAUDE_DIR_ENV) or WORKSPACE_ROOT / ".claude")
+    settings = read_json_or_none(claude_dir / (SHARED_WIRING_FILE if PROJECT.shared_wiring else LOCAL_SETTINGS_FILE))
+    if not isinstance(settings, dict):
+        return WiredUnit(gate=False, window=None)
+    hooks = settings.get("hooks")
+    groups = hooks.get("PreCompact") if isinstance(hooks, dict) else None
+    gate = any(
+        isinstance(group, dict) and group.get("matcher") == "auto"
+        and any(AUTO_COMPACT_GATE_HOOK in str(hook.get("command") or "") for hook in group.get("hooks") or [] if isinstance(hook, dict))
+        for group in (groups if isinstance(groups, list) else [])
+    )
+    window = settings.get(AUTO_COMPACT_WINDOW_KEY)
+    return WiredUnit(gate=gate, window=window if isinstance(window, int) and not isinstance(window, bool) else None)
+
+
+def installed_tag() -> str:
+    record = read_json_or_none(WORKSPACE_ROOT.joinpath(*INSTALL_RECORD_PARTS))
+    tag = record.get("installed_tag") if isinstance(record, dict) else None
+    return tag if isinstance(tag, str) and tag else "<the installed_tag in .harness/install.json>"
+
+
+def state_folder_problem(state_dir: Path) -> str | None:
+    """The gate creates missing folders, so only what stands in its way counts: a non-folder on the path, or the nearest
+    folder that exists not being writable."""
+    target = state_dir / AUTO_COMPACT_STATE_FOLDER
+    nearest = next(path for path in (target, *target.parents) if os.path.lexists(path))
+    if nearest.is_dir() and os.access(nearest, os.W_OK | os.X_OK):
+        return None
+    if nearest.is_dir():
+        cause, fix = "is not writable", f"make it writable with chmod u+w {nearest}"
+    else:
+        cause, fix = "is not a folder", f"remove {nearest}, which stands where the folder goes"
+    return f"auto-compact state folder cannot be written: {nearest} {cause}, so the gate lets every compaction through without waiting for a handoff; {fix}"
+
+
+def load_hook_module(file_name: str, module_name: str) -> object:
+    """A module of this copy's hooks folder, loaded by path with that folder on sys.path while it loads, because it imports its siblings."""
+    hooks_dir = next(folder for folder in SETTINGS_MODULE_DIRS if (folder / file_name).is_file())
+    sys.path.insert(0, str(hooks_dir))
+    try:
+        module_spec = importlib.util.spec_from_file_location(module_name, hooks_dir / file_name)
+        module = importlib.util.module_from_spec(module_spec)
+        sys.modules[module_name] = module  # @dataclass looks its module up here on Python < 3.13
+        module_spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(hooks_dir))
+    return module
+
+
+FORCED_REASON_TEXT = {
+    "ceiling": "compacted without a handoff at {tokens:,} tokens, the {ceiling:,} ceiling",
+    "no_new_usage": "compacted without a handoff at {tokens:,} tokens, after a second attempt found no new usage point",
+    "near_limit": "compacted at {tokens:,} tokens, within {band:,} below the soft limit, so Claude Code may compact earlier than the kit expects",
+}
+
+
+def forced_compaction_warnings(state_dir: Path, band_tokens: int) -> list[str]:
+    """One warning for each compaction the gate logged in the last 7 days; `band_tokens` is how far under the soft limit a
+    `near_limit` one was."""
+    since = datetime.now(UTC) - timedelta(days=FORCED_COMPACTION_DAYS)
+    try:
+        lines = load_hook_module(AUTO_COMPACT_STATE_FILE, AUTO_COMPACT_STATE_MODULE_NAME).forced_since(state_dir, since)
+    except Exception as error:  # noqa: BLE001 - a log doctor cannot read is a warning, never a crash
+        return [f"auto-compact: the forced-compaction log could not be read: {type(error).__name__}: {error}"]
+    warnings = []
+    for line in lines:
+        reason = FORCED_REASON_TEXT.get(str(line.get("reason")))
+        if reason is not None:
+            facts = {"tokens": line.get("tokens") or 0, "ceiling": line.get("ceiling") or 0, "band": band_tokens}
+            warnings.append(f"auto-compact: session {line.get('session_id')} at {line.get('at')} {reason.format(**facts)}")
+    return warnings
+
+
+def auto_compact_findings(report: DoctorReport) -> None:
+    """What auto-compact does in this project: what is in effect, whether the project file agrees, a gate that cannot
+    run, and every compaction that went through without a handoff in the last 7 days."""
+    limits = PROJECT.auto_compact
+    if limits is None or PROJECT.state_dir is None:
+        return
+    wired = wired_unit()
+    if not wired.in_effect:
+        report.notes.append("auto-compact off")
+    else:
+        report.notes.append(
+            f"auto-compact on: handoff asked at {limits.soft_limit_tokens:,}, compaction at {limits.compaction_point_tokens:,} "
+            f"(window {limits.window_tokens:,}), ceiling {limits.ceiling_tokens:,} tokens, precomputed summaries off "
+            "(.harness/project.json, or defaults when it holds no auto_compact block)"
+        )
+        gate_file = HARNESS_ROOT / "hooks" / AUTO_COMPACT_GATE_HOOK
+        if not gate_file.is_file():
+            report.problems.append(
+                f"auto-compact gate missing: {gate_file} is not a file, so sessions compact at the compaction point with no handoff gate; "
+                f"restore it with: git -C {HARNESS_ROOT} checkout -f {installed_tag()}"
+            )
+        state_problem = state_folder_problem(PROJECT.state_dir)
+        if state_problem:
+            report.problems.append(state_problem)
+        if os.environ.get(AUTO_COMPACT_WINDOW_ENV):
+            report.warnings.append(f"{AUTO_COMPACT_WINDOW_ENV} is set, so it overrides the window for sessions started from this shell")
+    apply_fix = "run helm-kit upgrade, which applies .harness/project.json at the installed release"
+    if limits.enabled != wired.in_effect:
+        report.warnings.append(
+            f"the project file says auto-compact is {'on' if limits.enabled else 'off'}, but the wired settings file "
+            f"{'lacks' if limits.enabled else 'still holds'} the unit; {apply_fix}"
+        )
+    elif wired.in_effect and wired.window != limits.window_tokens:
+        report.warnings.append(
+            f"the wired settings file sets {AUTO_COMPACT_WINDOW_KEY} {wired.window:,}, but the project file's compaction point "
+            f"{limits.compaction_point_tokens:,} asks for {limits.window_tokens:,}; {apply_fix}"
+        )
+    report.warnings.extend(forced_compaction_warnings(PROJECT.state_dir, limits.window_tokens - limits.compaction_point_tokens))
+
+
 def codex_adapter_checked() -> bool:
     """AGENTS.md and the Codex skill links are checked only when the project file asks for Codex."""
     return PROJECT.codex
@@ -6293,6 +6432,7 @@ def doctor() -> DoctorReport:
                     report.problems.append(f"skill not linked: {link_path} → {skill_dir} (run harness sync-adapters)")
     memory_repo_findings(memory, report)
     env_blocker_findings(report)
+    auto_compact_findings(report)
     return report
 
 

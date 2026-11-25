@@ -14,6 +14,7 @@ from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import REPOSITORY_ROOT
 
 HOOKS_SOURCE = REPOSITORY_ROOT / "hooks"
+HARNESS_SOURCE = REPOSITORY_ROOT / "bin" / "harness.py"
 # Not the default `helm-memory`: a hook that ignored the project's `memory_dir` would then watch an empty folder.
 MEMORY_FOLDER = "records"
 HELM_SESSION_ID = "helm-main"
@@ -136,3 +137,32 @@ def template_entries(event: str) -> list[tuple[str | None, str]]:
         for group in [*template.hooks.get(event, []), *unit_groups]
         for hook in group["hooks"]
     ]
+
+
+def doctor_project(folder: Path, **project_file: object) -> Path:
+    """An installed project that also holds the harness command, so `harness doctor` can run in it."""
+    installed_project(folder, **project_file)
+    (folder / "harness" / "bin").mkdir(parents=True)
+    shutil.copy2(HARNESS_SOURCE, folder / "harness" / "bin" / "harness.py")
+    return folder
+
+
+def wire_auto_compact(project: Path, window: int) -> None:
+    """The settings file as a kit run leaves it with the unit on: the release's own gate group, and the window."""
+    template = parse_wiring_template((REPOSITORY_ROOT / WIRING_TEMPLATE_PATH).read_text(), WIRING_TEMPLATE_PATH)
+    settings = {"autoCompactWindow": window, "precomputeCompactionEnabled": False, "hooks": template.auto_compact.hooks}
+    settings_file = project / ".claude" / "settings.local.json"
+    settings_file.parent.mkdir(exist_ok=True)
+    settings_file.write_text(json.dumps(settings, indent=2) + "\n")
+
+
+def run_doctor(project: Path, environ: Mapping[str, str]) -> list[str]:
+    """What `harness doctor` prints in the project, line by line; a traceback is a failed test, a problem is not."""
+    finished = ToolRunner(environ).run(
+        [sys.executable, "-S", project / "harness" / "bin" / "harness.py", "doctor"],
+        cwd=project,
+        extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
+        stdin_text="",
+    )
+    assert "Traceback" not in finished.stderr, finished.stderr
+    return finished.stdout.splitlines()

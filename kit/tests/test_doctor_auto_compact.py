@@ -1,0 +1,147 @@
+"""What `harness doctor` says about auto-compact, run as the owner runs it in a project: a copy of the harness command
+beside the hooks, a settings file wired the way a kit run leaves it, and the state folder the hooks write."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+
+from kit.tests.compaction_runs import FORCED_LOG, SESSION_ID, STATE_FOLDER, now, utc_text
+from kit.tests.hook_runs import doctor_project, run_doctor, wire_auto_compact
+
+DEFAULT_WINDOW = 653_000
+INSTALLED_TAG = "v2026.01.01.1"
+
+
+def lines_starting(lines: list[str], prefix: str) -> list[str]:
+    return [line for line in lines if line.startswith(prefix)]
+
+
+def a_project(tmp_path: Path, wired: bool, **project_file: object) -> Path:
+    project = doctor_project(tmp_path / "project", **project_file)
+    if wired:
+        wire_auto_compact(project, DEFAULT_WINDOW)
+    return project
+
+
+# Red when, in a scratch copy, `auto_compact_findings` is not called by `doctor`, or its note holds a constant.
+@pytest.mark.parametrize(("block", "wired", "expected_note", "expected_warning"), [
+    (None, True, ("NOTE auto-compact on", "600,000", "620,000", "653,000", "660,000"), None),
+    ({"enabled": False}, False, ("NOTE auto-compact off",), None),
+    ({"enabled": False}, True, ("NOTE auto-compact on",), ("project file says auto-compact is off", "helm-kit upgrade")),
+    ({"compaction_point_tokens": 640_000}, True, ("NOTE auto-compact on", "640,000", "673,000"), ("653,000", "673,000", "helm-kit upgrade")),
+], ids=["on with the defaults", "off and applied", "off but not applied yet", "a point edited and not applied yet"])
+def test_doctor__when_it_runs__then_it_states_what_auto_compact_is_in_effect_and_whether_the_project_file_agrees(
+    tmp_path, git_environ, block, wired, expected_note, expected_warning
+):
+    project = a_project(tmp_path, wired, **({} if block is None else {"auto_compact": block}))
+    lines = run_doctor(project, git_environ)
+    notes = lines_starting(lines, "NOTE auto-compact")
+    assert len(notes) == 1 and all(fragment in notes[0] for fragment in expected_note), notes
+    warnings = [line for line in lines_starting(lines, "WARNING") if "auto-compact" in line or "project file says" in line or "autoCompactWindow" in line]
+    if expected_warning is None:
+        assert warnings == []
+    else:
+        assert len(warnings) == 1 and all(fragment in warnings[0] for fragment in expected_warning), warnings
+
+
+def log_a_forced_compaction(project: Path, reason: str, days_ago: int) -> None:
+    """One line of forced.jsonl as the gate writes it, aged by hand: the log's only clock is the line's own time."""
+    log = project / STATE_FOLDER / FORCED_LOG
+    log.parent.mkdir(parents=True, exist_ok=True)
+    line = {"at": utc_text(now() - timedelta(days=days_ago)), "session_id": SESSION_ID, "tokens": 661_000, "ceiling": 660_000, "reason": reason}
+    log.write_text(json.dumps(line) + "\n")
+
+
+# Red when, in a scratch copy, `forced_since` keeps every line, or `forced_compaction_warnings` drops a reason.
+@pytest.mark.parametrize(("reason", "days_ago", "said"), [
+    ("ceiling", 6, "without a handoff"),
+    ("near_limit", 6, "within 33,000 below the soft limit"),
+    ("ceiling", 8, None),
+], ids=["a ceiling compaction 6 days old", "a near-limit compaction 6 days old", "a compaction 8 days old"])
+def test_doctor__when_a_compaction_went_through_without_a_handoff__then_it_lists_the_last_7_days(
+    tmp_path, git_environ, reason, days_ago, said
+):
+    project = a_project(tmp_path, wired=True)
+    log_a_forced_compaction(project, reason, days_ago)
+    listed = [line for line in lines_starting(run_doctor(project, git_environ), "WARNING") if SESSION_ID in line]
+    if said is None:
+        assert listed == []
+    else:
+        assert len(listed) == 1 and said in listed[0], listed
+
+
+# Red when, in a scratch copy, the missing-gate problem is dropped, or names `helm-kit upgrade` as the fix.
+@pytest.mark.parametrize("gate_present", [True, False], ids=["the gate file is there", "the gate file is missing"])
+def test_doctor__when_the_unit_is_in_effect__then_a_missing_gate_file_is_a_problem_naming_the_checkout_that_restores_it(
+    tmp_path, git_environ, gate_present
+):
+    project = a_project(tmp_path, wired=True)
+    (project / ".harness" / "install.json").write_text(json.dumps({"schema_version": 1, "installed_tag": INSTALLED_TAG}))
+    gate_file = project / "harness" / "hooks" / "compaction_gate.py"
+    if not gate_present:
+        gate_file.unlink()
+    problems = [line for line in lines_starting(run_doctor(project, git_environ), "PROBLEM") if "auto-compact gate" in line]
+    if gate_present:
+        assert problems == []
+    else:
+        assert len(problems) == 1
+        assert str(gate_file) in problems[0] and f"git -C {project / 'harness'} checkout -f {INSTALLED_TAG}" in problems[0]
+
+
+def no_state_folder_yet(project: Path) -> None:
+    shutil.rmtree(project / ".harness" / "state")
+
+
+def a_writable_gate_folder(project: Path) -> None:
+    (project / STATE_FOLDER).mkdir(parents=True)
+
+
+def a_read_only_state_folder(project: Path) -> None:
+    (project / ".harness" / "state").chmod(0o555)
+
+
+def a_file_where_the_state_folder_goes(project: Path) -> None:
+    shutil.rmtree(project / ".harness" / "state")
+    (project / ".harness" / "state").write_text("a file stands where the state folder should be\n")
+
+
+# Red when, in a scratch copy, `state_folder_problem` is dropped (the third case), or reports a state folder that does
+# not exist yet: install would then fail its own doctor step on every fresh project.
+@pytest.mark.parametrize(("prepare", "problem"), [
+    (no_state_folder_yet, False),
+    (a_writable_gate_folder, False),
+    (a_file_where_the_state_folder_goes, True),
+    pytest.param(
+        a_read_only_state_folder, True,
+        marks=pytest.mark.skipif(os.geteuid() == 0, reason="root writes into a folder whatever its mode, so nothing is read-only"),
+    ),
+], ids=["a fresh project with no state folder", "a writable gate folder", "a file where the state folder goes", "a read-only state folder"])
+def test_doctor__when_the_unit_is_in_effect__then_a_gate_state_folder_that_cannot_be_written_is_a_problem(
+    tmp_path, git_environ, prepare, problem
+):
+    project = a_project(tmp_path, wired=True)
+    prepare(project)
+    try:
+        problems = [line for line in lines_starting(run_doctor(project, git_environ), "PROBLEM") if "state folder" in line]
+    finally:
+        if (project / ".harness" / "state").is_dir():
+            (project / ".harness" / "state").chmod(0o755)
+    if problem:
+        assert len(problems) == 1 and str(project / ".harness" / "state") in problems[0], problems
+    else:
+        assert problems == []
+
+
+@pytest.mark.parametrize("variable_set", [True, False], ids=["the variable is set", "the variable is not set"])
+def test_doctor__when_the_window_variable_is_set__then_it_warns_that_it_overrides_the_window(
+    tmp_path, git_environ, variable_set
+):
+    environ = {**git_environ, **({"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000"} if variable_set else {})}
+    warnings = [line for line in lines_starting(run_doctor(a_project(tmp_path, wired=True), environ), "WARNING") if "CLAUDE_CODE_AUTO_COMPACT_WINDOW" in line]
+    assert len(warnings) == (1 if variable_set else 0), warnings
