@@ -1,10 +1,10 @@
 ---
-schema_version: "1.2"
+schema_version: "1.3"
 status: approved         # a later change goes through an RFC (section 12)
-updated: 2026-10-26
+updated: 2026-11-25
 approved_by: human:owner
 ---
-# STANDARD v1.2 — memory layout and record formats
+# STANDARD v1.3 — memory layout and record formats
 ## 1. Purpose
 - The memory is the project's memory repository, the single source of truth for every Helm and team session. This file fixes where each thing lives there and what each record looks like. Every team, Helm and every sub-agent follows it. Native agent memory may cache facts, but it is never the only place a decision lives.
 - `schema_version` is `MAJOR.MINOR` (section 12). Each dossier names the version it follows.
@@ -28,7 +28,7 @@ the project's memory repository/
     domain/        INDEX.md + topic files                    direct
     roadmap.json   iterations + features                     new items and summary direct; other changes via CLI
     qa.md          append-only answers                       CLI
-    progress.md    one block per session                     direct; Stop hook checks
+    progress.md    one block per session, or per loop stop   direct; Stop hook checks
     evidence/      EV-<module>-<nnnn>.md                     CLI
     actions/       A-<module>-<nnnn>.md                      CLI
     ext/           team's free zone, listed in dossier.md    direct
@@ -211,7 +211,7 @@ Envelope without `id` (the file name is its key). Files are never edited; a late
 - An iteration has no status field. It is done when every feature in it is done and each item in its own `acceptance` has `pass` evidence at the iteration's `artifact_rev`.
 
 ### 6.11 Progress block — `modules/<m>/progress.md` · template `standard/templates/progress.md`
-Append-only, one block per session, ids and deltas only. Every line is present; an empty one says `none`. Entries on one line are separated by `; `, ids inside one entry by `, `.
+Append-only, one block per session, or one per loop stop, ids and deltas only. Every line is present; an empty one says `none`. Entries on one line are separated by `; `, ids inside one entry by `, `.
 
 ```
 ## YYYY-MM-DD · <session name> · <agent>
@@ -392,5 +392,6 @@ behind every section is one you can open.
   settles a question that blocks a Helm phase unless vetoed (§10). Also: the reserved fixture range and ids past
   9999 (§4); the control plane as a second channel for the owner's own answers and verdicts (§3, §6.7, §11), the
   digest's Owner records table (§6.7), and `control-pane` as a `recorded_by` value (§5).
+- 1.3 — a progress block per loop stop (§2, §6.11), D-T-0103, D-T-0104. Minor bump: an optional new occasion for an existing record (§12).
 
 Every later version is this project's own: add a line here, and name the decision that approved it.

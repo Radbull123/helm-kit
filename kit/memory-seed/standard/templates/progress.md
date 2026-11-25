@@ -1,6 +1,6 @@
 # example · progress
 
-Append-only. One block per session, ids and deltas only.
+Append-only. One block per session, or one per loop stop, ids and deltas only.
 
 <!-- Template note: illustrative, not a real record (one invented block). Every line is present; an empty one says `none`; entries on a line are separated by `; `. -->
 

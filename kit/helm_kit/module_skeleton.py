@@ -42,7 +42,7 @@ Scope: not written yet. Say in one paragraph what the {module} module does and w
 ## Sources
 - none yet
 """
-PROGRESS = "# {module} · progress\n\nAppend-only. One block per session, ids and deltas only.\n"
+PROGRESS = "# {module} · progress\n\nAppend-only. One block per session, or one per loop stop, ids and deltas only.\n"
 ANSWERED_QUESTIONS = (
     "# {module} · answered questions\n\nAppend-only. The module team appends one block through the CLI "
     "when it reads an `answered` or `corrected` outbox file.\n"
