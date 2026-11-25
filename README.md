@@ -289,7 +289,7 @@ The checks run before anything is written. Name clashes are all listed at once. 
 - `the kit … has no release yet; helm-kit release makes one`: release first.
 - `helm-kit runs from <path>, which is not the top of a helm-kit clone, …`: see "Which helm-kit repository a command reads" above.
 
-After the packages are in, install asks the project's own copy whether the control plane can serve (`harness web check`), and is undone when it cannot: `install failed: step 'control plane' failed: the control plane cannot serve this project: <reason>`. When the question gets no answer at all, the reason is `harness web check gave no answer: <uv's error line, else the last line the tool said>`. A memory that exists already and holds neither a `modules/` folder nor a `STANDARD.md` is not one the pane serves, so install onto it stops at that step.
+After the packages are in, install asks the project's own copy whether the control plane can serve (`harness web check`: it asks `GET /api/memory`, then judges the front end as `harness web` would start it, with node in range, the packages installed and its configuration loaded, naming the reinstall command), and is undone when it cannot: `install failed: step 'control plane' failed: the control plane cannot serve this project: <reason>`. When the question gets no answer at all, the reason is `harness web check gave no answer: <uv's error line, else the last line the tool said>`. A memory that exists already and holds neither a `modules/` folder nor a `STANDARD.md` is not one the pane serves, so install onto it stops at that step.
 
 ### What lands where
 
