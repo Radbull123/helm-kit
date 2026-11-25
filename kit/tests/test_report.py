@@ -3,8 +3,8 @@
 The expected lines are written out by hand. The fixture's harness is a stand-in, so the facts that come from the
 release's own files (the packages, the doctor's count) are what the stand-in answers; the others come from the project.
 Every fact a cheap case can vary has a case whose value differs from every other case's, so a fact that is a constant
-shows. Six are not varied here: the tools line, the python3 version, the codex link count, the control plane's port,
-install's doctor count (it can only be 0) and the undo-notes count, which `test_install.py`'s undo case holds.
+shows. Five are not varied here: the tools line, the python3 version, the codex link count, install's doctor count
+(it can only be 0) and the undo-notes count, which `test_install.py`'s undo case holds.
 """
 
 from __future__ import annotations
@@ -33,9 +33,7 @@ from kit.tests.helm_kit_runs import (
 )
 
 PY = f"{sys.version_info.major}.{sys.version_info.minor}"
-PANE_LINE_START = "✓ control plane ready; start it in the project with: harness web --port "
-PANE_PORTS = range(18766, 18866)
-THE_PORT = "<a port of the pane's range>"
+PANE_LINE = "✓ control plane ready; start it in the project with: harness web"
 # Three groups across two events, so a count of events, of groups and of one cannot agree.
 THREE_HOOK_GROUPS = {
     "SessionStart": [
@@ -50,17 +48,6 @@ OTHER_INPUTS = (
 )  # fmt: skip
 
 
-def with_the_port_checked(lines: list[str]) -> list[str]:
-    """The pane's port is whichever is free on the machine running the test: its line is checked, then made fixed."""
-    checked = []
-    for line in lines:
-        if line.startswith(PANE_LINE_START):
-            assert int(line.removeprefix(PANE_LINE_START)) in PANE_PORTS
-            line = PANE_LINE_START + THE_PORT
-        checked.append(line)
-    return checked
-
-
 def an_install_with_codex(host_project: Path, kit: Path, environ: dict[str, str], report: Report) -> list[str]:
     options = ["install", "--project", str(host_project), *INSTALL_OPTIONS, "--codex"]
     assert run_helm_kit(options, environ, kit, report=report).exit_code == 0
@@ -72,8 +59,9 @@ def an_install_with_codex(host_project: Path, kit: Path, environ: dict[str, str]
         "✓ hooks         1 hook group(s) and the Helm plugin in .claude/settings.local.json",
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ packages      pane",
+        "✓ front end     none: this release has no front end",
         "✓ codex         AGENTS.md and 0 skill link(s)",
-        PANE_LINE_START + THE_PORT,
+        PANE_LINE,
         "✓ doctor        0 problem(s)",
         "✓ record        .harness/install.json records v2026.01.01.1",
     ]
@@ -92,8 +80,9 @@ def an_install_with_other_inputs(host_project: Path, kit: Path, environ: dict[st
         "✓ hooks         3 hook group(s) and the Helm plugin in .claude/settings.json",
         "✓ skills        use them as helm:<name>; registered in ~/.claude-a, ~/.claude-b",
         "✓ packages      pane",
+        "✓ front end     none: this release has no front end",
         "✓ codex         AGENTS.md and 0 skill link(s)",
-        PANE_LINE_START + THE_PORT,
+        PANE_LINE,
         "✓ doctor        0 problem(s)",
         "✓ record        .harness/install.json records v2026.01.01.2",
     ]
@@ -111,7 +100,8 @@ def an_upgrade(host_project: Path, kit: Path, environ: dict[str, str], report: R
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ memory        STANDARD files as in v2026.01.01.2",
         "✓ packages      pane",
-        PANE_LINE_START + THE_PORT,
+        "✓ front end     none: this release has no front end",
+        PANE_LINE,
         "✓ doctor        0 problem(s), 0 before",
     ]
 
@@ -132,7 +122,8 @@ def an_upgrade_from_a_release_with_problems(
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ memory        STANDARD files as in v2026.01.01.3",
         "✓ packages      pane",
-        PANE_LINE_START + THE_PORT,
+        "✓ front end     none: this release has no front end",
+        PANE_LINE,
         "✓ doctor        1 problem(s), 2 before",
     ]
 
@@ -147,7 +138,7 @@ def test_command__when_its_steps_run__then_each_prints_the_fact_it_established(
 ):
     shown = io.StringIO()
     expected = case(host_project, released_kit, install_environ, Report(shown))
-    assert with_the_port_checked(shown.getvalue().splitlines()) == expected
+    assert shown.getvalue().splitlines() == expected
 
 
 @pytest.mark.parametrize(

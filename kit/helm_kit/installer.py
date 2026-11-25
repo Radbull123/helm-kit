@@ -33,7 +33,6 @@ from helm_kit.outcome import (
     refused_because,
     refusing,
 )
-from helm_kit.pane_start import PortProbe, loopback_port_is_free, pane_port_text
 from helm_kit.plugin import ProfileMarketplaces, superpowers_install_line
 from helm_kit.preflight import NODE_TOOLS, READ_ONLY_TOOLS, SECRET_SCAN_TOOL, TOOL_FIXES, Preflight
 from helm_kit.project_layout import (
@@ -43,13 +42,21 @@ from helm_kit.project_layout import (
     INSTALL_RECORD_PATH,
     PROJECT_FILE_PATH,
 )
+from helm_kit.node_range import NPM_CI_COMMAND
 from helm_kit.project_settings_file import (
     ProjectFileError,
     ProjectSettingsFile,
     profile_folder,
     stored_profile,
 )
-from helm_kit.project_tools import HarnessCli, HarnessEnvironment, failure_on_one_line
+from helm_kit.project_tools import (
+    FRONT_END_FOLDER,
+    UV_SYNC_COMMAND,
+    FrontEndPackages,
+    HarnessCli,
+    HarnessEnvironment,
+    failure_on_one_line,
+)
 from helm_kit.report import UNDO_LABEL, Caution, Report
 from helm_kit.runner import NotOwnRepository, Runner
 from helm_kit.wiring import ProjectWiring
@@ -67,6 +74,7 @@ MEMORY_LABEL = "memory"
 HOOKS_LABEL = "hooks"
 SKILLS_LABEL = "skills"
 PACKAGES_LABEL = "packages"
+FRONT_END_LABEL = "front end"
 CODEX_LABEL = "codex"
 PANE_LABEL = "control plane"
 DOCTOR_LABEL = "doctor"
@@ -85,7 +93,7 @@ STANDARD_AS_RELEASE = "STANDARD files as in {tag}"
 HOOKS_WRITTEN = "{groups} hook group(s) and the Helm plugin in {settings}"
 SKILLS_REGISTERED = "use them as helm:<name>; registered in {profiles}"
 CODEX_WRITTEN = "AGENTS.md and {links} skill link(s)"
-PANE_READY = "ready; start it in the project with: harness web --port {port}"
+PANE_READY = "ready; start it in the project with: harness web"
 PANE_STILL_DOWN = "cannot serve, as before the {verb}: {reason}"
 DOCTOR_COUNT = "{count} problem(s)"
 DOCTOR_COUNT_AFTER_MOVE = "{after} problem(s), {before} before"
@@ -106,7 +114,12 @@ UNDO_SYNC_FAILED = (
     "uv could not rebuild the Python environment of {harness} for {tag} while undoing ({failure}); the harness "
     "command and the hooks do not use that environment, and the control plane and intake run on what it held before "
     "the undo; rebuild it once the cause above is fixed: "
-    "cd {harness} && uv sync --locked"
+    f"cd {{harness}} && {shlex.join(UV_SYNC_COMMAND)}"
+)
+UNDO_FRONT_END_FAILED = (
+    "npm could not reinstall the Control Plane's front end of {harness} for {tag} while undoing ({failure}); the "
+    "harness command, the hooks and intake do not use it; rebuild it once the cause is fixed: "
+    f"cd {{harness}}/{FRONT_END_FOLDER} && {shlex.join(NPM_CI_COMMAND)}"
 )
 
 
@@ -136,6 +149,7 @@ class ProjectParts(BaseModel):
     memory: MemorySeed
     commit_scan: CommitScan
     environment: HarnessEnvironment
+    front_end: FrontEndPackages
     harness_cli: HarnessCli
     profile_marketplaces: ProfileMarketplaces
 
@@ -194,14 +208,12 @@ class Installer:
         runner: Runner,
         environ: Mapping[str, str],
         today: Callable[[], date] = date.today,
-        port_is_free: PortProbe = loopback_port_is_free,
         report: Report | None = None,
     ) -> None:
         self.kit = kit
         self.runner = runner
         self.today = today
         self.report = report if report is not None else Report()
-        self.port_is_free = port_is_free
         self.environ = environ
         self.home = Path(environ["HOME"]) if environ.get("HOME") else Path.home()
         self.preflight = Preflight(runner, self.home, kit.root)
@@ -221,6 +233,7 @@ class Installer:
             Step(HOOKS_LABEL, lambda: self._wire(project)),
             Step(SKILLS_LABEL, lambda: self._register_marketplace(project)),
             Step(PACKAGES_LABEL, lambda: self._sync_packages(project)),
+            Step(FRONT_END_LABEL, project.front_end.sync),
             *([Step(CODEX_LABEL, lambda: self._sync_codex(project))] if command.codex else []),
             Step(PANE_LABEL, lambda: self._require_pane_serves(project)),
             Step(DOCTOR_LABEL, lambda: self._require_no_problems(project)),
@@ -425,6 +438,7 @@ class Installer:
             memory=MemorySeed(memory_root, clone.path, self.runner),
             commit_scan=CommitScan(memory_root, clone.path / SEED_FOLDER, self.runner),
             environment=HarnessEnvironment(clone.path, self.runner),
+            front_end=FrontEndPackages(clone.path, self.runner, self.environ),
             harness_cli=HarnessCli(root, clone.path, memory_root, self.runner, self.environ),
             profile_marketplaces=ProfileMarketplaces(
                 root, tuple(profile_folder(profile, self.home) for profile in settings.profiles)
@@ -517,7 +531,7 @@ class Installer:
         problem = project.harness_cli.pane_problem()
         if problem is not None:
             raise StepFailed(PANE_CANNOT_SERVE.format(reason=problem))
-        return PANE_READY.format(port=pane_port_text(project.root, self.port_is_free))
+        return PANE_READY
 
     def _require_pane_still_serves(self, project: ProjectParts, problem_before: str | None, verb: str) -> str:
         """A pane that could not serve before may not serve after, the rule doctor's count follows too."""
@@ -526,7 +540,7 @@ class Installer:
             raise StepFailed(PANE_STOPPED.format(verb=verb, reason=problem))
         if problem is not None:
             return Caution(PANE_STILL_DOWN.format(verb=verb, reason=problem))
-        return PANE_READY.format(port=pane_port_text(project.root, self.port_is_free))
+        return PANE_READY
 
     def _record_release(self, project: ProjectParts, release: Tag) -> str:
         project.record.installed_commit = release.commit
@@ -568,6 +582,7 @@ class Installer:
             Step(SKILLS_LABEL, lambda: self._register_marketplace(project)),
             Step(MEMORY_LABEL, lambda: self._update_memory(project, target)),
             Step(PACKAGES_LABEL, lambda: self._sync_packages(project)),
+            Step(FRONT_END_LABEL, project.front_end.sync),
             *([Step(CODEX_LABEL, lambda: self._sync_codex(project))] if with_codex else []),
             Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, pane_before, verb)),
             Step(DOCTOR_LABEL, lambda: self._require_not_worse(project, problems_before)),
@@ -614,8 +629,8 @@ class Installer:
     def _return_to(self, project: ProjectParts, installed: Tag) -> list[str]:
         """Back to the installed commit with its wiring; a step that cannot be undone is named, not hidden.
 
-        The environment is rebuilt last and its failure has its own note, because the old commit is back by then and
-        the harness command and the hooks work without that environment.
+        The environment and then the front end are rebuilt last, each failure with its own note, because the old
+        commit is back by then and the harness command and the hooks work without either.
         """
         undo_steps = [
             Step(RELEASE_LABEL, lambda: project.clone.checkout(installed.commit)),
@@ -628,12 +643,16 @@ class Installer:
             failure = run_steps([undo_step])
             if failure:
                 undo_notes.append(f"while undoing: {failure}")
-        failure = run_steps([Step(PACKAGES_LABEL, project.environment.sync)])
-        if failure:
-            note = UNDO_SYNC_FAILED.format(
-                harness=project.clone.path, tag=installed.name, failure=failure_on_one_line(failure)
-            )
-            undo_notes.append(note)
+        rebuilds = (
+            (Step(PACKAGES_LABEL, project.environment.sync), UNDO_SYNC_FAILED),
+            (Step(FRONT_END_LABEL, project.front_end.sync), UNDO_FRONT_END_FAILED),
+        )
+        for rebuild, note in rebuilds:
+            failure = run_steps([rebuild])
+            if failure:
+                undo_notes.append(
+                    note.format(harness=project.clone.path, tag=installed.name, failure=failure_on_one_line(failure))
+                )
         return undo_notes
 
 

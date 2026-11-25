@@ -23,9 +23,11 @@ from kit.tests.helm_kit_runs import (
     RELEASE_PYPROJECT,
     THIRD_RELEASE,
     WORKSPACE_TABLE,
+    DEFAULT_FRONT_END_PACKAGE,
     CommandOutcome,
     InterruptedAt,
     NodeAnswers,
+    NpmCiFails,
     SyncRefused,
     commit_of,
     front_end_manifest,
@@ -35,10 +37,14 @@ from kit.tests.helm_kit_runs import (
     release_files,
     run_helm_kit,
     stand_on_release,
+    tag_front_end_release,
     tag_release,
 )
 
+NEWER_PACKAGE = "newer-thing"  # the front end package of the later release in the front-end moves below
 FORTY_ZEROS = "0" * 40
+# Where a release with a front end has npm install its packages, inside the project.
+PROJECT_NODE_MODULES = Path("harness") / "control_plane" / "web" / "node_modules"
 # A release that wires another hook than FIRST_RELEASE does, so an undo that left the wiring alone would show.
 OTHER_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start-two"}]}]}
 # The two commits an upgrade leaves in the memory when it is undone after its STANDARD update, newest first.
@@ -144,6 +150,40 @@ def test_move__when_node_is_outside_the_range_of_a_target_release_with_a_front_e
     assert f"node on PATH is 20.18.9; release {NEXT_RELEASE} needs node" in refused.text
     assert "install Node.js ^20.19.0 || >=22.12.0" in refused.text
     assert project_files(host_project) == before
+
+
+@pytest.mark.front_end
+def test_rollback__when_the_release_before_has_another_front_end__then_its_packages_replace_the_newer_ones(
+    host_project, released_kit, install_environ
+):
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    tag_front_end_release(released_kit, install_environ, THIRD_RELEASE, package=NEWER_PACKAGE, standard="# STANDARD 3\n")
+    assert upgrade(host_project, install_environ, released_kit).exit_code == 0
+    assert (host_project / PROJECT_NODE_MODULES / NEWER_PACKAGE).is_dir()
+
+    rolled_back = run_helm_kit(["rollback", "--project", str(host_project)], install_environ, released_kit)
+
+    assert rolled_back.exit_code == 0, rolled_back.text
+    assert (host_project / PROJECT_NODE_MODULES / DEFAULT_FRONT_END_PACKAGE / "package.json").is_file()
+    assert not (host_project / PROJECT_NODE_MODULES / NEWER_PACKAGE).exists()
+
+
+@pytest.mark.front_end
+def test_upgrade__when_it_is_undone__then_the_packages_are_those_of_the_release_it_went_back_to(
+    host_project, released_kit, install_environ
+):
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    tag_front_end_release(
+        released_kit, install_environ, THIRD_RELEASE, package=NEWER_PACKAGE, doctor_problems=1, standard="# STANDARD 3\n"
+    )
+
+    undone = upgrade(host_project, install_environ, released_kit)
+
+    assert undone.exit_code == 1, undone.text
+    assert (host_project / PROJECT_NODE_MODULES / DEFAULT_FRONT_END_PACKAGE / "package.json").is_file()
+    assert not (host_project / PROJECT_NODE_MODULES / NEWER_PACKAGE).exists()
 
 
 def test_upgrade__when_doctor_finds_more_problems__then_it_is_undone(
@@ -330,6 +370,64 @@ def test_upgrade__when_uv_refuses_while_undoing__then_one_line_names_the_rebuild
     for fact in (str(harness), FIRST_RELEASE, "install a uv in that range", f"cd {harness} && uv sync --locked"):
         assert fact in rebuild_lines[0]
     assert "))" not in rebuild_lines[0]
+
+
+@pytest.mark.front_end
+def test_upgrade__when_its_undo_cannot_rebuild_the_old_front_end__then_a_note_gives_the_npm_ci_to_run(
+    host_project, released_kit, install_environ
+):
+    """The project stands on a front-end release; the next release has none and a worse doctor, so the upgrade is
+    undone, and the undo's npm ci for the old release fails."""
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    shutil.rmtree(released_kit / "control_plane" / "web")
+    tag_release(released_kit, install_environ, release_files(doctor_problems=1, standard="# STANDARD 3\n"), THIRD_RELEASE)
+    harness = host_project / "harness"
+
+    outcome = run_helm_kit(
+        ["upgrade", "--project", str(host_project)], install_environ, released_kit, runner=NpmCiFails(install_environ)
+    )
+
+    assert outcome.exit_code == 1, outcome.text
+    assert (
+        f"npm could not reinstall the Control Plane's front end of {harness} for {NEXT_RELEASE} while undoing"
+        in outcome.text
+    )
+    assert (
+        f"cd {harness}/control_plane/web && npm ci --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund"
+        in outcome.text
+    )
+    assert harness_head(host_project, install_environ) == commit_of(released_kit, install_environ, NEXT_RELEASE)
+
+
+@pytest.mark.front_end
+def test_upgrade__when_the_next_release_has_a_lock__then_harness_holds_its_locked_packages(
+    host_project, released_kit, install_environ
+):
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
+
+    moved = upgrade(host_project, install_environ, released_kit)
+
+    assert moved.exit_code == 0, moved.text
+    assert (host_project / PROJECT_NODE_MODULES / "local-thing" / "package.json").is_file()
+
+
+@pytest.mark.front_end
+def test_upgrade__when_the_next_release_has_no_front_end__then_the_old_packages_are_removed(
+    host_project, released_kit, install_environ
+):
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    shutil.rmtree(released_kit / "control_plane" / "web")
+    tag_release(released_kit, install_environ, release_files(standard="# STANDARD 3\n"), THIRD_RELEASE)
+
+    moved = upgrade(host_project, install_environ, released_kit)
+
+    assert moved.exit_code == 0, moved.text
+    assert not (host_project / PROJECT_NODE_MODULES).exists()
+    status = run_helm_kit(["status", "--project", str(host_project)], install_environ, released_kit)
+    assert "untracked files: none" in status.text.splitlines()
 
 
 def release_to_install_by_name(
