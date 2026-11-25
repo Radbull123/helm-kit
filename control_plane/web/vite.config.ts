@@ -123,7 +123,8 @@ function controlPlaneGuards(): Plugin {
         response.end();
       });
       // Prepended, so it runs before Vite's own upgrade listener, which then finds the socket destroyed and writes no 101.
-      // An upgrade without Origin is a client on this machine, not a page; Vite's token and host checks judge it.
+      // An upgrade without Origin is a client on this machine, not a page; Vite checks its token only when an Origin is
+      // present, so such a client passes on Vite's Host check alone.
       server.httpServer?.prependListener('upgrade', (request: IncomingMessage, socket: Duplex) => {
         const origin = header(request, 'origin');
         const port = boundAddress(server)?.port;
