@@ -20,6 +20,7 @@ WEB = Path("control_plane") / "web"
 RAW_HTML_COMPONENT = '<script setup lang="ts">const markup = "<b>bold</b>";</script>\n<template><div v-html="markup"></div></template>\n'
 RAW_HTML_RULE = "vue/no-v-html"
 REPLY_CLASS = "class RecordReply("
+NEXT_CLASS = "\nclass "
 FIELD_THE_RECORD_SCREEN_READS = "mentions"
 CONTROL_PLANE_SOURCES = Path("control_plane") / "src"
 
@@ -57,7 +58,11 @@ def without_reply_field(sources: Path, field: str) -> None:
     """Drops one field from RecordReply where the back end defines it, as a change to the model would."""
     defining = next(path for path in sources.rglob("*.py") if REPLY_CLASS in path.read_text())
     text = defining.read_text()
-    field_line = re.compile(rf"^    {field}: [^\n]*\n", re.MULTILINE).search(text, text.index(REPLY_CLASS))
+    class_start = text.index(REPLY_CLASS)
+    class_end = text.find(NEXT_CLASS, class_start)
+    field_line = re.compile(rf"^    {field}: [^\n]*\n", re.MULTILINE).search(
+        text, class_start, class_end if class_end != -1 else len(text)
+    )
     assert field_line is not None, f"RecordReply has no {field}"
     defining.write_text(text[: field_line.start()] + text[field_line.end():])
 
