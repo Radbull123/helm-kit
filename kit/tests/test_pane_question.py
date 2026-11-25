@@ -66,7 +66,11 @@ class Manifest(Enum):
 
 
 def harness_project(tmp_path: Path, git_environ: dict[str, str], memory_files: dict[str, str]) -> Path:
-    """A project whose harness is a copy of this working tree, with the front end's packages linked in."""
+    """A project whose harness is a copy of this working tree, with the front end's packages linked in.
+
+    Through that link Vite writes its temp config into this working tree's git-ignored control_plane/web/node_modules/.vite-temp,
+    outside tmp_path, and deletes the file once it has imported it.
+    """
     project = tmp_path.resolve() / "project"
     working_tree_copy(project / "harness", git_environ)
     (project / WEB_PACKAGES).symlink_to(FRONT_END_PACKAGES, target_is_directory=True)
@@ -175,7 +179,7 @@ def test_pane_question__when_the_harness_is_asked__then_it_says_whether_the_pane
         ),
         pytest.param(
             True, STAND_IN_NODE, Manifest.AS_COPIED, ("its configuration did not load", FRONT_END_FIX), None,
-            id="a Vite entry that fails",
+            id="a node that cannot load the configuration",
         ),
         pytest.param(
             True, NodeOnPath.MACHINE, Manifest.AS_COPIED, ("its configuration did not load", FRONT_END_FIX),
