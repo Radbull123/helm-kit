@@ -6417,7 +6417,7 @@ def auto_compact_findings(report: DoctorReport) -> None:
         if state_problem:
             report.problems.append(state_problem)
         if os.environ.get(AUTO_COMPACT_WINDOW_ENV):
-            report.warnings.append(f"{AUTO_COMPACT_WINDOW_ENV} is set, so it overrides the window for sessions started from this shell")
+            report.warnings.append(f"{AUTO_COMPACT_WINDOW_ENV} is set, so it overrides the window for sessions started from this shell; unset it where your shell sets it")
     apply_fix = "run helm-kit upgrade, which applies .harness/project.json at the installed release"
     if limits.enabled != wired.in_effect:
         report.warnings.append(

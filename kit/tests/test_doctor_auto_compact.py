@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from kit.tests.compaction_runs import FORCED_LOG, SESSION_ID, STATE_FOLDER, now, utc_text
+from kit.tests.compaction_runs import FORCED_LOG, SESSION_ID, STATE_FOLDER, Conversation, now, utc_text
 from kit.tests.hook_runs import doctor_project, run_doctor, wire_auto_compact
 
 DEFAULT_WINDOW = 653_000
@@ -57,7 +57,7 @@ def test_doctor__when_the_project_file_is_compared_with_the_wired_settings__then
 
 
 def log_a_forced_compaction(project: Path, reason: str, days_ago: int, **changes: object) -> None:
-    """One line of forced.jsonl as the gate writes it, aged by hand: the log's only clock is the line's own time."""
+    """One line of forced.jsonl in the gate's shape, aged by hand: the log's only clock is the line's own time."""
     log = project / STATE_FOLDER / FORCED_LOG
     log.parent.mkdir(parents=True, exist_ok=True)
     tokens = NEAR_LIMIT_COMPACTION_TOKENS if reason == "near_limit" else CEILING_COMPACTION_TOKENS
@@ -65,28 +65,34 @@ def log_a_forced_compaction(project: Path, reason: str, days_ago: int, **changes
     log.write_text(json.dumps({**line, **changes}) + "\n")
 
 
-# Red when, in a scratch copy, `forced_since` keeps every line, `forced_compaction_warnings` drops a reason, or a line
-# whose numbers are not whole numbers is formatted instead of skipped (doctor then crashes).
-@pytest.mark.parametrize(("reason", "days_ago", "changes", "said"), [
-    ("ceiling", 6, {}, "without a handoff"),
-    ("near_limit", 6, {}, "within 33,000 below the soft limit"),
-    ("ceiling", 8, {}, None),
-    ("ceiling", 6, {"tokens": "lots"}, None),
-    ("ceiling", 6, {"ceiling": True}, None),
-], ids=[
-    "a ceiling compaction 6 days old", "a near-limit compaction 6 days old", "a compaction 8 days old",
-    "a line whose tokens are not a number", "a line whose ceiling is a boolean",
-])
-def test_doctor__when_a_compaction_went_through_without_a_handoff__then_it_lists_the_last_7_days(
-    tmp_path, git_environ, reason, days_ago, changes, said
+# Red when, in a scratch copy, the key `log_forced` writes a line's time under is not the one `forced_since` reads, a
+# reason's text is dropped from `forced_compaction_warnings`, or doctor does not call them: the line is the real gate's.
+@pytest.mark.parametrize(("tokens", "said"), [
+    (CEILING_COMPACTION_TOKENS, "without a handoff"),
+    (NEAR_LIMIT_COMPACTION_TOKENS, "within 33,000 below the soft limit"),
+], ids=["a ceiling compaction", "a near-limit compaction"])
+def test_doctor__when_the_gate_let_a_compaction_through__then_it_lists_that_session(tmp_path, git_environ, tokens, said):
+    project = a_project(tmp_path, wired=True)
+    conversation = Conversation(project, git_environ)
+    conversation.context(tokens, 5)
+    assert conversation.compact().exit_code == 0
+    listed = [line for line in lines_starting(run_doctor(project, git_environ), "WARNING") if SESSION_ID in line]
+    assert len(listed) == 1 and said in listed[0], listed
+
+
+# Red when, in a scratch copy, `forced_since` keeps every line, or a line whose numbers are not whole numbers is
+# formatted instead of skipped (doctor then crashes).
+@pytest.mark.parametrize(("reason", "days_ago", "changes"), [
+    ("ceiling", 8, {}),
+    ("ceiling", 6, {"tokens": "lots"}),
+    ("ceiling", 6, {"ceiling": True}),
+], ids=["a compaction 8 days old", "a line whose tokens are not a number", "a line whose ceiling is a boolean"])
+def test_doctor__when_a_logged_line_is_older_than_7_days_or_unreadable__then_it_is_not_listed(
+    tmp_path, git_environ, reason, days_ago, changes
 ):
     project = a_project(tmp_path, wired=True)
     log_a_forced_compaction(project, reason, days_ago, **changes)
-    listed = [line for line in lines_starting(run_doctor(project, git_environ), "WARNING") if SESSION_ID in line]
-    if said is None:
-        assert listed == []
-    else:
-        assert len(listed) == 1 and said in listed[0], listed
+    assert [line for line in lines_starting(run_doctor(project, git_environ), "WARNING") if SESSION_ID in line] == []
 
 
 # Red when, in a scratch copy, a session id is printed without matching SESSION_ID_PATTERN: the kit reads the first
@@ -191,23 +197,36 @@ def test_doctor__when_the_window_variable_is_set__then_it_warns_that_it_override
     environ = {**git_environ, **({"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000"} if variable_set else {})}
     warnings = [line for line in lines_starting(run_doctor(a_project(tmp_path, wired=True), environ), "WARNING") if "CLAUDE_CODE_AUTO_COMPACT_WINDOW" in line]
     assert len(warnings) == (1 if variable_set else 0), warnings
+    assert not variable_set or "unset it where your shell sets it" in warnings[0], "a warning that names no fix"
 
 
-# Red when, in a scratch copy, `wired_unit` matches the gate's file name anywhere in the command: a comment, or a gate of
-# another folder, would count as this project's gate.
-@pytest.mark.parametrize("command_of", [
-    lambda command: "# " + command,
-    lambda command: "python3 /opt/other-project/hooks/compaction_gate.py",
-], ids=["the gate command stands in a shell comment", "the command runs a gate of another folder"])
-def test_doctor__when_the_gate_command_is_not_one_that_runs_this_projects_gate__then_the_unit_is_not_in_effect(
-    tmp_path, git_environ, command_of
+def in_a_shell_comment(group: dict) -> None:
+    for hook in group["hooks"]:
+        hook["command"] = "# " + hook["command"]
+
+
+def of_another_folder(group: dict) -> None:
+    for hook in group["hooks"]:
+        hook["command"] = "python3 /opt/other-project/hooks/compaction_gate.py"
+
+
+def for_manual_compactions(group: dict) -> None:
+    group["matcher"] = "manual"
+
+
+# Red when, in a scratch copy, `wired_unit` matches the gate's file name anywhere in the command, or takes any matcher:
+# a comment, a gate of another folder, or a gate for manual compactions would count as this project's gate.
+@pytest.mark.parametrize("edit_group", [in_a_shell_comment, of_another_folder, for_manual_compactions], ids=[
+    "the gate command stands in a shell comment", "the command runs a gate of another folder", "the gate group's matcher is manual",
+])
+def test_doctor__when_the_gate_group_is_not_one_that_runs_this_projects_gate_on_automatic_compactions__then_the_unit_is_not_in_effect(
+    tmp_path, git_environ, edit_group
 ):
     project = a_project(tmp_path, wired=True)
     settings_file = project / ".claude" / "settings.local.json"
     settings = json.loads(settings_file.read_text())
     for group in settings["hooks"]["PreCompact"]:
-        for hook in group["hooks"]:
-            hook["command"] = command_of(hook["command"])
+        edit_group(group)
     settings_file.write_text(json.dumps(settings))
     notes = lines_starting(run_doctor(project, git_environ), "NOTE auto-compact")
     assert len(notes) == 1 and "NOTE auto-compact off" in notes[0], notes
