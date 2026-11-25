@@ -12,12 +12,12 @@ feature: <ID> · <title>   module: <m>   started: <ISO>   base_sha: <sha>
 ticket: none | <ticket the feature's brief names>   worktree: PENDING | <WORKTREE>   branch: PENDING | <BRANCH_PATTERN>   pr: PENDING | #<n>
 waiting: none | {stage, worker name, Q-ids, since}
 
-| stage     | status  | rounds | worker name | reviewer name    | result (one line) |
-|-----------|---------|--------|-------------|------------------|-------------------|
-| design    | PENDING | 0      | design-<ID> | design-reviewer-<ID>  |                   |
-| plan      | PENDING | 0      | plan-<ID>   | plan-reviewer-<ID>    |                   |
-| implement | PENDING | 0      | impl-t<N>-<ID>   | spec-t<N>-<ID>, quality-t<N>-<ID>, branch-reviewer-<ID> |  |
-| pr        | PENDING | 0      | pr-fixer-r<N>-<ID> | pr-reviewer-<ID>    |                   |
+| stage     | status  | rounds | worker name        | reviewer name                                           | result (one line) |
+| --------- | ------- | ------ | ------------------ | ------------------------------------------------------- | ----------------- |
+| design    | PENDING | 0      | design-<ID>        | design-reviewer-<ID>                                    |                   |
+| plan      | PENDING | 0      | plan-<ID>          | plan-reviewer-<ID>                                      |                   |
+| implement | PENDING | 0      | impl-t<N>-<ID>     | spec-t<N>-<ID>, quality-t<N>-<ID>, branch-reviewer-<ID> |                   |
+| pr        | PENDING | 0      | pr-fixer-r<N>-<ID> | pr-reviewer-<ID>                                        |                   |
 
 ## dispatches (one row per Agent call, written before it)
 | name | role | model, effort (classifier) | classifier stderr line, or fallback and why | rung up from |

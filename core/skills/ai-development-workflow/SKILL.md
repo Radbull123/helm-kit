@@ -96,7 +96,7 @@ When no lead loop runs in this session, start one: `/loop /helm:ai-development-w
 
 1. Read run.md. No run.md yet → §1, then the first stage.
 2. `waiting` set → read `outbox/<m>/` for its Q-ids as `protocols.md` § Ask + wait says. None answered → the feature waits, and only it. Hand the rest of the tick to `helm:team-start` The lead's loop, which takes the next unblocked item in scope and ends the tick. Answered → clear `waiting`, add the answers to run.md's answers list, go on.
-3. Otherwise continue from the first row not `DONE` (§2). Sub-agents that run in the background wake the session when they finish, so the next tick is their notification; end the tick with a `ScheduleWakeup` heartbeat of 1800 s, as `helm:team-start` The lead's loop says.
+3. Otherwise continue from the first row not `DONE` (§2). Sub-agents that run in the background wake the session when they finish, so the next tick is their notification; end the tick with `ScheduleWakeup` at the delay `helm:team-start` The lead's loop gives (1800 s while sub-agents run).
 4. When §6 is done or §1 refuses the feature, this run ends, but the loop goes on with the lead's other work. The loop stops only by the empty-tick rule of `helm:team-start` The lead's loop, or when the owner says stop. A stopped loop leaves run.md as it is; with no loop running in the session, `/loop /helm:ai-development-workflow <ID>` picks the run up again.
 
 Re-created subagents get run.md's answers list pasted in full. Re-pin `BASE_SHA` only if no worktree exists yet.
