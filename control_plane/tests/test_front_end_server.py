@@ -260,6 +260,8 @@ def test_api_proxy__when_the_browser_asks__then_the_api_sees_its_own_host_origin
 
 CROSS_SITE_SCRIPT = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script"}
 SAME_ORIGIN_SCRIPT = {"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script"}
+# Another port on this machine: the browser calls it the same site, since a site ignores the port.
+SAME_SITE_SCRIPT = {"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script"}
 
 
 def test_front_end_server__when_another_site_asks_for_its_paths__then_only_a_navigation_to_a_page_is_answered(
@@ -274,6 +276,8 @@ def test_front_end_server__when_another_site_asks_for_its_paths__then_only_a_nav
         "/@fs index.html from another site": (fetch(port, index_file, host, headers=CROSS_SITE_SCRIPT).status, HTTPStatus.FORBIDDEN),
         "/api/memory from another site": (fetch(port, "/api/memory", host, headers=CROSS_SITE_SCRIPT).status, HTTPStatus.FORBIDDEN),
         "a navigation to a record from another site": (fetch(port, "/decisions/D-T-9001", host, headers=CROSS_SITE_NAVIGATION).status, HTTPStatus.OK),
+        "/@vite/client from another port on this machine": (fetch(port, VITE_CLIENT, host, headers=SAME_SITE_SCRIPT).status,
+                                                             HTTPStatus.FORBIDDEN),
         "/@vite/client from the app itself": (fetch(port, VITE_CLIENT, host, headers=SAME_ORIGIN_SCRIPT).status, HTTPStatus.OK),
     }
     assert {case: got for case, (got, _) in asked.items()} == {case: wanted for case, (_, wanted) in asked.items()}

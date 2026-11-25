@@ -72,6 +72,8 @@ function contentSecurityPolicy(port: number | undefined): string {
   return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'${sockets}; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
 }
 
+// web.dev's policy also lets `same-site` through; here every port on 127.0.0.1 is one site, so that would let any
+// other local dev server's page fetch and script these paths. Only the Control Plane's own origin passes.
 const SAFE_FETCH_SITES = new Set(['same-origin', 'none']);
 const NAVIGATION_METHODS = new Set(['GET', 'HEAD']);
 const FORBIDDEN_STATUS = 403;
