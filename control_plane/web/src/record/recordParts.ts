@@ -11,9 +11,12 @@ export interface PrLinking {
   readonly prRepoName: string;
 }
 
-// Python's Unicode `\b` around a word: JavaScript's `\b` knows only ASCII letters, so an id after a Cyrillic letter would link.
-const NOT_AFTER_WORD = '(?<![\\p{L}\\p{N}_])';
-const NOT_BEFORE_WORD = '(?![\\p{L}\\p{N}_])';
+// Python's Unicode `\w` and `\b`: JavaScript's know only ASCII letters, so an id or #N after a Cyrillic letter would link.
+const WORD_CHARACTER = '\\p{L}\\p{N}_';
+const NOT_AFTER_WORD = `(?<![${WORD_CHARACTER}])`;
+const NOT_BEFORE_WORD = `(?![${WORD_CHARACTER}])`;
+// A `#N` after `&` is an HTML character reference, not a PR.
+const NOT_AFTER_WORD_OR_AMPERSAND = `(?<![${WORD_CHARACTER}&])`;
 
 function escaped(written: string): string {
   return written.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -27,7 +30,7 @@ function tokenPattern(mentions: readonly RecordRef[], linking: PrLinking): RegEx
     alternatives.push(`(?<id>${NOT_AFTER_WORD}(?:${ids.join('|')})${NOT_BEFORE_WORD})`);
   }
   if (linking.prUrlBase !== null) {
-    alternatives.push(`(?:(?<=${escaped(linking.prRepoName)})|(?<![\\w&]))#(?<pr>\\d+)\\b`);
+    alternatives.push(`(?:(?<=${escaped(linking.prRepoName)})|${NOT_AFTER_WORD_OR_AMPERSAND})#(?<pr>\\d+)${NOT_BEFORE_WORD}`);
   }
   return alternatives.length === 0 ? null : new RegExp(alternatives.join('|'), 'gu');
 }

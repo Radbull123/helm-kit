@@ -38,6 +38,8 @@ test.each<[string, string, PrLinking, readonly TextPart[]]>([
   ['the repo name and #12, with a base', 'acme/app#12', WITH_BASE, [text('acme/app'), PR_12]],
   ['&#12', '&#12', WITH_BASE, [text('&#12')]],
   ['abc#12', 'abc#12', WITH_BASE, [text('abc#12')]],
+  ['#12 directly after a Cyrillic letter', 'рішення#12', WITH_BASE, [text('рішення#12')]],
+  ['#12 directly before a Cyrillic letter', '#12рік', WITH_BASE, [text('#12рік')]],
   ['a repo name with regex characters and #12', 'acme.app+web#12', ODD_REPO, [text('acme.app+web'), PR_12]],
   ['a look-alike of that repo name and #12', 'acmeXappweb#12', ODD_REPO, [text('acmeXappweb#12')]],
 ])('partsOf__when_the_text_holds_%s__then_a_pr_is_linked_only_with_a_base', (_case, written, linking, parts) => {
