@@ -203,33 +203,19 @@ def test_gate_reference__when_read_against_the_releases_own_template__then_it_is
 
 
 # Red when, in a scratch copy, `conflicts` does not look at a recorded key whose value the owner changed: the upgrade then
-# goes through, the record forgets the window, and the gate stays wired beside a window the kit no longer owns.
+# goes through, the record forgets the window, and the gate stays wired beside a window the kit no longer owns; or, for the
+# installed release, when `is_applied` ignores the settings file: upgrade then says "already at" and `conflicts` never runs.
+@pytest.mark.parametrize("a_newer_release", [True, False], ids=["to a newer release", "at the installed release"])
 def test_upgrade__when_the_owner_changed_a_value_the_kit_wrote__then_refused_before_writing(
-    host_project, released_kit, install_environ
+    host_project, released_kit, install_environ, a_newer_release
 ):
     assert installed_with_the_default_point(host_project, released_kit, install_environ) == written_unit(DEFAULT_WINDOW)
     settings_document = json.loads((host_project / SETTINGS_FILE).read_text())
     settings_document["autoCompactWindow"] = EDITED_WINDOW
     (host_project / SETTINGS_FILE).write_text(json.dumps(settings_document, indent=2) + "\n")
-    unit_files = release_files(auto_compact=AUTO_COMPACT_UNIT, standard="# STANDARD 3\n")
-    tag_release(released_kit, install_environ, unit_files, THIRD_RELEASE)
-    before = project_files(host_project)
-    outcome = run_helm_kit(["upgrade", "--project", str(host_project)], install_environ, released_kit)
-    assert outcome.exit_code == 2, outcome.text
-    for fragment in ("autoCompactWindow", str(EDITED_WINDOW), str(DEFAULT_WINDOW), "auto_compact"):
-        assert fragment in outcome.text, outcome.text
-    assert project_files(host_project) == before
-
-
-# Red when, in a scratch copy, `is_applied` ignores the settings file: upgrade at the installed release then says "already
-# at" over a window the owner changed, and `conflicts` never runs.
-def test_upgrade__when_the_owner_changed_a_value_the_kit_wrote_and_the_release_is_the_installed_one__then_refused_before_writing(
-    host_project, released_kit, install_environ
-):
-    assert installed_with_the_default_point(host_project, released_kit, install_environ) == written_unit(DEFAULT_WINDOW)
-    settings_document = json.loads((host_project / SETTINGS_FILE).read_text())
-    settings_document["autoCompactWindow"] = EDITED_WINDOW
-    (host_project / SETTINGS_FILE).write_text(json.dumps(settings_document, indent=2) + "\n")
+    if a_newer_release:
+        unit_files = release_files(auto_compact=AUTO_COMPACT_UNIT, standard="# STANDARD 3\n")
+        tag_release(released_kit, install_environ, unit_files, THIRD_RELEASE)
     before = project_files(host_project)
     outcome = run_helm_kit(["upgrade", "--project", str(host_project)], install_environ, released_kit)
     assert outcome.exit_code == 2, outcome.text
