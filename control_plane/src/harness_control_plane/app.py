@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from harness_control_plane.api.routes import api_router as record_api_router
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.origin import PublicOrigin
@@ -68,6 +69,7 @@ def create_app(settings: WebSettings, origin: PublicOrigin, *, layout: HarnessLa
         logger.warning(WRITES_OFF_LINE)
     install_error_handlers(app)
     app.include_router(page_router)
+    app.include_router(record_api_router)
     app.include_router(api_router)
     app.include_router(unlock_router)
     app.include_router(owner_router)

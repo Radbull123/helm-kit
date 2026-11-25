@@ -16,6 +16,9 @@ from harness_control_plane.settings import IdVocabulary
 
 RELATION_OF_KIND: dict[Kind, str] = {"task": "tasks", "question": "questions", "decision": "decisions", "escalation": "escalations", "evidence": "evidence", "action": "actions"}
 MENTIONED_IN = "mentioned_in"
+# Who wrote a record and from where, not what it says: main never related records through them.
+PROVENANCE_KEYS = frozenset({"source", "recorded_by"})
+PR_SOURCES_OF_A_TASK = ("actions", "evidence")
 
 Relations = dict[str, set[str]]
 
@@ -31,7 +34,18 @@ class MemoryIndex(FrozenModel):
 
 
 def searchable_text(record: Record) -> str:
-    return "\n".join([record.title, json.dumps(record.front, default=str), *(section.text for section in record.sections)])
+    said = {key: value for key, value in record.front.items() if key not in PROVENANCE_KEYS}
+    return "\n".join([record.title, json.dumps(said, default=str), *(section.text for section in record.sections)])
+
+
+def pr_numbers_of(index: MemoryIndex, record: Record) -> list[int]:
+    """A record's own PR numbers; a task's include those of its actions and evidence."""
+    pr_numbers = set(index.prs.get(record.id, []))
+    if record.kind == "task":
+        for relation in PR_SOURCES_OF_A_TASK:
+            for linked_id in index.relations[record.id].get(relation, set()):
+                pr_numbers.update(index.prs.get(linked_id, []))
+    return sorted(pr_numbers)
 
 
 def relate(relations: dict[str, Relations], by_id: dict[str, Record], source_id: str, target_id: object) -> None:

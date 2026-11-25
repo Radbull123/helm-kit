@@ -26,16 +26,6 @@ def record(request: Request, record_id: str) -> Response:
     return serve_envelope(request, "record", ScreenArgs(argument=record_id, query={}))
 
 
-@api_router.get("/questions")
-def questions(request: Request, query: QueryValues) -> Response:
-    return serve_envelope(request, "questions", ScreenArgs(argument="", query=query))
-
-
-@api_router.get("/decisions")
-def decisions(request: Request, query: QueryValues) -> Response:
-    return serve_envelope(request, "decisions", ScreenArgs(argument="", query=query))
-
-
 @api_router.get("/search")
 def search(request: Request, query: QueryValues) -> Response:
     return serve_envelope(request, "search", ScreenArgs(argument="", query=query))

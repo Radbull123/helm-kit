@@ -1,0 +1,57 @@
+"""The shape of every /api reply: the record as its file writes it, and nothing a screen would only show."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import Field, JsonValue
+
+from harness_control_plane.memory.records import CreatedSource, Kind
+from harness_control_plane.models import FrozenModel
+
+RelationName = Literal["tasks", "questions", "decisions", "escalations", "evidence", "actions", "mentioned_in"]
+WHOLE_TEXT = "The record's text, whole."
+
+
+class RecordRef(FrozenModel):
+    id: str
+    kind: Kind
+
+
+class RecordSummary(RecordRef):
+    module: str
+    title: str | None = Field(description="The title the record writes, or null when it writes none. " + WHOLE_TEXT)
+    status: str | None
+    recorded_at: str | None
+    created_at: str | None
+    created_source: CreatedSource
+    fields: dict[str, JsonValue] = Field(description="Every front-matter field as written, provenance included, scrubbed.")
+
+
+class RelatedRecord(RecordSummary):
+    relation: RelationName
+
+
+class Section(FrozenModel):
+    name: str | None
+    text: str = Field(description=WHOLE_TEXT)
+
+
+class AnswerReply(FrozenModel):
+    decision: str | None
+    replaced: str | None
+    answered_by: str | None
+    answered_at: str | None
+    text: str = Field(description=WHOLE_TEXT)
+
+
+class RecordReply(RecordSummary):
+    sections: list[Section]
+    answer: AnswerReply | None
+    related: list[RelatedRecord]
+    mentions: list[RecordRef]
+    prs: list[int]
+
+
+class CollectionReply(FrozenModel):
+    items: list[RecordReply]

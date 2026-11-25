@@ -20,14 +20,13 @@ Kind = Literal["task", "question", "decision", "escalation", "evidence", "action
 CreatedSource = Literal["recorded_at", "git", "evidence", "none"]
 
 FRONT_MATTER_FENCE = "---"
-HIDDEN_FRONT_KEYS = {"source", "recorded_by"}
 TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids")
 RECORD_SOURCE_KINDS = ("question", "decision", "escalation", "evidence", "action")
 FRONT_LINE = re.compile(r"^([a-z_]+):\s*(.*)$")
 
 
 class Section(FrozenModel):
-    name: str
+    name: str | None
     text: str
 
 
@@ -36,6 +35,7 @@ class Record(FrozenModel):
     kind: Kind
     module: str
     title: str
+    own_title: str | None = None
     status: str
     recorded_at: str
     front: dict[str, Any] = Field(default_factory=dict)
@@ -95,9 +95,11 @@ def parse_file(text: str) -> ParsedFile:
 
 
 def parse_body(body: str) -> ParsedBody:
+    """Text before the first `## ` heading is a section with no name; a heading with no text under it is no section."""
     heading = ""
     sections: list[Section] = []
-    section_name, section_lines = "Text", []
+    section_name: str | None = None
+    section_lines: list[str] = []
     for line in body.splitlines():
         if line.startswith("# ") and not heading:
             heading = line[2:].strip()
@@ -109,13 +111,19 @@ def parse_body(body: str) -> ParsedBody:
             section_lines.append(line)
     if "".join(section_lines).strip():
         sections.append(Section(name=section_name, text="\n".join(section_lines).strip()))
-    kept = [Section(name=scrub(section.name), text=scrub(section.text)) for section in sections if section.text.strip().lower() != "none"]
+    kept = [Section(name=None if section.name is None else scrub(section.name), text=scrub(section.text)) for section in sections]
     return ParsedBody(heading=heading, sections=kept)
 
 
-def title_of(heading: str, record_id: str) -> str:
+def own_title_of(heading: str) -> str | None:
+    """The title the heading writes: the part after `·`, else the whole heading; None when there is no heading."""
     title = heading.split("·", 1)[1].strip() if "·" in heading else heading
-    return scrub(title or record_id)
+    return scrub(title) if title else None
+
+
+def title_of(heading: str, record_id: str) -> str:
+    """Main's built title, kept for the server's own search and the old pages; no reply carries it."""
+    return own_title_of(heading) or scrub(record_id)
 
 
 def module_of(front: dict[str, Any], module_hint: str) -> str:
@@ -129,7 +137,7 @@ def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None
     parsed = parse_file(raw_text)
     record_id = str(parsed.front.get("id") or path.stem)
     body = parse_body(parsed.body)
-    front = {key: scrub_value(value) for key, value in parsed.front.items() if key not in HIDDEN_FRONT_KEYS}
+    front = {key: scrub_value(value) for key, value in parsed.front.items()}
     if place is not None:
         front["place"] = place
     if kind == "evidence":
@@ -145,6 +153,7 @@ def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None
         kind=kind,
         module=module_of(parsed.front, module_hint),
         title=title,
+        own_title=own_title_of(body.heading),
         status=status,
         recorded_at=recorded_at,
         front=front,
@@ -175,9 +184,11 @@ def tasks_of_roadmap(roadmap_path: Path) -> list[Record]:
         if not isinstance(feature, dict) or not feature.get("id"):
             continue
         front: dict[str, Any] = {key: scrub_value(feature.get(key)) for key in TASK_KEYS}
-        front["iteration_goal"] = scrub(str(goals.get(feature.get("iteration")) or ""))
+        goal = goals.get(feature.get("iteration"))
+        front["iteration_goal"] = scrub(str(goal)) if goal else None
         title = scrub(str(feature.get("title") or ""))
-        tasks.append(Record(id=str(feature["id"]), kind="task", module=module, title=title, status=str(feature.get("status") or ""), recorded_at="", front=front))
+        tasks.append(Record(id=str(feature["id"]), kind="task", module=module, title=title, own_title=title or None,
+                            status=str(feature.get("status") or ""), recorded_at="", front=front))
     return tasks
 
 
