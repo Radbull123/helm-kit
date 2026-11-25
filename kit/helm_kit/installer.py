@@ -7,9 +7,10 @@ import shlex
 import shutil
 import signal
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict
 
 from helm_kit.commands import InstallCommand, UpgradeCommand
 from helm_kit.commit_scan import CommitScan
@@ -107,17 +108,22 @@ UNDO_SYNC_FAILED = (
 )
 
 
-@dataclass(frozen=True)
-class Step:
+class Step(BaseModel):
     """One line of the report: its short label, and an action that returns the fact it established as text."""
+
+    model_config = ConfigDict(frozen=True)
 
     label: str
     action: Callable[[], object]
 
+    def __init__(self, label: str, action: Callable[[], object]) -> None:
+        super().__init__(label=label, action=action)
 
-@dataclass(frozen=True)
-class ProjectParts:
+
+class ProjectParts(BaseModel):
     """One project and the objects that act on it."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     root: Path
     kit: KitRepo
@@ -136,17 +142,19 @@ class ProjectParts:
         return self.root / self.settings.memory_dir
 
 
-@dataclass(frozen=True)
-class InstallPlan:
+class InstallPlan(BaseModel):
     """An install that passed every check: the release to clone and the project to put it in."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     target: Tag
     project: ProjectParts
 
 
-@dataclass(frozen=True)
-class UndoneRun:
+class UndoneRun(BaseModel):
     """A command that failed and was undone: what went wrong, and what the undo could not put back."""
+
+    model_config = ConfigDict(frozen=True)
 
     failure: str
     undo_notes: list[str]
