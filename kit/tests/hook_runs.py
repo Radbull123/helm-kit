@@ -84,15 +84,23 @@ def _outcome(exit_code: int, stdout: str, errors: str) -> HookOutcome:
     return HookOutcome(exit_code, json.loads(stdout) if stdout.strip() else {}, errors)
 
 
+def _run_script(
+    project: Path, script: Path, arguments: list[str], stdin_text: str, environ: Mapping[str, str]
+) -> CommandResult:
+    """A script of the project's harness copy started as Claude Code starts a hook: the bare interpreter, in the project."""
+    return ToolRunner(environ).run(
+        [sys.executable, "-S", script, *arguments],
+        cwd=project,
+        extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
+        stdin_text=stdin_text,
+    )
+
+
 def _start_hook(
     project: Path, hook_file: str, payload: Mapping[str, object] | str, environ: Mapping[str, str]
 ) -> CommandResult:
-    return ToolRunner(environ).run(
-        [sys.executable, "-S", project / "harness" / "hooks" / hook_file],
-        cwd=project,
-        extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
-        stdin_text=payload if isinstance(payload, str) else json.dumps(payload),
-    )
+    stdin_text = payload if isinstance(payload, str) else json.dumps(payload)
+    return _run_script(project, project / "harness" / "hooks" / hook_file, [], stdin_text, environ)
 
 
 def run_hook(project: Path, hook_file: str, payload: Mapping[str, object] | str, environ: Mapping[str, str]) -> HookOutcome:
@@ -162,11 +170,6 @@ def wire_auto_compact(project: Path, window: int) -> None:
 
 def run_doctor(project: Path, environ: Mapping[str, str]) -> list[str]:
     """What `harness doctor` prints in the project, line by line; a traceback is a failed test, a problem is not."""
-    finished = ToolRunner(environ).run(
-        [sys.executable, "-S", project / "harness" / "bin" / "harness.py", "doctor"],
-        cwd=project,
-        extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
-        stdin_text="",
-    )
+    finished = _run_script(project, project / "harness" / "bin" / "harness.py", ["doctor"], "", environ)
     assert "Traceback" not in finished.stderr, finished.stderr
     return finished.stdout.splitlines()
