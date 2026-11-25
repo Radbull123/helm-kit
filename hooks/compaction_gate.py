@@ -18,7 +18,14 @@ from pathlib import Path
 HOOKS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOKS_DIR))
 
-from compaction_state import last_block, log_forced, record_allow, record_block  # noqa: E402
+from compaction_state import (  # noqa: E402
+    NEAR_LIMIT_BAND_TOKENS,
+    NEAR_LIMIT_REASON,
+    last_block,
+    log_forced,
+    record_allow,
+    record_block,
+)
 from handoff_core import (  # noqa: E402
     UsagePoint,
     Verdict,
@@ -32,13 +39,10 @@ from handoff_core import (  # noqa: E402
     parse_utc,
 )
 from helm_common import read_payload  # noqa: E402
-from project_settings import WINDOW_OFFSET_TOKENS, AutoCompact, load_project_settings  # noqa: E402
+from project_settings import AutoCompact, load_project_settings  # noqa: E402
 
 BLOCK_EXIT_CODE = 2
 NO_HANDOFF = ""
-NEAR_LIMIT = "near_limit"
-# A later Claude Code could compact this far below the soft limit; doctor lists such compactions, so it shows.
-NEAR_LIMIT_BAND_TOKENS = WINDOW_OFFSET_TOKENS
 # Claude Code compacts an interactive conversation by itself after about an hour idle, which is no sign of an offset.
 IDLE_COMPACTION_AGE = timedelta(minutes=50)
 # Claude Code flushes transcript writes on a 100 ms timer; three intervals are enough for a finished round to appear.
@@ -90,12 +94,12 @@ def is_near_the_soft_limit(entries: list[dict], tokens: int, limits: AutoCompact
 
 
 def is_repeat_with_no_new_usage(
-    state_dir: Path, session_id: str, cycle: str, point: UsagePoint | None, transcript: Path
+    state_dir: Path, session_id: str, cycle: str, usage_point: UsagePoint | None, transcript: Path
 ) -> bool:
     """The no-stall valve: the last attempt was blocked at this very usage point, and after the flush interval there
     is still no newer one, so Claude Code is retrying without a response between (a recovery compaction)."""
     earlier = last_block(state_dir, session_id, cycle)
-    if earlier is None or point is None or earlier.usage_point != point.timestamp:
+    if earlier is None or usage_point is None or earlier.usage_point != usage_point.timestamp:
         return False
     time.sleep(SETTLE_SECONDS)
     settled = last_usage_point(load_entries(transcript))
@@ -112,17 +116,17 @@ def gate(payload: dict) -> int:
     transcript = Path(str(payload.get("transcript_path") or ""))
     entries = load_entries(transcript)
     now = datetime.now(timezone.utc)
-    point = last_usage_point(entries)
-    tokens = point.tokens if point is not None else 0
+    usage_point = last_usage_point(entries)
+    tokens = usage_point.tokens if usage_point is not None else 0
     cycle = current_crossing(entries, limits.soft_limit_tokens)
     handoff = newest_session_handoff(entries, session_id)
     verdict = compaction_verdict(tokens, parse_utc(cycle), handoff, limits)
     # A round that lands during the re-read leaves the block standing; the next attempt decides.
-    if verdict is Verdict.BLOCK and is_repeat_with_no_new_usage(state_dir, session_id, cycle, point, transcript):
+    if verdict is Verdict.BLOCK and is_repeat_with_no_new_usage(state_dir, session_id, cycle, usage_point, transcript):
         verdict = Verdict.NO_NEW_USAGE
     if verdict is Verdict.BLOCK:
         try:
-            record_block(state_dir, session_id, cycle, point.timestamp, tokens, now)
+            record_block(state_dir, session_id, cycle, usage_point.timestamp, tokens, now)
         except (OSError, ValueError) as error:
             # Without its record the valve never sees a second attempt, so a block could repeat for ever: let it through.
             print(f"compaction_gate: {type(error).__name__}: {error}", file=sys.stderr)
@@ -137,7 +141,7 @@ def gate(payload: dict) -> int:
     if verdict in FORCED_VERDICTS:
         log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, verdict.value, now)
     if verdict is Verdict.BELOW_LIMIT and is_near_the_soft_limit(entries, tokens, limits, now):
-        log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, NEAR_LIMIT, now)
+        log_forced(state_dir, session_id, tokens, limits.ceiling_tokens, NEAR_LIMIT_REASON, now)
     return 0
 
 

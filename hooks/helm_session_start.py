@@ -7,7 +7,7 @@ id in the project's <state>/helm-session-id, no agent_id), a reminder to run the
 read regular files only (a FIFO or device planted at principles.md, an inbox file or the role file is skipped, so
 it can never hang the session start). Never blocks; input it cannot read and broken project settings are reported in a
 systemMessage the owner sees, because only the owner can fix them. After an automatic compaction the gate let through
-(source `compact`), it also tells the session, once and within 30 minutes, to continue its loop from its handoff.
+(source `compact`), it also tells the session, once and within compaction_state.FRESH_FOR, to continue its loop from its handoff.
 Runs on Python 3.9+.
 """
 

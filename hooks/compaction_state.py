@@ -14,14 +14,23 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from handoff_core import parse_utc
+from handoff_core import Verdict, parse_utc
 from helm_common import SESSION_ID_PATTERN, read_regular_bytes
+from project_settings import WINDOW_OFFSET_TOKENS
 
 COMPACTION_FOLDER = "compaction"
 FORCED_LOG_NAME = "forced.jsonl"
 RECORD_BYTE_LIMIT = 4096
 # Compaction took up to 183 s in this project's own transcripts, so a record stays usable for minutes, not seconds.
 FRESH_FOR = timedelta(minutes=30)
+# The reasons a line of the forced log may carry: the gate's two verdicts that let a compaction through against the rule,
+# and a compaction that landed just under the soft limit, which a later Claude Code could make earlier than the kit expects.
+CEILING_REASON = Verdict.CEILING.value
+NO_NEW_USAGE_REASON = Verdict.NO_NEW_USAGE.value
+NEAR_LIMIT_REASON = "near_limit"
+FORCED_REASONS = (CEILING_REASON, NO_NEW_USAGE_REASON, NEAR_LIMIT_REASON)
+# How far under the soft limit a compaction counts as near it; doctor lists those, so a changed offset shows.
+NEAR_LIMIT_BAND_TOKENS = WINDOW_OFFSET_TOKENS
 # Records and the log name session ids and token counts; they are for their owner only.
 PRIVATE_FILE_MODE = 0o600
 
@@ -133,14 +142,14 @@ def last_block(state_dir: Path, session_id: str, cycle: str) -> BlockedState | N
 
 
 def pending_block(state_dir: Path, session_id: str, cycle: str, now: datetime) -> BlockedState | None:
-    """A block still waiting for its handoff: the latest on this crossing, refreshed in the last 30 minutes."""
+    """A block still waiting for its handoff: the latest on this crossing, refreshed within FRESH_FOR."""
     blocked = last_block(state_dir, session_id, cycle)
     last_at = parse_utc(blocked.last_at) if blocked is not None else None
     return blocked if last_at is not None and now - last_at <= FRESH_FOR else None
 
 
 def take_resume(state_dir: Path, session_id: str, now: datetime) -> AllowedState | None:
-    """The allowed compaction a session resumes from, handed out once and only within 30 minutes of the allow."""
+    """The allowed compaction a session resumes from, handed out once and only within FRESH_FOR of the allow."""
     record = read_record(state_dir, session_id)
     allowed = record.get("allowed") if record is not None else None
     if not isinstance(allowed, dict) or record.get("resumed_at") is not None:
@@ -158,7 +167,11 @@ def take_resume(state_dir: Path, session_id: str, now: datetime) -> AllowedState
 
 
 def log_forced(state_dir: Path, session_id: str, tokens: int, ceiling: int, reason: str, now: datetime) -> None:
-    """One line a compaction doctor should show: it went through without a handoff, or near the soft limit."""
+    """One line a compaction doctor should show: it went through without a handoff, or near the soft limit.
+
+    ValueError for a reason this module does not name, so that no line `harness doctor` cannot read is ever written."""
+    if reason not in FORCED_REASONS:
+        raise ValueError(f"forced-log reason {reason!r} is none of {', '.join(FORCED_REASONS)}")
     path = state_dir / COMPACTION_FOLDER / FORCED_LOG_NAME
     path.parent.mkdir(parents=True, exist_ok=True)
     line = json.dumps({"at": utc_text(now), "session_id": session_id, "tokens": tokens, "ceiling": ceiling, "reason": reason})

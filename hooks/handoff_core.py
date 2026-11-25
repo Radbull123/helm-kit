@@ -21,9 +21,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 from helm_common import content_blocks, read_regular_bytes
-from project_settings import DEFAULT_SOFT_LIMIT_TOKENS, AutoCompact, load_project_settings, shown_with_tilde
+from project_settings import AutoCompact, load_project_settings, shown_with_tilde
 
-SOFT_LIMIT_TOKENS = DEFAULT_SOFT_LIMIT_TOKENS
 HARD_LIMIT_TOKENS = 800_000
 RECENT_HANDOFF_WINDOW = timedelta(minutes=60)
 HANDOFF_WRITE_TOOLS = frozenset({"Write", "Edit", "MultiEdit"})
@@ -182,9 +181,7 @@ def has_recent_handoff(entries: Iterable[dict], now: datetime) -> bool:
     return any(now - RECENT_HANDOFF_WINDOW <= moment <= now for moment in handoff_times(entries))
 
 
-def decide(
-    entries: Iterable[dict], now: datetime, stop_hook_active: bool, soft_limit_tokens: int = SOFT_LIMIT_TOKENS
-) -> Decision:
+def decide(entries: Iterable[dict], now: datetime, stop_hook_active: bool, soft_limit_tokens: int) -> Decision:
     entry_list = list(entries)
     tokens = context_tokens(entry_list)
     if stop_hook_active or tokens < soft_limit_tokens:

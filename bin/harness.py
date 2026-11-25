@@ -53,6 +53,23 @@ class ProjectIdentity:
     state_dir: Path | None = None
 
 
+def load_hook_module(file_name: str, module_name: str) -> object | None:
+    """A module of this copy's hooks folder, loaded by path with that folder on sys.path while it loads, because it
+    imports its siblings; None when neither hooks folder holds the file."""
+    hooks_dir = next((folder for folder in SETTINGS_MODULE_DIRS if (folder / file_name).is_file()), None)
+    if hooks_dir is None:
+        return None
+    sys.path.insert(0, str(hooks_dir))
+    try:
+        module_spec = importlib.util.spec_from_file_location(module_name, hooks_dir / file_name)
+        module = importlib.util.module_from_spec(module_spec)
+        sys.modules[module_name] = module  # @dataclass looks its module up here on Python < 3.13
+        module_spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(str(hooks_dir))
+    return module
+
+
 def project_identity() -> ProjectIdentity:
     """Read from this copy's own project (WORKSPACE_ROOT), never from an env var, so the owner cannot be steered."""
     generic = ProjectIdentity(owner=GENERIC_OWNER, memory_folder=GENERIC_MEMORY_FOLDER_NAME)
@@ -60,15 +77,11 @@ def project_identity() -> ProjectIdentity:
     has_project_file = os.path.lexists(project_file)
     if not has_project_file and not os.path.lexists(WORKSPACE_ROOT / CONTROL_FOLDER):
         return generic
-    module_file = next((folder / SETTINGS_MODULE_FILE for folder in SETTINGS_MODULE_DIRS if (folder / SETTINGS_MODULE_FILE).is_file()), None)
-    if module_file is None:
-        searched = " or ".join(str(folder) for folder in SETTINGS_MODULE_DIRS)
-        return replace(generic, problem=f"{project_file if has_project_file else project_file.parent} exists, but {SETTINGS_MODULE_FILE} is in neither {searched}, so the owner cannot be read")
     try:
-        module_spec = importlib.util.spec_from_file_location(SETTINGS_MODULE_NAME, module_file)
-        settings_module = importlib.util.module_from_spec(module_spec)
-        sys.modules[SETTINGS_MODULE_NAME] = settings_module  # @dataclass looks its module up here on Python < 3.13
-        module_spec.loader.exec_module(settings_module)
+        settings_module = load_hook_module(SETTINGS_MODULE_FILE, SETTINGS_MODULE_NAME)
+        if settings_module is None:
+            searched = " or ".join(str(folder) for folder in SETTINGS_MODULE_DIRS)
+            return replace(generic, problem=f"{project_file if has_project_file else project_file.parent} exists, but {SETTINGS_MODULE_FILE} is in neither {searched}, so the owner cannot be read")
         if not has_project_file:
             settings_module.check_control_folder(WORKSPACE_ROOT)
             return generic
@@ -6335,37 +6348,21 @@ def state_folder_problem(state_dir: Path) -> str | None:
     return f"auto-compact state folder cannot be written: {nearest} {cause}, so the gate lets every compaction through without waiting for a handoff; {fix}"
 
 
-def load_hook_module(file_name: str, module_name: str) -> object | None:
-    """A module of this copy's hooks folder, loaded by path with that folder on sys.path while it loads, because it
-    imports its siblings; None when neither hooks folder holds the file."""
-    hooks_dir = next((folder for folder in SETTINGS_MODULE_DIRS if (folder / file_name).is_file()), None)
-    if hooks_dir is None:
-        return None
-    sys.path.insert(0, str(hooks_dir))
-    try:
-        module_spec = importlib.util.spec_from_file_location(module_name, hooks_dir / file_name)
-        module = importlib.util.module_from_spec(module_spec)
-        sys.modules[module_name] = module  # @dataclass looks its module up here on Python < 3.13
-        module_spec.loader.exec_module(module)
-    finally:
-        sys.path.remove(str(hooks_dir))
-    return module
-
-
-FORCED_REASON_TEXT = {
-    "ceiling": "compacted without a handoff at {tokens:,} tokens, the {ceiling:,} ceiling",
-    "no_new_usage": "compacted without a handoff at {tokens:,} tokens, after a second attempt found no new usage point",
-    "near_limit": "compacted at {tokens:,} tokens, within {band:,} below the soft limit, so Claude Code may compact earlier than the kit expects",
-}
+def forced_reason_texts(state_module: object) -> dict[str, str]:
+    """How doctor words each reason a line of the forced log may carry; the names are the state module's own."""
+    return {
+        state_module.CEILING_REASON: "compacted without a handoff at {tokens:,} tokens, the {ceiling:,} ceiling",
+        state_module.NO_NEW_USAGE_REASON: "compacted without a handoff at {tokens:,} tokens, after a second attempt found no new usage point",
+        state_module.NEAR_LIMIT_REASON: "compacted at {tokens:,} tokens, within {band:,} below the soft limit, so Claude Code may compact earlier than the kit expects",
+    }
 
 
 def is_whole_number(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def forced_compaction_warnings(state_dir: Path, band_tokens: int) -> list[str]:
-    """One warning for each compaction the gate logged in the last 7 days; `band_tokens` is how far under the soft limit a
-    `near_limit` one was."""
+def forced_compaction_warnings(state_dir: Path) -> list[str]:
+    """One warning for each compaction the gate logged in the last FORCED_COMPACTION_DAYS days."""
     since = datetime.now(UTC) - timedelta(days=FORCED_COMPACTION_DAYS)
     try:
         state_module = load_hook_module(AUTO_COMPACT_STATE_FILE, AUTO_COMPACT_STATE_MODULE_NAME)
@@ -6374,21 +6371,22 @@ def forced_compaction_warnings(state_dir: Path, band_tokens: int) -> list[str]:
         lines = state_module.forced_since(state_dir, since)
     except Exception as error:  # noqa: BLE001 - a log doctor cannot read is a warning, never a crash
         return [f"auto-compact: the forced-compaction log could not be read: {type(error).__name__}: {error}"]
+    reason_texts = forced_reason_texts(state_module)
     warnings = []
     for line in lines:
-        reason = FORCED_REASON_TEXT.get(str(line.get("reason")))
+        reason = reason_texts.get(str(line.get("reason")))
         session_id = line.get("session_id")
         # A log line is data the gate wrote, never trusted into doctor's output: the kit reads its first `N problem(s)` line.
         readable = isinstance(session_id, str) and state_module.SESSION_ID_PATTERN.fullmatch(session_id)
         if reason is not None and readable and all(is_whole_number(line.get(name)) for name in ("tokens", "ceiling")):
-            facts = {"tokens": line["tokens"], "ceiling": line["ceiling"], "band": band_tokens}
-            warnings.append(f"auto-compact: session {line.get('session_id')} at {line.get('at')} {reason.format(**facts)}")
+            facts = {"tokens": line["tokens"], "ceiling": line["ceiling"], "band": state_module.NEAR_LIMIT_BAND_TOKENS}
+            warnings.append(f"auto-compact: session {session_id} at {line.get('at')} {reason.format(**facts)}")
     return warnings
 
 
 def auto_compact_findings(report: DoctorReport) -> None:
     """What auto-compact does in this project: what is in effect, whether the project file agrees, a gate that cannot
-    run, and every compaction that went through without a handoff in the last 7 days."""
+    run, and every compaction that went through without a handoff in the last FORCED_COMPACTION_DAYS days."""
     limits = PROJECT.auto_compact
     if limits is None or PROJECT.state_dir is None:
         return
@@ -6429,7 +6427,7 @@ def auto_compact_findings(report: DoctorReport) -> None:
             f"the wired settings file sets {AUTO_COMPACT_WINDOW_KEY} {wired.window:,}, but the project file's compaction point "
             f"{limits.compaction_point_tokens:,} asks for {limits.window_tokens:,}; {apply_fix}"
         )
-    report.warnings.extend(forced_compaction_warnings(PROJECT.state_dir, limits.window_tokens - limits.compaction_point_tokens))
+    report.warnings.extend(forced_compaction_warnings(PROJECT.state_dir))
 
 
 def codex_adapter_checked() -> bool:
