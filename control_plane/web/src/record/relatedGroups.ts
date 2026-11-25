@@ -9,13 +9,14 @@ export interface RelatedGroup {
   readonly items: readonly RelatedRecord[];
 }
 
-const RELATION_ORDER = ['tasks', 'questions', 'decisions', 'escalations', 'evidence', 'actions', 'mentioned_in'] as const satisfies readonly Relation[];
+// Main's group order is this table's order; it names every relation, so none can be left out of the groups.
 const RELATION_LABELS = {
   tasks: 'Tasks', questions: 'Questions', decisions: 'Decisions', escalations: 'Escalations', evidence: 'Evidence',
   actions: 'Actions (external steps)', mentioned_in: 'Mentioned in',
 } as const satisfies Record<Relation, string>;
+const RELATION_ORDER = Object.keys(RELATION_LABELS) as readonly Relation[];
 
-// Plain code-point order, as Python's, so ISO times and ids sort as main sorted them.
+// UTF-16 order, the same as Python's for ASCII ids and times, so they sort as main sorted them.
 function compareText(first: string, second: string): number {
   if (first === second) return 0;
   return first < second ? -1 : 1;

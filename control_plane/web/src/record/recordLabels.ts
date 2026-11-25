@@ -11,8 +11,14 @@ export interface RecordLabel {
 const BLOCKS_WRITTEN = 'true';  // front matter is read as text, so `blocking: true` arrives as the string
 const BLOCKS_LABEL: RecordLabel = { text: 'blocks', hue: 'red' };
 const TAG_SEPARATOR = ',';
-const ZONED_TIMESTAMP = /(?:Z|[+-]\d{2}:\d{2})$/;
-const DATE_PREFIX = /^(\d{4}-\d{2}-\d{2})/;
+const BLOCKING_KIND = 'question';
+// The ISO forms Python's fromisoformat reads: a date, then a time with or without colons, then Z or an offset.
+const ISO_MOMENT = new RegExp('^(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})'
+  + '(?:[T ](?<hour>\\d{2})(?::?(?<minute>\\d{2})(?::?(?<second>\\d{2})(?:[.,]\\d+)?)?)?)?'
+  + '(?<zone>Z|(?<sign>[+-])(?<offsetHours>\\d{2})(?::?(?<offsetMinutes>\\d{2}))?)?$');
+const HOURS_PER_DAY = 24;
+const MINUTES_PER_HOUR = 60;
+const MILLISECONDS_PER_MINUTE = 60_000;
 const ISO_DAY_LENGTH = 10;
 
 function tagsOf(value: unknown): readonly string[] {
@@ -21,7 +27,7 @@ function tagsOf(value: unknown): readonly string[] {
 }
 
 export function labelsOf(summary: RecordSummary): readonly RecordLabel[] {
-  const blocks = summary.fields.blocking === BLOCKS_WRITTEN ? [BLOCKS_LABEL] : [];
+  const blocks = summary.kind === BLOCKING_KIND && summary.fields.blocking === BLOCKS_WRITTEN ? [BLOCKS_LABEL] : [];
   return [...blocks, ...tagsOf(summary.fields.tags).map((text): RecordLabel => ({ text, hue: 'plain' }))];
 }
 
@@ -29,12 +35,28 @@ export function stateOf(summary: RecordSummary): string {
   return summary.status ?? textOf(summary.fields.result);
 }
 
-// Main's created_date: a zoned timestamp's UTC day, else the date the text starts with, else nothing.
+type MomentFields = readonly [year: number, monthIndex: number, day: number, hour: number, minute: number, second: number];
+
+function fieldsOf(moment: Date): MomentFields {
+  return [moment.getUTCFullYear(), moment.getUTCMonth(), moment.getUTCDate(), moment.getUTCHours(), moment.getUTCMinutes(), moment.getUTCSeconds()];
+}
+
+// Main's created_date: a zoned date-time's UTC day, else the date written, else nothing when the whole text is no ISO moment.
 export function createdDay(createdAt: string | null): string {
-  if (createdAt === null) return '';
-  if (ZONED_TIMESTAMP.test(createdAt)) {
-    const moment = new Date(createdAt);
-    return Number.isNaN(moment.getTime()) ? '' : moment.toISOString().slice(0, ISO_DAY_LENGTH);
-  }
-  return DATE_PREFIX.exec(createdAt)?.[1] ?? '';
+  const parts = createdAt === null ? undefined : ISO_MOMENT.exec(createdAt)?.groups;
+  if (parts === undefined) return '';
+  const asked: MomentFields = [Number(parts.year), Number(parts.month) - 1, Number(parts.day),
+    Number(parts.hour ?? 0), Number(parts.minute ?? 0), Number(parts.second ?? 0)];
+  const [offsetHours, offsetMinutesPast] = [Number(parts.offsetHours ?? 0), Number(parts.offsetMinutes ?? 0)];
+  const written = new Date(Date.UTC(...asked));
+  // Date.UTC rolls an impossible field over (a 13th month, a 25th hour), so a moment that does not read back is none at all.
+  const readBack = fieldsOf(written);
+  const isMoment = asked.every((value, index) => value === readBack[index]) && offsetHours < HOURS_PER_DAY && offsetMinutesPast < MINUTES_PER_HOUR;
+  if (!isMoment) return '';
+  const writtenDay = written.toISOString().slice(0, ISO_DAY_LENGTH);
+  // A bare date keeps its day whatever zone follows it, as main's does.
+  if (parts.hour === undefined || parts.zone === undefined) return writtenDay;
+  const offsetSign = parts.sign === '-' ? -1 : 1;
+  const offsetMinutes = offsetHours * MINUTES_PER_HOUR + offsetMinutesPast;
+  return new Date(written.getTime() - offsetSign * offsetMinutes * MILLISECONDS_PER_MINUTE).toISOString().slice(0, ISO_DAY_LENGTH);
 }
