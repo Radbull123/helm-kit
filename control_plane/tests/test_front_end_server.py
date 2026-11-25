@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import http.server
 import json
 import math
@@ -51,7 +52,7 @@ CROSS_ORIGIN_PATHS = (VITE_SOURCE, "/api/memory")  # Vite's own file, and a repl
 # Files inside the front end's own folder that Vite's default deny list keeps back; a list that drops them serves them.
 WEB_SECRETS = {".npmrc": "//registry.npmjs.org/:_authToken=npm-test-token\n", "x.key": "-----BEGIN PRIVATE KEY-----\n",
                ".env.local": "VITE_TOKEN=local-test-token\n"}
-CONFIG_FILES = ("/package.json", "/package-lock.json", "/tsconfig.json", "/vite.config.ts", "/vitest.config.ts", "/eslint.config.js")
+CONFIGURATION_PATHS = ("/package.json", "/package-lock.json", "/tsconfig.json", "/vite.config.ts", "/vitest.config.ts", "/eslint.config.js")
 
 
 def raw_file_path(file: Path) -> str:
@@ -169,11 +170,11 @@ def test_front_end_server__when_asked_for_its_own_configuration__then_it_refuses
     for name, text in WEB_SECRETS.items():
         (project / WEB_FOLDER / name).write_text(text)
     # A file the folder lacks falls back to the app's page, so each one asked for must exist to reach the deny rule.
-    for path in CONFIG_FILES:
+    for path in CONFIGURATION_PATHS:
         config_file = project / WEB_FOLDER / path.lstrip("/")
         if not config_file.exists():
             config_file.write_text("{}\n")
-    asked = (*CONFIG_FILES, *(f"/{name}" for name in WEB_SECRETS))
+    asked = (*CONFIGURATION_PATHS, *(f"/{name}" for name in WEB_SECRETS))
     port = start_harness_web(project, owner_environ).port()
     statuses = {path: fetch(port, path, f"{LOOPBACK}:{port}").status for path in asked}
     assert statuses == dict.fromkeys(asked, HTTPStatus.FORBIDDEN)
@@ -194,7 +195,7 @@ def test_front_end_server__when_a_page_asks_it_to_open_a_file_in_the_editor__the
     assert reply.status == HTTPStatus.NOT_FOUND
 
 
-@pytest.mark.parametrize(("host_name", "status"), [("evil.example", HTTPStatus.FORBIDDEN), (OWNER_HOST_NAME, HTTPStatus.OK)],
+@pytest.mark.parametrize(("host_name", "status"), [(FOREIGN_HOST_NAME, HTTPStatus.FORBIDDEN), (OWNER_HOST_NAME, HTTPStatus.OK)],
                          ids=["a host outside the allowed set", "the owner host"])
 def test_front_end_server__when_a_request_names_a_host__then_vite_answers_only_the_hosts_it_allows(
     project, owner_environ, start_harness_web, host_name, status
@@ -206,7 +207,7 @@ def test_front_end_server__when_a_request_names_a_host__then_vite_answers_only_t
 
 FRONT_END_PAGE = b'<div id="app"></div>'
 SERVER_PAGE = b"<main>"  # every page PageDrawer.frame draws
-SERVER_PATHS = ["/", f"/board/{MODULE}", "/r/BIL-001", "/questions", f"/questions?module={MODULE}", "/decisions",
+SERVER_DRAWN_PATHS = ["/", f"/board/{MODULE}", "/r/BIL-001", "/questions", f"/questions?module={MODULE}", "/decisions",
                 "/search?q=invoice", "/waiting", "/design", "/owner/unlock"]
 APP_PATHS = ["/questions/Q-billing-9001", "/decisions/D-T-9001", "/tasks/BIL-001", "/nothing"]
 
@@ -222,8 +223,8 @@ def test_page__when_asked_through_the_front_end__then_the_server_draws_its_pages
     project, owner_environ, start_harness_web
 ):
     port = start_harness_web(project, owner_environ).port()
-    drawn = {path: drawn_by(port, path) for path in SERVER_PATHS + APP_PATHS}
-    assert drawn == {**dict.fromkeys(SERVER_PATHS, "server"), **dict.fromkeys(APP_PATHS, "app")}
+    drawn = {path: drawn_by(port, path) for path in SERVER_DRAWN_PATHS + APP_PATHS}
+    assert drawn == {**dict.fromkeys(SERVER_DRAWN_PATHS, "server"), **dict.fromkeys(APP_PATHS, "app")}
 
 
 class HeaderRecorder(http.server.BaseHTTPRequestHandler):
@@ -241,16 +242,16 @@ class HeaderRecorder(http.server.BaseHTTPRequestHandler):
 
 
 def test_api_proxy__when_the_browser_asks__then_the_api_sees_its_own_host_origin_and_fetch_site():
-    recorder = http.server.ThreadingHTTPServer((LOOPBACK, 0), HeaderRecorder)
-    threading.Thread(target=recorder.serve_forever, daemon=True).start()
-    front_end = FrontEndProcess.start(HarnessLayout(root=REPOSITORY_ROOT), front_end_environment(
-        os.environ, f"http://{LOOPBACK}:{recorder.server_address[1]}", OTHER_PORT, strict=False))
-    try:
+    # Undone last-in first-out: the front end stops, then the recorder's loop, then its listening socket closes.
+    with contextlib.ExitStack() as cleanup:
+        recorder = cleanup.enter_context(http.server.ThreadingHTTPServer((LOOPBACK, 0), HeaderRecorder))
+        threading.Thread(target=recorder.serve_forever, daemon=True).start()
+        cleanup.callback(recorder.shutdown)
+        front_end = FrontEndProcess.start(HarnessLayout(root=REPOSITORY_ROOT), front_end_environment(
+            os.environ, f"http://{LOOPBACK}:{recorder.server_address[1]}", OTHER_PORT, strict=False))
+        cleanup.callback(front_end.stop)
         port = front_end.reported(START_SECONDS).port
         sent = {"origin": f"http://{LOOPBACK}:{port}", "sec-fetch-site": "same-origin"}
         fetch(port, "/api/anything", f"{LOOPBACK}:{port}", headers=sent)
-    finally:
-        front_end.stop()
-        recorder.shutdown()
     seen = {name: HeaderRecorder.seen.get(name) for name in ("host", "origin", "sec-fetch-site")}
     assert seen == {"host": f"{LOOPBACK}:{port}", **sent}
