@@ -3,8 +3,9 @@
 Exit 2 blocks the compaction and tells the agent to write the handoff. The compaction goes through, exit 0, when a
 handoff written since the context passed the soft limit names this session, when the context reaches the ceiling, when
 a second attempt finds no new usage point since the last block (the no-stall valve), when the context is below the soft
-limit, and on any fault: this hook fails open, because a session must never be stuck behind it. A manual /compact and
-a sub-agent's compaction never reach it. Runs on Python 3.9+.
+limit, and on any fault: this hook fails open, because a session must never be stuck behind it. A manual /compact never
+reaches it (the matcher is `auto`); a sub-agent's compaction does, and the gate lets it through at once. Runs on
+Python 3.9+.
 """
 
 from __future__ import annotations
@@ -112,7 +113,7 @@ def gate(payload: dict) -> int:
     cycle = current_crossing(entries, limits.soft_limit_tokens)
     handoff = newest_session_handoff(entries, session_id)
     verdict = compaction_verdict(tokens, parse_utc(cycle), handoff, limits)
-    # A round that lands during the re-read is not decided on here: it only waits one more attempt.
+    # A round that lands during the re-read leaves the block standing; the next attempt decides.
     if verdict is Verdict.BLOCK and is_repeat_with_no_new_usage(state_dir, session_id, cycle, point, transcript):
         verdict = Verdict.NO_NEW_USAGE
     if verdict is Verdict.BLOCK:
