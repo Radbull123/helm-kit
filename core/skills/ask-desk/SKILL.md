@@ -61,10 +61,10 @@ Add `--why "<1–2 sentences>"` and `--source "<session, feature, date>"`, and s
 The CLI prints `Q-<m>-nnnn`. Check that `inbox/helm/Q-<m>-nnnn.md` exists before you go on.
 
 ## 3. While you wait
-- Do not wait in a loop and do not poll (STANDARD §11). The one wait allowed is the empty-tick count of `helm:team-start` The lead's loop: at most 3 ticks with nothing to do, then a full stop.
-- A blocking question stops only the work it names. Your loop goes on with the next unblocked item. A blocked feature counts toward an empty tick only when nothing else is left.
+- Do not wait in a loop and do not poll (STANDARD §11). The one wait allowed is the empty-tick count of `team-start`'s "The lead's loop": at most 3 ticks with nothing to do, then a full stop.
+- A blocking question stops only the work it names. Your loop goes on with the next unblocked item. A blocked feature counts toward an empty tick only as `team-start`'s "The lead's loop" defines it.
 - If the question blocks the feature you are on, run `harness feature <m> <id> --status blocked`.
-- Keep the question id for this session's progress block, which you write at session end, or when your loop stops on its empty ticks (harness-log "Session ends"): `Questions: asked Q-…` and `Blockers: Q-…`. The question file already blocks the feature (team-start ready rule), so nothing is lost if the session stops first.
+- Keep the question id for the next progress block, which you write at session end, or when your loop stops on its empty ticks (harness-log "Session ends"): `Questions: asked Q-…` and `Blockers: Q-…`. The question file already blocks the feature (team-start ready rule), so nothing is lost if the session stops first.
 - Take another feature by team-start's rule ("Pick the next feature").
 - Before each new task, look at `outbox/<m>/` for the answer.
 

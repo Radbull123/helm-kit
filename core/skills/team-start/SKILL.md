@@ -114,7 +114,7 @@ These hold for every lead, for the whole session.
   1. a feature run in flight that is not `waiting`;
   2. another ready feature, by the ready rule (its own run);
   3. review, fixes, tests, docs, evidence and `qa` blocks still owed;
-  4. a progress block still owed;
+  4. a progress block still owed (one the last loop stop or session end did not write);
   5. research for an upcoming feature;
   6. a design or plan for a feature whose questions are settled;
   7. a design draft for a feature with open questions, naming them as assumptions.
