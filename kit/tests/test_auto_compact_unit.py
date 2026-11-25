@@ -20,6 +20,7 @@ from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import (
     CommandOutcome,
     AUTO_COMPACT_UNIT,
+    GATE_COMMAND,
     GATE_GROUP,
     INSTALL_OPTIONS,
     NEXT_RELEASE,
@@ -336,12 +337,33 @@ def whose_gate_group_the_owner_removed_by_hand(project, kit, environ) -> Applied
     return apply_the_project_file(project, kit, environ)
 
 
-def whose_gate_group_the_owner_edited(project, kit, environ) -> Applied:
-    installed_with_the_default_point(project, kit, environ)
+def edit_the_gate_group(project: Path, **changes: object) -> None:
+    """The owner's edit of the one gate group the kit wrote: a timeout, or another command."""
     settings_file = project / SETTINGS_FILE
     settings = json.loads(settings_file.read_text())
-    settings["hooks"]["PreCompact"][settings["hooks"]["PreCompact"].index(GATE_GROUP)]["hooks"][0]["timeout"] = 60
+    groups = settings["hooks"]["PreCompact"]
+    groups[groups.index(GATE_GROUP)]["hooks"][0].update(changes)
     settings_file.write_text(json.dumps(settings, indent=2) + "\n")
+
+
+def whose_gate_timeout_the_owner_edited(project, kit, environ) -> Applied:
+    installed_with_the_default_point(project, kit, environ)
+    edit_the_gate_group(project, timeout=60)
+    return apply_the_project_file(project, kit, environ)
+
+
+def whose_gate_command_the_owner_edited(project, kit, environ) -> Applied:
+    installed_with_the_default_point(project, kit, environ)
+    edit_the_gate_group(project, command=GATE_COMMAND + " --mine")
+    return apply_the_project_file(project, kit, environ)
+
+
+def whose_gate_group_the_owner_edited_and_the_next_release_ships_another(project, kit, environ) -> Applied:
+    installed_with_the_default_point(project, kit, environ)
+    edit_the_gate_group(project, timeout=60)
+    other_gate = {**GATE_GROUP, "hooks": [{**GATE_GROUP["hooks"][0], "timeout": 45}]}
+    other_unit = release_files(auto_compact={"hooks": {"PreCompact": [other_gate]}}, standard="# STANDARD 3\n")
+    tag_release(kit, environ, other_unit, THIRD_RELEASE)
     return apply_the_project_file(project, kit, environ)
 
 
@@ -365,7 +387,9 @@ APPLY_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], Applied], int, st
     (standing_on_a_release_without_the_unit, 0, "is already at", NO_UNIT, True),
     (standing_on_a_release_without_the_unit_with_an_older_record, 0, "is already at", NO_UNIT, True),
     (whose_gate_group_the_owner_removed_by_hand, 0, ".harness/project.json applied", written_unit(DEFAULT_WINDOW), False),
-    (whose_gate_group_the_owner_edited, 2, "not the one the kit wrote", edited_gate_unit(), True),
+    (whose_gate_timeout_the_owner_edited, 2, "is not the group the kit wrote", edited_gate_unit(), True),
+    (whose_gate_command_the_owner_edited, 2, "is not the group the kit wrote", edited_gate_unit(), True),
+    (whose_gate_group_the_owner_edited_and_the_next_release_ships_another, 2, "is not the group the kit wrote", edited_gate_unit(), True),
     (whose_step_fails_after_the_settings_write, 1, "as they were", written_unit(DEFAULT_WINDOW), True),
 ]
 

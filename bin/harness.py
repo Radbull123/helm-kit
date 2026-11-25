@@ -6369,7 +6369,7 @@ def forced_compaction_warnings(state_dir: Path, band_tokens: int) -> list[str]:
     since = datetime.now(UTC) - timedelta(days=FORCED_COMPACTION_DAYS)
     try:
         state_module = load_hook_module(AUTO_COMPACT_STATE_FILE, AUTO_COMPACT_STATE_MODULE_NAME)
-        if state_module is None:  # a unit in effect reports the file as a problem of its own
+        if state_module is None:  # the missing file is reported as a problem of its own
             return []
         lines = state_module.forced_since(state_dir, since)
     except Exception as error:  # noqa: BLE001 - a log doctor cannot read is a warning, never a crash
@@ -6392,6 +6392,12 @@ def auto_compact_findings(report: DoctorReport) -> None:
     limits = PROJECT.auto_compact
     if limits is None or PROJECT.state_dir is None:
         return
+    state_module_file = HARNESS_ROOT / "hooks" / AUTO_COMPACT_STATE_FILE
+    if not state_module_file.is_file():  # three hooks import it, with the unit off as well
+        report.problems.append(
+            f"auto-compact state module missing: {state_module_file} is not a file, and three hooks import it, "
+            f"{AUTO_COMPACT_GATE_HOOK}, helm_session_start.py and handoff_stop.py, so they fail to start; restore it with: git -C {HARNESS_ROOT} checkout -f {installed_tag()}"
+        )
     wired = wired_unit()
     if not wired.in_effect:
         report.notes.append("auto-compact off")
@@ -6406,12 +6412,6 @@ def auto_compact_findings(report: DoctorReport) -> None:
             report.problems.append(
                 f"auto-compact gate missing: {gate_file} is not a file, so sessions compact at the compaction point with no handoff gate; "
                 f"restore it with: git -C {HARNESS_ROOT} checkout -f {installed_tag()}"
-            )
-        state_module_file = HARNESS_ROOT / "hooks" / AUTO_COMPACT_STATE_FILE
-        if not state_module_file.is_file():
-            report.problems.append(
-                f"auto-compact state module missing: {state_module_file} is not a file, and the gate imports it, so every "
-                f"compaction goes through with no handoff gate; restore it with: git -C {HARNESS_ROOT} checkout -f {installed_tag()}"
             )
         state_problem = state_folder_problem(PROJECT.state_dir)
         if state_problem:

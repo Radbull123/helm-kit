@@ -103,12 +103,13 @@ def test_doctor__when_a_logged_session_id_holds_a_fake_problem_count__then_the_f
     assert [line for line in lines if "forged" in line] == []
 
 
-# Red when, in a scratch copy, a missing state module is only a warning, or is not named with its fix: the gate imports
-# it unguarded, so without it every compaction goes through ungated.
-def test_doctor__when_the_unit_is_in_effect__then_a_missing_state_module_is_a_problem_naming_the_checkout_that_restores_it(
-    tmp_path, git_environ
+# Red when, in a scratch copy, a missing state module is a problem only while the unit is in effect: the session start
+# and Stop hooks import it too, so without it they fail to start with the unit off as well.
+@pytest.mark.parametrize("wired", [True, False], ids=["the unit is in effect", "the unit is off"])
+def test_doctor__when_the_state_module_is_missing__then_it_is_a_problem_naming_the_hooks_and_the_checkout_that_restores_it(
+    tmp_path, git_environ, wired
 ):
-    project = a_project(tmp_path, wired=True)
+    project = a_project(tmp_path, wired=wired)
     (project / ".harness" / "install.json").write_text(json.dumps({"schema_version": 1, "installed_tag": INSTALLED_TAG}))
     state_module = project / "harness" / "hooks" / "compaction_state.py"
     state_module.unlink()
@@ -116,6 +117,7 @@ def test_doctor__when_the_unit_is_in_effect__then_a_missing_state_module_is_a_pr
     problems = [line for line in lines_starting(lines, "PROBLEM") if "compaction_state.py" in line]
     assert len(problems) == 1
     assert str(state_module) in problems[0] and f"git -C {project / 'harness'} checkout -f {INSTALLED_TAG}" in problems[0]
+    assert all(hook in problems[0] for hook in ("compaction_gate.py", "helm_session_start.py", "handoff_stop.py"))
     assert [line for line in lines_starting(lines, "WARNING") if "forced-compaction log" in line] == []
 
 

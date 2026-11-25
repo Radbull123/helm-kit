@@ -28,7 +28,8 @@ INSTALL_OPTIONS = ("--profile", "~/.claude-test", "--owner", "human:anna", "--sc
 # The empty Stop event is there so the install record shows that an event with no groups reaches nothing.
 RELEASE_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start"}]}], "Stop": []}
 # What a release that ships the auto-compact gate adds to its template: the one PreCompact group the unit wires.
-GATE_GROUP = {"matcher": "auto", "hooks": [{"type": "command", "command": "echo gate"}]}
+GATE_COMMAND = 'python3 "$CLAUDE_PROJECT_DIR"/harness/hooks/compaction_gate.py'
+GATE_GROUP = {"matcher": "auto", "hooks": [{"type": "command", "command": GATE_COMMAND}]}
 AUTO_COMPACT_UNIT = {"hooks": {"PreCompact": [GATE_GROUP]}}
 TEMPLATE_INDENT = 2
 PLUGIN_MANIFEST = '{"name": "helm"}\n'

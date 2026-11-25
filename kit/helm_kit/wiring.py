@@ -20,8 +20,9 @@ from pydantic import BaseModel, ConfigDict
 from helm_kit.claude_settings import HOOKS_KEY, ClaudeSettings, HookEntries, JsonObject, SettingsFileError
 from helm_kit.exclude_file import exclude_pattern, remove_block, write_block
 from helm_kit.install_record import InstallRecord
-from helm_kit.kit_tree import WiringTree
+from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTree
 from helm_kit.outcome import StepFailed
+from helm_kit.project_layout import INSTALL_RECORD_PATH
 from helm_kit.plugin import (
     ENABLED_PLUGINS_KEY,
     KNOWN_MARKETPLACES_KEY,
@@ -58,9 +59,13 @@ EDITED_VALUE = (
     "{settings_path} holds {key} {found} where the kit wrote {written}; put {written} back, or {off_switch} and run "
     "helm-kit upgrade, which then leaves {key} as it is"
 )
+# How `harness doctor` (bin/harness.py, standard library only, so it keeps its own copy) tells the unit's gate group.
+GATE_HOOK_REFERENCE = "harness/hooks/compaction_gate.py"
 EDITED_GROUP = (
-    "{settings_path} holds a {event} hook group running {command} that is not the one the kit wrote; put the kit's group "
-    "back as written, or {off_switch} and run helm-kit upgrade, which then leaves that group as it is"
+    "{settings_path} holds a {event} hook group that runs {gate_hook} and is not the group the kit wrote, so applying the "
+    "unit would stand a second gate beside it; the kit's group is in the settings entries of {record_file} and in "
+    "harness/{template_file}: put it back as written, or {off_switch} and run helm-kit upgrade, which then leaves "
+    "that group as it is"
 )
 
 
@@ -337,28 +342,27 @@ class ProjectWiring:
         return [*owners, *edited]
 
     def _edited_unit_groups(self, settings: ClaudeSettings, tree: WiringTree, record: InstallRecord) -> list[str]:
-        """A recorded gate group that is gone from the file while another group runs the same command is one the owner
-        edited: the kit removes only an exact copy, so applying again would leave the edit and add a second gate."""
-        unit = tree.wiring_template.auto_compact
-        if unit is None or not self.desired(tree).values:
+        """One gate: while the unit is wanted, a hook group that runs the gate and is not a copy the kit recorded (the
+        owner edited the kit's, or wrote their own) is refused, because the kit removes only an exact copy and would
+        leave it standing beside the group it adds."""
+        if tree.wiring_template.auto_compact is None or not self.desired(tree).values:
             return []
         recorded_hooks = record.settings_entries.get(HOOKS_KEY, {})
         settings_hooks = settings.document.get(HOOKS_KEY)
         settings_hooks = settings_hooks if isinstance(settings_hooks, dict) else {}
-        edited = []
-        for event, groups in unit.hooks.items():
-            standing_groups = settings_hooks.get(event) or []
-            for group in groups:
-                if group not in recorded_hooks.get(event, []) or group in standing_groups:
-                    continue
-                for command in sorted(_group_commands(group)):
-                    if any(command in _group_commands(standing) for standing in standing_groups):
-                        edited.append(
-                            EDITED_GROUP.format(
-                                settings_path=self.settings_path, event=event, command=command, off_switch=OFF_SWITCH
-                            )
-                        )
-        return edited
+        return [
+            EDITED_GROUP.format(
+                settings_path=self.settings_path,
+                event=event,
+                gate_hook=GATE_HOOK_REFERENCE,
+                record_file=INSTALL_RECORD_PATH,
+                template_file=WIRING_TEMPLATE_PATH,
+                off_switch=OFF_SWITCH,
+            )
+            for event, standing_groups in settings_hooks.items()
+            for group in (standing_groups if isinstance(standing_groups, list) else [])
+            if group not in recorded_hooks.get(event, []) and any(GATE_HOOK_REFERENCE in command for command in _group_commands(group))
+        ]
 
     def _reconcile_settings(self, desired: DesiredWiring, record: InstallRecord) -> None:
         try:
