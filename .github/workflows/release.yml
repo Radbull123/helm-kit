@@ -44,6 +44,42 @@ jobs:
       - name: Sync the default groups and dev
         run: uv sync --locked --group dev
 
+      # The e2e test's browser, of the version uv.lock pins; --with-deps installs its system libraries on ubuntu. It runs headless.
+      - name: Install the Playwright browser
+        run: uv run playwright install --with-deps chromium
+
+      # The front end's tests run real npm and, from the launcher on, real Vite; Node 22 is inside the engines.
+      # 22.22.x is jsdom 30.1.3's floor (^22.22.2) and a range, so a runner's older cached 22 is not taken.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.x"
+
+      # Dev included: the suite's front_end tests need the packages a developer has. No install script runs.
+      - name: Install the front end's packages
+        working-directory: control_plane/web
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # A types file the back end no longer produces fails here, before `./helm-kit release` can ship it.
+      - name: Regenerate the API types and require no change
+        working-directory: control_plane/web
+        run: uv run --locked npm run types && git diff --exit-code -- src/api/types.gen.ts
+
+      # A type error in the front end fails here, before `./helm-kit release`.
+      - name: Type-check the front end
+        working-directory: control_plane/web
+        run: npm run typecheck
+
+      # A lint error (raw HTML in a template among them) fails here, before `./helm-kit release`.
+      - name: Lint the front end
+        working-directory: control_plane/web
+        run: npm run lint
+
+      # A failing Vitest test fails here, before `./helm-kit release`; front_end and e2e run in the pytest step below.
+      - name: Run the front end's unit tests
+        working-directory: control_plane/web
+        run: npm test
+
       - name: Run the free tests
         run: uv run pytest -m "not live"
 
