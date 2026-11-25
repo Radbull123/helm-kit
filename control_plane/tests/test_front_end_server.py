@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import http.server
+import json
+import math
 import os
 import socket
 import threading
+import time
+from datetime import datetime
 from http import HTTPStatus
 from pathlib import Path
 from typing import ClassVar
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import pytest
 
@@ -21,9 +25,13 @@ from control_plane.tests.control_plane_runs import (
     OTHER_PORT,
     REPOSITORY_ROOT,
     START_SECONDS,
+    STOP_SECONDS,
     TEST_OWNER_KEY,
+    UNLOCK_CODE,
     WEB_FOLDER,
     fetch,
+    run_unlock,
+    wait_until,
 )
 from harness_control_plane.launch.front_end import FrontEndProcess, front_end_environment
 from harness_control_plane.layout import HarnessLayout
@@ -32,6 +40,8 @@ from harness_control_plane.owner.keys import KEY_NAME
 pytestmark = pytest.mark.front_end
 
 OWNER_HOST_NAME = "helm-cp.localhost"
+ATTEMPTS_LOG = Path(".claude") / "state" / "control-pane" / "attempts.jsonl"
+FORM_TYPE = "application/x-www-form-urlencoded"
 FOREIGN_HOST_NAME = "evil.test"  # a name a rebinding page's own Host would carry
 VITE_SOURCE = "/src/main.ts"  # a file Vite serves itself, not through its proxy
 # Another dev server on the same machine: a loopback origin, so only a CORS policy that is off keeps it out.
@@ -82,6 +92,34 @@ def test_control_plane__when_a_request_names_a_host__then_only_a_loopback_name_w
     answered = {"the owner host", "127.0.0.1", "localhost"}
     assert sent == {case: HTTPStatus.OK if case in answered else HTTPStatus.FORBIDDEN for case in sent}
 
+
+
+def test_owner_unlock__when_its_origin_is_not_the_owner_host_on_the_public_port__then_it_is_refused_for_its_origin(
+    project, owner_environ, start_harness_web
+):
+    web = start_harness_web(project, owner_environ)
+    port = web.port()
+    record = web.record()
+    api = record["api_port"]
+    # The API refuses a code issued in the second it started, as it would one from before a restart.
+    started = datetime.fromisoformat(record["started_at"]).timestamp()
+    wait_until(lambda: time.time() >= math.ceil(started), STOP_SECONDS, "the second after the start")
+    code = UNLOCK_CODE.search(run_unlock(project, owner_environ).stdout).group(1)
+    body = urlencode({"code": code}).encode()
+    form = {"Content-Type": FORM_TYPE, "Sec-Fetch-Site": "same-origin"}
+    log = project / ATTEMPTS_LOG
+    lines_before = log.read_text().splitlines() if log.exists() else []
+
+    refused = fetch(port, "/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",
+                    {**form, "Origin": f"http://{OWNER_HOST_NAME}:{api}"}, body)
+
+    assert refused.status == 403
+    added = log.read_text().splitlines()[len(lines_before):]
+    assert [json.loads(line)["result"] for line in added] == ["refused: origin"]
+    granted = fetch(port, "/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",
+                    {**form, "Origin": f"http://{OWNER_HOST_NAME}:{port}"}, body)
+    assert granted.status == 200, granted
+    assert granted.headers["set-cookie"].startswith("cp_owner=")
 
 
 def test_front_end_server__when_asked_for_a_file_outside_its_folder__then_it_refuses(

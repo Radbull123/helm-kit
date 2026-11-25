@@ -32,11 +32,11 @@ WRITES_OFF_LINE = "owner writes off: key missing or too short"
 logger = logging.getLogger("harness_control_plane")
 
 
-def owner_gate_for(owner_key: OwnerKey, settings: WebSettings, clock: Callable[[], float]) -> OwnerGate:
+def owner_gate_for(owner_key: OwnerKey, settings: WebSettings, origin: PublicOrigin, clock: Callable[[], float]) -> OwnerGate:
     """Fresh launch keys each start: a restart ends the login and every CSRF and confirm token."""
     launch_keys = owner_key.for_launch(secrets.token_bytes(LAUNCH_NONCE_BYTES))
     return OwnerGate(sessions=SessionStore(launch_keys.session, started_at=clock()), keys=launch_keys, codes=UnlockCodes(owner_key),
-                     log=AttemptLog(settings.workspace_root), clock=clock)
+                     log=AttemptLog(settings.workspace_root), clock=clock, origin=origin)
 
 
 @asynccontextmanager
@@ -62,7 +62,7 @@ def create_app(settings: WebSettings, origin: PublicOrigin, *, layout: HarnessLa
     app.state.cache = IndexCache(settings)
     app.state.drawer = PageDrawer(settings.pr_url_base, memory_name=settings.memory_root.name)
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
-    app.state.owner_gate = owner_gate_for(owner_key, settings, clock) if owner_key is not None else None
+    app.state.owner_gate = owner_gate_for(owner_key, settings, origin, clock) if owner_key is not None else None
     app.state.runner = runner if runner is not None or owner_key is None else CliRunner(owner_key, settings.memory_root, harness_py=layout.harness_py)
     if owner_key is None:
         logger.warning(WRITES_OFF_LINE)

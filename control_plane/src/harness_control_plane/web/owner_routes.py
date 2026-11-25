@@ -11,8 +11,8 @@ from starlette.responses import RedirectResponse
 from harness_control_plane.contract import PAGE_SECURITY_HEADERS
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.owner.forms import FormRefused, OwnerForm, owner_form, unlock_code
-from harness_control_plane.owner.gate import COOKIE_NAME, HTTP_BAD_REQUEST, HTTP_FORBIDDEN, OwnerGate, server_port
-from harness_control_plane.owner.keys import ENV_FILE_NAME, OWNER_HOST_NAME
+from harness_control_plane.owner.gate import COOKIE_NAME, HTTP_BAD_REQUEST, HTTP_FORBIDDEN, OwnerGate
+from harness_control_plane.owner.keys import ENV_FILE_NAME
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession, UnlockResult
 from harness_control_plane.screens import owner_pages
@@ -44,7 +44,7 @@ def ends_at(session: OwnerSession) -> str:
 
 
 def unlock_href(request: Request) -> str:
-    return f"http://{OWNER_HOST_NAME}:{server_port(request)}/owner/unlock"
+    return request.app.state.origin.unlock_url()
 
 
 def owner_access_of(request: Request) -> OwnerAccess:
