@@ -1,7 +1,7 @@
 """`harness web check`: helm-kit must know the Control Plane can serve before it says so, and must leave nothing running.
 
-The app is started in this process through the ASGI protocol and asked for its home once, so the API answers
-(settings, memory, app, lifespan, gates, a page) and no port is bound, no thread outlives the call.
+The app is started in this process through the ASGI protocol and asked for its memory read once, so the API answers
+(settings, memory, app, lifespan, gates, a reply) and no port is bound, no thread outlives the call.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from harness_control_plane.settings import LOOPBACK_HOST, SettingsFileUnreadable
 
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: {reason}"
-HOME_PATH = "/"
+HOME_PATH = "/api/memory"
 HTTP_OK = 200
 ASGI = {"version": "3.0"}
 STARTUP_FAILED = "lifespan.startup.failed"

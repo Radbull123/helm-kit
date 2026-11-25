@@ -22,7 +22,6 @@ from harness_control_plane.owner.sessions import SessionStore
 from harness_control_plane.owner.unlock import UnlockCodes
 from harness_control_plane.screens.pages import PageDrawer
 from harness_control_plane.settings import WebSettings
-from harness_control_plane.web.api_routes import api_router
 from harness_control_plane.web.errors import install_error_handlers
 from harness_control_plane.web.gates import HostGate, PathNormaliser
 from harness_control_plane.web.owner_routes import owner_router, unlock_router
@@ -70,7 +69,6 @@ def create_app(settings: WebSettings, origin: PublicOrigin, *, layout: HarnessLa
     install_error_handlers(app)
     app.include_router(page_router)
     app.include_router(record_api_router)
-    app.include_router(api_router)
     app.include_router(unlock_router)
     app.include_router(owner_router)
     app.add_middleware(HostGate, origin=origin)

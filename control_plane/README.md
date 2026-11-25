@@ -83,7 +83,18 @@ Open the `Control Plane:` address to read. The Control Plane runs in the foregro
 - Neither half runs alone. When the front end stops, `harness web` notices within a second, stops the API, exits 1 and says `harness web: the front end stopped, so the Control Plane stopped too; start it again with: harness web`. When the API stops, it stops the front end the same way and says `harness web: the API stopped, so the Control Plane stopped too; its last lines are above; start it again with: harness web`.
 - A front end left behind by a killed `harness web` (SIGKILL, which nothing can catch) looks its launcher up by pid, finds it gone and ends itself within two seconds. A `node` that is a version manager's shim, running the real node as its child, does not make the front end look orphaned.
 
-`harness web check` answers, without starting a server, whether the Control Plane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It judges the Control Plane as `harness web` would start it, at the port a start would try first: the pinned port, else the preferred one. It asks the API for `GET /` inside its own process and binds no port. A settings file that is not a JSON object, or a setting that is no valid value, is named with the `harness web` sentence for it; an answer other than 200 is `GET / answered <status>; run harness web and open its address to see the API's error in that terminal`. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
+`harness web check` answers, without starting a server, whether the Control Plane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It judges the Control Plane as `harness web` would start it, at the port a start would try first: the pinned port, else the preferred one. It asks the API for `GET /api/memory` inside its own process and binds no port. A settings file that is not a JSON object, or a setting that is no valid value, is named with the `harness web` sentence for it; an answer other than 200 is `GET /api/memory answered <status>; run harness web and open its address to see the API's error in that terminal`. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
+
+## Reading records over the API
+
+The API answers in plain JSON, under `/api`:
+
+- `GET /api/{collection}` lists every record of one kind, in the order memory lists them. The collections are `tasks`, `questions`, `decisions`, `escalations`, `evidence` and `actions`.
+- `GET /api/{collection}/{id}` answers one record, whole. A record asked under another kind's collection answers 308 to its own collection.
+- `GET /api/memory` names the memory folder, its modules and when it was last read. When memory could not be read again since, `reload_failure` gives when and the error's type, and the API keeps answering from the last good read.
+- `GET /api/settings` says how PR numbers link: `pr_url_base` (null when unset) and `pr_repo_name`.
+
+`harness web check` asks `GET /api/memory`.
 
 ## Unlock
 

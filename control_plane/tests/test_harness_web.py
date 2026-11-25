@@ -92,7 +92,7 @@ def test_harness_web__when_started_without_a_port__then_it_opens_its_preferred_p
 
     record_property("start_to_url_seconds", round(time.monotonic() - started_at, 2))
     assert port == preferred
-    assert fetch(port, "/api/home", f"{LOOPBACK}:{port}").status == 200
+    assert fetch(port, "/api/memory", f"{LOOPBACK}:{port}").status == 200
 
 
 @pytest.mark.front_end
@@ -105,7 +105,7 @@ def test_harness_web__when_its_preferred_port_is_held__then_it_opens_a_later_por
         port = start_harness_web(project, owner_environ).port()
 
         assert preferred < port < preferred + PREFERRED_PORT_COUNT
-        assert fetch(port, "/api/home", f"{LOOPBACK}:{port}").status == 200
+        assert fetch(port, "/api/memory", f"{LOOPBACK}:{port}").status == 200
 
 
 @pytest.mark.front_end
@@ -537,7 +537,7 @@ def test_harness_web__when_node_runs_under_a_wrapper_that_does_not_exec_it__then
     port = web.port()
 
     assert holds_for(lambda: web.process.poll() is None, SUPERVISED_STOP_SECONDS), web.output()
-    assert fetch(port, "/api/home", f"{LOOPBACK}:{port}").status == 200
+    assert fetch(port, "/api/memory", f"{LOOPBACK}:{port}").status == 200
 
 
 @pytest.mark.parametrize("key", [None, "k" * (MIN_KEY_BYTES - 1)], ids=["no key", "a key of 31 bytes"])
@@ -575,7 +575,7 @@ def test_harness_web__when_it_serves__then_it_never_runs_npm(tmp_path, project, 
 
     port = start_harness_web(project, environ).port()
 
-    assert fetch(port, "/api/home", f"{LOOPBACK}:{port}").status == 200
+    assert fetch(port, "/api/memory", f"{LOOPBACK}:{port}").status == 200
     assert not record.exists()
 
 

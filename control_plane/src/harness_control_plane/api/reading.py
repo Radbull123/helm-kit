@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 
-from harness_control_plane.api.replies import AnswerReply, CollectionReply, RecordRef, RecordReply, RecordSummary, RelatedRecord, Section
+from harness_control_plane.api.replies import (AnswerReply, CollectionReply, MemoryReply, RecordRef, RecordReply, RecordSummary, RelatedRecord,
+                                              ReloadFailureReply, Section, SettingsReply)
+from harness_control_plane.memory.cache import ReloadFailure
 from harness_control_plane.memory.graph import MemoryIndex, pr_numbers_of
 from harness_control_plane.memory.records import Kind, Record
+from harness_control_plane.settings import WebSettings
 
 
 def summary_of(record: Record) -> RecordSummary:
@@ -53,3 +57,17 @@ def record_reply(index: MemoryIndex, record: Record) -> RecordReply:
 def collection_reply(index: MemoryIndex, kind: Kind) -> CollectionReply:
     """In the order memory lists them: file-name order, roadmap order for tasks."""
     return CollectionReply(items=[record_reply(index, record) for record in index.records.values() if record.kind == kind])
+
+
+def moment_of(seconds: float) -> datetime:
+    return datetime.fromtimestamp(seconds, UTC)
+
+
+def memory_reply(name: str, index: MemoryIndex, loaded_at: float, failure: ReloadFailure | None) -> MemoryReply:
+    """Which read of memory the API serves, and the re-read that failed since, if one did."""
+    reload_failure = None if failure is None else ReloadFailureReply(at=moment_of(failure.at), error=failure.error_name)
+    return MemoryReply(name=name, modules=index.modules, loaded_at=moment_of(loaded_at), reload_failure=reload_failure)
+
+
+def settings_reply(settings: WebSettings) -> SettingsReply:
+    return SettingsReply(pr_url_base=settings.pr_url_base, pr_repo_name=settings.pr_repo_name)

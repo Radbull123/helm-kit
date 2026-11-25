@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import Field, JsonValue
@@ -58,3 +59,20 @@ class RecordReply(RecordSummary):
 
 class CollectionReply(FrozenModel):
     items: list[RecordReply]
+
+
+class ReloadFailureReply(FrozenModel):
+    at: datetime
+    error: str = Field(description="The type of the error the re-read ended with.")
+
+
+class MemoryReply(FrozenModel):
+    name: str
+    modules: list[str]
+    loaded_at: datetime
+    reload_failure: ReloadFailureReply | None
+
+
+class SettingsReply(FrozenModel):
+    pr_url_base: str | None
+    pr_repo_name: str

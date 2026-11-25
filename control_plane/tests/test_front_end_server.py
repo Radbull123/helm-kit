@@ -47,7 +47,7 @@ VITE_SOURCE = "/src/main.ts"  # a file Vite serves itself, not through its proxy
 # Another dev server on the same machine: a loopback origin, so only a CORS policy that is off keeps it out.
 OTHER_LOCAL_ORIGIN = "http://localhost:5173"
 ALLOW_ORIGIN = "access-control-allow-origin"
-CROSS_ORIGIN_PATHS = (VITE_SOURCE, "/api/home")  # Vite's own file, and a reply its proxy carries from the API
+CROSS_ORIGIN_PATHS = (VITE_SOURCE, "/api/memory")  # Vite's own file, and a reply its proxy carries from the API
 # Files inside the front end's own folder that Vite's default deny list keeps back; a list that drops them serves them.
 WEB_SECRETS = {".npmrc": "//registry.npmjs.org/:_authToken=npm-test-token\n", "x.key": "-----BEGIN PRIVATE KEY-----\n",
                ".env.local": "VITE_TOKEN=local-test-token\n"}
@@ -75,19 +75,19 @@ def test_control_plane__when_a_request_names_a_host__then_only_a_loopback_name_w
     # Vite answers any *.localhost and passes Host on unchanged, so those cases reach the API's own gate through it.
     # Vite refuses LOCALHOST before its proxy, so that case and a missing Host go to the API's socket directly.
     sent = {
-        "the owner host": fetch(port, "/api/home", f"{OWNER_HOST_NAME}:{port}").status,
-        "127.0.0.1": fetch(port, "/api/home", f"{LOOPBACK}:{port}").status,
-        "localhost": fetch(port, "/api/home", f"localhost:{port}").status,
-        "localhost one port up": fetch(port, "/api/home", f"localhost:{port + 1}").status,
-        "a look-alike of the owner host": fetch(port, "/api/home", f"evil.{OWNER_HOST_NAME}:{port}").status,
-        "a foreign host": fetch(port, "/api/home", f"{FOREIGN_HOST_NAME}:{port}").status,
+        "the owner host": fetch(port, "/api/memory", f"{OWNER_HOST_NAME}:{port}").status,
+        "127.0.0.1": fetch(port, "/api/memory", f"{LOOPBACK}:{port}").status,
+        "localhost": fetch(port, "/api/memory", f"localhost:{port}").status,
+        "localhost one port up": fetch(port, "/api/memory", f"localhost:{port + 1}").status,
+        "a look-alike of the owner host": fetch(port, "/api/memory", f"evil.{OWNER_HOST_NAME}:{port}").status,
+        "a foreign host": fetch(port, "/api/memory", f"{FOREIGN_HOST_NAME}:{port}").status,
         "a foreign host asking Vite": fetch(port, VITE_SOURCE, f"{FOREIGN_HOST_NAME}:{port}").status,
-        "LOCALHOST, to the API": fetch(api, "/api/home", f"LOCALHOST:{port}").status,
-        "no Host, to the API": status_without_host(api, "/api/home"),
-        "a foreign host, to the API": fetch(api, "/api/home", f"{FOREIGN_HOST_NAME}:{api}").status,
-        "the API's own port": fetch(api, "/api/home", f"{LOOPBACK}:{api}").status,
+        "LOCALHOST, to the API": fetch(api, "/api/memory", f"LOCALHOST:{port}").status,
+        "no Host, to the API": status_without_host(api, "/api/memory"),
+        "a foreign host, to the API": fetch(api, "/api/memory", f"{FOREIGN_HOST_NAME}:{api}").status,
+        "the API's own port": fetch(api, "/api/memory", f"{LOOPBACK}:{api}").status,
         # Without the gate in front of routing, a POST here is 405.
-        "a POST from a foreign host, to the API": fetch(api, "/api/home", f"{FOREIGN_HOST_NAME}:{port}", "POST").status,
+        "a POST from a foreign host, to the API": fetch(api, "/api/memory", f"{FOREIGN_HOST_NAME}:{port}", "POST").status,
     }
     answered = {"the owner host", "127.0.0.1", "localhost"}
     assert sent == {case: HTTPStatus.OK if case in answered else HTTPStatus.FORBIDDEN for case in sent}
