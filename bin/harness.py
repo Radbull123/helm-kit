@@ -313,6 +313,7 @@ DIGEST_DIR_NAME = "digest"
 DIGEST_WINDOW_DAYS = 7
 # Auto-compact: the gate hook, the state module doctor reads the forced-compaction log through, and the settings key.
 AUTO_COMPACT_GATE_HOOK = "compaction_gate.py"
+AUTO_COMPACT_GATE_HOOK_REFERENCE = f"{HARNESS_ROOT.name}/hooks/{AUTO_COMPACT_GATE_HOOK}"
 AUTO_COMPACT_STATE_FILE = "compaction_state.py"
 AUTO_COMPACT_STATE_MODULE_NAME = "helm_compaction_state"
 AUTO_COMPACT_WINDOW_KEY = "autoCompactWindow"
@@ -6307,7 +6308,7 @@ def wired_unit() -> WiredUnit:
     groups = hooks.get("PreCompact") if isinstance(hooks, dict) else None
     gate = any(
         isinstance(group, dict) and group.get("matcher") == "auto"
-        and any(AUTO_COMPACT_GATE_HOOK in active_shell_text(str(hook.get("command") or "")) for hook in group.get("hooks") or [] if isinstance(hook, dict))
+        and any(AUTO_COMPACT_GATE_HOOK_REFERENCE in active_shell_text(str(hook.get("command") or "")) for hook in group.get("hooks") or [] if isinstance(hook, dict))
         for group in (groups if isinstance(groups, list) else [])
     )
     window = settings.get(AUTO_COMPACT_WINDOW_KEY)
@@ -6368,11 +6369,8 @@ def forced_compaction_warnings(state_dir: Path, band_tokens: int) -> list[str]:
     since = datetime.now(UTC) - timedelta(days=FORCED_COMPACTION_DAYS)
     try:
         state_module = load_hook_module(AUTO_COMPACT_STATE_FILE, AUTO_COMPACT_STATE_MODULE_NAME)
-        if state_module is None:
-            return [
-                f"auto-compact: the forced-compaction log could not be read: {HARNESS_ROOT / 'hooks' / AUTO_COMPACT_STATE_FILE} "
-                f"is not a file; restore it with: git -C {HARNESS_ROOT} checkout -f {installed_tag()}"
-            ]
+        if state_module is None:  # a unit in effect reports the file as a problem of its own
+            return []
         lines = state_module.forced_since(state_dir, since)
     except Exception as error:  # noqa: BLE001 - a log doctor cannot read is a warning, never a crash
         return [f"auto-compact: the forced-compaction log could not be read: {type(error).__name__}: {error}"]
@@ -6408,6 +6406,12 @@ def auto_compact_findings(report: DoctorReport) -> None:
             report.problems.append(
                 f"auto-compact gate missing: {gate_file} is not a file, so sessions compact at the compaction point with no handoff gate; "
                 f"restore it with: git -C {HARNESS_ROOT} checkout -f {installed_tag()}"
+            )
+        state_module_file = HARNESS_ROOT / "hooks" / AUTO_COMPACT_STATE_FILE
+        if not state_module_file.is_file():
+            report.problems.append(
+                f"auto-compact state module missing: {state_module_file} is not a file, and the gate imports it, so every "
+                f"compaction goes through with no handoff gate; restore it with: git -C {HARNESS_ROOT} checkout -f {installed_tag()}"
             )
         state_problem = state_folder_problem(PROJECT.state_dir)
         if state_problem:

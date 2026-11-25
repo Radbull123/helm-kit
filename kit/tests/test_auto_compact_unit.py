@@ -336,10 +336,24 @@ def whose_gate_group_the_owner_removed_by_hand(project, kit, environ) -> Applied
     return apply_the_project_file(project, kit, environ)
 
 
+def whose_gate_group_the_owner_edited(project, kit, environ) -> Applied:
+    installed_with_the_default_point(project, kit, environ)
+    settings_file = project / SETTINGS_FILE
+    settings = json.loads(settings_file.read_text())
+    settings["hooks"]["PreCompact"][settings["hooks"]["PreCompact"].index(GATE_GROUP)]["hooks"][0]["timeout"] = 60
+    settings_file.write_text(json.dumps(settings, indent=2) + "\n")
+    return apply_the_project_file(project, kit, environ)
+
+
 def whose_step_fails_after_the_settings_write(project, kit, environ) -> Applied:
     installed_with_the_default_point(project, kit, environ)
     edit_project_file(project, auto_compact={"enabled": False})
     return apply_the_project_file(project, kit, environ, runner=ExcludeFileIsAFolder(environ))
+
+
+def edited_gate_unit() -> UnitState:
+    """The unit as an owner's edit of the gate group leaves it: both values stand, the kit's own group is not there."""
+    return written_unit(DEFAULT_WINDOW)._replace(gate_wired=False)
 
 
 APPLY_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], Applied], int, str, UnitState, bool]] = [
@@ -351,6 +365,7 @@ APPLY_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], Applied], int, st
     (standing_on_a_release_without_the_unit, 0, "is already at", NO_UNIT, True),
     (standing_on_a_release_without_the_unit_with_an_older_record, 0, "is already at", NO_UNIT, True),
     (whose_gate_group_the_owner_removed_by_hand, 0, ".harness/project.json applied", written_unit(DEFAULT_WINDOW), False),
+    (whose_gate_group_the_owner_edited, 2, "not the one the kit wrote", edited_gate_unit(), True),
     (whose_step_fails_after_the_settings_write, 1, "as they were", written_unit(DEFAULT_WINDOW), True),
 ]
 

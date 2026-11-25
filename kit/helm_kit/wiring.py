@@ -58,6 +58,15 @@ EDITED_VALUE = (
     "{settings_path} holds {key} {found} where the kit wrote {written}; put {written} back, or {off_switch} and run "
     "helm-kit upgrade, which then leaves {key} as it is"
 )
+EDITED_GROUP = (
+    "{settings_path} holds a {event} hook group running {command} that is not the one the kit wrote; put the kit's group "
+    "back as written, or {off_switch} and run helm-kit upgrade, which then leaves that group as it is"
+)
+
+
+def _group_commands(group: object) -> set[str]:
+    hooks = group.get("hooks") if isinstance(group, dict) else None
+    return {str(hook["command"]) for hook in hooks if isinstance(hook, dict) and "command" in hook} if isinstance(hooks, list) else set()
 
 
 class DesiredWiring(BaseModel):
@@ -152,6 +161,7 @@ class ProjectWiring:
             *found,
             *self._standing_plugin_entries(settings, record),
             *self._standing_values(settings, self.desired(tree).values, record),
+            *self._edited_unit_groups(settings, tree, record),
         ]
 
     def reconcile(self, tree: WiringTree, record: InstallRecord) -> InstallRecord:
@@ -325,6 +335,30 @@ class ProjectWiring:
             if values and key in settings.document and settings.document[key] != written
         ]
         return [*owners, *edited]
+
+    def _edited_unit_groups(self, settings: ClaudeSettings, tree: WiringTree, record: InstallRecord) -> list[str]:
+        """A recorded gate group that is gone from the file while another group runs the same command is one the owner
+        edited: the kit removes only an exact copy, so applying again would leave the edit and add a second gate."""
+        unit = tree.wiring_template.auto_compact
+        if unit is None or not self.desired(tree).values:
+            return []
+        recorded_hooks = record.settings_entries.get(HOOKS_KEY, {})
+        settings_hooks = settings.document.get(HOOKS_KEY)
+        settings_hooks = settings_hooks if isinstance(settings_hooks, dict) else {}
+        edited = []
+        for event, groups in unit.hooks.items():
+            standing_groups = settings_hooks.get(event) or []
+            for group in groups:
+                if group not in recorded_hooks.get(event, []) or group in standing_groups:
+                    continue
+                for command in sorted(_group_commands(group)):
+                    if any(command in _group_commands(standing) for standing in standing_groups):
+                        edited.append(
+                            EDITED_GROUP.format(
+                                settings_path=self.settings_path, event=event, command=command, off_switch=OFF_SWITCH
+                            )
+                        )
+        return edited
 
     def _reconcile_settings(self, desired: DesiredWiring, record: InstallRecord) -> None:
         try:

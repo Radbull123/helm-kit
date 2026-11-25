@@ -103,17 +103,20 @@ def test_doctor__when_a_logged_session_id_holds_a_fake_problem_count__then_the_f
     assert [line for line in lines if "forged" in line] == []
 
 
-# Red when, in a scratch copy, a missing state module is reported as the bare StopIteration, or not named with its fix.
-def test_doctor__when_the_state_module_is_missing__then_it_names_the_file_and_the_checkout_that_restores_it(
+# Red when, in a scratch copy, a missing state module is only a warning, or is not named with its fix: the gate imports
+# it unguarded, so without it every compaction goes through ungated.
+def test_doctor__when_the_unit_is_in_effect__then_a_missing_state_module_is_a_problem_naming_the_checkout_that_restores_it(
     tmp_path, git_environ
 ):
     project = a_project(tmp_path, wired=True)
     (project / ".harness" / "install.json").write_text(json.dumps({"schema_version": 1, "installed_tag": INSTALLED_TAG}))
     state_module = project / "harness" / "hooks" / "compaction_state.py"
     state_module.unlink()
-    warnings = [line for line in lines_starting(run_doctor(project, git_environ), "WARNING") if "forced-compaction log" in line]
-    assert len(warnings) == 1
-    assert str(state_module) in warnings[0] and f"git -C {project / 'harness'} checkout -f {INSTALLED_TAG}" in warnings[0]
+    lines = run_doctor(project, git_environ)
+    problems = [line for line in lines_starting(lines, "PROBLEM") if "compaction_state.py" in line]
+    assert len(problems) == 1
+    assert str(state_module) in problems[0] and f"git -C {project / 'harness'} checkout -f {INSTALLED_TAG}" in problems[0]
+    assert [line for line in lines_starting(lines, "WARNING") if "forced-compaction log" in line] == []
 
 
 # Red when, in a scratch copy, the missing-gate problem is dropped, or names `helm-kit upgrade` as the fix.
@@ -188,16 +191,21 @@ def test_doctor__when_the_window_variable_is_set__then_it_warns_that_it_override
     assert len(warnings) == (1 if variable_set else 0), warnings
 
 
-# Red when, in a scratch copy, `wired_unit` matches the gate's file name anywhere in the command, a comment included.
-def test_doctor__when_the_gate_command_stands_only_in_a_shell_comment__then_the_unit_is_not_in_effect(
-    tmp_path, git_environ
+# Red when, in a scratch copy, `wired_unit` matches the gate's file name anywhere in the command: a comment, or a gate of
+# another folder, would count as this project's gate.
+@pytest.mark.parametrize("command_of", [
+    lambda command: "# " + command,
+    lambda command: "python3 /opt/other-project/hooks/compaction_gate.py",
+], ids=["the gate command stands in a shell comment", "the command runs a gate of another folder"])
+def test_doctor__when_the_gate_command_is_not_one_that_runs_this_projects_gate__then_the_unit_is_not_in_effect(
+    tmp_path, git_environ, command_of
 ):
     project = a_project(tmp_path, wired=True)
     settings_file = project / ".claude" / "settings.local.json"
     settings = json.loads(settings_file.read_text())
     for group in settings["hooks"]["PreCompact"]:
         for hook in group["hooks"]:
-            hook["command"] = "# " + hook["command"]
+            hook["command"] = command_of(hook["command"])
     settings_file.write_text(json.dumps(settings))
     notes = lines_starting(run_doctor(project, git_environ), "NOTE auto-compact")
     assert len(notes) == 1 and "NOTE auto-compact off" in notes[0], notes
