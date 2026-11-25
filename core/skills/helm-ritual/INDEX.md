@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.1.0 |
+| Version | 1.2.0 |
 | Status | installed |
 | Install path | `<project>/harness/core/skills/helm-ritual/SKILL.md` (linked from `<project>/.claude/skills/helm-ritual`; `<project>` is the project root, the folder that holds `harness/` and `.harness/`) |
 | Owner | Helm (helm module) |
@@ -13,3 +13,4 @@
 |---|---|---|
 | 1.0.0 | before 2026-11-11 | Start ritual, per-question ritual, loop and default policy, binding rule, relay step. Earlier changes are in the git history, not listed here |
 | 1.1.0 | 2026-11-11 | Start step 8: fetch the configured sources (Gmail and Slack built in, others from intake's profile) with the intake agent (`--since last`), then parse the sources in sequence with every attachment, and route the rows. Loop: run it when the oldest cursor is 4 h old or more, and on the first tick after 08:30. |
+| 1.2.0 | 2026-11-25 | REL-038 (D-T-0101): Helm runs under `/loop /helm:helm-ritual`, self-paced, and every turn ends with ScheduleWakeup at 3300 s, in place of "at least every 30 minutes"; Helm never calls stop: true. New: wake the lead of each module with an unfiled answered or corrected outbox file, addressed by the full session UUID of its last progress block; the stopped-lead list and start step 5a that rebuilds it; one permission class for Helm and every lead. `lead_address.py` takes its query after `--`. |
