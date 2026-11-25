@@ -3,10 +3,15 @@ expected reply is written by hand from the fixture's files, never computed by th
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
-from control_plane.tests.control_plane_runs import api_client
-from control_plane.tests.record_memory import LONG_GOAL, LONG_TEXT, LONG_TITLE, TASK_CREATED_AT
+from control_plane.tests.control_plane_runs import MEMORY_FOLDER, api_client
+from control_plane.tests.record_memory import LONG_GOAL, LONG_TEXT, LONG_TITLE, MODULE, RECORD_MEMORY_FILES, ROADMAP, TASK_CREATED_AT
+from harness_control_plane.layout import ProjectLocations
+from kit.tests.helm_kit_runs import make_repo
 
 TASK_FIELDS = {"iteration": "I1", "priority": 2, "depends_on": [], "decision_refs": ["D-T-9001"], "passes_review": False,
                "acceptance": ["Every invoice carries a yearly number"], "legacy_ids": [], "iteration_goal": LONG_GOAL}
@@ -96,3 +101,16 @@ def test_record_resource__when_asked_under_another_kind_s_collection__then_it_re
     assert (moved.status_code, moved.headers.get("location"), moved.headers.get("cache-control")) == (
         308, "/api/decisions/D-T-9001", "no-store")
     assert (unknown.status_code, "location" in unknown.headers) == (404, False)
+
+
+def test_record_mentions__when_an_id_starts_the_second_line_of_a_field_value__then_it_is_mentioned(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    two_line_item = "Every invoice follows D-T-9002\nD-T-9001 numbers it per year"
+    feature = {**ROADMAP["features"][0], "decision_refs": [], "acceptance": [two_line_item]}
+    files = {**RECORD_MEMORY_FILES, f"modules/{MODULE}/roadmap.json": json.dumps({**ROADMAP, "features": [feature]}) + "\n"}
+    workspace = tmp_path / "project"
+    memory = make_repo(workspace / MEMORY_FOLDER, git_environ, files)
+    locations = ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
+    reply = api_client(locations).get("/api/tasks/BIL-901").json()
+    assert reply["mentions"] == [ref("D-T-9001", "decision"), ref("D-T-9002", "decision")]

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
+from typing import Any
 
 from harness_control_plane.api.replies import (AnswerReply, CollectionReply, MemoryReply, RecordRef, RecordReply, RecordSummary, RelatedRecord,
                                               ReloadFailureReply, Section, SettingsReply)
@@ -33,9 +33,20 @@ def related_of(index: MemoryIndex, record: Record) -> list[RelatedRecord]:
             for relation in sorted(relations) for related_id in sorted(relations[relation])]
 
 
+def strings_in(value: Any) -> list[str]:
+    """Every string a field value holds, walked as scrub_value walks it, each with its own line breaks kept."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [text for item in value for text in strings_in(item)]
+    if isinstance(value, dict):
+        return [text for item in value.values() for text in strings_in(item)]
+    return []
+
+
 def own_texts(record: Record, answer: AnswerReply | None) -> list[str]:
     """Every text of the record itself: its title, its field values, its sections and its answer; never a related record's."""
-    texts = [record.own_title or "", json.dumps(record.front, default=str), *(section.text for section in record.sections)]
+    texts = [record.own_title or "", *strings_in(record.front), *(section.text for section in record.sections)]
     if answer is not None:
         texts += [answer.decision or "", answer.replaced or "", answer.text]
     return texts
