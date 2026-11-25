@@ -25,6 +25,7 @@ test.each<[string, string, readonly TextPart[]]>([
   ['an id-shaped unknown id', 'See Q-billing-9002.', [text('See Q-billing-9002.')]],
   ['a known id inside a longer word, before it', 'xQ-billing-9001', [text('xQ-billing-9001')]],
   ['a known id inside a longer word, after it', 'Q-billing-90012', [text('Q-billing-90012')]],
+  ['a known id directly after a Cyrillic letter', 'питанняQ-billing-9001', [text('питанняQ-billing-9001')]],
   ['two known ids side by side', 'D-T-9001 Q-billing-9001', [record(DECISION), text(' '), record(QUESTION)]],
   ['an empty text', '', []],
 ])('partsOf__when_the_text_holds_%s__then_only_the_records_mentions_lists_are_linked', (_case, written, parts) => {

@@ -11,6 +11,10 @@ export interface PrLinking {
   readonly prRepoName: string;
 }
 
+// Python's Unicode `\b` around a word: JavaScript's `\b` knows only ASCII letters, so an id after a Cyrillic letter would link.
+const NOT_AFTER_WORD = '(?<![\\p{L}\\p{N}_])';
+const NOT_BEFORE_WORD = '(?![\\p{L}\\p{N}_])';
+
 function escaped(written: string): string {
   return written.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -20,12 +24,12 @@ function tokenPattern(mentions: readonly RecordRef[], linking: PrLinking): RegEx
   const alternatives: string[] = [];
   if (mentions.length > 0) {
     const ids = mentions.map((ref) => ref.id).sort((first, second) => second.length - first.length).map(escaped);
-    alternatives.push(`(?<id>\\b(?:${ids.join('|')})\\b)`);
+    alternatives.push(`(?<id>${NOT_AFTER_WORD}(?:${ids.join('|')})${NOT_BEFORE_WORD})`);
   }
   if (linking.prUrlBase !== null) {
     alternatives.push(`(?:(?<=${escaped(linking.prRepoName)})|(?<![\\w&]))#(?<pr>\\d+)\\b`);
   }
-  return alternatives.length === 0 ? null : new RegExp(alternatives.join('|'), 'g');
+  return alternatives.length === 0 ? null : new RegExp(alternatives.join('|'), 'gu');
 }
 
 function addText(parts: TextPart[], written: string): void {
