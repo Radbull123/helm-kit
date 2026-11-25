@@ -10,34 +10,24 @@ export const MONO_LOOK = 'font-mono text-[12px]';
 export const FIELD_LOOK = 'w-[min(300px,34vw)] rounded-full border border-line bg-card px-3 py-[5px] text-[13px] text-ink';
 /** The page's width and side padding, shared by the page and the frame's problem note. */
 export const PAGE_WIDTH_LOOK = 'mx-auto max-w-[1500px] px-5 max-wide:px-4';
-/** The grid every list of cards sits in. */
-export const CARDS_LOOK = 'grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3.5';
 
 /** A row of small parts under a heading: a record's meta lines, a card's chips and foot. */
 export const ROW_LOOK = 'flex flex-wrap items-center gap-2 text-[13px] text-muted';
 
 export type LabelHue = 'plain' | 'purple' | 'green' | 'blue' | 'red';
-export type BtnLook = 'plain' | 'primary' | 'quiet';
-/** A button's shape without its display (for a link that is hidden at some widths), and its three looks (BTN_BASE adds an inline block); a link takes them too, to look like a quiet button. */
+export type BtnLook = 'quiet';
+/** A button's shape without its display (for a link that is hidden at some widths), and its look (BTN_BASE adds an inline block); a link takes them too, to look like a quiet button. */
 export const BTN_SHAPE = 'cursor-pointer whitespace-nowrap rounded-lg border px-3.5 py-1.5 text-[13px] leading-[1.4] no-underline '
   + 'hover:no-underline aria-disabled:pointer-events-none aria-disabled:opacity-35';
 export const BTN_BASE = `inline-block ${BTN_SHAPE}`;
 export const BTN_LOOKS: Readonly<Record<BtnLook, string>> = {
-  plain: 'border-line bg-raised font-semibold text-ink hover:border-faint',
-  primary: 'border-accent-solid bg-accent-solid font-semibold text-on-solid',
   quiet: 'border-transparent bg-transparent font-medium text-muted hover:bg-hover',
 };
-export type SortDirection = 'asc' | 'desc';
 /** The id, number and title cells callers put in a DataTable. */
 export const CELL_LOOKS = { id: 'whitespace-nowrap', num: 'whitespace-nowrap text-muted', title: 'text-strong' } as const;
-/** The bordered card that both the recommendation box and the owner's own box are. */
+/** The bordered card a question's answer sits in on its record. */
 export const BOX_LOOK = 'mt-3 rounded-xl border border-line bg-card';
-/** The owner's words box; its own focus look outranks the global ring. */
-export const WORDS_FIELD_LOOK = 'block min-h-[104px] w-full resize-y rounded-lg border border-line bg-bg px-[11px] py-[9px] text-strong '
-  + 'focus:border-transparent focus:outline-2 focus:-outline-offset-1 focus:outline-accent';
 /** A count beside a heading. */
 export const HEADING_COUNT_LOOK = 'ml-1.5 font-normal text-muted';
-/** The card count shown in a board column's header. */
-export const COLUMN_COUNT_LOOK = 'text-[14px] text-muted';
-/** A record's section heading (`.sec h3`); the record's "From" heading shares it. */
+/** A record's section heading (`.sec h3`). */
 export const SECTION_HEADING_LOOK = 'mt-5 mb-[5px] text-[11px] font-semibold uppercase tracking-[.06em] text-faint';

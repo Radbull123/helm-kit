@@ -1,4 +1,4 @@
-// One rule, the one the spec names: memory text is shown as text, never as markup (I15).
+// One rule: memory text is shown as text, never as markup.
 import tsParser from '@typescript-eslint/parser';
 import pluginVue from 'eslint-plugin-vue';
 import vueParser from 'vue-eslint-parser';

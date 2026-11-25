@@ -20,7 +20,7 @@ def crash() -> None:
 
 
 def count_things(count: int) -> None:
-    """Takes a number, so a request can fail validation, which no REL-020 route can."""
+    """Takes a number, so a request can fail validation, which no route the app serves can."""
 
 
 def client_with_test_only_routes(locations: ProjectLocations) -> TestClient:

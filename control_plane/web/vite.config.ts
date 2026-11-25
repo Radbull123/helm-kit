@@ -23,9 +23,8 @@ const SERVER_PREFIX_PAGES = ['api', 'board', 'r', 'owner'];
 const SERVER_EXACT_PAGES = ['questions', 'decisions', 'search', 'waiting', 'design'];
 // Any number of leading slashes, since the API's PathNormaliser reads `//api//x` as `/api/x`; `/` and `/?…` are the server's home.
 const SERVER_PATHS = `^/+(?:(?:${SERVER_PREFIX_PAGES.join('|')})(?:[/?]|$)|(?:(?:${SERVER_EXACT_PAGES.join('|')})/*)?(?:\\?|$))`;
-// Vite 8.3.8's own default deny list, copied whole: a `deny` given here replaces the default rather than adding to it
-// (mergeWithDefaultsRecursively), and the default is not exported. Source: node_modules/vite/dist/node/chunks/node.js,
-// serverConfigDefaults.fs.deny (lines 25129-25136 in 8.3.8). Re-copy it whenever the vite pin moves.
+// Vite 8.3.8's serverConfigDefaults.fs.deny, copied whole: a `deny` given here replaces that default, which Vite does
+// not export. Re-copy it whenever the vite pin moves.
 const VITE_DEFAULT_DENY = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**'];
 // The web folder's own configuration is not a page: Vite serves the app's sources, never these.
 // Vite puts `**/` before a pattern with no slash (fsDenyGlob, node.js:37870 in 8.3.8), so a src/x.config.ts is refused too.
@@ -124,9 +123,8 @@ function controlPlaneGuards(): Plugin {
         response.statusCode = FORBIDDEN_STATUS;
         response.end();
       });
-      // Prepended, so it runs before Vite's own upgrade listener, which then finds the socket destroyed and writes no 101.
-      // An upgrade without Origin is a client on this machine, not a page; Vite checks its token only when an Origin is
-      // present, so such a client passes on Vite's Host check alone.
+      // Prepended, so Vite's own upgrade listener finds the socket destroyed and writes no 101. An upgrade without Origin
+      // is a client on this machine, not a page, and passes on Vite's Host check alone.
       server.httpServer?.prependListener('upgrade', (request: IncomingMessage, socket: Duplex) => {
         const origin = header(request, 'origin');
         const port = boundAddress(server)?.port;

@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="Section extends { readonly name: string }">
-// Titled text blocks of a record; the caller draws each body, as plain text or as TokenText (`.sec`).
+// Titled text blocks of a record; the caller draws each body, as plain text or as RecordText (`.sec`).
 import { SECTION_HEADING_LOOK } from './looks';
 
 defineProps<{ sections: readonly Section[] }>();

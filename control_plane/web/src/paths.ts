@@ -26,7 +26,7 @@ export function recordPath(record: RecordRef): string {
   return `/${RECORD_COLLECTIONS[record.kind]}/${encodeURIComponent(record.id)}`;
 }
 
-// The board the server still draws; REL-032 moves it to /modules/<module>/board.
+// The board the server still draws; a later slice moves it to /modules/<module>/board.
 export function boardPath(module: string): string {
   return `/board/${encodeURIComponent(module)}`;
 }
