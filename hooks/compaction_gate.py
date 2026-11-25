@@ -123,7 +123,7 @@ def gate(payload: dict) -> int:
     if verdict is Verdict.BLOCK:
         try:
             record_block(state_dir, session_id, cycle, point.timestamp, tokens, now)
-        except OSError as error:
+        except (OSError, ValueError) as error:
             # Without its record the valve never sees a second attempt, so a block could repeat for ever: let it through.
             print(f"compaction_gate: {type(error).__name__}: {error}", file=sys.stderr)
             print(summary_instructions(session_id, RECORD_NOT_WRITTEN, without_a_handoff=True))

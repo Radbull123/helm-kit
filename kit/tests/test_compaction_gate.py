@@ -211,16 +211,6 @@ def a_payload_that_is_not_json(tmp_path, git_environ) -> HookRun:
     return run_blocking_hook(installed_project(tmp_path / "project"), GATE_HOOK, "{", git_environ)
 
 
-def a_session_id_that_climbs_out_of_the_state_folder(tmp_path, git_environ) -> HookRun:
-    project = installed_project(tmp_path / "project")
-    conversation = Conversation(project, git_environ, session_id="../../escape")
-    conversation.context(630_000, 30)
-    run = conversation.compact()
-    # `<state>/compaction/../../escape.json` is `<project>/.harness/escape.json`
-    assert not (project / ".harness" / "escape.json").exists()
-    return run
-
-
 def a_transcript_that_is_missing(tmp_path, git_environ) -> HookRun:
     conversation = Conversation(installed_project(tmp_path / "project"), git_environ)
     conversation.transcript.unlink()
@@ -235,7 +225,6 @@ def an_auto_compact_block_that_is_malformed(tmp_path, git_environ) -> HookRun:
 
 FAULTS = [
     a_payload_that_is_not_json,
-    a_session_id_that_climbs_out_of_the_state_folder,
     a_transcript_that_is_missing,
     an_auto_compact_block_that_is_malformed,
 ]
@@ -260,6 +249,22 @@ def test_gate__when_it_cannot_write_its_record__then_the_compaction_goes_through
     run = conversation.compact()
     assert run.exit_code == 0, f"{outcome_asked_for}: {run}"
     assert f"Session id: {SESSION_ID}" in run.stdout.splitlines(), run
+    assert run.errors.startswith("compaction_gate: "), run.errors
+
+
+# Red when, in a scratch copy, `gate` catches only OSError around the block's record write: the session id that is no file
+# name raises ValueError there, and the compaction goes through with none of its instructions.
+def test_gate__when_the_session_id_is_no_file_name__then_the_compaction_goes_through_with_its_instructions(
+    tmp_path, git_environ
+):
+    project = installed_project(tmp_path / "project")
+    conversation = Conversation(project, git_environ, session_id="../../escape")
+    conversation.context(630_000, 30)
+    run = conversation.compact()
+    # `<state>/compaction/../../escape.json` is `<project>/.harness/escape.json`
+    assert not (project / ".harness" / "escape.json").exists()
+    assert run.exit_code == 0, run
+    assert "Session id: ../../escape" in run.stdout.splitlines(), run
     assert run.errors.startswith("compaction_gate: "), run.errors
 
 
