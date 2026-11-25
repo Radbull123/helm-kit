@@ -7,6 +7,7 @@ import http.server
 import json
 import math
 import os
+import re
 import socket
 import threading
 import time
@@ -255,3 +256,51 @@ def test_api_proxy__when_the_browser_asks__then_the_api_sees_its_own_host_origin
         fetch(port, "/api/anything", f"{LOOPBACK}:{port}", headers=sent)
     seen = {name: HeaderRecorder.seen.get(name) for name in ("host", "origin", "sec-fetch-site")}
     assert seen == {"host": f"{LOOPBACK}:{port}", **sent}
+
+
+CROSS_SITE_SCRIPT = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script"}
+SAME_ORIGIN_SCRIPT = {"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script"}
+
+
+def test_front_end_server__when_another_site_asks_for_its_paths__then_only_a_navigation_to_a_page_is_answered(
+    project, owner_environ, start_harness_web
+):
+    port = start_harness_web(project, owner_environ).port()
+    host = f"{LOOPBACK}:{port}"
+    index_file = raw_file_path(project / WEB_FOLDER / "index.html")
+    asked = {
+        "/@vite/client from another site": (fetch(port, VITE_CLIENT, host, headers=CROSS_SITE_SCRIPT).status, HTTPStatus.FORBIDDEN),
+        "/src/main.ts from another site": (fetch(port, VITE_SOURCE, host, headers=CROSS_SITE_SCRIPT).status, HTTPStatus.FORBIDDEN),
+        "/@fs index.html from another site": (fetch(port, index_file, host, headers=CROSS_SITE_SCRIPT).status, HTTPStatus.FORBIDDEN),
+        "/api/memory from another site": (fetch(port, "/api/memory", host, headers=CROSS_SITE_SCRIPT).status, HTTPStatus.FORBIDDEN),
+        "a navigation to a record from another site": (fetch(port, "/decisions/D-T-9001", host, headers=CROSS_SITE_NAVIGATION).status, HTTPStatus.OK),
+        "/@vite/client from the app itself": (fetch(port, VITE_CLIENT, host, headers=SAME_ORIGIN_SCRIPT).status, HTTPStatus.OK),
+    }
+    assert {case: got for case, (got, _) in asked.items()} == {case: wanted for case, (_, wanted) in asked.items()}
+
+
+WS_KEY = "dGhlIHNhbXBsZSBub25jZQ=="  # RFC 6455's sample key
+SWITCHING = b"HTTP/1.1 101"
+TOKEN = re.compile(rb'wsToken = "([^"]+)"')  # the token Vite writes into /@vite/client
+
+
+def upgrade_answer(port: int, origin: str, token: str) -> bytes:
+    """The first bytes Vite answers a WebSocket upgrade with; b"" when it closes the socket unanswered."""
+    request = (f"GET /?token={token} HTTP/1.1\r\nHost: {LOOPBACK}:{port}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n"
+               f"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: {WS_KEY}\r\nSec-WebSocket-Protocol: vite-hmr\r\nOrigin: {origin}\r\n\r\n")
+    with socket.create_connection((LOOPBACK, port), timeout=FETCH_SECONDS) as connection:
+        connection.sendall(request.encode())
+        try:
+            return connection.recv(len(SWITCHING))
+        except ConnectionResetError:
+            return b""
+
+
+@pytest.mark.parametrize(("origin", "opens"), [(f"http://{LOOPBACK}:{{port}}", True), (f"http://{OWNER_HOST_NAME}:{{port}}", True),
+                                               (f"http://{FOREIGN_HOST_NAME}", False)], ids=["127.0.0.1", "the owner host", "another site"])
+def test_hmr_socket__when_a_page_opens_it__then_only_the_control_plane_s_own_origins_get_101(
+    project, owner_environ, start_harness_web, origin, opens
+):
+    port = start_harness_web(project, owner_environ).port()
+    token = TOKEN.search(fetch(port, VITE_CLIENT, f"{LOOPBACK}:{port}").body).group(1).decode()
+    assert upgrade_answer(port, origin.format(port=port), token).startswith(SWITCHING) is opens

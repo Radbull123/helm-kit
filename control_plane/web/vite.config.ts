@@ -1,7 +1,9 @@
 // The page a person opens: on 127.0.0.1 only, it tells the launcher the port it took, draws the app, hands `/api` and the
 // server's pages to the API (with Host, Origin and cookies unchanged), and serves nothing of its own folder but the app.
 import { closeSync, writeSync } from 'node:fs';
+import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
@@ -10,6 +12,8 @@ import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 const LOOPBACK_HOST = '127.0.0.1';
 const LOCAL_HOST = 'localhost';
 const OWNER_HOST = 'helm-cp.localhost';
+// The names the Control Plane's own pages are opened on: only these may open the dev client's socket.
+const OWN_HOSTS: readonly string[] = [LOOPBACK_HOST, LOCAL_HOST, OWNER_HOST];
 // Vite injects this file's own URL when it bundles the config, so this is control_plane/web wherever the copy lives.
 const WEB_FOLDER = fileURLToPath(new URL('.', import.meta.url));
 const STRICT_PORT_ON = '1';
@@ -64,8 +68,31 @@ const PAGE_HEADERS = { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origi
 
 // Without a port no dev-client socket is allowed: the policy only narrows.
 function contentSecurityPolicy(port: number | undefined): string {
-  const sockets = port === undefined ? '' : [LOOPBACK_HOST, LOCAL_HOST, OWNER_HOST].map((host) => ` ws://${host}:${port}`).join('');
+  const sockets = port === undefined ? '' : OWN_HOSTS.map((host) => ` ws://${host}:${port}`).join('');
   return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'${sockets}; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
+}
+
+const SAFE_FETCH_SITES = new Set(['same-origin', 'none']);
+const NAVIGATION_METHODS = new Set(['GET', 'HEAD']);
+const FORBIDDEN_STATUS = 403;
+
+function header(request: IncomingMessage, name: string): string | undefined {
+  const value = request.headers[name];
+  return typeof value === 'string' ? value : undefined;
+}
+
+// web.dev's Fetch Metadata policy: another site's page may navigate to a page, never fetch, embed or script one.
+// A request without Sec-Fetch-Site comes from no browser that sends it, so it passes, as the policy says.
+function fromAnotherSite(request: IncomingMessage): boolean {
+  const site = header(request, 'sec-fetch-site');
+  if (site === undefined || SAFE_FETCH_SITES.has(site)) return false;
+  const navigation = header(request, 'sec-fetch-mode') === 'navigate' && header(request, 'sec-fetch-dest') === 'document'
+    && NAVIGATION_METHODS.has(request.method ?? '');
+  return !navigation;
+}
+
+function ownOrigins(port: number): ReadonlySet<string> {
+  return new Set(OWN_HOSTS.map((host) => `http://${host}:${port}`));
 }
 
 // Each guard is added in configureServer's body, so it runs before every other plugin's middleware, Vite's own routes and
@@ -86,6 +113,21 @@ function controlPlaneGuards(): Plugin {
       server.middlewares.use(EDITOR_OPENER_PATH, (_request, response) => {
         response.statusCode = NOT_FOUND_STATUS;
         response.end();
+      });
+      server.middlewares.use((request, response, next) => {
+        if (!fromAnotherSite(request)) {
+          next();
+          return;
+        }
+        response.statusCode = FORBIDDEN_STATUS;
+        response.end();
+      });
+      // Prepended, so it runs before Vite's own upgrade listener, which then finds the socket destroyed and writes no 101.
+      // An upgrade without Origin is a client on this machine, not a page; Vite's token and host checks judge it.
+      server.httpServer?.prependListener('upgrade', (request: IncomingMessage, socket: Duplex) => {
+        const origin = header(request, 'origin');
+        const port = boundAddress(server)?.port;
+        if (origin !== undefined && (port === undefined || !ownOrigins(port).has(origin))) socket.destroy();
       });
     },
   };
