@@ -7,16 +7,13 @@ import os
 import sys
 import time
 from collections.abc import Sequence
-from pathlib import Path
 
-from pydantic import ValidationError
-
-from harness_control_plane.launch.command_line import UNLOCK_PROGRAM, UnlockOptions, invalid_settings, read_options, say_errors
+from harness_control_plane.launch.command_line import UNLOCK_PROGRAM, UnlockOptions, read_options, say_errors, settings_from_options
 from harness_control_plane.launch.run_guard import RunGuard
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKeySettings
 from harness_control_plane.owner.unlock import CODE_LIFETIME_SECONDS, UnlockCodes
-from harness_control_plane.settings import SettingsFileUnreadable, WebSettings, shown_from_home
+from harness_control_plane.settings import shown_from_home
 
 NO_KEY_EXIT = 1
 NOT_RUNNING_EXIT = 2
@@ -29,13 +26,8 @@ UNLOCK_STARTING = "the Control Plane of this project is starting; run harness we
 
 def main(argv: Sequence[str]) -> int:
     options = read_options(UnlockOptions, argv, UNLOCK_PROGRAM)
-    try:
-        settings = WebSettings.for_copy(HarnessLayout.of_this_copy(), Path.home(), **options.chosen())
-    except ValidationError as error:
-        say_errors(invalid_settings(error, options, os.environ, UNLOCK_PROGRAM), sys.stderr, UNLOCK_PROGRAM)
-        return SETTINGS_REFUSED_EXIT
-    except SettingsFileUnreadable as error:
-        say_errors([str(error)], sys.stderr, UNLOCK_PROGRAM)
+    settings = settings_from_options(options, HarnessLayout.of_this_copy(), os.environ, sys.stderr, UNLOCK_PROGRAM)
+    if settings is None:
         return SETTINGS_REFUSED_EXIT
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     if owner_key is None:

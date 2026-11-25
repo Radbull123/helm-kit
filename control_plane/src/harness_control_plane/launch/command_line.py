@@ -9,8 +9,9 @@ from typing import TextIO
 from pydantic import BaseModel, Field, ValidationError
 from pydantic_settings import CliApp, CliSettingsSource
 
+from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.settings import ENV_PREFIX, setting_reason
+from harness_control_plane.settings import ENV_PREFIX, SettingsFileUnreadable, WebSettings, setting_reason
 
 LAUNCH_PROGRAM = "harness web"
 UNLOCK_PROGRAM = "harness web unlock"
@@ -71,3 +72,16 @@ def say_errors(messages: Iterable[str], err: TextIO, program: str) -> None:
     """One line per message on the error stream, each led by the program that refuses."""
     for message in messages:
         print(f"{program}: {message}", file=err, flush=True)
+
+
+def settings_from_options(options: WebOptions, layout: HarnessLayout, environ: Mapping[str, str], err: TextIO,
+                          program: str) -> WebSettings | None:
+    """The settings of this copy's project with the options applied; None once a refused setting or an unreadable
+    settings file has been said, one line each."""
+    try:
+        return WebSettings.for_copy(layout, Path.home(), **options.chosen())
+    except ValidationError as error:
+        say_errors(invalid_settings(error, options, environ, program), err, program)
+    except SettingsFileUnreadable as error:
+        say_errors([str(error)], err, program)
+    return None

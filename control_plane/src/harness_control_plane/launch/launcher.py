@@ -12,21 +12,20 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from datetime import UTC, datetime
-from pathlib import Path
 from types import FrameType
 from typing import TextIO
 
 import uvicorn
-from pydantic import ValidationError
 
 from harness_control_plane.app import create_app
-from harness_control_plane.launch.command_line import LAUNCH_PROGRAM, LaunchOptions, invalid_settings, read_options, say_errors, typed_as
+from harness_control_plane.launch.command_line import (LAUNCH_PROGRAM, LaunchOptions, read_options, say_errors,
+                                                        settings_from_options, typed_as)
 from harness_control_plane.launch.front_end import FrontEndProcess, config_problem, front_end_environment, front_end_problems
 from harness_control_plane.launch.ports import first_port
 from harness_control_plane.launch.run_guard import RunGuard, RunRecord
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.settings import LOOPBACK_HOST, SettingsFileUnreadable, WebSettings
+from harness_control_plane.settings import LOOPBACK_HOST, WebSettings
 
 PORT_REPORT_SECONDS = 30
 API_START_SECONDS = 10
@@ -180,12 +179,7 @@ def port_is_free(port: int) -> bool:
 def main(argv: Sequence[str]) -> int:
     options = read_options(LaunchOptions, argv, LAUNCH_PROGRAM)
     layout = HarnessLayout.of_this_copy()
-    try:
-        settings = WebSettings.for_copy(layout, Path.home(), **options.chosen())
-    except ValidationError as error:
-        say_errors(invalid_settings(error, options, os.environ, LAUNCH_PROGRAM), sys.stderr, LAUNCH_PROGRAM)
-        return EXIT_REFUSED
-    except SettingsFileUnreadable as error:
-        say_errors([str(error)], sys.stderr, LAUNCH_PROGRAM)
+    settings = settings_from_options(options, layout, os.environ, sys.stderr, LAUNCH_PROGRAM)
+    if settings is None:
         return EXIT_REFUSED
     return Launcher(settings, options, layout, os.environ, sys.stdout, sys.stderr).run()
