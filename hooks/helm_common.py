@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 from collections.abc import Iterator
 from pathlib import Path
@@ -22,14 +23,19 @@ from record_text import RecordText, RecordTextError, cli_text, parse_record_text
 INBOX_FOLDER = ("inbox", "helm")
 PROCESSING_FOLDER = "processing"
 ARCHIVE_FOLDER = "archive"
+# A session id names a file in the state folder, so nothing but these characters may reach a path.
+SESSION_ID_PATTERN = re.compile(r"[A-Za-z0-9-]+")
 
 
-def read_regular_bytes(path: Path) -> bytes:
-    """The bytes of a regular file; OSError for anything else (a FIFO opens without blocking and is refused)."""
-    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+def read_regular_bytes(path: Path, limit: int | None = None, follow_links: bool = True) -> bytes:
+    """The bytes of a regular file, only the first `limit` of them when a limit is given; OSError for anything else
+    (a FIFO opens without blocking and is refused, and so is a link when `follow_links` is false)."""
+    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK | (0 if follow_links else os.O_NOFOLLOW))
     try:
         if not stat.S_ISREG(os.fstat(descriptor).st_mode):
             raise OSError(f"{path} is not a regular file")
+        if limit is not None:
+            return os.read(descriptor, limit)
         chunks = []
         while True:
             chunk = os.read(descriptor, 1 << 16)

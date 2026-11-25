@@ -69,9 +69,10 @@ WEB = Path("harness") / "control_plane" / "web"
 PLAIN = (
     '{\n  "schema_version": 1,\n  "owner": "human:anna",\n  "product_deciders": [],\n  "memory_dir": "helm-memory",\n'
     '  "profiles": [\n'
-    '    "~/.claude-test"\n  ],\n  "wiring": "settings.local.json"\n}\n'
+    '    "~/.claude-test"\n  ],\n  "wiring": "settings.local.json",\n'
+    '  "auto_compact": {\n    "compaction_point_tokens": 620000\n  }\n}\n'
 )
-CODEX = PLAIN.replace('"settings.local.json"\n}', '"settings.json",\n  "codex": true\n}')
+CODEX = PLAIN.replace('"wiring": "settings.local.json",', '"wiring": "settings.json",\n  "codex": true,')
 NON_ASCII = PLAIN.replace("~/.claude-test", "~/profil\\u00f6")
 TWO_PROFILES = PLAIN.replace('"~/.claude-test"', '"~/a",\n    "~/b"')
 # Today's .harness/install.json for one install with `--profile ~/profilö --scope local` into a project that had no
@@ -111,6 +112,7 @@ INSTALL_RECORD = r"""{
       "superpowers@anthropic-plugin-directory": true
     }
   },
+  "settings_values": {},
   "created_settings_keys": [
     "hooks",
     "hooks/SessionStart"
@@ -624,6 +626,7 @@ def test_install__when_inputs_with_a_default_are_missing_and_nothing_can_ask__th
     assert outcome.exit_code == 0, outcome.text
     stored = json.loads((host_project / ".harness" / "project.json").read_text())
     assert (stored["memory_dir"], stored["profiles"]) == ("helm-memory", [expected])
+    assert stored["auto_compact"] == {"compaction_point_tokens": 620_000}
     cache = Path(home) / expected.removeprefix("~/") / "plugins" / "known_marketplaces.json"
     assert "helm" in json.loads(cache.read_text())
     assert list(elsewhere.iterdir()) == []
@@ -694,21 +697,21 @@ MEMORY_QUESTION_SENTENCE = "Helm needs a memory: a folder in this project that k
     ("answers", "owner_questions", "expected", "settings_file", "other_file"),
     [
         (
-            "   \n\nanna\n\n2\n",
+            "   \n\nanna\n\n2\n\n",
             2,
-            ("helm-memory", "human:anna", ["~/.claude-work"]),
+            ("helm-memory", "human:anna", ["~/.claude-work"], 620_000),
             "settings.json",
             "settings.local.json",
         ),
         (
-            "notes\nhuman:bob\n~/.claude-b\n1\n",
+            "notes\nhuman:bob\n~/.claude-b\n1\n640,000\n",
             1,
-            ("notes", "human:bob", ["~/.claude-b"]),
+            ("notes", "human:bob", ["~/.claude-b"], 640_000),
             "settings.local.json",
             "settings.json",
         ),
     ],
-    ids=["empty answers take defaults, an empty owner is asked again", "answers given"],
+    ids=["empty answers take defaults, an empty owner is asked again", "answers given, a point typed with a comma"],
 )
 def test_install__when_inputs_are_missing_on_a_terminal__then_each_is_asked_showing_its_default(
     host_project, released_kit, install_environ, monkeypatch, answers, owner_questions, expected, settings_file, other_file
@@ -731,13 +734,16 @@ def test_install__when_inputs_are_missing_on_a_terminal__then_each_is_asked_show
         "Where should helm-kit register the Helm plugin?",
         ".claude/settings.local.json",
         ".claude/settings.json",
+        "Compaction point in tokens [620,000]: ",
     ):
         position = printed.find(fragment, position)
         assert position != -1, f"{fragment!r} was not asked, in order, in {printed!r}"
         position += len(fragment)
     assert printed.count("Who owns this project? (a short name, e.g. anna): ") == owner_questions
     stored = json.loads((host_project / ".harness" / "project.json").read_text())
-    assert (stored["memory_dir"], stored["owner"], stored["profiles"]) == expected
+    assert (
+        stored["memory_dir"], stored["owner"], stored["profiles"], stored["auto_compact"]["compaction_point_tokens"]
+    ) == expected
     registered = json.loads((host_project / ".claude" / settings_file).read_text())
     assert registered["enabledPlugins"]["helm@helm"] is True
     assert not (host_project / ".claude" / other_file).exists()
@@ -751,7 +757,7 @@ def test_install__when_a_typed_owner_is_not_a_short_name__then_it_is_asked_again
     monkeypatch.setattr(sys, "stdout", asked)
     outcome = install(
         host_project, install_environ, released_kit, "--scope", "local", "--memory-dir", "helm-memory",
-        "--profile", "~/.claude-test",
+        "--profile", "~/.claude-test", "--compaction-point-tokens", "620000",
     )
     monkeypatch.undo()
     assert outcome.exit_code == 0, outcome.text
@@ -774,7 +780,7 @@ def test_install__when_a_typed_profile_folder_is_neither_absolute_nor_under_home
     monkeypatch.setattr(sys, "stdout", asked)
     outcome = install(
         host_project, install_environ, released_kit, "--owner", "human:anna", "--scope", "local",
-        "--memory-dir", "helm-memory",
+        "--memory-dir", "helm-memory", "--compaction-point-tokens", "620000",
     )
     monkeypatch.undo()
     assert outcome.exit_code == 0, outcome.text
@@ -794,12 +800,57 @@ def test_install__when_every_input_is_given_on_a_terminal__then_nothing_is_asked
     monkeypatch.setattr(sys, "stdin", TerminalStream("2\n"))
     asked = TerminalStream()
     monkeypatch.setattr(sys, "stdout", asked)
-    outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS, "--memory-dir", "helm-memory")
+    outcome = install(
+        host_project, install_environ, released_kit, *INSTALL_OPTIONS, "--memory-dir", "helm-memory",
+        "--compaction-point-tokens", "640000",
+    )
     monkeypatch.undo()
     assert outcome.exit_code == 0, outcome.text
     assert (host_project / ".claude" / "settings.local.json").is_file()
     assert not (host_project / ".claude" / "settings.json").exists()
     assert asked.getvalue() == ""
+    stored = json.loads((host_project / ".harness" / "project.json").read_text())
+    assert stored["auto_compact"] == {"compaction_point_tokens": 640_000}
+
+
+@pytest.mark.parametrize("point", [600_000, 660_000], ids=["at the handoff soft limit", "at the ceiling"])
+def test_install__when_the_compaction_point_is_outside_the_range__then_refused_before_writing(
+    host_project, released_kit, install_environ, point
+):
+    before = project_files(host_project)
+    outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS, "--compaction-point-tokens", str(point))
+    assert outcome.exit_code == 2, outcome.text
+    for fragment in ("--compaction-point-tokens", "compaction_point_tokens", "600000", "660000"):
+        assert fragment in outcome.text
+    assert project_files(host_project) == before
+
+
+def test_install__when_the_compaction_point_flag_is_not_a_whole_number__then_refused_before_writing(
+    host_project, released_kit, install_environ
+):
+    before = project_files(host_project)
+    outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS, "--compaction-point-tokens", "abc")
+    assert outcome.exit_code == 2, outcome.text
+    assert "helm-kit install was given a value it cannot use" in outcome.text
+    assert project_files(host_project) == before
+
+
+def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_is_asked_again(
+    host_project, released_kit, install_environ, monkeypatch
+):
+    monkeypatch.setattr(sys, "stdin", TerminalStream("abc\n６４００００\n٦٤٠٠٠٠\n640000\n"))
+    asked = TerminalStream()
+    monkeypatch.setattr(sys, "stdout", asked)
+    outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS, "--memory-dir", "helm-memory")
+    monkeypatch.undo()
+    assert outcome.exit_code == 0, outcome.text
+    stored = json.loads((host_project / ".harness" / "project.json").read_text())
+    assert stored["auto_compact"] == {"compaction_point_tokens": 640_000}
+    printed = asked.getvalue()
+    retry = "a compaction point typed here is a whole number of tokens, not "
+    for answer in ("abc", "６４００００", "٦٤٠٠٠٠"):  # text, then full-width and Arabic-Indic digits
+        assert retry + repr(answer) in printed
+    assert printed.count("Compaction point in tokens [620,000]: ") == 4
 
 
 @pytest.mark.parametrize(
@@ -829,7 +880,14 @@ def test_install__when_every_input_is_given_on_a_terminal__then_nothing_is_asked
         (
             {"kit/wiring.template.json": '{"hooks": {}, "extra": 1}\n'},
             (),
-            'release v2026.01.01.2: kit/wiring.template.json must be one object with only "hooks": event → list',
+            'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list of objects, and '
+            'optionally "auto_compact": an object holding "hooks": event → list of objects',
+        ),
+        (
+            {"kit/wiring.template.json": '{"hooks": {"Stop": ["not a hook group"]}}\n'},
+            (),
+            'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list of objects, and '
+            'optionally "auto_compact": an object holding "hooks": event → list of objects',
         ),
         (
             {"kit/wiring.template.json": "{not json\n"},
@@ -877,6 +935,7 @@ def test_install__when_every_input_is_given_on_a_terminal__then_nothing_is_asked
         "the manifest names no plugin",
         "the manifest is not an object",
         "the template holds another key",
+        "a hook group of the template is not an object",
         "the template is not JSON",
         "no pyproject.toml",
         "no group list",
@@ -1046,7 +1105,11 @@ def test_install__when_the_release_is_this_repository__then_its_own_doctor_passe
     assert outcome.exit_code == 0, outcome.text
     template = json.loads((release / "kit" / "wiring.template.json").read_text())
     settings = json.loads((host_project / ".claude" / "settings.local.json").read_text())
-    assert settings["hooks"] == {event: groups for event, groups in template["hooks"].items() if groups}
+    # The release ships the auto-compact unit and the project's switch defaults on, so its gate group joins the hooks.
+    expected = {event: [*groups] for event, groups in template["hooks"].items() if groups}
+    for event, groups in template["auto_compact"]["hooks"].items():
+        expected.setdefault(event, []).extend(groups)
+    assert settings["hooks"] == expected
     assert SECRET_SCAN_MARKER in (host_project / MEMORY_FOLDER / ".git" / "hooks" / "pre-commit").read_text()
 
 

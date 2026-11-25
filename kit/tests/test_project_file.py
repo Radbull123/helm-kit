@@ -23,7 +23,8 @@ VALID = {
 INSTALL_RECORD = '{"schema_version": 1}\n'
 WRONG_TYPES = (
     ": owner and memory_dir must be text, profiles and product_deciders lists of text, wiring one of "
-    "settings.local.json, settings.json"
+    "settings.local.json, settings.json, auto_compact an object with only enabled (true or false) and the whole "
+    "numbers soft_limit_tokens, compaction_point_tokens and ceiling_tokens"
 )
 NEWER_KIT = "; this helm-kit reads 1, so a newer helm-kit wrote it and must be the one to change this project"
 NOT_JSON_ERROR = "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
@@ -88,6 +89,8 @@ def test_status__when_the_project_file_is_valid__then_it_is_read(
         (without("schema_version"), f" has schema_version None{NEWER_KIT}"),
         (changed(schema_version=2), f" has schema_version 2{NEWER_KIT}"),
         (changed(profiles="~/.claude"), WRONG_TYPES),
+        (changed(auto_compact={"enabled": "yes"}), WRONG_TYPES),
+        (changed(auto_compact=None), WRONG_TYPES),
         (changed(memory_dir="../x"), MEMORY_OUTSIDE),
         (without("owner"), ' names no owner; add "owner": "human:<name>" to it'),
         (changed(owner="anna"), OWNER_NOT_A_PERSON),
@@ -104,6 +107,8 @@ def test_status__when_the_project_file_is_valid__then_it_is_read(
         "no schema version",
         "a newer schema",
         "profiles as text",
+        "an auto_compact switch that is text",
+        "an auto_compact block that is null",
         "a memory folder outside the project",
         "no owner",
         "an owner that is not a person",

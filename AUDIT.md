@@ -66,9 +66,9 @@ The paths inside `<project>`:
 | Path | What it holds |
 |---|---|
 | `<project>/harness/` | A git clone of one release. Its push address is a fixed address that no transport serves. |
-| `<project>/.harness/project.json` | Owner, memory folder, profile folders. |
+| `<project>/.harness/project.json` | Owner, memory folder, profile folders, and the `auto_compact` block: the switch and the soft limit, compaction point and ceiling of the automatic compaction. |
 | `<project>/.harness/install.json` | The list of what the kit wrote. Upgrade and uninstall use it. |
-| `<project>/.claude/settings.local.json` or `.claude/settings.json` | The one file `--scope` chose: the Helm plugin's marketplace and `enabledPlugins` entries, and the guard hooks as commands naming `harness/hooks/*.py`. |
+| `<project>/.claude/settings.local.json` or `.claude/settings.json` | The one file `--scope` chose: the Helm plugin's marketplace and `enabledPlugins` entries, and the guard hooks as commands naming `harness/hooks/*.py`. A release that ships the auto-compact unit also writes two top-level keys, `autoCompactWindow` and `precomputeCompactionEnabled`, and the PreCompact gate hook; the kit never writes through a value it did not write. |
 | `<project>/.claude/settings.local.json` | The kit's hook entries, added to the entries that were there. |
 | `.git/info/exclude` of the host repo | One marked block that hides the paths above. |
 | `<project>/AGENTS.md`, `<project>/.agents/skills/` | Only with `--codex`. |
@@ -80,6 +80,7 @@ The hooks run inside each Claude Code session of the project. They read this dat
 | The tool call of the session: the tool name, the file path, the Bash command text | The guard hooks before a tool runs | To refuse a write to a CLI-owned path, a read or write of a `.env` file, or a command that only the owner may run |
 | `<project>/.harness/project.json` | Every hook and the CLI | To find the owner, the memory and the state folder |
 | Files under `<memory>/modules/` that a session wrote | The check after a write, and the Stop hook | To check the format, and to commit the prose |
+| The first line of a handoff file the session wrote (at most 4 KB, never echoed) | The SessionStart hook after an automatic compaction | To name the handoff only while its first line holds the session id |
 
 - The `.env` blocker refuses Read, Write and Edit of a file named `.env` or `.env.<name>` by an agent. Template files such as `.env.example` pass.
 - Two programs read `<project>/.env` themselves: the control plane and `harness owner` read the control-plane key from it, and intake reads its `INTAKE_` settings from it. No hook and no other CLI command reads it.
@@ -91,7 +92,8 @@ Claude Code keeps a transcript file for each session under `<profile>/projects/`
 | Reader | When | What it takes from the transcript | What it writes |
 |---|---|---|---|
 | `harness/hooks/memory_stop.py` | When a session stops | The files that the session and its sub-agents wrote | A commit in `<memory>` of those prose files |
-| `harness/hooks/handoff_stop.py` | When a session stops | The context size and the handoff writes | Nothing |
+| `harness/hooks/handoff_stop.py` | When a session stops | The context size, the handoff writes, each handoff's modification time and first line (at most 4 KB, never echoed); it reads the session's `<state>/compaction/<session id>.json` separately | Nothing |
+| `harness/hooks/compaction_gate.py` | Before an automatic compaction | The last usage point, the Write/Edit targets of handoff files, and each such file's modification time and first line (at most 4 KB, never echoed) | `<state>/compaction/<session id>.json`, and one line of `<state>/compaction/forced.jsonl` when a compaction goes through without a handoff or near the soft limit |
 | `harness/hooks/handoff_snapshot.py` | Before a compaction and at session end | The record ids in the last 200 entries and the last 10 write targets | `<state>/handoff-snapshots/<session id>.md` |
 | `harness/hooks/helm_stop.py` | When the lead session (Helm) stops | The decision ids that the session's CLI calls printed | Nothing |
 | `harness/hooks/helm_precompact.py` | Before a compaction of the lead session | The question ids that the lead session showed the owner, with their times | `<state>/helm-processing.json` |
@@ -188,6 +190,7 @@ Note on roles. `HARNESS_AGENT` sets the name in the `By` line of a commit and in
 | Control-plane attempts | `.claude/state/control-pane/attempts.jsonl` below `HARNESS_WEB_WORKSPACE_ROOT`, default `<project>` | One JSON line per unlock or write attempt: `at`, `route`, `result`, `kind`, `id`, `rec_tag`, `commits`. It never holds the key, a code, the cookie, a token, the proof or the owner's words. | The pane |
 | Handoff snapshots | `<state>/handoff-snapshots/<session id>.md` | The newest progress block that names the session, the open features of that module, record ids, the last 10 write targets, the transcript path. A new snapshot of the same session replaces the old one. | `harness/hooks/handoff_snapshot.py` |
 | Lead-session state | `<state>/helm-processing.json` | The claimed questions, and the ids shown to the owner with their times | `harness/hooks/helm_precompact.py` |
+| Compaction state | `<state>/compaction/<session id>.json` and `<state>/compaction/forced.jsonl` | Per session: when a compaction was blocked or let through, the outcome, the handoff path, the token counts. The log: time, session id, tokens, ceiling and reason, one line per compaction `harness doctor` lists. No transcript text, no handoff text. Written with mode 0600; a link standing where the log goes is refused when a line is appended, and one standing where a record goes reads as no record and is replaced, not followed, when the next record is written. | `harness/hooks/compaction_gate.py` writes the records and the log; `harness/hooks/helm_session_start.py` rewrites a record to mark it resumed; read by `harness/hooks/handoff_stop.py` and `harness doctor` |
 | Change-notice state | `<state>/change-notice.json` | Per session: what it watches, its jobs, the time of the last check | `harness/hooks/change_notice.py` |
 | Lead-session id | `<state>/helm-session-id` | The full id of the lead session | The hooks only read it. A guard refuses an agent's write to it. |
 | Missing-hook markers | `$CLAUDE_PROJECT_DIR/.claude/state/missing-hooks/<hook file>.<session id>/`. This path does not follow `<state>`. | An empty folder. It means: this session was told once that the hook file is missing. | The kit's hook commands in `.claude/settings.local.json` |

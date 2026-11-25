@@ -38,7 +38,9 @@ UNKNOWN_HOME = (
     "write the path in full, or start it with ~/ for your own home folder"
 )
 OPTION_NAME = re.compile(r"(?<![\w-])--[a-z][a-z-]*")
-INSTALL_OPTION_NAMES = "--help --project --profile --memory-dir --owner --module --codex --scope --to --expect"
+INSTALL_OPTION_NAMES = (
+    "--help --project --profile --memory-dir --owner --module --codex --scope --compaction-point-tokens --to --expect"
+)
 RELEASE_CHOICE_SENTENCES = {
     "--to": "release tag; the newest when not given (default: not given)",
     "--expect": "refuse unless the release's commit is this hash (default: not given)",
@@ -302,6 +304,10 @@ def test_command__when_the_project_names_an_unknown_user_s_home__then_refused_na
                 "--module": "seed an empty module, like billing=BIL",
                 "--codex": "also write the Codex adapter (AGENTS.md, .agents/)",
                 "--scope": "which settings file registers the Helm plugin; asked on a terminal, otherwise (required)",
+                "--compaction-point-tokens": (
+                    "tokens at which a session compacts itself, above the 600,000 where the handoff is asked for and "
+                    "below the 660,000 ceiling; asked on a terminal (default: 620000)"
+                ),
                 **RELEASE_CHOICE_SENTENCES,
             },
         ),

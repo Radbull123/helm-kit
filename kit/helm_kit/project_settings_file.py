@@ -6,9 +6,9 @@ import json
 import os
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, ValidationError, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 
 from helm_kit.project_layout import HARNESS_FOLDER, PROJECT_FILE_PATH, SETTINGS_PATH_BY_SCOPE
 from helm_kit.validation_reasons import KitRule, reasons_from
@@ -24,6 +24,15 @@ DEFAULT_MEMORY_FOLDER = "helm-memory"
 WIRING_FILE_BY_SCOPE = {scope: path.split("/")[-1] for scope, path in SETTINGS_PATH_BY_SCOPE.items()}
 SCOPE_BY_WIRING_FILE = {file_name: scope for scope, file_name in WIRING_FILE_BY_SCOPE.items()}
 DEFAULT_SCOPE = "local"
+# The hand-off rule asks at the soft limit, a session compacts itself at the compaction point, and the ceiling lets a
+# session through without a handoff. The hooks read the same numbers by hand from hooks/project_settings.py.
+DEFAULT_SOFT_LIMIT_TOKENS = 600_000
+DEFAULT_COMPACTION_POINT_TOKENS = 620_000
+DEFAULT_CEILING_TOKENS = 660_000
+# Claude Code compacts this far below the window it is given (read in 2.1.329 and 2.1.330, measured live on 2.1.330),
+# so the window the kit writes into the settings file is the compaction point plus this.
+WINDOW_OFFSET_TOKENS = 33_000
+MINIMUM_WINDOW_TOKENS = 100_000
 
 NO_OWNER = 'names no owner; add "owner": "' + OWNER_EXAMPLE + '" to it'
 UNREADABLE = "{project_file} cannot be read: {error}"
@@ -33,7 +42,8 @@ OTHER_SCHEMA_VERSION = (
 )
 WRONG_TYPES = (
     "owner and memory_dir must be text, profiles and product_deciders lists of text, "
-    f"wiring one of {', '.join(WIRING_FILE_BY_SCOPE.values())}"
+    f"wiring one of {', '.join(WIRING_FILE_BY_SCOPE.values())}, auto_compact an object with only enabled "
+    "(true or false) and the whole numbers soft_limit_tokens, compaction_point_tokens and ceiling_tokens"
 )
 NOT_A_PERSON = "the owner must be a person id like " + OWNER_EXAMPLE + ", not {owner!r}"
 DECIDER_NOT_A_PERSON = "a product decider must be a person id like " + OWNER_EXAMPLE + ", not {decider!r}"
@@ -42,6 +52,20 @@ MEMORY_NOT_A_FOLDER_NAME = "the memory folder must be one folder name inside the
 MEMORY_IS_THE_HARNESS = f"the memory folder cannot be {HARNESS_FOLDER}/, which holds the harness copy"
 NO_PROFILE = "at least one --profile <dir> is needed"
 PROFILE_NOT_ABSOLUTE = "the profile folder must be absolute or start with " + HOME_PREFIX + ", not {profile!r}"
+UNKNOWN_AUTO_COMPACT_KEYS = (
+    "auto_compact holds {names}, which it does not read; it takes only enabled, soft_limit_tokens, "
+    "compaction_point_tokens and ceiling_tokens"
+)
+NUMBERS_NOT_IN_ORDER = (
+    "auto_compact needs soft_limit_tokens < compaction_point_tokens < ceiling_tokens, not {soft} / {point} / "
+    "{ceiling}; set compaction_point_tokens above {soft} and below {ceiling} (at install, "
+    "--compaction-point-tokens); to widen the numbers, install at the default, edit auto_compact in "
+    ".harness/project.json and run helm-kit upgrade"
+)
+WINDOW_TOO_SMALL = (
+    "auto_compact.compaction_point_tokens must be at least {least}, so that its window is at least {minimum}, the "
+    "smallest Claude Code takes, not {point}"
+)
 
 
 class ProjectFileError(Exception):
@@ -105,6 +129,53 @@ def stored_profile(profile: str, home: Path) -> str:
     return str(folder)
 
 
+class AutoCompactSettings(BaseModel):
+    """The numbers of the hand-off rule's automatic compaction, and the switch that turns it off.
+
+    The hooks read the same block by hand and apply the same checks; only the kit acts on `enabled`, because the
+    window and the gate are written together, by a kit run, or not at all.
+    """
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    enabled: bool = True
+    soft_limit_tokens: int = DEFAULT_SOFT_LIMIT_TOKENS
+    compaction_point_tokens: int = DEFAULT_COMPACTION_POINT_TOKENS
+    ceiling_tokens: int = DEFAULT_CEILING_TOKENS
+
+    @model_validator(mode="before")
+    @classmethod
+    def only_known_keys(cls, data: Any) -> Any:
+        """A typo such as `enable` must not silently leave the switch on."""
+        unknown = sorted(set(data) - set(cls.model_fields)) if isinstance(data, dict) else []
+        if unknown:
+            raise KitRule(UNKNOWN_AUTO_COMPACT_KEYS.format(names=", ".join(unknown)))
+        return data
+
+    @model_validator(mode="after")
+    def numbers_are_usable(self) -> AutoCompactSettings:
+        if not 0 < self.soft_limit_tokens < self.compaction_point_tokens < self.ceiling_tokens:
+            raise KitRule(
+                NUMBERS_NOT_IN_ORDER.format(
+                    soft=self.soft_limit_tokens, point=self.compaction_point_tokens, ceiling=self.ceiling_tokens
+                )
+            )
+        if self.window_tokens < MINIMUM_WINDOW_TOKENS:
+            raise KitRule(
+                WINDOW_TOO_SMALL.format(
+                    least=MINIMUM_WINDOW_TOKENS - WINDOW_OFFSET_TOKENS,
+                    minimum=MINIMUM_WINDOW_TOKENS,
+                    point=self.compaction_point_tokens,
+                )
+            )
+        return self
+
+    @property
+    def window_tokens(self) -> int:
+        """What Claude Code's `autoCompactWindow` must be for a session to compact at the compaction point."""
+        return self.compaction_point_tokens + WINDOW_OFFSET_TOKENS
+
+
 class ProjectSettingsFile(BaseModel):
     """What the project file says, held to the rules the runtime applies to it; the hooks read the same file by hand,
     so its keys and bytes stay as they are."""
@@ -118,6 +189,7 @@ class ProjectSettingsFile(BaseModel):
     profiles: Annotated[list[Annotated[str, AfterValidator(absolute_or_home)]], AfterValidator(at_least_one_profile)]
     wiring: Literal[*WIRING_FILE_BY_SCOPE.values()] = WIRING_FILE_BY_SCOPE[DEFAULT_SCOPE]
     codex: Annotated[bool, BeforeValidator(only_true)] = False
+    auto_compact: AutoCompactSettings = Field(default_factory=AutoCompactSettings)
 
     @model_validator(mode="after")
     def owner_is_no_product_decider(self) -> ProjectSettingsFile:
@@ -136,7 +208,13 @@ class ProjectSettingsFile(BaseModel):
 
     @classmethod
     def for_install(
-        cls, owner: str, memory_dir: str, profiles: Sequence[str], codex: bool, scope: str
+        cls,
+        owner: str,
+        memory_dir: str,
+        profiles: Sequence[str],
+        codex: bool,
+        scope: str,
+        compaction_point_tokens: int,
     ) -> ProjectSettingsFile:
         try:
             return cls(
@@ -145,15 +223,18 @@ class ProjectSettingsFile(BaseModel):
                 profiles=list(profiles),
                 codex=codex,
                 wiring=WIRING_FILE_BY_SCOPE[scope],
+                auto_compact=AutoCompactSettings(compaction_point_tokens=compaction_point_tokens),
             )
         except ValidationError as error:
             raise ProjectFileError(*reasons_from(error, when_malformed=WRONG_TYPES)) from error
 
     def write(self, project: Path) -> None:
-        """Only keys the runtime reads; `codex` is there only when the project asked for the Codex adapter."""
+        """Only keys the runtime reads; `codex` is there only when the project asked for the Codex adapter, and the
+        `auto_compact` block holds only the keys that were given: install gives the compaction point."""
         document = {
             "schema_version": SUPPORTED_SCHEMA_VERSION,
-            **self.model_dump(mode="json", exclude=None if self.codex else {"codex"}),
+            **self.model_dump(mode="json", exclude={"auto_compact"} if self.codex else {"auto_compact", "codex"}),
+            "auto_compact": self.auto_compact.model_dump(mode="json", exclude_unset=True),
         }
         project_file = project / PROJECT_FILE_PATH
         project_file.parent.mkdir(parents=True, exist_ok=True)

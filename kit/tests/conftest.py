@@ -19,6 +19,7 @@ from kit.tests.helm_kit_runs import (
     run_helm_kit,
     tag_release,
 )
+from kit.tests.compaction_runs import Conversation
 from kit.tests.hook_runs import installed_project
 
 # The kit only looks these two up on PATH and runs neither: jq runs inside a session's hook commands, and gitleaks in
@@ -91,3 +92,9 @@ def committed_repo(tmp_path: Path, git_environ: dict[str, str]) -> Path:
 @pytest.fixture
 def hook_project(tmp_path: Path) -> Path:
     return installed_project(tmp_path / "project")
+
+
+@pytest.fixture
+def conversation(hook_project: Path, git_environ: dict[str, str]) -> Conversation:
+    """A session in a project with the hooks installed and the default numbers."""
+    return Conversation(hook_project, git_environ)

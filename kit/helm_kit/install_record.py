@@ -15,7 +15,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from helm_kit.claude_settings import HOOKS_KEY, HookEntries, JsonObject, KitHooks, KitPlugins
+from helm_kit.claude_settings import HOOKS_KEY, KIT_VALUE_KEYS, HookEntries, JsonObject, KitHooks, KitPlugins, KitValues
 from helm_kit.plugin import ENABLED_PLUGINS_KEY, KNOWN_MARKETPLACES_KEY
 from helm_kit.project_layout import INSTALL_RECORD_PATH, LOCAL_SETTINGS_PATH, SETTINGS_PATH_BY_SCOPE
 from helm_kit.validation_reasons import KitRule, reasons_from
@@ -38,6 +38,10 @@ OUTSIDE_THE_PROJECT = (
 )
 NOT_A_SETTINGS_FILE = (
     "{record_file} names {settings_file!r} as its settings file, which is not one the kit writes ({known}); the kit "
+    "removes nothing through this record until that entry is corrected"
+)
+NOT_A_KIT_VALUE = (
+    "{record_file} lists {key!r} under settings_values, which is not a settings key the kit writes ({known}); the kit "
     "removes nothing through this record until that entry is corrected"
 )
 LEADS_OUT = (
@@ -73,6 +77,8 @@ class InstallRecord(BaseModel):
     settings_file: str = LOCAL_SETTINGS_PATH
     settings_entries: dict[str, HookEntries] = Field(default_factory=empty_settings_entries)
     plugin_entries: dict[str, JsonObject] = Field(default_factory=empty_plugin_entries)
+    # The top-level settings keys the kit wrote, each with its value: the auto-compact window and the precompute switch.
+    settings_values: JsonObject = Field(default_factory=dict)
     created_settings_keys: list[str] = Field(default_factory=list)
     created_plugin_keys: list[str] = Field(default_factory=list)
     # The Claude profile folders whose marketplace cache install wrote, so the first session after it loads Helm.
@@ -112,6 +118,18 @@ class InstallRecord(BaseModel):
                     raise KitRule(LEADS_OUT.format(**facts, folder=folder))
         return data
 
+    @model_validator(mode="before")
+    @classmethod
+    def settings_values_are_the_kits(cls, data: Any) -> Any:
+        """Uninstall deletes every key listed here from the settings file, so only the two the kit writes may be."""
+        recorded = data.get("settings_values")
+        if isinstance(recorded, dict):
+            for key in recorded:
+                if key not in KIT_VALUE_KEYS:
+                    record_file = Path(data["project"]) / INSTALL_RECORD_PATH
+                    raise KitRule(NOT_A_KIT_VALUE.format(record_file=record_file, key=key, known=", ".join(KIT_VALUE_KEYS)))
+        return data
+
     @property
     def path(self) -> Path:
         return self.project / INSTALL_RECORD_PATH
@@ -128,10 +146,18 @@ class InstallRecord(BaseModel):
             created_keys=self.created_plugin_keys,
         )
 
-    def keep_kit_entries(self, settings_hooks: KitHooks | None, settings_plugins: KitPlugins | None) -> None:
-        """What the kit now holds in the settings file; None for either kind means it holds none of that kind."""
+    @property
+    def kit_values(self) -> KitValues:
+        return KitValues(values=self.settings_values)
+
+    def keep_kit_entries(
+        self, settings_hooks: KitHooks | None, settings_plugins: KitPlugins | None, settings_values: KitValues | None
+    ) -> None:
+        """What the kit now holds in the settings file; None for any kind means it holds none of that kind."""
         hooks = settings_hooks if settings_hooks is not None else KitHooks()
         plugins = settings_plugins if settings_plugins is not None else KitPlugins()
+        values = settings_values if settings_values is not None else KitValues()
+        self.settings_values = values.values
         self.settings_entries = {HOOKS_KEY: hooks.entries}
         self.created_settings_keys = hooks.created_keys
         self.plugin_entries = {

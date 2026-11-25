@@ -27,12 +27,11 @@ from handoff_core import (  # noqa: E402
     load_entries,
     write_tool_targets,
 )
-from helm_common import memory_root, read_payload, read_regular_bytes  # noqa: E402
+from helm_common import SESSION_ID_PATTERN, memory_root, read_payload, read_regular_bytes  # noqa: E402
 from project_settings import load_project_settings  # noqa: E402
 
 SNAPSHOT_DIR_ENV = "HANDOFF_SNAPSHOT_DIR"
 SNAPSHOT_FOLDER = "handoff-snapshots"
-SESSION_ID_PATTERN = re.compile(r"[A-Za-z0-9-]+")
 RECORD_ID_PATTERN = re.compile(
     r"\b(?:D-T-[0-9]{4}|D-CTO-[0-9]{4}|D-P-[0-9]{4}|K-[0-9]{3,4}"
     r"|(?:Q|EV|A)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*-[0-9]{4})\b"

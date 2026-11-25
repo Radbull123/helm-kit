@@ -224,7 +224,7 @@ class Preflight:
         refusals = self.memory_refusals(memory, modules)
         refusals += [
             Refusal(conflict)
-            for conflict in wiring.conflicts(tree, InstallRecord(project=project), settings_file.codex)
+            for conflict in wiring.conflicts(tree, InstallRecord(project=project), settings_file.codex, at_install=True)
         ]
         if settings_file.codex and os.path.lexists(project / CODEX_AGENTS_FILE):
             refusals.append(

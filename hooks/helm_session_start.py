@@ -6,7 +6,9 @@ principles.md or "none yet", the open questions in inbox/helm/, and, for Helm's 
 id in the project's <state>/helm-session-id, no agent_id), a reminder to run the helm-ritual skill. The summaries
 read regular files only (a FIFO or device planted at principles.md, an inbox file or the role file is skipped, so
 it can never hang the session start). Never blocks; input it cannot read and broken project settings are reported in a
-systemMessage the owner sees, because only the owner can fix them. Runs on Python 3.9+.
+systemMessage the owner sees, because only the owner can fix them. After an automatic compaction the gate let through
+(source `compact`), it also tells the session, once and within compaction_state.FRESH_FOR, to continue its loop from its handoff.
+Runs on Python 3.9+.
 """
 
 from __future__ import annotations
@@ -16,11 +18,14 @@ import os
 import re
 import stat
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 HOOKS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOKS_DIR))
 
+from compaction_state import take_resume  # noqa: E402
+from handoff_core import first_line, is_handoff_path  # noqa: E402
 from helm_common import (  # noqa: E402
     PROCESSING_FOLDER,
     helm_session_file,
@@ -30,7 +35,7 @@ from helm_common import (  # noqa: E402
     read_payload,
     read_record_file,
 )
-from project_settings import ProjectSettingsError  # noqa: E402
+from project_settings import ProjectSettingsError, load_project_settings  # noqa: E402
 
 SETTINGS_BROKEN = "PROJECT SETTINGS BROKEN"
 PRINCIPLE_LINE = re.compile(r"^\s*-\s+\S")
@@ -38,6 +43,14 @@ SUMMARY_PRINCIPLES = 3
 SUMMARY_LINE_LENGTH = 140
 OPEN_STATUSES = {"open", "partial"}
 RITUAL_SEGMENTS = {"startup": "start", "resume": "resume", "clear": "start", "compact": "compaction"}
+COMPACT_SOURCE = "compact"
+RESUME_MARKER = "Automatic compaction under the hand-off rule just ran; resume the loop you were in."
+# Each start skill restricts what may be read before its report, so the skill comes first and the handoff after it.
+HELM_OPENING = "Finish the start ritual's reads first."
+LEAD_OPENING = "If you lead a module, first run the helm:team-start skill for that module in resume mode."
+READ_THE_HANDOFF = "Then read your handoff {path} in full and continue the loop it names"
+CONTINUE_THE_SUMMARY = "Then continue the loop the summary names"
+FROM_THE_NEXT_STEP = " from the next step it names, without asking the owner."
 
 
 def regular_file(path: Path) -> bool:
@@ -83,6 +96,26 @@ def inbox_summary(root: Path) -> str:
     return f"inbox/helm: {open_count} open questions ({partial_count} partial), {claimed} claimed in processing/."
 
 
+def usable_handoff(path: str, session_id: str) -> bool:
+    """A recorded handoff path is echoed only while it is still a handoff path whose first line holds the session id."""
+    try:
+        return bool(path) and is_handoff_path(path) and session_id in first_line(path)
+    except (OSError, ValueError):
+        return False
+
+
+def resume_lines(session_id: str, environ: dict[str, str], opening: str) -> list[str]:
+    """What a session does after the compaction the gate let through: its loop, once, from its handoff when it has one."""
+    try:
+        allowed = take_resume(load_project_settings(environ).state_dir, session_id, datetime.now(timezone.utc))
+    except (ProjectSettingsError, ValueError):
+        return []
+    if allowed is None:
+        return []
+    handoff = READ_THE_HANDOFF.format(path=allowed.handoff) if usable_handoff(allowed.handoff, session_id) else CONTINUE_THE_SUMMARY
+    return [RESUME_MARKER, f"{opening} {handoff}{FROM_THE_NEXT_STEP}"]
+
+
 def start_lines(payload: dict, environ: dict[str, str]) -> list[str]:
     session_id = str(payload.get("session_id") or "unknown")
     source = str(payload.get("source") or "unknown")
@@ -100,9 +133,12 @@ def start_lines(payload: dict, environ: dict[str, str]) -> list[str]:
         except Exception as error:  # noqa: BLE001 - a summary must never stop the start
             lines.append(f"{summary.__name__} failed: {type(error).__name__}: {error}")
     role_file = helm_session_file()
-    if role_file is not None and regular_file(role_file) and is_helm_main_thread(payload, environ):
+    is_helm = role_file is not None and regular_file(role_file) and is_helm_main_thread(payload, environ)
+    if is_helm:
         segment = RITUAL_SEGMENTS.get(source, "start")
         lines.append(f"This is Helm's session: run the helm-ritual skill now (ritual segment: {segment}).")
+    if source == COMPACT_SOURCE and not payload.get("agent_id"):
+        lines.extend(resume_lines(session_id, environ, HELM_OPENING if is_helm else LEAD_OPENING))
     return lines
 
 
