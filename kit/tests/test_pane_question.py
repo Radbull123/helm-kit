@@ -36,7 +36,7 @@ WEB_MANIFEST = "harness/control_plane/web/package.json"
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: "
 VITE_CACHE = ".vite-temp"
-FRONT_END_FIX = "npm ci --omit=dev --ignore-scripts"
+FRONT_END_FIX = "npm ci --omit=dev --include=prod --ignore-scripts"
 NODE_FIX = f"install Node.js {VITE_ENGINES}, for example: brew install node"
 UPGRADE_FIX = "helm-kit upgrade --to <tag>, or helm-kit rollback"
 # The shell builtins aside, all `harness web check` runs before Python is `dirname` and uv, so a PATH of these two

@@ -22,10 +22,10 @@ uv sync --locked
 
 That makes `<project>/harness/.venv` with exactly the packages in `uv.lock`, for the groups the release's `pyproject.toml` lists in `[tool.uv] default-groups`: the pane's among them, the test tools never. `helm-kit upgrade` and `helm-kit rollback` run it again on every move. When nothing changed it changes nothing and needs no network; a move to a release whose `pyproject.toml` differs rebuilds the editable install and needs pypi.org, for hatchling, once uv's cached answer is about ten minutes old. The pane needs Python 3.12 or newer and uv 0.13.3 or newer, below 0.14.
 
-Its **front end** step then puts the front end's locked runtime packages in `<project>/harness/control_plane/web/node_modules`, with no dev package and no install script run:
+Its **front end** step then puts the front end's locked runtime packages in `<project>/harness/control_plane/web/node_modules`, with no dev package, whatever `include` the shell or an `.npmrc` sets, and no install script run:
 
 ```sh
-npm ci --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund
+npm ci --omit=dev --include=prod --ignore-scripts --prefer-offline --no-audit --no-fund
 ```
 
 A release with a front end therefore needs Node.js inside its `engines.node` range, and npm. A release with no lock gets no `node_modules`: the step removes it. Install, upgrade and rollback run the step on every move, and npm downloads only what its cache lacks.
@@ -81,8 +81,8 @@ Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
   - `node` is outside the range `control_plane/web/package.json` states: `harness web: node on PATH is <version>; the Control Plane needs node <range> (from control_plane/web/package.json); install Node.js <range>, for example: brew install node`;
   - `node` answers `--version` with no version within 10 s: `harness web: node on PATH reported no version to node --version within 10 s; …`, the same fix;
   - `control_plane/web/package.json` is missing or holds no text at `engines.node`: `harness web: control_plane/web/package.json holds no text at "engines"."node", so harness web cannot tell which Node the front end needs; move the project to another release with: helm-kit upgrade --to <tag>, or helm-kit rollback`, and a range outside the grammar `harness web` reads says `… states its node range as <range>, which harness web cannot read; …` with the same fix;
-  - the front end is not installed: `harness web: the Control Plane's front end is not installed in <web>; install it with: cd <web> && npm ci --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund`;
-  - the front end is installed but its `vite.config.ts` does not load, because node exits with an error or does not finish within 10 s: `harness web: the Control Plane's front end does not run: its configuration did not load (<exited N | did not finish in 10 s>); reinstall it with: cd <web> && npm ci --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund`;
+  - the front end is not installed: `harness web: the Control Plane's front end is not installed in <web>; install it with: cd <web> && npm ci --omit=dev --include=prod --ignore-scripts --prefer-offline --no-audit --no-fund`;
+  - the front end is installed but its `vite.config.ts` does not load, because node exits with an error or does not finish within 10 s: `harness web: the Control Plane's front end does not run: its configuration did not load (<exited N | did not finish in 10 s>); reinstall it with: cd <web> && npm ci --omit=dev --include=prod --ignore-scripts --prefer-offline --no-audit --no-fund`;
   - the pinned port is taken: `harness web: port <port> is in use; --port pins it: choose another port there, or remove it to take the next free one`, naming `HARNESS_WEB_PORT` or `port in <settings file>` when that pinned it;
   - a setting is no valid value, such as `--port 0`, `HARNESS_WEB_PORT=abc` or a memory folder that is none: `harness web: <setting>: <reason>; harness web --help says what each option takes`, the setting named as it was typed: `--port`, `HARNESS_WEB_PORT`, or the settings file's key;
   - the settings file is not JSON: `harness web: the settings file <file> is not JSON (<json's reason>); correct it, or remove it to use the defaults`, or is JSON but not an object: `harness web: the settings file <file> is not a JSON object; correct it, or remove it to use the defaults`.

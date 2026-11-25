@@ -16,8 +16,11 @@ NODE_FIX = "install Node.js {wanted}, for example: brew install node"
 FRONT_END_MANIFEST_PATH = "control_plane/web/package.json"
 # What the fix asks for when it cannot quote a range; `manifest` names the file as the speaker sees it.
 NODE_WANTED_FROM_MANIFEST = "in the range {manifest} states as engines.node"
-# No install script ever runs: the front end's native parts come as prebuilt platform packages.
-NPM_CI_COMMAND = ("npm", "ci", "--omit=dev", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund")
+# No install script ever runs: the front end's native parts come as prebuilt platform packages. `--include=prod`
+# replaces any include the shell or an .npmrc sets, since npm installs a type named in both include and omit.
+NPM_CI_COMMAND = (
+    "npm", "ci", "--omit=dev", "--include=prod", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund"
+)
 TERM_SEPARATOR = "||"
 TERM = re.compile(r"^(?P<operator>\^|>=)(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)$")
 CARET = "^"

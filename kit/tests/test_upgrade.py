@@ -398,7 +398,7 @@ def test_upgrade__when_its_undo_cannot_rebuild_the_old_front_end__then_a_note_gi
         in outcome.text
     )
     assert (
-        f"cd {harness}/control_plane/web && npm ci --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund"
+        f"cd {harness}/control_plane/web && npm ci --omit=dev --include=prod --ignore-scripts --prefer-offline --no-audit --no-fund"
         in outcome.text
     )
     assert harness_head(host_project, install_environ) == commit_of(released_kit, install_environ, NEXT_RELEASE)
