@@ -482,8 +482,7 @@ def test_install__when_inputs_with_a_default_are_missing_and_nothing_can_ask__th
     assert outcome.exit_code == 0, outcome.text
     stored = json.loads((host_project / ".harness" / "project.json").read_text())
     assert (stored["memory_dir"], stored["profiles"]) == ("helm-memory", [expected])
-    if not extra and not options:  # the case where CLAUDE_CONFIG_DIR is unset; the other three vary the profile alone
-        assert stored["auto_compact"] == {"compaction_point_tokens": 620_000}
+    assert stored["auto_compact"] == {"compaction_point_tokens": 620_000}
     cache = Path(home) / expected.removeprefix("~/") / "plugins" / "known_marketplaces.json"
     assert "helm" in json.loads(cache.read_text())
     assert list(elsewhere.iterdir()) == []
