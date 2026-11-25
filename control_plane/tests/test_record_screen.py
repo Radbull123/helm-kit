@@ -34,7 +34,8 @@ def test_record_screen__when_opened_at_a_record_s_address__then_vue_draws_it_fro
     expect(app).not_to_contain_text("claude-code")
     page.locator('table a[href="/questions/Q-billing-9001"]').click()
     expect(page).to_have_url(f"{origin}/questions/Q-billing-9001")
-    expect(app).to_contain_text("How are invoices numbered?")
+    # The decision's related row carries this title too, so only the question screen's own heading proves it was drawn.
+    expect(page.locator("h1")).to_have_text("How are invoices numbered?")
     # The question's priority rides in its badge, as priorityOf reads it from the record's fields.
     expect(app.get_by_text("P1", exact=True)).to_be_visible()
 

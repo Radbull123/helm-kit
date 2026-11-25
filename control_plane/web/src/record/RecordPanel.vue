@@ -25,8 +25,8 @@ const props = defineProps<{ reply: RecordReply; linking: PrLinking }>();
 const RELATED_COLUMNS = ['Id', 'Status', 'Title', 'Created'] as const;
 const PRS_SECTION = 'PRs';
 const PR_SEPARATOR = ' ';
-const HEADING_LOOK = 'mt-7 mb-2.5 text-[13px] font-semibold uppercase tracking-[.06em] text-muted';
-const TITLE_LOOK = 'mt-0 mb-2.5 text-balance text-[21px] leading-[1.3] font-[650] text-strong';
+// Page's h1 and h2 looks set the title's and the headings' size, weight and colour, as main's `.page h1` did; the title adds what Page's lacks.
+const TITLE_LOOK = 'text-balance leading-[1.3]';
 const priority = computed(() => priorityOf(props.reply));
 const created = computed(() => createdDay(props.reply.created_at));
 // The PRs section's numbers are written as #N, so they link exactly when a record text's would.
@@ -51,7 +51,7 @@ const sections = computed(() => {
         <template #body="{ section }"><RecordText :text="section.text" :mentions="reply.mentions" :linking="linking" /></template>
       </Sections>
       <template v-if="reply.kind === 'question'">
-        <h2 :class="HEADING_LOOK">Answer</h2>
+        <h2>Answer</h2>
         <Note v-if="!reply.answer">No answer yet.</Note>
         <Box v-else>
           <template #label><RecordText :text="answerLine(reply.answer)" :mentions="reply.mentions" :linking="linking" /></template>
@@ -59,7 +59,7 @@ const sections = computed(() => {
         </Box>
       </template>
       <template v-for="group in groupsOf(reply.related)" :key="group.relation">
-        <h2 :class="HEADING_LOOK">{{ group.label }}<span :class="HEADING_COUNT_LOOK">{{ group.items.length }}</span></h2>
+        <h2>{{ group.label }}<span :class="HEADING_COUNT_LOOK">{{ group.items.length }}</span></h2>
         <DataTable>
           <template #head><SortHeader v-for="column in RELATED_COLUMNS" :key="column" :text="column" /></template>
           <tr v-for="entry in group.items" :key="entry.id">

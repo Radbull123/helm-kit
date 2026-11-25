@@ -581,10 +581,10 @@ Intake runs on the interactive Claude login of the profile. It reads the sources
 | The front end ends while the Control Plane runs | `harness web` notices within a second, stops the API, removes the run record and exits 1: `harness web: the front end stopped, so the Control Plane stopped too; start it again with: harness web` |
 | The API ends while the Control Plane runs | `harness web` notices within a second, stops the front end, removes the run record and exits 1: `harness web: the API stopped, so the Control Plane stopped too; its last lines are above; start it again with: harness web` *(not reproduced: nothing outside the launcher can end its API)* |
 | `harness web` itself is killed outright (SIGKILL) | Nothing is printed; the front end it left behind looks its launcher up by pid, finds it gone and ends itself within two seconds. A `node` that is a version manager's shim, which runs the real node as its child, does not count as gone |
-| The page is open and the Control Plane's server stops answering | The page keeps what it last read and says `The Control Plane's server is not answering. Showing what was last read.` |
-| A record address names no record, for example `/decisions/D-T-9999`, or no screen draws the path | The page says `Not found` inside the frame |
-| A read the page makes, other than the record it opens, answers 404 | The page says `The Control Plane has nothing at this address.` |
-| A read the page makes answers any other error | The page says `The Control Plane refused this request (<status>).`, with the HTTP status |
+| The page's read of memory or of a record gets no answer, or an answer with no problem body (a 5xx from the proxy, for example) | The page keeps what it last read and says `The Control Plane's server is not answering. Showing what was last read.` |
+| The record read answers 404, for example at `/decisions/D-T-9999`, or no screen draws the path | The page says `Not found` inside the frame |
+| The memory read answers 404 | The page says `The Control Plane has nothing at this address.` |
+| The memory read or the record read answers a problem body with another status | The page says `The Control Plane refused this request (<status>).`, with that status |
 
 ### The control-plane key
 
