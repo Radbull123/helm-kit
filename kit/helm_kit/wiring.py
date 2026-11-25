@@ -23,7 +23,6 @@ from helm_kit.exclude_file import exclude_pattern, remove_block, write_block
 from helm_kit.install_record import InstallRecord
 from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTree
 from helm_kit.outcome import StepFailed
-from helm_kit.project_layout import HARNESS_FOLDER, INSTALL_RECORD_PATH
 from helm_kit.plugin import (
     ENABLED_PLUGINS_KEY,
     KNOWN_MARKETPLACES_KEY,
@@ -38,6 +37,7 @@ from helm_kit.project_layout import (
     CODEX_SKILLS_FOLDER,
     CONTROL_FOLDER,
     HARNESS_FOLDER,
+    INSTALL_RECORD_PATH,
     MISSING_HOOK_NOTES_PATH,
     PROJECT_FILE_PATH,
 )
