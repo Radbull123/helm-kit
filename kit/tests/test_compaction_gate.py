@@ -3,6 +3,7 @@ transcript, with the handoff files and the state folder of a real project."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import stat
@@ -281,6 +282,21 @@ def test_gate__when_the_forced_log_is_a_link_to_another_file__then_that_file_is_
     run = conversation.compact()
     assert victim.read_text() == "keep me\n"
     assert run.exit_code == 0 and run.errors.startswith("compaction_gate: "), run
+
+
+# Red when, in a scratch copy, a record is read without O_NOFOLLOW: the link's target is taken for the session's record, the
+# valve sees an earlier block at this usage point, and the second attempt is let through.
+def test_gate__when_the_record_is_a_link_to_another_file__then_it_is_no_record_and_the_gate_blocks_afresh(
+    conversation, tmp_path
+):
+    conversation.context(630_000, 30)
+    assert conversation.compact().exit_code == 2
+    victim = tmp_path / "victim.json"
+    conversation.record_file().replace(victim)
+    conversation.record_file().symlink_to(victim)
+    run = conversation.compact()
+    assert run.exit_code == 2, run
+    assert json.loads(victim.read_text())["blocked"]["attempts"] == 1, "the link's target is left as it was"
 
 
 INVENTED_TOKEN = "zebra-launch-codeword"

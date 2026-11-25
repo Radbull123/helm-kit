@@ -27,10 +27,10 @@ ARCHIVE_FOLDER = "archive"
 SESSION_ID_PATTERN = re.compile(r"[A-Za-z0-9-]+")
 
 
-def read_regular_bytes(path: Path, limit: int | None = None) -> bytes:
+def read_regular_bytes(path: Path, limit: int | None = None, follow_links: bool = True) -> bytes:
     """The bytes of a regular file, only the first `limit` of them when a limit is given; OSError for anything else
-    (a FIFO opens without blocking and is refused)."""
-    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    (a FIFO opens without blocking and is refused, and so is a link when `follow_links` is false)."""
+    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK | (0 if follow_links else os.O_NOFOLLOW))
     try:
         if not stat.S_ISREG(os.fstat(descriptor).st_mode):
             raise OSError(f"{path} is not a regular file")

@@ -57,7 +57,8 @@ def whole_number(value: object) -> int:
 
 def read_record(state_dir: Path, session_id: str) -> dict | None:
     try:
-        document = json.loads(read_regular_bytes(record_path(state_dir, session_id), RECORD_BYTE_LIMIT).decode("utf-8"))
+        record_bytes = read_regular_bytes(record_path(state_dir, session_id), RECORD_BYTE_LIMIT, follow_links=False)
+        document = json.loads(record_bytes.decode("utf-8"))
     except (OSError, ValueError, RecursionError):
         return None
     return document if isinstance(document, dict) and document.get("session_id") == session_id else None
