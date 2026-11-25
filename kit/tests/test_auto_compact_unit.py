@@ -327,6 +327,15 @@ def standing_on_a_release_without_the_unit_with_an_older_record(project, kit, en
     return apply_the_project_file(project, kit, environ)
 
 
+def whose_gate_group_the_owner_removed_by_hand(project, kit, environ) -> Applied:
+    installed_with_the_default_point(project, kit, environ)
+    settings_file = project / SETTINGS_FILE
+    settings = json.loads(settings_file.read_text())
+    settings["hooks"]["PreCompact"].remove(GATE_GROUP)
+    settings_file.write_text(json.dumps(settings, indent=2) + "\n")
+    return apply_the_project_file(project, kit, environ)
+
+
 def whose_step_fails_after_the_settings_write(project, kit, environ) -> Applied:
     installed_with_the_default_point(project, kit, environ)
     edit_project_file(project, auto_compact={"enabled": False})
@@ -341,11 +350,13 @@ APPLY_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], Applied], int, st
     (with_nothing_to_apply, 0, "is already at", written_unit(DEFAULT_WINDOW), True),
     (standing_on_a_release_without_the_unit, 0, "is already at", NO_UNIT, True),
     (standing_on_a_release_without_the_unit_with_an_older_record, 0, "is already at", NO_UNIT, True),
+    (whose_gate_group_the_owner_removed_by_hand, 0, ".harness/project.json applied", written_unit(DEFAULT_WINDOW), False),
     (whose_step_fails_after_the_settings_write, 1, "as they were", written_unit(DEFAULT_WINDOW), True),
 ]
 
 
-# Red when, in a scratch copy, `upgrade` at the installed release answers "already at" before it reads the project file.
+# Red when, in a scratch copy, `upgrade` at the installed release answers "already at" before it reads the project file,
+# or `is_applied` stops asking whether the settings file still holds the unit's gate group.
 @pytest.mark.parametrize(
     ("scenario", "exit_code", "said", "state", "files_kept"),
     APPLY_CASES,

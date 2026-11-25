@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
-from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, parse_wiring_template
+from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTemplate, parse_wiring_template
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import REPOSITORY_ROOT
 
@@ -128,9 +128,13 @@ def denial(outcome: HookOutcome) -> str | None:
     return decision["permissionDecisionReason"] if decision.get("permissionDecision") == "deny" else None
 
 
+def release_wiring_template() -> WiringTemplate:
+    return parse_wiring_template((REPOSITORY_ROOT / WIRING_TEMPLATE_PATH).read_text(), WIRING_TEMPLATE_PATH)
+
+
 def template_entries(event: str) -> list[tuple[str | None, str]]:
     """The matcher and command of every hook the release's template wires for an event, the auto-compact unit's included."""
-    template = parse_wiring_template((REPOSITORY_ROOT / WIRING_TEMPLATE_PATH).read_text(), WIRING_TEMPLATE_PATH)
+    template = release_wiring_template()
     unit_groups = template.auto_compact.hooks.get(event, []) if template.auto_compact else []
     return [
         (group.get("matcher"), hook["command"])
@@ -149,7 +153,7 @@ def doctor_project(folder: Path, **project_file: object) -> Path:
 
 def wire_auto_compact(project: Path, window: int) -> None:
     """The settings file as a kit run leaves it with the unit on: the release's own gate group, and the window."""
-    template = parse_wiring_template((REPOSITORY_ROOT / WIRING_TEMPLATE_PATH).read_text(), WIRING_TEMPLATE_PATH)
+    template = release_wiring_template()
     settings = {"autoCompactWindow": window, "precomputeCompactionEnabled": False, "hooks": template.auto_compact.hooks}
     settings_file = project / ".claude" / "settings.local.json"
     settings_file.parent.mkdir(exist_ok=True)

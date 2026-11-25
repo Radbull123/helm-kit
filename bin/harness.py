@@ -6243,9 +6243,14 @@ def read_json_or_none(path: Path) -> object:
         return None
 
 
+def project_claude_dir() -> Path:
+    """The folder of the settings files the project is wired in; HARNESS_CLAUDE_DIR names another for a test or a trial."""
+    return Path(os.environ.get(CLAUDE_DIR_ENV) or WORKSPACE_ROOT / ".claude")
+
+
 def env_blocker_findings(report: DoctorReport) -> None:
     """The .env blocker fails closed, so a missing file blocks every Read, Write and Edit, and a missing settings entry drops the protection."""
-    claude_dir = Path(os.environ.get(CLAUDE_DIR_ENV) or WORKSPACE_ROOT / ".claude")
+    claude_dir = project_claude_dir()
     hook_path = HARNESS_ROOT / "hooks" / ENV_BLOCKER_HOOK
     if not hook_path.is_file():
         report.problems.append(f".env blocker missing: {hook_path} (it fails closed, so every Read, Write and Edit is blocked until it is restored)")
@@ -6274,7 +6279,7 @@ def env_blocker_findings(report: DoctorReport) -> None:
 
 def env_blocker_wiring_paths() -> tuple[Path, ...]:
     """The settings files whose hook entries count: settings.json alone when the project is wired there."""
-    claude_dir = Path(os.environ.get(CLAUDE_DIR_ENV) or WORKSPACE_ROOT / ".claude")
+    claude_dir = project_claude_dir()
     if PROJECT.shared_wiring:
         return (claude_dir / "settings.json",)
     return (claude_dir / "settings.json", claude_dir / LOCAL_SETTINGS_FILE)
@@ -6294,7 +6299,7 @@ class WiredUnit:
 
 def wired_unit() -> WiredUnit:
     """The unit as the settings file the project is wired in holds it; a missing or unreadable file holds none."""
-    claude_dir = Path(os.environ.get(CLAUDE_DIR_ENV) or WORKSPACE_ROOT / ".claude")
+    claude_dir = project_claude_dir()
     settings = read_json_or_none(claude_dir / (SHARED_WIRING_FILE if PROJECT.shared_wiring else LOCAL_SETTINGS_FILE))
     if not isinstance(settings, dict):
         return WiredUnit(gate=False, window=None)
@@ -6302,11 +6307,11 @@ def wired_unit() -> WiredUnit:
     groups = hooks.get("PreCompact") if isinstance(hooks, dict) else None
     gate = any(
         isinstance(group, dict) and group.get("matcher") == "auto"
-        and any(AUTO_COMPACT_GATE_HOOK in str(hook.get("command") or "") for hook in group.get("hooks") or [] if isinstance(hook, dict))
+        and any(AUTO_COMPACT_GATE_HOOK in active_shell_text(str(hook.get("command") or "")) for hook in group.get("hooks") or [] if isinstance(hook, dict))
         for group in (groups if isinstance(groups, list) else [])
     )
     window = settings.get(AUTO_COMPACT_WINDOW_KEY)
-    return WiredUnit(gate=gate, window=window if isinstance(window, int) and not isinstance(window, bool) else None)
+    return WiredUnit(gate=gate, window=window if is_whole_number(window) else None)
 
 
 def installed_tag() -> str:
@@ -6329,9 +6334,12 @@ def state_folder_problem(state_dir: Path) -> str | None:
     return f"auto-compact state folder cannot be written: {nearest} {cause}, so the gate lets every compaction through without waiting for a handoff; {fix}"
 
 
-def load_hook_module(file_name: str, module_name: str) -> object:
-    """A module of this copy's hooks folder, loaded by path with that folder on sys.path while it loads, because it imports its siblings."""
-    hooks_dir = next(folder for folder in SETTINGS_MODULE_DIRS if (folder / file_name).is_file())
+def load_hook_module(file_name: str, module_name: str) -> object | None:
+    """A module of this copy's hooks folder, loaded by path with that folder on sys.path while it loads, because it
+    imports its siblings; None when neither hooks folder holds the file."""
+    hooks_dir = next((folder for folder in SETTINGS_MODULE_DIRS if (folder / file_name).is_file()), None)
+    if hooks_dir is None:
+        return None
     sys.path.insert(0, str(hooks_dir))
     try:
         module_spec = importlib.util.spec_from_file_location(module_name, hooks_dir / file_name)
@@ -6350,19 +6358,32 @@ FORCED_REASON_TEXT = {
 }
 
 
+def is_whole_number(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def forced_compaction_warnings(state_dir: Path, band_tokens: int) -> list[str]:
     """One warning for each compaction the gate logged in the last 7 days; `band_tokens` is how far under the soft limit a
     `near_limit` one was."""
     since = datetime.now(UTC) - timedelta(days=FORCED_COMPACTION_DAYS)
     try:
-        lines = load_hook_module(AUTO_COMPACT_STATE_FILE, AUTO_COMPACT_STATE_MODULE_NAME).forced_since(state_dir, since)
+        state_module = load_hook_module(AUTO_COMPACT_STATE_FILE, AUTO_COMPACT_STATE_MODULE_NAME)
+        if state_module is None:
+            return [
+                f"auto-compact: the forced-compaction log could not be read: {HARNESS_ROOT / 'hooks' / AUTO_COMPACT_STATE_FILE} "
+                f"is not a file; restore it with: git -C {HARNESS_ROOT} checkout -f {installed_tag()}"
+            ]
+        lines = state_module.forced_since(state_dir, since)
     except Exception as error:  # noqa: BLE001 - a log doctor cannot read is a warning, never a crash
         return [f"auto-compact: the forced-compaction log could not be read: {type(error).__name__}: {error}"]
     warnings = []
     for line in lines:
         reason = FORCED_REASON_TEXT.get(str(line.get("reason")))
-        if reason is not None:
-            facts = {"tokens": line.get("tokens") or 0, "ceiling": line.get("ceiling") or 0, "band": band_tokens}
+        session_id = line.get("session_id")
+        # A log line is data the gate wrote, never trusted into doctor's output: the kit reads its first `N problem(s)` line.
+        readable = isinstance(session_id, str) and state_module.SESSION_ID_PATTERN.fullmatch(session_id)
+        if reason is not None and readable and all(is_whole_number(line.get(name)) for name in ("tokens", "ceiling")):
+            facts = {"tokens": line["tokens"], "ceiling": line["ceiling"], "band": band_tokens}
             warnings.append(f"auto-compact: session {line.get('session_id')} at {line.get('at')} {reason.format(**facts)}")
     return warnings
 

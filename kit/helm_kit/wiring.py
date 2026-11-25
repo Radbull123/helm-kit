@@ -112,22 +112,27 @@ class ProjectWiring:
 
     def is_applied(self, tree: WiringTree, record: InstallRecord) -> bool:
         """Whether the record already holds what the project file asks of this release's unit, groups and values, and the
-        settings file still holds the values the record says the kit wrote; a file the owner changed is for `conflicts`."""
+        settings file still holds the values and the unit's gate groups the record says the kit wrote; a file the owner
+        changed is for `conflicts`."""
         unit = tree.wiring_template.auto_compact
         values = self.desired(tree).values
         recorded_hooks = record.settings_entries.get(HOOKS_KEY, {})
         unit_groups = [(event, group) for event, groups in (unit.hooks.items() if unit else ()) for group in groups]
         groups_match = all((group in recorded_hooks.get(event, [])) is bool(values) for event, group in unit_groups)
-        return groups_match and record.settings_values == values and self._holds_recorded_values(record)
+        recorded_unit_groups = [(event, group) for event, group in unit_groups if group in recorded_hooks.get(event, [])]
+        return groups_match and record.settings_values == values and self._holds_recorded_unit(record, recorded_unit_groups)
 
-    def _holds_recorded_values(self, record: InstallRecord) -> bool:
-        if not record.settings_values:
+    def _holds_recorded_unit(self, record: InstallRecord, recorded_groups: list[tuple[str, JsonObject]]) -> bool:
+        if not record.settings_values and not recorded_groups:
             return True
         try:
             document = ClaudeSettings.load(self.settings_path).document
         except SettingsFileError:
             return False
-        return all(document.get(key) == written for key, written in record.settings_values.items())
+        settings_hooks = document.get(HOOKS_KEY)
+        settings_hooks = settings_hooks if isinstance(settings_hooks, dict) else {}
+        holds_values = all(document.get(key) == written for key, written in record.settings_values.items())
+        return holds_values and all(group in (settings_hooks.get(event) or []) for event, group in recorded_groups)
 
     def conflicts(self, tree: WiringTree, record: InstallRecord, with_codex: bool = False) -> list[str]:
         """What stands in the way of this tree's wiring; nothing is written while the list is not empty."""

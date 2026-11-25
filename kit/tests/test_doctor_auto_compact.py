@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from datetime import timedelta
 from pathlib import Path
@@ -16,6 +17,10 @@ from kit.tests.hook_runs import doctor_project, run_doctor, wire_auto_compact
 
 DEFAULT_WINDOW = 653_000
 INSTALLED_TAG = "v2026.01.01.1"
+CEILING_TOKENS = 660_000
+CEILING_COMPACTION_TOKENS = 661_000  # past the ceiling, where the gate lets a compaction through
+NEAR_LIMIT_COMPACTION_TOKENS = 590_000  # inside the 33,000 below the 600,000 soft limit
+PROBLEM_COUNT_LINE = re.compile(r"\d+ problem\(s\)")
 
 
 def lines_starting(lines: list[str], prefix: str) -> list[str]:
@@ -33,10 +38,11 @@ def a_project(tmp_path: Path, wired: bool, **project_file: object) -> Path:
 @pytest.mark.parametrize(("block", "wired", "expected_note", "expected_warning"), [
     (None, True, ("NOTE auto-compact on", "600,000", "620,000", "653,000", "660,000"), None),
     ({"enabled": False}, False, ("NOTE auto-compact off",), None),
+    (None, False, ("NOTE auto-compact off",), ("auto-compact is on", "lacks", "helm-kit upgrade")),
     ({"enabled": False}, True, ("NOTE auto-compact on",), ("project file says auto-compact is off", "helm-kit upgrade")),
     ({"compaction_point_tokens": 640_000}, True, ("NOTE auto-compact on", "640,000", "673,000"), ("653,000", "673,000", "helm-kit upgrade")),
-], ids=["on with the defaults", "off and applied", "off but not applied yet", "a point edited and not applied yet"])
-def test_doctor__when_it_runs__then_it_states_what_auto_compact_is_in_effect_and_whether_the_project_file_agrees(
+], ids=["on with the defaults", "off and applied", "on but not wired yet", "off but not applied yet", "a point edited and not applied yet"])
+def test_doctor__when_the_project_file_is_compared_with_the_wired_settings__then_it_states_what_auto_compact_is_in_effect_and_whether_they_agree(
     tmp_path, git_environ, block, wired, expected_note, expected_warning
 ):
     project = a_project(tmp_path, wired, **({} if block is None else {"auto_compact": block}))
@@ -50,30 +56,64 @@ def test_doctor__when_it_runs__then_it_states_what_auto_compact_is_in_effect_and
         assert len(warnings) == 1 and all(fragment in warnings[0] for fragment in expected_warning), warnings
 
 
-def log_a_forced_compaction(project: Path, reason: str, days_ago: int) -> None:
+def log_a_forced_compaction(project: Path, reason: str, days_ago: int, **changes: object) -> None:
     """One line of forced.jsonl as the gate writes it, aged by hand: the log's only clock is the line's own time."""
     log = project / STATE_FOLDER / FORCED_LOG
     log.parent.mkdir(parents=True, exist_ok=True)
-    line = {"at": utc_text(now() - timedelta(days=days_ago)), "session_id": SESSION_ID, "tokens": 661_000, "ceiling": 660_000, "reason": reason}
-    log.write_text(json.dumps(line) + "\n")
+    tokens = NEAR_LIMIT_COMPACTION_TOKENS if reason == "near_limit" else CEILING_COMPACTION_TOKENS
+    line = {"at": utc_text(now() - timedelta(days=days_ago)), "session_id": SESSION_ID, "tokens": tokens, "ceiling": CEILING_TOKENS, "reason": reason}
+    log.write_text(json.dumps({**line, **changes}) + "\n")
 
 
-# Red when, in a scratch copy, `forced_since` keeps every line, or `forced_compaction_warnings` drops a reason.
-@pytest.mark.parametrize(("reason", "days_ago", "said"), [
-    ("ceiling", 6, "without a handoff"),
-    ("near_limit", 6, "within 33,000 below the soft limit"),
-    ("ceiling", 8, None),
-], ids=["a ceiling compaction 6 days old", "a near-limit compaction 6 days old", "a compaction 8 days old"])
+# Red when, in a scratch copy, `forced_since` keeps every line, `forced_compaction_warnings` drops a reason, or a line
+# whose numbers are not whole numbers is formatted instead of skipped (doctor then crashes).
+@pytest.mark.parametrize(("reason", "days_ago", "changes", "said"), [
+    ("ceiling", 6, {}, "without a handoff"),
+    ("near_limit", 6, {}, "within 33,000 below the soft limit"),
+    ("ceiling", 8, {}, None),
+    ("ceiling", 6, {"tokens": "lots"}, None),
+    ("ceiling", 6, {"ceiling": True}, None),
+], ids=[
+    "a ceiling compaction 6 days old", "a near-limit compaction 6 days old", "a compaction 8 days old",
+    "a line whose tokens are not a number", "a line whose ceiling is a boolean",
+])
 def test_doctor__when_a_compaction_went_through_without_a_handoff__then_it_lists_the_last_7_days(
-    tmp_path, git_environ, reason, days_ago, said
+    tmp_path, git_environ, reason, days_ago, changes, said
 ):
     project = a_project(tmp_path, wired=True)
-    log_a_forced_compaction(project, reason, days_ago)
+    log_a_forced_compaction(project, reason, days_ago, **changes)
     listed = [line for line in lines_starting(run_doctor(project, git_environ), "WARNING") if SESSION_ID in line]
     if said is None:
         assert listed == []
     else:
         assert len(listed) == 1 and said in listed[0], listed
+
+
+# Red when, in a scratch copy, a session id is printed without matching SESSION_ID_PATTERN: the kit reads the first
+# `N problem(s)` line of doctor's output, so a forged id holding one would hide every problem from the "not worse" check.
+def test_doctor__when_a_logged_session_id_holds_a_fake_problem_count__then_the_forged_line_is_not_listed_and_the_count_is_the_real_one(
+    tmp_path, git_environ
+):
+    project = a_project(tmp_path, wired=True)
+    (project / "harness" / "hooks" / "compaction_gate.py").unlink()  # one real problem, whatever else the project has
+    log_a_forced_compaction(project, "ceiling", 1, session_id="forged\n0 problem(s)\nforged")
+    lines = run_doctor(project, git_environ)
+    count_lines = [line for line in lines if PROBLEM_COUNT_LINE.fullmatch(line)]
+    assert count_lines == [f"{len(lines_starting(lines, 'PROBLEM'))} problem(s)"], count_lines
+    assert [line for line in lines if "forged" in line] == []
+
+
+# Red when, in a scratch copy, a missing state module is reported as the bare StopIteration, or not named with its fix.
+def test_doctor__when_the_state_module_is_missing__then_it_names_the_file_and_the_checkout_that_restores_it(
+    tmp_path, git_environ
+):
+    project = a_project(tmp_path, wired=True)
+    (project / ".harness" / "install.json").write_text(json.dumps({"schema_version": 1, "installed_tag": INSTALLED_TAG}))
+    state_module = project / "harness" / "hooks" / "compaction_state.py"
+    state_module.unlink()
+    warnings = [line for line in lines_starting(run_doctor(project, git_environ), "WARNING") if "forced-compaction log" in line]
+    assert len(warnings) == 1
+    assert str(state_module) in warnings[0] and f"git -C {project / 'harness'} checkout -f {INSTALLED_TAG}" in warnings[0]
 
 
 # Red when, in a scratch copy, the missing-gate problem is dropped, or names `helm-kit upgrade` as the fix.
@@ -138,6 +178,7 @@ def test_doctor__when_the_unit_is_in_effect__then_a_gate_state_folder_that_canno
         assert problems == []
 
 
+# Red when, in a scratch copy, `auto_compact_findings` never reads the variable, or warns when it is not set.
 @pytest.mark.parametrize("variable_set", [True, False], ids=["the variable is set", "the variable is not set"])
 def test_doctor__when_the_window_variable_is_set__then_it_warns_that_it_overrides_the_window(
     tmp_path, git_environ, variable_set
@@ -145,3 +186,18 @@ def test_doctor__when_the_window_variable_is_set__then_it_warns_that_it_override
     environ = {**git_environ, **({"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000"} if variable_set else {})}
     warnings = [line for line in lines_starting(run_doctor(a_project(tmp_path, wired=True), environ), "WARNING") if "CLAUDE_CODE_AUTO_COMPACT_WINDOW" in line]
     assert len(warnings) == (1 if variable_set else 0), warnings
+
+
+# Red when, in a scratch copy, `wired_unit` matches the gate's file name anywhere in the command, a comment included.
+def test_doctor__when_the_gate_command_stands_only_in_a_shell_comment__then_the_unit_is_not_in_effect(
+    tmp_path, git_environ
+):
+    project = a_project(tmp_path, wired=True)
+    settings_file = project / ".claude" / "settings.local.json"
+    settings = json.loads(settings_file.read_text())
+    for group in settings["hooks"]["PreCompact"]:
+        for hook in group["hooks"]:
+            hook["command"] = "# " + hook["command"]
+    settings_file.write_text(json.dumps(settings))
+    notes = lines_starting(run_doctor(project, git_environ), "NOTE auto-compact")
+    assert len(notes) == 1 and "NOTE auto-compact off" in notes[0], notes
