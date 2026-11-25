@@ -87,3 +87,12 @@ def test_collection__when_asked__then_it_lists_exactly_its_kind_each_as_its_own_
     listed = client.get(f"/api/{collection}").json()["items"]
     assert [item["id"] for item in listed] == ids
     assert listed == [client.get(f"/api/{collection}/{record_id}").json() for record_id in ids]
+
+
+def test_record_resource__when_asked_under_another_kind_s_collection__then_it_redirects_permanently_to_its_own(record_project):
+    client = api_client(record_project)
+    moved = client.get("/api/tasks/D-T-9001", follow_redirects=False)
+    unknown = client.get("/api/tasks/D-T-9999", follow_redirects=False)
+    assert (moved.status_code, moved.headers.get("location"), moved.headers.get("cache-control")) == (
+        308, "/api/decisions/D-T-9001", "no-store")
+    assert (unknown.status_code, "location" in unknown.headers) == (404, False)

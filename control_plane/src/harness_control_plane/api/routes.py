@@ -4,12 +4,15 @@ query model by one entry, and each route has a literal path the document names."
 from __future__ import annotations
 
 from collections.abc import Callable
+from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
-from starlette.status import HTTP_404_NOT_FOUND
+from starlette.responses import RedirectResponse, Response
+from starlette.status import HTTP_308_PERMANENT_REDIRECT, HTTP_404_NOT_FOUND
 
 from harness_control_plane.api.reading import collection_reply, record_reply
 from harness_control_plane.api.replies import CollectionReply, RecordReply
+from harness_control_plane.api.responses import API_REPLY_HEADERS
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.memory.graph import RELATION_OF_KIND
 from harness_control_plane.memory.records import Kind
@@ -30,12 +33,16 @@ def collection_endpoint(kind: Kind) -> Callable[[Request], CollectionReply]:
     return collection
 
 
-def record_endpoint(kind: Kind) -> Callable[[Request, str], RecordReply]:
-    def record(request: Request, record_id: str) -> RecordReply:
+def record_endpoint(kind: Kind) -> Callable[[Request, str], RecordReply | Response]:
+    def record(request: Request, record_id: str) -> RecordReply | Response:
         index = cache_of(request).current()
         found = index.records.get(record_id)
         if found is None:
             raise HTTPException(status_code=HTTP_404_NOT_FOUND)
+        if found.kind != kind:
+            # Built with the API's headers itself: FastAPI sends a returned Response as it is.
+            own_address = f"{api_router.prefix}/{RELATION_OF_KIND[found.kind]}/{quote(found.id, safe='')}"
+            return RedirectResponse(own_address, status_code=HTTP_308_PERMANENT_REDIRECT, headers=API_REPLY_HEADERS)
         return record_reply(index, found)
 
     return record
