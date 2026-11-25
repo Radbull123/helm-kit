@@ -388,7 +388,7 @@ def test_unlock__when_a_setting_is_no_valid_value__then_it_refuses_in_one_line_n
 @pytest.mark.parametrize(
     ("remove_front_end", "node", "expected"),
     [
-        (True, "22.12.0", ("the Control Plane's front end is not installed in", "npm ci --omit=dev --include=prod --ignore-scripts")),
+        (True, "22.12.0", ("the Control Plane's front end is not installed in", "npm ci --omit=dev --include=prod --no-dev --no-also --production --ignore-scripts")),
         (False, "22.11.0", ("node on PATH is 22.11.0", "^20.19.0 || >=22.12.0", "brew install node")),
         (False, None, ("node is not on PATH", "^20.19.0 || >=22.12.0", "brew install node")),
     ],
@@ -438,7 +438,7 @@ def test_harness_web__when_a_runtime_package_is_missing__then_it_starts_nothing_
     web = start_harness_web(project, owner_environ)
 
     assert web.ended(START_SECONDS) == 2, web.output()
-    assert all(part in web.output() for part in ("configuration did not load", "npm ci --omit=dev --include=prod --ignore-scripts")), web.output()
+    assert all(part in web.output() for part in ("configuration did not load", "npm ci --omit=dev --include=prod --no-dev --no-also --production --ignore-scripts")), web.output()
 
 
 @pytest.mark.parametrize(

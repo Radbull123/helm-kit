@@ -308,15 +308,31 @@ def test_install__when_the_release_has_a_front_end__then_its_locked_packages_are
 
 
 @pytest.mark.front_end
-@pytest.mark.parametrize("dev_setting_in", ["the shell", "the owner's npmrc"])
+@pytest.mark.parametrize(
+    ("name", "value", "in_shell"),
+    [
+        ("include", "dev", True),
+        ("include", "dev", False),
+        ("dev", "true", True),
+        ("production", "false", False),
+        ("also", "dev", True),
+    ],
+    ids=[
+        "include=dev in the shell",
+        "include=dev in the owner's npmrc",
+        "the deprecated dev=true in the shell",
+        "the deprecated production=false in the owner's npmrc",
+        "the deprecated also=dev in the shell",
+    ],
+)
 def test_install__when_the_owner_s_npm_settings_include_dev_packages__then_only_runtime_packages_are_installed(
-    host_project, released_kit, install_environ, dev_setting_in
+    host_project, released_kit, install_environ, name, value, in_shell
 ):
     tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    if dev_setting_in == "the shell":
-        install_environ = {**install_environ, "npm_config_include": "dev"}
+    if in_shell:
+        install_environ = {**install_environ, f"npm_config_{name}": value}
     else:
-        (Path(install_environ["HOME"]) / ".npmrc").write_text("include=dev\n")
+        (Path(install_environ["HOME"]) / ".npmrc").write_text(f"{name}={value}\n")
     outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
     assert outcome.exit_code == 0, outcome.text
     record = json.loads((host_project / WEB / INSTALLED_PACKAGES_FILE).read_text())
