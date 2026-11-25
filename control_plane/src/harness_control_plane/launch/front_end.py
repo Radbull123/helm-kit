@@ -105,14 +105,15 @@ def front_end_environment(environ: Mapping[str, str], api_origin: str, preferred
     }
 
 
-def node_lookup_path(environ: Mapping[str, str]) -> str:
-    return environ.get("PATH", os.defpath)
+def node_on_path(environ: Mapping[str, str]) -> str | None:
+    """The node `environ`'s PATH finds, the one Vite would run on; None when there is none."""
+    return shutil.which(NODE_PROGRAM, path=environ.get("PATH", os.defpath))
 
 
 def node_version(environ: Mapping[str, str]) -> str | None:
     """The version the node on `environ`'s PATH reports, asked with the environment Vite would get, so the owner key
     never reaches it; None when there is no node or it names no version."""
-    node = shutil.which(NODE_PROGRAM, path=node_lookup_path(environ))
+    node = node_on_path(environ)
     if node is None:
         return None
     try:
@@ -167,7 +168,7 @@ def front_end_problems(layout: HarnessLayout, environ: Mapping[str, str]) -> lis
     """Why Vite would not start from this copy, as unprefixed sentences: whoever prints them names itself first."""
     problems = []
     engines = web_engines(layout)
-    if shutil.which(NODE_PROGRAM, path=node_lookup_path(environ)) is None:
+    if node_on_path(environ) is None:
         wanted = engines if engines is not None and is_readable(engines) else NODE_WANTED_BY_THE_MANIFEST
         problems.append(NODE_MISSING.format(fix=NODE_FIX.format(wanted=wanted)))
     elif (range_problem := node_range_problem(engines, environ)) is not None:
