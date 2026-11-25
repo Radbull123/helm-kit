@@ -141,7 +141,7 @@ def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None
     parsed = parse_file(raw_text)
     record_id = scrub(str(parsed.front.get("id") or path.stem))
     body = parse_body(parsed.body)
-    front = {key: scrub_value(value) for key, value in parsed.front.items()}
+    front = {scrub(key): scrub_value(value) for key, value in parsed.front.items()}
     if place is not None:
         front["place"] = place
     if kind == "evidence":

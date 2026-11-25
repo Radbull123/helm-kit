@@ -64,9 +64,14 @@ SECRET = "leak.9001@example.invalid"  # an invented email, which the scrub repla
 PLACEHOLDER = "[email]"
 SCRUB_ROADMAP = {"module": SECRET, "features": [{"id": "BIL-901", "title": f"Send the invoice to {SECRET}", "status": SECRET}]}  # 1 roadmap module, 2 title, 3 status
 REPLACED_DECISION = f"D-T-9002 {SECRET}"  # the decision a correction replaces, shown as the answer's replaced one
+# A front-matter key is only [a-z_], so no email fits there: an invented key-shaped token, which the scrub replaces with [token].
+KEY_SECRET = "pk_" + "inventedkey" * 2
+BOARD_MODULE = "shipping"  # a second roadmap, so its planted feature id shows on a board of its own
+SCRUB_BOARD_ROADMAP = {"module": BOARD_MODULE, "features": [{"id": f"SHP-901 {SECRET}", "title": "Ship the invoice", "status": "pending"}]}
 SCRUB_MEMORY_FILES = {
     "STANDARD.md": "# STANDARD\n",
     f"modules/{MODULE}/roadmap.json": json.dumps(SCRUB_ROADMAP) + "\n",
+    f"modules/{BOARD_MODULE}/roadmap.json": json.dumps(SCRUB_BOARD_ROADMAP) + "\n",  # 19 roadmap feature id
     "inbox/helm/Q-billing-9001.md": record_text({"id": "Q-billing-9001", "status": "open", "module": SECRET,  # 4 module
         "recorded_at": "2026-03-01T09:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
         "# Q-billing-9001 · Who gets the invoice?\n\n## Question\nWhich address?\n"),
@@ -88,7 +93,7 @@ SCRUB_MEMORY_FILES = {
         "# E-9001 · Which contact?\n\n## Options\nA or B.\n"),
     f"modules/{MODULE}/evidence/EV-billing-9001.md": record_text({"id": "EV-billing-9001", "feature": "BIL-901",
         "criterion": "Each invoice names a contact", "result": "pass", "recorded_at": SECRET,  # 16 recorded_at
-        "recorded_by": "claude-code", "source": "review"}, ""),
+        "recorded_by": "claude-code", "source": "review", KEY_SECRET: "yes"}, ""),  # 20 a front key
     f"modules/{MODULE}/evidence/EV-billing-9002.md": record_text({"id": f"EV-billing-9002 {SECRET}", "feature": "BIL-901",  # 17 id, among BIL-901's related
         "criterion": "Each invoice names its sender", "result": "pass", "recorded_at": "2026-03-03T09:00:00Z",
         "recorded_by": "claude-code", "source": "review"}, ""),
@@ -98,3 +103,4 @@ SCRUB_MEMORY_FILES = {
 SCRUB_RECORD_PATHS = ["/api/tasks/BIL-901", "/api/questions/Q-billing-9001", "/api/questions/Q-billing-9002",
                       "/api/decisions/D-T-9001", "/api/escalations/E-9001", "/api/evidence/EV-billing-9001",
                       "/api/actions/A-billing-9001"]
+SCRUB_BOARD_PATH = f"/board/{BOARD_MODULE}"
