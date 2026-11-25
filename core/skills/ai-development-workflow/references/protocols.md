@@ -14,10 +14,10 @@ waiting: none | {stage, worker name, Q-ids, since}
 
 | stage     | status  | rounds | worker name | reviewer name    | result (one line) |
 |-----------|---------|--------|-------------|------------------|-------------------|
-| design    | PENDING | 0      | design      | design-reviewer  |                   |
-| plan      | PENDING | 0      | plan        | plan-reviewer    |                   |
-| implement | PENDING | 0      | impl-t<N>   | spec-t<N>, quality-t<N>, branch-reviewer |  |
-| pr        | PENDING | 0      | pr-fixer-r<N> | pr-reviewer    |                   |
+| design    | PENDING | 0      | design-<ID> | design-reviewer-<ID>  |                   |
+| plan      | PENDING | 0      | plan-<ID>   | plan-reviewer-<ID>    |                   |
+| implement | PENDING | 0      | impl-t<N>-<ID>   | spec-t<N>-<ID>, quality-t<N>-<ID>, branch-reviewer-<ID> |  |
+| pr        | PENDING | 0      | pr-fixer-r<N>-<ID> | pr-reviewer-<ID>    |                   |
 
 ## dispatches (one row per Agent call, written before it)
 | name | role | model, effort (classifier) | classifier stderr line, or fallback and why | rung up from |
@@ -74,7 +74,7 @@ Advance when all three hold: verdict is `Approve.`; no `P0` or `P1` line; the Re
 
 ## Gate evidence
 
-Every verdict of a stage's gate — `design-reviewer`, `plan-reviewer`, `branch-reviewer`, `pr-reviewer`, every round, approve or reject — becomes evidence on the feature before the loop goes on. One record per `Gate:` line:
+Every verdict of a stage's gate — `design-reviewer-<ID>`, `plan-reviewer-<ID>`, `branch-reviewer-<ID>`, `pr-reviewer-<ID>`, every round, approve or reject — becomes evidence on the feature before the loop goes on. One record per `Gate:` line:
 
 ```sh
 harness evidence <m> --feature <ID> --criterion "<item>" --checker "<reviewer name> round <n>" \
@@ -83,14 +83,14 @@ harness evidence <m> --feature <ID> --criterion "<item>" --checker "<reviewer na
 
 | Reviewer | `--criterion` | `--artifact-rev` |
 |---|---|---|
-| `design-reviewer` | `design gate` | `BASE_SHA`; the spec is uncommitted, so its path goes in `--ref` |
-| `plan-reviewer` | `plan gate` | `BASE_SHA`; the plan is uncommitted, so its path goes in `--ref` |
-| `branch-reviewer` | `review before PR` (the fresh review `helm:team-start` requires before a PR) | the worktree's `HEAD` |
-| `pr-reviewer` | each acceptance item id of the feature, one record per id | the PR's `HEAD_SHA` |
+| `design-reviewer-<ID>` | `design gate` | `BASE_SHA`; the spec is uncommitted, so its path goes in `--ref` |
+| `plan-reviewer-<ID>` | `plan gate` | `BASE_SHA`; the plan is uncommitted, so its path goes in `--ref` |
+| `branch-reviewer-<ID>` | `review before PR` (the fresh review `helm:team-start` requires before a PR) | the worktree's `HEAD` |
+| `pr-reviewer-<ID>` | each acceptance item id of the feature, one record per id | the PR's `HEAD_SHA` |
 
 - `BASE_SHA` for a design or plan gate: it is the code the artifact was made against, and a stage gate is not an acceptance item, so it never moves the feature's `artifact_rev`.
 - An acceptance item's evidence sets the feature's `artifact_rev` to its sha, and done counts only evidence at that sha. So every round that records acceptance evidence records every item, all at that round's `HEAD_SHA`, never a subset.
-- The task reviewers' (`spec-t<N>`, `quality-t<N>`) `Gate:` lines go in run.md's tasks table, not into Helm.
+- The task reviewers' (`spec-t<N>-<ID>`, `quality-t<N>-<ID>`) `Gate:` lines go in run.md's tasks table, not into Helm.
 
 ## Ready-check (orchestrator, before marking a stage DONE)
 
@@ -112,7 +112,7 @@ An answer is high certainty only when you can cite its source: the feature's bri
 2. **Nothing fits: raise it**, one `harness ask <m> …` per question, with the fields `helm:ask-desk` §2b lists: `--blocks <ID>` when the worker cannot go on without it, else `--feature <ID>`; the worker's `assumption` as `--recommendation`; at least two `--option`s; one `--checked` per record read in step 1. A question only the owner settles gets its marker (`helm:harness-log`). Check that `inbox/helm/Q-<m>-nnnn.md` exists.
 3. A question that blocks the feature → `harness feature <m> <ID> --status blocked` (ask-desk §3).
 4. run.md: stage `waiting`; `waiting: {stage, worker name, Q-ids, since}`.
-5. Commit the worktree first — a wait never starts with an uncommitted worktree (or, where the project names a gate hook, one that breaks what it requires) — then print the Q-ids and their questions in the terminal and stop. No poll, no cron, no loop.
+5. Commit the worktree first — a wait never starts with an uncommitted worktree (or, where the project names a gate hook, one that breaks what it requires) — then print the Q-ids and their questions in the terminal and end this run's part of the tick (SKILL.md §7). No poll, no cron.
 
 **On the next loop tick** (SKILL.md §7), for each Q-id in `waiting`:
 
@@ -120,4 +120,4 @@ An answer is high certainty only when you can cite its source: the feature's bri
 - `<Q-id>.escalated.md`, `.forwarded.md`, a `partial` question back in `inbox/helm/`, or nothing yet → still open.
 - An `<old-D-id>.corrected.md` for a decision the run cited → `harness qa <m> <old-D-id>`; the correction wins, and the worker that relied on the old one hears of it.
 
-Any Q-id still open → say which in the terminal and stop again. All answered → `harness feature <m> <ID> --status in_progress` if it was blocked; run.md `waiting: none` and the stage `RUNNING`; `SendMessage(to: "<worker name>")` with each answer and a one-line interpretation (a re-created worker gets the answers list pasted); continue the stage loop in SKILL.md §2.
+Any Q-id still open → say which in the terminal and end this run's part of the tick again. All answered → `harness feature <m> <ID> --status in_progress` if it was blocked; run.md `waiting: none` and the stage `RUNNING`; `SendMessage(to: "<worker name>")` (run.md's worker name, which ends in `-<ID>`) with each answer and a one-line interpretation (a re-created worker gets the answers list pasted); continue the stage loop in SKILL.md §2.

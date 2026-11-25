@@ -1,6 +1,6 @@
 # Stage briefs — the prompt bodies the orchestrator pastes
 
-Every dispatch is `Agent(subagent_type: <role>, name: <name>, description: <short>, model: <classifier>, effort: <classifier>, prompt: <brief>)`, with model and effort from the classifier run on this brief (`config.md` § Model and effort) and logged in run.md first. Every brief carries, in this order: the run header, the pasted context, the task, the rules, the return schema reminder. Names are the `SendMessage` address, so they are stable per stage (`design`, `plan`, `impl-t3`, `spec-t3`, `quality-t3`, `branch-reviewer`, `pr-fixer-r2`, `pr-reviewer`). Every gate verdict — `design-reviewer`, `plan-reviewer`, `branch-reviewer`, `pr-reviewer`, each round — is recorded by the orchestrator as evidence on the feature, one record per `Gate:` line, before the loop goes on (`protocols.md` § Gate evidence).
+Every dispatch is `Agent(subagent_type: <role>, name: <name>, description: <short>, model: <classifier>, effort: <classifier>, prompt: <brief>)`, with model and effort from the classifier run on this brief (`config.md` § Model and effort) and logged in run.md first. Every brief carries, in this order: the run header, the pasted context, the task, the rules, the return schema reminder. Names are the `SendMessage` address, so they are stable per stage and per run (`design-<ID>`, `plan-<ID>`, `impl-t3-<ID>`, `spec-t3-<ID>`, `quality-t3-<ID>`, `branch-reviewer-<ID>`, `pr-fixer-r2-<ID>`, `pr-reviewer-<ID>`). Every gate verdict — `design-reviewer-<ID>`, `plan-reviewer-<ID>`, `branch-reviewer-<ID>`, `pr-reviewer-<ID>`, each round — is recorded by the orchestrator as evidence on the feature, one record per `Gate:` line, before the loop goes on (`protocols.md` § Gate evidence).
 
 ## Run header (every brief)
 
@@ -23,7 +23,7 @@ You cannot reach a human. Your user is the orchestrator: every question goes in 
 
 ---
 
-## Design — worker `design` (`helm:designer`)
+## Design — worker `design-<ID>` (`helm:designer`)
 
 ```
 Run superpowers:brainstorming end to end. Do not summarize or skip its steps. The reviewer will check its artifacts.
@@ -39,7 +39,7 @@ Decide every test the spec names — each failure's test in the card and the tes
 Scope check: if the ask is several independent subsystems, say so in `concerns` and design only the first slice.
 ```
 
-## Design — reviewer `design-reviewer` (`helm:reviewer`)
+## Design — reviewer `design-reviewer-<ID>` (`helm:reviewer`)
 
 ```
 You review <RUN_DIR>/design/spec.md against the feature's acceptance items and brief, and the project brief.
@@ -50,7 +50,7 @@ Read-only. Return the verdict schema, its gate line `Gate: design gate — <pass
 
 ---
 
-## Plan — worker `plan` (`helm:planner`)
+## Plan — worker `plan-<ID>` (`helm:planner`)
 
 ```
 Run superpowers:writing-plans end to end. Do not summarize or skip its steps. The reviewer will check its artifacts.
@@ -63,7 +63,7 @@ Steps run from the worktree: `cd <WORKTREE> && <TEST_CMD> <path>`. Commit subjec
 Fold in: what the project brief says runs before a commit and a push, and the local test scope it allows (by default <CHECK_CMD> before a push and no wider test run); the migration rule it states, if any — where it says a schema change ships on its own, and the spec needs one, the plan's first task says so and stops there; whatever the project brief's Tests heading says a change must add in the same PR.
 ```
 
-## Plan — reviewer `plan-reviewer` (`helm:reviewer`)
+## Plan — reviewer `plan-reviewer-<ID>` (`helm:reviewer`)
 
 ```
 You review <RUN_DIR>/plan/plan.md against the spec and the project brief.
@@ -85,9 +85,9 @@ git -C <REPO_ROOT> worktree add <WORKTREE> -b <BRANCH_PATTERN> <BASE_SHA>
 Then prepare the worktree as the profile's **Worktree setup** says. Without one: `cp <REPO_ROOT>/.env <WORKTREE>/.env` when that file exists, then the install command the project brief names, run in `<WORKTREE>`.
 Record the path in run.md. Never `EnterWorktree`. Fill the `## implement tasks` table in run.md from the plan, one row per task.
 
-## Implement — worker `impl-t<N>` (`helm:developer`, fresh per task)
+## Implement — worker `impl-t<N>-<ID>` (`helm:developer`, fresh per task)
 
-Dispatch: `Agent(subagent_type: helm:developer, name: "impl-t<N>", model, effort)` from the classifier, run on this brief with the task's rules as its `acceptance`; written into run.md's dispatches table first. A `BLOCKED` or `DONE_WITH_CONCERNS` return is re-dispatched one rung up (`config.md`).
+Dispatch: `Agent(subagent_type: helm:developer, name: "impl-t<N>-<ID>", model, effort)` from the classifier, run on this brief with the task's rules as its `acceptance`; written into run.md's dispatches table first. A `BLOCKED` or `DONE_WITH_CONCERNS` return is re-dispatched one rung up (`config.md`).
 
 ```
 You are implementing Task <N>: <title>.
@@ -102,7 +102,7 @@ Ask before starting if anything is unclear (NEEDS_CONTEXT). Return BLOCKED rathe
 The worker schema. `verification` must contain the red run and the green run, quoted, and the commit sha in `artifacts`.
 ```
 
-## Implement — reviewer `spec-t<N>` (`helm:reviewer`)
+## Implement — reviewer `spec-t<N>-<ID>` (`helm:reviewer`)
 
 ```
 Spec compliance for Task <N>. The implementer's report is a hypothesis, not evidence.
@@ -116,7 +116,7 @@ Compare line by line: missing requirements (P1), extra unrequested work (P2), mi
 Read-only. Return the verdict schema.
 ```
 
-## Implement — reviewer `quality-t<N>` (`helm:reviewer`, only after `spec-t<N>` approved)
+## Implement — reviewer `quality-t<N>-<ID>` (`helm:reviewer`, only after `spec-t<N>-<ID>` approved)
 
 ```
 Code quality for Task <N>, range git -C <WORKTREE> diff <before>..<after>.
@@ -124,7 +124,7 @@ Lenses: helm:code-style (names encode role, named result types, named constants,
 Read-only. Return the verdict schema.
 ```
 
-## Implement — reviewer `branch-reviewer` (`helm:reviewer`, after the last task)
+## Implement — reviewer `branch-reviewer-<ID>` (`helm:reviewer`, after the last task)
 
 ```
 Whole-branch review: git -C <WORKTREE> diff <BASE_SHA>..HEAD against the plan (pasted) and the spec (pasted).
@@ -132,7 +132,7 @@ Every task delivered (P1 if not); nothing uncommitted (`git -C <WORKTREE> status
 Read-only. Return the verdict schema, its gate line `Gate: review before PR — <pass|fail> — <full sha of HEAD>`.
 ```
 
-## Implement — refactor pass `refactor-pass` (`helm:developer`, only when the diff adds logic)
+## Implement — refactor pass `refactor-pass-<ID>` (`helm:developer`, only when the diff adds logic)
 
 ```
 The branch is green and reviewed. Run the helm:code-style self-check over `git -C <WORKTREE> diff <BASE_SHA>..HEAD`, then a /helm:refactor-with-guru pass: surface smells from the refactoring.guru catalog, apply only behavior-preserving fixes that clearly improve the diff, re-run the affected tests (`<TEST_CMD> <path>`) after each edit and quote the pass, commit with a subject in the project brief's format, saying it is a refactor and what, with <FEATURE> = <ID>. Note the smells you chose not to fix. Write the notes to <RUN_DIR>/plan/refactor-notes.md. Never push.
@@ -142,7 +142,7 @@ The branch is green and reviewed. Run the helm:code-style self-check over `git -
 
 ## PR — open (orchestrator)
 
-1. `cd <WORKTREE> && <CHECK_CMD>` — quote the result. Red → dispatch `pr-fixer-r0` with the output; never fix it yourself.
+1. `cd <WORKTREE> && <CHECK_CMD>` — quote the result. Red → dispatch `pr-fixer-r0-<ID>` with the output; never fix it yourself.
 2. Write `<RUN_DIR>/pr/body.md` in the body shape the project brief gives (else as helm:pr-description writes it). Run `<PR_BODY_LINTER> < <RUN_DIR>/pr/body.md`; fix the draft on any hit.
 3. `git -C <WORKTREE> push -u origin <branch>`. This push, the PR's creation and every later push are external actions: wrap each in `harness act <m> --kind github-edit … --status requested` and its outcome, as `helm:harness-log` says.
 4. Open the pull request with the forge's tool (profile **Tools**) or `gh pr create`: repository `<REPO_SLUG>`, base the project's default branch, head `<branch>`, title in the project brief's commit-subject format with <FEATURE> = <ID>, plus the ticket where the project brief's Draft PR heading wants it, body from `<RUN_DIR>/pr/body.md`, draft. With `gh`: `gh pr create --repo <REPO_SLUG> --draft --base <default branch> --head <branch> --title … --body-file <RUN_DIR>/pr/body.md`.
@@ -150,7 +150,7 @@ The branch is green and reviewed. Run the helm:code-style self-check over `git -
 6. `ToolSearch("subscribe_pr_activity")`; call it if present. Otherwise read `gh pr checks <n>` and `gh api /repos/<REPO_SLUG>/pulls/<n>/comments` at the start of each PR round.
 7. Record `pr: #<n>` in run.md.
 
-## PR — reviewer `pr-reviewer` (`helm:reviewer`)
+## PR — reviewer `pr-reviewer-<ID>` (`helm:reviewer`)
 
 ```
 Review PR #<n> of <REPO_SLUG> as /helm:review-pr-full does. Nested dispatch may work from this role: send Pass A and Pass B below as two `Agent(subagent_type: general-purpose, model: opus)` calls in ONE message so they run concurrently, each owning its half of the file list, each told DO NOT POST TO GITHUB and to end with VERIFIED vs INFERRED lists. If the Agent tool is unavailable, run both passes yourself, one after the other. Either way, Step 3 verification is yours alone.
@@ -164,9 +164,9 @@ Map: request changes → Request Changes.; approve with nits → Approve. with P
 DO NOT POST ANYTHING TO GITHUB. Read-only. Return the verdict schema plus the bot-comment list. Its gate lines: one `Gate: <acceptance item id> — <pass|fail> — <HEAD_SHA>` for every acceptance item of the feature, each judged at HEAD_SHA.
 ```
 
-## PR — fixer `pr-fixer-r<N>` (`helm:developer`)
+## PR — fixer `pr-fixer-r<N>-<ID>` (`helm:developer`)
 
-Dispatch: `Agent(subagent_type: helm:developer, name: "pr-fixer-r<N>", model, effort)` from the classifier, run on this brief with the round's findings as its `acceptance`.
+Dispatch: `Agent(subagent_type: helm:developer, name: "pr-fixer-r<N>-<ID>", model, effort)` from the classifier, run on this brief with the round's findings as its `acceptance`.
 
 ```
 Round <N> on PR #<n>. Worktree <WORKTREE>.
@@ -178,4 +178,4 @@ Open the cited code before deciding. Fix CONFIRMED and PARTLY items in one batch
 Return the worker schema with the commit sha and the list of threads replied to.
 ```
 
-After the fixer returns: `cd <WORKTREE> && <CHECK_CMD>` (quote it) → `git -C <WORKTREE> push` → re-dispatch `pr-reviewer` (`SendMessage` to continue it) → record its gate evidence at the new HEAD_SHA → repeat until `Approve.` with no `P0`/`P1`. Each push is one bot round, against the budget the project brief's Review bot heading gives, if any; the orchestrator's nine internal rounds happen before a push.
+After the fixer returns: `cd <WORKTREE> && <CHECK_CMD>` (quote it) → `git -C <WORKTREE> push` → re-dispatch `pr-reviewer-<ID>` (`SendMessage` to continue it) → record its gate evidence at the new HEAD_SHA → repeat until `Approve.` with no `P0`/`P1`. Each push is one bot round, against the budget the project brief's Review bot heading gives, if any; the orchestrator's nine internal rounds happen before a push.
