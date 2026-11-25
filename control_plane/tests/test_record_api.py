@@ -8,9 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from control_plane.tests.control_plane_runs import MEMORY_FOLDER, api_client
+from control_plane.tests.control_plane_runs import MEMORY_FOLDER, api_client, memory_locations
 from control_plane.tests.record_memory import LONG_GOAL, LONG_TEXT, LONG_TITLE, MODULE, RECORD_MEMORY_FILES, ROADMAP, TASK_CREATED_AT
-from harness_control_plane.layout import ProjectLocations
 from kit.tests.helm_kit_runs import make_repo
 
 TASK_FIELDS = {"iteration": "I1", "priority": 2, "depends_on": [], "decision_refs": ["D-T-9001"], "passes_review": False,
@@ -111,6 +110,5 @@ def test_record_mentions__when_an_id_starts_the_second_line_of_a_field_value__th
     files = {**RECORD_MEMORY_FILES, f"modules/{MODULE}/roadmap.json": json.dumps({**ROADMAP, "features": [feature]}) + "\n"}
     workspace = tmp_path / "project"
     memory = make_repo(workspace / MEMORY_FOLDER, git_environ, files)
-    locations = ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
-    reply = api_client(locations).get("/api/tasks/BIL-901").json()
+    reply = api_client(memory_locations(workspace, memory)).get("/api/tasks/BIL-901").json()
     assert reply["mentions"] == [ref("D-T-9001", "decision"), ref("D-T-9002", "decision")]
