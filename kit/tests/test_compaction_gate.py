@@ -137,6 +137,13 @@ def second_attempt_after_a_new_usage_point(c: Conversation) -> Scenario:
     return c.compact(), Expected(2, None)
 
 
+def a_blocked_compaction_is_retried_and_allowed_at_the_ceiling(c: Conversation) -> Scenario:
+    c.context(630_000, 30)
+    assert c.compact().exit_code == 2
+    c.context(660_000, 20)
+    return c.compact(), Expected(0, "ceiling", ("ceiling",))
+
+
 SCENARIOS = [
     manual_compaction_at_630k,
     sub_agent_compaction_at_630k,
@@ -157,6 +164,7 @@ SCENARIOS = [
     a_counting_handoff_at_the_ceiling,
     second_attempt_with_no_new_usage_point,
     second_attempt_after_a_new_usage_point,
+    a_blocked_compaction_is_retried_and_allowed_at_the_ceiling,
 ]
 
 
