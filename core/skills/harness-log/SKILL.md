@@ -45,7 +45,7 @@ description: Record work in the project's memory (STANDARD v1.2) through the har
 | After it | Any | `act <m> --id A-<m>-nnnn --status succeeded --receipt "<url, id, version>"` (or `failed`, `uncertain`) |
 | You checked something | Any | `evidence <m> --criterion <AC id or claim> --checker "<who/what, version>" --artifact-rev <sha> --result pass --ref "<file:line, log, url>" [--feature <id>]` (or `fail`, `inconclusive`) |
 | A fact outlives the work | Any | `learn <m> --topic <file.md> --claim "…" --source "<file:line @ sha>" --observed-rev <sha>` (the topic file exists and is in `domain/INDEX.md`). `learn` refuses while the topic file or `domain/INDEX.md` holds uncommitted prose; let the writer's Stop hook commit it first. A new topic file and its one new INDEX row are the exception: create them, then run `learn`, and they are committed with the claim |
-| Session ends | Lead | Append the progress block to `modules/<m>/progress.md` directly. A sub-agent reports to its lead instead |
+| Session ends, or the lead's loop stops on its empty ticks | Lead | Append the progress block to `modules/<m>/progress.md` directly. A sub-agent reports to its lead instead |
 | You claim an item done, or end a session | Any | `complete <m> <item>`; then `doctor` (must be 0 problems) |
 
 **Rules**

@@ -61,9 +61,10 @@ Add `--why "<1–2 sentences>"` and `--source "<session, feature, date>"`, and s
 The CLI prints `Q-<m>-nnnn`. Check that `inbox/helm/Q-<m>-nnnn.md` exists before you go on.
 
 ## 3. While you wait
-- Do not wait in a loop and do not poll (STANDARD §11).
+- Do not wait in a loop and do not poll (STANDARD §11). The one wait allowed is the empty-tick count of `helm:team-start` The lead's loop: at most 3 ticks with nothing to do, then a full stop.
+- A blocking question stops only the work it names. Your loop goes on with the next unblocked item. A blocked feature counts toward an empty tick only when nothing else is left.
 - If the question blocks the feature you are on, run `harness feature <m> <id> --status blocked`.
-- Keep the question id for this session's progress block, which you write at session end (harness-log "Session ends"): `Questions: asked Q-…` and `Blockers: Q-…`. The question file already blocks the feature (team-start ready rule), so nothing is lost if the session stops first.
+- Keep the question id for this session's progress block, which you write at session end, or when your loop stops on its empty ticks (harness-log "Session ends"): `Questions: asked Q-…` and `Blockers: Q-…`. The question file already blocks the feature (team-start ready rule), so nothing is lost if the session stops first.
 - Take another feature by team-start's rule ("Pick the next feature").
 - Before each new task, look at `outbox/<m>/` for the answer.
 
@@ -72,7 +73,7 @@ An outbox file arrives as `outbox/<m>/<Q-id>.answered.md` or `outbox/<m>/<old-D-
 
 | File | Do |
 |---|---|
-| `<Q-id>.answered.md` | Read it. Run `harness qa <m> <Q-id>`. Work to the decision it names. Set a feature you marked `blocked` back with `harness feature <m> <id> --status in_progress` when you resume it. Note `Questions: answered Q-…` for the session-end progress block |
+| `<Q-id>.answered.md` | Read it. Run `harness qa <m> <Q-id>`. Work to the decision it names. Set a feature you marked `blocked` back with `harness feature <m> <id> --status in_progress` when you resume it. Note `Questions: answered Q-…` for the next progress block (session end or loop stop) |
 | `<old-D-id>.corrected.md` | Read it. Run `harness qa <m> <old-D-id>`. The correction wins over the old decision, even where `decision_refs` still lists the old one |
 | `<Q-id>.escalated.md`, `.forwarded.md` | Still open. Keep it in `Blockers:` and keep working on other features |
 | A `partial` question back in `inbox/helm/` | Not settled (§10). Keep it in `Blockers:` |
@@ -89,6 +90,6 @@ The `qa.md` block is always written by the CLI, never by hand (STANDARD §6.4). 
 | Judging fits while an outbox answer is unfiled | `harness qa` on it first |
 | Writing `inbox/helm/Q-….md` or a `qa.md` block by hand | `harness ask`, `harness qa` |
 | Empty Already checked | One `--checked` per record you read, including "absent" |
-| Writing a progress block in the middle of the session | Keep the id; write the block once, at session end |
+| Writing a progress block in the middle of the session | Keep the id; write the block at session end or at a loop stop, never between |
 | Waiting for the answer in a loop | Mark the feature blocked, then take another |
 | Running `harness` against a dry-run root without `HARNESS_MEMORY_ROOT` | It writes to the live memory; set the variable |

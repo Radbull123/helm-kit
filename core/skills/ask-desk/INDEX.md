@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.1.1 |
+| Version | 0.2.0 |
 | Status | sandbox draft; not installed |
 | Install path (`<project>` is the project root, the folder that holds `harness/` and `.harness/`) | `<project>/harness/core/skills/ask-desk/SKILL.md` |
 | Owner | Helm build lead |
@@ -14,3 +14,4 @@
 |---|---|---|
 | 0.1.0 | 2026-10-27 | First draft: search before asking, cite an active decision, ask with the §6.2 flags, wait without a loop, `harness qa` on an answered or corrected file |
 | 0.1.1 | 2026-10-27 | Review fixes (one round): no mid-session progress block, the id goes into the session-end block; reword form for new facts on an open question; `feature --status blocked` and back to `in_progress`; read 2 searches every row, revoked never fits; pending-review citation form and `--reopen` path; marker list replaced by the harness-log pointer; `--source` added; unfiled outbox answers get `harness qa` before any fit is judged. Proof and control re-run on fresh clones with a neutral fixture |
+| 0.2.0 | 2026-11-25 | REL-038: the empty-tick count of team-start's "The lead's loop" is the one wait allowed, and a blocking question stops only the work it names, so the loop goes on with the next unblocked item (D-T-0101). The progress block that carries the question id is written at session end or at a loop stop (D-T-0103). |
