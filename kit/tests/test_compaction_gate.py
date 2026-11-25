@@ -301,7 +301,7 @@ def test_gate__when_the_record_is_a_link_to_another_file__then_it_is_no_record_a
 
 INVENTED_TOKEN = "zebra-launch-codeword"
 INSTRUCTION_CHARACTER_LIMIT = 2_000
-KEPT_IN_THE_SUMMARY = ("session id", "loop", "skill", "pull request", "sub-agent", "next step")
+KEPT_IN_THE_SUMMARY = ("session id", "loop", "skill", "pull request", "sub-agent", "next step", "stopped its loop")
 WITHOUT_A_HANDOFF_ASK = "critical path"
 
 

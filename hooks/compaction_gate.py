@@ -54,6 +54,7 @@ SUMMARY_INSTRUCTIONS = (
     "Handoff: {handoff}\n"
     "Loop or skill in progress and its stage: for example helm-ritual, /loop with its prompt, or "
     "helm:ai-development-workflow and its stage.\n"
+    "For Helm: each lead that stopped its loop, what it waits on, and whether the owner stopped it.\n"
     "Open pull requests: the number, branch and state of each.\n"
     "Sub-agents still running, and what each was asked.\n"
     "Next step: the one thing to do first after this compaction.\n"

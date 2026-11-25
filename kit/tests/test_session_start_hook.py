@@ -192,6 +192,25 @@ def test_session_start__when_an_automatic_compaction_ran__then_helm_resumes_its_
     assert "without asking the owner" in context
 
 
+WAKEUP_TOOL = "ScheduleWakeup"
+
+
+# Red when, in a scratch copy, `KEEP_THE_LOOP` is dropped from `resume_lines`, is added for Helm's thread only, or is
+# appended in the compact branch of `start_lines` outside `resume_lines` (the last case: a compact start the gate never let through).
+@pytest.mark.parametrize(("session_id", "compacts_first", "told"), [
+    (HELM_SESSION_ID, True, True),
+    ("sess-lead", True, True),
+    ("sess-lead", False, False),
+], ids=["Helm's main thread after an allowed compaction", "a lead's main thread after an allowed compaction", "a compact start with no allowed compaction"])
+def test_session_start__when_a_session_starts__then_only_one_after_an_allowed_compaction_is_told_to_schedule_its_next_wakeup(
+    tmp_path, git_environ, session_id, compacts_first, told
+):
+    conversation = Conversation(installed_project(tmp_path / "project"), git_environ, session_id=session_id)
+    if compacts_first:
+        let_through_with_a_handoff(conversation)
+    assert (WAKEUP_TOOL in context_of(conversation.resume())) is told
+
+
 def a_file_that_is_no_handoff(c: Conversation, handoff: str) -> str:
     return "/etc/hosts"
 
