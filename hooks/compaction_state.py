@@ -63,8 +63,9 @@ def read_record(state_dir: Path, session_id: str) -> dict | None:
     return document if isinstance(document, dict) and document.get("session_id") == session_id else None
 
 
-def write_private_file(path: Path, text: str) -> None:
-    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, PRIVATE_FILE_MODE)
+def write_private_file(path: Path, text: str, write_flag: int = os.O_TRUNC) -> None:
+    """Writes `text` to a file only its owner can read; `write_flag` says whether it replaces (O_TRUNC) or appends (O_APPEND)."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | write_flag, PRIVATE_FILE_MODE)
     try:
         os.write(descriptor, text.encode("utf-8"))
     finally:
@@ -84,6 +85,11 @@ def write_record(state_dir: Path, session_id: str, document: dict) -> None:
         raise
 
 
+def record_document(session_id: str, cycle: str | None, blocked: dict | None, allowed: dict | None) -> dict:
+    """The one shape of a session's record: its latest block on the crossing, its allow, and no resume yet."""
+    return {"session_id": session_id, "cycle": cycle, "blocked": blocked, "allowed": allowed, "resumed_at": None}
+
+
 def blocked_in(record: dict | None, cycle: str | None) -> dict:
     """The record's blocked part when it belongs to this crossing, else nothing: a new crossing starts afresh."""
     blocked = record.get("blocked") if record is not None and record.get("cycle") == cycle else None
@@ -100,7 +106,7 @@ def record_block(state_dir: Path, session_id: str, cycle: str, usage_point: str,
         "tokens": tokens,
         "usage_point": usage_point,
     }
-    write_record(state_dir, session_id, {"session_id": session_id, "cycle": cycle, "blocked": blocked, "allowed": None, "resumed_at": None})
+    write_record(state_dir, session_id, record_document(session_id, cycle, blocked, allowed=None))
 
 
 def record_allow(
@@ -109,7 +115,7 @@ def record_allow(
     """The gate let a compaction through; SessionStart(compact) reads this to resume the loop, once."""
     earlier = blocked_in(read_record(state_dir, session_id), cycle)
     allowed = {"at": utc_text(now), "outcome": outcome, "tokens": tokens, "handoff": handoff}
-    write_record(state_dir, session_id, {"session_id": session_id, "cycle": cycle, "blocked": earlier or None, "allowed": allowed, "resumed_at": None})
+    write_record(state_dir, session_id, record_document(session_id, cycle, earlier or None, allowed))
 
 
 def last_block(state_dir: Path, session_id: str, cycle: str) -> BlockedState | None:
@@ -154,11 +160,7 @@ def log_forced(state_dir: Path, session_id: str, tokens: int, ceiling: int, reas
     path = state_dir / COMPACTION_FOLDER / FORCED_LOG_NAME
     path.parent.mkdir(parents=True, exist_ok=True)
     line = json.dumps({"at": utc_text(now), "session_id": session_id, "tokens": tokens, "ceiling": ceiling, "reason": reason})
-    descriptor = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, PRIVATE_FILE_MODE)
-    try:
-        os.write(descriptor, (line + "\n").encode("utf-8"))
-    finally:
-        os.close(descriptor)
+    write_private_file(path, line + "\n", os.O_APPEND)
 
 
 def forced_since(state_dir: Path, since: datetime) -> list[dict]:

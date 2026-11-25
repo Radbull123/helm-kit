@@ -1,10 +1,11 @@
 """Hand-off rule: pure functions that decide, from a session transcript, whether the session may stop.
 
-At the project's soft limit (600K context tokens by default) a session finishes its task, writes or updates its handoff, and tells its lead or Helm. At 800K
-it updates the handoff and hands off at once; a handoff counts at 800K only when written after the current crossing
-(the start of the latest run at or over 800K, since a compaction drops the context). A handoff counts only when the
-transcript shows a Write, Edit or MultiEdit that did not fail, of <project>/tmp/**/HANDOFF*.md; a bash-written file is
-not seen. The files read are the transcript (`load_entries`, which refuses anything but a regular file) and each handoff file's first 4 KB (`first_line`). Runs on Python 3.9+.
+At the project's soft limit (600K context tokens by default) a session finishes its task, writes or updates its
+handoff, and tells its lead or Helm. At 800K it updates the handoff and hands off at once; a handoff counts at 800K only when written after the
+current crossing (the start of the latest run at or over 800K, since a compaction drops the context). A handoff counts
+only when the transcript shows a Write, Edit or MultiEdit that did not fail, of <project>/tmp/**/HANDOFF*.md; a
+bash-written file is not seen. The files read are the transcript (`load_entries`, which refuses anything but a regular file) and each
+handoff file's first 4 KB (`first_line`). Runs on Python 3.9+.
 """
 
 from __future__ import annotations
@@ -210,7 +211,8 @@ class HandoffFile:
 
 
 class Verdict(Enum):
-    """What the gate decides about an automatic compaction: `compaction_verdict` gives all but NO_NEW_USAGE from the context and the handoff; the gate adds that one from its own state."""
+    """What the gate decides about an automatic compaction: `compaction_verdict` gives all but NO_NEW_USAGE from the
+    context and the handoff; the gate adds that one from its own state."""
 
     BELOW_LIMIT = "below_limit"
     HANDOFF = "handoff"
