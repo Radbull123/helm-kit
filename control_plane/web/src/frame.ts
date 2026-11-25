@@ -4,6 +4,9 @@ import { boardPath, DECISIONS_PATH, DESIGN_PATH, QUESTIONS_PATH, WAITING_PATH } 
 
 export const BRAND = 'Control Plane';
 export const SEARCH_PLACEHOLDER = 'Go to id (PROJ-001, Q-team-0001, D-T-0001) or search titles';
+export const QUESTIONS_NAV = 'questions';
+export const DECISIONS_NAV = 'decisions';
+export const WAITING_NAV = 'waiting';
 export const DESIGN_NAV = 'design';
 const TIME_PART_DIGITS = 2;
 
@@ -18,14 +21,14 @@ export function boardNav(module: string): string {
   return `board:${module}`;
 }
 
-// The waiting link carries no count: deciding what waits is REL-033's rule.
+// The waiting link carries no count: deciding what waits is a later slice's rule.
 export function navigationFor(memory: MemoryReply | undefined): readonly NavItem[] {
   const boards = (memory?.modules ?? []).map((module) => ({ key: boardNav(module), to: boardPath(module), label: `${capitalised(module)} board` }));
   return [
     ...boards,
-    { key: 'questions', to: QUESTIONS_PATH, label: 'Questions' },
-    { key: 'decisions', to: DECISIONS_PATH, label: 'Decisions' },
-    { key: 'waiting', to: WAITING_PATH, label: 'Waiting for you' },
+    { key: QUESTIONS_NAV, to: QUESTIONS_PATH, label: 'Questions' },
+    { key: DECISIONS_NAV, to: DECISIONS_PATH, label: 'Decisions' },
+    { key: WAITING_NAV, to: WAITING_PATH, label: 'Waiting for you' },
     { key: DESIGN_NAV, to: DESIGN_PATH, label: 'Design book' },
   ];
 }

@@ -1,4 +1,4 @@
-// What the screen says when the API gave no record: one sentence per problem, written here and not by the server.
+// What the screen says when a read gave no reply: one sentence per problem, written here and not by the server.
 import type { ApiProblem } from './client';
 
 const SERVER_DOWN_SENTENCE = "The Control Plane's server is not answering. Showing what was last read.";
