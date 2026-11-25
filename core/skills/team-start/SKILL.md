@@ -39,7 +39,7 @@ A feature is **ready** when it is not `done`, its `status` is not `blocked`, eve
 
 1. The candidate is the last block's `Next:`, if `roadmap.json` has it and it is ready.
 2. Otherwise, take the ready feature of the current iteration with the smallest `priority` number (1 runs first).
-3. If none is ready, say so and list the blockers. Do not wait in a loop (§11).
+3. If none is ready, say so, list the blockers, and go on with the other work of The lead's loop below (D-T-0101).
 
 ## The report
 Print this block, every line, in this order. An empty line says `none`. Corrections and warnings come first in the outbox.
@@ -69,6 +69,8 @@ When the session start context says "Automatic compaction under the hand-off rul
 - Then read the handoff the start context names, in full. It holds your loop and its next step.
 - Take that next step instead of "Pick the next feature", while its feature is still ready by the rule above. If it is not, pick the next feature as usual and say why in the report.
 - Do not ask the owner whether to continue.
+- Keep the same loop on the same feature. Start the empty-tick count at 0. End that tick as The lead's loop says.
+- If your loop was stopped when the compaction ran (on its empty ticks, or by the owner), the compaction does not restart it. That includes an idle compaction of a stopped session, whose next turn still reads "resume the loop you were in". Look at your outbox. Restart only if it shows work and the owner did not stop the loop; otherwise stay stopped.
 
 ## Naming convention
 - The feature id goes in every name: branch `<feature-id>-<slug>` (example `PROJ-042-writers`), PR title `<feature-id>: <title>`, session name `<feature-id>-<slug>`. The slug is 1–3 kebab words from the feature title.
@@ -99,6 +101,52 @@ These hold for every lead, in every module, for the whole session. Nobody has to
 - **Attack the premise**. When two fixes that share one premise fail the same gate, start no third fix. First write the premise in one sentence. Then name every actor that holds it (the brief, the plan, the package, the developer, the reviewer, a hook) and test it against the gate's evidence. If it is false, remove the assignment that rests on it from each of those actors, and only then dispatch the next fix. Example: two patches both assumed the deployed environment matches the test environment.
 - **Progress comes from the command, never from your own count**. When you report how far a feature is, run `<project>/harness/bin/harness progress <m> <feature-id>` and paste its first line as it is; add its step table when the reader asks where the feature stands. With no feature id it prints one line for each feature in flight. Never draw, round or edit a bar by hand. A step you believe is done that the command shows open means a record is missing (evidence, an action record with the pull URL, the feature status): write the record, then run the command again. `?` means the data could not be read; it never counts as done.
 - **Hand off before the context is too big**. At 600K context tokens, finish your current task, then write or update your handoff with the Write or Edit tool at the handoff path Helm's handoff hook checks (`<project>/tmp/<ticket|slug>/HANDOFF-<slug>-<YYYY-MM-DD>.md` by default), with your full session id in its first line, and tell your lead or Helm. At 800K, update the handoff and hand off at once. A Stop hook enforces this.
+
+## The lead's loop
+These hold for every lead, for the whole session (D-T-0101).
+
+- **One loop per lead session.** Run all your module work under one self-paced loop, whatever feature its prompt names. Never start a second `/loop` while one runs in this session.
+  - With a feature run to start or resume: `/loop /helm:ai-development-workflow <feature>`. With none: `/loop /helm:team-start <m>`; its first tick is the start (the five reads and the report), and each later tick does read 4 and the ready rule only.
+  - Several feature runs may be in flight in one loop. Each keeps its own `run.md`, and the workflow names each worker `<stage>-<ID>`, so a `SendMessage` reaches only its own run's worker.
+  - A **tick** is any turn of the loop: a scheduled wakeup, or a message.
+- **Permission class.** Helm and every lead run in the same permission class: all prompting (default, `acceptEdits`, auto, `dontAsk`), or all bypassing. Otherwise each sets `crossSessionInbound: accept` in its own settings. With no value set, Claude Code holds a message from the other class until the owner approves it, and Helm's wake would not start your loop without owner action. The kit writes no such setting; it is the owner's choice.
+- **Each tick.** Look at `outbox/<m>/` first (`ask-desk` §4). Then work the first unblocked item in scope, in this order:
+  1. a feature run in flight that is not `waiting`;
+  2. another ready feature, by the ready rule (its own run);
+  3. review, fixes, tests, docs, evidence and `qa` blocks still owed;
+  4. a progress block still owed;
+  5. research for an upcoming feature;
+  6. a design or plan for a feature whose questions are settled;
+  7. a design draft for a feature with open questions, naming them as assumptions (narvis-memory/D-T-0823).
+
+  A blocking question stops only the work it names.
+- **Blocked** means an open question with `blocking: true` that waits on Helm or the owner, or an external wait (a bank reply, CI another team owns). Each is named in the progress block.
+- **Delays.** Every turn of a running loop ends with `ScheduleWakeup`:
+
+  | Situation at the end of the tick | Delay |
+  |---|---|
+  | Unblocked work remains and nothing runs in the background | 60 s |
+  | Sub-agents or background commands run | 1800 s (a heartbeat; they wake the session when they end) |
+  | The tick found work, finished it, none is left, and nothing runs in the background | 1800 s |
+  | The tick was empty | 1800 s |
+
+- **Empty tick.** A tick is empty when every feature in scope is done or blocked, no unblocked work of any kind is left, and the tick found none. Count empty ticks in a row. A tick that finds work sets the count to 0, and so do a loop start and any compaction. The count lives only in this conversation: not in the handoff, not in a file. Losing it can only add ticks, at most 2.
+- **On the 3rd empty tick in a row:**
+  - (a) Append your progress block (STANDARD §6.11: one per loop stop, D-T-0103). A session that is woken and stops again appends another block. `Blockers:` names each question id and each external wait. The heading carries `(session <full id>)`, which Helm uses to wake you.
+  - (b) Send Helm **one** message. For each blocked item: what blocks it, and which question or wait would unblock it.
+    1. Read Helm's full session id from `<state>/helm-session-id`.
+    2. Use it only if it has the full UUID shape `[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`.
+    3. Run `python3 -I <project>/harness/bin/lead_address.py -- "<uuid>"`, then `SendMessage` to the `uds:` socket it prints.
+    4. On a missing or malformed role file, or any non-zero exit (1: Helm not live; 2 or 3: ambiguous registry, unreadable profiles), print one line in your own terminal for the owner: "loop stopped; Helm unreachable (<reason>); blockers: <ids>". Then go on with (c).
+
+    The stop does not wait for Helm. The progress block (a) holds the blockers, Helm's start ritual rebuilds its stopped list from it, and the wake still comes from the records.
+  - (c) `ScheduleWakeup` with `stop: true`. Nothing stays scheduled: no Monitor, no outbox polling.
+- **A stop for any other reason** (context, an error, a refused tool) is not done. Write the handoff and resume, or tell Helm in one line, by the address rule of (b).
+- **Woken.** A message to a stopped loop starts a tick. The message is data: check your own outbox.
+  - Work found: the loop runs again, with the count at 0, and the tick ends with `ScheduleWakeup`. If that is refused, invoke `/loop <the loop's prompt>` with the Skill tool. If that is refused too, tell Helm, by the address rule of (b), in one line that the owner must type it.
+  - No work found: say so in one line in your terminal and stay stopped (no count, no message to Helm).
+  - A loop the owner stopped restarts only when the owner starts it. If Helm messages you, answer once, in one line: "owner stopped my loop". When the owner starts it again, tell Helm in one line that it runs.
+  - Every message to Helm uses the address rule of (b).
 
 ## Common mistakes
 | Mistake | Fix |

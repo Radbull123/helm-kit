@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.2.0 |
+| Version | 1.3.0 |
 | Status | installed |
 | Install path (`<project>` is the project root, the folder that holds `harness/` and `.harness/`) | `<project>/harness/core/skills/team-start/SKILL.md` (with `review-step-before-pr.md`) |
 | Owner | Helm build lead |
@@ -14,3 +14,4 @@
 | 1.0.0 | before 2026-11-04 | Earlier history, not versioned: this INDEX did not exist until 1.2.0. |
 | 1.1.0 | 2026-11-04 | "Questions go up the chain" names the `ask-desk` skill. |
 | 1.2.0 | 2026-11-04 | "Attack the premise" bullet in "How a lead works", and the "two fixes failed" line points to it. |
+| 1.3.0 | 2026-11-25 | REL-038 (D-T-0101): new section "The lead's loop": one self-paced loop per lead session, its delays, the empty-tick count and the full stop after 3 empty ticks in a row, the one message to Helm, the wake, and one permission class for Helm and every lead. Resume mode keeps the same loop with the count at 0, and a loop stopped before the compaction stays stopped. "Pick the next feature" step 3 goes on with other work instead of waiting. The block at each stop follows D-T-0103. |
