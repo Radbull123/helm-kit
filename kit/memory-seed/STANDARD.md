@@ -221,7 +221,7 @@ Append-only, one block per session, or one per loop stop, ids and deltas only. E
 - Decisions: <ids>
 - Actions: <id> <status> (<receipt>)
 - Evidence: <id> <criterion> <result>
-- Blockers: <question ids>
+- Blockers: <question ids>; <external waits>
 - Open risks: <text>
 - Next: <feature id>
 ```
