@@ -9,11 +9,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
-from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, parse_wiring_template
-from helm_kit.runner import ToolRunner
+from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTemplate, parse_wiring_template
+from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import REPOSITORY_ROOT
 
 HOOKS_SOURCE = REPOSITORY_ROOT / "hooks"
+HARNESS_SOURCE = REPOSITORY_ROOT / "bin" / "harness.py"
 # Not the default `helm-memory`: a hook that ignored the project's `memory_dir` would then watch an empty folder.
 MEMORY_FOLDER = "records"
 HELM_SESSION_ID = "helm-main"
@@ -31,6 +32,14 @@ PROJECT_FILE: dict[str, object] = {
 class HookOutcome(NamedTuple):
     exit_code: int
     output: dict
+    errors: str
+
+
+class HookRun(NamedTuple):
+    """What a hook that may block, or print plain text, did: its exit code and both streams as they were."""
+
+    exit_code: int
+    stdout: str
     errors: str
 
 
@@ -75,20 +84,40 @@ def _outcome(exit_code: int, stdout: str, errors: str) -> HookOutcome:
     return HookOutcome(exit_code, json.loads(stdout) if stdout.strip() else {}, errors)
 
 
+def _run_script(
+    project: Path, script: Path, arguments: list[str], stdin_text: str, environ: Mapping[str, str]
+) -> CommandResult:
+    """A script of the project's harness copy started as Claude Code starts a hook: the bare interpreter, in the project."""
+    return ToolRunner(environ).run(
+        [sys.executable, "-S", script, *arguments],
+        cwd=project,
+        extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
+        stdin_text=stdin_text,
+    )
+
+
+def _start_hook(
+    project: Path, hook_file: str, payload: Mapping[str, object] | str, environ: Mapping[str, str]
+) -> CommandResult:
+    stdin_text = payload if isinstance(payload, str) else json.dumps(payload)
+    return _run_script(project, project / "harness" / "hooks" / hook_file, [], stdin_text, environ)
+
+
 def run_hook(project: Path, hook_file: str, payload: Mapping[str, object] | str, environ: Mapping[str, str]) -> HookOutcome:
     """`payload` as a `str` is sent as it is, so a test can send input that is not JSON.
 
     Every run must be clean, exit 0 with nothing on stderr: a hook's last-resort handler prints its error there and
     still exits 0, which would otherwise read as an allow.
     """
-    finished = ToolRunner(environ).run(
-        [sys.executable, "-S", project / "harness" / "hooks" / hook_file],
-        cwd=project,
-        extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
-        stdin_text=payload if isinstance(payload, str) else json.dumps(payload),
-    )
+    finished = _start_hook(project, hook_file, payload, environ)
     assert (finished.exit_code, finished.stderr) == (0, ""), f"{hook_file} did not run cleanly: {finished}"
     return _outcome(finished.exit_code, finished.stdout, finished.stderr)
+
+
+def run_blocking_hook(project: Path, hook_file: str, payload: Mapping[str, object] | str, environ: Mapping[str, str]) -> HookRun:
+    """Not checked for a clean run, unlike `run_hook`: a PreCompact gate exits 2 to block and prints plain text."""
+    finished = _start_hook(project, hook_file, payload, environ)
+    return HookRun(finished.exit_code, finished.stdout, finished.stderr)
 
 
 def run_shell(command: str, project: Path, environ: Mapping[str, str]) -> HookOutcome:
@@ -107,6 +136,40 @@ def denial(outcome: HookOutcome) -> str | None:
     return decision["permissionDecisionReason"] if decision.get("permissionDecision") == "deny" else None
 
 
+def release_wiring_template() -> WiringTemplate:
+    return parse_wiring_template((REPOSITORY_ROOT / WIRING_TEMPLATE_PATH).read_text(), WIRING_TEMPLATE_PATH)
+
+
 def template_entries(event: str) -> list[tuple[str | None, str]]:
-    template = parse_wiring_template((REPOSITORY_ROOT / WIRING_TEMPLATE_PATH).read_text(), WIRING_TEMPLATE_PATH)
-    return [(group.get("matcher"), hook["command"]) for group in template.hooks[event] for hook in group["hooks"]]
+    """The matcher and command of every hook the release's template wires for an event, the auto-compact unit's included."""
+    template = release_wiring_template()
+    unit_groups = template.auto_compact.hooks.get(event, []) if template.auto_compact else []
+    return [
+        (group.get("matcher"), hook["command"])
+        for group in [*template.hooks.get(event, []), *unit_groups]
+        for hook in group["hooks"]
+    ]
+
+
+def doctor_project(folder: Path, **project_file: object) -> Path:
+    """An installed project that also holds the harness command, so `harness doctor` can run in it."""
+    installed_project(folder, **project_file)
+    (folder / "harness" / "bin").mkdir(parents=True)
+    shutil.copy2(HARNESS_SOURCE, folder / "harness" / "bin" / "harness.py")
+    return folder
+
+
+def wire_auto_compact(project: Path, window: int) -> None:
+    """The settings file as a kit run leaves it with the unit on: the release's own gate group, and the window."""
+    template = release_wiring_template()
+    settings = {"autoCompactWindow": window, "precomputeCompactionEnabled": False, "hooks": template.auto_compact.hooks}
+    settings_file = project / ".claude" / "settings.local.json"
+    settings_file.parent.mkdir(exist_ok=True)
+    settings_file.write_text(json.dumps(settings, indent=2) + "\n")
+
+
+def run_doctor(project: Path, environ: Mapping[str, str]) -> list[str]:
+    """What `harness doctor` prints in the project, line by line; a traceback is a failed test, a problem is not."""
+    finished = _run_script(project, project / "harness" / "bin" / "harness.py", ["doctor"], "", environ)
+    assert "Traceback" not in finished.stderr, finished.stderr
+    return finished.stdout.splitlines()

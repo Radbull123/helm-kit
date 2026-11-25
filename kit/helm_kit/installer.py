@@ -6,7 +6,7 @@ import functools
 import shlex
 import shutil
 import signal
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -16,8 +16,8 @@ from helm_kit.commit_scan import CommitScan
 from helm_kit.harness_clone import HarnessClone, LocalChanges
 from helm_kit.install_record import InstallRecord, InstallRecordError
 from helm_kit.kit_repo import KitRepo, Tag
-from helm_kit.kit_tree import checked_out_tree, checked_out_wiring
-from helm_kit.claude_settings import SettingsFileError
+from helm_kit.kit_tree import WiringTree, checked_out_tree, checked_out_wiring
+from helm_kit.claude_settings import WINDOW_KEY, SettingsFileError
 from helm_kit.memory_seed import SEED_FOLDER, MemorySeed
 from helm_kit.module_skeleton import ModuleSeed, parse_module_option
 from helm_kit.outcome import (
@@ -51,7 +51,7 @@ from helm_kit.project_settings_file import (
 from helm_kit.project_tools import HarnessCli, HarnessEnvironment, failure_on_one_line
 from helm_kit.report import UNDO_LABEL, Caution, Report
 from helm_kit.runner import NotOwnRepository, Runner
-from helm_kit.wiring import ProjectWiring
+from helm_kit.wiring import OFF_SWITCH, ProjectWiring
 
 ALL_TOOLS = tuple(TOOL_FIXES)
 NOTHING_LISTED = "none"
@@ -80,6 +80,15 @@ MEMORY_CREATED_WITH_MODULES = "{folder}/ created with modules {names}"
 MEMORY_KEPT = "{folder}/ kept as it was"
 STANDARD_AS_RELEASE = "STANDARD files as in {tag}"
 HOOKS_WRITTEN = "{groups} hook group(s) and the Helm plugin in {settings}"
+AUTO_COMPACT_ON = (
+    "; auto-compact is on: a session compacts itself at {point:,} tokens (window {window:,}) once its handoff exists, "
+    "and at {ceiling:,} without one; precomputed summaries are off; to turn it off {off_switch} and run helm-kit upgrade"
+)
+AUTO_COMPACT_OFF = "; auto-compact is off"
+PROJECT_FILE_APPLIED = "{root} is already at {tag} ({commit}); .harness/project.json applied: auto-compact {state}"
+APPLY_UNDONE = "the settings file and the install record are as they were"
+SETTINGS_NOT_PUT_BACK = "could not put the settings file back: {error}"
+RECORD_NOT_PUT_BACK = "could not put the install record back: {error}"
 SKILLS_REGISTERED = "use them as helm:<name>; registered in {profiles}"
 CODEX_WRITTEN = "AGENTS.md and {links} skill link(s)"
 PANE_READY = "ready; start it in the project with: harness web --port {port}"
@@ -154,6 +163,17 @@ class UndoneRun:
     def closing(self, restored: str) -> list[str]:
         """`restored` says all is back, so it is said only when the undo left no note; the notes say what is not."""
         return [UNDO_FELL_SHORT, *self.undo_notes] if self.undo_notes else [restored]
+
+
+def undo_each_part(undo_parts: Iterable[tuple[Callable[[], object], str]]) -> list[str]:
+    """Runs every part of an undo, whatever failed before it; each failure becomes its note, filled with the error."""
+    undo_notes = []
+    for undo_part, note in undo_parts:
+        try:
+            undo_part()
+        except Exception as error:  # noqa: BLE001 - each part, and what follows, is undone whatever failed
+            undo_notes.append(note.format(error=error))
+    return undo_notes
 
 
 class Cancelled(KeyboardInterrupt):
@@ -251,7 +271,7 @@ class Installer:
                 "helm-kit rollback is the way back"
             )
         if target.commit == project.record.installed_commit:
-            return completed(f"{project.root} is already at {target.name} ({target.commit})")
+            return self._apply_project_file(project, target)
         self._refuse_before_moving(project, target)
         return self._move(project, target, fetch_first=True, verb=UPGRADE_VERB)
 
@@ -311,7 +331,12 @@ class Installer:
         root = project_path.resolve() if project_path.is_dir() else project_path
         try:
             settings = ProjectSettingsFile.for_install(
-                command.owner, command.memory_dir, profiles, command.codex, command.scope
+                owner=command.owner,
+                memory_dir=command.memory_dir,
+                profiles=profiles,
+                codex=command.codex,
+                scope=command.scope,
+                compaction_point_tokens=command.compaction_point_tokens,
             )
         except ProjectFileError as error:
             raise Refused(
@@ -410,7 +435,7 @@ class Installer:
             settings=settings,
             record=record,
             clone=clone,
-            wiring=ProjectWiring(root, settings.memory_dir, settings_path, self.runner),
+            wiring=ProjectWiring(root, settings.memory_dir, settings_path, self.runner, settings.auto_compact),
             memory=MemorySeed(memory_root, clone.path, self.runner),
             commit_scan=CommitScan(memory_root, clone.path / SEED_FOLDER, self.runner),
             environment=HarnessEnvironment(clone.path, self.runner),
@@ -470,10 +495,55 @@ class Installer:
     def _sync_packages(self, project: ProjectParts) -> str:
         return ", ".join(project.environment.sync()) or NOTHING_LISTED
 
+    def _apply_project_file(self, project: ProjectParts, target: Tag) -> Result:
+        """Upgrade at the release a project stands on: nothing moves, but `.harness/project.json` may ask for what the
+        wiring does not hold yet (the auto-compact switch), and a kit run is the only thing that writes a settings file."""
+        wiring = checked_out_wiring(project.clone.path)
+        if project.wiring.is_applied(wiring, project.record):
+            return completed(f"{project.root} is already at {target.name} ({target.commit})")
+        conflicts = project.wiring.conflicts(wiring, project.record, project.settings.codex)
+        refuse_if_any([Refusal(conflict) for conflict in conflicts])
+        settings_before, record_before = project.wiring.settings_bytes(), project.record.path.read_bytes()
+        self._report_tools()
+        undone = run_steps_or_undo(
+            [Step(HOOKS_LABEL, lambda: self._wire_with(project, wiring))],
+            undo=lambda: self._undo_apply(project, settings_before, record_before),
+            undone_fact=APPLY_UNDONE,
+            report=self.report,
+        )
+        if undone:
+            return failed(f"upgrade failed: {undone.failure}", *undone.closing(APPLY_UNDONE))
+        state = "on" if project.record.settings_values else "off"
+        return completed(
+            PROJECT_FILE_APPLIED.format(root=project.root, tag=target.name, commit=target.commit, state=state)
+        )
+
+    def _undo_apply(self, project: ProjectParts, settings_before: bytes | None, record_before: bytes) -> list[str]:
+        """Writes the settings file's and the record's bytes back, each whatever the other did."""
+        return undo_each_part(
+            (
+                (lambda: project.wiring.undo_settings_write(settings_before), SETTINGS_NOT_PUT_BACK),
+                (lambda: project.record.path.write_bytes(record_before), RECORD_NOT_PUT_BACK),
+            )
+        )
+
     def _wire(self, project: ProjectParts) -> str:
-        project.wiring.reconcile(checked_out_tree(project.clone.path), project.record)
+        return self._wire_with(project, checked_out_tree(project.clone.path))
+
+    def _wire_with(self, project: ProjectParts, tree: WiringTree) -> str:
+        """The hooks line; the run that first writes the auto-compact unit says so as a caution, with its numbers."""
+        had_unit = bool(project.record.settings_values)
+        project.wiring.reconcile(tree, project.record)
         hook_groups = sum(len(groups) for groups in project.record.kit_hooks.entries.values())
-        return HOOKS_WRITTEN.format(groups=hook_groups, settings=project.record.settings_file)
+        line = HOOKS_WRITTEN.format(groups=hook_groups, settings=project.record.settings_file)
+        window = project.record.settings_values.get(WINDOW_KEY)
+        if window is None:
+            return line + AUTO_COMPACT_OFF if had_unit else line
+        limits = project.settings.auto_compact
+        unit_line = line + AUTO_COMPACT_ON.format(
+            point=limits.compaction_point_tokens, window=window, ceiling=limits.ceiling_tokens, off_switch=OFF_SWITCH
+        )
+        return unit_line if had_unit else Caution(unit_line)
 
     def _wire_installed(self, project: ProjectParts) -> None:
         """The undo's wiring: the release it returns to needs to be wired, not to be installable today."""
@@ -524,17 +594,13 @@ class Installer:
         return RECORD_WRITTEN.format(path=INSTALL_RECORD_PATH, tag=project.record.installed_tag)
 
     def _undo_install(self, project: ProjectParts, memory_existed: bool, settings_before: bytes | None) -> list[str]:
-        undo_notes = []
-        undo_parts = (
-            (lambda: project.profile_marketplaces.forget(project.record.profile_folders), MARKETPLACE_NOT_FORGOTTEN),
-            (lambda: project.wiring.remove_all(project.record), WIRING_NOT_REMOVED),
-            (lambda: project.wiring.restore_settings(settings_before), WIRING_NOT_REMOVED),
+        undo_notes = undo_each_part(
+            (
+                (lambda: project.profile_marketplaces.forget(project.record.profile_folders), MARKETPLACE_NOT_FORGOTTEN),
+                (lambda: project.wiring.remove_all(project.record), WIRING_NOT_REMOVED),
+                (lambda: project.wiring.restore_settings(settings_before), WIRING_NOT_REMOVED),
+            )
         )
-        for undo_part, note in undo_parts:
-            try:
-                undo_part()
-            except Exception as error:  # noqa: BLE001 - each part, and the folders after, is undone whatever failed
-                undo_notes.append(note.format(error=error))
         shutil.rmtree(project.clone.path, ignore_errors=True)
         shutil.rmtree(project.root / CONTROL_FOLDER, ignore_errors=True)
         if not memory_existed:

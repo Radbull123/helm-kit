@@ -62,6 +62,14 @@ Names: branch <id>-<slug> · PR title "<id>: <title>" · session <id>-<slug>
 To record: <qa.md blocks for new answered and corrected files; status changes; other follow-ups>
 ```
 
+## After a compaction (resume mode)
+When the session start context says "Automatic compaction under the hand-off rule just ran", you are a lead resuming its loop, not starting fresh.
+
+- Run the five reads and print the report as above: the memory, not your summary, says where the module stands.
+- Then read the handoff the start context names, in full. It holds your loop and its next step.
+- Take that next step instead of "Pick the next feature", while its feature is still ready by the rule above. If it is not, pick the next feature as usual and say why in the report.
+- Do not ask the owner whether to continue.
+
 ## Naming convention
 - The feature id goes in every name: branch `<feature-id>-<slug>` (example `PROJ-042-writers`), PR title `<feature-id>: <title>`, session name `<feature-id>-<slug>`. The slug is 1–3 kebab words from the feature title.
 - The session name is also the `<session name>` in this session's progress block heading.

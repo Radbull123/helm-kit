@@ -10,14 +10,26 @@ command entries that name a file by its path.
 
 from __future__ import annotations
 
+import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from helm_kit.claude_settings import ClaudeSettings, HookEntries, JsonObject, SettingsFileError
+from pydantic import BaseModel, ConfigDict
+
+from helm_kit.claude_settings import (
+    HOOKS_KEY,
+    PRECOMPUTE_KEY,
+    WINDOW_KEY,
+    ClaudeSettings,
+    HookEntries,
+    JsonObject,
+    SettingsFileError,
+)
 from helm_kit.exclude_file import exclude_pattern, remove_block, write_block
 from helm_kit.install_record import InstallRecord
-from helm_kit.kit_tree import WiringTree
+from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTree
 from helm_kit.outcome import StepFailed
 from helm_kit.plugin import (
     ENABLED_PLUGINS_KEY,
@@ -33,21 +45,62 @@ from helm_kit.project_layout import (
     CODEX_SKILLS_FOLDER,
     CONTROL_FOLDER,
     HARNESS_FOLDER,
+    INSTALL_RECORD_PATH,
     MISSING_HOOK_NOTES_PATH,
+    PROJECT_FILE_PATH,
 )
+from helm_kit.project_settings_file import AutoCompactSettings
 from helm_kit.runner import Runner, git
 
 REPO_ROOT_PREFIX = "/"
 EXCLUDE_GIT_PATH = "info/exclude"
+# The one instruction that turns the unit off; every message that tells the owner how to do it carries this clause.
+OFF_SWITCH = f'set "auto_compact": {{"enabled": false}} in {PROJECT_FILE_PATH}'
+# What a refusal adds to "remove it" once a project exists to hold the switch; at install `.harness/` is not there yet.
+OFF_SWITCH_ALTERNATIVE = f", or {OFF_SWITCH} so the kit writes none of the auto-compact unit"
+STANDING_VALUE = "{settings_path} already has {key}, which the kit did not write; remove it{alternative}"
+EDITED_VALUE = (
+    "{settings_path} holds {key} {found} where the kit wrote {written}; put {written} back, or {off_switch} and run "
+    "helm-kit upgrade, which then leaves {key} as it is"
+)
+# How `harness doctor` (bin/harness.py, standard library only, so it keeps its own copies of this and of the comment rule
+# below) tells the unit's gate group; a test ties the reference to the release's template.
+GATE_HOOK_REFERENCE = f"{HARNESS_FOLDER}/hooks/compaction_gate.py"
+SHELL_COMMENT = re.compile(r"(?:^|(?<=\s))#")
+EDITED_GROUP = (
+    "{settings_path} holds a {event} hook group that runs {gate_hook} and is not the group the kit wrote, so applying the "
+    "unit would stand a second gate beside it; the kit's group is in the settings entries of {record_file} and in "
+    "{harness_folder}/{template_file}: put it back as written, or {off_switch} and run helm-kit upgrade, which then "
+    "leaves that group as it is"
+)
+FOREIGN_GROUP = (
+    "{settings_path} holds a {event} hook group that runs {gate_hook}, which the kit did not write; remove it{alternative}"
+)
 
 
-@dataclass(frozen=True)
-class DesiredWiring:
-    """What one release wants in the project's settings file: the hook entries and the plugin entries."""
+def _group_commands(group: object) -> set[str]:
+    hooks = group.get("hooks") if isinstance(group, dict) else None
+    return {str(hook["command"]) for hook in hooks if isinstance(hook, dict) and "command" in hook} if isinstance(hooks, list) else set()
+
+
+def _runs_gate(group: object) -> bool:
+    """Whether a hook group runs the gate; the words of a shell comment run nothing."""
+    return any(
+        GATE_HOOK_REFERENCE in "\n".join(SHELL_COMMENT.split(line, maxsplit=1)[0] for line in command.splitlines())
+        for command in _group_commands(group)
+    )
+
+
+class DesiredWiring(BaseModel):
+    """What one release wants in the project's settings file: the hook entries, the plugin entries and the top-level
+    values. The auto-compact unit is in both the hook entries and the values, or in neither."""
+
+    model_config = ConfigDict(frozen=True)
 
     hook_entries: HookEntries
     marketplaces: JsonObject
     plugins: JsonObject
+    values: JsonObject
 
 
 @dataclass(frozen=True)
@@ -60,23 +113,63 @@ class ExcludeLocation:
 
 
 class ProjectWiring:
-    def __init__(self, project: Path, memory_dir: str, settings_path: str, runner: Runner) -> None:
+    def __init__(
+        self, project: Path, memory_dir: str, settings_path: str, runner: Runner, auto_compact: AutoCompactSettings
+    ) -> None:
         self.project = project
         self.memory_dir = memory_dir
         self.settings_file = settings_path
         self.settings_path = project / settings_path
         self.runner = runner
+        self.auto_compact = auto_compact
 
     def desired(self, tree: WiringTree) -> DesiredWiring:
-        hook_entries = {event: groups for event, groups in tree.wiring_template.hooks.items() if groups}
+        """The unit's hook groups join the template's, and its two values are wanted, only when the release ships the
+        unit and the project's switch is on; otherwise neither, so a window never stands without its gate."""
+        hook_entries = {event: [*groups] for event, groups in tree.wiring_template.hooks.items() if groups}
+        values: JsonObject = {}
+        unit = tree.wiring_template.auto_compact
+        if unit is not None and self.auto_compact.enabled:
+            for event, groups in unit.hooks.items():
+                if groups:
+                    hook_entries.setdefault(event, []).extend(groups)
+            values = {WINDOW_KEY: self.auto_compact.window_tokens, PRECOMPUTE_KEY: False}
         return DesiredWiring(
             hook_entries=hook_entries,
             marketplaces={MARKETPLACE_NAME: marketplace_entry()},
             plugins={plugin_id: True for plugin_id in PLUGIN_IDS},
+            values=values,
         )
 
-    def conflicts(self, tree: WiringTree, record: InstallRecord, with_codex: bool = False) -> list[str]:
-        """What stands in the way of this tree's wiring; nothing is written while the list is not empty."""
+    def is_applied(self, tree: WiringTree, record: InstallRecord) -> bool:
+        """Whether the record already holds what the project file asks of this release's unit, groups and values, and the
+        settings file still holds the values and the unit's gate groups the record says the kit wrote; a file the owner
+        changed is for `conflicts`."""
+        unit = tree.wiring_template.auto_compact
+        values = self.desired(tree).values
+        recorded_hooks = record.settings_entries.get(HOOKS_KEY, {})
+        unit_groups = [(event, group) for event, groups in (unit.hooks.items() if unit else ()) for group in groups]
+        groups_match = all((group in recorded_hooks.get(event, [])) is bool(values) for event, group in unit_groups)
+        recorded_unit_groups = [(event, group) for event, group in unit_groups if group in recorded_hooks.get(event, [])]
+        return groups_match and record.settings_values == values and self._holds_recorded_unit(record, recorded_unit_groups)
+
+    def _holds_recorded_unit(self, record: InstallRecord, recorded_groups: list[tuple[str, JsonObject]]) -> bool:
+        if not record.settings_values and not recorded_groups:
+            return True
+        try:
+            document = ClaudeSettings.load(self.settings_path).document
+        except SettingsFileError:
+            return False
+        settings_hooks = document.get(HOOKS_KEY)
+        settings_hooks = settings_hooks if isinstance(settings_hooks, dict) else {}
+        holds_values = all(document.get(key) == written for key, written in record.settings_values.items())
+        return holds_values and all(group in (settings_hooks.get(event) or []) for event, group in recorded_groups)
+
+    def conflicts(
+        self, tree: WiringTree, record: InstallRecord, with_codex: bool = False, at_install: bool = False
+    ) -> list[str]:
+        """What stands in the way of this tree's wiring; nothing is written while the list is not empty. At install the
+        refusals do not offer the off switch, which lives in a project file that does not exist yet."""
         written_paths = [self.settings_file]
         if with_codex or record.codex_paths:
             written_paths.append(CODEX_SKILLS_FOLDER)
@@ -89,7 +182,13 @@ class ProjectWiring:
             settings = ClaudeSettings.load(self.settings_path)
         except SettingsFileError as error:
             return [*found, str(error)]
-        return [*found, *self._standing_plugin_entries(settings, record)]
+        alternative = "" if at_install else OFF_SWITCH_ALTERNATIVE
+        return [
+            *found,
+            *self._standing_plugin_entries(settings, record),
+            *self._standing_values(settings, self.desired(tree).values, record, alternative),
+            *self._edited_unit_groups(settings, tree, record, alternative),
+        ]
 
     def reconcile(self, tree: WiringTree, record: InstallRecord) -> InstallRecord:
         """The record follows each write, so a failure half-way leaves a record that matches the disk."""
@@ -135,6 +234,7 @@ class ProjectWiring:
             settings = ClaudeSettings.load(self.settings_path)
             settings.remove_hooks(record.kit_hooks)
             settings.remove_plugins(record.kit_plugins)
+            settings.remove_values(record.kit_values)
             if record.created_settings_file and not settings.document:
                 self.settings_path.unlink()
             else:
@@ -147,7 +247,7 @@ class ProjectWiring:
             if created_folder.is_dir() and not os.listdir(created_folder):
                 created_folder.rmdir()
         record.codex_paths, record.exclude_lines, record.created_folders = [], [], []
-        record.keep_kit_entries(settings_hooks=None, settings_plugins=None)
+        record.keep_kit_entries(settings_hooks=None, settings_plugins=None, settings_values=None)
         record.created_settings_file = False
 
     def settings_bytes(self) -> bytes | None:
@@ -158,6 +258,13 @@ class ProjectWiring:
         """Writes a settings file that stood before the install back byte for byte; its mode never changed."""
         if bytes_before is not None:
             self.settings_path.write_bytes(bytes_before)
+
+    def undo_settings_write(self, bytes_before: bytes | None) -> None:
+        """Puts the settings file as it stood before a write of the apply: the same bytes, or no file when none stood."""
+        if bytes_before is None:
+            self.settings_path.unlink(missing_ok=True)
+        else:
+            self.restore_settings(bytes_before)
 
     def prepare_codex_adapter(self, record: InstallRecord) -> None:
         """Before the harness writes its Codex adapter: its folder exists and links to skills that left are gone."""
@@ -233,6 +340,59 @@ class ProjectWiring:
                 )
         return found
 
+    def _standing_values(
+        self, settings: ClaudeSettings, values: JsonObject, record: InstallRecord, alternative: str
+    ) -> list[str]:
+        """A key of the unit that the owner wrote is theirs, and so is one the kit wrote that the owner has since
+        changed while the unit is still wanted; the kit says so rather than overwrite either, or drop the key from its
+        record and leave the gate wired beside a window it no longer owns."""
+        owners = [
+            STANDING_VALUE.format(settings_path=self.settings_path, key=key, alternative=alternative)
+            for key in values
+            if key in settings.document and key not in record.settings_values
+        ]
+        edited = [
+            EDITED_VALUE.format(
+                settings_path=self.settings_path,
+                key=key,
+                found=json.dumps(settings.document[key]),
+                written=json.dumps(written),
+                off_switch=OFF_SWITCH,
+            )
+            for key, written in record.settings_values.items()
+            if values and key in settings.document and settings.document[key] != written
+        ]
+        return [*owners, *edited]
+
+    def _edited_unit_groups(
+        self, settings: ClaudeSettings, tree: WiringTree, record: InstallRecord, alternative: str
+    ) -> list[str]:
+        """One gate: while the unit is wanted, a hook group that runs the gate and is not a copy the kit recorded (the
+        owner edited the kit's, or wrote their own) is refused, because the kit removes only an exact copy and would
+        leave it standing beside the group it adds."""
+        if tree.wiring_template.auto_compact is None or not self.desired(tree).values:
+            return []
+        recorded_hooks = record.settings_entries.get(HOOKS_KEY, {})
+        kit_wrote_a_gate = any(_runs_gate(group) for groups in recorded_hooks.values() for group in groups)
+        wording = EDITED_GROUP if kit_wrote_a_gate else FOREIGN_GROUP
+        settings_hooks = settings.document.get(HOOKS_KEY)
+        settings_hooks = settings_hooks if isinstance(settings_hooks, dict) else {}
+        return [
+            wording.format(
+                settings_path=self.settings_path,
+                event=event,
+                gate_hook=GATE_HOOK_REFERENCE,
+                record_file=INSTALL_RECORD_PATH,
+                harness_folder=HARNESS_FOLDER,
+                template_file=WIRING_TEMPLATE_PATH,
+                off_switch=OFF_SWITCH,
+                alternative=alternative,
+            )
+            for event, standing_groups in settings_hooks.items()
+            for group in (standing_groups if isinstance(standing_groups, list) else [])
+            if group not in recorded_hooks.get(event, []) and _runs_gate(group)
+        ]
+
     def _reconcile_settings(self, desired: DesiredWiring, record: InstallRecord) -> None:
         try:
             settings = ClaudeSettings.load(self.settings_path)
@@ -240,10 +400,12 @@ class ProjectWiring:
             raise StepFailed(str(error)) from error
         settings.remove_hooks(record.kit_hooks)
         settings.remove_plugins(record.kit_plugins)
+        settings.remove_values(record.kit_values)
         self.make_folder(self.settings_path.parent, record)
         record.keep_kit_entries(
             settings_hooks=settings.add_hooks(desired.hook_entries),
             settings_plugins=settings.add_plugins(desired.marketplaces, desired.plugins),
+            settings_values=settings.add_values(desired.values),
         )
         record.created_settings_file = record.created_settings_file or not settings.existed
         record.settings_file = self.settings_file

@@ -102,6 +102,6 @@ def test_complete__when_the_owner_has_capitals_or_spaces__then_it_is_lowercase_w
     owner_flag, typed, expected
 ):
     owner = ["--owner", owner_flag] if owner_flag else []
-    flags = parse(["install", "--scope", "local", "--profile", "~/p", *owner])
+    flags = parse(["install", "--scope", "local", "--profile", "~/p", "--compaction-point-tokens", "620000", *owner])
     command = complete(flags, (lambda prompt: typed) if typed else None, {})
     assert command.owner == expected
