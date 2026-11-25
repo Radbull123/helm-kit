@@ -8,15 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import os
-import subprocess
 import sys
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
 from pydantic import ConfigDict
 
-from harness_control_plane.launch.front_end import FRONT_END_INSTALL, NODE_PROGRAM, base_environment, front_end_problems
+from harness_control_plane.launch.front_end import config_problem, front_end_problems
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
@@ -33,20 +32,6 @@ START_UP_FAILED = "its start-up failed"
 SEE_THE_API_ERROR = "run harness web and open its address to see the API's error in that terminal"
 NO_ANSWER = f"GET {MEMORY_READ_PATH} sent no answer; {SEE_THE_API_ERROR}"
 NOT_OK = f"GET {MEMORY_READ_PATH} answered {{status}}; {SEE_THE_API_ERROR}"
-
-CONFIG_LOAD_SECONDS = 10
-CONFIG_FILE = "vite.config.ts"
-# Vite's own loader imports the config and every plugin it names, binding no port: what a start loads first.
-CONFIG_LOAD_SCRIPT = (
-    f"import {{ loadConfigFromFile }} from 'vite'; "
-    f"await loadConfigFromFile({{ command: 'serve', mode: 'development' }}, '{CONFIG_FILE}');"
-)
-FRONT_END_DOES_NOT_RUN = (
-    "the Control Plane's front end does not run: its configuration did not load ({outcome}); reinstall it with: "
-    + FRONT_END_INSTALL
-)
-CONFIG_EXITED = "exited {code}"
-CONFIG_DID_NOT_FINISH = f"did not finish in {CONFIG_LOAD_SECONDS} s"
 
 AsgiMessage = dict[str, Any]
 # Typed as the protocol, not as FastAPI, so this module loads, and answers, in a Control Plane missing FastAPI.
@@ -128,21 +113,6 @@ def failure_reason(error: Exception) -> str:
     if pydantic is not None and isinstance(error, pydantic.ValidationError):
         return ERROR_SEPARATOR.join(setting_reason(detail) for detail in error.errors())
     return f"{type(error).__name__}: {(str(error).splitlines() or [''])[0]}"
-
-
-def config_problem(layout: HarnessLayout, environ: Mapping[str, str]) -> str | None:
-    """Vite loads the front end's config once, as a start would, so a release missing a plugin is found before a start."""
-    command = [NODE_PROGRAM, "--input-type=module", "-e", CONFIG_LOAD_SCRIPT]
-    try:
-        finished = subprocess.run(command, cwd=layout.web_folder, env=base_environment(environ), stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=CONFIG_LOAD_SECONDS)
-    except subprocess.TimeoutExpired:
-        outcome = CONFIG_DID_NOT_FINISH
-    else:
-        if finished.returncode == 0:
-            return None
-        outcome = CONFIG_EXITED.format(code=finished.returncode)
-    return FRONT_END_DOES_NOT_RUN.format(outcome=outcome, web=layout.web_folder)
 
 
 def cannot_serve_reason() -> str | None:

@@ -21,7 +21,7 @@ from pydantic import ValidationError
 
 from harness_control_plane.app import create_app
 from harness_control_plane.launch.command_line import LAUNCH_PROGRAM, LaunchOptions, invalid_settings, read_options, say_errors, typed_as
-from harness_control_plane.launch.front_end import FrontEndProcess, front_end_environment, front_end_problems
+from harness_control_plane.launch.front_end import FrontEndProcess, config_problem, front_end_environment, front_end_problems
 from harness_control_plane.launch.ports import first_port
 from harness_control_plane.launch.run_guard import RunGuard, RunRecord
 from harness_control_plane.layout import HarnessLayout
@@ -134,6 +134,8 @@ class Launcher:
             source = typed_as(PORT_SETTING, self.options, self.environ) or SETTINGS_FILE_PIN.format(
                 settings_file=self.settings.settings_file)
             refusals.append(PORT_IN_USE.format(port=self.settings.port, source=source))
+        if not refusals and (not_loading := config_problem(self.layout, self.environ)) is not None:
+            refusals.append(not_loading)
         return refusals
 
     def _stop_api(self, server: uvicorn.Server, front_end: FrontEndProcess, api_thread: threading.Thread) -> None:

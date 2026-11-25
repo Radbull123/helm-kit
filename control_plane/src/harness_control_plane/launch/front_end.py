@@ -52,6 +52,19 @@ WEB_MANIFEST_UNREADABLE = (
     + UPGRADE_FIX
 )
 FRONT_END_NOT_INSTALLED = "the Control Plane's front end is not installed in {web}; install it with: " + FRONT_END_INSTALL
+CONFIG_LOAD_SECONDS = 10
+CONFIG_FILE = "vite.config.ts"
+# Vite's own loader imports the config and every plugin it names, binding no port: what a start loads first.
+CONFIG_LOAD_SCRIPT = (
+    f"import {{ loadConfigFromFile }} from 'vite'; "
+    f"await loadConfigFromFile({{ command: 'serve', mode: 'development' }}, '{CONFIG_FILE}');"
+)
+FRONT_END_DOES_NOT_RUN = (
+    "the Control Plane's front end does not run: its configuration did not load ({outcome}); reinstall it with: "
+    + FRONT_END_INSTALL
+)
+CONFIG_EXITED = "exited {code}"
+CONFIG_DID_NOT_FINISH = f"did not finish in {CONFIG_LOAD_SECONDS} s"
 
 
 class WebEngines(FrozenModel):
@@ -130,6 +143,21 @@ def node_range_problem(engines: str | None, environ: Mapping[str, str]) -> str |
     if not allows(engines, version):
         return NODE_OUTSIDE_RANGE.format(version=version, engines=engines, fix=fix)
     return None
+
+
+def config_problem(layout: HarnessLayout, environ: Mapping[str, str]) -> str | None:
+    """Vite loads the front end's config once, as a start would, so a release missing a plugin is found before a start."""
+    command = [NODE_PROGRAM, "--input-type=module", "-e", CONFIG_LOAD_SCRIPT]
+    try:
+        finished = subprocess.run(command, cwd=layout.web_folder, env=base_environment(environ), stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=CONFIG_LOAD_SECONDS)
+    except subprocess.TimeoutExpired:
+        outcome = CONFIG_DID_NOT_FINISH
+    else:
+        if finished.returncode == 0:
+            return None
+        outcome = CONFIG_EXITED.format(code=finished.returncode)
+    return FRONT_END_DOES_NOT_RUN.format(outcome=outcome, web=layout.web_folder)
 
 
 def front_end_problems(layout: HarnessLayout, environ: Mapping[str, str]) -> list[str]:
