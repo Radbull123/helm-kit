@@ -52,7 +52,7 @@ READ_THE_HANDOFF = "Then read your handoff {path} in full and continue the loop 
 CONTINUE_THE_SUMMARY = "Then continue the loop the summary names"
 FROM_THE_NEXT_STEP = " from the next step it names, without asking the owner."
 KEEP_THE_LOOP = (
-    "Keep that loop self-paced: end this tick by scheduling its next wakeup with ScheduleWakeup, "
+    "If you were in a loop, keep it self-paced: end this tick by scheduling its next wakeup with ScheduleWakeup, "
     "unless its skill's stop rule holds or the loop was stopped before the compaction."
 )
 

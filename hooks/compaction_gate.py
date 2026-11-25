@@ -53,7 +53,7 @@ SUMMARY_INSTRUCTIONS = (
     "Session id: {session_id}\n"
     "Handoff: {handoff}\n"
     "Loop or skill in progress and its stage: for example helm-ritual, /loop with its prompt, or "
-    "helm:ai-development-workflow and its stage.\n"
+    "helm:ai-development-workflow and its stage; and whether this session's loop is stopped, and by whom.\n"
     "For Helm: each lead that stopped its loop, what it waits on, and whether the owner stopped it.\n"
     "Open pull requests: the number, branch and state of each.\n"
     "Sub-agents still running, and what each was asked.\n"
