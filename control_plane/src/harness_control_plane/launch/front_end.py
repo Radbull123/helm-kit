@@ -18,7 +18,8 @@ from pydantic import ConfigDict, Field, StrictInt, ValidationError
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.settings import MAX_PORT
-from helm_kit.node_range import NODE_FIX, NPM_CI_COMMAND, allows, is_readable, version_of
+from helm_kit.node_range import (FRONT_END_MANIFEST_PATH, NODE_FIX, NODE_WANTED_FROM_MANIFEST, NPM_CI_COMMAND, allows,
+                                  is_readable, version_of)
 
 NODE_PROGRAM = "node"
 INHERITED_NAMES = ("PATH", "HOME", "LANG", "TMPDIR")
@@ -35,20 +36,22 @@ REPORT_MAX_BYTES = 256
 LINE_END = b"\n"
 NODE_VERSION_SECONDS = 10
 NODE_VERSION_OPTION = "--version"
-WEB_MANIFEST = "control_plane/web/package.json"
 # Where the fix points when the front end states no range it can quote.
-NODE_WANTED_BY_THE_MANIFEST = f"in the range {WEB_MANIFEST} states as engines.node"
+NODE_WANTED_BY_THE_MANIFEST = NODE_WANTED_FROM_MANIFEST.format(manifest=FRONT_END_MANIFEST_PATH)
 FRONT_END_INSTALL = "cd {web} && " + shlex.join(NPM_CI_COMMAND)
 UPGRADE_FIX = "move the project to another release with: helm-kit upgrade --to <tag>, or helm-kit rollback"
 NODE_MISSING = "node is not on PATH; {fix}"
-NODE_NEEDED = "the Control Plane needs node {engines} (from " + WEB_MANIFEST + "); {fix}"
+NODE_NEEDED = "the Control Plane needs node {engines} (from " + FRONT_END_MANIFEST_PATH + "); {fix}"
 NODE_OUTSIDE_RANGE = "node on PATH is {version}; " + NODE_NEEDED
 NODE_NAMES_NO_VERSION = (
     f"node on PATH reported no version to node {NODE_VERSION_OPTION} within {NODE_VERSION_SECONDS} s; " + NODE_NEEDED
 )
-WEB_RANGE_UNREADABLE = WEB_MANIFEST + " states its node range as {engines}, which harness web cannot read; " + UPGRADE_FIX
+WEB_RANGE_UNREADABLE = (
+    FRONT_END_MANIFEST_PATH + " states its node range as {engines}, which harness web cannot read; " + UPGRADE_FIX
+)
 WEB_MANIFEST_UNREADABLE = (
-    WEB_MANIFEST + ' holds no text at "engines"."node", so harness web cannot tell which Node the front end needs; '
+    FRONT_END_MANIFEST_PATH
+    + ' holds no text at "engines"."node", so harness web cannot tell which Node the front end needs; '
     + UPGRADE_FIX
 )
 FRONT_END_NOT_INSTALLED = "the Control Plane's front end is not installed in {web}; install it with: " + FRONT_END_INSTALL

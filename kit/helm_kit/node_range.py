@@ -12,6 +12,10 @@ import re
 
 # The fix and the install command the kit, `harness web` and the Control Plane's launcher all quote.
 NODE_FIX = "install Node.js {wanted}, for example: brew install node"
+# The front end's manifest, in a release and in a project's harness/; its `engines.node` is the range read here.
+FRONT_END_MANIFEST_PATH = "control_plane/web/package.json"
+# What the fix asks for when it cannot quote a range; `manifest` names the file as the speaker sees it.
+NODE_WANTED_FROM_MANIFEST = "in the range {manifest} states as engines.node"
 # No install script ever runs: the front end's native parts come as prebuilt platform packages.
 NPM_CI_COMMAND = ("npm", "ci", "--omit=dev", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund")
 TERM_SEPARATOR = "||"

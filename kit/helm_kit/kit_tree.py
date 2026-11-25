@@ -19,6 +19,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from helm_kit.claude_settings import HOOKS_KEY, HookEntries
+from helm_kit.node_range import FRONT_END_MANIFEST_PATH
 from helm_kit.outcome import StepFailed
 from helm_kit.plugin import MARKETPLACE_MANIFEST_PATH, PLUGIN_MANIFEST_PATH, PLUGIN_NAME
 from helm_kit.project_tools import ENVIRONMENT_PROJECT_FILE, declared_groups
@@ -28,8 +29,6 @@ LOCK_FILE = "uv.lock"
 # The file that answers `harness web check`; a release without it cannot be asked.
 PANE_QUESTION_PATH = "control_plane/src/harness_control_plane/serve_check.py"
 WORKSPACE_TABLE_PATH = ("tool", "uv", "workspace")
-# The Control Plane's front end; its `engines.node` names the Node it runs on, which the kit checks before writing.
-FRONT_END_MANIFEST_PATH = "control_plane/web/package.json"
 
 NOT_JSON = "{origin}: {release_path} is not valid JSON ({error})"
 WRONG_PLUGIN = "{origin}: {release_path} names the plugin {name!r}, not {plugin!r}"
