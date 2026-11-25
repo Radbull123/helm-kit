@@ -89,7 +89,7 @@ class WaitingBuilder:
     def record(self, record_id: object) -> Record | None:
         return self.index.records.get(record_id) if isinstance(record_id, str) else None
 
-    def shown_sections(self, question: Record | None, options_from: Record | None, bound: Record) -> list[TextSection]:
+    def item_sections(self, question: Record | None, options_from: Record | None, bound: Record) -> list[TextSection]:
         named = [(QUESTION_SECTION, section_text(question, QUESTION_SECTION)),
                  (OPTIONS_SECTION, section_text(options_from, OPTIONS_SECTION) or section_text(question, OPTIONS_SECTION)),
                  (OWN_SECTION_OF_KIND[bound.kind], section_text(bound, OWN_SECTION_OF_KIND[bound.kind]))]
@@ -102,7 +102,7 @@ class WaitingBuilder:
         return WaitingItem(
             type=waiting_type, id=shown.id, bound_id=bound.id, rec_tag=bound.own_tag, bound_section=OWN_SECTION_OF_KIND[bound.kind],
             module=shown.module, status=shown.status, priority=shown.front.get("priority"), created=created_date(since.created_at), title=shown.title,
-            sections=self.shown_sections(question, bound if bound.kind == "escalation" else None, bound),
+            sections=self.item_sections(question, bound if bound.kind == "escalation" else None, bound),
             held_decision=held.id if held else "", held_statement=section_text(held, DECISION_SECTION),
             digest_day=self.index.open_digest_days.get(bound.id, "") if bound.kind == "decision" else "",
             bound_sections=[] if bound.id == shown.id else self.other_sections(bound),

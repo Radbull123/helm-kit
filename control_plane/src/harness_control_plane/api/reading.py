@@ -3,31 +3,29 @@
 from __future__ import annotations
 
 import json
-from typing import Any
 
-from harness_control_plane.api.replies import AnswerReply, CollectionReply, RecordRef, RecordReply, RelatedRecord, Section
+from harness_control_plane.api.replies import AnswerReply, CollectionReply, RecordRef, RecordReply, RecordSummary, RelatedRecord, Section
 from harness_control_plane.memory.graph import MemoryIndex, pr_numbers_of
 from harness_control_plane.memory.records import Kind, Record
 
 
-def summary_fields(record: Record) -> dict[str, Any]:
+def summary_of(record: Record) -> RecordSummary:
     """A record's own fields as a reply names them; a value the record leaves out is null, never ""."""
-    return {"id": record.id, "kind": record.kind, "module": record.module, "title": record.own_title,
-            "status": record.status or None, "recorded_at": record.recorded_at or None,
-            "created_at": record.created_at or None, "created_source": record.created_source, "fields": record.front}
+    return RecordSummary(id=record.id, kind=record.kind, module=record.module, title=record.own_title,
+                         status=record.status or None, recorded_at=record.recorded_at or None,
+                         created_at=record.created_at or None, created_source=record.created_source, fields=record.front)
 
 
 def answer_of(index: MemoryIndex, record: Record) -> AnswerReply | None:
     note = index.answers.get(record.id) if record.kind == "question" else None
     if note is None:
         return None
-    return AnswerReply(decision=note.decision, replaced=note.replaced, answered_by=note.answered_by,
-                       answered_at=note.answered_at, text=note.text)
+    return AnswerReply.model_validate(note, from_attributes=True)
 
 
 def related_of(index: MemoryIndex, record: Record) -> list[RelatedRecord]:
     relations = index.relations.get(record.id, {})
-    return [RelatedRecord(relation=relation, **summary_fields(index.records[related_id]))
+    return [RelatedRecord(relation=relation, **dict(summary_of(index.records[related_id])))
             for relation in sorted(relations) for related_id in sorted(relations[relation])]
 
 
@@ -47,7 +45,7 @@ def mentions_of(index: MemoryIndex, record: Record, answer: AnswerReply | None) 
 
 def record_reply(index: MemoryIndex, record: Record) -> RecordReply:
     answer = answer_of(index, record)
-    return RecordReply(**summary_fields(record), sections=[Section(name=section.name, text=section.text) for section in record.sections],
+    return RecordReply(**dict(summary_of(record)), sections=[Section(name=section.name, text=section.text) for section in record.sections],
                        answer=answer, related=related_of(index, record), mentions=mentions_of(index, record, answer),
                        prs=pr_numbers_of(index, record))
 
