@@ -15,7 +15,8 @@ OLD_PAGES = [
                  id="a record named only in another's source is not related"),
     pytest.param("/r/D-T-9001", ["<h3>Text</h3>", LONG_TEXT], ["<h3>Alternatives</h3>"],
                  id="an unnamed section, a none section and a text past the old cut"),
-    pytest.param("/r/Q-billing-9001", ["<dt>Where</dt><dd>closed</dd>"], ["archive"], id="the place in words"),
+    pytest.param("/r/Q-billing-9001", ["<dt>Where</dt><dd>closed</dd>", LONG_TEXT], ["archive"],
+                 id="the place in words and an answer past the old cut"),
     pytest.param("/waiting", ["E-9001"], ["<h3>Options</h3>"], id="an escalation's none Options on Waiting"),
 ]
 
