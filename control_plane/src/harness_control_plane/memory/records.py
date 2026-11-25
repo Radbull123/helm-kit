@@ -19,9 +19,6 @@ from harness_control_plane.models import FrozenModel
 Kind = Literal["task", "question", "decision", "escalation", "evidence", "action"]
 CreatedSource = Literal["recorded_at", "git", "evidence", "none"]
 
-BODY_LIMIT = 6000
-TITLE_LIMIT = 300
-ITERATION_GOAL_LIMIT = 400
 FRONT_MATTER_FENCE = "---"
 HIDDEN_FRONT_KEYS = {"source", "recorded_by"}
 TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids")
@@ -112,13 +109,13 @@ def parse_body(body: str) -> ParsedBody:
             section_lines.append(line)
     if "".join(section_lines).strip():
         sections.append(Section(name=section_name, text="\n".join(section_lines).strip()))
-    kept = [Section(name=scrub(section.name), text=scrub(section.text)[:BODY_LIMIT]) for section in sections if section.text.strip().lower() != "none"]
+    kept = [Section(name=scrub(section.name), text=scrub(section.text)) for section in sections if section.text.strip().lower() != "none"]
     return ParsedBody(heading=heading, sections=kept)
 
 
 def title_of(heading: str, record_id: str) -> str:
     title = heading.split("·", 1)[1].strip() if "·" in heading else heading
-    return scrub(title or record_id)[:TITLE_LIMIT]
+    return scrub(title or record_id)
 
 
 def module_of(front: dict[str, Any], module_hint: str) -> str:
@@ -136,9 +133,9 @@ def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None
     if place is not None:
         front["place"] = place
     if kind == "evidence":
-        title = scrub(str(parsed.front.get("criterion") or record_id))[:TITLE_LIMIT]
+        title = scrub(str(parsed.front.get("criterion") or record_id))
     elif kind == "action":
-        title = scrub(f"{parsed.front.get('kind', '')}: {parsed.front.get('target', '')}")[:TITLE_LIMIT]
+        title = scrub(f"{parsed.front.get('kind', '')}: {parsed.front.get('target', '')}")
     else:
         title = title_of(body.heading, record_id)
     status = str(parsed.front.get("status") or "")
@@ -178,8 +175,8 @@ def tasks_of_roadmap(roadmap_path: Path) -> list[Record]:
         if not isinstance(feature, dict) or not feature.get("id"):
             continue
         front: dict[str, Any] = {key: scrub_value(feature.get(key)) for key in TASK_KEYS}
-        front["iteration_goal"] = scrub(str(goals.get(feature.get("iteration")) or ""))[:ITERATION_GOAL_LIMIT]
-        title = scrub(str(feature.get("title") or ""))[:TITLE_LIMIT]
+        front["iteration_goal"] = scrub(str(goals.get(feature.get("iteration")) or ""))
+        title = scrub(str(feature.get("title") or ""))
         tasks.append(Record(id=str(feature["id"]), kind="task", module=module, title=title, status=str(feature.get("status") or ""), recorded_at="", front=front))
     return tasks
 
@@ -266,6 +263,6 @@ def read_answers(memory: Path, memo: FileMemo | None = None, sources: dict[Sourc
             replaced=answered_with if in_force != answered_with else None,
             answered_by=text_or_none(scrub_value(parsed.front.get("answered_by"))),
             answered_at=text_or_none(parsed.front.get("answered_at")),
-            text=scrub(parsed.body.strip())[:BODY_LIMIT],
+            text=scrub(parsed.body.strip()),
         )
     return answers

@@ -17,6 +17,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict
 
 from harness_control_plane.app import create_app
@@ -39,10 +40,16 @@ MEMORY_FILES = {"STANDARD.md": "# STANDARD\n", f"modules/{MODULE}/roadmap.json":
 NEVER_DUE_SECONDS = 3600.0  # longer than any test runs, so memory is read again only at the test's own check
 
 
-def control_plane_app(locations: ProjectLocations, port: int = PUBLIC_PORT) -> FastAPI:
+def control_plane_app(locations: ProjectLocations, port: int = PUBLIC_PORT, **chosen: object) -> FastAPI:
     """The real app over a real memory, reading it again on every request, at a public port nothing binds."""
-    settings = WebSettings(project=locations, refresh_seconds=0)
+    settings = WebSettings(project=locations, refresh_seconds=0, **chosen)
     return create_app(settings, PublicOrigin(port=port), layout=HarnessLayout(root=REPOSITORY_ROOT))
+
+
+def api_client(locations: ProjectLocations, **chosen: object) -> TestClient:
+    """The app entered over HTTP as Vite's proxy enters it: the Host names the public port."""
+    return TestClient(control_plane_app(locations, **chosen), base_url=f"http://{LOOPBACK}:{PUBLIC_PORT}",
+                      raise_server_exceptions=False)
 
 
 def checked_by_hand(locations: ProjectLocations) -> FastAPI:
