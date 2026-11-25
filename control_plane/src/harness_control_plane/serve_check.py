@@ -7,6 +7,7 @@ The app is started in this process through the ASGI protocol and asked for its m
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Any
 
 from pydantic import ConfigDict
 
+from harness_control_plane.launch.front_end import config_problem, front_end_problems
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
@@ -114,10 +116,15 @@ def failure_reason(error: Exception) -> str:
 
 
 def cannot_serve_reason() -> str | None:
-    """The first reason `harness web` would not serve; None when it would."""
+    """The first reason `harness web` would not serve, in the order a start meets them; None when it would."""
     question = build_app()
     status = asyncio.run(memory_read_status(question))
-    return None if status == HTTP_OK else NOT_OK.format(status=status)
+    if status != HTTP_OK:
+        return NOT_OK.format(status=status)
+    problems = front_end_problems(question.layout, os.environ)
+    if problems:
+        return problems[0]
+    return config_problem(question.layout, os.environ)
 
 
 def main() -> int:

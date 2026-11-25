@@ -56,7 +56,7 @@ from control_plane.tests.control_plane_runs import (
 from harness_control_plane.launch.front_end import FrontEndProcess, PortReport
 from harness_control_plane.launch.launcher import supervise
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES
-from kit.tests.helm_kit_runs import make_repo, recording_npm
+from kit.tests.helm_kit_runs import FRONT_END_PACKAGES, make_repo, recording_npm
 
 LOCK_FILE_MODE = 0o600
 REPORTED_PORT_SEARCH = range(18900, 18999)  # above every preferred port: a port the stand-in front end claims and never binds
@@ -409,6 +409,36 @@ def test_harness_web__when_its_front_end_cannot_run__then_it_starts_nothing_and_
     assert all(fragment in web.output() for fragment in expected), web.output()
     asked = version_node.asked.read_text().splitlines() if version_node.asked.exists() else []
     assert asked == ([] if node is None else ["--version"])
+
+
+VITE_TEMP_FOLDER = ".vite-temp"
+
+
+def packages_without(project: Path, scope: str, package: str) -> None:
+    """The project's node_modules as links to each package of this checkout's, the one named left out. Vite's temp
+    folder is not linked: Vite imports the bundled config from there, and a link would find the plugin beside it."""
+    packages = project / WEB_PACKAGES
+    packages.unlink()
+    packages.mkdir()
+    for entry in FRONT_END_PACKAGES.iterdir():
+        if entry.name not in (scope, VITE_TEMP_FOLDER):
+            (packages / entry.name).symlink_to(entry)
+    (packages / scope).mkdir()
+    for entry in (FRONT_END_PACKAGES / scope).iterdir():
+        if entry.name != package:
+            (packages / scope / entry.name).symlink_to(entry)
+
+
+@pytest.mark.front_end
+def test_harness_web__when_a_runtime_package_is_missing__then_it_starts_nothing_and_names_the_reinstall(
+    project, owner_environ, start_harness_web
+):
+    packages_without(project, "@vitejs", "plugin-vue")
+
+    web = start_harness_web(project, owner_environ)
+
+    assert web.ended(START_SECONDS) == 2, web.output()
+    assert all(part in web.output() for part in ("configuration did not load", "npm ci --omit=dev --ignore-scripts")), web.output()
 
 
 @pytest.mark.parametrize(

@@ -22,7 +22,15 @@ uv sync --locked
 
 That makes `<project>/harness/.venv` with exactly the packages in `uv.lock`, for the groups the release's `pyproject.toml` lists in `[tool.uv] default-groups`: the pane's among them, the test tools never. `helm-kit upgrade` and `helm-kit rollback` run it again on every move. When nothing changed it changes nothing and needs no network; a move to a release whose `pyproject.toml` differs rebuilds the editable install and needs pypi.org, for hatchling, once uv's cached answer is about ten minutes old. The pane needs Python 3.12 or newer and uv 0.13.3 or newer, below 0.14.
 
-`harness web` starts the pane with `uv run --locked --offline` in that environment, so it never downloads packages. If the packages are missing, run the `uv sync` line above yourself in `harness/`.
+Its **front end** step then puts the front end's locked runtime packages in `<project>/harness/control_plane/web/node_modules`, with no dev package and no install script run:
+
+```sh
+npm ci --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund
+```
+
+A release with a front end therefore needs Node.js inside its `engines.node` range, and npm. A release with no lock gets no `node_modules`: the step removes it. Install, upgrade and rollback run the step on every move, and npm downloads only what its cache lacks.
+
+`harness web` starts the pane with `uv run --locked --offline` in that environment and downloads nothing, neither Python packages nor the front end's. If the packages are missing, run the `uv sync` line above yourself in `harness/`; if the front end's are, run the `npm ci` line above in `harness/control_plane/web`.
 
 In a clone of helm-kit itself, `uv sync --all-groups` at its root makes the same environment with the test tools added.
 
@@ -96,7 +104,7 @@ The API answers in plain JSON, under `/api`:
 - `GET /api/memory` names the memory folder, its modules and when it was last read. When memory could not be read again since, `reload_failure` gives when and the error's type, and the API keeps answering from the last good read.
 - `GET /api/settings` says how PR numbers link: `pr_url_base` (null when unset) and `pr_repo_name`.
 
-`harness web check` asks `GET /api/memory`.
+`harness web check` asks `GET /api/memory`, then judges the front end as `harness web` would start it: node in range, the packages installed, its configuration loaded. It names the reinstall command when the configuration does not load.
 
 Every error under `/api` is its HTTP status with one body, sent as `application/problem+json` (RFC 9457): `{"type": "about:blank", "title": "<status phrase>", "status": <n>}`. The API answers:
 

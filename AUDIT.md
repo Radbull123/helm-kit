@@ -149,6 +149,7 @@ Intake fetches data from the sources the project declares in the intake skill's 
 - Intake sends requests to the connectors the profile declares and to the model, through the Claude login. The model in that session sees what the connectors return, except the bytes of attachments.
 - `harness progress` and the pace-estimate skill call `gh`, which talks to GitHub.
 - Install downloads Python packages through `uv` when they are not in its cache. An upgrade or a rollback does the same for any package its release adds, and asks pypi.org for hatchling, the build backend, when its release's `pyproject.toml` differs from the installed one. Because the control plane and intake share one environment, install also downloads intake's Claude Agent SDK, nearly all of the environment's 370 MB, where before only intake's first run did; intake then runs from that environment and downloads only a package missing from it. `harness web` does not download anything: it runs `uv` with `--offline`.
+- Install, upgrade and rollback run `npm ci --omit=dev --ignore-scripts --prefer-offline` in `harness/control_plane/web`. They download the front end's runtime packages from registry.npmjs.org when those are not in npm's cache, and no install script runs. Starting the Control Plane downloads nothing.
 - An agent session sends what it reads to the model. This is a general fact about Claude Code sessions, not a property of the harness. The `.env` blocker and the intake rules above are the harness's own limits on it.
 
 ## 2. Which identities it acts under

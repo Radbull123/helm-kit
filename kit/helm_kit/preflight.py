@@ -11,9 +11,10 @@ from pathlib import Path
 from helm_kit.folders import lies_in, same_folder
 from helm_kit.install_record import InstallRecord
 from helm_kit.kit_repo import is_a_checkout
-from helm_kit.kit_tree import KitTree, ReleaseProject
+from helm_kit.kit_tree import FRONT_END_MANIFEST_PATH, KitTree, ReleaseProject
 from helm_kit.memory_seed import MemorySeed
 from helm_kit.module_skeleton import ModuleSeed, module_problems
+from helm_kit.node_range import NODE_FIX, allows, is_readable, version_of
 from helm_kit.outcome import Refusal
 from helm_kit.pinned_python import PINNED_PYTHON, REPORT_VERSION_SCRIPT, pinned_version
 from helm_kit.project_layout import (
@@ -28,12 +29,18 @@ from helm_kit.project_tools import ENVIRONMENT_PROJECT_FILE, UV_ERROR_PREFIX, UV
 from helm_kit.runner import Runner
 from helm_kit.wiring import ProjectWiring
 
+# A missing tool is named before any release is read, so that fix cannot quote the range.
+NODE_WANTED_BY_ANY_RELEASE = f"in the range the release's {FRONT_END_MANIFEST_PATH} states as engines.node"
+NODE_FIX_FOR_ANY_RELEASE = NODE_FIX.format(wanted=NODE_WANTED_BY_ANY_RELEASE)
 TOOL_FIXES = {
     "git": "install the Xcode command line tools (xcode-select --install) or git from https://git-scm.com",
     "python3": f"install Python {pinned_version()} or newer, for example: brew install python",
     "uv": "install uv: https://docs.astral.sh/uv/getting-started/installation/",
     "jq": "install jq, for example: brew install jq (the hook commands read their input with it)",
+    "node": f"{NODE_FIX_FOR_ANY_RELEASE} (the Control Plane's front end runs on it)",
+    "npm": f"it comes with Node.js: {NODE_FIX_FOR_ANY_RELEASE}",
 }
+NODE_TOOLS = ("node", "npm")
 READ_ONLY_TOOLS = ("git",)
 SECRET_SCAN_TOOL = "gitleaks"
 SECRET_SCAN_FIX = (
@@ -56,6 +63,11 @@ UV_REFUSES_RELEASE = (
     "uv.toml of yours, names the uv versions it accepts, so install a uv in that range, or, where the "
     "command takes --to, choose another release, then run the command again; uv self update helps only when this uv "
     "is too old"
+)
+NODE_VERSION_COMMAND = ("node", "--version")
+NODE_REFUSES_RELEASE = "node on PATH is {version}; release {tag} needs node {engines}; {fix}"
+RELEASE_RANGE_UNREADABLE = (
+    "release {tag} states its node range as {engines}, which helm-kit cannot read; choose another release"
 )
 # What uv appends after its error, advice that is wrong or not enough inside a project's harness/.
 UV_ADVICE_SEPARATOR = ". "
@@ -101,6 +113,9 @@ class Preflight:
         if "python3" in found:
             version, _ = self._python3_version()
             found[found.index("python3")] = f"python3 {version}" if version else "python3"
+        if "node" in found:
+            node_version = version_of(self.runner.run(NODE_VERSION_COMMAND).stdout)
+            found[found.index("node")] = f"node {node_version}" if node_version else "node"
         return ", ".join(found)
 
     def secret_scan_warnings(self) -> list[str]:
@@ -171,6 +186,27 @@ class Preflight:
         uv_error = error_line.removeprefix(UV_ERROR_PREFIX).strip().split(UV_ADVICE_SEPARATOR)[0]
         return [Refusal(UV_REFUSES_RELEASE.format(tag=tag, uv_error=uv_error))]
 
+    def node_refusals(self, engines: str | None, tag: str) -> list[Refusal]:
+        """A node outside the Node range the release's front end states, found before anything is written.
+
+        A release with no front end needs neither tool, so it gets no refusal; one with a front end gets a refusal for
+        each of node and npm that is missing, and then the range check.
+        """
+        if engines is None:
+            return []
+        missing = self.missing_tools(NODE_TOOLS)
+        if missing:
+            return missing
+        if not is_readable(engines):
+            return [Refusal(RELEASE_RANGE_UNREADABLE.format(tag=tag, engines=engines))]
+        reported = self.runner.run(NODE_VERSION_COMMAND)
+        version = version_of(reported.stdout)
+        if version and allows(engines, version):
+            return []
+        found = version or f"unknown ({reported.detail})"
+        fix = NODE_FIX.format(wanted=engines)
+        return [Refusal(NODE_REFUSES_RELEASE.format(version=found, tag=tag, engines=engines, fix=fix))]
+
     def check_install(
         self,
         project: Path,
@@ -195,6 +231,7 @@ class Preflight:
                 Refusal(f"{project / CODEX_AGENTS_FILE} is the project's own file; --codex never overwrites it")
             )
         refusals += self.uv_refusals(tree.release_project, tag)
+        refusals += self.node_refusals(tree.front_end_engines, tag)
         return refusals
 
     def _python3_version(self) -> tuple[str | None, str]:

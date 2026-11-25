@@ -86,11 +86,14 @@ RECORDING_NODE = '#!/bin/sh\nenv >> {record}\necho -- >> {record}\nexec {node} "
 WRAPPER_NODE = '#!/bin/sh\n{node} "$@"\n'
 # Answers every call with a version and records what it was asked, so a start that went past the version shows up.
 VERSION_NODE = '#!/bin/sh\necho "$@" >> {record}\necho v{version}\n'
-# Answers the version and asks for nothing, so `harness web` gets past its checks; what follows is the stand-in front end.
+# Answers the version and the configuration load and asks for nothing, so `harness web` gets past its checks; what
+# follows is the stand-in front end.
 STAND_IN_FRONT_END_PRELUDE = """#!{python}
 import os, signal, sys, time
 if sys.argv[1:] == ["--version"]:
     print("v22.12.0")
+    sys.exit(0)
+if "--input-type=module" in sys.argv:
     sys.exit(0)
 """
 # Notes its pid before it reports, so a test can tell whether the launcher stopped it.
