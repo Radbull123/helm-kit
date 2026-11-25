@@ -13,9 +13,11 @@ from pathlib import Path
 
 import pytest
 
+from helm_kit.project_layout import PROJECT_FILE_PATH
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import (
+    AUTO_COMPACT_UNIT,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
     NEXT_RELEASE,
@@ -45,6 +47,8 @@ NEWER_PACKAGE = "newer-thing"  # the front end package of the later release in t
 FORTY_ZEROS = "0" * 40
 # Where a release with a front end has npm install its packages, inside the project.
 PROJECT_NODE_MODULES = Path("harness") / "control_plane" / "web" / "node_modules"
+# A file no npm writes, left in node_modules: `npm ci` removes the whole folder first, so any npm ci run takes it away.
+LEFT_IN_NODE_MODULES = "left-by-the-test"
 # A release that wires another hook than FIRST_RELEASE does, so an undo that left the wiring alone would show.
 OTHER_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start-two"}]}]}
 # The two commits an upgrade leaves in the memory when it is undone after its STANDARD update, newest first.
@@ -428,6 +432,26 @@ def test_upgrade__when_the_next_release_has_no_front_end__then_the_old_packages_
     assert not (host_project / PROJECT_NODE_MODULES).exists()
     status = run_helm_kit(["status", "--project", str(host_project)], install_environ, released_kit)
     assert "untracked files: none" in status.text.splitlines()
+
+
+@pytest.mark.front_end
+def test_upgrade__when_only_the_project_file_changed_at_a_release_with_a_front_end__then_its_packages_are_left_as_they_are(
+    host_project, released_kit, install_environ
+):
+    tag_front_end_release(
+        released_kit, install_environ, NEXT_RELEASE, auto_compact=AUTO_COMPACT_UNIT, standard="# STANDARD 2\n"
+    )
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    (host_project / PROJECT_NODE_MODULES / LEFT_IN_NODE_MODULES).write_text("")
+    packages_before = project_files(host_project / PROJECT_NODE_MODULES)
+    project_file = host_project / PROJECT_FILE_PATH
+    project_file.write_text(json.dumps({**json.loads(project_file.read_text()), "auto_compact": {"enabled": False}}))
+
+    applied = upgrade(host_project, install_environ, released_kit)
+
+    assert applied.exit_code == 0, applied.text
+    assert ".harness/project.json applied: auto-compact off" in applied.text
+    assert project_files(host_project / PROJECT_NODE_MODULES) == packages_before
 
 
 def release_to_install_by_name(
