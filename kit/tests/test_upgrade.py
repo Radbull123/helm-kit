@@ -25,6 +25,7 @@ from kit.tests.helm_kit_runs import (
     WORKSPACE_TABLE,
     CommandOutcome,
     InterruptedAt,
+    NodeAnswers,
     SyncRefused,
     commit_of,
     git_lines,
@@ -91,6 +92,23 @@ def test_rollback__when_the_project_was_upgraded__then_it_returns_to_the_release
     assert harness_head(project, install_environ) == first
     assert recorded_releases(project) == (FIRST_RELEASE, first, NEXT_RELEASE, second)
     assert (project / "harness" / ".venv" / "pyvenv.cfg").is_file()
+
+
+@pytest.mark.parametrize("command", ["upgrade", "rollback"])
+def test_move__when_the_target_release_has_no_front_end__then_it_needs_no_node_or_npm(
+    installed_host_project, released_kit, install_environ, command
+):
+    project = installed_host_project
+    first = commit_of(released_kit, install_environ, FIRST_RELEASE)
+    second = tag_release(released_kit, install_environ, SECOND_STANDARD, NEXT_RELEASE)
+    if command == "rollback":
+        assert upgrade(project, install_environ, released_kit).exit_code == 0
+    no_node = NodeAnswers(install_environ, node_version=None, npm_present=False)
+
+    moved = run_helm_kit([command, "--project", str(project)], install_environ, released_kit, runner=no_node)
+
+    assert moved.exit_code == 0, moved.text
+    assert harness_head(project, install_environ) == (second if command == "upgrade" else first)
 
 
 def test_upgrade__when_doctor_finds_more_problems__then_it_is_undone(

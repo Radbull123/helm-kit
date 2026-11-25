@@ -35,7 +35,7 @@ from helm_kit.outcome import (
 )
 from helm_kit.pane_start import PortProbe, loopback_port_is_free, pane_port_text
 from helm_kit.plugin import ProfileMarketplaces, superpowers_install_line
-from helm_kit.preflight import READ_ONLY_TOOLS, SECRET_SCAN_TOOL, TOOL_FIXES, Preflight
+from helm_kit.preflight import NODE_TOOLS, READ_ONLY_TOOLS, SECRET_SCAN_TOOL, TOOL_FIXES, Preflight
 from helm_kit.project_layout import (
     CODEX_SKILLS_FOLDER,
     CONTROL_FOLDER,
@@ -55,6 +55,8 @@ from helm_kit.runner import NotOwnRepository, Runner
 from helm_kit.wiring import ProjectWiring
 
 ALL_TOOLS = tuple(TOOL_FIXES)
+# node and npm are asked for only by a release with a front end, which `node_refusals` judges from the release itself.
+TOOLS_ANY_RELEASE_NEEDS = tuple(tool for tool in ALL_TOOLS if tool not in NODE_TOOLS)
 NOTHING_LISTED = "none"
 UPGRADE_VERB = "upgrade"
 STEP_CANCELLED = "cancelled"
@@ -251,7 +253,7 @@ class Installer:
 
     @refusal_is_the_result
     def upgrade(self, command: UpgradeCommand) -> Result:
-        project = self._unchanged_installed(command.project, ALL_TOOLS)
+        project = self._unchanged_installed(command.project, TOOLS_ANY_RELEASE_NEEDS)
         target = self._target(project.kit, command.to, command.expect)
         if project.kit.is_older(target.commit, than=project.record.installed_commit):
             raise refusing(
@@ -265,7 +267,7 @@ class Installer:
 
     @refusal_is_the_result
     def rollback(self, project_path: Path) -> Result:
-        project = self._unchanged_installed(project_path, ALL_TOOLS)
+        project = self._unchanged_installed(project_path, TOOLS_ANY_RELEASE_NEEDS)
         if not project.record.previous_commit:
             raise refusing(f"{project.root} has no earlier release recorded; rollback follows an upgrade")
         earlier = Tag(name=project.record.previous_tag, commit=project.record.previous_commit)
@@ -308,7 +310,7 @@ class Installer:
         )
 
     def _checked_install(self, command: InstallCommand, modules: tuple[ModuleSeed, ...]) -> InstallPlan:
-        refuse_if_any(self.preflight.missing_tools())
+        refuse_if_any(self.preflight.missing_tools(TOOLS_ANY_RELEASE_NEEDS))
         target = self._target(self.kit, command.to, command.expect)
         try:
             tree = self.kit.tree_of(target)
@@ -392,8 +394,8 @@ class Installer:
             raise refusing(str(error)) from error
 
     def _refuse_before_moving(self, project: ProjectParts, target: Tag) -> None:
-        """Reads the target's tree from the kit's object store, so a clash or a uv it refuses stops the move before any
-        write."""
+        """Reads the target's tree from the kit's object store, so a clash, or a uv or a node it refuses, stops the move
+        before any write."""
         try:
             target_tree = project.kit.tree_of(target)
         except StepFailed as error:
@@ -403,6 +405,7 @@ class Installer:
             [
                 *(Refusal(conflict) for conflict in conflicts),
                 *self.preflight.uv_refusals(target_tree.release_project, target.name),
+                *self.preflight.node_refusals(target_tree.front_end_engines, target.name),
             ]
         )
 
