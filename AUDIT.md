@@ -66,9 +66,9 @@ The paths inside `<project>`:
 | Path | What it holds |
 |---|---|
 | `<project>/harness/` | A git clone of one release. Its push address is a fixed address that no transport serves. |
-| `<project>/.harness/project.json` | Owner, memory folder, profile folders. |
+| `<project>/.harness/project.json` | Owner, memory folder, profile folders, and the `auto_compact` block: the switch and the soft limit, compaction point and ceiling of the automatic compaction. |
 | `<project>/.harness/install.json` | The list of what the kit wrote. Upgrade and uninstall use it. |
-| `<project>/.claude/settings.local.json` or `.claude/settings.json` | The one file `--scope` chose: the Helm plugin's marketplace and `enabledPlugins` entries, and the guard hooks as commands naming `harness/hooks/*.py`. |
+| `<project>/.claude/settings.local.json` or `.claude/settings.json` | The one file `--scope` chose: the Helm plugin's marketplace and `enabledPlugins` entries, and the guard hooks as commands naming `harness/hooks/*.py`. A release that ships the auto-compact unit also writes two top-level keys, `autoCompactWindow` and `precomputeCompactionEnabled`, and the PreCompact gate hook; the kit never writes through a value it did not write. |
 | `<project>/.claude/settings.local.json` | The kit's hook entries, added to the entries that were there. |
 | `.git/info/exclude` of the host repo | One marked block that hides the paths above. |
 | `<project>/AGENTS.md`, `<project>/.agents/skills/` | Only with `--codex`. |
@@ -80,6 +80,7 @@ The hooks run inside each Claude Code session of the project. They read this dat
 | The tool call of the session: the tool name, the file path, the Bash command text | The guard hooks before a tool runs | To refuse a write to a CLI-owned path, a read or write of a `.env` file, or a command that only the owner may run |
 | `<project>/.harness/project.json` | Every hook and the CLI | To find the owner, the memory and the state folder |
 | Files under `<memory>/modules/` that a session wrote | The check after a write, and the Stop hook | To check the format, and to commit the prose |
+| The first line of a handoff file the session wrote (at most 4 KB, never echoed) | The SessionStart hook after an automatic compaction | To name the handoff only while its first line holds the session id |
 
 - The `.env` blocker refuses Read, Write and Edit of a file named `.env` or `.env.<name>` by an agent. Template files such as `.env.example` pass.
 - Two programs read `<project>/.env` themselves: the control plane and `harness owner` read the control-plane key from it, and intake reads its `INTAKE_` settings from it. No hook and no other CLI command reads it.
