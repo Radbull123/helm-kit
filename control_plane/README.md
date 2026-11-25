@@ -96,6 +96,20 @@ The API answers in plain JSON, under `/api`:
 
 `harness web check` asks `GET /api/memory`.
 
+Every error under `/api` is its HTTP status with one body, sent as `application/problem+json` (RFC 9457): `{"type": "about:blank", "title": "<status phrase>", "status": <n>}`. The API answers:
+
+- 404 for an unknown record id or an unknown path under `/api`;
+- 405 for a method the route does not serve, with `Allow` naming the one it does;
+- 403 for a request whose `Host` is not one the pane answers, on any path;
+- 422 for a parameter that does not validate;
+- 500 when anything fails while answering; nothing of the error reaches the reply, and the API's terminal keeps it.
+
+Three replies under `/api` come from Vite, not the API, so none of them is a problem body:
+
+- an empty 403 to another site's request that is not a navigation;
+- Vite's own plain-text 403 for a `Host` outside the ones it allows;
+- Vite's proxy error when the API does not answer, because it stopped or is still starting.
+
 ## Unlock
 
 In a second terminal:

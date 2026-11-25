@@ -7,9 +7,11 @@ import secrets
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from functools import partial
 
 from fastapi import FastAPI
 
+from harness_control_plane.api.problems import api_openapi
 from harness_control_plane.api.routes import api_router as record_api_router
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.memory.cache import IndexCache
@@ -58,6 +60,7 @@ def create_app(settings: WebSettings, origin: PublicOrigin, *, layout: HarnessLa
     The public origin is the port the browser opens, Vite's, never the API socket's own.
     """
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, lifespan=refresher_lifespan)
+    app.openapi = partial(api_openapi, app)  # type: ignore[method-assign]
     app.state.settings = settings
     app.state.origin = origin
     app.state.cache = IndexCache(settings)

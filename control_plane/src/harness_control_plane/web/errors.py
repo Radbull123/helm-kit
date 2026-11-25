@@ -1,12 +1,15 @@
-"""Turns a missing view, an unknown path and a crash into today's replies: an envelope under /api/, the framed page elsewhere."""
+"""Turns a missing view, an unknown path, a refused request and a crash into replies: the one problem body under /api/, the
+framed page elsewhere."""
 
 from __future__ import annotations
 
 from fastapi import FastAPI, Request, Response
-from fastapi.exception_handlers import http_exception_handler
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
+from starlette.status import HTTP_404_NOT_FOUND, HTTP_422_UNPROCESSABLE_CONTENT, HTTP_500_INTERNAL_SERVER_ERROR
 
-from harness_control_plane import contract
+from harness_control_plane.api.problems import problem_response
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.screens import pages
 from harness_control_plane.screens.pages import Drawn, PageDrawer
@@ -14,9 +17,6 @@ from harness_control_plane.screens.waiting import waiting_total
 from harness_control_plane.web.responses import PageResponse
 
 API_SEGMENT = "api"
-HTTP_NOT_FOUND = 404
-HTTP_SERVER_ERROR = 500
-SERVER_ERROR_MESSAGE = "server error"
 
 
 class ViewNotFound(Exception):
@@ -39,21 +39,30 @@ def framed_page(request: Request, drawn: Drawn, modules: list[str] | None, statu
 
 def not_found(request: Request) -> Response:
     if is_api_path(request.url.path):
-        return contract.EnvelopeResponse(contract.error(contract.NOT_FOUND), status_code=HTTP_NOT_FOUND)
-    return framed_page(request, pages.NOT_FOUND, None, HTTP_NOT_FOUND)
+        return problem_response(HTTP_404_NOT_FOUND)
+    return framed_page(request, pages.NOT_FOUND, None, HTTP_404_NOT_FOUND)
 
 
 def server_error(request: Request, error: Exception) -> Response:
+    """No traceback or message reaches the reply; the server log keeps it."""
     if is_api_path(request.url.path):
-        return contract.EnvelopeResponse(contract.error(SERVER_ERROR_MESSAGE), status_code=HTTP_SERVER_ERROR)
-    return framed_page(request, pages.SERVER_ERROR, [], HTTP_SERVER_ERROR)
+        return problem_response(HTTP_500_INTERNAL_SERVER_ERROR)
+    return framed_page(request, pages.SERVER_ERROR, [], HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 async def http_error(request: Request, error: HTTPException) -> Response:
-    """A 404 from the router gets today's page or envelope; any other status keeps the framework's reply."""
-    if error.status_code == HTTP_NOT_FOUND:
+    """Under /api every status is a problem, a 405's Allow kept; elsewhere a 404 is the framed page and the rest FastAPI's."""
+    if is_api_path(request.url.path):
+        return problem_response(error.status_code, error.headers)
+    if error.status_code == HTTP_404_NOT_FOUND:
         return not_found(request)
     return await http_exception_handler(request, error)
+
+
+async def invalid_request(request: Request, error: RequestValidationError) -> Response:
+    if is_api_path(request.url.path):
+        return problem_response(HTTP_422_UNPROCESSABLE_CONTENT)
+    return await request_validation_exception_handler(request, error)
 
 
 def view_not_found(request: Request, error: ViewNotFound) -> Response:
@@ -62,5 +71,6 @@ def view_not_found(request: Request, error: ViewNotFound) -> Response:
 
 def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(HTTPException, http_error)  # type: ignore[arg-type]
+    app.add_exception_handler(RequestValidationError, invalid_request)  # type: ignore[arg-type]
     app.add_exception_handler(ViewNotFound, view_not_found)  # type: ignore[arg-type]
     app.add_exception_handler(Exception, server_error)

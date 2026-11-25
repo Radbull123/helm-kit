@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
+from starlette.status import HTTP_403_FORBIDDEN
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from harness_control_plane import contract
+from harness_control_plane.api.problems import problem_response
 from harness_control_plane.origin import PublicOrigin
 
 HOST_HEADER = b"host"
-FORBIDDEN_HOST = "forbidden host"
-HTTP_FORBIDDEN = 403
 
 
 def segments_of(path: str) -> str:
@@ -44,7 +43,6 @@ class HostGate:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and not self.host_is_local(scope):
-            refusal = contract.EnvelopeResponse(contract.error(FORBIDDEN_HOST), status_code=HTTP_FORBIDDEN)
-            await refusal(scope, receive, send)
+            await problem_response(HTTP_403_FORBIDDEN)(scope, receive, send)
             return
         await self.app(scope, receive, send)

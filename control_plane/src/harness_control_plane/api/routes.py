@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.responses import RedirectResponse, Response
 from starlette.status import HTTP_308_PERMANENT_REDIRECT, HTTP_404_NOT_FOUND
 
+from harness_control_plane.api.problems import PROBLEM_RESPONSES
 from harness_control_plane.api.reading import collection_reply, memory_reply, record_reply, settings_reply
 from harness_control_plane.api.replies import CollectionReply, MemoryReply, RecordReply, SettingsReply
 from harness_control_plane.api.responses import API_REPLY_HEADERS, ScrubbedJSONResponse
@@ -21,7 +22,7 @@ from harness_control_plane.settings import WebSettings
 COLLECTIONS: dict[str, Kind] = {collection: kind for kind, collection in RELATION_OF_KIND.items()}
 
 # The class itself, not FastAPI's default placeholder: with the placeholder, FastAPI serialises by a path that never calls render.
-api_router = APIRouter(prefix="/api", default_response_class=ScrubbedJSONResponse)
+api_router = APIRouter(prefix="/api", default_response_class=ScrubbedJSONResponse, responses=PROBLEM_RESPONSES)
 
 
 def cache_of(request: Request) -> IndexCache:
