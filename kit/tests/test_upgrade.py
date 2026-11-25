@@ -28,6 +28,7 @@ from kit.tests.helm_kit_runs import (
     NodeAnswers,
     SyncRefused,
     commit_of,
+    front_end_manifest,
     git_lines,
     install,
     project_files,
@@ -109,6 +110,32 @@ def test_move__when_the_target_release_has_no_front_end__then_it_needs_no_node_o
 
     assert moved.exit_code == 0, moved.text
     assert harness_head(project, install_environ) == (second if command == "upgrade" else first)
+
+
+@pytest.mark.parametrize("command", ["upgrade", "rollback"])
+def test_move__when_node_is_outside_the_range_of_a_target_release_with_a_front_end__then_refused_before_writing(
+    host_project, released_kit, install_environ, command
+):
+    front_end_release = {**release_files(standard="# STANDARD 2\n"), **front_end_manifest()}
+    if command == "upgrade":
+        assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+        tag_release(released_kit, install_environ, front_end_release, NEXT_RELEASE)
+    else:
+        tag_release(released_kit, install_environ, front_end_release, NEXT_RELEASE)
+        assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+        tag_release(released_kit, install_environ, release_files(standard="# STANDARD 3\n"), THIRD_RELEASE)
+        assert upgrade(host_project, install_environ, released_kit).exit_code == 0
+    before = project_files(host_project)
+    outdated_node = NodeAnswers(install_environ, node_version="20.18.9")
+
+    refused = run_helm_kit(
+        [command, "--project", str(host_project)], install_environ, released_kit, runner=outdated_node
+    )
+
+    assert refused.exit_code == 2, refused.text
+    assert f"node on PATH is 20.18.9; release {NEXT_RELEASE} needs node" in refused.text
+    assert "install Node.js ^20.19.0 || >=22.12.0" in refused.text
+    assert project_files(host_project) == before
 
 
 def test_upgrade__when_doctor_finds_more_problems__then_it_is_undone(
