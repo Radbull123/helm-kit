@@ -179,6 +179,23 @@ def test_upgrade__when_the_owner_changed_a_value_the_kit_wrote__then_refused_bef
     assert project_files(host_project) == before
 
 
+# Red when, in a scratch copy, `is_applied` ignores the settings file: upgrade at the installed release then says "already
+# at" over a window the owner changed, and `conflicts` never runs.
+def test_upgrade__when_the_owner_changed_a_value_the_kit_wrote_and_the_release_is_the_installed_one__then_refused_before_writing(
+    host_project, released_kit, install_environ
+):
+    assert installed_with_the_default_point(host_project, released_kit, install_environ) == written_unit(DEFAULT_WINDOW)
+    settings_document = json.loads((host_project / SETTINGS_FILE).read_text())
+    settings_document["autoCompactWindow"] = EDITED_WINDOW
+    (host_project / SETTINGS_FILE).write_text(json.dumps(settings_document, indent=2) + "\n")
+    before = project_files(host_project)
+    outcome = run_helm_kit(["upgrade", "--project", str(host_project)], install_environ, released_kit)
+    assert outcome.exit_code == 2, outcome.text
+    for fragment in ("autoCompactWindow", str(EDITED_WINDOW), str(DEFAULT_WINDOW), "auto_compact"):
+        assert fragment in outcome.text, outcome.text
+    assert project_files(host_project) == before
+
+
 def test_install__when_a_compaction_point_is_given__then_the_project_is_wired_with_that_point(
     host_project, released_kit, install_environ
 ):
@@ -340,4 +357,27 @@ def test_upgrade__when_the_release_is_the_installed_one__then_the_project_file_s
     applied = scenario(host_project, released_kit, install_environ)
     assert applied.outcome.exit_code == exit_code, applied.outcome.text
     assert said in applied.outcome.text
+    if said == "is already at":  # a run that applied nothing does not say the project file was applied
+        assert ".harness/project.json applied" not in applied.outcome.text
     assert (applied.state, applied.files_kept) == (state, files_kept)
+
+
+# Red when, in a scratch copy, the undo of an apply leaves a settings file the apply created: the run says "as they were"
+# over a file that was not there.
+def test_upgrade__when_a_step_fails_after_the_apply_created_the_settings_file__then_the_file_is_gone_again(
+    host_project, released_kit, install_environ
+):
+    installed_with_the_default_point(host_project, released_kit, install_environ)
+    (host_project / SETTINGS_FILE).unlink()
+    edit_project_file(host_project, auto_compact={"enabled": False})
+    record_before = (host_project / ".harness" / "install.json").read_bytes()
+    outcome = run_helm_kit(
+        ["upgrade", "--project", str(host_project)],
+        install_environ,
+        released_kit,
+        runner=ExcludeFileIsAFolder(install_environ),
+    )
+    assert outcome.exit_code == 1, outcome.text
+    assert "as they were" in outcome.text
+    assert not (host_project / SETTINGS_FILE).exists()
+    assert (host_project / ".harness" / "install.json").read_bytes() == record_before
