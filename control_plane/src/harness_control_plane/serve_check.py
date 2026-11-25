@@ -21,15 +21,15 @@ from harness_control_plane.settings import LOOPBACK_HOST, SettingsFileUnreadable
 
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: {reason}"
-HOME_PATH = "/api/memory"
+MEMORY_READ_PATH = "/api/memory"
 HTTP_OK = 200
 ASGI = {"version": "3.0"}
 STARTUP_FAILED = "lifespan.startup.failed"
 ERROR_SEPARATOR = "; "
 START_UP_FAILED = "its start-up failed"
 SEE_THE_API_ERROR = "run harness web and open its address to see the API's error in that terminal"
-NO_ANSWER = f"GET {HOME_PATH} sent no answer; {SEE_THE_API_ERROR}"
-NOT_OK = f"GET {HOME_PATH} answered {{status}}; {SEE_THE_API_ERROR}"
+NO_ANSWER = f"GET {MEMORY_READ_PATH} sent no answer; {SEE_THE_API_ERROR}"
+NOT_OK = f"GET {MEMORY_READ_PATH} answered {{status}}; {SEE_THE_API_ERROR}"
 
 AsgiMessage = dict[str, Any]
 # Typed as the protocol, not as FastAPI, so this module loads, and answers, in a Control Plane missing FastAPI.
@@ -67,8 +67,8 @@ def build_app() -> ServeQuestion:
     return ServeQuestion(app=create_app(settings, origin, layout=layout), origin=origin, layout=layout)
 
 
-async def home_status(question: ServeQuestion) -> int:
-    """The status of one `GET HOME_PATH` served to the app itself, between its lifespan's startup and shutdown."""
+async def memory_read_status(question: ServeQuestion) -> int:
+    """The status of one `GET MEMORY_READ_PATH` served to the app itself, between its lifespan's startup and shutdown."""
     app = question.app
     startup, events = asyncio.Queue(), asyncio.Queue()
     await startup.put({"type": "lifespan.startup"})
@@ -88,8 +88,8 @@ async def home_status(question: ServeQuestion) -> int:
 
     # The Control Plane's HostGate refuses any Host that is not a loopback name with its public port.
     host, port = LOOPBACK_HOST, question.origin.port
-    scope = {"type": "http", "asgi": ASGI, "http_version": "1.1", "method": "GET", "scheme": "http", "path": HOME_PATH,
-             "raw_path": HOME_PATH.encode(), "query_string": b"", "root_path": "", "state": {},
+    scope = {"type": "http", "asgi": ASGI, "http_version": "1.1", "method": "GET", "scheme": "http", "path": MEMORY_READ_PATH,
+             "raw_path": MEMORY_READ_PATH.encode(), "query_string": b"", "root_path": "", "state": {},
              "headers": [(b"host", f"{host}:{port}".encode())], "client": (host, 0), "server": (host, port)}
     try:
         await app(scope, receive, send)
@@ -116,7 +116,7 @@ def failure_reason(error: Exception) -> str:
 def cannot_serve_reason() -> str | None:
     """The first reason `harness web` would not serve; None when it would."""
     question = build_app()
-    status = asyncio.run(home_status(question))
+    status = asyncio.run(memory_read_status(question))
     return None if status == HTTP_OK else NOT_OK.format(status=status)
 
 
