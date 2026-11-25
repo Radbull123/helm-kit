@@ -63,7 +63,10 @@ RECORD_MEMORY_FILES = {
 SECRET = "leak.9001@example.invalid"  # an invented email, which the scrub replaces with [email]
 PLACEHOLDER = "[email]"
 KEY_PLACEHOLDER = "[token]"
-SCRUB_ROADMAP = {"module": SECRET, "features": [{"id": "BIL-901", "title": f"Send the invoice to {SECRET}", "status": SECRET}]}  # 1 roadmap module, 2 title, 3 status
+# An invented digit run stored as a JSON number, which the scrub replaces with [number].
+NUMBER_SECRET = 900190019001
+SCRUB_ROADMAP = {"module": SECRET, "features": [{"id": "BIL-901", "title": f"Send the invoice to {SECRET}", "status": SECRET,
+                                                 "priority": NUMBER_SECRET}]}  # 1 roadmap module, 2 title, 3 status, 21 a number
 REPLACED_DECISION = f"D-T-9002 {SECRET}"  # the decision a correction replaces, shown as the answer's replaced one
 # A front-matter key is only [a-z_], so no email fits there: an invented key-shaped token, which the scrub replaces with [token].
 KEY_SECRET = "pk_" + "inventedkey" * 2

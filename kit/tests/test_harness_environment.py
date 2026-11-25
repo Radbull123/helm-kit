@@ -141,6 +141,7 @@ def test_sync__when_uv_fails__then_the_failure_carries_what_a_person_needs_to_ac
     assert "could not reach its package index" not in message
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root removes a folder whatever its mode, so nothing is unremovable")
 def test_front_end_packages__when_a_leftover_node_modules_cannot_be_removed__then_the_step_fails_naming_the_folder(tmp_path):
     # A release with no front end has no lock; the old release's node_modules must go, or the next move refuses.
     web = tmp_path / "harness" / "control_plane" / "web"

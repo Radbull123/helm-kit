@@ -33,9 +33,14 @@ def scrub(text: str) -> str:
 
 
 def scrub_value(value: Any) -> Any:
-    """Scrubs a value read from memory or about to be sent: a string, every string in a list, an object's keys and values."""
+    """Scrubs a value read from memory or about to be sent: a string, a number, every item of a list, an object's keys and
+    values. A number keeps its type unless its digits are a secret, so a priority still sorts as a number."""
     if isinstance(value, str):
         return scrub(value)
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        digits = str(value)
+        scrubbed = scrub(digits)
+        return value if scrubbed == digits else scrubbed
     if isinstance(value, list):
         return [scrub_value(item) for item in value]
     if isinstance(value, dict):

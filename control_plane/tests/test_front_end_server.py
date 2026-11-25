@@ -14,7 +14,6 @@ import time
 from datetime import datetime
 from http import HTTPStatus
 from pathlib import Path
-from typing import ClassVar
 from urllib.parse import quote, urlencode
 
 import pytest
@@ -231,10 +230,10 @@ def test_page__when_asked_through_the_front_end__then_the_server_draws_its_pages
 class HeaderRecorder(http.server.BaseHTTPRequestHandler):
     """The API's stand-in for V6: the upstream is not the boundary under test, the proxy in front of it is."""
 
-    seen: ClassVar[dict[str, str]] = {}
+    server: RecordingServer
 
     def do_GET(self) -> None:
-        HeaderRecorder.seen = {name.lower(): value for name, value in self.headers.items()}
+        self.server.seen = {name.lower(): value for name, value in self.headers.items()}
         self.send_response(HTTPStatus.OK)
         self.end_headers()
 
@@ -242,10 +241,18 @@ class HeaderRecorder(http.server.BaseHTTPRequestHandler):
         return
 
 
+class RecordingServer(http.server.ThreadingHTTPServer):
+    """Keeps the headers of the last request it served, so each test reads its own recorder's."""
+
+    def __init__(self) -> None:
+        super().__init__((LOOPBACK, 0), HeaderRecorder)
+        self.seen: dict[str, str] = {}
+
+
 def test_api_proxy__when_the_browser_asks__then_the_api_sees_its_own_host_origin_and_fetch_site():
     # Undone last-in first-out: the front end stops, then the recorder's loop, then its listening socket closes.
     with contextlib.ExitStack() as cleanup:
-        recorder = cleanup.enter_context(http.server.ThreadingHTTPServer((LOOPBACK, 0), HeaderRecorder))
+        recorder = cleanup.enter_context(RecordingServer())
         threading.Thread(target=recorder.serve_forever, daemon=True).start()
         cleanup.callback(recorder.shutdown)
         front_end = FrontEndProcess.start(HarnessLayout(root=REPOSITORY_ROOT), front_end_environment(
@@ -254,7 +261,7 @@ def test_api_proxy__when_the_browser_asks__then_the_api_sees_its_own_host_origin
         port = front_end.reported(START_SECONDS).port
         sent = {"origin": f"http://{LOOPBACK}:{port}", "sec-fetch-site": "same-origin"}
         fetch(port, "/api/anything", f"{LOOPBACK}:{port}", headers=sent)
-    seen = {name: HeaderRecorder.seen.get(name) for name in ("host", "origin", "sec-fetch-site")}
+    seen = {name: recorder.seen.get(name) for name in ("host", "origin", "sec-fetch-site")}
     assert seen == {"host": f"{LOOPBACK}:{port}", **sent}
 
 

@@ -4,13 +4,14 @@ would change, whichever field of whichever file it was planted in."""
 from __future__ import annotations
 
 from control_plane.tests.control_plane_runs import api_client
-from control_plane.tests.record_memory import KEY_PLACEHOLDER, KEY_SECRET, PLACEHOLDER, SCRUB_BOARD_PATH, SCRUB_RECORD_PATHS, SECRET
+from control_plane.tests.record_memory import (KEY_PLACEHOLDER, KEY_SECRET, NUMBER_SECRET, PLACEHOLDER, SCRUB_BOARD_PATH,
+                                               SCRUB_RECORD_PATHS, SECRET)
 
 COLLECTION_PATHS = [f"/api/{collection}" for collection in ("tasks", "questions", "decisions", "escalations", "evidence", "actions")]
 OLD_PAGE_PATHS = ["/r/" + path.rsplit("/", 1)[1] for path in SCRUB_RECORD_PATHS]
 # Replies that carry a planted field of their own, so each must show the placeholder where the secret was.
 PLANTED_REPLY_PATHS = ["/api/memory", "/api/settings", *SCRUB_RECORD_PATHS]
-PLANTED_SECRETS = (SECRET, KEY_SECRET)
+PLANTED_SECRETS = (SECRET, KEY_SECRET, str(NUMBER_SECRET))
 # REPLACED_DECISION with its email scrubbed, written out by hand.
 REPLACED_AS_SHOWN = "D-T-9002 [email]"
 

@@ -117,7 +117,7 @@ def tag_release_with_front_end(kit: Path, environ: dict[str, str], engines: obje
             None,
             ("node on PATH is 20.18.9", f"release {NEXT_RELEASE} needs node {VITE_ENGINES}", RANGE_FIX),
         ),
-        ("21.7.0", True, None, ("node on PATH is 21.7.0", RANGE_FIX)),
+        ("21.0.0", True, None, ("node on PATH is 21.0.0", RANGE_FIX)),
         ("22.11.0", True, None, ("node on PATH is 22.11.0", RANGE_FIX)),
         ("22.12.0-rc.1", True, None, ("node on PATH is 22.12.0-rc.1", RANGE_FIX)),
         ("23.0.0-rc.1", True, None, ("node on PATH is 23.0.0-rc.1", RANGE_FIX)),
@@ -138,7 +138,7 @@ def tag_release_with_front_end(kit: Path, environ: dict[str, str], engines: obje
     ids=[
         "node missing",
         "20.18.9",
-        "21.7.0",
+        "21.0.0, the first release past the caret term's major",
         "22.11.0",
         "a pre-release of the lowest release in range",
         "a pre-release above the range's floor",
