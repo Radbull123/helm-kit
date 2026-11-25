@@ -411,15 +411,25 @@ def test_harness_web__when_its_front_end_cannot_run__then_it_starts_nothing_and_
     assert asked == ([] if node is None else ["--version"])
 
 
+VITE_TEMP_FOLDER = ".vite-temp"
+
+
 def packages_without(project: Path, scope: str, package: str) -> None:
-    """The project's own copy of this checkout's packages minus one, because Vite finds a package through the links
-    of a shared folder even when the project's own folder lacks it."""
+    """The project's node_modules as links to each package of this checkout's, the one named left out. Vite's temp
+    folder is not linked: Vite imports the bundled config from there, and a link would find the plugin beside it."""
     packages = project / WEB_PACKAGES
     packages.unlink()
-    shutil.copytree(FRONT_END_PACKAGES, packages, symlinks=True)
-    shutil.rmtree(packages / scope / package)
+    packages.mkdir()
+    for entry in FRONT_END_PACKAGES.iterdir():
+        if entry.name not in (scope, VITE_TEMP_FOLDER):
+            (packages / entry.name).symlink_to(entry)
+    (packages / scope).mkdir()
+    for entry in (FRONT_END_PACKAGES / scope).iterdir():
+        if entry.name != package:
+            (packages / scope / entry.name).symlink_to(entry)
 
 
+@pytest.mark.front_end
 def test_harness_web__when_a_runtime_package_is_missing__then_it_starts_nothing_and_names_the_reinstall(
     project, owner_environ, start_harness_web
 ):
