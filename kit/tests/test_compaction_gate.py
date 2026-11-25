@@ -262,6 +262,11 @@ def at_a_repeated_attempt_with_no_handoff(c: Conversation) -> Instructions:
     return Instructions(c.compact(), "no handoff")
 
 
+def below_the_soft_limit(c: Conversation) -> Instructions:
+    c.context(599_999, 5)
+    return Instructions(c.compact(), "no handoff")
+
+
 # Red when, in a scratch copy, the instructions hold the handoff's first line, or `gate` prints nothing.
 @pytest.mark.parametrize("scenario", [with_a_handoff, at_the_ceiling_with_no_handoff], ids=["with a handoff", "at the ceiling"])
 def test_gate__when_it_lets_a_compaction_through__then_the_instructions_name_the_handoff_by_path_and_never_quote_it(conversation, scenario):
@@ -279,13 +284,18 @@ def test_gate__when_it_lets_a_compaction_through__then_the_instructions_ask_the_
     assert [word for word in KEPT_IN_THE_SUMMARY if word not in run.stdout.lower()] == []
 
 
-# Red when, in a scratch copy, `summary_instructions` adds WITHOUT_A_HANDOFF for no forced verdict, or for a handoff.
+# Red when, in a scratch copy, `summary_instructions` adds WITHOUT_A_HANDOFF for a handoff or a below-limit compaction.
 @pytest.mark.parametrize(
     ("scenario", "asks_for_the_critical_path"),
-    [(with_a_handoff, False), (at_the_ceiling_with_no_handoff, True), (at_a_repeated_attempt_with_no_handoff, True)],
-    ids=["with a handoff", "at the ceiling", "at a repeated attempt"],
+    [
+        (with_a_handoff, False),
+        (below_the_soft_limit, False),
+        (at_the_ceiling_with_no_handoff, True),
+        (at_a_repeated_attempt_with_no_handoff, True),
+    ],
+    ids=["with a handoff", "below the soft limit", "at the ceiling", "at a repeated attempt"],
 )
-def test_gate__when_a_compaction_goes_through_without_a_handoff__then_the_instructions_ask_for_the_critical_path(
+def test_gate__when_a_compaction_is_forced_through__then_the_instructions_ask_for_the_critical_path(
     conversation, scenario, asks_for_the_critical_path
 ):
     run, _ = scenario(conversation)
