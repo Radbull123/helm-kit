@@ -112,19 +112,27 @@ def test_move__when_the_target_release_has_no_front_end__then_it_needs_no_node_o
     assert harness_head(project, install_environ) == (second if command == "upgrade" else first)
 
 
-@pytest.mark.parametrize("command", ["upgrade", "rollback"])
+def stand_before_an_upgrade_to_a_front_end(host_project, released_kit, install_environ, front_end_release):
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    tag_release(released_kit, install_environ, front_end_release, NEXT_RELEASE)
+
+
+def stand_before_a_rollback_to_a_front_end(host_project, released_kit, install_environ, front_end_release):
+    tag_release(released_kit, install_environ, front_end_release, NEXT_RELEASE)
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    tag_release(released_kit, install_environ, release_files(standard="# STANDARD 3\n"), THIRD_RELEASE)
+    assert upgrade(host_project, install_environ, released_kit).exit_code == 0
+
+
+@pytest.mark.parametrize(
+    ("command", "stand_before_the_move"),
+    [("upgrade", stand_before_an_upgrade_to_a_front_end), ("rollback", stand_before_a_rollback_to_a_front_end)],
+)
 def test_move__when_node_is_outside_the_range_of_a_target_release_with_a_front_end__then_refused_before_writing(
-    host_project, released_kit, install_environ, command
+    host_project, released_kit, install_environ, command, stand_before_the_move
 ):
     front_end_release = {**release_files(standard="# STANDARD 2\n"), **front_end_manifest()}
-    if command == "upgrade":
-        assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-        tag_release(released_kit, install_environ, front_end_release, NEXT_RELEASE)
-    else:
-        tag_release(released_kit, install_environ, front_end_release, NEXT_RELEASE)
-        assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-        tag_release(released_kit, install_environ, release_files(standard="# STANDARD 3\n"), THIRD_RELEASE)
-        assert upgrade(host_project, install_environ, released_kit).exit_code == 0
+    stand_before_the_move(host_project, released_kit, install_environ, front_end_release)
     before = project_files(host_project)
     outdated_node = NodeAnswers(install_environ, node_version="20.18.9")
 

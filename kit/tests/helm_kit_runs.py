@@ -19,6 +19,7 @@ from typing import NamedTuple, TextIO
 import pytest
 
 from helm_kit.cli import main
+from helm_kit.preflight import NODE_TOOLS
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
 
@@ -27,7 +28,6 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 FRONT_END_PACKAGES = REPOSITORY_ROOT / "control_plane" / "web" / "node_modules"
 FRONT_END_MARKER = "front_end"
 VITE_ENTRY = "vite/bin/vite.js"
-NODE_TOOLS = ("node", "npm")
 NODE_NOT_ON_PATH = (
     "node or npm is not on PATH; install Node.js in the range control_plane/web/package.json states as engines.node, "
     "for example: brew install node"

@@ -65,6 +65,8 @@ class WiringTemplate(BaseModel):
 
 
 class NodeEngines(BaseModel):
+    """The `engines` table of a front end's package.json, of which the kit reads the node range alone."""
+
     model_config = ConfigDict(frozen=True, extra="ignore")
 
     node: str
