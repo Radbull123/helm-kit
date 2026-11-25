@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from starlette.responses import RedirectResponse, Response
 from starlette.status import HTTP_308_PERMANENT_REDIRECT, HTTP_404_NOT_FOUND
 
-from harness_control_plane.api.problems import PROBLEM_RESPONSES
+from harness_control_plane.api.problems import PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES
 from harness_control_plane.api.reading import collection_reply, memory_reply, record_reply, settings_reply
 from harness_control_plane.api.replies import CollectionReply, MemoryReply, RecordReply, SettingsReply
 from harness_control_plane.api.responses import API_REPLY_HEADERS, ScrubbedJSONResponse
@@ -59,7 +59,8 @@ for collection_name, collection_kind in COLLECTIONS.items():
     api_router.add_api_route(f"/{collection_name}", collection_endpoint(collection_kind), methods=["GET"],
                              name=f"{collection_kind}_collection", response_model=CollectionReply)
     api_router.add_api_route(f"/{collection_name}/{{record_id}}", record_endpoint(collection_kind), methods=["GET"],
-                             name=f"{collection_kind}_record", response_model=RecordReply)
+                             name=f"{collection_kind}_record", response_model=RecordReply,
+                             responses=RECORD_PROBLEM_RESPONSES)
 
 
 @api_router.get("/memory")

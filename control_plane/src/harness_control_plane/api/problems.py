@@ -9,6 +9,13 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
+from starlette.status import (
+    HTTP_403_FORBIDDEN,
+    HTTP_404_NOT_FOUND,
+    HTTP_405_METHOD_NOT_ALLOWED,
+    HTTP_422_UNPROCESSABLE_CONTENT,
+    HTTP_500_INTERNAL_SERVER_ERROR,
+)
 
 from harness_control_plane.api.responses import ScrubbedJSONResponse
 from harness_control_plane.models import FrozenModel
@@ -17,8 +24,10 @@ ABOUT_BLANK = "about:blank"
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 PROBLEM_SCHEMA_NAME = "Problem"
 PROBLEM_SCHEMA_REF = f"#/components/schemas/{PROBLEM_SCHEMA_NAME}"
-# 422 is declared too: FastAPI documents its own HTTPValidationError only where no 422 is.
-DOCUMENTED_ERRORS = (403, 404, 405, 422, 500)
+# The host gate, another method and a crash can answer any /api route.
+EVERY_ROUTE_ERRORS = (HTTP_403_FORBIDDEN, HTTP_405_METHOD_NOT_ALLOWED, HTTP_500_INTERNAL_SERVER_ERROR)
+# 422 too: FastAPI documents its own HTTPValidationError on a route with a parameter, unless a 422 is declared.
+RECORD_ROUTE_ERRORS = (HTTP_404_NOT_FOUND, HTTP_422_UNPROCESSABLE_CONTENT)
 
 
 class Problem(FrozenModel):
@@ -37,10 +46,16 @@ def problem_response(status: int, headers: Mapping[str, str] | None = None) -> P
     return ProblemResponse(body.model_dump(), status_code=status, headers=headers)
 
 
-PROBLEM_RESPONSES: dict[int | str, dict[str, Any]] = {
-    status: {"description": HTTPStatus(status).phrase, "content": {PROBLEM_MEDIA_TYPE: {"schema": {"$ref": PROBLEM_SCHEMA_REF}}}}
-    for status in DOCUMENTED_ERRORS
-}
+def problem_responses(statuses: tuple[int, ...]) -> dict[int | str, dict[str, Any]]:
+    """How the document names these statuses on a route: each one the problem body, under its own media type."""
+    return {
+        status: {"description": HTTPStatus(status).phrase, "content": {PROBLEM_MEDIA_TYPE: {"schema": {"$ref": PROBLEM_SCHEMA_REF}}}}
+        for status in statuses
+    }
+
+
+PROBLEM_RESPONSES = problem_responses(EVERY_ROUTE_ERRORS)
+RECORD_PROBLEM_RESPONSES = problem_responses(RECORD_ROUTE_ERRORS)
 
 
 def api_openapi(app: FastAPI) -> dict[str, Any]:

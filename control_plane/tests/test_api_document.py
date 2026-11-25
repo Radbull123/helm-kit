@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import json
+import sys
+from pathlib import Path
+
 from control_plane.tests.control_plane_runs import control_plane_app
 from harness_control_plane.api.openapi import api_document
 from harness_control_plane.api.routes import api_router
+from helm_kit.runner import ToolRunner
 
+TYPES_COMMAND = [sys.executable, "-m", "harness_control_plane.api.openapi"]  # what `npm run types` runs
+# 403 from the host gate, 405 for another method and 500 for a crash can reach any route; only a record route can miss.
+EVERY_ROUTE_ERRORS = {"403", "405", "500"}
+# 422 too where the path takes a parameter: without it FastAPI documents its own HTTPValidationError there.
+RECORD_ROUTE_ERRORS = EVERY_ROUTE_ERRORS | {"404", "422"}
 PROBLEM_CONTENT = {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}
 
 
@@ -21,3 +31,15 @@ def test_api_document__when_dumped__then_it_describes_every_api_route_with_the_o
     assert "HTTPValidationError" not in document["components"]["schemas"]
     assert "Problem" in document["components"]["schemas"]
     assert error_contents and all(content == PROBLEM_CONTENT for content in error_contents)
+
+
+def test_api_document__when_dumped__then_each_route_documents_only_the_errors_it_can_answer():
+    documented = {path: {code for code in operation["responses"] if code[0] in "45"}
+                  for path, operations in api_document()["paths"].items() for operation in operations.values()}
+    expected = {path: RECORD_ROUTE_ERRORS if "{record_id}" in path else EVERY_ROUTE_ERRORS for path in documented}
+    assert documented == expected
+
+
+def test_types_command__when_run__then_it_prints_the_api_document(tmp_path: Path):
+    printed = ToolRunner().run(TYPES_COMMAND, cwd=tmp_path)
+    assert (printed.exit_code, json.loads(printed.stdout or "null")) == (0, api_document())

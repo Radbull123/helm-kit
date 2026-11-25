@@ -44,15 +44,20 @@ def test_api_error__when_a_request_fails__then_the_reply_is_its_status_with_the_
     reply = client_with_test_only_routes(record_project).request(method, path, headers={"Host": host})
     assert (reply.status_code, reply.headers["content-type"], reply.json()) == (
         status, "application/problem+json", {"type": "about:blank", "title": title, "status": status})
-    assert status != 405 or reply.headers["allow"] == "GET"
+
+
+def test_api_error__when_a_method_is_not_served__then_allow_names_the_one_that_is(record_project):
+    reply = client_with_test_only_routes(record_project).post("/api/memory", headers={"Host": OWN_HOST})
+    assert (reply.status_code, reply.headers.get("allow")) == (405, "GET")
 
 
 @pytest.mark.parametrize(("method", "path", "host", "status"), [
     ("GET", "/api/decisions/D-T-9001", OWN_HOST, 200), ("GET", "/api/decisions", OWN_HOST, 200),
-    ("GET", "/api/memory", OWN_HOST, 200), ("GET", "/api/tasks/D-T-9001", OWN_HOST, 308),
+    ("GET", "/api/memory", OWN_HOST, 200), ("GET", "/api/settings", OWN_HOST, 200),
+    ("GET", "/api/tasks/D-T-9001", OWN_HOST, 308),
     ("GET", "/api/decisions/D-T-9999", OWN_HOST, 404), ("POST", "/api/memory", OWN_HOST, 405),
     ("GET", "/api/memory", FOREIGN_HOST, 403),
-], ids=["record", "collection", "memory", "redirect", "not found", "wrong method", "foreign host"])
+], ids=["record", "collection", "memory", "settings", "redirect", "not found", "wrong method", "foreign host"])
 def test_api_reply__when_served__then_it_can_be_neither_stored_sniffed_nor_framed(record_project, method, path, host, status):
     reply = client_with_test_only_routes(record_project).request(method, path, headers={"Host": host}, follow_redirects=False)
     assert reply.status_code == status

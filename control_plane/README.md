@@ -108,7 +108,7 @@ Three replies under `/api` come from Vite, not the API, so none of them is a pro
 
 - an empty 403 to another site's request that is not a navigation;
 - Vite's own plain-text 403 for a `Host` outside the ones it allows;
-- Vite's proxy error when the API does not answer, because it stopped or is still starting.
+- Vite's own plain-text 502 when the API does not answer, because it stopped or is still starting.
 
 ## Unlock
 
