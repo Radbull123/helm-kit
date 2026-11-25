@@ -161,6 +161,7 @@ def test_front_end_server__when_a_page_asks_it_to_open_a_file_in_the_editor__the
 def test_front_end_server__when_a_request_names_a_host__then_vite_answers_only_the_hosts_it_allows(
     project, owner_environ, start_harness_web, host_name, status
 ):
+    # Vite already answers any *.localhost name, so the owner-host case only guards against a change in Vite's default.
     port = start_harness_web(project, owner_environ).port()
     assert fetch(port, VITE_CLIENT, f"{host_name}:{port}").status == status
 

@@ -13,7 +13,7 @@ const OWNER_HOST = 'helm-cp.localhost';
 // Vite injects this file's own URL when it bundles the config, so this is control_plane/web wherever the copy lives.
 const WEB_FOLDER = fileURLToPath(new URL('.', import.meta.url));
 const STRICT_PORT_ON = '1';
-// Below these, any depth. Each later slice deletes its entries; REL-036 leaves only `api`.
+// Below these, any depth. Each later slice deletes its entries; the last slice leaves only `api`.
 const SERVER_PREFIX_PAGES = ['api', 'board', 'r', 'owner'];
 // Only the page itself, with or without a query or trailing slashes; `/questions/<id>` is the app's.
 const SERVER_EXACT_PAGES = ['questions', 'decisions', 'search', 'waiting', 'design'];
