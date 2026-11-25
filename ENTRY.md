@@ -68,7 +68,7 @@ Provenance is honest: `user-confirmed` (a person decided), `observed` (read from
 ## Before you stop
 
 - The lead appends this session's block to `modules/<m>/progress.md` (STANDARD §6.11). The Stop hook checks it. A sub-agent reports to its lead instead.
-- A lead whose loop stops on its empty ticks appends its block then (`helm:team-start` The lead's loop).
+- A lead whose loop stops on its empty ticks appends its block then (`team-start`, "The lead's loop").
 - `harness complete <m> <iteration or feature>` decides whether the item is done. It needs `pass` evidence for each acceptance item at the current `artifact_rev`. An unavailable check is `inconclusive`, never `pass`.
 - `harness doctor` must report 0 problems.
 

@@ -392,6 +392,7 @@ behind every section is one you can open.
   settles a question that blocks a Helm phase unless vetoed (§10). Also: the reserved fixture range and ids past
   9999 (§4); the control plane as a second channel for the owner's own answers and verdicts (§3, §6.7, §11), the
   digest's Owner records table (§6.7), and `control-pane` as a `recorded_by` value (§5).
-- 1.3 — a progress block per loop stop (§2, §6.11), D-T-0103, D-T-0104. Minor bump: an optional new occasion for an existing record (§12).
+- 1.3 — a progress block per loop stop (§2, §6.11), helm-kit's D-T-0103 and D-T-0104. Minor bump: an optional new
+  occasion for an existing record (§12).
 
 Every later version is this project's own: add a line here, and name the decision that approved it.
