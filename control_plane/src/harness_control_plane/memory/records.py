@@ -63,10 +63,6 @@ class ParsedBody(FrozenModel):
     sections: list[Section]
 
 
-def text_or_none(value: object) -> str | None:
-    return None if value is None else str(value)
-
-
 def scrubbed_or_none(value: object) -> str | None:
     return None if value is None else scrub(str(value))
 
@@ -139,23 +135,24 @@ def module_of(front: dict[str, Any], module_hint: str) -> str:
 def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None = None) -> Record:
     raw_text = path.read_text(encoding="utf-8", errors="replace")
     parsed = parse_file(raw_text)
-    record_id = scrub(str(parsed.front.get("id") or path.stem))
-    body = parse_body(parsed.body)
+    # Every field below is read from this scrubbed copy, never from parsed.front, so none can reach a page raw.
     front = {scrub(key): scrub_value(value) for key, value in parsed.front.items()}
+    record_id = str(front.get("id") or scrub(path.stem))
+    body = parse_body(parsed.body)
     if place is not None:
         front["place"] = place
     if kind == "evidence":
-        title = scrub(str(parsed.front.get("criterion") or record_id))
+        title = str(front.get("criterion") or record_id)
     elif kind == "action":
-        title = scrub(f"{parsed.front.get('kind', '')}: {parsed.front.get('target', '')}")
+        title = f"{front.get('kind', '')}: {front.get('target', '')}"
     else:
         title = title_of(body.heading, record_id)
-    status = scrub(str(parsed.front.get("status") or ""))
-    recorded_at = scrub(str(parsed.front.get("recorded_at") or ""))
+    status = str(front.get("status") or "")
+    recorded_at = str(front.get("recorded_at") or "")
     return Record(
         id=record_id,
         kind=kind,
-        module=scrub(module_of(parsed.front, module_hint)),
+        module=module_of(front, scrub(module_hint)),
         title=title,
         own_title=own_title_of(body.heading),
         status=status,
@@ -277,7 +274,7 @@ def read_answers(memory: Path, memo: FileMemo | None = None, sources: dict[Sourc
         answers[question_id] = AnswerNote(
             decision=in_force,
             replaced=answered_with if in_force != answered_with else None,
-            answered_by=text_or_none(scrub_value(parsed.front.get("answered_by"))),
+            answered_by=scrubbed_or_none(parsed.front.get("answered_by")),
             answered_at=scrubbed_or_none(parsed.front.get("answered_at")),
             text=scrub(parsed.body.strip()),
         )
