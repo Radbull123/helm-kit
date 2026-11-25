@@ -25,6 +25,8 @@ test.each<[string, () => Promise<Response>, ReplyResult<MemoryReply>]>([
   ['a 500 problem', answer(500, problem(500)), { ok: false, problem: { kind: 'refused', status: 500 } }],
   ['a network error', () => Promise.reject(new TypeError('fetch failed')), { ok: false, problem: { kind: 'server-down' } }],
   ['an HTML body from the proxy', answer(502, '<html>Bad Gateway</html>', 'text/html'), { ok: false, problem: { kind: 'server-down' } }],
+  // Vite's own refusal of another site has no body, which openapi-fetch reads on a path of its own.
+  ['an empty 403 from Vite', () => Promise.resolve(new Response(null, { status: 403, headers: { 'Content-Length': '0' } })), { ok: false, problem: { kind: 'server-down' } }],
 ])('reply__when_%s_arrives__then_it_is_one_named_problem', async (_case, reply, expected) => {
   expect(await readMemory(reply)).toEqual(expected);
 });
