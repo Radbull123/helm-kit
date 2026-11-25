@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from helm_kit.exclude_file import exclude_pattern, remove_block, write_block
 from helm_kit.install_record import InstallRecord
 from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTree
 from helm_kit.outcome import StepFailed
-from helm_kit.project_layout import INSTALL_RECORD_PATH
+from helm_kit.project_layout import HARNESS_FOLDER, INSTALL_RECORD_PATH
 from helm_kit.plugin import (
     ENABLED_PLUGINS_KEY,
     KNOWN_MARKETPLACES_KEY,
@@ -59,19 +60,33 @@ EDITED_VALUE = (
     "{settings_path} holds {key} {found} where the kit wrote {written}; put {written} back, or {off_switch} and run "
     "helm-kit upgrade, which then leaves {key} as it is"
 )
-# How `harness doctor` (bin/harness.py, standard library only, so it keeps its own copy) tells the unit's gate group.
-GATE_HOOK_REFERENCE = "harness/hooks/compaction_gate.py"
+# How `harness doctor` (bin/harness.py, standard library only, so it keeps its own copies of this and of the comment rule
+# below) tells the unit's gate group; a test ties the reference to the release's template.
+GATE_HOOK_REFERENCE = f"{HARNESS_FOLDER}/hooks/compaction_gate.py"
+SHELL_COMMENT = re.compile(r"(?:^|(?<=\s))#")
 EDITED_GROUP = (
     "{settings_path} holds a {event} hook group that runs {gate_hook} and is not the group the kit wrote, so applying the "
     "unit would stand a second gate beside it; the kit's group is in the settings entries of {record_file} and in "
-    "harness/{template_file}: put it back as written, or {off_switch} and run helm-kit upgrade, which then leaves "
-    "that group as it is"
+    "{harness_folder}/{template_file}: put it back as written, or {off_switch} and run helm-kit upgrade, which then "
+    "leaves that group as it is"
+)
+FOREIGN_GROUP = (
+    "{settings_path} holds a {event} hook group that runs {gate_hook}, which the kit did not write; remove it, or "
+    "{off_switch} so the kit writes none of the auto-compact unit"
 )
 
 
 def _group_commands(group: object) -> set[str]:
     hooks = group.get("hooks") if isinstance(group, dict) else None
     return {str(hook["command"]) for hook in hooks if isinstance(hook, dict) and "command" in hook} if isinstance(hooks, list) else set()
+
+
+def _runs_gate(group: object) -> bool:
+    """Whether a hook group runs the gate; the words of a shell comment run nothing."""
+    return any(
+        GATE_HOOK_REFERENCE in "\n".join(SHELL_COMMENT.split(line, maxsplit=1)[0] for line in command.splitlines())
+        for command in _group_commands(group)
+    )
 
 
 class DesiredWiring(BaseModel):
@@ -348,20 +363,23 @@ class ProjectWiring:
         if tree.wiring_template.auto_compact is None or not self.desired(tree).values:
             return []
         recorded_hooks = record.settings_entries.get(HOOKS_KEY, {})
+        kit_wrote_a_gate = any(_runs_gate(group) for groups in recorded_hooks.values() for group in groups)
+        wording = EDITED_GROUP if kit_wrote_a_gate else FOREIGN_GROUP
         settings_hooks = settings.document.get(HOOKS_KEY)
         settings_hooks = settings_hooks if isinstance(settings_hooks, dict) else {}
         return [
-            EDITED_GROUP.format(
+            wording.format(
                 settings_path=self.settings_path,
                 event=event,
                 gate_hook=GATE_HOOK_REFERENCE,
                 record_file=INSTALL_RECORD_PATH,
+                harness_folder=HARNESS_FOLDER,
                 template_file=WIRING_TEMPLATE_PATH,
                 off_switch=OFF_SWITCH,
             )
             for event, standing_groups in settings_hooks.items()
             for group in (standing_groups if isinstance(standing_groups, list) else [])
-            if group not in recorded_hooks.get(event, []) and any(GATE_HOOK_REFERENCE in command for command in _group_commands(group))
+            if group not in recorded_hooks.get(event, []) and _runs_gate(group)
         ]
 
     def _reconcile_settings(self, desired: DesiredWiring, record: InstallRecord) -> None:

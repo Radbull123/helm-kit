@@ -16,7 +16,9 @@ from typing import NamedTuple
 import pytest
 
 from helm_kit.report import Report
+from helm_kit.wiring import GATE_HOOK_REFERENCE
 from helm_kit.runner import CommandResult, ToolRunner
+from kit.tests.hook_runs import release_wiring_template
 from kit.tests.helm_kit_runs import (
     CommandOutcome,
     AUTO_COMPACT_UNIT,
@@ -159,6 +161,43 @@ def test_install__when_the_owner_already_has_a_key_of_the_unit__then_refused_bef
     assert outcome.exit_code == 2, outcome.text
     assert owner_key in outcome.text and "auto_compact" in outcome.text
     assert project_files(host_project) == before
+
+
+# Red when, in a scratch copy, an install over a gate group the kit never recorded sends the owner to files that do not
+# exist yet (the record, `helm-kit upgrade`) instead of saying the kit did not write it.
+def test_install__when_a_gate_group_the_kit_did_not_write_stands_in_the_settings_file__then_refused_before_writing_saying_to_remove_it(
+    host_project, released_kit, install_environ
+):
+    a_release_with_the_unit(released_kit, install_environ)
+    (host_project / SETTINGS_FILE).parent.mkdir()
+    leftover = {"hooks": {"PreCompact": [{**GATE_GROUP, "hooks": [{**GATE_GROUP["hooks"][0], "timeout": 60}]}]}}
+    (host_project / SETTINGS_FILE).write_text(json.dumps(leftover) + "\n")
+    before = project_files(host_project)
+    outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
+    assert outcome.exit_code == 2, outcome.text
+    assert "harness/hooks/compaction_gate.py" in outcome.text and "the kit did not write" in outcome.text
+    assert "install.json" not in outcome.text
+    assert project_files(host_project) == before
+    assert not (host_project / ".harness").exists()
+
+
+# Red when, in a scratch copy, the refusal of an edited gate group stops naming the gate file or where the written group is.
+def test_upgrade__when_the_owner_edited_the_gate_group__then_the_refusal_names_the_gate_file_and_where_the_kit_s_group_is(
+    host_project, released_kit, install_environ
+):
+    applied = whose_gate_timeout_the_owner_edited(host_project, released_kit, install_environ)
+    assert applied.outcome.exit_code == 2, applied.outcome.text
+    for fragment in ("harness/hooks/compaction_gate.py", ".harness/install.json", "harness/kit/wiring.template.json"):
+        assert fragment in applied.outcome.text, applied.outcome.text
+
+
+# Red when, in a scratch copy, the kit's reference to the gate drifts from the command the release's template carries:
+# the one-gate refusal would then never match, and a second gate would be written beside an edited one.
+def test_gate_reference__when_read_against_the_releases_own_template__then_it_is_in_the_gate_command():
+    gate_commands = [
+        hook["command"] for group in release_wiring_template().auto_compact.hooks["PreCompact"] for hook in group["hooks"]
+    ]
+    assert len(gate_commands) == 1 and GATE_HOOK_REFERENCE in gate_commands[0]
 
 
 # Red when, in a scratch copy, `conflicts` does not look at a recorded key whose value the owner changed: the upgrade then
@@ -358,6 +397,12 @@ def whose_gate_command_the_owner_edited(project, kit, environ) -> Applied:
     return apply_the_project_file(project, kit, environ)
 
 
+def whose_gate_command_the_owner_commented_out(project, kit, environ) -> Applied:
+    installed_with_the_default_point(project, kit, environ)
+    edit_the_gate_group(project, command="# " + GATE_COMMAND)
+    return apply_the_project_file(project, kit, environ)
+
+
 def whose_gate_group_the_owner_edited_and_the_next_release_ships_another(project, kit, environ) -> Applied:
     installed_with_the_default_point(project, kit, environ)
     edit_the_gate_group(project, timeout=60)
@@ -388,6 +433,7 @@ APPLY_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], Applied], int, st
     (standing_on_a_release_without_the_unit_with_an_older_record, 0, "is already at", NO_UNIT, True),
     (whose_gate_group_the_owner_removed_by_hand, 0, ".harness/project.json applied", written_unit(DEFAULT_WINDOW), False),
     (whose_gate_timeout_the_owner_edited, 2, "is not the group the kit wrote", edited_gate_unit(), True),
+    (whose_gate_command_the_owner_commented_out, 0, ".harness/project.json applied", written_unit(DEFAULT_WINDOW), False),
     (whose_gate_command_the_owner_edited, 2, "is not the group the kit wrote", edited_gate_unit(), True),
     (whose_gate_group_the_owner_edited_and_the_next_release_ships_another, 2, "is not the group the kit wrote", edited_gate_unit(), True),
     (whose_step_fails_after_the_settings_write, 1, "as they were", written_unit(DEFAULT_WINDOW), True),
@@ -395,7 +441,8 @@ APPLY_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], Applied], int, st
 
 
 # Red when, in a scratch copy, `upgrade` at the installed release answers "already at" before it reads the project file,
-# or `is_applied` stops asking whether the settings file still holds the unit's gate group.
+# or `is_applied` stops asking whether the settings file still holds the unit's gate group, or `conflicts` matches the
+# gate in the raw command (a group commented out is then refused as a second gate, where doctor calls it no gate).
 @pytest.mark.parametrize(
     ("scenario", "exit_code", "said", "state", "files_kept"),
     APPLY_CASES,
