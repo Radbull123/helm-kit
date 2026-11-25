@@ -269,7 +269,9 @@ class FrontEndPackages:
         except FileNotFoundError:
             return
         except OSError as error:
-            raise StepFailed(NODE_MODULES_NOT_REMOVED.format(folder=node_modules, error=error.strerror)) from error
+            # rmtree refuses a link with a bare message in `args` and no system reason in `strerror`.
+            reason = error.strerror or error.args[0]
+            raise StepFailed(NODE_MODULES_NOT_REMOVED.format(folder=node_modules, error=reason)) from error
 
     def _installed_count(self) -> int:
         record_file = self.folder / INSTALLED_PACKAGES_FILE

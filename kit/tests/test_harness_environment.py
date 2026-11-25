@@ -153,3 +153,14 @@ def test_front_end_packages__when_a_leftover_node_modules_cannot_be_removed__the
         web.chmod(0o700)
     assert str(web / "node_modules") in str(failed.value)
     assert f"rm -rf {web / 'node_modules'}" in str(failed.value)
+
+
+def test_front_end_packages__when_a_leftover_node_modules_is_a_link__then_the_step_fails_naming_the_reason(tmp_path):
+    # shutil.rmtree refuses a link and gives no errno text, so the message must still say why.
+    web = tmp_path / "harness" / "control_plane" / "web"
+    web.mkdir(parents=True)
+    (web / "node_modules").symlink_to(tmp_path)
+    with pytest.raises(StepFailed) as failed:
+        FrontEndPackages(tmp_path / "harness", ToolRunner({}), {}).sync()
+    assert "symbolic link" in str(failed.value)
+    assert "None" not in str(failed.value)

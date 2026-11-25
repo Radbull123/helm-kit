@@ -21,7 +21,7 @@ import pytest
 
 from helm_kit.cli import main
 from helm_kit.preflight import NODE_TOOLS
-from helm_kit.project_tools import INSTALLED_PACKAGES_FILE
+from helm_kit.project_tools import FRONT_END_FOLDER, INSTALLED_PACKAGES_FILE
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
 
@@ -119,7 +119,6 @@ STAND_IN_NODE = (
 STAND_IN_NPM = '#!/bin/sh\necho "the stand-in npm runs nothing: $*" >&2\nexit 1\n'
 # The Node range Vite 8 states, which the release's front end inherits.
 VITE_ENGINES = "^20.19.0 || >=22.12.0"
-FRONT_END_FOLDER = "control_plane/web"
 FRONT_END_MANIFEST_FILE = f"{FRONT_END_FOLDER}/package.json"
 NODE_VERSION_QUESTION = ("node", "--version")
 # A release front end whose two packages are folders of its own, one a dependency and one a devDependency, so npm locks

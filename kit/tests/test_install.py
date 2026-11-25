@@ -216,6 +216,21 @@ def test_uninstall__when_run_after_install__then_only_the_memory_is_left(
     assert "helm" not in profile_marketplaces(install_environ)
 
 
+@pytest.mark.front_end
+def test_uninstall__when_the_release_has_a_front_end__then_harness_goes_with_its_packages(
+    host_project, released_kit, install_environ
+):
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
+    installed = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
+    assert installed.exit_code == 0, installed.text
+    assert (host_project / WEB / "node_modules").is_dir()
+
+    uninstalled = run_helm_kit(["uninstall", "--project", str(host_project)], install_environ, released_kit)
+
+    assert uninstalled.exit_code == 0, uninstalled.text
+    assert not (host_project / "harness").exists()
+
+
 @pytest.mark.skipif(os.geteuid() == 0, reason="root removes a folder whatever its mode, so nothing is unremovable")
 def test_uninstall__when_a_folder_of_harness_cannot_be_removed__then_it_stops_saying_what_and_how_to_go_on(
     installed_host_project, released_kit, install_environ
