@@ -1,5 +1,6 @@
 """One record of each kind, invented, holding every case the record tests read: provenance, a preamble, "none" sections,
-texts past main's old cuts, and a record named only in another's source."""
+texts past main's old cuts, and a record named only in another's source; then a second memory with one secret
+planted in each field the scrub covers."""
 
 from __future__ import annotations
 
@@ -58,3 +59,42 @@ RECORD_MEMORY_FILES = {
         {"id": "A-billing-9001", "kind": "deploy", "target": "staging", "status": "succeeded",
          "recorded_at": "2026-03-04T08:00:00Z", "recorded_by": "claude-code", "source": "deploy log"}, ""),
 }
+
+SECRET = "leak.9001@example.invalid"  # an invented email, which the scrub replaces with [email]
+PLACEHOLDER = "[email]"
+SCRUB_ROADMAP = {"module": SECRET, "features": [{"id": "BIL-901", "title": f"Send the invoice to {SECRET}", "status": SECRET}]}  # 1 roadmap module, 2 title, 3 status
+REPLACED_DECISION = f"D-T-9002 {SECRET}"  # the decision a correction replaces, shown as the answer's replaced one
+SCRUB_MEMORY_FILES = {
+    "STANDARD.md": "# STANDARD\n",
+    f"modules/{MODULE}/roadmap.json": json.dumps(SCRUB_ROADMAP) + "\n",
+    "inbox/helm/Q-billing-9001.md": record_text({"id": "Q-billing-9001", "status": "open", "module": SECRET,  # 4 module
+        "recorded_at": "2026-03-01T09:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
+        "# Q-billing-9001 · Who gets the invoice?\n\n## Question\nWhich address?\n"),
+    "outbox/billing/Q-billing-9001.answered.md": record_text({"question": "Q-billing-9001",
+        "decision": SECRET, "answered_by": "human:owner", "answered_at": SECRET},  # 5 answer decision, 6 answered_at
+        f"Send it to {SECRET}.\n"),  # 7 answer text
+    "inbox/helm/Q-billing-9002.md": record_text({"id": "Q-billing-9002", "status": "answered", "module": MODULE,
+        "recorded_at": "2026-03-01T10:00:00Z", "recorded_by": "claude-code", "source": f"chat with {SECRET}"},  # 8 source
+        "# Q-billing-9002 · Which copy is kept?\n\n## Question\nPaper or file?\n"),
+    "outbox/billing/Q-billing-9002.answered.md": record_text({"question": "Q-billing-9002", "decision": REPLACED_DECISION,  # 9 replaced
+        "answered_by": SECRET, "answered_at": "2026-03-02T10:00:00Z"}, "Keep the file.\n"),  # 10 answered_by
+    "outbox/billing/D-T-9002.corrected.md": record_text({"replaces": REPLACED_DECISION, "decision": SECRET}, ""),  # 11 correction's decision
+    "decisions/D-T-9001.md": record_text({"id": "D-T-9001", "status": "active",
+        "category": SECRET, "tags": f"[numbering, {SECRET}]",  # 12 a front string, 13 a front list item
+        "recorded_at": "2026-03-02T10:15:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-02"},
+        f"# D-T-9001 · Invoices name a contact\n\n## Decision\nName {SECRET} on each invoice.\n"),  # 14 section text
+    "escalations/E-9001.md": record_text({"id": "E-9001", "status": SECRET,  # 15 status
+        "recorded_at": "2026-03-01T12:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
+        "# E-9001 · Which contact?\n\n## Options\nA or B.\n"),
+    f"modules/{MODULE}/evidence/EV-billing-9001.md": record_text({"id": "EV-billing-9001", "feature": "BIL-901",
+        "criterion": "Each invoice names a contact", "result": "pass", "recorded_at": SECRET,  # 16 recorded_at
+        "recorded_by": "claude-code", "source": "review"}, ""),
+    f"modules/{MODULE}/evidence/EV-billing-9002.md": record_text({"id": f"EV-billing-9002 {SECRET}", "feature": "BIL-901",  # 17 id, among BIL-901's related
+        "criterion": "Each invoice names its sender", "result": "pass", "recorded_at": "2026-03-03T09:00:00Z",
+        "recorded_by": "claude-code", "source": "review"}, ""),
+    f"modules/{MODULE}/actions/A-billing-9001.md": record_text({"id": "A-billing-9001", "kind": "send", "target": "invoice",
+        "status": "succeeded", "recorded_at": "2026-03-04T08:00:00Z", "recorded_by": SECRET, "source": "log"}, ""),  # 18 recorded_by
+}
+SCRUB_RECORD_PATHS = ["/api/tasks/BIL-901", "/api/questions/Q-billing-9001", "/api/questions/Q-billing-9002",
+                      "/api/decisions/D-T-9001", "/api/escalations/E-9001", "/api/evidence/EV-billing-9001",
+                      "/api/actions/A-billing-9001"]

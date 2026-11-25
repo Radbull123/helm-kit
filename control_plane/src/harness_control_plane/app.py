@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from harness_control_plane.api.routes import api_router as record_api_router
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.memory.cache import IndexCache
+from harness_control_plane.memory.redact import scrub
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.gate import OwnerGate
@@ -60,7 +61,7 @@ def create_app(settings: WebSettings, origin: PublicOrigin, *, layout: HarnessLa
     app.state.settings = settings
     app.state.origin = origin
     app.state.cache = IndexCache(settings)
-    app.state.drawer = PageDrawer(settings.pr_url_base, memory_name=settings.memory_root.name)
+    app.state.drawer = PageDrawer(settings.pr_url_base, memory_name=scrub(settings.memory_root.name))
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     app.state.owner_gate = owner_gate_for(owner_key, settings, origin, clock) if owner_key is not None else None
     app.state.runner = runner if runner is not None or owner_key is None else CliRunner(owner_key, settings.memory_root, harness_py=layout.harness_py)

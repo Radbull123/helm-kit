@@ -67,6 +67,10 @@ def text_or_none(value: object) -> str | None:
     return None if value is None else str(value)
 
 
+def scrubbed_or_none(value: object) -> str | None:
+    return None if value is None else scrub(str(value))
+
+
 def text_list(value: object) -> list[str]:
     return [str(item) for item in value] if isinstance(value, list) else []
 
@@ -135,7 +139,7 @@ def module_of(front: dict[str, Any], module_hint: str) -> str:
 def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None = None) -> Record:
     raw_text = path.read_text(encoding="utf-8", errors="replace")
     parsed = parse_file(raw_text)
-    record_id = str(parsed.front.get("id") or path.stem)
+    record_id = scrub(str(parsed.front.get("id") or path.stem))
     body = parse_body(parsed.body)
     front = {key: scrub_value(value) for key, value in parsed.front.items()}
     if place is not None:
@@ -146,12 +150,12 @@ def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None
         title = scrub(f"{parsed.front.get('kind', '')}: {parsed.front.get('target', '')}")
     else:
         title = title_of(body.heading, record_id)
-    status = str(parsed.front.get("status") or "")
-    recorded_at = str(parsed.front.get("recorded_at") or "")
+    status = scrub(str(parsed.front.get("status") or ""))
+    recorded_at = scrub(str(parsed.front.get("recorded_at") or ""))
     return Record(
         id=record_id,
         kind=kind,
-        module=module_of(parsed.front, module_hint),
+        module=scrub(module_of(parsed.front, module_hint)),
         title=title,
         own_title=own_title_of(body.heading),
         status=status,
@@ -178,7 +182,7 @@ def tasks_of_roadmap(roadmap_path: Path) -> list[Record]:
     if roadmap is None:
         return []
     tasks: list[Record] = []
-    module = str(roadmap.get("module") or roadmap_path.parent.name)
+    module = scrub(str(roadmap.get("module") or roadmap_path.parent.name))
     goals = {iteration.get("id"): iteration.get("goal", "") for iteration in roadmap.get("iterations") or [] if isinstance(iteration, dict)}
     for feature in roadmap.get("features") or []:
         if not isinstance(feature, dict) or not feature.get("id"):
@@ -187,8 +191,8 @@ def tasks_of_roadmap(roadmap_path: Path) -> list[Record]:
         goal = goals.get(feature.get("iteration"))
         front["iteration_goal"] = scrub(str(goal)) if goal else None
         title = scrub(str(feature.get("title") or ""))
-        tasks.append(Record(id=str(feature["id"]), kind="task", module=module, title=title, own_title=title or None,
-                            status=str(feature.get("status") or ""), recorded_at="", front=front))
+        tasks.append(Record(id=scrub(str(feature["id"])), kind="task", module=module, title=title, own_title=title or None,
+                            status=scrub(str(feature.get("status") or "")), recorded_at="", front=front))
     return tasks
 
 
@@ -245,7 +249,8 @@ def read_replacements(memory: Path, memo: FileMemo | None = None, sources: dict[
     replacements: dict[str, str] = {}
     for source in sources["corrected"]:
         front = memo.read(source.location, partial(read_note, source.path)).front
-        replaced, in_force = text_or_none(front.get("replaces")), text_or_none(front.get("decision"))
+        replaced = scrubbed_or_none(front.get("replaces"))
+        in_force = scrubbed_or_none(front.get("decision"))
         if replaced and in_force:
             replacements[replaced] = in_force
     return replacements
@@ -266,14 +271,14 @@ def read_answers(memory: Path, memo: FileMemo | None = None, sources: dict[Sourc
     answers: dict[str, AnswerNote] = {}
     for source in sources["answered"]:
         parsed = memo.read(source.location, partial(read_note, source.path))
-        question_id = str(parsed.front.get("question") or source.path.name.split(".")[0])
-        answered_with = text_or_none(parsed.front.get("decision"))
+        question_id = scrub(str(parsed.front.get("question") or source.path.name.split(".")[0]))
+        answered_with = scrubbed_or_none(parsed.front.get("decision"))
         in_force = decision_in_force(answered_with, replacements)
         answers[question_id] = AnswerNote(
             decision=in_force,
             replaced=answered_with if in_force != answered_with else None,
             answered_by=text_or_none(scrub_value(parsed.front.get("answered_by"))),
-            answered_at=text_or_none(parsed.front.get("answered_at")),
+            answered_at=scrubbed_or_none(parsed.front.get("answered_at")),
             text=scrub(parsed.body.strip()),
         )
     return answers

@@ -12,7 +12,7 @@ from control_plane.tests.control_plane_runs import (
     HarnessWeb,
     control_plane_project,
 )
-from control_plane.tests.record_memory import FIXED_DATE_ENVIRON, RECORD_MEMORY_FILES
+from control_plane.tests.record_memory import FIXED_DATE_ENVIRON, RECORD_MEMORY_FILES, SCRUB_MEMORY_FILES, SECRET
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.owner.keys import KEY_NAME
 from kit.tests.helm_kit_runs import (
@@ -41,6 +41,14 @@ def memory_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocati
 def record_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocations:
     workspace = tmp_path / "project"
     memory = make_repo(workspace / MEMORY_FOLDER, {**git_environ, **FIXED_DATE_ENVIRON}, RECORD_MEMORY_FILES)
+    return ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
+
+
+@pytest.fixture
+def scrub_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocations:
+    """The scrub memory in a folder named by the secret, so the folder's name is one more planting place."""
+    workspace = tmp_path / "project"
+    memory = make_repo(workspace / SECRET, git_environ, SCRUB_MEMORY_FILES)
     return ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
 
 
