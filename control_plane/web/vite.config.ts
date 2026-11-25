@@ -1,15 +1,31 @@
-// The page a person opens: on 127.0.0.1 only, it tells the launcher the port it took, draws the app, and hands `/api` to the API
-// with Host, Origin and cookies unchanged.
+// The page a person opens: on 127.0.0.1 only, it tells the launcher the port it took, draws the app, hands `/api` and the
+// server's pages to the API (with Host, Origin and cookies unchanged), and serves nothing of its own folder but the app.
 import { closeSync, writeSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 
 const LOOPBACK_HOST = '127.0.0.1';
+const LOCAL_HOST = 'localhost';
+const OWNER_HOST = 'helm-cp.localhost';
+// Vite injects this file's own URL when it bundles the config, so this is control_plane/web wherever the copy lives.
+const WEB_FOLDER = fileURLToPath(new URL('.', import.meta.url));
 const STRICT_PORT_ON = '1';
-// Any number of leading slashes, since the API's PathNormaliser reads `//api//home` as `/api/home`. Nothing else is the API's.
-const API_PATHS = '^/+api(?:[/?]|$)';
+// Below these, any depth. Each later slice deletes its entries; REL-036 leaves only `api`.
+const SERVER_PREFIX_PAGES = ['api', 'board', 'r', 'owner'];
+// Only the page itself, with or without a query or trailing slashes; `/questions/<id>` is the app's.
+const SERVER_EXACT_PAGES = ['questions', 'decisions', 'search', 'waiting', 'design'];
+// Any number of leading slashes, since the API's PathNormaliser reads `//api//x` as `/api/x`; `/` and `/?…` are the server's home.
+const SERVER_PATHS = `^/+(?:(?:${SERVER_PREFIX_PAGES.join('|')})(?:[/?]|$)|(?:(?:${SERVER_EXACT_PAGES.join('|')})/*)?(?:\\?|$))`;
+// Vite 8.3.8's own default deny list, copied whole: a `deny` given here replaces the default rather than adding to it
+// (mergeWithDefaultsRecursively), and the default is not exported. Source: node_modules/vite/dist/node/chunks/node.js,
+// serverConfigDefaults.fs.deny (lines 25129-25136 in 8.3.8). Re-copy it whenever the vite pin moves.
+const VITE_DEFAULT_DENY = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**'];
+// The web folder's own configuration is not a page: Vite serves the app's sources, never these.
+// Vite puts `**/` before a pattern with no slash (fsDenyGlob, node.js:37870 in 8.3.8), so a src/x.config.ts is refused too.
+const CONFIG_FILES = ['package.json', 'package-lock.json', 'tsconfig.json', '*.config.ts', '*.config.js'];
 const LAUNCHER_CHECK_MS = 1000;
 const ORPHAN_EXIT_CODE = 1;
 // Signal 0 delivers nothing: it only asks whether a process with that pid exists.
@@ -35,6 +51,41 @@ function portReport(): Plugin {
           writeSync(reportFd, `${JSON.stringify({ address: bound.address, port: bound.port })}\n`);
         }
         closeSync(reportFd);
+      });
+    },
+  };
+}
+
+// Vite's own route to open a file in the owner's editor; nothing here uses it.
+const EDITOR_OPENER_PATH = '/__open-in-editor';
+const NOT_FOUND_STATUS = 404;
+
+const PAGE_HEADERS = { 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' } as const;
+
+// Without a port no dev-client socket is allowed: the policy only narrows.
+function contentSecurityPolicy(port: number | undefined): string {
+  const sockets = port === undefined ? '' : [LOOPBACK_HOST, LOCAL_HOST, OWNER_HOST].map((host) => ` ws://${host}:${port}`).join('');
+  return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'${sockets}; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`;
+}
+
+// Each guard is added in configureServer's body, so it runs before every other plugin's middleware, Vite's own routes and
+// its proxy; enforce 'pre' and the first place in `plugins` keep that true whatever plugins are added later.
+function controlPlaneGuards(): Plugin {
+  return {
+    name: 'helm-cp-guards',
+    enforce: 'pre',
+    configureServer(server) {
+      // The port is the one Vite opened, known only once it listens, so the policy is written per request.
+      // A proxied reply that sets a header of the same name replaces it, so the API's pages keep their own.
+      server.middlewares.use((_request, response, next) => {
+        response.setHeader('Content-Security-Policy', contentSecurityPolicy(boundAddress(server)?.port));
+        for (const [name, value] of Object.entries(PAGE_HEADERS)) response.setHeader(name, value);
+        next();
+      });
+      // Vite mounts this route itself, unguarded, and its host check lets any IP Host through: any page could open a file.
+      server.middlewares.use(EDITOR_OPENER_PATH, (_request, response) => {
+        response.statusCode = NOT_FOUND_STATUS;
+        response.end();
       });
     },
   };
@@ -71,9 +122,14 @@ export default defineConfig({
     host: LOOPBACK_HOST,
     port: Number(launcher.HELM_CP_PREFERRED_PORT),
     strictPort: launcher.HELM_CP_STRICT_PORT === STRICT_PORT_ON,
+    allowedHosts: [OWNER_HOST],
+    // Vite's default answers any localhost origin, another dev server's page included; nothing here is shared cross-origin.
+    cors: false,
+    fs: { strict: true, allow: [WEB_FOLDER], deny: [...VITE_DEFAULT_DENY, ...CONFIG_FILES] },
     proxy: {
-      [API_PATHS]: { target: launcher.HELM_CP_API_ORIGIN, changeOrigin: false, xfwd: false },
+      // Vite reads a key that starts with `^` as a regular expression.
+      [SERVER_PATHS]: { target: launcher.HELM_CP_API_ORIGIN, changeOrigin: false, xfwd: false },
     },
   },
-  plugins: [vue(), tailwindcss(), portReport(), launcherWatchdog()],
+  plugins: [controlPlaneGuards(), vue(), tailwindcss(), portReport(), launcherWatchdog()],
 });

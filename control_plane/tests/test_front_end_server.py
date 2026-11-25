@@ -2,18 +2,50 @@
 
 from __future__ import annotations
 
+import http.server
+import os
 import socket
+import threading
 from http import HTTPStatus
+from pathlib import Path
+from typing import ClassVar
+from urllib.parse import quote
 
 import pytest
 
-from control_plane.tests.control_plane_runs import FETCH_SECONDS, LOOPBACK, fetch
+from control_plane.tests.control_plane_runs import (
+    FETCH_SECONDS,
+    LOOPBACK,
+    MEMORY_FOLDER,
+    MODULE,
+    OTHER_PORT,
+    REPOSITORY_ROOT,
+    START_SECONDS,
+    TEST_OWNER_KEY,
+    WEB_FOLDER,
+    fetch,
+)
+from harness_control_plane.launch.front_end import FrontEndProcess, front_end_environment
+from harness_control_plane.layout import HarnessLayout
+from harness_control_plane.owner.keys import KEY_NAME
 
 pytestmark = pytest.mark.front_end
 
 OWNER_HOST_NAME = "helm-cp.localhost"
 FOREIGN_HOST_NAME = "evil.test"  # a name a rebinding page's own Host would carry
 VITE_SOURCE = "/src/main.ts"  # a file Vite serves itself, not through its proxy
+# Another dev server on the same machine: a loopback origin, so only a CORS policy that is off keeps it out.
+OTHER_LOCAL_ORIGIN = "http://localhost:5173"
+ALLOW_ORIGIN = "access-control-allow-origin"
+CROSS_ORIGIN_PATHS = (VITE_SOURCE, "/api/home")  # Vite's own file, and a reply its proxy carries from the API
+# Files inside the front end's own folder that Vite's default deny list keeps back; a list that drops them serves them.
+WEB_SECRETS = {".npmrc": "//registry.npmjs.org/:_authToken=npm-test-token\n", "x.key": "-----BEGIN PRIVATE KEY-----\n",
+               ".env.local": "VITE_TOKEN=local-test-token\n"}
+CONFIG_FILES = ("/package.json", "/package-lock.json", "/tsconfig.json", "/vite.config.ts", "/vitest.config.ts", "/eslint.config.js")
+
+
+def raw_file_path(file: Path) -> str:
+    return "/@fs" + quote(str(file))
 
 
 def status_without_host(port: int, path: str) -> int:
@@ -50,3 +82,136 @@ def test_control_plane__when_a_request_names_a_host__then_only_a_loopback_name_w
     answered = {"the owner host", "127.0.0.1", "localhost"}
     assert sent == {case: HTTPStatus.OK if case in answered else HTTPStatus.FORBIDDEN for case in sent}
 
+
+
+def test_front_end_server__when_asked_for_a_file_outside_its_folder__then_it_refuses(
+    project, owner_environ, start_harness_web
+):
+    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
+    port = start_harness_web(project, owner_environ).port()
+    host = f"{LOOPBACK}:{port}"
+    # The memory file is no secret, so only the folder rule keeps it back; Vite's deny list alone already refuses .env.
+    for outside in (project / ".env", project / MEMORY_FOLDER / "STANDARD.md"):
+        assert fetch(port, raw_file_path(outside), host).status == 403, outside.name
+    assert fetch(port, VITE_SOURCE, host).status == 200
+
+
+def test_front_end_server__when_asked_for_a_secret_file_inside_its_folder__then_it_refuses(
+    project, owner_environ, start_harness_web
+):
+    for name, text in WEB_SECRETS.items():
+        (project / WEB_FOLDER / name).write_text(text)
+    port = start_harness_web(project, owner_environ).port()
+    host = f"{LOOPBACK}:{port}"
+    for name in WEB_SECRETS:
+        assert fetch(port, raw_file_path(project / WEB_FOLDER / name), host).status == 403, name
+    assert fetch(port, raw_file_path(project / WEB_FOLDER / "index.html"), host).status == 200
+
+
+def test_front_end_server__when_another_origin_asks__then_no_reply_allows_it(project, owner_environ, start_harness_web):
+    port = start_harness_web(project, owner_environ).port()
+    allowed = {
+        path: fetch(port, path, f"{LOOPBACK}:{port}", headers={"Origin": OTHER_LOCAL_ORIGIN}).headers.get(ALLOW_ORIGIN)
+        for path in CROSS_ORIGIN_PATHS
+    }
+    assert allowed == dict.fromkeys(CROSS_ORIGIN_PATHS)
+
+
+def test_page__when_the_browser_loads_it__then_it_cannot_be_framed(project, owner_environ, start_harness_web):
+    port = start_harness_web(project, owner_environ).port()
+    for path in ("/", "/design", "/no/such/screen", f"/modules/{MODULE}/board", VITE_SOURCE):
+        reply = fetch(port, path, f"{LOOPBACK}:{port}")
+        assert reply.status == 200, path
+        assert "frame-ancestors 'none'" in reply.headers.get("content-security-policy", ""), path
+        assert reply.headers.get("x-frame-options") == "DENY", path
+
+
+def test_front_end_server__when_asked_for_its_own_configuration__then_it_refuses(project, owner_environ, start_harness_web):
+    # The secrets Vite's default deny list covers sit in the web folder, so a default dropped from `deny` goes red.
+    for name, text in WEB_SECRETS.items():
+        (project / WEB_FOLDER / name).write_text(text)
+    # A file the folder lacks falls back to the app's page, so each one asked for must exist to reach the deny rule.
+    for path in CONFIG_FILES:
+        config_file = project / WEB_FOLDER / path.lstrip("/")
+        if not config_file.exists():
+            config_file.write_text("{}\n")
+    asked = (*CONFIG_FILES, *(f"/{name}" for name in WEB_SECRETS))
+    port = start_harness_web(project, owner_environ).port()
+    statuses = {path: fetch(port, path, f"{LOOPBACK}:{port}").status for path in asked}
+    assert statuses == dict.fromkeys(asked, HTTPStatus.FORBIDDEN)
+
+
+CROSS_SITE_NAVIGATION = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+VITE_CLIENT = "/@vite/client"  # served by Vite itself, whatever the app's sources hold
+
+
+@pytest.mark.parametrize("headers", [{}, CROSS_SITE_NAVIGATION], ids=["same origin", "a navigation from another site"])
+def test_front_end_server__when_a_page_asks_it_to_open_a_file_in_the_editor__then_it_answers_not_found(
+    project, owner_environ, start_harness_web, tmp_path, headers
+):
+    file_to_open = tmp_path / "opened-by-a-page.txt"
+    file_to_open.write_text("x")
+    port = start_harness_web(project, owner_environ).port()
+    reply = fetch(port, f"/__open-in-editor?file={quote(str(file_to_open))}", f"{LOOPBACK}:{port}", headers=headers)
+    assert reply.status == HTTPStatus.NOT_FOUND
+
+
+@pytest.mark.parametrize(("host_name", "status"), [("evil.example", HTTPStatus.FORBIDDEN), (OWNER_HOST_NAME, HTTPStatus.OK)],
+                         ids=["a host outside the allowed set", "the owner host"])
+def test_front_end_server__when_a_request_names_a_host__then_vite_answers_only_the_hosts_it_allows(
+    project, owner_environ, start_harness_web, host_name, status
+):
+    port = start_harness_web(project, owner_environ).port()
+    assert fetch(port, VITE_CLIENT, f"{host_name}:{port}").status == status
+
+
+FRONT_END_PAGE = b'<div id="app"></div>'
+SERVER_PAGE = b"<main>"  # every page PageDrawer.frame draws
+SERVER_PATHS = ["/", f"/board/{MODULE}", "/r/BIL-001", "/questions", f"/questions?module={MODULE}", "/decisions",
+                "/search?q=invoice", "/waiting", "/design", "/owner/unlock"]
+APP_PATHS = ["/questions/Q-billing-9001", "/decisions/D-T-9001", "/tasks/BIL-001", "/nothing"]
+
+
+def drawn_by(port: int, path: str) -> str:
+    body = fetch(port, path, f"{LOOPBACK}:{port}").body
+    if FRONT_END_PAGE in body:
+        return "app"
+    return "server" if SERVER_PAGE in body else "neither"
+
+
+def test_page__when_asked_through_the_front_end__then_the_server_draws_its_pages_and_the_app_the_rest(
+    project, owner_environ, start_harness_web
+):
+    port = start_harness_web(project, owner_environ).port()
+    drawn = {path: drawn_by(port, path) for path in SERVER_PATHS + APP_PATHS}
+    assert drawn == {**dict.fromkeys(SERVER_PATHS, "server"), **dict.fromkeys(APP_PATHS, "app")}
+
+
+class HeaderRecorder(http.server.BaseHTTPRequestHandler):
+    """The API's stand-in for V6: the upstream is not the boundary under test, the proxy in front of it is."""
+
+    seen: ClassVar[dict[str, str]] = {}
+
+    def do_GET(self) -> None:
+        HeaderRecorder.seen = {name.lower(): value for name, value in self.headers.items()}
+        self.send_response(HTTPStatus.OK)
+        self.end_headers()
+
+    def log_message(self, *_: object) -> None:
+        return
+
+
+def test_api_proxy__when_the_browser_asks__then_the_api_sees_its_own_host_origin_and_fetch_site():
+    recorder = http.server.ThreadingHTTPServer((LOOPBACK, 0), HeaderRecorder)
+    threading.Thread(target=recorder.serve_forever, daemon=True).start()
+    front_end = FrontEndProcess.start(HarnessLayout(root=REPOSITORY_ROOT), front_end_environment(
+        os.environ, f"http://{LOOPBACK}:{recorder.server_address[1]}", OTHER_PORT, strict=False))
+    try:
+        port = front_end.reported(START_SECONDS).port
+        sent = {"origin": f"http://{LOOPBACK}:{port}", "sec-fetch-site": "same-origin"}
+        fetch(port, "/api/anything", f"{LOOPBACK}:{port}", headers=sent)
+    finally:
+        front_end.stop()
+        recorder.shutdown()
+    seen = {name: HeaderRecorder.seen.get(name) for name in ("host", "origin", "sec-fetch-site")}
+    assert seen == {"host": f"{LOOPBACK}:{port}", **sent}
