@@ -349,7 +349,9 @@ class NpmCiLeavesRecord(ScriptedNpmCi):
         return CommandResult(0, "", "")
 
 
-PARTIAL_PACKAGE_FOLDER = "left-over"
+LOCKED_FOLDER_MODE = 0o500  # a folder with entries in it that no unlink can empty
+UNLOCKED_FOLDER_MODE = 0o700  # what a test puts back so the temporary folder can be cleaned up
+UNREMOVABLE_FOLDER = "left-over"  # the folder the front-end removal meets, set to LOCKED_FOLDER_MODE
 
 
 class NpmCiFailsAfterWriting(ScriptedNpmCi):
@@ -364,11 +366,11 @@ class NpmCiFailsAfterWriting(ScriptedNpmCi):
         self.unremovable = unremovable
 
     def answer_npm_ci(self, web: Path) -> CommandResult:
-        partial = web / NODE_MODULES / PARTIAL_PACKAGE_FOLDER
+        partial = web / NODE_MODULES / UNREMOVABLE_FOLDER
         partial.mkdir(parents=True)
         (partial / "held").write_text("")
         if self.unremovable:
-            partial.chmod(0o500)
+            partial.chmod(LOCKED_FOLDER_MODE)
         return NPM_CI_NO_DNS
 
 

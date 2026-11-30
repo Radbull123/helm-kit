@@ -23,10 +23,13 @@ from kit.tests.helm_kit_runs import (
     AUTO_COMPACT_UNIT,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
+    LOCKED_FOLDER_MODE,
     NEXT_RELEASE,
     PANE_QUESTION_FILE,
     RELEASE_PYPROJECT,
     THIRD_RELEASE,
+    UNLOCKED_FOLDER_MODE,
+    UNREMOVABLE_FOLDER,
     WORKSPACE_TABLE,
     DEFAULT_FRONT_END_PACKAGE,
     DEV_FRONT_END_PACKAGE,
@@ -35,7 +38,6 @@ from kit.tests.helm_kit_runs import (
     NodeAnswers,
     NpmCiFails,
     NpmCiFailsAfterWriting,
-    PARTIAL_PACKAGE_FOLDER,
     SyncRefused,
     commit_of,
     front_end_manifest,
@@ -55,9 +57,6 @@ FORTY_ZEROS = "0" * 40
 PROJECT_NODE_MODULES = Path("harness") / "control_plane" / "web" / "node_modules"
 # A file no npm writes, left in node_modules: `npm ci` removes the whole folder first, so any npm ci run takes it away.
 LEFT_IN_NODE_MODULES = "left-by-the-test"
-LOCKED_FOLDER_MODE = 0o500  # a folder with entries in it that no unlink can empty
-UNLOCKED_FOLDER_MODE = 0o700  # what the test puts back so the temporary folder can be cleaned up
-UNREMOVABLE_FOLDER = "left-over"  # the folder the front-end removal meets, set to LOCKED_FOLDER_MODE
 UNUSED_LOCK_TEXT = "{}\n"  # a lock no test's npm reads: the node refusal comes before npm
 # A release that wires another hook than FIRST_RELEASE does, so an undo that left the wiring alone would show.
 OTHER_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start-two"}]}]}
@@ -596,7 +595,7 @@ def test_upgrade__when_the_wiring_and_the_front_end_both_need_applying__then_one
 
 
 def stand_before_a_repair(host_project, released_kit, install_environ) -> None:
-    """The project stands on a front-end release with no node_modules; the scripted npm fails the repair."""
+    """The project stands on a front-end release with no node_modules."""
     front_end_release = {**release_files(standard="# STANDARD 2\n"), **front_end_manifest()}
     stand_on_a_front_end_release_without_its_packages(host_project, released_kit, install_environ, front_end_release)
 
@@ -618,6 +617,7 @@ def test_upgrade__when_the_repair_of_the_front_end_fails__then_the_project_is_as
         "upgrade failed: step 'front end' failed: the Control Plane's front end could not be installed: npm ci failed in"
     )
     assert "npm error code ENOTFOUND" in first_line
+    assert str(host_project / PROJECT_NODE_MODULES) in outcome.text.splitlines()[-1]
     assert project_files(host_project) == before
 
 
@@ -634,7 +634,7 @@ def test_upgrade__when_the_undo_of_the_repair_cannot_remove_what_npm_left__then_
         )
     finally:
         with contextlib.suppress(FileNotFoundError):
-            (node_modules / PARTIAL_PACKAGE_FOLDER).chmod(0o700)
+            (node_modules / UNREMOVABLE_FOLDER).chmod(UNLOCKED_FOLDER_MODE)
 
     assert outcome.exit_code == 1, outcome.text
     lines = outcome.text.splitlines()

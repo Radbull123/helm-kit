@@ -553,17 +553,16 @@ class Installer:
         refuse_if_any(refusals)
         settings_before, record_before = project.wiring.settings_bytes(), project.record.path.read_bytes()
         steps: list[Step] = []
+        undone_fact = APPLY_UNDONE
         pane_served_before = False  # it cannot serve without its packages, so after the repair it may only caution
         if not wiring_applied:
             steps.append(Step(HOOKS_LABEL, lambda: self._wire_with(project, wiring)))
         if front_end_missing:
+            undone_fact += CLOSING_FACT_JOINER + FRONT_END_ABSENT_AGAIN.format(folder=project.front_end.node_modules)
             steps.append(Step(FRONT_END_LABEL, project.front_end.sync))
             steps.append(
                 Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, pane_served_before, UPGRADE_VERB))
             )
-        undone_fact = APPLY_UNDONE
-        if front_end_missing:
-            undone_fact += CLOSING_FACT_JOINER + FRONT_END_ABSENT_AGAIN.format(folder=project.front_end.node_modules)
         self._report_tools()
         undone = run_steps_or_undo(
             steps,

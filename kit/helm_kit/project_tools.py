@@ -276,7 +276,7 @@ class FrontEndPackages:
         self.remove(NODE_MODULES_NOT_REMOVED)
 
     def remove(self, failure_message: str) -> None:
-        """Takes `node_modules` away; what cannot be removed fails the step with `failure_message` naming the folder."""
+        """Takes `node_modules` away; what cannot be removed raises StepFailed carrying `failure_message`."""
         try:
             shutil.rmtree(self.node_modules)
         except FileNotFoundError:
