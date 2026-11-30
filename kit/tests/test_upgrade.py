@@ -51,7 +51,9 @@ FORTY_ZEROS = "0" * 40
 PROJECT_NODE_MODULES = Path("harness") / "control_plane" / "web" / "node_modules"
 # A file no npm writes, left in node_modules: `npm ci` removes the whole folder first, so any npm ci run takes it away.
 LEFT_IN_NODE_MODULES = "left-by-the-test"
-UNREMOVABLE_FOLDER = "left-over"  # an entry no unlink can empty once its mode is 0o500
+LOCKED_FOLDER_MODE = 0o500  # a folder with entries in it that no unlink can empty
+UNLOCKED_FOLDER_MODE = 0o700  # what the test puts back so the temporary folder can be cleaned up
+UNREMOVABLE_FOLDER = "left-over"  # the folder the front-end removal meets, set to LOCKED_FOLDER_MODE
 # A release that wires another hook than FIRST_RELEASE does, so an undo that left the wiring alone would show.
 OTHER_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start-two"}]}]}
 # The two commits an upgrade leaves in the memory when it is undone after its STANDARD update, newest first.
@@ -421,6 +423,7 @@ def test_upgrade__when_the_next_release_has_a_lock__then_harness_holds_its_locke
 
 
 def stand_before_an_upgrade_that_drops_the_front_end(host_project, released_kit, install_environ) -> None:
+    """A project on a release with a front end, and a later release without one, so its upgrade drops the front end."""
     tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
     assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
     shutil.rmtree(released_kit / "control_plane" / "web")
@@ -458,19 +461,19 @@ def test_rollback__when_the_front_end_removal_fails__then_the_move_is_undone_to_
     installed_host_project, released_kit, install_environ
 ):
     project = installed_host_project
-    front_end_commit = tag_front_end_release(released_kit, install_environ, NEXT_RELEASE)
+    front_end_commit = tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, hooks=OTHER_HOOKS)
     assert upgrade(project, install_environ, released_kit).exit_code == 0
     record_before = (project / ".harness" / "install.json").read_bytes()
     settings_before = (project / ".claude" / "settings.local.json").read_bytes()
     unremovable = project / PROJECT_NODE_MODULES / UNREMOVABLE_FOLDER
     unremovable.mkdir()
     (unremovable / "held").write_text("")
-    unremovable.chmod(0o500)
+    unremovable.chmod(LOCKED_FOLDER_MODE)
     try:
         outcome = run_helm_kit(["rollback", "--project", str(project)], install_environ, released_kit)
     finally:
         with contextlib.suppress(FileNotFoundError):
-            unremovable.chmod(0o700)
+            unremovable.chmod(UNLOCKED_FOLDER_MODE)
 
     assert outcome.exit_code == 1, outcome.text
     first_line = outcome.text.splitlines()[0]
