@@ -374,6 +374,16 @@ class NpmCiFailsAfterWriting(ScriptedNpmCi):
         return NPM_CI_NO_DNS
 
 
+class ExcludeFileIsAFolder(ToolRunner):
+    """git names the project's own folder where the exclude file should be, so the last write of the hooks step cannot
+    open it, after the settings file and the install record were written."""
+
+    def run(self, command, *arguments, **options):
+        if "info/exclude" in [str(word) for word in command]:
+            return CommandResult(0, ".\n", "")
+        return super().run(command, *arguments, **options)
+
+
 @pytest.fixture(autouse=True)
 def front_end_prerequisites(request: pytest.FixtureRequest) -> None:
     """A `front_end` test fails, never skips, when what it runs is missing: a skipped one would read as a pass."""

@@ -137,7 +137,7 @@ UNDO_SYNC_FAILED = (
 UNDO_FRONT_END_FAILED = (
     "npm could not reinstall the Control Plane's front end of {harness} for {tag} while undoing ({failure}); the "
     "harness command, the hooks and intake do not use it; rebuild it once the cause is fixed: "
-    f"cd {{harness}}/{FRONT_END_FOLDER} && {shlex.join(NPM_CI_COMMAND)}"
+    f"cd {{front_end_in_command}} && {shlex.join(NPM_CI_COMMAND)}"
 )
 
 
@@ -553,20 +553,28 @@ class Installer:
         refuse_if_any(refusals)
         settings_before, record_before = project.wiring.settings_bytes(), project.record.path.read_bytes()
         steps: list[Step] = []
-        undone_fact = APPLY_UNDONE
+        undone_facts: list[str] = []
         pane_served_before = False  # it cannot serve without its packages, so after the repair it may only caution
         if not wiring_applied:
+            undone_facts.append(APPLY_UNDONE)
             steps.append(Step(HOOKS_LABEL, lambda: self._wire_with(project, wiring)))
         if front_end_missing:
-            undone_fact += CLOSING_FACT_JOINER + FRONT_END_ABSENT_AGAIN.format(folder=project.front_end.node_modules)
+            undone_facts.append(FRONT_END_ABSENT_AGAIN.format(folder=project.front_end.node_modules))
             steps.append(Step(FRONT_END_LABEL, project.front_end.sync))
             steps.append(
                 Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, pane_served_before, UPGRADE_VERB))
             )
+        undone_fact = CLOSING_FACT_JOINER.join(undone_facts)
         self._report_tools()
         undone = run_steps_or_undo(
             steps,
-            undo=lambda: self._undo_apply(project, settings_before, record_before, front_end_missing),
+            undo=lambda: self._undo_apply(
+                project,
+                settings_before,
+                record_before,
+                wiring_applied_by_run=not wiring_applied,
+                front_end_was_missing=front_end_missing,
+            ),
             undone_fact=undone_fact,
             report=self.report,
         )
@@ -580,15 +588,22 @@ class Installer:
         return completed(CLOSING_FACT_JOINER.join(facts))
 
     def _undo_apply(
-        self, project: ProjectParts, settings_before: bytes | None, record_before: bytes, front_end_was_missing: bool
+        self,
+        project: ProjectParts,
+        settings_before: bytes | None,
+        record_before: bytes,
+        *,
+        wiring_applied_by_run: bool,
+        front_end_was_missing: bool,
     ) -> list[str]:
-        """Writes the settings file's and the record's bytes back, and takes away the packages this run installed."""
-        parts = [
-            (lambda: project.wiring.undo_settings_write(settings_before), SETTINGS_NOT_PUT_BACK),
-            (lambda: project.record.path.write_bytes(record_before), RECORD_NOT_PUT_BACK),
-        ]
+        """Takes back what this run wrote: the settings file and the record only when it wired, the packages only when it
+        installed them, so an edit the owner makes during a long `npm ci` is never written over."""
+        parts = []
         if front_end_was_missing:
-            parts.insert(0, (lambda: project.front_end.remove(FRONT_END_NOT_REMOVED), UNDO_NOTE_AS_RAISED))
+            parts.append((lambda: project.front_end.remove(FRONT_END_NOT_REMOVED), UNDO_NOTE_AS_RAISED))
+        if wiring_applied_by_run:
+            parts.append((lambda: project.wiring.undo_settings_write(settings_before), SETTINGS_NOT_PUT_BACK))
+            parts.append((lambda: project.record.path.write_bytes(record_before), RECORD_NOT_PUT_BACK))
         return undo_each_part(parts)
 
     def _wire(self, project: ProjectParts) -> str:
@@ -756,7 +771,12 @@ class Installer:
             failure = run_steps([rebuild])
             if failure:
                 undo_notes.append(
-                    note.format(harness=project.clone.path, tag=installed.name, failure=failure_on_one_line(failure))
+                    note.format(
+                        harness=project.clone.path,
+                        front_end_in_command=shlex.quote(str(project.clone.path / FRONT_END_FOLDER)),
+                        tag=installed.name,
+                        failure=failure_on_one_line(failure),
+                    )
                 )
         return undo_notes
 
