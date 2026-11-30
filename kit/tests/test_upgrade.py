@@ -6,8 +6,10 @@ project unseen. Every expected line is written out by hand.
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -49,6 +51,7 @@ FORTY_ZEROS = "0" * 40
 PROJECT_NODE_MODULES = Path("harness") / "control_plane" / "web" / "node_modules"
 # A file no npm writes, left in node_modules: `npm ci` removes the whole folder first, so any npm ci run takes it away.
 LEFT_IN_NODE_MODULES = "left-by-the-test"
+UNREMOVABLE_FOLDER = "left-over"  # an entry no unlink can empty once its mode is 0o500
 # A release that wires another hook than FIRST_RELEASE does, so an undo that left the wiring alone would show.
 OTHER_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start-two"}]}]}
 # The two commits an upgrade leaves in the memory when it is undone after its STANDARD update, newest first.
@@ -417,21 +420,65 @@ def test_upgrade__when_the_next_release_has_a_lock__then_harness_holds_its_locke
     assert (host_project / PROJECT_NODE_MODULES / "local-thing" / "package.json").is_file()
 
 
-@pytest.mark.front_end
-def test_upgrade__when_the_next_release_has_no_front_end__then_the_old_packages_are_removed(
-    host_project, released_kit, install_environ
-):
+def stand_before_an_upgrade_that_drops_the_front_end(host_project, released_kit, install_environ) -> None:
     tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
     assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
     shutil.rmtree(released_kit / "control_plane" / "web")
     tag_release(released_kit, install_environ, release_files(standard="# STANDARD 3\n"), THIRD_RELEASE)
 
+
+def stand_before_an_upgrade_that_is_undone(host_project, released_kit, install_environ) -> None:
+    """FIRST_RELEASE has no front end; the next release has one and a worse doctor, so its upgrade is undone."""
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, doctor_problems=1)
+
+
+@pytest.mark.front_end
+@pytest.mark.parametrize(
+    ("stand_before_the_upgrade", "exit_code"),
+    [(stand_before_an_upgrade_that_drops_the_front_end, 0), (stand_before_an_upgrade_that_is_undone, 1)],
+    ids=["an upgrade to it", "an undone upgrade back to it"],
+)
+def test_move__when_it_lands_on_a_release_without_a_front_end__then_no_node_modules_is_left(
+    host_project, released_kit, install_environ, stand_before_the_upgrade, exit_code
+):
+    stand_before_the_upgrade(host_project, released_kit, install_environ)
+
     moved = upgrade(host_project, install_environ, released_kit)
 
-    assert moved.exit_code == 0, moved.text
+    assert moved.exit_code == exit_code, moved.text
     assert not (host_project / PROJECT_NODE_MODULES).exists()
     status = run_helm_kit(["status", "--project", str(host_project)], install_environ, released_kit)
     assert "untracked files: none" in status.text.splitlines()
+
+
+@pytest.mark.front_end
+@pytest.mark.skipif(os.geteuid() == 0, reason="root removes a folder whatever its mode, so nothing is unremovable")
+def test_rollback__when_the_front_end_removal_fails__then_the_move_is_undone_to_the_release_it_stood_on(
+    installed_host_project, released_kit, install_environ
+):
+    project = installed_host_project
+    front_end_commit = tag_front_end_release(released_kit, install_environ, NEXT_RELEASE)
+    assert upgrade(project, install_environ, released_kit).exit_code == 0
+    record_before = (project / ".harness" / "install.json").read_bytes()
+    settings_before = (project / ".claude" / "settings.local.json").read_bytes()
+    unremovable = project / PROJECT_NODE_MODULES / UNREMOVABLE_FOLDER
+    unremovable.mkdir()
+    (unremovable / "held").write_text("")
+    unremovable.chmod(0o500)
+    try:
+        outcome = run_helm_kit(["rollback", "--project", str(project)], install_environ, released_kit)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            unremovable.chmod(0o700)
+
+    assert outcome.exit_code == 1, outcome.text
+    first_line = outcome.text.splitlines()[0]
+    assert first_line.startswith("rollback undone: step 'front end' failed: this release has no front end, but")
+    assert f"rm -rf {project / PROJECT_NODE_MODULES}" in first_line
+    assert harness_head(project, install_environ) == front_end_commit
+    assert (project / ".harness" / "install.json").read_bytes() == record_before
+    assert (project / ".claude" / "settings.local.json").read_bytes() == settings_before
 
 
 @pytest.mark.front_end
