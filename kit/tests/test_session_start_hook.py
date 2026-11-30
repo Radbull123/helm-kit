@@ -192,6 +192,29 @@ def test_session_start__when_an_automatic_compaction_ran__then_helm_resumes_its_
     assert "without asking the owner" in context
 
 
+# What the loop line must carry, lower-cased: the tool, that it holds only for a session that had a loop, and the
+# exemption for a loop stopped before the compaction.
+LOOP_RULE_WORDS = ["schedulewakeup", "if you were in a loop", "stopped"]
+
+
+# Red when, in a scratch copy, `KEEP_THE_LOOP` is dropped from `resume_lines`, is added for Helm's thread only, is
+# appended in the compact branch of `start_lines` outside `resume_lines` (the last case: a compact start the gate never let
+# through), loses its "If you were in a loop" opening, or loses the clause that leaves a stopped loop stopped.
+@pytest.mark.parametrize(("session_id", "compacts_first", "told"), [
+    (HELM_SESSION_ID, True, True),
+    ("sess-lead", True, True),
+    ("sess-lead", False, False),
+], ids=["Helm's main thread after an allowed compaction", "a lead's main thread after an allowed compaction", "a compact start with no allowed compaction"])
+def test_session_start__when_it_follows_an_allowed_compaction__then_it_is_told_to_schedule_its_next_wakeup(
+    tmp_path, git_environ, session_id, compacts_first, told
+):
+    conversation = Conversation(installed_project(tmp_path / "project"), git_environ, session_id=session_id)
+    if compacts_first:
+        let_through_with_a_handoff(conversation)
+    context = context_of(conversation.resume()).lower()
+    assert [word for word in LOOP_RULE_WORDS if word in context] == (LOOP_RULE_WORDS if told else [])
+
+
 def a_file_that_is_no_handoff(c: Conversation, handoff: str) -> str:
     return "/etc/hosts"
 

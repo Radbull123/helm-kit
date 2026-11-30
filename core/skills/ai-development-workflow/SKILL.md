@@ -17,8 +17,8 @@ Read `references/config.md` for constants and model choice, `references/protocol
 > ***No profile overrides this section.*** It is what makes a run safe to leave unattended; a project that relaxes it has a run nobody gates.
 
 - The orchestrator never edits code, never writes a spec or plan, never answers a subagent below high certainty, never stops between stages, never promotes the PR.
-- Subagents never reach the human, and neither does the orchestrator except through `helm:ask-desk`. Every subagent is named at spawn (`design`, `plan`, `impl-t3`, `pr-reviewer`, …) so `SendMessage(to: <name>)` resumes it with its context.
-- One implementer at a time. Tasks are serial.
+- Subagents never reach the human, and neither does the orchestrator except through `helm:ask-desk`. Every subagent is named `<stage>-<ID>` at spawn (`design-<ID>`, `plan-<ID>`, `impl-t3-<ID>`, `pr-reviewer-<ID>`, …), so two runs in one session never share a name and `SendMessage(to: <name>)` resumes it with its context.
+- One implementer at a time in each run; a run's tasks are serial. Two runs in one lead loop each keep their own worktree, run.md and workers.
 - Every stage's reviewer is a separate `helm:reviewer` subagent, never the worker, never the orchestrator.
 - No silent caps: when a bound is hit, say so in run.md and the terminal.
 - Roles are fixed in the agents `helm:designer`, `helm:planner`, `helm:developer` and `helm:reviewer`. Dispatch with `subagent_type` set to that name, and with the model and effort the classifier gives for that dispatch (`references/config.md` § Model and effort).
@@ -44,27 +44,27 @@ The same loop runs for design, plan, implement, and PR.
 
 ```
 classify the dispatch (config.md § Model and effort) → run.md
-worker = Agent(subagent_type <role>, name "<stage>", model, effort, brief from stage-briefs.md)
-  NEEDS_CONTEXT → §4 → SendMessage("<stage>", answers) → parse again
+worker = Agent(subagent_type <role>, name "<stage>-<ID>", model, effort, brief from stage-briefs.md)
+  NEEDS_CONTEXT → §4 → SendMessage("<stage>-<ID>", answers) → parse again
   BLOCKED | DONE_WITH_CONCERNS → re-dispatch one rung up (config.md); at the top rung, BLOCKED → §4 and DONE_WITH_CONCERNS → on, as DONE
-  DONE → run.md worker DONE → reviewer = Agent(subagent_type helm:reviewer, name "<stage>-reviewer", classified the same way)
+  DONE → run.md worker DONE → reviewer = Agent(subagent_type helm:reviewer, name "<stage>-reviewer-<ID>", classified the same way)
 reviewer verdict (protocols.md schema) → gate evidence (protocols.md § Gate evidence), every round:
-  Request Changes., or any P0/P1 → run.md rounds+1 → SendMessage("<stage>", the findings) → SendMessage("<stage>-reviewer", "re-review round N+1")
-  Approve. with open P2–P4 → SendMessage("<stage>", "your call; report what you took") → one delta review if the artifact changed
+  Request Changes., or any P0/P1 → run.md rounds+1 → SendMessage("<stage>-<ID>", the findings) → SendMessage("<stage>-reviewer-<ID>", "re-review round N+1")
+  Approve. with open P2–P4 → SendMessage("<stage>-<ID>", "your call; report what you took") → one delta review if the artifact changed
   Approve. and Ready-check passes → run.md stage DONE with a one-line result → next stage, no pause
 rounds > ROUND_CAP (9) → a question through helm:ask-desk (§5) with both sides' last positions as its options
 ```
 
-Do not stop when the design is ready or when the plan is ready. The only stops are `waiting` (§5) and completion.
+Do not stop when the design is ready or when the plan is ready. The only stops are `waiting` (§5) and completion; neither stops the lead's loop (§7).
 
 ## §3 Stages
 
 | Stage | Worker (agent) | Required skill, forced | Artifact | Reviewer |
 |---|---|---|---|---|
-| Design | `design` (`helm:designer`) | `superpowers:brainstorming`, orchestrator as its user | `design/spec.md` | `design-reviewer` |
-| Plan | `plan` (`helm:planner`) | `superpowers:writing-plans` | `plan/plan.md` | `plan-reviewer` |
-| Implement | orchestrator runs `superpowers:subagent-driven-development`; `impl-t<N>` (`helm:developer`) per task with `superpowers:test-driven-development` | both | commits in `<WORKTREE>` | `spec-t<N>` then `quality-t<N>` per task; `branch-reviewer` at the end; then `refactor-pass` (`helm:developer`) if the diff adds logic |
-| PR | orchestrator opens the draft; `pr-fixer-r<N>` (`helm:developer`) | `helm:review-pr-full` inline (reviewer), `helm:pr-review-replies` (fixer) | draft PR, body in `pr/body.md` | `pr-reviewer` |
+| Design | `design-<ID>` (`helm:designer`) | `superpowers:brainstorming`, orchestrator as its user | `design/spec.md` | `design-reviewer-<ID>` |
+| Plan | `plan-<ID>` (`helm:planner`) | `superpowers:writing-plans` | `plan/plan.md` | `plan-reviewer-<ID>` |
+| Implement | orchestrator runs `superpowers:subagent-driven-development`; `impl-t<N>-<ID>` (`helm:developer`) per task with `superpowers:test-driven-development` | both | commits in `<WORKTREE>` | `spec-t<N>-<ID>` then `quality-t<N>-<ID>` per task; `branch-reviewer-<ID>` at the end; then `refactor-pass-<ID>` (`helm:developer`) if the diff adds logic |
+| PR | orchestrator opens the draft; `pr-fixer-r<N>-<ID>` (`helm:developer`) | `helm:review-pr-full` inline (reviewer), `helm:pr-review-replies` (fixer) | draft PR, body in `pr/body.md` | `pr-reviewer-<ID>` |
 
 A required skill is forced three ways: it is preloaded in the agent's `skills:`; the brief's first line says "Run `<skill>` end to end; do not summarize or skip its steps"; the reviewer's first check is compliance, and missing artifacts are a `P1`. `superpowers:using-git-worktrees` and `superpowers:finishing-a-development-branch` are deliberately not invoked; the orchestrator pre-creates the worktree and opens the PR itself (stage-briefs.md).
 
@@ -84,20 +84,20 @@ An answer is high certainty only when you can cite it: the feature's brief and a
 
 ## §5 Ask and wait
 
-Follow `references/protocols.md` § Ask + wait exactly: settle the question from Helm's records as `helm:ask-desk` §1 says → if nothing fits, raise it with `harness ask` as ask-desk §2b says, one question per call, the worker's assumption as the recommendation → run.md `waiting` with the Q-ids → commit the worktree and end the tick. The loop (§7) checks the module's outbox on its next tick; there is no other poll and no cron.
+Follow `references/protocols.md` § Ask + wait exactly: settle the question from Helm's records as `helm:ask-desk` §1 says → if nothing fits, raise it with `harness ask` as ask-desk §2b says, one question per call, the worker's assumption as the recommendation → run.md `waiting` with the Q-ids → commit the worktree and end this run's part of the tick (§7). The loop checks the module's outbox on its next tick; there is no other poll and no cron.
 
 ## §6 Completion
 
-When the PR reviewer approves and every acceptance item has `pass` evidence at the PR's head (protocols.md § Gate evidence): `harness feature <m> <ID> --passes-review true`, `harness complete <m> <ID>`, and `harness feature <m> <ID> --status done` once it passes, as `helm:harness-log` requires. Then print in the terminal, plus `PushNotification`: PR link, worktree path, run.md path, open `P2`–`P4` lines, and "draft — promote with your own go". Never mark the PR ready. Leave the worktree and the branch in place. run.md all rows `DONE`. Then stop the loop (§7).
+When the PR reviewer approves and every acceptance item has `pass` evidence at the PR's head (protocols.md § Gate evidence): `harness feature <m> <ID> --passes-review true`, `harness complete <m> <ID>`, and `harness feature <m> <ID> --status done` once it passes, as `helm:harness-log` requires. Then print in the terminal, plus `PushNotification`: PR link, worktree path, run.md path, open `P2`–`P4` lines, and "draft — promote with your own go". Never mark the PR ready. Leave the worktree and the branch in place. run.md all rows `DONE`. Then go on with the lead's loop (§7).
 
 ## §7 The loop
 
-The lead runs this skill as a self-paced loop: `/loop /helm:ai-development-workflow <ID>`. Every tick is a resume, so a tick that dies or a session that restarts loses nothing:
+When no lead loop runs in this session, start one: `/loop /helm:ai-development-workflow <ID>`. When one already runs (a workflow loop for another feature, or a team-start loop), work this run inside it, as an item of `helm:team-start` The lead's loop, and start no second `/loop`. Every tick is a resume, so a tick that dies or a session that restarts loses nothing:
 
 1. Read run.md. No run.md yet → §1, then the first stage.
-2. `waiting` set → read `outbox/<m>/` for its Q-ids as `protocols.md` § Ask + wait says. None answered → schedule the next tick (20–30 minutes; an owner's answer is not minutes away) and end the tick. Answered → clear `waiting`, add the answers to run.md's answers list, go on.
-3. Otherwise continue from the first row not `DONE` (§2). Sub-agents that run in the background wake the session when they finish, so the next tick is their notification; schedule a fallback tick only as a heartbeat.
-4. Stop the loop when §6 is done, when §1 refuses the feature, or when the owner says stop. A stopped loop leaves run.md as it is; `/loop /helm:ai-development-workflow <ID>` picks it up again.
+2. `waiting` set → read `outbox/<m>/` for its Q-ids as `protocols.md` § Ask + wait says. None answered → the feature waits, and only it. Hand the rest of the tick to `helm:team-start` The lead's loop, which takes the next unblocked item in scope and ends the tick. Answered → clear `waiting`, add the answers to run.md's answers list, go on.
+3. Otherwise continue from the first row not `DONE` (§2). Sub-agents that run in the background wake the session when they finish, so the next tick is their notification; end the tick with `ScheduleWakeup` at the delay `helm:team-start` The lead's loop gives (1800 s while sub-agents run).
+4. When §6 is done or §1 refuses the feature, this run ends, but the loop goes on with the lead's other work. The loop stops only by the empty-tick rule of `helm:team-start` The lead's loop, or when the owner says stop. A stopped loop leaves run.md as it is; with no loop running in the session, `/loop /helm:ai-development-workflow <ID>` picks the run up again.
 
 Re-created subagents get run.md's answers list pasted in full. Re-pin `BASE_SHA` only if no worktree exists yet.
 

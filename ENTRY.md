@@ -1,6 +1,6 @@
-# Agent harness — entry point (contract v0.2, STANDARD v1.2)
+# Agent harness — entry point (contract v0.2, STANDARD v1.3)
 
-This project has a shared harness at `<project>/harness/`: the `harness` CLI, the hooks' rules and the shared skills. Every agent (Claude Code, Codex, others) works through it, so work moves between agents without losing decisions, state or evidence. Records live in the memory, the `<memory>` repo, in the STANDARD layout (v1.2). Read `<memory>/STANDARD.md` for the formats and `harness/contract/CONTRACT.md` for the CLI rules, once per session when you write records.
+This project has a shared harness at `<project>/harness/`: the `harness` CLI, the hooks' rules and the shared skills. Every agent (Claude Code, Codex, others) works through it, so work moves between agents without losing decisions, state or evidence. Records live in the memory, the `<memory>` repo, in the STANDARD layout (v1.3). Read `<memory>/STANDARD.md` for the formats and `harness/contract/CONTRACT.md` for the CLI rules, once per session when you write records.
 
 Paths: `<project>` is the project root, the folder that holds `harness/` and `.harness/`; `<memory>` is its memory folder, `<project>/<name>` (`harness status` prints the name); `<state>` is its state folder: `state_dir` in `<project>/.harness/project.json`, else `<project>/.harness/state`.
 
@@ -10,7 +10,7 @@ Paths: `<project>` is the project root, the folder that holds `harness/` and `.h
 |---|---|
 | `modules/<m>/dossier.md`, `domain/`, `ext/` | Scope, constraints, domain knowledge |
 | `modules/<m>/roadmap.json` | Iterations and features (`<prefix>-nnn`, the module's own prefix) |
-| `modules/<m>/progress.md` | One block per session |
+| `modules/<m>/progress.md` | One block per session, or one per loop stop |
 | `modules/<m>/qa.md`, `evidence/`, `actions/` | Answers read, checks, external actions |
 | `decisions/`, `inbox/helm/`, `outbox/<m>/`, `escalations/` | Decisions and INDEX, questions, answers and corrections, escalations |
 
@@ -68,6 +68,7 @@ Provenance is honest: `user-confirmed` (a person decided), `observed` (read from
 ## Before you stop
 
 - The lead appends this session's block to `modules/<m>/progress.md` (STANDARD §6.11). The Stop hook checks it. A sub-agent reports to its lead instead.
+- A lead whose loop stops on its empty ticks appends its block then (`team-start`, "The lead's loop").
 - `harness complete <m> <iteration or feature>` decides whether the item is done. It needs `pass` evidence for each acceptance item at the current `artifact_rev`. An unavailable check is `inconclusive`, never `pass`.
 - `harness doctor` must report 0 problems.
 

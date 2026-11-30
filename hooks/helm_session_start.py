@@ -7,7 +7,7 @@ id in the project's <state>/helm-session-id, no agent_id), a reminder to run the
 read regular files only (a FIFO or device planted at principles.md, an inbox file or the role file is skipped, so
 it can never hang the session start). Never blocks; input it cannot read and broken project settings are reported in a
 systemMessage the owner sees, because only the owner can fix them. After an automatic compaction the gate let through
-(source `compact`), it also tells the session, once and within compaction_state.FRESH_FOR, to continue its loop from its handoff.
+(source `compact`), it also tells the session, once and within compaction_state.FRESH_FOR, to continue its loop from its handoff and to keep it self-paced.
 Runs on Python 3.9+.
 """
 
@@ -51,6 +51,10 @@ LEAD_OPENING = "If you lead a module, first run the helm:team-start skill for th
 READ_THE_HANDOFF = "Then read your handoff {path} in full and continue the loop it names"
 CONTINUE_THE_SUMMARY = "Then continue the loop the summary names"
 FROM_THE_NEXT_STEP = " from the next step it names, without asking the owner."
+KEEP_THE_LOOP = (
+    "If you were in a loop, keep it self-paced: end this tick by scheduling its next wakeup with ScheduleWakeup, "
+    "unless its skill's stop rule holds or the loop was stopped before the compaction."
+)
 
 
 def regular_file(path: Path) -> bool:
@@ -113,7 +117,7 @@ def resume_lines(session_id: str, environ: dict[str, str], opening: str) -> list
     if allowed is None:
         return []
     handoff = READ_THE_HANDOFF.format(path=allowed.handoff) if usable_handoff(allowed.handoff, session_id) else CONTINUE_THE_SUMMARY
-    return [RESUME_MARKER, f"{opening} {handoff}{FROM_THE_NEXT_STEP}"]
+    return [RESUME_MARKER, f"{opening} {handoff}{FROM_THE_NEXT_STEP}", KEEP_THE_LOOP]
 
 
 def start_lines(payload: dict, environ: dict[str, str]) -> list[str]:
