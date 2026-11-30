@@ -99,11 +99,11 @@ AUTO_COMPACT_OFF = "; auto-compact is off"
 ALREADY_AT = "{root} is already at {tag} ({commit})"
 CLOSING_FACT_JOINER = "; "
 PROJECT_FILE_APPLIED = ".harness/project.json applied: auto-compact {state}"
-FRONT_END_PUT_BACK = "{folder} was missing and is now installed"
+FRONT_END_INSTALLED = "{folder} was missing and is now installed"
 APPLY_UNDONE = "the settings file and the install record are as they were"
 FRONT_END_ABSENT_AGAIN = "{folder} is absent again, as before the upgrade"
 FRONT_END_NOT_REMOVED = (
-    "{folder} could not be removed after the failed install: {error}; remove it with: rm -rf {folder}"
+    "{folder} could not be removed after the failed install: {error}; remove it with: rm -rf {folder_in_command}"
 )
 # `remove` already says everything in its StepFailed, so the note passes it on as it is.
 UNDO_NOTE_AS_RAISED = "{error}"
@@ -576,7 +576,7 @@ class Installer:
         if not wiring_applied:
             facts.append(PROJECT_FILE_APPLIED.format(state="on" if project.record.settings_values else "off"))
         if front_end_missing:
-            facts.append(FRONT_END_PUT_BACK.format(folder=project.front_end.node_modules))
+            facts.append(FRONT_END_INSTALLED.format(folder=project.front_end.node_modules))
         return completed(CLOSING_FACT_JOINER.join(facts))
 
     def _undo_apply(

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import tomllib
 from collections.abc import Mapping, Sequence
@@ -94,7 +95,8 @@ NPM_NOT_CACHED_FIX = (
 )
 FRONT_END_INSTALLED = f"{{count}} package(s) from {FRONT_END_FOLDER}/{FRONT_END_LOCK}"
 NODE_MODULES_NOT_REMOVED = (
-    "this release has no front end, but {folder} could not be removed: {error}; remove it with: rm -rf {folder}"
+    "this release has no front end, but {folder} could not be removed: {error}; "
+    "remove it with: rm -rf {folder_in_command}"
 )
 NO_FRONT_END = "none: this release has no front end"
 UNREADABLE_INSTALLED_PACKAGES = (
@@ -276,7 +278,10 @@ class FrontEndPackages:
         self.remove(NODE_MODULES_NOT_REMOVED)
 
     def remove(self, failure_message: str) -> None:
-        """Takes `node_modules` away; what cannot be removed raises StepFailed carrying `failure_message`."""
+        """Takes `node_modules` away; what cannot be removed raises StepFailed carrying `failure_message`.
+
+        The message may use `{folder}`, `{folder_in_command}` (shell-quoted) and `{error}`.
+        """
         try:
             shutil.rmtree(self.node_modules)
         except FileNotFoundError:
@@ -284,7 +289,11 @@ class FrontEndPackages:
         except OSError as error:
             # rmtree refuses a link with a bare message in `args` and no system reason in `strerror`.
             reason = error.strerror or error.args[0]
-            raise StepFailed(failure_message.format(folder=self.node_modules, error=reason)) from error
+            # The command is pasted into a shell, so its path is quoted; the sentence keeps the plain path.
+            failure = failure_message.format(
+                folder=self.node_modules, folder_in_command=shlex.quote(str(self.node_modules)), error=reason
+            )
+            raise StepFailed(failure) from error
 
     def _installed_count(self) -> int:
         record_file = self.folder / INSTALLED_PACKAGES_FILE

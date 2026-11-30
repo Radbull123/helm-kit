@@ -10,6 +10,7 @@ import contextlib
 import io
 import json
 import os
+import shlex
 import shutil
 from pathlib import Path
 
@@ -43,6 +44,7 @@ from kit.tests.helm_kit_runs import (
     front_end_manifest,
     git_lines,
     install,
+    make_repo,
     project_files,
     release_files,
     run_helm_kit,
@@ -623,8 +625,9 @@ def test_upgrade__when_the_repair_of_the_front_end_fails__then_the_project_is_as
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root removes a folder whatever its mode, so nothing is unremovable")
 def test_upgrade__when_the_undo_of_the_repair_cannot_remove_what_npm_left__then_the_output_names_the_folder_and_the_rm(
-    host_project, released_kit, install_environ
+    tmp_path, released_kit, install_environ
 ):
+    host_project = make_repo(tmp_path / "my project", install_environ, {"README.md": "the owner's project\n"})
     stand_before_a_repair(host_project, released_kit, install_environ)
     node_modules = host_project / PROJECT_NODE_MODULES
     try:
@@ -640,8 +643,10 @@ def test_upgrade__when_the_undo_of_the_repair_cannot_remove_what_npm_left__then_
     lines = outcome.text.splitlines()
     assert lines[0].startswith("upgrade failed: step 'front end' failed:")
     assert "the undo could not put everything back:" in lines
-    note = next(line for line in lines if f"rm -rf {node_modules}" in line)
+    note = next(line for line in lines if "remove it with: rm -rf " in line)
     assert note.startswith(f"{node_modules} could not be removed")
+    advice = note.split("remove it with: ")[1]
+    assert shlex.split(advice) == ["rm", "-rf", str(node_modules)]
 
 
 def release_to_install_by_name(
