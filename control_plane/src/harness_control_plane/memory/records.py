@@ -19,18 +19,14 @@ from harness_control_plane.models import FrozenModel
 Kind = Literal["task", "question", "decision", "escalation", "evidence", "action"]
 CreatedSource = Literal["recorded_at", "git", "evidence", "none"]
 
-BODY_LIMIT = 6000
-TITLE_LIMIT = 300
-ITERATION_GOAL_LIMIT = 400
 FRONT_MATTER_FENCE = "---"
-HIDDEN_FRONT_KEYS = {"source", "recorded_by"}
 TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids")
 RECORD_SOURCE_KINDS = ("question", "decision", "escalation", "evidence", "action")
 FRONT_LINE = re.compile(r"^([a-z_]+):\s*(.*)$")
 
 
 class Section(FrozenModel):
-    name: str
+    name: str | None
     text: str
 
 
@@ -39,6 +35,7 @@ class Record(FrozenModel):
     kind: Kind
     module: str
     title: str
+    own_title: str | None = None
     status: str
     recorded_at: str
     front: dict[str, Any] = Field(default_factory=dict)
@@ -66,8 +63,8 @@ class ParsedBody(FrozenModel):
     sections: list[Section]
 
 
-def text_or_none(value: object) -> str | None:
-    return None if value is None else str(value)
+def scrubbed_or_none(value: object) -> str | None:
+    return None if value is None else scrub(str(value))
 
 
 def text_list(value: object) -> list[str]:
@@ -98,9 +95,11 @@ def parse_file(text: str) -> ParsedFile:
 
 
 def parse_body(body: str) -> ParsedBody:
+    """Text before the first `## ` heading is a section with no name; a heading with no text under it is no section."""
     heading = ""
     sections: list[Section] = []
-    section_name, section_lines = "Text", []
+    section_name: str | None = None
+    section_lines: list[str] = []
     for line in body.splitlines():
         if line.startswith("# ") and not heading:
             heading = line[2:].strip()
@@ -112,13 +111,19 @@ def parse_body(body: str) -> ParsedBody:
             section_lines.append(line)
     if "".join(section_lines).strip():
         sections.append(Section(name=section_name, text="\n".join(section_lines).strip()))
-    kept = [Section(name=scrub(section.name), text=scrub(section.text)[:BODY_LIMIT]) for section in sections if section.text.strip().lower() != "none"]
+    kept = [Section(name=None if section.name is None else scrub(section.name), text=scrub(section.text)) for section in sections]
     return ParsedBody(heading=heading, sections=kept)
 
 
-def title_of(heading: str, record_id: str) -> str:
+def own_title_of(heading: str) -> str | None:
+    """The title the heading writes: the part after `·`, else the whole heading; None when there is no heading."""
     title = heading.split("·", 1)[1].strip() if "·" in heading else heading
-    return scrub(title or record_id)[:TITLE_LIMIT]
+    return scrub(title) if title else None
+
+
+def title_of(heading: str, record_id: str) -> str:
+    """Main's built title, kept for the server's own search and the old pages; no reply carries it."""
+    return own_title_of(heading) or scrub(record_id)
 
 
 def module_of(front: dict[str, Any], module_hint: str) -> str:
@@ -130,24 +135,26 @@ def module_of(front: dict[str, Any], module_hint: str) -> str:
 def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None = None) -> Record:
     raw_text = path.read_text(encoding="utf-8", errors="replace")
     parsed = parse_file(raw_text)
-    record_id = str(parsed.front.get("id") or path.stem)
+    # Every field below is read from this scrubbed copy, never from parsed.front, so none can reach a page raw.
+    front = {scrub(key): scrub_value(value) for key, value in parsed.front.items()}
+    record_id = str(front.get("id") or scrub(path.stem))
     body = parse_body(parsed.body)
-    front = {key: scrub_value(value) for key, value in parsed.front.items() if key not in HIDDEN_FRONT_KEYS}
     if place is not None:
         front["place"] = place
     if kind == "evidence":
-        title = scrub(str(parsed.front.get("criterion") or record_id))[:TITLE_LIMIT]
+        title = str(front.get("criterion") or record_id)
     elif kind == "action":
-        title = scrub(f"{parsed.front.get('kind', '')}: {parsed.front.get('target', '')}")[:TITLE_LIMIT]
+        title = f"{front.get('kind', '')}: {front.get('target', '')}"
     else:
         title = title_of(body.heading, record_id)
-    status = str(parsed.front.get("status") or "")
-    recorded_at = str(parsed.front.get("recorded_at") or "")
+    status = str(front.get("status") or "")
+    recorded_at = str(front.get("recorded_at") or "")
     return Record(
         id=record_id,
         kind=kind,
-        module=module_of(parsed.front, module_hint),
+        module=module_of(front, scrub(module_hint)),
         title=title,
+        own_title=own_title_of(body.heading),
         status=status,
         recorded_at=recorded_at,
         front=front,
@@ -172,15 +179,17 @@ def tasks_of_roadmap(roadmap_path: Path) -> list[Record]:
     if roadmap is None:
         return []
     tasks: list[Record] = []
-    module = str(roadmap.get("module") or roadmap_path.parent.name)
+    module = scrub(str(roadmap.get("module") or roadmap_path.parent.name))
     goals = {iteration.get("id"): iteration.get("goal", "") for iteration in roadmap.get("iterations") or [] if isinstance(iteration, dict)}
     for feature in roadmap.get("features") or []:
         if not isinstance(feature, dict) or not feature.get("id"):
             continue
         front: dict[str, Any] = {key: scrub_value(feature.get(key)) for key in TASK_KEYS}
-        front["iteration_goal"] = scrub(str(goals.get(feature.get("iteration")) or ""))[:ITERATION_GOAL_LIMIT]
-        title = scrub(str(feature.get("title") or ""))[:TITLE_LIMIT]
-        tasks.append(Record(id=str(feature["id"]), kind="task", module=module, title=title, status=str(feature.get("status") or ""), recorded_at="", front=front))
+        goal = goals.get(feature.get("iteration"))
+        front["iteration_goal"] = scrub(str(goal)) if goal else None
+        title = scrub(str(feature.get("title") or ""))
+        tasks.append(Record(id=scrub(str(feature["id"])), kind="task", module=module, title=title, own_title=title or None,
+                            status=scrub(str(feature.get("status") or "")), recorded_at="", front=front))
     return tasks
 
 
@@ -237,7 +246,8 @@ def read_replacements(memory: Path, memo: FileMemo | None = None, sources: dict[
     replacements: dict[str, str] = {}
     for source in sources["corrected"]:
         front = memo.read(source.location, partial(read_note, source.path)).front
-        replaced, in_force = text_or_none(front.get("replaces")), text_or_none(front.get("decision"))
+        replaced = scrubbed_or_none(front.get("replaces"))
+        in_force = scrubbed_or_none(front.get("decision"))
         if replaced and in_force:
             replacements[replaced] = in_force
     return replacements
@@ -258,14 +268,14 @@ def read_answers(memory: Path, memo: FileMemo | None = None, sources: dict[Sourc
     answers: dict[str, AnswerNote] = {}
     for source in sources["answered"]:
         parsed = memo.read(source.location, partial(read_note, source.path))
-        question_id = str(parsed.front.get("question") or source.path.name.split(".")[0])
-        answered_with = text_or_none(parsed.front.get("decision"))
+        question_id = scrub(str(parsed.front.get("question") or source.path.name.split(".")[0]))
+        answered_with = scrubbed_or_none(parsed.front.get("decision"))
         in_force = decision_in_force(answered_with, replacements)
         answers[question_id] = AnswerNote(
             decision=in_force,
             replaced=answered_with if in_force != answered_with else None,
-            answered_by=text_or_none(scrub_value(parsed.front.get("answered_by"))),
-            answered_at=text_or_none(parsed.front.get("answered_at")),
-            text=scrub(parsed.body.strip())[:BODY_LIMIT],
+            answered_by=scrubbed_or_none(parsed.front.get("answered_by")),
+            answered_at=scrubbed_or_none(parsed.front.get("answered_at")),
+            text=scrub(parsed.body.strip()),
         )
     return answers

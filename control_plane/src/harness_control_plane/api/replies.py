@@ -1,0 +1,78 @@
+"""The shape of every /api reply: the record as its file writes it, and nothing a screen would only show."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import Field, JsonValue
+
+from harness_control_plane.memory.graph import MENTIONED_IN, RELATION_OF_KIND
+from harness_control_plane.memory.records import CreatedSource, Kind
+from harness_control_plane.models import FrozenModel
+
+# Built from the index's own relation names, so a relation the index adds is never refused as a 500.
+RELATION_NAMES = (*RELATION_OF_KIND.values(), MENTIONED_IN)
+RelationName = Literal[RELATION_NAMES]
+WHOLE_TEXT = "The record's text, whole."
+
+
+class RecordRef(FrozenModel):
+    id: str
+    kind: Kind
+
+
+class RecordSummary(RecordRef):
+    module: str
+    title: str | None = Field(description="The title the record writes, or null when it writes none. " + WHOLE_TEXT)
+    status: str | None
+    recorded_at: str | None
+    created_at: str | None
+    created_source: CreatedSource
+    fields: dict[str, JsonValue] = Field(description="Every front-matter field as written, provenance included, scrubbed.")
+
+
+class RelatedRecord(RecordSummary):
+    relation: RelationName
+
+
+class Section(FrozenModel):
+    name: str | None
+    text: str = Field(description=WHOLE_TEXT)
+
+
+class AnswerReply(FrozenModel):
+    decision: str | None
+    replaced: str | None
+    answered_by: str | None
+    answered_at: str | None
+    text: str = Field(description=WHOLE_TEXT)
+
+
+class RecordReply(RecordSummary):
+    sections: list[Section]
+    answer: AnswerReply | None
+    related: list[RelatedRecord]
+    mentions: list[RecordRef]
+    prs: list[int]
+
+
+class CollectionReply(FrozenModel):
+    items: list[RecordReply]
+
+
+class ReloadFailureReply(FrozenModel):
+    at: datetime
+    error: str = Field(description="The type of the error the re-read ended with.")
+
+
+class MemoryReply(FrozenModel):
+    name: str
+    modules: list[str]
+    loaded_at: datetime
+    reload_failure: ReloadFailureReply | None
+
+
+class SettingsReply(FrozenModel):
+    pr_url_base: str | None
+    pr_repo_name: str

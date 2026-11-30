@@ -1,0 +1,32 @@
+// The app's addresses, each value encoded once, so an id with a space or a slash stays one segment.
+import type { RecordCollection, RecordKind, RecordRef } from './api/resources';
+import type { operations } from './api/types.gen';
+
+export const HOME_PATH = '/';
+export const DESIGN_PATH = '/design';
+export const QUESTIONS_PATH = '/questions';
+export const DECISIONS_PATH = '/decisions';
+export const WAITING_PATH = '/waiting';
+export const SEARCH_PATH = '/search';
+
+// Each record lives in its kind's collection, the plural RELATION_OF_KIND (memory/graph.py) gives it.
+export const RECORD_COLLECTIONS = {
+  task: 'tasks', question: 'questions', decision: 'decisions', escalation: 'escalations', evidence: 'evidence', action: 'actions',
+} as const satisfies Record<RecordKind, RecordCollection>;
+
+// FastAPI names each record route's operation `${kind}_record_api_${collection}__record_id__get`; a collection renamed on
+// either side leaves an operation unserved, and this line stops vue-tsc.
+type RecordOperation = { [Kind in RecordKind]: `${Kind}_record_api_${(typeof RECORD_COLLECTIONS)[Kind]}__record_id__get` }[RecordKind];
+type UnservedRecordOperation = Exclude<RecordOperation, keyof operations>;
+export const RECORD_ROUTES_AGREE: [UnservedRecordOperation] extends [never] ? true : UnservedRecordOperation = true;
+
+export const RECORD_ROUTE_PATH = `/:collection(${Object.values(RECORD_COLLECTIONS).join('|')})/:id`;
+
+export function recordPath(record: RecordRef): string {
+  return `/${RECORD_COLLECTIONS[record.kind]}/${encodeURIComponent(record.id)}`;
+}
+
+// The board the server still draws; a later slice moves it to /modules/<module>/board.
+export function boardPath(module: string): string {
+  return `/board/${encodeURIComponent(module)}`;
+}

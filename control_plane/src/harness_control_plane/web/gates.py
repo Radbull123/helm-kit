@@ -1,15 +1,14 @@
-"""Pure ASGI gates in front of FastAPI: reduce the path to today's segment form, and refuse a Host that is not local with this port."""
+"""Pure ASGI gates in front of FastAPI: reduce the path to today's segment form, and refuse a Host that is not local with the public port."""
 
 from __future__ import annotations
 
+from starlette.status import HTTP_403_FORBIDDEN
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from harness_control_plane import contract
+from harness_control_plane.api.problems import problem_response
+from harness_control_plane.origin import PublicOrigin
 
 HOST_HEADER = b"host"
-LOOPBACK_HOST_NAMES = ("127.0.0.1", "localhost", "helm-cp.localhost")
-FORBIDDEN_HOST = "forbidden host"
-HTTP_FORBIDDEN = 403
 
 
 def segments_of(path: str) -> str:
@@ -28,22 +27,22 @@ class PathNormaliser:
         await self.app(scope, receive, send)
 
 
-class LocalHostGate:
-    """Refuses DNS rebinding: a page on another site that resolves to 127.0.0.1 still sends its own Host; helm-cp.localhost is the owner host."""
+class HostGate:
+    """Refuses DNS rebinding: a page on another site that resolves to 127.0.0.1 still sends its own Host; helm-cp.localhost is the owner host.
 
-    def __init__(self, app: ASGIApp, fallback_port: int) -> None:
+    The port compared is the one the browser opens, never the socket's own: behind Vite's proxy the two differ.
+    """
+
+    def __init__(self, app: ASGIApp, origin: PublicOrigin) -> None:
         self.app = app
-        self.fallback_port = fallback_port
+        self.origin = origin
 
     def host_is_local(self, scope: Scope) -> bool:
-        server = scope.get("server")
-        port = server[1] if server else self.fallback_port
         sent_host = next((value.decode("latin-1") for name, value in scope["headers"] if name == HOST_HEADER), "")
-        return sent_host in {f"{name}:{port}" for name in LOOPBACK_HOST_NAMES}
+        return sent_host in self.origin.allowed_hosts()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http" and not self.host_is_local(scope):
-            refusal = contract.EnvelopeResponse(contract.error(FORBIDDEN_HOST), status_code=HTTP_FORBIDDEN)
-            await refusal(scope, receive, send)
+            await problem_response(HTTP_403_FORBIDDEN)(scope, receive, send)
             return
         await self.app(scope, receive, send)

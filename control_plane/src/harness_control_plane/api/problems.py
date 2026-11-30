@@ -1,0 +1,68 @@
+"""The one error body of /api, RFC 9457 with about:blank: every refusal reads the same, the front end writes its own
+sentence, and the document names one error schema."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from http import HTTPStatus
+from typing import Any
+
+from fastapi import FastAPI
+from fastapi.openapi.utils import get_openapi
+from starlette.status import (
+    HTTP_403_FORBIDDEN,
+    HTTP_404_NOT_FOUND,
+    HTTP_405_METHOD_NOT_ALLOWED,
+    HTTP_422_UNPROCESSABLE_CONTENT,
+    HTTP_500_INTERNAL_SERVER_ERROR,
+)
+
+from harness_control_plane.api.responses import ScrubbedJSONResponse
+from harness_control_plane.models import FrozenModel
+
+ABOUT_BLANK = "about:blank"
+PROBLEM_MEDIA_TYPE = "application/problem+json"
+PROBLEM_SCHEMA_NAME = "Problem"
+PROBLEM_SCHEMA_REF = f"#/components/schemas/{PROBLEM_SCHEMA_NAME}"
+# The host gate, another method and a crash can answer any /api route.
+EVERY_ROUTE_ERRORS = (HTTP_403_FORBIDDEN, HTTP_405_METHOD_NOT_ALLOWED, HTTP_500_INTERNAL_SERVER_ERROR)
+# 422 too: FastAPI documents its own HTTPValidationError on a route with a parameter, unless a 422 is declared.
+RECORD_ROUTE_ERRORS = (HTTP_404_NOT_FOUND, HTTP_422_UNPROCESSABLE_CONTENT)
+
+
+class Problem(FrozenModel):
+    type: str = ABOUT_BLANK
+    title: str
+    status: int
+
+
+class ProblemResponse(ScrubbedJSONResponse):
+    media_type = PROBLEM_MEDIA_TYPE
+
+
+def problem_response(status: int, headers: Mapping[str, str] | None = None) -> ProblemResponse:
+    """The title is the status phrase, protocol vocabulary rather than screen text."""
+    body = Problem(title=HTTPStatus(status).phrase, status=status)
+    return ProblemResponse(body.model_dump(), status_code=status, headers=headers)
+
+
+def problem_responses(statuses: tuple[int, ...]) -> dict[int | str, dict[str, Any]]:
+    """How the document names these statuses on a route: each one the problem body, under its own media type."""
+    return {
+        status: {"description": HTTPStatus(status).phrase, "content": {PROBLEM_MEDIA_TYPE: {"schema": {"$ref": PROBLEM_SCHEMA_REF}}}}
+        for status in statuses
+    }
+
+
+PROBLEM_RESPONSES = problem_responses(EVERY_ROUTE_ERRORS)
+RECORD_PROBLEM_RESPONSES = problem_responses(RECORD_ROUTE_ERRORS)
+
+
+def api_openapi(app: FastAPI) -> dict[str, Any]:
+    """FastAPI's documented way to extend the document: a response "model" would be filed under the route's own media type,
+    application/json, so the content names the schema by reference and the schema is added here."""
+    if app.openapi_schema is None:
+        document = get_openapi(title=app.title, version=app.version, routes=app.routes)
+        document.setdefault("components", {}).setdefault("schemas", {})[PROBLEM_SCHEMA_NAME] = Problem.model_json_schema()
+        app.openapi_schema = document
+    return app.openapi_schema

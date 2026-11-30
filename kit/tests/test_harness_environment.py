@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from helm_kit.outcome import StepFailed
-from helm_kit.project_tools import HarnessEnvironment
+from helm_kit.project_tools import FrontEndPackages, HarnessEnvironment
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import offline_uv_variables
 
@@ -139,3 +139,29 @@ def test_sync__when_uv_fails__then_the_failure_carries_what_a_person_needs_to_ac
         "again once that download can succeed" in message
     )
     assert "could not reach its package index" not in message
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root removes a folder whatever its mode, so nothing is unremovable")
+def test_front_end_packages__when_a_leftover_node_modules_cannot_be_removed__then_the_step_fails_naming_the_folder(tmp_path):
+    # A release with no front end has no lock; the old release's node_modules must go, or the next move refuses.
+    web = tmp_path / "harness" / "control_plane" / "web"
+    (web / "node_modules" / "left-over").mkdir(parents=True)
+    web.chmod(0o500)  # a folder that cannot lose an entry cannot lose node_modules
+    try:
+        with pytest.raises(StepFailed) as failed:
+            FrontEndPackages(tmp_path / "harness", ToolRunner({}), {}).sync()
+    finally:
+        web.chmod(0o700)
+    assert str(web / "node_modules") in str(failed.value)
+    assert f"rm -rf {web / 'node_modules'}" in str(failed.value)
+
+
+def test_front_end_packages__when_a_leftover_node_modules_is_a_link__then_the_step_fails_naming_the_reason(tmp_path):
+    # shutil.rmtree refuses a link and gives no errno text, so the message must still say why.
+    web = tmp_path / "harness" / "control_plane" / "web"
+    web.mkdir(parents=True)
+    (web / "node_modules").symlink_to(tmp_path)
+    with pytest.raises(StepFailed) as failed:
+        FrontEndPackages(tmp_path / "harness", ToolRunner({}), {}).sync()
+    assert "symbolic link" in str(failed.value)
+    assert "None" not in str(failed.value)

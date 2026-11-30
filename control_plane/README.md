@@ -2,7 +2,7 @@
 
 The control plane is a small local web page over one project's memory. It shows the board, the questions that wait for the owner and the records behind them. Anyone on the machine can read it. Only the owner can write through it, and only after an unlock: answers to questions, and digest verdicts (ok, no or clarify on a decision listed in a digest). The pane never writes memory itself. Each write runs the project's own `harness owner` command, which commits one record.
 
-The pane listens on `127.0.0.1` only. It refuses a request whose `Host` is not `127.0.0.1`, `localhost` or `helm-cp.localhost` with its own port. Owner pages work only on `http://helm-cp.localhost:<port>`.
+The pane listens on `127.0.0.1` only. Its API refuses a request whose `Host` is not `127.0.0.1`, `localhost` or `helm-cp.localhost` with the port the browser opens, the one `harness web` prints. Owner pages work only on `http://helm-cp.localhost:<port>`.
 
 Every variable named below is listed, with its default, in `../.env.example`.
 
@@ -22,7 +22,15 @@ uv sync --locked
 
 That makes `<project>/harness/.venv` with exactly the packages in `uv.lock`, for the groups the release's `pyproject.toml` lists in `[tool.uv] default-groups`: the pane's among them, the test tools never. `helm-kit upgrade` and `helm-kit rollback` run it again on every move. When nothing changed it changes nothing and needs no network; a move to a release whose `pyproject.toml` differs rebuilds the editable install and needs pypi.org, for hatchling, once uv's cached answer is about ten minutes old. The pane needs Python 3.12 or newer and uv 0.13.3 or newer, below 0.14.
 
-`harness web` starts the pane with `uv run --locked --offline` in that environment, so it never downloads packages. If the packages are missing, run the `uv sync` line above yourself in `harness/`.
+Its **front end** step then puts the front end's locked runtime packages in `<project>/harness/control_plane/web/node_modules`, with no dev package, whatever the shell or an `.npmrc` sets that would add one (`include`, or the deprecated `dev`, `also` and `production`), and no install script run:
+
+```sh
+npm ci --omit=dev --include=prod --no-dev --no-also --production --ignore-scripts --prefer-offline --no-audit --no-fund
+```
+
+A release with a front end therefore needs Node.js inside its `engines.node` range, and npm. A release with no lock gets no `node_modules`: the step removes it. Install, upgrade and rollback run the step on every move, and npm downloads only what its cache lacks.
+
+`harness web` starts the pane with `uv run --locked --offline` in that environment and downloads nothing, neither Python packages nor the front end's. If the packages are missing, run the `uv sync` line above yourself in `harness/`; if the front end's are, run the `npm ci` line above in `harness/control_plane/web`.
 
 In a clone of helm-kit itself, `uv sync --all-groups` at its root makes the same environment with the test tools added.
 
@@ -52,34 +60,84 @@ So keep the key in `<project>/.env` and do not export it in your shell. A key in
 
 ```sh
 cd <project>
-harness/bin/harness web --port 8766
+harness/bin/harness web
 ```
 
-`helm-kit install` and `helm-kit upgrade` end by printing this line for the project, with a port that was free at that moment.
+It prints two lines:
 
-- `--port N` sets the port. Without it, the pane uses `HARNESS_WEB_PORT`, else 8765.
-- `--memory DIR` shows another memory folder, for example a copy. Without it, the pane uses `HARNESS_WEB_MEMORY_ROOT`, else `<project>/<memory>`. The folder must hold a `modules/` folder or the `STANDARD.md` every memory starts with, or the pane does not start.
+```text
+Control Plane: http://127.0.0.1:<port>/
+Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
+```
+
+- The port is this project and memory folder's preferred port, one of 18766–18865, the same at every start; when that one is taken, the next free one above it.
+- `--port N`, `HARNESS_WEB_PORT` or `port` in the settings file pins the port instead. A pinned Control Plane refuses to start when that port is taken.
+- `--memory DIR` shows another memory folder, for example a copy. Without it, the Control Plane uses `HARNESS_WEB_MEMORY_ROOT`, else `<project>/<memory>`. The folder must hold a `modules/` folder or the `STANDARD.md` every memory starts with, or the Control Plane does not start.
 - `harness web` takes no other options except `--help`.
+- The page is served by Vite from `harness/control_plane/web/node_modules`; nothing is downloaded at start. Vite hands `/api` to the API. Vite and the API both listen on 127.0.0.1 only.
+- Only one Control Plane runs per project and memory folder. A second `harness web` for the same pair says where the first one runs, and stops.
+- `harness web` starts nothing, exits 2 and says the fix in one line each when:
+  - `node` is not on PATH: `harness web: node is not on PATH; install Node.js <range>, for example: brew install node`;
+  - `node` is outside the range `control_plane/web/package.json` states: `harness web: node on PATH is <version>; the Control Plane needs node <range> (from control_plane/web/package.json); install Node.js <range>, for example: brew install node`;
+  - `node` answers `--version` with no version within 10 s: `harness web: node on PATH reported no version to node --version within 10 s; …`, the same fix;
+  - `control_plane/web/package.json` is missing or holds no text at `engines.node`: `harness web: control_plane/web/package.json holds no text at "engines"."node", so harness web cannot tell which Node the front end needs; move the project to another release with: helm-kit upgrade --to <tag>, or helm-kit rollback`, and a range outside the grammar `harness web` reads says `… states its node range as <range>, which harness web cannot read; …` with the same fix;
+  - the front end is not installed: `harness web: the Control Plane's front end is not installed in <web>; install it with: cd <web> && npm ci --omit=dev --include=prod --no-dev --no-also --production --ignore-scripts --prefer-offline --no-audit --no-fund`;
+  - the front end is installed but its `vite.config.ts` does not load, because node exits with an error or does not finish within 10 s: `harness web: the Control Plane's front end does not run: its configuration did not load (<exited N | did not finish in 10 s>); reinstall it with: cd <web> && npm ci --omit=dev --include=prod --no-dev --no-also --production --ignore-scripts --prefer-offline --no-audit --no-fund`;
+  - the pinned port is taken: `harness web: port <port> is in use; --port pins it: choose another port there, or remove it to take the next free one`, naming `HARNESS_WEB_PORT` or `port in <settings file>` when that pinned it;
+  - a setting is no valid value, such as `--port 0`, `HARNESS_WEB_PORT=abc` or a memory folder that is none: `harness web: <setting>: <reason>; harness web --help says what each option takes`, the setting named as it was typed: `--port`, `HARNESS_WEB_PORT`, or the settings file's key;
+  - the settings file is not JSON: `harness web: the settings file <file> is not JSON (<json's reason>); correct it, or remove it to use the defaults`, or is JSON but not an object: `harness web: the settings file <file> is not a JSON object; correct it, or remove it to use the defaults`.
 
-Open `http://127.0.0.1:8766/` to read. The pane runs in the foreground until you stop it.
+Open the `Control Plane:` address to read. The Control Plane runs in the foreground until you stop it.
 
-`harness web check` answers, without starting a server, whether the pane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It judges the pane as `harness web` would start it, with the port from `HARNESS_WEB_PORT`, else 8765. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
+- Neither half runs alone. When the front end stops, `harness web` notices within a second, stops the API, exits 1 and says `harness web: the front end stopped, so the Control Plane stopped too; start it again with: harness web`. When the API stops, it stops the front end the same way and says `harness web: the API stopped, so the Control Plane stopped too; its last lines are above; start it again with: harness web`.
+- A front end left behind by a killed `harness web` (SIGKILL, which nothing can catch) looks its launcher up by pid, finds it gone and ends itself within two seconds. A `node` that is a version manager's shim, running the real node as its child, does not make the front end look orphaned.
+
+A record opens at `http://127.0.0.1:<port>/<collection>/<id>`, the collection being `tasks`, `questions`, `decisions`, `escalations`, `evidence` or `actions`. A record opened under another kind's collection moves to its own, with no step left in the browser's history. The pages the server still draws keep their `/r/<id>` links until each of their screens moves to Vue.
+
+`harness web check` answers, without starting a server, whether the Control Plane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It judges the Control Plane as `harness web` would start it, at the port a start would try first: the pinned port, else the preferred one. It asks the API for `GET /api/memory` inside its own process and binds no port. A settings file that is not a JSON object, or a setting that is no valid value, is named with the `harness web` sentence for it; an answer other than 200 is `GET /api/memory answered <status>; run harness web and open its address to see the API's error in that terminal`. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
+
+## Reading records over the API
+
+The API answers in plain JSON, under `/api`:
+
+- `GET /api/{collection}` lists every record of one kind, in the order memory lists them. The collections are `tasks`, `questions`, `decisions`, `escalations`, `evidence` and `actions`.
+- `GET /api/{collection}/{id}` answers one record, whole. A record asked under another kind's collection answers 308 to its own collection.
+- `GET /api/memory` names the memory folder, its modules and when it was last read. When memory could not be read again since, `reload_failure` gives when and the error's type, and the API keeps answering from the last good read.
+- `GET /api/settings` says how PR numbers link: `pr_url_base` (null when unset) and `pr_repo_name`.
+
+`harness web check` asks `GET /api/memory`, then judges the front end as `harness web` would start it: node in range, the packages installed, its configuration loaded. It names the reinstall command when the configuration does not load.
+
+Every error under `/api` is its HTTP status with one body, sent as `application/problem+json` (RFC 9457): `{"type": "about:blank", "title": "<status phrase>", "status": <n>}`. The API answers:
+
+- 404 for an unknown record id or an unknown path under `/api`;
+- 405 for a method the route does not serve, with `Allow` naming the one it does;
+- 403 for a request whose `Host` is not one the pane answers, on any path;
+- 422 for a parameter that does not validate;
+- 500 when anything fails while answering; nothing of the error reaches the reply, and the API's terminal keeps it.
+
+Three replies under `/api` come from Vite, not the API, so none of them is a problem body:
+
+- an empty 403 to another site's request that is not a navigation;
+- Vite's own plain-text 403 for a `Host` outside the ones it allows;
+- Vite's own plain-text 502 when the API does not answer, because it stopped or is still starting.
 
 ## Unlock
 
-In a second terminal, with the same port:
+In a second terminal:
 
 ```sh
 cd <project>
-harness/bin/harness web unlock --port 8766
+harness/bin/harness web unlock
 ```
 
-`harness web unlock` takes only `--port`. It finds the project and the key the same way as the pane. It prints a code and the address to type it at:
+`harness web unlock` takes no port: it finds the running Control Plane of this project and memory folder and names its address. For a Control Plane started with `--memory DIR`, give unlock the same `--memory DIR`. It finds the project and the key the same way as the Control Plane. It prints a code and the address to type it at:
 
 ```text
 Unlock code: XXXX-XXXX-XXXX-XXXX
-Valid for 5 minutes, once. Type it at http://helm-cp.localhost:8766/owner/unlock
+Valid for 5 minutes, once. Type it at http://helm-cp.localhost:<port>/owner/unlock
 ```
+
+It refuses, exit 2, and prints no code, when that Control Plane is not running (`the Control Plane of this project is not running for <memory>; start it with: harness web (with the same --memory, if you used one), then run unlock again`) or is still starting (`the Control Plane of this project is starting; run harness web unlock again in a few seconds`). A settings file that is not a JSON object is refused the same way, exit 2, with the `harness web` sentence for it. So is a setting that is no valid value, such as a `--memory` that is no memory folder or `port` 0 in the settings file: `harness web unlock: <setting>: <reason>; harness web unlock --help says what each option takes`, the setting named as it was typed.
 
 Open that address and type the code. Letter case, dashes and spaces do not matter.
 
@@ -94,23 +152,23 @@ Each write is a preview first. You confirm it within 10 minutes, and it runs onc
 ## Lock and stop
 
 - **Lock:** press Lock at the top of the Waiting for you page (`http://helm-cp.localhost:<port>/waiting`). Only that page shows it. The login ends; the pane keeps running for reading.
-- **Stop:** press Ctrl-C in the terminal that runs `harness web`. A stop ends the login. The next start needs a new code.
+- **Stop:** press Ctrl-C in the terminal that runs `harness web`; a SIGTERM, or closing that terminal, stops it the same way, also while it is still starting or checking `node`. Both servers stop. Once the stop has begun, a second Ctrl-C does not cut it short. A stop ends the login. The next start needs a new code.
 
-## Several panes, one per project
+## Several panes, one per project and memory folder
 
-Each project runs its own pane from its own `harness/` copy. Each pane has its own memory, key, log and settings, because it takes them from its own project. Give each pane its own port.
+Each project runs its own Control Plane from its own `harness/` copy. Each has its own memory, key, log and settings, because it takes them from its own project. There is no port to give: each takes its own preferred port, or the next free one, and prints its own URL.
 
 ```sh
 # terminal 1: project A
 cd ~/work/project-a
-harness/bin/harness web --port 8766
+harness/bin/harness web
 
 # terminal 2: project B
 cd ~/work/project-b
-harness/bin/harness web --port 8767
+harness/bin/harness web
 ```
 
-Each pane runs in the foreground, so each needs its own terminal. Run each unlock from its own project, with that pane's port.
+Each Control Plane runs in the foreground, so each needs its own terminal. Run each unlock from its own project, with the same `--memory` if you gave one; it names that Control Plane's address. A copy of the memory, started with `--memory DIR`, runs beside the project's own.
 
 ### The pane's variables
 
@@ -120,7 +178,7 @@ No variable is required. All of them come from the environment of `harness web`.
 |---|---|---|
 | `HARNESS_WEB_MEMORY_ROOT` | `<project>/<memory>` | The memory folder the pane shows and writes to. `--memory` sets it. |
 | `HARNESS_WEB_WORKSPACE_ROOT` | `<project>` | The folder whose `.env` the pane and `harness web unlock` read; the unlock and write log goes to `.claude/state/control-pane/attempts.jsonl` below it. Leave it unset. |
-| `HARNESS_WEB_PORT` | `8765` | The port. `--port` sets it. |
+| `HARNESS_WEB_PORT` | unset | Pins the port; unset, the Control Plane takes its preferred port or the next free one. `--port` sets it. |
 | `HARNESS_WEB_HOST` | `127.0.0.1` | The only accepted value. |
 | `HARNESS_WEB_REFRESH_SECONDS` | `2` | How often the pane checks memory for changes; `0` reads it on every request. |
 | `HARNESS_WEB_FEATURE_PREFIXES` | none | The feature id prefixes the pane links, comma-separated, 2 to 6 capital letters each. With none set, any 2 to 6 capital letters count. |
@@ -139,8 +197,8 @@ A session's guard hook refuses agent writes under `.harness/`, so make the setti
 **A code covers only its issue time.** An unlock code carries its issue time and a signature made with the owner key, nothing else. It does not name a port, a project or a memory folder. Two panes that use the same key accept each other's codes.
 *What to do:* give each project its own key, in that project's `.env`. Never export the key in your shell: a shell key wins over every project's `.env`.
 
-**The memory folder must exist.** `harness web` and `harness web unlock` both stop with a ValidationError when the memory folder is missing or holds neither a `modules/` folder nor `STANDARD.md`. Unlock checks it too and has no `--memory` option.
-*What to do:* when the project's own memory folder does not exist and you start the pane with `--memory DIR`, run unlock with `HARNESS_WEB_MEMORY_ROOT=DIR`.
+**The memory folder must exist.** `harness web` and `harness web unlock` both refuse in one line, exit 2, when the memory folder is missing or holds neither a `modules/` folder nor `STANDARD.md`.
+*What to do:* when you start the Control Plane with `--memory DIR`, run unlock with the same `--memory DIR`.
 
 **The pane does not follow `HARNESS_MEMORY_ROOT`.** That variable moves the CLI and the hooks to another memory folder. The pane still shows the project's own memory.
 *What to do:* pass `--memory DIR` to the pane.

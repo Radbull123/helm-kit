@@ -12,7 +12,7 @@ from harness_control_plane.memory.digests import digest_files
 
 SourceKind = Literal["roadmap", "question", "decision", "escalation", "evidence", "action", "answered", "corrected", "digest"]
 
-QUESTION_PLACES = {"inbox/helm": "open", "inbox/helm/processing": "claimed by Helm", "inbox/helm/archive": "closed"}
+QUESTION_PLACES = {"inbox/helm": "inbox", "inbox/helm/processing": "processing", "inbox/helm/archive": "archive"}
 GIT_HEAD_LOG = os.path.join(".git", "logs", "HEAD")
 
 

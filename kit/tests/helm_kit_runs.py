@@ -6,24 +6,55 @@ annotated tags name commits that real uv has locked, with a stand-in only for th
 
 from __future__ import annotations
 
+import abc
 import io
 import json
 import os
+import shlex
 import shutil
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple, TextIO
 
+import pytest
+
 from helm_kit.cli import main
+from helm_kit.preflight import NODE_TOOLS
+from helm_kit.project_tools import FRONT_END_FOLDER, INSTALLED_PACKAGES_FILE
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+# This checkout's own front-end packages, which a developer and CI install with `npm ci --ignore-scripts`.
+FRONT_END_PACKAGES = REPOSITORY_ROOT / "control_plane" / "web" / "node_modules"
+FRONT_END_MARKER = "front_end"
+VITE_ENTRY = "vite/bin/vite.js"
+NODE_NOT_ON_PATH = (
+    "node or npm is not on PATH; install Node.js in the range control_plane/web/package.json states as engines.node, "
+    "for example: brew install node"
+)
+FRONT_END_PACKAGES_MISSING = (
+    "the front end's packages are missing; run: cd control_plane/web && npm ci --ignore-scripts"
+)
 
 FIRST_RELEASE = "v2026.01.01.1"
 NEXT_RELEASE = "v2026.01.01.2"
 THIRD_RELEASE = "v2026.01.01.3"
+TEST_GIT_CONFIG = """[user]
+\tname = helm-kit tests
+\temail = tests@example.invalid
+[commit]
+\tgpgSign = false
+[tag]
+\tgpgSign = false
+[init]
+\tdefaultBranch = main
+[maintenance]
+\tauto = false
+[gc]
+\tauto = 0
+"""
 INSTALL_OPTIONS = ("--profile", "~/.claude-test", "--owner", "human:anna", "--scope", "local")
 # The empty Stop event is there so the install record shows that an event with no groups reaches nothing.
 RELEASE_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start"}]}], "Stop": []}
@@ -80,6 +111,85 @@ UV_OUTSIDE_RANGE = CommandResult(
     "",
     "error: Required uv version `>=99` does not match the running version `0.13.3`. "
     "Update `uv` by running `uv self update`.\n",
+)
+# What install finds as Node when a test is not `front_end`: a node inside the release's range that answers only
+# `--version`, and an npm that runs nothing, so no kit test that is not `front_end` needs the machine's Node.
+STAND_IN_NODE_VERSION = "22.12.0"
+STAND_IN_NODE = (
+    '#!/bin/sh\nif [ "$1" = --version ]; then echo v'
+    + STAND_IN_NODE_VERSION
+    + '; exit 0; fi\necho "the stand-in node answers only --version" >&2\nexit 1\n'
+)
+STAND_IN_NPM = '#!/bin/sh\necho "the stand-in npm runs nothing: $*" >&2\nexit 1\n'
+# The Node range Vite 8 states, which the release's front end inherits.
+VITE_ENGINES = "^20.19.0 || >=22.12.0"
+FRONT_END_MANIFEST_FILE = f"{FRONT_END_FOLDER}/package.json"
+NODE_VERSION_QUESTION = ("node", "--version")
+# A release front end whose two packages are folders of its own, one a dependency and one a devDependency, so npm locks
+# and installs them with no network and a dropped --omit=dev shows.
+DEFAULT_FRONT_END_PACKAGE = "local-thing"
+DEV_FRONT_END_PACKAGE = "local-dev-tool"
+# The runtime package's install script, which leaves its marker only if npm runs package scripts.
+POSTINSTALL_MARKER = "postinstall-ran"
+RUNTIME_PACKAGE_SCRIPTS = {"postinstall": f"node -e \"require('fs').writeFileSync('{POSTINSTALL_MARKER}', '')\""}
+
+
+def front_end_files(package: str = DEFAULT_FRONT_END_PACKAGE) -> dict[str, str]:
+    """A release front end whose dependency is the folder `package` and whose devDependency is a second folder."""
+    return {
+        FRONT_END_MANIFEST_FILE: json.dumps(
+            {
+                "name": "release-web",
+                "private": True,
+                "engines": {"node": VITE_ENGINES},
+                "dependencies": {package: f"file:vendor/{package}"},
+                "devDependencies": {DEV_FRONT_END_PACKAGE: f"file:vendor/{DEV_FRONT_END_PACKAGE}"},
+            }
+        )
+        + "\n",
+        f"{FRONT_END_FOLDER}/vendor/{package}/package.json": json.dumps(
+            {"name": package, "version": "1.0.0", "scripts": RUNTIME_PACKAGE_SCRIPTS}
+        )
+        + "\n",
+        f"{FRONT_END_FOLDER}/vendor/{DEV_FRONT_END_PACKAGE}/package.json": json.dumps({"name": DEV_FRONT_END_PACKAGE, "version": "1.0.0"})
+        + "\n",
+        ".gitignore": ".venv/\nnode_modules/\n",
+    }
+
+
+NPM_LOCK_COMMAND = ("npm", "install", "--package-lock-only", "--ignore-scripts", "--offline", "--no-audit", "--no-fund")
+NPM_CI = ("npm", "ci")
+# npm 11.20's answers to the kit's `npm ci` (--prefer-offline) when a package is not cached and the registry's name
+# does not resolve, or its port refuses the connection; the first lines npm prints, the URL made the registry's and
+# the refused address and npm's stack left as placeholders.
+NPM_CI_NO_DNS = CommandResult(
+    1,
+    "",
+    "npm error code ENOTFOUND\nnpm error syscall getaddrinfo\nnpm error errno ENOTFOUND\nnpm error network request "
+    "to https://registry.npmjs.org/vite/-/vite-8.3.5.tgz failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org\n"
+    "npm error network This is a problem related to network connectivity.\n",
+)
+NPM_CI_CONNECTION_REFUSED = CommandResult(
+    1,
+    "",
+    "npm error code ECONNREFUSED\nnpm error syscall connect\nnpm error errno ECONNREFUSED\nnpm error FetchError: "
+    "request to https://registry.npmjs.org/vite/-/vite-8.3.5.tgz failed, reason: connect ECONNREFUSED "
+    "<address>:<port>\nnpm error     at <npm's stack>\n",
+)
+# npm 11's answer when its offline setting, from the shell or an .npmrc, keeps it to a cache that lacks a package.
+NPM_CI_NOT_CACHED = CommandResult(
+    1,
+    "",
+    "npm error code ENOTCACHED\nnpm error request to https://registry.npmjs.org/vite failed: cache mode is "
+    "'only-if-cached' but no cached response is available.\n",
+)
+# npm 11's answer to `npm ci` when the lock disagrees with package.json; no download failed.
+NPM_CI_OUT_OF_SYNC = CommandResult(
+    1,
+    "",
+    "npm error code EUSAGE\nnpm error\nnpm error `npm ci` can only install packages when your package.json and "
+    "package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before "
+    "continuing.\n",
 )
 OWN_GIT_FOLDER = ".git"
 # Install writes its block into the host repository's exclude file, so that one file of `.git/` is compared too.
@@ -156,6 +266,98 @@ class InterruptedAt(ToolRunner):
     def _holds_the_words(self, command: Sequence[str]) -> bool:
         remaining = iter(str(word) for word in command)
         return all(word in remaining for word in self.words)
+
+
+class NodeAnswers(ToolRunner):
+    """Every tool runs for real but Node's: `node --version` answers `node_version`, and either tool can be off PATH.
+
+    The version is scripted because a test cannot choose the machine's Node; `None` hides node, and `npm_present=False`
+    hides npm.
+    """
+
+    def __init__(self, environ: Mapping[str, str], node_version: str | None, npm_present: bool = True) -> None:
+        super().__init__(dict(environ))
+        self.node_version = node_version
+        self.npm_present = npm_present
+
+    def find(self, tool: str) -> str | None:
+        if (tool == "node" and self.node_version is None) or (tool == "npm" and not self.npm_present):
+            return None
+        return super().find(tool)
+
+    def run(
+        self,
+        command: Sequence[str],
+        cwd: Path | None = None,
+        extra_environ: Mapping[str, str] | None = None,
+        inherit: bool = True,
+        echo: TextIO | None = None,
+        stdin_text: str | None = None,
+    ) -> CommandResult:
+        if tuple(str(word) for word in command) == NODE_VERSION_QUESTION:
+            return CommandResult(0, f"v{self.node_version}\n", "")
+        return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
+
+
+class ScriptedNpmCi(ToolRunner, abc.ABC):
+    """Every tool runs for real but `npm ci`, which `answer_npm_ci` answers in the folder npm was run in."""
+
+    @abc.abstractmethod
+    def answer_npm_ci(self, web: Path) -> CommandResult: ...
+
+    def run(
+        self,
+        command: Sequence[str],
+        cwd: Path | None = None,
+        extra_environ: Mapping[str, str] | None = None,
+        inherit: bool = True,
+        echo: TextIO | None = None,
+        stdin_text: str | None = None,
+    ) -> CommandResult:
+        if tuple(str(word) for word in command[: len(NPM_CI)]) == NPM_CI and cwd is not None:
+            return self.answer_npm_ci(cwd)
+        return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
+
+
+class NpmCiFails(ScriptedNpmCi):
+    """`npm ci` fails with `answer`, by default as npm fails when it cannot download a package.
+
+    A real failure would need the network to be cut, so the answer is scripted; the install of a release with a lock
+    crosses the real `npm ci`.
+    """
+
+    def __init__(self, environ: Mapping[str, str], answer: CommandResult = NPM_CI_NO_DNS) -> None:
+        super().__init__(dict(environ))
+        self.answer = answer
+
+    def answer_npm_ci(self, web: Path) -> CommandResult:
+        return self.answer
+
+
+class NpmCiLeavesRecord(ScriptedNpmCi):
+    """`npm ci` succeeds and leaves `record_bytes` as npm's record of what it installed, so a test can hand the kit a
+    record no real npm writes."""
+
+    def __init__(self, environ: Mapping[str, str], record_bytes: bytes) -> None:
+        super().__init__(dict(environ))
+        self.record_bytes = record_bytes
+
+    def answer_npm_ci(self, web: Path) -> CommandResult:
+        record = web / INSTALLED_PACKAGES_FILE
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_bytes(self.record_bytes)
+        return CommandResult(0, "", "")
+
+
+@pytest.fixture(autouse=True)
+def front_end_prerequisites(request: pytest.FixtureRequest) -> None:
+    """A `front_end` test fails, never skips, when what it runs is missing: a skipped one would read as a pass."""
+    if request.node.get_closest_marker(FRONT_END_MARKER) is None:
+        return
+    if any(shutil.which(tool) is None for tool in NODE_TOOLS):
+        pytest.fail(NODE_NOT_ON_PATH)
+    if not (FRONT_END_PACKAGES / VITE_ENTRY).is_file():
+        pytest.fail(FRONT_END_PACKAGES_MISSING)
 
 
 def run_helm_kit(
@@ -238,6 +440,13 @@ def release_files(
     }
 
 
+def front_end_manifest(engines: object = None) -> dict[str, str]:
+    """A release's front-end manifest, stating Vite's Node range unless `engines` replaces the whole `engines` value."""
+    stated = {"node": VITE_ENGINES} if engines is None else engines
+    manifest = {"name": "release-web", "private": True, "engines": stated}
+    return {FRONT_END_MANIFEST_FILE: json.dumps(manifest) + "\n"}
+
+
 def commit_and_tag(folder: Path, environ: Mapping[str, str], tag: str, message: str | None = None) -> str:
     """What is in `folder` committed (as `message`, else as the tag) and tagged as a release; returns the commit."""
     runner = ToolRunner(dict(environ))
@@ -265,6 +474,18 @@ def tag_release(
     return commit_and_tag(kit, environ, tag)
 
 
+def tag_front_end_release(
+    kit: Path, environ: Mapping[str, str], tag: str, package: str = DEFAULT_FRONT_END_PACKAGE, **release_options: object
+) -> str:
+    """A release whose front end depends on the folder `package` (see `front_end_files`), its `package-lock.json` made by real npm offline; returns the tagged commit."""
+    kit.mkdir(parents=True, exist_ok=True)
+    write_files(kit, release_files(**release_options))
+    write_files(kit, front_end_files(package))
+    locked = ToolRunner(dict(environ)).run(NPM_LOCK_COMMAND, cwd=kit / FRONT_END_FOLDER)
+    assert locked.ok, locked.stderr
+    return tag_release(kit, environ, {}, tag)
+
+
 def stand_on_release(project: Path, kit: Path, environ: Mapping[str, str], files: Mapping[str, str], tag: str) -> str:
     """Tags `files` as `tag` and leaves the project standing on it as an older helm-kit would have: checked out in
     `harness/` and written into the install record, with no upgrade run. Returns the release's commit."""
@@ -277,6 +498,14 @@ def stand_on_release(project: Path, kit: Path, environ: Mapping[str, str], files
     record["installed_tag"], record["installed_commit"] = tag, commit
     record_file.write_text(json.dumps(record, indent=2) + "\n")
     return commit
+
+
+def isolated_git_environ(home: Path) -> dict[str, str]:
+    """A git that reads only this config: an identity, no signing, no background maintenance, nothing of the
+    machine's own. Maintenance would rewrite a repository's `.git/objects` behind a test that compares it."""
+    config = home / ".gitconfig"
+    config.write_text(TEST_GIT_CONFIG)
+    return {"PATH": os.environ["PATH"], "HOME": str(home), "GIT_CONFIG_GLOBAL": str(config), "GIT_CONFIG_NOSYSTEM": "1"}
 
 
 def offline_uv_variables(folder: Path) -> dict[str, str]:
@@ -337,7 +566,7 @@ STAND_IN_UV = """#!{executable}
 
 It exists because the project's real environment, `harness/.venv`, takes a network to build. It answers `uv sync` with
 success, and turns `uv run --project <harness> ... python ... -m <module>` into running that module from that
-harness copy on the suite's own interpreter; anything else goes to the real uv. It does NOT prove that a project's
+harness copy, with the arguments after it, on the suite's own interpreter; anything else goes to the real uv. It does NOT prove that a project's
 real environment holds the pane's libraries: only a real `uv sync` proves that, and the owner's checklist covers it.
 It never checks `--locked`, so a lock that disagrees with `pyproject.toml` passes. And the suite's own environment stays
 on `sys.path`, with its editable install pointing at the checkout the suite runs from: a package that the copy's
@@ -368,7 +597,7 @@ if arguments[:1] == ["run"] and "python" in arguments:
     sys.path[:] = [str((harness / package).parent) for package in wheel["packages"]] + [
         entry for entry in sys.path[1:] if entry not in ignored
     ]
-    sys.argv = [module]
+    sys.argv = [module, *arguments[arguments.index("-m") + 2:]]
     runpy.run_module(module, run_name="__main__", alter_sys=True)
     sys.exit(0)
 os.execv({real_uv!r}, [{real_uv!r}, *arguments])
@@ -381,5 +610,40 @@ def stand_in_uv(folder: Path, real_uv: str, record: Path | None = None) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / "uv"
     script.write_text(STAND_IN_UV.format(executable=sys.executable, real_uv=real_uv, record=str(record or "")))
+    script.chmod(EXECUTABLE_MODE)
+    return folder
+
+
+LINKING_NPM = """#!/bin/sh
+# Answers npm ci by linking packages already installed, because a real one downloads; passes the rest to the real npm.
+if [ "$1" = ci ]; then exec ln -s {packages} node_modules; fi
+exec {real_npm} "$@"
+"""
+
+
+RECORDING_NPM = """#!/bin/sh
+# Writes the environment it was started with to a file, then runs the real npm with the same arguments.
+env > {record}
+exec {real_npm} "$@"
+"""
+
+
+def linking_npm(folder: Path, real_npm: str, packages: Path) -> Path:
+    """`folder / "npm"`, the LINKING_NPM script, linking `packages` and passing everything else to `real_npm`. Returns
+    `folder`."""
+    return npm_script(folder, LINKING_NPM.format(packages=shlex.quote(str(packages)), real_npm=shlex.quote(real_npm)))
+
+
+def recording_npm(folder: Path, real_npm: str, record: Path) -> Path:
+    """`folder / "npm"`, the RECORDING_NPM script, writing its environment to `record` before it runs `real_npm`.
+    Returns `folder`."""
+    return npm_script(folder, RECORDING_NPM.format(record=shlex.quote(str(record)), real_npm=shlex.quote(real_npm)))
+
+
+def npm_script(folder: Path, script_text: str) -> Path:
+    """`script_text` written as `folder / "npm"`, executable, so a PATH that starts with `folder` runs it as npm."""
+    folder.mkdir(parents=True, exist_ok=True)
+    script = folder / "npm"
+    script.write_text(script_text)
     script.chmod(EXECUTABLE_MODE)
     return folder

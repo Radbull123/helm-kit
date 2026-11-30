@@ -1,0 +1,114 @@
+"""A record kind's collection and record address, entered over HTTP through the real app on a real memory folder; every
+expected reply is written by hand from the fixture's files, never computed by the code under test."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from control_plane.tests.control_plane_runs import MEMORY_FOLDER, api_client, memory_locations
+from control_plane.tests.record_memory import LONG_GOAL, LONG_TEXT, LONG_TITLE, MODULE, RECORD_MEMORY_FILES, ROADMAP, TASK_CREATED_AT
+from kit.tests.helm_kit_runs import make_repo
+
+TASK_FIELDS = {"iteration": "I1", "priority": 2, "depends_on": [], "decision_refs": ["D-T-9001"], "passes_review": False,
+               "acceptance": ["Every invoice carries a yearly number"], "legacy_ids": [], "iteration_goal": LONG_GOAL}
+QUESTION_FIELDS = {"id": "Q-billing-9001", "status": "answered", "module": "billing", "priority": "P1", "blocking": "true",
+                   "feature": "BIL-901", "tags": ["numbering", "invoices"], "recorded_at": "2026-03-01T09:00:00Z",
+                   "recorded_by": "claude-code", "source": "chat 2026-03-01", "place": "archive"}
+DECISION_FIELDS = {"id": "D-T-9001", "recorded_by": "claude-code", "source": "chat 2026-03-02", "question": "Q-billing-9001",
+                   "modules": ["billing"], "category": "domain", "desk": "owner", "decided_by": "human:owner",
+                   "status": "active", "precedents": [], "tags": ["numbering"], "recorded_at": "2026-03-02T10:15:00Z"}
+ESCALATION_FIELDS = {"id": "E-9001", "status": "open", "question": "Q-billing-9001", "module": "billing",
+                     "recorded_at": "2026-03-01T12:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"}
+EVIDENCE_FIELDS = {"id": "EV-billing-9001", "feature": "BIL-901", "criterion": "Every invoice carries a yearly number",
+                   "result": "pass", "recorded_at": "2026-03-03T08:00:00Z", "recorded_by": "claude-code",
+                   "source": "noted while reading A-billing-9001"}
+ACTION_FIELDS = {"id": "A-billing-9001", "kind": "deploy", "target": "staging", "status": "succeeded",
+                 "recorded_at": "2026-03-04T08:00:00Z", "recorded_by": "claude-code", "source": "deploy log"}
+
+
+def summary(record_id, kind, title, status, recorded_at, fields, created_at=None, created_source="recorded_at"):
+    """A summary as a reply carries it; created_at is recorded_at unless the record is dated another way."""
+    return {"id": record_id, "kind": kind, "module": "billing", "title": title, "status": status, "recorded_at": recorded_at,
+            "created_at": created_at or recorded_at, "created_source": created_source, "fields": fields}
+
+
+TASK = summary("BIL-901", "task", LONG_TITLE, "in_progress", None, TASK_FIELDS, TASK_CREATED_AT, "git")
+QUESTION = summary("Q-billing-9001", "question", "How are invoices numbered?", "answered", "2026-03-01T09:00:00Z", QUESTION_FIELDS)
+DECISION = summary("D-T-9001", "decision", "Invoices are numbered per year", "active", "2026-03-02T10:15:00Z", DECISION_FIELDS)
+ESCALATION = summary("E-9001", "escalation", "Which year starts the count?", "open", "2026-03-01T12:00:00Z", ESCALATION_FIELDS)
+EVIDENCE = summary("EV-billing-9001", "evidence", None, None, "2026-03-03T08:00:00Z", EVIDENCE_FIELDS)
+ACTION = summary("A-billing-9001", "action", None, "succeeded", "2026-03-04T08:00:00Z", ACTION_FIELDS)
+
+
+def related(relation, record):
+    return {"relation": relation, **record}
+
+
+def ref(record_id, kind):
+    return {"id": record_id, "kind": kind}
+
+
+EXPECTED_REPLIES = {
+    "/api/tasks/BIL-901": {**TASK, "sections": [], "answer": None,
+        "related": [related("decisions", DECISION), related("evidence", EVIDENCE), related("questions", QUESTION)],
+        "mentions": [ref("D-T-9001", "decision")], "prs": []},
+    "/api/questions/Q-billing-9001": {**QUESTION, "sections": [{"name": "Question", "text": "Per year or per customer?"}],
+        "answer": {"decision": "D-T-9001", "replaced": None, "answered_by": "human:owner",
+                   "answered_at": "2026-03-02T10:00:00Z", "text": LONG_TEXT},
+        "related": [related("decisions", DECISION), related("escalations", ESCALATION), related("tasks", TASK)],
+        "mentions": [ref("BIL-901", "task"), ref("D-T-9001", "decision")], "prs": []},
+    "/api/decisions/D-T-9001": {**DECISION,
+        "sections": [{"name": None, "text": "Recorded from the billing review."},
+                     {"name": "Decision", "text": "Number invoices per calendar year, as #12 does."},
+                     {"name": "Why", "text": "Q-billing-9001 asked it."}, {"name": "Alternatives", "text": "none"},
+                     {"name": "Notes", "text": LONG_TEXT}],
+        "answer": None, "related": [related("questions", QUESTION), related("tasks", TASK)],
+        "mentions": [ref("Q-billing-9001", "question")], "prs": [12]},
+    "/api/escalations/E-9001": {**ESCALATION, "sections": [{"name": "Options", "text": "none"}], "answer": None,
+        "related": [related("questions", QUESTION)], "mentions": [ref("Q-billing-9001", "question")], "prs": []},
+    "/api/evidence/EV-billing-9001": {**EVIDENCE, "sections": [], "answer": None, "related": [related("tasks", TASK)],
+        "mentions": [ref("A-billing-9001", "action"), ref("BIL-901", "task")], "prs": []},
+    "/api/actions/A-billing-9001": {**ACTION, "sections": [], "answer": None, "related": [], "mentions": [], "prs": []},
+}
+
+
+@pytest.mark.parametrize("path", list(EXPECTED_REPLIES))
+def test_record_resource__when_asked_at_its_address__then_it_answers_the_record_as_its_file_writes_it(record_project, path):
+    reply = api_client(record_project).get(path)
+    assert (reply.status_code, reply.json()) == (200, EXPECTED_REPLIES[path])
+
+
+@pytest.mark.parametrize(("project_fixture", "collection", "ids"),
+                         [("record_project", "decisions", ["D-T-9001", "D-T-9002"]), ("memory_project", "escalations", [])],
+                         ids=["two of the kind and others", "a kind with no record"])
+def test_collection__when_asked__then_it_lists_exactly_its_kind_each_as_its_own_address_answers_it(
+    request, project_fixture, collection, ids
+):
+    client = api_client(request.getfixturevalue(project_fixture))
+    listed = client.get(f"/api/{collection}").json()["items"]
+    assert [item["id"] for item in listed] == ids
+    assert listed == [client.get(f"/api/{collection}/{record_id}").json() for record_id in ids]
+
+
+def test_record_resource__when_asked_under_another_kind_s_collection__then_it_redirects_permanently_to_its_own(record_project):
+    client = api_client(record_project)
+    moved = client.get("/api/tasks/D-T-9001", follow_redirects=False)
+    unknown = client.get("/api/tasks/D-T-9999", follow_redirects=False)
+    assert (moved.status_code, moved.headers.get("location"), moved.headers.get("cache-control")) == (
+        308, "/api/decisions/D-T-9001", "no-store")
+    assert (unknown.status_code, "location" in unknown.headers) == (404, False)
+
+
+def test_record_mentions__when_an_id_starts_the_second_line_of_a_field_value__then_it_is_mentioned(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    two_line_item = "Every invoice follows D-T-9002\nD-T-9001 numbers it per year"
+    feature = {**ROADMAP["features"][0], "decision_refs": [], "acceptance": [two_line_item]}
+    files = {**RECORD_MEMORY_FILES, f"modules/{MODULE}/roadmap.json": json.dumps({**ROADMAP, "features": [feature]}) + "\n"}
+    workspace = tmp_path / "project"
+    memory = make_repo(workspace / MEMORY_FOLDER, git_environ, files)
+    reply = api_client(memory_locations(workspace, memory)).get("/api/tasks/BIL-901").json()
+    assert reply["mentions"] == [ref("D-T-9001", "decision"), ref("D-T-9002", "decision")]

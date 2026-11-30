@@ -9,8 +9,8 @@ from typing import Any, Literal, NamedTuple
 from pydantic import Field
 
 from harness_control_plane.memory.created import created_date
-from harness_control_plane.memory.graph import MENTIONED_IN, MemoryIndex
-from harness_control_plane.memory.records import Record, text_list
+from harness_control_plane.memory.graph import MENTIONED_IN, MemoryIndex, pr_numbers_of
+from harness_control_plane.memory.records import Record, Section, text_list
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.screens import tokens
 from harness_control_plane.screens.tokens import Token
@@ -37,8 +37,11 @@ REPLACED_STATUSES = ("superseded", "revoked")
 NO_PRIORITY = "none"
 PRIORITY_FILTERS = ("P0", "P1", "P2", "P3", NO_PRIORITY)
 RELATION_ORDER = ("tasks", "questions", "decisions", "escalations", "evidence", "actions", MENTIONED_IN)
-PR_SOURCES_OF_A_TASK = ("actions", "evidence")
-GENERIC_HIDDEN_FACTS = frozenset({"id", "legacy_ids", "provenance", "recorded_at"})
+GENERIC_HIDDEN_FACTS = frozenset({"id", "legacy_ids", "provenance", "recorded_at", "source", "recorded_by"})
+# The folder a question sits in, in the words main's pages used.
+PLACE_LABELS = {"inbox": "open", "processing": "claimed by Helm", "archive": "closed"}
+UNNAMED_SECTION = "Text"
+NONE_SECTION_TEXT = "none"
 KIND_LABELS = {"task": "Task", "question": "Question", "decision": "Decision", "escalation": "Escalation", "evidence": "Evidence", "action": "Action"}
 RELATION_LABELS = {"tasks": "Tasks", "questions": "Questions", "decisions": "Decisions", "escalations": "Escalations",
                    "evidence": "Evidence", "actions": "Actions (external steps)", MENTIONED_IN: "Mentioned in"}
@@ -240,7 +243,7 @@ def task_facts(record: Record) -> FactList:
 
 def question_facts(record: Record) -> FactList:
     front = record.front
-    return [FactEntry("Where", front.get("place")), FactEntry("Priority", front.get("priority")), FactEntry("Blocks work", front.get("blocking")), FactEntry("Category", front.get("category")),
+    return [FactEntry("Where", PLACE_LABELS.get(str(front.get("place")))), FactEntry("Priority", front.get("priority")), FactEntry("Blocks work", front.get("blocking")), FactEntry("Category", front.get("category")),
             FactEntry("From → to", f"{front.get('from') or '?'} → {front.get('to') or '?'}"), FactEntry("Task", front.get("feature")), FactEntry("Tags", front.get("tags")), FactEntry("Asked", record.recorded_at)]
 
 
@@ -377,17 +380,14 @@ def related_groups(index: MemoryIndex, found: Record) -> list[RelatedGroup]:
     ]
 
 
-def pr_numbers_of(index: MemoryIndex, found: Record) -> list[int]:
-    pr_numbers = set(index.prs.get(found.id, []))
-    if found.kind == "task":
-        for relation in PR_SOURCES_OF_A_TASK:
-            for linked_id in index.relations[found.id].get(relation, set()):
-                pr_numbers.update(index.prs.get(linked_id, []))
-    return sorted(pr_numbers)
+def shown_sections(record: Record) -> list[Section]:
+    """What main's pages showed of a record's sections: an unnamed one headed Text, one that reads "none" left out."""
+    return [Section(name=section.name or UNNAMED_SECTION, text=section.text) for section in record.sections
+            if section.text.strip().lower() != NONE_SECTION_TEXT]
 
 
 def sections_of(index: MemoryIndex, found: Record) -> list[TextSection]:
-    sections = [TextSection(name=section.name, tokens=tokens.split(index, section.text)) for section in found.sections]
+    sections = [TextSection(name=section.name, tokens=tokens.split(index, section.text)) for section in shown_sections(found)]
     acceptance = text_list(found.front.get("acceptance")) if found.kind == "task" else []
     if acceptance:
         sections.insert(0, TextSection(name="Done when", tokens=tokens.split(index, "\n".join(f"• {item}" for item in acceptance))))

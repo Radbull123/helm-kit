@@ -1,0 +1,36 @@
+// @vitest-environment node
+import { expect, test } from 'vitest';
+import { createApiClient, settle, type ReplyResult } from './client';
+import type { MemoryReply } from './resources';
+
+const ORIGIN = 'http://127.0.0.1:18800';
+const MEMORY: MemoryReply = { name: 'helm-memory', modules: ['billing'], loaded_at: '2026-11-18T09:00:00Z', reload_failure: null };
+
+function problem(status: number): unknown {
+  return { type: 'about:blank', title: 'x', status };
+}
+
+function answer(status: number, body: unknown, type = 'application/problem+json'): () => Promise<Response> {
+  const text = typeof body === 'string' ? body : JSON.stringify(body);
+  return () => Promise.resolve(new Response(text, { status, headers: { 'Content-Type': type } }));
+}
+
+function readMemory(reply: () => Promise<Response>): Promise<ReplyResult<MemoryReply>> {
+  return settle(createApiClient({ baseUrl: ORIGIN, fetch: reply }).GET('/api/memory'));
+}
+
+test.each<[string, () => Promise<Response>, ReplyResult<MemoryReply>]>([
+  ['a 404 problem', answer(404, problem(404)), { ok: false, problem: { kind: 'not-found' } }],
+  ['a 403 problem', answer(403, problem(403)), { ok: false, problem: { kind: 'refused', status: 403 } }],
+  ['a 500 problem', answer(500, problem(500)), { ok: false, problem: { kind: 'refused', status: 500 } }],
+  ['a network error', () => Promise.reject(new TypeError('fetch failed')), { ok: false, problem: { kind: 'server-down' } }],
+  ['an HTML body from the proxy', answer(502, '<html>Bad Gateway</html>', 'text/html'), { ok: false, problem: { kind: 'server-down' } }],
+  // Vite's own refusal of another site has no body, which openapi-fetch reads on a path of its own.
+  ['an empty 403 from Vite', () => Promise.resolve(new Response(null, { status: 403, headers: { 'Content-Length': '0' } })), { ok: false, problem: { kind: 'server-down' } }],
+])('reply__when_%s_arrives__then_it_is_one_named_problem', async (_case, reply, expected) => {
+  expect(await readMemory(reply)).toEqual(expected);
+});
+
+test('reply__when_a_record_arrives__then_it_is_the_value', async () => {
+  expect(await readMemory(answer(200, MEMORY, 'application/json'))).toEqual({ ok: true, value: MEMORY });
+});

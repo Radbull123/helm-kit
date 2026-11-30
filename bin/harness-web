@@ -1,37 +1,12 @@
 #!/bin/sh
-# harness web [--port N] [--memory DIR]: the control plane on 127.0.0.1, from the harness's one uv environment.
-# harness web check: say, without starting a server, whether the control plane can serve this project.
-# harness web unlock [--port N]: print a one-time owner code to type into the control plane (never opens a browser);
-# the URL it prints names the port the server was started on: --port N, else HARNESS_WEB_PORT, else the default.
+# harness web [--port N] [--memory DIR]: the Control Plane, its front end on Vite and its API, both on 127.0.0.1.
+# harness web check: say, without starting a server, whether the Control Plane can serve this project.
+# harness web unlock [--memory DIR]: print a one-time owner code and the address of the Control Plane it is for.
 set -eu
 project="$(cd "$(dirname "$0")/.." && pwd)"
-usage="usage: harness web [--port N] [--memory DIR] | harness web unlock [--port N] | harness web check"
-if [ "${1:-}" = "unlock" ]; then
-  shift
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --port) HARNESS_WEB_PORT="$2"; export HARNESS_WEB_PORT; shift 2 ;;
-      *) echo "harness web unlock: unknown option: $1" >&2; exit 2 ;;
-    esac
-  done
-  exec uv run --project "$project" --locked --offline python -I -m harness_control_plane.owner.mint
-fi
-port="${HARNESS_WEB_PORT:-8765}"
-check=0
-if [ "${1:-}" = "check" ]; then
-  [ $# -eq 1 ] || { echo "harness web check: unknown option: $2" >&2; exit 2; }
-  check=1; shift
-fi
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --port) port="$2"; shift 2 ;;
-    --memory) HARNESS_WEB_MEMORY_ROOT="$2"; export HARNESS_WEB_MEMORY_ROOT; shift 2 ;;
-    -h|--help) echo "$usage"; exit 0 ;;
-    *) echo "harness web: unknown option: $1" >&2; exit 2 ;;
-  esac
-done
-HARNESS_WEB_PORT="$port"; export HARNESS_WEB_PORT
-if [ "$check" = 1 ]; then exec uv run --project "$project" --locked --offline python -I -m harness_control_plane.serve_check; fi
-exec uv run --project "$project" --locked --offline \
-  uvicorn harness_control_plane.app:create_app --factory \
-  --host 127.0.0.1 --port "$port" --no-access-log --no-proxy-headers
+run() { exec uv run --project "$project" --locked --offline python -I -m "$@"; }
+case "${1:-}" in
+  unlock) shift; run harness_control_plane.owner.mint "$@" ;;
+  check) [ $# -eq 1 ] || { echo "harness web check: unknown option: $2" >&2; exit 2; }; run harness_control_plane.serve_check ;;
+  *) run harness_control_plane.launch "$@" ;;
+esac

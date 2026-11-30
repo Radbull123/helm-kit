@@ -13,7 +13,8 @@ from harness_control_plane.contract import PAGE_SECURITY_HEADERS
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import Attempt, AttemptLog, utc_text
 from harness_control_plane.owner.forms import CSRF_FIELD, FormRefused, OwnerAction, form_fields
-from harness_control_plane.owner.keys import OWNER_HOST_NAME, LaunchKeys
+from harness_control_plane.origin import PublicOrigin
+from harness_control_plane.owner.keys import LaunchKeys
 from harness_control_plane.owner.results import KeptResult, ResultStore, SpentConfirms
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import OwnerSession, SessionStore, UnlockOutcome, UnlockResult
@@ -61,29 +62,25 @@ class OwnerRequest(FrozenModel):
     fields: dict[str, str]
 
 
-def server_port(request: Request) -> int | None:
-    server = request.scope.get("server")
-    return server[1] if server else None
-
-
 class OwnerGate:
     """Holds this launch's login state; refuses with the security headers and one attempts-log line per refusal."""
 
-    def __init__(self, sessions: SessionStore, keys: LaunchKeys, codes: UnlockCodes, log: AttemptLog, clock: Callable[[], float], limiter: RateLimiter | None = None) -> None:
+    def __init__(self, sessions: SessionStore, keys: LaunchKeys, codes: UnlockCodes, log: AttemptLog, clock: Callable[[], float], origin: PublicOrigin, limiter: RateLimiter | None = None) -> None:
         self.sessions = sessions
         self.keys = keys
         self.codes = codes
         self.log = log
         self.clock = clock
+        self.origin = origin
         self.limiter = limiter or RateLimiter()
         self.spent_confirms = SpentConfirms()
         self.results = ResultStore()
 
-    def owner_origin(self, request: Request) -> str:
-        return f"http://{OWNER_HOST_NAME}:{server_port(request)}"
+    def owner_origin(self) -> str:
+        return self.origin.owner_origin()
 
     def on_owner_host(self, request: Request) -> bool:
-        return request.headers.get("host") == f"{OWNER_HOST_NAME}:{server_port(request)}"
+        return request.headers.get("host") == self.origin.owner_host()
 
     def record(self, request: Request, result: str, **details: object) -> None:
         self.log.append(Attempt(at=utc_text(self.clock()), route=request.url.path, result=result, **details))  # type: ignore[arg-type]
@@ -96,7 +93,7 @@ class OwnerGate:
         """Host, Origin, Sec-Fetch-Site, rate, type and length, all before the body is read."""
         if not self.on_owner_host(request):
             raise self.refuse(request, HTTP_FORBIDDEN, "host")
-        if request.headers.get("origin") != self.owner_origin(request):
+        if request.headers.get("origin") != self.owner_origin():
             raise self.refuse(request, HTTP_FORBIDDEN, "origin")
         if request.headers.get("sec-fetch-site", SAME_ORIGIN) != SAME_ORIGIN:
             raise self.refuse(request, HTTP_FORBIDDEN, "fetch site")
