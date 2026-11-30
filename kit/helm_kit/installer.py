@@ -132,7 +132,7 @@ UNDO_SYNC_FAILED = (
     "uv could not rebuild the Python environment of {harness} for {tag} while undoing ({failure}); the harness "
     "command and the hooks do not use that environment, and the control plane and intake run on what it held before "
     "the undo; rebuild it once the cause above is fixed: "
-    f"cd {{harness}} && {shlex.join(UV_SYNC_COMMAND)}"
+    f"cd {{harness_in_command}} && {shlex.join(UV_SYNC_COMMAND)}"
 )
 UNDO_FRONT_END_FAILED = (
     "npm could not reinstall the Control Plane's front end of {harness} for {tag} while undoing ({failure}); the "
@@ -773,6 +773,7 @@ class Installer:
                 undo_notes.append(
                     note.format(
                         harness=project.clone.path,
+                        harness_in_command=shlex.quote(str(project.clone.path)),
                         front_end_in_command=shlex.quote(str(project.clone.path / FRONT_END_FOLDER)),
                         tag=installed.name,
                         failure=failure_on_one_line(failure),

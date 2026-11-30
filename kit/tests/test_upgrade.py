@@ -392,9 +392,11 @@ def test_upgrade__when_it_is_undone__then_the_wiring_of_the_release_it_returns_t
 
 
 def test_upgrade__when_uv_refuses_while_undoing__then_one_line_names_the_rebuild(
-    installed_host_project, released_kit, install_environ
+    tmp_path, released_kit, install_environ
 ):
-    project = installed_host_project
+    """The folder has a space in its name, so the advice must quote it to be run as written."""
+    project = make_repo(tmp_path / "my project", install_environ, {"README.md": "the owner's project\n"})
+    assert install(project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
     first = commit_of(released_kit, install_environ, FIRST_RELEASE)
     tag_release(released_kit, install_environ, SECOND_STANDARD, NEXT_RELEASE)
     shown = io.StringIO()
@@ -413,8 +415,10 @@ def test_upgrade__when_uv_refuses_while_undoing__then_one_line_names_the_rebuild
     ]
     assert len(rebuild_lines) == 1
     harness = project / "harness"
-    for fact in (str(harness), FIRST_RELEASE, "install a uv in that range", f"cd {harness} && uv sync --locked"):
+    for fact in (str(harness), FIRST_RELEASE, "install a uv in that range"):
         assert fact in rebuild_lines[0]
+    advice = rebuild_lines[0].split("rebuild it once the cause above is fixed: ")[1]
+    assert shlex.split(advice) == ["cd", str(harness), "&&", "uv", "sync", "--locked"]
     assert "))" not in rebuild_lines[0]
 
 
