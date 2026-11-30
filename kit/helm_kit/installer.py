@@ -17,7 +17,7 @@ from helm_kit.commit_scan import CommitScan
 from helm_kit.harness_clone import HarnessClone, LocalChanges
 from helm_kit.install_record import InstallRecord, InstallRecordError
 from helm_kit.kit_repo import KitRepo, Tag
-from helm_kit.kit_tree import WiringTree, checked_out_tree, checked_out_wiring
+from helm_kit.kit_tree import KitTree, WiringTree, checked_out_tree, checked_out_wiring
 from helm_kit.claude_settings import WINDOW_KEY, SettingsFileError
 from helm_kit.memory_seed import SEED_FOLDER, MemorySeed
 from helm_kit.module_skeleton import ModuleSeed, parse_module_option
@@ -96,8 +96,17 @@ AUTO_COMPACT_ON = (
     "and at {ceiling:,} without one; precomputed summaries are off; to turn it off {off_switch} and run helm-kit upgrade"
 )
 AUTO_COMPACT_OFF = "; auto-compact is off"
-PROJECT_FILE_APPLIED = "{root} is already at {tag} ({commit}); .harness/project.json applied: auto-compact {state}"
+ALREADY_AT = "{root} is already at {tag} ({commit})"
+CLOSING_FACT_JOINER = "; "
+PROJECT_FILE_APPLIED = ".harness/project.json applied: auto-compact {state}"
+FRONT_END_REPAIRED = "{folder} was missing and is now installed"
 APPLY_UNDONE = "the settings file and the install record are as they were"
+FRONT_END_ABSENT_AGAIN = "{folder} is absent again, as before the upgrade"
+FRONT_END_NOT_REMOVED = (
+    "{folder} could not be removed after the failed install: {error}; remove it with: rm -rf {folder_in_command}"
+)
+# `remove` already says everything in its StepFailed, so the note passes it on as it is.
+UNDO_NOTE_AS_RAISED = "{error}"
 SETTINGS_NOT_PUT_BACK = "could not put the settings file back: {error}"
 RECORD_NOT_PUT_BACK = "could not put the install record back: {error}"
 SKILLS_REGISTERED = "use them as helm:<name>; registered in {profiles}"
@@ -123,12 +132,12 @@ UNDO_SYNC_FAILED = (
     "uv could not rebuild the Python environment of {harness} for {tag} while undoing ({failure}); the harness "
     "command and the hooks do not use that environment, and the control plane and intake run on what it held before "
     "the undo; rebuild it once the cause above is fixed: "
-    f"cd {{harness}} && {shlex.join(UV_SYNC_COMMAND)}"
+    f"cd {{harness_in_command}} && {shlex.join(UV_SYNC_COMMAND)}"
 )
 UNDO_FRONT_END_FAILED = (
     "npm could not reinstall the Control Plane's front end of {harness} for {tag} while undoing ({failure}); the "
     "harness command, the hooks and intake do not use it; rebuild it once the cause is fixed: "
-    f"cd {{harness}}/{FRONT_END_FOLDER} && {shlex.join(NPM_CI_COMMAND)}"
+    f"cd {{front_end_in_command}} && {shlex.join(NPM_CI_COMMAND)}"
 )
 
 
@@ -431,13 +440,17 @@ class Installer:
         except StepFailed as error:
             raise refusing(str(error)) from error
 
+    def _release_tree(self, project: ProjectParts, target: Tag) -> KitTree:
+        """The target's tree from the kit's object store, so a kit that lost its objects refuses before any write."""
+        try:
+            return project.kit.tree_of(target)
+        except StepFailed as error:
+            raise refusing(str(error)) from error
+
     def _refuse_before_moving(self, project: ProjectParts, target: Tag) -> None:
         """Reads the target's tree from the kit's object store, so a clash, or a uv or a node it refuses, stops the move
         before any write."""
-        try:
-            target_tree = project.kit.tree_of(target)
-        except StepFailed as error:
-            raise refusing(str(error)) from error
+        target_tree = self._release_tree(project, target)
         conflicts = project.wiring.conflicts(target_tree, project.record, project.settings.codex)
         refuse_if_any(
             [
@@ -522,35 +535,76 @@ class Installer:
 
     def _apply_project_file(self, project: ProjectParts, target: Tag) -> Result:
         """Upgrade at the release a project stands on: nothing moves, but `.harness/project.json` may ask for what the
-        wiring does not hold yet (the auto-compact switch), and a kit run is the only thing that writes a settings file."""
+        wiring does not hold yet (the auto-compact switch), and the front end's packages may be missing; a kit run is
+        the only thing that writes a settings file or runs npm."""
         wiring = checked_out_wiring(project.clone.path)
-        if project.wiring.is_applied(wiring, project.record):
-            return completed(f"{project.root} is already at {target.name} ({target.commit})")
-        conflicts = project.wiring.conflicts(wiring, project.record, project.settings.codex)
-        refuse_if_any([Refusal(conflict) for conflict in conflicts])
+        wiring_applied = project.wiring.is_applied(wiring, project.record)
+        front_end_missing = project.front_end.is_missing()
+        already_at = ALREADY_AT.format(root=project.root, tag=target.name, commit=target.commit)
+        if wiring_applied and not front_end_missing:
+            return completed(already_at)
+        refusals: list[Refusal] = []
+        if not wiring_applied:
+            conflicts = project.wiring.conflicts(wiring, project.record, project.settings.codex)
+            refusals.extend(Refusal(conflict) for conflict in conflicts)
+        if front_end_missing:
+            engines = self._release_tree(project, target).front_end_engines
+            refusals.extend(self.preflight.node_refusals(engines, target.name))
+        refuse_if_any(refusals)
         settings_before, record_before = project.wiring.settings_bytes(), project.record.path.read_bytes()
+        steps: list[Step] = []
+        undone_facts: list[str] = []
+        pane_served_before = False  # it cannot serve without its packages, so after the repair it may only caution
+        if not wiring_applied:
+            undone_facts.append(APPLY_UNDONE)
+            steps.append(Step(HOOKS_LABEL, lambda: self._wire_with(project, wiring)))
+        if front_end_missing:
+            undone_facts.append(FRONT_END_ABSENT_AGAIN.format(folder=project.front_end.node_modules))
+            steps.append(Step(FRONT_END_LABEL, project.front_end.sync))
+            steps.append(
+                Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, pane_served_before, UPGRADE_VERB))
+            )
+        undone_fact = CLOSING_FACT_JOINER.join(undone_facts)
         self._report_tools()
         undone = run_steps_or_undo(
-            [Step(HOOKS_LABEL, lambda: self._wire_with(project, wiring))],
-            undo=lambda: self._undo_apply(project, settings_before, record_before),
-            undone_fact=APPLY_UNDONE,
+            steps,
+            undo=lambda: self._undo_apply(
+                project,
+                settings_before,
+                record_before,
+                wiring_applied_by_run=not wiring_applied,
+                front_end_was_missing=front_end_missing,
+            ),
+            undone_fact=undone_fact,
             report=self.report,
         )
         if undone:
-            return failed(f"upgrade failed: {undone.failure}", *undone.closing(APPLY_UNDONE))
-        state = "on" if project.record.settings_values else "off"
-        return completed(
-            PROJECT_FILE_APPLIED.format(root=project.root, tag=target.name, commit=target.commit, state=state)
-        )
+            return failed(f"upgrade failed: {undone.failure}", *undone.closing(undone_fact))
+        facts = [already_at]
+        if not wiring_applied:
+            facts.append(PROJECT_FILE_APPLIED.format(state="on" if project.record.settings_values else "off"))
+        if front_end_missing:
+            facts.append(FRONT_END_REPAIRED.format(folder=project.front_end.node_modules))
+        return completed(CLOSING_FACT_JOINER.join(facts))
 
-    def _undo_apply(self, project: ProjectParts, settings_before: bytes | None, record_before: bytes) -> list[str]:
-        """Writes the settings file's and the record's bytes back, each whatever the other did."""
-        return undo_each_part(
-            (
-                (lambda: project.wiring.undo_settings_write(settings_before), SETTINGS_NOT_PUT_BACK),
-                (lambda: project.record.path.write_bytes(record_before), RECORD_NOT_PUT_BACK),
-            )
-        )
+    def _undo_apply(
+        self,
+        project: ProjectParts,
+        settings_before: bytes | None,
+        record_before: bytes,
+        *,
+        wiring_applied_by_run: bool,
+        front_end_was_missing: bool,
+    ) -> list[str]:
+        """Takes back what this run wrote: the settings file and the record only when it wired, the packages only when it
+        installed them, so an edit the owner makes during a long `npm ci` is never written over."""
+        parts = []
+        if front_end_was_missing:
+            parts.append((lambda: project.front_end.remove(FRONT_END_NOT_REMOVED), UNDO_NOTE_AS_RAISED))
+        if wiring_applied_by_run:
+            parts.append((lambda: project.wiring.undo_settings_write(settings_before), SETTINGS_NOT_PUT_BACK))
+            parts.append((lambda: project.record.path.write_bytes(record_before), RECORD_NOT_PUT_BACK))
+        return undo_each_part(parts)
 
     def _wire(self, project: ProjectParts) -> str:
         return self._wire_with(project, checked_out_tree(project.clone.path))
@@ -603,10 +657,10 @@ class Installer:
             raise StepFailed(PANE_CANNOT_SERVE.format(reason=problem))
         return PANE_READY
 
-    def _require_pane_still_serves(self, project: ProjectParts, problem_before: str | None, verb: str) -> str:
+    def _require_pane_still_serves(self, project: ProjectParts, pane_served_before: bool, verb: str) -> str:
         """A pane that could not serve before may not serve after, the rule doctor's count follows too."""
         problem = project.harness_cli.pane_problem()
-        if problem_before is None and problem is not None:
+        if pane_served_before and problem is not None:
             raise StepFailed(PANE_STOPPED.format(verb=verb, reason=problem))
         if problem is not None:
             return Caution(PANE_STILL_DOWN.format(verb=verb, reason=problem))
@@ -640,7 +694,7 @@ class Installer:
             problems_before = project.harness_cli.doctor_problem_count()
         except StepFailed as error:
             return refused_because(f"harness doctor does not run in {project.root}, so there is no baseline: {error}")
-        pane_before = project.harness_cli.pane_problem()
+        pane_served_before = project.harness_cli.pane_problem() is None
         with_codex = project.settings.codex or bool(record.codex_paths)
         steps = [
             Step(RELEASE_LABEL, lambda: self._check_out(project, target, fetch_first)),
@@ -650,7 +704,7 @@ class Installer:
             Step(PACKAGES_LABEL, lambda: self._sync_packages(project)),
             Step(FRONT_END_LABEL, project.front_end.sync),
             *([Step(CODEX_LABEL, lambda: self._sync_codex(project))] if with_codex else []),
-            Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, pane_before, verb)),
+            Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, pane_served_before, verb)),
             Step(DOCTOR_LABEL, lambda: self._require_not_worse(project, problems_before)),
         ]
         host_notes = project.wiring.host_repo_notes()  # before the first write, as in install
@@ -717,7 +771,13 @@ class Installer:
             failure = run_steps([rebuild])
             if failure:
                 undo_notes.append(
-                    note.format(harness=project.clone.path, tag=installed.name, failure=failure_on_one_line(failure))
+                    note.format(
+                        harness=project.clone.path,
+                        harness_in_command=shlex.quote(str(project.clone.path)),
+                        front_end_in_command=shlex.quote(str(project.clone.path / FRONT_END_FOLDER)),
+                        tag=installed.name,
+                        failure=failure_on_one_line(failure),
+                    )
                 )
         return undo_notes
 

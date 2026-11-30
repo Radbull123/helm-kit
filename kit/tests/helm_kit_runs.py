@@ -21,7 +21,7 @@ import pytest
 
 from helm_kit.cli import main
 from helm_kit.preflight import NODE_TOOLS
-from helm_kit.project_tools import FRONT_END_FOLDER, INSTALLED_PACKAGES_FILE
+from helm_kit.project_tools import FRONT_END_FOLDER, INSTALLED_PACKAGES_FILE, NODE_MODULES
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
 
@@ -347,6 +347,41 @@ class NpmCiLeavesRecord(ScriptedNpmCi):
         record.parent.mkdir(parents=True, exist_ok=True)
         record.write_bytes(self.record_bytes)
         return CommandResult(0, "", "")
+
+
+LOCKED_FOLDER_MODE = 0o500  # a folder with entries in it that no unlink can empty
+UNLOCKED_FOLDER_MODE = 0o700  # what a test puts back so the temporary folder can be cleaned up
+UNREMOVABLE_FOLDER = "left-over"  # the folder the front-end removal meets, set to LOCKED_FOLDER_MODE
+
+
+class NpmCiFailsAfterWriting(ScriptedNpmCi):
+    """`npm ci` leaves part of `node_modules` and then fails as npm does with no network (`NPM_CI_NO_DNS`).
+
+    Npm fails partway in practice, so a script that wrote nothing would leave the folder absent whether or not an undo
+    ran. `unremovable` also takes the folder's write permission, so no unlink can empty it afterwards.
+    """
+
+    def __init__(self, environ: Mapping[str, str], unremovable: bool = False) -> None:
+        super().__init__(dict(environ))
+        self.unremovable = unremovable
+
+    def answer_npm_ci(self, web: Path) -> CommandResult:
+        partial = web / NODE_MODULES / UNREMOVABLE_FOLDER
+        partial.mkdir(parents=True)
+        (partial / "held").write_text("")
+        if self.unremovable:
+            partial.chmod(LOCKED_FOLDER_MODE)
+        return NPM_CI_NO_DNS
+
+
+class ExcludeFileIsAFolder(ToolRunner):
+    """git names the project's own folder where the exclude file should be, so the last write of the hooks step cannot
+    open it, after the settings file and the install record were written."""
+
+    def run(self, command, *arguments, **options):
+        if "info/exclude" in [str(word) for word in command]:
+            return CommandResult(0, ".\n", "")
+        return super().run(command, *arguments, **options)
 
 
 @pytest.fixture(autouse=True)

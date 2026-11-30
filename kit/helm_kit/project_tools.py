@@ -3,7 +3,9 @@ front end, and the project's own harness command."""
 
 from __future__ import annotations
 
+import os
 import re
+import shlex
 import shutil
 import tomllib
 from collections.abc import Mapping, Sequence
@@ -93,7 +95,8 @@ NPM_NOT_CACHED_FIX = (
 )
 FRONT_END_INSTALLED = f"{{count}} package(s) from {FRONT_END_FOLDER}/{FRONT_END_LOCK}"
 NODE_MODULES_NOT_REMOVED = (
-    "this release has no front end, but {folder} could not be removed: {error}; remove it with: rm -rf {folder}"
+    "this release has no front end, but {folder} could not be removed: {error}; "
+    "remove it with: rm -rf {folder_in_command}"
 )
 NO_FRONT_END = "none: this release has no front end"
 UNREADABLE_INSTALLED_PACKAGES = (
@@ -249,11 +252,20 @@ class FrontEndPackages:
 
     def __init__(self, harness_dir: Path, runner: Runner, caller_environ: Mapping[str, str]) -> None:
         self.folder = harness_dir / FRONT_END_FOLDER
+        self.lock_file = self.folder / FRONT_END_LOCK
+        self.node_modules = self.folder / NODE_MODULES
         self.runner = runner
         self.npm_environ = {**npm_settings(caller_environ), **NPM_PLAIN_OUTPUT}
 
+    def is_missing(self) -> bool:
+        """A lock and nothing at `node_modules`: the one state an upgrade at the installed release repairs.
+
+        A link, a dangling link or a partial folder counts as present, so it is never replaced.
+        """
+        return self.lock_file.is_file() and not os.path.lexists(self.node_modules)
+
     def sync(self) -> str:
-        if not (self.folder / FRONT_END_LOCK).is_file():
+        if not self.lock_file.is_file():
             self._remove_node_modules()
             return NO_FRONT_END
         installed = self.runner.run(NPM_CI_COMMAND, cwd=self.folder, extra_environ=self.npm_environ, inherit=False)
@@ -263,15 +275,25 @@ class FrontEndPackages:
 
     def _remove_node_modules(self) -> None:
         """An older release's .gitignore may not ignore node_modules, so one left behind makes the next move refuse."""
-        node_modules = self.folder / NODE_MODULES
+        self.remove(NODE_MODULES_NOT_REMOVED)
+
+    def remove(self, failure_message: str) -> None:
+        """Takes `node_modules` away; what cannot be removed raises StepFailed carrying `failure_message`.
+
+        The message may use `{folder}`, `{folder_in_command}` (shell-quoted) and `{error}`.
+        """
         try:
-            shutil.rmtree(node_modules)
+            shutil.rmtree(self.node_modules)
         except FileNotFoundError:
             return
         except OSError as error:
             # rmtree refuses a link with a bare message in `args` and no system reason in `strerror`.
             reason = error.strerror or error.args[0]
-            raise StepFailed(NODE_MODULES_NOT_REMOVED.format(folder=node_modules, error=reason)) from error
+            # The command is pasted into a shell, so its path is quoted; the sentence keeps the plain path.
+            failure = failure_message.format(
+                folder=self.node_modules, folder_in_command=shlex.quote(str(self.node_modules)), error=reason
+            )
+            raise StepFailed(failure) from error
 
     def _installed_count(self) -> int:
         record_file = self.folder / INSTALLED_PACKAGES_FILE

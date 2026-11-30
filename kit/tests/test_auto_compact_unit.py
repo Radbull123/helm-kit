@@ -18,10 +18,11 @@ import pytest
 from helm_kit.project_layout import PROJECT_FILE_PATH
 from helm_kit.report import Report
 from helm_kit.wiring import GATE_HOOK_REFERENCE
-from helm_kit.runner import CommandResult, ToolRunner
+from helm_kit.runner import ToolRunner
 from kit.tests.hook_runs import release_wiring_template
 from kit.tests.helm_kit_runs import (
     CommandOutcome,
+    ExcludeFileIsAFolder,
     AUTO_COMPACT_UNIT,
     GATE_COMMAND,
     GATE_GROUP,
@@ -305,16 +306,6 @@ def test_upgrade__when_the_switch_is_turned_on_beside_a_key_of_the_owners__then_
     assert outcome.exit_code == 2, outcome.text
     assert "autoCompactWindow" in outcome.text and "auto_compact" in outcome.text
     assert project_files(host_project) == before
-
-
-class ExcludeFileIsAFolder(ToolRunner):
-    """git names the project's own folder where the exclude file should be, so the last write of the hooks step cannot
-    open it, after the settings file and the install record were written."""
-
-    def run(self, command, *arguments, **options):
-        if "info/exclude" in [str(word) for word in command]:
-            return CommandResult(0, ".\n", "")
-        return super().run(command, *arguments, **options)
 
 
 class Applied(NamedTuple):

@@ -4,14 +4,15 @@ scripted Runner only for what a script alone can produce, a download that fails.
 from __future__ import annotations
 
 import os
+import shlex
 from pathlib import Path
 
 import pytest
 
 from helm_kit.outcome import StepFailed
-from helm_kit.project_tools import FrontEndPackages, HarnessEnvironment
+from helm_kit.project_tools import FRONT_END_FOLDER, FRONT_END_LOCK, NODE_MODULES, FrontEndPackages, HarnessEnvironment
 from helm_kit.runner import CommandResult, ToolRunner
-from kit.tests.helm_kit_runs import offline_uv_variables
+from kit.tests.helm_kit_runs import LOCKED_FOLDER_MODE, UNLOCKED_FOLDER_MODE, offline_uv_variables
 
 PROJECT_TABLE = '[project]\nname = "release"\nversion = "0.0.0"\nrequires-python = ">=3.12"\ndependencies = []\n\n'
 LISTED_GROUPS = '[tool.uv]\ndefault-groups = ["intake", "control-pane"]\n\n'
@@ -144,16 +145,17 @@ def test_sync__when_uv_fails__then_the_failure_carries_what_a_person_needs_to_ac
 @pytest.mark.skipif(os.geteuid() == 0, reason="root removes a folder whatever its mode, so nothing is unremovable")
 def test_front_end_packages__when_a_leftover_node_modules_cannot_be_removed__then_the_step_fails_naming_the_folder(tmp_path):
     # A release with no front end has no lock; the old release's node_modules must go, or the next move refuses.
-    web = tmp_path / "harness" / "control_plane" / "web"
+    web = tmp_path / "my project" / "harness" / "control_plane" / "web"
     (web / "node_modules" / "left-over").mkdir(parents=True)
-    web.chmod(0o500)  # a folder that cannot lose an entry cannot lose node_modules
+    web.chmod(LOCKED_FOLDER_MODE)  # a folder that cannot lose an entry cannot lose node_modules
     try:
         with pytest.raises(StepFailed) as failed:
-            FrontEndPackages(tmp_path / "harness", ToolRunner({}), {}).sync()
+            FrontEndPackages(tmp_path / "my project" / "harness", ToolRunner({}), {}).sync()
     finally:
-        web.chmod(0o700)
+        web.chmod(UNLOCKED_FOLDER_MODE)
     assert str(web / "node_modules") in str(failed.value)
-    assert f"rm -rf {web / 'node_modules'}" in str(failed.value)
+    advice = str(failed.value).split("remove it with: ")[1]
+    assert shlex.split(advice) == ["rm", "-rf", str(web / "node_modules")]
 
 
 def test_front_end_packages__when_a_leftover_node_modules_is_a_link__then_the_step_fails_naming_the_reason(tmp_path):
@@ -165,3 +167,13 @@ def test_front_end_packages__when_a_leftover_node_modules_is_a_link__then_the_st
         FrontEndPackages(tmp_path / "harness", ToolRunner({}), {}).sync()
     assert "symbolic link" in str(failed.value)
     assert "None" not in str(failed.value)
+
+
+def test_front_end_packages__when_node_modules_is_a_dangling_link__then_it_is_not_missing(tmp_path):
+    # A link is the owner's own arrangement, so the repair must never replace it, even when it leads nowhere.
+    web = tmp_path / "harness" / FRONT_END_FOLDER
+    web.mkdir(parents=True)
+    (web / FRONT_END_LOCK).write_text("{}\n")
+    (web / NODE_MODULES).symlink_to(tmp_path / "gone")
+
+    assert FrontEndPackages(tmp_path / "harness", ToolRunner({}), {}).is_missing() is False
