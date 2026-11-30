@@ -17,7 +17,7 @@ from helm_kit.commit_scan import CommitScan
 from helm_kit.harness_clone import HarnessClone, LocalChanges
 from helm_kit.install_record import InstallRecord, InstallRecordError
 from helm_kit.kit_repo import KitRepo, Tag
-from helm_kit.kit_tree import WiringTree, checked_out_tree, checked_out_wiring
+from helm_kit.kit_tree import KitTree, WiringTree, checked_out_tree, checked_out_wiring
 from helm_kit.claude_settings import WINDOW_KEY, SettingsFileError
 from helm_kit.memory_seed import SEED_FOLDER, MemorySeed
 from helm_kit.module_skeleton import ModuleSeed, parse_module_option
@@ -96,7 +96,13 @@ AUTO_COMPACT_ON = (
     "and at {ceiling:,} without one; precomputed summaries are off; to turn it off {off_switch} and run helm-kit upgrade"
 )
 AUTO_COMPACT_OFF = "; auto-compact is off"
-PROJECT_FILE_APPLIED = "{root} is already at {tag} ({commit}); .harness/project.json applied: auto-compact {state}"
+ALREADY_AT = "{root} is already at {tag} ({commit})"
+CLOSING_FACT_JOINER = "; "
+PROJECT_FILE_APPLIED = ".harness/project.json applied: auto-compact {state}"
+# Marks "the pane could not serve before the repair": `_require_pane_still_serves` only compares it with None, so the
+# pane step after the repair cautions and never fails it.
+FRONT_END_WAS_MISSING = "the front end's packages were missing"
+FRONT_END_PUT_BACK = "{folder} was missing and is installed again"
 APPLY_UNDONE = "the settings file and the install record are as they were"
 SETTINGS_NOT_PUT_BACK = "could not put the settings file back: {error}"
 RECORD_NOT_PUT_BACK = "could not put the install record back: {error}"
@@ -431,13 +437,17 @@ class Installer:
         except StepFailed as error:
             raise refusing(str(error)) from error
 
+    def _release_tree(self, project: ProjectParts, target: Tag) -> KitTree:
+        """The target's tree from the kit's object store, so a kit that lost its objects refuses before any write."""
+        try:
+            return project.kit.tree_of(target)
+        except StepFailed as error:
+            raise refusing(str(error)) from error
+
     def _refuse_before_moving(self, project: ProjectParts, target: Tag) -> None:
         """Reads the target's tree from the kit's object store, so a clash, or a uv or a node it refuses, stops the move
         before any write."""
-        try:
-            target_tree = project.kit.tree_of(target)
-        except StepFailed as error:
-            raise refusing(str(error)) from error
+        target_tree = self._release_tree(project, target)
         conflicts = project.wiring.conflicts(target_tree, project.record, project.settings.codex)
         refuse_if_any(
             [
@@ -522,26 +532,46 @@ class Installer:
 
     def _apply_project_file(self, project: ProjectParts, target: Tag) -> Result:
         """Upgrade at the release a project stands on: nothing moves, but `.harness/project.json` may ask for what the
-        wiring does not hold yet (the auto-compact switch), and a kit run is the only thing that writes a settings file."""
+        wiring does not hold yet (the auto-compact switch), and the front end's packages may be missing; a kit run is
+        the only thing that writes a settings file or runs npm."""
         wiring = checked_out_wiring(project.clone.path)
-        if project.wiring.is_applied(wiring, project.record):
-            return completed(f"{project.root} is already at {target.name} ({target.commit})")
-        conflicts = project.wiring.conflicts(wiring, project.record, project.settings.codex)
-        refuse_if_any([Refusal(conflict) for conflict in conflicts])
+        wiring_applied = project.wiring.is_applied(wiring, project.record)
+        front_end_missing = project.front_end.is_missing()
+        already_at = ALREADY_AT.format(root=project.root, tag=target.name, commit=target.commit)
+        if wiring_applied and not front_end_missing:
+            return completed(already_at)
+        refusals: list[Refusal] = []
+        if not wiring_applied:
+            conflicts = project.wiring.conflicts(wiring, project.record, project.settings.codex)
+            refusals.extend(Refusal(conflict) for conflict in conflicts)
+        if front_end_missing:
+            engines = self._release_tree(project, target).front_end_engines
+            refusals.extend(self.preflight.node_refusals(engines, target.name))
+        refuse_if_any(refusals)
         settings_before, record_before = project.wiring.settings_bytes(), project.record.path.read_bytes()
+        steps: list[Step] = []
+        if not wiring_applied:
+            steps.append(Step(HOOKS_LABEL, lambda: self._wire_with(project, wiring)))
+        if front_end_missing:
+            steps.append(Step(FRONT_END_LABEL, project.front_end.sync))
+            steps.append(
+                Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, FRONT_END_WAS_MISSING, UPGRADE_VERB))
+            )
         self._report_tools()
         undone = run_steps_or_undo(
-            [Step(HOOKS_LABEL, lambda: self._wire_with(project, wiring))],
+            steps,
             undo=lambda: self._undo_apply(project, settings_before, record_before),
             undone_fact=APPLY_UNDONE,
             report=self.report,
         )
         if undone:
             return failed(f"upgrade failed: {undone.failure}", *undone.closing(APPLY_UNDONE))
-        state = "on" if project.record.settings_values else "off"
-        return completed(
-            PROJECT_FILE_APPLIED.format(root=project.root, tag=target.name, commit=target.commit, state=state)
-        )
+        facts = [already_at]
+        if not wiring_applied:
+            facts.append(PROJECT_FILE_APPLIED.format(state="on" if project.record.settings_values else "off"))
+        if front_end_missing:
+            facts.append(FRONT_END_PUT_BACK.format(folder=project.front_end.node_modules))
+        return completed(CLOSING_FACT_JOINER.join(facts))
 
     def _undo_apply(self, project: ProjectParts, settings_before: bytes | None, record_before: bytes) -> list[str]:
         """Writes the settings file's and the record's bytes back, each whatever the other did."""

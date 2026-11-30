@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from helm_kit.project_layout import PROJECT_FILE_PATH
+from helm_kit.project_tools import FRONT_END_FOLDER, FRONT_END_LOCK
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import (
@@ -28,6 +29,7 @@ from kit.tests.helm_kit_runs import (
     THIRD_RELEASE,
     WORKSPACE_TABLE,
     DEFAULT_FRONT_END_PACKAGE,
+    DEV_FRONT_END_PACKAGE,
     CommandOutcome,
     InterruptedAt,
     NodeAnswers,
@@ -54,6 +56,7 @@ LEFT_IN_NODE_MODULES = "left-by-the-test"
 LOCKED_FOLDER_MODE = 0o500  # a folder with entries in it that no unlink can empty
 UNLOCKED_FOLDER_MODE = 0o700  # what the test puts back so the temporary folder can be cleaned up
 UNREMOVABLE_FOLDER = "left-over"  # the folder the front-end removal meets, set to LOCKED_FOLDER_MODE
+UNUSED_LOCK_TEXT = "{}\n"  # a lock no test's npm reads: the node refusal comes before npm
 # A release that wires another hook than FIRST_RELEASE does, so an undo that left the wiring alone would show.
 OTHER_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start-two"}]}]}
 # The two commits an upgrade leaves in the memory when it is undone after its STANDARD update, newest first.
@@ -110,21 +113,36 @@ def test_rollback__when_the_project_was_upgraded__then_it_returns_to_the_release
     assert (project / "harness" / ".venv" / "pyvenv.cfg").is_file()
 
 
-@pytest.mark.parametrize("command", ["upgrade", "rollback"])
-def test_move__when_the_target_release_has_no_front_end__then_it_needs_no_node_or_npm(
-    installed_host_project, released_kit, install_environ, command
+@pytest.mark.parametrize(
+    ("command", "options", "lands_on", "stays"),
+    [
+        ("upgrade", (), NEXT_RELEASE, False),
+        ("rollback", (), FIRST_RELEASE, False),
+        ("upgrade", ("--to", FIRST_RELEASE), FIRST_RELEASE, True),
+    ],
+    ids=["upgrade", "rollback", "upgrade at the installed release"],
+)
+def test_command__when_the_release_it_lands_on_has_no_front_end__then_it_needs_no_node_or_npm(
+    installed_host_project, released_kit, install_environ, command, options, lands_on, stays
 ):
     project = installed_host_project
     first = commit_of(released_kit, install_environ, FIRST_RELEASE)
     second = tag_release(released_kit, install_environ, SECOND_STANDARD, NEXT_RELEASE)
     if command == "rollback":
         assert upgrade(project, install_environ, released_kit).exit_code == 0
+    before = project_files(project)
     no_node = NodeAnswers(install_environ, node_version=None, npm_present=False)
 
-    moved = run_helm_kit([command, "--project", str(project)], install_environ, released_kit, runner=no_node)
+    landed = run_helm_kit(
+        [command, "--project", str(project), *options], install_environ, released_kit, runner=no_node
+    )
 
-    assert moved.exit_code == 0, moved.text
-    assert harness_head(project, install_environ) == (second if command == "upgrade" else first)
+    assert landed.exit_code == 0, landed.text
+    if stays:  # nothing moves here, so the head cannot tell a skipped repair from one that ran
+        assert landed.text == f"{project} is already at {FIRST_RELEASE} ({first})"
+        assert project_files(project) == before
+    else:
+        assert harness_head(project, install_environ) == {FIRST_RELEASE: first, NEXT_RELEASE: second}[lands_on]
 
 
 def stand_before_an_upgrade_to_a_front_end(host_project, released_kit, install_environ, front_end_release):
@@ -139,15 +157,27 @@ def stand_before_a_rollback_to_a_front_end(host_project, released_kit, install_e
     assert upgrade(host_project, install_environ, released_kit).exit_code == 0
 
 
+def stand_on_a_front_end_release_without_its_packages(host_project, released_kit, install_environ, front_end_release):
+    """As an older helm-kit left it: the release is checked out and recorded, and `npm ci` never ran."""
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    lock = {f"{FRONT_END_FOLDER}/{FRONT_END_LOCK}": UNUSED_LOCK_TEXT}
+    stand_on_release(host_project, released_kit, install_environ, {**front_end_release, **lock}, NEXT_RELEASE)
+
+
 @pytest.mark.parametrize(
-    ("command", "stand_before_the_move"),
-    [("upgrade", stand_before_an_upgrade_to_a_front_end), ("rollback", stand_before_a_rollback_to_a_front_end)],
+    ("command", "stand_before_the_command"),
+    [
+        ("upgrade", stand_before_an_upgrade_to_a_front_end),
+        ("rollback", stand_before_a_rollback_to_a_front_end),
+        ("upgrade", stand_on_a_front_end_release_without_its_packages),
+    ],
+    ids=["upgrade", "rollback", "upgrade at the installed release"],
 )
-def test_move__when_node_is_outside_the_range_of_a_target_release_with_a_front_end__then_refused_before_writing(
-    host_project, released_kit, install_environ, command, stand_before_the_move
+def test_command__when_node_is_outside_the_range_of_a_front_end_it_would_install__then_refused_before_writing(
+    host_project, released_kit, install_environ, command, stand_before_the_command
 ):
     front_end_release = {**release_files(standard="# STANDARD 2\n"), **front_end_manifest()}
-    stand_before_the_move(host_project, released_kit, install_environ, front_end_release)
+    stand_before_the_command(host_project, released_kit, install_environ, front_end_release)
     before = project_files(host_project)
     outdated_node = NodeAnswers(install_environ, node_version="20.18.9")
 
@@ -502,6 +532,56 @@ def test_upgrade__when_only_the_project_file_changed_at_a_release_with_a_front_e
     assert applied.exit_code == 0, applied.text
     assert ".harness/project.json applied: auto-compact off" in applied.text
     assert project_files(host_project / PROJECT_NODE_MODULES) == packages_before
+
+
+@pytest.mark.front_end
+def test_upgrade__when_the_installed_front_end_release_has_no_packages__then_it_installs_them(
+    host_project, released_kit, install_environ
+):
+    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE)
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    shutil.rmtree(host_project / PROJECT_NODE_MODULES)
+    shown = io.StringIO()
+
+    repaired = run_helm_kit(
+        ["upgrade", "--project", str(host_project)], install_environ, released_kit, report=Report(shown)
+    )
+
+    assert repaired.exit_code == 0, repaired.text
+    assert repaired.text.startswith(f"{host_project} is already at {NEXT_RELEASE} (")
+    assert str(host_project / PROJECT_NODE_MODULES) in repaired.text
+    assert (host_project / PROJECT_NODE_MODULES / DEFAULT_FRONT_END_PACKAGE / "package.json").is_file()
+    assert not (host_project / PROJECT_NODE_MODULES / DEV_FRONT_END_PACKAGE).exists()
+    front_end_line = next(line for line in shown.getvalue().splitlines() if line.startswith("✓ front end"))
+    assert front_end_line.endswith("1 package(s) from control_plane/web/package-lock.json")
+    packages_after_repair = project_files(host_project / PROJECT_NODE_MODULES)
+    again_shown = io.StringIO()
+    again = run_helm_kit(
+        ["upgrade", "--project", str(host_project)], install_environ, released_kit, report=Report(again_shown)
+    )
+    assert again.text == f"{host_project} is already at {NEXT_RELEASE} ({commit_of(released_kit, install_environ, NEXT_RELEASE)})"
+    assert "front end" not in again_shown.getvalue()
+    assert project_files(host_project / PROJECT_NODE_MODULES) == packages_after_repair
+
+
+@pytest.mark.front_end
+def test_upgrade__when_the_wiring_and_the_front_end_both_need_applying__then_one_run_does_both_wiring_first(
+    host_project, released_kit, install_environ
+):
+    tag_front_end_release(
+        released_kit, install_environ, NEXT_RELEASE, auto_compact=AUTO_COMPACT_UNIT, standard="# STANDARD 2\n"
+    )
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    shutil.rmtree(host_project / PROJECT_NODE_MODULES)
+    project_file = host_project / PROJECT_FILE_PATH
+    project_file.write_text(json.dumps({**json.loads(project_file.read_text()), "auto_compact": {"enabled": False}}))
+
+    applied = upgrade(host_project, install_environ, released_kit)
+
+    assert applied.exit_code == 0, applied.text
+    wiring_fact, front_end_fact = ".harness/project.json applied: auto-compact off", str(host_project / PROJECT_NODE_MODULES)
+    assert applied.text.index(wiring_fact) < applied.text.index(front_end_fact)
+    assert (host_project / PROJECT_NODE_MODULES / DEFAULT_FRONT_END_PACKAGE / "package.json").is_file()
 
 
 def release_to_install_by_name(
