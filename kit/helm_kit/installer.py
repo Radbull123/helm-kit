@@ -99,10 +99,7 @@ AUTO_COMPACT_OFF = "; auto-compact is off"
 ALREADY_AT = "{root} is already at {tag} ({commit})"
 CLOSING_FACT_JOINER = "; "
 PROJECT_FILE_APPLIED = ".harness/project.json applied: auto-compact {state}"
-# Marks "the pane could not serve before the repair": `_require_pane_still_serves` only compares it with None, so the
-# pane step after the repair cautions and never fails it.
-FRONT_END_WAS_MISSING = "the front end's packages were missing"
-FRONT_END_PUT_BACK = "{folder} was missing and is installed again"
+FRONT_END_PUT_BACK = "{folder} was missing and is now installed"
 APPLY_UNDONE = "the settings file and the install record are as they were"
 SETTINGS_NOT_PUT_BACK = "could not put the settings file back: {error}"
 RECORD_NOT_PUT_BACK = "could not put the install record back: {error}"
@@ -550,12 +547,13 @@ class Installer:
         refuse_if_any(refusals)
         settings_before, record_before = project.wiring.settings_bytes(), project.record.path.read_bytes()
         steps: list[Step] = []
+        pane_served_before = False  # it cannot serve without its packages, so after the repair it may only caution
         if not wiring_applied:
             steps.append(Step(HOOKS_LABEL, lambda: self._wire_with(project, wiring)))
         if front_end_missing:
             steps.append(Step(FRONT_END_LABEL, project.front_end.sync))
             steps.append(
-                Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, FRONT_END_WAS_MISSING, UPGRADE_VERB))
+                Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, pane_served_before, UPGRADE_VERB))
             )
         self._report_tools()
         undone = run_steps_or_undo(
@@ -633,10 +631,10 @@ class Installer:
             raise StepFailed(PANE_CANNOT_SERVE.format(reason=problem))
         return PANE_READY
 
-    def _require_pane_still_serves(self, project: ProjectParts, problem_before: str | None, verb: str) -> str:
+    def _require_pane_still_serves(self, project: ProjectParts, pane_served_before: bool, verb: str) -> str:
         """A pane that could not serve before may not serve after, the rule doctor's count follows too."""
         problem = project.harness_cli.pane_problem()
-        if problem_before is None and problem is not None:
+        if pane_served_before and problem is not None:
             raise StepFailed(PANE_STOPPED.format(verb=verb, reason=problem))
         if problem is not None:
             return Caution(PANE_STILL_DOWN.format(verb=verb, reason=problem))
@@ -670,7 +668,7 @@ class Installer:
             problems_before = project.harness_cli.doctor_problem_count()
         except StepFailed as error:
             return refused_because(f"harness doctor does not run in {project.root}, so there is no baseline: {error}")
-        pane_before = project.harness_cli.pane_problem()
+        pane_served_before = project.harness_cli.pane_problem() is None
         with_codex = project.settings.codex or bool(record.codex_paths)
         steps = [
             Step(RELEASE_LABEL, lambda: self._check_out(project, target, fetch_first)),
@@ -680,7 +678,7 @@ class Installer:
             Step(PACKAGES_LABEL, lambda: self._sync_packages(project)),
             Step(FRONT_END_LABEL, project.front_end.sync),
             *([Step(CODEX_LABEL, lambda: self._sync_codex(project))] if with_codex else []),
-            Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, pane_before, verb)),
+            Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, pane_served_before, verb)),
             Step(DOCTOR_LABEL, lambda: self._require_not_worse(project, problems_before)),
         ]
         host_notes = project.wiring.host_repo_notes()  # before the first write, as in install

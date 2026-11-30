@@ -575,10 +575,19 @@ def test_upgrade__when_the_wiring_and_the_front_end_both_need_applying__then_one
     shutil.rmtree(host_project / PROJECT_NODE_MODULES)
     project_file = host_project / PROJECT_FILE_PATH
     project_file.write_text(json.dumps({**json.loads(project_file.read_text()), "auto_compact": {"enabled": False}}))
+    shown = io.StringIO()
 
-    applied = upgrade(host_project, install_environ, released_kit)
+    applied = run_helm_kit(
+        ["upgrade", "--project", str(host_project)], install_environ, released_kit, report=Report(shown)
+    )
 
     assert applied.exit_code == 0, applied.text
+    report_lines = shown.getvalue().splitlines()
+    hooks_position, front_end_position = (
+        next(position for position, line in enumerate(report_lines) if line.startswith(f"✓ {label}"))
+        for label in ("hooks", "front end")
+    )
+    assert hooks_position < front_end_position
     wiring_fact, front_end_fact = ".harness/project.json applied: auto-compact off", str(host_project / PROJECT_NODE_MODULES)
     assert applied.text.index(wiring_fact) < applied.text.index(front_end_fact)
     assert (host_project / PROJECT_NODE_MODULES / DEFAULT_FRONT_END_PACKAGE / "package.json").is_file()

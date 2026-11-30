@@ -250,6 +250,7 @@ class FrontEndPackages:
 
     def __init__(self, harness_dir: Path, runner: Runner, caller_environ: Mapping[str, str]) -> None:
         self.folder = harness_dir / FRONT_END_FOLDER
+        self.lock_file = self.folder / FRONT_END_LOCK
         self.node_modules = self.folder / NODE_MODULES
         self.runner = runner
         self.npm_environ = {**npm_settings(caller_environ), **NPM_PLAIN_OUTPUT}
@@ -259,10 +260,10 @@ class FrontEndPackages:
 
         A link, a dangling link or a partial folder counts as present, so it is never replaced.
         """
-        return (self.folder / FRONT_END_LOCK).is_file() and not os.path.lexists(self.node_modules)
+        return self.lock_file.is_file() and not os.path.lexists(self.node_modules)
 
     def sync(self) -> str:
-        if not (self.folder / FRONT_END_LOCK).is_file():
+        if not self.lock_file.is_file():
             self._remove_node_modules()
             return NO_FRONT_END
         installed = self.runner.run(NPM_CI_COMMAND, cwd=self.folder, extra_environ=self.npm_environ, inherit=False)
