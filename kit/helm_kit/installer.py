@@ -101,6 +101,12 @@ CLOSING_FACT_JOINER = "; "
 PROJECT_FILE_APPLIED = ".harness/project.json applied: auto-compact {state}"
 FRONT_END_PUT_BACK = "{folder} was missing and is now installed"
 APPLY_UNDONE = "the settings file and the install record are as they were"
+FRONT_END_ABSENT_AGAIN = "{folder} is absent again, as before the upgrade"
+FRONT_END_NOT_REMOVED = (
+    "{folder} could not be removed after the failed install: {error}; remove it with: rm -rf {folder}"
+)
+# `remove` already says everything in its StepFailed, so the note passes it on as it is.
+UNDO_NOTE_AS_RAISED = "{error}"
 SETTINGS_NOT_PUT_BACK = "could not put the settings file back: {error}"
 RECORD_NOT_PUT_BACK = "could not put the install record back: {error}"
 SKILLS_REGISTERED = "use them as helm:<name>; registered in {profiles}"
@@ -555,15 +561,18 @@ class Installer:
             steps.append(
                 Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, pane_served_before, UPGRADE_VERB))
             )
+        undone_fact = APPLY_UNDONE
+        if front_end_missing:
+            undone_fact += CLOSING_FACT_JOINER + FRONT_END_ABSENT_AGAIN.format(folder=project.front_end.node_modules)
         self._report_tools()
         undone = run_steps_or_undo(
             steps,
-            undo=lambda: self._undo_apply(project, settings_before, record_before),
-            undone_fact=APPLY_UNDONE,
+            undo=lambda: self._undo_apply(project, settings_before, record_before, front_end_missing),
+            undone_fact=undone_fact,
             report=self.report,
         )
         if undone:
-            return failed(f"upgrade failed: {undone.failure}", *undone.closing(APPLY_UNDONE))
+            return failed(f"upgrade failed: {undone.failure}", *undone.closing(undone_fact))
         facts = [already_at]
         if not wiring_applied:
             facts.append(PROJECT_FILE_APPLIED.format(state="on" if project.record.settings_values else "off"))
@@ -571,14 +580,17 @@ class Installer:
             facts.append(FRONT_END_PUT_BACK.format(folder=project.front_end.node_modules))
         return completed(CLOSING_FACT_JOINER.join(facts))
 
-    def _undo_apply(self, project: ProjectParts, settings_before: bytes | None, record_before: bytes) -> list[str]:
-        """Writes the settings file's and the record's bytes back, each whatever the other did."""
-        return undo_each_part(
-            (
-                (lambda: project.wiring.undo_settings_write(settings_before), SETTINGS_NOT_PUT_BACK),
-                (lambda: project.record.path.write_bytes(record_before), RECORD_NOT_PUT_BACK),
-            )
-        )
+    def _undo_apply(
+        self, project: ProjectParts, settings_before: bytes | None, record_before: bytes, front_end_was_missing: bool
+    ) -> list[str]:
+        """Writes the settings file's and the record's bytes back, and takes away the packages this run installed."""
+        parts = [
+            (lambda: project.wiring.undo_settings_write(settings_before), SETTINGS_NOT_PUT_BACK),
+            (lambda: project.record.path.write_bytes(record_before), RECORD_NOT_PUT_BACK),
+        ]
+        if front_end_was_missing:
+            parts.insert(0, (lambda: project.front_end.remove(FRONT_END_NOT_REMOVED), UNDO_NOTE_AS_RAISED))
+        return undo_each_part(parts)
 
     def _wire(self, project: ProjectParts) -> str:
         return self._wire_with(project, checked_out_tree(project.clone.path))

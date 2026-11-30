@@ -21,7 +21,7 @@ import pytest
 
 from helm_kit.cli import main
 from helm_kit.preflight import NODE_TOOLS
-from helm_kit.project_tools import FRONT_END_FOLDER, INSTALLED_PACKAGES_FILE
+from helm_kit.project_tools import FRONT_END_FOLDER, INSTALLED_PACKAGES_FILE, NODE_MODULES
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
 
@@ -347,6 +347,29 @@ class NpmCiLeavesRecord(ScriptedNpmCi):
         record.parent.mkdir(parents=True, exist_ok=True)
         record.write_bytes(self.record_bytes)
         return CommandResult(0, "", "")
+
+
+PARTIAL_PACKAGE_FOLDER = "left-over"
+
+
+class NpmCiFailsAfterWriting(ScriptedNpmCi):
+    """`npm ci` leaves part of `node_modules` and then fails as npm does with no network (`NPM_CI_NO_DNS`).
+
+    Npm fails partway in practice, so a script that wrote nothing would leave the folder absent whether or not an undo
+    ran. `unremovable` also takes the folder's write permission, so no unlink can empty it afterwards.
+    """
+
+    def __init__(self, environ: Mapping[str, str], unremovable: bool = False) -> None:
+        super().__init__(dict(environ))
+        self.unremovable = unremovable
+
+    def answer_npm_ci(self, web: Path) -> CommandResult:
+        partial = web / NODE_MODULES / PARTIAL_PACKAGE_FOLDER
+        partial.mkdir(parents=True)
+        (partial / "held").write_text("")
+        if self.unremovable:
+            partial.chmod(0o500)
+        return NPM_CI_NO_DNS
 
 
 @pytest.fixture(autouse=True)

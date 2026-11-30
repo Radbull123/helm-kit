@@ -273,6 +273,10 @@ class FrontEndPackages:
 
     def _remove_node_modules(self) -> None:
         """An older release's .gitignore may not ignore node_modules, so one left behind makes the next move refuse."""
+        self.remove(NODE_MODULES_NOT_REMOVED)
+
+    def remove(self, failure_message: str) -> None:
+        """Takes `node_modules` away; what cannot be removed fails the step with `failure_message` naming the folder."""
         try:
             shutil.rmtree(self.node_modules)
         except FileNotFoundError:
@@ -280,7 +284,7 @@ class FrontEndPackages:
         except OSError as error:
             # rmtree refuses a link with a bare message in `args` and no system reason in `strerror`.
             reason = error.strerror or error.args[0]
-            raise StepFailed(NODE_MODULES_NOT_REMOVED.format(folder=self.node_modules, error=reason)) from error
+            raise StepFailed(failure_message.format(folder=self.node_modules, error=reason)) from error
 
     def _installed_count(self) -> int:
         record_file = self.folder / INSTALLED_PACKAGES_FILE

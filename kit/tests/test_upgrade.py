@@ -34,6 +34,8 @@ from kit.tests.helm_kit_runs import (
     InterruptedAt,
     NodeAnswers,
     NpmCiFails,
+    NpmCiFailsAfterWriting,
+    PARTIAL_PACKAGE_FOLDER,
     SyncRefused,
     commit_of,
     front_end_manifest,
@@ -591,6 +593,55 @@ def test_upgrade__when_the_wiring_and_the_front_end_both_need_applying__then_one
     wiring_fact, front_end_fact = ".harness/project.json applied: auto-compact off", str(host_project / PROJECT_NODE_MODULES)
     assert applied.text.index(wiring_fact) < applied.text.index(front_end_fact)
     assert (host_project / PROJECT_NODE_MODULES / DEFAULT_FRONT_END_PACKAGE / "package.json").is_file()
+
+
+def stand_before_a_repair(host_project, released_kit, install_environ) -> None:
+    """The project stands on a front-end release with no node_modules; the scripted npm fails the repair."""
+    front_end_release = {**release_files(standard="# STANDARD 2\n"), **front_end_manifest()}
+    stand_on_a_front_end_release_without_its_packages(host_project, released_kit, install_environ, front_end_release)
+
+
+def test_upgrade__when_the_repair_of_the_front_end_fails__then_the_project_is_as_it_was(
+    host_project, released_kit, install_environ
+):
+    stand_before_a_repair(host_project, released_kit, install_environ)
+    before = project_files(host_project)
+
+    outcome = run_helm_kit(
+        ["upgrade", "--project", str(host_project)], install_environ, released_kit,
+        runner=NpmCiFailsAfterWriting(install_environ),
+    )
+
+    assert outcome.exit_code == 1, outcome.text
+    first_line = outcome.text.splitlines()[0]
+    assert first_line.startswith(
+        "upgrade failed: step 'front end' failed: the Control Plane's front end could not be installed: npm ci failed in"
+    )
+    assert "npm error code ENOTFOUND" in first_line
+    assert project_files(host_project) == before
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root removes a folder whatever its mode, so nothing is unremovable")
+def test_upgrade__when_the_undo_of_the_repair_cannot_remove_what_npm_left__then_the_output_names_the_folder_and_the_rm(
+    host_project, released_kit, install_environ
+):
+    stand_before_a_repair(host_project, released_kit, install_environ)
+    node_modules = host_project / PROJECT_NODE_MODULES
+    try:
+        outcome = run_helm_kit(
+            ["upgrade", "--project", str(host_project)], install_environ, released_kit,
+            runner=NpmCiFailsAfterWriting(install_environ, unremovable=True),
+        )
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            (node_modules / PARTIAL_PACKAGE_FOLDER).chmod(0o700)
+
+    assert outcome.exit_code == 1, outcome.text
+    lines = outcome.text.splitlines()
+    assert lines[0].startswith("upgrade failed: step 'front end' failed:")
+    assert "the undo could not put everything back:" in lines
+    note = next(line for line in lines if f"rm -rf {node_modules}" in line)
+    assert note.startswith(f"{node_modules} could not be removed")
 
 
 def release_to_install_by_name(
