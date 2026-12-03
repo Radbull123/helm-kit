@@ -100,7 +100,14 @@ A record opens at `http://127.0.0.1:<port>/<collection>/<id>`, the collection be
 
 The API answers in plain JSON, under `/api`:
 
-- `GET /api/{collection}` lists every record of one kind, in the order memory lists them. The collections are `tasks`, `questions`, `decisions`, `escalations`, `evidence` and `actions`.
+- `GET /api/{collection}` lists the records of one kind. The collections are `tasks`, `questions`, `decisions`, `escalations`, `evidence` and `actions`. With no parameter it lists every record of the kind, in the order memory lists them. A collection takes only these parameters:
+  - `tasks`: `module`; `status`, repeatable; `iteration`, as the roadmap writes it (a number in its digits); `retired`, `true` or `false`; `sort`: `priority`, `created`, `-created`, `id` or `-id`.
+  - `questions`: `module`; `status`, repeatable; `priority`: `P0`, `P1`, `P2`, `P3`, or `none` for any other priority or none; `blocking`, `true` or `false`; `q`, words that must all occur in the title; `sort`: `priority`, `id`, `title`, `status`, `blocking`, `module`, `task` or `created`, each with a leading `-` for descending.
+  - `decisions`: `status`, repeatable; `by`: `owner`, `product`, `lead`, `default` or `inferred`; `q`; `sort`: `id`, `title`, `status`, `by`, `question` or `created`, each with a leading `-` for descending; `limit`, at least 1.
+  - `escalations`, `evidence` and `actions` take none.
+
+  A text value holds 1 to 200 characters and a repeated parameter at most 10 values. The filters given all apply; then `sort` orders the records, those without the sorted value last either way and ties by natural id; then `limit` keeps the first ones. Without `sort` the order is memory's.
+- `GET /api/records` lists every record of every kind, in memory's order (tasks, questions, decisions, escalations, evidence, actions). It takes `id`, repeatable and matched exactly, `q` and `limit`.
 - `GET /api/{collection}/{id}` answers one record, whole. A record asked under another kind's collection answers 308 to its own collection.
 - `GET /api/memory` names the memory folder, its modules and when it was last read. When memory could not be read again since, `reload_failure` gives when and the error's type, and the API keeps answering from the last good read.
 - `GET /api/settings` says how PR numbers link: `pr_url_base` (null when unset) and `pr_repo_name`.
@@ -112,7 +119,7 @@ Every error under `/api` is its HTTP status with one body, sent as `application/
 - 404 for an unknown record id or an unknown path under `/api`;
 - 405 for a method the route does not serve, with `Allow` naming the one it does;
 - 403 for a request whose `Host` is not one the pane answers, on any path;
-- 422 for a parameter that does not validate;
+- 422 for a parameter the route does not take, or a value outside what it allows;
 - 500 when anything fails while answering; nothing of the error reaches the reply, and the API's terminal keeps it.
 
 Three replies under `/api` come from Vite, not the API, so none of them is a problem body:

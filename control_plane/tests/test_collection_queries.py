@@ -103,3 +103,53 @@ def test_collection__when_asked_with_filters__then_it_answers_exactly_the_record
 ):
     reply = api_client(list_project).get(path, params=params)
     assert (reply.status_code, ids_of(reply)) == (200, ids)
+
+
+SORTED = [
+    pytest.param("/api/tasks", {"module": "billing", "sort": "priority"},
+                 ["BIL-901", "BIL-903", "BIL-902", "BIL-907", "BIL-904", "BIL-905", "BIL-906", "BIL-908", "BIL-9010"],
+                 id="tasks by priority: numbers in number order (2 before 10), then text, then none"),
+    pytest.param("/api/tasks", {"module": "billing", "sort": "created"},
+                 ["BIL-901", "BIL-902", "BIL-903", "BIL-905", "BIL-906", "BIL-907", "BIL-908", "BIL-904", "BIL-9010"],
+                 id="tasks by created day, the undated last"),
+    pytest.param("/api/tasks", {"module": "billing", "sort": "-created"},
+                 ["BIL-904", "BIL-901", "BIL-902", "BIL-903", "BIL-905", "BIL-906", "BIL-907", "BIL-908", "BIL-9010"],
+                 id="tasks newest first, the undated still last"),
+    pytest.param("/api/tasks", {"module": "billing", "sort": "id"},
+                 ["BIL-901", "BIL-902", "BIL-903", "BIL-904", "BIL-905", "BIL-906", "BIL-907", "BIL-908", "BIL-9010"],
+                 id="tasks by natural id, not text"),
+    pytest.param("/api/questions", {"sort": "-blocking"},
+                 ["Q-billing-9002", "Q-billing-9003", "Q-billing-9004", "Q-shipping-9001", "Q-billing-9001", "Q-billing-9005",
+                  "Q-shipping-9002"], id="questions not blocking first"),
+    pytest.param("/api/questions", {"sort": "task"},
+                 ["Q-billing-9003", "Q-billing-9002", "Q-billing-9001", "Q-billing-9004", "Q-billing-9005", "Q-shipping-9001",
+                  "Q-shipping-9002"], id="questions by task, those with none last"),
+    pytest.param("/api/decisions", {"sort": "-created"},
+                 ["D-T-9001", "D-L-9001", "D-P-9001", "D-L-9003", "D-L-9002", "D-L-9004"], id="decisions newest first"),
+    pytest.param("/api/decisions", {"sort": "by"},
+                 ["D-L-9002", "D-T-9001", "D-P-9001", "D-L-9003", "D-L-9001", "D-L-9004"],
+                 id="decisions by who decided, as written"),
+]
+
+
+@pytest.mark.parametrize(("path", "params", "ids"), SORTED)
+def test_collection__when_asked_with_a_sort__then_it_answers_in_that_order_with_records_lacking_the_value_last(
+    list_project, path, params, ids
+):
+    reply = api_client(list_project).get(path, params=params)
+    assert (reply.status_code, ids_of(reply)) == (200, ids)
+
+
+LIMITED = [
+    pytest.param("/api/decisions", {"sort": "-created", "limit": 1}, ["D-T-9001"], id="a limit of one, after the sort"),
+    pytest.param("/api/records", {"q": "payee", "limit": 3}, ["BIL-908", "Q-billing-9005", "D-P-9001"],
+                 id="a limit equal to the records matched"),
+]
+
+
+@pytest.mark.parametrize(("path", "params", "ids"), LIMITED)
+def test_collection__when_asked_with_a_limit__then_it_answers_only_the_first_records_of_its_ordered_list(
+    list_project, path, params, ids
+):
+    reply = api_client(list_project).get(path, params=params)
+    assert (reply.status_code, ids_of(reply)) == (200, ids)

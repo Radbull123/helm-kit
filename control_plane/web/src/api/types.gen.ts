@@ -575,6 +575,8 @@ export interface operations {
                 status?: string[];
                 by?: ("owner" | "product" | "lead" | "default" | "inferred") | null;
                 q?: string | null;
+                sort?: ("id" | "status" | "created" | "by" | "question" | "title" | "-id" | "-status" | "-created" | "-by" | "-question" | "-title") | null;
+                limit?: number | null;
             };
             header?: never;
             path?: never;
@@ -997,6 +999,7 @@ export interface operations {
                 priority?: ("P0" | "P1" | "P2" | "P3" | "none") | null;
                 blocking?: boolean | null;
                 q?: string | null;
+                sort?: ("id" | "status" | "created" | "priority" | "blocking" | "module" | "task" | "title" | "-id" | "-status" | "-created" | "-priority" | "-blocking" | "-module" | "-task" | "-title") | null;
             };
             header?: never;
             path?: never;
@@ -1123,6 +1126,7 @@ export interface operations {
             query?: {
                 id?: string[];
                 q?: string | null;
+                limit?: number | null;
             };
             header?: never;
             path?: never;
@@ -1231,6 +1235,7 @@ export interface operations {
                 status?: string[];
                 iteration?: string | null;
                 retired?: boolean | null;
+                sort?: ("priority" | "created" | "-created" | "id" | "-id") | null;
             };
             header?: never;
             path?: never;

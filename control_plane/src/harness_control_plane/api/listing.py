@@ -8,12 +8,14 @@ from typing import Any
 
 from harness_control_plane.api.record_keys import (NO_PRIORITY, PRIORITY_FILTERS, Predicate, author_group, created_day,
                                                    front_text, is_blocking, is_retired, iteration_text, priority_group,
-                                                   ticket_key, words_in_title)
+                                                   priority_rank, ticket_key, words_in_title)
 from harness_control_plane.memory.records import Record
 from harness_control_plane.models import FrozenModel
 
 SORT_DIRECTIONS = ("asc", "desc")
 ASCENDING, DESCENDING = SORT_DIRECTIONS
+DESCENDING_MARK = "-"
+SORT_FIELD, LIMIT_FIELD = "sort", "limit"
 
 
 def never_empty(record: Record) -> bool:
@@ -43,6 +45,11 @@ QUESTION_COLUMNS: dict[str, SortColumn] = {
                        is_empty=lambda record: not front_text(record, "feature")),
     "title": SortColumn(key=lowered_title),
 }
+TASK_COLUMNS: dict[str, SortColumn] = {
+    "priority": SortColumn(key=lambda record: priority_rank(record.front.get("priority"))),
+    "created": SortColumn(key=created_day, is_empty=lambda record: not created_day(record)),
+    "id": SortColumn(key=lambda record: ticket_key(record.id)),
+}
 DECISION_COLUMNS: dict[str, SortColumn] = {
     "id": SortColumn(key=lambda record: ticket_key(record.id)),
     "status": SortColumn(key=lambda record: record.status),
@@ -64,8 +71,8 @@ def sort_records(records: list[Record], column: SortColumn, direction: str) -> l
 
 
 FilterRule = Callable[[Any], Predicate]
-# Query fields that pick no records, so they need no filter rule; empty today, and the sort and limit fields join it.
-UNFILTERED_QUERY_FIELDS: frozenset[str] = frozenset()
+# Query fields that pick no records, so they need no filter rule: the sort orders what the filters kept, the limit cuts it.
+UNFILTERED_QUERY_FIELDS: frozenset[str] = frozenset({SORT_FIELD, LIMIT_FIELD})
 
 
 class ListingRules(FrozenModel):
@@ -107,16 +114,24 @@ def id_in(ids: list[str]) -> Predicate:
     return lambda record: record.id in ids
 
 
-TASK_RULES = ListingRules(filters={"module": module_is, "status": status_in, "iteration": iteration_is, "retired": retired_is})
+TASK_RULES = ListingRules(filters={"module": module_is, "status": status_in, "iteration": iteration_is, "retired": retired_is},
+                          sorts=TASK_COLUMNS)
 QUESTION_RULES = ListingRules(filters={"module": module_is, "status": status_in, "priority": priority_is,
-                                       "blocking": blocking_is, "q": words_in_title})
-DECISION_RULES = ListingRules(filters={"status": status_in, "by": decided_by, "q": words_in_title})
+                                       "blocking": blocking_is, "q": words_in_title}, sorts=QUESTION_COLUMNS)
+DECISION_RULES = ListingRules(filters={"status": status_in, "by": decided_by, "q": words_in_title}, sorts=DECISION_COLUMNS)
 RECORD_RULES = ListingRules(filters={"id": id_in, "q": words_in_title})
 NO_RULES = ListingRules()
 
 
 def listed(records: list[Record], query: FrozenModel, rules: ListingRules) -> list[Record]:
-    """The records every field the query sets lets through; an empty list parameter sets nothing."""
+    """Filter, then order, then cut: the records every field the query sets lets through, in its sort's order, at most
+    `limit` of them; an empty list parameter sets nothing, and no sort keeps memory's order."""
     asked = query.model_dump(exclude_none=True)
-    predicates = [rules.filters[name](value) for name, value in asked.items() if value != []]
-    return [record for record in records if all(predicate(record) for predicate in predicates)]
+    predicates = [rules.filters[name](value) for name, value in asked.items()
+                  if name not in UNFILTERED_QUERY_FIELDS and value != []]
+    kept = [record for record in records if all(predicate(record) for predicate in predicates)]
+    sort, limit = asked.get(SORT_FIELD), asked.get(LIMIT_FIELD)
+    if sort is not None:
+        direction = DESCENDING if sort.startswith(DESCENDING_MARK) else ASCENDING
+        kept = sort_records(kept, rules.sorts[sort.removeprefix(DESCENDING_MARK)], direction)
+    return kept if limit is None else kept[:limit]
