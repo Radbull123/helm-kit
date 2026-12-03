@@ -9,12 +9,13 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 from starlette.status import HTTP_404_NOT_FOUND
 
-from harness_control_plane.api.owner_forms_doc import LOCK_FORM, PREVIEW_FORM, UNLOCK_FORM, form_body
+from harness_control_plane.api.owner_forms_doc import LOCK_FORM, PREVIEW_FORM, UNLOCK_FORM, WRITE_FORM, form_body
 from harness_control_plane.api.owner_replies import OwnerSessionReply, PreviewReply
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, problem_response, problem_responses
 from harness_control_plane.api.responses import OwnerJSONResponse
+from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.owner.forms import CONFIRM_FIELD, CSRF_FIELD, owner_form, unlock_code
-from harness_control_plane.owner.gate import UNLOCK_REFUSALS, OwnerGate
+from harness_control_plane.owner.gate import CONFIRM_REFUSED, CONFIRM_SPENT, UNLOCK_REFUSALS, OwnerGate
 from harness_control_plane.owner.refusal import (
     HTTP_BAD_REQUEST,
     HTTP_CONFLICT,
@@ -22,6 +23,7 @@ from harness_control_plane.owner.refusal import (
     HTTP_TOO_LARGE,
     HTTP_TOO_MANY,
     HTTP_UNSUPPORTED_TYPE,
+    REFUSED_PREFIX,
     OwnerRefused,
     RefusalReason,
 )
@@ -99,3 +101,26 @@ def make_preview(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGate
         return cli_refusal(result)
     confirm = owner_gate.confirm_for(owner.session, form.action, result.preview_digest())
     return owner_reply(PreviewReply(result=result, confirm=confirm), CONFIRM_ONLY)
+
+
+@owner_api_router.post("/writes", response_model=CliResult, responses=ACTION_RESPONSES, openapi_extra=form_body(WRITE_FORM))
+def make_write(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, runner: RunnerDep) -> Response:
+    """The confirm token is spent before the CLI runs, so a double click writes once; memory is read again after every write the
+    gate admitted, before either answer, so the next read shows what the CLI saw."""
+    form = parsed(request, owner_gate, owner_form, owner.fields)
+    match owner_gate.take_confirm(owner.session, form.action, form.confirm):
+        case "invalid":
+            raise owner_gate.refuse(request, CONFIRM_REFUSED)
+        case "spent":
+            owner_gate.record(request, REFUSED_PREFIX + CONFIRM_SPENT.reason, kind=form.action.kind, id=form.action.target_id,
+                              rec_tag=form.action.rec_tag)
+            raise OwnerRefused(CONFIRM_SPENT)
+        case "fresh":
+            pass
+    cache: IndexCache = request.app.state.cache
+    try:
+        result = runner.run(form.action, dry_run=False)
+        record_result(request, owner_gate, form, result)
+    finally:
+        cache.refresh_now()
+    return cli_refusal(result) if result.status == "refused" else owner_reply(result)

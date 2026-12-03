@@ -15,6 +15,7 @@ SCHEMA_REF = "#/components/schemas/{model}"
 LOCK_FORM = "LockForm"
 UNLOCK_FORM = "UnlockForm"
 PREVIEW_FORM = "PreviewForm"
+WRITE_FORM = "WriteForm"
 
 
 class LockForm(FrozenModel):
@@ -45,11 +46,23 @@ class VerdictForm(VerdictAction):
 PreviewForm = Annotated[AnswerForm | VerdictForm, Field(discriminator="kind")]
 
 
+class WriteAnswerForm(AnswerForm):
+    confirm: str
+
+
+class WriteVerdictForm(VerdictForm):
+    confirm: str
+
+
+WriteForm = Annotated[WriteAnswerForm | WriteVerdictForm, Field(discriminator="kind")]
+
+
 # Each form the document names, by its schema's name; a union's members are filed beside it under their own names.
 FORM_ADAPTERS: dict[str, TypeAdapter[Any]] = {
     UNLOCK_FORM: TypeAdapter(UnlockForm),
     LOCK_FORM: TypeAdapter(LockForm),
     PREVIEW_FORM: TypeAdapter(PreviewForm),
+    WRITE_FORM: TypeAdapter(WriteForm),
 }
 
 

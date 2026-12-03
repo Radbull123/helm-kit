@@ -38,6 +38,7 @@ SESSION_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="session")
 CSRF_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="csrf")
 FORM_REFUSED = Refusal(status_code=HTTP_BAD_REQUEST, reason="form")
 CONFIRM_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="confirm")
+CONFIRM_SPENT = Refusal(status_code=HTTP_CONFLICT, reason="confirm spent")
 
 
 class OwnerRequest(FrozenModel):

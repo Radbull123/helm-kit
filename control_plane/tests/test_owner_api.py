@@ -3,6 +3,7 @@ with the one attempts-log line it leaves."""
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import time
@@ -15,8 +16,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from pydantic import BaseModel, ConfigDict
 
-from control_plane.tests.control_plane_runs import PUBLIC_PORT, TEST_OWNER_KEY
+from control_plane.tests.control_plane_runs import NEVER_DUE_SECONDS, PUBLIC_PORT, TEST_OWNER_KEY
 from control_plane.tests.owner_memory import OWNER_QUESTION, QUESTION_TAG, SHOWN_TAG, VERDICT_ON
 from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers by being imported
     ACCESS,
@@ -29,6 +31,8 @@ from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers
     PREVIEWS,
     SESSION,
     UNLOCK,
+    WRITES,
+    WRITTEN,
     MovableClock,
     OwnerLogin,
     ScriptedRunner,
@@ -46,6 +50,7 @@ from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers
     with_last_character_changed,
 )
 from harness_control_plane.layout import ProjectLocations
+from harness_control_plane.owner.attempts import ATTEMPTS_FILE
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKey
 from harness_control_plane.owner.runner import NOT_STARTED_REASON, CliResult
 from harness_control_plane.owner.unlock import UnlockCodes
@@ -238,6 +243,8 @@ CHANGED = CliResult(status="refused", rec_tag=SHOWN_TAG, current_rec_tag=CHANGED
 CANNOT_START = CliResult(status="refused", reason=NOT_STARTED_REASON)
 WITH_AN_EMAIL = CliResult(status="refused", reason="the CLI could not reach billing.lead@example.invalid; tell Helm")
 WITH_AN_EMAIL_SHOWN = "the CLI could not reach [email]; tell Helm"  # the same reason as the scrub leaves it, written out by hand
+# How the hand-off that carries a write to `harness owner` refuses it when nothing takes owner writes (REL-045's relay).
+HAND_OFF_REFUSED = CliResult(status="refused", reason="harness web is not taking owner writes now, so nothing was sent; start harness web and try again")
 # A confirm token's shape, written out by hand: a 10-digit issue time, then the preview digest and the MAC, 64 hex digits each.
 ISSUED_CONFIRM = re.compile(r"[0-9]{10}\.[0-9a-f]{64}\.[0-9a-f]{64}")
 SendAttempt = Callable[[], Response]
@@ -265,6 +272,11 @@ def a_preview(client: TestClient, login: OwnerLogin) -> SendAttempt:
 
 def a_foreign_origin(client: TestClient, login: OwnerLogin) -> SendAttempt:
     return lambda: post_form(client, PREVIEWS, verdict_fields(login.csrf), {**login.headers(), "Origin": "http://evil.test"})
+
+
+def a_write(client: TestClient, login: OwnerLogin) -> SendAttempt:
+    confirm = preview_confirm(client, login, verdict_fields(login.csrf))
+    return lambda: post_form(client, WRITES, verdict_fields(login.csrf, confirm=confirm), login.headers())
 
 
 def test_preview__when_the_cli_previews__then_the_reply_is_its_preview_with_its_confirmation_unchanged(owner_project, owner_key_set):
@@ -333,6 +345,8 @@ CLI_REFUSALS = [
     pytest.param({"previewed": CHANGED}, a_preview, CHANGED.reason, id="changed text on a preview"),
     pytest.param({"previewed": CANNOT_START}, a_preview, NOT_STARTED_REASON, id="a CLI that cannot start"),
     pytest.param({"previewed": WITH_AN_EMAIL}, a_preview, WITH_AN_EMAIL_SHOWN, id="a reason holding an e-mail address"),
+    pytest.param({"written": CHANGED}, a_write, CHANGED.reason, id="changed text on a write"),
+    pytest.param({"written": HAND_OFF_REFUSED}, a_write, HAND_OFF_REFUSED.reason, id="the hand-off refusing a write"),
 ]
 
 
@@ -422,10 +436,21 @@ def cookie_from_before_a_restart(project: ProjectLocations, runner: ScriptedRunn
     return lambda: post_form(restarted, PREVIEWS, verdict_fields(earlier.csrf), earlier.headers())
 
 
+def confirm_of_an_earlier_login(project: ProjectLocations, runner: ScriptedRunner, clock: MovableClock) -> SendAttempt:
+    client = owner_client(owner_app(project, runner=runner, clock=clock))
+    earlier = log_in(client, clock.now)
+    confirm = preview_confirm(client, earlier, verdict_fields(earlier.csrf))
+    assert post_form(client, LOCK, {"csrf": earlier.csrf}, earlier.headers()).status_code == 200
+    clock.advance(1)
+    later = log_in(client, clock.now)
+    return lambda: post_form(client, WRITES, verdict_fields(later.csrf, confirm=confirm), later.headers())
+
+
 REPLAYS = [
     pytest.param(cookie_after_a_lock, "session", id="the cookie after a lock"),
     pytest.param(csrf_of_an_earlier_login, "csrf", id="the CSRF token of an earlier login"),
     pytest.param(cookie_from_before_a_restart, "session", id="a cookie from before a restart"),
+    pytest.param(confirm_of_an_earlier_login, "confirm", id="the confirm token of an earlier login"),
 ]
 
 
@@ -446,6 +471,7 @@ LOGGED_ATTEMPTS = [
     pytest.param(ScriptedRunner, a_preview, "preview", [], id="a preview"),
     pytest.param(partial(ScriptedRunner, previewed=CHANGED), a_preview, f"refused: {CHANGED.reason}", [], id="a refusal of the CLI"),
     pytest.param(partial(ScriptedRunner, previewed=CANNOT_START), a_preview, f"refused: {NOT_STARTED_REASON}", [], id="a CLI that cannot start"),
+    pytest.param(ScriptedRunner, a_write, "written", WRITTEN.commits, id="a write, with its commit"),
 ]
 
 
@@ -460,3 +486,157 @@ def test_owner_attempt__when_made__then_exactly_one_log_line_names_its_result_wi
     send()
 
     assert [(line["result"], line["commits"]) for line in attempt_lines(owner_project)[lines_before:]] == [(result, commits)]
+
+
+CONFIRM_LIFETIME = 600  # ten minutes, written out so a changed constant in the code goes red here
+# Past Python's 4300-digit limit on reading an integer: an issue time of any length is refused as not fresh anyway, so only the
+# length rule stands between this one and a crash.
+OVERLONG_ISSUE_TIME = "1" * 4301
+OTHER_WORDS = "Keep the invoices for three years."
+
+
+@pytest.mark.parametrize("waited", [0, CONFIRM_LIFETIME], ids=["at once", "ten minutes later"])
+def test_write__when_confirmed_within_ten_minutes_of_its_preview__then_it_runs_once(owner_project, owner_key_set, waited):
+    runner, clock = ScriptedRunner(), MovableClock()
+    client = owner_client(owner_app(owner_project, runner=runner, clock=clock))
+    login = log_in(client, clock.now)
+    confirm = preview_confirm(client, login, verdict_fields(login.csrf))
+    clock.advance(waited)
+
+    reply = post_form(client, WRITES, verdict_fields(login.csrf, confirm=confirm), login.headers())
+
+    assert (reply.status_code, reply.json().get("status"), len(runner.writes())) == (200, "written", 1)
+
+
+def test_write__when_its_confirm_was_spent__then_nothing_runs(owner_project, owner_key_set):
+    runner = ScriptedRunner()
+    client = owner_client(owner_app(owner_project, runner=runner))
+    login = log_in(client, time.time())
+    confirm = preview_confirm(client, login, verdict_fields(login.csrf))
+    first = post_form(client, WRITES, verdict_fields(login.csrf, confirm=confirm), login.headers())
+
+    again = post_form(client, WRITES, verdict_fields(login.csrf, confirm=confirm), login.headers())
+
+    assert first.status_code == 200, first.text
+    assert (again.status_code, again.json().get("reason"), len(runner.writes())) == (409, "confirm spent", 1)
+
+
+def no_confirmation(fields: dict[str, str], confirm: str, clock: MovableClock) -> dict[str, str]:
+    return fields
+
+
+def one_character_off(fields: dict[str, str], confirm: str, clock: MovableClock) -> dict[str, str]:
+    return {**fields, "confirm": with_last_character_changed(confirm)}
+
+
+def an_overlong_issue_time(fields: dict[str, str], confirm: str, clock: MovableClock) -> dict[str, str]:
+    return {**fields, "confirm": OVERLONG_ISSUE_TIME + confirm[confirm.index("."):]}
+
+
+def a_second_past_ten_minutes(fields: dict[str, str], confirm: str, clock: MovableClock) -> dict[str, str]:
+    clock.advance(CONFIRM_LIFETIME + 1)
+    return {**fields, "confirm": confirm}
+
+
+def other_words(fields: dict[str, str], confirm: str, clock: MovableClock) -> dict[str, str]:
+    return {**fields, "confirm": confirm, "words": OTHER_WORDS}
+
+
+def a_verdict_s_confirm_on_an_answer(fields: dict[str, str], confirm: str, clock: MovableClock) -> dict[str, str]:
+    return {**answer_fields(fields["csrf"]), "confirm": confirm}
+
+
+@pytest.mark.parametrize("changed", [no_confirmation, one_character_off, an_overlong_issue_time, a_second_past_ten_minutes, other_words,
+                                     a_verdict_s_confirm_on_an_answer],
+                         ids=["none", "one character off", "an issue time too long to read", "601 seconds old", "made for other words",
+                              "a verdict's confirm on an answer"])
+def test_write__when_its_confirm_does_not_match_its_preview__then_nothing_runs(owner_project, owner_key_set, changed):
+    runner, clock = ScriptedRunner(), MovableClock()
+    client = owner_client(owner_app(owner_project, runner=runner, clock=clock))
+    login = log_in(client, clock.now)
+    fields = verdict_fields(login.csrf, verdict="no", words=OWNER_WORDS)
+    confirm = preview_confirm(client, login, fields)
+
+    reply = post_form(client, WRITES, changed(fields, confirm, clock), login.headers())
+
+    assert (reply.status_code, reply.json().get("reason"), runner.writes()) == (403, "confirm", [])
+
+
+@pytest.mark.parametrize("cli_answer", [WRITTEN, CHANGED], ids=["written", "refused because the record changed"])
+def test_write__when_the_cli_answered__then_the_next_read_shows_memory_as_the_cli_left_it(owner_project, owner_key_set, cli_answer):
+    decision = owner_project.memory_dir / "decisions" / f"{VERDICT_ON}.md"
+
+    def the_record_changes_under_the_owner() -> None:
+        decision.write_text(decision.read_text().replace("status: pending-review", "status: active"))
+
+    runner = ScriptedRunner(written=cli_answer, on_write=the_record_changes_under_the_owner)
+    client = owner_client(owner_app(owner_project, runner=runner, refresh_seconds=NEVER_DUE_SECONDS))
+    login = log_in(client, time.time())
+    before = client.get(f"/api/decisions/{VERDICT_ON}").json()["status"]
+    confirm = preview_confirm(client, login, verdict_fields(login.csrf))
+
+    post_form(client, WRITES, verdict_fields(login.csrf, confirm=confirm), login.headers())
+
+    assert (before, client.get(f"/api/decisions/{VERDICT_ON}").json()["status"]) == ("pending-review", "active")
+
+
+# Reads a browser makes while unlocked; none may carry a secret of the login. Task 7 adds the target read.
+OWNER_FLOW_READS = [ACCESS, "/api/memory", f"/api/decisions/{VERDICT_ON}"]
+
+
+class OwnerFlow(BaseModel):
+    """Every reply of one owner flow, by where the contract lets a secret appear, and every secret the flow carried."""
+
+    model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    granted: Response  # the CSRF token in its body, the cookie in its Set-Cookie
+    session: Response  # the CSRF token in its body
+    previewed: Response  # the confirm token in its body
+    others: list[Response]  # the write, the spent write's problem, the reads, the lock: no secret anywhere
+    secrets: dict[str, str]
+
+
+def carry_out_an_owner_flow(client: TestClient) -> OwnerFlow:
+    code = fresh_code(time.time())
+    granted = unlock(client, code)
+    cookie = granted.cookies[COOKIE_NAME]
+    client.cookies.clear()
+    csrf = granted.json()["csrf"]
+    with_login = {"Cookie": f"{COOKIE_NAME}={cookie}"}
+    session = client.get(SESSION, headers=with_login)
+    fields = verdict_fields(csrf, verdict="no", words=OWNER_WORDS)
+    previewed = post_form(client, PREVIEWS, fields, with_login)
+    confirm = previewed.json()["confirm"]
+    written = post_form(client, WRITES, {**fields, "confirm": confirm}, with_login)
+    spent = post_form(client, WRITES, {**fields, "confirm": confirm}, with_login)
+    reads = [client.get(path, headers=with_login) for path in OWNER_FLOW_READS]
+    locked = post_form(client, LOCK, {"csrf": csrf}, with_login)
+    return OwnerFlow(granted=granted, session=session, previewed=previewed, others=[written, spent, *reads, locked],
+                     secrets={"key": TEST_OWNER_KEY, "code": code, "cookie": cookie, "csrf": csrf, "confirm": confirm})
+
+
+def without_field(reply: Response, name: str) -> str:
+    return json.dumps({field: value for field, value in reply.json().items() if field != name})
+
+
+def header_lines(reply: Response, except_name: str = "") -> list[str]:
+    return [f"{name}: {value}" for name, value in reply.headers.items() if name != except_name]
+
+
+def test_owner_flow__when_carried_out__then_each_secret_appears_only_where_the_contract_puts_it(owner_project, owner_key_set):
+    flow = carry_out_an_owner_flow(owner_client(owner_app(owner_project, runner=ScriptedRunner())))
+
+    shown = [without_field(flow.granted, "csrf"), without_field(flow.session, "csrf"), without_field(flow.previewed, "confirm"),
+             *(reply.text for reply in flow.others), *header_lines(flow.granted, except_name="set-cookie"),
+             *(line for reply in [flow.session, flow.previewed, *flow.others] for line in header_lines(reply))]
+
+    assert [reply.status_code for reply in flow.others] == [200, 409, *[200] * len(OWNER_FLOW_READS), 200]
+    assert [name for name, secret in flow.secrets.items() if any(secret in text for text in shown)] == []
+
+
+def test_owner_log__when_an_owner_flow_is_carried_out__then_it_holds_no_secret_and_none_of_the_owner_s_words(owner_project, owner_key_set):
+    flow = carry_out_an_owner_flow(owner_client(owner_app(owner_project, runner=ScriptedRunner())))
+
+    log_text = (owner_project.workspace_root / ATTEMPTS_FILE).read_text()
+
+    assert [name for name, secret in {**flow.secrets, "words": OWNER_WORDS}.items() if secret in log_text] == []

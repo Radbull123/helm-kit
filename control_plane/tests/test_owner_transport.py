@@ -22,6 +22,7 @@ from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers
     PREVIEWS,
     SESSION,
     UNLOCK,
+    WRITES,
     MovableClock,
     ScriptedRunner,
     attempt_results,
@@ -34,8 +35,8 @@ from harness_control_plane.models import FrozenModel
 
 pytestmark = pytest.mark.usefixtures("owner_key_set")
 
-OWNER_POSTS = [UNLOCK, LOCK, PREVIEWS]  # every owner POST; each later task adds its route here, so every header case runs on it
-SESSION_FIRST_POSTS = [LOCK, PREVIEWS]  # the owner POSTs that check a login before reading a body
+OWNER_POSTS = [UNLOCK, LOCK, PREVIEWS, WRITES]  # every owner POST; each later task adds its route here, so every header case runs on it
+SESSION_FIRST_POSTS = [LOCK, PREVIEWS, WRITES]  # the owner POSTs that check a login before reading a body
 PAGE_PREVIEW = "/owner/preview"  # the pages' door to the same gate
 PROBE_FORM = b"csrf=any"
 PADDING_FIELD = b"&pad="
