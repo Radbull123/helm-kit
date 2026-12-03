@@ -28,7 +28,9 @@ export function recordPath(record: RecordRef): string {
   return `/${RECORD_COLLECTIONS[record.kind]}/${encodeURIComponent(record.id)}`;
 }
 
-// The board the server still draws; a later slice moves it to /modules/<module>/board.
+export const BOARD_ROUTE_PATH = '/modules/:module/board';
+
+/** A module's board, drawn by the app; the server's `/board/<module>` page is left unlinked until it is removed. */
 export function boardPath(module: string): string {
-  return `/board/${encodeURIComponent(module)}`;
+  return `/modules/${encodeURIComponent(module)}/board`;
 }
