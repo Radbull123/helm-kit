@@ -30,3 +30,14 @@ def test_owner_render__when_a_pass_through_field_holds_a_value__then_only_a_full
     rendered = OwnerJSONResponse({field: value}, protocol_fields=frozenset({field})).body
 
     assert json.loads(rendered)[field] == sent
+
+
+@pytest.mark.parametrize(("content", "declared", "sent"), [
+    pytest.param({"csrf": DIGIT_CSRF}, {"confirm"}, {"csrf": "[number]"}, id="a csrf at a top-level field the route did not declare"),
+    pytest.param({"nested": {"csrf": DIGIT_CSRF}}, {"csrf"}, {"nested": {"csrf": "[number]"}},
+                 id="a csrf one level down, under a name the route declared at the top"),
+])
+def test_owner_render__when_a_shaped_value_sits_outside_the_declared_top_level_fields__then_it_is_scrubbed(content, declared, sent):
+    rendered = OwnerJSONResponse(content, protocol_fields=frozenset(declared)).body
+
+    assert json.loads(rendered) == sent
