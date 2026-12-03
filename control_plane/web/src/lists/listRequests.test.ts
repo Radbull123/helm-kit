@@ -48,3 +48,11 @@ test.each<[string, CountedRequests<object, string>, Readonly<Record<string, obje
 ])('requestsOf__when_%s__then_each_facet_leaves_out_only_its_own_filter_and_equal_ones_are_one_read', (_case, requests, facets, reads) => {
   expect([requests.facets, distinctReads(requests)]).toEqual([facets, reads]);
 });
+
+test('boardParams__when_a_status_and_an_iteration_are_chosen__then_the_iteration_chips_ask_without_either', () => {
+  const requests = boardParams('billing', readChosen({ status: 'blocked', iteration: 'I1' }, BOARD_ADDRESS));
+  expect([requests.facets, distinctReads(requests)]).toEqual([
+    { iteration: { module: 'billing', retired: false, sort: 'priority' } },
+    2,
+  ]);
+});
