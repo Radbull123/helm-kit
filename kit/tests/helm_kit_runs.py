@@ -395,6 +395,38 @@ def front_end_prerequisites(request: pytest.FixtureRequest) -> None:
         pytest.fail(FRONT_END_PACKAGES_MISSING)
 
 
+DOCKER_MARKER = "docker"
+DOCKER_COMPOSE_MISSING = (
+    "docker compose v2 is not available; install Docker Desktop (https://docs.docker.com/desktop/) or Docker Engine "
+    "with the compose plugin"
+)
+DOCKER_DAEMON_DOWN = "the docker daemon does not answer; start Docker Desktop or the docker service"
+
+
+def require_docker_compose() -> None:
+    """A `docker` test fails, never skips, without the Docker CLI and compose: a skipped one would read as a pass."""
+    if not ToolRunner(dict(os.environ)).run(["docker", "compose", "version"]).ok:
+        pytest.fail(DOCKER_COMPOSE_MISSING)
+
+
+def require_docker_daemon() -> None:
+    """A daemon that does not answer fails the test that starts containers, never skips it."""
+    if not ToolRunner(dict(os.environ)).run(["docker", "info"]).ok:
+        pytest.fail(DOCKER_DAEMON_DOWN)
+
+
+@pytest.fixture(autouse=True)
+def docker_prerequisites(request: pytest.FixtureRequest) -> None:
+    if request.node.get_closest_marker(DOCKER_MARKER) is not None:
+        require_docker_compose()
+
+
+@pytest.fixture
+def docker_daemon() -> None:
+    """The tests that start containers ask for this."""
+    require_docker_daemon()
+
+
 def run_helm_kit(
     argv: Sequence[str],
     environ: Mapping[str, str],

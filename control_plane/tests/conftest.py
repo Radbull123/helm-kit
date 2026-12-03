@@ -19,6 +19,8 @@ from control_plane.tests.record_memory import FIXED_DATE_ENVIRON, RECORD_MEMORY_
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.owner.keys import KEY_NAME
 from kit.tests.helm_kit_runs import (
+    docker_daemon,  # noqa: F401 - a fixture registers by being imported
+    docker_prerequisites,  # noqa: F401 - a fixture registers by being imported
     front_end_prerequisites,  # noqa: F401 - a fixture registers by being imported
     isolated_git_environ,
     make_repo,

@@ -1,0 +1,56 @@
+# The Control Plane as two containers published on this host's loopback: the front end (web) and the API (api).
+# `harness web` sets every variable; a bare `docker compose up` refuses, naming the first one missing (each is required at
+# its first use). Compose runs with this folder as its project directory, so a project's .env is never read for interpolation.
+name: ${HELM_CP_NAME:?harness web sets it; start the Control Plane with harness web}
+
+x-health: &health {interval: 2s, timeout: 6s, retries: 30}
+# Each folder at its host path, and never one compose made: a missing folder refuses instead.
+x-bind: &bind {type: bind, bind: {create_host_path: false}}
+
+services:
+  api:
+    build: {context: .., dockerfile: control_plane/api.Dockerfile}
+    pull_policy: build
+    init: true
+    user: "${HELM_CP_UID:?harness web sets it; start the Control Plane with harness web}:${HELM_CP_GID:?harness web sets it; start the Control Plane with harness web}"
+    environment:
+      HOME: /tmp
+      PYTHONDONTWRITEBYTECODE: "1"
+      # The code runs from the mounted release, so a source change never needs a new image.
+      PYTHONPATH: ${HELM_CP_PROJECT:?harness web sets it; start the Control Plane with harness web}/harness/control_plane/src
+      HELM_WEB_PORT: ${HELM_WEB_PORT:?harness web sets it; start the Control Plane with harness web}
+      HELM_API_PORT: ${HELM_API_PORT:?harness web sets it; start the Control Plane with harness web}
+      HELM_CP_CALLS: ${HELM_CP_CALLS:?harness web sets it; start the Control Plane with harness web}
+      HELM_CP_NAME: ${HELM_CP_NAME}
+      HARNESS_WEB_MEMORY_ROOT: ${HELM_CP_MEMORY:?harness web sets it; start the Control Plane with harness web}
+      # The value settings pass through by name when the launching shell sets them; nothing else does.
+      HARNESS_WEB_REFRESH_SECONDS:
+      HARNESS_WEB_FEATURE_PREFIXES:
+      HARNESS_WEB_PR_URL_BASE:
+      HARNESS_WEB_PR_REPO_NAME:
+      HARNESS_WEB_GIT_TIMEOUT_SECONDS:
+      HARNESS_WEB_SETTINGS_FILE:
+    command: [uvicorn, --factory, "harness_control_plane.serve:app", --host, 0.0.0.0, --port, "${HELM_API_PORT}", --no-proxy-headers,
+              --no-access-log, --log-level, warning, --timeout-graceful-shutdown, "5"]
+    ports: [{target: "${HELM_API_PORT}", published: "${HELM_API_PORT}", host_ip: 127.0.0.1}]
+    # The memory is read-only: only `harness owner` on the host writes it.
+    volumes:
+      - {<<: *bind, source: .., target: "${HELM_CP_PROJECT}/harness", read_only: true}
+      - {<<: *bind, source: "${HELM_CP_MEMORY}", target: "${HELM_CP_MEMORY}", read_only: true}
+      - {<<: *bind, source: "${HELM_CP_STATE:?harness web sets it; start the Control Plane with harness web}", target: "${HELM_CP_STATE}"}
+      - {<<: *bind, source: "${HELM_CP_PROJECT}/.harness/project.json", target: "${HELM_CP_PROJECT}/.harness/project.json", read_only: true}
+    healthcheck:
+      <<: *health
+      test: [CMD, python, -I, -c, "import urllib.request as u; r = u.Request('http://127.0.0.1:${HELM_API_PORT}/api/memory', headers={'Host': '127.0.0.1:${HELM_WEB_PORT}'}); raise SystemExit(0 if u.urlopen(r, timeout=5).status == 200 else 1)"]
+
+  web:
+    build: {context: web}
+    pull_policy: build
+    init: true
+    user: node
+    environment: {HELM_WEB_HOST: 0.0.0.0, HELM_WEB_PORT: "${HELM_WEB_PORT}", HELM_CP_API_ORIGIN: "http://api:${HELM_API_PORT}"}
+    ports: [{target: "${HELM_WEB_PORT}", published: "${HELM_WEB_PORT}", host_ip: 127.0.0.1}]
+    depends_on: {api: {condition: service_healthy}}
+    healthcheck:
+      <<: *health
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:${HELM_WEB_PORT}/').then((reply) => process.exit(reply.ok ? 0 : 1), () => process.exit(1))"]

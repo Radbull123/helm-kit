@@ -68,6 +68,7 @@ testpaths = ["kit/tests", "control_plane/tests"]
 pythonpath = ["."]
 markers = [
     "live: calls a real model; costs money and needs network",
-    "front_end: needs node, npm and control_plane/web/node_modules; such a test fails, never skips, when one is missing",
+    "docker: needs the Docker CLI with compose v2, and a running daemon for the tests that start containers; such a test fails, never skips, when one is missing (deselect with -m \"not docker\" on a machine without Docker)",
+    "front_end: needs node and control_plane/web/node_modules (npm ci --ignore-scripts); such a test fails, never skips, when one is missing",
     "e2e: drives a real browser, headless, through the real launcher; needs the Playwright browser as well as front_end's prerequisites, and fails, never skips, when one is missing",
 ]

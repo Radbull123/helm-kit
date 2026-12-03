@@ -11,6 +11,8 @@ from kit.tests.helm_kit_runs import (
     INSTALL_OPTIONS,
     STAND_IN_NODE,
     STAND_IN_NPM,
+    docker_daemon,  # noqa: F401 - a fixture registers by being imported
+    docker_prerequisites,  # noqa: F401 - a fixture registers by being imported
     front_end_prerequisites,  # noqa: F401 - a fixture registers by being imported
     isolated_git_environ,
     make_repo,

@@ -1,0 +1,6 @@
+# Adds the project's own .env, read-only, to the API: the owner key lives there and nowhere else. `harness web` passes this
+# file only when <project>/.env exists.
+services:
+  api:
+    volumes:
+      - {type: bind, source: "${HELM_CP_PROJECT:?harness web sets it; start the Control Plane with harness web}/.env", target: "${HELM_CP_PROJECT}/.env", read_only: true, bind: {create_host_path: false}}
