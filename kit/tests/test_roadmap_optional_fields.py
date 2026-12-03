@@ -6,12 +6,19 @@ The hooks are started as Claude Code starts them, through `run_hook`.
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
 import pytest
 
+from helm_kit.runner import CommandResult, ToolRunner
+from kit.tests.helm_kit_runs import REPOSITORY_ROOT
 from kit.tests.hook_runs import MEMORY_FOLDER, denial, run_hook, tool_call
 from kit.tests.roadmap_runs import MODULE, feature, roadmap, roadmap_text
 
 GUARD_HOOK = "memory_guard.py"
+FRONTMATTER_HOOK = "memory_frontmatter.py"
+RENDER_SCRIPT = REPOSITORY_ROOT / "bin" / "render_roadmap.py"
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
 RATED = feature("BIL-001", labels=["ui"], severity="minor")
 
@@ -69,3 +76,34 @@ def test_roadmap_edit__when_it_sets_no_cli_only_field_on_a_roadmap_whose_feature
     reason = denial(run_hook(hook_project, GUARD_HOOK, tool_call(hook_project, "Edit", summary_edit), git_environ))
 
     assert reason is None
+
+
+@pytest.mark.parametrize("features", [[feature("BIL-001")], [RATED]], ids=["without", "with"])
+def test_frontmatter_hook__when_features_carry_labels_and_severity_or_not__then_it_reports_no_problem(
+    hook_project, git_environ, features
+):
+    path = hook_project / MEMORY_FOLDER / ROADMAP_FILE
+    path.write_text(roadmap_text(roadmap(features)))
+    written = {"file_path": str(path), "content": path.read_text()}
+
+    checked = run_hook(hook_project, FRONTMATTER_HOOK, tool_call(hook_project, "Write", written), git_environ)
+
+    assert checked.output == {}
+
+
+def rendered_page(memory: Path, environ: dict[str, str], features: list[dict]) -> CommandResult:
+    module_folder = memory / "modules" / MODULE
+    module_folder.mkdir(parents=True)
+    (module_folder / "roadmap.json").write_text(roadmap_text(roadmap(features)))
+    return ToolRunner(environ).run([sys.executable, str(RENDER_SCRIPT), str(module_folder)], cwd=memory)
+
+
+def test_roadmap_page__when_features_carry_labels_and_severity__then_it_is_the_page_of_the_roadmap_without_them(
+    tmp_path, git_environ
+):
+    without = rendered_page(tmp_path / "plain", git_environ, [feature("BIL-001")])
+    carrying = rendered_page(tmp_path / "carrying", git_environ, [RATED])
+
+    assert (without.exit_code, carrying.exit_code) == (0, 0), (without, carrying)
+    assert "BIL-001" in carrying.stdout
+    assert carrying.stdout == without.stdout
