@@ -2853,14 +2853,18 @@ def labels_in_use(memory: Memory, module: str | None = None) -> dict[str, int]:
     return dict(Counter(word for words in words_by_record for word in set(words)))
 
 
+def most_used_first(counts: dict[str, int]) -> list[str]:
+    """The words of `counts` the most used first, then by name."""
+    return sorted(counts, key=lambda word: (-counts[word], word))
+
+
 def render_labels(memory: Memory, module: str | None) -> str:
     """One line per word in use, `<count>  <word>`, the most used first, then by name."""
     in_use = labels_in_use(memory, memory.require_module(module) if module else None)
     if not in_use:
         return NO_LABELS_IN_USE
-    ranked = sorted(in_use.items(), key=lambda item: (-item[1], item[0]))
-    width = len(str(ranked[0][1]))
-    return "\n".join(f"{count:>{width}}  {one_line(word)}" for word, count in ranked)
+    count_width = len(str(max(in_use.values())))
+    return "\n".join(f"{in_use[word]:>{count_width}}  {one_line(word)}" for word in most_used_first(in_use))
 
 
 def close_words(first: str, second: str) -> bool:
@@ -2873,7 +2877,11 @@ def close_words(first: str, second: str) -> bool:
     shorter, longer = sorted((plain_first, plain_second), key=len)
     if len(longer) - len(shorter) > 1:
         return False
-    mismatch = next((index for index, (shorter_character, longer_character) in enumerate(zip(shorter, longer)) if shorter_character != longer_character), len(shorter))
+    mismatch = len(shorter)
+    for index, (shorter_character, longer_character) in enumerate(zip(shorter, longer)):
+        if shorter_character != longer_character:
+            mismatch = index
+            break
     rest_of_shorter = shorter[mismatch:] if len(longer) > len(shorter) else shorter[mismatch + 1:]
     return rest_of_shorter == longer[mismatch + 1:]
 
@@ -2881,10 +2889,11 @@ def close_words(first: str, second: str) -> bool:
 def near_duplicate_warnings(in_use: dict[str, int], labels: list[str]) -> dict[str, list[str]]:
     """For each label not itself in use, the words in use it is close to as `word (N records)`: the most used first, then by name."""
     warnings: dict[str, list[str]] = {}
+    ranked_words = most_used_first(in_use)
     for label in labels:
         if label in in_use:
             continue
-        close = sorted((word for word in in_use if close_words(label, word)), key=lambda word: (-in_use[word], word))
+        close = [word for word in ranked_words if close_words(label, word)]
         if close:
             warnings[label] = [f"{one_line(word)} ({in_use[word]} {'record' if in_use[word] == 1 else 'records'})" for word in close]
     return warnings
@@ -2927,6 +2936,21 @@ class FeatureChange:
     remove_labels: list[str] = field(default_factory=list)
     severity: str | None = None
 
+    def names_a_change(self) -> bool:
+        return any(value is not None for value in (self.status, self.priority, self.passes_review, self.severity)) or bool(self.add_labels or self.remove_labels)
+
+
+def stored_severity(word: str | None) -> str | None:
+    """The value a severity word is stored as: `none` is no value, and no value leaves no key."""
+    return None if word == NO_SEVERITY else word
+
+
+def change_optional_field(feature: dict, changes: list[str], name: str, current: list[str] | str | None, new: list[str] | str | None) -> None:
+    """Set an optional field and record the change line when `new` differs from `current`."""
+    if new != current:
+        changes.append(f"{name} {yaml_value(current)} → {yaml_value(new)}")
+        set_optional(feature, name, new)
+
 
 def build_feature_change(memory: Memory, module: str, feature_id: str, requested: FeatureChange, why: str | None) -> RecordWrite:
     roadmap = memory.roadmap(module)
@@ -2943,16 +2967,9 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
             feature[field_name] = new_value
     if requested.add_labels or requested.remove_labels:
         current_labels = as_list(feature.get("labels"))
-        new_labels = labels_after(current_labels, requested.add_labels, requested.remove_labels)
-        if new_labels != current_labels:
-            changes.append(f"labels {yaml_value(current_labels)} → {yaml_value(new_labels)}")
-            set_optional(feature, "labels", new_labels)
+        change_optional_field(feature, changes, "labels", current_labels, labels_after(current_labels, requested.add_labels, requested.remove_labels))
     if requested.severity is not None:
-        current_severity = feature.get("severity")
-        new_severity = None if requested.severity == NO_SEVERITY else requested.severity
-        if new_severity != current_severity:
-            changes.append(f"severity {yaml_value(current_severity)} → {yaml_value(new_severity)}")
-            set_optional(feature, "severity", new_severity)
+        change_optional_field(feature, changes, "severity", feature.get("severity"), stored_severity(requested.severity))
     if not changes:
         raise refuse(f"nothing to change in {feature_id}")
     if requested.status == "done":
@@ -3100,7 +3117,7 @@ def build_feature_addition(memory: Memory, module: str, requested_id: str, new: 
         feature_id, new.iteration, title, NEW_FEATURE_STATUS, priority, new.depends_on, new.parallel_with, new.acceptance, new.decision_refs, False, None, new.legacy_ids,
     ), strict=True))
     set_optional(feature, "labels", new.labels)
-    set_optional(feature, "severity", None if new.severity == NO_SEVERITY else new.severity)
+    set_optional(feature, "severity", stored_severity(new.severity))
     roadmap.data.setdefault("features", []).append(feature)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=f"add: {title}", record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
@@ -6860,15 +6877,14 @@ def build_parser() -> argparse.ArgumentParser:
 ADD_ONLY_FEATURE_OPTIONS = {"--decision-refs": "decision_refs", "--legacy-ids": "legacy_ids"}
 
 
-def decided_change_request(args: argparse.Namespace) -> DecidedChange | None:
+def decided_change_request(args: argparse.Namespace, cli_change: FeatureChange) -> DecidedChange | None:
     """What an existing feature's decided change names, or None when it names nothing and no decision; such a change travels alone with its decision."""
     depends_on = comma_list(args.depends_on) if args.depends_on is not None else None
     parallel_with = comma_list(args.parallel_with) if args.parallel_with is not None else None
     requested = DecidedChange(depends_on, parallel_with, args.title, args.decision, args.iteration, args.acceptance)
     if not (requested.names_a_change() or args.decision):
         return None
-    cli_only_change = args.status is not None or args.priority is not None or args.passes_review is not None or args.label or args.remove_label or args.severity is not None
-    if cli_only_change:
+    if cli_change.names_a_change():
         raise refuse(
             "one change at a time: --decision goes with --depends-on, --parallel-with or --title, with --iteration or --acceptance, or alone to add the decision ref; "
             "change status, priority, passes_review, labels or severity in a separate call"
@@ -6896,7 +6912,10 @@ def new_feature_request(args: argparse.Namespace) -> NewFeature:
     refuse_repeated_ids("--depends-on", depends_on)
     refuse_repeated_ids("--parallel-with", parallel_with)
     refuse_repeated_ids("--acceptance", [acceptance_item_id(item) for item in args.acceptance])
-    return NewFeature(args.iteration, args.title, args.priority, depends_on, parallel_with, args.acceptance, comma_list(args.decision_refs), comma_list(args.legacy_ids), args.label, args.severity)
+    return NewFeature(
+        iteration=args.iteration, title=args.title, priority=args.priority, depends_on=depends_on, parallel_with=parallel_with, acceptance=args.acceptance,
+        decision_refs=comma_list(args.decision_refs), legacy_ids=comma_list(args.legacy_ids), labels=args.label, severity=args.severity,
+    )
 
 
 def run_complete(memory: Memory, module: str, item_id: str | None) -> int:
@@ -7009,12 +7028,14 @@ def main(argv: list[str]) -> int:
             written = write_record(memory, lambda: build_feature_addition(memory, module, args.feature_id, new_feature, args.why), module)
         else:
             refuse_add_only_options(args)
-            decided = decided_change_request(args)
+            cli_change = FeatureChange(
+                status=args.status, priority=args.priority, passes_review=args.passes_review, add_labels=args.label, remove_labels=args.remove_label, severity=args.severity,
+            )
+            decided = decided_change_request(args, cli_change)
             if decided:
                 written = write_record(memory, lambda: build_decided_change(memory, module, args.feature_id, decided, args.why), module)
             else:
-                requested = FeatureChange(args.status, args.priority, args.passes_review, args.label, args.remove_label, args.severity)
-                written = write_record(memory, lambda: build_feature_change(memory, module, args.feature_id, requested, args.why), module)
+                written = write_record(memory, lambda: build_feature_change(memory, module, args.feature_id, cli_change, args.why), module)
         print(written.printed)
         warn_near_duplicates(close_labels, module, written.record_id)
     elif command == "iteration":

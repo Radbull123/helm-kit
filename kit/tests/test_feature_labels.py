@@ -110,9 +110,11 @@ def test_feature_severity__when_the_word_is_not_one_of_the_four_or_none__then_it
 def test_feature_severity__when_set_and_when_priority_is_set__then_neither_changes_the_other(project, git_environ):
     bare = feature_of(project, "BIL-001")
 
-    assert run_harness(project, git_environ, [*FEATURE_CALL, "--severity", "major"]).exit_code == 0
+    severity_set = run_harness(project, git_environ, [*FEATURE_CALL, "--severity", "major"])
+    assert severity_set.exit_code == 0, severity_set
     rated = feature_of(project, "BIL-001")
-    assert run_harness(project, git_environ, [*FEATURE_CALL, "--priority", "5"]).exit_code == 0
+    priority_set = run_harness(project, git_environ, [*FEATURE_CALL, "--priority", "5"])
+    assert priority_set.exit_code == 0, priority_set
     reprioritised = feature_of(project, "BIL-001")
 
     assert rated == {**bare, "severity": "major"}
