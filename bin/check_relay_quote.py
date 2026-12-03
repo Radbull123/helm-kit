@@ -88,7 +88,7 @@ class Verdict:
     accepted: bool
     reason: str
     typed_text: str | None = None
-    named_questions: tuple[str, ...] = ()
+    named_ids: tuple[str, ...] = ()
     rec_tags: tuple[str, ...] = ()
     approval_only: bool = False
     statement: str | None = None
@@ -369,7 +369,7 @@ def main(argv: list[str]) -> int:
     with LiveGuard() as guard:
         verdict = check_quote(transcript, arguments.line, arguments.words, default_projects_roots(), arguments.question)
         print(f"{'ACCEPTED' if verdict.accepted else 'REFUSED'}: {transcript}:{arguments.line} · {verdict.reason}")
-        print(f"names: {', '.join(verdict.named_questions) or 'none'} · rec tags: {', '.join(verdict.rec_tags) or 'none'} · approval-only: {'yes' if verdict.approval_only else 'no'}")
+        print(f"names: {', '.join(verdict.named_ids) or 'none'} · rec tags: {', '.join(verdict.rec_tags) or 'none'} · approval-only: {'yes' if verdict.approval_only else 'no'}")
         print(f"statement: {verdict.statement or 'none'}")
     if guard.invalid:
         print(f"RUN: INVALID ({guard.invalid})")

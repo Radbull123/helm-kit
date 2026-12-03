@@ -39,5 +39,6 @@ def laid_out_project(tmp_path: Path, environ: Mapping[str, str]) -> Path:
 
 
 def run_project_script(project: Path, environ: Mapping[str, str], script: str, arguments: list[str]) -> CommandResult:
-    """A script of the project's harness copy, run as Helm runs it: from the project, by its installed path."""
-    return ToolRunner(dict(environ)).run([sys.executable, str(project / "harness" / "bin" / script), *arguments], cwd=project)
+    """A script of the project's harness copy, run as Helm runs it: from the project, by its installed path, on the bare
+    interpreter, so a third-party import in `bin/` fails here as it fails in a project."""
+    return ToolRunner(dict(environ)).run([sys.executable, "-S", str(project / "harness" / "bin" / script), *arguments], cwd=project)

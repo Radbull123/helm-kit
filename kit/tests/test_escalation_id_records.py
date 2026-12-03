@@ -11,7 +11,7 @@ from typing import NamedTuple
 import pytest
 
 from kit.tests.escalation_runs import MEMORY_FOLDER, MODULE, OWNER, laid_out_project, run_project_script
-from kit.tests.helm_kit_runs import git_lines
+from kit.tests.helm_kit_runs import git_lines, project_files
 
 HARNESS = "harness.py"
 QUESTION_ID = f"Q-{MODULE}-0001"
@@ -45,12 +45,12 @@ def decide_on(question: str) -> list[str]:
 
 class MemoryState(NamedTuple):
     head: str
-    decision_files: list[str]
+    files: dict[str, bytes]
 
 
 def memory_state(project: Path, environ: dict[str, str]) -> MemoryState:
     memory = project / MEMORY_FOLDER
-    return MemoryState(git_lines(memory, environ, "rev-parse", "HEAD")[0], sorted(path.name for path in (memory / "decisions").glob("*")))
+    return MemoryState(git_lines(memory, environ, "rev-parse", "HEAD")[0], project_files(memory))
 
 
 def test_rectag__when_the_record_is_an_escalation_id__then_it_prints_the_tag_of_its_recommendation(tmp_path, git_environ):
