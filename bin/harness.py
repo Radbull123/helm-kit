@@ -252,6 +252,9 @@ NEXT_FEATURE = "next"
 NEW_FEATURE_STATUS = "pending"
 FEATURE_NUMBER_WIDTH = 3
 FEATURE_FIELDS = ("id", "iteration", "title", "status", "priority", "depends_on", "parallel_with", "acceptance", "decision_refs", "passes_review", "artifact_rev", "legacy_ids")
+# One lower-case word or kebab-case words; digits are allowed (oauth2, 2fa).
+LABEL_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+NOT_IN_A_LABEL = re.compile(r"[^a-z0-9]+")
 ITERATION_FIELDS = ("id", "goal", "done_when", "acceptance", "artifact_rev", "legacy_ids")
 QA_BLOCK_PATTERN = re.compile(r"^## (\S+) · ", re.MULTILINE)
 QA_DECISION_PATTERN = re.compile(r"^- \*\*Decision:\*\* (.+)$", re.MULTILINE)
@@ -2796,11 +2799,49 @@ def iteration_done_cell(report: CompletionReport) -> str:
     return "yes" if report.complete else "no"
 
 
+def label_problem(text: str, flag: str) -> str | None:
+    """Why `text` is not a label, naming the form to use; None when it is one."""
+    if LABEL_PATTERN.fullmatch(text):
+        return None
+    suggested = NOT_IN_A_LABEL.sub("-", text.casefold()).strip("-")
+    use = f"; use {suggested}" if suggested else ""
+    return f"label {text!r} ({flag}) is not one lower-case word or kebab-case words{use}"
+
+
+def refuse_bad_label_request(args: argparse.Namespace) -> None:
+    """Every refusal of --label and --remove-label that needs no memory, so it comes before any lock."""
+    for flag, labels in (("--label", args.label), ("--remove-label", args.remove_label)):
+        for label in labels:
+            problem = label_problem(label, flag)
+            if problem:
+                raise refuse(problem)
+        refuse_repeated_ids(flag, labels)
+    both = next((label for label in args.label if label in args.remove_label), None)
+    if both is not None:
+        raise refuse(f"{both} is given in both --label and --remove-label")
+
+
+def set_optional(feature: dict, name: str, value: list[str] | str | None) -> None:
+    """Put an optional field on the feature, or take its key off when there is no value: an absent key means none."""
+    if value:
+        feature[name] = value
+    else:
+        feature.pop(name, None)
+
+
+def labels_after(current: list[str], added: list[str], removed: list[str]) -> list[str]:
+    """`current` followed by each added label it lacks, in call order, without the removed ones."""
+    kept = [*current, *(label for label in added if label not in current)]
+    return [label for label in kept if label not in removed]
+
+
 @dataclass
 class FeatureChange:
     status: str | None
     priority: int | None
     passes_review: bool | None
+    add_labels: list[str] = field(default_factory=list)
+    remove_labels: list[str] = field(default_factory=list)
 
 
 def build_feature_change(memory: Memory, module: str, feature_id: str, requested: FeatureChange, why: str | None) -> RecordWrite:
@@ -2816,6 +2857,12 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
         if new_value is not None and new_value != feature.get(field_name):
             changes.append(f"{field_name} {yaml_value(feature.get(field_name))} → {yaml_value(new_value)}")
             feature[field_name] = new_value
+    if requested.add_labels or requested.remove_labels:
+        current_labels = as_list(feature.get("labels"))
+        new_labels = labels_after(current_labels, requested.add_labels, requested.remove_labels)
+        if new_labels != current_labels:
+            changes.append(f"labels {yaml_value(current_labels)} → {yaml_value(new_labels)}")
+            set_optional(feature, "labels", new_labels)
     if not changes:
         raise refuse(f"nothing to change in {feature_id}")
     if requested.status == "done":
@@ -6627,6 +6674,8 @@ def build_parser() -> argparse.ArgumentParser:
     feature_cmd.add_argument("--acceptance", action="append", default=[], help=f"repeatable: {ACCEPTANCE_ITEM_FORM}; with --add, repeated word for word from its iteration; on an existing feature, with --decision, an item of that feature only")
     feature_cmd.add_argument("--decision-refs", help="with --add: comma-separated decision ids")
     feature_cmd.add_argument("--legacy-ids", help="with --add: comma-separated other names, for example the plan name <plan>/<step>")
+    feature_cmd.add_argument("--label", action="append", default=[], help="repeatable: add a label, one lower-case word or kebab-case words such as control-plane; harness labels lists those in use; needs no decision")
+    feature_cmd.add_argument("--remove-label", action="append", default=[], help="repeatable: take a label off an existing feature; needs no decision")
 
     iteration_cmd = commands.add_parser("iteration", parents=[why_option, no_envelope_options], help="add or remove acceptance items of an iteration in roadmap.json")
     iteration_cmd.add_argument("module")
@@ -6853,11 +6902,12 @@ def main(argv: list[str]) -> int:
             print(write_record(memory, lambda: build_feature_addition(memory, module, args.feature_id, new_feature, args.why), module).printed)
         else:
             refuse_add_only_options(args)
+            refuse_bad_label_request(args)
             decided = decided_change_request(args)
             if decided:
                 print(write_record(memory, lambda: build_decided_change(memory, module, args.feature_id, decided, args.why), module).printed)
             else:
-                requested = FeatureChange(args.status, args.priority, args.passes_review)
+                requested = FeatureChange(args.status, args.priority, args.passes_review, args.label, args.remove_label)
                 print(write_record(memory, lambda: build_feature_change(memory, module, args.feature_id, requested, args.why), module).printed)
     elif command == "iteration":
         module = memory.require_module(args.module)
