@@ -64,6 +64,8 @@ def sort_records(records: list[Record], column: SortColumn, direction: str) -> l
 
 
 FilterRule = Callable[[Any], Predicate]
+# Query fields that pick no records, so they need no filter rule; empty today, and the sort and limit fields join it.
+UNFILTERED_QUERY_FIELDS: frozenset[str] = frozenset()
 
 
 class ListingRules(FrozenModel):

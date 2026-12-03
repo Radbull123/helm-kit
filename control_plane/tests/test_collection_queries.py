@@ -74,7 +74,7 @@ FILTERED = [
     pytest.param("/api/tasks", {"module": "billing", "status": "blocked"}, ["BIL-903", "BIL-907", "BIL-908"],
                  id="tasks of a module in a status"),
     pytest.param("/api/tasks", {"module": "billing", "status": "review"}, [], id="filters that match nothing"),
-    pytest.param("/api/tasks", {"module": "../x"}, [], id="a module that looks like a path"),
+    pytest.param("/api/tasks", {"module": "shipping/../billing"}, [], id="a module that looks like a path"),
     pytest.param("/api/questions", {"module": "shipping"}, ["Q-shipping-9001", "Q-shipping-9002"], id="questions of a module"),
     pytest.param("/api/questions", {"status": ["open", "partial"]}, OPEN_OR_PARTIAL, id="open or partial questions"),
     pytest.param("/api/questions", {"priority": "P1"}, ["Q-billing-9002", "Q-shipping-9002"], id="questions of a priority"),
@@ -92,6 +92,7 @@ FILTERED = [
     pytest.param("/api/decisions", {"by": "lead"}, ["D-L-9001", "D-L-9004"], id="decisions of the lead, one with no author"),
     pytest.param("/api/decisions", {"by": "default"}, ["D-L-9002"], id="defaults"),
     pytest.param("/api/decisions", {"by": "inferred"}, ["D-L-9003"], id="inferred decisions"),
+    pytest.param("/api/decisions", {"q": "fax"}, ["D-L-9003"], id="decisions by a word of the title"),
     pytest.param("/api/records", {"id": ["d-t-9001", "D-T-9001", "D-t-9001"]}, ["D-T-9001"], id="records of three spellings"),
 ]
 

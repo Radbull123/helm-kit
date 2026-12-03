@@ -3,14 +3,16 @@ so each route has a literal path and parameters the document names; then the rec
 the settings."""
 
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, Self
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from pydantic import model_validator
 from starlette.responses import RedirectResponse, Response
 from starlette.status import HTTP_308_PERMANENT_REDIRECT, HTTP_404_NOT_FOUND
 
-from harness_control_plane.api.listing import DECISION_RULES, NO_RULES, QUESTION_RULES, TASK_RULES, ListingRules
+from harness_control_plane.api.listing import (DECISION_RULES, NO_RULES, QUESTION_RULES, RECORD_RULES, TASK_RULES,
+                                               UNFILTERED_QUERY_FIELDS, ListingRules)
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, QUERY_PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES
 from harness_control_plane.api.queries import DecisionQuery, NoQuery, QuestionQuery, RecordQuery, TaskQuery
 from harness_control_plane.api.reading import collection_reply, memory_reply, record_reply, records_reply, settings_reply
@@ -42,6 +44,14 @@ class CollectionBinding(FrozenModel):
     query_model: type[FrozenModel]
     rules: ListingRules
 
+    @model_validator(mode="after")
+    def every_field_has_a_rule(self) -> Self:
+        """Checked as the app is built, so a field no rule reads stops the start rather than failing its first request."""
+        unread = set(self.query_model.model_fields) - UNFILTERED_QUERY_FIELDS - set(self.rules.filters)
+        if unread:
+            raise ValueError(f"{self.query_model.__name__} has fields no filter rule reads: {', '.join(sorted(unread))}")
+        return self
+
 
 NO_QUERY = CollectionBinding(query_model=NoQuery, rules=NO_RULES)
 COLLECTION_QUERIES: dict[Kind, CollectionBinding] = {
@@ -52,6 +62,7 @@ COLLECTION_QUERIES: dict[Kind, CollectionBinding] = {
     "evidence": NO_QUERY,
     "action": NO_QUERY,
 }
+RECORDS_QUERY = CollectionBinding(query_model=RecordQuery, rules=RECORD_RULES)
 
 
 def collection_endpoint(kind: Kind, binding: CollectionBinding) -> Callable[..., CollectionReply]:
@@ -88,9 +99,9 @@ for collection_name, collection_kind in COLLECTIONS.items():
 
 
 @api_router.get("/records", response_model=CollectionReply, responses=QUERY_PROBLEM_RESPONSES)
-def records(request: Request, query: Annotated[RecordQuery, Query()]) -> CollectionReply:
+def records(request: Request, query: Annotated[RECORDS_QUERY.query_model, Query()]) -> CollectionReply:
     """Every kind in one collection, for search: a list across kinds has no record address of its own."""
-    return records_reply(cache_of(request).current(), query)
+    return records_reply(cache_of(request).current(), query, RECORDS_QUERY.rules)
 
 
 @api_router.get("/memory")

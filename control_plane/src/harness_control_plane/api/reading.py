@@ -5,8 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from harness_control_plane.api.listing import RECORD_RULES, ListingRules, listed
-from harness_control_plane.api.queries import RecordQuery
+from harness_control_plane.api.listing import ListingRules, listed
 from harness_control_plane.api.replies import (AnswerReply, CollectionReply, MemoryReply, RecordRef, RecordReply, RecordSummary, RelatedRecord,
                                               ReloadFailureReply, Section, SettingsReply)
 from harness_control_plane.memory.cache import ReloadFailure
@@ -74,10 +73,10 @@ def collection_reply(index: MemoryIndex, kind: Kind, query: FrozenModel, rules: 
     return CollectionReply(items=[record_reply(index, record) for record in listed(of_kind, query, rules)])
 
 
-def records_reply(index: MemoryIndex, query: RecordQuery) -> CollectionReply:
+def records_reply(index: MemoryIndex, query: FrozenModel, rules: ListingRules) -> CollectionReply:
     """Every kind at once, in memory's order: tasks, questions, decisions, escalations, evidence, actions."""
     every = list(index.records.values())
-    return CollectionReply(items=[record_reply(index, record) for record in listed(every, query, RECORD_RULES)])
+    return CollectionReply(items=[record_reply(index, record) for record in listed(every, query, rules)])
 
 
 def moment_of(seconds: float) -> datetime:
