@@ -1,0 +1,79 @@
+"""The values a record is filtered and sorted by, derived the one way every list reads them: the API's collections and,
+until they are removed, the old pages."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from typing import Any
+
+from harness_control_plane.memory.created import created_date
+from harness_control_plane.memory.records import Record
+
+TICKET_NUMBER = re.compile(r"^(.*?)(\d+)$")
+NO_PRIORITY = "none"
+PRIORITY_FILTERS = ("P0", "P1", "P2", "P3", NO_PRIORITY)
+OWNER_DECISION_PREFIX = "D-T-"
+DECISION_AUTHORS = ("owner", "product", "lead", "default", "inferred")
+RETIRED_ITERATION = "retired"
+BLOCKING_WRITTEN = "true"  # front matter is read as text, so `blocking: true` arrives as the string
+
+Predicate = Callable[[Record], bool]
+
+
+def as_text(value: Any) -> str:
+    return ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+
+
+def front_text(record: Record, name: str) -> str:
+    value = record.front.get(name)
+    return "" if value in (None, "", [], {}) else as_text(value)
+
+
+def ticket_key(record_id: str) -> tuple[str, int]:
+    match = TICKET_NUMBER.match(record_id)
+    return (match.group(1), int(match.group(2))) if match else (record_id, 0)
+
+
+def priority_rank(priority: Any) -> tuple[int, int, str]:
+    """Numbers first in numeric order (0 included), then text priorities such as P2, then none."""
+    if isinstance(priority, int) and not isinstance(priority, bool):
+        return (0, priority, "")
+    if priority not in (None, ""):
+        return (1, 0, str(priority))
+    return (2, 0, "")
+
+
+def priority_group(priority: Any) -> str:
+    """P0 to P3 as written; anything else, including no priority, is `none`."""
+    written = str(priority or "")
+    return written if written in PRIORITY_FILTERS else NO_PRIORITY
+
+
+def author_group(decided_by: str, decision_id: str = "") -> str:
+    """Which bucket a decision falls in. The owner is named by the record's own prefix rather than by a person's
+    name: STANDARD section 4 gives `D-T` to the owner and `D-P` to a product person, so the bucket stays right in
+    a project whose owner is not the one who wrote this file."""
+    if decision_id.startswith(OWNER_DECISION_PREFIX):
+        return "owner"
+    if decided_by.startswith("human:"):
+        return "product"
+    if decided_by.startswith("default:"):
+        return "default"
+    if decided_by.startswith("inferred:"):
+        return "inferred"
+    return "lead"
+
+
+def is_blocking(record: Record) -> bool:
+    return record.front.get("blocking") == BLOCKING_WRITTEN
+
+
+def created_day(record: Record) -> str:
+    return created_date(record.created_at)
+
+
+def words_in_title(text: str) -> Predicate:
+    """Every word of the text, lower-cased, occurs in the title: plain text, never a pattern."""
+    wanted = text.lower().split()
+    return lambda record: all(word in record.title.lower() for word in wanted)
