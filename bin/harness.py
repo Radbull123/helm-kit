@@ -255,6 +255,8 @@ FEATURE_FIELDS = ("id", "iteration", "title", "status", "priority", "depends_on"
 # One lower-case word or kebab-case words; digits are allowed (oauth2, 2fa).
 LABEL_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 NOT_IN_A_LABEL = re.compile(r"[^a-z0-9]+")
+SEVERITIES = ("critical", "major", "minor", "trivial")
+NO_SEVERITY = "none"
 ITERATION_FIELDS = ("id", "goal", "done_when", "acceptance", "artifact_rev", "legacy_ids")
 QA_BLOCK_PATTERN = re.compile(r"^## (\S+) · ", re.MULTILINE)
 QA_DECISION_PATTERN = re.compile(r"^- \*\*Decision:\*\* (.+)$", re.MULTILINE)
@@ -2842,6 +2844,7 @@ class FeatureChange:
     passes_review: bool | None
     add_labels: list[str] = field(default_factory=list)
     remove_labels: list[str] = field(default_factory=list)
+    severity: str | None = None
 
 
 def build_feature_change(memory: Memory, module: str, feature_id: str, requested: FeatureChange, why: str | None) -> RecordWrite:
@@ -2863,6 +2866,12 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
         if new_labels != current_labels:
             changes.append(f"labels {yaml_value(current_labels)} → {yaml_value(new_labels)}")
             set_optional(feature, "labels", new_labels)
+    if requested.severity is not None:
+        current_severity = feature.get("severity")
+        new_severity = None if requested.severity == NO_SEVERITY else requested.severity
+        if new_severity != current_severity:
+            changes.append(f"severity {yaml_value(current_severity)} → {yaml_value(new_severity)}")
+            set_optional(feature, "severity", new_severity)
     if not changes:
         raise refuse(f"nothing to change in {feature_id}")
     if requested.status == "done":
@@ -6659,7 +6668,7 @@ def build_parser() -> argparse.ArgumentParser:
     evidence_cmd.add_argument("--ref")
     evidence_cmd.add_argument("--feature", help="comma-separated feature ids")
 
-    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options], help="change a feature's status, priority or passes_review in roadmap.json, or add a new feature (--add)")
+    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options], help="change a feature's status, priority, passes_review, labels or severity in roadmap.json, or add a new feature (--add)")
     feature_cmd.add_argument("module")
     feature_cmd.add_argument("feature_id", help=f"the feature; with --add, a new <PREFIX>-nnn or {NEXT_FEATURE} for the module's next one")
     feature_cmd.add_argument("--status", choices=FEATURE_STATUSES)
@@ -6676,6 +6685,7 @@ def build_parser() -> argparse.ArgumentParser:
     feature_cmd.add_argument("--legacy-ids", help="with --add: comma-separated other names, for example the plan name <plan>/<step>")
     feature_cmd.add_argument("--label", action="append", default=[], help="repeatable: add a label, one lower-case word or kebab-case words such as control-plane; harness labels lists those in use; needs no decision")
     feature_cmd.add_argument("--remove-label", action="append", default=[], help="repeatable: take a label off an existing feature; needs no decision")
+    feature_cmd.add_argument("--severity", choices=(*SEVERITIES, NO_SEVERITY), help="the technical impact of a defect on the system's functionality and stability, kept apart from --priority, the business urgency: neither changes the other; none clears it; needs no decision")
 
     iteration_cmd = commands.add_parser("iteration", parents=[why_option, no_envelope_options], help="add or remove acceptance items of an iteration in roadmap.json")
     iteration_cmd.add_argument("module")
@@ -6907,7 +6917,7 @@ def main(argv: list[str]) -> int:
             if decided:
                 print(write_record(memory, lambda: build_decided_change(memory, module, args.feature_id, decided, args.why), module).printed)
             else:
-                requested = FeatureChange(args.status, args.priority, args.passes_review, args.label, args.remove_label)
+                requested = FeatureChange(args.status, args.priority, args.passes_review, args.label, args.remove_label, args.severity)
                 print(write_record(memory, lambda: build_feature_change(memory, module, args.feature_id, requested, args.why), module).printed)
     elif command == "iteration":
         module = memory.require_module(args.module)

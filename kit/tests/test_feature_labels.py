@@ -71,6 +71,7 @@ def test_feature_label__when_the_request_cannot_be_applied_as_written__then_it_i
     [
         pytest.param(["feature", OTHER_MODULE, "OPS-001", "--label", "control-plane"], id="a carried label added"),
         pytest.param([*FEATURE_CALL, "--remove-label", "csv"], id="an absent label removed"),
+        pytest.param([*FEATURE_CALL, "--severity", "none"], id="no severity cleared"),
     ],
 )
 def test_feature_change__when_it_changes_nothing__then_it_is_refused_and_nothing_is_written(project, git_environ, call):
@@ -78,3 +79,39 @@ def test_feature_change__when_it_changes_nothing__then_it_is_refused_and_nothing
 
     assert refused.exit_code == 1, refused
     assert f"nothing to change in {call[2]}" in refused.stderr, refused.stderr
+
+
+def test_feature_severity__when_set_to_each_word_and_then_to_none__then_the_feature_holds_the_word_and_none_leaves_no_key(
+    project, git_environ
+):
+    before = roadmap_path(project).read_bytes()
+
+    for word in ("critical", "major", "minor", "trivial"):
+        done = run_harness(project, git_environ, [*FEATURE_CALL, "--severity", word])
+        assert done.exit_code == 0, done
+        assert feature_of(project, "BIL-001")["severity"] == word
+    cleared = run_harness(project, git_environ, [*FEATURE_CALL, "--severity", "none"])
+
+    assert cleared.exit_code == 0, cleared
+    assert roadmap_path(project).read_bytes() == before
+
+
+def test_feature_severity__when_the_word_is_not_one_of_the_four_or_none__then_it_is_refused_and_nothing_is_written(
+    project, git_environ
+):
+    refused = run_writing_nothing(project, git_environ, [*FEATURE_CALL, "--severity", "urgent"])
+
+    assert refused.exit_code == 2, refused
+    assert all(word in refused.stderr for word in ("urgent", "critical", "major", "minor", "trivial", "none")), refused.stderr
+
+
+def test_feature_severity__when_set_and_when_priority_is_set__then_neither_changes_the_other(project, git_environ):
+    bare = feature_of(project, "BIL-001")
+
+    assert run_harness(project, git_environ, [*FEATURE_CALL, "--severity", "major"]).exit_code == 0
+    rated = feature_of(project, "BIL-001")
+    assert run_harness(project, git_environ, [*FEATURE_CALL, "--priority", "5"]).exit_code == 0
+    reprioritised = feature_of(project, "BIL-001")
+
+    assert rated == {**bare, "severity": "major"}
+    assert reprioritised == {**bare, "severity": "major", "priority": 5}
