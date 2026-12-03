@@ -44,13 +44,13 @@ def decide_on(question: str) -> list[str]:
 
 
 class MemoryState(NamedTuple):
-    head: list[str]
+    head: str
     decision_files: list[str]
 
 
 def memory_state(project: Path, environ: dict[str, str]) -> MemoryState:
     memory = project / MEMORY_FOLDER
-    return MemoryState(git_lines(memory, environ, "rev-parse", "HEAD"), sorted(path.name for path in (memory / "decisions").glob("*")))
+    return MemoryState(git_lines(memory, environ, "rev-parse", "HEAD")[0], sorted(path.name for path in (memory / "decisions").glob("*")))
 
 
 def test_rectag__when_the_record_is_an_escalation_id__then_it_prints_the_tag_of_its_recommendation(tmp_path, git_environ):
