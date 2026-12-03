@@ -15,6 +15,18 @@ export type RecordKind = RecordRef['kind'];
 export type RecordSummary = Omit<RecordReply, 'sections' | 'answer' | 'related' | 'mentions' | 'prs'>;
 export type RecordApiPath = Extract<keyof paths, `/api/${string}/{record_id}`>;
 export type RecordCollection = RecordApiPath extends `/api/${infer Collection}/{record_id}` ? Collection : never;
+export type CollectionReply = Schemas['CollectionReply'];
+// The query each listed collection documents, named from the generated document, so a parameter the API drops stops vue-tsc.
+export interface ListQueries {
+  readonly tasks: NonNullable<paths['/api/tasks']['get']['parameters']['query']>;
+  readonly questions: NonNullable<paths['/api/questions']['get']['parameters']['query']>;
+  readonly decisions: NonNullable<paths['/api/decisions']['get']['parameters']['query']>;
+}
+export type ListedCollection = keyof ListQueries;
+export type TaskListQuery = ListQueries['tasks'];
+export type QuestionListQuery = ListQueries['questions'];
+export type DecisionListQuery = ListQueries['decisions'];
+export type RecordListQuery = NonNullable<paths['/api/records']['get']['parameters']['query']>;
 
 export interface Resource<Value> {
   readonly key: readonly unknown[];
