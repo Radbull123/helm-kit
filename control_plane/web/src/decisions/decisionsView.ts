@@ -1,9 +1,10 @@
-// The decisions list: what its address offers, and the rows and counted filters it asks the API for.
+// The decisions list: what its address offers, the rows and counted filters it asks the API for, and its chips.
 import type { DecisionListQuery } from '../api/resources';
-import { facetsOf, type CountedRequests } from '../lists/facets';
-import type { AddressSpec, Chosen } from '../lists/listAddress';
+import { countBy, facetsOf, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
+import { addressOf, hrefOf, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { DECISION_COLUMNS, sortValuesOf } from '../lists/listColumns';
-import { AUTHOR_GROUPS, DECISION_STATE_STATUSES, DECISION_STATES } from '../lists/recordGroups';
+import { authorGroup, AUTHOR_GROUPS, DECISION_STATE_STATUSES, DECISION_STATES, decisionState, type DecisionState } from '../lists/recordGroups';
+import { DECISIONS_PATH } from '../paths';
 
 const DEFAULT_DECISION_SORT = '-created';
 const SHOW_ALL = 'all';
@@ -29,4 +30,25 @@ export function requestsOf(chosen: DecisionsChosen): CountedRequests<DecisionLis
     sort: chosen.sort,
   };
   return { rows, facets: facetsOf(rows, DECISION_FACET_PARAMETERS) };
+}
+
+export const DECISION_STATUS_ROW = 'Status';
+const BY_ROW = 'By';
+const ANYONE_CHIP = 'anyone';
+// The state chips in the old page's words; the first, all, chooses no state.
+const STATUS_CHIPS: readonly (readonly [DecisionState | '', string])[] = [
+  ['', 'all'], ['waiting', 'waiting for approval'], ['active', 'active'], ['replaced', 'replaced'],
+];
+
+export function chipsOf(chosen: DecisionsChosen, facets: FacetItems<DecisionFacet>): readonly ChipRow[] {
+  const chip = (text: string, changed: Partial<DecisionsChosen>, active: boolean, count: number | undefined): Chip =>
+    ({ text, href: hrefOf(DECISIONS_PATH, addressOf({ ...chosen, ...changed }, DECISIONS_ADDRESS)), active, count });
+  const states = facets.state && countBy(facets.state, (item) => decisionState(item.status));
+  const authors = facets.by && countBy(facets.by, authorGroup);
+  return [
+    { label: DECISION_STATUS_ROW, chips: STATUS_CHIPS.map(([state, text]) => chip(text, { state }, chosen.state === state,
+      state === '' ? facets.state?.length : states && (states[state] ?? 0))) },
+    { label: BY_ROW, chips: [chip(ANYONE_CHIP, { by: '' }, chosen.by === '', undefined),
+      ...AUTHOR_GROUPS.map((group) => chip(group, { by: group }, chosen.by === group, authors && (authors[group] ?? 0)))] },
+  ];
 }

@@ -1,6 +1,7 @@
 // What a record's meta row shows besides its id: its labels, its state pill and its created day, read from its fields as written.
 import type { RecordSummary } from '../api/resources';
 import type { LabelHue } from '../components/looks';
+import { isBlocking } from '../lists/recordGroups';
 import { textOf } from './recordFacts';
 
 export interface RecordLabel {
@@ -8,7 +9,6 @@ export interface RecordLabel {
   readonly hue: LabelHue;
 }
 
-const BLOCKS_WRITTEN = 'true';  // front matter is read as text, so `blocking: true` arrives as the string
 const BLOCKS_LABEL: RecordLabel = { text: 'blocks', hue: 'red' };
 const TAG_SEPARATOR = ',';
 const BLOCKING_KIND = 'question';
@@ -27,7 +27,7 @@ function tagsOf(value: unknown): readonly string[] {
 }
 
 export function labelsOf(summary: RecordSummary): readonly RecordLabel[] {
-  const blocks = summary.kind === BLOCKING_KIND && summary.fields.blocking === BLOCKS_WRITTEN ? [BLOCKS_LABEL] : [];
+  const blocks = summary.kind === BLOCKING_KIND && isBlocking(summary) ? [BLOCKS_LABEL] : [];
   return [...blocks, ...tagsOf(summary.fields.tags).map((text): RecordLabel => ({ text, hue: 'plain' }))];
 }
 

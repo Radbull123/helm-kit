@@ -20,3 +20,23 @@ export function facetsOf<Query extends object, Facet extends string>(
   const facets = Object.entries(parameters).map(([facet, parameter]) => [facet, withoutFilter(rows, parameter as keyof Query & string)]);
   return Object.fromEntries(facets) as Record<Facet, Query>;
 }
+
+export interface Chip {
+  readonly text: string;
+  readonly href: string;
+  readonly active: boolean;
+  readonly count: number | undefined;
+}
+export interface ChipRow {
+  readonly label: string;
+  readonly chips: readonly Chip[];
+}
+
+export function countBy<Group extends string>(items: readonly RecordSummary[], groupOf: (item: RecordSummary) => Group | null): Readonly<Partial<Record<Group, number>>> {
+  const counts: Partial<Record<Group, number>> = {};
+  for (const item of items) {
+    const group = groupOf(item);
+    if (group !== null) counts[group] = (counts[group] ?? 0) + 1;
+  }
+  return counts;
+}
