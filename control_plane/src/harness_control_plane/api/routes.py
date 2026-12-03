@@ -16,13 +16,15 @@ from harness_control_plane.api.listing import (DECISION_RULES, NO_RULES, QUESTIO
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, QUERY_PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES
 from harness_control_plane.api.queries import DecisionQuery, NoQuery, QuestionQuery, RecordQuery, TaskQuery
 from harness_control_plane.api.reading import collection_reply, memory_reply, record_reply, records_reply, settings_reply
-from harness_control_plane.api.replies import CollectionReply, MemoryReply, RecordReply, SettingsReply
+from harness_control_plane.api.replies import AccessReply, CollectionReply, MemoryReply, RecordReply, SettingsReply
 from harness_control_plane.api.responses import API_REPLY_HEADERS, ScrubbedJSONResponse
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.memory.graph import RELATION_OF_KIND
 from harness_control_plane.memory.records import Kind
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.settings import WebSettings
+from harness_control_plane.owner.keys import ENV_FILE_NAME
+from harness_control_plane.settings import WebSettings, shown_from_home
+from harness_control_plane.web.write_gate import owner_gate_of
 
 COLLECTIONS: dict[str, Kind] = {collection: kind for kind, collection in RELATION_OF_KIND.items()}
 
@@ -127,3 +129,11 @@ def memory(request: Request) -> MemoryReply:
 @api_router.get("/settings")
 def settings(request: Request) -> SettingsReply:
     return settings_reply(settings_of(request))
+
+
+@api_router.get("/access")
+def access(request: Request) -> AccessReply:
+    """Answers on every local host, so a screen anywhere can say where the owner unlocks; it reads no cookie and carries no token."""
+    if owner_gate_of(request) is not None:
+        return AccessReply(writes="on", env_file=None)
+    return AccessReply(writes="off", env_file=shown_from_home(settings_of(request).workspace_root / ENV_FILE_NAME))

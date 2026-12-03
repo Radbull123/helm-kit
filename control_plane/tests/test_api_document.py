@@ -20,7 +20,7 @@ EVERY_ROUTE_ERRORS = {"403", "405", "500"}
 QUERY_ROUTE_ERRORS = EVERY_ROUTE_ERRORS | {"422"}
 # Only a record route can miss.
 RECORD_ROUTE_ERRORS = QUERY_ROUTE_ERRORS | {"404"}
-UNQUERIED_PATHS = {"/api/memory", "/api/settings"}
+UNQUERIED_PATHS = {"/api/memory", "/api/settings", "/api/access"}
 PROBLEM_CONTENT = {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}
 FORM_MEDIA_TYPE = "application/x-www-form-urlencoded"
 # What an owner POST can answer besides every route's 403, 405 and 500: its form, its length, its size, its type, its rate.

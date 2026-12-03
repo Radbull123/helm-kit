@@ -8,12 +8,14 @@ import re
 import time
 from datetime import UTC, datetime
 from http.cookies import SimpleCookie
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from control_plane.tests.control_plane_runs import PUBLIC_PORT
+from control_plane.tests.control_plane_runs import PUBLIC_PORT, TEST_OWNER_KEY
 from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers by being imported
+    ACCESS,
     COOKIE_NAME,
     LOCK,
     OWNER_API,
@@ -33,7 +35,7 @@ from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers
     post_form,
     unlock,
 )
-from harness_control_plane.owner.keys import MIN_KEY_BYTES, OwnerKey
+from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKey
 from harness_control_plane.owner.unlock import UnlockCodes
 
 
@@ -186,3 +188,31 @@ def test_owner_login__when_opened_through_the_api__then_the_server_pages_share_i
 
     assert (page_unlock.status_code, logged, page_lock.status_code) == (409, "refused: login active", 200)
     assert client.get(SESSION, headers=login.headers()).json() == LOCKED
+
+
+ACCESS_WHEN_ON = {"writes": "on", "env_file": None}
+
+
+@pytest.mark.parametrize("key_set", [False, True], ids=["no owner key", "an owner key"])
+def test_access__when_read__then_it_says_whether_writes_are_on_naming_the_key_file_only_when_off(owner_project, monkeypatch, key_set):
+    if key_set:
+        monkeypatch.setenv(KEY_NAME, TEST_OWNER_KEY)
+    else:
+        monkeypatch.delenv(KEY_NAME, raising=False)
+
+    reply = owner_client(owner_app(owner_project)).get(ACCESS).json()
+
+    env_file = reply.get("env_file")
+    named = None if env_file is None else Path(env_file).expanduser().resolve()
+    expected = ("on", None) if key_set else ("off", (owner_project.workspace_root / ".env").resolve())
+    assert (sorted(reply), reply.get("writes"), named) == (["env_file", "writes"], *expected)
+
+
+@pytest.mark.parametrize("host", [f"127.0.0.1:{PUBLIC_PORT}", f"localhost:{PUBLIC_PORT}", OWNER_HOST], ids=["127.0.0.1", "localhost", "the owner host"])
+def test_access__when_sent_the_live_cookie__then_it_carries_no_login_state_or_token(owner_project, owner_key_set, host):
+    client = owner_client(owner_app(owner_project))
+    login = log_in(client, time.time())
+
+    reply = client.get(ACCESS, headers={"Host": host, **login.headers()})
+
+    assert (reply.status_code, reply.json(), "set-cookie" in reply.headers) == (200, ACCESS_WHEN_ON, False)

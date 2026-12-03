@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Access
+         * @description Answers on every local host, so a screen anywhere can say where the owner unlocks; it reads no cookie and carries no token.
+         */
+        get: operations["access_api_access_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/actions": {
         parameters: {
             query?: never;
@@ -326,6 +346,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccessReply
+         * @description Whether owner writes are on, for a screen on any host; it says nothing about any login.
+         */
+        AccessReply: {
+            /**
+             * Env File
+             * @description The .env file the owner key goes in, given only when writes are off.
+             */
+            env_file: string | null;
+            /**
+             * Writes
+             * @enum {string}
+             */
+            writes: "on" | "off";
+        };
         /** AnswerReply */
         AnswerReply: {
             /** Answered At */
@@ -554,6 +590,53 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    access_api_access_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     action_collection_api_actions_get: {
         parameters: {
             query?: never;
