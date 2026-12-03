@@ -3,6 +3,8 @@ import type { LocationQuery } from 'vue-router';
 
 /** The API's bound on a filter text (api/queries.py); the generated types do not carry it, so text is cut here first. */
 export const FILTER_TEXT_MAX = 200;
+/** What a switch writes in the address when it is on, as the old pages' `?retired=1` and `?blocking=1`. */
+export const SWITCH_ON = '1';
 
 export type AddressField =
   | { readonly kind: 'choice'; readonly values: readonly string[]; readonly fallback: string }

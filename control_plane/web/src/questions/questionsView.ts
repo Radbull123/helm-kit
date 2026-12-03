@@ -1,7 +1,7 @@
 // The questions list: what its address offers, the rows and counted filters it asks the API for, and its chips.
 import type { QuestionListQuery, RecordSummary } from '../api/resources';
 import { countBy, facetsOf, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
-import { addressOf, hrefOf, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { addressOf, hrefOf, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { QUESTION_COLUMNS, sortValuesOf } from '../lists/listColumns';
 import { isBlocking, isOpenQuestion, NO_PRIORITY, OPEN_QUESTION_STATUSES, PRIORITY_GROUPS, priorityGroup } from '../lists/recordGroups';
 import { QUESTIONS_PATH } from '../paths';
@@ -9,7 +9,6 @@ import { QUESTIONS_PATH } from '../paths';
 export const QUESTION_STATES = ['open', 'all'] as const;
 export const OPEN_STATE = 'open';
 const DEFAULT_QUESTION_SORT = 'priority';
-const SWITCH_ON = '1';
 export const QUESTIONS_ADDRESS = {
   state: { kind: 'choice', values: QUESTION_STATES, fallback: OPEN_STATE },
   module: { kind: 'name' },

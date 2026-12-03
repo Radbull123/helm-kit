@@ -1,7 +1,7 @@
 // A module's board: what its address offers, the tasks it asks the API for, its columns by status and its toolbar.
 import type { RecordReply, RecordSummary, TaskListQuery } from '../api/resources';
 import { withoutFilter, type Chip, type ChipRow, type CountedRequests } from '../lists/facets';
-import { addressOf, hrefOf, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { addressOf, hrefOf, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { iterationText, RETIRED_ITERATION } from '../lists/recordGroups';
 import { boardPath } from '../paths';
 
@@ -10,7 +10,6 @@ export type BoardStatus = (typeof BOARD_COLUMNS)[number];
 export type TaskSort = NonNullable<TaskListQuery['sort']>;
 export const TASK_SORTS = ['priority', 'created', '-created', 'id', '-id'] as const satisfies readonly TaskSort[];
 const DEFAULT_TASK_SORT = 'priority';
-const SWITCH_ON = '1';
 export const BOARD_ADDRESS = {
   status: { kind: 'choice', values: BOARD_COLUMNS, fallback: '' },
   iteration: { kind: 'name' },
