@@ -12,14 +12,20 @@ from harness_control_plane.owner.transport import FORM_TYPE
 
 SCHEMA_REF = "#/components/schemas/{model}"
 LOCK_FORM = "LockForm"
+UNLOCK_FORM = "UnlockForm"
 
 
 class LockForm(FrozenModel):
     csrf: str
 
 
+class UnlockForm(FrozenModel):
+    code: str
+
+
 # Each form the document names, by its schema's name; a union's members are filed beside it under their own names.
 FORM_ADAPTERS: dict[str, TypeAdapter[Any]] = {
+    UNLOCK_FORM: TypeAdapter(UnlockForm),
     LOCK_FORM: TypeAdapter(LockForm),
 }
 

@@ -13,20 +13,29 @@ from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import Attempt, AttemptLog, utc_text
 from harness_control_plane.owner.forms import CSRF_FIELD, FormRefused, OwnerAction, form_fields
 from harness_control_plane.owner.keys import LaunchKeys
-from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_FORBIDDEN, REFUSED_PREFIX, OwnerRefused, Refusal
+from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, HTTP_FORBIDDEN, REFUSED_PREFIX, OwnerRefused, Refusal
 from harness_control_plane.owner.results import KeptResult, ResultStore, SpentConfirms
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import OwnerSession, SessionStore, UnlockOutcome, UnlockResult
 from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, csrf_matches, csrf_token, issue_confirm
-from harness_control_plane.owner.transport import TransportCheck
+from harness_control_plane.owner.transport import SAME_ORIGIN, TransportCheck
 from harness_control_plane.owner.unlock import UnlockCodes
 
 COOKIE_NAME = "cp_owner"
 # Where the login cookie goes and how: every path, never to a script, never sent on a cross-site request.
 COOKIE_ATTRIBUTES: dict[str, Any] = {"path": "/", "httponly": True, "samesite": "strict"}
 ConfirmState = Literal["fresh", "invalid", "spent"]
-UNLOCK_LOG_RESULT: dict[UnlockResult, str] = {"granted": "granted", "login-active": "refused: login active", "malformed": "refused: malformed",
-                                              "used": "refused: used", "expired": "refused: expired", "forged": "refused: forged"}
+GRANTED = "granted"
+HOST_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="host")
+FETCH_SITE_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="fetch site")
+# A refused code, named by today's log word, with the status both doors answer it with.
+UNLOCK_REFUSALS: dict[UnlockResult, Refusal] = {
+    "login-active": Refusal(status_code=HTTP_CONFLICT, reason="login active"),
+    "malformed": Refusal(status_code=HTTP_BAD_REQUEST, reason="malformed"),
+    "used": Refusal(status_code=HTTP_FORBIDDEN, reason="used"),
+    "expired": Refusal(status_code=HTTP_FORBIDDEN, reason="expired"),
+    "forged": Refusal(status_code=HTTP_FORBIDDEN, reason="forged"),
+}
 SESSION_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="session")
 CSRF_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="csrf")
 FORM_REFUSED = Refusal(status_code=HTTP_BAD_REQUEST, reason="form")
@@ -68,6 +77,14 @@ class OwnerGate:
         if refusal is not None:
             raise self.refuse(request, refusal)
 
+    def check_read(self, request: Request) -> None:
+        """An owner read: the owner host, then a same-origin fetch; no rate, type or length, since a read has no body and must not
+        use up the POST window."""
+        if not self.on_owner_host(request):
+            raise self.refuse(request, HOST_REFUSED)
+        if request.headers.get("sec-fetch-site", SAME_ORIGIN) != SAME_ORIGIN:
+            raise self.refuse(request, FETCH_SITE_REFUSED)
+
     async def read_form(self, request: Request) -> dict[str, str]:
         try:
             return form_fields(await request.body())
@@ -98,7 +115,8 @@ class OwnerGate:
         """The first valid code wins while no login is active; every outcome is logged."""
         now = self.clock()
         outcome = self.sessions.unlock(self.codes.read(typed_code, now), now)
-        self.record(request, UNLOCK_LOG_RESULT[outcome.result])
+        refusal = UNLOCK_REFUSALS.get(outcome.result)
+        self.record(request, GRANTED if refusal is None else REFUSED_PREFIX + refusal.reason)
         return outcome
 
     def log_out(self, request: Request, session: OwnerSession) -> None:

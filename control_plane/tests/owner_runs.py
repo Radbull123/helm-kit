@@ -23,6 +23,7 @@ from harness_control_plane.app import create_app
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
+from harness_control_plane.owner.attempts import ATTEMPTS_FILE
 from harness_control_plane.owner.forms import OwnerAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import CliPreview, CliRecord, CliResult, OwnerRunner
@@ -36,7 +37,6 @@ COOKIE_NAME = "cp_owner"
 FORM_TYPE = "application/x-www-form-urlencoded"
 # What a same-origin fetch from the owner host sends with every owner POST.
 OWNER_POST_HEADERS = {"Host": OWNER_HOST, "Origin": OWNER_ORIGIN, "Content-Type": FORM_TYPE}
-ATTEMPTS_LOG = Path(".claude") / "state" / "control-pane" / "attempts.jsonl"
 READ_ON_EVERY_REQUEST = 0
 OWNER_API = "/api/owner"
 UNLOCK, LOCK, PREVIEWS, WRITES = f"{OWNER_API}/unlock", f"{OWNER_API}/lock", f"{OWNER_API}/previews", f"{OWNER_API}/writes"
@@ -119,7 +119,7 @@ def log_in(client: TestClient, now: float) -> OwnerLogin:
 
 
 def attempt_lines(locations: ProjectLocations) -> list[dict[str, Any]]:
-    log = locations.workspace_root / ATTEMPTS_LOG
+    log = locations.workspace_root / ATTEMPTS_FILE
     return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
 

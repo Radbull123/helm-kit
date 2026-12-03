@@ -26,10 +26,13 @@ FORM_MEDIA_TYPE = "application/x-www-form-urlencoded"
 # What an owner POST can answer besides every route's 403, 405 and 500: its form, its length, its size, its type, its rate.
 POST_ERRORS = {"400", "411", "413", "415", "429"}
 OWNER_ROUTE_ERRORS = {
+    "/api/owner/unlock": EVERY_ROUTE_ERRORS | POST_ERRORS | {"404", "409"},
+    "/api/owner/session": EVERY_ROUTE_ERRORS | {"404"},
     "/api/owner/lock": EVERY_ROUTE_ERRORS | POST_ERRORS,
 }
 # The fields each owner POST's form names; a union's members each on their own.
 OWNER_FORM_FIELDS = {
+    "/api/owner/unlock": {frozenset({"code"})},
     "/api/owner/lock": {frozenset({"csrf"})},
 }
 
