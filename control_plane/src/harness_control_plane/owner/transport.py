@@ -7,18 +7,20 @@ from collections import deque
 from collections.abc import Mapping
 
 from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.owner.refusal import Refusal
+from harness_control_plane.owner.refusal import (
+    HTTP_FORBIDDEN,
+    HTTP_LENGTH_REQUIRED,
+    HTTP_TOO_LARGE,
+    HTTP_TOO_MANY,
+    HTTP_UNSUPPORTED_TYPE,
+    Refusal,
+)
 
 FORM_TYPE = "application/x-www-form-urlencoded"
 SAME_ORIGIN = "same-origin"
 MAX_BODY_BYTES = 8192
 WRITES_PER_MINUTE = 20
 RATE_WINDOW_SECONDS = 60
-HTTP_FORBIDDEN = 403
-HTTP_LENGTH_REQUIRED = 411
-HTTP_TOO_LARGE = 413
-HTTP_UNSUPPORTED_TYPE = 415
-HTTP_TOO_MANY = 429
 
 
 class RateLimiter:

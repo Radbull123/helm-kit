@@ -13,12 +13,12 @@ from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import Attempt, AttemptLog, utc_text
 from harness_control_plane.owner.forms import CSRF_FIELD, FormRefused, OwnerAction, form_fields
 from harness_control_plane.owner.keys import LaunchKeys
-from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, REFUSED_PREFIX, OwnerRefused, Refusal
+from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_FORBIDDEN, REFUSED_PREFIX, OwnerRefused, Refusal
 from harness_control_plane.owner.results import KeptResult, ResultStore, SpentConfirms
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import OwnerSession, SessionStore, UnlockOutcome, UnlockResult
 from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, csrf_matches, csrf_token, issue_confirm
-from harness_control_plane.owner.transport import HTTP_FORBIDDEN, TransportCheck
+from harness_control_plane.owner.transport import TransportCheck
 from harness_control_plane.owner.unlock import UnlockCodes
 
 COOKIE_NAME = "cp_owner"

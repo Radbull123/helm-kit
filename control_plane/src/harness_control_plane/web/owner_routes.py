@@ -11,8 +11,9 @@ from starlette.responses import RedirectResponse
 from harness_control_plane.contract import PAGE_SECURITY_HEADERS
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.owner.forms import FormRefused, OwnerForm, owner_form, unlock_code
-from harness_control_plane.owner.gate import CONFIRM_REFUSED, FORM_REFUSED, HTTP_BAD_REQUEST, HTTP_FORBIDDEN, OwnerGate
+from harness_control_plane.owner.gate import CONFIRM_REFUSED, FORM_REFUSED, OwnerGate
 from harness_control_plane.owner.keys import ENV_FILE_NAME
+from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, HTTP_FORBIDDEN
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession, UnlockResult
 from harness_control_plane.screens import owner_pages
@@ -23,7 +24,6 @@ from harness_control_plane.settings import WebSettings, shown_from_home
 from harness_control_plane.web.errors import framed_page
 from harness_control_plane.web.write_gate import OwnerGateDep, OwnerRequestDep, RunnerDep, UnlockFieldsDep, owner_gate_of, unlock_gate, write_gate
 
-HTTP_CONFLICT = 409
 HTTP_SEE_OTHER = 303
 HTTP_NOT_FOUND = 404
 REASON_LIMIT = 200
