@@ -37,8 +37,12 @@ class ScrubbedJSONResponse(JSONResponse):
                  **options: Any) -> None:
         super().__init__(content, status_code=status_code, headers={**API_REPLY_HEADERS, **(headers or {})}, **options)
 
+    def scrubbed(self, content: Any) -> Any:
+        """The one seam a subclass may change: what the scrub makes of the content before the parent renders it."""
+        return scrub_value(content)
+
     def render(self, content: Any) -> bytes:
-        return super().render(scrub_value(content))
+        return super().render(self.scrubbed(content))
 
 
 class OwnerJSONResponse(ScrubbedJSONResponse):
@@ -50,10 +54,10 @@ class OwnerJSONResponse(ScrubbedJSONResponse):
         self.protocol_fields = protocol_fields  # set first: the parent's constructor calls render
         super().__init__(content, status_code, headers, **options)
 
-    def render(self, content: Any) -> bytes:
-        scrubbed = scrub_value(content)
+    def scrubbed(self, content: Any) -> Any:
+        scrubbed = super().scrubbed(content)
         for name in self.protocol_fields:
             value = content.get(name) if isinstance(content, dict) else None
             if isinstance(value, str) and PROTOCOL_SHAPES[name].fullmatch(value):
                 scrubbed[name] = value
-        return JSONResponse.render(self, scrubbed)
+        return scrubbed
