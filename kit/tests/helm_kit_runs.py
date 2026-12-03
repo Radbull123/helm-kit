@@ -37,6 +37,12 @@ NODE_NOT_ON_PATH = (
 FRONT_END_PACKAGES_MISSING = (
     "the front end's packages are missing; run: cd control_plane/web && npm ci --ignore-scripts"
 )
+DOCKER_MARKER = "docker"
+DOCKER_COMPOSE_MISSING = (
+    "docker compose v2 is not available; install Docker Desktop (https://docs.docker.com/desktop/) or Docker Engine "
+    "with the compose plugin"
+)
+DOCKER_DAEMON_DOWN = "the docker daemon does not answer; start Docker Desktop or the docker service"
 
 FIRST_RELEASE = "v2026.01.01.1"
 NEXT_RELEASE = "v2026.01.01.2"
@@ -395,14 +401,6 @@ def front_end_prerequisites(request: pytest.FixtureRequest) -> None:
         pytest.fail(FRONT_END_PACKAGES_MISSING)
 
 
-DOCKER_MARKER = "docker"
-DOCKER_COMPOSE_MISSING = (
-    "docker compose v2 is not available; install Docker Desktop (https://docs.docker.com/desktop/) or Docker Engine "
-    "with the compose plugin"
-)
-DOCKER_DAEMON_DOWN = "the docker daemon does not answer; start Docker Desktop or the docker service"
-
-
 def require_docker_compose() -> None:
     """A `docker` test fails, never skips, without the Docker CLI and compose: a skipped one would read as a pass."""
     if not ToolRunner(dict(os.environ)).run(["docker", "compose", "version"]).ok:
@@ -417,6 +415,7 @@ def require_docker_daemon() -> None:
 
 @pytest.fixture(autouse=True)
 def docker_prerequisites(request: pytest.FixtureRequest) -> None:
+    """A `docker` test fails, never skips, without compose: a skipped one would read as a pass."""
     if request.node.get_closest_marker(DOCKER_MARKER) is not None:
         require_docker_compose()
 
