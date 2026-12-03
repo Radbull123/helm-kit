@@ -3,7 +3,7 @@ so each route has a literal path and parameters the document names; then the rec
 the settings."""
 
 from collections.abc import Callable
-from typing import Annotated, Self
+from typing import Annotated, Any, Literal, Self, get_args, get_origin
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -12,7 +12,7 @@ from starlette.responses import RedirectResponse, Response
 from starlette.status import HTTP_308_PERMANENT_REDIRECT, HTTP_404_NOT_FOUND
 
 from harness_control_plane.api.listing import (DECISION_RULES, NO_RULES, QUESTION_RULES, RECORD_RULES, TASK_RULES,
-                                               UNFILTERED_QUERY_FIELDS, ListingRules)
+                                               DESCENDING_MARK, SORT_FIELD, UNFILTERED_QUERY_FIELDS, ListingRules)
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, QUERY_PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES
 from harness_control_plane.api.queries import DecisionQuery, NoQuery, QuestionQuery, RecordQuery, TaskQuery
 from harness_control_plane.api.reading import collection_reply, memory_reply, record_reply, records_reply, settings_reply
@@ -38,6 +38,13 @@ def settings_of(request: Request) -> WebSettings:
     return request.app.state.settings
 
 
+def literal_values(annotation: Any) -> tuple[Any, ...]:
+    """The values a Literal allows, found inside a union such as `Literal[...] | None` too."""
+    if get_origin(annotation) is Literal:
+        return get_args(annotation)
+    return tuple(value for member in get_args(annotation) for value in literal_values(member))
+
+
 class CollectionBinding(FrozenModel):
     """What one collection route takes, and how its records are listed."""
 
@@ -46,10 +53,16 @@ class CollectionBinding(FrozenModel):
 
     @model_validator(mode="after")
     def every_field_has_a_rule(self) -> Self:
-        """Checked as the app is built, so a field no rule reads stops the start rather than failing its first request."""
+        """Checked as the app is built, so a field no rule reads, or a sort value no column orders, stops the start rather
+        than failing its first request."""
         unread = set(self.query_model.model_fields) - UNFILTERED_QUERY_FIELDS - set(self.rules.filters)
         if unread:
             raise ValueError(f"{self.query_model.__name__} has fields no filter rule reads: {', '.join(sorted(unread))}")
+        sort_field = self.query_model.model_fields.get(SORT_FIELD)
+        sorts = literal_values(sort_field.annotation) if sort_field else ()
+        unordered = [sort for sort in sorts if sort.removeprefix(DESCENDING_MARK) not in self.rules.sorts]
+        if unordered:
+            raise ValueError(f"{self.query_model.__name__} has sort values no column orders: {', '.join(unordered)}")
         return self
 
 
