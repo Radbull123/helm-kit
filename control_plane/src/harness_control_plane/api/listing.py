@@ -33,10 +33,12 @@ def lowered_title(record: Record) -> str:
     return record.title.lower()
 
 
+BY_NATURAL_ID = SortColumn(key=lambda record: ticket_key(record.id))
+BY_CREATED_DAY = SortColumn(key=created_day, is_empty=lambda record: not created_day(record))
 QUESTION_COLUMNS: dict[str, SortColumn] = {
-    "id": SortColumn(key=lambda record: ticket_key(record.id)),
+    "id": BY_NATURAL_ID,
     "status": SortColumn(key=lambda record: record.status),
-    "created": SortColumn(key=created_day, is_empty=lambda record: not created_day(record)),
+    "created": BY_CREATED_DAY,
     "priority": SortColumn(key=lambda record: PRIORITY_FILTERS.index(priority_group(record.front.get("priority"))),
                            is_empty=lambda record: priority_group(record.front.get("priority")) == NO_PRIORITY),
     "blocking": SortColumn(key=lambda record: not is_blocking(record)),
@@ -47,11 +49,11 @@ QUESTION_COLUMNS: dict[str, SortColumn] = {
 }
 TASK_COLUMNS: dict[str, SortColumn] = {
     "priority": SortColumn(key=lambda record: priority_rank(record.front.get("priority"))),
-    "created": SortColumn(key=created_day, is_empty=lambda record: not created_day(record)),
-    "id": SortColumn(key=lambda record: ticket_key(record.id)),
+    "created": BY_CREATED_DAY,
+    "id": BY_NATURAL_ID,
 }
 DECISION_COLUMNS: dict[str, SortColumn] = {
-    "id": SortColumn(key=lambda record: ticket_key(record.id)),
+    "id": BY_NATURAL_ID,
     "status": SortColumn(key=lambda record: record.status),
     "created": SortColumn(key=lambda record: (created_day(record), record.recorded_at),
                           is_empty=lambda record: not created_day(record)),
