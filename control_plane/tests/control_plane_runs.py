@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict
 from harness_control_plane.app import create_app
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.origin import PublicOrigin
+from harness_control_plane.owner.runner import OwnerRunner
 from harness_control_plane.settings import WebSettings
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, FRONT_END_PACKAGES, make_repo, working_tree_copy
@@ -45,11 +46,12 @@ def memory_locations(workspace: Path, memory: Path) -> ProjectLocations:
     return ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
 
 
-def control_plane_app(locations: ProjectLocations, port: int = PUBLIC_PORT, **chosen: object) -> FastAPI:
+def control_plane_app(locations: ProjectLocations, port: int = PUBLIC_PORT, *, runner: OwnerRunner | None = None,
+                      clock: Callable[[], float] = time.time, **chosen: object) -> FastAPI:
     """The real app over a real memory, reading it again on every request unless `chosen` says otherwise, at a public
-    port nothing binds."""
+    port nothing binds; a test that drives owner writes gives its own runner and clock."""
     settings = WebSettings(project=locations, **{"refresh_seconds": 0, **chosen})
-    return create_app(settings, PublicOrigin(port=port), layout=HarnessLayout(root=REPOSITORY_ROOT))
+    return create_app(settings, PublicOrigin(port=port), layout=HarnessLayout(root=REPOSITORY_ROOT), runner=runner, clock=clock)
 
 
 def api_client(locations: ProjectLocations, **chosen: object) -> TestClient:

@@ -103,6 +103,23 @@ def last_json_line(output: str) -> CliResult | None:
         return None
 
 
+def run_owner_cli(tokens: list[str], dry_run: bool, proof: str, memory_root: Path, harness_py: Path) -> CliResult:
+    """One `harness owner …` call as an argument list, never through a shell, with a fresh environment and the proof."""
+    failed_status: CliStatus = "refused" if dry_run else "stopped"
+    environment = {"PATH": SAFE_PATH, "HOME": os.environ.get("HOME", str(Path.home())), "LANG": CLI_LANG,
+                   "HARNESS_MEMORY_ROOT": str(memory_root), "HARNESS_JOB": JOB_NAME, "HARNESS_OWNER_PROOF": proof}
+    try:
+        done = subprocess.run([sys.executable, "-I", str(harness_py), "owner", *owner_argv_words(tokens, dry_run)],
+                              env=environment, capture_output=True, text=True, timeout=CLI_TIMEOUT_SECONDS, shell=False,
+                              check=False, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return CliResult(status=failed_status, reason=TIMEOUT_REASON)
+    except (ValueError, OSError):
+        return CliResult(status="refused", reason=NOT_STARTED_REASON)
+    result = last_json_line(done.stdout)
+    return result if result is not None else CliResult(status=failed_status, reason=NO_ANSWER_REASON.format(exit_code=done.returncode))
+
+
 class CliRunner:
     """Only the CLI writes memory; this class holds the CLI purpose key, never K itself."""
 
@@ -112,23 +129,7 @@ class CliRunner:
         self.harness_py = harness_py
         self.clock = clock
 
-    def environment(self, proof: str) -> dict[str, str]:
-        return {"PATH": SAFE_PATH, "HOME": os.environ.get("HOME", str(Path.home())), "LANG": CLI_LANG,
-                "HARNESS_MEMORY_ROOT": str(self.memory_root), "HARNESS_JOB": JOB_NAME, "HARNESS_OWNER_PROOF": proof}
-
-    def argv(self, words: list[str]) -> list[str]:
-        return [sys.executable, "-I", str(self.harness_py), "owner", *words]
-
     def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
-        words = owner_argv_words(owner_tokens(action), dry_run)
-        now = self.clock()
-        failed_status: CliStatus = "refused" if dry_run else "stopped"
-        try:
-            done = subprocess.run(self.argv(words), env=self.environment(owner_proof(self.__cli_key, words, now)), capture_output=True, text=True,
-                                  timeout=CLI_TIMEOUT_SECONDS, shell=False, check=False, stdin=subprocess.DEVNULL)
-        except subprocess.TimeoutExpired:
-            return CliResult(status=failed_status, reason=TIMEOUT_REASON)
-        except (ValueError, OSError):
-            return CliResult(status="refused", reason=NOT_STARTED_REASON)
-        result = last_json_line(done.stdout)
-        return result if result is not None else CliResult(status=failed_status, reason=NO_ANSWER_REASON.format(exit_code=done.returncode))
+        tokens = owner_tokens(action)
+        proof = owner_proof(self.__cli_key, owner_argv_words(tokens, dry_run), self.clock())
+        return run_owner_cli(tokens, dry_run, proof, self.memory_root, self.harness_py)
