@@ -21,13 +21,14 @@ FRONTMATTER_HOOK = "memory_frontmatter.py"
 RENDER_SCRIPT = REPOSITORY_ROOT / "bin" / "render_roadmap.py"
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
 RATED = feature("BIL-001", labels=["ui"], severity="minor")
+BARE = feature("BIL-002", priority=2)
 
 
 @pytest.fixture
 def labelled_roadmap(hook_project):
     """The memory's roadmap file, committed by nobody: the guard's baseline for an edit is the file as it stands."""
     path = hook_project / MEMORY_FOLDER / ROADMAP_FILE
-    path.write_text(roadmap_text(roadmap([RATED])))
+    path.write_text(roadmap_text(roadmap([RATED, BARE])))
     return path
 
 
@@ -45,14 +46,24 @@ def labelled_roadmap(hook_project):
             id="an existing feature's labels edited",
         ),
         pytest.param(
-            "Write", {"content": roadmap_text(roadmap([RATED, feature("BIL-002", priority=2, labels=["ui"])]))}, "--label",
+            "Write", {"content": roadmap_text(roadmap([RATED, BARE, feature("BIL-003", priority=3, labels=["ui"])]))}, "--label",
             "labels ['ui']",
             id="a new feature written with labels",
         ),
         pytest.param(
-            "Write", {"content": roadmap_text(roadmap([RATED, feature("BIL-002", priority=2, severity="minor")]))}, "--severity",
+            "Write", {"content": roadmap_text(roadmap([RATED, BARE, feature("BIL-003", priority=3, severity="minor")]))}, "--severity",
             "severity 'minor'",
             id="a new feature written with a severity",
+        ),
+        pytest.param(
+            "Edit", {"old_string": '"Title of BIL-002"', "new_string": '"Title of BIL-002", "severity": "minor"'}, "--severity",
+            "severity: None \u2192 'minor'",
+            id="a severity set by hand on a feature that has none",
+        ),
+        pytest.param(
+            "Write", {"content": roadmap_text(roadmap([feature("BIL-001", labels=["ui"]), BARE]))}, "--severity",
+            "severity: 'minor' \u2192 None",
+            id="an existing severity cleared by hand",
         ),
     ],
 )
