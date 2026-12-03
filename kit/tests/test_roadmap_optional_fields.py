@@ -25,26 +25,38 @@ def labelled_roadmap(hook_project):
 
 
 @pytest.mark.parametrize(
-    ("tool_name", "tool_input", "flag"),
+    ("tool_name", "tool_input", "flag", "offence"),
     [
         pytest.param(
             "Edit", {"old_string": '"severity": "minor"', "new_string": '"severity": "major"'}, "--severity",
+            "severity: 'minor' \u2192 'major'",
             id="an existing feature's severity edited",
         ),
         pytest.param(
+            "Edit", {"old_string": '"ui"', "new_string": '"ux"'}, "--label",
+            "labels: ['ui'] \u2192 ['ux']",
+            id="an existing feature's labels edited",
+        ),
+        pytest.param(
             "Write", {"content": roadmap_text(roadmap([RATED, feature("BIL-002", priority=2, labels=["ui"])]))}, "--label",
+            "labels ['ui']",
             id="a new feature written with labels",
+        ),
+        pytest.param(
+            "Write", {"content": roadmap_text(roadmap([RATED, feature("BIL-002", priority=2, severity="minor")]))}, "--severity",
+            "severity 'minor'",
+            id="a new feature written with a severity",
         ),
     ],
 )
 def test_roadmap_edit__when_it_sets_a_cli_only_field_of_a_feature__then_it_is_denied_with_the_cli_flag_named(
-    hook_project, git_environ, labelled_roadmap, tool_name, tool_input, flag
+    hook_project, git_environ, labelled_roadmap, tool_name, tool_input, flag, offence
 ):
     call = tool_call(hook_project, tool_name, {**tool_input, "file_path": str(labelled_roadmap)})
 
     reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
 
-    assert reason is not None and flag in reason, reason
+    assert reason is not None and flag in reason and offence in reason, reason
 
 
 def test_roadmap_edit__when_it_sets_no_cli_only_field_on_a_roadmap_whose_features_carry_them__then_it_is_allowed(
