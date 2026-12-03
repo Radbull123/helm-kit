@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import type { RecordKind, RecordReply, RelatedRecord } from '../api/resources';
 import { relatedRecord, reply } from '../record/replyFixtures';
-import { taskCard, type CardChip } from './cardOf';
+import { decisionCard, taskCard, type CardChip } from './cardOf';
 
 const CREATED_AT = '2026-02-01T08:00:00Z';
 
@@ -31,4 +31,11 @@ test.each<[string, RecordReply, readonly CardChip[]]>([
     [{ kind: 'pill', text: 'done' }, { kind: 'pill', text: 'retired' }]],
 ])('taskCard__when_the_task_is_%s__then_its_chips_are_its_status_then_retired', (_case, task, chips) => {
   expect(taskCard(task).chips).toEqual(chips);
+});
+
+test.each<[string, RecordReply, string]>([
+  ['a decided_by', reply('decision', { decided_by: 'human:owner' }), 'Decided by human:owner'],
+  ['no decided_by', reply('decision', {}), 'Decided by unknown'],
+])('decisionCard__when_the_decision_has_%s__then_its_context_names_who_decided_else_unknown', (_case, decision, context) => {
+  expect(decisionCard(decision).context).toBe(context);
 });

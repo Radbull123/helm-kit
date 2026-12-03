@@ -3,9 +3,9 @@ import type { RecordReply, RecordRef } from '../api/resources';
 import type { LabelHue } from '../components/looks';
 import { isOpenQuestion, isRetired, iterationText, NO_PRIORITY, priorityGroup, RETIRED_ITERATION } from '../lists/recordGroups';
 import { recordPath } from '../paths';
-import { KIND_LABELS } from '../record/recordFacts';
+import { KIND_LABELS, textOf } from '../record/recordFacts';
 import { createdDay, stateOf } from '../record/recordLabels';
-import { shownTitle } from '../record/recordTitle';
+import { listedTitle, shownTitle } from '../record/recordTitle';
 
 export type CardChip =
   | { readonly kind: 'pill'; readonly text: string }
@@ -52,5 +52,23 @@ export function taskCard(task: RecordReply): CardModel {
     context: iteration === null ? '' : `In ${iteration}`,
     chips: [{ kind: 'pill', text: stateOf(task) }, ...(isRetired(task) ? [RETIRED_CHIP] : [])],
     foot: footOf([created === '' ? '' : `Created ${created}`, counted(decisions, 'decision'), counted(openQuestions, 'open question')]),
+  };
+}
+
+const UNKNOWN_AUTHOR = 'unknown';
+
+export function decisionCard(decision: RecordReply): CardModel {
+  const created = createdDay(decision.created_at);
+  const question = textOf(decision.fields.question);
+  return {
+    kind: KIND_LABELS.decision,
+    id: decision.id,
+    to: recordPath(decision),
+    priority: null,
+    title: listedTitle(decision),
+    mentions: decision.mentions,
+    context: `Decided by ${textOf(decision.fields.decided_by) || UNKNOWN_AUTHOR}`,
+    chips: [{ kind: 'pill', text: stateOf(decision) }],
+    foot: footOf([created === '' ? '' : `Recorded ${created}`, question === '' ? '' : `question ${question}`]),
   };
 }
