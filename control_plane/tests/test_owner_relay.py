@@ -11,8 +11,8 @@ from pathlib import Path
 from control_plane.tests.control_plane_runs import TEST_OWNER_KEY
 from control_plane.tests.owner_page import unlocked_page
 from harness_control_plane.owner.keys import OwnerKey
-from harness_control_plane.owner.relay import BEAT_FILE, OwnerCall, OwnerRelay, RelayRunner
-from harness_control_plane.owner.runner import CliResult
+from harness_control_plane.owner.relay import BEAT_FILE, CALL_SUFFIX, MARKER_SUFFIX, RESULT_SUFFIX, OwnerCall, OwnerRelay, RelayRunner
+from harness_control_plane.owner.runner import CliPreview, CliResult
 from kit.tests.helm_kit_runs import git_lines
 
 OWNER_KEY = OwnerKey.from_text(TEST_OWNER_KEY)
@@ -28,20 +28,25 @@ with Path(__file__).with_name("started.jsonl").open("a", encoding="utf-8") as st
 print(json.dumps({"status": "preview"}))
 """
 BEAT_PERIOD_SECONDS = 0.02
+PREVIEW_ANSWER = CliResult(status="preview", preview=CliPreview(statement="Approve the recommendation as written."))
 
 
 @contextmanager
-def beating(calls: Path) -> Iterator[None]:
-    """Rewrites the beat file as a live relay does, taking no call."""
+def host_answering_previews_only(calls: Path) -> Iterator[None]:
+    """Beats as a live relay does and answers each preview call, but never a write call: a host that dies once the owner confirms."""
     stop = threading.Event()
 
-    def keep_beating() -> None:
+    def play_the_host() -> None:
         count = 0
         while not stop.wait(BEAT_PERIOD_SECONDS):
             count += 1
             (calls / BEAT_FILE).write_text(str(count))
+            for marker in calls.glob(f"*{MARKER_SUFFIX}"):
+                result_file = marker.with_suffix(RESULT_SUFFIX)
+                if not result_file.exists() and OwnerCall.model_validate_json(marker.with_suffix(CALL_SUFFIX).read_text(encoding="utf-8")).dry_run:
+                    result_file.write_text(PREVIEW_ANSWER.model_dump_json(), encoding="utf-8")
 
-    thread = threading.Thread(target=keep_beating, daemon=True)
+    thread = threading.Thread(target=play_the_host, daemon=True)
     thread.start()
     try:
         yield
@@ -66,16 +71,18 @@ def test_owner_write__when_harness_web_does_not_beat__then_it_is_refused_and_not
     assert git_lines(memory_project.memory_dir, git_environ, "rev-parse", "HEAD") == head_before
 
 
-def test_owner_write__when_the_host_never_answers_a_call__then_the_page_says_nothing_is_known_about_the_attempt(memory_project, tmp_path):
+def test_owner_write__when_the_host_never_answers_the_write__then_the_page_says_it_stopped_and_nothing_is_known(memory_project, tmp_path):
     calls = tmp_path / "owner calls"
     calls.mkdir()
     page = unlocked_page(memory_project, RelayRunner(OWNER_KEY, calls, STACK, result_seconds=0.5))
 
-    with beating(calls):  # a relay that beats and then never takes the call
-        reply = page.post("/owner/preview", {**PREVIEW_FIELDS, "csrf": page.csrf()})
+    with host_answering_previews_only(calls):
+        confirm_page = page.post("/owner/preview", {**PREVIEW_FIELDS, "csrf": page.csrf()})
+        reply = page.post("/owner/write", page.write_fields(confirm_page.text))
 
     assert "nothing is known about this attempt" in reply.text
-    assert "nothing was written" not in reply.text
+    assert "Stopped part-way" in reply.text
+    assert "nothing was written" not in reply.text.lower()
 
 
 def relay_over(tmp_path: Path) -> OwnerRelay:

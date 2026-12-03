@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import re
 from urllib.parse import urlencode
 
@@ -17,6 +18,8 @@ from harness_control_plane.owner.unlock import UnlockCodes
 
 FORM_TYPE = "application/x-www-form-urlencoded"
 CSRF_FIELD = re.compile(r'name="csrf" value="([^"]+)"')
+WRITE_FORM = re.compile(r'<form method="post" action="/owner/write">(.*?)</form>', re.DOTALL)
+HIDDEN_FIELD = re.compile(r'<input type="hidden" name="([^"]+)" value="([^"]*)">')
 FIXED_NOW = 1_800_000_000.0  # a clock that never moves: a code minted at it is valid from the app's first second
 
 
@@ -44,6 +47,13 @@ class OwnerPage:
         found = CSRF_FIELD.search(self.get("/waiting").text)
         assert found is not None, "the Waiting page holds no csrf field: the owner is not unlocked"
         return found.group(1)
+
+    @staticmethod
+    def write_fields(confirm_page: str) -> dict[str, str]:
+        """The hidden fields the Confirm page's Write it form sends, as a browser reads them back out of the HTML."""
+        form = WRITE_FORM.search(confirm_page)
+        assert form is not None, "the page holds no Write it form: the preview did not reach Confirm"
+        return {name: html.unescape(value) for name, value in HIDDEN_FIELD.findall(form.group(1))}
 
 
 def unlocked_page(locations: ProjectLocations, runner: OwnerRunner, port: int = PUBLIC_PORT) -> OwnerPage:
