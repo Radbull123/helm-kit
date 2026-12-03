@@ -79,6 +79,8 @@ JS_ESCAPE = re.compile(r"\\(.)", re.DOTALL)
 JS_ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
 QUESTION_SECTION_PLACEHOLDER = "<the What the team would do section quoted from the question file>"
 ESCALATION_SECTION_PLACEHOLDER = "<the Recommendation section quoted from the escalation file>"
+# Ids and tags blanked, in this order, before the line's own words are counted.
+ID_AND_TAG_PATTERNS = (ID_TAG, NAMED_QUESTION, NAMED_ESCALATION, REC_TAG)
 
 
 @dataclass(frozen=True)
@@ -245,7 +247,10 @@ def binding_facts(typed: str) -> BindingFacts:
     id_matches = sorted([*NAMED_QUESTION.finditer(typed), *NAMED_ESCALATION.finditer(typed)], key=lambda match: match.start())
     named = tuple(dict.fromkeys(match.group(0) if match.re is NAMED_ESCALATION else f"Q-{match.group(2)}" for match in id_matches))
     rec_tags = tuple(dict.fromkeys(REC_TAG.findall(typed)))
-    remainder = APPROVAL_SIGNS.sub(" yes ", REC_TAG.sub(" ", NAMED_ESCALATION.sub(" ", NAMED_QUESTION.sub(" ", ID_TAG.sub(" ", BAND_PREFIX.sub("", typed))))))
+    remainder = BAND_PREFIX.sub("", typed)
+    for id_or_tag in ID_AND_TAG_PATTERNS:
+        remainder = id_or_tag.sub(" ", remainder)
+    remainder = APPROVAL_SIGNS.sub(" yes ", remainder)
     words = WORD.findall(remainder.lower())
     approval_only = bool(words) and (all(word in APPROVAL_WORDS for word in words) or (len(words) == 1 and OPTION_PICK.fullmatch(words[0]) is not None))
     return BindingFacts(named, rec_tags, approval_only, bool(words))
