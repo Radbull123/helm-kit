@@ -11,7 +11,6 @@ from harness_control_plane.api.owner_replies import OwnerSessionReply
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, problem_responses
 from harness_control_plane.api.responses import OwnerJSONResponse
 from harness_control_plane.owner.forms import CSRF_FIELD
-from harness_control_plane.owner.gate import COOKIE_NAME
 from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST
 from harness_control_plane.owner.transport import HTTP_LENGTH_REQUIRED, HTTP_TOO_LARGE, HTTP_TOO_MANY, HTTP_UNSUPPORTED_TYPE
 from harness_control_plane.web.write_gate import OwnerGateDep, OwnerRequestDep
@@ -36,5 +35,5 @@ def end_login(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep
     """Ends this login for both doors and clears its cookie."""
     owner_gate.log_out(request, owner.session)
     reply = owner_reply(LOCKED, CSRF_ONLY)
-    reply.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="strict")
+    owner_gate.clear_login_cookie(reply)
     return reply

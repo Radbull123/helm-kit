@@ -11,7 +11,7 @@ from starlette.responses import RedirectResponse
 from harness_control_plane.contract import PAGE_SECURITY_HEADERS
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.owner.forms import FormRefused, OwnerForm, owner_form, unlock_code
-from harness_control_plane.owner.gate import COOKIE_NAME, CONFIRM_REFUSED, FORM_REFUSED, HTTP_BAD_REQUEST, HTTP_FORBIDDEN, OwnerGate
+from harness_control_plane.owner.gate import CONFIRM_REFUSED, FORM_REFUSED, HTTP_BAD_REQUEST, HTTP_FORBIDDEN, OwnerGate
 from harness_control_plane.owner.keys import ENV_FILE_NAME
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession, UnlockResult
@@ -84,7 +84,7 @@ def unlock(request: Request, fields: UnlockFieldsDep, owner_gate: OwnerGateDep) 
     session = outcome.session
     response = owner_page(request, owner_pages.draw_unlock_outcome(outcome.result, ends_at(session) if session else ""), UNLOCK_STATUS[outcome.result])
     if session is not None:
-        response.set_cookie(COOKIE_NAME, owner_gate.cookie_for(session), path="/", httponly=True, samesite="strict")
+        owner_gate.set_login_cookie(response, session)
     return response
 
 
@@ -134,5 +134,5 @@ def result_page(request: Request, result_id: str, owner_gate: OwnerGateDep) -> R
 def lock(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep) -> Response:
     owner_gate.log_out(request, owner.session)
     response = owner_page(request, owner_pages.draw_locked())
-    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="strict")
+    owner_gate.clear_login_cookie(response)
     return response

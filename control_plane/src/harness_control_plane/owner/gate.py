@@ -4,9 +4,9 @@ the two doors share one login, one rate window and one set of spent confirms."""
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Literal
+from typing import Any, Literal
 
-from fastapi import Request
+from fastapi import Request, Response
 
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
@@ -22,6 +22,8 @@ from harness_control_plane.owner.transport import HTTP_FORBIDDEN, TransportCheck
 from harness_control_plane.owner.unlock import UnlockCodes
 
 COOKIE_NAME = "cp_owner"
+# Where the login cookie goes and how: every path, never to a script, never sent on a cross-site request.
+COOKIE_ATTRIBUTES: dict[str, Any] = {"path": "/", "httponly": True, "samesite": "strict"}
 ConfirmState = Literal["fresh", "invalid", "spent"]
 UNLOCK_LOG_RESULT: dict[UnlockResult, str] = {"granted": "granted", "login-active": "refused: login active", "malformed": "refused: malformed",
                                               "used": "refused: used", "expired": "refused: expired", "forged": "refused: forged"}
@@ -105,6 +107,12 @@ class OwnerGate:
 
     def cookie_for(self, session: OwnerSession) -> str:
         return self.sessions.cookie_value(session)
+
+    def set_login_cookie(self, response: Response, session: OwnerSession) -> None:
+        response.set_cookie(COOKIE_NAME, self.cookie_for(session), **COOKIE_ATTRIBUTES)
+
+    def clear_login_cookie(self, response: Response) -> None:
+        response.delete_cookie(COOKIE_NAME, **COOKIE_ATTRIBUTES)
 
     def csrf_for(self, session: OwnerSession) -> str:
         return csrf_token(self.keys.csrf, session.session_id)
