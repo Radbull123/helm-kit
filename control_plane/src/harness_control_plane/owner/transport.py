@@ -21,6 +21,8 @@ SAME_ORIGIN = "same-origin"
 MAX_BODY_BYTES = 8192
 WRITES_PER_MINUTE = 20
 RATE_WINDOW_SECONDS = 60
+HOST_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="host")
+FETCH_SITE_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="fetch site")
 
 
 class RateLimiter:
@@ -50,13 +52,20 @@ class TransportCheck:
         self.origin = origin
         self.limiter = limiter or RateLimiter()
 
+    def names_owner_host(self, headers: Mapping[str, str]) -> bool:
+        return headers.get("host") == self.origin.owner_host()
+
+    def is_same_origin_fetch(self, headers: Mapping[str, str]) -> bool:
+        """An absent Sec-Fetch-Site passes, as an older browser sends none."""
+        return headers.get("sec-fetch-site", SAME_ORIGIN) == SAME_ORIGIN
+
     def verdict(self, headers: Mapping[str, str], now: float) -> Refusal | None:
-        if headers.get("host") != self.origin.owner_host():
-            return Refusal(status_code=HTTP_FORBIDDEN, reason="host")
+        if not self.names_owner_host(headers):
+            return HOST_REFUSED
         if headers.get("origin") != self.origin.owner_origin():
             return Refusal(status_code=HTTP_FORBIDDEN, reason="origin")
-        if headers.get("sec-fetch-site", SAME_ORIGIN) != SAME_ORIGIN:
-            return Refusal(status_code=HTTP_FORBIDDEN, reason="fetch site")
+        if not self.is_same_origin_fetch(headers):
+            return FETCH_SITE_REFUSED
         if not self.limiter.allow(now):
             return Refusal(status_code=HTTP_TOO_MANY, reason="rate limit")
         if headers.get("content-type", "").split(";", 1)[0].strip().lower() != FORM_TYPE:

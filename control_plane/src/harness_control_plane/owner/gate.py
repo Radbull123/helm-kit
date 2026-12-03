@@ -18,7 +18,7 @@ from harness_control_plane.owner.results import KeptResult, ResultStore, SpentCo
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import OwnerSession, SessionStore, UnlockOutcome, UnlockResult
 from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, csrf_matches, csrf_token, issue_confirm
-from harness_control_plane.owner.transport import SAME_ORIGIN, TransportCheck
+from harness_control_plane.owner.transport import FETCH_SITE_REFUSED, HOST_REFUSED, TransportCheck
 from harness_control_plane.owner.unlock import UnlockCodes
 
 COOKIE_NAME = "cp_owner"
@@ -26,8 +26,6 @@ COOKIE_NAME = "cp_owner"
 COOKIE_ATTRIBUTES: dict[str, Any] = {"path": "/", "httponly": True, "samesite": "strict"}
 ConfirmState = Literal["fresh", "invalid", "spent"]
 GRANTED = "granted"
-HOST_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="host")
-FETCH_SITE_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="fetch site")
 # A refused code, named by today's log word, with the status both doors answer it with.
 UNLOCK_REFUSALS: dict[UnlockResult, Refusal] = {
     "login-active": Refusal(status_code=HTTP_CONFLICT, reason="login active"),
@@ -62,7 +60,7 @@ class OwnerGate:
         self.results = ResultStore()
 
     def on_owner_host(self, request: Request) -> bool:
-        return request.headers.get("host") == self.origin.owner_host()
+        return self.transport.names_owner_host(request.headers)
 
     def record(self, request: Request, result: str, **details: object) -> None:
         self.log.append(Attempt(at=utc_text(self.clock()), route=request.url.path, result=result, **details))  # type: ignore[arg-type]
@@ -82,7 +80,7 @@ class OwnerGate:
         use up the POST window."""
         if not self.on_owner_host(request):
             raise self.refuse(request, HOST_REFUSED)
-        if request.headers.get("sec-fetch-site", SAME_ORIGIN) != SAME_ORIGIN:
+        if not self.transport.is_same_origin_fetch(request.headers):
             raise self.refuse(request, FETCH_SITE_REFUSED)
 
     async def read_form(self, request: Request) -> dict[str, str]:
