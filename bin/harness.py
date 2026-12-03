@@ -259,6 +259,8 @@ NOT_IN_A_LABEL = re.compile(r"[^a-z0-9]+")
 SEVERITIES = ("critical", "major", "minor", "trivial")
 NO_SEVERITY = "none"
 NO_LABELS_IN_USE = "no labels or tags in use."
+# What two words may differ by and still be one word. The colon is one: a tag such as zone:security is the word zone-security.
+LABEL_SEPARATORS = re.compile(r"[\s_.:-]+")
 ITERATION_FIELDS = ("id", "goal", "done_when", "acceptance", "artifact_rev", "legacy_ids")
 QA_BLOCK_PATTERN = re.compile(r"^## (\S+) · ", re.MULTILINE)
 QA_DECISION_PATTERN = re.compile(r"^- \*\*Decision:\*\* (.+)$", re.MULTILINE)
@@ -2858,6 +2860,43 @@ def render_labels(memory: Memory, module: str | None) -> str:
     ranked = sorted(in_use.items(), key=lambda item: (-item[1], item[0]))
     width = len(str(ranked[0][1]))
     return "\n".join(f"{count:>{width}}  {one_line(word)}" for word, count in ranked)
+
+
+def close_words(first: str, second: str) -> bool:
+    """True when two different words are the same once case and separators are ignored, or one substitution, insertion or deletion apart (a typo, not a synonym)."""
+    if first == second:
+        return False
+    plain_first, plain_second = (LABEL_SEPARATORS.sub("", word.casefold()) for word in (first, second))
+    if plain_first == plain_second:
+        return True
+    shorter, longer = sorted((plain_first, plain_second), key=len)
+    if len(longer) - len(shorter) > 1:
+        return False
+    mismatch = next((index for index, (shorter_character, longer_character) in enumerate(zip(shorter, longer)) if shorter_character != longer_character), len(shorter))
+    rest_of_shorter = shorter[mismatch:] if len(longer) > len(shorter) else shorter[mismatch + 1:]
+    return rest_of_shorter == longer[mismatch + 1:]
+
+
+def near_duplicate_warnings(in_use: dict[str, int], labels: list[str]) -> dict[str, list[str]]:
+    """For each label not itself in use, the words in use it is close to as `word (N records)`: the most used first, then by name."""
+    warnings: dict[str, list[str]] = {}
+    for label in labels:
+        if label in in_use:
+            continue
+        close = sorted((word for word in in_use if close_words(label, word)), key=lambda word: (-in_use[word], word))
+        if close:
+            warnings[label] = [f"{one_line(word)} ({in_use[word]} {'record' if in_use[word] == 1 else 'records'})" for word in close]
+    return warnings
+
+
+def warn_near_duplicates(warnings: dict[str, list[str]], module: str, feature_id: str) -> None:
+    """One stderr line per label that was written beside a word in use, with the command that takes it off."""
+    for label, words_in_use in warnings.items():
+        print(
+            f"harness: warning: label {label} is close to {', '.join(words_in_use)}; it was written as given. "
+            f"If it is a slip, take it off with harness feature {module} {feature_id} --remove-label {label}",
+            file=sys.stderr,
+        )
 
 
 @dataclass
@@ -6944,17 +6983,20 @@ def main(argv: list[str]) -> int:
     elif command == "feature":
         module = memory.require_module(args.module)
         refuse_bad_label_request(args)
+        close_labels = near_duplicate_warnings(labels_in_use(memory), args.label) if args.label else {}
         if args.add:
             new_feature = new_feature_request(args)
-            print(write_record(memory, lambda: build_feature_addition(memory, module, args.feature_id, new_feature, args.why), module).printed)
+            written = write_record(memory, lambda: build_feature_addition(memory, module, args.feature_id, new_feature, args.why), module)
         else:
             refuse_add_only_options(args)
             decided = decided_change_request(args)
             if decided:
-                print(write_record(memory, lambda: build_decided_change(memory, module, args.feature_id, decided, args.why), module).printed)
+                written = write_record(memory, lambda: build_decided_change(memory, module, args.feature_id, decided, args.why), module)
             else:
                 requested = FeatureChange(args.status, args.priority, args.passes_review, args.label, args.remove_label, args.severity)
-                print(write_record(memory, lambda: build_feature_change(memory, module, args.feature_id, requested, args.why), module).printed)
+                written = write_record(memory, lambda: build_feature_change(memory, module, args.feature_id, requested, args.why), module)
+        print(written.printed)
+        warn_near_duplicates(close_labels, module, written.record_id)
     elif command == "iteration":
         module = memory.require_module(args.module)
         requested_acceptance = AcceptanceChange(args.add_acceptance, args.remove_acceptance, args.artifact_rev, args.decision)

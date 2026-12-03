@@ -202,3 +202,36 @@ def test_labels__when_scoped_to_the_memory_or_a_module__then_it_prints_every_wor
     printed = run_harness(project, git_environ, arguments)
 
     assert (printed.exit_code, printed.stdout, printed.stderr) == (0, listing, "")
+
+
+# The shared memory has control-plane on a feature of another module and zone:security on a question.
+@pytest.mark.parametrize(
+    ("call", "feature_id", "label", "word_in_use", "printed"),
+    [
+        pytest.param(FEATURE_CALL, "BIL-001", "control-plone", "control-plane", "BIL-001: labels [] → [control-plone]", id="one letter changed"),
+        pytest.param(FEATURE_CALL, "BIL-001", "control-planes", "control-plane", "BIL-001: labels [] → [control-planes]", id="one letter added"),
+        pytest.param(FEATURE_CALL, "BIL-001", "control-plan", "control-plane", "BIL-001: labels [] → [control-plan]", id="one letter dropped"),
+        pytest.param(FEATURE_CALL, "BIL-001", "controlplane", "control-plane", "BIL-001: labels [] → [controlplane]", id="hyphen ignored"),
+        pytest.param(FEATURE_CALL, "BIL-001", "zone-security", "zone:security", "BIL-001: labels [] → [zone-security]", id="colon of a tag ignored"),
+        pytest.param(FEATURE_CALL, "BIL-001", "zone-securty", "zone:security", "BIL-001: labels [] → [zone-securty]", id="colon ignored and one letter dropped"),
+        pytest.param(ADD_NEXT_CALL, "BIL-003", "control-pane", "control-plane", "BIL-003", id="added with next"),
+    ],
+)
+def test_feature_label__when_it_is_close_to_a_word_in_use__then_it_is_written_and_one_line_names_that_word_and_the_feature(
+    project, git_environ, call, feature_id, label, word_in_use, printed
+):
+    written = run_harness(project, git_environ, [*call, "--label", label])
+
+    assert (written.exit_code, written.stdout.strip()) == (0, printed), written
+    assert feature_of(project, feature_id)["labels"] == [label]
+    warning = written.stderr.strip().splitlines()
+    assert len(warning) == 1, written.stderr
+    assert all(named in warning[0] for named in (label, word_in_use, feature_id)), warning[0]
+
+
+@pytest.mark.parametrize("label", ["control-plane", "contrl-plan"], ids=["exact reuse", "two edits away"])
+def test_feature_label__when_it_is_not_close_to_any_word_in_use__then_it_is_written_with_no_warning(project, git_environ, label):
+    written = run_harness(project, git_environ, [*FEATURE_CALL, "--label", label])
+
+    assert (written.exit_code, written.stdout.strip(), written.stderr) == (0, f"BIL-001: labels [] → [{label}]", "")
+    assert feature_of(project, "BIL-001")["labels"] == [label]
