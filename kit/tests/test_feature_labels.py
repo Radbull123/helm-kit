@@ -171,6 +171,12 @@ LISTING_FILES = {
     "decisions/D-T-0003.md": decision_file("D-T-0003", OTHER_MODULE, "release", "Releases go out on Tuesdays"),
 }
 UNLABELLED_FILES = {f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([feature("BIL-001")]))}
+# Ten features carry control-plane and nine of them oauth2, so the counts differ in width.
+TWO_DIGIT_COUNT_FILES = {
+    f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([
+        feature(f"BIL-{number:03d}", labels=["control-plane", "oauth2"] if number > 1 else ["control-plane"]) for number in range(1, 11)
+    ])),
+}
 
 
 @pytest.mark.parametrize(
@@ -185,9 +191,10 @@ UNLABELLED_FILES = {f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([feat
             id="one module",
         ),
         pytest.param(UNLABELLED_FILES, ["labels"], "no labels or tags in use.\n", id="nothing in use"),
+        pytest.param(TWO_DIGIT_COUNT_FILES, ["labels"], "10  control-plane\n 9  oauth2\n", id="counts right-aligned"),
     ],
 )
-def test_labels__when_asked__then_it_prints_every_word_in_use_within_its_scope_with_the_records_carrying_it(
+def test_labels__when_scoped_to_the_memory_or_a_module__then_it_prints_every_word_in_use_within_its_scope_with_the_records_carrying_it(
     tmp_path, git_environ, files, arguments, listing
 ):
     project = harness_project(tmp_path, git_environ, files)
