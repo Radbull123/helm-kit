@@ -1,5 +1,5 @@
 // The questions list: what its address offers, the rows and counted filters it asks the API for, and its chips.
-import type { QuestionListQuery } from '../api/resources';
+import type { QuestionListQuery, RecordSummary } from '../api/resources';
 import { countBy, facetsOf, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
 import { addressOf, hrefOf, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { QUESTION_COLUMNS, sortValuesOf } from '../lists/listColumns';
@@ -54,9 +54,7 @@ export function chipsOf(chosen: QuestionsChosen, facets: FacetItems<QuestionFace
   const modules = facets.module && countBy(facets.module, (item) => item.module);
   const priorities = facets.priority && countBy(facets.priority, (item) => priorityGroup(item.fields.priority));
   const blocking = facets.blocking && countBy(facets.blocking, (item) => (isBlocking(item) ? BLOCKS_CHIP : null));
-  // Memory's modules and those of the questions every other filter keeps; a module with neither would count 0.
-  const moduleNames = [...new Set([...memoryModules, ...(facets.module ?? []).map((item) => item.module)])]
-    .filter((name) => name !== '').sort();
+  const moduleNames = offeredModules(memoryModules, facets.module);
   // The `none` chip shows only when it counts something or is the one chosen, as the old page drew it.
   const priorityGroups = PRIORITY_GROUPS.filter((group) => group !== NO_PRIORITY || (priorities?.[group] ?? 0) > 0 || chosen.priority === group);
   return [
@@ -69,4 +67,17 @@ export function chipsOf(chosen: QuestionsChosen, facets: FacetItems<QuestionFace
     { label: BLOCKS_ROW, chips: [chip(ANY_CHIP, { blocking: false }, !chosen.blocking, undefined),
       chip(BLOCKS_CHIP, { blocking: true }, chosen.blocking, blocking && (blocking[BLOCKS_CHIP] ?? 0))] },
   ];
+}
+
+/** The modules the questions screen offers: memory's, and those of the questions every other filter keeps, sorted. */
+export function offeredModules(memoryModules: readonly string[], moduleFacet: readonly RecordSummary[] | undefined): readonly string[] {
+  const named = [...memoryModules, ...(moduleFacet ?? []).map((item) => item.module)];
+  return [...new Set(named)].filter((name) => name !== '').sort();
+}
+
+/** The module the screen may send: the address's when offered, none when not, and null until the reads that tell have answered. */
+export function offeredModule(written: string, memoryModules: readonly string[] | undefined, moduleFacet: readonly RecordSummary[] | undefined): string | null {
+  if (written === '') return '';
+  if (offeredModules(memoryModules ?? [], moduleFacet).includes(written)) return written;
+  return memoryModules === undefined || moduleFacet === undefined ? null : '';
 }
