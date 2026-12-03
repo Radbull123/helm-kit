@@ -133,16 +133,23 @@ def test_owner_post__when_a_header_fails__then_the_first_failing_check_in_the_fi
     assert seen == expected
 
 
-def test_owner_post__when_a_minute_holds_more_than_its_limit__then_the_next_waits_for_the_window(owner_project):
+def test_owner_post__when_a_minute_holds_more_than_its_limit__then_the_next_waits_for_the_window_and_only_after_the_fetch_site_check(owner_project):
+    """Also pins the rate's place in the order: a foreign request is refused before it counts, and the rate refuses before the type is read."""
     clock = MovableClock()
     client = owner_client(owner_app(owner_project, clock=clock))
+    foreign = answered(post_with(client, LOCK, {"Sec-Fetch-Site": "cross-site"}, PROBE_FORM))
     within = [answered(post_with(client, LOCK, {}, PROBE_FORM)) for _ in range(WRITES_PER_MINUTE)]
+    over_with_wrong_type = answered(post_with(client, LOCK, {"Content-Type": "text/plain"}, PROBE_FORM))
     clock.advance(RATE_WINDOW_SECONDS - 1)
     over = answered(post_with(client, LOCK, {}, PROBE_FORM))
     clock.advance(1)
     after = answered(post_with(client, LOCK, {}, PROBE_FORM))
 
-    assert (within, over, after) == ([PAST_THE_TRANSPORT] * WRITES_PER_MINUTE, Answered(status=429, reason="rate limit"), PAST_THE_TRANSPORT)
+    assert (foreign, within, over_with_wrong_type, over, after) == (
+        Answered(status=403, reason="fetch site"), [PAST_THE_TRANSPORT] * WRITES_PER_MINUTE,
+        Answered(status=429, reason="rate limit"), Answered(status=429, reason="rate limit"), PAST_THE_TRANSPORT)
+    assert attempt_results(owner_project) == ["refused: fetch site", *["refused: session"] * WRITES_PER_MINUTE, "refused: rate limit",
+                                              "refused: rate limit", "refused: session"]
 
 
 @pytest.mark.parametrize("path", SESSION_FIRST_POSTS)
