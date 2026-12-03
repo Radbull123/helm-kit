@@ -1045,6 +1045,10 @@ class Memory:
                 return read_record(path)
         return None
 
+    def escalation(self, escalation_id: str) -> RecordFile | None:
+        path = self.escalations_dir / f"{escalation_id}.md"
+        return read_record(path) if ESCALATION_ID_PATTERN.fullmatch(escalation_id) and path.exists() else None
+
     def require_question(self, question_id: str) -> RecordFile:
         question = self.question(question_id)
         if question is None:
@@ -1910,6 +1914,24 @@ def closed_escalations(memory: Memory, question_id: str, decision_id: str, state
     return changes
 
 
+def answered_question_id(memory: Memory, question_or_escalation: str) -> str:
+    """The question a decision answers: the escalation id the owner was shown stands for the question it is open on."""
+    if not ESCALATION_ID_PATTERN.fullmatch(question_or_escalation):
+        return question_or_escalation
+    escalation = memory.escalation(question_or_escalation)
+    if escalation is None:
+        raise refuse(f"{question_or_escalation} names no escalation (no escalations/{question_or_escalation}.md); pass the id the owner was shown, or the question's Q-id")
+    question_id = escalation.fields.get("question")
+    if not question_id:
+        raise refuse(f"{question_or_escalation} names no question; decide with the question's Q-id")
+    if escalation.fields.get("status") != "open":
+        closing_decision = escalation.fields.get("decision")
+        if closing_decision:
+            raise refuse(f"{question_or_escalation} is closed by {closing_decision}; nothing is written: to change that answer, decide with --question {question_id} --supersedes {closing_decision}")
+        raise refuse(f"{question_or_escalation} is closed; nothing is written: to decide on its question, pass --question {question_id}")
+    return question_id
+
+
 def checked_corrections(memory: Memory, args: argparse.Namespace) -> list[tuple[RecordFile, str]]:
     """The decisions this one supersedes or revokes: each named once, each still live."""
     corrections = [(old_id, "superseded") for old_id in comma_list(args.supersedes)] + [(old_id, "revoked") for old_id in comma_list(args.revokes)]
@@ -1927,6 +1949,8 @@ def checked_corrections(memory: Memory, args: argparse.Namespace) -> list[tuple[
 
 
 def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace) -> RecordWrite:
+    if args.question:
+        args = argparse.Namespace(**{**vars(args), "question": answered_question_id(memory, args.question)})
     question = memory.require_question(args.question) if args.question else None
     old_decisions = checked_corrections(memory, args)
     for precedent_id in comma_list(args.precedents):
@@ -4867,8 +4891,7 @@ def tagged_record(memory: Memory, record_id: str) -> RecordFile:
     if QUESTION_ID_PATTERN.fullmatch(record_id):
         record = memory.question(record_id)
     elif ESCALATION_ID_PATTERN.fullmatch(record_id):
-        path = memory.escalations_dir / f"{record_id}.md"
-        record = read_record(path) if path.exists() else None
+        record = memory.escalation(record_id)
     elif DECISION_ID_PATTERN.fullmatch(record_id):
         record = memory.decision(record_id)
     if record is None:
@@ -6516,7 +6539,7 @@ def build_parser() -> argparse.ArgumentParser:
     decide_cmd.add_argument("--decided-by", required=True, help=DECIDED_BY_HELP)
     decide_cmd.add_argument("--category", help=f"required: one of {', '.join(CATEGORIES)}")
     decide_cmd.add_argument("--title")
-    decide_cmd.add_argument("--question", help="the Q-… id this decision answers")
+    decide_cmd.add_argument("--question", help="the Q-… id this decision answers, or the E-… id of its open escalation")
     decide_cmd.add_argument("--context")
     decide_cmd.add_argument("--rationale", help="the Why section")
     decide_cmd.add_argument("--differences", help="the Differences from precedents section")
