@@ -89,7 +89,8 @@
       "decision_refs": ["D-T-9001", "D-T-9005"],
       "passes_review": false,
       "artifact_rev": null,
-      "legacy_ids": ["scheduled-export/T0.4"]
+      "legacy_ids": ["scheduled-export/T0.4"],
+      "labels": ["csv"]
     },
     {
       "id": "EXM-005",
@@ -106,7 +107,9 @@
       "decision_refs": ["D-T-9013", "D-T-9019"],
       "passes_review": false,
       "artifact_rev": null,
-      "legacy_ids": ["scheduled-export/T0.5"]
+      "legacy_ids": ["scheduled-export/T0.5"],
+      "labels": ["queue", "csv"],
+      "severity": "major"
     },
     {
       "id": "EXM-006",
