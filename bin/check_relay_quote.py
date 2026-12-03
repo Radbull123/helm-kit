@@ -336,7 +336,7 @@ def check_quote(transcript: Path, line_number: int, words: str, projects_roots: 
     if question not in facts.named:
         return Verdict(False, f"line {line_number} does not name {question}: bind only to an id the line names", *found)
     if len(facts.named) > 1:
-        return Verdict(False, f"line {line_number} names several questions ({', '.join(facts.named)}): ask the owner which words answer {question}", *found)
+        return Verdict(False, f"line {line_number} names several ids ({', '.join(facts.named)}): ask the owner which words answer {question}", *found)
     if not facts.rec_tags:
         return Verdict(False, f"line {line_number} carries no rec tag: Helm cannot know which recommendation the owner saw; ask the owner", *found)
     if len(facts.rec_tags) > 1:

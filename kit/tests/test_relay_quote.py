@@ -68,13 +68,13 @@ def test_relay_check__when_a_line_names_one_escalation_id_one_rec_tag_and_words_
 @pytest.mark.parametrize(
     ("question", "typed", "broken"),
     [
-        ("E-0001", f"E-0001 / {QUESTION_ID} we ship option A {REC_TAG}", "names several questions"),
+        ("E-0001", f"E-0001 / {QUESTION_ID} we ship option A {REC_TAG}", "names several ids"),
         ("E-0001", f"E-0002 we ship option A {REC_TAG}", "does not name E-0001"),
         ("E-0001", "E-0001 we ship option A", "carries no rec tag"),
         ("E-0001", f"E-0001 we ship option A {REC_TAG} {OTHER_REC_TAG}", "carries several rec tags"),
         ("E-0001", f"E-0001 {REC_TAG}", "holds no words beyond its id and rec tag"),
         ("E-0001", f"<E-0001></E-0001> {REC_TAG}", "holds no words beyond its id and rec tag"),
-        (QUESTION_ID, f"{QUESTION_ID} and E-0001 we ship option A {REC_TAG}", "names several questions"),
+        (QUESTION_ID, f"{QUESTION_ID} and E-0001 we ship option A {REC_TAG}", "names several ids"),
     ],
     ids=["E-id and Q-id", "another E-id", "no rec tag", "two rec tags", "only id and tag", "only id tags and tag", "Q-id and E-id"],
 )
