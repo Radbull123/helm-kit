@@ -19,6 +19,7 @@ from control_plane.tests.control_plane_runs import OTHER_PORT, PUBLIC_PORT
 from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers by being imported
     LOCK,
     OWNER_POST_HEADERS,
+    SESSION,
     UNLOCK,
     MovableClock,
     ScriptedRunner,
@@ -151,6 +152,15 @@ def test_owner_post__when_a_minute_holds_more_than_its_limit__then_the_next_wait
         Answered(status=429, reason="rate limit"), Answered(status=429, reason="rate limit"), PAST_THE_TRANSPORT)
     assert attempt_results(owner_project) == ["refused: fetch site", *["refused: session"] * WRITES_PER_MINUTE, "refused: rate limit",
                                               "refused: rate limit", "refused: session"]
+
+
+def test_owner_read__when_more_are_asked_than_a_minute_of_posts_allows__then_the_posts_after_them_still_pass_the_rate_check(owner_project):
+    client = owner_client(owner_app(owner_project, clock=MovableClock()))
+    reads = [client.get(SESSION).status_code for _ in range(WRITES_PER_MINUTE + 1)]
+
+    posts = [answered(post_with(client, LOCK, {}, PROBE_FORM)) for _ in range(WRITES_PER_MINUTE)]
+
+    assert (reads, posts) == ([200] * (WRITES_PER_MINUTE + 1), [PAST_THE_TRANSPORT] * WRITES_PER_MINUTE)
 
 
 class RawAnswer(FrozenModel):
