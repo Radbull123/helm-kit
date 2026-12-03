@@ -67,16 +67,19 @@ def record_reply(index: MemoryIndex, record: Record) -> RecordReply:
                        prs=pr_numbers_of(index, record))
 
 
-def collection_reply(index: MemoryIndex, kind: Kind, query: FrozenModel, rules: ListingRules) -> CollectionReply:
+def listed_reply(index: MemoryIndex, records: list[Record], query: FrozenModel, rules: ListingRules) -> CollectionReply:
     """Listed before any reply is built, so a cut list is never rendered whole; with no filter, in memory's order."""
+    return CollectionReply(items=[record_reply(index, record) for record in listed(records, query, rules)])
+
+
+def collection_reply(index: MemoryIndex, kind: Kind, query: FrozenModel, rules: ListingRules) -> CollectionReply:
     of_kind = [record for record in index.records.values() if record.kind == kind]
-    return CollectionReply(items=[record_reply(index, record) for record in listed(of_kind, query, rules)])
+    return listed_reply(index, of_kind, query, rules)
 
 
 def records_reply(index: MemoryIndex, query: FrozenModel, rules: ListingRules) -> CollectionReply:
     """Every kind at once, in memory's order: tasks, questions, decisions, escalations, evidence, actions."""
-    every = list(index.records.values())
-    return CollectionReply(items=[record_reply(index, record) for record in listed(every, query, rules)])
+    return listed_reply(index, list(index.records.values()), query, rules)
 
 
 def moment_of(seconds: float) -> datetime:
