@@ -26,6 +26,7 @@ CLI_LANG = "en_US.UTF-8"
 JOB_NAME = "control-pane"
 PROOF_VERSION = "v1"
 UNSIGNED_FLAGS = frozenset({"--json"})
+WORDS_OPTION = "--words="  # the owner's own text rides in one word after this prefix
 NO_ANSWER_REASON = "the harness CLI ended without a result (exit {exit_code}); nothing is known about this attempt, tell Helm"
 TIMEOUT_REASON = "the harness CLI did not finish in time; tell Helm"
 NOT_STARTED_REASON = "the harness CLI could not start, so nothing was written; tell Helm"
@@ -78,7 +79,7 @@ def owner_tokens(action: OwnerAction) -> list[str]:
             tokens = ["answer", action.question_id, f"--mode={action.mode}", f"--rec-tag={action.rec_tag}"]
         case VerdictAction():
             tokens = ["verdict", action.decision_id, f"--verdict={action.verdict}", f"--rec-tag={action.rec_tag}"]
-    return tokens + ([f"--words={action.words}"] if action.words else [])
+    return tokens + ([f"{WORDS_OPTION}{action.words}"] if action.words else [])
 
 
 def owner_argv_words(tokens: list[str], dry_run: bool) -> list[str]:

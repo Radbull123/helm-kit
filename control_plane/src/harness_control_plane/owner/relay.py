@@ -18,7 +18,7 @@ from pydantic import ConfigDict, Field, StringConstraints, ValidationError, fiel
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import MAX_WORDS, OwnerAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, OwnerKey
-from harness_control_plane.owner.runner import CliResult, CliStatus, owner_argv_words, owner_proof, owner_tokens, run_owner_cli
+from harness_control_plane.owner.runner import WORDS_OPTION, CliResult, CliStatus, owner_argv_words, owner_proof, owner_tokens, run_owner_cli
 
 RELAY_POLL_SECONDS = 0.2  # one turn of the relay: it beats and takes what has arrived
 BEAT_WAIT_SECONDS = 2.0  # how long the API waits for a beat before it refuses without sending
@@ -48,7 +48,7 @@ class OwnerCall(FrozenModel):
 
     model_config = ConfigDict(strict=True)
 
-    tokens: list[Annotated[str, StringConstraints(max_length=MAX_WORDS + len("--words="))]] = Field(max_length=MAX_CALL_TOKENS)
+    tokens: list[Annotated[str, StringConstraints(max_length=MAX_WORDS + len(WORDS_OPTION))]] = Field(max_length=MAX_CALL_TOKENS)
     dry_run: bool
     proof: Annotated[str, StringConstraints(pattern=PROOF_PATTERN)]
 
