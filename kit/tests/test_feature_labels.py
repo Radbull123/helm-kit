@@ -10,11 +10,12 @@ from pathlib import Path
 import pytest
 
 from kit.tests.roadmap_runs import (
-    MODULE, OTHER_MODULE, feature_of, harness_project, memory_commit_count, memory_files, roadmap_path, run_harness,
-    run_writing_nothing,
+    ITERATION, MODULE, OTHER_MODULE, feature, feature_of, harness_project, memory_commit_count, memory_files, roadmap_path,
+    run_harness, run_writing_nothing,
 )
 
 FEATURE_CALL = ["feature", MODULE, "BIL-001"]
+ADD_NEXT_CALL = ["feature", MODULE, "next", "--add", "--iteration", ITERATION, "--title", "Export credit notes", "--why", "the next slice"]
 
 
 @pytest.fixture
@@ -55,6 +56,7 @@ def test_feature_label__when_added_and_removed_through_the_cli__then_the_labels_
         pytest.param(
             [*FEATURE_CALL, "--label", "ui", "--remove-label", "ui"], ["ui", "--label", "--remove-label"], id="added and removed"
         ),
+        pytest.param([*ADD_NEXT_CALL, "--label", "Control"], ["Control", "--label"], id="upper case with --add"),
     ],
 )
 def test_feature_label__when_the_request_cannot_be_applied_as_written__then_it_is_refused_naming_it_and_nothing_is_written(
@@ -115,3 +117,26 @@ def test_feature_severity__when_set_and_when_priority_is_set__then_neither_chang
 
     assert rated == {**bare, "severity": "major"}
     assert reprioritised == {**bare, "severity": "major", "priority": 5}
+
+
+@pytest.mark.parametrize(
+    ("flags", "optional_fields"),
+    [
+        pytest.param(["--label", "csv", "--severity", "minor"], {"labels": ["csv"], "severity": "minor"}, id="labels and severity"),
+        pytest.param(["--severity", "none"], {}, id="severity none"),
+    ],
+)
+def test_feature_add__when_it_carries_labels_and_severity__then_the_new_feature_holds_exactly_those(
+    project, git_environ, flags, optional_fields
+):
+    added = run_harness(project, git_environ, [*ADD_NEXT_CALL, *flags])
+
+    assert (added.exit_code, added.stdout.strip()) == (0, "BIL-003"), added
+    assert feature_of(project, "BIL-003") == feature("BIL-003", priority=3, title="Export credit notes", **optional_fields)
+
+
+def test_feature_add__when_a_label_is_to_be_removed__then_it_is_refused_and_nothing_is_written(project, git_environ):
+    refused = run_writing_nothing(project, git_environ, [*ADD_NEXT_CALL, "--remove-label", "csv"])
+
+    assert refused.exit_code == 1, refused
+    assert "--remove-label" in refused.stderr, refused.stderr

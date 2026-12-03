@@ -2898,6 +2898,8 @@ class NewFeature:
     acceptance: list[str]
     decision_refs: list[str]
     legacy_ids: list[str]
+    labels: list[str] = field(default_factory=list)
+    severity: str | None = None
 
 
 def acceptance_item_id(item: str) -> str:
@@ -3016,6 +3018,8 @@ def build_feature_addition(memory: Memory, module: str, requested_id: str, new: 
     feature = dict(zip(FEATURE_FIELDS, (
         feature_id, new.iteration, title, NEW_FEATURE_STATUS, priority, new.depends_on, new.parallel_with, new.acceptance, new.decision_refs, False, None, new.legacy_ids,
     ), strict=True))
+    set_optional(feature, "labels", new.labels)
+    set_optional(feature, "severity", None if new.severity == NO_SEVERITY else new.severity)
     roadmap.data.setdefault("features", []).append(feature)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=f"add: {title}", record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
@@ -6797,13 +6801,16 @@ def refuse_add_only_options(args: argparse.Namespace) -> None:
 def new_feature_request(args: argparse.Namespace) -> NewFeature:
     if args.decision:
         raise refuse("--decision names the decision behind a change to an existing feature; a new feature lists its decisions in --decision-refs")
-    if args.status is not None or args.passes_review is not None:
-        raise refuse(f"a new feature starts {NEW_FEATURE_STATUS} with passes_review false (STANDARD §6.10); change them afterwards with harness feature {args.module} <id> --status …")
+    if args.status is not None or args.passes_review is not None or args.remove_label:
+        raise refuse(
+            f"a new feature starts {NEW_FEATURE_STATUS} with passes_review false and no labels to remove (STANDARD §6.10); "
+            f"change them afterwards with harness feature {args.module} <id> --status … / --remove-label …"
+        )
     depends_on, parallel_with = comma_list(args.depends_on), comma_list(args.parallel_with)
     refuse_repeated_ids("--depends-on", depends_on)
     refuse_repeated_ids("--parallel-with", parallel_with)
     refuse_repeated_ids("--acceptance", [acceptance_item_id(item) for item in args.acceptance])
-    return NewFeature(args.iteration, args.title, args.priority, depends_on, parallel_with, args.acceptance, comma_list(args.decision_refs), comma_list(args.legacy_ids))
+    return NewFeature(args.iteration, args.title, args.priority, depends_on, parallel_with, args.acceptance, comma_list(args.decision_refs), comma_list(args.legacy_ids), args.label, args.severity)
 
 
 def run_complete(memory: Memory, module: str, item_id: str | None) -> int:
@@ -6907,12 +6914,12 @@ def main(argv: list[str]) -> int:
         print(write_record(memory, lambda: build_evidence(memory, module, args), module).printed)
     elif command == "feature":
         module = memory.require_module(args.module)
+        refuse_bad_label_request(args)
         if args.add:
             new_feature = new_feature_request(args)
             print(write_record(memory, lambda: build_feature_addition(memory, module, args.feature_id, new_feature, args.why), module).printed)
         else:
             refuse_add_only_options(args)
-            refuse_bad_label_request(args)
             decided = decided_change_request(args)
             if decided:
                 print(write_record(memory, lambda: build_decided_change(memory, module, args.feature_id, decided, args.why), module).printed)
