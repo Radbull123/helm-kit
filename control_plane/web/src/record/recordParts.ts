@@ -10,6 +10,8 @@ export interface PrLinking {
   readonly prUrlBase: string | null;
   readonly prRepoName: string;
 }
+/** No PR links: a text shown before the settings say how PRs link, and the list cells and cards, which drew them as text. */
+export const NO_PR_LINKS: PrLinking = { prUrlBase: null, prRepoName: '' };
 
 // Python's Unicode `\w` and `\b`: JavaScript's know only ASCII letters, so an id or #N after a Cyrillic letter would link.
 const WORD_CHARACTER = '\\p{L}\\p{N}_';

@@ -1,0 +1,34 @@
+// @vitest-environment node
+import { expect, test } from 'vitest';
+import type { RecordKind, RecordReply, RelatedRecord } from '../api/resources';
+import { relatedRecord, reply } from '../record/replyFixtures';
+import { taskCard, type CardChip } from './cardOf';
+
+const CREATED_AT = '2026-02-01T08:00:00Z';
+
+function related(relation: RelatedRecord['relation'], id: string, kind: RecordKind, status: string): RelatedRecord {
+  return { ...relatedRecord(relation, id, null), kind, status };
+}
+
+test.each<[string, RecordReply, string]>([
+  ['no related record', reply('task', {}, { created_at: CREATED_AT }), 'Created 2026-02-01'],
+  ['one decision and one open question', reply('task', {}, { created_at: CREATED_AT, related: [
+    related('decisions', 'D-L-9001', 'decision', 'pending-review'), related('questions', 'Q-billing-9001', 'question', 'open')] }),
+  'Created 2026-02-01 · 1 decision · 1 open question'],
+  ['two decisions and questions open, partial and answered', reply('task', {}, { created_at: CREATED_AT, related: [
+    related('decisions', 'D-L-9001', 'decision', 'pending-review'), related('decisions', 'D-T-9001', 'decision', 'active'),
+    related('questions', 'Q-billing-9001', 'question', 'open'), related('questions', 'Q-billing-9002', 'question', 'partial'),
+    related('questions', 'Q-billing-9003', 'question', 'answered')] }),
+  'Created 2026-02-01 · 2 decisions · 2 open questions'],
+  ['no created day and one decision', reply('task', {}, { related: [related('decisions', 'D-L-9001', 'decision', 'active')] }), '1 decision'],
+])('taskCard__when_the_task_has_%s__then_its_foot_names_each_count_leaving_out_a_zero', (_case, task, foot) => {
+  expect(taskCard(task).foot).toBe(foot);
+});
+
+test.each<[string, RecordReply, readonly CardChip[]]>([
+  ['in an iteration', reply('task', { iteration: 'I1' }, { status: 'pending' }), [{ kind: 'pill', text: 'pending' }]],
+  ['in the retired iteration', reply('task', { iteration: 'retired' }, { status: 'done' }),
+    [{ kind: 'pill', text: 'done' }, { kind: 'pill', text: 'retired' }]],
+])('taskCard__when_the_task_is_%s__then_its_chips_are_its_status_then_retired', (_case, task, chips) => {
+  expect(taskCard(task).chips).toEqual(chips);
+});

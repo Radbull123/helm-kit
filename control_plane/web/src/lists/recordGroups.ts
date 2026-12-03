@@ -46,3 +46,15 @@ export function authorGroup(summary: RecordSummary): AuthorGroup {
 export function decisionState(status: string | null): DecisionState | null {
   return DECISION_STATES.find((state) => (DECISION_STATE_STATUSES[state] as readonly string[]).includes(status ?? '')) ?? null;
 }
+
+export const RETIRED_ITERATION = 'retired';
+
+/** An iteration as text: a string as written, a whole number in its digits; any other value has none (the API's rule). */
+export function iterationText(value: unknown): string | null {
+  if (typeof value === 'string') return value;
+  return typeof value === 'number' && Number.isInteger(value) ? String(value) : null;
+}
+
+export function isRetired(summary: RecordSummary): boolean {
+  return summary.fields.iteration === RETIRED_ITERATION;
+}

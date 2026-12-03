@@ -12,7 +12,7 @@ import { useResource } from '../composables/useResource';
 import { WAITING_PATH } from '../paths';
 import { replacementPath } from '../record/addressFix';
 import RecordPanel from '../record/RecordPanel.vue';
-import type { PrLinking } from '../record/recordParts';
+import { NO_PR_LINKS, type PrLinking } from '../record/recordParts';
 import NotFoundScreen from './NotFoundScreen.vue';
 
 const props = defineProps<{ collection: RecordCollection; id: string }>();
@@ -20,7 +20,6 @@ const router = useRouter();
 const { value: reply, problem } = useResource(() => recordResource(props.collection, props.id));
 const { value: settings } = useResource(settingsResource);
 const BACK_LOOK = `${BTN_BASE} ${BTN_LOOKS.quiet}`;
-const NO_PR_LINKS: PrLinking = { prUrlBase: null, prRepoName: '' };
 const linking = computed<PrLinking>(() => (settings.value
   ? { prUrlBase: settings.value.pr_url_base, prRepoName: settings.value.pr_repo_name }
   : NO_PR_LINKS));

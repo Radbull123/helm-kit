@@ -31,3 +31,14 @@ export const BOX_LOOK = 'mt-3 rounded-xl border border-line bg-card';
 export const HEADING_COUNT_LOOK = 'ml-1.5 font-normal text-muted';
 /** A record's section heading (`.sec h3`). */
 export const SECTION_HEADING_LOOK = 'mt-5 mb-[5px] text-[11px] font-semibold uppercase tracking-[.06em] text-faint';
+
+/** A card: kind and id, title, context, chips and foot, one line each (`.card`); cards side by side, as many as fit (`.cards`). */
+export const CARD_LOOK = 'flex flex-col gap-[9px] rounded-xl border border-line bg-card px-4 py-3.5';
+export const CARDS_LOOK = 'grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3.5';
+/** A card's title line (`.card .ct`). */
+export const CARD_TITLE_LOOK = 'text-[15px] font-semibold leading-[1.35] text-strong';
+/** A toolbar chip, and the chip of the choice shown (`.tool`, `.tool.on`), with their counts (`.tool .n`). */
+export const TOOL_LOOK = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-3 py-1 text-[13px] text-ink no-underline hover:border-faint hover:no-underline';
+export const TOOL_ON_LOOK = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-accent-bg bg-accent-bg px-3 py-1 text-[13px] font-semibold text-accent no-underline hover:no-underline';
+export const TOOL_COUNT_LOOK = 'font-normal text-muted';
+export const TOOL_ON_COUNT_LOOK = 'opacity-75';
