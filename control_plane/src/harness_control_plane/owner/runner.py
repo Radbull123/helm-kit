@@ -25,7 +25,7 @@ SAFE_PATH = "/usr/bin:/bin:/opt/homebrew/bin"
 CLI_LANG = "en_US.UTF-8"
 JOB_NAME = "control-pane"
 PROOF_VERSION = "v1"
-UNSIGNED_FLAGS = frozenset({"--json", "--dry-run"})
+UNSIGNED_FLAGS = frozenset({"--json"})
 NO_ANSWER_REASON = "the harness CLI ended without a result (exit {exit_code}); nothing is known about this attempt, tell Helm"
 TIMEOUT_REASON = "the harness CLI did not finish in time; tell Helm"
 NOT_STARTED_REASON = "the harness CLI could not start, so nothing was written; tell Helm"
@@ -81,6 +81,11 @@ def owner_tokens(action: OwnerAction) -> list[str]:
     return tokens + ([f"--words={action.words}"] if action.words else [])
 
 
+def owner_argv_words(tokens: list[str], dry_run: bool) -> list[str]:
+    """The words after `owner`, in the order the CLI receives them; the proof signs all of them but `--json`."""
+    return [*tokens, "--json", *(["--dry-run"] if dry_run else [])]
+
+
 def owner_proof(cli_key: bytes, tokens: list[str], now: float) -> str:
     timestamp = int(now)
     signed = [token for token in tokens if token not in UNSIGNED_FLAGS]
@@ -112,14 +117,14 @@ class CliRunner:
                 "HARNESS_MEMORY_ROOT": str(self.memory_root), "HARNESS_JOB": JOB_NAME, "HARNESS_OWNER_PROOF": proof}
 
     def argv(self, tokens: list[str], dry_run: bool) -> list[str]:
-        return [sys.executable, "-I", str(self.harness_py), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
+        return [sys.executable, "-I", str(self.harness_py), "owner", *owner_argv_words(tokens, dry_run)]
 
     def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
         tokens = owner_tokens(action)
         now = self.clock()
         failed_status: CliStatus = "refused" if dry_run else "stopped"
         try:
-            done = subprocess.run(self.argv(tokens, dry_run), env=self.environment(owner_proof(self.__cli_key, tokens, now)), capture_output=True, text=True,
+            done = subprocess.run(self.argv(tokens, dry_run), env=self.environment(owner_proof(self.__cli_key, owner_argv_words(tokens, dry_run), now)), capture_output=True, text=True,
                                   timeout=CLI_TIMEOUT_SECONDS, shell=False, check=False, stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
             return CliResult(status=failed_status, reason=TIMEOUT_REASON)

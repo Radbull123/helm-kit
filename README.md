@@ -364,6 +364,8 @@ Upgrade and rollback print the steps that apply to a project that is already ins
 
 Upgrade and rollback run `harness doctor` and `harness web check` before and after. If the step fails, doctor finds more problems than before, or a control plane that could serve before cannot now, `harness/` returns to the old commit and the settings entries follow it: `upgrade undone: …`, then `<project>/harness is back at <tag> (<commit>)`, or, when the undo could not put everything back, `the undo could not put everything back:` and one line for each part it could not. For the pane the line reads `upgrade undone: step 'control plane' failed: the control plane served before the upgrade and cannot serve now: <reason>` (`rollback` for a rollback). Before those lines, a `✗ control plane` line with the reason and a `↩ undo          harness/ is back at <tag>` line are printed. A pane that could not serve before is not made worse by one that cannot after, the same rule as doctor's count. The memory's STANDARD files are put back by a commit of their own, so when the release changed the STANDARD files and the command stopped after its `memory` step, the memory's history may keep the upgrade's commit and the undo's; when the release did not change them, neither commit is made.
 
+A Control Plane left running across an upgrade or a rollback keeps running the release it started with: stop it and run `harness web` again. Across the release whose owner proof signs `--dry-run`, a pane started before the move has its previews refused with `owner proof does not match this call` until it restarts.
+
 ### When they refuse
 
 - `helm-kit <command> needs --project <path>; …`: add `--project`.
@@ -645,6 +647,7 @@ The owner writes in the control plane only with the key `HELM_CONTROL_PLANE_ENCR
 
 - A key in the shell environment wins over the key in `<project>/.env`. An empty value in the shell also wins, and counts as no key.
 - No agent session may run `harness owner` or `harness web unlock`. A guard hook refuses both.
+- The proof the pane gives `harness owner` signs every word of the call but `--json`, `--dry-run` included, so a proof made for a preview cannot run a write: `harness owner` refuses it with `owner proof does not match this call`.
 
 ### The project file and the hook files
 
