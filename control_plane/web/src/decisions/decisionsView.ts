@@ -59,3 +59,8 @@ export const DECISIONS_SHOWN = 200;
 export function shownRows<Row>(rows: readonly Row[], showAll: boolean): readonly Row[] {
   return showAll ? rows : rows.slice(0, DECISIONS_SHOWN);
 }
+
+/** Whether the list left rows out, which is when "show all" is offered. */
+export function isCut(shownCount: number, matchedCount: number): boolean {
+  return shownCount < matchedCount;
+}

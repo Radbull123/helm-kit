@@ -15,7 +15,7 @@ import Tool from '../components/Tool.vue';
 import Toolbar from '../components/Toolbar.vue';
 import ToolRow from '../components/ToolRow.vue';
 import { useCountedList } from '../composables/useCountedList';
-import { chipsOf, DECISION_FACETS, DECISION_STATUS_ROW, DECISIONS_ADDRESS, requestsOf, shownRows, type DecisionsChosen } from '../decisions/decisionsView';
+import { chipsOf, DECISION_FACETS, DECISION_STATUS_ROW, DECISIONS_ADDRESS, isCut, requestsOf, shownRows, type DecisionsChosen } from '../decisions/decisionsView';
 import { addressOf, hrefOf, readChosen } from '../lists/listAddress';
 import { DECISION_COLUMNS } from '../lists/listColumns';
 import { directionOf, nextSort } from '../lists/sortChoice';
@@ -56,6 +56,6 @@ function filterBy(text: string): void {
       </template>
       <tr v-for="row in shown" :key="row.id"><ListCell v-for="column in DECISION_COLUMNS" :key="column.heading" :cell="column.cell" :row="row" /></tr>
     </DataTable>
-    <Foot v-if="shown.length < matched.length">Showing {{ shown.length }} of {{ matched.length }} · <TextLink :to="hrefWith({ limit: true })">show all</TextLink></Foot>
+    <Foot v-if="isCut(shown.length, matched.length)">Showing {{ shown.length }} of {{ matched.length }} · <TextLink :to="hrefWith({ limit: true })">show all</TextLink></Foot>
   </Page>
 </template>
