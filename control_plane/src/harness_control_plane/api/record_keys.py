@@ -77,3 +77,17 @@ def words_in_title(text: str) -> Predicate:
     """Every word of the text, lower-cased, occurs in the title: plain text, never a pattern."""
     wanted = text.lower().split()
     return lambda record: all(word in record.title.lower() for word in wanted)
+
+
+def is_retired(record: Record) -> bool:
+    """A task in the `retired` iteration, compared as text; a task with no iteration is not retired."""
+    return record.front.get("iteration") == RETIRED_ITERATION
+
+
+def iteration_text(value: Any) -> str | None:
+    """An iteration as text: a string as written, a whole number in its digits; any other value has none, never "None"."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, int) and not isinstance(value, bool):
+        return str(value)
+    return None

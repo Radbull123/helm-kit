@@ -5,11 +5,14 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from harness_control_plane.api.listing import RECORD_RULES, ListingRules, listed
+from harness_control_plane.api.queries import RecordQuery
 from harness_control_plane.api.replies import (AnswerReply, CollectionReply, MemoryReply, RecordRef, RecordReply, RecordSummary, RelatedRecord,
                                               ReloadFailureReply, Section, SettingsReply)
 from harness_control_plane.memory.cache import ReloadFailure
 from harness_control_plane.memory.graph import MemoryIndex, pr_numbers_of
 from harness_control_plane.memory.records import Kind, Record
+from harness_control_plane.models import FrozenModel
 from harness_control_plane.settings import WebSettings
 
 
@@ -65,9 +68,16 @@ def record_reply(index: MemoryIndex, record: Record) -> RecordReply:
                        prs=pr_numbers_of(index, record))
 
 
-def collection_reply(index: MemoryIndex, kind: Kind) -> CollectionReply:
-    """In the order memory lists them: file-name order, roadmap order for tasks."""
-    return CollectionReply(items=[record_reply(index, record) for record in index.records.values() if record.kind == kind])
+def collection_reply(index: MemoryIndex, kind: Kind, query: FrozenModel, rules: ListingRules) -> CollectionReply:
+    """Listed before any reply is built, so a cut list is never rendered whole; with no filter, in memory's order."""
+    of_kind = [record for record in index.records.values() if record.kind == kind]
+    return CollectionReply(items=[record_reply(index, record) for record in listed(of_kind, query, rules)])
+
+
+def records_reply(index: MemoryIndex, query: RecordQuery) -> CollectionReply:
+    """Every kind at once, in memory's order: tasks, questions, decisions, escalations, evidence, actions."""
+    every = list(index.records.values())
+    return CollectionReply(items=[record_reply(index, record) for record in listed(every, query, RECORD_RULES)])
 
 
 def moment_of(seconds: float) -> datetime:

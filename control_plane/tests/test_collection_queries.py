@@ -1,0 +1,104 @@
+"""Each collection's query parameters, entered over HTTP through the real app on a real memory folder: what every filter
+keeps, the order every sort gives, what a limit cuts and what is refused. Every expected id is written by hand from
+list_memory.py, never computed by the code under test."""
+
+from __future__ import annotations
+
+import pytest
+
+from control_plane.tests.control_plane_runs import api_client
+
+PROBLEM_422 = {"type": "about:blank", "title": "Unprocessable Entity", "status": 422}
+PROBLEM_MEDIA_TYPE = "application/problem+json"
+LONGEST_TEXT = "x" * 200  # FILTER_TEXT_MAX, written out
+TEN_STATUSES = ["open", "partial", "answered", *(f"state-{number}" for number in range(7))]  # FILTER_VALUES_MAX, written out
+ELEVEN_STATUSES = [*TEN_STATUSES, "state-7"]
+COLLECTION_OF_KIND = {"task": "tasks", "question": "questions", "decision": "decisions", "escalation": "escalations",
+                      "evidence": "evidence", "action": "actions"}
+MEMORY_ORDER = ["BIL-901", "BIL-902", "BIL-903", "BIL-904", "BIL-905", "BIL-906", "BIL-907", "BIL-908", "BIL-9010", "SHP-901",
+                "Q-billing-9001", "Q-billing-9002", "Q-billing-9003", "Q-billing-9004", "Q-billing-9005", "Q-shipping-9001",
+                "Q-shipping-9002", "D-L-9001", "D-L-9002", "D-L-9003", "D-L-9004", "D-P-9001", "D-T-9001", "E-9001",
+                "EV-billing-9001", "A-billing-9001"]
+
+
+def ids_of(reply) -> list[str]:
+    return [item["id"] for item in reply.json().get("items", [])]
+
+
+def test_records__when_asked_with_no_parameter__then_it_lists_every_record_in_memory_order_each_as_its_address_answers_it(
+    list_project
+):
+    client = api_client(list_project)
+    reply = client.get("/api/records")
+    listed = reply.json().get("items", [])
+    assert (reply.status_code, [item["id"] for item in listed]) == (200, MEMORY_ORDER)
+    assert listed == [client.get(f"/api/{COLLECTION_OF_KIND[item['kind']]}/{item['id']}").json() for item in listed]
+
+
+REFUSED = [
+    pytest.param("/api/tasks", {"colour": "red"}, id="an unknown parameter"),
+    pytest.param("/api/escalations", {"module": "billing"}, id="any parameter where a collection takes none"),
+    pytest.param("/api/tasks", {"sort": "size"}, id="an unknown sort"),
+    pytest.param("/api/questions", {"priority": "P7"}, id="a priority outside the groups"),
+    pytest.param("/api/decisions", {"by": "someone"}, id="an author outside the groups"),
+    pytest.param("/api/questions", {"blocking": "maybe"}, id="blocking that is no boolean"),
+    pytest.param("/api/decisions", {"limit": "0"}, id="a limit below one"),
+    pytest.param("/api/questions", {"q": f"{LONGEST_TEXT}x"}, id="words one past the longest"),
+    pytest.param("/api/questions", {"status": ELEVEN_STATUSES}, id="one status past the most"),
+    pytest.param("/api/tasks", {"module": ""}, id="a blank module"),
+]
+
+
+@pytest.mark.parametrize(("path", "params"), REFUSED)
+def test_collection__when_asked_with_a_parameter_its_query_does_not_take__then_it_answers_422_with_the_problem_body(
+    list_project, path, params
+):
+    reply = api_client(list_project).get(path, params=params)
+    assert (reply.status_code, reply.headers["content-type"], reply.json()) == (422, PROBLEM_MEDIA_TYPE, PROBLEM_422)
+
+
+OPEN_OR_PARTIAL = ["Q-billing-9001", "Q-billing-9002", "Q-billing-9004", "Q-billing-9005", "Q-shipping-9001", "Q-shipping-9002"]
+EVERY_QUESTION = ["Q-billing-9001", "Q-billing-9002", "Q-billing-9003", "Q-billing-9004", "Q-billing-9005", "Q-shipping-9001",
+                  "Q-shipping-9002"]
+FILTERED = [
+    pytest.param("/api/tasks", {"module": "shipping"}, ["SHP-901"], id="tasks of a module"),
+    pytest.param("/api/tasks", {"status": ["blocked", "done"]}, ["BIL-903", "BIL-904", "BIL-906", "BIL-907", "BIL-908"],
+                 id="tasks in either of two statuses"),
+    pytest.param("/api/tasks", {"iteration": "I1"}, ["BIL-901", "BIL-902", "BIL-905", "BIL-9010", "SHP-901"],
+                 id="tasks of an iteration written as text, none without one"),
+    pytest.param("/api/tasks", {"iteration": "3"}, ["BIL-907"], id="tasks of an iteration written as a number"),
+    pytest.param("/api/tasks", {"retired": True}, ["BIL-906"], id="retired tasks"),
+    pytest.param("/api/tasks", {"retired": False},
+                 ["BIL-901", "BIL-902", "BIL-903", "BIL-904", "BIL-905", "BIL-907", "BIL-908", "BIL-9010", "SHP-901"],
+                 id="tasks not retired, one with no iteration among them"),
+    pytest.param("/api/tasks", {"module": "billing", "status": "blocked"}, ["BIL-903", "BIL-907", "BIL-908"],
+                 id="tasks of a module in a status"),
+    pytest.param("/api/tasks", {"module": "billing", "status": "review"}, [], id="filters that match nothing"),
+    pytest.param("/api/tasks", {"module": "../x"}, [], id="a module that looks like a path"),
+    pytest.param("/api/questions", {"module": "shipping"}, ["Q-shipping-9001", "Q-shipping-9002"], id="questions of a module"),
+    pytest.param("/api/questions", {"status": ["open", "partial"]}, OPEN_OR_PARTIAL, id="open or partial questions"),
+    pytest.param("/api/questions", {"priority": "P1"}, ["Q-billing-9002", "Q-shipping-9002"], id="questions of a priority"),
+    pytest.param("/api/questions", {"priority": "none"}, ["Q-billing-9004", "Q-billing-9005"],
+                 id="questions with P7 or no priority"),
+    pytest.param("/api/questions", {"blocking": True}, ["Q-billing-9001", "Q-billing-9005", "Q-shipping-9002"],
+                 id="blocking questions"),
+    pytest.param("/api/questions", {"q": "bank invoices"}, ["Q-billing-9001"], id="two words apart in a title"),
+    pytest.param("/api/questions", {"q": ".*"}, ["Q-billing-9004"], id="words that look like a pattern"),
+    pytest.param("/api/questions", {"q": LONGEST_TEXT}, [], id="words of the longest length"),
+    pytest.param("/api/questions", {"status": TEN_STATUSES}, EVERY_QUESTION, id="the most statuses"),
+    pytest.param("/api/decisions", {"status": ["superseded", "revoked"]}, ["D-L-9002", "D-L-9003"], id="replaced decisions"),
+    pytest.param("/api/decisions", {"by": "owner"}, ["D-T-9001"], id="decisions of the owner"),
+    pytest.param("/api/decisions", {"by": "product"}, ["D-P-9001"], id="decisions of a product person"),
+    pytest.param("/api/decisions", {"by": "lead"}, ["D-L-9001", "D-L-9004"], id="decisions of the lead, one with no author"),
+    pytest.param("/api/decisions", {"by": "default"}, ["D-L-9002"], id="defaults"),
+    pytest.param("/api/decisions", {"by": "inferred"}, ["D-L-9003"], id="inferred decisions"),
+    pytest.param("/api/records", {"id": ["d-t-9001", "D-T-9001", "D-t-9001"]}, ["D-T-9001"], id="records of three spellings"),
+]
+
+
+@pytest.mark.parametrize(("path", "params", "ids"), FILTERED)
+def test_collection__when_asked_with_filters__then_it_answers_exactly_the_records_every_filter_keeps(
+    list_project, path, params, ids
+):
+    reply = api_client(list_project).get(path, params=params)
+    assert (reply.status_code, ids_of(reply)) == (200, ids)

@@ -1,22 +1,25 @@
-"""The /api routes: a collection and a record route per kind, from one table, so a later slice gives one collection its
-query model by one entry, and each route has a literal path the document names; then the memory read and the settings."""
-
-from __future__ import annotations
+"""The /api routes: a collection and a record route per kind, from one table that binds each collection to its query model,
+so each route has a literal path and parameters the document names; then the records of every kind, the memory read and
+the settings."""
 
 from collections.abc import Callable
+from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from starlette.responses import RedirectResponse, Response
 from starlette.status import HTTP_308_PERMANENT_REDIRECT, HTTP_404_NOT_FOUND
 
-from harness_control_plane.api.problems import PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES
-from harness_control_plane.api.reading import collection_reply, memory_reply, record_reply, settings_reply
+from harness_control_plane.api.listing import DECISION_RULES, NO_RULES, QUESTION_RULES, TASK_RULES, ListingRules
+from harness_control_plane.api.problems import PROBLEM_RESPONSES, QUERY_PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES
+from harness_control_plane.api.queries import DecisionQuery, NoQuery, QuestionQuery, RecordQuery, TaskQuery
+from harness_control_plane.api.reading import collection_reply, memory_reply, record_reply, records_reply, settings_reply
 from harness_control_plane.api.replies import CollectionReply, MemoryReply, RecordReply, SettingsReply
 from harness_control_plane.api.responses import API_REPLY_HEADERS, ScrubbedJSONResponse
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.memory.graph import RELATION_OF_KIND
 from harness_control_plane.memory.records import Kind
+from harness_control_plane.models import FrozenModel
 from harness_control_plane.settings import WebSettings
 
 COLLECTIONS: dict[str, Kind] = {collection: kind for kind, collection in RELATION_OF_KIND.items()}
@@ -33,9 +36,29 @@ def settings_of(request: Request) -> WebSettings:
     return request.app.state.settings
 
 
-def collection_endpoint(kind: Kind) -> Callable[[Request], CollectionReply]:
-    def collection(request: Request) -> CollectionReply:
-        return collection_reply(cache_of(request).current(), kind)
+class CollectionBinding(FrozenModel):
+    """What one collection route takes, and how its records are listed."""
+
+    query_model: type[FrozenModel]
+    rules: ListingRules
+
+
+NO_QUERY = CollectionBinding(query_model=NoQuery, rules=NO_RULES)
+COLLECTION_QUERIES: dict[Kind, CollectionBinding] = {
+    "task": CollectionBinding(query_model=TaskQuery, rules=TASK_RULES),
+    "question": CollectionBinding(query_model=QuestionQuery, rules=QUESTION_RULES),
+    "decision": CollectionBinding(query_model=DecisionQuery, rules=DECISION_RULES),
+    "escalation": NO_QUERY,
+    "evidence": NO_QUERY,
+    "action": NO_QUERY,
+}
+
+
+def collection_endpoint(kind: Kind, binding: CollectionBinding) -> Callable[..., CollectionReply]:
+    query_model = binding.query_model
+
+    def collection(request: Request, query: Annotated[query_model, Query()]) -> CollectionReply:
+        return collection_reply(cache_of(request).current(), kind, query, binding.rules)
 
     return collection
 
@@ -56,11 +79,18 @@ def record_endpoint(kind: Kind) -> Callable[[Request, str], RecordReply | Respon
 
 
 for collection_name, collection_kind in COLLECTIONS.items():
-    api_router.add_api_route(f"/{collection_name}", collection_endpoint(collection_kind), methods=["GET"],
-                             name=f"{collection_kind}_collection", response_model=CollectionReply)
+    api_router.add_api_route(f"/{collection_name}", collection_endpoint(collection_kind, COLLECTION_QUERIES[collection_kind]),
+                             methods=["GET"], name=f"{collection_kind}_collection", response_model=CollectionReply,
+                             responses=QUERY_PROBLEM_RESPONSES)
     api_router.add_api_route(f"/{collection_name}/{{record_id}}", record_endpoint(collection_kind), methods=["GET"],
                              name=f"{collection_kind}_record", response_model=RecordReply,
                              responses=RECORD_PROBLEM_RESPONSES)
+
+
+@api_router.get("/records", response_model=CollectionReply, responses=QUERY_PROBLEM_RESPONSES)
+def records(request: Request, query: Annotated[RecordQuery, Query()]) -> CollectionReply:
+    """Every kind in one collection, for search: a list across kinds has no record address of its own."""
+    return records_reply(cache_of(request).current(), query)
 
 
 @api_router.get("/memory")
