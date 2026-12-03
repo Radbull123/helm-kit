@@ -51,10 +51,10 @@ def test_feature_label__when_added_and_removed_through_the_cli__then_the_labels_
         pytest.param([*FEATURE_CALL, "--label", "snake_case"], ["snake_case", "--label"], id="snake case"),
         pytest.param([*FEATURE_CALL, "--label", "lead-"], ["lead-", "--label"], id="trailing hyphen"),
         pytest.param([*FEATURE_CALL, "--label", "a--b"], ["a--b", "--label"], id="doubled hyphen"),
-        pytest.param([*FEATURE_CALL, "--label", ""], ["--label"], id="empty"),
+        pytest.param([*FEATURE_CALL, "--label", ""], ["--label", "use lower-case letters, digits and hyphens"], id="empty"),
         pytest.param([*FEATURE_CALL, "--label", "ui", "--label", "ui"], ["ui", "--label"], id="given twice"),
         pytest.param(
-            [*FEATURE_CALL, "--label", "ui", "--remove-label", "ui"], ["ui", "--label", "--remove-label"], id="added and removed"
+            [*FEATURE_CALL, "--label", "ui", "--remove-label", "ui"], ["ui", "--label", "--remove-label", "keep it in one of them"], id="added and removed"
         ),
         pytest.param([*ADD_NEXT_CALL, "--label", "Control"], ["Control", "--label"], id="upper case with --add"),
     ],
@@ -229,12 +229,25 @@ def test_feature_label__when_it_is_close_to_a_word_in_use__then_it_is_written_an
     assert all(named in warning[0] for named in (label, word_in_use, feature_id)), warning[0]
 
 
-@pytest.mark.parametrize("label", ["control-plane", "contrl-plan"], ids=["exact reuse", "two edits away"])
-def test_feature_label__when_it_is_not_close_to_any_word_in_use__then_it_is_written_with_no_warning(project, git_environ, label):
-    written = run_harness(project, git_environ, [*FEATURE_CALL, "--label", label])
+# `held` is what BIL-001 carries before the call; a word the call removes is no longer in use once it is written.
+@pytest.mark.parametrize(
+    ("held", "flags", "labels_after"),
+    [
+        pytest.param([], ["--label", "control-plane"], ["control-plane"], id="exact reuse"),
+        pytest.param([], ["--label", "contrl-plan"], ["contrl-plan"], id="two edits away"),
+        pytest.param(["cache"], ["--label", "caches", "--remove-label", "cache"], ["caches"], id="beside a word the same call removes"),
+    ],
+)
+def test_feature_label__when_it_is_not_close_to_any_word_in_use__then_it_is_written_with_no_warning(
+    project, git_environ, held, flags, labels_after
+):
+    if held:
+        run_harness(project, git_environ, [*FEATURE_CALL, *[word for label in held for word in ("--label", label)]])
 
-    assert (written.exit_code, written.stdout.strip(), written.stderr) == (0, f"BIL-001: labels [] → [{label}]", "")
-    assert feature_of(project, "BIL-001")["labels"] == [label]
+    written = run_harness(project, git_environ, [*FEATURE_CALL, *flags])
+
+    assert (written.exit_code, written.stderr) == (0, ""), written
+    assert feature_of(project, "BIL-001")["labels"] == labels_after
 
 
 def test_status__when_features_carry_labels_and_severity__then_each_features_row_shows_them(tmp_path, git_environ):

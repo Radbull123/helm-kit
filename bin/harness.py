@@ -256,6 +256,7 @@ FEATURE_FIELDS = ("id", "iteration", "title", "status", "priority", "depends_on"
 # One lower-case word or kebab-case words; digits are allowed (oauth2, 2fa).
 LABEL_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 NOT_IN_A_LABEL = re.compile(r"[^a-z0-9]+")
+LABEL_FORM_FIX = "use lower-case letters, digits and hyphens"
 SEVERITIES = ("critical", "major", "minor", "trivial")
 NO_SEVERITY = "none"
 NO_LABELS_IN_USE = "no labels or tags in use."
@@ -2809,9 +2810,9 @@ def label_problem(text: str, flag: str) -> str | None:
     """Why `text` is not a label, naming the form to use; None when it is one."""
     if LABEL_PATTERN.fullmatch(text):
         return None
-    suggested = NOT_IN_A_LABEL.sub("-", text.casefold()).strip("-")
-    use = f"; use {suggested}" if suggested else ""
-    return f"label {text!r} ({flag}) is not one lower-case word or kebab-case words{use}"
+    suggestion = NOT_IN_A_LABEL.sub("-", text.casefold()).strip("-")
+    fix = f"use {suggestion}" if suggestion else LABEL_FORM_FIX
+    return f"label {text!r} ({flag}) is not one lower-case word or kebab-case words; {fix}"
 
 
 def refuse_bad_label_request(args: argparse.Namespace) -> None:
@@ -2822,9 +2823,9 @@ def refuse_bad_label_request(args: argparse.Namespace) -> None:
             if problem:
                 raise refuse(problem)
         refuse_repeated_ids(flag, labels)
-    both = next((label for label in args.label if label in args.remove_label), None)
-    if both is not None:
-        raise refuse(f"{both} is given in both --label and --remove-label")
+    label_in_both = next((label for label in args.label if label in args.remove_label), None)
+    if label_in_both is not None:
+        raise refuse(f"{label_in_both} is given in both --label and --remove-label; keep it in one of them")
 
 
 def set_optional(feature: dict, name: str, value: list[str] | str | None) -> None:
@@ -2887,6 +2888,24 @@ def near_duplicate_warnings(in_use: dict[str, int], labels: list[str]) -> dict[s
         if close:
             warnings[label] = [f"{one_line(word)} ({in_use[word]} {'record' if in_use[word] == 1 else 'records'})" for word in close]
     return warnings
+
+
+def labels_in_use_after_removal(in_use: dict[str, int], carried: list[str], removed: list[str]) -> dict[str, int]:
+    """`in_use` once this feature, carrying `carried`, no longer carries the `removed` words; a word nobody then carries is not in use."""
+    leaving = set(carried) & set(removed)
+    remaining = {word: count - (word in leaving) for word, count in in_use.items()}
+    return {word: count for word, count in remaining.items() if count > 0}
+
+
+def label_warnings(memory: Memory, module: str, args: argparse.Namespace) -> dict[str, list[str]]:
+    """Near-duplicate warnings for the labels this call adds, matched against the words still in use once its own removals are written."""
+    if not args.label:
+        return {}
+    in_use = labels_in_use(memory)
+    feature = memory.roadmap(module).feature(args.feature_id) if args.remove_label else None
+    if feature is not None:
+        in_use = labels_in_use_after_removal(in_use, as_list(feature.get("labels")), args.remove_label)
+    return near_duplicate_warnings(in_use, args.label)
 
 
 def warn_near_duplicates(warnings: dict[str, list[str]], module: str, feature_id: str) -> None:
@@ -6984,7 +7003,7 @@ def main(argv: list[str]) -> int:
     elif command == "feature":
         module = memory.require_module(args.module)
         refuse_bad_label_request(args)
-        close_labels = near_duplicate_warnings(labels_in_use(memory), args.label) if args.label else {}
+        close_labels = label_warnings(memory, module, args)
         if args.add:
             new_feature = new_feature_request(args)
             written = write_record(memory, lambda: build_feature_addition(memory, module, args.feature_id, new_feature, args.why), module)
