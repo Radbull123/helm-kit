@@ -8,6 +8,8 @@ export const QUESTIONS_PATH = '/questions';
 export const DECISIONS_PATH = '/decisions';
 export const WAITING_PATH = '/waiting';
 export const SEARCH_PATH = '/search';
+// Where the owner gives verdicts on decisions: the waiting screen the server still draws, cut to decisions and held defaults.
+export const WAITING_DECISIONS_PATH = '/waiting?type=decision&type=held-default';
 
 // Each record lives in its kind's collection, the plural RELATION_OF_KIND (memory/graph.py) gives it.
 export const RECORD_COLLECTIONS = {

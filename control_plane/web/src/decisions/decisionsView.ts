@@ -1,4 +1,4 @@
-// The decisions list: what its address offers, the rows and counted filters it asks the API for, and its chips.
+// The decisions list: what its address offers, the rows and counted filters it asks the API for, its chips and the rows it shows.
 import type { DecisionListQuery } from '../api/resources';
 import { countBy, facetsOf, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
 import { addressOf, hrefOf, type AddressSpec, type Chosen } from '../lists/listAddress';
@@ -51,4 +51,11 @@ export function chipsOf(chosen: DecisionsChosen, facets: FacetItems<DecisionFace
     { label: BY_ROW, chips: [chip(ANYONE_CHIP, { by: '' }, chosen.by === '', undefined),
       ...AUTHOR_GROUPS.map((group) => chip(group, { by: group }, chosen.by === group, authors && (authors[group] ?? 0)))] },
   ];
+}
+
+// The old page showed this many rows; the list asks the API for all of them, so the cut is the screen's own.
+export const DECISIONS_SHOWN = 200;
+
+export function shownRows<Row>(rows: readonly Row[], showAll: boolean): readonly Row[] {
+  return showAll ? rows : rows.slice(0, DECISIONS_SHOWN);
 }
