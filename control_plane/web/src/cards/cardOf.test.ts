@@ -39,3 +39,11 @@ test.each<[string, RecordReply, string]>([
 ])('decisionCard__when_the_decision_has_%s__then_its_context_names_who_decided_else_unknown', (_case, decision, context) => {
   expect(decisionCard(decision).context).toBe(context);
 });
+
+test.each<[string, RecordReply, string]>([
+  ['a created day and a question', reply('decision', { question: 'Q-billing-9003' }, { created_at: CREATED_AT }),
+    'Recorded 2026-02-01 · question Q-billing-9003'],
+  ['neither a created day nor a question', reply('decision', {}), ''],
+])('decisionCard__when_the_decision_has_%s__then_its_foot_names_the_day_and_the_question_it_has', (_case, decision, foot) => {
+  expect(decisionCard(decision).foot).toBe(foot);
+});
