@@ -8,6 +8,7 @@ import type { ChipRow } from './facets';
 import { readChosen } from './listAddress';
 
 const QUESTIONS = readChosen({}, QUESTIONS_ADDRESS);
+const QUESTIONS_CHOOSING_NONE = readChosen({ priority: 'none' }, QUESTIONS_ADDRESS);
 const DECISIONS = readChosen({}, DECISIONS_ADDRESS);
 
 function question(status: string, module: string, fields: Readonly<Record<string, unknown>> = {}): RecordReply {
@@ -36,6 +37,9 @@ test.each<[string, readonly ChipRow[], string, Readonly<Record<string, number | 
   ['questions none of which has another priority', questionChips(QUESTIONS, {
     priority: [question('open', 'billing', { priority: 'P1' }), question('open', 'billing', { priority: 'P0' })],
   }, []), 'Priority', { all: undefined, P0: 1, P1: 1, P2: 0, P3: 0 }],
+  ['questions holding only P1, with none the chosen priority', questionChips(QUESTIONS_CHOOSING_NONE, {
+    priority: [question('open', 'billing', { priority: 'P1' })],
+  }, []), 'Priority', { all: undefined, P0: 0, P1: 1, P2: 0, P3: 0, none: 0 }],
   ['questions blocking and not', questionChips(QUESTIONS, {
     blocking: [question('open', 'billing', { blocking: 'true' }), question('open', 'billing', { blocking: 'false' }), question('open', 'billing')],
   }, []), 'Blocks', { any: undefined, 'blocks work': 1 }],
