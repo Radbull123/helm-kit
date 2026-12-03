@@ -45,3 +45,23 @@ export function recordResource(collection: RecordCollection, id: string): Resour
   const path: RecordApiPath = `/api/${collection}/{record_id}`;
   return { key: ['record', collection, id], load: (signal) => api.GET(path, { params: { path: { record_id: id } }, signal }) };
 }
+
+type ListLoaders = {
+  readonly [Collection in ListedCollection]: (query: ListQueries[Collection], signal: AbortSignal) => Promise<ReplyOutcome<CollectionReply>>
+};
+// One loader per listed collection, each typed by its own route's query; the mapped type keeps a collection and its query
+// together, so the generic call below needs no cast.
+const LIST_LOADERS: ListLoaders = {
+  tasks: (query, signal) => api.GET('/api/tasks', { params: { query }, signal }),
+  questions: (query, signal) => api.GET('/api/questions', { params: { query }, signal }),
+  decisions: (query, signal) => api.GET('/api/decisions', { params: { query }, signal }),
+};
+
+export function collectionResource<Collection extends ListedCollection>(collection: Collection, query: ListQueries[Collection]): Resource<CollectionReply> {
+  const load = LIST_LOADERS[collection];
+  return { key: ['collection', collection, query], load: (signal) => load(query, signal) };
+}
+
+export function recordsResource(query: RecordListQuery): Resource<CollectionReply> {
+  return { key: ['records', query], load: (signal) => api.GET('/api/records', { params: { query }, signal }) };
+}

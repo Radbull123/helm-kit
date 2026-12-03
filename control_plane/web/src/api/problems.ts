@@ -20,3 +20,8 @@ export function problemSentence(problem: ApiProblem): string {
 function assertNever(problem: never): never {
   throw new Error(`a problem with no sentence: ${JSON.stringify(problem)}`);
 }
+
+/** What a screen with several reads says: the first failed read's problem, in the order the screen lists its reads. */
+export function firstProblem(problems: readonly (ApiProblem | undefined)[]): ApiProblem | undefined {
+  return problems.find((problem) => problem !== undefined);
+}
