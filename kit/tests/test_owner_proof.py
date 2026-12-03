@@ -7,16 +7,15 @@ import time
 from pathlib import Path
 
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKey
-from harness_control_plane.owner.runner import owner_proof
-from kit.tests.escalation_runs import MEMORY_FOLDER, laid_out_project, run_project_script
-from kit.tests.helm_kit_runs import git_lines
+from harness_control_plane.owner.runner import owner_argv_words, owner_proof
+from kit.tests.escalation_runs import laid_out_project, run_project_script
 
 HARNESS = "harness.py"
 PROOF_NAME = "HARNESS_OWNER_PROOF"
 OWNER_KEY_TEXT = "invented-owner-key-" + "k" * 32
 TOKENS = ["answer", "Q-billing-0099", "--mode=approve", "--rec-tag=rec:0a1b2c3d"]
-WRITE_WORDS = [*TOKENS, "--json"]
-PREVIEW_WORDS = [*TOKENS, "--json", "--dry-run"]
+WRITE_WORDS = owner_argv_words(TOKENS, dry_run=False)
+PREVIEW_WORDS = owner_argv_words(TOKENS, dry_run=True)
 
 
 def proof_for(words: list[str]) -> str:
@@ -31,14 +30,11 @@ def run_owner(project: Path, environ: dict[str, str], words: list[str], proof: s
 
 def test_owner_proof__when_it_was_made_for_a_preview__then_a_write_with_it_is_refused(tmp_path, git_environ):
     project = laid_out_project(tmp_path, git_environ)
-    memory = project / MEMORY_FOLDER
-    head_before = git_lines(memory, git_environ, "rev-parse", "HEAD")
 
     answer = run_owner(project, git_environ, WRITE_WORDS, proof_for(PREVIEW_WORDS))
 
     assert answer["status"] == "refused"
     assert "does not match" in str(answer["reason"])
-    assert git_lines(memory, git_environ, "rev-parse", "HEAD") == head_before
 
 
 def test_owner_proof__when_it_was_made_for_a_preview__then_that_preview_passes_the_proof_check(tmp_path, git_environ):

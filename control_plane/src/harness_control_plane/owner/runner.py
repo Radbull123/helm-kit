@@ -86,9 +86,9 @@ def owner_argv_words(tokens: list[str], dry_run: bool) -> list[str]:
     return [*tokens, "--json", *(["--dry-run"] if dry_run else [])]
 
 
-def owner_proof(cli_key: bytes, tokens: list[str], now: float) -> str:
+def owner_proof(cli_key: bytes, words: list[str], now: float) -> str:
     timestamp = int(now)
-    signed = [token for token in tokens if token not in UNSIGNED_FLAGS]
+    signed = [word for word in words if word not in UNSIGNED_FLAGS]
     canonical = json.dumps([timestamp, signed], ensure_ascii=True, separators=(",", ":")).encode("ascii")
     return f"{PROOF_VERSION}.{timestamp}.{hmac.new(cli_key, canonical, hashlib.sha256).hexdigest()}"
 
@@ -116,15 +116,15 @@ class CliRunner:
         return {"PATH": SAFE_PATH, "HOME": os.environ.get("HOME", str(Path.home())), "LANG": CLI_LANG,
                 "HARNESS_MEMORY_ROOT": str(self.memory_root), "HARNESS_JOB": JOB_NAME, "HARNESS_OWNER_PROOF": proof}
 
-    def argv(self, tokens: list[str], dry_run: bool) -> list[str]:
-        return [sys.executable, "-I", str(self.harness_py), "owner", *owner_argv_words(tokens, dry_run)]
+    def argv(self, words: list[str]) -> list[str]:
+        return [sys.executable, "-I", str(self.harness_py), "owner", *words]
 
     def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
-        tokens = owner_tokens(action)
+        words = owner_argv_words(owner_tokens(action), dry_run)
         now = self.clock()
         failed_status: CliStatus = "refused" if dry_run else "stopped"
         try:
-            done = subprocess.run(self.argv(tokens, dry_run), env=self.environment(owner_proof(self.__cli_key, owner_argv_words(tokens, dry_run), now)), capture_output=True, text=True,
+            done = subprocess.run(self.argv(words), env=self.environment(owner_proof(self.__cli_key, words, now)), capture_output=True, text=True,
                                   timeout=CLI_TIMEOUT_SECONDS, shell=False, check=False, stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
             return CliResult(status=failed_status, reason=TIMEOUT_REASON)
