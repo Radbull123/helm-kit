@@ -153,12 +153,17 @@ def test_owner_post__when_a_minute_holds_more_than_its_limit__then_the_next_wait
                                               "refused: rate limit", "refused: session"]
 
 
-@pytest.mark.parametrize("path", SESSION_FIRST_POSTS)
-def test_owner_post__when_there_is_no_login__then_it_is_refused_before_its_body_is_read(owner_project, path):
-    app = owner_app(owner_project, runner=ScriptedRunner())
+class RawAnswer(FrozenModel):
+    statuses: list[int]
+    reason: str | None
+    body_reads: list[str]
+
+
+def raw_post(app: Any, path: str, changes: dict[str, str]) -> RawAnswer:
+    """The probe form posted straight to the ASGI app, noting every time the app asks for the request body."""
     body_reads: list[str] = []
     sent: list[dict[str, Any]] = []
-    headers = {**OWNER_POST_HEADERS, "Content-Length": str(len(PROBE_FORM))}
+    headers = {**OWNER_POST_HEADERS, "Content-Length": str(len(PROBE_FORM)), **changes}
     scope = {"type": "http", "method": "POST", "path": path, "raw_path": path.encode(), "query_string": b"", "scheme": "http",
              "http_version": "1.1", "server": ("testserver", 80), "client": ("testclient", 50000), "root_path": "",
              "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()]}
@@ -174,6 +179,20 @@ def test_owner_post__when_there_is_no_login__then_it_is_refused_before_its_body_
     with ThreadPoolExecutor(max_workers=1) as thread:
         thread.submit(asyncio.run, app(scope, receive, send)).result()
 
-    statuses = [message["status"] for message in sent if message["type"] == "http.response.start"]
     reply_body = b"".join(message["body"] for message in sent if message["type"] == "http.response.body")
-    assert (statuses, json.loads(reply_body).get("reason"), body_reads) == ([403], "session", [])
+    return RawAnswer(statuses=[message["status"] for message in sent if message["type"] == "http.response.start"],
+                     reason=json.loads(reply_body).get("reason"), body_reads=body_reads)
+
+
+@pytest.mark.parametrize("path", SESSION_FIRST_POSTS)
+def test_owner_post__when_there_is_no_login__then_it_is_refused_before_its_body_is_read(owner_project, path):
+    answer = raw_post(owner_app(owner_project, runner=ScriptedRunner()), path, {})
+
+    assert (answer.statuses, answer.reason, answer.body_reads) == ([403], "session", [])
+
+
+@pytest.mark.parametrize("path", OWNER_POSTS)
+def test_owner_post__when_a_header_check_refuses_it__then_it_is_refused_before_its_body_is_read(owner_project, path):
+    answer = raw_post(owner_app(owner_project, runner=ScriptedRunner()), path, {"Origin": FOREIGN_ORIGIN})
+
+    assert (answer.statuses, answer.reason, answer.body_reads) == ([403], "origin", [])
