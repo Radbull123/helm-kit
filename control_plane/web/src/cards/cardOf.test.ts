@@ -47,3 +47,18 @@ test.each<[string, RecordReply, string]>([
 ])('decisionCard__when_the_decision_has_%s__then_its_foot_names_the_day_and_the_question_it_has', (_case, decision, foot) => {
   expect(decisionCard(decision).foot).toBe(foot);
 });
+
+test.each<[string, RecordReply, string]>([
+  ['in iteration I1', reply('task', { iteration: 'I1' }), 'In I1'],
+  ['in no iteration', reply('task', {}), ''],
+])('taskCard__when_the_task_is_%s__then_its_context_names_the_iteration_else_nothing', (_case, task, context) => {
+  expect(taskCard(task).context).toBe(context);
+});
+
+test.each<[string, RecordReply, string | null]>([
+  ['P1', reply('task', { priority: 'P1' }), 'P1'],
+  ['P7', reply('task', { priority: 'P7' }), null],
+  ['the number 2', reply('task', { priority: 2 }), null],
+])('taskCard__when_the_task_has_priority_%s__then_the_badge_shows_P0_to_P3_and_nothing_else', (_case, task, priority) => {
+  expect(taskCard(task).priority).toBe(priority);
+});
