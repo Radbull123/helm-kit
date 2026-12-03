@@ -1,6 +1,6 @@
 // Search: the text its address carries, the id spellings it tries in order, and the record it opens when one is found.
 import type { RecordRef, RecordSummary } from '../api/resources';
-import type { AddressSpec } from '../lists/listAddress';
+import { FILTER_TEXT_MAX, type AddressSpec } from '../lists/listAddress';
 
 export const SEARCH_ADDRESS = { q: { kind: 'text' } } as const satisfies AddressSpec;
 /** Title hits are cut here on the server, as the old page cut them. */
@@ -11,7 +11,9 @@ const CAPITALISED_PREFIX = 2;
 export function spellingsOf(text: string): readonly string[] {
   const typed = text.trim();
   const capitalisedPrefix = typed.slice(0, CAPITALISED_PREFIX).toUpperCase() + typed.slice(CAPITALISED_PREFIX).toLowerCase();
-  return [...new Set([typed, typed.toUpperCase(), capitalisedPrefix])];
+  // Upper-casing can lengthen text ("ß" is "SS"); the API refuses a filter past its bound, and no id that long exists.
+  const withinBound = [typed, typed.toUpperCase(), capitalisedPrefix].filter((spelling) => Array.from(spelling).length <= FILTER_TEXT_MAX);
+  return [...new Set(withinBound)];
 }
 
 export function jumpTarget(found: readonly RecordSummary[], spellings: readonly string[]): RecordRef | null {
