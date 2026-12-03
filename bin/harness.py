@@ -6782,10 +6782,11 @@ def decided_change_request(args: argparse.Namespace) -> DecidedChange | None:
     requested = DecidedChange(depends_on, parallel_with, args.title, args.decision, args.iteration, args.acceptance)
     if not (requested.names_a_change() or args.decision):
         return None
-    if args.status is not None or args.priority is not None or args.passes_review is not None:
+    cli_only_change = args.status is not None or args.priority is not None or args.passes_review is not None or args.label or args.remove_label or args.severity is not None
+    if cli_only_change:
         raise refuse(
             "one change at a time: --decision goes with --depends-on, --parallel-with or --title, with --iteration or --acceptance, or alone to add the decision ref; "
-            "change status, priority or passes_review in a separate call"
+            "change status, priority, passes_review, labels or severity in a separate call"
         )
     refuse_repeated_ids("--depends-on", depends_on or [])
     refuse_repeated_ids("--parallel-with", parallel_with or [])

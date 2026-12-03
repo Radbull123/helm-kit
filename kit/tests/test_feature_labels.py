@@ -140,3 +140,20 @@ def test_feature_add__when_a_label_is_to_be_removed__then_it_is_refused_and_noth
 
     assert refused.exit_code == 1, refused
     assert "--remove-label" in refused.stderr, refused.stderr
+
+
+@pytest.mark.parametrize(
+    "cli_only_flags",
+    [
+        pytest.param(["--label", "ui"], id="label"),
+        pytest.param(["--remove-label", "csv"], id="remove label"),
+        pytest.param(["--severity", "minor"], id="severity"),
+    ],
+)
+def test_feature_change__when_a_cli_only_flag_comes_with_a_decision__then_it_is_refused_and_nothing_is_written(
+    project, git_environ, cli_only_flags
+):
+    refused = run_writing_nothing(project, git_environ, [*FEATURE_CALL, *cli_only_flags, "--decision", "D-T-0001", "--why", "label it"])
+
+    assert refused.exit_code == 1, refused
+    assert "one change at a time" in refused.stderr, refused.stderr
