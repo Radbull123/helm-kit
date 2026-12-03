@@ -2810,7 +2810,8 @@ def label_problem(text: str, flag: str) -> str | None:
     """Why `text` is not a label, naming the form to use; None when it is one."""
     if LABEL_PATTERN.fullmatch(text):
         return None
-    suggestion = NOT_IN_A_LABEL.sub("-", text.casefold()).strip("-")
+    unaccented = unicodedata.normalize("NFKD", text.casefold()).encode("ascii", "ignore").decode()
+    suggestion = NOT_IN_A_LABEL.sub("-", unaccented).strip("-")
     fix = f"use {suggestion}" if suggestion else LABEL_FORM_FIX
     return f"label {text!r} ({flag}) is not one lower-case word or kebab-case words; {fix}"
 
@@ -3077,7 +3078,7 @@ def cycle_through(features: list[dict], feature_id: str, depends_on: list[str]) 
 def refuse_repeated_ids(flag: str, ids: list[str]) -> None:
     repeated = next((item_id for index, item_id in enumerate(ids) if item_id in ids[:index]), None)
     if repeated is not None:
-        raise refuse(f"{repeated} is given twice in {flag}")
+        raise refuse(f"{repeated} is given twice in {flag}; give it once")
 
 
 def links_problem(roadmap: Roadmap, feature_id: str, depends_on: list[str], parallel_with: list[str]) -> str | None:

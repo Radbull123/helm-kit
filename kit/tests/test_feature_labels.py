@@ -49,10 +49,11 @@ def test_feature_label__when_added_and_removed_through_the_cli__then_the_labels_
         pytest.param([*FEATURE_CALL, "--label", "Control"], ["Control", "--label"], id="upper case"),
         pytest.param([*FEATURE_CALL, "--label", "two words"], ["two words", "--label", "two-words"], id="two words"),
         pytest.param([*FEATURE_CALL, "--label", "snake_case"], ["snake_case", "--label"], id="snake case"),
+        pytest.param([*FEATURE_CALL, "--label", "Ünïcode"], ["Ünïcode", "--label", "use unicode"], id="accented letters"),
         pytest.param([*FEATURE_CALL, "--label", "lead-"], ["lead-", "--label"], id="trailing hyphen"),
         pytest.param([*FEATURE_CALL, "--label", "a--b"], ["a--b", "--label"], id="doubled hyphen"),
         pytest.param([*FEATURE_CALL, "--label", ""], ["--label", "use lower-case letters, digits and hyphens"], id="empty"),
-        pytest.param([*FEATURE_CALL, "--label", "ui", "--label", "ui"], ["ui", "--label"], id="given twice"),
+        pytest.param([*FEATURE_CALL, "--label", "ui", "--label", "ui"], ["ui", "--label", "give it once"], id="given twice"),
         pytest.param(
             [*FEATURE_CALL, "--label", "ui", "--remove-label", "ui"], ["ui", "--label", "--remove-label", "keep it in one of them"], id="added and removed"
         ),
@@ -128,7 +129,7 @@ def test_feature_severity__when_set_and_when_priority_is_set__then_neither_chang
         pytest.param(["--severity", "none"], {}, id="severity none"),
     ],
 )
-def test_feature_add__when_it_carries_labels_and_severity__then_the_new_feature_holds_exactly_those(
+def test_feature_add__when_the_flags_set_labels_and_severity__then_the_new_feature_holds_exactly_what_they_set(
     project, git_environ, flags, optional_fields
 ):
     added = run_harness(project, git_environ, [*ADD_NEXT_CALL, *flags])
@@ -241,9 +242,8 @@ def test_labels__when_the_named_module_has_a_roadmap_that_is_not_valid_json__the
         pytest.param(FEATURE_CALL, "BIL-001", "control-plone", "control-plane", "BIL-001: labels [] → [control-plone]", id="one letter changed"),
         pytest.param(FEATURE_CALL, "BIL-001", "control-planes", "control-plane", "BIL-001: labels [] → [control-planes]", id="one letter added"),
         pytest.param(FEATURE_CALL, "BIL-001", "control-plan", "control-plane", "BIL-001: labels [] → [control-plan]", id="one letter dropped"),
-        pytest.param(FEATURE_CALL, "BIL-001", "controlplane", "control-plane", "BIL-001: labels [] → [controlplane]", id="hyphen ignored"),
-        pytest.param(FEATURE_CALL, "BIL-001", "zone-security", "zone:security", "BIL-001: labels [] → [zone-security]", id="colon of a tag ignored"),
-        pytest.param(FEATURE_CALL, "BIL-001", "zone-securty", "zone:security", "BIL-001: labels [] → [zone-securty]", id="colon ignored and one letter dropped"),
+        pytest.param(FEATURE_CALL, "BIL-001", "contro-lplane", "control-plane", "BIL-001: labels [] → [contro-lplane]", id="hyphen in another place"),
+        pytest.param(FEATURE_CALL, "BIL-001", "zone-securty", "zone:security", "BIL-001: labels [] → [zone-securty]", id="colon of a tag ignored and one letter dropped"),
         pytest.param(ADD_NEXT_CALL, "BIL-003", "control-pane", "control-plane", "BIL-003", id="added with next"),
     ],
 )
@@ -265,14 +265,16 @@ def test_feature_label__when_it_is_close_to_a_word_in_use__then_it_is_written_an
     [
         pytest.param([], ["--label", "control-plane"], ["control-plane"], id="exact reuse"),
         pytest.param([], ["--label", "contrl-plan"], ["contrl-plan"], id="two edits away"),
+        pytest.param(["releases"], ["--label", "release"], ["releases", "release"], id="reuse beside another word in use"),
         pytest.param(["cache"], ["--label", "caches", "--remove-label", "cache"], ["caches"], id="beside a word the same call removes"),
     ],
 )
-def test_feature_label__when_it_is_not_close_to_any_word_in_use__then_it_is_written_with_no_warning(
+def test_feature_label__when_it_is_a_word_in_use_or_far_from_every_word_in_use__then_it_is_written_with_no_warning(
     project, git_environ, held, flags, labels_after
 ):
     if held:
-        run_harness(project, git_environ, [*FEATURE_CALL, *[word for label in held for word in ("--label", label)]])
+        held_on_feature = run_harness(project, git_environ, [*FEATURE_CALL, *[word for label in held for word in ("--label", label)]])
+        assert held_on_feature.exit_code == 0, held_on_feature
 
     written = run_harness(project, git_environ, [*FEATURE_CALL, *flags])
 
