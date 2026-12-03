@@ -3715,11 +3715,12 @@ def render_status(memory: Memory, module: str, reminder: str | None = None) -> s
         "",
         "## Features",
         "",
-        "| Feature | Iteration | Status | Priority | Review | Title |",
-        "|---|---|---|---|---|---|",
+        "| Feature | Iteration | Status | Priority | Severity | Labels | Review | Title |",
+        "|---|---|---|---|---|---|---|---|",
         *[
             table_row(
                 feature.get("id"), feature.get("iteration"), feature.get("status"), feature.get("priority"),
+                table_cell(str(feature.get("severity") or "")), table_cell(", ".join(as_list(feature.get("labels")))),
                 yaml_value(bool(feature.get("passes_review"))), table_cell(feature.get("title") or ""),
             )
             for feature in roadmap.features

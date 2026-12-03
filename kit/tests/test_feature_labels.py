@@ -235,3 +235,20 @@ def test_feature_label__when_it_is_not_close_to_any_word_in_use__then_it_is_writ
 
     assert (written.exit_code, written.stdout.strip(), written.stderr) == (0, f"BIL-001: labels [] → [{label}]", "")
     assert feature_of(project, "BIL-001")["labels"] == [label]
+
+
+def test_status__when_features_carry_labels_and_severity__then_each_features_row_shows_them(tmp_path, git_environ):
+    features = [feature("BIL-001", labels=["control-plane", "oauth2"], severity="major"), feature("BIL-002", priority=2)]
+    project = harness_project(tmp_path, git_environ, memory_files({f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap(features))}))
+
+    shown = run_harness(project, git_environ, ["status", MODULE])
+
+    header = "| Feature | Iteration | Status | Priority | Severity | Labels | Review | Title |"
+    assert shown.exit_code == 0, shown
+    lines = shown.stdout.splitlines()
+    assert header in lines, shown.stdout
+    assert lines[lines.index(header) + 1 :][:3] == [
+        "|---|---|---|---|---|---|---|---|",
+        "| BIL-001 | I1 | pending | 1 | major | control-plane, oauth2 | false | Title of BIL-001 |",
+        "| BIL-002 | I1 | pending | 2 |  |  | false | Title of BIL-002 |",
+    ]
