@@ -81,6 +81,15 @@ def test_api_document__when_dumped__then_each_owner_post_names_the_form_it_reads
     assert read == OWNER_FORM_FIELDS
 
 
+def test_api_document__when_dumped__then_a_problems_reason_and_detail_are_optional_for_the_generated_types():
+    problem = api_document()["components"]["schemas"]["Problem"]
+
+    # openapi-typescript marks a field with a default as always present, but the server leaves both out when it has nothing to say.
+    shapes = {name: (name in problem.get("required", []), "default" in problem["properties"][name]) for name in ("reason", "detail")}
+
+    assert shapes == {"reason": (False, False), "detail": (False, False)}
+
+
 def test_types_command__when_run__then_it_prints_the_api_document(tmp_path: Path):
     printed = ToolRunner().run(TYPES_COMMAND, cwd=tmp_path)
     assert (printed.exit_code, json.loads(printed.stdout or "null")) == (0, api_document())

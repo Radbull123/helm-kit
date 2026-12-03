@@ -349,15 +349,13 @@ export interface components {
             /**
              * Detail
              * @description The CLI's own reason, as it wrote it; sent only with reason cli.
-             * @default null
              */
-            detail: string | null;
+            detail?: string | null;
             /**
              * Reason
              * @description The owner check that refused the request; only an owner route sends it.
-             * @default null
              */
-            reason: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli") | null;
+            reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli") | null;
             /** Status */
             status: number;
             /** Title */

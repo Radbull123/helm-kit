@@ -35,12 +35,18 @@ RECORD_ROUTE_ERRORS = (HTTP_404_NOT_FOUND, HTTP_422_UNPROCESSABLE_CONTENT)
 QUERY_ROUTE_ERRORS = (HTTP_422_UNPROCESSABLE_CONTENT,)
 
 
+def without_default(schema: dict[str, Any]) -> None:
+    """A field the body leaves out when it is None is optional, not defaulted: a default would make the generated types require it."""
+    schema.pop("default", None)
+
+
 class Problem(FrozenModel):
     type: str = ABOUT_BLANK
     title: str
     status: int
-    reason: RefusalReason | None = Field(None, description="The owner check that refused the request; only an owner route sends it.")
-    detail: str | None = Field(None, description="The CLI's own reason, as it wrote it; sent only with reason cli.")
+    reason: RefusalReason | None = Field(None, description="The owner check that refused the request; only an owner route sends it.",
+                                         json_schema_extra=without_default)
+    detail: str | None = Field(None, description="The CLI's own reason, as it wrote it; sent only with reason cli.", json_schema_extra=without_default)
 
 
 class ProblemResponse(ScrubbedJSONResponse):
