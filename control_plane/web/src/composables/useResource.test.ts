@@ -1,5 +1,5 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { defineComponent } from 'vue';
 import { expect, test, vi } from 'vitest';
 import { createApiClient, type ApiProblem } from '../api/client';
@@ -28,4 +28,16 @@ test.each<[ApiProblem['kind'], string, number, () => Promise<Response>]>([
 
   await vi.waitFor(() => expect(state?.problem.value?.kind).toBe(kind));
   expect(fetchReply).toHaveBeenCalledTimes(asks);
+});
+
+test('useResource__when_it_is_not_enabled__then_the_api_is_never_asked', async () => {
+  const fetchReply = vi.fn(() => Promise.resolve(new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } })));
+  const client = createApiClient({ baseUrl: ORIGIN, fetch: fetchReply });
+  const resource: Resource<MemoryReply> = { key: ['memory', 'not enabled'], load: (signal) => client.GET('/api/memory', { signal }) };
+  let state: ResourceState<MemoryReply> | undefined;
+  const Reader = defineComponent({ setup: () => { state = useResource(resource, false); }, render: () => null });
+  mount(Reader, { global: { plugins: [[VueQueryPlugin, { queryClient: new QueryClient() }]] } });
+
+  await flushPromises();  // every promise a started read would have queued has run
+  expect([fetchReply.mock.calls.length, state?.value.value]).toEqual([0, undefined]);
 });
