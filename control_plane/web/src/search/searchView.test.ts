@@ -22,7 +22,7 @@ test.each<[string, string, readonly RecordReply[], RecordRef | null]>([
     [found('Q-x-1', 'question'), found('q-x-1', 'question')], { id: 'q-x-1', kind: 'question' }],
   ['an id that two records match, in capitals and with its first letters in capitals: the capitals', 'q-x-1',
     [found('Q-x-1', 'question'), found('Q-X-1', 'question')], { id: 'Q-X-1', kind: 'question' }],
-  ['101 letters that grow to 202 in capitals, past what the API takes: only the spelling typed is tried', 'ß'.repeat(101),
+  ['101 letters that grow to 202 in capitals, past what the API takes: the spelling in capitals is not tried', 'ß'.repeat(101),
     [found('SS'.repeat(101), 'question')], null],
 ])('jumpTarget__when_the_text_is_%s__then_search_opens_the_record_it_names', (_case, text, records, target) => {
   expect(jumpTarget(records, spellingsOf(text))).toEqual(target);
