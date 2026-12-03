@@ -11,7 +11,7 @@ from starlette.responses import RedirectResponse
 from harness_control_plane.contract import PAGE_SECURITY_HEADERS
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.owner.forms import FormRefused, OwnerForm, owner_form, unlock_code
-from harness_control_plane.owner.gate import COOKIE_NAME, HTTP_BAD_REQUEST, HTTP_FORBIDDEN, OwnerGate
+from harness_control_plane.owner.gate import COOKIE_NAME, CONFIRM_REFUSED, FORM_REFUSED, HTTP_BAD_REQUEST, HTTP_FORBIDDEN, OwnerGate
 from harness_control_plane.owner.keys import ENV_FILE_NAME
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession, UnlockResult
@@ -64,7 +64,7 @@ def parsed[Parsed](request: Request, owner_gate: OwnerGate, parse: Callable[[dic
     try:
         return parse(fields)
     except FormRefused as error:
-        raise owner_gate.refuse(request, HTTP_BAD_REQUEST, "form") from error
+        raise owner_gate.refuse(request, FORM_REFUSED) from error
 
 
 def record_result(request: Request, owner_gate: OwnerGate, form: OwnerForm, result: CliResult) -> None:
@@ -107,7 +107,7 @@ def write(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, ru
     form = parsed(request, owner_gate, owner_form, owner.fields)
     match owner_gate.take_confirm(owner.session, form.action, form.confirm):
         case "invalid":
-            raise owner_gate.refuse(request, HTTP_FORBIDDEN, "confirm")
+            raise owner_gate.refuse(request, CONFIRM_REFUSED)
         case "spent":
             owner_gate.record(request, "refused: confirm spent", kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag)
             return owner_page(request, owner_pages.draw_spent_confirm(form.action), HTTP_CONFLICT)

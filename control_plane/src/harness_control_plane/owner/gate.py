@@ -1,60 +1,34 @@
-"""OwnerGate: the transport checks every owner POST passes, then the session and CSRF checks a write passes."""
+"""OwnerGate: this launch's one owner login, and whether a request may act as the owner. The pages and the API both ask it, so
+the two doors share one login, one rate window and one set of spent confirms."""
 
 from __future__ import annotations
 
-import threading
-from collections import deque
 from collections.abc import Callable
 from typing import Literal
 
-from fastapi import HTTPException, Request
+from fastapi import Request
 
-from harness_control_plane.contract import PAGE_SECURITY_HEADERS
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import Attempt, AttemptLog, utc_text
 from harness_control_plane.owner.forms import CSRF_FIELD, FormRefused, OwnerAction, form_fields
-from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.keys import LaunchKeys
+from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, REFUSED_PREFIX, OwnerRefused, Refusal
 from harness_control_plane.owner.results import KeptResult, ResultStore, SpentConfirms
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import OwnerSession, SessionStore, UnlockOutcome, UnlockResult
 from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, csrf_matches, csrf_token, issue_confirm
+from harness_control_plane.owner.transport import HTTP_FORBIDDEN, TransportCheck
 from harness_control_plane.owner.unlock import UnlockCodes
 
 COOKIE_NAME = "cp_owner"
-FORM_TYPE = "application/x-www-form-urlencoded"
-SAME_ORIGIN = "same-origin"
-MAX_BODY_BYTES = 8192
-WRITES_PER_MINUTE = 20
-RATE_WINDOW_SECONDS = 60
-HTTP_BAD_REQUEST = 400
-HTTP_FORBIDDEN = 403
-HTTP_LENGTH_REQUIRED = 411
-HTTP_TOO_LARGE = 413
-HTTP_UNSUPPORTED_TYPE = 415
-HTTP_TOO_MANY = 429
 ConfirmState = Literal["fresh", "invalid", "spent"]
 UNLOCK_LOG_RESULT: dict[UnlockResult, str] = {"granted": "granted", "login-active": "refused: login active", "malformed": "refused: malformed",
                                               "used": "refused: used", "expired": "refused: expired", "forged": "refused: forged"}
-
-
-class RateLimiter:
-    """At most `limit` owner POSTs in any window of `window_seconds`, counted per server launch."""
-
-    def __init__(self, limit: int = WRITES_PER_MINUTE, window_seconds: float = RATE_WINDOW_SECONDS) -> None:
-        self.limit = limit
-        self.window_seconds = window_seconds
-        self.seen: deque[float] = deque()
-        self.lock = threading.Lock()
-
-    def allow(self, now: float) -> bool:
-        with self.lock:
-            while self.seen and now - self.seen[0] >= self.window_seconds:
-                self.seen.popleft()
-            if len(self.seen) >= self.limit:
-                return False
-            self.seen.append(now)
-            return True
+SESSION_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="session")
+CSRF_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="csrf")
+FORM_REFUSED = Refusal(status_code=HTTP_BAD_REQUEST, reason="form")
+CONFIRM_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="confirm")
 
 
 class OwnerRequest(FrozenModel):
@@ -63,21 +37,18 @@ class OwnerRequest(FrozenModel):
 
 
 class OwnerGate:
-    """Holds this launch's login state; refuses with the security headers and one attempts-log line per refusal."""
+    """Holds this launch's login state; every refusal is one attempts-log line and an OwnerRefused each door answers in its own form."""
 
-    def __init__(self, sessions: SessionStore, keys: LaunchKeys, codes: UnlockCodes, log: AttemptLog, clock: Callable[[], float], origin: PublicOrigin, limiter: RateLimiter | None = None) -> None:
+    def __init__(self, sessions: SessionStore, keys: LaunchKeys, codes: UnlockCodes, log: AttemptLog, clock: Callable[[], float], origin: PublicOrigin) -> None:
         self.sessions = sessions
         self.keys = keys
         self.codes = codes
         self.log = log
         self.clock = clock
         self.origin = origin
-        self.limiter = limiter or RateLimiter()
+        self.transport = TransportCheck(origin)
         self.spent_confirms = SpentConfirms()
         self.results = ResultStore()
-
-    def owner_origin(self) -> str:
-        return self.origin.owner_origin()
 
     def on_owner_host(self, request: Request) -> bool:
         return request.headers.get("host") == self.origin.owner_host()
@@ -85,33 +56,21 @@ class OwnerGate:
     def record(self, request: Request, result: str, **details: object) -> None:
         self.log.append(Attempt(at=utc_text(self.clock()), route=request.url.path, result=result, **details))  # type: ignore[arg-type]
 
-    def refuse(self, request: Request, status_code: int, reason: str) -> HTTPException:
-        self.record(request, f"refused: {reason}")
-        return HTTPException(status_code=status_code, detail=f"refused: {reason}", headers=PAGE_SECURITY_HEADERS)
+    def refuse(self, request: Request, refusal: Refusal) -> OwnerRefused:
+        self.record(request, REFUSED_PREFIX + refusal.reason)
+        return OwnerRefused(refusal)
 
     def check_transport(self, request: Request) -> None:
         """Host, Origin, Sec-Fetch-Site, rate, type and length, all before the body is read."""
-        if not self.on_owner_host(request):
-            raise self.refuse(request, HTTP_FORBIDDEN, "host")
-        if request.headers.get("origin") != self.owner_origin():
-            raise self.refuse(request, HTTP_FORBIDDEN, "origin")
-        if request.headers.get("sec-fetch-site", SAME_ORIGIN) != SAME_ORIGIN:
-            raise self.refuse(request, HTTP_FORBIDDEN, "fetch site")
-        if not self.limiter.allow(self.clock()):
-            raise self.refuse(request, HTTP_TOO_MANY, "rate limit")
-        if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != FORM_TYPE:
-            raise self.refuse(request, HTTP_UNSUPPORTED_TYPE, "content type")
-        declared_length = request.headers.get("content-length", "")
-        if not declared_length.isdigit():
-            raise self.refuse(request, HTTP_LENGTH_REQUIRED, "length required")
-        if int(declared_length) > MAX_BODY_BYTES:
-            raise self.refuse(request, HTTP_TOO_LARGE, "too large")
+        refusal = self.transport.verdict(request.headers, self.clock())
+        if refusal is not None:
+            raise self.refuse(request, refusal)
 
     async def read_form(self, request: Request) -> dict[str, str]:
         try:
             return form_fields(await request.body())
         except FormRefused as error:
-            raise self.refuse(request, HTTP_BAD_REQUEST, "form") from error
+            raise self.refuse(request, FORM_REFUSED) from error
 
     def session_of(self, request: Request) -> OwnerSession | None:
         cookie = request.cookies.get(COOKIE_NAME, "")
@@ -127,10 +86,10 @@ class OwnerGate:
         self.check_transport(request)
         session = self.session_of(request)
         if session is None:
-            raise self.refuse(request, HTTP_FORBIDDEN, "session")
+            raise self.refuse(request, SESSION_REFUSED)
         fields = await self.read_form(request)
         if not csrf_matches(self.keys.csrf, session.session_id, fields.get(CSRF_FIELD, "")):
-            raise self.refuse(request, HTTP_FORBIDDEN, "csrf")
+            raise self.refuse(request, CSRF_REFUSED)
         return OwnerRequest(session=session, fields=fields)
 
     def log_in(self, request: Request, typed_code: str) -> UnlockOutcome:

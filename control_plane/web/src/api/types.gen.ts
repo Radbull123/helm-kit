@@ -157,6 +157,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Login
+         * @description Ends this login for both doors and clears its cookie.
+         */
+        post: operations["end_login_api_owner_lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/questions": {
         parameters: {
             query?: never;
@@ -288,6 +308,11 @@ export interface components {
             items: components["schemas"]["RecordReply"][];
         };
         JsonValue: unknown;
+        /** LockForm */
+        LockForm: {
+            /** Csrf */
+            csrf: string;
+        };
         /** MemoryReply */
         MemoryReply: {
             /**
@@ -301,8 +326,38 @@ export interface components {
             name: string;
             reload_failure: components["schemas"]["ReloadFailureReply"] | null;
         };
+        /** OwnerSessionReply */
+        OwnerSessionReply: {
+            /**
+             * Csrf
+             * @description This login's CSRF token, which every owner POST but unlock posts back; null when locked.
+             */
+            csrf: string | null;
+            /**
+             * Ends At
+             * @description When this login ends at the latest; null when locked.
+             */
+            ends_at: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "locked" | "unlocked";
+        };
         /** Problem */
         Problem: {
+            /**
+             * Detail
+             * @description The CLI's own reason, as it wrote it; sent only with reason cli.
+             * @default null
+             */
+            detail: string | null;
+            /**
+             * Reason
+             * @description The owner check that refused the request; only an owner route sends it.
+             * @default null
+             */
+            reason: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli") | null;
             /** Status */
             status: number;
             /** Title */
@@ -983,6 +1038,102 @@ export interface operations {
             };
             /** @description Method Not Allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    end_login_api_owner_lock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["LockForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerSessionReply"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Length Required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

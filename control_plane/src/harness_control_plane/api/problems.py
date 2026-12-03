@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
+from pydantic import Field
 from starlette.status import (
     HTTP_403_FORBIDDEN,
     HTTP_404_NOT_FOUND,
@@ -17,8 +18,10 @@ from starlette.status import (
     HTTP_500_INTERNAL_SERVER_ERROR,
 )
 
+from harness_control_plane.api.owner_forms_doc import form_schemas
 from harness_control_plane.api.responses import ScrubbedJSONResponse
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.owner.refusal import RefusalReason
 
 ABOUT_BLANK = "about:blank"
 PROBLEM_MEDIA_TYPE = "application/problem+json"
@@ -36,16 +39,19 @@ class Problem(FrozenModel):
     type: str = ABOUT_BLANK
     title: str
     status: int
+    reason: RefusalReason | None = Field(None, description="The owner check that refused the request; only an owner route sends it.")
+    detail: str | None = Field(None, description="The CLI's own reason, as it wrote it; sent only with reason cli.")
 
 
 class ProblemResponse(ScrubbedJSONResponse):
     media_type = PROBLEM_MEDIA_TYPE
 
 
-def problem_response(status: int, headers: Mapping[str, str] | None = None) -> ProblemResponse:
-    """The title is the status phrase, protocol vocabulary rather than screen text."""
-    body = Problem(title=HTTPStatus(status).phrase, status=status)
-    return ProblemResponse(body.model_dump(), status_code=status, headers=headers)
+def problem_response(status: int, headers: Mapping[str, str] | None = None, *, reason: RefusalReason | None = None,
+                     detail: str | None = None) -> ProblemResponse:
+    """The title is the status phrase, protocol vocabulary rather than screen text; a member not given is left out of the body."""
+    body = Problem(title=HTTPStatus(status).phrase, status=status, reason=reason, detail=detail)
+    return ProblemResponse(body.model_dump(exclude_none=True), status_code=status, headers=headers)
 
 
 def problem_responses(statuses: tuple[int, ...]) -> dict[int | str, dict[str, Any]]:
@@ -66,6 +72,8 @@ def api_openapi(app: FastAPI) -> dict[str, Any]:
     application/json, so the content names the schema by reference and the schema is added here."""
     if app.openapi_schema is None:
         document = get_openapi(title=app.title, version=app.version, routes=app.routes)
-        document.setdefault("components", {}).setdefault("schemas", {})[PROBLEM_SCHEMA_NAME] = Problem.model_json_schema()
+        schemas = document.setdefault("components", {}).setdefault("schemas", {})
+        schemas[PROBLEM_SCHEMA_NAME] = Problem.model_json_schema()
+        schemas.update(form_schemas())  # the owner POSTs name their forms by reference only
         app.openapi_schema = document
     return app.openapi_schema
