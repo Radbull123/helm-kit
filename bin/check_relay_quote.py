@@ -3,7 +3,7 @@
 `harness decide … --relay <jsonl>:<line>`). Read-only. Installed at <project>/harness/bin/check_relay_quote.py with
 live_guard.py beside it; Helm runs only that path, never a copy a lead names.
 
-Usage: check_relay_quote.py <transcript.jsonl> <line> "<the owner's whole typed text>" [--question <Q-id>]
+Usage: check_relay_quote.py <transcript.jsonl> <line> "<the owner's whole typed text>" [--question <Q-id|E-id>]
 
 ACCEPTED only when the words are the whole text the owner typed on line <line> (1-based, counted by newlines only):
   - the transcript is a top-level session file `<profile>/projects/<folder>/<uuid>.jsonl` of one of the account's
@@ -21,10 +21,11 @@ ACCEPTED only when the words are the whole text the owner typed on line <line> (
   - the words equal the whole typed text after NFC and whitespace folding (no case or look-alike folding), and the typed
     text is not a reply the model offered earlier: a button message or label, a question option, or a sendPrompt(…)
     string in any tool input (a click, not typing).
-Binding: without --question, a line that names a question id or a rec tag, or holds approval-only words, is
-REFUSED (bind it, or ask the owner). --question <Q-id> needs the line to name that question and no other, with exactly one
-rec tag and words beyond them; the verdict then gives the statement form
-`<the owner's words> → answers <Q-id> (rec:<tag>): <the What the team would do section quoted from the question file>`.
+Binding: without --question, a line that names a question id, an escalation id or a rec tag, or holds approval-only
+words, is REFUSED (bind it, or ask the owner). --question <Q-id|E-id> needs the line to name that id and no other question
+or escalation id, with exactly one rec tag and words beyond them; the verdict then gives the statement form
+`<the owner's words> → answers <id> (rec:<tag>): <section placeholder>`, the placeholder naming the question's What the
+team would do section for a Q-id and the escalation's Recommendation section for an E-id.
 Residual risk: any session with Bash can append a forged origin-human line to its own transcript; no file check stops
 that, so Helm's echo of every record to the owner is the owner's veto.
 A peer session could otherwise launder a decision into the owner's name.
@@ -63,18 +64,21 @@ PASTE_OPENER = re.compile(r"<pasted_content\b([^>]*)>")
 PASTE_ANY = re.compile(r"</?pasted_content\b")
 PASTE_ID = re.compile(r'(?<![\w-])id="([^"]+)"')
 QUESTION_ID = re.compile(r"Q-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d{4}")
+ESCALATION_ID = re.compile(r"E-[0-9]{4,}")
 NAMED_QUESTION = re.compile(r"(?<![\w/.-])(Q-)?([a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d{4})(?![\w/-]|\.\w)")
+NAMED_ESCALATION = re.compile(r"(?<![\w/.-])E-[0-9]{4,}(?![\w/-]|\.\w)")
 REC_TAG = re.compile(r"(?<![\w-])rec:(?:[0-9a-f]{8}|none)(?![\w-])")
 APPROVAL_WORDS = frozenset({"agree", "aggree", "agreed", "ok", "okay", "yes", "yep", "yeah", "sure", "approve", "approved", "go", "ahead", "fine", "lgtm"})
 APPROVAL_SIGNS = re.compile("\\+1|\U0001f44d|\U0001f44c|\u2705")
-ID_TAG = re.compile(r"</?Q-[^>]*>")
+ID_TAG = re.compile(r"</?[QE]-[^>]*>")
 BAND_PREFIX = re.compile(r"^\s*answer\s+(?=(?:Q-)?[a-z][a-z0-9-]*-\d{4})", re.IGNORECASE)
 OPTION_PICK = re.compile(r"[a-z]|[1-9]")
 WORD = re.compile(r"[^\W_]+")
 SEND_PROMPT = re.compile(r"""sendPrompt\(\s*(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)"|`((?:\\.|[^`\\])*)`)\s*\)""")
 JS_ESCAPE = re.compile(r"\\(.)", re.DOTALL)
 JS_ESCAPES = {"n": "\n", "t": "\t", "r": "\r"}
-SECTION_PLACEHOLDER = "<the What the team would do section quoted from the question file>"
+QUESTION_SECTION_PLACEHOLDER = "<the What the team would do section quoted from the question file>"
+ESCALATION_SECTION_PLACEHOLDER = "<the Recommendation section quoted from the escalation file>"
 
 
 @dataclass(frozen=True)
@@ -236,10 +240,12 @@ class BindingFacts:
 
 
 def binding_facts(typed: str) -> BindingFacts:
-    """Question ids and rec tags the line names; whether its own words (band prefix, ids, tags removed) only approve."""
-    named = tuple(dict.fromkeys(f"Q-{match.group(2)}" for match in NAMED_QUESTION.finditer(typed)))
+    """Question and escalation ids, in the order the line names them, and its rec tags; whether its own words (band
+    prefix, ids, tags removed) only approve."""
+    id_matches = sorted([*NAMED_QUESTION.finditer(typed), *NAMED_ESCALATION.finditer(typed)], key=lambda match: match.start())
+    named = tuple(dict.fromkeys(match.group(0) if match.re is NAMED_ESCALATION else f"Q-{match.group(2)}" for match in id_matches))
     rec_tags = tuple(dict.fromkeys(REC_TAG.findall(typed)))
-    remainder = APPROVAL_SIGNS.sub(" yes ", REC_TAG.sub(" ", NAMED_QUESTION.sub(" ", ID_TAG.sub(" ", BAND_PREFIX.sub("", typed)))))
+    remainder = APPROVAL_SIGNS.sub(" yes ", REC_TAG.sub(" ", NAMED_ESCALATION.sub(" ", NAMED_QUESTION.sub(" ", ID_TAG.sub(" ", BAND_PREFIX.sub("", typed))))))
     words = WORD.findall(remainder.lower())
     approval_only = bool(words) and (all(word in APPROVAL_WORDS for word in words) or (len(words) == 1 and OPTION_PICK.fullmatch(words[0]) is not None))
     return BindingFacts(named, rec_tags, approval_only, bool(words))
@@ -284,8 +290,8 @@ def entry_problem(entry: object, line_number: int, transcript: Path) -> str | No
 def check_quote(transcript: Path, line_number: int, words: str, projects_roots: list[Path], question: str | None = None) -> Verdict:
     if not normalised(words):
         return Verdict(False, "no words to check")
-    if question is not None and not QUESTION_ID.fullmatch(question):
-        return Verdict(False, f"{question} is not a question id (Q-<module>-<nnnn>)")
+    if question is not None and not (QUESTION_ID.fullmatch(question) or ESCALATION_ID.fullmatch(question)):
+        return Verdict(False, f"{question} is not a question or escalation id (Q-<module>-<nnnn> or E-<nnnn>)")
     problem = session_file_problem(transcript, projects_roots)
     if problem:
         return Verdict(False, problem)
@@ -332,7 +338,8 @@ def check_quote(transcript: Path, line_number: int, words: str, projects_roots: 
         return Verdict(False, f"line {line_number} carries several rec tags ({', '.join(facts.rec_tags)}): ask the owner", *found)
     if not facts.has_words:
         return Verdict(False, f"line {line_number} holds no words beyond its id and rec tag: ask the owner", *found)
-    statement = f"{typed_text} → answers {question} ({facts.rec_tags[0]}): {SECTION_PLACEHOLDER}"
+    placeholder = ESCALATION_SECTION_PLACEHOLDER if ESCALATION_ID.fullmatch(question) else QUESTION_SECTION_PLACEHOLDER
+    statement = f"{typed_text} → answers {question} ({facts.rec_tags[0]}): {placeholder}"
     return Verdict(True, f"line {line_number} is the whole text the owner typed and binds to {question}", *found, statement)
 
 
@@ -341,7 +348,7 @@ def parse_arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("transcript", type=Path)
     parser.add_argument("line", type=int)
     parser.add_argument("words")
-    parser.add_argument("--question", help="the question id the words answer; the line must name it")
+    parser.add_argument("--question", help="the question id, or the escalation id the owner was shown, that the words answer; the line must name it")
     return parser.parse_args(argv)
 
 
