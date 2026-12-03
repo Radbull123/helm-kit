@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from contextvars import ContextVar
@@ -257,6 +258,7 @@ LABEL_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 NOT_IN_A_LABEL = re.compile(r"[^a-z0-9]+")
 SEVERITIES = ("critical", "major", "minor", "trivial")
 NO_SEVERITY = "none"
+NO_LABELS_IN_USE = "no labels or tags in use."
 ITERATION_FIELDS = ("id", "goal", "done_when", "acceptance", "artifact_rev", "legacy_ids")
 QA_BLOCK_PATTERN = re.compile(r"^## (\S+) · ", re.MULTILINE)
 QA_DECISION_PATTERN = re.compile(r"^- \*\*Decision:\*\* (.+)$", re.MULTILINE)
@@ -2835,6 +2837,27 @@ def labels_after(current: list[str], added: list[str], removed: list[str]) -> li
     """`current` followed by each added label it lacks, in call order, without the removed ones."""
     kept = [*current, *(label for label in added if label not in current)]
     return [label for label in kept if label not in removed]
+
+
+def labels_in_use(memory: Memory, module: str | None = None) -> dict[str, int]:
+    """Every feature label and every question and decision tag in use, with the number of records carrying it; one module's, or the whole memory's."""
+    words_by_record: list[list[str]] = []
+    for name in [module] if module else memory.modules():
+        with suppress(SystemExit):  # no readable roadmap.json, no feature to count; doctor reports a broken one
+            words_by_record.extend(as_list(feature.get("labels")) for feature in memory.roadmap(name).features)
+    words_by_record.extend(normalised_tag_list(question.fields.get("tags")) for question in memory.questions() if module is None or question_module(question) == module)
+    words_by_record.extend(normalised_tag_list(decision.fields.get("tags")) for decision in memory.decisions() if module is None or module in as_list(decision.fields.get("modules")))
+    return dict(Counter(word for words in words_by_record for word in set(words)))
+
+
+def render_labels(memory: Memory, module: str | None) -> str:
+    """One line per word in use, `<count>  <word>`, the most used first, then by name."""
+    in_use = labels_in_use(memory, memory.require_module(module) if module else None)
+    if not in_use:
+        return NO_LABELS_IN_USE
+    ranked = sorted(in_use.items(), key=lambda item: (-item[1], item[0]))
+    width = len(str(ranked[0][1]))
+    return "\n".join(f"{count:>{width}}  {one_line(word)}" for word, count in ranked)
 
 
 @dataclass
@@ -6567,6 +6590,9 @@ def build_parser() -> argparse.ArgumentParser:
     status_cmd = commands.add_parser("status", help="print a module's view: roadmap, open questions, outbox, decisions, actions")
     status_cmd.add_argument("module")
 
+    labels_cmd = commands.add_parser("labels", help="print every feature label and every question and decision tag in use, with how many records carry it; writes nothing")
+    labels_cmd.add_argument("module", nargs="?", help="only this module's features, questions and decisions")
+
     handoff_cmd = commands.add_parser("handoff", help="print the module view and the progress-block reminder; writes nothing")
     handoff_cmd.add_argument("module")
 
@@ -6879,6 +6905,8 @@ def main(argv: list[str]) -> int:
     elif command == "handoff":
         module = memory.require_module(args.module)
         print(render_status(memory, module, reminder=f"Append this session's progress block to modules/{module}/progress.md (STANDARD §6.11); the Stop hook checks it."))
+    elif command == "labels":
+        print(render_labels(memory, args.module))
     elif command == "brief":
         print(render_brief(memory, memory.require_module(args.module), [word.lower() for word in comma_list(args.topic)]))
     elif command == "complete":

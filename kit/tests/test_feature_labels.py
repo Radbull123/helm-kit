@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from kit.tests.roadmap_runs import (
-    ITERATION, MODULE, OTHER_MODULE, feature, feature_of, harness_project, memory_commit_count, memory_files, roadmap_path,
-    run_harness, run_writing_nothing,
+    ITERATION, MODULE, OTHER_MODULE, decision_file, feature, feature_of, harness_project, memory_commit_count, memory_files,
+    question_file, roadmap, roadmap_path, roadmap_text, run_harness, run_writing_nothing,
 )
 
 FEATURE_CALL = ["feature", MODULE, "BIL-001"]
@@ -157,3 +157,41 @@ def test_feature_change__when_a_cli_only_flag_comes_with_a_decision__then_it_is_
 
     assert refused.exit_code == 1, refused
     assert "one change at a time" in refused.stderr, refused.stderr
+
+
+# Added to the shared memory; the counts below are written by hand from both.
+LISTING_FILES = {
+    f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([
+        feature("BIL-001", labels=["control-plane", "oauth2"]), feature("BIL-002", priority=2, labels=["control-plane"]),
+        feature("BIL-003", priority=3),
+    ])),
+    "inbox/helm/Q-billing-0002.md": question_file("Q-billing-0002", MODULE, "control-plane, owner-only"),
+    "inbox/helm/Q-ops-0001.md": question_file("Q-ops-0001", OTHER_MODULE, "owner-only"),
+    "decisions/D-T-0002.md": decision_file("D-T-0002", f"{MODULE}, {OTHER_MODULE}", "zone:security, control-plane", "Invoices are numbered per year"),
+    "decisions/D-T-0003.md": decision_file("D-T-0003", OTHER_MODULE, "release", "Releases go out on Tuesdays"),
+}
+UNLABELLED_FILES = {f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([feature("BIL-001")]))}
+
+
+@pytest.mark.parametrize(
+    ("files", "arguments", "listing"),
+    [
+        pytest.param(
+            memory_files(LISTING_FILES), ["labels"],
+            "5  control-plane\n3  owner-only\n2  release\n2  zone:security\n1  oauth2\n", id="the whole memory",
+        ),
+        pytest.param(
+            memory_files(LISTING_FILES), ["labels", MODULE], "4  control-plane\n2  owner-only\n2  zone:security\n1  oauth2\n",
+            id="one module",
+        ),
+        pytest.param(UNLABELLED_FILES, ["labels"], "no labels or tags in use.\n", id="nothing in use"),
+    ],
+)
+def test_labels__when_asked__then_it_prints_every_word_in_use_within_its_scope_with_the_records_carrying_it(
+    tmp_path, git_environ, files, arguments, listing
+):
+    project = harness_project(tmp_path, git_environ, files)
+
+    printed = run_harness(project, git_environ, arguments)
+
+    assert (printed.exit_code, printed.stdout, printed.stderr) == (0, listing, "")
