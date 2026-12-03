@@ -9,11 +9,11 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 from starlette.status import HTTP_404_NOT_FOUND
 
-from harness_control_plane.api.owner_forms_doc import LOCK_FORM, UNLOCK_FORM, form_body
-from harness_control_plane.api.owner_replies import OwnerSessionReply
-from harness_control_plane.api.problems import PROBLEM_RESPONSES, problem_responses
+from harness_control_plane.api.owner_forms_doc import LOCK_FORM, PREVIEW_FORM, UNLOCK_FORM, form_body
+from harness_control_plane.api.owner_replies import OwnerSessionReply, PreviewReply
+from harness_control_plane.api.problems import PROBLEM_RESPONSES, problem_response, problem_responses
 from harness_control_plane.api.responses import OwnerJSONResponse
-from harness_control_plane.owner.forms import CSRF_FIELD, unlock_code
+from harness_control_plane.owner.forms import CONFIRM_FIELD, CSRF_FIELD, owner_form, unlock_code
 from harness_control_plane.owner.gate import UNLOCK_REFUSALS, OwnerGate
 from harness_control_plane.owner.refusal import (
     HTTP_BAD_REQUEST,
@@ -23,10 +23,12 @@ from harness_control_plane.owner.refusal import (
     HTTP_TOO_MANY,
     HTTP_UNSUPPORTED_TYPE,
     OwnerRefused,
+    RefusalReason,
 )
-from harness_control_plane.owner.route_steps import parsed
+from harness_control_plane.owner.route_steps import parsed, record_result
+from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession
-from harness_control_plane.web.write_gate import OwnerGateDep, OwnerReadDep, OwnerRequestDep, UnlockFieldsDep
+from harness_control_plane.web.write_gate import OwnerGateDep, OwnerReadDep, OwnerRequestDep, RunnerDep, UnlockFieldsDep
 
 OWNER_API_PREFIX = "/api/owner"
 # What any owner POST can be refused for besides every route's 403 and 405: its form, its length, its size, its type, its rate.
@@ -34,7 +36,10 @@ POST_REFUSALS = (HTTP_BAD_REQUEST, HTTP_LENGTH_REQUIRED, HTTP_TOO_LARGE, HTTP_UN
 LOCK_RESPONSES = problem_responses(POST_REFUSALS)
 UNLOCK_RESPONSES = problem_responses((*POST_REFUSALS, HTTP_404_NOT_FOUND, HTTP_CONFLICT))
 SESSION_RESPONSES = problem_responses((HTTP_404_NOT_FOUND,))
+ACTION_RESPONSES = problem_responses((*POST_REFUSALS, HTTP_CONFLICT))
 CSRF_ONLY = frozenset({CSRF_FIELD})
+CONFIRM_ONLY = frozenset({CONFIRM_FIELD})
+CLI_REFUSED: RefusalReason = "cli"
 LOCKED = OwnerSessionReply(state="locked", csrf=None, ends_at=None)
 
 owner_api_router = APIRouter(prefix=OWNER_API_PREFIX, default_response_class=OwnerJSONResponse, responses=PROBLEM_RESPONSES)
@@ -77,3 +82,20 @@ def end_login(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep
     reply = owner_reply(LOCKED, CSRF_ONLY)
     owner_gate.clear_login_cookie(reply)
     return reply
+
+
+def cli_refusal(result: CliResult) -> Response:
+    """A refusal of `harness owner`: its own reason, as it wrote it, is the detail; the screen adds that nothing was written."""
+    return problem_response(HTTP_CONFLICT, reason=CLI_REFUSED, detail=result.reason)
+
+
+@owner_api_router.post("/previews", response_model=PreviewReply, responses=ACTION_RESPONSES, openapi_extra=form_body(PREVIEW_FORM))
+def make_preview(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, runner: RunnerDep) -> Response:
+    """A dry run of the owner's action, and a confirm token bound to this login, this action and this preview."""
+    form = parsed(request, owner_gate, owner_form, owner.fields)
+    result = runner.run(form.action, dry_run=True)
+    record_result(request, owner_gate, form, result)
+    if result.status != "preview" or result.preview is None:
+        return cli_refusal(result)
+    confirm = owner_gate.confirm_for(owner.session, form.action, result.preview_digest())
+    return owner_reply(PreviewReply(result=result, confirm=confirm), CONFIRM_ONLY)

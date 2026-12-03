@@ -197,6 +197,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Preview
+         * @description A dry run of the owner's action, and a confirm token bound to this login, this action and this preview.
+         */
+        post: operations["make_preview_api_owner_previews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/owner/session": {
         parameters: {
             query?: never;
@@ -362,6 +382,27 @@ export interface components {
              */
             writes: "on" | "off";
         };
+        /** AnswerForm */
+        AnswerForm: {
+            /** Csrf */
+            csrf: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "answer";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "approve" | "answer" | "partial";
+            /** Question Id */
+            question_id: string;
+            /** Rec Tag */
+            rec_tag: string;
+            /** Words */
+            words?: string;
+        };
         /** AnswerReply */
         AnswerReply: {
             /** Answered At */
@@ -377,6 +418,96 @@ export interface components {
              * @description The record's text, whole.
              */
             text: string;
+        };
+        /** CliPreview */
+        CliPreview: {
+            /**
+             * Answer
+             * @default
+             */
+            answer: string;
+            /**
+             * Files
+             * @default []
+             */
+            files: string[];
+            /**
+             * Source
+             * @default
+             */
+            source: string;
+            /**
+             * Statement
+             * @default
+             */
+            statement: string;
+        };
+        /** CliRecord */
+        CliRecord: {
+            /**
+             * Commit
+             * @default
+             */
+            commit: string;
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /**
+             * Step
+             * @default
+             */
+            step: string;
+        };
+        /** CliResult */
+        CliResult: {
+            /**
+             * Answered
+             * @default []
+             */
+            answered: string[];
+            /**
+             * Commits
+             * @default []
+             */
+            commits: string[];
+            /**
+             * Current Rec Tag
+             * @default
+             */
+            current_rec_tag: string;
+            /**
+             * Echo
+             * @default
+             */
+            echo: string;
+            preview?: components["schemas"]["CliPreview"] | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Rec Tag
+             * @default
+             */
+            rec_tag: string;
+            /**
+             * Records
+             * @default []
+             */
+            records: components["schemas"]["CliRecord"][];
+            /**
+             * Released
+             * @default []
+             */
+            released: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "written" | "refused" | "stopped" | "preview";
         };
         /** CollectionReply */
         CollectionReply: {
@@ -419,6 +550,16 @@ export interface components {
              * @enum {string}
              */
             state: "locked" | "unlocked";
+        };
+        PreviewForm: components["schemas"]["AnswerForm"] | components["schemas"]["VerdictForm"];
+        /** PreviewReply */
+        PreviewReply: {
+            /**
+             * Confirm
+             * @description Lets this login write exactly this preview, once, within 10 minutes; posted back as issued.
+             */
+            confirm: string;
+            result: components["schemas"]["CliResult"];
         };
         /** Problem */
         Problem: {
@@ -580,6 +721,27 @@ export interface components {
         UnlockForm: {
             /** Code */
             code: string;
+        };
+        /** VerdictForm */
+        VerdictForm: {
+            /** Csrf */
+            csrf: string;
+            /** Decision Id */
+            decision_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "verdict";
+            /** Rec Tag */
+            rec_tag: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "ok" | "no" | "clarify";
+            /** Words */
+            words?: string;
         };
     };
     responses: never;
@@ -1224,6 +1386,111 @@ export interface operations {
             };
             /** @description Method Not Allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Length Required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    make_preview_api_owner_previews_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["PreviewForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewReply"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

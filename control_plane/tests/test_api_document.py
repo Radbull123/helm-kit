@@ -29,11 +29,14 @@ OWNER_ROUTE_ERRORS = {
     "/api/owner/unlock": EVERY_ROUTE_ERRORS | POST_ERRORS | {"404", "409"},
     "/api/owner/session": EVERY_ROUTE_ERRORS | {"404"},
     "/api/owner/lock": EVERY_ROUTE_ERRORS | POST_ERRORS,
+    "/api/owner/previews": EVERY_ROUTE_ERRORS | POST_ERRORS | {"409"},
 }
 # The fields each owner POST's form names; a union's members each on their own.
 OWNER_FORM_FIELDS = {
     "/api/owner/unlock": {frozenset({"code"})},
     "/api/owner/lock": {frozenset({"csrf"})},
+    "/api/owner/previews": {frozenset({"kind", "question_id", "mode", "rec_tag", "words", "csrf"}),
+                            frozenset({"kind", "decision_id", "verdict", "rec_tag", "words", "csrf"})},
 }
 
 

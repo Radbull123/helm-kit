@@ -6,14 +6,18 @@ from __future__ import annotations
 import math
 import re
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from http.cookies import SimpleCookie
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx2 import Response
 
 from control_plane.tests.control_plane_runs import PUBLIC_PORT, TEST_OWNER_KEY
+from control_plane.tests.owner_memory import OWNER_QUESTION, QUESTION_TAG, SHOWN_TAG, VERDICT_ON
 from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers by being imported
     ACCESS,
     COOKIE_NAME,
@@ -21,9 +25,14 @@ from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers
     OWNER_API,
     OWNER_HOST,
     OWNER_POST_HEADERS,
+    PREVIEWED,
+    PREVIEWS,
     SESSION,
     UNLOCK,
     MovableClock,
+    OwnerLogin,
+    ScriptedRunner,
+    attempt_lines,
     attempt_results,
     fresh_code,
     log_in,
@@ -34,8 +43,11 @@ from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers
     owner_project,
     post_form,
     unlock,
+    with_last_character_changed,
 )
+from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKey
+from harness_control_plane.owner.runner import NOT_STARTED_REASON, CliResult
 from harness_control_plane.owner.unlock import UnlockCodes
 
 
@@ -216,3 +228,235 @@ def test_access__when_sent_the_live_cookie__then_it_carries_no_login_state_or_to
     reply = client.get(ACCESS, headers={"Host": host, **login.headers()})
 
     assert (reply.status_code, reply.json(), "set-cookie" in reply.headers) == (200, ACCESS_WHEN_ON, False)
+
+
+OWNER_WORDS = "Keep the invoices for two years."
+CHANGED_TAG = "rec:51ab66d6"
+# What the CLI answers when the bound text changed after the screen showed it (bin/harness.py's changed-tag refusal).
+CHANGED = CliResult(status="refused", rec_tag=SHOWN_TAG, current_rec_tag=CHANGED_TAG,
+                    reason=f"{VERDICT_ON} changed after the page showed it: you saw {SHOWN_TAG}; it is now {CHANGED_TAG}. Reload and read it again")
+CANNOT_START = CliResult(status="refused", reason=NOT_STARTED_REASON)
+WITH_AN_EMAIL = CliResult(status="refused", reason="the CLI could not reach billing.lead@example.invalid; tell Helm")
+WITH_AN_EMAIL_SHOWN = "the CLI could not reach [email]; tell Helm"  # the same reason as the scrub leaves it, written out by hand
+# A confirm token's shape, written out by hand: a 10-digit issue time, then the preview digest and the MAC, 64 hex digits each.
+ISSUED_CONFIRM = re.compile(r"[0-9]{10}\.[0-9a-f]{64}\.[0-9a-f]{64}")
+SendAttempt = Callable[[], Response]
+
+
+def verdict_fields(csrf: str, verdict: str = "ok", words: str = "", confirm: str = "") -> dict[str, str]:
+    fields = {"kind": "verdict", "decision_id": VERDICT_ON, "verdict": verdict, "rec_tag": SHOWN_TAG, "csrf": csrf}
+    return {**fields, **({"words": words} if words else {}), **({"confirm": confirm} if confirm else {})}
+
+
+def answer_fields(csrf: str) -> dict[str, str]:
+    return {"kind": "answer", "question_id": OWNER_QUESTION, "mode": "answer", "rec_tag": QUESTION_TAG, "words": OWNER_WORDS, "csrf": csrf}
+
+
+def preview_confirm(client: TestClient, login: OwnerLogin, fields: dict[str, str]) -> str:
+    """The confirm token as the browser gets it: read from the preview reply's JSON, never built by the test."""
+    previewed = post_form(client, PREVIEWS, fields, login.headers())
+    assert previewed.status_code == 200, previewed.text
+    return previewed.json()["confirm"]
+
+
+def a_preview(client: TestClient, login: OwnerLogin) -> SendAttempt:
+    return lambda: post_form(client, PREVIEWS, verdict_fields(login.csrf), login.headers())
+
+
+def a_foreign_origin(client: TestClient, login: OwnerLogin) -> SendAttempt:
+    return lambda: post_form(client, PREVIEWS, verdict_fields(login.csrf), {**login.headers(), "Origin": "http://evil.test"})
+
+
+def test_preview__when_the_cli_previews__then_the_reply_is_its_preview_with_its_confirmation_unchanged(owner_project, owner_key_set):
+    clock = MovableClock()
+    client = owner_client(owner_app(owner_project, runner=ScriptedRunner(), clock=clock))
+    login = log_in(client, clock.now)
+
+    reply = post_form(client, PREVIEWS, verdict_fields(login.csrf), login.headers())
+
+    confirm = reply.json().get("confirm", "")
+    shaped = ISSUED_CONFIRM.fullmatch(confirm) is not None
+    assert (reply.status_code, reply.json().get("result"), shaped, confirm.partition(".")[0]) == (
+        200, PREVIEWED.model_dump(mode="json"), True, str(int(clock.now)))
+
+
+# Each body breaks one rule of owner/forms.py; `{csrf}` is the login's own token, so the form, not the login, is what is refused.
+# D-T-9102 and Q-billing-9101 with their tags, as owner_memory.py names them.
+VALID_VERDICT = "kind=verdict&decision_id=D-T-9102&verdict=ok&rec_tag=rec%3Add0a9124&csrf={csrf}"
+VALID_REJECTION = VALID_VERDICT.replace("verdict=ok", "verdict=no")
+ANSWER_BASE = "kind=answer&question_id=Q-billing-9101&rec_tag=rec%3A4e9a21ef&csrf={csrf}"
+BROKEN_FORMS = [
+    pytest.param(VALID_REJECTION + "&words=%FF", id="words that are not UTF-8"),
+    pytest.param(VALID_VERDICT + "&verdict=no", id="a field given twice"),
+    pytest.param(VALID_VERDICT + "".join(f"&extra{number}=1" for number in range(8)), id="thirteen fields"),
+    pytest.param(VALID_VERDICT.replace("kind=verdict", "kind=delete"), id="an unknown kind"),
+    pytest.param(ANSWER_BASE.replace("Q-billing-9101", "Q-Billing-1") + "&mode=approve", id="a question id of the wrong form"),
+    pytest.param(VALID_VERDICT.replace("D-T-9102", "D-X-9102"), id="a decision id of the wrong form"),
+    pytest.param(ANSWER_BASE + "&mode=maybe&words=Yes", id="an unknown mode"),
+    pytest.param(VALID_VERDICT.replace("verdict=ok", "verdict=yes"), id="an unknown verdict"),
+    pytest.param(VALID_VERDICT.replace("rec%3Add0a9124", "rec%3AXYZ"), id="a tag of the wrong form"),
+    pytest.param(VALID_VERDICT.replace("&rec_tag=rec%3Add0a9124", ""), id="no tag"),
+    pytest.param(ANSWER_BASE + "&mode=approve&words=Yes", id="approve with words"),
+    pytest.param(VALID_VERDICT + "&words=Fine", id="ok with words"),
+    pytest.param(ANSWER_BASE + "&mode=answer", id="answer without words"),
+    pytest.param(VALID_REJECTION, id="no without words"),
+    pytest.param(VALID_VERDICT.replace("verdict=ok", "verdict=clarify") + "&words=%20%09", id="clarify with only whitespace"),
+    pytest.param(VALID_REJECTION + "&words=" + "w" * 2001, id="words past 2000 characters"),
+    pytest.param(VALID_REJECTION + "&words=a%01b", id="words with a control character"),
+    pytest.param(VALID_VERDICT + "&note=x", id="a field no action has"),
+]
+
+
+@pytest.mark.parametrize("body", BROKEN_FORMS)
+def test_owner_form__when_a_field_breaks_its_rule__then_it_is_refused_before_the_cli_is_asked(owner_project, owner_key_set, body):
+    runner = ScriptedRunner()
+    client = owner_client(owner_app(owner_project, runner=runner))
+    login = log_in(client, time.time())
+
+    refused = client.post(PREVIEWS, content=body.format(csrf=login.csrf), headers={**OWNER_POST_HEADERS, **login.headers()})
+
+    assert (refused.status_code, refused.json().get("reason"), runner.calls) == (400, "form", [])
+
+
+@pytest.mark.parametrize("words", ["Keep\tthem\r\nfor two years.", "w" * 2000], ids=["a tab, a newline and a carriage return", "exactly 2000 characters"])
+def test_owner_form__when_the_words_are_what_a_textarea_sends__then_they_reach_the_cli_as_typed(owner_project, owner_key_set, words):
+    runner = ScriptedRunner()
+    client = owner_client(owner_app(owner_project, runner=runner))
+    login = log_in(client, time.time())
+
+    previewed = post_form(client, PREVIEWS, verdict_fields(login.csrf, verdict="no", words=words), login.headers())
+
+    assert (previewed.status_code, [call.action.words for call in runner.calls]) == (200, [words])
+
+
+CLI_REFUSALS = [
+    pytest.param({"previewed": CHANGED}, a_preview, CHANGED.reason, id="changed text on a preview"),
+    pytest.param({"previewed": CANNOT_START}, a_preview, NOT_STARTED_REASON, id="a CLI that cannot start"),
+    pytest.param({"previewed": WITH_AN_EMAIL}, a_preview, WITH_AN_EMAIL_SHOWN, id="a reason holding an e-mail address"),
+]
+
+
+@pytest.mark.parametrize(("scripted", "attempt", "detail"), CLI_REFUSALS)
+def test_owner_call__when_the_cli_refuses__then_it_is_a_conflict_carrying_the_cli_s_reason(owner_project, owner_key_set, scripted, attempt, detail):
+    client = owner_client(owner_app(owner_project, runner=ScriptedRunner(**scripted)))
+    send = attempt(client, log_in(client, time.time()))
+
+    refused = send()
+
+    assert (refused.status_code, refused.json()) == (409, {"type": "about:blank", "title": "Conflict", "status": 409, "reason": "cli", "detail": detail})
+
+
+def preview_without_a_cookie(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
+    return lambda: post_form(client, PREVIEWS, verdict_fields(login.csrf))
+
+
+def preview_with_a_changed_cookie(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
+    return lambda: post_form(client, PREVIEWS, verdict_fields(login.csrf), {"Cookie": f"{COOKIE_NAME}={with_last_character_changed(login.cookie)}"})
+
+
+def preview_after_a_lock(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
+    assert post_form(client, LOCK, {"csrf": login.csrf}, login.headers()).status_code == 200
+    return lambda: post_form(client, PREVIEWS, verdict_fields(login.csrf), login.headers())
+
+
+def preview_twelve_hours_later(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
+    clock.advance(TWELVE_HOURS)
+    return lambda: post_form(client, PREVIEWS, verdict_fields(login.csrf), login.headers())
+
+
+def preview_with_a_wrong_csrf(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
+    return lambda: post_form(client, PREVIEWS, verdict_fields(with_last_character_changed(login.csrf)), login.headers())
+
+
+def preview_without_a_csrf(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
+    fields = {name: value for name, value in verdict_fields(login.csrf).items() if name != "csrf"}
+    return lambda: post_form(client, PREVIEWS, fields, login.headers())
+
+
+def lock_with_a_wrong_csrf(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
+    return lambda: post_form(client, LOCK, {"csrf": with_last_character_changed(login.csrf)}, login.headers())
+
+
+@pytest.mark.parametrize(("attempt", "reason"), [
+    pytest.param(preview_without_a_cookie, "session", id="a preview without a cookie"),
+    pytest.param(preview_with_a_changed_cookie, "session", id="a preview with a changed cookie"),
+    pytest.param(preview_after_a_lock, "session", id="a preview after a lock"),
+    pytest.param(preview_twelve_hours_later, "session", id="a preview twelve hours after the unlock"),
+    pytest.param(preview_with_a_wrong_csrf, "csrf", id="a preview with a wrong csrf"),
+    pytest.param(preview_without_a_csrf, "csrf", id="a preview without a csrf"),
+    pytest.param(lock_with_a_wrong_csrf, "csrf", id="a lock with a wrong csrf"),
+])
+def test_owner_post__when_the_login_does_not_vouch_for_it__then_it_is_refused_with_one_log_line(owner_project, owner_key_set, attempt, reason):
+    runner, clock = ScriptedRunner(), MovableClock()
+    client = owner_client(owner_app(owner_project, runner=runner, clock=clock))
+    send = attempt(client, log_in(client, clock.now), clock)
+    lines_before = len(attempt_results(owner_project))
+
+    refused = send()
+
+    assert (refused.status_code, refused.json().get("reason"), runner.calls) == (403, reason, [])
+    assert attempt_results(owner_project)[lines_before:] == [f"refused: {reason}"]
+
+
+def cookie_after_a_lock(project: ProjectLocations, runner: ScriptedRunner, clock: MovableClock) -> SendAttempt:
+    client = owner_client(owner_app(project, runner=runner, clock=clock))
+    earlier = log_in(client, clock.now)
+    assert post_form(client, LOCK, {"csrf": earlier.csrf}, earlier.headers()).status_code == 200
+    clock.advance(1)
+    log_in(client, clock.now)  # the later login, which the earlier cookie must not open
+    return lambda: post_form(client, PREVIEWS, verdict_fields(earlier.csrf), earlier.headers())
+
+
+def csrf_of_an_earlier_login(project: ProjectLocations, runner: ScriptedRunner, clock: MovableClock) -> SendAttempt:
+    client = owner_client(owner_app(project, runner=runner, clock=clock))
+    earlier = log_in(client, clock.now)
+    assert post_form(client, LOCK, {"csrf": earlier.csrf}, earlier.headers()).status_code == 200
+    clock.advance(1)
+    later = log_in(client, clock.now)
+    return lambda: post_form(client, PREVIEWS, verdict_fields(earlier.csrf), later.headers())
+
+
+def cookie_from_before_a_restart(project: ProjectLocations, runner: ScriptedRunner, clock: MovableClock) -> SendAttempt:
+    earlier = log_in(owner_client(owner_app(project, runner=runner, clock=clock)), clock.now)
+    restarted = owner_client(owner_app(project, runner=runner, clock=clock))  # a new launch, with new launch keys
+    return lambda: post_form(restarted, PREVIEWS, verdict_fields(earlier.csrf), earlier.headers())
+
+
+REPLAYS = [
+    pytest.param(cookie_after_a_lock, "session", id="the cookie after a lock"),
+    pytest.param(csrf_of_an_earlier_login, "csrf", id="the CSRF token of an earlier login"),
+    pytest.param(cookie_from_before_a_restart, "session", id="a cookie from before a restart"),
+]
+
+
+@pytest.mark.parametrize(("replayed", "reason"), REPLAYS)
+def test_owner_token__when_issued_to_an_earlier_login__then_the_later_login_refuses_it(owner_project, owner_key_set, replayed, reason):
+    runner, clock = ScriptedRunner(), MovableClock()
+    send = replayed(owner_project, runner, clock)
+    lines_before = len(attempt_results(owner_project))
+
+    refused = send()
+
+    assert (refused.status_code, refused.json().get("reason"), runner.writes()) == (403, reason, [])
+    assert attempt_results(owner_project)[lines_before:] == [f"refused: {reason}"]
+
+
+LOGGED_ATTEMPTS = [
+    pytest.param(ScriptedRunner, a_foreign_origin, "refused: origin", [], id="a gate refusal"),
+    pytest.param(ScriptedRunner, a_preview, "preview", [], id="a preview"),
+    pytest.param(partial(ScriptedRunner, previewed=CHANGED), a_preview, f"refused: {CHANGED.reason}", [], id="a refusal of the CLI"),
+    pytest.param(partial(ScriptedRunner, previewed=CANNOT_START), a_preview, f"refused: {NOT_STARTED_REASON}", [], id="a CLI that cannot start"),
+]
+
+
+@pytest.mark.parametrize(("make_runner", "attempt", "result", "commits"), LOGGED_ATTEMPTS)
+def test_owner_attempt__when_made__then_exactly_one_log_line_names_its_result_with_its_commits(
+    owner_project, owner_key_set, make_runner, attempt, result, commits
+):
+    client = owner_client(owner_app(owner_project, runner=make_runner()))
+    send = attempt(client, log_in(client, time.time()))
+    lines_before = len(attempt_lines(owner_project))
+
+    send()
+
+    assert [(line["result"], line["commits"]) for line in attempt_lines(owner_project)[lines_before:]] == [(result, commits)]
