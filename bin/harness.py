@@ -2842,12 +2842,28 @@ def labels_after(current: list[str], added: list[str], removed: list[str]) -> li
     return [label for label in kept if label not in removed]
 
 
+def labels_of_each_feature(memory: Memory, module: str | None) -> list[list[str]]:
+    """The labels each feature carries in one module or in every module. A module with no roadmap.json has no feature to count;
+    a roadmap that is not valid JSON is refused when its module is named, and skipped with a warning in a read of the whole memory."""
+    labels_per_feature: list[list[str]] = []
+    for name in [module] if module else memory.modules():
+        roadmap_path = memory.module_dir(name) / "roadmap.json"
+        if not roadmap_path.exists():
+            continue
+        try:
+            roadmap = memory.roadmap(name)
+        except SystemExit:
+            if module:
+                raise
+            print(f"harness: warning: {memory.relative(roadmap_path)} is not valid JSON, so its labels are not counted; fix it by hand first", file=sys.stderr)
+            continue
+        labels_per_feature.extend(as_list(feature.get("labels")) for feature in roadmap.features if isinstance(feature, dict))
+    return labels_per_feature
+
+
 def labels_in_use(memory: Memory, module: str | None = None) -> dict[str, int]:
     """Every feature label and every question and decision tag in use, with the number of records carrying it; one module's, or the whole memory's."""
-    words_by_record: list[list[str]] = []
-    for name in [module] if module else memory.modules():
-        with suppress(SystemExit):  # no readable roadmap.json, no feature to count; doctor reports a broken one
-            words_by_record.extend(as_list(feature.get("labels")) for feature in memory.roadmap(name).features)
+    words_by_record = labels_of_each_feature(memory, module)
     words_by_record.extend(normalised_tag_list(question.fields.get("tags")) for question in memory.questions() if module is None or question_module(question) == module)
     words_by_record.extend(normalised_tag_list(decision.fields.get("tags")) for decision in memory.decisions() if module is None or module in as_list(decision.fields.get("modules")))
     return dict(Counter(word for words in words_by_record for word in set(words)))

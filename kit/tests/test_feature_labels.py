@@ -173,6 +173,12 @@ LISTING_FILES = {
     "decisions/D-T-0003.md": decision_file("D-T-0003", OTHER_MODULE, "release", "Releases go out on Tuesdays"),
 }
 UNLABELLED_FILES = {f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([feature("BIL-001")]))}
+OTHER_ROADMAP_FILE = f"modules/{OTHER_MODULE}/roadmap.json"
+# The ops roadmap beside an entry that is no feature.
+STRAY_ENTRY_FILES = memory_files({
+    OTHER_ROADMAP_FILE: roadmap_text(roadmap([feature("OPS-001", labels=["control-plane", "release"]), "stray"], OTHER_MODULE, "OPS")),
+})
+BROKEN_OTHER_ROADMAP_FILES = memory_files({OTHER_ROADMAP_FILE: "{not json"})
 # Ten features carry control-plane and nine of them oauth2, so the counts differ in width.
 TWO_DIGIT_COUNT_FILES = {
     f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([
@@ -181,29 +187,51 @@ TWO_DIGIT_COUNT_FILES = {
 }
 
 
+# `skipped` names the roadmaps the listing could not read, each of which gets one line on stderr.
 @pytest.mark.parametrize(
-    ("files", "arguments", "listing"),
+    ("files", "arguments", "listing", "skipped"),
     [
         pytest.param(
             memory_files(LISTING_FILES), ["labels"],
-            "5  control-plane\n3  owner-only\n2  release\n2  zone:security\n1  oauth2\n", id="the whole memory",
+            "5  control-plane\n3  owner-only\n2  release\n2  zone:security\n1  oauth2\n", [], id="the whole memory",
         ),
         pytest.param(
-            memory_files(LISTING_FILES), ["labels", MODULE], "4  control-plane\n2  owner-only\n2  zone:security\n1  oauth2\n",
+            memory_files(LISTING_FILES), ["labels", MODULE], "4  control-plane\n2  owner-only\n2  zone:security\n1  oauth2\n", [],
             id="one module",
         ),
-        pytest.param(UNLABELLED_FILES, ["labels"], "no labels or tags in use.\n", id="nothing in use"),
-        pytest.param(TWO_DIGIT_COUNT_FILES, ["labels"], "10  control-plane\n 9  oauth2\n", id="counts right-aligned"),
+        pytest.param(UNLABELLED_FILES, ["labels"], "no labels or tags in use.\n", [], id="nothing in use"),
+        pytest.param(TWO_DIGIT_COUNT_FILES, ["labels"], "10  control-plane\n 9  oauth2\n", [], id="counts right-aligned"),
+        pytest.param(
+            STRAY_ENTRY_FILES, ["labels"], "1  control-plane\n1  owner-only\n1  release\n1  zone:security\n", [],
+            id="a roadmap with an entry that is no feature",
+        ),
+        pytest.param(
+            BROKEN_OTHER_ROADMAP_FILES, ["labels"], "1  owner-only\n1  zone:security\n", [OTHER_ROADMAP_FILE],
+            id="a roadmap that is not valid JSON",
+        ),
     ],
 )
 def test_labels__when_scoped_to_the_memory_or_a_module__then_it_prints_every_word_in_use_within_its_scope_with_the_records_carrying_it(
-    tmp_path, git_environ, files, arguments, listing
+    tmp_path, git_environ, files, arguments, listing, skipped
 ):
     project = harness_project(tmp_path, git_environ, files)
 
     printed = run_harness(project, git_environ, arguments)
 
-    assert (printed.exit_code, printed.stdout, printed.stderr) == (0, listing, "")
+    assert (printed.exit_code, printed.stdout) == (0, listing), printed
+    assert printed.stderr.count("\n") == len(skipped), printed.stderr
+    assert all(roadmap_file in printed.stderr for roadmap_file in skipped), printed.stderr
+
+
+def test_labels__when_the_named_module_has_a_roadmap_that_is_not_valid_json__then_it_is_refused_naming_the_file(
+    tmp_path, git_environ
+):
+    project = harness_project(tmp_path, git_environ, memory_files({f"modules/{MODULE}/roadmap.json": "{not json"}))
+
+    refused = run_harness(project, git_environ, ["labels", MODULE])
+
+    assert (refused.exit_code, refused.stdout) == (1, ""), refused
+    assert all(named in refused.stderr for named in (f"modules/{MODULE}/roadmap.json", "not valid JSON")), refused.stderr
 
 
 # The shared memory has control-plane on a feature of another module and zone:security on a question.
