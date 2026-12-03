@@ -1,0 +1,32 @@
+"""The owner reply's render, on its own: no route builds a value at a pass-through field that lacks its shape, so only here can
+one be given; the matching values are proven again through the routes."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from harness_control_plane.api.responses import OwnerJSONResponse
+
+ISSUED = "1764800000"  # a 10-digit issue time, which the scrub's last rule turns into [number]
+DIGIT_CONFIRM = f"{ISSUED}.{'1' * 64}.{'2' * 64}"  # every part all digits, which the shape allows
+HEX_CONFIRM = f"{ISSUED}.{'a' * 64}.{'b' * 64}"
+DIGIT_CSRF = "3" * 64
+DIGIT_TAG = "rec:98403886"
+
+
+@pytest.mark.parametrize(("field", "value", "sent"), [
+    pytest.param("confirm", DIGIT_CONFIRM, DIGIT_CONFIRM, id="a confirm of its shape"),
+    pytest.param("csrf", DIGIT_CSRF, DIGIT_CSRF, id="a csrf of its shape"),
+    pytest.param("rec_tag", DIGIT_TAG, DIGIT_TAG, id="a rec-tag of its shape"),
+    pytest.param("confirm", f"{HEX_CONFIRM} owner@example.invalid", f"[number].{'a' * 64}.{'b' * 64} [email]",
+                 id="a confirm with an e-mail after it"),
+    pytest.param("rec_tag", "rec:984038861", "rec:[number]", id="a rec-tag of nine digits"),
+    pytest.param("csrf", f"{DIGIT_CSRF} ", "[number] ", id="a csrf with a space after it"),
+    pytest.param("rec_tag", f"{DIGIT_TAG}\n", "rec:[number]\n", id="a rec-tag with a newline after it, which re.match with $ passes"),
+])
+def test_owner_render__when_a_pass_through_field_holds_a_value__then_only_a_full_match_of_its_shape_escapes_the_scrub(field, value, sent):
+    rendered = OwnerJSONResponse({field: value}, protocol_fields=frozenset({field})).body
+
+    assert json.loads(rendered)[field] == sent
