@@ -145,7 +145,7 @@ A question that blocks a Helm phase (`phase-0`…`phase-4`) is settled only by t
   - the id their AskUserQuestion pick belongs to;
   - the id and tag the Owner queue's answer button put in their message;
   - an id listed in the brief they answer;
-  - the E-id of an open escalation they were shown, which binds as itself: pass it unchanged to the relay check (`--question <E-id>`) and to `decide --question <E-id>` (step 3 above).
+  - the E-id of an open escalation they were shown, which binds as itself: pass it unchanged to the relay check (`--question <E-id>`) and to `decide --question <E-id>` (start step 3).
 - **Check the tag.** When their message carries a tag, it must equal the file's current tag. When it carries only the id, the file's current tag must equal the tag Helm last showed for that id in this chat. If the tags differ, or Helm never showed that id, ask again: they may not have seen the current recommendation. For an E-id, the file's current tag is what `harness rectag <E-id>` prints, the tag of its **Recommendation** section: the same tag its question binds to while the escalation is open.
 - **Echo** after each record: `Recorded: <id> (rec:<tag>) = '<their words>' → <what it means>`.
 - With no id, an unknown id, a closed question, or a tag that does not match, record nothing and ask again. Never attach an answer to the most recent question by default.
