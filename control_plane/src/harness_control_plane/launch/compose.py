@@ -36,6 +36,7 @@ CALLS_PARENT = Path("control-pane") / "owner-calls"
 COMPOSE_FILE = "compose.yaml"
 OWNER_KEY_OVERLAY = "compose.owner-key.yaml"
 EXIT_REFUSED = 2
+GIT_FOLDER_NAME = ".git"
 URL_LINE = "Control Plane: {url}"
 OWNER_LINE = "Owner: {owner_url} (unlock with harness web unlock)"
 NOT_AN_INSTALLED_PROJECT = (
@@ -52,6 +53,11 @@ GIT_FOLDER_OUTSIDE = (
 OVERLAP = (
     "the state folder {state} and the memory {memory} lie one inside the other, so the state folder's read-write mount would "
     "let the Control Plane's containers write the memory; {fix}"
+)
+STATE_HOLDS_HOST_CODE = (
+    "the state folder {state} is or holds {protected}, which the host runs, and the state folder is the one mount the "
+    "Control Plane's containers may write; point state_dir in .harness/project.json at a folder of its own, such as "
+    ".harness/state"
 )
 STATE_INSIDE_MEMORY = "set state_dir in .harness/project.json to a folder outside the memory"
 MEMORY_INSIDE_STATE = "give --memory a folder outside the state folder"
@@ -126,6 +132,11 @@ def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
     git_folder = (mounts.memory / shared.stdout.strip()).resolve()
     if shared.exit_code == 0 and not git_folder.is_relative_to(mounts.memory):
         reasons.append(GIT_FOLDER_OUTSIDE.format(memory=mounts.memory, git_folder=git_folder))
+    # The git folder holds the hooks git runs, and harness/ the release the host runs: neither may be written from a container.
+    host_run_folders = [mounts.project / GIT_FOLDER_NAME, mounts.harness]
+    if protected := next((folder for folder in host_run_folders
+                          if mounts.state.is_relative_to(folder) or folder.is_relative_to(mounts.state)), None):
+        reasons.append(STATE_HOLDS_HOST_CODE.format(state=mounts.state, protected=protected))
     if mounts.state.is_relative_to(mounts.memory):  # true for equal folders too
         reasons.append(OVERLAP.format(state=mounts.state, memory=mounts.memory, fix=STATE_INSIDE_MEMORY))
     elif mounts.memory.is_relative_to(mounts.state):

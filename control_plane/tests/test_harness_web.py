@@ -272,3 +272,35 @@ def test_harness_web__when_the_container_left_a_link_in_the_state_folder__then_t
     assert started.exit_code == 0, started
     assert list(outside.iterdir()) == []
     assert (state / "control-pane").is_dir() and not (state / "control-pane").is_symlink()
+
+
+def state_dir_is_the_git_folder(project: Path) -> str:
+    return ".git"
+
+
+def state_dir_lies_in_the_harness_folder(project: Path) -> str:
+    return "harness/control_plane"
+
+
+def state_dir_is_a_link_to_the_project(project: Path) -> str:
+    (project / "alias").symlink_to(project, target_is_directory=True)
+    return "alias"
+
+
+@pytest.mark.parametrize(
+    "case", [state_dir_is_the_git_folder, state_dir_lies_in_the_harness_folder, state_dir_is_a_link_to_the_project],
+    ids=[".git", "inside harness/", "a link to the project folder"],
+)
+def test_harness_web__when_the_state_folder_is_or_holds_what_the_host_runs__then_it_refuses_naming_the_folder_and_the_fix(
+    project, web_environ, stand_in_docker, case
+):
+    settings = json.loads((project / PROJECT_FILE).read_text())
+    (project / PROJECT_FILE).write_text(json.dumps({**settings, "state_dir": case(project)}))
+
+    refused = run_web(project, web_environ)
+
+    assert refused.exit_code == 2, refused
+    assert "the Control Plane's containers may write" in refused.stderr
+    assert "such as .harness/state" in refused.stderr
+    assert str(project / ".git") in refused.stderr or str(project / "harness") in refused.stderr
+    assert stand_in_docker.calls() == []
