@@ -274,7 +274,7 @@ CHANGED = CliResult(status="refused", rec_tag=SHOWN_TAG, current_rec_tag=CHANGED
 CANNOT_START = CliResult(status="refused", reason=NOT_STARTED_REASON)
 WITH_AN_EMAIL = CliResult(status="refused", reason="the CLI could not reach billing.lead@example.invalid; tell Helm")
 WITH_AN_EMAIL_SHOWN = "the CLI could not reach [email]; tell Helm"  # the same reason as the scrub leaves it, written out by hand
-# How the hand-off that carries a write to `harness owner` refuses it when nothing takes owner writes (REL-045's relay).
+# How the hand-off that carries a write to `harness owner` refuses it when nothing takes owner writes.
 HAND_OFF_REFUSED = CliResult(status="refused", reason="harness web is not taking owner writes now, so nothing was sent; start harness web and try again")
 # A confirm token's shape, written out by hand: a 10-digit issue time, then the preview digest and the MAC, 64 hex digits each.
 ISSUED_CONFIRM = re.compile(r"[0-9]{10}\.[0-9a-f]{64}\.[0-9a-f]{64}")
@@ -424,6 +424,10 @@ def preview_without_a_csrf(client: TestClient, login: OwnerLogin, clock: Movable
     return lambda: post_form(client, PREVIEWS, fields, login.headers())
 
 
+def write_with_a_wrong_csrf(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
+    return lambda: post_form(client, WRITES, verdict_fields(with_last_character_changed(login.csrf)), login.headers())
+
+
 def lock_with_a_wrong_csrf(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
     return lambda: post_form(client, LOCK, {"csrf": with_last_character_changed(login.csrf)}, login.headers())
 
@@ -435,6 +439,7 @@ def lock_with_a_wrong_csrf(client: TestClient, login: OwnerLogin, clock: Movable
     pytest.param(preview_twelve_hours_later, "session", id="a preview twelve hours after the unlock"),
     pytest.param(preview_with_a_wrong_csrf, "csrf", id="a preview with a wrong csrf"),
     pytest.param(preview_without_a_csrf, "csrf", id="a preview without a csrf"),
+    pytest.param(write_with_a_wrong_csrf, "csrf", id="a write with a wrong csrf"),
     pytest.param(lock_with_a_wrong_csrf, "csrf", id="a lock with a wrong csrf"),
 ])
 def test_owner_post__when_the_login_does_not_vouch_for_it__then_it_is_refused_with_one_log_line(owner_project, owner_key_set, attempt, reason):
