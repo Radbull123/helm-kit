@@ -113,6 +113,7 @@ The API answers in plain JSON, under `/api`:
 - `GET /api/{collection}/{id}` answers one record, whole. A record asked under another kind's collection answers 308 to its own collection. Every record's reply carries `title`, the title it writes or null when it writes none, and `statement`, a decision's whole `Decision` section (null for every other kind); a decision whose heading only repeats its statement, as one made without `--title` does, has `title` null. `q` and `sort=title` do not read the reply's `title`: they read the heading's title, or the id when there is no heading, so a decision with a null `title` is still found by, and sorted under, its heading. A decision with no heading shows its statement, not its id, on the record screen and in lists.
 - `GET /api/memory` names the memory folder, its modules and when it was last read. When memory could not be read again since, `reload_failure` gives when and the error's type, and the API keeps answering from the last good read.
 - `GET /api/settings` says how PR numbers link: `pr_url_base` (null when unset) and `pr_repo_name`.
+- `GET /api/access` says whether owner writes are on: `writes` is `on` or `off`, and `env_file` names the `.env` the key goes in when they are off. It answers on every host the pane answers and holds no login state and no token.
 
 `harness web check` asks `GET /api/memory`, then judges the front end as `harness web` would start it: node in range, the packages installed, its configuration loaded. It names the reinstall command when the configuration does not load.
 
@@ -123,6 +124,8 @@ Every error under `/api` is its HTTP status with one body, sent as `application/
 - 403 for a request whose `Host` is not one the pane answers, on any path;
 - 422 for a parameter the route does not take, or a value outside what it allows;
 - 500 when anything fails while answering; nothing of the error reaches the reply, and the API's terminal keeps it.
+
+The owner's routes are under `/api/owner` and answer only on `http://helm-cp.localhost:<port>`: `POST unlock`, `GET session`, `GET targets/{id}`, `POST previews`, `POST writes` and `POST lock`. Each POST takes an `application/x-www-form-urlencoded` body, the form the API document names, and every POST is checked at the route, in this order: host, origin, `Sec-Fetch-Site`, rate (20 owner POSTs a minute), content type, length (8192 bytes at most), then, except on unlock, the login, then the body, the CSRF token (every POST but unlock) and, on a write, the one-time confirmation its preview gave, which is spent before `harness owner` runs. The two reads check the host, then `Sec-Fetch-Site`, then, for `targets`, the login. A refused call is the problem body with a `reason`, the check's own word, such as `csrf` or `confirm spent`; a refusal of `harness owner` is a 409 with `reason` `cli` and the CLI's own reason in `detail`. Without a key, `lock`, `previews` and `writes` answer 405 and `unlock`, `session` and `targets` 404.
 
 Three replies under `/api` come from Vite, not the API, so none of them is a problem body:
 
@@ -160,7 +163,7 @@ Each write is a preview first. You confirm it within 10 minutes, and it runs onc
 
 ## Lock and stop
 
-- **Lock:** press Lock at the top of the Waiting for you page (`http://helm-cp.localhost:<port>/waiting`). Only that page shows it. The login ends; the pane keeps running for reading.
+- **Lock:** press Lock in the line under the top bar, on any screen opened at `http://helm-cp.localhost:<port>`; the Unlock screen then says the login has ended. The Waiting for you page the server still draws (`http://helm-cp.localhost:<port>/waiting`) keeps its own Lock. The login ends; the pane keeps running for reading.
 - **Stop:** press Ctrl-C in the terminal that runs `harness web`; a SIGTERM, or closing that terminal, stops it the same way, also while it is still starting or checking `node`. Both servers stop. Once the stop has begun, a second Ctrl-C does not cut it short. A stop ends the login. The next start needs a new code.
 
 ## Several panes, one per project and memory folder
