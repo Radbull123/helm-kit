@@ -11,7 +11,8 @@ from harness_control_plane.models import FrozenModel
 
 HARNESS_FOLDER_LEVELS_UP = 3  # harness/control_plane/src/harness_control_plane/layout.py
 PROFILES_MODULE_NAME = "helm_project_profiles"
-PROJECT_FILE_PARTS = (".harness", "project.json")
+PROJECT_FOLDER_NAME = ".harness"
+PROJECT_FILE_PARTS = (PROJECT_FOLDER_NAME, "project.json")
 
 
 class HarnessLayout(FrozenModel):

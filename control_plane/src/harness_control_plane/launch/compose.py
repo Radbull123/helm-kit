@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import hashlib
 import os
@@ -16,7 +17,6 @@ from typing import Self
 
 from pydantic import ValidationError
 
-from harness_control_plane.folder_walk import open_folder_under
 from harness_control_plane.launch.command_line import LAUNCH_PROGRAM, LaunchOptions, read_options, say_errors, settings_from_options
 from harness_control_plane.launch.docker import docker_problems, run_tool
 from harness_control_plane.launch.ports import (
@@ -27,7 +27,7 @@ from harness_control_plane.launch.ports import (
     port_refusals,
     taken_port_refusals,
 )
-from harness_control_plane.layout import HarnessLayout
+from harness_control_plane.layout import PROJECT_FOLDER_NAME, HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.keys import ENV_FILE_NAME, shell_key_problem
@@ -37,16 +37,24 @@ from harness_control_plane.settings import WebSettings
 STACK_PREFIX = "helm-cp-"
 STACK_DIGITS = 12
 CALLS_PARENT = Path("control-pane") / "owner-calls"
+LOCK_FOLDER = "control-pane-locks"
 COMPOSE_FILE = "compose.yaml"
 OWNER_KEY_OVERLAY = "compose.owner-key.yaml"
 EXIT_REFUSED = 2
 LOCK_FILE_MODE = 0o600
-LOCK_OPEN_FLAGS = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW  # a link at the lock's name is never followed
+LOCK_OPEN_FLAGS = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK  # never a link; a FIFO never blocks the open
+LOCK_FOLDER_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 STACK_HELD = (
     "another harness web is already starting or serving the Control Plane of this project and memory folder; use that one, "
     "or stop it with Ctrl-C in its terminal, then run harness web again"
 )
-FOLDER_UNUSABLE = "harness web cannot use {folder} ({reason}); remove what it names by hand, then run harness web again"
+FOLDER_UNUSABLE = "{folder} cannot be used ({reason}); fix or remove what it names by hand, then run harness web again"
+NOT_A_REGULAR_FILE = "is not a regular file"
+STATE_HOLDS_LOCKS = (
+    "the state folder {state} is or holds {lock_folder}, where harness web keeps its locks, and the state folder is the one mount "
+    "the Control Plane's containers may write; point state_dir in .harness/project.json at a folder of its own, such as "
+    ".harness/state"
+)
 RELAY_TURN_FAILED = "harness web cannot reach the owner-calls folder {calls} ({reason}); it tries again, and owner writes wait"
 RELAY_NOT_EMPTIED = "harness web could not empty the owner-calls folder {calls} ({reason}); remove what it names by hand"
 GIT_FOLDER_NAME = ".git"
@@ -110,9 +118,13 @@ class ProjectMounts(FrozenModel):
         return self.state / CALLS_PARENT / self.stack
 
     @property
+    def lock_folder(self) -> Path:
+        """In the project's own `.harness`, which no container mounts: the lock is touched only by host processes."""
+        return self.project / PROJECT_FOLDER_NAME / LOCK_FOLDER
+
+    @property
     def lock_file(self) -> Path:
-        """Beside the calls folder, never inside it, so emptying the folder never removes it."""
-        return self.calls_folder.with_name(self.stack + ".lock")
+        return self.lock_folder / f"{self.stack}.lock"
 
 
 class ComposeCommand(FrozenModel):
@@ -162,6 +174,8 @@ def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
     if protected := next((folder for folder in host_run_folders
                           if mounts.state.is_relative_to(folder) or folder.is_relative_to(mounts.state)), None):
         reasons.append(STATE_HOLDS_HOST_CODE.format(state=mounts.state, protected=protected))
+    if mounts.lock_folder.is_relative_to(mounts.state):
+        reasons.append(STATE_HOLDS_LOCKS.format(state=mounts.state, lock_folder=mounts.lock_folder))
     if mounts.state.is_relative_to(mounts.memory):  # true for equal folders too
         reasons.append(OVERLAP.format(state=mounts.state, memory=mounts.memory, fix=STATE_INSIDE_MEMORY))
     elif mounts.memory.is_relative_to(mounts.state):
@@ -169,33 +183,27 @@ def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
     return reasons
 
 
-def take_stack_lock(state: Path, lock_file: Path) -> int | None:
-    """Held until this process ends; the descriptor is not inherited, and a killed process releases it in the kernel. The
-    lock is opened in the folder the relay's own walk reaches, so the two cannot name different places."""
-    folder_fd = open_folder_under(state, lock_file.parent)
+def take_stack_lock(lock_file: Path) -> int | None:
+    """Held until this process ends; the descriptor is not inherited, and a killed process releases it in the kernel. A link, a
+    folder or any file that is not a regular one at the lock's name, or a lock that cannot be opened, is an OSError: the
+    lock is never unlinked or replaced."""
+    lock_file.parent.mkdir(exist_ok=True)
+    folder_fd = os.open(lock_file.parent, LOCK_FOLDER_FLAGS)
     try:
-        descriptor = _open_lock_file(lock_file.name, folder_fd)
+        descriptor = os.open(lock_file.name, LOCK_OPEN_FLAGS, LOCK_FILE_MODE, dir_fd=folder_fd)
     finally:
         os.close(folder_fd)
     try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise OSError(errno.EINVAL, NOT_A_REGULAR_FILE, lock_file.name)
         fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         os.close(descriptor)
         return None
-    return descriptor
-
-
-def _open_lock_file(name: str, folder_fd: int) -> int:
-    """A link, a FIFO or a folder the container left at the lock's name is removed, never followed or locked."""
-    try:
-        descriptor = os.open(name, LOCK_OPEN_FLAGS | os.O_NONBLOCK, LOCK_FILE_MODE, dir_fd=folder_fd)
-        if stat.S_ISREG(os.fstat(descriptor).st_mode):
-            return descriptor
-        os.close(descriptor)
     except OSError:
-        pass
-    os.unlink(name, dir_fd=folder_fd)
-    return os.open(name, LOCK_OPEN_FLAGS, LOCK_FILE_MODE, dir_fd=folder_fd)
+        os.close(descriptor)
+        raise
+    return descriptor
 
 
 def serve_relay_while_running(child: subprocess.Popen, relay: OwnerRelay, calls: Path) -> None:
@@ -274,13 +282,10 @@ def main(argv: Sequence[str]) -> int:
     mounts = ProjectMounts.of(settings, layout)
     if refusals := mount_refusals(mounts, settings):
         return refuse(refusals)
-    # Compose creates no host folder (create_host_path: false). Only the state folder is made by path, as the host chose it;
-    # below it a link the container left is replaced, never followed.
-    mounts.state.mkdir(parents=True, exist_ok=True)
     try:
-        held = take_stack_lock(mounts.state, mounts.lock_file)  # referenced until main returns: the lock lives as long as this process
+        held = take_stack_lock(mounts.lock_file)  # referenced until main returns: the lock lives as long as this process
     except OSError as error:
-        return refuse([FOLDER_UNUSABLE.format(folder=mounts.calls_folder.parent, reason=error)])
+        return refuse([FOLDER_UNUSABLE.format(folder=mounts.lock_folder, reason=error)])
     if held is None:
         return refuse([STACK_HELD])
     refusals = legacy_port_refusals(os.environ)
@@ -296,6 +301,9 @@ def main(argv: Sequence[str]) -> int:
         refusals += taken_port_refusals(ports)
     if refusals or ports is None:
         return refuse(refusals)
+    # Compose creates no host folder (create_host_path: false). Only the state folder is made by path, as the host chose it;
+    # below it a link the container left is replaced, never followed.
+    mounts.state.mkdir(parents=True, exist_ok=True)
     try:
         relay = start_relay(mounts, layout)
     except OSError as error:

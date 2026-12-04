@@ -53,6 +53,11 @@ def calls_folder(project: Path, memory: Path | None = None) -> Path:
     return project / STATE_FOLDER / "control-pane" / "owner-calls" / stack_name(project, memory or project / MEMORY_FOLDER)
 
 
+def lock_file(project: Path, memory: Path | None = None) -> Path:
+    """Where this stack's `harness web` holds its lock: beside the state folder, in a folder no container mounts."""
+    return project / ".harness" / "control-pane-locks" / f"{stack_name(project, memory or project / MEMORY_FOLDER)}.lock"
+
+
 class HostProcess:
     """A process a test started, in a session of its own, with its output kept; `stop` ends its whole group."""
 

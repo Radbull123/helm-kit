@@ -21,7 +21,8 @@ from control_plane.tests.control_plane_runs import (
     wait_until,
 )
 from control_plane.tests.door_runs import DEFAULT_INFO, run_web
-from control_plane.tests.host_runs import calls_folder
+from control_plane.tests.host_runs import calls_folder, lock_file
+from harness_control_plane.launch.compose import serve_relay_while_running
 from harness_control_plane.owner.keys import KEY_NAME
 from harness_control_plane.owner.relay import BEAT_FILE
 from harness_control_plane.owner.runner import CliResult
@@ -730,42 +731,134 @@ def test_harness_web__when_the_container_makes_the_calls_folder_unreachable__the
     assert door.process.poll() is None, door.output()
 
 
-@pytest.mark.parametrize("planted_part", ["the lock's name", "owner-calls"])
-def test_harness_web__when_a_link_stands_at_the_lock_or_above_it__then_it_is_replaced_and_nothing_outside_changes(
-    project, web_environ, stand_in_docker, tmp_path, planted_part
+def test_harness_web__when_the_container_renames_owner_calls_while_it_runs__then_a_second_start_is_still_refused_and_the_first_keeps_its_calls(
+    project, web_environ, stand_in_docker, start_door
 ):
+    stand_in_docker.answer(up="wait")
+    start_door(project, web_environ)
     calls = calls_folder(project)
-    calls.parent.mkdir(parents=True)
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    (outside / "keep.txt").write_text("not the host's to change")
-    lock = calls.parent / f"{calls.name}.lock"
-    if planted_part == "owner-calls":
-        calls.parent.rmdir()
-        calls.parent.symlink_to(outside, target_is_directory=True)
-        planted = calls.parent
-    else:
-        lock.symlink_to(outside / "keep.txt")
-        planted = lock
+    wait_until(lambda: beat_count(calls) >= 2, START_SECONDS, "two beats of the relay")
+    calls.parent.rename(calls.parent.with_name("owner-calls moved away"))
+    wait_until(lambda: calls.is_dir() and beat_count(calls) >= 1, START_SECONDS, "the relay making its folder again")
+    (calls / "kept.result").write_text("only the first start's folder holds this")
 
-    started = run_web(project, web_environ)
+    second = start_door(project, web_environ)
 
-    assert started.exit_code == 0, started
-    assert {path.name: path.read_text() for path in outside.iterdir()} == {"keep.txt": "not the host's to change"}
-    assert not planted.is_symlink() and lock.is_file() and not lock.is_symlink()
+    assert second.wait_until_ended() == 2, second.output()
+    assert "already starting or serving" in second.output()
+    assert (calls / "kept.result").is_file()
     assert len(stand_in_docker.up_calls()) == 1
 
 
-def test_harness_web__when_a_folder_stands_at_the_lock_s_name__then_it_refuses_naming_it_and_starts_nothing(
-    project, web_environ, stand_in_docker
+def plant_a_link_at_the_lock(lock: Path, outside: Path) -> Path:
+    lock.parent.mkdir()
+    lock.symlink_to(outside / "keep.txt")
+    return lock
+
+
+def plant_a_folder_at_the_lock(lock: Path, outside: Path) -> Path:
+    lock.mkdir(parents=True)
+    return lock
+
+
+def plant_a_link_at_the_lock_folder(lock: Path, outside: Path) -> Path:
+    lock.parent.symlink_to(outside, target_is_directory=True)
+    return lock.parent
+
+
+@pytest.mark.parametrize(
+    "plant", [plant_a_link_at_the_lock, plant_a_folder_at_the_lock, plant_a_link_at_the_lock_folder],
+    ids=["a link at the lock", "a folder at the lock", "a link at the lock folder"],
+)
+def test_harness_web__when_the_lock_or_its_folder_is_not_what_it_makes__then_it_refuses_naming_it_and_unlinks_nothing(
+    project, web_environ, stand_in_docker, tmp_path, plant
 ):
-    calls = calls_folder(project)
-    planted = calls.parent / f"{calls.name}.lock"
-    planted.mkdir(parents=True)
-    (planted / "inside").write_text("a folder cannot be removed as a file")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("not the host's to change")
+    lock = lock_file(project)
+    planted = plant(lock, outside)
 
     refused = run_web(project, web_environ)
 
     assert refused.exit_code == 2, refused
-    assert all(part in refused.stderr for part in (str(calls.parent), planted.name, "by hand")), refused
+    assert all(part in refused.stderr for part in (str(lock.parent), planted.name, "run harness web again")), refused
+    assert planted.is_symlink() == (plant is not plant_a_folder_at_the_lock) and planted.exists()
+    assert {path.name: path.read_text() for path in outside.iterdir()} == {"keep.txt": "not the host's to change"}
     assert stand_in_docker.up_calls() == []
+
+
+@pytest.mark.skipif(
+    os.geteuid() == 0, reason="REL-045 quality review: chmod(0) does not deny root, so this test would not remove the permission it needs"
+)
+def test_harness_web__when_the_lock_of_a_running_stack_cannot_be_opened__then_it_refuses_with_the_reason_and_the_holder_keeps_it(
+    project, web_environ, stand_in_docker, start_door
+):
+    stand_in_docker.answer(up="wait")
+    start_door(project, web_environ)
+    wait_until(lambda: len(stand_in_docker.up_calls()) == 1, START_SECONDS, "the first start reaching compose up")
+    lock = lock_file(project)
+    lock.chmod(0)
+
+    try:
+        refused = run_web(project, web_environ)
+    finally:
+        lock.chmod(0o600)
+    again = run_web(project, web_environ)
+
+    assert refused.exit_code == 2, refused
+    assert all(part in refused.stderr for part in (str(lock.parent), "Permission denied")), refused
+    assert (again.exit_code, "already starting or serving" in again.stderr) == (2, True), again
+    assert len(stand_in_docker.up_calls()) == 1
+
+
+def test_harness_web__when_the_state_folder_holds_the_lock_folder__then_it_refuses_naming_both_and_starts_nothing(
+    project, web_environ, stand_in_docker
+):
+    project_file = project / PROJECT_FILE
+    project_file.write_text(json.dumps({**json.loads(project_file.read_text()), "state_dir": ".harness"}))
+
+    refused = run_web(project, web_environ)
+
+    assert refused.exit_code == 2, refused
+    assert all(part in refused.stderr for part in (str(project / ".harness"), str(lock_file(project).parent), "lock")), refused
+    assert stand_in_docker.calls() == []
+
+
+class ScriptedRelay:
+    """A relay whose turns fail as scripted: the numbers (from 1) of the turns that cannot reach the folder."""
+
+    def __init__(self, failing_turns: set[int]) -> None:
+        self.failing_turns = failing_turns
+        self.turns = 0
+
+    def reach_folder(self) -> None:
+        self.turns += 1
+        if self.turns in self.failing_turns:
+            raise OSError(errno.EACCES, "Permission denied")
+
+    def beat(self) -> None:
+        pass
+
+    def serve_once(self) -> None:
+        pass
+
+
+class ChildForTurns:
+    """A compose child that is running for a number of polls and has then ended."""
+
+    def __init__(self, turns: int) -> None:
+        self.polls_left = turns
+
+    def poll(self) -> int | None:
+        self.polls_left -= 1
+        return None if self.polls_left >= 0 else 0
+
+
+def test_relay_loop__when_turns_fail_one_after_another__then_it_says_so_once_for_each_run_of_failures(capsys):
+    relay = ScriptedRelay(failing_turns={1, 2, 4})
+
+    serve_relay_while_running(ChildForTurns(turns=5), relay, Path("owner-calls"))
+
+    assert relay.turns == 5
+    assert capsys.readouterr().err.count("Permission denied") == 2
