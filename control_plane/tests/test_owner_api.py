@@ -600,6 +600,11 @@ def one_character_off(fields: dict[str, str], confirm: str, clock: MovableClock)
     return {**fields, "confirm": with_last_character_changed(confirm)}
 
 
+def a_changed_preview_digest(fields: dict[str, str], confirm: str, clock: MovableClock) -> dict[str, str]:
+    issued, digest, mac = confirm.split(".")
+    return {**fields, "confirm": ".".join((issued, with_last_character_changed(digest), mac))}
+
+
 def an_overlong_issue_time(fields: dict[str, str], confirm: str, clock: MovableClock) -> dict[str, str]:
     return {**fields, "confirm": OVERLONG_ISSUE_TIME + confirm[confirm.index("."):]}
 
@@ -617,9 +622,9 @@ def a_verdict_s_confirm_on_an_answer(fields: dict[str, str], confirm: str, clock
     return {**answer_fields(fields["csrf"]), "confirm": confirm}
 
 
-@pytest.mark.parametrize("changed", [no_confirmation, one_character_off, an_overlong_issue_time, a_second_past_ten_minutes, other_words,
-                                     a_verdict_s_confirm_on_an_answer],
-                         ids=["none", "one character off", "an issue time too long to read", "601 seconds old", "made for other words",
+@pytest.mark.parametrize("changed", [no_confirmation, one_character_off, a_changed_preview_digest, an_overlong_issue_time,
+                                     a_second_past_ten_minutes, other_words, a_verdict_s_confirm_on_an_answer],
+                         ids=["none", "one character off", "a changed preview digest", "an issue time too long to read", "601 seconds old", "made for other words",
                               "a verdict's confirm on an answer"])
 def test_write__when_its_confirm_does_not_match_its_preview__then_nothing_runs(owner_project, owner_key_set, changed):
     runner, clock = ScriptedRunner(), MovableClock()
