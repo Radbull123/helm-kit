@@ -42,6 +42,7 @@ test.each<[string, string | null, Date, string]>([
   ['the day it waits from', SINCE, new Date(2026, 2, 10, 23), 'today'],
   ['the next day', SINCE, new Date(2026, 2, 11, 15), '1 day'],
   ['two days on', SINCE, new Date(2026, 2, 12, 15), '2 days'],
+  ['a UTC day later than the browser\'s today', '2026-03-11T01:00:00Z', new Date(2026, 2, 10, 23), 'today'],
   ['no time to wait from', null, new Date(2026, 2, 12, 15), ''],
   ['just past local midnight, the UTC day still the one before', SINCE, new Date(2026, 2, 11, 0, 30), '1 day'],
 ])('waited__when_%s__then_it_reads_as_whole_days_to_the_browser_s_today', (_case, since, now, shown) => {

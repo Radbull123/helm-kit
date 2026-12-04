@@ -107,7 +107,7 @@ export function waited(waitsSince: string | null, now: Date): string {
   if (since === '') return '';
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
   const days = Math.round((today - Date.parse(since)) / MILLISECONDS_PER_DAY);
-  if (days === 0) return TODAY;
+  if (days <= 0) return TODAY;
   return days === 1 ? ONE_DAY : `${days} days`;
 }
 
