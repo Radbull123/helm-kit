@@ -21,7 +21,7 @@ import { priorityOf } from '../record/recordFacts';
 import { shownTitle } from '../record/recordTitle';
 import { REASON_LABELS } from '../waiting/reasonLabels';
 import WaitingPane from '../waiting/WaitingPane.vue';
-import { chipsOf, openedOf, requestsOf, stepsOf, WAITING_ADDRESS, WAITING_FACETS, waited, waitingHref, type WaitingChosen } from '../waiting/waitingView';
+import { chipsOf, isNamedRow, openedOf, requestsOf, stepsOf, WAITING_ADDRESS, WAITING_FACETS, waited, waitingHref, type WaitingChosen } from '../waiting/waitingView';
 
 const NOTHING_WAITING = 'Nothing waits on you here.';
 const META_SEPARATOR = ' · ';
@@ -44,7 +44,7 @@ const shown = computed(() => rows.value ?? []);
 const toolbar = computed(() => chipsOf(chosen.value, facets.value));
 const opened = computed(() => openedOf(shown.value, chosen.value.open));
 const steps = computed(() => (opened.value === null ? null : stepsOf(shown.value, opened.value)));
-const isOpen = computed(() => chosen.value.open !== '');
+const isOpen = computed(() => isNamedRow(shown.value, chosen.value.open));
 
 // replace, not push: the address loses a module no waiting record has, as the old page ignored it, with no history entry.
 watch(sentModule, (checked) => {

@@ -76,12 +76,20 @@ export function chipsOf(chosen: WaitingChosen, facets: FacetItems<WaitingFacet, 
   ];
 }
 
+function namedRowOf(items: readonly WaitingEntry[], open: string): number {
+  return open === '' ? -1 : items.findIndex((entry) => entry.record.id === open || (entry.verdict && entry.bound.id === open));
+}
+
+/** Whether the address names a listed row, so a narrow window may hide the list for its pane. */
+export function isNamedRow(items: readonly WaitingEntry[], open: string): boolean {
+  return namedRowOf(items, open) !== -1;
+}
+
 /** The row the address opens: the first whose record it names, or whose reply is a verdict on the record it names; else the
  * first row, as the old page fell back. */
 export function openedOf(items: readonly WaitingEntry[], open: string): number | null {
   if (items.length === 0) return null;
-  const named = open === '' ? -1 : items.findIndex((entry) => entry.record.id === open || (entry.verdict && entry.bound.id === open));
-  return named === -1 ? 0 : named;
+  return Math.max(namedRowOf(items, open), 0);
 }
 
 export interface WaitingSteps {

@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import type { WaitingEntry } from '../api/resources';
 import { entry, record } from './waitingFixtures';
-import { openedOf, stepsOf, waited } from './waitingView';
+import { isNamedRow, openedOf, stepsOf, waited } from './waitingView';
 
 const OWNER = entry('owner-question', record('question', 'Q-billing-9005'));
 const ESCALATED = entry('escalation', record('question', 'Q-billing-9001'),
@@ -24,6 +24,14 @@ test.each<[string, readonly WaitingEntry[], string, number | null]>([
   ['nothing, with no row', [], '', null],
 ])('openedOf__when_the_address_names_%s__then_that_row_opens_or_else_the_first', (_case, rows, open, position) => {
   expect(openedOf(rows, open)).toBe(position);
+});
+
+test.each<[string, string, boolean]>([
+  ['a record by its id', 'Q-billing-9002', true],
+  ['an id no longer listed, as an item answered meanwhile', 'Q-billing-9099', false],
+  ['nothing', '', false],
+])('isNamedRow__when_the_address_names_%s__then_only_a_listed_row_counts', (_case, open, named) => {
+  expect(isNamedRow(ROWS, open)).toBe(named);
 });
 
 test.each<[string, readonly WaitingEntry[], number, readonly (string | null)[]]>([
