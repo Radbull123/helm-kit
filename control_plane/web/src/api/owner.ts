@@ -7,6 +7,12 @@ import type { components } from './types.gen';
 type Schemas = components['schemas'];
 export type AccessReply = Schemas['AccessReply'];
 export type OwnerSessionReply = Schemas['OwnerSessionReply'];
+export type ReplyTargetReply = Schemas['ReplyTargetReply'];
+export type PreviewForm = Schemas['PreviewForm'];
+export type WriteForm = Schemas['WriteForm'];
+export type PreviewReply = Schemas['PreviewReply'];
+export type CliResult = Schemas['CliResult'];
+export type CliPreview = Schemas['CliPreview'];
 
 // With this type openapi-fetch's default body serializer writes URLSearchParams, the form the server's strict reader takes.
 export const FORM_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded' } as const;
