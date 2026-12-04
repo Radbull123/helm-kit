@@ -75,6 +75,7 @@ PROJECT_FOLDER = "project"
 # Bytecode a run may leave beside the harness scripts: an interpreter started with -I or -E ignores
 # PYTHONDONTWRITEBYTECODE, so no snapshot holds it.
 BYTECODE_FOLDER = "__pycache__"
+PRE_COMMIT_HOOK = ".git/hooks/pre-commit"
 
 
 def copy_bundle(project: Path, folders: Sequence[str] = BUNDLE_FOLDERS) -> None:
@@ -479,6 +480,14 @@ def assert_pinned(outcome: RunOutcome, case_dir: Path) -> None:
         assert outcome.changed[path] == content, f"memory file {path} differs from {case_dir}/{FILES_FOLDER}/{path}"
     assert outcome.removed == pin.removed, f"the removed memory files differ from {case_dir}/{REMOVED_FILE}"
     assert outcome.project_changed == pin.project_changed, f"the project files differ from {case_dir}/{PROJECT_FOLDER}"
+
+
+def install_pre_commit_hook(project: Path, script: str) -> Path:
+    """A pre-commit hook in the memory repository, as a project may install one (the seed installs a secret scan)."""
+    hook = project / MEMORY_FOLDER / PRE_COMMIT_HOOK
+    hook.write_text(script)
+    hook.chmod(EXECUTABLE_MODE)
+    return hook
 
 
 def assert_unchanged(outcome: RunOutcome) -> None:
