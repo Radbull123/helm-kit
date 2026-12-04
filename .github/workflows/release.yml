@@ -83,7 +83,7 @@ jobs:
         run: npm test
 
       # The docker tests start the real Control Plane. Engine 28 or newer publishes a loopback port to the loopback only;
-      # an older one is refused by harness web, so a runner that fell behind fails here, with the versions in the log.
+      # an older one is refused by harness web in the tests below; this step only puts the versions in the log.
       - name: Check Docker
         run: docker version --format '{{.Server.Version}}' && docker compose version
 
@@ -96,7 +96,7 @@ jobs:
           archive="gitleaks_${version}_linux_x64.tar.gz"
           curl -sSL --fail -o "$RUNNER_TEMP/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}"
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/$archive" | sha256sum --check
-          sudo tar -xzf "$RUNNER_TEMP/$archive" -C /usr/bin gitleaks
+          sudo tar -xzf "$RUNNER_TEMP/$archive" --no-same-owner -C /usr/bin gitleaks
           gitleaks version
 
       - name: Run the free tests
