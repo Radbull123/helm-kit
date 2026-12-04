@@ -5,9 +5,10 @@ import { computed, inject, type ComputedRef } from 'vue';
 import type { ApiProblem } from '../api/client';
 import { accessResource, OWNER_SESSION_KEY, ownerSessionResource, type AccessReply, type OwnerSessionReply } from '../api/owner';
 import { isOwnerHost, ownerOrigin, PAGE_PLACE } from '../owner/ownerOrigin';
+import type { RefusalReason } from '../owner/ownerSentences';
 import { useResource } from './useResource';
 
-const LOGIN_GONE_REASONS: readonly (string | undefined)[] = ['session', 'csrf'];
+const LOGIN_GONE_REASONS: ReadonlySet<string> = new Set<RefusalReason>(['session', 'csrf']);
 
 export interface OwnerSessionState {
   readonly access: ComputedRef<AccessReply | undefined>;
@@ -37,7 +38,7 @@ export function useOwnerSession(): OwnerSessionState {
       queryClient.setQueryData(OWNER_SESSION_KEY, reply);
     },
     noteRefusal: (problem) => {
-      if (problem.kind === 'refused' && LOGIN_GONE_REASONS.includes(problem.reason)) void queryClient.invalidateQueries({ queryKey: OWNER_SESSION_KEY });
+      if (problem.kind === 'refused' && problem.reason !== undefined && LOGIN_GONE_REASONS.has(problem.reason)) void queryClient.invalidateQueries({ queryKey: OWNER_SESSION_KEY });
     },
   };
 }
