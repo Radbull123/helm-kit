@@ -705,6 +705,17 @@ def test_unlock__when_no_stack_runs_for_this_project__then_it_refuses_saying_how
     assert "Unlock code" not in unlocked.stdout
 
 
+def test_unlock__when_docker_is_not_on_path__then_it_reads_not_running_and_prints_no_code(project, web_environ, tmp_path):
+    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
+    environ = path_without(web_environ, frozenset({"docker"}), tmp_path / "no-docker-bin")
+
+    unlocked = run_unlock(project, environ)
+
+    assert unlocked.exit_code == 2, unlocked
+    assert "is not running for" in unlocked.stderr and "Traceback" not in unlocked.stderr
+    assert "Unlock code" not in unlocked.stdout
+
+
 def test_unlock__when_the_owner_key_is_exported_in_the_shell__then_it_refuses_saying_the_key_comes_from_dot_env(project, web_environ, stand_in_docker):
     unlocked = run_unlock(project, {**web_environ, KEY_NAME: "invented-shell-key-" + "k" * 32})
 
