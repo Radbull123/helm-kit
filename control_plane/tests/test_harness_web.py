@@ -260,14 +260,10 @@ def test_harness_web__when_its_memory_folder_holds_no_modules__then_it_starts_no
 
 @pytest.mark.parametrize(
     ("variables", "named"),
-    [
-        ({WEB_VARIABLE: "abc"}, ("HELM_WEB_PORT", "18766")),
-        ({API_VARIABLE: "70000"}, ("HELM_API_PORT", "18767")),
-        ({WEB_VARIABLE: "19000", API_VARIABLE: "19000"}, ("HELM_WEB_PORT and HELM_API_PORT", "different ports")),
-    ],
-    ids=["not a number", "above 65535", "two equal ports"],
+    [({WEB_VARIABLE: "abc"}, ("HELM_WEB_PORT", "18766")), ({API_VARIABLE: "70000"}, ("HELM_API_PORT", "18767"))],
+    ids=["not a number", "above 65535"],
 )
-def test_harness_web__when_a_port_variable_is_no_port_or_the_ports_are_equal__then_it_refuses_naming_the_variable(
+def test_harness_web__when_a_port_variable_is_no_port__then_it_refuses_naming_the_variable_and_its_default(
     project, web_environ, stand_in_docker, variables, named
 ):
     refused = run_web(project, {**web_environ, **variables})
@@ -275,6 +271,16 @@ def test_harness_web__when_a_port_variable_is_no_port_or_the_ports_are_equal__th
     assert refused.exit_code == 2, refused
     assert all(fragment in refused.stderr for fragment in named), refused.stderr
     assert "Traceback" not in refused.stderr
+    assert stand_in_docker.up_calls() == []
+
+
+def test_harness_web__when_both_port_variables_name_one_port__then_it_refuses_asking_for_different_ports(
+    project, web_environ, stand_in_docker
+):
+    refused = run_web(project, {**web_environ, WEB_VARIABLE: "19000", API_VARIABLE: "19000"})
+
+    assert refused.exit_code == 2, refused
+    assert all(fragment in refused.stderr for fragment in ("HELM_WEB_PORT and HELM_API_PORT", "different ports")), refused.stderr
     assert stand_in_docker.up_calls() == []
 
 
@@ -573,24 +579,23 @@ def test_harness_web__when_docker_is_unusable__then_it_refuses_naming_the_fix_an
     assert stand_in_docker.up_calls() == []
 
 
-@pytest.mark.parametrize(
-    ("operating_system", "is_refused"), [("Ubuntu 24.04", True), ("Docker Desktop", False)],
-    ids=["a Linux engine", "Docker Desktop"],
-)
-def test_harness_web__when_the_engine_is_older_than_28_outside_docker_desktop__then_only_that_engine_is_refused(
-    project, web_environ, stand_in_docker, operating_system, is_refused
-):
-    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": operating_system, "ServerVersion": "27.5.1"})
+def test_harness_web__when_a_linux_engine_is_older_than_28__then_it_is_refused_naming_the_version(project, web_environ, stand_in_docker):
+    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": "Ubuntu 24.04", "ServerVersion": "27.5.1"})
 
-    result = run_web(project, web_environ)
+    refused = run_web(project, web_environ)
 
-    if is_refused:
-        assert result.exit_code == 2, result
-        assert "upgrade to Docker Engine 28 or newer" in result.stderr and "27.5.1" in result.stderr
-        assert stand_in_docker.up_calls() == []
-    else:
-        assert result.exit_code == 0, result
-        assert len(stand_in_docker.up_calls()) == 1
+    assert refused.exit_code == 2, refused
+    assert "upgrade to Docker Engine 28 or newer" in refused.stderr and "27.5.1" in refused.stderr
+    assert stand_in_docker.up_calls() == []
+
+
+def test_harness_web__when_docker_desktop_runs_an_engine_older_than_28__then_it_starts_compose(project, web_environ, stand_in_docker):
+    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": "Docker Desktop", "ServerVersion": "27.5.1"})
+
+    started = run_web(project, web_environ)
+
+    assert started.exit_code == 0, started
+    assert len(stand_in_docker.up_calls()) == 1
 
 
 def test_harness_web__when_the_daemon_gives_no_server_version__then_it_refuses_as_a_daemon_that_is_not_running(
@@ -606,24 +611,25 @@ def test_harness_web__when_the_daemon_gives_no_server_version__then_it_refuses_a
     assert stand_in_docker.up_calls() == []
 
 
-@pytest.mark.parametrize(
-    ("operating_system", "is_refused"), [("Ubuntu 24.04", True), ("Docker Desktop", False)],
-    ids=["a Linux engine", "Docker Desktop"],
-)
 def test_harness_web__when_a_linux_engine_s_version_is_not_a_number__then_it_is_refused_as_unchecked_against_28(
-    project, web_environ, stand_in_docker, operating_system, is_refused
+    project, web_environ, stand_in_docker
 ):
-    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": operating_system, "ServerVersion": "dev"})
+    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": "Ubuntu 24.04", "ServerVersion": "dev"})
 
-    result = run_web(project, web_environ)
+    refused = run_web(project, web_environ)
 
-    if is_refused:
-        assert result.exit_code == 2, result
-        assert "dev" in result.stderr and "cannot be checked against 28" in result.stderr
-        assert stand_in_docker.up_calls() == []
-    else:
-        assert result.exit_code == 0, result
-        assert len(stand_in_docker.up_calls()) == 1
+    assert refused.exit_code == 2, refused
+    assert "dev" in refused.stderr and "cannot be checked against 28" in refused.stderr
+    assert stand_in_docker.up_calls() == []
+
+
+def test_harness_web__when_docker_desktop_s_engine_version_is_not_a_number__then_it_starts_compose(project, web_environ, stand_in_docker):
+    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": "Docker Desktop", "ServerVersion": "dev"})
+
+    started = run_web(project, web_environ)
+
+    assert started.exit_code == 0, started
+    assert len(stand_in_docker.up_calls()) == 1
 
 
 def test_harness_web_check__when_docker_is_not_on_path__then_it_names_the_missing_docker_not_a_compose_file_that_does_not_render(
@@ -678,6 +684,21 @@ def test_unlock__when_docker_publishes_the_web_port__then_it_prints_a_code_and_t
     assert UNLOCK_CODE.search(unlocked.stdout) is not None
     (asked,) = [call for call in stand_in_docker.calls() if "ps" in call["words"]]
     assert asked["words"][:3] == ["compose", "-p", stack_name(project, project / MEMORY_FOLDER)]
+
+
+def test_unlock__when_given_another_memory__then_it_asks_docker_for_that_memory_s_stack_and_prints_its_code(
+    project, web_environ, stand_in_docker, git_environ
+):
+    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
+    memory_copy = make_repo(project / "memory copy", git_environ, MEMORY_FILES)
+    stand_in_docker.answer(ps=[API_CONTAINER, WEB_CONTAINER])
+
+    unlocked = run_unlock(project, web_environ, "--memory", "./memory copy/")
+
+    assert unlocked.exit_code == 0, unlocked
+    assert UNLOCK_CODE.search(unlocked.stdout) is not None
+    (asked,) = [call for call in stand_in_docker.calls() if "ps" in call["words"]]
+    assert asked["words"][:3] == ["compose", "-p", stack_name(project, memory_copy)]
 
 
 @pytest.mark.parametrize("published_port", [-1, MAX_PORT + 1], ids=["below the ports", "above the ports"])
@@ -852,18 +873,26 @@ def test_harness_web__when_a_second_start_finds_the_stack_held__then_it_is_refus
     assert (calls / "kept.result").is_file()
 
 
-def test_harness_web__while_compose_runs__then_it_beats_answers_a_call_left_in_its_folder_and_leaves_the_folder_empty_when_stopped(
-    project, web_environ, stand_in_docker, start_door
-):
+def test_harness_web__when_compose_runs__then_a_call_left_in_its_folder_is_answered(project, web_environ, stand_in_docker, start_door):
+    stand_in_docker.answer(up="wait")
+    start_door(project, web_environ)
+    calls = calls_folder(project)
+    wait_until(lambda: beat_count(calls) >= 2, START_SECONDS, "two beats of the relay")
+
+    answer = leave_a_call(calls, "a1")
+
+    assert (answer.status, "could not be read" in answer.reason) == ("refused", True)
+
+
+def test_harness_web__when_it_is_stopped__then_its_calls_folder_is_left_empty(project, web_environ, stand_in_docker, start_door):
     stand_in_docker.answer(up="wait")
     door = start_door(project, web_environ)
     calls = calls_folder(project)
-    wait_until(lambda: beat_count(calls) >= 2, START_SECONDS, "two beats of the relay")
-    answer = leave_a_call(calls, "a1")
+    wait_until(lambda: beat_count(calls) >= 1, START_SECONDS, "the relay beating")
+    leave_a_call(calls, "a1")
 
     door.process.send_signal(signal.SIGTERM)
 
-    assert (answer.status, "could not be read" in answer.reason) == ("refused", True)
     assert door.wait_until_ended() == 0, door.output()
     assert list(calls.iterdir()) == []
 

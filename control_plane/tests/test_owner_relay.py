@@ -19,6 +19,7 @@ from harness_control_plane.owner.relay import (
     BEAT_FILE,
     CALL_SUFFIX,
     MARKER_SUFFIX,
+    MAX_CALL_BYTES,
     RESULT_SUFFIX,
     CallsFolderNotCleared,
     OwnerCall,
@@ -43,8 +44,6 @@ print(json.dumps({"status": "preview"}))
 BEAT_PERIOD_SECONDS = 0.02
 SERVE_BOUND_SECONDS = 5.0  # far above one turn of the relay, which takes milliseconds here
 OUTSIDE_BYTES = "a host file the container cannot reach\n"
-# A mebibyte of the blanks JSON ignores after a valid call: some ten times the longest call the API can write.
-OVERSIZE_PADDING = " " * 2**20
 STATE_FOLDER_NAME = "project state"  # the space is on purpose
 CALLS_UNDER_STATE = Path("control-pane", "owner-calls", STACK)  # where harness web keeps this stack's calls
 PREVIEW_ANSWER = CliResult(status="preview", preview=CliPreview(statement="Approve the recommendation as written."))
@@ -227,14 +226,28 @@ def test_relay__when_the_container_leaves_a_link_where_the_host_writes__then_the
     assert (relay.calls / written_name).is_file()
 
 
-def test_relay__when_a_call_is_longer_than_any_the_api_writes__then_it_answers_refused_and_runs_nothing(relay):
-    send(relay, "f1", a_call("answer", "Q-billing-0001", "--mode=approve", "--rec-tag=rec:0a1b2c3d") + OVERSIZE_PADDING)
+def call_of_size(size: int) -> str:
+    """A valid call padded with the blanks JSON ignores to exactly `size` bytes."""
+    call = a_call("answer", "Q-billing-0001", "--mode=approve", "--rec-tag=rec:0a1b2c3d")
+    return call + " " * (size - len(call.encode()))
+
+
+def test_relay__when_a_call_is_as_long_as_the_cap__then_the_cli_runs_it(relay):
+    send(relay, "f1", call_of_size(MAX_CALL_BYTES))
 
     relay.serve_once()
 
-    answer = result_of(relay, "f1")
-    assert answer.status == "refused"
-    assert "could not be read" in answer.reason
+    assert result_of(relay, "f1").status == "preview"
+    assert len(starts(relay)) == 1
+
+
+def test_relay__when_a_call_is_one_byte_over_the_cap__then_it_answers_refused_and_runs_nothing(relay):
+    send(relay, "f2", call_of_size(MAX_CALL_BYTES + 1))
+
+    relay.serve_once()
+
+    answer = result_of(relay, "f2")
+    assert (answer.status, "could not be read" in answer.reason) == ("refused", True)
     assert starts(relay) == []
 
 

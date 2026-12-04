@@ -128,9 +128,15 @@ def test_containers__when_they_run__then_each_mounts_exactly_the_folders_its_ser
 
 
 @pytest.mark.parametrize("service", SERVICES)
-def test_containers__when_they_run__then_no_variable_names_a_profile_folder_or_holds_the_owner_key(stack, service):
-    named = [variable for variable in stack.facts(service).variables
-             if ".claude" in variable or CLAUDE_CONFIG_VARIABLE in variable or KEY_NAME in variable or TEST_OWNER_KEY in variable]
+def test_containers__when_the_launching_shell_names_a_profile_folder__then_no_variable_of_theirs_names_it(stack, service):
+    named = [variable for variable in stack.facts(service).variables if ".claude" in variable or CLAUDE_CONFIG_VARIABLE in variable]
+
+    assert named == []
+
+
+@pytest.mark.parametrize("service", SERVICES)
+def test_containers__when_the_project_holds_an_owner_key__then_no_variable_of_theirs_holds_it(stack, service):
+    named = [variable for variable in stack.facts(service).variables if KEY_NAME in variable or TEST_OWNER_KEY in variable]
 
     assert named == []
 
