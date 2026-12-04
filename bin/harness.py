@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from contextvars import ContextVar
@@ -252,6 +253,15 @@ NEXT_FEATURE = "next"
 NEW_FEATURE_STATUS = "pending"
 FEATURE_NUMBER_WIDTH = 3
 FEATURE_FIELDS = ("id", "iteration", "title", "status", "priority", "depends_on", "parallel_with", "acceptance", "decision_refs", "passes_review", "artifact_rev", "legacy_ids")
+# One lower-case word or kebab-case words; digits are allowed (oauth2, 2fa).
+LABEL_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+NOT_IN_A_LABEL = re.compile(r"[^a-z0-9]+")
+LABEL_FORM_FIX = "use lower-case letters, digits and hyphens"
+SEVERITIES = ("critical", "major", "minor", "trivial")
+NO_SEVERITY = "none"
+NO_LABELS_IN_USE = "no labels or tags in use."
+# What two words may differ by and still be one word. The colon is one: a tag such as zone:security is the word zone-security.
+LABEL_SEPARATORS = re.compile(r"[\s_.:-]+")
 ITERATION_FIELDS = ("id", "goal", "done_when", "acceptance", "artifact_rev", "legacy_ids")
 QA_BLOCK_PATTERN = re.compile(r"^## (\S+) · ", re.MULTILINE)
 QA_DECISION_PATTERN = re.compile(r"^- \*\*Decision:\*\* (.+)$", re.MULTILINE)
@@ -2820,11 +2830,167 @@ def iteration_done_cell(report: CompletionReport) -> str:
     return "yes" if report.complete else "no"
 
 
+def label_problem(text: str, flag: str) -> str | None:
+    """Why `text` is not a label, naming the form to use; None when it is one."""
+    if LABEL_PATTERN.fullmatch(text):
+        return None
+    unaccented = unicodedata.normalize("NFKD", text.casefold()).encode("ascii", "ignore").decode()
+    suggestion = NOT_IN_A_LABEL.sub("-", unaccented).strip("-")
+    fix = f"use {suggestion}" if suggestion else LABEL_FORM_FIX
+    return f"label {text!r} ({flag}) is not one lower-case word or kebab-case words; {fix}"
+
+
+def refuse_bad_label_request(args: argparse.Namespace) -> None:
+    """Every refusal of --label and --remove-label that needs no memory, so it comes before any lock."""
+    for flag, labels in (("--label", args.label), ("--remove-label", args.remove_label)):
+        for label in labels:
+            problem = label_problem(label, flag)
+            if problem:
+                raise refuse(problem)
+        refuse_repeated_ids(flag, labels)
+    label_in_both = next((label for label in args.label if label in args.remove_label), None)
+    if label_in_both is not None:
+        raise refuse(f"{label_in_both} is given in both --label and --remove-label; keep it in one of them")
+
+
+def set_optional(feature: dict, name: str, value: list[str] | str | None) -> None:
+    """Put an optional field on the feature, or take its key off when there is no value: an absent key means none."""
+    if value:
+        feature[name] = value
+    else:
+        feature.pop(name, None)
+
+
+def labels_after(current: list[str], added: list[str], removed: list[str]) -> list[str]:
+    """`current` followed by each added label it lacks, in call order, without the removed ones."""
+    kept = [*current, *(label for label in added if label not in current)]
+    return [label for label in kept if label not in removed]
+
+
+def labels_of_each_feature(memory: Memory, module: str | None) -> list[list[str]]:
+    """The labels each feature carries in one module or in every module. A module with no roadmap.json has no feature to count;
+    a roadmap that is not valid JSON is refused when its module is named, and skipped with a warning in a read of the whole memory."""
+    labels_per_feature: list[list[str]] = []
+    for name in [module] if module else memory.modules():
+        roadmap_path = memory.module_dir(name) / "roadmap.json"
+        if not roadmap_path.exists():
+            continue
+        try:
+            roadmap = memory.roadmap(name)
+        except SystemExit:
+            if module:
+                raise
+            print(f"harness: warning: {memory.relative(roadmap_path)} is not valid JSON, so its labels are not counted; fix it by hand first", file=sys.stderr)
+            continue
+        labels_per_feature.extend(as_list(feature.get("labels")) for feature in roadmap.features if isinstance(feature, dict))
+    return labels_per_feature
+
+
+def labels_in_use(memory: Memory, module: str | None = None) -> dict[str, int]:
+    """Every feature label and every question and decision tag in use, with the number of records carrying it; one module's, or the whole memory's."""
+    words_by_record = labels_of_each_feature(memory, module)
+    words_by_record.extend(normalised_tag_list(question.fields.get("tags")) for question in memory.questions() if module is None or question_module(question) == module)
+    words_by_record.extend(normalised_tag_list(decision.fields.get("tags")) for decision in memory.decisions() if module is None or module in as_list(decision.fields.get("modules")))
+    return dict(Counter(word for words in words_by_record for word in set(words)))
+
+
+def most_used_first(counts: dict[str, int]) -> list[str]:
+    """The words of `counts` the most used first, then by name."""
+    return sorted(counts, key=lambda word: (-counts[word], word))
+
+
+def render_labels(memory: Memory, module: str | None) -> str:
+    """One line per word in use, `<count>  <word>`, the most used first, then by name."""
+    in_use = labels_in_use(memory, memory.require_module(module) if module else None)
+    if not in_use:
+        return NO_LABELS_IN_USE
+    count_width = len(str(max(in_use.values())))
+    return "\n".join(f"{in_use[word]:>{count_width}}  {one_line(word)}" for word in most_used_first(in_use))
+
+
+def close_words(first: str, second: str) -> bool:
+    """True when two different words are the same once case and separators are ignored, or one substitution, insertion or deletion apart (a typo, not a synonym)."""
+    if first == second:
+        return False
+    plain_first, plain_second = (LABEL_SEPARATORS.sub("", word.casefold()) for word in (first, second))
+    if plain_first == plain_second:
+        return True
+    shorter, longer = sorted((plain_first, plain_second), key=len)
+    if len(longer) - len(shorter) > 1:
+        return False
+    mismatch = len(shorter)
+    for index, (shorter_character, longer_character) in enumerate(zip(shorter, longer)):
+        if shorter_character != longer_character:
+            mismatch = index
+            break
+    rest_of_shorter = shorter[mismatch:] if len(longer) > len(shorter) else shorter[mismatch + 1:]
+    return rest_of_shorter == longer[mismatch + 1:]
+
+
+def near_duplicate_warnings(in_use: dict[str, int], labels: list[str]) -> dict[str, list[str]]:
+    """For each label not itself in use, the words in use it is close to as `word (N records)`: the most used first, then by name."""
+    warnings: dict[str, list[str]] = {}
+    ranked_words = most_used_first(in_use)
+    for label in labels:
+        if label in in_use:
+            continue
+        close = [word for word in ranked_words if close_words(label, word)]
+        if close:
+            warnings[label] = [f"{one_line(word)} ({in_use[word]} {'record' if in_use[word] == 1 else 'records'})" for word in close]
+    return warnings
+
+
+def labels_in_use_after_removal(in_use: dict[str, int], carried: list[str], removed: list[str]) -> dict[str, int]:
+    """`in_use` once this feature, carrying `carried`, no longer carries the `removed` words; a word nobody then carries is not in use."""
+    leaving = set(carried) & set(removed)
+    remaining = {word: count - (word in leaving) for word, count in in_use.items()}
+    return {word: count for word, count in remaining.items() if count > 0}
+
+
+def label_warnings(memory: Memory, module: str, args: argparse.Namespace) -> dict[str, list[str]]:
+    """Near-duplicate warnings for the labels this call adds, matched against the words still in use once its own removals are written."""
+    if not args.label:
+        return {}
+    in_use = labels_in_use(memory)
+    feature = memory.roadmap(module).feature(args.feature_id) if args.remove_label else None
+    if feature is not None:
+        in_use = labels_in_use_after_removal(in_use, as_list(feature.get("labels")), args.remove_label)
+    return near_duplicate_warnings(in_use, args.label)
+
+
+def warn_near_duplicates(warnings: dict[str, list[str]], module: str, feature_id: str) -> None:
+    """One stderr line per label that was written beside a word in use, with the command that takes it off."""
+    for label, words_in_use in warnings.items():
+        print(
+            f"harness: warning: label {label} is close to {', '.join(words_in_use)}; it was written as given. "
+            f"If it is a slip, take it off with harness feature {module} {feature_id} --remove-label {label}",
+            file=sys.stderr,
+        )
+
+
 @dataclass
 class FeatureChange:
     status: str | None
     priority: int | None
     passes_review: bool | None
+    add_labels: list[str] = field(default_factory=list)
+    remove_labels: list[str] = field(default_factory=list)
+    severity: str | None = None
+
+    def names_a_change(self) -> bool:
+        return any(value is not None for value in (self.status, self.priority, self.passes_review, self.severity)) or bool(self.add_labels or self.remove_labels)
+
+
+def stored_severity(word: str | None) -> str | None:
+    """The value a severity word is stored as: `none` is no value, and no value leaves no key."""
+    return None if word == NO_SEVERITY else word
+
+
+def change_optional_field(feature: dict, changes: list[str], name: str, current: list[str] | str | None, new: list[str] | str | None) -> None:
+    """Set an optional field and record the change line when `new` differs from `current`."""
+    if new != current:
+        changes.append(f"{name} {yaml_value(current)} → {yaml_value(new)}")
+        set_optional(feature, name, new)
 
 
 def build_feature_change(memory: Memory, module: str, feature_id: str, requested: FeatureChange, why: str | None) -> RecordWrite:
@@ -2840,6 +3006,11 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
         if new_value is not None and new_value != feature.get(field_name):
             changes.append(f"{field_name} {yaml_value(feature.get(field_name))} → {yaml_value(new_value)}")
             feature[field_name] = new_value
+    if requested.add_labels or requested.remove_labels:
+        current_labels = as_list(feature.get("labels"))
+        change_optional_field(feature, changes, "labels", current_labels, labels_after(current_labels, requested.add_labels, requested.remove_labels))
+    if requested.severity is not None:
+        change_optional_field(feature, changes, "severity", feature.get("severity"), stored_severity(requested.severity))
     if not changes:
         raise refuse(f"nothing to change in {feature_id}")
     if requested.status == "done":
@@ -2866,6 +3037,8 @@ class NewFeature:
     acceptance: list[str]
     decision_refs: list[str]
     legacy_ids: list[str]
+    labels: list[str] = field(default_factory=list)
+    severity: str | None = None
 
 
 def acceptance_item_id(item: str) -> str:
@@ -2929,7 +3102,7 @@ def cycle_through(features: list[dict], feature_id: str, depends_on: list[str]) 
 def refuse_repeated_ids(flag: str, ids: list[str]) -> None:
     repeated = next((item_id for index, item_id in enumerate(ids) if item_id in ids[:index]), None)
     if repeated is not None:
-        raise refuse(f"{repeated} is given twice in {flag}")
+        raise refuse(f"{repeated} is given twice in {flag}; give it once")
 
 
 def links_problem(roadmap: Roadmap, feature_id: str, depends_on: list[str], parallel_with: list[str]) -> str | None:
@@ -2984,6 +3157,8 @@ def build_feature_addition(memory: Memory, module: str, requested_id: str, new: 
     feature = dict(zip(FEATURE_FIELDS, (
         feature_id, new.iteration, title, NEW_FEATURE_STATUS, priority, new.depends_on, new.parallel_with, new.acceptance, new.decision_refs, False, None, new.legacy_ids,
     ), strict=True))
+    set_optional(feature, "labels", new.labels)
+    set_optional(feature, "severity", stored_severity(new.severity))
     roadmap.data.setdefault("features", []).append(feature)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=f"add: {title}", record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
@@ -3617,11 +3792,12 @@ def render_status(memory: Memory, module: str, reminder: str | None = None) -> s
         "",
         "## Features",
         "",
-        "| Feature | Iteration | Status | Priority | Review | Title |",
-        "|---|---|---|---|---|---|",
+        "| Feature | Iteration | Status | Priority | Severity | Labels | Review | Title |",
+        "|---|---|---|---|---|---|---|---|",
         *[
             table_row(
                 feature.get("id"), feature.get("iteration"), feature.get("status"), feature.get("priority"),
+                table_cell(str(feature.get("severity") or "")), table_cell(", ".join(as_list(feature.get("labels")))),
                 yaml_value(bool(feature.get("passes_review"))), table_cell(feature.get("title") or ""),
             )
             for feature in roadmap.features
@@ -6530,6 +6706,9 @@ def build_parser() -> argparse.ArgumentParser:
     status_cmd = commands.add_parser("status", help="print a module's view: roadmap, open questions, outbox, decisions, actions")
     status_cmd.add_argument("module")
 
+    labels_cmd = commands.add_parser("labels", help="print every feature label and every question and decision tag in use, with how many records carry it; writes nothing")
+    labels_cmd.add_argument("module", nargs="?", help="only this module's features, questions and decisions")
+
     handoff_cmd = commands.add_parser("handoff", help="print the module view and the progress-block reminder; writes nothing")
     handoff_cmd.add_argument("module")
 
@@ -6635,7 +6814,7 @@ def build_parser() -> argparse.ArgumentParser:
     evidence_cmd.add_argument("--ref")
     evidence_cmd.add_argument("--feature", help="comma-separated feature ids")
 
-    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options], help="change a feature's status, priority or passes_review in roadmap.json, or add a new feature (--add)")
+    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options], help="change a feature's status, priority, passes_review, labels or severity in roadmap.json, or add a new feature (--add)")
     feature_cmd.add_argument("module")
     feature_cmd.add_argument("feature_id", help=f"the feature; with --add, a new <PREFIX>-nnn or {NEXT_FEATURE} for the module's next one")
     feature_cmd.add_argument("--status", choices=FEATURE_STATUSES)
@@ -6650,6 +6829,9 @@ def build_parser() -> argparse.ArgumentParser:
     feature_cmd.add_argument("--acceptance", action="append", default=[], help=f"repeatable: {ACCEPTANCE_ITEM_FORM}; with --add, repeated word for word from its iteration; on an existing feature, with --decision, an item of that feature only")
     feature_cmd.add_argument("--decision-refs", help="with --add: comma-separated decision ids")
     feature_cmd.add_argument("--legacy-ids", help="with --add: comma-separated other names, for example the plan name <plan>/<step>")
+    feature_cmd.add_argument("--label", action="append", default=[], help="repeatable: add a label, one lower-case word or kebab-case words such as control-plane; harness labels lists those in use; needs no decision")
+    feature_cmd.add_argument("--remove-label", action="append", default=[], help="repeatable: take a label off an existing feature; needs no decision")
+    feature_cmd.add_argument("--severity", choices=(*SEVERITIES, NO_SEVERITY), help="the technical impact of a defect on the system's functionality and stability, kept apart from --priority, the business urgency: neither changes the other; none clears it; needs no decision")
 
     iteration_cmd = commands.add_parser("iteration", parents=[why_option, no_envelope_options], help="add or remove acceptance items of an iteration in roadmap.json")
     iteration_cmd.add_argument("module")
@@ -6735,17 +6917,17 @@ def build_parser() -> argparse.ArgumentParser:
 ADD_ONLY_FEATURE_OPTIONS = {"--decision-refs": "decision_refs", "--legacy-ids": "legacy_ids"}
 
 
-def decided_change_request(args: argparse.Namespace) -> DecidedChange | None:
+def decided_change_request(args: argparse.Namespace, cli_change: FeatureChange) -> DecidedChange | None:
     """What an existing feature's decided change names, or None when it names nothing and no decision; such a change travels alone with its decision."""
     depends_on = comma_list(args.depends_on) if args.depends_on is not None else None
     parallel_with = comma_list(args.parallel_with) if args.parallel_with is not None else None
     requested = DecidedChange(depends_on, parallel_with, args.title, args.decision, args.iteration, args.acceptance)
     if not (requested.names_a_change() or args.decision):
         return None
-    if args.status is not None or args.priority is not None or args.passes_review is not None:
+    if cli_change.names_a_change():
         raise refuse(
             "one change at a time: --decision goes with --depends-on, --parallel-with or --title, with --iteration or --acceptance, or alone to add the decision ref; "
-            "change status, priority or passes_review in a separate call"
+            "change status, priority, passes_review, labels or severity in a separate call"
         )
     refuse_repeated_ids("--depends-on", depends_on or [])
     refuse_repeated_ids("--parallel-with", parallel_with or [])
@@ -6761,13 +6943,19 @@ def refuse_add_only_options(args: argparse.Namespace) -> None:
 def new_feature_request(args: argparse.Namespace) -> NewFeature:
     if args.decision:
         raise refuse("--decision names the decision behind a change to an existing feature; a new feature lists its decisions in --decision-refs")
-    if args.status is not None or args.passes_review is not None:
-        raise refuse(f"a new feature starts {NEW_FEATURE_STATUS} with passes_review false (STANDARD §6.10); change them afterwards with harness feature {args.module} <id> --status …")
+    if args.status is not None or args.passes_review is not None or args.remove_label:
+        raise refuse(
+            f"a new feature starts {NEW_FEATURE_STATUS} with passes_review false and no labels to remove (STANDARD §6.10); "
+            f"change them afterwards with harness feature {args.module} <id> --status … / --remove-label …"
+        )
     depends_on, parallel_with = comma_list(args.depends_on), comma_list(args.parallel_with)
     refuse_repeated_ids("--depends-on", depends_on)
     refuse_repeated_ids("--parallel-with", parallel_with)
     refuse_repeated_ids("--acceptance", [acceptance_item_id(item) for item in args.acceptance])
-    return NewFeature(args.iteration, args.title, args.priority, depends_on, parallel_with, args.acceptance, comma_list(args.decision_refs), comma_list(args.legacy_ids))
+    return NewFeature(
+        iteration=args.iteration, title=args.title, priority=args.priority, depends_on=depends_on, parallel_with=parallel_with, acceptance=args.acceptance,
+        decision_refs=comma_list(args.decision_refs), legacy_ids=comma_list(args.legacy_ids), labels=args.label, severity=args.severity,
+    )
 
 
 def run_complete(memory: Memory, module: str, item_id: str | None) -> int:
@@ -6835,6 +7023,8 @@ def main(argv: list[str]) -> int:
     elif command == "handoff":
         module = memory.require_module(args.module)
         print(render_status(memory, module, reminder=f"Append this session's progress block to modules/{module}/progress.md (STANDARD §6.11); the Stop hook checks it."))
+    elif command == "labels":
+        print(render_labels(memory, args.module))
     elif command == "brief":
         print(render_brief(memory, memory.require_module(args.module), [word.lower() for word in comma_list(args.topic)]))
     elif command == "complete":
@@ -6871,17 +7061,23 @@ def main(argv: list[str]) -> int:
         print(write_record(memory, lambda: build_evidence(memory, module, args), module).printed)
     elif command == "feature":
         module = memory.require_module(args.module)
+        refuse_bad_label_request(args)
+        close_labels = label_warnings(memory, module, args)
         if args.add:
             new_feature = new_feature_request(args)
-            print(write_record(memory, lambda: build_feature_addition(memory, module, args.feature_id, new_feature, args.why), module).printed)
+            written = write_record(memory, lambda: build_feature_addition(memory, module, args.feature_id, new_feature, args.why), module)
         else:
             refuse_add_only_options(args)
-            decided = decided_change_request(args)
+            cli_change = FeatureChange(
+                status=args.status, priority=args.priority, passes_review=args.passes_review, add_labels=args.label, remove_labels=args.remove_label, severity=args.severity,
+            )
+            decided = decided_change_request(args, cli_change)
             if decided:
-                print(write_record(memory, lambda: build_decided_change(memory, module, args.feature_id, decided, args.why), module).printed)
+                written = write_record(memory, lambda: build_decided_change(memory, module, args.feature_id, decided, args.why), module)
             else:
-                requested = FeatureChange(args.status, args.priority, args.passes_review)
-                print(write_record(memory, lambda: build_feature_change(memory, module, args.feature_id, requested, args.why), module).printed)
+                written = write_record(memory, lambda: build_feature_change(memory, module, args.feature_id, cli_change, args.why), module)
+        print(written.printed)
+        warn_near_duplicates(close_labels, module, written.record_id)
     elif command == "iteration":
         module = memory.require_module(args.module)
         requested_acceptance = AcceptanceChange(args.add_acceptance, args.remove_acceptance, args.artifact_rev, args.decision)

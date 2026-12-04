@@ -1,0 +1,120 @@
+"""A feature's optional `labels` and `severity` change only through the CLI, and every reader of roadmap.json keeps working
+with or without them.
+
+The hooks are started as Claude Code starts them, through `run_hook`.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+
+from helm_kit.runner import CommandResult, ToolRunner
+from kit.tests.helm_kit_runs import REPOSITORY_ROOT
+from kit.tests.hook_runs import MEMORY_FOLDER, denial, run_hook, tool_call
+from kit.tests.roadmap_runs import MODULE, feature, roadmap, roadmap_text
+
+GUARD_HOOK = "memory_guard.py"
+FRONTMATTER_HOOK = "memory_frontmatter.py"
+RENDER_SCRIPT = REPOSITORY_ROOT / "bin" / "render_roadmap.py"
+ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
+RATED = feature("BIL-001", labels=["ui"], severity="minor")
+BARE = feature("BIL-002", priority=2)
+
+
+@pytest.fixture
+def labelled_roadmap(hook_project):
+    """The memory's roadmap file, committed by nobody: the guard's baseline for an edit is the file as it stands."""
+    path = hook_project / MEMORY_FOLDER / ROADMAP_FILE
+    path.write_text(roadmap_text(roadmap([RATED, BARE])))
+    return path
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "tool_input", "flag", "offence"),
+    [
+        pytest.param(
+            "Edit", {"old_string": '"severity": "minor"', "new_string": '"severity": "major"'}, "--severity",
+            "severity: 'minor' \u2192 'major'",
+            id="an existing feature's severity edited",
+        ),
+        pytest.param(
+            "Edit", {"old_string": '"ui"', "new_string": '"ux"'}, "--label",
+            "labels: ['ui'] \u2192 ['ux']",
+            id="an existing feature's labels edited",
+        ),
+        pytest.param(
+            "Write", {"content": roadmap_text(roadmap([RATED, BARE, feature("BIL-003", priority=3, labels=["ui"])]))}, "--label",
+            "labels ['ui']",
+            id="a new feature written with labels",
+        ),
+        pytest.param(
+            "Write", {"content": roadmap_text(roadmap([RATED, BARE, feature("BIL-003", priority=3, severity="minor")]))}, "--severity",
+            "severity 'minor'",
+            id="a new feature written with a severity",
+        ),
+        pytest.param(
+            "Edit", {"old_string": '"Title of BIL-002"', "new_string": '"Title of BIL-002", "severity": "minor"'}, "--severity",
+            "severity: None \u2192 'minor'",
+            id="a severity set by hand on a feature that has none",
+        ),
+        pytest.param(
+            "Write", {"content": roadmap_text(roadmap([feature("BIL-001", labels=["ui"]), BARE]))}, "--severity",
+            "severity: 'minor' \u2192 None",
+            id="an existing severity cleared by hand",
+        ),
+    ],
+)
+def test_roadmap_edit__when_it_sets_a_cli_only_field_of_a_feature__then_it_is_denied_with_the_cli_flag_named(
+    hook_project, git_environ, labelled_roadmap, tool_name, tool_input, flag, offence
+):
+    call = tool_call(hook_project, tool_name, {**tool_input, "file_path": str(labelled_roadmap)})
+
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
+
+    assert reason is not None and flag in reason and offence in reason, reason
+
+
+def test_roadmap_edit__when_it_sets_no_cli_only_field_on_a_roadmap_whose_features_carry_them__then_it_is_allowed(
+    hook_project, git_environ, labelled_roadmap
+):
+    summary_edit = {
+        "file_path": str(labelled_roadmap), "old_string": '"summary": "Invoices."', "new_string": '"summary": "Invoices and credit notes."',
+    }
+
+    reason = denial(run_hook(hook_project, GUARD_HOOK, tool_call(hook_project, "Edit", summary_edit), git_environ))
+
+    assert reason is None
+
+
+@pytest.mark.parametrize("features", [[feature("BIL-001")], [RATED]], ids=["without", "with"])
+def test_frontmatter_hook__when_features_carry_labels_and_severity_or_not__then_it_reports_no_problem(
+    hook_project, git_environ, features
+):
+    path = hook_project / MEMORY_FOLDER / ROADMAP_FILE
+    path.write_text(roadmap_text(roadmap(features)))
+    written = {"file_path": str(path), "content": path.read_text()}
+
+    checked = run_hook(hook_project, FRONTMATTER_HOOK, tool_call(hook_project, "Write", written), git_environ)
+
+    assert checked.output == {}
+
+
+def rendered_page(memory: Path, environ: dict[str, str], features: list[dict]) -> CommandResult:
+    module_folder = memory / "modules" / MODULE
+    module_folder.mkdir(parents=True)
+    (module_folder / "roadmap.json").write_text(roadmap_text(roadmap(features)))
+    return ToolRunner(environ).run([sys.executable, str(RENDER_SCRIPT), str(module_folder)], cwd=memory)
+
+
+def test_roadmap_page__when_features_carry_labels_and_severity__then_it_is_the_page_of_the_roadmap_without_them(
+    tmp_path, git_environ
+):
+    without = rendered_page(tmp_path / "plain", git_environ, [feature("BIL-001")])
+    carrying = rendered_page(tmp_path / "carrying", git_environ, [RATED])
+
+    assert (without.exit_code, carrying.exit_code) == (0, 0), (without, carrying)
+    assert "BIL-001" in carrying.stdout
+    assert carrying.stdout == without.stdout
