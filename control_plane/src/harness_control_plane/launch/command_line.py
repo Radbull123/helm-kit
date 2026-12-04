@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TextIO
 
 from pydantic import BaseModel, Field, ValidationError
+from pydantic_core import ErrorDetails
 from pydantic_settings import CliApp, CliSettingsSource
 
 from harness_control_plane.layout import HarnessLayout
@@ -20,6 +21,8 @@ REASON_SEPARATOR = "; "
 OPTION_MARK = "--"
 LOCATION_SEPARATOR = "."
 INVALID_SETTING = "{setting}: {reason}; {program} --help says what each option takes"
+EXTRA_FORBIDDEN = "extra_forbidden"  # pydantic's error type for a key the settings model does not have
+LEGACY_PORT_LOCATION = ("port",)
 LEGACY_PORT_IN_FILE = (
     "port in the settings file is no longer read: the Control Plane's ports are HELM_WEB_PORT and HELM_API_PORT, given at "
     "launch; remove it from that file"
@@ -62,9 +65,14 @@ def typed_as(setting: str, options: WebOptions, environ: Mapping[str, str]) -> s
     return options.option_for(setting) or next((variable for name in environ if name.upper() == variable), None)
 
 
+def is_legacy_port_in_file(detail: ErrorDetails) -> bool:
+    """The old `port` key, left in the settings file, which the settings no longer have."""
+    return detail["type"] == EXTRA_FORBIDDEN and detail["loc"] == LEGACY_PORT_LOCATION
+
+
 def invalid_settings(error: ValidationError, options: WebOptions, environ: Mapping[str, str], program: str) -> list[str]:
     """One line per refused setting, named as the owner typed it, else as the settings file names it."""
-    return [LEGACY_PORT_IN_FILE if detail["type"] == "extra_forbidden" and detail["loc"] == ("port",)
+    return [LEGACY_PORT_IN_FILE if is_legacy_port_in_file(detail)
             else INVALID_SETTING.format(
                 setting=typed_as(str(detail["loc"][0]), options, environ)
                 or LOCATION_SEPARATOR.join(str(part) for part in detail["loc"]),

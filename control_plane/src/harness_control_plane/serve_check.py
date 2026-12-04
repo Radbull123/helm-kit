@@ -16,6 +16,7 @@ from typing import Any
 
 from pydantic import ConfigDict
 
+from harness_control_plane.launch.command_line import LEGACY_PORT_IN_FILE, is_legacy_port_in_file
 from harness_control_plane.launch.compose import ComposeCommand, ProjectMounts, mount_refusals
 from harness_control_plane.launch.docker import run_tool
 from harness_control_plane.launch.ports import LaunchPorts
@@ -117,7 +118,8 @@ def failure_reason(error: Exception) -> str:
         return str(error)
     pydantic = sys.modules.get("pydantic")
     if pydantic is not None and isinstance(error, pydantic.ValidationError):
-        return ERROR_SEPARATOR.join(setting_reason(detail) for detail in error.errors())
+        return ERROR_SEPARATOR.join(LEGACY_PORT_IN_FILE if is_legacy_port_in_file(detail) else setting_reason(detail)
+                                    for detail in error.errors())
     return f"{type(error).__name__}: {(str(error).splitlines() or [''])[0]}"
 
 
