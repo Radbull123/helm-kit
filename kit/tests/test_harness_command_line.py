@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+import pytest
+
 from kit.tests.harness_runs import OUTCOMES, OWNER, RunWindow, assert_pinned, assert_unchanged, run_harness
 from kit.tests.test_harness_writes import SOURCE
 
