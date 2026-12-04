@@ -27,6 +27,7 @@ from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.keys import ENV_FILE_NAME, shell_key_problem
+from harness_control_plane.owner.relay import open_folder_under
 from harness_control_plane.settings import WebSettings
 
 STACK_PREFIX = "helm-cp-"
@@ -170,8 +171,10 @@ def main(argv: Sequence[str]) -> int:
         refusals += taken_port_refusals(ports)
     if refusals or ports is None:
         return refuse(refusals)
-    # Compose creates no host folder (create_host_path: false), and a fresh project may have no state folder yet.
-    mounts.calls_folder.mkdir(parents=True, exist_ok=True)
+    # Compose creates no host folder (create_host_path: false). Only the state folder is made by path, as the host chose it;
+    # below it a link the container left is replaced, never followed.
+    mounts.state.mkdir(parents=True, exist_ok=True)
+    os.close(open_folder_under(mounts.state, mounts.calls_folder))
     origin = PublicOrigin(port=ports.web_port)
     print(URL_LINE.format(url=origin.url()))
     print(OWNER_LINE.format(owner_url=origin.owner_url()), flush=True)

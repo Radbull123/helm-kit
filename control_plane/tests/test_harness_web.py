@@ -256,3 +256,19 @@ def test_harness_web__when_the_project_has_a_dot_env__then_only_then_the_owner_k
     folder = str(project / "harness" / "control_plane")
     files = [word for word in up["words"] if word.endswith(".yaml")]
     assert files == [f"{folder}/compose.yaml", *([f"{folder}/compose.owner-key.yaml"] if with_dot_env else [])]
+
+
+def test_harness_web__when_the_container_left_a_link_in_the_state_folder__then_the_calls_folder_is_made_without_following_it(
+    project, web_environ, stand_in_docker, tmp_path
+):
+    state = project / ".harness" / "state"
+    state.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (state / "control-pane").symlink_to(outside, target_is_directory=True)
+
+    started = run_web(project, web_environ)
+
+    assert started.exit_code == 0, started
+    assert list(outside.iterdir()) == []
+    assert (state / "control-pane").is_dir() and not (state / "control-pane").is_symlink()

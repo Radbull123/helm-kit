@@ -113,7 +113,6 @@ def test_pane_question__when_the_compose_file_does_not_render__then_it_cannot_se
     assert not said_by_compose["detail"].startswith(EXIT_CODE_ONLY), asked
 
 
-@pytest.mark.docker
 def test_pane_question__when_the_state_folder_lies_inside_the_memory__then_it_cannot_serve_naming_both(tmp_path, git_environ):
     project = harness_project(tmp_path, git_environ, INSTALLED_MEMORY)
     project_file = project / ".harness" / "project.json"
