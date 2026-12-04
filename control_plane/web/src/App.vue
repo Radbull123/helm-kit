@@ -3,7 +3,7 @@
 import { computed, provide } from 'vue';
 import { RouterView, useRoute } from 'vue-router';
 import { problemSentence } from './api/problems';
-import { memoryResource } from './api/resources';
+import { memoryResource, waitingResource } from './api/resources';
 import Foot from './components/Foot.vue';
 import { PAGE_WIDTH_LOOK } from './components/looks';
 import Note from './components/Note.vue';
@@ -15,7 +15,9 @@ import OwnerAccessFrame from './owner/OwnerAccessFrame.vue';
 
 const route = useRoute();
 const { value: memory, problem } = useResource(memoryResource);
-const links = computed(() => navigationFor(memory.value));
+// The waiting list's default read, the key the Waiting screen asks first, so on that screen the count costs no request.
+const { value: waiting } = useResource(() => waitingResource({}));
+const links = computed(() => navigationFor(memory.value, waiting.value?.items.length));
 const sentence = computed(() => (problem.value ? problemSentence(problem.value) : undefined));
 const note = computed(() => (memory.value ? reloadNote(memory.value) : null));
 provide(FRAME_PROBLEM_SENTENCE, sentence);

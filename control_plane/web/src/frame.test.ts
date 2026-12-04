@@ -30,3 +30,12 @@ test.each<[string, MemoryReply, readonly (string | null)[]]>([
 ])('foot__when_memory_was_read_with_%s__then_it_names_the_read_shown', (_case, read, lines) => {
   expect([footLine(read), reloadNote(read)]).toEqual(lines);
 });
+
+test.each<[string, number | undefined, number | undefined]>([
+  ['three waiting records', 3, 3],
+  ['no waiting record, a known zero', 0, 0],
+  ['not yet known', undefined, undefined],
+])('navigationFor__when_the_waiting_count_is_%s__then_the_waiting_link_carries_it', (_case, waitingCount, shown) => {
+  const waiting = navigationFor(memory([]), waitingCount).find((item) => item.key === 'waiting');
+  expect(waiting?.count).toBe(shown);
+});
