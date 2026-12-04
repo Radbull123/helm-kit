@@ -25,11 +25,12 @@ NO_RELAY_VARIABLE = ("{name} is empty or not set, and the API needs it when the 
 
 def relay_runner(owner_key: OwnerKey) -> RelayRunner:
     """The API's half of the relay, from the two variables the compose file requires; a start without one ends here."""
-    for name in RELAY_VARIABLES:
-        if not os.environ.get(name):
+    given = {variable: os.environ.get(variable, "") for variable in RELAY_VARIABLES}
+    for variable, value in given.items():
+        if not value:
             # SystemExit prints the sentence alone, as uvicorn ends its own failed starts; any other error prints a traceback.
-            raise SystemExit(NO_RELAY_VARIABLE.format(name=name))
-    return RelayRunner(owner_key, Path(os.environ[CALLS_VARIABLE]), os.environ[NAME_VARIABLE])
+            raise SystemExit(NO_RELAY_VARIABLE.format(name=variable))
+    return RelayRunner(owner_key, Path(given[CALLS_VARIABLE]), given[NAME_VARIABLE])
 
 
 def app() -> FastAPI:

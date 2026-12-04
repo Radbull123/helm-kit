@@ -47,15 +47,18 @@ class HostProcess:
             stderr=subprocess.STDOUT, text=True, start_new_session=True,
         )
         self.lines: list[str] = []
+        self.lines_guard = threading.Lock()
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
 
     def _read(self) -> None:
         for line in self.process.stdout:
-            self.lines.append(line.rstrip("\n"))
+            with self.lines_guard:
+                self.lines.append(line.rstrip("\n"))
 
     def output(self) -> str:
-        return "\n".join(self.lines)
+        with self.lines_guard:
+            return "\n".join(self.lines)
 
     def wait_until_ended(self, timeout: float) -> int:
         """The exit code, once the process has ended and its last line has been read."""
