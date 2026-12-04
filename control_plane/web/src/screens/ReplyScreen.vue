@@ -15,7 +15,8 @@ import { useResource } from '../composables/useResource';
 import BoundRecord from '../owner/BoundRecord.vue';
 import { OWNER_LINK_LOOK, PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from '../owner/ownerLooks';
 import {
-  ANSWER_WORDS, bindingLine, CHOICE_LABELS, CLOSED_LINES, NO_RECOMMENDATION_LINE, readOnlyLine, refusalSentence, STOPPED_LINE, VERDICT_WORDS,
+  ANSWER_WORDS, bindingLine, CHOICE_LABELS, CLOSED_LINES, leavesOutcomeUnknown, NO_ANSWER_BOX_LABEL, NO_ANSWER_HEADING, NO_ANSWER_LINE, NO_RECOMMENDATION_LINE,
+  readOnlyLine, refusalSentence, STOPPED_LINE, VERDICT_WORDS,
 } from '../owner/ownerSentences';
 import { actionFields, previewRows, replyOffer, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice } from '../owner/replyOffer';
 import { recordPath, replyPath, UNLOCK_PATH, WAITING_PATH } from '../paths';
@@ -25,6 +26,7 @@ type Step =
   | { readonly name: 'compose' }
   | { readonly name: 'confirm'; readonly fields: ActionFields; readonly confirm: string; readonly rows: readonly ConfirmRow[] }
   | { readonly name: 'not-written'; readonly rows: readonly ConfirmRow[] }
+  | { readonly name: 'unknown'; readonly rows: readonly ConfirmRow[] }
   | { readonly name: 'result'; readonly result: CliResult };
 
 const WORDS_MAX_LENGTH = 2000;  // owner/forms.py's MAX_WORDS
@@ -52,6 +54,8 @@ const heading = computed(() => {
       return 'Confirm';
     case 'not-written':
       return 'Not written';
+    case 'unknown':
+      return NO_ANSWER_HEADING;
     case 'result':
       return step.value.result.status === 'stopped' ? 'Stopped part-way' : 'Written';
   }
@@ -87,8 +91,9 @@ async function writeIt(): Promise<void> {
   const result = await write({ ...current.fields, csrf, confirm: current.confirm });
   sending.value = false;
   if (!result.ok) {
-    refusal.value = refusalSentence(result.problem, ownerOrigin);
-    step.value = { name: 'not-written', rows: current.rows };
+    const unknown = leavesOutcomeUnknown(result.problem);
+    refusal.value = unknown ? NO_ANSWER_LINE : refusalSentence(result.problem, ownerOrigin);
+    step.value = { name: unknown ? 'unknown' : 'not-written', rows: current.rows };
     return;
   }
   step.value = { name: 'result', result: result.value };
@@ -135,6 +140,12 @@ function backToCompose(): void {
           <p class="m-0 mt-1 text-[12px] text-faint">{{ bindingLine(target) }}</p>
           <BoundRecord :target="target" />
         </template>
+        <Box v-else-if="step.name === 'unknown'">
+          <template #label>{{ NO_ANSWER_BOX_LABEL }}</template>
+          <Facts :rows="step.rows"><template #value="{ row }">{{ row.value }}</template></Facts>
+          <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
+          <div class="mt-3 flex flex-wrap gap-2"><TextLink :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">Waiting for you</TextLink></div>
+        </Box>
         <Box v-else-if="step.name === 'confirm' || step.name === 'not-written'">
           <template #label>{{ step.name === 'confirm' ? 'You are about to write, as the owner via control plane' : 'Nothing was written' }}</template>
           <Facts :rows="step.rows"><template #value="{ row }">{{ row.value }}</template></Facts>

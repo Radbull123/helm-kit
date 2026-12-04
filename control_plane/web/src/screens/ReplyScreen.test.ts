@@ -14,6 +14,8 @@ const WORDS = 'Archive them after two years.';
 const CYRILLIC_WORDS = 'а'.repeat(1400);  // well inside 2000 characters, and 8,400 bytes once urlencoded (%D0%B0 each)
 const CHANGED = 'D-T-9102 changed after the page showed it';
 const HAND_OFF = 'harness web is not taking owner writes now, so nothing was sent; start harness web and try again';
+const NO_ANSWER = { status: 502, body: '<html>Bad Gateway</html>' };  // a proxy's page: the API did not answer
+const CRASHED = { status: 500, body: { type: 'about:blank', title: 'x', status: 500 } };  // answered, but with no reason: no gate refused it
 const STATEMENT = 'Archive paid invoices after a year.';
 const CONFIRM = `1796374800.${'a'.repeat(64)}.${'b'.repeat(64)}`;
 const PREVIEWS = 'POST /api/owner/previews';
@@ -71,6 +73,8 @@ test.each<[string, ScriptedReply, string, string]>([
   ['refused by the hand-off', refusedFor(409, 'cli', HAND_OFF), HAND_OFF, 'Not written'],
   ['written', WRITTEN, 'Helm will post', 'Written'],
   ['stopped part-way', ok(cliResult({ status: 'stopped', reason: 'the second commit failed' })), 'Part of this was written', 'Stopped part-way'],
+  ['given no answer', NO_ANSWER, 'nothing is known', 'Outcome unknown'],
+  ['answered with a crash and no reason', CRASHED, 'nothing is known', 'Outcome unknown'],
 ])('replyScreen__when_the_write_is_%s__then_the_screen_says_what_happened', async (_case, answer, says, landsOn) => {
   const sent = scriptApi(replies(PREVIEWED, answer));
   const { router, global } = await screenSetup(replyPath(DECISION_ID), OWNER_PLACE);
@@ -84,8 +88,11 @@ test.each<[string, ScriptedReply, string, string]>([
   await Promise.all([writeIt.trigger('click'), writeIt.trigger('click')]);  // a double click: both land before any answer
 
   await vi.waitFor(() => expect(screen.text()).toContain(says));
-  const writeButtonsLeft = screen.findAll('button').filter((button) => button.text() === 'Write it').length;
+  const buttonsLeft = screen.findAll('button').map((button) => button.text());
+  const claimsNothingWritten = screen.text().includes('Nothing was written');
+  const onlyAnAnsweredRefusalCanSayIt = landsOn === 'Not written';  // with no answer, or a crash, a write may have landed
   expect([confirmStep.includes(`${DECISION_ID} · ok`) && confirmStep.includes(SHOWN_TAG), sentTo(sent, WRITES), heldInTheBrowser(CONFIRM, router),
-    screen.get('h1').text(), writeButtonsLeft])
-    .toEqual([true, [{ kind: 'verdict', decision_id: DECISION_ID, verdict: 'ok', rec_tag: SHOWN_TAG, csrf: CSRF, confirm: CONFIRM }], false, landsOn, 0]);
+    screen.get('h1').text(), buttonsLeft, claimsNothingWritten])
+    .toEqual([true, [{ kind: 'verdict', decision_id: DECISION_ID, verdict: 'ok', rec_tag: SHOWN_TAG, csrf: CSRF, confirm: CONFIRM }], false, landsOn,
+      onlyAnAnsweredRefusalCanSayIt ? ['Preview again'] : [], onlyAnAnsweredRefusalCanSayIt]);
 });

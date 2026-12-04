@@ -15,6 +15,14 @@ const SPENT_CODE_LINE = 'This code was used or has expired: run harness web unlo
 const RELOAD_LINE = 'The Control Plane could not read this request. Reload the page and try again.';
 const NOTHING_WRITTEN_LINE = 'Nothing was written.';
 export const NO_ANSWER_LINE = "The Control Plane did not answer, so nothing is known about this attempt. Open Waiting for you to see the item's state.";
+export const NO_ANSWER_HEADING = 'Outcome unknown';
+export const NO_ANSWER_BOX_LABEL = 'What you sent';
+const HTTP_SERVER_ERROR_FIRST = 500;
+
+/** A write that got no answer, or a crash no gate named, may have landed: only a refusal that names its reason proves nothing was written. */
+export function leavesOutcomeUnknown(problem: ApiProblem): boolean {
+  return problem.kind === 'server-down' || (problem.kind === 'refused' && problem.reason === undefined && problem.status >= HTTP_SERVER_ERROR_FIRST);
+}
 
 function gateSentences(ownerOrigin: string): Readonly<Record<GateReason, string>> {
   const wrongPlace = `Owner actions work only on ${ownerOrigin}. Open the page there.`;
