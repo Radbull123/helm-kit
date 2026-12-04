@@ -2,6 +2,7 @@ import functools
 import os
 import shutil
 from collections.abc import Callable, Iterator
+from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
@@ -132,14 +133,12 @@ def docker_pane_environ(tmp_path: Path, git_environ: dict[str, str]) -> dict[str
 @pytest.fixture
 def start_docker_pane(docker_daemon: None) -> Iterator[Callable[..., DockerPane]]:
     """Starts `harness web` for real, waits until the page shows the memory, and stops and removes the stack at teardown."""
-    started: list[DockerPane] = []
+    with ExitStack() as stopping:  # every pane is stopped even when an earlier stop fails
 
-    def start(project: Path, environ: dict[str, str], wait: bool = True) -> DockerPane:
-        started.append(DockerPane(project, environ))
-        if wait:
-            started[-1].wait_until_served()
-        return started[-1]
+        def start(project: Path, environ: dict[str, str]) -> DockerPane:
+            pane = DockerPane(project, environ)
+            stopping.callback(pane.stop)
+            pane.wait_until_served()
+            return pane
 
-    yield start
-    for pane in started:
-        pane.stop()
+        yield start

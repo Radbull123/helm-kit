@@ -110,9 +110,15 @@ class DockerPane:
         return ContainerFacts.model_validate(json.loads(inspected.stdout)[0])
 
     def stop(self) -> None:
-        """Ends the wrapper (compose stops its containers), then removes the stack and its two images, so a run leaves nothing behind."""
+        """Ends the wrapper (compose stops its containers), then removes the stack and its two images, so a run leaves nothing behind;
+        a removal docker refuses fails the test that ran, naming what docker said."""
         self.door.stop()
-        self.docker("compose", "-p", self.name, "down", "--volumes", "--remove-orphans")
-        self.docker("image", "rm", "--force", f"{self.name}-api", f"{self.name}-web")
+        removals = {
+            "docker compose down": self.docker("compose", "-p", self.name, "down", "--volumes", "--remove-orphans"),
+            "docker image rm": self.docker("image", "rm", "--force", f"{self.name}-api", f"{self.name}-web"),
+        }
         with suppress(ProcessLookupError):  # a compose a killed wrapper left behind
             os.killpg(self.door.process.pid, signal.SIGKILL)
+        refused = [f"{call} exited {done.exit_code}: {done.stderr.strip() or done.stdout.strip()}"
+                   for call, done in removals.items() if not done.ok]
+        assert not refused, f"stack {self.name} may still hold containers or images; remove them by hand:\n" + "\n".join(refused)
