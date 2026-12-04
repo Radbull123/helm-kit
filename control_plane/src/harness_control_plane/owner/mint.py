@@ -9,9 +9,11 @@ import time
 from collections.abc import Sequence
 
 from harness_control_plane.launch.command_line import UNLOCK_PROGRAM, UnlockOptions, read_options, say_errors, settings_from_options
-from harness_control_plane.launch.run_guard import RunGuard
+from harness_control_plane.launch.compose import stack_name
+from harness_control_plane.launch.docker import published_web_port, stack_containers
 from harness_control_plane.layout import HarnessLayout
-from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKeySettings
+from harness_control_plane.origin import PublicOrigin
+from harness_control_plane.owner.keys import ENV_FILE_NAME, KEY_NAME, MIN_KEY_BYTES, OwnerKeySettings, shell_key_problem
 from harness_control_plane.owner.unlock import CODE_LIFETIME_SECONDS, UnlockCodes
 from harness_control_plane.settings import shown_from_home
 
@@ -21,7 +23,6 @@ SETTINGS_REFUSED_EXIT = 2
 SECONDS_PER_MINUTE = 60
 NOT_RUNNING = ("the Control Plane of this project is not running for {memory}; start it with: harness web "
                "(with the same --memory, if you used one), then run unlock again")
-UNLOCK_STARTING = "the Control Plane of this project is starting; run harness web unlock again in a few seconds"
 
 
 def main(argv: Sequence[str]) -> int:
@@ -29,18 +30,22 @@ def main(argv: Sequence[str]) -> int:
     settings = settings_from_options(options, HarnessLayout.of_this_copy(), os.environ, sys.stderr, UNLOCK_PROGRAM)
     if settings is None:
         return SETTINGS_REFUSED_EXIT
+    env_file = settings.workspace_root / ENV_FILE_NAME
+    if (key_problem := shell_key_problem(os.environ, env_file)) is not None:
+        say_errors([key_problem], sys.stderr, UNLOCK_PROGRAM)
+        return SETTINGS_REFUSED_EXIT
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     if owner_key is None:
-        say_errors([f"no owner key: add {KEY_NAME} ({MIN_KEY_BYTES}+ bytes) to {settings.workspace_root / '.env'}"], sys.stderr, UNLOCK_PROGRAM)
+        say_errors([f"no owner key: add {KEY_NAME} ({MIN_KEY_BYTES}+ bytes) to {env_file}"], sys.stderr, UNLOCK_PROGRAM)
         return NO_KEY_EXIT
-    lookup = RunGuard.for_settings(settings).look()
-    if lookup.record is None:
-        refusal = UNLOCK_STARTING if lookup.state == "starting" else NOT_RUNNING.format(memory=shown_from_home(settings.memory_root.resolve()))
-        say_errors([refusal], sys.stderr, UNLOCK_PROGRAM)
+    # Docker is the record of what runs: the port its web container publishes is the address the code is for.
+    port = published_web_port(stack_containers(stack_name(settings.workspace_root.resolve(), settings.memory_root.resolve()), os.environ))
+    if port is None:
+        say_errors([NOT_RUNNING.format(memory=shown_from_home(settings.memory_root.resolve()))], sys.stderr, UNLOCK_PROGRAM)
         return NOT_RUNNING_EXIT
     code = UnlockCodes(owner_key).mint(time.time())
     print(f"Unlock code: {code}")
-    print(f"Valid for {CODE_LIFETIME_SECONDS // SECONDS_PER_MINUTE} minutes, once. Type it at {lookup.record.origin().unlock_url()}")
+    print(f"Valid for {CODE_LIFETIME_SECONDS // SECONDS_PER_MINUTE} minutes, once. Type it at {PublicOrigin(port=port).unlock_url()}")
     return 0
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from collections.abc import Mapping, Sequence
@@ -11,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from harness_control_plane.models import FrozenModel
 
+WEB_SERVICE = "web"
 TOOL_SECONDS = 30
 NOT_STARTED_EXIT = 127
 COMPOSE_NOTICE_PREFIX = "time="  # compose's `time=… level=warning` lines, never the error itself
@@ -108,3 +110,33 @@ def docker_problems(environ: Mapping[str, str]) -> list[str]:
     except ValidationError:
         return [DAEMON_DOWN.format(detail=NO_SERVER_VERSION)]  # docker exited 0, so its stdout is no sentence to quote
     return engine_problems(info)
+
+
+class Publisher(DockerModel):
+    published_port: int = Field(0, alias="PublishedPort")
+
+
+class StackContainer(DockerModel):
+    service: str = Field(alias="Service")
+    publishers: list[Publisher] | None = Field(None, alias="Publishers")
+
+
+def stack_containers(name: str, environ: Mapping[str, str]) -> list[StackContainer]:
+    """The running containers of one compose project, by its name alone (`-p NAME ps` needs no compose file); none when
+    docker gives no readable answer, so the caller's own refusal of an unusable docker speaks instead."""
+    asked = run_tool(["docker", "compose", "-p", name, "ps", "--format", "json"], environ)
+    containers: list[StackContainer] = []
+    try:
+        for line in filter(str.strip, asked.stdout.splitlines() if asked.exit_code == 0 else []):
+            document = json.loads(line)  # one object per line from Compose 2.21 on, one array before it
+            containers += [StackContainer.model_validate(item) for item in (document if isinstance(document, list) else [document])]
+    except ValueError:  # a line that is no JSON, or a container that is no object: both are ValueErrors
+        return []
+    return containers
+
+
+def published_web_port(containers: list[StackContainer]) -> int | None:
+    """The host port Docker published for the front end; None when no web container publishes one."""
+    ports = [publisher.published_port for container in containers if container.service == WEB_SERVICE
+             for publisher in container.publishers or [] if publisher.published_port]
+    return ports[0] if ports else None

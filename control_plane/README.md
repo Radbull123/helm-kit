@@ -49,7 +49,7 @@ After you add or change the key, restart the pane. It reads the key once, when i
 
 Never overwrite an existing `.env`; it may hold other secrets. If it already has a key line, change that line instead of adding a second one. Use letters and digits only in the key: no quotes, no `$`, no `\`. The two programs below read `.env` in different ways. The pane expands `${...}` and the escapes inside double quotes; `harness owner` reads the text as written. A key with those characters becomes two different keys: the pane unlocks, but every write is refused.
 
-The API container reads `<project>/.env`, which `harness web` mounts read-only into it when the file exists, and never takes the key from a variable. The `harness owner` command that `harness web` runs on the host for each write reads `<project>/.env` too, with a clean environment. `harness web` refuses a key exported in your shell: keep the key in `<project>/.env` and do not export it. Keep `.env` out of git.
+The API container reads `<project>/.env`, which `harness web` mounts read-only into it when the file exists, and never takes the key from a variable. The `harness owner` command that `harness web` runs on the host for each write reads `<project>/.env` too, with a clean environment. `harness web` and `harness web unlock` refuse a key exported in your shell: keep the key in `<project>/.env` and do not export it. Keep `.env` out of git.
 
 ## Start
 
@@ -99,7 +99,7 @@ Open the `Control Plane:` address to read. The Control Plane runs in the foregro
 - Neither half runs alone: when a container stops, compose stops the other and `harness web` ends with compose's exit code.
 - While it runs, `harness web` carries out the page's owner writes on the host. When the API container makes its owner-calls folder unreadable or leaves something there that cannot be replaced, `harness web` goes on, tries again every turn and says so once on standard error for each run of failing turns: `harness web cannot reach the owner-calls folder <folder> (<the system's reason>); it tries again, and owner writes wait`.
 - When it stops, `harness web` empties the owner-calls folder. If it cannot, it says so on standard error and keeps the exit code: `harness web could not empty the owner-calls folder <folder> (<the system's reason>); remove what it names by hand`; the next start refuses until that entry is removed.
-- A `harness web` killed outright (SIGKILL) leaves the containers running; `docker compose -p <stack> down` stops them, `<stack>` being `helm-cp-` and 12 hex digits, which `docker compose ls` lists.
+- A `harness web` killed outright (SIGKILL) leaves the containers running. The next `harness web` refuses with `harness web: the Control Plane of this project and memory folder is already running at http://127.0.0.1:<port>/; stop it with Ctrl-C in its terminal, or with docker compose -p <stack> down`, and that command stops them.
 
 A record opens at `http://127.0.0.1:<port>/<collection>/<id>`, the collection being `tasks`, `questions`, `decisions`, `escalations`, `evidence` or `actions`. A record opened under another kind's collection moves to its own, with no step left in the browser's history. The pages the server still draws keep their `/r/<id>` links until each of their screens moves to Vue.
 
@@ -139,14 +139,14 @@ cd <project>
 harness/bin/harness web unlock
 ```
 
-`harness web unlock` takes no port: it finds the running Control Plane of this project and memory folder and names its address. For a Control Plane started with `--memory DIR`, give unlock the same `--memory DIR`. It finds the project and the key the same way as the Control Plane. It prints a code and the address to type it at:
+`harness web unlock` takes no port: it asks Docker which port the running stack of this project and memory folder published for its front end, and names that address. For a Control Plane started with `--memory DIR`, give unlock the same `--memory DIR`. It finds the project and the key the same way as the Control Plane. It prints a code and the address to type it at:
 
 ```text
 Unlock code: XXXX-XXXX-XXXX-XXXX
 Valid for 5 minutes, once. Type it at http://helm-cp.localhost:<port>/owner/unlock
 ```
 
-It refuses, exit 2, and prints no code, when that Control Plane is not running (`the Control Plane of this project is not running for <memory>; start it with: harness web (with the same --memory, if you used one), then run unlock again`) or is still starting (`the Control Plane of this project is starting; run harness web unlock again in a few seconds`). A settings file that is not a JSON object is refused the same way, exit 2, with the `harness web` sentence for it. So is a setting that is no valid value, such as a `--memory` that is no memory folder or `port` 0 in the settings file: `harness web unlock: <setting>: <reason>; harness web unlock --help says what each option takes`, the setting named as it was typed.
+It refuses, exit 2, and prints no code, when that Control Plane is not running (`the Control Plane of this project is not running for <memory>; start it with: harness web (with the same --memory, if you used one), then run unlock again`). A settings file that is not a JSON object is refused the same way, exit 2, with the `harness web` sentence for it. So is a setting that is no valid value, such as a `--memory` that is no memory folder: `harness web unlock: <setting>: <reason>; harness web unlock --help says what each option takes`, the setting named as it was typed. A key exported in the shell is refused the same way, with the `harness web` sentence for it. A Docker that does not answer reads as not running; `harness web` then names what is wrong with it.
 
 Open that address and type the code. Letter case, dashes and spaces do not matter.
 
@@ -205,7 +205,7 @@ A session's guard hook refuses agent writes under `.harness/`, so make the setti
 *What to do:* use a separate browser profile for each pane. A private window counts as one more profile. If it already happened, restart pane A and unlock it again.
 
 **A code covers only its issue time.** An unlock code carries its issue time and a signature made with the owner key, nothing else. It does not name a port, a project or a memory folder. Two panes that use the same key accept each other's codes.
-*What to do:* give each project its own key, in that project's `.env`. Never export the key in your shell: `harness web` refuses to start with it.
+*What to do:* give each project its own key, in that project's `.env`. `harness web` and `harness web unlock` refuse a key exported in the shell.
 
 **The memory folder must exist.** `harness web` and `harness web unlock` both refuse in one line, exit 2, when the memory folder is missing or holds neither a `modules/` folder nor `STANDARD.md`.
 *What to do:* when you start the Control Plane with `--memory DIR`, run unlock with the same `--memory DIR`.

@@ -131,7 +131,7 @@ Intake fetches data from the sources the project declares in the intake skill's 
 | Data | Path | Notes |
 |---|---|---|
 | The pages | Served on `127.0.0.1` only. A request with another Host header is refused. | The pane reads `<memory>` and runs `git log` in it. |
-| Key | `HELM_CONTROL_PLANE_ENCRYPTION_KEY`, from the process environment, else from `<project>/.env` | At least 32 bytes. A shorter key counts as no key. |
+| Key | `HELM_CONTROL_PLANE_ENCRYPTION_KEY`, from `<project>/.env` only for the pane and `harness web unlock` (a key exported in the shell is refused); `harness owner` reads the process environment first, then that file | At least 32 bytes. A shorter key counts as no key. |
 | Login | `harness web unlock` prints a one-time code. The owner types it into the pane. The login then lives in the memory of the server process only. | One login per server start, 12 hours at most. A restart ends it. |
 | Cookie | `cp_owner` in the owner's browser | HttpOnly, SameSite=Strict, path `/` |
 | Settings | `<state>/harness-web.json` (optional) and the `HARNESS_WEB_*` variables | No secret is read from the settings file. The API container can write the state folder, so the host reads the file through the folder's descriptor, refuses a link or a file that is not a regular one, and refuses a file that names `memory_root` or `workspace_root`: the memory and workspace come only from `--memory`, the variables or the project's own folders. |

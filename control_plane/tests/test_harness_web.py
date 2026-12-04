@@ -17,13 +17,17 @@ from control_plane.tests.control_plane_runs import (
     MEMORY_FILES,
     MEMORY_FOLDER,
     START_SECONDS,
+    TEST_OWNER_KEY,
+    UNLOCK_CODE,
+    UNLOCK_URL,
     path_without,
+    run_unlock,
     wait_until,
 )
 from control_plane.tests.door_runs import DEFAULT_INFO, run_web
-from control_plane.tests.host_runs import calls_folder, free_ports, lock_file
+from control_plane.tests.host_runs import calls_folder, free_ports, lock_file, stack_name
 from harness_control_plane.launch.compose import serve_relay_while_running
-from harness_control_plane.owner.keys import KEY_NAME
+from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES
 from harness_control_plane.owner.relay import BEAT_FILE
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.settings import SETTINGS_FILE_BYTE_LIMIT
@@ -620,6 +624,112 @@ def test_harness_web_check__when_a_mount_is_refused_and_docker_is_missing__then_
     assert checked.exit_code == 1, checked
     assert "lie one inside the other" in checked.stdout, checked
     assert "docker is not on PATH" not in checked.stdout
+
+
+# One container as `docker compose -p NAME ps --format json` prints it: one JSON object per line.
+WEB_CONTAINER = {"Service": "web", "State": "running", "Publishers": [{"URL": "127.0.0.1", "TargetPort": 19123, "PublishedPort": 19123, "Protocol": "tcp"}]}
+API_CONTAINER = {"Service": "api", "State": "running", "Publishers": [{"URL": "127.0.0.1", "TargetPort": 19124, "PublishedPort": 19124, "Protocol": "tcp"}]}
+
+
+@pytest.mark.parametrize(
+    "ps_lines", [[API_CONTAINER, WEB_CONTAINER], [[API_CONTAINER, WEB_CONTAINER]]],  # the stand-in prints each item on a line
+    ids=["one object per line", "one array"],
+)
+def test_unlock__when_docker_publishes_the_web_port__then_it_prints_a_code_and_the_address_for_that_port(project, web_environ, stand_in_docker, ps_lines):
+    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
+    stand_in_docker.answer(ps=ps_lines)
+
+    unlocked = run_unlock(project, web_environ)
+
+    assert unlocked.exit_code == 0, unlocked
+    assert [int(found) for found in UNLOCK_URL.findall(unlocked.stdout)] == [19123]
+    assert UNLOCK_CODE.search(unlocked.stdout) is not None
+    (asked,) = [call for call in stand_in_docker.calls() if "ps" in call["words"]]
+    assert asked["words"][:3] == ["compose", "-p", stack_name(project, project / MEMORY_FOLDER)]
+
+
+def test_unlock__when_no_stack_runs_for_this_project__then_it_refuses_saying_how_to_go_on_and_prints_no_code(project, web_environ, stand_in_docker):
+    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
+
+    unlocked = run_unlock(project, web_environ)
+
+    assert unlocked.exit_code == 2, unlocked
+    assert "is not running for" in unlocked.stderr and "start it with: harness web" in unlocked.stderr
+    assert "Unlock code" not in unlocked.stdout
+
+
+def test_unlock__when_the_owner_key_is_exported_in_the_shell__then_it_refuses_saying_the_key_comes_from_dot_env(project, web_environ, stand_in_docker):
+    unlocked = run_unlock(project, {**web_environ, KEY_NAME: "invented-shell-key-" + "k" * 32})
+
+    assert unlocked.exit_code == 2, unlocked
+    assert str(project / ".env") in unlocked.stderr and "invented-shell-key" not in unlocked.stderr
+    assert stand_in_docker.calls() == []
+
+
+@pytest.mark.parametrize("key", [None, "k" * (MIN_KEY_BYTES - 1)], ids=["no key", "a key of 31 bytes"])
+def test_unlock__when_there_is_no_owner_key__then_it_prints_no_code_but_where_to_add_one(project, web_environ, key):
+    if key is not None:
+        (project / ".env").write_text(f"{KEY_NAME}={key}\n")
+
+    unlocked = run_unlock(project, web_environ)
+
+    assert (unlocked.exit_code, unlocked.stdout) == (1, ""), unlocked
+    assert all(part in unlocked.stderr for part in (KEY_NAME, str(project / ".env"))), unlocked
+    assert key is None or key not in unlocked.stderr
+
+
+@pytest.mark.parametrize(("text", "problem"), UNREADABLE_SETTINGS_FILES, ids=UNREADABLE_SETTINGS_FILE_IDS)
+def test_unlock__when_its_settings_file_is_not_a_json_object__then_it_refuses_in_one_line_naming_the_file(project, web_environ, text, problem):
+    settings_file = write_settings_file(project, text)
+
+    unlocked = run_unlock(project, web_environ)
+
+    assert (unlocked.exit_code, unlocked.stdout) == (2, ""), unlocked
+    assert unlocked.stderr.splitlines() == [unlocked.stderr.rstrip("\n")], unlocked
+    assert all(part in unlocked.stderr for part in (str(settings_file), problem, "correct it")), unlocked
+
+
+@pytest.mark.parametrize(
+    ("arguments", "settings_text", "named"),
+    [(("--memory", NO_MEMORY_FOLDER), None, "harness web unlock: --memory: "), ((), '{"refresh_seconds": -1}\n', "harness web unlock: refresh_seconds: ")],
+    ids=["--memory that is no memory folder", "a settings file's negative refresh"],
+)
+def test_unlock__when_a_setting_is_no_valid_value__then_it_refuses_in_one_line_naming_it_as_typed(project, web_environ, arguments, settings_text, named):
+    (project / NO_MEMORY_FOLDER).mkdir()
+    if settings_text is not None:
+        write_settings_file(project, settings_text)
+
+    unlocked = run_unlock(project, web_environ, *arguments)
+
+    assert (unlocked.exit_code, unlocked.stdout) == (2, ""), unlocked
+    assert unlocked.stderr.splitlines() == [unlocked.stderr.rstrip("\n")], unlocked
+    assert unlocked.stderr.startswith(named), unlocked
+
+
+def test_harness_web__when_docker_lists_this_stack_as_running__then_it_refuses_naming_the_address_and_the_command_that_stops_it(
+    project, web_environ, stand_in_docker
+):
+    stand_in_docker.answer(ps=[API_CONTAINER, WEB_CONTAINER])
+
+    refused = run_web(project, web_environ)
+
+    name = stack_name(project, project / MEMORY_FOLDER)
+    assert refused.exit_code == 2, refused
+    assert "already running at http://127.0.0.1:19123/" in refused.stderr
+    assert f"docker compose -p {name} down" in refused.stderr
+    assert stand_in_docker.up_calls() == []
+
+
+def test_harness_web__when_this_stack_holds_the_ports__then_the_refusal_names_the_stack_and_not_a_port_in_use(
+    project, web_environ, stand_in_docker
+):
+    stand_in_docker.answer(ps=[API_CONTAINER, WEB_CONTAINER])
+    with socket.create_server((LOOPBACK, 0)) as held:  # what the running stack's own published port looks like from outside
+        refused = run_web(project, {**web_environ, WEB_VARIABLE: str(held.getsockname()[1])})
+
+    assert refused.exit_code == 2, refused
+    assert "already running" in refused.stderr
+    assert "is in use" not in refused.stderr
 
 
 def beat_count(calls: Path) -> int:
