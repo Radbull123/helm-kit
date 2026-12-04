@@ -49,7 +49,7 @@ WAITING_RECORDS = [
     # A default held until the owner says ok waits on its decision.
     record_file(QUESTIONS, "Q-billing-9002", "How are invoices numbered?", {"status": "open", "module": BILLING,
                 "held_until": "owner-ok", "lead_answer": "D-L-9001", "priority": "P0", "recorded_at": "2026-03-02T09:00:00Z"}),
-    record_file(DECISIONS, "D-L-9001", "Invoices are numbered per year", {"status": "proposed",
+    record_file(DECISIONS, "D-L-9001", "Invoices are numbered per year", {"status": "pending-review",
                 "recorded_at": "2026-03-02T10:00:00Z"}, {"Decision": "Number the invoices per year."}),
     # A default held for a decision that is missing falls through to a later reason: its taste tag.
     record_file(QUESTIONS, "Q-billing-9003", "Which font do invoices use?", {"status": "open", "module": BILLING,
