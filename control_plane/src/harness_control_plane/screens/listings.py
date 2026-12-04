@@ -6,8 +6,8 @@ from typing import NamedTuple
 
 from harness_control_plane.api.listing import (ASCENDING, DECISION_COLUMNS, DESCENDING, QUESTION_COLUMNS, SORT_DIRECTIONS,
                                                SortColumn, sort_records)
-from harness_control_plane.api.record_keys import (DECISION_AUTHORS, PRIORITY_FILTERS, Predicate, author_group, front_text,
-                                                   is_blocking, priority_group, words_in_title)
+from harness_control_plane.api.record_keys import (DECISION_AUTHORS, PENDING_REVIEW, PRIORITY_FILTERS, Predicate, author_group,
+                                                   front_text, is_blocking, is_open_question, priority_group, words_in_title)
 from harness_control_plane.memory.created import created_date
 from harness_control_plane.memory.graph import MemoryIndex
 from harness_control_plane.memory.records import Record
@@ -16,7 +16,6 @@ from harness_control_plane.screens.views import (
     ACTIVE_STATUS,
     DECISIONS_LIMIT,
     DEFAULT_QUESTION_STATE,
-    PENDING_REVIEW,
     QUESTION_STATES,
     RELATED_TITLE_LIMIT,
     REPLACED_STATUSES,
@@ -24,7 +23,6 @@ from harness_control_plane.screens.views import (
     QuestionRow,
     QuestionsView,
     decision_row,
-    is_open_question,
     optional_tokens,
 )
 

@@ -63,6 +63,10 @@ class CollectionReply(FrozenModel):
     items: list[RecordReply]
 
 
+# Why a record waits for the owner, in the waiting rule's order of precedence.
+WaitingReason = Literal["escalation", "held-default", "lead-answer", "owner-question", "helm-question", "decision"]
+
+
 class ReloadFailureReply(FrozenModel):
     at: datetime
     error: str = Field(description="The type of the error the re-read ended with.")

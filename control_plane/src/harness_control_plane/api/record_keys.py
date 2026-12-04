@@ -17,6 +17,8 @@ OWNER_DECISION_PREFIX = "D-T-"
 DECISION_AUTHORS = ("owner", "product", "lead", "default", "inferred")
 RETIRED_ITERATION = "retired"
 BLOCKING_WRITTEN = "true"  # front matter is read as text, so `blocking: true` arrives as the string
+OPEN_QUESTION_STATES = frozenset({"open", "partial"})
+PENDING_REVIEW = "pending-review"
 
 Predicate = Callable[[Record], bool]
 
@@ -67,6 +69,10 @@ def author_group(decided_by: str, decision_id: str = "") -> str:
 
 def is_blocking(record: Record) -> bool:
     return record.front.get("blocking") == BLOCKING_WRITTEN
+
+
+def is_open_question(record: Record) -> bool:
+    return record.kind == "question" and record.status in OPEN_QUESTION_STATES
 
 
 def created_day(record: Record) -> str:
