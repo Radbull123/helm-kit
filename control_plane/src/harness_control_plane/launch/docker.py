@@ -16,6 +16,7 @@ from harness_control_plane.settings import LOOPBACK_HOST, MAX_PORT
 WEB_SERVICE = "web"
 TOOL_SECONDS = 30
 NOT_STARTED_EXIT = 127
+# A copy of kit/helm_kit/preflight.py's, which this package may not import; change both.
 COMPOSE_NOTICE_PREFIX = "time="  # compose's `time=… level=warning` lines, never the error itself
 FIRST_SAFE_ENGINE = 28  # an older Linux engine lets the local network reach ports published on 127.0.0.1
 DOCKER_DESKTOP = "Docker Desktop"
@@ -25,6 +26,7 @@ DOCKER_MISSING = (
     "docker is not on PATH; install Docker Desktop (https://docs.docker.com/desktop/) or Docker Engine 28 or newer with the "
     "compose plugin, then run harness web again"
 )
+# A copy of kit/helm_kit/preflight.py's, which the kit says on install; change both.
 COMPOSE_MISSING = "docker compose is not available ({detail}); install the Docker Compose plugin: https://docs.docker.com/compose/install/"
 NO_READABLE_ANSWER = "docker info gave no readable answer"
 DAEMON_DOWN = "the docker daemon is not running ({detail}); start Docker Desktop or the docker service, then run harness web again"
@@ -49,6 +51,7 @@ class ToolAnswer(FrozenModel):
     stdout: str = ""
     stderr: str = ""
 
+    # A copy of first_thing_said in kit/helm_kit/preflight.py; change both.
     @property
     def detail(self) -> str:
         """The first line the tool said, for a sentence that quotes it."""

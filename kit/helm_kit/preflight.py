@@ -58,6 +58,7 @@ DOCKER_TOOLS = ("docker",)
 REPORTED_TOOLS = tuple(tool for tool in TOOL_FIXES if tool not in NODE_TOOLS)
 TOOLS_ANY_RELEASE_NEEDS = tuple(tool for tool in REPORTED_TOOLS if tool not in DOCKER_TOOLS)
 DOCKER_COMPOSE_COMMAND = ("docker", "compose", "version")
+# This and COMPOSE_MISSING copy the control plane's launch/docker.py, which the kit may not import; change both.
 COMPOSE_NOTICE_PREFIX = "time="  # compose's `time=… level=warning` lines, never the error itself
 COMPOSE_MISSING = (
     "docker compose is not available ({detail}); install the Docker Compose plugin: https://docs.docker.com/compose/install/"
@@ -123,6 +124,7 @@ def kit_checkout_refusals(kit_root: Path) -> list[Refusal]:
     return [] if is_a_checkout(kit_root) else [Refusal(NOT_A_CLONE.format(kit_root=kit_root))]
 
 
+# A copy of ToolAnswer.detail in the control plane's launch/docker.py; change both.
 def first_thing_said(result: CommandResult) -> str:
     """The first line the tool said, as `harness web` quotes it in the same sentence; the last line of a failure is
     usually advice (`Run 'docker --help'…`), not the cause."""
