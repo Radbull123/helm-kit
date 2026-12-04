@@ -46,6 +46,8 @@ from kit.tests.helm_kit_runs import (
 # The one place the interpreter that runs a project's harness scripts is named; a move of the launcher changes it here.
 PROJECT_PYTHON: tuple[str, ...] = (sys.executable, "-S")
 OWNER = "human:anna"
+# What the write cases name as the place a statement came from.
+SOURCE = "chat 2026-01-16"
 MEMORY_FOLDER = "helm-memory"
 BUNDLE_FOLDERS = ("bin", "hooks")
 DEFAULT_PROFILES = ("~/.claude",)

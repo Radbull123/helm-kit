@@ -7,9 +7,20 @@ import re
 
 import pytest
 
-from kit.tests.harness_runs import LAUNCHER, OUTCOMES, OWNER, RefusalCase, RunWindow, assert_pinned, assert_unchanged, run_harness, run_measured
+from kit.tests.harness_runs import (
+    LAUNCHER,
+    OUTCOMES,
+    OWNER,
+    SOURCE,
+    RefusalCase,
+    RunWindow,
+    assert_pinned,
+    assert_unchanged,
+    run_harness,
+    run_measured,
+)
 from kit.tests.test_harness_reads import READ_CASES
-from kit.tests.test_harness_writes import SOURCE, WRITE_CASES
+from kit.tests.test_harness_writes import WRITE_CASES
 
 WRITES = OUTCOMES / "writes"
 PINS = OUTCOMES / "command_line"

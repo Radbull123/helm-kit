@@ -10,6 +10,7 @@ from kit.tests.harness_runs import (
     MEMORY_FOLDER,
     OUTCOMES,
     OWNER,
+    SOURCE,
     HarnessCase,
     RunWindow,
     answer_action,
@@ -20,7 +21,6 @@ from kit.tests.harness_runs import (
     run_harness,
     run_owner,
 )
-from kit.tests.test_harness_writes import SOURCE
 
 PINS = OUTCOMES / "reads"
 SWEEP_DAYS = 2

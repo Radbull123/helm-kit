@@ -5,10 +5,9 @@ from __future__ import annotations
 
 import pytest
 
-from kit.tests.harness_runs import OUTCOMES, OWNER, HarnessCase, assert_pinned, run_case
+from kit.tests.harness_runs import OUTCOMES, OWNER, SOURCE, HarnessCase, assert_pinned, run_case
 
 PINS = OUTCOMES / "writes"
-SOURCE = "chat 2026-01-16"
 WRITE_CASES = (
     HarnessCase(case_id="decide", words=(
         "decide", "billing", "--statement", "Invoices carry the shop's postal address.", "--decided-by", OWNER,

@@ -9,7 +9,7 @@ from types import ModuleType
 import pytest
 from pydantic import BaseModel, ConfigDict
 
-from kit.tests.harness_runs import REPOSITORY_ROOT
+from kit.tests.helm_kit_runs import REPOSITORY_ROOT
 from kit.tests.hook_runs import module_from_file
 
 HOOKS_READER = REPOSITORY_ROOT / "hooks" / "record_text.py"
