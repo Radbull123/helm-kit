@@ -47,7 +47,8 @@ class HostProcess:
             stderr=subprocess.STDOUT, text=True, start_new_session=True,
         )
         self.lines: list[str] = []
-        threading.Thread(target=self._read, daemon=True).start()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
 
     def _read(self) -> None:
         for line in self.process.stdout:
@@ -55,6 +56,12 @@ class HostProcess:
 
     def output(self) -> str:
         return "\n".join(self.lines)
+
+    def wait_until_ended(self, timeout: float) -> int:
+        """The exit code, once the process has ended and its last line has been read."""
+        exit_code = self.process.wait(timeout)
+        self.reader.join(timeout)
+        return exit_code
 
     def wait_until_answers(self, port: int, path: str, host: str, timeout: float) -> None:
         def answers() -> bool:
@@ -83,11 +90,15 @@ def uvicorn_argv(api_port: int) -> list[str]:
             "--port", str(api_port), "--no-proxy-headers", "--no-access-log", "--log-level", "warning"]
 
 
-def start_api(project: Path, home: str, web_port: int, api_port: int, calls: Path) -> HostProcess:
-    """The API of `project`'s harness copy, found through PYTHONPATH as in the container, with the variables compose sets."""
-    environ = {
+def api_environ(project: Path, home: str, web_port: int, api_port: int, calls: Path) -> dict[str, str]:
+    """The variables compose sets in `api`, with `project`'s harness copy found through PYTHONPATH as in the container."""
+    return {
         "PATH": os.environ["PATH"], "HOME": home, "PYTHONPATH": str(project / "harness" / "control_plane" / "src"),
         "HELM_WEB_PORT": str(web_port), "HELM_API_PORT": str(api_port), "HELM_CP_CALLS": str(calls),
         "HELM_CP_NAME": stack_name(project, project / MEMORY_FOLDER),
     }
-    return HostProcess(uvicorn_argv(api_port), project, environ)
+
+
+def start_api(project: Path, home: str, web_port: int, api_port: int, calls: Path) -> HostProcess:
+    """The API of `project`'s harness copy, started as compose starts it."""
+    return HostProcess(uvicorn_argv(api_port), project, api_environ(project, home, web_port, api_port, calls))
