@@ -7,21 +7,18 @@ in as its `harness/`, since each reads the project file from where its own copy 
 from __future__ import annotations
 
 import json
-import shutil
-import sys
 from collections.abc import Mapping
 from pathlib import Path
 
 from helm_kit.runner import CommandResult, ToolRunner
-from kit.tests.helm_kit_runs import REPOSITORY_ROOT, git_lines, make_repo
+from kit.tests.harness_runs import MEMORY_FOLDER, OWNER, HarnessLayout, project_script
+from kit.tests.helm_kit_runs import git_lines
 
 MODULE = "billing"
 OTHER_MODULE = "ops"
 HALF_SET_UP_MODULE = "notes"  # a dossier and no roadmap.json yet
 FEATURE_PREFIX = "BIL"
 ITERATION = "I1"
-MEMORY_FOLDER = "helm-memory"
-OWNER = "human:anna"
 
 
 def feature(feature_id: str, priority: int = 1, **optional_fields: object) -> dict:
@@ -80,19 +77,11 @@ def memory_files(extra: Mapping[str, str] | None = None) -> dict[str, str]:
 
 def harness_project(tmp_path: Path, environ: Mapping[str, str], files: Mapping[str, str]) -> Path:
     """A project whose memory is a git repository holding `files`."""
-    project = tmp_path.resolve() / "project"
-    for folder in ("bin", "hooks"):
-        shutil.copytree(REPOSITORY_ROOT / folder, project / "harness" / folder, ignore=shutil.ignore_patterns("__pycache__"))
-    (project / ".harness").mkdir()
-    (project / ".harness" / "project.json").write_text(
-        json.dumps({"schema_version": 1, "owner": OWNER, "profiles": ["~/.claude"]})
-    )
-    make_repo(project / MEMORY_FOLDER, environ, files)
-    return project
+    return HarnessLayout().build(tmp_path, environ, files)
 
 
 def run_harness(project: Path, environ: Mapping[str, str], arguments: list[str]) -> CommandResult:
-    return ToolRunner(environ).run([sys.executable, "-S", str(project / "harness/bin/harness.py"), *arguments], cwd=project)
+    return ToolRunner(environ).run([*project_script(project, "harness.py"), *arguments], cwd=project)
 
 
 def roadmap_path(project: Path, module: str = MODULE) -> Path:

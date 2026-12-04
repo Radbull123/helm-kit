@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import json
 import shutil
-import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
-from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTemplate, parse_wiring_template
 from helm_kit.runner import CommandResult, ToolRunner
+from kit.tests.harness_runs import PROJECT_PYTHON, copy_bundle, release_wiring_template
 from kit.tests.helm_kit_runs import REPOSITORY_ROOT
 
 HOOKS_SOURCE = REPOSITORY_ROOT / "hooks"
@@ -63,7 +62,7 @@ def project_layout(folder: Path, **project_file: object) -> Path:
 def installed_project(folder: Path, **project_file: object) -> Path:
     """A project with the hooks installed. The hooks are copied because they find their workspace two folders above
     their own file: run in place, they would read whatever `.harness/` lies above this repository."""
-    shutil.copytree(HOOKS_SOURCE, folder / "harness" / "hooks", ignore=shutil.ignore_patterns("__pycache__"))
+    copy_bundle(folder, ("hooks",))
     return project_layout(folder, **project_file)
 
 
@@ -89,7 +88,7 @@ def _run_script(
 ) -> CommandResult:
     """A script of the project's harness copy started as Claude Code starts a hook: the bare interpreter, in the project."""
     return ToolRunner(environ).run(
-        [sys.executable, "-S", script, *arguments],
+        [*PROJECT_PYTHON, script, *arguments],
         cwd=project,
         extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
         stdin_text=stdin_text,
@@ -134,10 +133,6 @@ def run_shell(command: str, project: Path, environ: Mapping[str, str]) -> HookOu
 def denial(outcome: HookOutcome) -> str | None:
     decision = outcome.output.get("hookSpecificOutput", {})
     return decision["permissionDecisionReason"] if decision.get("permissionDecision") == "deny" else None
-
-
-def release_wiring_template() -> WiringTemplate:
-    return parse_wiring_template((REPOSITORY_ROOT / WIRING_TEMPLATE_PATH).read_text(), WIRING_TEMPLATE_PATH)
 
 
 def template_entries(event: str) -> list[tuple[str | None, str]]:
