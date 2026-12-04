@@ -1,6 +1,6 @@
 // The design book's rules, entered by the app's router at /design with no Vue Query: a part that reads cannot mount here.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { computed, type Component } from 'vue';
 import { createMemoryHistory, RouterView } from 'vue-router';
 import { api } from '../api/client';
@@ -33,6 +33,13 @@ const fetchedInputs = vi.hoisted(() => {
     return realFetch(...args);
   };
   return inputs;
+});
+
+// Each case starts with the fetches made at import time and none from an earlier case, so one stray fetch reddens only its own case.
+let importTimeFetchCount: number | undefined;
+beforeEach(() => {
+  importTimeFetchCount ??= fetchedInputs.length;
+  fetchedInputs.length = importTimeFetchCount;
 });
 
 afterEach(() => {
