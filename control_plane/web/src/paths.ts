@@ -13,6 +13,11 @@ export const WAITING_DECISIONS_PATH = '/waiting?type=decision&type=held-default'
 export const UNLOCK_PATH = '/unlock';
 /** The query the access line's Lock leaves on the Unlock screen, so the screen says the login ended. */
 export const UNLOCK_ENDED_QUERY = 'ended';
+export const REPLY_ROUTE_PATH = '/reply/:id';
+
+export function replyPath(id: string): string {
+  return `/reply/${encodeURIComponent(id)}`;
+}
 
 // Each record lives in its kind's collection, the plural RELATION_OF_KIND (memory/graph.py) gives it.
 export const RECORD_COLLECTIONS = {

@@ -7,3 +7,6 @@ export const CODE_FIELD_LOOK = `ml-1.5 rounded-full border border-line bg-card p
 export const OWNER_LINK_LOOK = `text-link no-underline hover:underline ${SQUARE_FOCUS_LOOK} ${FOCUS_LOOK}`;
 /** A quiet button: Lock, Back. */
 export const QUIET_BUTTON_LOOK = `${BTN_BASE} ${BTN_LOOKS.quiet} ${FOCUS_LOOK}`;
+
+/** The owner's own words: a full-width box, as the pages' textarea was. */
+export const WORDS_BOX_LOOK = `mt-1.5 block min-h-24 w-full rounded-[10px] border border-line bg-card px-3 py-2 text-[13.5px] text-ink ${FOCUS_LOOK}`;

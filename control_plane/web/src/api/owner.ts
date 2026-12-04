@@ -34,3 +34,15 @@ export function unlock(code: string): Promise<ReplyResult<OwnerSessionReply>> {
 export function lock(csrf: string): Promise<ReplyResult<OwnerSessionReply>> {
   return settle(api.POST('/api/owner/lock', { body: { csrf }, headers: FORM_HEADERS }));
 }
+
+export function ownerTargetResource(id: string): Resource<ReplyTargetReply> {
+  return { key: ['owner-target', id], load: (signal) => api.GET('/api/owner/targets/{record_id}', { params: { path: { record_id: id } }, signal }) };
+}
+
+export function preview(fields: PreviewForm): Promise<ReplyResult<PreviewReply>> {
+  return settle(api.POST('/api/owner/previews', { body: fields, headers: FORM_HEADERS }));
+}
+
+export function write(fields: WriteForm): Promise<ReplyResult<CliResult>> {
+  return settle(api.POST('/api/owner/writes', { body: fields, headers: FORM_HEADERS }));
+}

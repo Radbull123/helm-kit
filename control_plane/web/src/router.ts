@@ -2,14 +2,15 @@
 import { createRouter, type Router, type RouterHistory, type RouteRecordRaw } from 'vue-router';
 import type { RecordCollection } from './api/resources';
 import { boardNav, BRAND, DECISIONS_NAV, QUESTIONS_NAV } from './frame';
-import { BOARD_ROUTE_PATH, DECISIONS_PATH, HOME_PATH, QUESTIONS_PATH, RECORD_ROUTE_PATH, SEARCH_PATH, UNLOCK_PATH } from './paths';
-import { BOARD_ROUTE, NOT_FOUND_ROUTE, RECORD_ROUTE, UNLOCK_ROUTE } from './routeNames';
+import { BOARD_ROUTE_PATH, DECISIONS_PATH, HOME_PATH, QUESTIONS_PATH, RECORD_ROUTE_PATH, REPLY_ROUTE_PATH, SEARCH_PATH, UNLOCK_PATH } from './paths';
+import { BOARD_ROUTE, NOT_FOUND_ROUTE, RECORD_ROUTE, REPLY_ROUTE, UNLOCK_ROUTE } from './routeNames';
 import BoardScreen from './screens/BoardScreen.vue';
 import DecisionsScreen from './screens/DecisionsScreen.vue';
 import HomeScreen from './screens/HomeScreen.vue';
 import NotFoundScreen from './screens/NotFoundScreen.vue';
 import QuestionsScreen from './screens/QuestionsScreen.vue';
 import RecordScreen from './screens/RecordScreen.vue';
+import ReplyScreen from './screens/ReplyScreen.vue';
 import SearchScreen from './screens/SearchScreen.vue';
 import UnlockScreen from './screens/UnlockScreen.vue';
 
@@ -32,6 +33,7 @@ const routes: readonly RouteRecordRaw[] = [
   { path: SEARCH_PATH, component: SearchScreen, meta: { title: 'Search' } },
   { path: RECORD_ROUTE_PATH, name: RECORD_ROUTE, component: RecordScreen, props: true, sensitive: true, meta: { title: 'Record' } },
   { path: UNLOCK_PATH, name: UNLOCK_ROUTE, component: UnlockScreen, meta: { title: 'Unlock' } },
+  { path: REPLY_ROUTE_PATH, name: REPLY_ROUTE, component: ReplyScreen, props: true, sensitive: true, meta: { title: 'Reply' } },
   { path: '/:unknown(.*)*', name: NOT_FOUND_ROUTE, component: NotFoundScreen, meta: { title: 'Not found' } },
 ];
 
