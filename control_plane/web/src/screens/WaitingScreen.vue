@@ -32,7 +32,6 @@ const WAITING_ROW_LOOK = `${ROW_BASE} border-l-transparent hover:bg-hover`;
 const OPENED_ROW_LOOK = `${ROW_BASE} border-l-accent bg-accent-bg`;
 const route = useRoute();
 const router = useRouter();
-const now = new Date();
 const chosen = computed(() => readChosen(route.query, WAITING_ADDRESS));
 // Every waiting record: the same key as the type chips' read and the top bar's count, so it is asked once.
 const { value: every } = useResource(() => waitingResource({}));
@@ -57,7 +56,7 @@ watch(() => chosen.value.open, (open) => {
 }, { flush: 'post' });
 
 function metaOf(entry: WaitingEntry): string {
-  return [entry.record.id, REASON_LABELS[entry.reason], waited(entry.waits_since, now)].filter((part) => part !== '').join(META_SEPARATOR);
+  return [entry.record.id, REASON_LABELS[entry.reason], waited(entry.waits_since, new Date())].filter((part) => part !== '').join(META_SEPARATOR);
 }
 </script>
 
