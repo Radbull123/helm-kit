@@ -122,6 +122,21 @@ def test_command__when_the_release_asked_for_has_no_compose_file__then_it_refuse
     assert project_files(host_project) == before
 
 
+def test_install__when_no_release_runs_in_docker__then_the_refusal_names_no_release_to_move_to(
+    tmp_path, host_project, install_environ
+):
+    kit = tmp_path / "host-only-kit"
+    tag_release(kit, install_environ, release_files(compose=False), FIRST_RELEASE)
+    before = project_files(host_project)
+
+    outcome = run_helm_kit(["install", "--project", str(host_project), *INSTALL_OPTIONS], install_environ, kit)
+
+    assert outcome.exit_code == 2, outcome.text
+    assert f"release {FIRST_RELEASE} starts the Control Plane on the host with Node.js" in outcome.text
+    assert "such as" not in outcome.text
+    assert project_files(host_project) == before
+
+
 @pytest.mark.parametrize(
     ("node", "npm_present", "engines", "expected"),
     [

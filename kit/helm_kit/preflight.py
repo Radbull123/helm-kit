@@ -64,8 +64,10 @@ COMPOSE_MISSING = (
 )
 NO_COMPOSE_FILE = (
     "release {tag} starts the Control Plane on the host with Node.js, which this helm-kit no longer sets up; install or "
-    "upgrade to a release that runs it in Docker, such as {newest}"
+    "upgrade to a release that runs it in Docker"
 )
+# Said only when the newest release is another release than the refused one, so the refusal never points at itself.
+NEWEST_RELEASE_HINT = ", such as {newest}"
 NODE_MODULES_GONE = (
     "release {tag} starts its front end from {folder}, which is gone, and this helm-kit no longer installs it; stay on "
     "{current}, whose Control Plane runs in Docker"
@@ -270,7 +272,8 @@ class Preflight:
         if tree.has_compose_file:
             return self.docker_refusals()
         if rollback is None:
-            return [Refusal(NO_COMPOSE_FILE.format(tag=tag, newest=newest))]
+            hint = NEWEST_RELEASE_HINT.format(newest=newest) if newest != tag else ""
+            return [Refusal(NO_COMPOSE_FILE.format(tag=tag) + hint)]
         refusals = self.node_refusals(tree.front_end_engines, tag)
         if tree.front_end_engines is not None and not os.path.lexists(rollback.node_modules):
             refusals.append(
