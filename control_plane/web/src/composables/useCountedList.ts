@@ -3,24 +3,29 @@
 import { computed, type ComputedRef } from 'vue';
 import type { ApiProblem } from '../api/client';
 import { firstProblem } from '../api/problems';
-import { collectionResource, type CollectionReply, type ListedCollection, type ListQueries, type RecordReply, type RecordSummary } from '../api/resources';
+import type { Resource } from '../api/resources';
 import type { CountedRequests, FacetItems } from '../lists/facets';
 import { useResource, type ResourceState } from './useResource';
 
-export interface CountedList<Facet extends string> {
-  readonly rows: ComputedRef<readonly RecordReply[] | undefined>;
-  readonly facets: ComputedRef<FacetItems<Facet>>;
+/** What a listed read answers: its items, the records of one collection or the waiting list's entries. */
+export interface ListedReply<Item> {
+  readonly items: readonly Item[];
+}
+
+export interface CountedList<Item, Facet extends string> {
+  readonly rows: ComputedRef<readonly Item[] | undefined>;
+  readonly facets: ComputedRef<FacetItems<Facet, Item>>;
   readonly problem: ComputedRef<ApiProblem | undefined>;
 }
 
-interface FacetRead<Facet extends string> {
+interface FacetRead<Item, Facet extends string> {
   readonly name: Facet;
-  readonly read: ResourceState<CollectionReply>;
+  readonly read: ResourceState<ListedReply<Item>>;
 }
 
 // Each counted filter's items once its read has answered; a filter still loading has none, so its chips show no count yet.
-function facetItemsOf<Facet extends string>(facetReads: readonly FacetRead<Facet>[]): FacetItems<Facet> {
-  const items: Partial<Record<Facet, readonly RecordSummary[]>> = {};
+function facetItemsOf<Item, Facet extends string>(facetReads: readonly FacetRead<Item, Facet>[]): FacetItems<Facet, Item> {
+  const items: Partial<Record<Facet, readonly Item[]>> = {};
   for (const { name, read } of facetReads) {
     const reply = read.value.value;
     if (reply !== undefined) items[name] = reply.items;
@@ -28,11 +33,11 @@ function facetItemsOf<Facet extends string>(facetReads: readonly FacetRead<Facet
   return items;
 }
 
-export function useCountedList<Collection extends ListedCollection, Facet extends string>(
-  collection: Collection, facetNames: readonly Facet[], requests: () => CountedRequests<ListQueries[Collection], Facet>,
-): CountedList<Facet> {
-  const rows = useResource(() => collectionResource(collection, requests().rows));
-  const facetReads = facetNames.map((name) => ({ name, read: useResource(() => collectionResource(collection, requests().facets[name])) }));
+export function useCountedList<Query, Item, Facet extends string>(
+  resourceOf: (query: Query) => Resource<ListedReply<Item>>, facetNames: readonly Facet[], requests: () => CountedRequests<Query, Facet>,
+): CountedList<Item, Facet> {
+  const rows = useResource(() => resourceOf(requests().rows));
+  const facetReads = facetNames.map((name) => ({ name, read: useResource(() => resourceOf(requests().facets[name])) }));
   return {
     rows: computed(() => rows.value.value?.items),
     facets: computed(() => facetItemsOf(facetReads)),

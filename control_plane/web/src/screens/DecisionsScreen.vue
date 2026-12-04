@@ -2,6 +2,7 @@
 // The decisions list: its rows and chip counts come from the API, filtered there; the first 200 are shown unless all are asked for.
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { collectionResource } from '../api/resources';
 import DataTable from '../components/DataTable.vue';
 import Foot from '../components/Foot.vue';
 import ListCell from '../components/ListCell.vue';
@@ -27,7 +28,7 @@ const VERDICTS_LOOK = `${BTN_BASE} ${BTN_LOOKS.quiet}`;
 const route = useRoute();
 const router = useRouter();
 const chosen = computed(() => readChosen(route.query, DECISIONS_ADDRESS));
-const { rows, facets, problem } = useCountedList('decisions', DECISION_FACETS, () => requestsOf(chosen.value));
+const { rows, facets, problem } = useCountedList((query) => collectionResource('decisions', query), DECISION_FACETS, () => requestsOf(chosen.value));
 const matched = computed(() => rows.value ?? []);
 const shown = computed(() => shownRows(matched.value, chosen.value.limit));
 const toolbar = computed(() => chipsOf(chosen.value, facets.value));

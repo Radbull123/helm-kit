@@ -6,7 +6,7 @@ export interface CountedRequests<Query, Facet extends string> {
   readonly rows: Query;
   readonly facets: Readonly<Record<Facet, Query>>;
 }
-export type FacetItems<Facet extends string> = Readonly<Partial<Record<Facet, readonly RecordSummary[]>>>;
+export type FacetItems<Facet extends string, Item = RecordSummary> = Readonly<Partial<Record<Facet, readonly Item[]>>>;
 
 export function withoutFilter<Query extends object>(query: Query, ...names: readonly (keyof Query & string)[]): Query {
   const leftOut: readonly string[] = names;
@@ -32,11 +32,24 @@ export interface ChipRow {
   readonly chips: readonly Chip[];
 }
 
-export function countBy<Group extends string>(items: readonly RecordSummary[], groupOf: (item: RecordSummary) => Group | null): Readonly<Partial<Record<Group, number>>> {
+export function countBy<Item, Group extends string>(items: readonly Item[], groupOf: (item: Item) => Group | null): Readonly<Partial<Record<Group, number>>> {
   const counts: Partial<Record<Group, number>> = {};
   for (const item of items) {
     const group = groupOf(item);
     if (group !== null) counts[group] = (counts[group] ?? 0) + 1;
   }
   return counts;
+}
+
+/** The modules a list offers: memory's, and those of the records its module chips count, sorted. */
+export function offeredModules(memoryModules: readonly string[], moduleFacet: readonly RecordSummary[] | undefined): readonly string[] {
+  const named = [...memoryModules, ...(moduleFacet ?? []).map((item) => item.module)];
+  return [...new Set(named)].filter((name) => name !== '').sort();
+}
+
+/** The module the screen may send: the address's when offered, none when not, and null until the reads that tell have answered. */
+export function offeredModule(written: string, memoryModules: readonly string[] | undefined, moduleFacet: readonly RecordSummary[] | undefined): string | null {
+  if (written === '') return '';
+  if (offeredModules(memoryModules ?? [], moduleFacet).includes(written)) return written;
+  return memoryModules === undefined || moduleFacet === undefined ? null : '';
 }
