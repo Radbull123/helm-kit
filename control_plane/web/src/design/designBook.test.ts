@@ -15,8 +15,11 @@ import { createAppRouter } from '../router';
 
 type BookAction = (book: VueWrapper) => Promise<unknown>;
 
+/** The book section whose data-parts names the part. */
+const sectionOf = (name: string): string => `section[data-parts~="${name}"]`;
+
 const OPENED: BookAction = () => Promise.resolve();
-const PRESS_SAMPLE_FILTER: BookAction = (book) => book.get('section[data-parts~="TextFilter"] form').trigger('submit');
+const PRESS_SAMPLE_FILTER: BookAction = (book) => book.get(`${sectionOf('TextFilter')} form`).trigger('submit');
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -47,7 +50,7 @@ test.each<[string, BookAction]>([
 
 /** The part's instances drawn inside a book section whose data-parts names it. */
 function instancesInOwnSection(book: VueWrapper, part: Component, name: string): VueWrapper[] {
-  const sections = book.findAll(`section[data-parts~="${name}"]`).map((section) => section.element);
+  const sections = book.findAll(sectionOf(name)).map((section) => section.element);
   return book.findAllComponents(part).filter((found) => sections.some((section) => section.contains(found.element)));
 }
 
@@ -83,5 +86,5 @@ test('designBook__when_the_frame_already_shows_a_problem__then_its_samples_still
   const frameSentence = problemSentence({ kind: 'server-down' });
   const book = await openBook({ [FRAME_PROBLEM_SENTENCE as symbol]: computed(() => frameSentence) });
 
-  expect(book.get('section[data-parts~="ScreenProblem"]').text()).toContain(frameSentence);
+  expect(book.get(sectionOf('ScreenProblem')).text()).toContain(frameSentence);
 });
