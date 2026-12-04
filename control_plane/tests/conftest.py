@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, control_plane_project, memory_locations
-from control_plane.tests.docker_runs import LEFT_BEHIND, DockerPane, docker_environ, running_stacks_under
+from control_plane.tests.docker_runs import LEFT_BEHIND, DockerPane, docker_environ, leftover_guard_root, running_stacks_under
 from control_plane.tests.door_runs import HarnessWeb, StandInDocker
 from control_plane.tests.host_runs import HostPane, launch_environ
 from control_plane.tests.record_memory import FIXED_DATE_ENVIRON, RECORD_MEMORY_FILES, SCRUB_MEMORY_FILES, SECRET
@@ -126,11 +126,14 @@ def docker_pane_environ(tmp_path: Path, git_environ: dict[str, str]) -> dict[str
 
 
 @pytest.fixture(scope="session")
-def no_stack_left_by_an_earlier_run(tmp_path_factory: pytest.TempPathFactory) -> None:
+def no_stack_left_by_an_earlier_run(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> None:
     """Fails before anything is built while a stack an earlier run started still runs: a run that was killed cannot stop its own,
     and only the run that started a stack may remove it. A stack counts when its project folder lies under pytest's temporary root."""
     require_docker_daemon()
-    stacks_left = running_stacks_under(tmp_path_factory.getbasetemp().parent, dict(os.environ))
+    guard_root = leftover_guard_root(request.config.option.basetemp, tmp_path_factory.getbasetemp())
+    if guard_root is None:
+        return
+    stacks_left = running_stacks_under(guard_root, dict(os.environ))
     if stacks_left:
         pytest.fail("\n".join(LEFT_BEHIND.format(name=name, folder=folder) for name, folder in stacks_left.items()))
 

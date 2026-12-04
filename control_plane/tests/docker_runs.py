@@ -38,6 +38,14 @@ def docker_environ(folder: Path, home: str) -> dict[str, str]:
     return {**launch_environ(folder, home), "DOCKER_CONFIG": os.environ.get("DOCKER_CONFIG", str(Path.home() / ".docker")), **forwarded}
 
 
+def leftover_guard_root(explicit_basetemp: str | Path | None, run_folder: Path) -> Path | None:
+    """Where the leftover-stack guard looks: the folder holding every run of pytest's own temporary root, or nowhere when the
+    owner gave --basetemp, because that folder's parent is the owner's to choose and could hold a pane the suite never started."""
+    if explicit_basetemp is not None:
+        return None
+    return run_folder.parent
+
+
 def running_stacks_under(root: Path, environ: dict[str, str]) -> dict[str, Path]:
     """The running compose projects whose project folder lies under `root`, as name to folder; no other project is named."""
     listed = ToolRunner(environ).run(["docker", "ps", "--format", RUNNING_STACKS_FORMAT])
