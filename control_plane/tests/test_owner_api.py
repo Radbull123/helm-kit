@@ -95,8 +95,8 @@ def test_owner_write__when_there_is_no_owner_key__then_every_owner_post_but_unlo
 
 OTHER_KEY_TEXT = "o" * MIN_KEY_BYTES
 NOT_A_CODE = "not-a-code"
-LONGER_THAN_A_CODE_LIVES = 10 * 60  # a code lives 5 minutes
-TWELVE_HOURS = 12 * 60 * 60  # a login's longest life, written out so a changed constant in the code goes red here
+CODE_LIFETIME = 5 * 60  # a code's life, written out so a changed constant in the code goes red here
+TWELVE_HOURS = 12 * 60 * 60  # a login's longest life, written out likewise
 LOOPBACK_HOST = f"127.0.0.1:{PUBLIC_PORT}"
 PAGE_UNLOCK, PAGE_LOCK = "/owner/unlock", "/owner/lock"
 NOT_FOUND = {"type": "about:blank", "title": "Not Found", "status": 404}
@@ -147,7 +147,7 @@ def text_that_is_no_code(client: TestClient, clock: MovableClock) -> dict[str, s
 
 def code_older_than_it_lives(client: TestClient, clock: MovableClock) -> dict[str, str]:
     code = fresh_code(clock.now)
-    clock.advance(LONGER_THAN_A_CODE_LIVES)
+    clock.advance(CODE_LIFETIME + 1)
     return {"code": code}
 
 
@@ -186,6 +186,17 @@ def test_unlock__when_the_code_is_refused__then_it_starts_no_login_naming_why_in
 
     assert (refused.status_code, refused.json().get("reason"), "set-cookie" in refused.headers) == (status, reason, False)
     assert attempt_results(owner_project)[lines_before:] == [f"refused: {reason}"]
+
+
+def test_unlock__when_the_code_is_a_second_inside_its_life__then_it_opens_a_login(owner_project, owner_key_set):
+    clock = MovableClock()
+    client = owner_client(owner_app(owner_project, clock=clock))
+    code = fresh_code(clock.now)
+    clock.advance(CODE_LIFETIME - 1)
+
+    granted = unlock(client, code)
+
+    assert (granted.status_code, granted.json()["state"]) == (200, "unlocked")
 
 
 def test_lock__when_the_owner_locks__then_nothing_of_the_login_is_left(owner_project, owner_key_set):
@@ -413,6 +424,17 @@ def preview_after_a_lock(client: TestClient, login: OwnerLogin, clock: MovableCl
 def preview_twelve_hours_later(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
     clock.advance(TWELVE_HOURS)
     return lambda: post_form(client, PREVIEWS, verdict_fields(login.csrf), login.headers())
+
+
+def test_owner_post__when_the_login_is_a_second_inside_its_life__then_it_still_vouches_for_a_preview(owner_project, owner_key_set):
+    clock = MovableClock()
+    client = owner_client(owner_app(owner_project, runner=ScriptedRunner(), clock=clock))
+    login = log_in(client, clock.now)
+    clock.advance(TWELVE_HOURS - 1)
+
+    previewed = post_form(client, PREVIEWS, verdict_fields(login.csrf), login.headers())
+
+    assert previewed.status_code == 200
 
 
 def preview_with_a_wrong_csrf(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
