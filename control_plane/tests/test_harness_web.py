@@ -43,6 +43,10 @@ MAX_FILE_NAME_LENGTH = 255  # one more makes a file system answer ENAMETOOLONG
 UNREADABLE_SETTINGS_FILES = [('{"refresh_seconds": 2,}\n', "is not JSON"), ("[1]\n", "is not a JSON object"),
                              ('[["refresh_seconds", 2]]\n', "is not a JSON object"), ('["ab"]\n', "is not a JSON object")]
 UNREADABLE_SETTINGS_FILE_IDS = ["not JSON", "a JSON list", "a list of pairs", "a list of a two-letter string"]
+# Why a refusal holds, as its sentence says it: the api container writes only below the state folder, in control-pane.
+SETTINGS_FILE_MAY_BE_WRITTEN = "may lie where the Control Plane's api container writes"
+CONTAINERS_WRITE_BELOW_STATE = "may write below the state folder, in its control-pane folder"
+NESTED_MOUNT = "would rest on Docker's mount order"
 
 
 def write_settings_file(project: Path, text: str) -> Path:
@@ -95,7 +99,7 @@ def test_harness_web__when_the_settings_file_names_a_folder__then_it_refuses_say
     refused = run_web(project, web_environ)
 
     assert refused.exit_code == 2, refused
-    assert all(part in refused.stderr for part in (str(settings_file), key, "can write", "HARNESS_WEB_MEMORY_ROOT", "--memory")), refused
+    assert all(part in refused.stderr for part in (str(settings_file), key, SETTINGS_FILE_MAY_BE_WRITTEN, "HARNESS_WEB_MEMORY_ROOT", "--memory")), refused
     assert stand_in_docker.calls() == []
 
 
@@ -115,7 +119,7 @@ def test_harness_web__when_the_settings_file_is_not_a_regular_file__then_it_refu
     refused = run_web(project, web_environ)
 
     assert refused.exit_code == 2, refused
-    assert all(part in refused.stderr for part in (str(settings_file), "not a regular file", "can write")), refused
+    assert all(part in refused.stderr for part in (str(settings_file), "not a regular file", SETTINGS_FILE_MAY_BE_WRITTEN)), refused
     assert stand_in_docker.calls() == []
 
 
@@ -145,7 +149,7 @@ def test_harness_web__when_a_link_stands_where_the_settings_file_folder_belongs_
     refused = run_web(project, {**web_environ, "HARNESS_WEB_SETTINGS_FILE": str(state / "settings folder" / "harness-web.json")})
 
     assert refused.exit_code == 2, refused
-    assert all(part in refused.stderr for part in (str(state / "settings folder"), "not a folder", "can write")), refused
+    assert all(part in refused.stderr for part in (str(state / "settings folder"), "not a folder", SETTINGS_FILE_MAY_BE_WRITTEN)), refused
     assert (state / "settings folder").is_symlink()
     assert stand_in_docker.calls() == []
 
@@ -172,7 +176,7 @@ def test_harness_web__when_the_settings_file_is_one_byte_over_the_limit__then_it
     refused = run_web(project, web_environ)
 
     assert refused.exit_code == 2, refused
-    assert all(part in refused.stderr for part in (str(settings_file), f"larger than {SETTINGS_FILE_BYTE_LIMIT} bytes")), refused
+    assert all(part in refused.stderr for part in (str(settings_file), f"larger than {SETTINGS_FILE_BYTE_LIMIT} bytes", SETTINGS_FILE_MAY_BE_WRITTEN)), refused
     assert stand_in_docker.calls() == []
 
 
@@ -388,6 +392,7 @@ def test_harness_web__when_the_state_folder_and_the_memory_lie_one_inside_the_ot
 
     assert refused.exit_code == 2, refused
     assert "lie one inside the other" in refused.stderr
+    assert NESTED_MOUNT in refused.stderr
     assert overlap.fix in refused.stderr
     assert "state folder" in refused.stderr and "memory" in refused.stderr
     assert stand_in_docker.calls() == []
@@ -513,7 +518,7 @@ def test_harness_web__when_the_state_folder_is_or_holds_what_the_host_runs__then
     refused = run_web(project, web_environ)
 
     assert refused.exit_code == 2, refused
-    assert "the Control Plane's containers may write" in refused.stderr
+    assert CONTAINERS_WRITE_BELOW_STATE in refused.stderr
     assert "such as .harness/state" in refused.stderr
     assert f"is, lies inside or holds {project / host_code.protected}, which the host runs" in refused.stderr
     assert stand_in_docker.calls() == []
@@ -1027,7 +1032,7 @@ def test_harness_web__when_a_link_hides_that_the_state_folder_holds_the_lock_fol
     refused = run_web(project, web_environ)
 
     assert refused.exit_code == 2, refused
-    assert "where harness web keeps its locks" in refused.stderr, refused
+    assert all(part in refused.stderr for part in ("where harness web keeps its locks", CONTAINERS_WRITE_BELOW_STATE)), refused
     assert stand_in_docker.calls() == []
 
 

@@ -50,9 +50,9 @@ STACK_HELD = (
 FOLDER_UNUSABLE = "{folder} cannot be used ({reason}); fix or remove what it names by hand, then run harness web again"
 NOT_A_REGULAR_FILE = "{name} is not a regular file"
 STATE_HOLDS_LOCKS = (
-    "the state folder {state} is or holds {lock_folder}, where harness web keeps its locks, and the state folder is the one mount "
-    "the Control Plane's containers may write; point state_dir in .harness/project.json at a folder of its own, such as "
-    ".harness/state"
+    "the state folder {state} is or holds {lock_folder}, where harness web keeps its locks, and the Control Plane's containers "
+    "may write below the state folder, in its control-pane folder; point state_dir in .harness/project.json at a folder of its "
+    "own, such as .harness/state"
 )
 RELAY_TURN_FAILED = "harness web cannot reach the owner-calls folder {calls} ({reason}); it tries again, and owner writes wait"
 RELAY_NOT_EMPTIED = "harness web could not empty the owner-calls folder {calls} ({reason}); remove what it names by hand"
@@ -76,13 +76,13 @@ GIT_FOLDER_OUTSIDE = (
     "see only the memory folder; use the repository's main checkout as the memory"
 )
 OVERLAP = (
-    "the state folder {state} and the memory {memory} lie one inside the other, so the state folder's read-write mount would "
-    "let the Control Plane's containers write the memory; {fix}"
+    "the state folder {state} and the memory {memory} lie one inside the other, but the Control Plane's containers mount them "
+    "apart, the memory read-only, and a mount inside the other would rest on Docker's mount order; {fix}"
 )
 STATE_HOLDS_HOST_CODE = (
-    "the state folder {state} is, lies inside or holds {protected}, which the host runs, and the state folder is the one mount the "
-    "Control Plane's containers may write; point state_dir in .harness/project.json at a folder of its own, such as "
-    ".harness/state"
+    "the state folder {state} is, lies inside or holds {protected}, which the host runs, and the Control Plane's containers may "
+    "write below the state folder, in its control-pane folder; point state_dir in .harness/project.json at a folder of its own, "
+    "such as .harness/state"
 )
 STACK_RUNNING = (
     "the Control Plane of this project and memory folder is already running{where}; stop it with Ctrl-C in its terminal, "
@@ -166,7 +166,7 @@ def workspace_problem(settings: WebSettings, project: Path) -> str | None:
 
 
 def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
-    """A folder the containers could not use, or a state folder whose read-write mount would open part of the memory."""
+    """A folder the containers could not use, or a state folder that would reach the host's own folders or the memory."""
     reasons = []
     if (workspace_refusal := workspace_problem(settings, mounts.project)) is not None:
         reasons.append(workspace_refusal)

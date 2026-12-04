@@ -30,17 +30,17 @@ ENV_PREFIX = "HARNESS_WEB_"
 SETTINGS_FILE_NOT_JSON = "the settings file {path} is not JSON ({reason}); correct it, or remove it to use the defaults"
 SETTINGS_FILE_NOT_OBJECT = "the settings file {path} is not a JSON object; correct it, or remove it to use the defaults"
 SETTINGS_FILE_NOT_REGULAR = (
-    "the settings file {path} is not a regular file (a link, a folder or another kind of file), and it lies where the "
-    "Control Plane's api container can write, so it is not followed; replace it with a regular file, or remove it to use "
+    "the settings file {path} is not a regular file (a link, a folder or another kind of file), and it may lie where the "
+    "Control Plane's api container writes, so it is not followed; replace it with a regular file, or remove it to use "
     "the defaults"
 )
 SETTINGS_FOLDER_NOT_A_FOLDER = (
-    "the settings file {path} is reached through {folder}, which is not a folder (a link or a file), and it lies where the "
-    "Control Plane's api container can write, so it is not followed; put the file in a real folder, or remove it to use "
+    "the settings file {path} is reached through {folder}, which is not a folder (a link or a file), and it may lie where the "
+    "Control Plane's api container writes, so it is not followed; put the file in a real folder, or remove it to use "
     "the defaults"
 )
 SETTINGS_FILE_CHOOSES_FOLDER = (
-    "the settings file {path} names {keys}, but it lies where the Control Plane's api container can write, so it cannot "
+    "the settings file {path} names {keys}, but it may lie where the Control Plane's api container writes, so it cannot "
     "choose a folder; remove {keys} from it, and give --memory or HARNESS_WEB_MEMORY_ROOT for the memory, or "
     "HARNESS_WEB_WORKSPACE_ROOT for the workspace"
 )
@@ -50,7 +50,7 @@ SETTINGS_FILE_NO_ACCESS = (
 )
 SETTINGS_FILE_FAILED = "the settings file {path} cannot be read ({reason}); deal with that, or remove the file to use the defaults"
 SETTINGS_FILE_TOO_LARGE = (
-    "the settings file {path} is larger than {limit} bytes, and it lies where the Control Plane's api container can write, "
+    "the settings file {path} is larger than {limit} bytes, and it may lie where the Control Plane's api container writes, "
     "so it is not read; shorten it, or remove it to use the defaults"
 )
 SETTINGS_FILE_BYTE_LIMIT = 2**20  # the file holds a handful of short settings; it may lie where the api container writes, so the host reads no more
