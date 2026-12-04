@@ -61,9 +61,11 @@ NOT_ITS_OWN_REPOSITORY = (
     "the memory {memory} lies inside the git repository {toplevel} and is not a repository of its own, and the Control "
     "Plane's containers see only the memory folder, without that repository's git folder; make the memory a repository of its own"
 )
+# The kit's preflight.py copies this sentence and NOT_ITS_OWN_REPOSITORY, and the rule that picks them; change both.
 GIT_FOLDER_OUTSIDE = (
     "the memory {memory} keeps its git folder at {git_folder}, outside the memory folder, and the Control Plane's containers "
-    "see only the memory folder; use the repository's main checkout as the memory"
+    "see only the memory folder; make the memory a repository whose git folder lies inside it, such as its main checkout, "
+    "not a linked worktree or a submodule"
 )
 STATE_INSIDE_MEMORY = (
     "the state folder {state} is or lies inside the memory {memory}, so its control-pane folder, which the Control Plane's "

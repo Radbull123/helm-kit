@@ -351,7 +351,7 @@ def test_harness_web__when_the_memory_is_a_linked_worktree__then_it_refuses_nami
 
     assert refused.exit_code == 2, refused
     assert str((main_memory / ".git").resolve()) in refused.stderr
-    assert "outside the memory folder" in refused.stderr
+    assert all(part in refused.stderr for part in ("outside the memory folder", "not a linked worktree or a submodule")), refused
     assert stand_in_docker.calls() == []
 
 

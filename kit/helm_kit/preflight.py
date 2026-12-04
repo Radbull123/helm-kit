@@ -35,7 +35,7 @@ from helm_kit.project_layout import (
 )
 from helm_kit.project_settings_file import ProjectSettingsFile, profile_folder
 from helm_kit.project_tools import ENVIRONMENT_PROJECT_FILE, UV_ERROR_PREFIX, UV_PLAIN_OUTPUT, UV_VERSION_MARK
-from helm_kit.runner import CommandResult, Runner
+from helm_kit.runner import CommandResult, Runner, git
 from helm_kit.wiring import ProjectWiring
 
 # A missing tool is named before any release is read, so that fix cannot quote the range.
@@ -72,6 +72,18 @@ NEWEST_RELEASE_HINT = ", such as {newest}"
 NODE_MODULES_GONE = (
     "release {tag} starts its front end from {folder}, which is gone, and this helm-kit no longer installs it; stay on "
     "{current}, whose Control Plane runs in Docker"
+)
+# These two and the question that finds them copy mount_refusals in the control plane's launch/compose.py, which the kit may
+# not import; change both. The containers mount the memory folder alone, so its repository must lie wholly inside it.
+MEMORY_REPOSITORY_QUESTION = ("rev-parse", "--show-toplevel", "--git-common-dir")
+MEMORY_INSIDE_ANOTHER_REPOSITORY = (
+    "the memory {memory} lies inside the git repository {toplevel} and is not a repository of its own, and the Control "
+    "Plane's containers see only the memory folder, without that repository's git folder; make the memory a repository of its own"
+)
+MEMORY_GIT_FOLDER_OUTSIDE = (
+    "the memory {memory} keeps its git folder at {git_folder}, outside the memory folder, and the Control Plane's containers "
+    "see only the memory folder; make the memory a repository whose git folder lies inside it, such as its main checkout, "
+    "not a linked worktree or a submodule"
 )
 READ_ONLY_TOOLS = ("git",)
 SECRET_SCAN_TOOL = "gitleaks"
@@ -265,14 +277,29 @@ class Preflight:
         composed = self.runner.run(DOCKER_COMPOSE_COMMAND)
         return [] if composed.ok else [Refusal(COMPOSE_MISSING.format(detail=first_thing_said(composed)))]
 
+    def memory_mount_refusals(self, memory_root: Path) -> list[Refusal]:
+        """A memory the Control Plane's containers could not read history from, mounted alone; none for a memory still to be
+        made, or one git does not answer for, which other checks name."""
+        if not memory_root.is_dir():
+            return []
+        located = git(self.runner, memory_root, *MEMORY_REPOSITORY_QUESTION)
+        if not located.ok:
+            return []
+        toplevel, git_folder = [(memory_root / line).resolve() for line in located.stdout.splitlines()]
+        if not same_folder(toplevel, memory_root):
+            return [Refusal(MEMORY_INSIDE_ANOTHER_REPOSITORY.format(memory=memory_root, toplevel=toplevel))]
+        if not lies_in(git_folder, memory_root):
+            return [Refusal(MEMORY_GIT_FOLDER_OUTSIDE.format(memory=memory_root, git_folder=git_folder))]
+        return []
+
     def control_plane_refusals(
-        self, tree: KitTree, tag: str, newest: str, rollback: RollbackFrom | None = None
+        self, tree: KitTree, tag: str, newest: str, memory_root: Path | None, rollback: RollbackFrom | None = None
     ) -> list[Refusal]:
-        """What the machine must give the target release's Control Plane, judged from that release's own tree: Docker for
-        one that ships the compose file; for one that starts on the host, a refusal of a forward move, and on a rollback
-        the node and the `node_modules` its own launch needs."""
+        """What the machine must give the target release's Control Plane, judged from that release's own tree: Docker, and
+        a memory it can mount alone, for one that ships the compose file; for one that starts on the host, a refusal of a
+        forward move, and on a rollback the node and the `node_modules` its own launch needs."""
         if tree.has_compose_file:
-            return self.docker_refusals()
+            return self.docker_refusals() + ([] if memory_root is None else self.memory_mount_refusals(memory_root))
         if rollback is None:
             hint = NEWEST_RELEASE_HINT.format(newest=newest) if newest != tag else ""
             return [Refusal(NO_COMPOSE_FILE.format(tag=tag) + hint)]
@@ -308,7 +335,9 @@ class Preflight:
                 Refusal(f"{project / CODEX_AGENTS_FILE} is the project's own file; --codex never overwrites it")
             )
         refusals += self.uv_refusals(tree.release_project, tag)
-        refusals += self.control_plane_refusals(tree, tag, newest)
+        # A memory that is not its own repository is memory_refusals' to name; only one that is can still be mounted wrongly.
+        mounted_memory = memory.memory_root if memory.exists() and memory.is_its_own_repo() else None
+        refusals += self.control_plane_refusals(tree, tag, newest, mounted_memory)
         return refusals
 
     def _python3_version(self) -> tuple[str | None, str]:

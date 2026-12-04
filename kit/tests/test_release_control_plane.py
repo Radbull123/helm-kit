@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import shutil
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -22,8 +23,10 @@ from kit.tests.helm_kit_runs import (
     DockerAnswers,
     NodeAnswers,
     front_end_manifest,
+    git_lines,
     install,
     logging_node_tools,
+    make_repo,
     project_files,
     release_files,
     run_helm_kit,
@@ -37,6 +40,9 @@ EMPTY_LOCK = {f"{FRONT_END_FOLDER}/package-lock.json": "{}\n"}
 HOST_LAUNCH_RELEASE = FIRST_RELEASE  # starts its front end on the host: no compose file, a front end stating its Node range
 DOCKER_RELEASE = NEXT_RELEASE  # ships the compose file
 LEFT_BY_THE_UPGRADE = "left-by-the-upgrade"
+MEMORY_FOLDER = "helm-memory"
+# What the refusal of a memory whose git folder lies outside it must carry: the rule, and a fix true for a worktree and a submodule.
+GIT_FOLDER_OUTSIDE_FRAGMENTS = ("keeps its git folder at", "outside the memory folder", "not a linked worktree or a submodule")
 RANGE_FIX = f"install Node.js {VITE_ENGINES}, for example: brew install node"
 MISSING_NODE_FIX = "install Node.js in the range the release's control_plane/web/package.json states"
 NO_RELEASE_FIX = "choose another release"
@@ -115,6 +121,49 @@ def test_command__when_the_release_runs_in_docker_and_docker_or_its_compose_plug
 
     assert outcome.exit_code == 2, outcome.text
     assert all(fragment in outcome.text for fragment in expected), outcome.text
+    assert project_files(host_project) == before
+
+
+def memory_as_a_linked_worktree(project: Path, main_checkout: Path, environ: dict[str, str]) -> None:
+    """The project's memory folder made a linked worktree of the repository at `main_checkout`, whose git folder it is not."""
+    git_lines(main_checkout, environ, "worktree", "add", "--quiet", "--detach", str(project / MEMORY_FOLDER), "HEAD")
+
+
+@pytest.mark.parametrize("command", ["install", "upgrade"])
+def test_command__when_the_memory_keeps_its_git_folder_outside_it__then_it_refuses_before_writing_naming_both(
+    command, tmp_path, host_project, released_kit, install_environ
+):
+    main_checkout = tmp_path / "memory main checkout"
+    if command == "upgrade":
+        assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+        tag_release(released_kit, install_environ, release_files(standard="# STANDARD 2\n"), NEXT_RELEASE)
+        (host_project / MEMORY_FOLDER).rename(main_checkout)
+    else:
+        make_repo(main_checkout, install_environ, {"STANDARD.md": "# STANDARD\n"})
+    memory_as_a_linked_worktree(host_project, main_checkout, install_environ)
+    arguments = ["install", "--project", str(host_project), *INSTALL_OPTIONS] if command == "install" else [command, "--project", str(host_project)]
+    before = project_files(host_project)
+
+    outcome = run_helm_kit(arguments, install_environ, released_kit)
+
+    assert outcome.exit_code == 2, outcome.text
+    assert all(fragment in outcome.text for fragment in (str(host_project / MEMORY_FOLDER), *GIT_FOLDER_OUTSIDE_FRAGMENTS)), outcome.text
+    assert project_files(host_project) == before
+
+
+def test_upgrade__when_the_memory_has_become_a_folder_of_the_host_repository__then_it_refuses_before_writing_naming_that_repository(
+    host_project, released_kit, install_environ
+):
+    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+    tag_release(released_kit, install_environ, release_files(standard="# STANDARD 2\n"), NEXT_RELEASE)
+    shutil.rmtree(host_project / MEMORY_FOLDER / ".git")  # git now answers for the memory from the host project's repository
+    before = project_files(host_project)
+
+    outcome = run_helm_kit(["upgrade", "--project", str(host_project)], install_environ, released_kit)
+
+    assert outcome.exit_code == 2, outcome.text
+    assert all(fragment in outcome.text for fragment in (str(host_project / MEMORY_FOLDER), str(host_project.resolve()),
+                                                         "is not a repository of its own")), outcome.text
     assert project_files(host_project) == before
 
 

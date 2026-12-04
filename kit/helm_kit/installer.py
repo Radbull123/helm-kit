@@ -458,7 +458,7 @@ class Installer:
                 *(Refusal(conflict) for conflict in conflicts),
                 *self.preflight.uv_refusals(target_tree.release_project, target.name),
                 *self.preflight.control_plane_refusals(
-                    target_tree, target.name, newest_release_name(project.kit, target), rollback
+                    target_tree, target.name, newest_release_name(project.kit, target), project.memory_root, rollback
                 ),
             ]
         )
