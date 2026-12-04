@@ -183,6 +183,18 @@ def test_relay__when_a_served_call_is_sent_again_in_a_later_turn__then_the_repea
     assert len(starts(relay)) == 1
 
 
+def test_relay__when_a_call_is_a_link_to_a_host_file_holding_a_valid_call__then_it_answers_refused_and_runs_nothing(relay, tmp_path):
+    host_file = tmp_path / "a host file.json"
+    host_file.write_text(a_call("answer", "Q-billing-0001", "--mode=approve", "--rec-tag=rec:0a1b2c3d"))
+    (relay.calls / f"k1{CALL_SUFFIX}").symlink_to(host_file)
+    (relay.calls / f"k1{MARKER_SUFFIX}").write_text("")
+
+    relay.serve_once()
+
+    assert result_of(relay, "k1").status == "refused"
+    assert starts(relay) == []
+
+
 def test_relay__when_the_owner_s_words_are_not_ascii__then_the_cli_gets_them_unchanged(relay):
     words = "--words=Поки що ні: спершу перевірте рахунок №7 — дякую"
     send(relay, "c1", a_call("answer", "Q-billing-0001", "--mode=answer", "--rec-tag=rec:0a1b2c3d", words))
