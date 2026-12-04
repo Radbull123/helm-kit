@@ -20,7 +20,7 @@ import pytest
 
 from helm_kit.cli import main
 from helm_kit.preflight import NODE_TOOLS
-from helm_kit.project_tools import FRONT_END_FOLDER
+from helm_kit.project_layout import FRONT_END_FOLDER
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
 

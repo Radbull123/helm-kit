@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from helm_kit.project_tools import FRONT_END_FOLDER
+from helm_kit.project_layout import FRONT_END_FOLDER
 from kit.tests.helm_kit_runs import (
     FIRST_RELEASE,
     HARNESS_COMMAND,

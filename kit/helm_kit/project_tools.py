@@ -64,9 +64,6 @@ CODEX_ADAPTER_ARGUMENTS = ("sync-adapters", "--codex-only")
 PANE_QUESTION_ARGUMENTS = ("web", "check")
 PANE_ANSWER = re.compile(r"^control plane: (can serve|cannot serve: (.+))$", re.MULTILINE)
 PANE_NO_ANSWER = "harness web check gave no answer: {detail}"
-# Where a release from before the Control Plane ran in Docker has its front end and its packages; a rollback to one checks them.
-FRONT_END_FOLDER = "control_plane/web"
-NODE_MODULES = "node_modules"
 
 
 def settings_of(environ: Mapping[str, str], names: frozenset[str], prefix: re.Pattern[str]) -> dict[str, str]:

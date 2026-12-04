@@ -45,8 +45,10 @@ from helm_kit.preflight import (
 from helm_kit.project_layout import (
     CODEX_SKILLS_FOLDER,
     CONTROL_FOLDER,
+    FRONT_END_FOLDER,
     HARNESS_FOLDER,
     INSTALL_RECORD_PATH,
+    NODE_MODULES,
     PROJECT_FILE_PATH,
 )
 from helm_kit.project_settings_file import (
@@ -56,8 +58,6 @@ from helm_kit.project_settings_file import (
     stored_profile,
 )
 from helm_kit.project_tools import (
-    FRONT_END_FOLDER,
-    NODE_MODULES,
     UV_SYNC_COMMAND,
     HarnessCli,
     HarnessEnvironment,
