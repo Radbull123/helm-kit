@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+
+import pytest
 
 from control_plane.tests.control_plane_runs import TEST_OWNER_KEY
 from control_plane.tests.owner_page import unlocked_page
@@ -28,6 +31,8 @@ with Path(__file__).with_name("started.jsonl").open("a", encoding="utf-8") as st
 print(json.dumps({"status": "preview"}))
 """
 BEAT_PERIOD_SECONDS = 0.02
+SERVE_BOUND_SECONDS = 5.0  # far above one turn of the relay, which takes milliseconds here
+OUTSIDE_BYTES = "a host file the container cannot reach\n"
 PREVIEW_ANSWER = CliResult(status="preview", preview=CliPreview(statement="Approve the recommendation as written."))
 
 
@@ -147,3 +152,41 @@ def test_relay__when_the_owner_s_words_are_not_ascii__then_the_cli_gets_them_unc
     relay.serve_once()
 
     assert starts(relay) == [["owner", "answer", "Q-billing-0001", "--mode=answer", "--rec-tag=rec:0a1b2c3d", words, "--json"]]
+
+
+def serve_the_unreadable_call_d1(relay: OwnerRelay) -> None:
+    send(relay, "d1", "not a call")
+    relay.serve_once()
+
+
+@pytest.mark.parametrize(("planted_names", "written_name", "act"), [
+    (["d1.result", "d1.result.part"], "d1.result", serve_the_unreadable_call_d1),
+    ([BEAT_FILE], BEAT_FILE, OwnerRelay.beat),
+], ids=["result", "beat"])
+def test_relay__when_the_container_leaves_a_link_where_the_host_writes__then_the_file_outside_keeps_its_bytes(
+        tmp_path, planted_names, written_name, act):
+    relay = relay_over(tmp_path)
+    outside = tmp_path / "outside.txt"
+    outside.write_text(OUTSIDE_BYTES)
+    for name in planted_names:
+        (relay.calls / name).symlink_to(outside)
+
+    act(relay)
+
+    assert outside.read_text() == OUTSIDE_BYTES
+    assert not (relay.calls / written_name).is_symlink()
+    assert (relay.calls / written_name).is_file()
+
+
+def test_relay__when_a_call_is_a_fifo__then_serve_once_returns_and_still_serves_the_next_call(tmp_path):
+    relay = relay_over(tmp_path)
+    os.mkfifo(relay.calls / "e1.call")
+    (relay.calls / "e1.sent").write_text("")
+    send(relay, "e2", a_call("answer", "Q-billing-0001", "--mode=approve", "--rec-tag=rec:0a1b2c3d"))
+
+    serving = threading.Thread(target=relay.serve_once, daemon=True)
+    serving.start()
+    serving.join(SERVE_BOUND_SECONDS)
+
+    assert not serving.is_alive()
+    assert result_of(relay, "e2").status == "preview"

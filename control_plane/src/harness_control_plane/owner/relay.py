@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
+import tempfile
 import time
 import uuid
 from collections.abc import Callable
@@ -28,8 +30,8 @@ BEAT_FILE = "relay.beat"
 CALL_SUFFIX = ".call"
 MARKER_SUFFIX = ".sent"
 RESULT_SUFFIX = ".result"
-PART_SUFFIX = ".part"
 CALL_FILE_MODE = 0o600  # a call carries a live proof
+CALL_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK  # a link is refused, and a FIFO never blocks the relay
 MAX_CALL_TOKENS = 8
 RELAY_ADDED_FLAGS = frozenset({"--json", "--dry-run"})
 PROOF_PATTERN = r"^v1\.[0-9]{1,12}\.[0-9a-f]{64}$"
@@ -130,20 +132,37 @@ class OwnerRelay:
 
     def beat(self) -> None:
         self.beats += 1
-        (self.calls / BEAT_FILE).write_text(str(self.beats))
+        self._replace_into_place(BEAT_FILE, str(self.beats))
 
     def serve_once(self) -> None:
         for marker in sorted(self.calls.glob(f"*{MARKER_SUFFIX}")):
             call_path = marker.with_suffix(CALL_SUFFIX)
-            try:
-                text: str | None = call_path.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError):
-                text = None
+            text = self._read_call(call_path)
             call_path.unlink(missing_ok=True)
             marker.unlink(missing_ok=True)
-            part = marker.with_suffix(RESULT_SUFFIX + PART_SUFFIX)
-            part.write_text(self._result_for(text).model_dump_json(), encoding="utf-8")
-            os.replace(part, marker.with_suffix(RESULT_SUFFIX))
+            self._replace_into_place(marker.with_suffix(RESULT_SUFFIX).name, self._result_for(text).model_dump_json())
+
+    @staticmethod
+    def _read_call(call_path: Path) -> str | None:
+        """Only a regular file is read: the container can leave a link, a FIFO or anything else under a call's name."""
+        try:
+            descriptor = os.open(call_path, CALL_OPEN_FLAGS)
+        except OSError:
+            return None
+        with os.fdopen(descriptor, "rb") as opened:
+            if not stat.S_ISREG(os.fstat(opened.fileno()).st_mode):
+                return None
+            try:
+                return opened.read().decode("utf-8")
+            except (OSError, UnicodeDecodeError):
+                return None
+
+    def _replace_into_place(self, name: str, text: str) -> None:
+        """A fresh file moved over `name`: os.replace swaps a link the container left there instead of writing through it."""
+        descriptor, fresh_path = tempfile.mkstemp(dir=self.calls)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as fresh:
+            fresh.write(text)
+        os.replace(fresh_path, self.calls / name)
 
     def _result_for(self, text: str | None) -> CliResult:
         try:
