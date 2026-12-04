@@ -48,7 +48,7 @@ function capitalised(word: string): string {
 }
 
 // Local time, as main's stamp_text wrote it.
-function readTime(moment: string): string {
+export function readTime(moment: string): string {
   const read = new Date(moment);
   const padded = (part: number) => String(part).padStart(TIME_PART_DIGITS, '0');
   return `${read.getFullYear()}-${padded(read.getMonth() + 1)}-${padded(read.getDate())} `

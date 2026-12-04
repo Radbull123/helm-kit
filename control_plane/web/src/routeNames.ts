@@ -2,3 +2,4 @@
 export const NOT_FOUND_ROUTE = 'not-found';
 export const RECORD_ROUTE = 'record';
 export const BOARD_ROUTE = 'board';
+export const UNLOCK_ROUTE = 'unlock';

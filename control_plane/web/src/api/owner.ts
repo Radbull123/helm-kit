@@ -1,0 +1,26 @@
+// The owner's calls: the access read and the owner-session read as resources, and the owner POSTs, each a urlencoded form sent
+// same-origin and settled to one reply or one problem.
+import { api, settle, type ReplyResult } from './client';
+import type { Resource } from './resources';
+import type { components } from './types.gen';
+
+type Schemas = components['schemas'];
+export type AccessReply = Schemas['AccessReply'];
+export type OwnerSessionReply = Schemas['OwnerSessionReply'];
+
+// With this type openapi-fetch's default body serializer writes URLSearchParams, the form the server's strict reader takes.
+export const FORM_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded' } as const;
+/** One key for the login's state, so an unlock or a lock puts its reply where every part reads it. */
+export const OWNER_SESSION_KEY = ['owner-session'] as const;
+
+export function accessResource(): Resource<AccessReply> {
+  return { key: ['access'], load: (signal) => api.GET('/api/access', { signal }) };
+}
+
+export function ownerSessionResource(): Resource<OwnerSessionReply> {
+  return { key: OWNER_SESSION_KEY, load: (signal) => api.GET('/api/owner/session', { signal }) };
+}
+
+export function unlock(code: string): Promise<ReplyResult<OwnerSessionReply>> {
+  return settle(api.POST('/api/owner/unlock', { body: { code }, headers: FORM_HEADERS }));
+}

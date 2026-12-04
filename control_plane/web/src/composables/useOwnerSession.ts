@@ -1,0 +1,36 @@
+// What every owner part reads: whether owner writes are on, and, on the owner host only, this browser's login; an unlock or a lock
+// puts the reply it answered with in place, so every part shows the new state at once.
+import { useQueryClient } from '@tanstack/vue-query';
+import { computed, inject, type ComputedRef } from 'vue';
+import type { ApiProblem } from '../api/client';
+import { accessResource, OWNER_SESSION_KEY, ownerSessionResource, type AccessReply, type OwnerSessionReply } from '../api/owner';
+import { isOwnerHost, ownerOrigin, PAGE_PLACE } from '../owner/ownerOrigin';
+import { useResource } from './useResource';
+
+export interface OwnerSessionState {
+  readonly access: ComputedRef<AccessReply | undefined>;
+  readonly session: ComputedRef<OwnerSessionReply | undefined>;
+  readonly problem: ComputedRef<ApiProblem | undefined>;
+  readonly onOwnerHost: boolean;
+  readonly ownerOrigin: string;
+  readonly adopt: (reply: OwnerSessionReply) => void;
+}
+
+export function useOwnerSession(): OwnerSessionState {
+  const place = inject(PAGE_PLACE, () => window.location, true);
+  const onOwnerHost = isOwnerHost(place);
+  const queryClient = useQueryClient();
+  const { value: access, problem: accessProblem } = useResource(accessResource);
+  // Off the owner host the session read would only be refused for its host, and without a key it does not exist.
+  const { value: session, problem: sessionProblem } = useResource(ownerSessionResource, () => onOwnerHost && access.value?.writes === 'on');
+  return {
+    access,
+    session,
+    problem: computed(() => accessProblem.value ?? sessionProblem.value),
+    onOwnerHost,
+    ownerOrigin: ownerOrigin(place),
+    adopt: (reply) => {
+      queryClient.setQueryData(OWNER_SESSION_KEY, reply);
+    },
+  };
+}

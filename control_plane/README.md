@@ -143,7 +143,7 @@ harness/bin/harness web unlock
 
 ```text
 Unlock code: XXXX-XXXX-XXXX-XXXX
-Valid for 5 minutes, once. Type it at http://helm-cp.localhost:<port>/owner/unlock
+Valid for 5 minutes, once. Type it at http://helm-cp.localhost:<port>/unlock
 ```
 
 It refuses, exit 2, and prints no code, when that Control Plane is not running (`the Control Plane of this project is not running for <memory>; start it with: harness web (with the same --memory, if you used one), then run unlock again`) or is still starting (`the Control Plane of this project is starting; run harness web unlock again in a few seconds`). A settings file that is not a JSON object is refused the same way, exit 2, with the `harness web` sentence for it. So is a setting that is no valid value, such as a `--memory` that is no memory folder or `port` 0 in the settings file: `harness web unlock: <setting>: <reason>; harness web unlock --help says what each option takes`, the setting named as it was typed.

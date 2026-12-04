@@ -46,3 +46,8 @@ export function refusalSentence(problem: ApiProblem, ownerOrigin: string): strin
   const known = Object.hasOwn(sentences, problem.reason) ? sentences[problem.reason] : undefined;
   return known ?? problemSentence(problem);
 }
+
+/** The server pages' read-only line, word for word, so both doors say the same. */
+export function readOnlyLine(envFile: string | null): string {
+  return `Read-only. Answering here is off: it needs the owner-writes package and HELM_CONTROL_PLANE_ENCRYPTION_KEY in ${envFile ?? '.env'}.`;
+}
