@@ -1,10 +1,11 @@
 // The waiting list on screen: what its address offers, the reads it asks the API for, its chips, the opened item and its
 // neighbours, how long an item has waited and what the owner is asked. Which records wait, and why, is the server's.
-import type { WaitingEntry, WaitingListQuery, WaitingReason } from '../api/resources';
+import type { RecordKind, RecordReply, WaitingEntry, WaitingListQuery, WaitingReason } from '../api/resources';
 import { countBy, offeredModules, withoutFilter, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
 import { addressOf, hrefOf, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { NO_PRIORITY, PRIORITY_GROUPS, priorityGroup } from '../lists/recordGroups';
 import { WAITING_PATH } from '../paths';
+import { textSectionsOf } from '../record/recordFacts';
 import { createdDay } from '../record/recordLabels';
 import { REASON_LABELS, WAITING_REASONS } from './reasonLabels';
 
@@ -108,4 +109,43 @@ export function waited(waitsSince: string | null, now: Date): string {
   const days = Math.round((today - Date.parse(since)) / MILLISECONDS_PER_DAY);
   if (days === 0) return TODAY;
   return days === 1 ? ONE_DAY : `${days} days`;
+}
+
+const QUESTION_SECTION = 'Question';
+// The heading each kind's writer puts options under: `harness ask` for a question, `harness escalate` for an escalation.
+const OPTIONS_SECTION_OF_KIND: Readonly<Partial<Record<RecordKind, string>>> = { question: 'Options the team sees', escalation: 'Options' };
+const DECISION_SECTION = 'Decision';
+
+/** One text the owner is asked about, with the record it comes from, whose mentions link its ids. */
+export interface AskedText {
+  readonly text: string;
+  readonly source: RecordReply;
+}
+
+function askedIn(source: RecordReply | null | undefined, name: string | undefined): AskedText | null {
+  if (!source || name === undefined) return null;
+  const section = textSectionsOf(source).find((shown) => shown.name === name);
+  return section === undefined ? null : { text: section.text, source };
+}
+
+export function questionOf(entry: WaitingEntry): AskedText | null {
+  return entry.record.kind === 'question' ? askedIn(entry.record, QUESTION_SECTION) : null;
+}
+
+/** The escalation's options when the item waits under one, else the record's own, each from its writer's heading. */
+export function optionsOf(entry: WaitingEntry): AskedText | null {
+  const source = entry.escalation ?? entry.record;
+  return askedIn(source, OPTIONS_SECTION_OF_KIND[source.kind]);
+}
+
+/** What an answer or a verdict approves: the bound record's own section, as the server names it. */
+export function approvedOf(entry: WaitingEntry): AskedText | null {
+  const bound = [entry.record, entry.escalation, entry.held_answer].find((candidate) => candidate?.id === entry.bound.id);
+  return askedIn(bound, entry.bound_section);
+}
+
+/** A lead's held answer, unless the reply binds to it, when the approved text already shows it. */
+export function heldOf(entry: WaitingEntry): AskedText | null {
+  const held = entry.held_answer;
+  return held === null || held.id === entry.bound.id ? null : askedIn(held, DECISION_SECTION);
 }
