@@ -4,9 +4,12 @@ never decides who waits; the old pages draw from this same rule until they are r
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from typing import Any
 
+from harness_control_plane.api.listing import FilterRule, ListingRules, SortColumn, module_is, priority_is
 from harness_control_plane.api.reading import record_reply
-from harness_control_plane.api.record_keys import PENDING_REVIEW, is_open_question
+from harness_control_plane.api.record_keys import (PENDING_REVIEW, PRIORITY_FILTERS, created_day, is_open_question,
+                                                   priority_group)
 from harness_control_plane.api.replies import RecordRef, WaitingEntry, WaitingReason, WaitingReply
 from harness_control_plane.memory.graph import MemoryIndex
 from harness_control_plane.memory.records import Record, text_list
@@ -110,6 +113,36 @@ class WaitingWalk:
 def waiting_records(index: MemoryIndex) -> list[Waiting]:
     """Each record that waits for the owner, once, under the first reason that holds it."""
     return WaitingWalk(index).walk()
+
+
+def reason_in(reasons: list[WaitingReason]) -> Callable[[Waiting], bool]:
+    return lambda waiting: waiting.reason in reasons
+
+
+def of_record(rule: FilterRule) -> FilterRule:
+    """A record's filter rule, applied to the record an entry shows, never to the escalation or decision it rests on."""
+    def on_record(value: Any) -> Callable[[Waiting], bool]:
+        predicate = rule(value)
+        return lambda waiting: predicate(waiting.record)
+
+    return on_record
+
+
+def since_day(waiting: Waiting) -> str:
+    return created_day(waiting.since_record)
+
+
+def priority_then_oldest(waiting: Waiting) -> tuple[int, bool, str]:
+    """P0 to P3, then none; within a group the oldest wait first, an undated one last."""
+    day = since_day(waiting)
+    return PRIORITY_FILTERS.index(priority_group(waiting.record.front.get("priority"))), not day, day
+
+
+WAITING_RULES = ListingRules(
+    filters={"reason": reason_in, "module": of_record(module_is), "priority": of_record(priority_is)},
+    sorts={"priority": SortColumn(key=priority_then_oldest),
+           "since": SortColumn(key=since_day, is_empty=lambda waiting: not since_day(waiting))},
+)
 
 
 def waiting_entry(index: MemoryIndex, waiting: Waiting) -> WaitingEntry:

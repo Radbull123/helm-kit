@@ -2437,7 +2437,12 @@ export interface operations {
     };
     waiting_api_waiting_get: {
         parameters: {
-            query?: never;
+            query?: {
+                reason?: ("escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision")[];
+                module?: string | null;
+                priority?: ("P0" | "P1" | "P2" | "P3" | "none") | null;
+                sort?: "priority" | "since" | "-since";
+            };
             header?: never;
             path?: never;
             cookie?: never;

@@ -19,7 +19,7 @@ from harness_control_plane.api.reading import collection_reply, memory_reply, re
 from harness_control_plane.api.replies import (AccessReply, CollectionReply, MemoryReply, RecordReply, SettingsReply,
                                                WaitingReply)
 from harness_control_plane.api.responses import API_REPLY_HEADERS, ScrubbedJSONResponse
-from harness_control_plane.api.waiting import waiting_records, waiting_reply
+from harness_control_plane.api.waiting import WAITING_RULES, waiting_records, waiting_reply
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.memory.graph import RELATION_OF_KIND
 from harness_control_plane.memory.records import Kind
@@ -80,7 +80,7 @@ COLLECTION_QUERIES: dict[Kind, CollectionBinding] = {
     "action": NO_QUERY,
 }
 RECORDS_QUERY = CollectionBinding(query_model=RecordQuery, rules=RECORD_RULES)
-WAITING_QUERY = CollectionBinding(query_model=WaitingQuery, rules=NO_RULES)
+WAITING_QUERY = CollectionBinding(query_model=WaitingQuery, rules=WAITING_RULES)
 
 
 def collection_endpoint(kind: Kind, binding: CollectionBinding) -> Callable[..., CollectionReply]:

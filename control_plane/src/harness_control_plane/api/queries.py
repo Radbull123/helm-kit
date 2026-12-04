@@ -8,6 +8,7 @@ from pydantic import Field, StringConstraints
 
 from harness_control_plane.api.listing import DECISION_COLUMNS, DESCENDING_MARK, QUESTION_COLUMNS
 from harness_control_plane.api.record_keys import DECISION_AUTHORS, PRIORITY_FILTERS
+from harness_control_plane.api.replies import WaitingReason
 from harness_control_plane.models import FrozenModel
 
 FILTER_TEXT_MAX = 200
@@ -31,6 +32,8 @@ def both_directions(keys: Iterable[str]) -> tuple[str, ...]:
 TaskSort = Literal["priority", "created", "-created", "id", "-id"]
 QuestionSort = Literal[both_directions(QUESTION_COLUMNS)]
 DecisionSort = Literal[both_directions(DECISION_COLUMNS)]
+# The old page's three orders: priority, oldest and newest wait.
+WaitingSort = Literal["priority", "since", "-since"]
 
 
 class NoQuery(FrozenModel):
@@ -69,4 +72,9 @@ class RecordQuery(FrozenModel):
 
 
 class WaitingQuery(FrozenModel):
-    """The waiting list's filters and order: what the Waiting screen offers, and nothing else."""
+    """The waiting list's filters and order: what the Waiting screen offers, and nothing else; priority order unless asked."""
+
+    reason: Annotated[list[WaitingReason], Field(max_length=FILTER_VALUES_MAX)] = []
+    module: FilterText | None = None
+    priority: PriorityGroup | None = None
+    sort: WaitingSort = "priority"
