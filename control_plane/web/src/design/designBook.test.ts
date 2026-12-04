@@ -1,13 +1,15 @@
 // The design book's rules, entered by the app's router at /design with no Vue Query: a part that reads cannot mount here.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { Component } from 'vue';
+import { computed, type Component } from 'vue';
 import { createMemoryHistory, RouterView } from 'vue-router';
 import { api } from '../api/client';
+import { problemSentence } from '../api/problems';
 import Label from '../components/Label.vue';
 import { LABEL_LOOKS, PILL_LOOKS, PRI_LOOKS } from '../components/looks';
 import Pill from '../components/Pill.vue';
 import Pri from '../components/Pri.vue';
+import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import { DESIGN_PATH } from '../paths';
 import { createAppRouter } from '../router';
 
@@ -74,4 +76,12 @@ test('designBook__when_drawn__then_every_shared_part_has_a_sample_under_its_name
 
   // At least one part found, so a glob that matches nothing cannot pass with nothing missing.
   expect([parts.length > 0, missing]).toEqual([true, []]);
+});
+
+test('designBook__when_the_frame_already_shows_a_problem__then_its_samples_still_show_it', async () => {
+  // The frame's sentence is made as App.vue makes it, so rewording it cannot let the test pass without the book's own provide.
+  const frameSentence = problemSentence({ kind: 'server-down' });
+  const book = await openBook({ [FRAME_PROBLEM_SENTENCE as symbol]: computed(() => frameSentence) });
+
+  expect(book.get('section[data-parts~="ScreenProblem"]').text()).toContain(frameSentence);
 });

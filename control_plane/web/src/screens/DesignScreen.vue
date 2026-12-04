@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // The design book: the shared parts drawn from invented samples, so a screen and the book show one look.
+import { computed, provide } from 'vue';
 import Box from '../components/Box.vue';
 import Card from '../components/Card.vue';
 import DataTable from '../components/DataTable.vue';
@@ -26,9 +27,13 @@ import {
   BOOK_RULES, CELL_HEADINGS, colourTokens, lookNames, SAMPLE_CARDS, SAMPLE_EXTERNAL_LINK, SAMPLE_FACTS, SAMPLE_NAV, SAMPLE_NAV_CURRENT,
   SAMPLE_PROBLEMS, SAMPLE_ROWS, SAMPLE_SECTIONS, SAMPLE_TOOL_ROWS, UNLISTED_PRIORITIES, UNLISTED_STATUS,
 } from '../design/samples';
+import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import type { SortDirection } from '../lists/sortChoice';
 import { QUESTIONS_PATH } from '../paths';
 import themeText from '../styles/theme.css?raw';
+
+// The frame's sentence must not hide a sample: the book shows every problem sentence there is.
+provide(FRAME_PROBLEM_SENTENCE, computed(() => undefined));
 
 const swatches = colourTokens(themeText).map((name) => ({ name, style: { background: `var(--color-${name})` } }));
 const pillSamples = [...lookNames(PILL_LOOKS), UNLISTED_STATUS];
