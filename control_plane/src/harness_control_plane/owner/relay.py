@@ -127,8 +127,9 @@ class RelayRunner:
 
 def open_folder_under(anchor: Path, folder: Path) -> int:
     """A descriptor on `folder`, reached from `anchor`, which the container cannot replace, one real directory at a time."""
+    steps = folder.relative_to(anchor).parts
     folder_fd = os.open(anchor, os.O_RDONLY | os.O_DIRECTORY)
-    for step in folder.relative_to(anchor).parts:
+    for step in steps:
         try:
             step_fd = _open_or_make_folder(step, folder_fd)
         finally:
