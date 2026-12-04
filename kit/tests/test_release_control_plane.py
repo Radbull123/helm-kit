@@ -297,7 +297,7 @@ def release_with_a_front_end(standard: str) -> dict[str, str]:
 
 
 @pytest.mark.parametrize("command", ["install", "upgrade", "rollback"])
-def test_command__when_the_releases_ship_the_compose_file__then_it_needs_no_node_or_npm_and_installs_no_node_modules(
+def test_command__when_the_releases_ship_the_compose_file__then_it_installs_no_front_end(
     command, tmp_path, host_project, install_environ
 ):
     starts = tmp_path / "node-and-npm-starts"
@@ -354,7 +354,7 @@ class NoDockerNoNode(NodeAnswers):
         return None if tool == "docker" else super().find(tool)
 
 
-def test_upgrade__when_the_project_stands_at_the_release_asked_for__then_it_applies_only_the_project_file_and_asks_nothing_of_docker_or_node(
+def test_upgrade__when_the_project_stands_at_the_release_asked_for__then_nothing_changes_and_docker_and_node_are_not_asked(
     tmp_path, host_project, install_environ
 ):
     kit = tmp_path / "docker-kit"

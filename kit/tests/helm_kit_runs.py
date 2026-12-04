@@ -118,7 +118,7 @@ UV_OUTSIDE_RANGE = CommandResult(
     "error: Required uv version `>=99` does not match the running version `0.13.3`. "
     "Update `uv` by running `uv self update`.\n",
 )
-# The version the logging node and the scripted `NodeAnswers` report: inside the range a release's front end states.
+# The version the logging node reports: inside the range a release's front end states.
 STAND_IN_NODE_VERSION = "22.12.0"
 # What install finds as docker when a test is not `docker`: it answers only the compose plugin's version, so no kit test
 # needs Docker on the machine.
