@@ -301,20 +301,20 @@ def test_command__when_the_releases_ship_the_compose_file__then_it_needs_no_node
     command, tmp_path, host_project, install_environ
 ):
     starts = tmp_path / "node-and-npm-starts"
-    environ = with_logging_node_tools(install_environ, tmp_path / "logging-bin", starts)
+    watched_environ = with_logging_node_tools(install_environ, tmp_path / "logging-bin", starts)
     kit = tmp_path / "docker-kit"
     tag_release(kit, install_environ, release_with_a_front_end("# STANDARD 1\n"), FIRST_RELEASE)
-    no_node = NodeAnswers(environ, node_version=None, npm_present=False)
+    no_node = NodeAnswers(watched_environ, node_version=None, npm_present=False)
     install_arguments = ["install", "--project", str(host_project), *INSTALL_OPTIONS]
     if command == "install":
-        outcome = run_helm_kit(install_arguments, environ, kit, runner=no_node)
+        outcome = run_helm_kit(install_arguments, watched_environ, kit, runner=no_node)
     else:
-        assert run_helm_kit(install_arguments, environ, kit, runner=no_node).exit_code == 0
+        assert run_helm_kit(install_arguments, watched_environ, kit, runner=no_node).exit_code == 0
         tag_release(kit, install_environ, release_with_a_front_end("# STANDARD 2\n"), NEXT_RELEASE)
         if command == "rollback":
-            upgraded = run_helm_kit(["upgrade", "--project", str(host_project)], environ, kit, runner=no_node)
+            upgraded = run_helm_kit(["upgrade", "--project", str(host_project)], watched_environ, kit, runner=no_node)
             assert upgraded.exit_code == 0, upgraded.text
-        outcome = run_helm_kit([command, "--project", str(host_project)], environ, kit, runner=no_node)
+        outcome = run_helm_kit([command, "--project", str(host_project)], watched_environ, kit, runner=no_node)
 
     assert outcome.exit_code == 0, outcome.text
     assert not (host_project / WEB / "node_modules").exists()
