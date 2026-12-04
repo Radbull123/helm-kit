@@ -88,14 +88,34 @@ REFUSAL_CASES = (
         refused_line="refused: unknown revision 'no-such-revision' in the memory repo",
     ),
 )
+
+
+class UsageErrorCase(BaseModel):
+    """A command line the parser cannot read, and the part of its error that names the argument."""
+
+    model_config = ConfigDict(frozen=True)
+
+    case_id: str
+    words: tuple[str, ...]
+    named: str
+
+
 # argparse's own words: each case asserts only the part that names the argument, since the usage text is the library's.
-USAGE_ERRORS = {
-    "unknown-flag": (("status", "billing", "--bogus"), "harness: error: unrecognized arguments: --bogus"),
-    "missing-required": (("ask", "billing", "--priority", "P1"), "harness ask: error: the following arguments are required: --question"),
-    "invalid-choice": (("ask", "billing", "--question", "Which year?", "--priority", "P9"), "harness ask: error: argument --priority: invalid choice: 'P9'"),
-    "digest-no-action": (("digest",), "harness digest: error: the following arguments are required: digest_action"),
-    "no-command": ((), "harness: error: the following arguments are required: command"),
-}
+USAGE_ERRORS = (
+    UsageErrorCase(case_id="digest-no-action", words=("digest",), named="harness digest: error: the following arguments are required: digest_action"),
+    UsageErrorCase(
+        case_id="invalid-choice",
+        words=("ask", "billing", "--question", "Which year?", "--priority", "P9"),
+        named="harness ask: error: argument --priority: invalid choice: 'P9'",
+    ),
+    UsageErrorCase(
+        case_id="missing-required",
+        words=("ask", "billing", "--priority", "P1"),
+        named="harness ask: error: the following arguments are required: --question",
+    ),
+    UsageErrorCase(case_id="no-command", words=(), named="harness: error: the following arguments are required: command"),
+    UsageErrorCase(case_id="unknown-flag", words=("status", "billing", "--bogus"), named="harness: error: unrecognized arguments: --bogus"),
+)
 
 
 class ProjectProblemCase(BaseModel):
@@ -147,12 +167,11 @@ def test_refusal__when_the_command_is_refused__then_it_exits_1_with_its_refused_
     assert_unchanged(outcome)
 
 
-@pytest.mark.parametrize("case_id", sorted(USAGE_ERRORS))
-def test_usage_error__when_the_command_line_does_not_parse__then_it_exits_2_naming_the_argument_and_writes_nothing(case_id, base_project, run_environ):
-    words, named = USAGE_ERRORS[case_id]
-    outcome = run_harness(base_project, run_environ, words, RunWindow.opened())
+@pytest.mark.parametrize("case", USAGE_ERRORS, ids=lambda case: case.case_id)
+def test_usage_error__when_the_command_line_does_not_parse__then_it_exits_2_naming_the_argument_and_writes_nothing(case, base_project, run_environ):
+    outcome = run_harness(base_project, run_environ, case.words, RunWindow.opened())
     assert (outcome.exit_code, outcome.stdout) == (2, "")
-    assert named in outcome.stderr.splitlines()[-1]
+    assert case.named in outcome.stderr.splitlines()[-1]
     assert_unchanged(outcome)
 
 
