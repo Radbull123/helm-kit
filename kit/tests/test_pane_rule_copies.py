@@ -183,8 +183,21 @@ def test_owner_proof__when_the_pane_and_the_cli_read_the_same_key__then_the_cli_
     monkeypatch.delenv(KEY_NAME, raising=False)
     assert (pane_key is None) == (case_id in NO_KEY_ROWS)
     action = answer_action(base_project, "answer" if source.words else "approve", source.words)
-    # With no key the pane would start nothing; a proof made with the test's key lets the CLI reach its own key check.
+    # These rows compare only the two key readers, so the CLI gets the OS variable the pane read (the pane's launch drops
+    # it, pinned below). With no key the pane would start nothing; the test's key signs so the CLI reaches its key check.
     added = {KEY_NAME: os_value_of(source, key)} if source.in_os_environment else {}
     result = owner_dry_run(base_project, run_environ, action, key, pane_key or key.owner_key(), added)
     expected = (KEY_KEPT_BY_THE_PANE, ACCEPTED, "") if pane_key else ("no key", "refused", KEY_MISSING)
     assert (KEY_KEPT_BY_THE_PANE if pane_key else "no key", result["status"], result["reason"]) == expected
+
+
+# A difference between the copies today: the pane reads the key from its OS environment and offers owner writes, but its
+# launch does not pass that variable to the CLI, which then finds no key and refuses.
+def test_owner_proof__when_the_key_is_only_in_the_panes_os_environment__then_the_cli_launched_as_the_pane_launches_it_refuses(base_project, run_environ, monkeypatch):
+    key = ThrowawayKey.made()
+    write_env_file(base_project, "")
+    monkeypatch.setenv(KEY_NAME, key.text.get_secret_value())
+    pane_key = OwnerKeySettings.from_workspace(base_project).owner_key()
+    monkeypatch.delenv(KEY_NAME)
+    result = owner_dry_run(base_project, run_environ, answer_action(base_project), key, pane_key or key.owner_key(), {})
+    assert (KEY_KEPT_BY_THE_PANE if pane_key else "no key", result["status"], result["reason"]) == (KEY_KEPT_BY_THE_PANE, "refused", KEY_MISSING)
