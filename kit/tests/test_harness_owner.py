@@ -17,7 +17,6 @@ from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME
 from harness_control_plane.owner.runner import owner_proof, owner_tokens
 from kit.tests.harness_runs import (
     OUTCOMES,
-    OwnerLaunch,
     RunWindow,
     ThrowawayKey,
     answer_action,
@@ -25,11 +24,10 @@ from kit.tests.harness_runs import (
     assert_unchanged,
     git_spy_log,
     install_pre_commit_hook,
+    keyed_launch,
     own_tag,
-    owner_launch,
     run_owner,
     with_git_spy,
-    write_env_file,
 )
 
 PINS = OUTCOMES / "owner"
@@ -105,12 +103,6 @@ def refused_line(reason: str) -> dict:
     }
 
 
-def keyed_launch(project: Path, environ: dict[str, str], action: AnswerAction | VerdictAction, **launch_options: object) -> OwnerLaunch:
-    key = ThrowawayKey.made()
-    write_env_file(project, key.env_line())
-    return owner_launch(project, environ, action, key, **launch_options)
-
-
 @pytest.mark.parametrize("case_id", sorted(ACTIONS))
 def test_owner_call__when_the_proof_is_valid__then_it_writes_the_pinned_commits_and_prints_the_pinned_json_line(case_id, base_project, run_environ):
     window = RunWindow.opened()
@@ -139,10 +131,9 @@ def test_owner_call__when_it_is_a_dry_run__then_it_prints_the_preview_and_change
 @pytest.mark.parametrize("case", PROOF_CASES, ids=lambda case: case.case_id)
 def test_owner_call__when_the_proof_is_not_valid__then_it_is_refused_with_its_reason_before_the_arguments_are_read(case, base_project, run_environ, tmp_path):
     key = ThrowawayKey.made(case.key_length) if case.key_length else ThrowawayKey.made()
-    write_env_file(base_project, key.env_line())
     action = answer_action(base_project)
     proof = case.proof(key, owner_tokens(action))
-    launch = with_git_spy(owner_launch(base_project, run_environ, action, key, proof=proof, extra_words=case.extra_words), tmp_path)
+    launch = with_git_spy(keyed_launch(base_project, run_environ, action, key, proof=proof, extra_words=case.extra_words), tmp_path)
     outcome = run_owner(base_project, run_environ, launch, RunWindow.opened())
     assert (outcome.exit_code, json.loads(outcome.stdout), outcome.stderr) == (1, refused_line(case.reason), "")
     assert_unchanged(outcome)
@@ -151,8 +142,7 @@ def test_owner_call__when_the_proof_is_not_valid__then_it_is_refused_with_its_re
 
 def test_owner_call__when_it_runs_git__then_no_git_process_sees_the_key_or_the_proof(base_project, run_environ, tmp_path):
     key = ThrowawayKey.made()
-    write_env_file(base_project, key.env_line())
-    launch = owner_launch(base_project, run_environ, answer_action(base_project), key)
+    launch = keyed_launch(base_project, run_environ, answer_action(base_project), key)
     launch = with_git_spy(launch.model_copy(update={"environ": {**launch.environ, KEY_NAME: key.text.get_secret_value()}}), tmp_path)
     outcome = run_owner(base_project, run_environ, launch, RunWindow.opened())
     seen = git_spy_log(tmp_path)

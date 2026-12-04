@@ -18,14 +18,12 @@ from kit.tests.harness_runs import (
     RefusalCase,
     RunOutcome,
     RunWindow,
-    ThrowawayKey,
     answer_action,
     assert_unchanged,
     install_pre_commit_hook,
-    owner_launch,
+    keyed_launch,
     run_harness,
     run_owner,
-    write_env_file,
 )
 
 ROADMAP = "modules/billing/roadmap.json"
@@ -119,9 +117,7 @@ def harness_words(*words: str) -> Callable[[Path, dict[str, str], RunWindow], Ru
 
 
 def owner_answer_with_a_valid_proof(project: Path, environ: dict[str, str], window: RunWindow) -> RunOutcome:
-    key = ThrowawayKey.made()
-    write_env_file(project, key.env_line())
-    return run_owner(project, environ, owner_launch(project, environ, answer_action(project), key), window)
+    return run_owner(project, environ, keyed_launch(project, environ, answer_action(project)), window)
 
 
 # --help and an unknown word would exit 0 and 2 if the command line were read first; the owner call has its own way in.

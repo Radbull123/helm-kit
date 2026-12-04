@@ -18,6 +18,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -639,6 +640,19 @@ def owner_launch(
         argv=argv if as_json else [word for word in argv if word != JSON_FLAG],
         environ={**runner.environment(made_proof), **isolated},
     )
+
+
+def keyed_launch(
+    project: Path,
+    environ: Mapping[str, str],
+    action: AnswerAction | VerdictAction,
+    key: ThrowawayKey | None = None,
+    **launch_options: Any,
+) -> OwnerLaunch:
+    """`owner_launch` for a project whose `.env` holds a key: the one the test hands in, or a new one made for this call."""
+    key = key or ThrowawayKey.made()
+    write_env_file(project, key.env_line())
+    return owner_launch(project, environ, action, key, **launch_options)
 
 
 def with_git_spy(launch: OwnerLaunch, root: Path) -> OwnerLaunch:

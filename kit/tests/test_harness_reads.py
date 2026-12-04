@@ -12,15 +12,13 @@ from kit.tests.harness_runs import (
     OWNER,
     HarnessCase,
     RunWindow,
-    ThrowawayKey,
     answer_action,
     assert_pinned,
     assert_unchanged,
-    owner_launch,
+    keyed_launch,
     run_case,
     run_harness,
     run_owner,
-    write_env_file,
 )
 
 PINS = OUTCOMES / "reads"
@@ -71,9 +69,7 @@ def test_pane_log__when_the_memory_holds_a_pane_write_and_a_commit_that_only_cla
     window = RunWindow.opened()
     memory = base_project / MEMORY_FOLDER
     since = git_output(ToolRunner(run_environ), memory, "rev-parse", "HEAD").strip()
-    key = ThrowawayKey.made()
-    write_env_file(base_project, key.env_line())
-    assert run_owner(base_project, run_environ, owner_launch(base_project, run_environ, answer_action(base_project), key), window).exit_code == 0
+    assert run_owner(base_project, run_environ, keyed_launch(base_project, run_environ, answer_action(base_project)), window).exit_code == 0
     git_output(ToolRunner(run_environ), memory, "commit", "--quiet", "--allow-empty", "-m", CLAIMS_THE_CHANNEL)
     outcome = run_harness(base_project, run_environ, ("pane-log", "--since", since, *PANE_LOG_FORMS[case_id]), window)
     assert_unchanged(outcome)
