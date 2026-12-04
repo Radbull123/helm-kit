@@ -60,13 +60,18 @@ def test_harness_web__when_its_settings_file_is_not_a_json_object__then_it_refus
     assert stand_in_docker.calls() == []
 
 
-@pytest.mark.parametrize("key", ["memory_root", "workspace_root"])
+@pytest.mark.parametrize(
+    ("spelling", "key"),
+    [("memory_root", "memory_root"), ("workspace_root", "workspace_root"), ("MEMORY_ROOT", "memory_root"),
+     ("Workspace_Root", "workspace_root")],
+    ids=["memory_root", "workspace_root", "upper case", "mixed case"],
+)
 def test_harness_web__when_the_settings_file_names_a_folder__then_it_refuses_saying_the_container_can_write_that_file(
-    project, web_environ, stand_in_docker, tmp_path, key
+    project, web_environ, stand_in_docker, tmp_path, spelling, key
 ):
     another_memory = tmp_path / "another memory"
     (another_memory / "modules").mkdir(parents=True)
-    settings_file = write_settings_file(project, json.dumps({key: str(another_memory)}))
+    settings_file = write_settings_file(project, json.dumps({spelling: str(another_memory)}))
 
     refused = run_web(project, web_environ)
 

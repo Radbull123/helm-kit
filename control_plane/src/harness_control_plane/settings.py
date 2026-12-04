@@ -110,19 +110,20 @@ def read_settings_file(settings_file: Path, state_dir: Path | None) -> str | Non
         return opened.read().decode("utf-8")
 
 
-def settings_file_values(settings_file: Path | str | None, state_dir: Path | None) -> dict[str, Any]:
-    """What the settings file holds, refused when it is no JSON object (the library would turn a list of pairs into
-    settings, and a list of two-letter strings into unknown keys) or when it names a folder the containers will mount.
-    An empty file means no settings."""
+def settings_file_source(
+    settings_cls: type[BaseSettings], settings_file: Path | str | None, state_dir: Path | None
+) -> InitSettingsSource:
+    """The settings the file gives, refused when it is no JSON object (the library would turn a list of pairs into
+    settings, and a list of two-letter strings into unknown keys) or when it chooses a folder the containers will mount.
+    The library says which settings the file chooses, whatever the case of its keys. An empty file means no settings."""
     text = None if settings_file is None else read_settings_file(Path(settings_file), state_dir)
-    if text is None or not text.strip():
-        return {}
-    values = json.loads(text)
+    values = json.loads(text) if text is not None and text.strip() else {}
     if not isinstance(values, dict):
         raise SettingsFileUnreadable(SETTINGS_FILE_NOT_OBJECT.format(path=settings_file))
-    if folder_keys := [key for key in FOLDER_KEYS if key in values]:
+    source = InitSettingsSource(settings_cls, values)
+    if folder_keys := [name for name in FOLDER_KEYS if name in source()]:
         raise SettingsFileUnreadable(SETTINGS_FILE_CHOOSES_FOLDER.format(path=settings_file, keys=" and ".join(folder_keys)))
-    return values
+    return source
 
 
 class EnvWithoutProject(EnvSettingsSource):
@@ -171,7 +172,7 @@ class WebSettings(BaseSettings):
         project = init_values.get(INIT_ONLY_FIELD)
         chosen_file = init_values.get("settings_file") or env_source().get("settings_file") or (default_settings_file(project) if project else None)
         try:
-            file_settings = InitSettingsSource(settings_cls, settings_file_values(chosen_file, project.state_dir if project else None))
+            file_settings = settings_file_source(settings_cls, chosen_file, project.state_dir if project else None)
         except (json.JSONDecodeError, UnicodeDecodeError) as error:
             raise SettingsFileUnreadable(SETTINGS_FILE_NOT_JSON.format(path=chosen_file, reason=error)) from error
         return init_settings, env_source, file_settings
