@@ -44,7 +44,7 @@ def test_waiting_screen__when_opened_at_its_address__then_vue_draws_it_from_the_
     expect(ask).to_contain_text(ESCALATED_RECOMMENDATION)
     page.get_by_role("link", name="↓ Next").click()
     expect(page).to_have_url(re.compile(r"[?&]open=E-9003(&|$)"), timeout=WAIT_MS)
-    expect(ask.get_by_role("link", name="Your answer ↗")).to_have_attribute("href", "/r/E-9003")
+    expect(ask.get_by_role("link", name="Your answer ↗")).to_have_attribute("href", "/reply/E-9003")
 
     page.goto(f"{origin}/waiting?open=Q-billing-9005")
     expect(ask).to_contain_text(TEAM_OPTIONS, timeout=WAIT_MS)

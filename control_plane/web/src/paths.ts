@@ -43,7 +43,7 @@ export function boardPath(module: string): string {
   return `/modules/${encodeURIComponent(module)}/board`;
 }
 
-/** Where a waiting item is answered: the server's record page, whose reply block draws this item's form. */
+/** Where a waiting item is answered: the app's Reply screen for its record. */
 export function answerPagePath(id: string): string {
-  return `/r/${encodeURIComponent(id)}`;
+  return replyPath(id);
 }
