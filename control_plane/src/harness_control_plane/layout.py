@@ -29,7 +29,7 @@ class HarnessLayout(FrozenModel):
 
     @property
     def project_file(self) -> Path:
-        return self.project_root / PROJECT_FILE_PARTS[0] / PROJECT_FILE_PARTS[1]
+        return self.project_root.joinpath(*PROJECT_FILE_PARTS)
 
     @property
     def harness_py(self) -> Path:
@@ -40,8 +40,12 @@ class HarnessLayout(FrozenModel):
         return self.root / "bin" / "project_profiles.py"
 
     @property
+    def control_plane_folder(self) -> Path:
+        return self.root / "control_plane"
+
+    @property
     def web_folder(self) -> Path:
-        return self.root / "control_plane" / "web"
+        return self.control_plane_folder / "web"
 
     @property
     def package_json(self) -> Path:

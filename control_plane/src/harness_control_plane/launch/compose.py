@@ -61,7 +61,7 @@ class ComposeCommand(FrozenModel):
 
     @property
     def compose_folder(self) -> Path:
-        return self.mounts.harness / "control_plane"
+        return HarnessLayout(root=self.mounts.harness).control_plane_folder
 
     def environment(self, caller: Mapping[str, str]) -> dict[str, str]:
         """The caller's own environment, where Docker finds its host and context, and what the compose file requires."""

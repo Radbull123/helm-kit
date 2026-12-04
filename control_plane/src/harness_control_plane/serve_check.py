@@ -45,7 +45,7 @@ AsgiApp = Callable[
 
 
 class ServeQuestion(FrozenModel):
-    """The app as a start would serve it, the port the browser would open, and the copy whose front end would run."""
+    """The app as a start would serve it, the ports it would publish, and the copy and settings compose renders the stack for."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -53,6 +53,7 @@ class ServeQuestion(FrozenModel):
     origin: PublicOrigin
     layout: HarnessLayout
     settings: WebSettings
+    ports: LaunchPorts
 
 
 class StartUpFailed(RuntimeError):
@@ -68,8 +69,10 @@ def build_app() -> ServeQuestion:
 
     layout = HarnessLayout.of_this_copy()
     settings = WebSettings.for_copy(layout, Path.home())
-    origin = PublicOrigin(port=LaunchPorts().web_port)
-    return ServeQuestion(app=create_app(settings, origin, layout=layout), origin=origin, layout=layout, settings=settings)
+    ports = LaunchPorts()
+    origin = PublicOrigin(port=ports.web_port)
+    return ServeQuestion(app=create_app(settings, origin, layout=layout), origin=origin, layout=layout, settings=settings,
+                         ports=ports)
 
 
 async def memory_read_status(question: ServeQuestion) -> int:
@@ -129,7 +132,7 @@ def cannot_serve_reason() -> str | None:
 
 def compose_render_problem(question: ServeQuestion) -> str | None:
     """Why compose cannot render this project's stack, or None when it can; no daemon is asked."""
-    command = ComposeCommand(mounts=ProjectMounts.of(question.settings, question.layout), ports=LaunchPorts(),
+    command = ComposeCommand(mounts=ProjectMounts.of(question.settings, question.layout), ports=question.ports,
                              uid=os.getuid(), gid=os.getgid())
     rendered = run_tool(command.words("config", "--quiet"), command.environment(os.environ), cwd=command.compose_folder)
     if rendered.exit_code == 0:
