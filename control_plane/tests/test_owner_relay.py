@@ -356,3 +356,13 @@ def test_relay_clear__when_a_planted_directory_cannot_be_removed_for_another_rea
         planted.chmod(0o700)
 
     assert "following a link" not in str(refused.value)
+
+
+def test_relay_clear__when_a_folder_became_a_link_after_it_was_seen__then_it_refuses_with_the_link_sentence_not_a_missing_reason(relay):
+    (relay.calls / "swapped").symlink_to(relay.state, target_is_directory=True)
+
+    with pytest.raises(CallsFolderNotCleared, match="following a link") as refused:
+        relay._remove_folder("swapped")
+
+    assert "None" not in str(refused.value)
+    assert (relay.calls / "swapped").is_symlink()

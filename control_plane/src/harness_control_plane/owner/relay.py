@@ -167,6 +167,8 @@ class OwnerRelay:
         try:
             shutil.rmtree(name, dir_fd=self._calls_fd)
         except OSError as error:
+            if error.strerror is None:  # rmtree's own refusal of a link that stands where the folder was
+                raise CallsFolderNotCleared(NOT_CLEARED_UNSAFE.format(entry=name)) from error
             raise CallsFolderNotCleared(NOT_CLEARED_FAILED.format(entry=name, reason=error.strerror)) from error
 
     def close(self) -> None:
