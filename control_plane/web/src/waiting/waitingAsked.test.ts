@@ -30,6 +30,8 @@ test.each<[string, WaitingEntry, readonly (string | null)[]]>([
     { bound_section: 'Recommendation' }), ['By road, or by rail.', 'E-9003']],
   ['a question whose options read none', entry('owner-question', record('question', 'Q-billing-9006', 'billing', null,
     { 'Options the team sees': 'none' })), [null, null]],
+  ['a question that carries only an Options heading', entry('owner-question', record('question', 'Q-billing-9005', 'billing', null,
+    { Options: 'A stray heading.' })), [null, null]],
   ['a decision, even with an Options heading', entry('decision', record('decision', 'D-L-9003', 'billing', null, { Options: 'A or B.' }),
     { bound_section: 'Decision', verdict: true }), [null, null]],
   ["an escalation whose options read none, its question's own set", escalated({ Options: 'none' }), [null, null]],
