@@ -594,3 +594,17 @@ def test_harness_web_check__when_docker_is_not_on_path__then_it_names_the_missin
     assert checked.exit_code == 1, checked
     assert "cannot serve: docker is not on PATH" in checked.stdout, checked
     assert "does not render" not in checked.stdout
+
+
+def test_harness_web_check__when_a_mount_is_refused_and_docker_is_missing__then_it_names_the_mount_first_as_a_start_does(
+    project, web_environ, tmp_path
+):
+    project_file = project / PROJECT_FILE
+    project_file.write_text(json.dumps({**json.loads(project_file.read_text()), "state_dir": f"{MEMORY_FOLDER}/state"}))
+    environ = path_without(web_environ, frozenset({"docker"}), tmp_path / "no-docker-bin")
+
+    checked = run_web(project, environ, "check")
+
+    assert checked.exit_code == 1, checked
+    assert "lie one inside the other" in checked.stdout, checked
+    assert "docker is not on PATH" not in checked.stdout

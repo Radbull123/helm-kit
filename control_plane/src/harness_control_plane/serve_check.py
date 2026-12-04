@@ -134,11 +134,11 @@ def cannot_serve_reason() -> str | None:
 
 def compose_render_problem(question: ServeQuestion) -> str | None:
     """Why compose cannot render this project's stack, or None when it can; no daemon is asked."""
-    if (cli_missing := cli_problem(os.environ)) is not None:
-        return cli_missing
     mounts = ProjectMounts.of(question.settings, question.layout)
     if refusals := mount_refusals(mounts, question.settings):
         return ERROR_SEPARATOR.join(refusals)
+    if (cli_missing := cli_problem(os.environ)) is not None:
+        return cli_missing
     command = ComposeCommand(mounts=mounts, ports=question.ports, uid=os.getuid(), gid=os.getgid())
     rendered = run_tool(command.words("config", "--quiet"), command.environment(os.environ), cwd=command.compose_folder)
     if rendered.exit_code == 0:
