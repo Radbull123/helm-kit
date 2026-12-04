@@ -60,6 +60,41 @@ def test_harness_web__when_its_settings_file_is_not_a_json_object__then_it_refus
     assert stand_in_docker.calls() == []
 
 
+@pytest.mark.parametrize("key", ["memory_root", "workspace_root"])
+def test_harness_web__when_the_settings_file_names_a_folder__then_it_refuses_saying_the_container_can_write_that_file(
+    project, web_environ, stand_in_docker, tmp_path, key
+):
+    another_memory = tmp_path / "another memory"
+    (another_memory / "modules").mkdir(parents=True)
+    settings_file = write_settings_file(project, json.dumps({key: str(another_memory)}))
+
+    refused = run_web(project, web_environ)
+
+    assert refused.exit_code == 2, refused
+    assert all(part in refused.stderr for part in (str(settings_file), key, "can write", "HARNESS_WEB_MEMORY_ROOT", "--memory")), refused
+    assert stand_in_docker.calls() == []
+
+
+@pytest.mark.parametrize("plant", ["a link", "a folder"])
+def test_harness_web__when_the_settings_file_is_not_a_regular_file__then_it_refuses_without_following_it(
+    project, web_environ, stand_in_docker, tmp_path, plant
+):
+    target = tmp_path / "target.json"
+    target.write_text('{"refresh_seconds": 3}\n')
+    settings_file = project / SETTINGS_FILE
+    settings_file.parent.mkdir(parents=True)
+    if plant == "a link":
+        settings_file.symlink_to(target)
+    else:
+        settings_file.mkdir()
+
+    refused = run_web(project, web_environ)
+
+    assert refused.exit_code == 2, refused
+    assert all(part in refused.stderr for part in (str(settings_file), "not a regular file", "can write")), refused
+    assert stand_in_docker.calls() == []
+
+
 def test_harness_web__when_its_memory_folder_holds_no_modules__then_it_starts_nothing_and_names_the_folder(
     project, web_environ, stand_in_docker
 ):

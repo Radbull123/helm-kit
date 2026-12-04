@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import stat
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import BeforeValidator, DirectoryPath, Field, StringConstraints, field_validator, model_validator
 from pydantic.fields import FieldInfo
 from pydantic_core import ErrorDetails
-from pydantic_settings import BaseSettings, EnvSettingsSource, JsonConfigSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
+from pydantic_settings import BaseSettings, EnvSettingsSource, InitSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
 
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.owner.relay import open_folder_under
 
 DEFAULT_REFRESH_SECONDS = 2
 DEFAULT_GIT_TIMEOUT_SECONDS = 30
@@ -25,6 +28,18 @@ SETTINGS_FILE_NAME = "harness-web.json"
 ENV_PREFIX = "HARNESS_WEB_"
 SETTINGS_FILE_NOT_JSON = "the settings file {path} is not JSON ({reason}); correct it, or remove it to use the defaults"
 SETTINGS_FILE_NOT_OBJECT = "the settings file {path} is not a JSON object; correct it, or remove it to use the defaults"
+SETTINGS_FILE_NOT_REGULAR = (
+    "the settings file {path} is not a regular file (a link, a folder or another kind of file), and it lies where the "
+    "Control Plane's api container can write, so it is not followed; replace it with a regular file, or remove it to use "
+    "the defaults"
+)
+SETTINGS_FILE_CHOOSES_FOLDER = (
+    "the settings file {path} names {keys}, but it lies where the Control Plane's api container can write, so it cannot "
+    "choose a folder; remove {keys} from it, and give --memory or HARNESS_WEB_MEMORY_ROOT for the memory, or "
+    "HARNESS_WEB_WORKSPACE_ROOT for the workspace"
+)
+FOLDER_KEYS = ("memory_root", "workspace_root")  # the settings that choose what the next start mounts
+SETTINGS_FILE_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK  # a link is refused, and a FIFO never blocks the host
 INIT_ONLY_FIELD = "project"
 VALUE_ERROR_PREFIX = "Value error, "  # what pydantic puts before a validator's own sentence
 PullUrlBase = Annotated[str, StringConstraints(pattern=r'^https://[^"<>\s]+/$')]
@@ -71,15 +86,43 @@ class SettingsFileUnreadable(Exception):
     """The settings file is not JSON, or JSON that is no object; the message is the sentence to show, naming the file."""
 
 
-def require_json_object(settings_file: Path | str | None) -> None:
-    """Refuses a settings file whose JSON is not one object, before pydantic-settings reads it: the library would turn a
-    list of pairs into settings, and a list of two-letter strings into unknown keys. Empty means no settings, as there."""
-    path = None if settings_file is None else Path(settings_file).expanduser()
-    if path is None or not path.is_file():
-        return
-    text = path.read_text(encoding="utf-8")
-    if text.strip() and not isinstance(json.loads(text), dict):
+def read_settings_file(settings_file: Path, state_dir: Path | None) -> str | None:
+    """The file's text, None when there is no file. The api container can write the state folder, so the host reaches the
+    file through its folder's descriptor, never follows a link, and refuses anything but a regular file."""
+    path = settings_file.expanduser()
+    anchor = state_dir if state_dir is not None and path.is_relative_to(state_dir) else path.parent
+    try:
+        folder_fd = open_folder_under(anchor, path.parent)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    try:
+        file_fd = os.open(path.name, SETTINGS_FILE_OPEN_FLAGS, dir_fd=folder_fd)
+    except FileNotFoundError:
+        return None
+    except OSError as error:  # a link at the file's name ends here: O_NOFOLLOW refuses it
+        raise SettingsFileUnreadable(SETTINGS_FILE_NOT_REGULAR.format(path=settings_file)) from error
+    finally:
+        os.close(folder_fd)
+    if not stat.S_ISREG(os.fstat(file_fd).st_mode):
+        os.close(file_fd)
+        raise SettingsFileUnreadable(SETTINGS_FILE_NOT_REGULAR.format(path=settings_file))
+    with os.fdopen(file_fd, "rb") as opened:
+        return opened.read().decode("utf-8")
+
+
+def settings_file_values(settings_file: Path | str | None, state_dir: Path | None) -> dict[str, Any]:
+    """What the settings file holds, refused when it is no JSON object (the library would turn a list of pairs into
+    settings, and a list of two-letter strings into unknown keys) or when it names a folder the containers will mount.
+    An empty file means no settings."""
+    text = None if settings_file is None else read_settings_file(Path(settings_file), state_dir)
+    if text is None or not text.strip():
+        return {}
+    values = json.loads(text)
+    if not isinstance(values, dict):
         raise SettingsFileUnreadable(SETTINGS_FILE_NOT_OBJECT.format(path=settings_file))
+    if folder_keys := [key for key in FOLDER_KEYS if key in values]:
+        raise SettingsFileUnreadable(SETTINGS_FILE_CHOOSES_FOLDER.format(path=settings_file, keys=" and ".join(folder_keys)))
+    return values
 
 
 class EnvWithoutProject(EnvSettingsSource):
@@ -128,8 +171,7 @@ class WebSettings(BaseSettings):
         project = init_values.get(INIT_ONLY_FIELD)
         chosen_file = init_values.get("settings_file") or env_source().get("settings_file") or (default_settings_file(project) if project else None)
         try:
-            require_json_object(chosen_file)
-            file_settings = JsonConfigSettingsSource(settings_cls, json_file=chosen_file)
+            file_settings = InitSettingsSource(settings_cls, settings_file_values(chosen_file, project.state_dir if project else None))
         except (json.JSONDecodeError, UnicodeDecodeError) as error:
             raise SettingsFileUnreadable(SETTINGS_FILE_NOT_JSON.format(path=chosen_file, reason=error)) from error
         return init_settings, env_source, file_settings

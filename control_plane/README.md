@@ -72,6 +72,7 @@ Owner: http://helm-cp.localhost:<web port>/ (unlock with harness web unlock)
 - `harness web` starts nothing, exits 2 and says the fix in one line each when:
   - `.harness/project.json` is missing: `harness web: <project>/.harness/project.json is missing, so this is not an installed Helm project; install it with helm-kit install, then run harness web`;
   - a setting is no valid value, such as a memory folder that is none: `harness web: <setting>: <reason>; harness web --help says what each option takes`, the setting named as it was typed;
+  - the settings file names `memory_root` or `workspace_root`: `harness web: the settings file <file> names <key>, but it lies where the Control Plane's api container can write, so it cannot choose a folder; remove <key> from it, and give --memory or HARNESS_WEB_MEMORY_ROOT for the memory, or HARNESS_WEB_WORKSPACE_ROOT for the workspace`, and the same when it is a link or no regular file: `harness web: the settings file <file> is not a regular file (a link, a folder or another kind of file), and it lies where the Control Plane's api container can write, so it is not followed; replace it with a regular file, or remove it to use the defaults`;
   - the settings file is not JSON: `harness web: the settings file <file> is not JSON (<json's reason>); correct it, or remove it to use the defaults`, or is JSON but not an object: `harness web: the settings file <file> is not a JSON object; correct it, or remove it to use the defaults`;
   - a port variable is no port: `harness web: HELM_WEB_PORT: <reason>; set it to a port from 1 to 65535, or unset it to use 18766` (the same for `HELM_API_PORT` and 18767), or both are one port: `harness web: HELM_WEB_PORT and HELM_API_PORT are both <port>; give them different ports`;
   - a port is taken: `harness web: port <port> on 127.0.0.1 is in use; set HELM_WEB_PORT to a free port` (or `HELM_API_PORT`);
@@ -182,7 +183,7 @@ No variable is required. The `HARNESS_WEB_` value settings pass from the environ
 | `HARNESS_WEB_PR_URL_BASE` | none | Where a PR number links to. It starts with `https://` and ends with `/`. With none set, PR numbers stay plain text. |
 | `HARNESS_WEB_PR_REPO_NAME` | `the repository` | The repo name in `<repo>#1234` references. |
 | `HARNESS_WEB_GIT_TIMEOUT_SECONDS` | `30` | The limit for each git call the pane makes. |
-| `HARNESS_WEB_SETTINGS_FILE` | `<project>/.harness/state/harness-web.json` | The JSON settings file. A missing file is ignored. The folder is the project's state folder; `state_dir` in `.harness/project.json` can name another. |
+| `HARNESS_WEB_SETTINGS_FILE` | `<project>/.harness/state/harness-web.json` | The JSON settings file. A missing file is ignored. The folder is the project's state folder; `state_dir` in `.harness/project.json` can name another. The API container can write that folder, so the host opens the file through the folder's descriptor, refuses a link or any file that is not a regular one, and refuses a file that names `memory_root` or `workspace_root`: those come only from `--memory`, `HARNESS_WEB_MEMORY_ROOT`, `HARNESS_WEB_WORKSPACE_ROOT` or the project's own folders. |
 
 A session's guard hook refuses agent writes under `.harness/`, so make the settings file yourself in a terminal.
 

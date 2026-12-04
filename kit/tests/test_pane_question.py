@@ -69,6 +69,7 @@ def ask(project: Path, environment: dict[str, str]) -> CommandResult:
         pytest.param({"notes.md": "mine\n"}, None, "is not a memory folder", id="a folder that is no memory"),
         pytest.param(INSTALLED_MEMORY, '{"port": 70000}\n', "port in the settings file is no longer read",
                      id="a settings file that still has the old port"),
+        pytest.param(INSTALLED_MEMORY, '{"memory_root": "/"}\n', "cannot choose a folder", id="a settings file that names the memory"),
         pytest.param(INSTALLED_MEMORY, '{"port": 18000,}\n', SETTINGS_FILE_SENTENCE, id="a settings file that is not JSON"),
         pytest.param(INSTALLED_MEMORY, "[1]\n", SETTINGS_FILE_SENTENCE, id="a settings file that is a JSON list"),
         pytest.param(INSTALLED_MEMORY, '[["port", 18000]]\n', SETTINGS_FILE_SENTENCE, id="a settings file that is a list of pairs"),
