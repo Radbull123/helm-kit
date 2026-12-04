@@ -233,10 +233,10 @@ class NodeAnswers(ToolRunner):
         self.npm_present = npm_present
 
     def find(self, tool: str) -> str | None:
-        if tool not in NODE_TOOLS:
+        node_tools_present = {"node": self.node_version is not None, "npm": self.npm_present}
+        if tool not in node_tools_present:
             return super().find(tool)
-        is_present = self.node_version is not None if tool == "node" else self.npm_present
-        return STAND_IN_TOOL_PATH.format(tool=tool) if is_present else None
+        return STAND_IN_TOOL_PATH.format(tool=tool) if node_tools_present[tool] else None
 
     def run(
         self,
