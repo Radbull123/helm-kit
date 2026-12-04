@@ -32,7 +32,8 @@ from kit.tests.helm_kit_runs import (
 )
 
 WEB = Path("harness") / "control_plane" / "web"
-EMPTY_LOCK = {f"{FRONT_END_FOLDER}/package-lock.json": "{}\n"}  # no npm may read it, so any npm start shows as a failure
+# The one thing that made the old kit run npm. npm 11 accepts it and exits 0, so a test watches for the start itself.
+EMPTY_LOCK = {f"{FRONT_END_FOLDER}/package-lock.json": "{}\n"}
 HOST_LAUNCH_RELEASE = FIRST_RELEASE  # starts its front end on the host: no compose file, a front end stating its Node range
 DOCKER_RELEASE = NEXT_RELEASE  # ships the compose file
 LEFT_BY_THE_UPGRADE = "left-by-the-upgrade"
@@ -53,6 +54,11 @@ OTHER_DOCKER_VARIABLES = {
 
 def installed_tag(project: Path) -> str:
     return json.loads((project / ".harness" / "install.json").read_text())["installed_tag"]
+
+
+def with_logging_node_tools(environ: Mapping[str, str], folder: Path, log: Path) -> dict[str, str]:
+    """`environ` with a node and an npm first on PATH that append each start, with its arguments, to `log`."""
+    return {**environ, "PATH": os.pathsep.join([str(logging_node_tools(folder, log)), environ["PATH"]])}
 
 
 def project_before_a_rollback(
@@ -243,7 +249,7 @@ def test_rollback__when_it_returns_to_a_release_that_starts_on_the_host__then_th
 ):
     kit = project_before_a_rollback(tmp_path, host_project, install_environ)
     starts = tmp_path / "node-and-npm-starts"
-    environ = {**install_environ, "PATH": os.pathsep.join([str(logging_node_tools(tmp_path / "logging-bin", starts)), install_environ["PATH"]])}
+    environ = with_logging_node_tools(install_environ, tmp_path / "logging-bin", starts)
 
     outcome = run_helm_kit(["rollback", "--project", str(host_project)], environ, kit)
 
@@ -294,22 +300,25 @@ def release_with_a_front_end(standard: str) -> dict[str, str]:
 def test_command__when_the_releases_ship_the_compose_file__then_it_needs_no_node_or_npm_and_installs_no_node_modules(
     command, tmp_path, host_project, install_environ
 ):
+    starts = tmp_path / "node-and-npm-starts"
+    environ = with_logging_node_tools(install_environ, tmp_path / "logging-bin", starts)
     kit = tmp_path / "docker-kit"
     tag_release(kit, install_environ, release_with_a_front_end("# STANDARD 1\n"), FIRST_RELEASE)
-    no_node = NodeAnswers(install_environ, node_version=None, npm_present=False)
+    no_node = NodeAnswers(environ, node_version=None, npm_present=False)
     install_arguments = ["install", "--project", str(host_project), *INSTALL_OPTIONS]
     if command == "install":
-        outcome = run_helm_kit(install_arguments, install_environ, kit, runner=no_node)
+        outcome = run_helm_kit(install_arguments, environ, kit, runner=no_node)
     else:
-        assert run_helm_kit(install_arguments, install_environ, kit, runner=no_node).exit_code == 0
+        assert run_helm_kit(install_arguments, environ, kit, runner=no_node).exit_code == 0
         tag_release(kit, install_environ, release_with_a_front_end("# STANDARD 2\n"), NEXT_RELEASE)
         if command == "rollback":
-            upgraded = run_helm_kit(["upgrade", "--project", str(host_project)], install_environ, kit, runner=no_node)
+            upgraded = run_helm_kit(["upgrade", "--project", str(host_project)], environ, kit, runner=no_node)
             assert upgraded.exit_code == 0, upgraded.text
-        outcome = run_helm_kit([command, "--project", str(host_project)], install_environ, kit, runner=no_node)
+        outcome = run_helm_kit([command, "--project", str(host_project)], environ, kit, runner=no_node)
 
     assert outcome.exit_code == 0, outcome.text
     assert not (host_project / WEB / "node_modules").exists()
+    assert not starts.exists(), starts.read_text()
 
 
 def test_move__when_a_project_is_upgraded_and_rolled_back__then_node_modules_is_exactly_as_it_was(
