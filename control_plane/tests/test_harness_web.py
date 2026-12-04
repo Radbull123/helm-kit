@@ -552,6 +552,38 @@ def test_harness_web__when_the_engine_is_older_than_28_outside_docker_desktop__t
         assert len(stand_in_docker.up_calls()) == 1
 
 
+def test_harness_web__when_the_daemon_gives_no_server_version__then_it_refuses_as_a_daemon_that_is_not_running(
+    project, web_environ, stand_in_docker
+):
+    stand_in_docker.answer(info={**DEFAULT_INFO, "ServerVersion": ""})
+
+    refused = run_web(project, web_environ)
+
+    assert refused.exit_code == 2, refused
+    assert "the docker daemon is not running" in refused.stderr
+    assert stand_in_docker.up_calls() == []
+
+
+@pytest.mark.parametrize(
+    ("operating_system", "is_refused"), [("Ubuntu 24.04", True), ("Docker Desktop", False)],
+    ids=["a Linux engine", "Docker Desktop"],
+)
+def test_harness_web__when_a_linux_engine_s_version_is_not_a_number__then_it_is_refused_as_unchecked_against_28(
+    project, web_environ, stand_in_docker, operating_system, is_refused
+):
+    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": operating_system, "ServerVersion": "dev"})
+
+    result = run_web(project, web_environ)
+
+    if is_refused:
+        assert result.exit_code == 2, result
+        assert "dev" in result.stderr and "cannot be checked against 28" in result.stderr
+        assert stand_in_docker.up_calls() == []
+    else:
+        assert result.exit_code == 0, result
+        assert len(stand_in_docker.up_calls()) == 1
+
+
 def test_harness_web_check__when_docker_is_not_on_path__then_it_names_the_missing_docker_not_a_compose_file_that_does_not_render(
     project, web_environ, tmp_path
 ):

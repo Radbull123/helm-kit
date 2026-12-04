@@ -32,6 +32,10 @@ OLD_ENGINE = (
     "this Docker Engine ({version}) lets hosts on the local network reach ports published on 127.0.0.1; upgrade to Docker "
     "Engine 28 or newer"
 )
+UNCHECKABLE_ENGINE = (
+    "this Docker Engine's version ({version}) is not a number, so it cannot be checked against 28; use a Docker Engine 28 or "
+    "newer that reports its version, or Docker Desktop"
+)
 
 
 class ToolAnswer(FrozenModel):
@@ -66,7 +70,7 @@ class DockerModel(BaseModel):
 
 
 class DockerInfo(DockerModel):
-    server_version: str = Field(alias="ServerVersion")
+    server_version: str = Field(alias="ServerVersion", min_length=1)  # empty is a daemon that did not answer
     operating_system: str = Field(alias="OperatingSystem")
     os_type: str = Field(alias="OSType")
     security_options: list[str] | None = Field(None, alias="SecurityOptions")
@@ -74,9 +78,12 @@ class DockerInfo(DockerModel):
 
 def engine_problems(info: DockerInfo) -> list[str]:
     problems = [OWNERSHIP_BROKEN.format(option=option) for option in info.security_options or [] if option in OWNERSHIP_OPTIONS]
-    major = info.server_version.split(".")[0]
-    if info.os_type == LINUX and info.operating_system != DOCKER_DESKTOP and major.isdigit() and int(major) < FIRST_SAFE_ENGINE:
-        problems.append(OLD_ENGINE.format(version=info.server_version))
+    if info.os_type == LINUX and info.operating_system != DOCKER_DESKTOP:
+        major = info.server_version.split(".")[0]
+        if not major.isdigit():
+            problems.append(UNCHECKABLE_ENGINE.format(version=info.server_version))
+        elif int(major) < FIRST_SAFE_ENGINE:
+            problems.append(OLD_ENGINE.format(version=info.server_version))
     return problems
 
 
