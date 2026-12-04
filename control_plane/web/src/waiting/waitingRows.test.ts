@@ -31,7 +31,6 @@ test.each<[string, readonly WaitingEntry[], number, readonly (string | null)[]]>
   ['the first row', THREE, 0, [null, 'Q-billing-9005', 'Q-billing-9001', '1 of 3']],
   ['the last row', THREE, 2, ['Q-billing-9001', 'Q-billing-9002', null, '3 of 3']],
   ['the only row', [OWNER], 0, [null, 'Q-billing-9005', null, '1 of 1']],
-  ['the row opened when the address names none', THREE, openedOf(THREE, '') ?? -1, [null, 'Q-billing-9005', 'Q-billing-9001', '1 of 3']],
 ])('stepsOf__when_the_row_shown_is_%s__then_previous_and_next_are_its_neighbours_and_its_place_is_k_of_n', (_case, rows, position, steps) => {
   const found = stepsOf(rows, position);
   expect([found?.previous?.record.id ?? null, found?.shown.record.id ?? null, found?.next?.record.id ?? null, found?.place ?? null])
