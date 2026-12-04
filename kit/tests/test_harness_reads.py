@@ -20,6 +20,7 @@ from kit.tests.harness_runs import (
     run_harness,
     run_owner,
 )
+from kit.tests.test_harness_writes import SOURCE
 
 PINS = OUTCOMES / "reads"
 SWEEP_DAYS = 2
@@ -44,7 +45,7 @@ READ_CASES = (
         sweep_days=SWEEP_DAYS,
         setup=((
             "decide", "billing", "--statement", "The invoice count starts in the calendar year.", "--decided-by", OWNER,
-            "--category", "domain", "--why", "The owner chose the calendar year.", "--source", "chat 2026-01-16",
+            "--category", "domain", "--why", "The owner chose the calendar year.", "--source", SOURCE,
         ),),
     ),
     HarnessCase(case_id="search", words=("search", "invoice", "number")),

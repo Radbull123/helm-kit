@@ -27,6 +27,8 @@ from kit.tests.harness_runs import (
 )
 
 ROADMAP = "modules/billing/roadmap.json"
+# The memory folder as a pin shows it, the project folder masked.
+MASKED_MEMORY = f"<PROJECT>/{MEMORY_FOLDER}"
 FEATURE_CHANGE = ("feature", "billing", "BIL-001", "--status", "in_progress", "--why", "Work on BIL-001 starts.")
 FEATURE_CHANGE_PRINTS = "BIL-001: status pending → in_progress\n"
 REJECTING_HOOK = "#!/bin/sh\necho 'RuleID: test-rule' >&2\nexit 1\n"
@@ -47,7 +49,7 @@ REFUSAL_CASES = (
     RefusalCase(
         case_id="unknown-module",
         words=("decide", "payroll", "--statement", "Pay on the first.", "--decided-by", OWNER, "--category", "money", "--why", "Payroll starts."),
-        refused_line="refused: unknown module 'payroll' (no modules/payroll/ in <PROJECT>/helm-memory); modules: billing, helm, ops",
+        refused_line=f"refused: unknown module 'payroll' (no modules/payroll/ in {MASKED_MEMORY}); modules: billing, helm, ops",
     ),
     RefusalCase(
         case_id="claimed-twice",
@@ -60,7 +62,7 @@ REFUSAL_CASES = (
         prepare=edit_roadmap_by_hand,
         refused_line=(
             "refused: modules/billing/roadmap.json holds an uncommitted hand edit (BIL-001); a CLI write commits the whole "
-            "file, so the edit would land in this record's commit. Commit it with its own why (git -C <PROJECT>/helm-memory "
+            f"file, so the edit would land in this record's commit. Commit it with its own why (git -C {MASKED_MEMORY} "
             "commit -m … -- modules/billing/roadmap.json) or undo it, then run the command again"
         ),
     ),
@@ -178,7 +180,7 @@ def test_usage_error__when_the_command_line_does_not_parse__then_it_exits_2_nami
 def test_commit__when_the_memory_pre_commit_hook_rejects_it__then_it_exits_3_leaving_the_record_written_and_uncommitted(base_project, run_environ):
     install_pre_commit_hook(base_project, REJECTING_HOOK)
     outcome = run_harness(base_project, run_environ, FEATURE_CHANGE, RunWindow.opened())
-    record = f"<PROJECT>/helm-memory/{ROADMAP}"
+    record = f"{MASKED_MEMORY}/{ROADMAP}"
     assert (outcome.exit_code, outcome.stdout) == (3, FEATURE_CHANGE_PRINTS)
     assert outcome.stderr == (
         f"harness: error: record BIL-001 is written at {record} but NOT committed: the pre-commit hook refused the commit "
@@ -193,7 +195,7 @@ def test_commit__when_the_memory_is_not_on_main__then_it_warns_and_exits_0_leavi
     git_output(ToolRunner(run_environ), base_project / MEMORY_FOLDER, "checkout", "--quiet", "-b", SIDE_BRANCH)
     outcome = run_harness(base_project, run_environ, FEATURE_CHANGE, RunWindow.opened())
     assert (outcome.exit_code, outcome.stdout) == (0, FEATURE_CHANGE_PRINTS)
-    assert outcome.stderr == f"harness: warning: record BIL-001 written but not committed: <PROJECT>/helm-memory is on {SIDE_BRANCH}, not main\n"
+    assert outcome.stderr == f"harness: warning: record BIL-001 written but not committed: {MASKED_MEMORY} is on {SIDE_BRANCH}, not main\n"
     assert (sorted(outcome.changed), outcome.commits) == ([ROADMAP], [])
 
 
