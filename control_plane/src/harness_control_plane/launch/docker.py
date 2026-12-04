@@ -11,7 +11,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.settings import MAX_PORT
+from harness_control_plane.settings import LOOPBACK_HOST, MAX_PORT
 
 WEB_SERVICE = "web"
 TOOL_SECONDS = 30
@@ -114,6 +114,7 @@ def docker_problems(environ: Mapping[str, str]) -> list[str]:
 
 
 class Publisher(DockerModel):
+    url: str = Field("", alias="URL")  # the host address the port is published on
     published_port: int = Field(0, ge=0, le=MAX_PORT, alias="PublishedPort")  # 0 is a port that is not published
 
 
@@ -137,7 +138,8 @@ def stack_containers(name: str, environ: Mapping[str, str]) -> list[StackContain
 
 
 def published_web_port(containers: list[StackContainer]) -> int | None:
-    """The host port Docker published for the front end; None when no web container publishes one."""
+    """The host port Docker published for the front end on 127.0.0.1, the only address the compose file publishes on; None when
+    no web container publishes one there."""
     ports = [publisher.published_port for container in containers if container.service == WEB_SERVICE
-             for publisher in container.publishers or [] if publisher.published_port]
+             for publisher in container.publishers or [] if publisher.published_port and publisher.url == LOOPBACK_HOST]
     return ports[0] if ports else None

@@ -139,7 +139,7 @@ cd <project>
 harness/bin/harness web unlock
 ```
 
-`harness web unlock` takes no port: it asks Docker which port the running stack of this project and memory folder published for its front end, and names that address. For a Control Plane started with `--memory DIR`, give unlock the same `--memory DIR`. It finds the project and the key the same way as the Control Plane. It prints a code and the address to type it at:
+`harness web unlock` takes no port: it asks Docker which port the running stack of this project and memory folder published for its front end on 127.0.0.1, and names that address. For a Control Plane started with `--memory DIR`, give unlock the same `--memory DIR`. It finds the project and the key the same way as the Control Plane. It prints a code and the address to type it at:
 
 ```text
 Unlock code: XXXX-XXXX-XXXX-XXXX

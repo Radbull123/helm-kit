@@ -667,6 +667,17 @@ def test_unlock__when_docker_names_a_port_that_is_no_port__then_it_reads_no_stac
     assert "Unlock code" not in unlocked.stdout
 
 
+def test_unlock__when_the_web_port_is_published_on_every_interface__then_it_is_not_named_as_the_address(project, web_environ, stand_in_docker):
+    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
+    stand_in_docker.answer(ps=[API_CONTAINER, with_publisher(WEB_CONTAINER, URL="0.0.0.0")])
+
+    unlocked = run_unlock(project, web_environ)
+
+    assert unlocked.exit_code == 2, unlocked
+    assert "is not running for" in unlocked.stderr
+    assert "Unlock code" not in unlocked.stdout
+
+
 def test_unlock__when_no_stack_runs_for_this_project__then_it_refuses_saying_how_to_go_on_and_prints_no_code(project, web_environ, stand_in_docker):
     (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
 
