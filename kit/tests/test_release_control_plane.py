@@ -35,15 +35,16 @@ LEFT_BY_THE_UPGRADE = "left-by-the-upgrade"
 RANGE_FIX = f"install Node.js {VITE_ENGINES}, for example: brew install node"
 MISSING_NODE_FIX = "install Node.js in the range the release's control_plane/web/package.json states"
 NO_RELEASE_FIX = "choose another release"
-# The Docker CLI's own selection of its config, engine and TLS, which the machine sets and the kit passes on unchanged.
-DOCKER_SELECTION = {
-    "DOCKER_CONFIG": "/docker-config-folder",
+# Where the compose plugin is found is the one Docker variable the kit passes on; the engine's own selection is not its
+# business, since its Docker calls need no daemon.
+DOCKER_CONFIG_FOLDER = "/docker-config-folder"
+OTHER_DOCKER_VARIABLES = {
     "DOCKER_HOST": "unix:///colima.sock",
     "DOCKER_CONTEXT": "colima",
     "DOCKER_CERT_PATH": "/docker-certs",
     "DOCKER_TLS_VERIFY": "1",
+    "DOCKER_BUILDKIT": "0",
 }
-NOT_DOCKER_SELECTION = {"DOCKER_BUILDKIT": "0", "DOCKER_DEFAULT_PLATFORM": "linux/arm64"}
 
 
 def installed_tag(project: Path) -> str:
@@ -222,7 +223,7 @@ def test_rollback__when_it_returns_to_a_release_that_starts_on_the_host__then_th
     assert installed_tag(host_project) == HOST_LAUNCH_RELEASE
 
 
-def test_install__when_the_shell_selects_its_docker__then_the_control_plane_check_sees_that_selection_and_no_other_docker_variable(
+def test_install__when_the_shell_sets_docker_variables__then_the_control_plane_check_sees_docker_config_and_no_other(
     tmp_path, host_project, install_environ
 ):
     seen = tmp_path / "docker-variables-the-check-saw"
@@ -231,9 +232,9 @@ def test_install__when_the_shell_selects_its_docker__then_the_control_plane_chec
     )
     kit = tmp_path / "recording-kit"
     tag_release(kit, install_environ, {**release_files(), HARNESS_COMMAND: recording_harness}, FIRST_RELEASE)
-    environ = {**install_environ, **DOCKER_SELECTION, **NOT_DOCKER_SELECTION}
+    environ = {**install_environ, "DOCKER_CONFIG": DOCKER_CONFIG_FOLDER, **OTHER_DOCKER_VARIABLES}
 
     outcome = install(host_project, environ, kit, *INSTALL_OPTIONS)
 
     assert outcome.exit_code == 0, outcome.text
-    assert seen.read_text().splitlines() == sorted(f"{name}={value}" for name, value in DOCKER_SELECTION.items())
+    assert seen.read_text().splitlines() == [f"DOCKER_CONFIG={DOCKER_CONFIG_FOLDER}"]

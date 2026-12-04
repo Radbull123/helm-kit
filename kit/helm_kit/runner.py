@@ -17,11 +17,11 @@ COMMAND_NOT_FOUND_EXIT = 127
 # Read what has arrived rather than waiting for a full buffer: a test runner prints one dot per test and flushes it
 # without a newline, so a line-buffered reader would show nothing until the suite ended.
 ECHO_CHUNK_BYTES = 4096
-# The Docker CLI's own selection of its config folder, engine and TLS, passed on as the machine sets it: a Docker chosen
-# by a context, a host or a config folder elsewhere than ~/.docker is still the user's Docker. No other DOCKER_* name.
-DOCKER_SELECTION_NAMES = ("DOCKER_CONFIG", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY")
+# Where the Docker CLI finds its compose plugin. The kit's Docker calls are CLI-only (no daemon), so no other DOCKER_*
+# name matters to them and none is kept.
+DOCKER_CONFIG_NAME = "DOCKER_CONFIG"
 # What a fresh run keeps from the runner's environment: the basics, the variables that choose a git config (never a
-# repo or a memory) and the Docker selection. Every name with one of the prefixes is kept too.
+# repo or a memory) and where Docker keeps its plugins. Every name with one of the prefixes is kept too.
 FRESH_ENVIRONMENT_NAMES = (
     "PATH",
     "HOME",
@@ -32,7 +32,7 @@ FRESH_ENVIRONMENT_NAMES = (
     "GIT_CONFIG_NOSYSTEM",
     "XDG_CONFIG_HOME",
     "GIT_CONFIG_COUNT",
-    *DOCKER_SELECTION_NAMES,
+    DOCKER_CONFIG_NAME,
 )
 FRESH_ENVIRONMENT_PREFIXES = ("LC_", "GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")
 NOT_OWN_REPOSITORY = "{folder} is not a git repository of its own ({found}), so helm-kit runs no git command in it"

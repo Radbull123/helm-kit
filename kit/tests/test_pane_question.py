@@ -16,7 +16,7 @@ import pytest
 
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import (
-    machine_docker_selection,
+    machine_docker_config,
     make_repo,
     project_files,
     stand_in_uv,
@@ -49,12 +49,12 @@ def harness_project(tmp_path: Path, git_environ: dict[str, str], memory_files: d
 
 
 def question_environment(tmp_path: Path, git_environ: dict[str, str]) -> dict[str, str]:
-    """A stand-in uv first on PATH, the test's own HOME, and Docker selected as the machine selects it."""
+    """A stand-in uv first on PATH, the test's own HOME, and the machine's Docker config."""
     stand_in = stand_in_uv(tmp_path / "uv-bin", shutil.which("uv"))
     return {
         "PATH": f"{stand_in}{os.pathsep}{os.environ['PATH']}",
         "HOME": git_environ["HOME"],
-        **machine_docker_selection(),
+        **machine_docker_config(),
     }
 
 

@@ -44,8 +44,6 @@ DOCKER_COMPOSE_MISSING = (
 )
 DOCKER_DAEMON_DOWN = "the docker daemon does not answer; start Docker Desktop or the docker service"
 DOCKER_CONFIG = "DOCKER_CONFIG"
-# The Docker CLI's own selection of its config, host, context and TLS, passed on as the machine sets it.
-DOCKER_SELECTION = (DOCKER_CONFIG, "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY")
 
 FIRST_RELEASE = "v2026.01.01.1"
 NEXT_RELEASE = "v2026.01.01.2"
@@ -470,12 +468,9 @@ def docker_daemon() -> None:
     require_docker_daemon()
 
 
-def machine_docker_selection() -> dict[str, str]:
-    """Docker as the machine selects it, for a test whose own HOME hides the machine's ~/.docker, where Docker Desktop
-    keeps its compose plugin and context."""
-    selection = {name: os.environ[name] for name in DOCKER_SELECTION if name in os.environ}
-    selection.setdefault(DOCKER_CONFIG, str(Path.home() / ".docker"))
-    return selection
+def machine_docker_config() -> dict[str, str]:
+    """Where the machine's Docker keeps its compose plugin, for a test whose own HOME hides the machine's ~/.docker."""
+    return {DOCKER_CONFIG: os.environ.get(DOCKER_CONFIG, str(Path.home() / ".docker"))}
 
 
 def run_helm_kit(

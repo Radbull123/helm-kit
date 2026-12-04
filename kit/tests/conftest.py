@@ -17,7 +17,7 @@ from kit.tests.helm_kit_runs import (
     docker_prerequisites,  # noqa: F401 - a fixture registers by being imported
     front_end_prerequisites,  # noqa: F401 - a fixture registers by being imported
     isolated_git_environ,
-    machine_docker_selection,
+    machine_docker_config,
     make_repo,
     offline_uv_variables,
     release_files,
@@ -49,8 +49,8 @@ def install_environ(
 ) -> dict[str, str]:
     """What install finds on PATH before the machine's own: the two looked-up tools, stand-ins for node and npm unless
     the test is `front_end`, and `python3` as the suite's interpreter, so the kit's version check and the harness
-    command see that one; a stand-in docker unless the test is `docker`, which gets the machine's own with the machine's Docker selection; and
-    a uv that stays offline."""
+    command see that one; a stand-in docker unless the test is `docker`, which gets the machine's own and the folder
+    where it keeps its compose plugin; and a uv that stays offline."""
     tools = tmp_path / "tools"
     tools.mkdir()
     scripts = dict.fromkeys(LOOKED_UP_TOOLS, DOES_NOTHING)
@@ -68,7 +68,7 @@ def install_environ(
         **git_environ,
         "PATH": os.pathsep.join([str(tools), git_environ["PATH"]]),
         **offline_uv_variables(tmp_path),
-        **(machine_docker_selection() if is_docker_test else {}),
+        **(machine_docker_config() if is_docker_test else {}),
     }
 
 

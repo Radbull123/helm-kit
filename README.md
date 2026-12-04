@@ -491,7 +491,7 @@ The hook entries read their input with `jq`. The hook programs themselves do not
 
 The Control Plane runs in Docker (see "Starting the Control Plane"). Install and upgrade need `docker` and its Compose plugin only for a release that ships `control_plane/compose.yaml`, and judge that from the release itself before writing anything; they ask neither the daemon nor Node. A rollback to a release from before the compose file starts that release's own front end on the host, so it needs the `node` and `npm` that release states, and the `node_modules` the upgrade left in `harness/control_plane/web`.
 
-The harness commands the kit runs (the `harness web check` among them) start from a fresh environment and keep your Docker's own selection only: `DOCKER_CONFIG`, `DOCKER_HOST`, `DOCKER_CONTEXT`, `DOCKER_CERT_PATH` and `DOCKER_TLS_VERIFY`, unchanged, and no other `DOCKER_` variable.
+The harness commands the kit runs (the `harness web check` among them) start from a fresh environment and keep only `DOCKER_CONFIG`, unchanged, of Docker's variables: it says where the compose plugin is, and the kit's Docker calls are CLI-only, so no daemon is asked.
 
 | Case | What you see |
 |---|---|
