@@ -6,7 +6,6 @@ import errno
 import json
 import os
 import re
-import stat
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
@@ -15,7 +14,7 @@ from pydantic.fields import FieldInfo
 from pydantic_core import ErrorDetails
 from pydantic_settings import BaseSettings, EnvSettingsSource, InitSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
 
-from harness_control_plane.folder_walk import NotAFolderOnTheWay, open_existing_folder_under
+from harness_control_plane.folder_walk import NotAFolderOnTheWay, NotARegularFile, TooLarge, open_existing_folder_under, read_regular_file_at
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.models import FrozenModel
 
@@ -56,7 +55,6 @@ SETTINGS_FILE_TOO_LARGE = (
 SETTINGS_FILE_BYTE_LIMIT = 2**20  # the file holds a handful of short settings; it may lie where the api container writes, so the host reads no more
 FOLDER_KEYS = ("memory_root", "workspace_root")  # the settings that choose what the next start mounts
 LINK_ERRNOS = frozenset({errno.ELOOP, errno.ENOTDIR})  # what O_NOFOLLOW answers at a link
-SETTINGS_FILE_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK  # a link is refused, and a FIFO never blocks the host
 INIT_ONLY_FIELD = "project"
 VALUE_ERROR_PREFIX = "Value error, "  # what pydantic puts before a validator's own sentence
 PullUrlBase = Annotated[str, StringConstraints(pattern=r'^https://[^"<>\s]+/$')]
@@ -113,11 +111,15 @@ def read_settings_file(settings_file: Path, state_dir: Path | None) -> str | Non
         if folder_fd is None:
             return None
         try:
-            file_fd = os.open(path.name, SETTINGS_FILE_OPEN_FLAGS, dir_fd=folder_fd)
+            content = read_regular_file_at(path.name, folder_fd, SETTINGS_FILE_BYTE_LIMIT)
         finally:
             os.close(folder_fd)
     except NotAFolderOnTheWay as error:
         raise SettingsFileUnreadable(SETTINGS_FOLDER_NOT_A_FOLDER.format(path=settings_file, folder=error.folder)) from error
+    except NotARegularFile as error:
+        raise SettingsFileUnreadable(SETTINGS_FILE_NOT_REGULAR.format(path=settings_file)) from error
+    except TooLarge as error:
+        raise SettingsFileUnreadable(SETTINGS_FILE_TOO_LARGE.format(path=settings_file, limit=SETTINGS_FILE_BYTE_LIMIT)) from error
     except FileNotFoundError:
         return None
     except PermissionError as error:
@@ -126,13 +128,6 @@ def read_settings_file(settings_file: Path, state_dir: Path | None) -> str | Non
         if error.errno in LINK_ERRNOS:  # a link at the file's name: O_NOFOLLOW refuses it
             raise SettingsFileUnreadable(SETTINGS_FILE_NOT_REGULAR.format(path=settings_file)) from error
         raise SettingsFileUnreadable(SETTINGS_FILE_FAILED.format(path=settings_file, reason=error.strerror)) from error
-    if not stat.S_ISREG(os.fstat(file_fd).st_mode):
-        os.close(file_fd)
-        raise SettingsFileUnreadable(SETTINGS_FILE_NOT_REGULAR.format(path=settings_file))
-    with os.fdopen(file_fd, "rb") as opened:
-        content = opened.read(SETTINGS_FILE_BYTE_LIMIT + 1)  # a read cap, not the size fstat reported: the file may grow meanwhile
-    if len(content) > SETTINGS_FILE_BYTE_LIMIT:
-        raise SettingsFileUnreadable(SETTINGS_FILE_TOO_LARGE.format(path=settings_file, limit=SETTINGS_FILE_BYTE_LIMIT))
     return content.decode("utf-8")
 
 

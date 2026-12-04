@@ -19,7 +19,7 @@ from typing import Annotated
 
 from pydantic import ConfigDict, Field, StringConstraints, ValidationError, field_validator
 
-from harness_control_plane.folder_walk import open_folder_under
+from harness_control_plane.folder_walk import NotARegularFile, TooLarge, open_folder_under, read_regular_file_at
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import MAX_WORDS, OwnerAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, OwnerKey
@@ -35,7 +35,6 @@ CALL_SUFFIX = ".call"
 MARKER_SUFFIX = ".sent"
 RESULT_SUFFIX = ".result"
 CALL_FILE_MODE = 0o600  # a call carries a live proof
-CALL_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK  # a link is refused, and a FIFO never blocks the relay
 FRESH_OPEN_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW  # a new name only, never one that stands already
 FRESH_FILE_MODE = 0o600  # as mkstemp made them: only the owner's user reads what the host writes
 FRESH_NAME_BYTES = 16  # a name no other process can guess before the relay makes it
@@ -197,18 +196,9 @@ class OwnerRelay:
     def _read_call(self, call_name: str) -> str | None:
         """Only a regular file within MAX_CALL_BYTES is read: the container can leave anything under a call's name."""
         try:
-            descriptor = os.open(call_name, CALL_OPEN_FLAGS, dir_fd=self._calls_fd)
-        except OSError:
+            return read_regular_file_at(call_name, self._calls_fd, MAX_CALL_BYTES).decode("utf-8")
+        except (OSError, NotARegularFile, TooLarge, UnicodeDecodeError):
             return None
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-            os.close(descriptor)
-            return None
-        with os.fdopen(descriptor, "rb") as opened:
-            try:
-                call_bytes = opened.read(MAX_CALL_BYTES + 1)
-                return call_bytes.decode("utf-8") if len(call_bytes) <= MAX_CALL_BYTES else None
-            except (OSError, UnicodeDecodeError):
-                return None
 
     def _replace_into_place(self, name: str, text: str) -> None:
         """A fresh file moved over `name`: os.replace swaps a link the container left there instead of writing through it.

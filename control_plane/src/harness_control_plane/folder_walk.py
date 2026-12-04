@@ -4,9 +4,33 @@ descriptors, one real folder at a time, never through a path that was resolved b
 from __future__ import annotations
 
 import os
+import stat
 from pathlib import Path
 
 FOLDER_OPEN_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW  # a link, a file or a FIFO at a folder's name is refused
+FILE_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK  # a link is refused, and a FIFO never blocks the host
+
+
+class NotARegularFile(Exception):
+    """Something other than a regular file stands at the name: a folder, a FIFO, a device."""
+
+
+class TooLarge(Exception):
+    """The file holds more bytes than the reader takes."""
+
+
+def read_regular_file_at(name: str, folder_fd: int, limit: int) -> bytes:
+    """At most `limit` bytes of the regular file `name` in the folder `folder_fd` holds, never through a link. A link at the
+    name is the open's OSError; anything else not a regular file is NotARegularFile, and a longer file TooLarge."""
+    descriptor = os.open(name, FILE_OPEN_FLAGS, dir_fd=folder_fd)
+    if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+        os.close(descriptor)
+        raise NotARegularFile(name)
+    with os.fdopen(descriptor, "rb") as opened:
+        content = opened.read(limit + 1)  # a read cap, not the size fstat reported: the file may grow meanwhile
+    if len(content) > limit:
+        raise TooLarge(name)
+    return content
 
 
 def open_folder_under(anchor: Path, folder: Path) -> int:
