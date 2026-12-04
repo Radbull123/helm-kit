@@ -171,6 +171,7 @@ def owner_dry_run(project: Path, run_environ: dict[str, str], action: AnswerActi
     return json.loads(finished.stdout.splitlines()[-1])
 
 
+# A proof whose MAC is wrong is not a row here: test_harness_owner's `other-words` row pins the CLI refusing it.
 @pytest.mark.parametrize("case_id", sorted(KEY_SOURCES))
 def test_owner_proof__when_the_pane_and_the_cli_read_the_same_key__then_the_cli_accepts_the_proof_exactly_when_the_pane_has_a_key(case_id, base_project, run_environ, monkeypatch):
     source = KEY_SOURCES[case_id]
