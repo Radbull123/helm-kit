@@ -11,7 +11,7 @@ from typing import Any, Literal
 from pydantic import Field
 
 from harness_control_plane.memory.created import FeatureDates
-from harness_control_plane.memory.rectag import own_tag_of
+from harness_control_plane.memory.rectag import OWN_SECTION_OF_KIND, own_tag_of
 from harness_control_plane.memory.redact import scrub, scrub_value
 from harness_control_plane.memory.sources import FileMemo, Source, SourceKind, list_sources
 from harness_control_plane.models import FrozenModel
@@ -23,6 +23,7 @@ FRONT_MATTER_FENCE = "---"
 TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids")
 RECORD_SOURCE_KINDS = ("question", "decision", "escalation", "evidence", "action")
 FRONT_LINE = re.compile(r"^([a-z_]+):\s*(.*)$")
+STATEMENT_SECTION = OWN_SECTION_OF_KIND["decision"]
 
 
 class Section(FrozenModel):
@@ -36,6 +37,7 @@ class Record(FrozenModel):
     module: str
     title: str
     own_title: str | None = None
+    statement: str | None = None
     status: str
     recorded_at: str
     front: dict[str, Any] = Field(default_factory=dict)
@@ -121,6 +123,23 @@ def own_title_of(heading: str) -> str | None:
     return scrub(title) if title else None
 
 
+def one_line(text: str) -> str:
+    """Each run of whitespace made one space, as `harness decide` writes a statement into a heading."""
+    return " ".join(text.split())
+
+
+def statement_of(sections: list[Section]) -> str | None:
+    """A decision's statement: the text of its Decision section, or None when the file has none."""
+    return next((section.text for section in sections if section.name == STATEMENT_SECTION), None)
+
+
+def decision_title_of(own_title: str | None, statement: str | None) -> str | None:
+    """The title a decision writes: None when its heading only repeats its statement, as one made without `--title` does."""
+    if own_title is not None and statement is not None and one_line(own_title) == one_line(statement):
+        return None
+    return own_title
+
+
 def title_of(heading: str, record_id: str) -> str:
     """Main's built title, kept for the server's own search and the old pages; no reply carries it."""
     return own_title_of(heading) or scrub(record_id)
@@ -149,12 +168,18 @@ def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None
         title = title_of(body.heading, record_id)
     status = str(front.get("status") or "")
     recorded_at = str(front.get("recorded_at") or "")
+    own_title = own_title_of(body.heading)
+    statement: str | None = None
+    if kind == "decision":
+        statement = statement_of(body.sections)
+        own_title = decision_title_of(own_title, statement)
     return Record(
         id=record_id,
         kind=kind,
         module=module_of(front, scrub(module_hint)),
         title=title,
-        own_title=own_title_of(body.heading),
+        own_title=own_title,
+        statement=statement,
         status=status,
         recorded_at=recorded_at,
         front=front,

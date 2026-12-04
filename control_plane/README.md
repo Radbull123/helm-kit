@@ -110,7 +110,7 @@ The API answers in plain JSON, under `/api`:
 
   A text value holds 1 to 200 characters and a repeated parameter at most 10 values. The filters given all apply; then `sort` orders the records, those without the sorted value last either way and ties by natural id; then `limit` keeps the first ones. Without `sort` the order is memory's.
 - `GET /api/records` lists every record of every kind, in memory's order (tasks, questions, decisions, escalations, evidence, actions). It takes `id`, repeatable and matched exactly, `q` and `limit`.
-- `GET /api/{collection}/{id}` answers one record, whole. A record asked under another kind's collection answers 308 to its own collection.
+- `GET /api/{collection}/{id}` answers one record, whole. A record asked under another kind's collection answers 308 to its own collection. Every record's reply carries `title`, the title it writes or null when it writes none, and `statement`, a decision's whole `Decision` section (null for every other kind); a decision whose heading only repeats its statement, as one made without `--title` does, has `title` null. `q` and `sort=title` do not read the reply's `title`: they read the heading's title, or the id when there is no heading, so a decision with a null `title` is still found by, and sorted under, its heading. A decision with no heading shows its statement, not its id, on the record screen and in lists.
 - `GET /api/memory` names the memory folder, its modules and when it was last read. When memory could not be read again since, `reload_failure` gives when and the error's type, and the API keeps answering from the last good read.
 - `GET /api/settings` says how PR numbers link: `pr_url_base` (null when unset) and `pr_repo_name`.
 

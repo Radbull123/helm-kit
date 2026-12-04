@@ -7,9 +7,11 @@ import json
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import MEMORY_FOLDER, api_client, memory_locations
-from control_plane.tests.record_memory import LONG_GOAL, LONG_TEXT, LONG_TITLE, MODULE, RECORD_MEMORY_FILES, ROADMAP, TASK_CREATED_AT
+from control_plane.tests.record_memory import (LONG_GOAL, LONG_TEXT, LONG_TITLE, MODULE, RECORD_MEMORY_FILES, ROADMAP, TASK_CREATED_AT,
+                                               UNTITLED_STATEMENT, record_text)
 from kit.tests.helm_kit_runs import make_repo
 
 TASK_FIELDS = {"iteration": "I1", "priority": 2, "depends_on": [], "decision_refs": ["D-T-9001"], "passes_review": False,
@@ -27,17 +29,22 @@ EVIDENCE_FIELDS = {"id": "EV-billing-9001", "feature": "BIL-901", "criterion": "
                    "source": "noted while reading A-billing-9001"}
 ACTION_FIELDS = {"id": "A-billing-9001", "kind": "deploy", "target": "staging", "status": "succeeded",
                  "recorded_at": "2026-03-04T08:00:00Z", "recorded_by": "claude-code", "source": "deploy log"}
+UNTITLED_DECISION_FIELDS = {"id": "D-T-9002", "status": "pending-review", "category": "process", "decided_by": "lead",
+                            "recorded_at": "2026-03-05T09:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-05"}
 
 
-def summary(record_id, kind, title, status, recorded_at, fields, created_at=None, created_source="recorded_at"):
+def summary(record_id, kind, title, status, recorded_at, fields, created_at=None, created_source="recorded_at", statement=None, module="billing"):
     """A summary as a reply carries it; created_at is recorded_at unless the record is dated another way."""
-    return {"id": record_id, "kind": kind, "module": "billing", "title": title, "status": status, "recorded_at": recorded_at,
-            "created_at": created_at or recorded_at, "created_source": created_source, "fields": fields}
+    return {"id": record_id, "kind": kind, "module": module, "title": title, "statement": statement, "status": status,
+            "recorded_at": recorded_at, "created_at": created_at or recorded_at, "created_source": created_source, "fields": fields}
 
 
 TASK = summary("BIL-901", "task", LONG_TITLE, "in_progress", None, TASK_FIELDS, TASK_CREATED_AT, "git")
 QUESTION = summary("Q-billing-9001", "question", "How are invoices numbered?", "answered", "2026-03-01T09:00:00Z", QUESTION_FIELDS)
-DECISION = summary("D-T-9001", "decision", "Invoices are numbered per year", "active", "2026-03-02T10:15:00Z", DECISION_FIELDS)
+DECISION = summary("D-T-9001", "decision", "Invoices are numbered per year", "active", "2026-03-02T10:15:00Z", DECISION_FIELDS,
+                   statement="Number invoices per calendar year, as #12 does.")
+UNTITLED_DECISION = summary("D-T-9002", "decision", None, "pending-review", "2026-03-05T09:00:00Z", UNTITLED_DECISION_FIELDS,
+                            statement=UNTITLED_STATEMENT, module="")
 ESCALATION = summary("E-9001", "escalation", "Which year starts the count?", "open", "2026-03-01T12:00:00Z", ESCALATION_FIELDS)
 EVIDENCE = summary("EV-billing-9001", "evidence", None, None, "2026-03-03T08:00:00Z", EVIDENCE_FIELDS)
 ACTION = summary("A-billing-9001", "action", None, "succeeded", "2026-03-04T08:00:00Z", ACTION_FIELDS)
@@ -67,8 +74,10 @@ EXPECTED_REPLIES = {
                      {"name": "Notes", "text": LONG_TEXT}],
         "answer": None, "related": [related("questions", QUESTION), related("tasks", TASK)],
         "mentions": [ref("Q-billing-9001", "question")], "prs": [12]},
-    "/api/escalations/E-9001": {**ESCALATION, "sections": [{"name": "Options", "text": "none"}], "answer": None,
-        "related": [related("questions", QUESTION)], "mentions": [ref("Q-billing-9001", "question")], "prs": []},
+    "/api/decisions/D-T-9002": {**UNTITLED_DECISION, "sections": [{"name": "Decision", "text": UNTITLED_STATEMENT}], "answer": None,
+        "related": [], "mentions": [], "prs": []},
+    "/api/escalations/E-9001": {**ESCALATION, "sections": [{"name": "Options", "text": "none"}, {"name": "Decision", "text": "Start counting in 2026."}],
+                                "answer": None, "related": [related("questions", QUESTION)], "mentions": [ref("Q-billing-9001", "question")], "prs": []},
     "/api/evidence/EV-billing-9001": {**EVIDENCE, "sections": [], "answer": None, "related": [related("tasks", TASK)],
         "mentions": [ref("A-billing-9001", "action"), ref("BIL-901", "task")], "prs": []},
     "/api/actions/A-billing-9001": {**ACTION, "sections": [], "answer": None, "related": [], "mentions": [], "prs": []},
@@ -79,6 +88,42 @@ EXPECTED_REPLIES = {
 def test_record_resource__when_asked_at_its_address__then_it_answers_the_record_as_its_file_writes_it(record_project, path):
     reply = api_client(record_project).get(path)
     assert (reply.status_code, reply.json()) == (200, EXPECTED_REPLIES[path])
+
+
+DECISION_ID = "D-T-9101"
+DECISION_PATH = f"/api/decisions/{DECISION_ID}"
+NO_DECISION_SECTION = "## Why\nQ-billing-9001 asked it.\n"
+TITLE_CASES = [
+    pytest.param("Invoices are numbered per year", "## Decision\nNumber invoices per calendar year.\n",
+                 "Invoices are numbered per year", id="a title of its own"),
+    pytest.param("Number invoices per calendar year.", "## Decision\nNumber invoices\nper  calendar year.\n",
+                 None, id="its statement over two lines with a doubled space"),
+    pytest.param("Number invoices per calendar year", "## Decision\nNumber invoices per calendar year.\n",
+                 "Number invoices per calendar year", id="its statement without the final period"),
+    pytest.param("Invoices are numbered per year", NO_DECISION_SECTION, "Invoices are numbered per year", id="no statement to repeat"),
+]
+
+
+def decision_client(tmp_path: Path, git_environ: dict[str, str], heading: str, body: str) -> TestClient:
+    """A client of a memory holding one decision whose file writes this heading and body."""
+    files = {"STANDARD.md": "# STANDARD\n",
+             f"decisions/{DECISION_ID}.md": record_text({"id": DECISION_ID, "status": "active"}, f"# {DECISION_ID} · {heading}\n\n{body}")}
+    workspace = tmp_path / "project"
+    memory = make_repo(workspace / MEMORY_FOLDER, git_environ, files)
+    return api_client(memory_locations(workspace, memory))
+
+
+@pytest.mark.parametrize(("heading", "body", "title"), TITLE_CASES)
+def test_decision_reply__when_its_heading_only_repeats_its_statement__then_title_is_null_else_it_is_the_heading_title(
+    tmp_path: Path, git_environ: dict[str, str], heading: str, body: str, title: str | None
+):
+    reply = decision_client(tmp_path, git_environ, heading, body).get(DECISION_PATH)
+    assert (reply.status_code, reply.json().get("title", "no such field")) == (200, title)
+
+
+def test_decision_reply__when_it_has_no_decision_section__then_statement_is_null(tmp_path: Path, git_environ: dict[str, str]):
+    reply = decision_client(tmp_path, git_environ, "Invoices are numbered per year", NO_DECISION_SECTION).get(DECISION_PATH)
+    assert (reply.status_code, reply.json().get("statement", "no such field")) == (200, None)
 
 
 @pytest.mark.parametrize(("project_fixture", "collection", "ids"),
