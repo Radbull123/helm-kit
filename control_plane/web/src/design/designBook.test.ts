@@ -21,6 +21,18 @@ const sectionOf = (name: string): string => `section[data-parts~="${name}"]`;
 const OPENED: BookAction = () => Promise.resolve();
 const PRESS_SAMPLE_FILTER: BookAction = (book) => book.get(`${sectionOf('TextFilter')} form`).trigger('submit');
 
+// openapi-fetch copies globalThis.fetch when a client is made, so this stands first to watch a client made at import time too.
+// A plain list, not vi.fn: Vitest clears a mock's calls when a test starts, after the imports have run.
+const fetchedInputs = vi.hoisted(() => {
+  const inputs: unknown[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (...args: Parameters<typeof fetch>) => {
+    inputs.push(args[0]);
+    return realFetch(...args);
+  };
+  return inputs;
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -39,13 +51,13 @@ test.each<[string, BookAction]>([
   ['opened at its address', OPENED],
   ['its sample Filter is pressed', PRESS_SAMPLE_FILTER],
 ])('designBook__when_%s__then_nothing_reaches_the_api', async (_case, act) => {
-  const asked = [vi.spyOn(api, 'GET'), vi.spyOn(api, 'POST'), vi.spyOn(globalThis, 'fetch')];
+  const asked = [vi.spyOn(api, 'GET'), vi.spyOn(api, 'POST')];
   const book = await openBook();
 
   await act(book);
   await flushPromises();
 
-  expect([book.get('h1').text(), asked.map((spy) => spy.mock.calls.length)]).toEqual(['Design book', [0, 0, 0]]);
+  expect([book.get('h1').text(), [...asked.map((spy) => spy.mock.calls.length), fetchedInputs.length]]).toEqual(['Design book', [0, 0, 0]]);
 });
 
 /** The part's instances drawn inside a book section whose data-parts names it. */
