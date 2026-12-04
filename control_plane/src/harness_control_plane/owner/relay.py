@@ -5,6 +5,7 @@ Only the host deletes or replaces a file here, so no file name is acted on by bo
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import stat
@@ -20,8 +21,8 @@ from pydantic import ConfigDict, Field, StringConstraints, ValidationError, fiel
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import MAX_WORDS, OwnerAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, OwnerKey
-from harness_control_plane.owner.runner import (WORDS_OPTION, CliResult, failed_status, owner_argv_words, owner_proof, owner_tokens,
-                                                run_owner_cli)
+from harness_control_plane.owner.runner import (PROOF_VERSION, WORDS_OPTION, CliResult, failed_status, owner_argv_words, owner_proof,
+                                                owner_tokens, run_owner_cli)
 
 RELAY_POLL_SECONDS = 0.2  # one turn of the relay: it beats and takes what has arrived
 BEAT_WAIT_SECONDS = 2.0  # how long the API waits for a beat before it refuses without sending
@@ -34,8 +35,12 @@ RESULT_SUFFIX = ".result"
 CALL_FILE_MODE = 0o600  # a call carries a live proof
 CALL_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK  # a link is refused, and a FIFO never blocks the relay
 MAX_CALL_TOKENS = 8
+MAX_TOKEN_LENGTH = MAX_WORDS + len(WORDS_OPTION)
 RELAY_ADDED_FLAGS = frozenset({"--json", "--dry-run"})
-PROOF_PATTERN = r"^v1\.[0-9]{1,12}\.[0-9a-f]{64}$"
+PROOF_SECONDS_DIGITS = 12
+PROOF_MAC_DIGITS = 64  # an HMAC-SHA256 in hex
+PROOF_PATTERN = rf"^{PROOF_VERSION}\.[0-9]{{1,{PROOF_SECONDS_DIGITS}}}\.[0-9a-f]{{{PROOF_MAC_DIGITS}}}$"
+LONGEST_JSON_CHARACTER = "\x00"  # JSON spells a control character in six bytes, more than it takes for any other character
 NO_BEAT = (
     "harness web is not taking owner writes for this pane, so nothing was sent and nothing was written; if another owner "
     "write is still running, wait for it and try again, otherwise stop the pane with docker compose -p {name} down and "
@@ -51,7 +56,7 @@ class OwnerCall(FrozenModel):
 
     model_config = ConfigDict(strict=True)
 
-    tokens: list[Annotated[str, StringConstraints(max_length=MAX_WORDS + len(WORDS_OPTION))]] = Field(max_length=MAX_CALL_TOKENS)
+    tokens: list[Annotated[str, StringConstraints(max_length=MAX_TOKEN_LENGTH)]] = Field(max_length=MAX_CALL_TOKENS)
     dry_run: bool
     proof: Annotated[str, StringConstraints(pattern=PROOF_PATTERN)]
 
@@ -61,6 +66,14 @@ class OwnerCall(FrozenModel):
         if RELAY_ADDED_FLAGS & set(tokens):
             raise ValueError("the relay adds --json and --dry-run itself")
         return tokens
+
+
+# The longest call the API can write, and so the most of a call file the relay reads: every token at its longest, in the
+# character JSON spells longest, the longest proof the pattern takes, and false, which is spelled longer than true.
+LARGEST_CALL_BYTES = len(OwnerCall(
+    tokens=[LONGEST_JSON_CHARACTER * MAX_TOKEN_LENGTH] * MAX_CALL_TOKENS, dry_run=False,
+    proof=f"{PROOF_VERSION}.{'9' * PROOF_SECONDS_DIGITS}.{'f' * PROOF_MAC_DIGITS}",
+).model_dump_json().encode("utf-8"))
 
 
 class RelayRunner:
@@ -138,31 +151,41 @@ class OwnerRelay:
         for marker in sorted(self.calls.glob(f"*{MARKER_SUFFIX}")):
             call_path = marker.with_suffix(CALL_SUFFIX)
             text = self._read_call(call_path)
-            call_path.unlink(missing_ok=True)
-            marker.unlink(missing_ok=True)
+            try:
+                call_path.unlink(missing_ok=True)
+                marker.unlink(missing_ok=True)
+            except OSError:  # a directory the container left under the call's name: the call is left alone, never run
+                continue
             self._replace_into_place(marker.with_suffix(RESULT_SUFFIX).name, self._result_for(text).model_dump_json())
 
     @staticmethod
     def _read_call(call_path: Path) -> str | None:
-        """Only a regular file is read: the container can leave a link, a FIFO or anything else under a call's name."""
+        """Only a regular file no longer than the largest call is read: the container can leave anything under a call's name."""
         try:
             descriptor = os.open(call_path, CALL_OPEN_FLAGS)
         except OSError:
             return None
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            os.close(descriptor)
+            return None
         with os.fdopen(descriptor, "rb") as opened:
-            if not stat.S_ISREG(os.fstat(opened.fileno()).st_mode):
-                return None
             try:
-                return opened.read().decode("utf-8")
+                call_bytes = opened.read(LARGEST_CALL_BYTES + 1)
+                return call_bytes.decode("utf-8") if len(call_bytes) <= LARGEST_CALL_BYTES else None
             except (OSError, UnicodeDecodeError):
                 return None
 
     def _replace_into_place(self, name: str, text: str) -> None:
-        """A fresh file moved over `name`: os.replace swaps a link the container left there instead of writing through it."""
+        """A fresh file moved over `name`: os.replace swaps a link the container left there instead of writing through it.
+        A directory left there cannot be replaced; the page then hears no beat, or no result, and says so."""
         descriptor, fresh_path = tempfile.mkstemp(dir=self.calls)
         with os.fdopen(descriptor, "w", encoding="utf-8") as fresh:
             fresh.write(text)
-        os.replace(fresh_path, self.calls / name)
+        try:
+            os.replace(fresh_path, self.calls / name)
+        except OSError:
+            with contextlib.suppress(OSError):
+                os.unlink(fresh_path)
 
     def _result_for(self, text: str | None) -> CliResult:
         try:

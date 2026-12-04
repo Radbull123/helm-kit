@@ -33,6 +33,8 @@ print(json.dumps({"status": "preview"}))
 BEAT_PERIOD_SECONDS = 0.02
 SERVE_BOUND_SECONDS = 5.0  # far above one turn of the relay, which takes milliseconds here
 OUTSIDE_BYTES = "a host file the container cannot reach\n"
+# A mebibyte of the blanks JSON ignores after a valid call: some ten times the longest call the API can write.
+OVERSIZE_PADDING = " " * 2**20
 PREVIEW_ANSWER = CliResult(status="preview", preview=CliPreview(statement="Approve the recommendation as written."))
 
 
@@ -177,6 +179,36 @@ def test_relay__when_the_container_leaves_a_link_where_the_host_writes__then_the
     assert outside.read_text() == OUTSIDE_BYTES
     assert not (relay.calls / written_name).is_symlink()
     assert (relay.calls / written_name).is_file()
+
+
+def test_relay__when_a_call_is_longer_than_any_the_api_writes__then_it_answers_refused_and_runs_nothing(tmp_path):
+    relay = relay_over(tmp_path)
+    send(relay, "f1", a_call("answer", "Q-billing-0001", "--mode=approve", "--rec-tag=rec:0a1b2c3d") + OVERSIZE_PADDING)
+
+    relay.serve_once()
+
+    answer = result_of(relay, "f1")
+    assert answer.status == "refused"
+    assert "could not be read" in answer.reason
+    assert starts(relay) == []
+
+
+@pytest.mark.parametrize("planted_name", ["d1.call", "d1.sent", "d1.result", BEAT_FILE])
+def test_relay__when_the_container_plants_a_directory_at_a_name_the_host_removes_or_replaces__then_the_next_call_is_still_served(
+        tmp_path, planted_name):
+    relay = relay_over(tmp_path)
+    send(relay, "d1", "not a call")
+    planted = relay.calls / planted_name
+    planted.unlink(missing_ok=True)
+    planted.mkdir()
+    send(relay, "e2", a_call("answer", "Q-billing-0001", "--mode=approve", "--rec-tag=rec:0a1b2c3d"))
+
+    relay.beat()
+    relay.serve_once()
+
+    assert result_of(relay, "e2").status == "preview"
+    # a fresh file the relay could not move into place must go too, or every turn would add one to the folder
+    assert {path.name for path in relay.calls.iterdir()} <= {"d1.call", "d1.sent", "d1.result", BEAT_FILE, "e2.result"}
 
 
 def test_relay__when_a_call_is_a_fifo__then_serve_once_returns_and_still_serves_the_next_call(tmp_path):
