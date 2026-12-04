@@ -338,3 +338,21 @@ def test_relay_clear__when_directories_cannot_be_removed_without_following_links
         relay.clear()
 
     assert (relay.calls / "planted").is_dir()
+
+
+@pytest.mark.skipif(
+    os.geteuid() == 0, reason="REL-045 quality review: chmod does not deny root, so this test would not remove the permission it needs"
+)
+def test_relay_clear__when_a_planted_directory_cannot_be_removed_for_another_reason__then_it_gives_the_systems_reason(relay):
+    planted = relay.calls / "planted"
+    planted.mkdir()
+    (planted / "inside").write_text("held by a folder nothing can be removed from")
+    planted.chmod(0o500)
+
+    try:
+        with pytest.raises(CallsFolderNotCleared, match="Permission denied") as refused:
+            relay.clear()
+    finally:
+        planted.chmod(0o700)
+
+    assert "following a link" not in str(refused.value)

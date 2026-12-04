@@ -54,7 +54,8 @@ NO_BEAT = (
 )
 NO_RESULT = "harness web gave no result for this call within {seconds:g} seconds; nothing is known about this attempt, tell Helm"
 UNREADABLE_CALL = "the owner call could not be read, so nothing was run; send it again from the page"
-NOT_CLEARED = "{entry} is a folder harness web cannot remove without following a link"
+NOT_CLEARED_UNSAFE = "{entry} is a folder harness web cannot remove without following a link"
+NOT_CLEARED_FAILED = "{entry} could not be removed: {reason}"
 ALREADY_RUN = "this owner call was already run once, so nothing was run again; start again from a new preview on the page"
 
 
@@ -162,11 +163,11 @@ class OwnerRelay:
 
     def _remove_folder(self, name: str) -> None:
         if not shutil.rmtree.avoids_symlink_attacks:
-            raise CallsFolderNotCleared(NOT_CLEARED.format(entry=name))
+            raise CallsFolderNotCleared(NOT_CLEARED_UNSAFE.format(entry=name))
         try:
             shutil.rmtree(name, dir_fd=self._calls_fd)
         except OSError as error:
-            raise CallsFolderNotCleared(NOT_CLEARED.format(entry=name)) from error
+            raise CallsFolderNotCleared(NOT_CLEARED_FAILED.format(entry=name, reason=error.strerror)) from error
 
     def close(self) -> None:
         """Lets go of the calls folder once `harness web` stops relaying."""

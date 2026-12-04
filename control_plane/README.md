@@ -97,6 +97,8 @@ Owner: http://helm-cp.localhost:<web port>/ (unlock with harness web unlock)
 Open the `Control Plane:` address to read. The Control Plane runs in the foreground until you stop it.
 
 - Neither half runs alone: when a container stops, compose stops the other and `harness web` ends with compose's exit code.
+- While it runs, `harness web` carries out the page's owner writes on the host. When the API container takes its owner-calls folder away, makes it unreadable or leaves something there that cannot be replaced, `harness web` goes on, tries again every turn and says so once on standard error for each run of failing turns: `harness web cannot reach the owner-calls folder <folder> (<the system's reason>); it tries again, and owner writes wait`.
+- When it stops, `harness web` empties the owner-calls folder. If it cannot, it says so on standard error and keeps the exit code: `harness web could not empty the owner-calls folder <folder> (<the system's reason>); remove what it names by hand`; the next start refuses until that entry is removed.
 - A `harness web` killed outright (SIGKILL) leaves the containers running; `docker compose -p <stack> down` stops them, `<stack>` being `helm-cp-` and 12 hex digits, which `docker compose ls` lists.
 
 A record opens at `http://127.0.0.1:<port>/<collection>/<id>`, the collection being `tasks`, `questions`, `decisions`, `escalations`, `evidence` or `actions`. A record opened under another kind's collection moves to its own, with no step left in the browser's history. The pages the server still draws keep their `/r/<id>` links until each of their screens moves to Vue.
