@@ -27,7 +27,8 @@ NOT_RUNNING = ("the Control Plane of this project is not running for {memory}; s
 
 def main(argv: Sequence[str]) -> int:
     options = read_options(UnlockOptions, argv, UNLOCK_PROGRAM)
-    settings = settings_from_options(options, HarnessLayout.of_this_copy(), os.environ, sys.stderr, UNLOCK_PROGRAM)
+    layout = HarnessLayout.of_this_copy()
+    settings = settings_from_options(options, layout, os.environ, sys.stderr, UNLOCK_PROGRAM)
     if settings is None:
         return SETTINGS_REFUSED_EXIT
     env_file = settings.workspace_root / ENV_FILE_NAME
@@ -39,8 +40,9 @@ def main(argv: Sequence[str]) -> int:
         say_errors([f"no owner key: add {KEY_NAME} ({MIN_KEY_BYTES}+ bytes) to {env_file}"], sys.stderr, UNLOCK_PROGRAM)
         return NO_KEY_EXIT
     memory = settings.memory_root.resolve()
-    # Docker is the record of what runs: the port its web container publishes is the address the code is for.
-    port = published_web_port(stack_containers(stack_name(settings.workspace_root.resolve(), memory), os.environ))
+    # Docker is the record of what runs: the port its web container publishes is the address the code is for. The stack is
+    # named from the project, as harness web names it, whatever HARNESS_WEB_WORKSPACE_ROOT says.
+    port = published_web_port(stack_containers(stack_name(layout.project_root.resolve(), memory), os.environ))
     if port is None:
         say_errors([NOT_RUNNING.format(memory=shown_from_home(memory))], sys.stderr, UNLOCK_PROGRAM)
         return NOT_RUNNING_EXIT
