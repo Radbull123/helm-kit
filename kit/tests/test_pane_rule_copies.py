@@ -9,17 +9,19 @@ import time
 from pathlib import Path
 
 import pytest
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, SecretStr
 
-from harness_control_plane.memory.rectag import own_tag_of
-from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKeySettings
+from harness_control_plane.owner.forms import AnswerAction
+from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKey, OwnerKeySettings
 from harness_control_plane.owner.runner import owner_proof, owner_tokens
 from helm_kit.runner import ToolRunner
 from kit.tests.harness_runs import (
     MEMORY_FOLDER,
+    OWNER_KEY_LENGTH,
     ThrowawayKey,
     answer_action,
     harness_command,
+    own_tag,
     owner_launch,
     write_env_file,
 )
@@ -41,13 +43,14 @@ class TaggedRecord(BaseModel):
 
     section: bytes
     closed_front_matter: bool = True
+    other_heading: str | None = None  # another section's heading in place of the record's own
     heading_suffix: bytes = b""
     crlf: bool = False
 
     def text(self, kind: str) -> bytes:
         record_id = RECORD_ID[kind].encode()
         front = b"---\nid: " + record_id + b"\nstatus: open\n" + (b"---\n" if self.closed_front_matter else b"")
-        heading = b"## " + OWN_SECTION[kind].encode() + self.heading_suffix + b"\n"
+        heading = b"## " + (self.other_heading or OWN_SECTION[kind]).encode() + self.heading_suffix + b"\n"
         text = front + b"# " + record_id + " · Title\n\n".encode() + heading + self.section + b"\n## Next\nmore\n"
         return text.replace(b"\n", b"\r\n") if self.crlf else text
 
@@ -61,6 +64,7 @@ TAG_CORPUS = {
     "heading-with-trailing-text": TaggedRecord(section=b"Keep it.", heading_suffix=b" (draft)"),
     "empty-section": TaggedRecord(section=b""),
     "fence-in-body": TaggedRecord(section=b"Keep it.\n---\nstill here"),
+    "missing-section": TaggedRecord(section=b"x", other_heading="Other"),
 }
 
 
@@ -74,7 +78,6 @@ class TagDifference(BaseModel):
     cli_last_line: str
 
 
-MISSING_SECTION = b"---\nid: {id}\nstatus: open\n---\n# {id} \xc2\xb7 Title\n\n## Other\nx\n## Next\nmore\n"
 # The inputs the copies read differently today: the pane tags each, the CLI stops with the error it prints last.
 TAG_DIFFERENCES = {
     "unclosed-front-matter": TagDifference(
@@ -91,15 +94,12 @@ TAG_DIFFERENCES = {
 NOT_UTF_8_POSITION = {"question": 98, "escalation": 74, "decision": 72}
 
 
-def write_record(project: Path, kind: str, text: bytes) -> Path:
-    record_file = project / MEMORY_FOLDER / RECORD_FOLDER[kind] / f"{RECORD_ID[kind]}.md"
-    record_file.write_bytes(text)
-    return record_file
+def record_path(kind: str) -> str:
+    return f"{RECORD_FOLDER[kind]}/{RECORD_ID[kind]}.md"
 
 
-def pane_tag(kind: str, record_file: Path) -> str:
-    """As the pane's record reader tags a file it lists."""
-    return own_tag_of(kind, record_file.read_text(encoding="utf-8", errors="replace"))
+def write_record(project: Path, kind: str, text: bytes) -> None:
+    (project / MEMORY_FOLDER / record_path(kind)).write_bytes(text)
 
 
 def cli_rectag(project: Path, environ: dict[str, str], kind: str) -> str:
@@ -108,22 +108,21 @@ def cli_rectag(project: Path, environ: dict[str, str], kind: str) -> str:
 
 
 def tag_rows() -> list[tuple[str, str]]:
-    return [(kind, case_id) for kind in OWN_SECTION for case_id in [*TAG_CORPUS, "missing-section"]]
+    return [(kind, case_id) for kind in OWN_SECTION for case_id in TAG_CORPUS]
 
 
 @pytest.mark.parametrize(("kind", "case_id"), tag_rows())
 def test_rec_tag__when_the_pane_and_the_cli_tag_the_same_record__then_the_tags_are_equal(kind, case_id, base_project, run_environ):
-    text = MISSING_SECTION.replace(b"{id}", RECORD_ID[kind].encode()) if case_id == "missing-section" else TAG_CORPUS[case_id].text(kind)
-    record_file = write_record(base_project, kind, text)
-    assert pane_tag(kind, record_file) == cli_rectag(base_project, run_environ, kind)
+    write_record(base_project, kind, TAG_CORPUS[case_id].text(kind))
+    assert own_tag(base_project, kind, record_path(kind)) == cli_rectag(base_project, run_environ, kind)
 
 
 @pytest.mark.parametrize(("kind", "case_id"), [(kind, case_id) for kind in OWN_SECTION for case_id in TAG_DIFFERENCES])
 def test_rec_tag__when_the_record_is_one_they_tag_differently__then_each_gives_its_pinned_answer(kind, case_id, base_project, run_environ):
     difference = TAG_DIFFERENCES[case_id]
-    record_file = write_record(base_project, kind, difference.record.text(kind))
+    write_record(base_project, kind, difference.record.text(kind))
     cli_answer = "exit 1: " + difference.cli_last_line.format(id=RECORD_ID[kind], position=NOT_UTF_8_POSITION[kind])
-    assert (pane_tag(kind, record_file), cli_rectag(base_project, run_environ, kind)) == (difference.pane_answer, cli_answer)
+    assert (own_tag(base_project, kind, record_path(kind)), cli_rectag(base_project, run_environ, kind)) == (difference.pane_answer, cli_answer)
 
 
 class KeySource(BaseModel):
@@ -133,7 +132,7 @@ class KeySource(BaseModel):
 
     env_text: str = "{name}={key}\n"
     in_os_environment: bool = False
-    key_length: int | None = None
+    key_length: int = OWNER_KEY_LENGTH
     os_value: str | None = None
     words: str = ""
 
@@ -158,26 +157,34 @@ KEY_SOURCES = {
 NO_KEY_ROWS = {"empty-os-variable-wins"}
 
 
+def os_value_of(source: KeySource, key: ThrowawayKey) -> SecretStr:
+    return key.text if source.os_value is None else SecretStr(source.os_value)
+
+
+def owner_dry_run(project: Path, run_environ: dict[str, str], action: AnswerAction, key: ThrowawayKey, signing_key: OwnerKey, added: dict[str, SecretStr]) -> dict[str, object]:
+    """The CLI's JSON answer to a dry run launched as the pane launches it, with a proof signed by `signing_key` and the
+    `added` variables on top; the proof and the key stay in this frame, so a failing assertion in a test does not print them."""
+    proof = owner_proof(signing_key.derive(CLI_PROOF_LABEL), owner_tokens(action), time.time())
+    launch = owner_launch(project, run_environ, action, key, dry_run=True, proof=proof)
+    environ = {**launch.environ, **{name: value.get_secret_value() for name, value in added.items()}}
+    finished = ToolRunner(environ).run(launch.argv, cwd=project)
+    return json.loads(finished.stdout.splitlines()[-1])
+
+
 @pytest.mark.parametrize("case_id", sorted(KEY_SOURCES))
-def test_owner_proof__when_the_pane_and_the_cli_read_the_same_key__then_the_cli_accepts_the_panes_proof(case_id, base_project, run_environ, monkeypatch):
+def test_owner_proof__when_the_pane_and_the_cli_read_the_same_key__then_the_cli_accepts_the_proof_exactly_when_the_pane_has_a_key(case_id, base_project, run_environ, monkeypatch):
     source = KEY_SOURCES[case_id]
-    key = ThrowawayKey.made(source.key_length) if source.key_length else ThrowawayKey.made()
-    secret = key.text.get_secret_value()
-    write_env_file(base_project, source.env_text.format(name=KEY_NAME, key=secret))
+    key = ThrowawayKey.made(source.key_length)
+    write_env_file(base_project, source.env_text.format(name=KEY_NAME, key=key.text.get_secret_value()))
     monkeypatch.delenv(KEY_NAME, raising=False)
-    os_value = secret if source.os_value is None else source.os_value
     if source.in_os_environment:
-        monkeypatch.setenv(KEY_NAME, os_value)
+        monkeypatch.setenv(KEY_NAME, os_value_of(source, key).get_secret_value())
     pane_key = OwnerKeySettings.from_workspace(base_project).owner_key()
     monkeypatch.delenv(KEY_NAME, raising=False)
     assert (pane_key is None) == (case_id in NO_KEY_ROWS)
     action = answer_action(base_project, "answer" if source.words else "approve", source.words)
     # With no key the pane would start nothing; a proof made with the test's key lets the CLI reach its own key check.
-    signing_key = pane_key or key.owner_key()
-    proof = owner_proof(signing_key.derive(CLI_PROOF_LABEL), owner_tokens(action), time.time())
-    launch = owner_launch(base_project, run_environ, action, key, dry_run=True, proof=proof)
-    environ = {**launch.environ, KEY_NAME: os_value} if source.in_os_environment else launch.environ
-    finished = ToolRunner(environ).run(launch.argv, cwd=base_project)
-    result = json.loads(finished.stdout.splitlines()[-1])
+    added = {KEY_NAME: os_value_of(source, key)} if source.in_os_environment else {}
+    result = owner_dry_run(base_project, run_environ, action, key, pane_key or key.owner_key(), added)
     expected = (KEY_KEPT_BY_THE_PANE, ACCEPTED, "") if pane_key else ("no key", "refused", KEY_MISSING)
     assert (KEY_KEPT_BY_THE_PANE if pane_key else "no key", result["status"], result["reason"]) == expected
