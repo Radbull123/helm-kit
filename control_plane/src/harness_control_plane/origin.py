@@ -10,7 +10,7 @@ from harness_control_plane.settings import LOOPBACK_HOST, MAX_PORT
 
 LOOPBACK_HOST_NAMES = (LOOPBACK_HOST, "localhost", OWNER_HOST_NAME)
 HTTP_PREFIX = "http://"
-UNLOCK_PATH = "/owner/unlock"  # where the owner types a code: the server's page, which Vite proxies, and the address `harness web unlock` prints
+UNLOCK_PATH = "/unlock"  # where the owner types a code: the app's Unlock screen, and the address `harness web unlock` prints
 
 
 class PublicOrigin(FrozenModel):

@@ -8,7 +8,7 @@ const HTTP_NOT_FOUND = 404;
 
 export type ApiProblem =
   | { readonly kind: 'not-found' }
-  | { readonly kind: 'refused'; readonly status: number }
+  | { readonly kind: 'refused'; readonly status: number; readonly reason?: string; readonly detail?: string }
   | { readonly kind: 'server-down' };
 
 export type ReplyResult<Value> = { readonly ok: true; readonly value: Value } | { readonly ok: false; readonly problem: ApiProblem };
@@ -37,8 +37,18 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isProblem(body: unknown): boolean {
+function isProblem(body: unknown): body is Readonly<Record<string, unknown>> {
   return isObject(body) && typeof body.status === 'number' && typeof body.title === 'string';
+}
+
+// An owner route names the check that refused and, for a refusal of `harness owner`, its own reason: both reach the screen as sent.
+function refused(status: number, body: Readonly<Record<string, unknown>>): ApiProblem {
+  return {
+    kind: 'refused',
+    status,
+    ...(typeof body.reason === 'string' ? { reason: body.reason } : {}),
+    ...(typeof body.detail === 'string' ? { detail: body.detail } : {}),
+  };
 }
 
 // The order is the rule: a value, then a missing record, then any other problem; anything else means the server did not answer.
@@ -48,7 +58,7 @@ export function readReply<Value>(status: number, body: unknown): ReplyResult<Val
   }
   if (!isProblem(body)) return SERVER_DOWN;
   if (status === HTTP_NOT_FOUND) return { ok: false, problem: { kind: 'not-found' } };
-  return { ok: false, problem: { kind: 'refused', status } };
+  return { ok: false, problem: refused(status, body) };
 }
 
 // A rejection is a network error, or openapi-fetch's JSON.parse of a 2xx body that is not JSON.

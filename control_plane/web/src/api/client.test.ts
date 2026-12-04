@@ -6,8 +6,8 @@ import type { MemoryReply } from './resources';
 const ORIGIN = 'http://127.0.0.1:18800';
 const MEMORY: MemoryReply = { name: 'helm-memory', modules: ['billing'], loaded_at: '2026-11-18T09:00:00Z', reload_failure: null };
 
-function problem(status: number): unknown {
-  return { type: 'about:blank', title: 'x', status };
+function problem(status: number, members: Readonly<Record<string, unknown>> = {}): unknown {
+  return { type: 'about:blank', title: 'x', status, ...members };
 }
 
 function answer(status: number, body: unknown, type = 'application/problem+json'): () => Promise<Response> {
@@ -23,6 +23,10 @@ test.each<[string, () => Promise<Response>, ReplyResult<MemoryReply>]>([
   ['a 404 problem', answer(404, problem(404)), { ok: false, problem: { kind: 'not-found' } }],
   ['a 403 problem', answer(403, problem(403)), { ok: false, problem: { kind: 'refused', status: 403 } }],
   ['a 500 problem', answer(500, problem(500)), { ok: false, problem: { kind: 'refused', status: 500 } }],
+  ['a 403 problem naming the owner check that refused', answer(403, problem(403, { reason: 'csrf' })),
+    { ok: false, problem: { kind: 'refused', status: 403, reason: 'csrf' } }],
+  ["a 409 problem carrying the CLI's reason", answer(409, problem(409, { reason: 'cli', detail: 'D-T-9102 changed after the page showed it' })),
+    { ok: false, problem: { kind: 'refused', status: 409, reason: 'cli', detail: 'D-T-9102 changed after the page showed it' } }],
   ['a network error', () => Promise.reject(new TypeError('fetch failed')), { ok: false, problem: { kind: 'server-down' } }],
   ['an HTML body from the proxy', answer(502, '<html>Bad Gateway</html>', 'text/html'), { ok: false, problem: { kind: 'server-down' } }],
   // Vite's own refusal of another site has no body, which openapi-fetch reads on a path of its own.

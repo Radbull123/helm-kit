@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -10,10 +9,11 @@ from starlette.responses import RedirectResponse
 
 from harness_control_plane.contract import PAGE_SECURITY_HEADERS
 from harness_control_plane.memory.cache import IndexCache
-from harness_control_plane.owner.forms import FormRefused, OwnerForm, owner_form, unlock_code
-from harness_control_plane.owner.gate import COOKIE_NAME, HTTP_BAD_REQUEST, HTTP_FORBIDDEN, OwnerGate
+from harness_control_plane.owner.forms import owner_form, unlock_code
+from harness_control_plane.owner.gate import CONFIRM_REFUSED, UNLOCK_REFUSALS
 from harness_control_plane.owner.keys import ENV_FILE_NAME
-from harness_control_plane.owner.runner import CliResult
+from harness_control_plane.owner.refusal import HTTP_CONFLICT
+from harness_control_plane.owner.route_steps import parsed, record_result
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession, UnlockResult
 from harness_control_plane.screens import owner_pages
 from harness_control_plane.screens.owner_pages import OwnerAccess
@@ -23,13 +23,10 @@ from harness_control_plane.settings import WebSettings, shown_from_home
 from harness_control_plane.web.errors import framed_page
 from harness_control_plane.web.write_gate import OwnerGateDep, OwnerRequestDep, RunnerDep, UnlockFieldsDep, owner_gate_of, unlock_gate, write_gate
 
-HTTP_CONFLICT = 409
+HTTP_OK = 200
 HTTP_SEE_OTHER = 303
 HTTP_NOT_FOUND = 404
-REASON_LIMIT = 200
 ENDS_AT_FORMAT = "%Y-%m-%d %H:%M UTC"
-UNLOCK_STATUS: dict[UnlockResult, int] = {"granted": 200, "login-active": HTTP_CONFLICT, "malformed": HTTP_BAD_REQUEST,
-                                          "used": HTTP_FORBIDDEN, "expired": HTTP_FORBIDDEN, "forged": HTTP_FORBIDDEN}
 
 owner_router = APIRouter(prefix="/owner", dependencies=[Depends(write_gate)], include_in_schema=False)
 unlock_router = APIRouter(prefix="/owner", include_in_schema=False)
@@ -47,6 +44,12 @@ def unlock_href(request: Request) -> str:
     return request.app.state.origin.unlock_url()
 
 
+def unlock_status(result: UnlockResult) -> int:
+    """The unlock page answers a refused code with the status the API door gives it: one table, in the gate."""
+    refusal = UNLOCK_REFUSALS.get(result)
+    return HTTP_OK if refusal is None else refusal.status_code
+
+
 def owner_access_of(request: Request) -> OwnerAccess:
     """Read on every /waiting request: buttons only for the live login, and only on the owner host."""
     owner_gate = owner_gate_of(request)
@@ -59,19 +62,6 @@ def owner_access_of(request: Request) -> OwnerAccess:
     return OwnerAccess(state="unlocked", csrf=owner_gate.csrf_for(session), ends_at=ends_at(session))
 
 
-def parsed[Parsed](request: Request, owner_gate: OwnerGate, parse: Callable[[dict[str, str]], Parsed], fields: dict[str, str]) -> Parsed:
-    """A body that is not exactly one well-formed form is a logged 400."""
-    try:
-        return parse(fields)
-    except FormRefused as error:
-        raise owner_gate.refuse(request, HTTP_BAD_REQUEST, "form") from error
-
-
-def record_result(request: Request, owner_gate: OwnerGate, form: OwnerForm, result: CliResult) -> None:
-    outcome = f"refused: {result.reason[:REASON_LIMIT]}" if result.status == "refused" else result.status
-    owner_gate.record(request, outcome, kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag, commits=result.commits)
-
-
 @unlock_router.get("/unlock")
 def unlock_form(request: Request, owner_gate: OwnerGateDep) -> Response:
     return owner_page(request, owner_pages.draw_unlock_form(owner_gate.on_owner_host(request), unlock_href(request)))
@@ -82,9 +72,9 @@ def unlock(request: Request, fields: UnlockFieldsDep, owner_gate: OwnerGateDep) 
     """The first valid code wins; the reply is a page, not a redirect, so the Strict cookie is sent on the next same-site click."""
     outcome = owner_gate.log_in(request, parsed(request, owner_gate, unlock_code, fields))
     session = outcome.session
-    response = owner_page(request, owner_pages.draw_unlock_outcome(outcome.result, ends_at(session) if session else ""), UNLOCK_STATUS[outcome.result])
+    response = owner_page(request, owner_pages.draw_unlock_outcome(outcome.result, ends_at(session) if session else ""), unlock_status(outcome.result))
     if session is not None:
-        response.set_cookie(COOKIE_NAME, owner_gate.cookie_for(session), path="/", httponly=True, samesite="strict")
+        owner_gate.set_login_cookie(response, session)
     return response
 
 
@@ -107,7 +97,7 @@ def write(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, ru
     form = parsed(request, owner_gate, owner_form, owner.fields)
     match owner_gate.take_confirm(owner.session, form.action, form.confirm):
         case "invalid":
-            raise owner_gate.refuse(request, HTTP_FORBIDDEN, "confirm")
+            raise owner_gate.refuse(request, CONFIRM_REFUSED)
         case "spent":
             owner_gate.record(request, "refused: confirm spent", kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag)
             return owner_page(request, owner_pages.draw_spent_confirm(form.action), HTTP_CONFLICT)
@@ -134,5 +124,5 @@ def result_page(request: Request, result_id: str, owner_gate: OwnerGateDep) -> R
 def lock(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep) -> Response:
     owner_gate.log_out(request, owner.session)
     response = owner_page(request, owner_pages.draw_locked())
-    response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="strict")
+    owner_gate.clear_login_cookie(response)
     return response

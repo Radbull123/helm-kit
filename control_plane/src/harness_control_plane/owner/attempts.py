@@ -1,4 +1,4 @@
-"""Appends one JSON line per unlock or write attempt; it never holds the key, a code, the cookie, a token, the proof or the owner's words."""
+"""Appends one JSON line per unlock or write attempt, and per owner read refused for host, fetch site or session; it never holds the key, a code, the cookie, a token, the proof or the owner's words."""
 
 from __future__ import annotations
 

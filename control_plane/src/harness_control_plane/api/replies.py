@@ -78,3 +78,10 @@ class MemoryReply(FrozenModel):
 class SettingsReply(FrozenModel):
     pr_url_base: str | None
     pr_repo_name: str
+
+
+class AccessReply(FrozenModel):
+    """Whether owner writes are on, for a screen on any host; it says nothing about any login."""
+
+    writes: Literal["on", "off"]
+    env_file: str | None = Field(description="The .env file the owner key goes in, given only when writes are off.")
