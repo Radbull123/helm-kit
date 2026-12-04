@@ -4,6 +4,7 @@ fixed order, and no route declares a body, so FastAPI reads none before the sess
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import assert_never
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
@@ -117,6 +118,8 @@ def make_write(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDe
             raise OwnerRefused(CONFIRM_SPENT)
         case "fresh":
             pass
+        case unexpected:
+            assert_never(unexpected)  # a state this route does not know must not reach the CLI
     cache: IndexCache = request.app.state.cache
     try:
         result = runner.run(form.action, dry_run=False)
