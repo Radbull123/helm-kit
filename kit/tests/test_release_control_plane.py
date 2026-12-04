@@ -16,6 +16,7 @@ from kit.tests.helm_kit_runs import (
     NEXT_RELEASE,
     THIRD_RELEASE,
     VITE_ENGINES,
+    DOCKER_CONFIG,
     DockerAnswers,
     NodeAnswers,
     front_end_manifest,
@@ -247,9 +248,9 @@ def test_install__when_the_shell_sets_docker_variables__then_the_control_plane_c
     )
     kit = tmp_path / "recording-kit"
     tag_release(kit, install_environ, {**release_files(), HARNESS_COMMAND: recording_harness}, FIRST_RELEASE)
-    environ = {**install_environ, "DOCKER_CONFIG": DOCKER_CONFIG_FOLDER, **OTHER_DOCKER_VARIABLES}
+    environ = {**install_environ, DOCKER_CONFIG: DOCKER_CONFIG_FOLDER, **OTHER_DOCKER_VARIABLES}
 
     outcome = install(host_project, environ, kit, *INSTALL_OPTIONS)
 
     assert outcome.exit_code == 0, outcome.text
-    assert seen.read_text().splitlines() == [f"DOCKER_CONFIG={DOCKER_CONFIG_FOLDER}"]
+    assert seen.read_text().splitlines() == [f"{DOCKER_CONFIG}={DOCKER_CONFIG_FOLDER}"]

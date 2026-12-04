@@ -58,7 +58,6 @@ from helm_kit.project_settings_file import (
 )
 from helm_kit.project_tools import (
     FRONT_END_FOLDER,
-    NODE_MODULES,
     UV_SYNC_COMMAND,
     FrontEndPackages,
     HarnessCli,
@@ -235,6 +234,12 @@ def refusal_is_the_result(command: Callable[..., Result]) -> Callable[..., Resul
     return run_command
 
 
+def newest_release_name(kit: KitRepo, target: Tag) -> str:
+    """The newest release's name, for the refusal that points a move to it; the target's own when the kit lists none."""
+    newest = kit.newest_tag()
+    return newest.name if newest else target.name
+
+
 class Installer:
     def __init__(
         self,
@@ -309,7 +314,7 @@ class Installer:
             )
         if target.commit == project.record.installed_commit:
             return self._apply_project_file(project, target)
-        self._refuse_before_moving(project, target, rolling_back=False)
+        self._refuse_before_moving(project, target, rollback=None)
         return self._move(project, target, fetch_first=True, verb=UPGRADE_VERB)
 
     @refusal_is_the_result
@@ -318,7 +323,8 @@ class Installer:
         if not project.record.previous_commit:
             raise refusing(f"{project.root} has no earlier release recorded; rollback follows an upgrade")
         earlier = Tag(name=project.record.previous_tag, commit=project.record.previous_commit)
-        self._refuse_before_moving(project, earlier, rolling_back=True)
+        leaving = RollbackFrom(current=project.record.installed_tag, node_modules=project.front_end.node_modules)
+        self._refuse_before_moving(project, earlier, rollback=leaving)
         return self._move(project, earlier, fetch_first=False, verb="rollback")
 
     @refusal_is_the_result
@@ -383,7 +389,7 @@ class Installer:
                 ]
             ) from error
         project = self._parts(root, settings, InstallRecord(project=root))
-        newest = self._newest_name(self.kit, target)
+        newest = newest_release_name(self.kit, target)
         refuse_if_any(
             self.preflight.check_install(
                 root, settings, project.wiring, project.memory, modules, tree, target.name, newest
@@ -455,20 +461,18 @@ class Installer:
         except StepFailed as error:
             raise refusing(str(error)) from error
 
-    def _refuse_before_moving(self, project: ProjectParts, target: Tag, rolling_back: bool) -> None:
+    def _refuse_before_moving(self, project: ProjectParts, target: Tag, rollback: RollbackFrom | None) -> None:
         """Reads the target's tree from the kit's object store, so a clash, a uv it refuses, or a Control Plane the machine
-        cannot run stops the move before any write. A rollback keeps the host's node check for a release that starts its
-        front end there; a forward move to such a release is refused."""
+        cannot run stops the move before any write. A rollback (`rollback` says what it leaves) keeps the host's node
+        check for a release that starts its front end there; a forward move to such a release is refused."""
         target_tree = self._release_tree(project, target)
         conflicts = project.wiring.conflicts(target_tree, project.record, project.settings.codex)
-        node_modules = project.clone.path / FRONT_END_FOLDER / NODE_MODULES
-        rollback = RollbackFrom(current=project.record.installed_tag, node_modules=node_modules) if rolling_back else None
         refuse_if_any(
             [
                 *(Refusal(conflict) for conflict in conflicts),
                 *self.preflight.uv_refusals(target_tree.release_project, target.name),
                 *self.preflight.control_plane_refusals(
-                    target_tree, target.name, self._newest_name(project.kit, target), rollback
+                    target_tree, target.name, newest_release_name(project.kit, target), rollback
                 ),
             ]
         )
@@ -505,11 +509,6 @@ class Installer:
         if expect and expect != tag.commit:
             raise refusing(f"--expect {expect} is not the commit of {tag.name}, which is {tag.commit}")
         return tag
-
-    def _newest_name(self, kit: KitRepo, target: Tag) -> str:
-        """The newest release's name, for the refusal that points a move to it; the target's own when the kit lists none."""
-        newest = kit.newest_tag()
-        return newest.name if newest else target.name
 
     def _report_tools(self) -> None:
         """Said once every check has passed, so a refused command never claims tools it then did not use."""
