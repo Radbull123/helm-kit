@@ -20,7 +20,8 @@ from pydantic import ConfigDict, Field, StringConstraints, ValidationError, fiel
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import MAX_WORDS, OwnerAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, OwnerKey
-from harness_control_plane.owner.runner import WORDS_OPTION, CliResult, CliStatus, owner_argv_words, owner_proof, owner_tokens, run_owner_cli
+from harness_control_plane.owner.runner import (WORDS_OPTION, CliResult, failed_status, owner_argv_words, owner_proof, owner_tokens,
+                                                run_owner_cli)
 
 RELAY_POLL_SECONDS = 0.2  # one turn of the relay: it beats and takes what has arrived
 BEAT_WAIT_SECONDS = 2.0  # how long the API waits for a beat before it refuses without sending
@@ -75,7 +76,6 @@ class RelayRunner:
         self.clock = clock
 
     def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
-        failed_status: CliStatus = "refused" if dry_run else "stopped"
         if not self._relay_beats():
             return CliResult(status="refused", reason=NO_BEAT.format(name=self.stack))
         tokens = owner_tokens(action)
@@ -89,11 +89,11 @@ class RelayRunner:
                 return CliResult.model_validate_json((self.calls / f"{call_id}{RESULT_SUFFIX}").read_text(encoding="utf-8"))
             except (OSError, ValidationError):
                 time.sleep(API_POLL_SECONDS)
-        return CliResult(status=failed_status, reason=NO_RESULT.format(seconds=self.result_seconds))
+        return CliResult(status=failed_status(dry_run), reason=NO_RESULT.format(seconds=self.result_seconds))
 
     def _beat(self) -> str | None:
         try:
-            return (self.calls / BEAT_FILE).read_text()
+            return (self.calls / BEAT_FILE).read_text(encoding="utf-8")
         except OSError:
             return None
 

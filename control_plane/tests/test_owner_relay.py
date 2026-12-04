@@ -101,12 +101,12 @@ def relay_over(tmp_path: Path) -> OwnerRelay:
 
 def send(relay: OwnerRelay, call_id: str, text: str) -> None:
     """A call as the API leaves it: the call, then its marker."""
-    (relay.calls / f"{call_id}.call").write_text(text, encoding="utf-8")
-    (relay.calls / f"{call_id}.sent").write_text("")
+    (relay.calls / f"{call_id}{CALL_SUFFIX}").write_text(text, encoding="utf-8")
+    (relay.calls / f"{call_id}{MARKER_SUFFIX}").write_text("")
 
 
 def result_of(relay: OwnerRelay, call_id: str) -> CliResult:
-    return CliResult.model_validate_json((relay.calls / f"{call_id}.result").read_text(encoding="utf-8"))
+    return CliResult.model_validate_json((relay.calls / f"{call_id}{RESULT_SUFFIX}").read_text(encoding="utf-8"))
 
 
 def starts(relay: OwnerRelay) -> list[list[str]]:
@@ -125,7 +125,8 @@ def test_relay__when_a_call_file_cannot_be_read__then_it_answers_refused_and_run
     relay.serve_once()
 
     answer = result_of(relay, "a1")
-    assert (answer.status, "could not be read" in answer.reason) == ("refused", True)
+    assert answer.status == "refused"
+    assert "could not be read" in answer.reason
     assert starts(relay) == []
     assert sorted(path.name for path in relay.calls.iterdir()) == ["a1.result"]
 

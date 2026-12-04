@@ -104,9 +104,13 @@ def last_json_line(output: str) -> CliResult | None:
         return None
 
 
+def failed_status(dry_run: bool) -> CliStatus:
+    """A dry run writes nothing, so its failure is a refusal; a write that fails may have written part of itself."""
+    return "refused" if dry_run else "stopped"
+
+
 def run_owner_cli(tokens: list[str], dry_run: bool, proof: str, memory_root: Path, harness_py: Path) -> CliResult:
     """One `harness owner …` call as an argument list, never through a shell, with a fresh environment and the proof."""
-    failed_status: CliStatus = "refused" if dry_run else "stopped"
     environment = {"PATH": SAFE_PATH, "HOME": os.environ.get("HOME", str(Path.home())), "LANG": CLI_LANG,
                    "HARNESS_MEMORY_ROOT": str(memory_root), "HARNESS_JOB": JOB_NAME, "HARNESS_OWNER_PROOF": proof}
     try:
@@ -114,11 +118,11 @@ def run_owner_cli(tokens: list[str], dry_run: bool, proof: str, memory_root: Pat
                               env=environment, capture_output=True, text=True, timeout=CLI_TIMEOUT_SECONDS, shell=False,
                               check=False, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
-        return CliResult(status=failed_status, reason=TIMEOUT_REASON)
+        return CliResult(status=failed_status(dry_run), reason=TIMEOUT_REASON)
     except (ValueError, OSError):
         return CliResult(status="refused", reason=NOT_STARTED_REASON)
     result = last_json_line(done.stdout)
-    return result if result is not None else CliResult(status=failed_status, reason=NO_ANSWER_REASON.format(exit_code=done.returncode))
+    return result if result is not None else CliResult(status=failed_status(dry_run), reason=NO_ANSWER_REASON.format(exit_code=done.returncode))
 
 
 class CliRunner:
