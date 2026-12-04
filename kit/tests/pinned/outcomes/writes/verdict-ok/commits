@@ -1,0 +1,12 @@
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+billing: D-CTO-0001 verdict — ok: Refunds get their own invoice number.
+
+Anna's digest verdict (STANDARD §6.7).
+
+Record: decisions/D-CTO-0001.md
+Module: billing
+By: claude-code (provenance user-confirmed, decided by human:anna)
+Source: chat 2026-01-16
+Verdict: D-CTO-0001 ok (digest/2026-01-15.md)
+Job: unspecified

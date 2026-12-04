@@ -1,0 +1,10 @@
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+billing: BIL-004 feature — add: Send a payment reminder
+
+Late payers need one.
+
+Record: modules/billing/roadmap.json#BIL-004
+Module: billing
+By: claude-code
+Job: unspecified

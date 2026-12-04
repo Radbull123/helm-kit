@@ -1,0 +1,11 @@
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+billing: D-CTO-0002 decision — recategorise D-CTO-0001 domain → data
+
+It is about stored numbers.
+
+Record: decisions/D-CTO-0002.md
+Module: billing
+By: claude-code (provenance observed, decided by helm)
+Recategorised: D-CTO-0001 domain → data
+Job: unspecified

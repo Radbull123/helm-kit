@@ -1,0 +1,12 @@
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+billing: E-0002 escalation — Sending before payment
+
+No active precedent covers it.
+
+Record: escalations/E-0002.md
+Module: billing
+Scope: criterion:precedent_active
+By: claude-code (provenance observed)
+Source: chat 2026-01-16
+Job: unspecified

@@ -1,0 +1,10 @@
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+billing: BIL-001 feature — status pending → in_progress
+
+Work on BIL-001 starts.
+
+Record: modules/billing/roadmap.json#BIL-001
+Module: billing
+By: claude-code
+Job: unspecified

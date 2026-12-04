@@ -1,0 +1,11 @@
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+billing: Q-billing-0002 answer — May an invoice be sent before it is pa…
+
+The owner answered in chat.
+
+Record: outbox/billing/Q-billing-0002.answered.md
+Module: billing
+By: claude-code (provenance user-confirmed, answered by human:anna)
+Source: chat 2026-01-16
+Job: unspecified

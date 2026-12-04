@@ -1,0 +1,11 @@
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+billing: A-billing-0002 action — email → the shop's bank: requested
+
+The bank confirms the account.
+
+Record: modules/billing/actions/A-billing-0002.md
+Module: billing
+By: claude-code (provenance user-confirmed)
+Source: chat 2026-01-16
+Job: unspecified

@@ -1,0 +1,10 @@
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+helm: digest 2026-01-15 — 1 pending, 1 open escalations
+
+Rebuilt after the escalation.
+
+Record: digest/2026-01-15.md
+Module: helm
+By: claude-code (provenance observed)
+Job: unspecified

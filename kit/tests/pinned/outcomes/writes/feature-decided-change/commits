@@ -1,0 +1,11 @@
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+billing: BIL-001 feature — title "Title of BIL-001" → "Send PDF invoice…
+
+The decision names the change.
+
+Record: modules/billing/roadmap.json#BIL-001
+Module: billing
+By: claude-code
+Decision: D-T-0001
+Job: unspecified
