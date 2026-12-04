@@ -130,9 +130,9 @@ def no_stack_left_by_an_earlier_run(tmp_path_factory: pytest.TempPathFactory) ->
     """Fails before anything is built while a stack an earlier run started still runs: a run that was killed cannot stop its own,
     and only the run that started a stack may remove it. A stack counts when its project folder lies under pytest's temporary root."""
     require_docker_daemon()
-    left = running_stacks_under(tmp_path_factory.getbasetemp().parent, dict(os.environ))
-    if left:
-        pytest.fail("\n".join(LEFT_BEHIND.format(name=name, folder=folder) for name, folder in left.items()))
+    stacks_left = running_stacks_under(tmp_path_factory.getbasetemp().parent, dict(os.environ))
+    if stacks_left:
+        pytest.fail("\n".join(LEFT_BEHIND.format(name=name, folder=folder) for name, folder in stacks_left.items()))
 
 
 @pytest.fixture

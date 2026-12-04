@@ -23,8 +23,9 @@ FORWARDED_DOCKER_VARIABLES = ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH
 PROJECT_LABEL = "com.docker.compose.project"
 SERVICE_LABEL = "com.docker.compose.service"
 FOLDER_LABEL = "com.docker.compose.project.working_dir"
-# One line per running container: its compose project and the folder compose ran from, tab apart (any other container: two empty fields).
-RUNNING_STACKS_FORMAT = f'{{{{.Label "{PROJECT_LABEL}"}}}}\t{{{{.Label "{FOLDER_LABEL}"}}}}'
+FIELD_SEPARATOR = "\t"
+# One line per running container: its compose project and the folder compose ran from (any other container: two empty fields).
+RUNNING_STACKS_FORMAT = f'{{{{.Label "{PROJECT_LABEL}"}}}}{FIELD_SEPARATOR}{{{{.Label "{FOLDER_LABEL}"}}}}'
 LEFT_BEHIND = (
     "a stack an earlier run started is still running: {name} (started from {folder}); this suite removes only the stacks it starts, "
     "so stop it with: docker compose -p {name} down --volumes, and remove its images with: docker image rm {name}-api {name}-web"
@@ -41,12 +42,12 @@ def running_stacks_under(root: Path, environ: dict[str, str]) -> dict[str, Path]
     """The running compose projects whose project folder lies under `root`, as name to folder; no other project is named."""
     listed = ToolRunner(environ).run(["docker", "ps", "--format", RUNNING_STACKS_FORMAT])
     assert listed.ok, listed.stderr
-    found = {}
+    stacks = {}
     for line in listed.stdout.splitlines():
-        name, _, folder = line.partition("\t")
+        name, _, folder = line.partition(FIELD_SEPARATOR)
         if name and Path(folder).is_relative_to(root):
-            found[name] = Path(folder)
-    return found
+            stacks[name] = Path(folder)
+    return stacks
 
 
 class MountFact(DockerModel):
@@ -129,6 +130,6 @@ class DockerPane:
         }
         with suppress(ProcessLookupError):  # a compose a killed wrapper left behind
             os.killpg(self.door.process.pid, signal.SIGKILL)
-        refused = [f"{call} exited {done.exit_code}: {done.stderr.strip() or done.stdout.strip()}"
-                   for call, done in removals.items() if not done.ok]
+        refused = [f"{call} exited {result.exit_code}: {result.stderr.strip() or result.stdout.strip()}"
+                   for call, result in removals.items() if not result.ok]
         assert not refused, f"stack {self.name} may still hold containers or images; remove them by hand:\n" + "\n".join(refused)

@@ -94,12 +94,12 @@ def test_owner_write__when_the_owner_answers_through_the_page__then_exactly_one_
     pane = start_docker_pane(project, docker_pane_environ)
     commits_before = int(git_lines(memory, git_environ, "rev-list", "--count", "HEAD")[0])
     unlocked = run_unlock(project, pane.environ)
-    code_line = UNLOCK_CODE.search(unlocked.stdout)
-    assert code_line is not None, unlocked
+    code_match = UNLOCK_CODE.search(unlocked.stdout)
+    assert code_match is not None, unlocked
 
     with httpx2.Client(base_url=f"http://{LOOPBACK}:{pane.web_port}", timeout=FETCH_SECONDS) as browser:
         page = OwnerPage(browser, pane.web_port)
-        assert page.post(UNLOCK_PATH, {"code": code_line.group(1)}).status_code == 200
+        assert page.post(UNLOCK_PATH, {"code": code_match.group(1)}).status_code == 200
         asked = {"kind": "answer", "question_id": QUESTION_ID, "mode": "partial", "rec_tag": tagged.stdout.strip(),
                  "words": PARTIAL_WORDS, "csrf": page.csrf()}
         preview = page.post("/owner/preview", asked)
