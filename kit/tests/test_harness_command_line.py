@@ -7,7 +7,7 @@ import re
 
 import pytest
 
-from kit.tests.harness_runs import LAUNCHER, OUTCOMES, OWNER, RunWindow, assert_pinned, assert_unchanged, run_harness, run_measured
+from kit.tests.harness_runs import LAUNCHER, OUTCOMES, OWNER, RefusalCase, RunWindow, assert_pinned, assert_unchanged, run_harness, run_measured
 from kit.tests.test_harness_reads import READ_CASES
 from kit.tests.test_harness_writes import SOURCE, WRITE_CASES
 
@@ -19,30 +19,34 @@ NEW_DECISION = "decisions/D-T-0002.md"
 # Words whose pinned cases are not rows of a case table: each is pinned by the test module named.
 WORDS_PINNED_ELSEWHERE = {
     "owner": "test_harness_owner",
-    "pane-log": "test_harness_reads, test_pane_log",
+    "pane-log": "test_harness_reads",
     "doctor": "test_harness_doctor",
     "sync-adapters": "test_harness_adapters_and_progress",
 }
-RETIRED_FORMS = {
-    "step-mapped": (
-        ("step", "invoices", "send-pdf"),
-        "refused: steps became features in v1.0: invoices/send-pdf is BIL-003. Use: harness feature billing BIL-003 --status …",
+RETIRED_FORMS = (
+    RefusalCase(
+        case_id="step-mapped",
+        words=("step", "invoices", "send-pdf"),
+        refused_line="refused: steps became features in v1.0: invoices/send-pdf is BIL-003. Use: harness feature billing BIL-003 --status …",
     ),
-    "step-unmapped": (
-        ("step", "payroll", "run"),
-        "refused: steps became features in modules/<module>/roadmap.json in v1.0. Use: harness feature <module> <feature-id> --status …",
+    RefusalCase(
+        case_id="step-unmapped",
+        words=("step", "payroll", "run"),
+        refused_line="refused: steps became features in modules/<module>/roadmap.json in v1.0. Use: harness feature <module> <feature-id> --status …",
     ),
-    "task": (
-        ("task", "invoices"),
-        "refused: tasks are gone since STANDARD v1.0: an iteration lives in modules/<module>/roadmap.json; add a new iteration "
+    RefusalCase(
+        case_id="task",
+        words=("task", "invoices"),
+        refused_line="refused: tasks are gone since STANDARD v1.0: an iteration lives in modules/<module>/roadmap.json; add a new iteration "
         "or feature directly (STANDARD §3), and harness evidence sets artifact_rev",
     ),
-    "answer-old-form": (
-        ("answer", "invoices", "send-pdf", "--answer", "Yes.", "--answered-by", OWNER),
-        "refused: 'invoices' is not a question id; questions have team ids since STANDARD v1.0 (the old id is in the "
+    RefusalCase(
+        case_id="answer-old-form",
+        words=("answer", "invoices", "send-pdf", "--answer", "Yes.", "--answered-by", OWNER),
+        refused_line="refused: 'invoices' is not a question id; questions have team ids since STANDARD v1.0 (the old id is in the "
         "question's legacy_ids). Use: harness answer Q-<team>-nnnn --decision D-… --answer … --answered-by …",
     ),
-}
+)
 
 
 def test_abbreviated_flag__when_a_unique_prefix_is_given__then_the_outcome_is_the_whole_flags_pin(base_project, run_environ):
@@ -90,19 +94,19 @@ def test_passes_review__when_the_value_is_neither_true_nor_false__then_it_exits_
     assert_unchanged(outcome)
 
 
-@pytest.mark.parametrize("case_id", sorted(RETIRED_FORMS))
-def test_retired_form__when_used__then_it_is_refused_naming_the_command_that_replaced_it(case_id, base_project, run_environ):
-    words, refused_line = RETIRED_FORMS[case_id]
-    outcome = run_harness(base_project, run_environ, words, RunWindow.opened())
-    assert (outcome.exit_code, outcome.stdout, outcome.stderr) == (1, "", refused_line + "\n")
+@pytest.mark.parametrize("case", RETIRED_FORMS, ids=lambda case: case.case_id)
+def test_retired_form__when_used__then_it_is_refused_naming_the_command_that_replaced_it(case, base_project, run_environ):
+    outcome = run_harness(base_project, run_environ, case.words, RunWindow.opened())
+    assert (outcome.exit_code, outcome.stdout, outcome.stderr) == (1, "", case.refused_line + "\n")
     assert_unchanged(outcome)
 
 
 def test_command_words__when_harness_lists_its_commands__then_each_word_has_a_pinned_case(base_project, run_environ):
     # Started as an executable, the one case that checks the launcher's own exec bit and shebang.
-    help_text = run_measured(base_project, run_environ, [str(base_project / LAUNCHER), "--help"], RunWindow.opened()).stdout
-    listed = COMMAND_LIST.search(help_text)
+    outcome = run_measured(base_project, run_environ, [str(base_project / LAUNCHER), "--help"], RunWindow.opened())
+    assert outcome.exit_code == 0, outcome.stderr
+    listed = COMMAND_LIST.search(outcome.stdout)
     assert listed is not None
     tabled = {case.words[0] for case in (*WRITE_CASES, *READ_CASES)}
-    retired = {words[0] for words, _ in RETIRED_FORMS.values()}
+    retired = {case.words[0] for case in RETIRED_FORMS}
     assert set(listed.group(1).split(",")) - tabled - retired - set(WORDS_PINNED_ELSEWHERE) == set()

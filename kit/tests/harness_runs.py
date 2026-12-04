@@ -120,6 +120,17 @@ def files_of(folder: Path) -> dict[str, str]:
     return {path.relative_to(folder).as_posix(): path.read_text() for path in sorted(folder.rglob("*")) if path.is_file()}
 
 
+class RefusalCase(BaseModel):
+    """A command the harness refuses, the edit that sets it up, and the refusal it prints."""
+
+    model_config = ConfigDict(frozen=True)
+
+    case_id: str
+    words: tuple[str, ...]
+    refused_line: str
+    prepare: Callable[[Path], None] | None = None
+
+
 class CommitStep(BaseModel):
     """One commit of a fixture memory's history: files written, then files removed, committed at `date`."""
 

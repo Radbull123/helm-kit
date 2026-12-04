@@ -15,6 +15,7 @@ from kit.tests.harness_runs import (
     MEMORY_FOLDER,
     OWNER,
     PROJECT_FILE,
+    RefusalCase,
     RunOutcome,
     RunWindow,
     ThrowawayKey,
@@ -37,17 +38,6 @@ PROJECT_FILE_REFUSAL = (
     "refused: this project's helm-kit settings cannot be read: ProjectSettingsError: <PROJECT>/.harness/project.json: "
     "not valid JSON (Expecting property name enclosed in double quotes: line 1 column 2 (char 1))"
 )
-
-
-class RefusalCase(BaseModel):
-    """A command the harness refuses, the edit that sets it up, and the refusal it prints."""
-
-    model_config = ConfigDict(frozen=True)
-
-    case_id: str
-    words: tuple[str, ...]
-    refused_line: str
-    prepare: Callable[[Path], None] | None = None
 
 
 def edit_roadmap_by_hand(project: Path) -> None:
