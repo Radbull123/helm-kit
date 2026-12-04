@@ -17,7 +17,7 @@ TASK_CREATED_AT = "2026-02-01T08:00:00Z"
 
 
 # D-T-9002 writes no title: its heading is its statement on one line. The statement runs over two lines, with a doubled
-# space, and to 244 characters, past the 220 a list cuts a title at.
+# space, and past 220 characters, so the record screen's heading shows it whole.
 UNTITLED_STATEMENT = ("Send each invoice by registered mail to the billing address on file,\n"
                       "and keep  the postal receipt with the invoice copy, so that a dispute about delivery is answered from the "
                       "receipt alone, whatever the customer remembers of the day it arrived.")
@@ -98,6 +98,7 @@ SCRUB_MEMORY_FILES = {
     "outbox/billing/Q-billing-9002.answered.md": record_text({"question": "Q-billing-9002", "decision": REPLACED_DECISION,  # 10 replaced
         "answered_by": SECRET, "answered_at": "2026-03-02T10:00:00Z"}, "Keep the file.\n"),  # 11 answered_by
     "outbox/billing/D-T-9002.corrected.md": record_text({"replaces": REPLACED_DECISION, "decision": SECRET}, ""),  # 12 correction's decision
+    # Case 22 is caught by the /r pages and by q only: /api scrubs a reply again when it renders it.
     "decisions/D-T-9001.md": record_text({"id": "D-T-9001", "status": "active",
         "category": SECRET, "tags": f"[numbering, {SECRET}]",  # 13 a front string, 14 a front list item
         "recorded_at": "2026-03-02T10:15:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-02"},
