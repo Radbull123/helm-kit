@@ -627,8 +627,9 @@ def test_harness_web_check__when_a_mount_is_refused_and_docker_is_missing__then_
 
 
 # One container as `docker compose -p NAME ps --format json` prints it: one JSON object per line.
-WEB_CONTAINER = {"Service": "web", "State": "running", "Publishers": [{"URL": "127.0.0.1", "TargetPort": 19123, "PublishedPort": 19123, "Protocol": "tcp"}]}
-API_CONTAINER = {"Service": "api", "State": "running", "Publishers": [{"URL": "127.0.0.1", "TargetPort": 19124, "PublishedPort": 19124, "Protocol": "tcp"}]}
+# TargetPort is the container's own port, not the one on the host, so a read of the wrong field names a different address.
+WEB_CONTAINER = {"Service": "web", "State": "running", "Publishers": [{"URL": "127.0.0.1", "TargetPort": 5173, "PublishedPort": 19123, "Protocol": "tcp"}]}
+API_CONTAINER = {"Service": "api", "State": "running", "Publishers": [{"URL": "127.0.0.1", "TargetPort": 8000, "PublishedPort": 19124, "Protocol": "tcp"}]}
 
 
 def with_publisher(container: dict[str, object], **changes: object) -> dict[str, object]:
@@ -751,16 +752,20 @@ def test_unlock__when_a_setting_is_no_valid_value__then_it_refuses_in_one_line_n
     assert unlocked.stderr.startswith(named), unlocked
 
 
+@pytest.mark.parametrize(
+    ("containers", "where"), [([API_CONTAINER, WEB_CONTAINER], " at http://127.0.0.1:19123/"), ([API_CONTAINER], "")],
+    ids=["the front end and the API run", "only the API runs"],
+)
 def test_harness_web__when_docker_lists_this_stack_as_running__then_it_refuses_naming_the_address_and_the_command_that_stops_it(
-    project, web_environ, stand_in_docker
+    project, web_environ, stand_in_docker, containers, where
 ):
-    stand_in_docker.answer(ps=[API_CONTAINER, WEB_CONTAINER])
+    stand_in_docker.answer(ps=containers)
 
     refused = run_web(project, web_environ)
 
     name = stack_name(project, project / MEMORY_FOLDER)
     assert refused.exit_code == 2, refused
-    assert "already running at http://127.0.0.1:19123/" in refused.stderr
+    assert f"is already running{where}; stop it with Ctrl-C" in refused.stderr
     assert f"docker compose -p {name} down" in refused.stderr
     assert stand_in_docker.up_calls() == []
 
