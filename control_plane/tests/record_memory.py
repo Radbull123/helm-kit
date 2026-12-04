@@ -60,7 +60,7 @@ RECORD_MEMORY_FILES = {
     "escalations/E-9001.md": record_text(
         {"id": "E-9001", "status": "open", "question": "Q-billing-9001", "module": MODULE,
          "recorded_at": "2026-03-01T12:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
-        "# E-9001 · Which year starts the count?\n\n## Options\nnone\n"),
+        "# E-9001 · Which year starts the count?\n\n## Options\nnone\n\n## Decision\nStart counting in 2026.\n"),
     f"modules/{MODULE}/evidence/EV-billing-9001.md": record_text(
         {"id": "EV-billing-9001", "feature": "BIL-901", "criterion": "Every invoice carries a yearly number",
          "result": "pass", "recorded_at": "2026-03-03T08:00:00Z", "recorded_by": "claude-code",
