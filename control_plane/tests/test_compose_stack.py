@@ -64,7 +64,7 @@ def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[DockerPane]:
         pane.stop()
 
 
-def test_api_container__when_it_tries_to_write_the_memory__then_the_filesystem_refuses_and_the_host_memory_is_unchanged(stack):
+def test_api_container__when_it_tries_to_write_the_memory__then_the_filesystem_refuses_it(stack):
     memory = stack.project / MEMORY_FOLDER
     before = project_files(memory)
     (identifier,) = stack.container_ids("api")

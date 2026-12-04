@@ -27,9 +27,11 @@ from control_plane.tests.host_runs import calls_folder
 from control_plane.tests.owner_page import OwnerPage
 from harness_control_plane.origin import UNLOCK_PATH
 from harness_control_plane.owner.keys import KEY_NAME
+from helm_kit.commit_scan import SCAN_HOOK_NAME, SEED_CONFIG_FILE, CommitScan, is_kit_hook
+from helm_kit.memory_seed import SEED_FOLDER
 from helm_kit.runner import ToolRunner, git_output
 from kit.tests.escalation_runs import EMPTY_ROADMAP, MODULE, run_project_script
-from kit.tests.helm_kit_runs import EXECUTABLE_MODE, REPOSITORY_ROOT, git_lines, write_files
+from kit.tests.helm_kit_runs import REPOSITORY_ROOT, git_lines, write_files
 
 pytestmark = pytest.mark.docker
 
@@ -41,7 +43,6 @@ STOP_COMPOSE_SECONDS = 90  # compose stops the second container within its grace
 COMMIT_SHOWS_SECONDS = 10  # the API reads the memory again every few seconds, never at a restart
 NEW_MODULE = "shipping"
 NEW_ROADMAP = {"module": NEW_MODULE, "features": [{"id": "SHP-001", "title": "Send the parcel", "status": "pending"}]}
-SEED_FOLDER = REPOSITORY_ROOT / "kit" / "memory-seed"
 # A question asked, claimed and escalated through the CLI as Helm does it, never a hand-written file.
 ESCALATION_SETUP = [
     ["ask", MODULE, "--question", "Which export format ships first?", "--priority", "P1", "--category", "product", "--why", "the team cannot pick a format"],
@@ -54,15 +55,14 @@ ESCALATION_SETUP = [
 def escalated_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
     """A project whose memory holds one escalated question and carries the kit's secret scan on every commit."""
     files = {f"modules/{MODULE}/dossier.md": f"# {MODULE}\n", f"modules/{MODULE}/roadmap.json": json.dumps(EMPTY_ROADMAP) + "\n",
-             ".gitleaks.toml": (SEED_FOLDER / ".gitleaks.toml").read_text()}
+             SEED_CONFIG_FILE: (REPOSITORY_ROOT / SEED_FOLDER / SEED_CONFIG_FILE).read_text()}
     project = control_plane_project(tmp_path, git_environ, files, link_packages=False)
     for arguments in ESCALATION_SETUP:
         ran = run_project_script(project, git_environ, HARNESS, arguments)
         assert ran.exit_code == 0, ran
-    hook = project / MEMORY_FOLDER / ".git" / "hooks" / "pre-commit"
-    hook.parent.mkdir(exist_ok=True)
-    hook.write_text((SEED_FOLDER / "git-hooks" / "pre-commit").read_text())
-    hook.chmod(EXECUTABLE_MODE)
+    memory = project / MEMORY_FOLDER
+    CommitScan(memory, REPOSITORY_ROOT / SEED_FOLDER, ToolRunner(git_environ)).add()
+    assert is_kit_hook(memory / ".git" / "hooks" / SCAN_HOOK_NAME), "the kit's secret scan is not on the memory's commits"
     (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
     return project
 
@@ -89,19 +89,24 @@ def test_owner_write__when_the_owner_answers_through_the_page__then_exactly_one_
 ):
     project = escalated_project(tmp_path, git_environ)
     memory = project / MEMORY_FOLDER
-    rec_tag = run_project_script(project, git_environ, HARNESS, ["rectag", ESCALATION_ID]).stdout.strip()
+    tagged = run_project_script(project, git_environ, HARNESS, ["rectag", ESCALATION_ID])
+    assert tagged.exit_code == 0, tagged
     pane = start_docker_pane(project, docker_pane_environ)
     commits_before = int(git_lines(memory, git_environ, "rev-list", "--count", "HEAD")[0])
-    code = UNLOCK_CODE.search(run_unlock(project, pane.environ).stdout).group(1)
-    page = OwnerPage(httpx2.Client(base_url=f"http://{LOOPBACK}:{pane.web_port}", timeout=FETCH_SECONDS), pane.web_port)
+    unlocked = run_unlock(project, pane.environ)
+    code_line = UNLOCK_CODE.search(unlocked.stdout)
+    assert code_line is not None, unlocked
 
-    assert page.post(UNLOCK_PATH, {"code": code}).status_code == 200
-    asked = {"kind": "answer", "question_id": QUESTION_ID, "mode": "partial", "rec_tag": rec_tag, "words": PARTIAL_WORDS, "csrf": page.csrf()}
-    preview = page.post("/owner/preview", asked)
-    assert preview.status_code == 200, preview.text
-    written = page.post("/owner/write", page.write_fields(preview.text))  # what the confirm button posts
-    assert written.status_code == 303, written.text
-    result = page.get(written.headers["location"])
+    with httpx2.Client(base_url=f"http://{LOOPBACK}:{pane.web_port}", timeout=FETCH_SECONDS) as browser:
+        page = OwnerPage(browser, pane.web_port)
+        assert page.post(UNLOCK_PATH, {"code": code_line.group(1)}).status_code == 200
+        asked = {"kind": "answer", "question_id": QUESTION_ID, "mode": "partial", "rec_tag": tagged.stdout.strip(),
+                 "words": PARTIAL_WORDS, "csrf": page.csrf()}
+        preview = page.post("/owner/preview", asked)
+        assert preview.status_code == 200, preview.text
+        written = page.post("/owner/write", page.write_fields(preview.text))  # what the confirm button posts
+        assert written.status_code == 303, written.text
+        result = page.get(written.headers["location"])
 
     assert result.status_code == 200, result.text
     commits_after = int(git_lines(memory, git_environ, "rev-list", "--count", "HEAD")[0])
@@ -110,7 +115,7 @@ def test_owner_write__when_the_owner_answers_through_the_page__then_exactly_one_
     assert git_lines(memory, git_environ, "log", "-1", "--format=%cn") == git_lines(memory, git_environ, "config", "user.name")
 
 
-def test_harness_web__when_this_projects_stack_is_running_and_its_wrapper_is_gone__then_a_second_start_refuses_and_the_named_command_stops_the_stack(
+def test_harness_web__when_this_projects_stack_is_running_and_its_wrapper_is_gone__then_a_second_start_is_refused(
     tmp_path, git_environ, docker_pane_environ, start_docker_pane
 ):
     project = control_plane_project(tmp_path, git_environ, link_packages=False)
@@ -129,7 +134,7 @@ def test_harness_web__when_this_projects_stack_is_running_and_its_wrapper_is_gon
     assert pane.container_ids() == []
 
 
-def test_stack__when_one_container_stops__then_the_other_stops_and_harness_web_ends_with_its_calls_folder_empty(
+def test_stack__when_one_container_stops__then_the_other_stops(
     tmp_path, git_environ, docker_pane_environ, start_docker_pane
 ):
     project = control_plane_project(tmp_path, git_environ, link_packages=False)
