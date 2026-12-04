@@ -170,6 +170,19 @@ def test_relay__when_two_calls_carry_one_proof__then_the_cli_runs_once_and_the_r
     assert len(starts(relay)) == 1
 
 
+def test_relay__when_a_served_call_is_sent_again_in_a_later_turn__then_the_repeat_is_refused_and_the_cli_runs_once(relay):
+    call = a_call("answer", "Q-billing-0001", "--mode=approve", "--rec-tag=rec:0a1b2c3d")
+    send(relay, "h1", call)
+    relay.serve_once()
+
+    send(relay, "h2", call)  # the same call copied back into the folder after its result was written
+    relay.serve_once()
+
+    repeat = result_of(relay, "h2")
+    assert (repeat.status, "already run" in repeat.reason) == ("refused", True)
+    assert len(starts(relay)) == 1
+
+
 def test_relay__when_the_owner_s_words_are_not_ascii__then_the_cli_gets_them_unchanged(relay):
     words = "--words=Поки що ні: спершу перевірте рахунок №7 — дякую"
     send(relay, "c1", a_call("answer", "Q-billing-0001", "--mode=answer", "--rec-tag=rec:0a1b2c3d", words))
