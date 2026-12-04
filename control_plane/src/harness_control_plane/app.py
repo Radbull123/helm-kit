@@ -39,7 +39,7 @@ def owner_gate_for(owner_key: OwnerKey, settings: WebSettings, origin: PublicOri
     """Fresh launch keys each start: a restart ends the login and every CSRF and confirm token."""
     launch_keys = owner_key.for_launch(secrets.token_bytes(LAUNCH_NONCE_BYTES))
     return OwnerGate(sessions=SessionStore(launch_keys.session, started_at=clock()), keys=launch_keys, codes=UnlockCodes(owner_key),
-                     log=AttemptLog(settings.workspace_root), clock=clock, origin=origin)
+                     log=AttemptLog(settings.project.state_dir), clock=clock, origin=origin)
 
 
 @asynccontextmanager

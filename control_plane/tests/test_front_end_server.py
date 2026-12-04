@@ -41,7 +41,7 @@ from harness_control_plane.owner.keys import KEY_NAME
 pytestmark = pytest.mark.front_end
 
 OWNER_HOST_NAME = "helm-cp.localhost"
-ATTEMPTS_LOG = Path(".claude") / "state" / "control-pane" / "attempts.jsonl"
+ATTEMPTS_LOG = Path(".harness") / "state" / "control-pane" / "attempts.jsonl"
 FORM_TYPE = "application/x-www-form-urlencoded"
 FOREIGN_HOST_NAME = "evil.test"  # a name a rebinding page's own Host would carry
 VITE_SOURCE = "/src/main.ts"  # a file Vite serves itself, not through its proxy

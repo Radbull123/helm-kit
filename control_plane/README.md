@@ -177,7 +177,7 @@ No variable is required. All of them come from the environment of `harness web`.
 | Variable | Default | What it sets |
 |---|---|---|
 | `HARNESS_WEB_MEMORY_ROOT` | `<project>/<memory>` | The memory folder the pane shows and writes to. `--memory` sets it. |
-| `HARNESS_WEB_WORKSPACE_ROOT` | `<project>` | The folder whose `.env` the pane and `harness web unlock` read; the unlock and write log goes to `.claude/state/control-pane/attempts.jsonl` below it. Leave it unset. |
+| `HARNESS_WEB_WORKSPACE_ROOT` | `<project>` | The folder whose `.env` the pane and `harness web unlock` read; the unlock and write log goes to `<state>/control-pane/attempts.jsonl`. Leave it unset. |
 | `HARNESS_WEB_PORT` | unset | Pins the port; unset, the Control Plane takes its preferred port or the next free one. `--port` sets it. |
 | `HARNESS_WEB_HOST` | `127.0.0.1` | The only accepted value. |
 | `HARNESS_WEB_REFRESH_SECONDS` | `2` | How often the pane checks memory for changes; `0` reads it on every request. |
