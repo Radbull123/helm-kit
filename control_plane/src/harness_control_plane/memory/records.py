@@ -168,13 +168,17 @@ def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None
         title = title_of(body.heading, record_id)
     status = str(front.get("status") or "")
     recorded_at = str(front.get("recorded_at") or "")
-    statement = statement_of(body.sections) if kind == "decision" else None
+    own_title = own_title_of(body.heading)
+    statement: str | None = None
+    if kind == "decision":
+        statement = statement_of(body.sections)
+        own_title = decision_title_of(own_title, statement)
     return Record(
         id=record_id,
         kind=kind,
         module=module_of(front, scrub(module_hint)),
         title=title,
-        own_title=decision_title_of(own_title_of(body.heading), statement),
+        own_title=own_title,
         statement=statement,
         status=status,
         recorded_at=recorded_at,
