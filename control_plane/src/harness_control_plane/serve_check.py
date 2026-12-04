@@ -36,7 +36,7 @@ START_UP_FAILED = "its start-up failed"
 SEE_THE_API_ERROR = "run harness web and open its address to see the API's error in that terminal"
 NO_ANSWER = f"GET {MEMORY_READ_PATH} sent no answer; {SEE_THE_API_ERROR}"
 NOT_OK = f"GET {MEMORY_READ_PATH} answered {{status}}; {SEE_THE_API_ERROR}"
-COMPOSE_DOES_NOT_RENDER = "the compose file does not render for this project ({detail}); run docker compose config in {folder} to see it"
+COMPOSE_DOES_NOT_RENDER = "the compose file does not render for this project ({detail})"
 
 AsgiMessage = dict[str, Any]
 # Typed as the protocol, not as FastAPI, so this module loads, and answers, in a Control Plane missing FastAPI.
@@ -143,7 +143,7 @@ def compose_render_problem(question: ServeQuestion) -> str | None:
     rendered = run_tool(command.words("config", "--quiet"), command.environment(os.environ), cwd=command.compose_folder)
     if rendered.exit_code == 0:
         return None
-    return COMPOSE_DOES_NOT_RENDER.format(detail=rendered.detail, folder=command.compose_folder)
+    return COMPOSE_DOES_NOT_RENDER.format(detail=rendered.detail)
 
 
 def main() -> int:

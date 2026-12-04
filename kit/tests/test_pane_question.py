@@ -32,7 +32,8 @@ INSTALLED_MEMORY = {"STANDARD.md": "# STANDARD\n"}
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: "
 # The check quotes compose's own first error line between the brackets, never only the exit code.
-COMPOSE_ERROR = re.compile(r"the compose file does not render for this project \((?P<detail>.+)\); run docker compose config in ")
+# Compose's own first error line ends the reason: a bare `docker compose config`, without the variables harness web sets, fails on another error.
+COMPOSE_ERROR = re.compile(r"the compose file does not render for this project \((?P<detail>.+)\)$")
 EXIT_CODE_ONLY = "exit "
 # A settings file that cannot be read is named in a plain sentence, with no exception's type before it.
 SETTINGS_FILE_SENTENCE = CANNOT_SERVE + "the settings file "
