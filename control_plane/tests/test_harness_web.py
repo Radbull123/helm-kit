@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
 from pathlib import Path
 
@@ -158,6 +159,9 @@ def test_harness_web__when_the_settings_file_is_one_byte_over_the_limit__then_it
     assert stand_in_docker.calls() == []
 
 
+@pytest.mark.skipif(
+    os.geteuid() == 0, reason="REL-045 quality review: chmod(0) does not deny root, so this test would not remove the permission it needs"
+)
 @pytest.mark.parametrize("locked", ["the file", "its folder"])
 def test_harness_web__when_the_settings_file_cannot_be_read_for_lack_of_permission__then_it_refuses_saying_so(
     project, web_environ, stand_in_docker, locked
