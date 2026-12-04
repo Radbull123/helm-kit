@@ -21,8 +21,8 @@ from pydantic import ConfigDict, Field, StringConstraints, ValidationError, fiel
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import MAX_WORDS, OwnerAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, OwnerKey
-from harness_control_plane.owner.runner import (PROOF_VERSION, WORDS_OPTION, CliResult, failed_status, owner_argv_words, owner_proof,
-                                                owner_tokens, run_owner_cli)
+from harness_control_plane.owner.runner import (WORDS_OPTION, CliResult, failed_status, owner_argv_words, owner_proof, owner_tokens,
+                                                run_owner_cli)
 
 RELAY_POLL_SECONDS = 0.2  # one turn of the relay: it beats and takes what has arrived
 BEAT_WAIT_SECONDS = 2.0  # how long the API waits for a beat before it refuses without sending
@@ -42,10 +42,10 @@ FRESH_SUFFIX = ".part"
 MAX_CALL_TOKENS = 8
 MAX_TOKEN_LENGTH = MAX_WORDS + len(WORDS_OPTION)
 RELAY_ADDED_FLAGS = frozenset({"--json", "--dry-run"})
-PROOF_SECONDS_DIGITS = 12
-PROOF_MAC_DIGITS = 64  # an HMAC-SHA256 in hex
-PROOF_PATTERN = rf"^{PROOF_VERSION}\.[0-9]{{1,{PROOF_SECONDS_DIGITS}}}\.[0-9a-f]{{{PROOF_MAC_DIGITS}}}$"
-LONGEST_JSON_CHARACTER = "\x00"  # JSON spells a control character in six bytes, more than it takes for any other character
+PROOF_PATTERN = r"^v1\.[0-9]{1,12}\.[0-9a-f]{64}$"
+# The most of a call file the relay reads: well above the longest call the API writes, about 96 KB, which is
+# MAX_CALL_TOKENS tokens of MAX_TOKEN_LENGTH characters at six JSON bytes a character at worst.
+MAX_CALL_BYTES = 2**18
 NO_BEAT = (
     "harness web is not taking owner writes for this pane, so nothing was sent and nothing was written; if another owner "
     "write is still running, wait for it and try again, otherwise stop the pane with docker compose -p {name} down and "
@@ -71,14 +71,6 @@ class OwnerCall(FrozenModel):
         if RELAY_ADDED_FLAGS & set(tokens):
             raise ValueError("the relay adds --json and --dry-run itself")
         return tokens
-
-
-# The longest call the API can write, and so the most of a call file the relay reads: every token at its longest, in the
-# character JSON spells longest, the longest proof the pattern takes, and false, which is spelled longer than true.
-LARGEST_CALL_BYTES = len(OwnerCall(
-    tokens=[LONGEST_JSON_CHARACTER * MAX_TOKEN_LENGTH] * MAX_CALL_TOKENS, dry_run=False,
-    proof=f"{PROOF_VERSION}.{'9' * PROOF_SECONDS_DIGITS}.{'f' * PROOF_MAC_DIGITS}",
-).model_dump_json().encode("utf-8"))
 
 
 class RelayRunner:
@@ -194,7 +186,7 @@ class OwnerRelay:
             try:
                 self._remove(call_id + CALL_SUFFIX)
                 self._remove(marker)
-            except OSError:  # a directory the container left under the call's name: the call is left alone, never run
+            except OSError:  # a directory the container left under the call's name: the call is never run and gets no result
                 continue
             self._replace_into_place(call_id + RESULT_SUFFIX, self._result_for(text).model_dump_json())
 
@@ -203,7 +195,7 @@ class OwnerRelay:
             os.unlink(name, dir_fd=self._calls_fd)
 
     def _read_call(self, call_name: str) -> str | None:
-        """Only a regular file no longer than the largest call is read: the container can leave anything under a call's name."""
+        """Only a regular file within MAX_CALL_BYTES is read: the container can leave anything under a call's name."""
         try:
             descriptor = os.open(call_name, CALL_OPEN_FLAGS, dir_fd=self._calls_fd)
         except OSError:
@@ -213,8 +205,8 @@ class OwnerRelay:
             return None
         with os.fdopen(descriptor, "rb") as opened:
             try:
-                call_bytes = opened.read(LARGEST_CALL_BYTES + 1)
-                return call_bytes.decode("utf-8") if len(call_bytes) <= LARGEST_CALL_BYTES else None
+                call_bytes = opened.read(MAX_CALL_BYTES + 1)
+                return call_bytes.decode("utf-8") if len(call_bytes) <= MAX_CALL_BYTES else None
             except (OSError, UnicodeDecodeError):
                 return None
 
