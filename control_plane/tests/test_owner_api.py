@@ -419,6 +419,11 @@ def preview_with_a_wrong_csrf(client: TestClient, login: OwnerLogin, clock: Mova
     return lambda: post_form(client, PREVIEWS, verdict_fields(with_last_character_changed(login.csrf)), login.headers())
 
 
+def preview_with_a_wrong_csrf_and_a_broken_form(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
+    broken = {**verdict_fields(with_last_character_changed(login.csrf)), "kind": "delete"}
+    return lambda: post_form(client, PREVIEWS, broken, login.headers())
+
+
 def preview_without_a_csrf(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
     fields = {name: value for name, value in verdict_fields(login.csrf).items() if name != "csrf"}
     return lambda: post_form(client, PREVIEWS, fields, login.headers())
@@ -438,6 +443,7 @@ def lock_with_a_wrong_csrf(client: TestClient, login: OwnerLogin, clock: Movable
     pytest.param(preview_after_a_lock, "session", id="a preview after a lock"),
     pytest.param(preview_twelve_hours_later, "session", id="a preview twelve hours after the unlock"),
     pytest.param(preview_with_a_wrong_csrf, "csrf", id="a preview with a wrong csrf"),
+    pytest.param(preview_with_a_wrong_csrf_and_a_broken_form, "csrf", id="a wrong csrf is refused before the form is judged"),
     pytest.param(preview_without_a_csrf, "csrf", id="a preview without a csrf"),
     pytest.param(write_with_a_wrong_csrf, "csrf", id="a write with a wrong csrf"),
     pytest.param(lock_with_a_wrong_csrf, "csrf", id="a lock with a wrong csrf"),
