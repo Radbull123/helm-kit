@@ -68,6 +68,7 @@ Owner: http://helm-cp.localhost:<web port>/ (unlock with harness web unlock)
 - The ports are `HELM_WEB_PORT` (default 18766) and `HELM_API_PORT` (default 18767), given at launch: `HELM_WEB_PORT=18770 HELM_API_PORT=18771 harness/bin/harness web`.
 - `--memory DIR` shows another memory folder, for example a copy. Without it, the Control Plane uses `HARNESS_WEB_MEMORY_ROOT`, else `<project>/<memory>`. The folder must hold a `modules/` folder or the `STANDARD.md` every memory starts with, or the Control Plane does not start.
 - `harness web` takes no other options except `--help`.
+- Only one `harness web` runs per project and memory folder: a second one refuses with `harness web: another harness web is already starting or serving the Control Plane of this project and memory folder; use that one, or stop it with Ctrl-C in its terminal, then run harness web again`.
 - The containers see this project's `harness/` and the memory read-only, the state folder read-write, and `.harness/project.json` and `<project>/.env` (when it exists) read-only, each at its host path. The page is served by Vite inside `web`, which hands `/api` to `api`. The first start builds both images and needs the network.
 - `harness web` starts nothing, exits 2 and says the fix in one line each when:
   - `.harness/project.json` is missing: `harness web: <project>/.harness/project.json is missing, so this is not an installed Helm project; install it with helm-kit install, then run harness web`;
@@ -155,7 +156,7 @@ Each write is a preview first. You confirm it within 10 minutes, and it runs onc
 ## Lock and stop
 
 - **Lock:** press Lock at the top of the Waiting for you page (`http://helm-cp.localhost:<port>/waiting`). Only that page shows it. The login ends; the pane keeps running for reading.
-- **Stop:** press Ctrl-C in the terminal that runs `harness web`; a SIGTERM, or closing that terminal, stops it the same way, also while it is still starting or checking `node`. Both servers stop. Once the stop has begun, a second Ctrl-C does not cut it short. A stop ends the login. The next start needs a new code.
+- **Stop:** press Ctrl-C in the terminal that runs `harness web`; a SIGTERM, or closing that terminal, stops it the same way. Compose stops both containers and `harness web` empties its owner-calls folder. A stop ends the login. The next start needs a new code.
 
 ## Several panes, one per project and memory folder
 

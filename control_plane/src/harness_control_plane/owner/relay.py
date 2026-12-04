@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import os
 import secrets
+import shutil
 import stat
 import time
 import uuid
@@ -53,7 +54,12 @@ NO_BEAT = (
 )
 NO_RESULT = "harness web gave no result for this call within {seconds:g} seconds; nothing is known about this attempt, tell Helm"
 UNREADABLE_CALL = "the owner call could not be read, so nothing was run; send it again from the page"
+NOT_CLEARED = "{entry} is a folder harness web cannot remove without following a link"
 ALREADY_RUN = "this owner call was already run once, so nothing was run again; start again from a new preview on the page"
+
+
+class CallsFolderNotCleared(OSError):
+    """An entry the container left in the calls folder that the host will not or cannot remove; the owner removes it by hand."""
 
 
 class OwnerCall(FrozenModel):
@@ -138,14 +144,29 @@ class OwnerRelay:
         self.run_proofs: set[str] = set()  # a call copied back into the folder is refused
         self._calls_fd = open_folder_under(state, calls)
 
-    def clear(self) -> None:
-        """What an earlier run left is never run later; a directory the container left stays, since nothing reads under it."""
+    def reach_folder(self) -> None:
+        """Walks to the calls folder again and holds what stands there now, making it when the container took it away."""
         walked_fd = open_folder_under(self.state, self.calls)
         os.close(self._calls_fd)
         self._calls_fd = walked_fd
+
+    def clear(self) -> None:
+        """What an earlier run left is never run later, a directory the container left included, removed through the
+        descriptor; where that cannot be done without following links, nothing is removed and the start is refused."""
+        self.reach_folder()
         for name in os.listdir(self._calls_fd):
-            if not stat.S_ISDIR(os.stat(name, dir_fd=self._calls_fd, follow_symlinks=False).st_mode):
+            if stat.S_ISDIR(os.stat(name, dir_fd=self._calls_fd, follow_symlinks=False).st_mode):
+                self._remove_folder(name)
+            else:
                 os.unlink(name, dir_fd=self._calls_fd)
+
+    def _remove_folder(self, name: str) -> None:
+        if not shutil.rmtree.avoids_symlink_attacks:
+            raise CallsFolderNotCleared(NOT_CLEARED.format(entry=name))
+        try:
+            shutil.rmtree(name, dir_fd=self._calls_fd)
+        except OSError as error:
+            raise CallsFolderNotCleared(NOT_CLEARED.format(entry=name)) from error
 
     def close(self) -> None:
         """Lets go of the calls folder once `harness web` stops relaying."""

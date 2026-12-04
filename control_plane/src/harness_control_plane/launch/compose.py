@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import os
 import signal
+import stat
 import subprocess
 import sys
+import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Self
@@ -28,6 +31,7 @@ from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.keys import ENV_FILE_NAME, shell_key_problem
+from harness_control_plane.owner.relay import RELAY_POLL_SECONDS, OwnerRelay
 from harness_control_plane.settings import WebSettings
 
 STACK_PREFIX = "helm-cp-"
@@ -36,6 +40,15 @@ CALLS_PARENT = Path("control-pane") / "owner-calls"
 COMPOSE_FILE = "compose.yaml"
 OWNER_KEY_OVERLAY = "compose.owner-key.yaml"
 EXIT_REFUSED = 2
+LOCK_FILE_MODE = 0o600
+LOCK_OPEN_FLAGS = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW  # a link at the lock's name is never followed
+STACK_HELD = (
+    "another harness web is already starting or serving the Control Plane of this project and memory folder; use that one, "
+    "or stop it with Ctrl-C in its terminal, then run harness web again"
+)
+FOLDER_UNUSABLE = "harness web cannot use {folder} ({reason}); remove what it names by hand, then run harness web again"
+RELAY_TURN_FAILED = "harness web cannot reach the owner-calls folder {calls} ({reason}); it tries again, and owner writes wait"
+RELAY_NOT_EMPTIED = "harness web could not empty the owner-calls folder {calls} ({reason}); remove what it names by hand"
 GIT_FOLDER_NAME = ".git"
 URL_LINE = "Control Plane: {url}"
 OWNER_LINE = "Owner: {owner_url} (unlock with harness web unlock)"
@@ -96,6 +109,11 @@ class ProjectMounts(FrozenModel):
     def calls_folder(self) -> Path:
         return self.state / CALLS_PARENT / self.stack
 
+    @property
+    def lock_file(self) -> Path:
+        """Beside the calls folder, never inside it, so emptying the folder never removes it."""
+        return self.calls_folder.with_name(self.stack + ".lock")
+
 
 class ComposeCommand(FrozenModel):
     """One `docker compose` call for one project: the files, and the variables the compose file requires."""
@@ -151,9 +169,56 @@ def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
     return reasons
 
 
-def run_compose(command: ComposeCommand) -> int:
-    """Compose stops both containers on the terminal's Ctrl-C, so this process outlives it and returns its exit code, and
-    passes a SIGTERM on. Ctrl-C gets a handler, not SIG_IGN, which a child would inherit."""
+def take_stack_lock(state: Path, lock_file: Path) -> int | None:
+    """Held until this process ends; the descriptor is not inherited, and a killed process releases it in the kernel. The
+    lock is opened in the folder the relay's own walk reaches, so the two cannot name different places."""
+    folder_fd = open_folder_under(state, lock_file.parent)
+    try:
+        descriptor = _open_lock_file(lock_file.name, folder_fd)
+    finally:
+        os.close(folder_fd)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(descriptor)
+        return None
+    return descriptor
+
+
+def _open_lock_file(name: str, folder_fd: int) -> int:
+    """A link, a FIFO or a folder the container left at the lock's name is removed, never followed or locked."""
+    try:
+        descriptor = os.open(name, LOCK_OPEN_FLAGS | os.O_NONBLOCK, LOCK_FILE_MODE, dir_fd=folder_fd)
+        if stat.S_ISREG(os.fstat(descriptor).st_mode):
+            return descriptor
+        os.close(descriptor)
+    except OSError:
+        pass
+    os.unlink(name, dir_fd=folder_fd)
+    return os.open(name, LOCK_OPEN_FLAGS, LOCK_FILE_MODE, dir_fd=folder_fd)
+
+
+def serve_relay_while_running(child: subprocess.Popen, relay: OwnerRelay, calls: Path) -> None:
+    """One turn of the relay each RELAY_POLL_SECONDS. What the container did to the calls folder costs the turn, never
+    the loop: it says so once, and tries again."""
+    reported = False
+    while child.poll() is None:
+        try:
+            relay.reach_folder()
+            relay.beat()
+            relay.serve_once()
+            reported = False
+        except OSError as error:
+            if not reported:
+                print(RELAY_TURN_FAILED.format(calls=calls, reason=error), file=sys.stderr, flush=True)
+            reported = True
+        time.sleep(RELAY_POLL_SECONDS)
+
+
+def run_compose(command: ComposeCommand, relay: OwnerRelay) -> int:
+    """Compose stops both containers on the terminal's Ctrl-C, so this process outlives it, serves the owner-call relay
+    while compose runs, and returns its exit code, and passes a SIGTERM on. Ctrl-C gets a handler, not SIG_IGN, which a
+    child would inherit."""
     child: subprocess.Popen | None = None
     received: list[int] = []
 
@@ -169,7 +234,28 @@ def run_compose(command: ComposeCommand) -> int:
                              env=command.environment(os.environ), stdin=subprocess.DEVNULL)
     for number in received:  # a signal that came before the child existed
         child.send_signal(number)
-    return child.wait()
+    serve_relay_while_running(child, relay, command.mounts.calls_folder)
+    return child.returncode
+
+
+def start_relay(mounts: ProjectMounts, layout: HarnessLayout) -> OwnerRelay:
+    """The relay on an emptied folder: what an earlier run left is never run."""
+    relay = OwnerRelay(mounts.state, mounts.calls_folder, mounts.memory, layout.harness_py)
+    try:
+        relay.clear()
+    except OSError:
+        relay.close()
+        raise
+    return relay
+
+
+def stop_relay(relay: OwnerRelay, calls: Path) -> None:
+    try:
+        relay.clear()
+    except OSError as error:
+        print(RELAY_NOT_EMPTIED.format(calls=calls, reason=error), file=sys.stderr, flush=True)
+    finally:
+        relay.close()
 
 
 def refuse(reasons: Sequence[str]) -> int:
@@ -188,6 +274,15 @@ def main(argv: Sequence[str]) -> int:
     mounts = ProjectMounts.of(settings, layout)
     if refusals := mount_refusals(mounts, settings):
         return refuse(refusals)
+    # Compose creates no host folder (create_host_path: false). Only the state folder is made by path, as the host chose it;
+    # below it a link the container left is replaced, never followed.
+    mounts.state.mkdir(parents=True, exist_ok=True)
+    try:
+        held = take_stack_lock(mounts.state, mounts.lock_file)  # referenced until main returns: the lock lives as long as this process
+    except OSError as error:
+        return refuse([FOLDER_UNUSABLE.format(folder=mounts.calls_folder.parent, reason=error)])
+    if held is None:
+        return refuse([STACK_HELD])
     refusals = legacy_port_refusals(os.environ)
     try:
         ports: LaunchPorts | None = LaunchPorts()
@@ -201,11 +296,14 @@ def main(argv: Sequence[str]) -> int:
         refusals += taken_port_refusals(ports)
     if refusals or ports is None:
         return refuse(refusals)
-    # Compose creates no host folder (create_host_path: false). Only the state folder is made by path, as the host chose it;
-    # below it a link the container left is replaced, never followed.
-    mounts.state.mkdir(parents=True, exist_ok=True)
-    os.close(open_folder_under(mounts.state, mounts.calls_folder))
+    try:
+        relay = start_relay(mounts, layout)
+    except OSError as error:
+        return refuse([FOLDER_UNUSABLE.format(folder=mounts.calls_folder, reason=error)])
     origin = PublicOrigin(port=ports.web_port)
     print(URL_LINE.format(url=origin.url()))
     print(OWNER_LINE.format(owner_url=origin.owner_url()), flush=True)
-    return run_compose(ComposeCommand(mounts=mounts, ports=ports, uid=os.getuid(), gid=os.getgid()))
+    try:
+        return run_compose(ComposeCommand(mounts=mounts, ports=ports, uid=os.getuid(), gid=os.getgid()), relay)
+    finally:
+        stop_relay(relay, mounts.calls_folder)

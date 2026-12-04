@@ -5,16 +5,26 @@ from __future__ import annotations
 import errno
 import json
 import os
+import signal
 import socket
 from pathlib import Path
 
 import pytest
 from pydantic import BaseModel, ConfigDict
 
-from control_plane.tests.control_plane_runs import LOOPBACK, MEMORY_FILES, MEMORY_FOLDER, path_without
+from control_plane.tests.control_plane_runs import (
+    LOOPBACK,
+    MEMORY_FILES,
+    MEMORY_FOLDER,
+    START_SECONDS,
+    path_without,
+    wait_until,
+)
 from control_plane.tests.door_runs import DEFAULT_INFO, run_web
 from control_plane.tests.host_runs import calls_folder
 from harness_control_plane.owner.keys import KEY_NAME
+from harness_control_plane.owner.relay import BEAT_FILE
+from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.settings import SETTINGS_FILE_BYTE_LIMIT
 from helm_kit.runner import ToolRunner, git_output
 from kit.tests.helm_kit_runs import make_repo, project_files
@@ -608,3 +618,154 @@ def test_harness_web_check__when_a_mount_is_refused_and_docker_is_missing__then_
     assert checked.exit_code == 1, checked
     assert "lie one inside the other" in checked.stdout, checked
     assert "docker is not on PATH" not in checked.stdout
+
+
+def beat_count(calls: Path) -> int:
+    try:
+        return int((calls / BEAT_FILE).read_text())
+    except (OSError, ValueError):
+        return 0
+
+
+def leave_a_call(calls: Path, call_id: str) -> CliResult:
+    """A call as the API leaves it (the call, then its marker), and what the relay answers once it is served."""
+    (calls / f"{call_id}.call").write_text("{}")
+    (calls / f"{call_id}.sent").write_text("")
+    wait_until((calls / f"{call_id}.result").is_file, START_SECONDS, "the relay answering the call")
+    return CliResult.model_validate_json((calls / f"{call_id}.result").read_text())
+
+
+def test_harness_web__when_a_second_start_finds_the_stack_held__then_it_is_refused_before_it_starts_or_empties_anything(
+    project, web_environ, stand_in_docker, start_door
+):
+    stand_in_docker.answer(up="wait")  # the first start is in its build: compose up has not returned
+    start_door(project, web_environ)
+    calls = calls_folder(project)
+    wait_until(lambda: len(stand_in_docker.up_calls()) == 1, START_SECONDS, "the first start reaching compose up")
+    (calls / "kept.result").write_text("only the first start's folder holds this")
+
+    second = start_door(project, web_environ)
+
+    assert second.wait_until_ended() == 2, second.output()
+    assert "already starting or serving" in second.output()
+    assert len(stand_in_docker.up_calls()) == 1
+    assert (calls / "kept.result").is_file()
+
+
+def test_harness_web__while_compose_runs__then_it_beats_answers_a_call_left_in_its_folder_and_leaves_the_folder_empty_when_stopped(
+    project, web_environ, stand_in_docker, start_door
+):
+    stand_in_docker.answer(up="wait")
+    door = start_door(project, web_environ)
+    calls = calls_folder(project)
+    wait_until(lambda: beat_count(calls) >= 2, START_SECONDS, "two beats of the relay")
+    answer = leave_a_call(calls, "a1")
+
+    door.process.send_signal(signal.SIGTERM)
+
+    assert (answer.status, "could not be read" in answer.reason) == ("refused", True)
+    assert door.wait_until_ended() == 0, door.output()
+    assert list(calls.iterdir()) == []
+
+
+def test_harness_web__when_the_memory_differs__then_its_stack_and_its_calls_folder_are_its_own(
+    project, web_environ, stand_in_docker, start_door, git_environ
+):
+    stand_in_docker.answer(up="wait")
+    memory_copy = make_repo(project / "memory copy", git_environ, MEMORY_FILES)
+    start_door(project, web_environ)
+    start_door(project, web_environ, "--memory", str(memory_copy))
+    wait_until(lambda: len(stand_in_docker.up_calls()) == 2, START_SECONDS, "both stacks reaching compose up")
+    own, copy = calls_folder(project), calls_folder(project, memory_copy)
+
+    wait_until(lambda: beat_count(own) >= 1 and beat_count(copy) >= 1, START_SECONDS, "both relays beating")
+
+    names = {call["variables"]["HELM_CP_NAME"] for call in stand_in_docker.up_calls()}
+    assert len(names) == 2 and own != copy
+
+
+def put_a_file_in_its_place(calls: Path) -> None:
+    calls.rename(calls.with_name("calls moved away"))
+    calls.write_text("a file where the calls folder belongs")
+
+
+def move_it_away(calls: Path) -> None:
+    calls.rename(calls.with_name("calls moved away"))
+
+
+@pytest.mark.parametrize("take_away", [move_it_away, put_a_file_in_its_place], ids=["moved away", "replaced by a file"])
+def test_harness_web__when_the_container_takes_the_calls_folder_away_while_it_runs__then_the_loop_goes_on_and_serves_the_next_call(
+    project, web_environ, stand_in_docker, start_door, take_away
+):
+    stand_in_docker.answer(up="wait")
+    door = start_door(project, web_environ)
+    calls = calls_folder(project)
+    wait_until(lambda: beat_count(calls) >= 2, START_SECONDS, "two beats of the relay")
+
+    take_away(calls)
+
+    wait_until(lambda: calls.is_dir() and beat_count(calls) >= 1, START_SECONDS, "the relay making its folder again and beating")
+    assert leave_a_call(calls, "b1").status == "refused"
+    assert door.process.poll() is None, door.output()
+
+
+@pytest.mark.skipif(
+    os.geteuid() == 0, reason="REL-045 quality review: chmod(0) does not deny root, so this test would not remove the permission it needs"
+)
+def test_harness_web__when_the_container_makes_the_calls_folder_unreachable__then_the_loop_says_so_and_serves_again_once_it_is_not(
+    project, web_environ, stand_in_docker, start_door
+):
+    stand_in_docker.answer(up="wait")
+    door = start_door(project, web_environ)
+    calls = calls_folder(project)
+    wait_until(lambda: beat_count(calls) >= 2, START_SECONDS, "two beats of the relay")
+
+    calls.chmod(0)
+    try:
+        wait_until(lambda: str(calls) in door.output(), START_SECONDS, "the loop naming the folder it cannot reach")
+    finally:
+        calls.chmod(0o700)
+
+    assert leave_a_call(calls, "c1").status == "refused"
+    assert door.process.poll() is None, door.output()
+
+
+@pytest.mark.parametrize("planted_part", ["the lock's name", "owner-calls"])
+def test_harness_web__when_a_link_stands_at_the_lock_or_above_it__then_it_is_replaced_and_nothing_outside_changes(
+    project, web_environ, stand_in_docker, tmp_path, planted_part
+):
+    calls = calls_folder(project)
+    calls.parent.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("not the host's to change")
+    lock = calls.parent / f"{calls.name}.lock"
+    if planted_part == "owner-calls":
+        calls.parent.rmdir()
+        calls.parent.symlink_to(outside, target_is_directory=True)
+        planted = calls.parent
+    else:
+        lock.symlink_to(outside / "keep.txt")
+        planted = lock
+
+    started = run_web(project, web_environ)
+
+    assert started.exit_code == 0, started
+    assert {path.name: path.read_text() for path in outside.iterdir()} == {"keep.txt": "not the host's to change"}
+    assert not planted.is_symlink() and lock.is_file() and not lock.is_symlink()
+    assert len(stand_in_docker.up_calls()) == 1
+
+
+def test_harness_web__when_a_folder_stands_at_the_lock_s_name__then_it_refuses_naming_it_and_starts_nothing(
+    project, web_environ, stand_in_docker
+):
+    calls = calls_folder(project)
+    planted = calls.parent / f"{calls.name}.lock"
+    planted.mkdir(parents=True)
+    (planted / "inside").write_text("a folder cannot be removed as a file")
+
+    refused = run_web(project, web_environ)
+
+    assert refused.exit_code == 2, refused
+    assert all(part in refused.stderr for part in (str(calls.parent), planted.name, "by hand")), refused
+    assert stand_in_docker.up_calls() == []

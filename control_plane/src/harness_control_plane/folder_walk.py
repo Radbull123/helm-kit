@@ -30,7 +30,10 @@ def _open_or_make_folder(name: str, parent_fd: int) -> int:
         pass
     except OSError:
         os.unlink(name, dir_fd=parent_fd)
-    os.mkdir(name, dir_fd=parent_fd)
+    try:
+        os.mkdir(name, dir_fd=parent_fd)
+    except FileExistsError:  # another harness web of this project made it a moment ago
+        pass
     return os.open(name, FOLDER_OPEN_FLAGS, dir_fd=parent_fd)
 
 

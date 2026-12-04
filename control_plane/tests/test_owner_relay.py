@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -14,7 +15,16 @@ import pytest
 from control_plane.tests.control_plane_runs import TEST_OWNER_KEY
 from control_plane.tests.owner_page import unlocked_page
 from harness_control_plane.owner.keys import OwnerKey
-from harness_control_plane.owner.relay import BEAT_FILE, CALL_SUFFIX, MARKER_SUFFIX, RESULT_SUFFIX, OwnerCall, OwnerRelay, RelayRunner
+from harness_control_plane.owner.relay import (
+    BEAT_FILE,
+    CALL_SUFFIX,
+    MARKER_SUFFIX,
+    RESULT_SUFFIX,
+    CallsFolderNotCleared,
+    OwnerCall,
+    OwnerRelay,
+    RelayRunner,
+)
 from harness_control_plane.owner.runner import CliPreview, CliResult
 from kit.tests.helm_kit_runs import git_lines
 
@@ -299,3 +309,32 @@ def test_relay_clear__when_a_link_stands_where_the_calls_folder_is_made__then_it
 
     assert files_under(outside) == before
     assert result_of(relay, "e2").status == "preview"
+
+
+def test_relay_clear__when_the_container_left_a_directory_at_a_name_the_host_writes__then_it_is_gone_and_the_next_call_is_served(
+        relay, tmp_path):
+    outside = tmp_path / "outside"
+    host_files_named_like_calls(outside)
+    before = files_under(outside)
+    (relay.calls / BEAT_FILE).mkdir()
+    (relay.calls / BEAT_FILE / "link to outside").symlink_to(outside, target_is_directory=True)
+
+    relay.clear()
+    send(relay, "e2", a_call("answer", "Q-billing-0001", "--mode=approve", "--rec-tag=rec:0a1b2c3d"))
+    relay.beat()
+    relay.serve_once()
+
+    assert files_under(outside) == before
+    assert result_of(relay, "e2").status == "preview"
+    assert (relay.calls / BEAT_FILE).is_file()
+
+
+def test_relay_clear__when_directories_cannot_be_removed_without_following_links__then_it_refuses_naming_the_entry(
+        relay, monkeypatch):
+    monkeypatch.setattr(shutil.rmtree, "avoids_symlink_attacks", False)
+    (relay.calls / "planted").mkdir()
+
+    with pytest.raises(CallsFolderNotCleared, match="planted"):
+        relay.clear()
+
+    assert (relay.calls / "planted").is_dir()
