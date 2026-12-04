@@ -42,8 +42,3 @@ export const BOARD_ROUTE_PATH = '/modules/:module/board';
 export function boardPath(module: string): string {
   return `/modules/${encodeURIComponent(module)}/board`;
 }
-
-/** Where a waiting item is answered: the app's Reply screen for its record. */
-export function answerPagePath(id: string): string {
-  return replyPath(id);
-}

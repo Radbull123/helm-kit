@@ -6,7 +6,7 @@ import type { WaitingEntry } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS } from '../components/looks';
 import Sections from '../components/Sections.vue';
 import TextLink from '../components/TextLink.vue';
-import { answerPagePath } from '../paths';
+import { replyPath } from '../paths';
 import type { PrLinking } from '../record/recordParts';
 import RecordText from '../record/RecordText.vue';
 import { approvedOf, heldOf, optionsOf, questionOf, type AskedText } from './waitingView';
@@ -48,6 +48,6 @@ const sections = computed<readonly AskedSection[]>(() => {
     <Sections :sections="sections">
       <template #body="{ section }"><RecordText :text="section.text" :mentions="section.source.mentions" :linking="linking" /></template>
     </Sections>
-    <TextLink :to="answerPagePath(entry.record.id)" :look="ANSWER_LOOK">{{ entry.verdict ? VERDICT_LINK : ANSWER_LINK }}</TextLink>
+    <TextLink :to="replyPath(entry.record.id)" :look="ANSWER_LOOK">{{ entry.verdict ? VERDICT_LINK : ANSWER_LINK }}</TextLink>
   </section>
 </template>
