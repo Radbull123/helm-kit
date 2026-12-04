@@ -46,7 +46,7 @@ class RateLimiter:
 
 class TransportCheck:
     """The owner host, its origin, a same-origin fetch (an absent Sec-Fetch-Site passes), the rate, then a urlencoded body of a stated
-    length within the limit: each from the headers alone, so a refused request's body is never read."""
+    length, never chunked, within the limit: each from the headers alone, so a refused request's body is never read."""
 
     def __init__(self, origin: PublicOrigin, limiter: RateLimiter | None = None) -> None:
         self.origin = origin
@@ -71,7 +71,7 @@ class TransportCheck:
         if headers.get("content-type", "").split(";", 1)[0].strip().lower() != FORM_TYPE:
             return Refusal(status_code=HTTP_UNSUPPORTED_TYPE, reason="content type")
         declared_length = headers.get("content-length", "")
-        if not (declared_length.isascii() and declared_length.isdigit()):
+        if "transfer-encoding" in headers or not (declared_length.isascii() and declared_length.isdigit()):
             return Refusal(status_code=HTTP_LENGTH_REQUIRED, reason="length required")
         if int(declared_length) > MAX_BODY_BYTES:
             return Refusal(status_code=HTTP_TOO_LARGE, reason="too large")

@@ -92,9 +92,11 @@ def test_owner_post__when_its_headers_say_what_an_owner_post_must__then_it_passe
 HEADER_FAILURES = [
     ("another host", {"Host": LOOPBACK_HOST}, PROBE_FORM, 403, "host"),
     ("another origin", {"Origin": f"http://helm-cp.localhost:{OTHER_PORT}"}, PROBE_FORM, 403, "origin"),
+    ("no origin", {"Origin": None}, PROBE_FORM, 403, "origin"),
     ("a cross-site fetch", {"Sec-Fetch-Site": "cross-site"}, PROBE_FORM, 403, "fetch site"),
     ("another body type", {"Content-Type": "application/json"}, PROBE_FORM, 415, "content type"),
     ("no length", {}, IN_CHUNKS, 411, "length required"),
+    ("a length and chunks", {"Transfer-Encoding": "chunked", "Content-Length": str(len(PROBE_FORM))}, PROBE_FORM, 411, "length required"),
     ("a byte past the limit", {}, a_body_of(BODY_LIMIT + 1), 413, "too large"),
     ("every check failing: the host first", {"Host": LOOPBACK_HOST, "Origin": FOREIGN_ORIGIN, "Sec-Fetch-Site": "cross-site",
                                              "Content-Type": "text/plain"}, a_body_of(BODY_LIMIT + 1), 403, "host"),
@@ -171,8 +173,8 @@ class RawAnswer(FrozenModel):
     body_reads: list[str]
 
 
-def raw_post(app: Any, path: str, changes: dict[str, str]) -> RawAnswer:
-    """The probe form posted straight to the ASGI app, noting every time the app asks for the request body."""
+def raw_post(app: Any, path: str, changes: dict[str, str], body: bytes = PROBE_FORM) -> RawAnswer:
+    """A form posted straight to the ASGI app, noting every time the app asks for the request body."""
     body_reads: list[str] = []
     sent: list[dict[str, Any]] = []
     headers = {**OWNER_POST_HEADERS, "Content-Length": str(len(PROBE_FORM)), **changes}
@@ -182,7 +184,7 @@ def raw_post(app: Any, path: str, changes: dict[str, str]) -> RawAnswer:
 
     async def receive() -> dict[str, Any]:
         body_reads.append("read")
-        return {"type": "http.request", "body": PROBE_FORM, "more_body": False}
+        return {"type": "http.request", "body": body, "more_body": False}
 
     async def send(message: dict[str, Any]) -> None:
         sent.append(message)
@@ -203,11 +205,21 @@ def test_owner_post__when_there_is_no_login__then_it_is_refused_before_its_body_
     assert (answer.statuses, answer.reason, answer.body_reads) == ([403], "session", [])
 
 
-@pytest.mark.parametrize("path", OWNER_POSTS)
-def test_owner_post__when_a_header_check_refuses_it__then_it_is_refused_before_its_body_is_read(owner_project, path):
-    answer = raw_post(owner_app(owner_project, runner=ScriptedRunner()), path, {"Origin": FOREIGN_ORIGIN})
+# A small Content-Length beside a chunked encoding and a body past the limit: the length check alone would pass it, and the server would read
+# the chunks without end.
+CHUNKED_PAST_THE_LIMIT = {"Transfer-Encoding": "chunked"}
+BODY_PAST_THE_LIMIT = a_body_of(BODY_LIMIT + 1)
 
-    assert (answer.statuses, answer.reason, answer.body_reads) == ([403], "origin", [])
+
+@pytest.mark.parametrize(("path", "changes", "body", "status", "reason"), [
+    *(pytest.param(path, {"Origin": FOREIGN_ORIGIN}, PROBE_FORM, 403, "origin", id=f"{path} another origin") for path in OWNER_POSTS),
+    *(pytest.param(path, CHUNKED_PAST_THE_LIMIT, BODY_PAST_THE_LIMIT, 411, "length required", id=f"{path} a length and chunks")
+      for path in OWNER_POSTS),
+])
+def test_owner_post__when_a_header_check_refuses_it__then_it_is_refused_before_its_body_is_read(owner_project, path, changes, body, status, reason):
+    answer = raw_post(owner_app(owner_project, runner=ScriptedRunner()), path, changes, body)
+
+    assert (answer.statuses, answer.reason, answer.body_reads) == ([status], reason, [])
 
 
 def test_owner_post__when_the_declared_length_is_a_digit_that_is_not_ascii__then_it_is_refused_as_a_missing_length(owner_project):
