@@ -1,8 +1,8 @@
 // The screens the front end draws, by path; any other path gets Not found, inside the frame.
 import { createRouter, type Router, type RouterHistory, type RouteRecordRaw } from 'vue-router';
 import type { RecordCollection } from './api/resources';
-import { boardNav, BRAND, DECISIONS_NAV, DESIGN_NAV, QUESTIONS_NAV } from './frame';
-import { BOARD_ROUTE_PATH, DECISIONS_PATH, DESIGN_PATH, HOME_PATH, QUESTIONS_PATH, RECORD_ROUTE_PATH, REPLY_ROUTE_PATH, SEARCH_PATH, UNLOCK_PATH } from './paths';
+import { boardNav, BRAND, DECISIONS_NAV, DESIGN_NAV, QUESTIONS_NAV, WAITING_NAV } from './frame';
+import { BOARD_ROUTE_PATH, DECISIONS_PATH, DESIGN_PATH, HOME_PATH, QUESTIONS_PATH, RECORD_ROUTE_PATH, REPLY_ROUTE_PATH, SEARCH_PATH, UNLOCK_PATH, WAITING_PATH } from './paths';
 import { BOARD_ROUTE, NOT_FOUND_ROUTE, RECORD_ROUTE, REPLY_ROUTE, UNLOCK_ROUTE } from './routeNames';
 import BoardScreen from './screens/BoardScreen.vue';
 import DecisionsScreen from './screens/DecisionsScreen.vue';
@@ -14,6 +14,7 @@ import RecordScreen from './screens/RecordScreen.vue';
 import ReplyScreen from './screens/ReplyScreen.vue';
 import SearchScreen from './screens/SearchScreen.vue';
 import UnlockScreen from './screens/UnlockScreen.vue';
+import WaitingScreen from './screens/WaitingScreen.vue';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -31,6 +32,7 @@ const routes: readonly RouteRecordRaw[] = [
   { path: BOARD_ROUTE_PATH, name: BOARD_ROUTE, component: BoardScreen, props: true, meta: { title: 'Board' } },
   { path: QUESTIONS_PATH, component: QuestionsScreen, meta: { title: 'Questions', nav: QUESTIONS_NAV } },
   { path: DECISIONS_PATH, component: DecisionsScreen, meta: { title: 'Decisions', nav: DECISIONS_NAV } },
+  { path: WAITING_PATH, component: WaitingScreen, meta: { title: 'Waiting for you', nav: WAITING_NAV } },
   { path: SEARCH_PATH, component: SearchScreen, meta: { title: 'Search' } },
   { path: RECORD_ROUTE_PATH, name: RECORD_ROUTE, component: RecordScreen, props: true, sensitive: true, meta: { title: 'Record' } },
   { path: UNLOCK_PATH, name: UNLOCK_ROUTE, component: UnlockScreen, meta: { title: 'Unlock' } },

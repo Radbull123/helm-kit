@@ -8,7 +8,7 @@ export const QUESTIONS_PATH = '/questions';
 export const DECISIONS_PATH = '/decisions';
 export const WAITING_PATH = '/waiting';
 export const SEARCH_PATH = '/search';
-// Where the owner gives verdicts on decisions: the waiting screen the server still draws, cut to decisions and held defaults.
+// Where the owner gives verdicts on decisions: the waiting screen, cut to decisions and held defaults.
 export const WAITING_DECISIONS_PATH = '/waiting?type=decision&type=held-default';
 export const UNLOCK_PATH = '/unlock';
 /** The query the access line's Lock leaves on the Unlock screen, so the screen says the login ended. */
@@ -41,4 +41,9 @@ export const BOARD_ROUTE_PATH = '/modules/:module/board';
 /** A module's board, drawn by the app; the server's `/board/<module>` page is left unlinked until it is removed. */
 export function boardPath(module: string): string {
   return `/modules/${encodeURIComponent(module)}/board`;
+}
+
+/** Where a waiting item is answered: the server's record page, whose reply block draws this item's form. */
+export function answerPagePath(id: string): string {
+  return `/r/${encodeURIComponent(id)}`;
 }
