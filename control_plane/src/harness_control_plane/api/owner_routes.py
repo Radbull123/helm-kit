@@ -14,7 +14,7 @@ from harness_control_plane.api.owner_forms_doc import LOCK_FORM, PREVIEW_FORM, U
 from harness_control_plane.api.owner_replies import OwnerSessionReply, PreviewReply, ReplyTargetReply, owner_target
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES, problem_response, problem_responses
 from harness_control_plane.api.responses import REC_TAG_FIELD, OwnerJSONResponse
-from harness_control_plane.memory.cache import IndexCache
+from harness_control_plane.api.routes import cache_of
 from harness_control_plane.owner.forms import CONFIRM_FIELD, CSRF_FIELD, owner_form, unlock_code
 from harness_control_plane.owner.gate import CONFIRM_REFUSED, CONFIRM_SPENT, UNLOCK_REFUSALS, OwnerGate
 from harness_control_plane.owner.refusal import (
@@ -121,12 +121,11 @@ def make_write(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDe
             pass
         case unexpected:
             assert_never(unexpected)  # a state this route does not know must not reach the CLI
-    cache: IndexCache = request.app.state.cache
     try:
         result = runner.run(form.action, dry_run=False)
         record_result(request, owner_gate, form, result)
     finally:
-        cache.refresh_now()
+        cache_of(request).refresh_now()
     return cli_refusal(result) if result.status == "refused" else owner_reply(result)
 
 
@@ -134,8 +133,7 @@ def make_write(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDe
                       dependencies=[Depends(owner_target_gate)])
 def read_target(request: Request, record_id: str) -> Response:
     """What an owner reply to this record binds to; a record nothing binds to is not found and leaves no log line."""
-    cache: IndexCache = request.app.state.cache
-    target = owner_target(cache.current(), record_id)
+    target = owner_target(cache_of(request).current(), record_id)
     if target is None:
         raise HTTPException(status_code=HTTP_404_NOT_FOUND)
     return owner_reply(target, REC_TAG_ONLY)
