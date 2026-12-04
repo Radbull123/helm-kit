@@ -1,6 +1,6 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { CliResult } from '../api/owner';
+import type { CliResult, PreviewReply, ReplyTargetReply } from '../api/owner';
 import {
   buttonNamed, CSRF, heldInTheBrowser, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON, type ScriptedReply,
 } from '../owner/screenRuns';
@@ -23,7 +23,7 @@ const WRITES = 'POST /api/owner/writes';
 const TARGET = ok({
   type: 'decision', id: DECISION_ID, bound_id: DECISION_ID, bound_kind: 'decision', bound_section: 'Decision',
   bound_text: 'Archive after a year.', rec_tag: SHOWN_TAG, digest_day: '2026-11-05', recommends: true, verdict: true,
-});
+} satisfies ReplyTargetReply);
 
 function cliResult(fields: Partial<CliResult>): CliResult {
   return { status: 'written', records: [], commits: [], released: [], answered: [], echo: '', reason: '', rec_tag: SHOWN_TAG,
@@ -31,7 +31,7 @@ function cliResult(fields: Partial<CliResult>): CliResult {
 }
 
 const PREVIEWED = ok({ result: cliResult({ status: 'preview', preview: { statement: STATEMENT, answer: '', files: [`decisions/${DECISION_ID}.md`],
-  source: `the owner via control plane; ${SHOWN_TAG}` } }), confirm: CONFIRM });
+  source: `the owner via control plane; ${SHOWN_TAG}` } }), confirm: CONFIRM } satisfies PreviewReply);
 const WRITTEN = ok(cliResult({ commits: ['c0ffee1'], records: [{ step: 'verdict', id: DECISION_ID, commit: 'c0ffee1' }],
   echo: `Recorded via control plane: ${DECISION_ID} = 'ok'` }));
 

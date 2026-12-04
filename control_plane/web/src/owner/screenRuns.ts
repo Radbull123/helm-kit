@@ -5,6 +5,7 @@ import type { DOMWrapper, GlobalMountOptions, VueWrapper } from '@vue/test-utils
 import { vi } from 'vitest';
 import { createMemoryHistory, type Router } from 'vue-router';
 import { api } from '../api/client';
+import type { AccessReply, OwnerSessionReply } from '../api/owner';
 import { createAppRouter } from '../router';
 import { PAGE_PLACE, type PagePlace } from './ownerOrigin';
 
@@ -32,10 +33,10 @@ export function refusedFor(status: number, reason: string, detail?: string): Scr
   return { status, body: { type: 'about:blank', title: 'x', status, reason, ...(detail === undefined ? {} : { detail }) } };
 }
 
-export const WRITES_ON = ok({ writes: 'on', env_file: null });
-export const WRITES_OFF = ok({ writes: 'off', env_file: '~/project/.env' });
-export const LOCKED = ok({ state: 'locked', csrf: null, ends_at: null });
-export const UNLOCKED = ok({ state: 'unlocked', csrf: CSRF, ends_at: ENDS_AT });
+export const WRITES_ON = ok({ writes: 'on', env_file: null } satisfies AccessReply);
+export const WRITES_OFF = ok({ writes: 'off', env_file: '~/project/.env' } satisfies AccessReply);
+export const LOCKED = ok({ state: 'locked', csrf: null, ends_at: null } satisfies OwnerSessionReply);
+export const UNLOCKED = ok({ state: 'unlocked', csrf: CSRF, ends_at: ENDS_AT } satisfies OwnerSessionReply);
 
 // openapi-fetch's calls are generic over their path; the stand-in answers any path, so it is cast once, here.
 export function scriptApi(replies: Readonly<Record<string, ScriptedReply>>): SentCall[] {
