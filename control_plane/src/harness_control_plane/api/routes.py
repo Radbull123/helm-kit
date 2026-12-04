@@ -12,12 +12,14 @@ from starlette.responses import RedirectResponse, Response
 from starlette.status import HTTP_308_PERMANENT_REDIRECT, HTTP_404_NOT_FOUND
 
 from harness_control_plane.api.listing import (DECISION_RULES, NO_RULES, QUESTION_RULES, RECORD_RULES, TASK_RULES,
-                                               DESCENDING_MARK, SORT_FIELD, UNFILTERED_QUERY_FIELDS, ListingRules)
+                                               DESCENDING_MARK, SORT_FIELD, UNFILTERED_QUERY_FIELDS, ListingRules, listed)
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, QUERY_PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES
-from harness_control_plane.api.queries import DecisionQuery, NoQuery, QuestionQuery, RecordQuery, TaskQuery
+from harness_control_plane.api.queries import DecisionQuery, NoQuery, QuestionQuery, RecordQuery, TaskQuery, WaitingQuery
 from harness_control_plane.api.reading import collection_reply, memory_reply, record_reply, records_reply, settings_reply
-from harness_control_plane.api.replies import AccessReply, CollectionReply, MemoryReply, RecordReply, SettingsReply
+from harness_control_plane.api.replies import (AccessReply, CollectionReply, MemoryReply, RecordReply, SettingsReply,
+                                               WaitingReply)
 from harness_control_plane.api.responses import API_REPLY_HEADERS, ScrubbedJSONResponse
+from harness_control_plane.api.waiting import waiting_records, waiting_reply
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.memory.graph import RELATION_OF_KIND
 from harness_control_plane.memory.records import Kind
@@ -78,6 +80,7 @@ COLLECTION_QUERIES: dict[Kind, CollectionBinding] = {
     "action": NO_QUERY,
 }
 RECORDS_QUERY = CollectionBinding(query_model=RecordQuery, rules=RECORD_RULES)
+WAITING_QUERY = CollectionBinding(query_model=WaitingQuery, rules=NO_RULES)
 
 
 def collection_endpoint(kind: Kind, binding: CollectionBinding) -> Callable[..., CollectionReply]:
@@ -117,6 +120,13 @@ for collection_name, collection_kind in COLLECTIONS.items():
 def records(request: Request, query: Annotated[RECORDS_QUERY.query_model, Query()]) -> CollectionReply:
     """Every kind in one collection, for search: a list across kinds has no record address of its own."""
     return records_reply(cache_of(request).current(), query, RECORDS_QUERY.rules)
+
+
+@api_router.get("/waiting", response_model=WaitingReply, responses=QUERY_PROBLEM_RESPONSES)
+def waiting(request: Request, query: Annotated[WAITING_QUERY.query_model, Query()]) -> WaitingReply:
+    """What waits for the owner and why, as the owner's rule decides it here; how each reason reads is the screen's."""
+    index = cache_of(request).current()
+    return waiting_reply(index, listed(waiting_records(index), query, WAITING_QUERY.rules))
 
 
 @api_router.get("/memory")

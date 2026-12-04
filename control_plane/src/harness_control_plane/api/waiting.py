@@ -5,10 +5,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
+from harness_control_plane.api.reading import record_reply
 from harness_control_plane.api.record_keys import PENDING_REVIEW, is_open_question
-from harness_control_plane.api.replies import WaitingReason
+from harness_control_plane.api.replies import RecordRef, WaitingEntry, WaitingReason, WaitingReply
 from harness_control_plane.memory.graph import MemoryIndex
 from harness_control_plane.memory.records import Record, text_list
+from harness_control_plane.memory.rectag import OWN_SECTION_OF_KIND
 from harness_control_plane.models import FrozenModel
 
 OWNER_TAGS = frozenset({"owner", "owner-only", "taste"})
@@ -108,3 +110,23 @@ class WaitingWalk:
 def waiting_records(index: MemoryIndex) -> list[Waiting]:
     """Each record that waits for the owner, once, under the first reason that holds it."""
     return WaitingWalk(index).walk()
+
+
+def waiting_entry(index: MemoryIndex, waiting: Waiting) -> WaitingEntry:
+    """Codes and whole records only: how a reason reads, and how long an item has waited, are the screen's."""
+    escalation, held = waiting.escalation, waiting.held
+    return WaitingEntry(
+        reason=waiting.reason,
+        record=record_reply(index, waiting.record),
+        escalation=None if escalation is None else record_reply(index, escalation),
+        held_answer=None if held is None else record_reply(index, held),
+        bound=RecordRef(id=waiting.bound.id, kind=waiting.bound.kind),
+        bound_section=OWN_SECTION_OF_KIND[waiting.bound.kind],
+        verdict=waiting.reason in VERDICT_REASONS,
+        waits_since=waiting.since_record.created_at or None,
+    )
+
+
+def waiting_reply(index: MemoryIndex, kept: list[Waiting]) -> WaitingReply:
+    """Built only for the entries the query kept, so a filtered list is never rendered whole first."""
+    return WaitingReply(items=[waiting_entry(index, waiting) for waiting in kept])

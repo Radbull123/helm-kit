@@ -66,3 +66,7 @@ class RecordQuery(FrozenModel):
     id: FilterValues = []
     q: Words | None = None
     limit: Limit | None = None
+
+
+class WaitingQuery(FrozenModel):
+    """The waiting list's filters and order: what the Waiting screen offers, and nothing else."""

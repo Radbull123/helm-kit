@@ -67,6 +67,24 @@ class CollectionReply(FrozenModel):
 WaitingReason = Literal["escalation", "held-default", "lead-answer", "owner-question", "helm-question", "decision"]
 
 
+class WaitingEntry(FrozenModel):
+    reason: WaitingReason = Field(description="Why the record waits for the owner: the first of the waiting rule's six reasons that holds for it.")
+    record: RecordReply
+    escalation: RecordReply | None = Field(description="The open escalation the record waits under; null when there is none or "
+                                                       "the escalation is the record itself.")
+    held_answer: RecordReply | None = Field(description="The decision a lead's answer or held default names; null when there is none.")
+    bound: RecordRef = Field(description="The record whose own text the owner's answer or verdict binds to.")
+    bound_section: str = Field(description="The name of the bound record's own section, the text the answer or verdict binds to.")
+    verdict: bool = Field(description="Whether the owner's reply is a verdict on the bound decision rather than an answer to the "
+                                      "question.")
+    waits_since: str | None = Field(description="The created time of the record the wait counts from: the escalation's for an "
+                                                "escalated question, else the record's own; null when it has none.")
+
+
+class WaitingReply(FrozenModel):
+    items: list[WaitingEntry]
+
+
 class ReloadFailureReply(FrozenModel):
     at: datetime
     error: str = Field(description="The type of the error the re-read ended with.")

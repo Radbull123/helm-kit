@@ -4,7 +4,7 @@ pages use its sort too."""
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Protocol
 
 from harness_control_plane.api.record_keys import (NO_PRIORITY, PRIORITY_FILTERS, Predicate, author_group, created_day,
                                                    front_text, is_blocking, is_retired, iteration_text, priority_group,
@@ -18,15 +18,22 @@ DESCENDING_MARK = "-"
 SORT_FIELD, LIMIT_FIELD = "sort", "limit"
 
 
-def never_empty(record: Record) -> bool:
+class Listable(Protocol):
+    """What the engine needs of an item, an id to break ties by: a record has one, and so has a waiting entry."""
+
+    @property
+    def id(self) -> str: ...
+
+
+def never_empty(item: object) -> bool:
     return False
 
 
 class SortColumn(FrozenModel):
-    """How to order records by one column; a record with no value in it goes last in both directions."""
+    """How to order items by one column; an item with no value in it goes last in both directions."""
 
-    key: Callable[[Record], Any]
-    is_empty: Predicate = never_empty
+    key: Callable[[Any], Any]
+    is_empty: Callable[[Any], bool] = never_empty
 
 
 def lowered_title(record: Record) -> str:
@@ -65,14 +72,14 @@ DECISION_COLUMNS: dict[str, SortColumn] = {
 }
 
 
-def sort_records(records: list[Record], column: SortColumn, direction: str) -> list[Record]:
+def sort_records[Item: Listable](records: list[Item], column: SortColumn, direction: str) -> list[Item]:
     """Ties go by natural id, in both directions, because the sort is stable."""
     by_id = sorted(records, key=lambda record: ticket_key(record.id))
     present = sorted((record for record in by_id if not column.is_empty(record)), key=column.key, reverse=direction == DESCENDING)
     return present + [record for record in by_id if column.is_empty(record)]
 
 
-FilterRule = Callable[[Any], Predicate]
+FilterRule = Callable[[Any], Callable[[Any], bool]]
 # Query fields that pick no records, so they need no filter rule: the sort orders what the filters kept, the limit cuts it.
 UNFILTERED_QUERY_FIELDS: frozenset[str] = frozenset({SORT_FIELD, LIMIT_FIELD})
 
@@ -125,7 +132,7 @@ RECORD_RULES = ListingRules(filters={"id": id_in, "q": words_in_title})
 NO_RULES = ListingRules()
 
 
-def listed(records: list[Record], query: FrozenModel, rules: ListingRules) -> list[Record]:
+def listed[Item: Listable](records: list[Item], query: FrozenModel, rules: ListingRules) -> list[Item]:
     """Filter, then order, then cut: the records every field the query sets lets through, in its sort's order, at most
     `limit` of them; an empty list parameter sets nothing, and no sort keeps memory's order."""
     asked = query.model_dump(exclude_none=True)
