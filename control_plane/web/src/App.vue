@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The frame every screen is drawn in: the top bar, what went wrong with memory's read, the screen, and the foot.
+// The frame every screen is drawn in: the top bar, the owner's access line, what went wrong with memory's read, the screen, and the foot.
 import { computed, provide } from 'vue';
 import { RouterView, useRoute } from 'vue-router';
 import { problemSentence } from './api/problems';
@@ -7,6 +7,7 @@ import { memoryResource } from './api/resources';
 import Foot from './components/Foot.vue';
 import { PAGE_WIDTH_LOOK } from './components/looks';
 import Note from './components/Note.vue';
+import OwnerAccess from './components/OwnerAccess.vue';
 import TopBar from './components/TopBar.vue';
 import { useResource } from './composables/useResource';
 import { footLine, navigationFor, reloadNote } from './frame';
@@ -22,6 +23,7 @@ provide(FRAME_PROBLEM_SENTENCE, sentence);
 
 <template>
   <TopBar :links="links" :current="route.meta.nav ?? ''" />
+  <OwnerAccess />
   <div v-if="sentence" :class="PAGE_WIDTH_LOOK"><Note>{{ sentence }}</Note></div>
   <RouterView />
   <Foot v-if="memory">{{ footLine(memory) }}</Foot>

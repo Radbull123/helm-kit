@@ -24,3 +24,7 @@ export function ownerSessionResource(): Resource<OwnerSessionReply> {
 export function unlock(code: string): Promise<ReplyResult<OwnerSessionReply>> {
   return settle(api.POST('/api/owner/unlock', { body: { code }, headers: FORM_HEADERS }));
 }
+
+export function lock(csrf: string): Promise<ReplyResult<OwnerSessionReply>> {
+  return settle(api.POST('/api/owner/lock', { body: { csrf }, headers: FORM_HEADERS }));
+}
