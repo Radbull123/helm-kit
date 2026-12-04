@@ -21,6 +21,7 @@ LAUNCH_VARIABLES = {
     "HELM_CP_MEMORY": "/work/shop/helm-memory",
     "HELM_CP_STATE": "/work/shop/.harness/state",
     "HELM_CP_CALLS": "/work/shop/.harness/state/control-pane/owner-calls/helm-cp-0123456789ab",
+    "HARNESS_WEB_SETTINGS_FILE": "/work/shop/.harness/state/harness-web.json",
     "HELM_WEB_PORT": "18866",
     "HELM_API_PORT": "18867",
 }

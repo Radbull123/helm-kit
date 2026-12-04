@@ -23,13 +23,14 @@ services:
       HELM_CP_CALLS: ${HELM_CP_CALLS:?harness web sets it; start the Control Plane with harness web}
       HELM_CP_NAME: ${HELM_CP_NAME}
       HARNESS_WEB_MEMORY_ROOT: ${HELM_CP_MEMORY:?harness web sets it; start the Control Plane with harness web}
+      # The file the host read, as a full path: a relative name or a ~ would mean another file from the container's folder and HOME.
+      HARNESS_WEB_SETTINGS_FILE: ${HARNESS_WEB_SETTINGS_FILE:?harness web sets it; start the Control Plane with harness web}
       # The value settings pass through by name when the launching shell sets them; nothing else does.
       HARNESS_WEB_REFRESH_SECONDS:
       HARNESS_WEB_FEATURE_PREFIXES:
       HARNESS_WEB_PR_URL_BASE:
       HARNESS_WEB_PR_REPO_NAME:
       HARNESS_WEB_GIT_TIMEOUT_SECONDS:
-      HARNESS_WEB_SETTINGS_FILE:
     command: [uvicorn, --factory, "harness_control_plane.serve:app", --host, 0.0.0.0, --port, "${HELM_API_PORT}", --no-proxy-headers,
               --no-access-log, --log-level, warning, --timeout-graceful-shutdown, "5"]
     ports: [{target: "${HELM_API_PORT}", published: "${HELM_API_PORT}", host_ip: 127.0.0.1}]

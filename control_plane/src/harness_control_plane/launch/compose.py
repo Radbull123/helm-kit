@@ -34,6 +34,7 @@ CALLS_PARENT = Path("control-pane") / "owner-calls"
 LOCK_FOLDER = "control-pane-locks"
 COMPOSE_FILE = "compose.yaml"
 OWNER_KEY_OVERLAY = "compose.owner-key.yaml"
+SETTINGS_FILE_VARIABLE = "HARNESS_WEB_SETTINGS_FILE"
 EXIT_REFUSED = 2
 STACK_HELD = (
     "another harness web is already starting or serving the Control Plane of this project and memory folder; use that one, "
@@ -89,12 +90,14 @@ def stack_name(project: Path, memory: Path) -> str:
 
 
 class ProjectMounts(FrozenModel):
-    """The host folders the containers may see, each resolved and mounted at the same path."""
+    """The host folders the containers may see, each resolved and mounted at the same path, and the settings file the host read,
+    resolved too, so the api container reads that file and not what the name would mean from its own folder and HOME."""
 
     project: Path
     harness: Path
     memory: Path
     state: Path
+    settings_file: Path
     env_file: Path | None = None
 
     @classmethod
@@ -102,7 +105,8 @@ class ProjectMounts(FrozenModel):
         project = layout.project_root.resolve()
         env_file = project / ENV_FILE_NAME
         return cls(project=project, harness=layout.root.resolve(), memory=settings.memory_root.resolve(),
-                   state=settings.project.state_dir.resolve(), env_file=env_file if env_file.is_file() else None)
+                   state=settings.project.state_dir.resolve(), settings_file=settings.settings_file.expanduser().resolve(),
+                   env_file=env_file if env_file.is_file() else None)
 
     @property
     def stack(self) -> str:
@@ -139,7 +143,7 @@ class ComposeCommand(FrozenModel):
         return {**caller, "HELM_CP_NAME": self.mounts.stack, "HELM_CP_UID": str(self.uid), "HELM_CP_GID": str(self.gid),
                 "HELM_CP_PROJECT": str(self.mounts.project), "HELM_CP_MEMORY": str(self.mounts.memory),
                 "HELM_CP_STATE": str(self.mounts.state), "HELM_CP_CALLS": str(self.mounts.calls_folder),
-                WEB_PORT_VARIABLE: str(self.ports.web_port), API_PORT_VARIABLE: str(self.ports.api_port)}
+                SETTINGS_FILE_VARIABLE: str(self.mounts.settings_file), WEB_PORT_VARIABLE: str(self.ports.web_port), API_PORT_VARIABLE: str(self.ports.api_port)}
 
     def words(self, *verb: str) -> list[str]:
         """One word per path, a space in it or not; the owner-key file only when the project has a .env. The stack is named
@@ -161,8 +165,8 @@ def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
     reasons = []
     if (workspace_refusal := workspace_problem(settings, mounts.project)) is not None:
         reasons.append(workspace_refusal)
-    if not (settings_file := settings.settings_file.expanduser().resolve()).is_relative_to(mounts.state):
-        reasons.append(SETTINGS_FILE_OUTSIDE_STATE.format(settings_file=settings_file, state=mounts.state))
+    if not mounts.settings_file.is_relative_to(mounts.state):
+        reasons.append(SETTINGS_FILE_OUTSIDE_STATE.format(settings_file=mounts.settings_file, state=mounts.state))
     # Only PATH and HOME, so a GIT_DIR in the caller's shell cannot answer for the memory.
     located = run_tool(["git", "-C", str(mounts.memory), "rev-parse", "--show-toplevel", "--git-common-dir"],
                        {"PATH": os.environ.get("PATH", os.defpath), "HOME": os.environ.get("HOME", "")})

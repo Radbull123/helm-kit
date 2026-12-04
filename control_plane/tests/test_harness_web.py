@@ -153,6 +153,18 @@ def test_harness_web__when_a_link_stands_where_the_settings_file_folder_belongs_
     assert stand_in_docker.calls() == []
 
 
+def test_harness_web__when_the_settings_file_variable_is_relative__then_compose_passes_the_file_the_host_read(
+    project, web_environ, stand_in_docker
+):
+    write_settings_file(project, '{"refresh_seconds": 3}\n')
+
+    started = run_web(project, {**web_environ, "HARNESS_WEB_SETTINGS_FILE": str(SETTINGS_FILE)})  # read from the project folder
+
+    assert started.exit_code == 0, started
+    (up,) = stand_in_docker.up_calls()
+    assert up["variables"]["HARNESS_WEB_SETTINGS_FILE"] == str((project / SETTINGS_FILE).resolve())
+
+
 def settings_file_of_size(project: Path, size: int) -> Path:
     settings = '{"refresh_seconds": 3}'
     return write_settings_file(project, settings + " " * (size - len(settings)))
