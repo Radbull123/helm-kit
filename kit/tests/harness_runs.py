@@ -88,6 +88,8 @@ COMMITS_FILE = "commits"
 FILES_FOLDER = "files"
 REMOVED_FILE = "removed"
 PROJECT_FILES_FOLDER = "project"
+# Where a case's root holds the project it builds, and the copy of it a case makes.
+BUILT_PROJECT_FOLDER = "project"
 # Bytecode a run may leave beside the harness scripts: an interpreter started with -I or -E ignores
 # PYTHONDONTWRITEBYTECODE, so no snapshot holds it.
 BYTECODE_FOLDER = "__pycache__"
@@ -178,7 +180,7 @@ class HarnessLayout(BaseModel):
     def build(
         self, root: Path, environ: Mapping[str, str], memory_files: Mapping[str, str], history: Sequence[CommitStep] = ()
     ) -> Path:
-        project = root.resolve() / "project"
+        project = root.resolve() / BUILT_PROJECT_FOLDER
         copy_bundle(project)
         settings: dict[str, object] = {"schema_version": 1, "owner": OWNER, "profiles": list(self.profiles)}
         if self.codex:
@@ -228,7 +230,7 @@ def doctor_project_at(root: Path, environ: Mapping[str, str]) -> Path:
 
 def copied_project(source: Path, root: Path) -> Path:
     """A fresh copy of a session-built project, so no case sees another case's writes."""
-    project = root.resolve() / "project"
+    project = root.resolve() / BUILT_PROJECT_FOLDER
     shutil.copytree(source, project, symlinks=True)
     return project
 
