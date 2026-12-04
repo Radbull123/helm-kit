@@ -17,9 +17,14 @@ from kit.tests.harness_runs import (
     PROJECT_FILE,
     RunOutcome,
     RunWindow,
+    ThrowawayKey,
+    answer_action,
     assert_unchanged,
     install_pre_commit_hook,
+    owner_launch,
     run_harness,
+    run_owner,
+    write_env_file,
 )
 
 ROADMAP = "modules/billing/roadmap.json"
@@ -123,11 +128,26 @@ def harness_words(*words: str) -> Callable[[Path, dict[str, str], RunWindow], Ru
     return run
 
 
-# --help and an unknown word would exit 0 and 2 if the command line were read first.
+def owner_answer_with_a_valid_proof(project: Path, environ: dict[str, str], window: RunWindow) -> RunOutcome:
+    key = ThrowawayKey.made()
+    write_env_file(project, key.env_line())
+    return run_owner(project, environ, owner_launch(project, environ, answer_action(project), key), window)
+
+
+# --help and an unknown word would exit 0 and 2 if the command line were read first; the owner call has its own way in.
 PROJECT_PROBLEM_CASES = [
     ProjectProblemCase(case_id="help", run=harness_words("--help"), stdout="", stderr=PROJECT_FILE_REFUSAL + "\n"),
     ProjectProblemCase(case_id="unknown-word", run=harness_words("bogus"), stdout="", stderr=PROJECT_FILE_REFUSAL + "\n"),
     ProjectProblemCase(case_id="valid-command", run=harness_words("status", "billing"), stdout="", stderr=PROJECT_FILE_REFUSAL + "\n"),
+    ProjectProblemCase(
+        case_id="owner-answer-json",
+        run=owner_answer_with_a_valid_proof,
+        stdout=(
+            '{"status": "refused", "records": [], "commits": [], "released": [], "answered": [], "echo": "", '
+            f'"reason": "{PROJECT_FILE_REFUSAL.removeprefix("refused: ")}", "rec_tag": "", "current_rec_tag": "", "preview": null}}\n'
+        ),
+        stderr="",
+    ),
 ]
 
 

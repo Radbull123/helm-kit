@@ -1,0 +1,26 @@
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+billing: D-T-0002 decision — ok → answers E-0001 / Q-billing-0004 (rec:…
+
+Anna's own answer given in the control plane
+
+Record: decisions/D-T-0002.md
+Module: billing
+By: control-pane (provenance user-confirmed, decided by human:anna)
+Source: Anna via control pane; <NOW>; rec:646e50ee
+Channel: control-pane
+Rec-Tag: rec:646e50ee
+Job: control-pane
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+billing: Q-billing-0004 answer — May invoices hold a customer's tax id?
+
+Anna's own answer given in the control plane
+
+Record: outbox/billing/Q-billing-0004.answered.md
+Module: billing
+By: control-pane (provenance user-confirmed, answered by human:anna)
+Source: Anna via control pane; <NOW>; rec:646e50ee
+Channel: control-pane
+Rec-Tag: rec:646e50ee
+Job: control-pane

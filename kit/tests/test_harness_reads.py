@@ -5,10 +5,29 @@ from __future__ import annotations
 
 import pytest
 
-from kit.tests.harness_runs import OUTCOMES, OWNER, HarnessCase, assert_pinned, assert_unchanged, run_case
+from helm_kit.runner import ToolRunner, git_output
+from kit.tests.harness_runs import (
+    MEMORY_FOLDER,
+    OUTCOMES,
+    OWNER,
+    HarnessCase,
+    RunWindow,
+    ThrowawayKey,
+    answer_action,
+    assert_pinned,
+    assert_unchanged,
+    owner_launch,
+    run_case,
+    run_harness,
+    run_owner,
+    write_env_file,
+)
 
 PINS = OUTCOMES / "reads"
 SWEEP_DAYS = 2
+PANE_LOG_FORMS = {"pane-log-text": (), "pane-log-json": ("--json",)}
+# A hand commit whose trailer claims the pane's channel, with neither a rec tag nor a CLI subject: pane-log flags it.
+CLAIMS_THE_CHANNEL = "a hand commit\n\nIt only claims the channel.\n\nChannel: control-pane"
 READ_CASES = (
     HarnessCase(case_id="status-billing", words=("status", "billing")),
     HarnessCase(case_id="status-helm", words=("status", "helm")),
@@ -43,3 +62,19 @@ def test_read_command__when_run_on_the_base_memory__then_it_prints_the_pin_and_c
     outcome = run_case(case, base_project, run_environ)
     assert_unchanged(outcome)
     assert_pinned(outcome, PINS / case.case_id)
+
+
+@pytest.mark.parametrize("case_id", sorted(PANE_LOG_FORMS))
+def test_pane_log__when_the_memory_holds_a_pane_write_and_a_commit_that_only_claims_the_channel__then_it_lists_the_write_and_flags_the_other(
+    case_id, base_project, run_environ
+):
+    window = RunWindow.opened()
+    memory = base_project / MEMORY_FOLDER
+    since = git_output(ToolRunner(run_environ), memory, "rev-parse", "HEAD").strip()
+    key = ThrowawayKey.made()
+    write_env_file(base_project, key.env_line())
+    assert run_owner(base_project, run_environ, owner_launch(base_project, run_environ, answer_action(base_project), key), window).exit_code == 0
+    git_output(ToolRunner(run_environ), memory, "commit", "--quiet", "--allow-empty", "-m", CLAIMS_THE_CHANNEL)
+    outcome = run_harness(base_project, run_environ, ("pane-log", "--since", since, *PANE_LOG_FORMS[case_id]), window)
+    assert_unchanged(outcome)
+    assert_pinned(outcome, PINS / case_id)

@@ -1,0 +1,25 @@
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+billing: Q-billing-0001 claim — Which year starts the invoice count?
+
+Anna's own answer given in the control plane
+
+Record: inbox/helm/processing/Q-billing-0001.md
+Module: billing
+By: control-pane
+Channel: control-pane
+Rec-Tag: rec:595e8bf7
+Job: control-pane
+-- commit --
+author: Helm agents <helm-agents@noreply.invalid>
+billing: D-T-0002 decision — ok → answers Q-billing-0001 (rec:595e8bf7)…
+
+Anna's own answer given in the control plane
+
+Record: decisions/D-T-0002.md
+Module: billing
+By: control-pane (provenance user-confirmed, decided by human:anna)
+Source: Anna via control pane; <NOW>; rec:595e8bf7
+Channel: control-pane
+Rec-Tag: rec:595e8bf7
+Job: control-pane
