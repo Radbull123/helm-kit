@@ -107,22 +107,20 @@ def read_settings_file(settings_file: Path, state_dir: Path | None) -> str | Non
     anchor = state_dir if state_dir is not None and path.parent.is_relative_to(state_dir) else path.parent
     try:
         folder_fd = open_existing_folder_under(anchor, path.parent)
+        if folder_fd is None:
+            return None
+        try:
+            file_fd = os.open(path.name, SETTINGS_FILE_OPEN_FLAGS, dir_fd=folder_fd)
+        finally:
+            os.close(folder_fd)
     except NotAFolderOnTheWay as error:
         raise SettingsFileUnreadable(SETTINGS_FOLDER_NOT_A_FOLDER.format(path=settings_file, folder=error.folder)) from error
-    except PermissionError as error:
-        raise SettingsFileUnreadable(SETTINGS_FILE_NO_ACCESS.format(path=settings_file, reason=error.strerror)) from error
-    if folder_fd is None:
-        return None
-    try:
-        file_fd = os.open(path.name, SETTINGS_FILE_OPEN_FLAGS, dir_fd=folder_fd)
     except FileNotFoundError:
         return None
     except PermissionError as error:
         raise SettingsFileUnreadable(SETTINGS_FILE_NO_ACCESS.format(path=settings_file, reason=error.strerror)) from error
     except OSError as error:  # a link at the file's name ends here: O_NOFOLLOW refuses it
         raise SettingsFileUnreadable(SETTINGS_FILE_NOT_REGULAR.format(path=settings_file)) from error
-    finally:
-        os.close(folder_fd)
     if not stat.S_ISREG(os.fstat(file_fd).st_mode):
         os.close(file_fd)
         raise SettingsFileUnreadable(SETTINGS_FILE_NOT_REGULAR.format(path=settings_file))
