@@ -2,13 +2,13 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import App from '../App.vue';
 import { readTime } from '../frame';
-import type { PagePlace } from '../owner/ownerOrigin';
+import type { PagePlace } from './ownerOrigin';
 import {
   buttonNamed, CSRF, ENDS_AT, LOCKED, LOOPBACK_PLACE, NO_ANSWER, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON,
   type ScriptedReply,
-} from '../owner/screenRuns';
+} from './screenRuns';
 import { UNLOCK_PATH } from '../paths';
-import OwnerAccess from './OwnerAccess.vue';
+import OwnerAccessFrame from './OwnerAccessFrame.vue';
 
 const START_PATH = '/';
 const ACCESS_READ = 'GET /api/access';
@@ -29,7 +29,7 @@ test.each<[string, PagePlace, ScriptedReply, ScriptedReply, string, readonly str
 ])('ownerAccess__when_%s__then_the_line_says_what_the_owner_can_do', async (_case, place, access, session, says, links, lockable, asked) => {
   const sent = scriptApi({ [ACCESS_READ]: access, [SESSION_READ]: session });
   const { global } = await screenSetup(START_PATH, place);
-  const line = mount(OwnerAccess, { global });
+  const line = mount(OwnerAccessFrame, { global });
 
   await vi.waitFor(() => expect(line.text()).toContain(says));
 
@@ -52,7 +52,7 @@ test('ownerAccess__when_lock_is_answered__then_the_unlock_screen_says_the_login_
 test('ownerAccess__when_lock_is_refused__then_the_line_says_why', async () => {
   scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [LOCK_CALL]: refusedFor(403, 'csrf') });
   const { router, global } = await screenSetup(START_PATH, OWNER_PLACE);
-  const line = mount(OwnerAccess, { global });
+  const line = mount(OwnerAccessFrame, { global });
   await vi.waitFor(() => expect(line.text()).toContain('Unlocked as the owner until'));
 
   await buttonNamed(line, 'Lock').trigger('click');
@@ -65,7 +65,7 @@ test('ownerAccess__when_lock_is_refused__then_the_line_says_why', async () => {
 test('ownerAccess__when_lock_gets_no_answer__then_the_line_says_to_reload_and_does_not_point_at_an_item', async () => {
   scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [LOCK_CALL]: NO_ANSWER });
   const { global } = await screenSetup(START_PATH, OWNER_PLACE);
-  const line = mount(OwnerAccess, { global });
+  const line = mount(OwnerAccessFrame, { global });
   await vi.waitFor(() => expect(line.text()).toContain('Unlocked as the owner until'));
 
   await buttonNamed(line, 'Lock').trigger('click');
@@ -80,7 +80,7 @@ test.each(['session', 'csrf'])(
     const scripted: Record<string, ScriptedReply> = { [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [LOCK_CALL]: refusedFor(403, reason) };
     const sent = scriptApi(scripted);
     const { global } = await screenSetup(START_PATH, OWNER_PLACE);
-    const line = mount(OwnerAccess, { global });
+    const line = mount(OwnerAccessFrame, { global });
     await vi.waitFor(() => expect(line.text()).toContain('Unlocked as the owner until'));
     scripted[SESSION_READ] = LOCKED;
 
@@ -89,3 +89,15 @@ test.each(['session', 'csrf'])(
     await vi.waitFor(() => expect(line.text()).toContain('harness web unlock'));
     expect([line.text().includes('Unlocked as the owner'), sentTo(sent, SESSION_READ)]).toEqual([false, [undefined, undefined]]);
   });
+
+test('ownerAccess__when_the_login_is_not_read__then_the_line_shows_no_unlock_address', async () => {
+  const sent = scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: NO_ANSWER });
+  const { global } = await screenSetup(START_PATH, OWNER_PLACE);
+  const line = mount(OwnerAccessFrame, { global });
+
+  await vi.waitFor(() => expect(sentTo(sent, SESSION_READ).length).toBeGreaterThan(0));
+  await flushPromises();
+
+  const text = line.text();
+  expect([line.findAll('a').length, text.includes('harness web unlock'), text.includes(OWNER_PLACE.hostname)]).toEqual([0, false, false]);
+});
