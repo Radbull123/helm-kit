@@ -198,6 +198,5 @@ def test_owner_proof__when_the_key_is_only_in_the_panes_os_environment__then_the
     write_env_file(base_project, "")
     monkeypatch.setenv(KEY_NAME, key.text.get_secret_value())
     pane_key = OwnerKeySettings.from_workspace(base_project).owner_key()
-    monkeypatch.delenv(KEY_NAME)
     result = owner_dry_run(base_project, run_environ, answer_action(base_project), key, pane_key or key.owner_key(), {})
     assert (KEY_KEPT_BY_THE_PANE if pane_key else "no key", result["status"], result["reason"]) == (KEY_KEPT_BY_THE_PANE, "refused", KEY_MISSING)
