@@ -7,11 +7,11 @@ import { memoryResource } from './api/resources';
 import Foot from './components/Foot.vue';
 import { PAGE_WIDTH_LOOK } from './components/looks';
 import Note from './components/Note.vue';
-import OwnerAccess from './components/OwnerAccess.vue';
 import TopBar from './components/TopBar.vue';
 import { useResource } from './composables/useResource';
 import { footLine, navigationFor, reloadNote } from './frame';
 import { FRAME_PROBLEM_SENTENCE } from './frameProblem';
+import OwnerAccessFrame from './owner/OwnerAccessFrame.vue';
 
 const route = useRoute();
 const { value: memory, problem } = useResource(memoryResource);
@@ -23,7 +23,7 @@ provide(FRAME_PROBLEM_SENTENCE, sentence);
 
 <template>
   <TopBar :links="links" :current="route.meta.nav ?? ''" />
-  <OwnerAccess />
+  <OwnerAccessFrame />
   <div v-if="sentence" :class="PAGE_WIDTH_LOOK"><Note>{{ sentence }}</Note></div>
   <RouterView />
   <Foot v-if="memory">{{ footLine(memory) }}</Foot>

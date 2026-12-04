@@ -1,11 +1,12 @@
 // The screens the front end draws, by path; any other path gets Not found, inside the frame.
 import { createRouter, type Router, type RouterHistory, type RouteRecordRaw } from 'vue-router';
 import type { RecordCollection } from './api/resources';
-import { boardNav, BRAND, DECISIONS_NAV, QUESTIONS_NAV } from './frame';
-import { BOARD_ROUTE_PATH, DECISIONS_PATH, HOME_PATH, QUESTIONS_PATH, RECORD_ROUTE_PATH, REPLY_ROUTE_PATH, SEARCH_PATH, UNLOCK_PATH } from './paths';
+import { boardNav, BRAND, DECISIONS_NAV, DESIGN_NAV, QUESTIONS_NAV } from './frame';
+import { BOARD_ROUTE_PATH, DECISIONS_PATH, DESIGN_PATH, HOME_PATH, QUESTIONS_PATH, RECORD_ROUTE_PATH, REPLY_ROUTE_PATH, SEARCH_PATH, UNLOCK_PATH } from './paths';
 import { BOARD_ROUTE, NOT_FOUND_ROUTE, RECORD_ROUTE, REPLY_ROUTE, UNLOCK_ROUTE } from './routeNames';
 import BoardScreen from './screens/BoardScreen.vue';
 import DecisionsScreen from './screens/DecisionsScreen.vue';
+import DesignScreen from './screens/DesignScreen.vue';
 import HomeScreen from './screens/HomeScreen.vue';
 import NotFoundScreen from './screens/NotFoundScreen.vue';
 import QuestionsScreen from './screens/QuestionsScreen.vue';
@@ -34,6 +35,7 @@ const routes: readonly RouteRecordRaw[] = [
   { path: RECORD_ROUTE_PATH, name: RECORD_ROUTE, component: RecordScreen, props: true, sensitive: true, meta: { title: 'Record' } },
   { path: UNLOCK_PATH, name: UNLOCK_ROUTE, component: UnlockScreen, meta: { title: 'Unlock' } },
   { path: REPLY_ROUTE_PATH, name: REPLY_ROUTE, component: ReplyScreen, props: true, sensitive: true, meta: { title: 'Reply' } },
+  { path: DESIGN_PATH, component: DesignScreen, meta: { title: 'Design book', nav: DESIGN_NAV } },
   { path: '/:unknown(.*)*', name: NOT_FOUND_ROUTE, component: NotFoundScreen, meta: { title: 'Not found' } },
 ];
 

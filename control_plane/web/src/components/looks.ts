@@ -1,4 +1,5 @@
 // Class strings and variant names that several parts share; each class string is whole, so Tailwind's scanner finds it.
+// The design book reads the variant names from the same maps, so a look added here is drawn there with no edit to the book.
 
 /** The focus ring every focusable part shows when reached by keyboard. */
 export const FOCUS_LOOK = 'focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1';
@@ -16,6 +17,43 @@ export const ROW_LOOK = 'flex flex-wrap items-center gap-2 text-[13px] text-mute
 
 export type LabelHue = 'plain' | 'purple' | 'green' | 'blue' | 'red';
 export type BtnLook = 'quiet' | 'plain';
+/** A status pill's look per status; a status no key names takes PILL_DEFAULT_LOOK. */
+export const PILL_DEFAULT_LOOK = 'bg-raised text-ink';
+export const PILL_LOOKS: Readonly<Record<string, string>> = {
+  pending: 'bg-raised text-ink before:border-dashed',
+  open: 'bg-raised text-ink before:border-dashed',
+  in_progress: 'bg-s-blue text-on-solid',
+  blocked: 'bg-s-red text-on-solid',
+  failed: 'bg-s-red text-on-solid',
+  fail: 'bg-s-red text-on-solid',
+  done: 'bg-t-green text-s-green before:bg-current',
+  active: 'bg-t-green text-s-green before:bg-current',
+  answered: 'bg-t-green text-s-green before:bg-current',
+  pass: 'bg-t-green text-s-green',
+  succeeded: 'bg-t-green text-s-green',
+  closed: 'bg-t-green text-s-green',
+  'pending-review': 'bg-s-purple text-on-solid',
+  partial: 'bg-t-amber text-s-amber',
+  requested: 'bg-t-amber text-s-amber',
+  superseded: 'bg-raised text-faint line-through',
+  revoked: 'bg-raised text-faint line-through',
+  retired: 'bg-raised text-faint line-through',
+};
+/** The priority badge's look: P0 to P2 by key; any other priority, or none, takes PRI_DEFAULT_LOOK. */
+export const PRI_DEFAULT_LOOK = 'bg-raised text-muted';
+export const PRI_LOOKS: Readonly<Record<string, string>> = {
+  P0: 'bg-s-red text-on-solid',
+  P1: 'bg-t-red text-s-red',
+  P2: 'bg-t-amber text-s-amber',
+};
+/** A label's look per hue. */
+export const LABEL_LOOKS: Readonly<Record<LabelHue, string>> = {
+  plain: 'bg-raised text-muted',
+  purple: 'bg-s-purple text-on-solid',
+  green: 'bg-s-green text-on-solid',
+  blue: 'bg-s-blue text-on-solid',
+  red: 'bg-s-red text-on-solid',
+};
 /** A button's shape without its display (for a link that is hidden at some widths), and its look (BTN_BASE adds an inline block); a link takes them too, to look like a quiet button. */
 export const BTN_SHAPE = 'cursor-pointer whitespace-nowrap rounded-lg border px-3.5 py-1.5 text-[13px] leading-[1.4] no-underline '
   + 'hover:no-underline aria-disabled:pointer-events-none aria-disabled:opacity-35';

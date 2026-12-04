@@ -158,7 +158,7 @@ def test_front_end_server__when_another_origin_asks__then_no_reply_allows_it(pro
 
 def test_page__when_the_browser_loads_it__then_it_cannot_be_framed(project, owner_environ, start_harness_web):
     port = start_harness_web(project, owner_environ).port()
-    for path in ("/", "/design", "/no/such/screen", f"/modules/{MODULE}/board", VITE_SOURCE):
+    for path in ("/", f"/board/{MODULE}", "/no/such/screen", f"/modules/{MODULE}/board", VITE_SOURCE):
         reply = fetch(port, path, f"{LOOPBACK}:{port}")
         assert reply.status == 200, path
         assert "frame-ancestors 'none'" in reply.headers.get("content-security-policy", ""), path
@@ -207,9 +207,9 @@ def test_front_end_server__when_a_request_names_a_host__then_vite_answers_only_t
 
 FRONT_END_PAGE = b'<div id="app"></div>'
 SERVER_PAGE = b"<main>"  # every page PageDrawer.frame draws
-SERVER_DRAWN_PATHS = [f"/board/{MODULE}", "/r/BIL-001", "/waiting", "/design", "/owner/unlock"]
+SERVER_DRAWN_PATHS = [f"/board/{MODULE}", "/r/BIL-001", "/waiting", "/owner/unlock"]
 APP_PATHS = ["/", "/questions", f"/questions?module={MODULE}", "/decisions", "/search?q=invoice", f"/modules/{MODULE}/board",
-             "/questions/Q-billing-9001", "/decisions/D-T-9001", "/tasks/BIL-001", "/nothing"]
+             "/questions/Q-billing-9001", "/decisions/D-T-9001", "/tasks/BIL-001", "/nothing", "/design", "/design/"]
 
 
 def drawn_by(port: int, path: str) -> str:
