@@ -5,6 +5,7 @@ import { countBy, offeredModules, withoutFilter, type Chip, type ChipRow, type C
 import { addressOf, hrefOf, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { NO_PRIORITY, PRIORITY_GROUPS, priorityGroup } from '../lists/recordGroups';
 import { WAITING_PATH } from '../paths';
+import { createdDay } from '../record/recordLabels';
 import { REASON_LABELS, WAITING_REASONS } from './reasonLabels';
 
 export const WAITING_ORDERS = ['priority', 'oldest', 'newest'] as const;
@@ -72,4 +73,39 @@ export function chipsOf(chosen: WaitingChosen, facets: FacetItems<WaitingFacet, 
       ...priorityGroups.map((group) => chip(group, { priority: group }, chosen.priority === group, priorities && (priorities[group] ?? 0)))] },
     { label: ORDER_ROW, chips: WAITING_ORDERS.map((order) => chip(order, { order }, chosen.order === order)) },
   ];
+}
+
+const TODAY = 'today';
+const ONE_DAY = '1 day';
+const MILLISECONDS_PER_DAY = 86_400_000;
+
+/** The row the address opens: the first whose record it names, or whose reply is a verdict on the record it names; else the
+ * first row, as the old page fell back. */
+export function openedOf(items: readonly WaitingEntry[], open: string): number | null {
+  if (items.length === 0) return null;
+  const named = open === '' ? -1 : items.findIndex((entry) => entry.record.id === open || (entry.verdict && entry.bound.id === open));
+  return named === -1 ? 0 : named;
+}
+
+export interface WaitingSteps {
+  readonly shown: WaitingEntry;
+  readonly previous: WaitingEntry | null;
+  readonly next: WaitingEntry | null;
+  readonly place: string;
+}
+
+export function stepsOf(items: readonly WaitingEntry[], position: number): WaitingSteps | null {
+  const shown = items[position];
+  if (shown === undefined) return null;
+  return { shown, previous: items[position - 1] ?? null, next: items[position + 1] ?? null, place: `${position + 1} of ${items.length}` };
+}
+
+/** Whole days from the UTC day an item waits since to the browser's own today, as the old page counted to the server's. */
+export function waited(waitsSince: string | null, now: Date): string {
+  const since = createdDay(waitsSince);
+  if (since === '') return '';
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((today - Date.parse(since)) / MILLISECONDS_PER_DAY);
+  if (days === 0) return TODAY;
+  return days === 1 ? ONE_DAY : `${days} days`;
 }
