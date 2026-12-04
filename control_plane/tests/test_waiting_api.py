@@ -76,12 +76,12 @@ def test_waiting__when_listed__then_an_item_waits_since_its_escalation_s_created
 PROBLEM_422 = {"type": "about:blank", "title": "Unprocessable Entity", "status": 422}
 PROBLEM_MEDIA_TYPE = "application/problem+json"
 LONGEST_TEXT = "x" * 200  # FILTER_TEXT_MAX, written out
-# The shown records' order with no sort: P0, P1, P2, P3, then none (P7 and no priority), each oldest wait first, undated last.
+# The shown records' order with no sort: P0, P1, P2, P3, then none (P7 and no priority), each oldest wait first, undated last of its own group.
 PRIORITY_ORDER = ["Q-billing-9002", "Q-billing-9001", "Q-billing-9005", "Q-shipping-9003", "Q-shipping-9001", "Q-billing-909",
-                  "Q-billing-9010", "Q-billing-9003", "E-9003", "Q-billing-9011", "Q-billing-9006", "Q-helm-9001", "Q-helm-9002",
-                  "Q-billing-9008", "D-L-9003", "Q-shipping-9002"]
+                  "Q-billing-9010", "Q-shipping-9002", "Q-billing-9003", "E-9003", "Q-billing-9011", "Q-billing-9006", "Q-helm-9001",
+                  "Q-helm-9002", "Q-billing-9008", "D-L-9003"]
 NO_PRIORITY = ["Q-billing-9003", "E-9003", "Q-billing-9011", "Q-billing-9006", "Q-helm-9001", "Q-helm-9002", "Q-billing-9008",
-               "D-L-9003", "Q-shipping-9002"]
+               "D-L-9003"]
 
 
 def record_ids(reply) -> list[str]:
@@ -91,7 +91,7 @@ def record_ids(reply) -> list[str]:
 FILTERED = [
     pytest.param({"reason": ["lead-answer", "decision"]}, ["Q-shipping-9003", "D-L-9003"], id="two reasons"),
     pytest.param({"reason": ["lead-answer", "decision"] * 5}, ["Q-shipping-9003", "D-L-9003"], id="ten reasons, the most"),
-    pytest.param({"module": "shipping"}, ["Q-shipping-9003", "Q-shipping-9001", "E-9003", "Q-shipping-9002"],
+    pytest.param({"module": "shipping"}, ["Q-shipping-9003", "Q-shipping-9001", "Q-shipping-9002", "E-9003"],
                  id="a module, the shown record's and not its escalation's"),
     pytest.param({"priority": "P1"}, ["Q-billing-9001", "Q-billing-9005"], id="a priority"),
     pytest.param({"priority": "none"}, NO_PRIORITY, id="none, which P7 and no priority fall in"),
@@ -114,8 +114,8 @@ SORTED = [
                  id="the oldest wait first, a tie by natural id, the undated last"),
     pytest.param({"module": "shipping", "sort": "-since"}, ["Q-shipping-9001", "E-9003", "Q-shipping-9003", "Q-shipping-9002"],
                  id="the newest wait first, the tie still by natural id, the undated still last"),
-    pytest.param({"reason": "owner-question", "priority": "P3"}, ["Q-shipping-9001", "Q-billing-909", "Q-billing-9010"],
-                 id="909 before 9010 on the same day, by natural id and not as text"),
+    pytest.param({"reason": "owner-question", "priority": "P3"}, ["Q-shipping-9001", "Q-billing-909", "Q-billing-9010", "Q-shipping-9002"],
+                 id="909 before 9010 on the same day, by natural id and not as text, the undated last"),
 ]
 
 

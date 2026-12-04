@@ -70,7 +70,8 @@ WAITING_RECORDS = [
                 "kind": "authorization", "recorded_at": "2026-03-07T10:00:00Z"}),
     record_file(QUESTIONS, "Q-billing-9008", "Is a late fee charged?", {"status": "partial", "module": BILLING, "tags": "[owner]",
                 "priority": "P7", "recorded_at": "2026-03-09T10:00:00Z"}),
-    record_file(QUESTIONS, "Q-shipping-9002", "Who packs the parcels?", {"status": "open", "module": SHIPPING, "tags": "[owner]"}),
+    record_file(QUESTIONS, "Q-shipping-9002", "Who packs the parcels?", {"status": "open", "module": SHIPPING, "tags": "[owner]",
+                "priority": "P3"}),
     # The same priority and day: natural order puts 909 before 9010, text order would not.
     record_file(QUESTIONS, "Q-billing-909", "Who reads the meter?", {"status": "open", "module": BILLING, "tags": "[owner]",
                 "priority": "P3", "recorded_at": "2026-03-10T09:00:00Z"}),
