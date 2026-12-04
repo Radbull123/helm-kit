@@ -38,10 +38,11 @@ def main(argv: Sequence[str]) -> int:
     if owner_key is None:
         say_errors([f"no owner key: add {KEY_NAME} ({MIN_KEY_BYTES}+ bytes) to {env_file}"], sys.stderr, UNLOCK_PROGRAM)
         return NO_KEY_EXIT
+    memory = settings.memory_root.resolve()
     # Docker is the record of what runs: the port its web container publishes is the address the code is for.
-    port = published_web_port(stack_containers(stack_name(settings.workspace_root.resolve(), settings.memory_root.resolve()), os.environ))
+    port = published_web_port(stack_containers(stack_name(settings.workspace_root.resolve(), memory), os.environ))
     if port is None:
-        say_errors([NOT_RUNNING.format(memory=shown_from_home(settings.memory_root.resolve()))], sys.stderr, UNLOCK_PROGRAM)
+        say_errors([NOT_RUNNING.format(memory=shown_from_home(memory))], sys.stderr, UNLOCK_PROGRAM)
         return NOT_RUNNING_EXIT
     code = UnlockCodes(owner_key).mint(time.time())
     print(f"Unlock code: {code}")
