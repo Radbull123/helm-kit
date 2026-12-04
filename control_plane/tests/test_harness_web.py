@@ -46,7 +46,6 @@ UNREADABLE_SETTINGS_FILE_IDS = ["not JSON", "a JSON list", "a list of pairs", "a
 # Why a refusal holds, as its sentence says it: the api container writes only below the state folder, in control-pane.
 SETTINGS_FILE_MAY_BE_WRITTEN = "may lie where the Control Plane's api container writes"
 CONTAINERS_WRITE_BELOW_STATE = "may write below the state folder, in its control-pane folder"
-NESTED_MOUNT = "would rest on Docker's mount order"
 
 
 def write_settings_file(project: Path, text: str) -> Path:
@@ -359,23 +358,26 @@ def test_harness_web__when_the_memory_is_a_folder_inside_another_repository__the
 
 
 class OverlapCase(BaseModel):
-    """What a test gives `harness web` to make the two folders overlap, and the fix its refusal must name."""
+    """What a test gives `harness web` to make the two folders overlap, and the reason and the fix its refusal must name."""
 
     model_config = ConfigDict(frozen=True)
 
     arguments: list[str]
+    reason: str
     fix: str
 
 
 def state_dir_inside_the_memory(project: Path, git_environ: dict[str, str]) -> OverlapCase:
     settings = json.loads((project / PROJECT_FILE).read_text())
     (project / PROJECT_FILE).write_text(json.dumps({**settings, "state_dir": "helm-memory/state"}))
-    return OverlapCase(arguments=[], fix="set state_dir in .harness/project.json")
+    return OverlapCase(arguments=[], reason="its control-pane folder, which the Control Plane's containers may write, would let them "
+                       "write the memory", fix="set state_dir in .harness/project.json")
 
 
 def memory_inside_the_state_folder(project: Path, git_environ: dict[str, str]) -> OverlapCase:
     memory = make_repo(project / ".harness" / "state" / "memory copy", git_environ, MEMORY_FILES)
-    return OverlapCase(arguments=["--memory", str(memory)], fix="give --memory a folder outside the state folder")
+    return OverlapCase(arguments=["--memory", str(memory)], reason="the memory's read-only mount would sit inside the state folder's mounts",
+                       fix="give --memory a folder outside the state folder")
 
 
 @pytest.mark.parametrize(
@@ -391,8 +393,7 @@ def test_harness_web__when_the_state_folder_and_the_memory_lie_one_inside_the_ot
     refused = run_web(project, web_environ, *overlap.arguments)
 
     assert refused.exit_code == 2, refused
-    assert "lie one inside the other" in refused.stderr
-    assert NESTED_MOUNT in refused.stderr
+    assert overlap.reason in refused.stderr
     assert overlap.fix in refused.stderr
     assert "state folder" in refused.stderr and "memory" in refused.stderr
     assert stand_in_docker.calls() == []
@@ -635,7 +636,7 @@ def test_harness_web_check__when_a_mount_is_refused_and_docker_is_missing__then_
     checked = run_web(project, environ, "check")
 
     assert checked.exit_code == 1, checked
-    assert "lie one inside the other" in checked.stdout, checked
+    assert "lies inside the memory" in checked.stdout, checked
     assert "docker is not on PATH" not in checked.stdout
 
 

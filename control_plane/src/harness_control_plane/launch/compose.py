@@ -75,9 +75,13 @@ GIT_FOLDER_OUTSIDE = (
     "the memory {memory} keeps its git folder at {git_folder}, outside the memory folder, and the Control Plane's containers "
     "see only the memory folder; use the repository's main checkout as the memory"
 )
-OVERLAP = (
-    "the state folder {state} and the memory {memory} lie one inside the other, but the Control Plane's containers mount them "
-    "apart, the memory read-only, and a mount inside the other would rest on Docker's mount order; {fix}"
+STATE_INSIDE_MEMORY = (
+    "the state folder {state} is or lies inside the memory {memory}, so its control-pane folder, which the Control Plane's "
+    "containers may write, would let them write the memory; set state_dir in .harness/project.json to a folder outside the memory"
+)
+MEMORY_INSIDE_STATE = (
+    "the memory {memory} lies inside the state folder {state}, so the memory's read-only mount would sit inside the state folder's "
+    "mounts, one of which the Control Plane's containers may write; give --memory a folder outside the state folder"
 )
 STATE_HOLDS_HOST_CODE = (
     "the state folder {state} is, lies inside or holds {protected}, which the host runs, and the Control Plane's containers may "
@@ -88,8 +92,6 @@ STACK_RUNNING = (
     "the Control Plane of this project and memory folder is already running{where}; stop it with Ctrl-C in its terminal, "
     "or with docker compose -p {name} down"
 )
-STATE_INSIDE_MEMORY = "set state_dir in .harness/project.json to a folder outside the memory"
-MEMORY_INSIDE_STATE = "give --memory a folder outside the state folder"
 
 
 def stack_name(project: Path, memory: Path) -> str:
@@ -191,9 +193,9 @@ def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
     if ((mounts.project / PROJECT_FOLDER_NAME).resolve() / LOCK_FOLDER).is_relative_to(mounts.state):
         reasons.append(STATE_HOLDS_LOCKS.format(state=mounts.state, lock_folder=mounts.lock_folder))
     if mounts.state.is_relative_to(mounts.memory):  # true for equal folders too
-        reasons.append(OVERLAP.format(state=mounts.state, memory=mounts.memory, fix=STATE_INSIDE_MEMORY))
+        reasons.append(STATE_INSIDE_MEMORY.format(state=mounts.state, memory=mounts.memory))
     elif mounts.memory.is_relative_to(mounts.state):
-        reasons.append(OVERLAP.format(state=mounts.state, memory=mounts.memory, fix=MEMORY_INSIDE_STATE))
+        reasons.append(MEMORY_INSIDE_STATE.format(state=mounts.state, memory=mounts.memory))
     return reasons
 
 

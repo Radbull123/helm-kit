@@ -130,4 +130,4 @@ def test_pane_question__when_the_state_folder_lies_inside_the_memory__then_it_ca
     lines = asked.stdout.splitlines()
     assert (asked.exit_code, len(lines)) == (1, 1), asked
     assert lines[0].startswith(CANNOT_SERVE), asked
-    assert "lie one inside the other" in lines[0], asked
+    assert "lies inside the memory" in lines[0], asked
