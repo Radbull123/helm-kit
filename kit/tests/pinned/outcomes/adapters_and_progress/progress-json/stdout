@@ -1,0 +1,72 @@
+{
+ "module": "billing",
+ "features": [
+  {
+   "id": "BIL-002",
+   "title": "Title of BIL-002",
+   "status": "in_progress",
+   "done": 2,
+   "total": 7,
+   "bar": "[███████░░░░░░░░░░░░░░░░░]",
+   "line": "BIL-002 [███████░░░░░░░░░░░░░░░░░] 2/7 · review: no \"review before PR\" evidence → run the fresh review",
+   "steps": [
+    {
+     "number": 1,
+     "name": "questions",
+     "state": "done",
+     "mark": "✅",
+     "detail": "no open blocking question",
+     "next_action": ""
+    },
+    {
+     "number": 2,
+     "name": "build",
+     "state": "done",
+     "mark": "✅",
+     "detail": "status in_progress",
+     "next_action": ""
+    },
+    {
+     "number": 3,
+     "name": "review",
+     "state": "not_done",
+     "mark": "🔄",
+     "detail": "no \"review before PR\" evidence",
+     "next_action": "run the fresh review"
+    },
+    {
+     "number": 4,
+     "name": "PR draft",
+     "state": "not_done",
+     "mark": "⏳",
+     "detail": "no open or merged PR in the action records",
+     "next_action": "open the draft PR"
+    },
+    {
+     "number": 5,
+     "name": "PR ready",
+     "state": "not_done",
+     "mark": "⏳",
+     "detail": "no open or merged PR in the action records",
+     "next_action": "open the draft PR"
+    },
+    {
+     "number": 6,
+     "name": "merged",
+     "state": "not_done",
+     "mark": "⏳",
+     "detail": "no open or merged PR in the action records",
+     "next_action": "open the draft PR"
+    },
+    {
+     "number": 7,
+     "name": "complete",
+     "state": "not_done",
+     "mark": "⏳",
+     "detail": "passes_review is false",
+     "next_action": "see harness complete billing BIL-002"
+    }
+   ]
+  }
+ ]
+}

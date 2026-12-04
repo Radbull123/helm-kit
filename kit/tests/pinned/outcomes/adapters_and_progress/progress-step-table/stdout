@@ -1,0 +1,11 @@
+BIL-002 [███████░░░░░░░░░░░░░░░░░] 2/7 · review: no "review before PR" evidence → run the fresh review
+
+| # | Step | State | Read from |
+|---|---|---|---|
+| 1 | questions | ✅ | no open blocking question |
+| 2 | build | ✅ | status in_progress |
+| 3 | review | 🔄 | no "review before PR" evidence |
+| 4 | PR draft | ⏳ | no open or merged PR in the action records |
+| 5 | PR ready | ⏳ | no open or merged PR in the action records |
+| 6 | merged | ⏳ | no open or merged PR in the action records |
+| 7 | complete | ⏳ | passes_review is false |
