@@ -150,9 +150,10 @@ class ComposeCommand(FrozenModel):
                 WEB_PORT_VARIABLE: str(self.ports.web_port), API_PORT_VARIABLE: str(self.ports.api_port)}
 
     def words(self, *verb: str) -> list[str]:
-        """One word per path, a space in it or not; the owner-key file only when the project has a .env."""
+        """One word per path, a space in it or not; the owner-key file only when the project has a .env. The stack is named
+        by -p, which compose ranks above a COMPOSE_PROJECT_NAME in the caller's shell."""
         files = [COMPOSE_FILE, *([OWNER_KEY_OVERLAY] if self.mounts.env_file is not None else [])]
-        return ["docker", "compose", "--project-directory", str(self.compose_folder),
+        return ["docker", "compose", "-p", self.mounts.stack, "--project-directory", str(self.compose_folder),
                 *(word for file in files for word in ("-f", str(self.compose_folder / file))), *verb]
 
 

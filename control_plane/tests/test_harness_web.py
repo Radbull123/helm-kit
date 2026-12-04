@@ -394,15 +394,18 @@ def test_harness_web__when_the_state_folder_and_the_memory_lie_one_inside_the_ot
     assert project_files(project / MEMORY_FOLDER) == memory_before
 
 
+@pytest.mark.parametrize("shell_names", [{}, {"COMPOSE_PROJECT_NAME": "shared-name"}], ids=["no compose name", "a compose name"])
 def test_harness_web__when_every_check_passes__then_it_runs_compose_up_for_this_project_with_its_variables(
-    project, web_environ, stand_in_docker
+    project, web_environ, stand_in_docker, shell_names
 ):
-    started = run_web(project, web_environ)
+    started = run_web(project, {**web_environ, **shell_names})  # compose ranks the shell's name above the file's, never above -p
 
     assert started.exit_code == 0, started
     (up,) = stand_in_docker.up_calls()
     folder = str(project / "harness" / "control_plane")  # the project's folder holds a space: it must stay one word
-    assert up["words"] == ["compose", "--project-directory", folder, "-f", f"{folder}/compose.yaml", "up", "--abort-on-container-exit"]
+    stack = stack_name(project, project / MEMORY_FOLDER)
+    assert up["words"] == ["compose", "-p", stack, "--project-directory", folder, "-f", f"{folder}/compose.yaml", "up",
+                           "--abort-on-container-exit"]
     assert up["cwd"] == folder
     variables = up["variables"]
     assert (variables["HELM_WEB_PORT"], variables["HELM_API_PORT"]) == (web_environ[WEB_VARIABLE], web_environ[API_VARIABLE])
