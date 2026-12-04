@@ -135,7 +135,8 @@ def test_owner_call__when_the_proof_is_not_valid__then_it_is_refused_with_its_re
     proof = case.proof(key, owner_tokens(action))
     launch = with_git_spy(keyed_launch(base_project, run_environ, action, key, proof=proof, extra_words=case.extra_words), tmp_path)
     outcome = run_owner(base_project, run_environ, launch, RunWindow.opened())
-    assert (outcome.exit_code, json.loads(outcome.stdout), outcome.stderr) == (1, refused_line(case.reason), "")
+    assert outcome.exit_code == 1, outcome
+    assert (json.loads(outcome.stdout), outcome.stderr) == (refused_line(case.reason), "")
     assert_unchanged(outcome)
     assert git_spy_log(tmp_path) == []
 
