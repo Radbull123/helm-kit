@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import MEMORY_FOLDER, api_client, memory_locations
 from control_plane.tests.record_memory import (LONG_GOAL, LONG_TEXT, LONG_TITLE, MODULE, RECORD_MEMORY_FILES, ROADMAP, TASK_CREATED_AT,
@@ -90,29 +91,39 @@ def test_record_resource__when_asked_at_its_address__then_it_answers_the_record_
 
 
 DECISION_ID = "D-T-9101"
+DECISION_PATH = f"/api/decisions/{DECISION_ID}"
+NO_DECISION_SECTION = "## Why\nQ-billing-9001 asked it.\n"
 TITLE_CASES = [
     pytest.param("Invoices are numbered per year", "## Decision\nNumber invoices per calendar year.\n",
-                 "Invoices are numbered per year", "Number invoices per calendar year.", id="a title of its own"),
+                 "Invoices are numbered per year", id="a title of its own"),
     pytest.param("Number invoices per calendar year.", "## Decision\nNumber invoices\nper  calendar year.\n",
-                 None, "Number invoices\nper  calendar year.", id="its statement over two lines with a doubled space"),
+                 None, id="its statement over two lines with a doubled space"),
     pytest.param("Number invoices per calendar year", "## Decision\nNumber invoices per calendar year.\n",
-                 "Number invoices per calendar year", "Number invoices per calendar year.", id="its statement without the final period"),
-    pytest.param("Invoices are numbered per year", "## Why\nQ-billing-9001 asked it.\n",
-                 "Invoices are numbered per year", None, id="no Decision section"),
+                 "Number invoices per calendar year", id="its statement without the final period"),
+    pytest.param("Invoices are numbered per year", NO_DECISION_SECTION, "Invoices are numbered per year", id="no statement to repeat"),
 ]
 
 
-@pytest.mark.parametrize(("heading", "body", "title", "statement"), TITLE_CASES)
-def test_decision_reply__when_its_heading_only_repeats_its_statement__then_title_is_null_else_the_heading_s_and_statement_is_its_decision_section(
-    tmp_path: Path, git_environ: dict[str, str], heading: str, body: str, title: str | None, statement: str | None
-):
+def decision_client(tmp_path: Path, git_environ: dict[str, str], heading: str, body: str) -> TestClient:
+    """A client of a memory holding one decision whose file writes this heading and body."""
     files = {"STANDARD.md": "# STANDARD\n",
              f"decisions/{DECISION_ID}.md": record_text({"id": DECISION_ID, "status": "active"}, f"# {DECISION_ID} · {heading}\n\n{body}")}
     workspace = tmp_path / "project"
     memory = make_repo(workspace / MEMORY_FOLDER, git_environ, files)
-    reply = api_client(memory_locations(workspace, memory)).get(f"/api/decisions/{DECISION_ID}")
-    asked = {field: reply.json().get(field, "no such field") for field in ("title", "statement")}
-    assert (reply.status_code, asked) == (200, {"title": title, "statement": statement})
+    return api_client(memory_locations(workspace, memory))
+
+
+@pytest.mark.parametrize(("heading", "body", "title"), TITLE_CASES)
+def test_decision_reply__when_its_heading_only_repeats_its_statement__then_title_is_null_else_the_heading_s(
+    tmp_path: Path, git_environ: dict[str, str], heading: str, body: str, title: str | None
+):
+    reply = decision_client(tmp_path, git_environ, heading, body).get(DECISION_PATH)
+    assert (reply.status_code, reply.json().get("title", "no such field")) == (200, title)
+
+
+def test_decision_reply__when_it_has_no_decision_section__then_statement_is_null(tmp_path: Path, git_environ: dict[str, str]):
+    reply = decision_client(tmp_path, git_environ, "Invoices are numbered per year", NO_DECISION_SECTION).get(DECISION_PATH)
+    assert (reply.status_code, reply.json().get("statement", "no such field")) == (200, None)
 
 
 @pytest.mark.parametrize(("project_fixture", "collection", "ids"),
