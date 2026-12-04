@@ -1,0 +1,8 @@
+Related questions for K-001 (billing): 1 open question(s) it may answer (a cheap word and id filter; judge each one)
+
+- Q-billing-0001 [P1, open, billing] Which year starts the invoice count?
+  why: keywords calendar, year, invoice, chat (similarity 0.35)
+  mark: harness ask billing Q-billing-0001 --tags maybe-answered:K-001
+
+Judge each one: does K-001 answer it? Report each one it answers, with your reason, to your lead (Helm). Never answer or close a question for that.
+The lead marks it without closing it: the mark command above, plus --question "<its text, unchanged>" and --why "<which record answers it, and how>".

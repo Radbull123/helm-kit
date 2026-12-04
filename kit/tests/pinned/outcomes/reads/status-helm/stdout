@@ -1,0 +1,65 @@
+# Module: helm
+
+Generated <NOW> from helm-memory/modules/helm/. STANDARD v1.0.
+
+## Where we are
+
+The desk.
+
+## Iterations
+
+| Iteration | Done | Goal | Done when | artifact_rev |
+|---|---|---|---|---|
+| I1 | not started | Keep the desk. | Questions are answered. |  |
+
+## Features
+
+| Feature | Iteration | Status | Priority | Severity | Labels | Review | Title |
+|---|---|---|---|---|---|---|---|
+
+## Open questions (0)
+
+| Id | Priority | Status | Feature | Question |
+|---|---|---|---|---|
+
+## Outbox (0)
+
+None.
+
+## Decisions in force (0)
+
+| Id | Status | Decision | By | Source |
+|---|---|---|---|---|
+
+## Inferred answers awaiting veto (0)
+
+Anna vetoes one with their own decide --supersedes of its decision, which reopens the question.
+
+None.
+
+## Lead answers awaiting Anna (§10) (0)
+
+A default, or a lead answer without STANDARD §8, never settles a question that blocks a Helm phase; Anna answers it.
+
+None.
+
+## Held defaults awaiting Anna's ok (0)
+
+The team does not act on these. Anna's digest `ok` releases each one as <Q>.answered.md; a `no` or `clarify` answers the question at once with the owner's new D-T.
+
+None.
+
+## Lead-settled Helm-phase answers awaiting veto (0)
+
+A lead's answer that meets STANDARD §8 settles a question that blocks a Helm phase. Anna vetoes one with harness decide helm --question <Q-id> --supersedes <decision> --decided-by human:anna …; the change reaches the team as <decision>.corrected.md.
+
+None.
+
+## Actions not settled
+
+None.
+
+## Uncertain actions (find out whether each one happened before any retry)
+
+None.
+

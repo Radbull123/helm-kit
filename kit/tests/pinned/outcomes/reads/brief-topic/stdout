@@ -1,0 +1,18 @@
+# Context brief: module billing (topic: refunds)
+
+Retrieved <NOW> from helm-memory/modules/billing/ and decisions/. Ids are stable.
+
+## Where we are
+
+Invoices.
+
+## Decisions in force matching the topic (1)
+
+- D-CTO-0001 (helm): Refunds get their own invoice number. (why: It follows the numbering rule.)
+
+## Verified domain knowledge matching the topic (0)
+
+
+## Open questions matching the topic (0)
+
+

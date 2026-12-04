@@ -1,0 +1,9 @@
+Search 'invoice' (active only, module billing): 4 match(es)
+
+## Decisions (1)
+- D-T-0001 [active, billing, product] BIL-001 sends PDF invoices — BIL-001 sends invoices as PDF only.
+
+## Questions (3)
+- Q-billing-0001 [P1, open, billing] Which year starts the invoice count?
+- Q-billing-0002 [P2, open, billing] May an invoice be sent before it is paid?
+- Q-billing-0004 [P1, open, billing] May invoices hold a customer's tax id?

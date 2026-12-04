@@ -1,0 +1,7 @@
+Search 'invoice number': 2 match(es)
+
+## Decisions (1)
+- D-CTO-0001 [pending-review, billing, domain] Refunds get their own invoice number.
+
+## Questions (1)
+- Q-billing-0003 [P2, answered, billing] Do refunds get their own invoice number?

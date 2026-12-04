@@ -1,0 +1,23 @@
+# Context brief: module billing (topic: all)
+
+Retrieved <NOW> from helm-memory/modules/billing/ and decisions/. Ids are stable.
+
+## Where we are
+
+Invoices.
+
+## Decisions in force matching the topic (2)
+
+- D-T-0001 (human:anna): BIL-001 sends invoices as PDF only. (why: The owner chose one format.)
+- D-CTO-0001 (helm): Refunds get their own invoice number. (why: It follows the numbering rule.)
+
+## Verified domain knowledge matching the topic (1)
+
+- <a id="K-001"></a>**K-001** An invoice number restarts at 1 each calendar year. (source: chat 2026-01-12; 2026-01-12)
+
+## Open questions matching the topic (3)
+
+- Q-billing-0001 [P1]: Which year starts the invoice count?
+- Q-billing-0004 [P1]: May invoices hold a customer's tax id?
+- Q-billing-0002 [P2]: May an invoice be sent before it is paid?
+

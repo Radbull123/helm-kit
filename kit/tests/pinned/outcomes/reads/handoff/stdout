@@ -1,0 +1,70 @@
+# Module: billing
+
+Append this session's progress block to modules/billing/progress.md (STANDARD §6.11); the Stop hook checks it.
+
+Generated <NOW> from helm-memory/modules/billing/. STANDARD v1.0.
+
+## Where we are
+
+Invoices.
+
+## Iterations
+
+| Iteration | Done | Goal | Done when | artifact_rev |
+|---|---|---|---|---|
+| I1 | no | Send invoices. | An invoice is sent. | 4f2a9c1 |
+
+## Features
+
+| Feature | Iteration | Status | Priority | Severity | Labels | Review | Title |
+|---|---|---|---|---|---|---|---|
+| BIL-001 | I1 | pending | 1 |  |  | false | Title of BIL-001 |
+| BIL-002 | I1 | in_progress | 2 |  |  | false | Title of BIL-002 |
+| BIL-003 | I1 | done | 3 |  |  | true | Title of BIL-003 |
+
+## Open questions (3)
+
+| Id | Priority | Status | Feature | Question |
+|---|---|---|---|---|
+| Q-billing-0001 | P1 | open |  | Which year starts the invoice count? |
+| Q-billing-0004 | P1 | open |  | May invoices hold a customer's tax id? |
+| Q-billing-0002 | P2 | open |  | May an invoice be sent before it is paid? |
+
+## Outbox (2)
+
+- outbox/billing/Q-billing-0003.answered.md
+- outbox/billing/Q-billing-0004.escalated.md
+
+## Decisions in force (2)
+
+| Id | Status | Decision | By | Source |
+|---|---|---|---|---|
+| D-T-0001 | active | BIL-001 sends invoices as PDF only. (why: The owner chose one format.) | human:anna | chat 2026-01-10 |
+| D-CTO-0001 | pending-review | Refunds get their own invoice number. (why: It follows the numbering rule.) | helm | chat 2026-01-11 |
+
+## Inferred answers awaiting veto (0)
+
+Anna vetoes one with their own decide --supersedes of its decision, which reopens the question.
+
+None.
+
+## Lead answers awaiting Anna (§10) (0)
+
+A default, or a lead answer without STANDARD §8, never settles a question that blocks a Helm phase; Anna answers it.
+
+None.
+
+## Held defaults awaiting Anna's ok (0)
+
+The team does not act on these. Anna's digest `ok` releases each one as <Q>.answered.md; a `no` or `clarify` answers the question at once with the owner's new D-T.
+
+None.
+
+## Actions not settled
+
+- A-billing-0001 email → the shop's accountant: **requested**
+
+## Uncertain actions (find out whether each one happened before any retry)
+
+None.
+
