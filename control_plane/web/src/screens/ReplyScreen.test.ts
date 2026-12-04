@@ -90,9 +90,10 @@ test.each<[string, ScriptedReply, string, string]>([
   await vi.waitFor(() => expect(screen.text()).toContain(says));
   const buttonsLeft = screen.findAll('button').map((button) => button.text());
   const claimsNothingWritten = screen.text().includes('Nothing was written');
+  const claimsPartWritten = screen.text().includes('Part of this was written');
   const onlyAnAnsweredRefusalCanSayIt = landsOn === 'Not written';  // with no answer, or a crash, a write may have landed
   expect([confirmStep.includes(`${DECISION_ID} · ok`) && confirmStep.includes(SHOWN_TAG), sentTo(sent, WRITES), heldInTheBrowser(CONFIRM, router),
-    screen.get('h1').text(), buttonsLeft, claimsNothingWritten])
+    screen.get('h1').text(), buttonsLeft, claimsNothingWritten, claimsPartWritten])
     .toEqual([true, [{ kind: 'verdict', decision_id: DECISION_ID, verdict: 'ok', rec_tag: SHOWN_TAG, csrf: CSRF, confirm: CONFIRM }], false, landsOn,
-      onlyAnAnsweredRefusalCanSayIt ? ['Preview again'] : [], onlyAnAnsweredRefusalCanSayIt]);
+      onlyAnAnsweredRefusalCanSayIt ? ['Preview again'] : [], onlyAnAnsweredRefusalCanSayIt, landsOn === 'Stopped part-way']);
 });

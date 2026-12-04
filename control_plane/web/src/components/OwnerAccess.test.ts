@@ -1,9 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import App from '../App.vue';
+import { readTime } from '../frame';
 import type { PagePlace } from '../owner/ownerOrigin';
 import {
-  buttonNamed, CSRF, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON,
+  buttonNamed, CSRF, ENDS_AT, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON,
   type ScriptedReply,
 } from '../owner/screenRuns';
 import { UNLOCK_PATH } from '../paths';
@@ -24,7 +25,7 @@ test.each<[string, PagePlace, ScriptedReply, ScriptedReply, string, readonly str
   ['writes are off', OWNER_PLACE, WRITES_OFF, UNLOCKED, '~/project/.env', [], false, false],
   ['the page is off the owner host', LOOPBACK_PLACE, WRITES_ON, UNLOCKED, 'To act as the owner', ['http://helm-cp.localhost:18800/unlock'], false, false],
   ['no login is active', OWNER_PLACE, WRITES_ON, LOCKED, 'harness web unlock', [UNLOCK_PATH], false, true],
-  ['the owner is unlocked', OWNER_PLACE, WRITES_ON, UNLOCKED, 'Unlocked as the owner until', [], true, true],
+  ['the owner is unlocked', OWNER_PLACE, WRITES_ON, UNLOCKED, `Unlocked as the owner until ${readTime(ENDS_AT)}`, [], true, true],
 ])('ownerAccess__when_%s__then_the_line_says_what_the_owner_can_do', async (_case, place, access, session, says, links, lockable, asked) => {
   const sent = scriptApi({ [ACCESS_READ]: access, [SESSION_READ]: session });
   const { global } = await screenSetup(START_PATH, place);
@@ -58,5 +59,5 @@ test('ownerAccess__when_lock_is_refused__then_the_line_says_why', async () => {
 
   await vi.waitFor(() => expect(line.find('[role="alert"]').exists()).toBe(true));
   await flushPromises();
-  expect([line.get('[role="alert"]').text(), router.currentRoute.value.fullPath]).toEqual([expect.stringContaining('Reload the page'), START_PATH]);
+  expect([line.get('[role="alert"]').text(), router.currentRoute.value.fullPath]).toEqual([expect.stringContaining('owner token is out of date'), START_PATH]);
 });
