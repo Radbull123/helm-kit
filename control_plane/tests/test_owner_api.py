@@ -279,6 +279,12 @@ def a_write(client: TestClient, login: OwnerLogin) -> SendAttempt:
     return lambda: post_form(client, WRITES, verdict_fields(login.csrf, confirm=confirm), login.headers())
 
 
+def a_spent_write(client: TestClient, login: OwnerLogin) -> SendAttempt:
+    confirm = preview_confirm(client, login, verdict_fields(login.csrf))
+    assert post_form(client, WRITES, verdict_fields(login.csrf, confirm=confirm), login.headers()).status_code == 200
+    return lambda: post_form(client, WRITES, verdict_fields(login.csrf, confirm=confirm), login.headers())
+
+
 def test_preview__when_the_cli_previews__then_the_reply_is_its_preview_with_its_confirmation_unchanged(owner_project, owner_key_set):
     clock = MovableClock()
     client = owner_client(owner_app(owner_project, runner=ScriptedRunner(), clock=clock))
@@ -472,6 +478,7 @@ LOGGED_ATTEMPTS = [
     pytest.param(partial(ScriptedRunner, previewed=CHANGED), a_preview, f"refused: {CHANGED.reason}", [], id="a refusal of the CLI"),
     pytest.param(partial(ScriptedRunner, previewed=CANNOT_START), a_preview, f"refused: {NOT_STARTED_REASON}", [], id="a CLI that cannot start"),
     pytest.param(ScriptedRunner, a_write, "written", WRITTEN.commits, id="a write, with its commit"),
+    pytest.param(ScriptedRunner, a_spent_write, "refused: confirm spent", [], id="a write whose confirm was spent"),
 ]
 
 
