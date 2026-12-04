@@ -4,7 +4,7 @@ import App from '../App.vue';
 import { readTime } from '../frame';
 import type { PagePlace } from '../owner/ownerOrigin';
 import {
-  buttonNamed, CSRF, ENDS_AT, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON,
+  buttonNamed, CSRF, ENDS_AT, LOCKED, LOOPBACK_PLACE, NO_ANSWER, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON,
   type ScriptedReply,
 } from '../owner/screenRuns';
 import { UNLOCK_PATH } from '../paths';
@@ -61,3 +61,31 @@ test('ownerAccess__when_lock_is_refused__then_the_line_says_why', async () => {
   await flushPromises();
   expect([line.get('[role="alert"]').text(), router.currentRoute.value.fullPath]).toEqual([expect.stringContaining('owner token is out of date'), START_PATH]);
 });
+
+test('ownerAccess__when_lock_gets_no_answer__then_the_line_says_to_reload_and_does_not_point_at_an_item', async () => {
+  scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [LOCK_CALL]: NO_ANSWER });
+  const { global } = await screenSetup(START_PATH, OWNER_PLACE);
+  const line = mount(OwnerAccess, { global });
+  await vi.waitFor(() => expect(line.text()).toContain('Unlocked as the owner until'));
+
+  await buttonNamed(line, 'Lock').trigger('click');
+
+  await vi.waitFor(() => expect(line.find('[role="alert"]').exists()).toBe(true));
+  const alert = line.get('[role="alert"]').text();
+  expect([alert.includes('whether you are unlocked'), alert.includes('Waiting for you')]).toEqual([true, false]);
+});
+
+test.each(['session', 'csrf'])(
+  'ownerAccess__when_lock_is_refused_for_%s__then_the_line_reads_the_login_again_and_stops_saying_unlocked', async (reason) => {
+    const scripted: Record<string, ScriptedReply> = { [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [LOCK_CALL]: refusedFor(403, reason) };
+    const sent = scriptApi(scripted);
+    const { global } = await screenSetup(START_PATH, OWNER_PLACE);
+    const line = mount(OwnerAccess, { global });
+    await vi.waitFor(() => expect(line.text()).toContain('Unlocked as the owner until'));
+    scripted[SESSION_READ] = LOCKED;
+
+    await buttonNamed(line, 'Lock').trigger('click');
+
+    await vi.waitFor(() => expect(line.text()).toContain('harness web unlock'));
+    expect([line.text().includes('Unlocked as the owner'), sentTo(sent, SESSION_READ)]).toEqual([false, [undefined, undefined]]);
+  });

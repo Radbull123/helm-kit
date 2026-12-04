@@ -33,7 +33,7 @@ type Step =
 
 const WORDS_MAX_LENGTH = 2000;  // owner/forms.py's MAX_WORDS
 const props = defineProps<{ id: string }>();
-const { access, session, problem, onOwnerHost, ownerOrigin } = useOwnerSession();
+const { access, session, problem, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
 const canAct = () => onOwnerHost && session.value?.state === 'unlocked';
 const { value: target, problem: targetProblem } = useResource(() => ownerTargetResource(props.id), canAct);
 const offer = computed(() => (target.value ? replyOffer(target.value) : undefined));
@@ -73,6 +73,7 @@ async function previewChoice(choice: ReplyChoice): Promise<void> {
   sending.value = false;
   if (!result.ok) {
     refusal.value = refusalSentence(result.problem, ownerOrigin);
+    noteRefusal(result.problem);
     return;
   }
   step.value = { name: 'confirm', fields, confirm: result.value.confirm, rows: previewRows(shown, choice, result.value.result) };
@@ -94,6 +95,7 @@ async function writeIt(): Promise<void> {
   if (!result.ok) {
     const unknown = leavesOutcomeUnknown(result.problem);
     refusal.value = unknown ? NO_ANSWER_LINE : refusalSentence(result.problem, ownerOrigin);
+    noteRefusal(result.problem);
     step.value = { name: unknown ? 'unknown' : 'not-written', rows: current.rows };
     return;
   }

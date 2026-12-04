@@ -11,7 +11,7 @@ import TextLink from '../components/TextLink.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { readTime } from '../frame';
 import { CODE_FIELD_LOOK, OWNER_LINK_LOOK, PRIMARY_BUTTON_LOOK } from '../owner/ownerLooks';
-import { CODE_EXAMPLE, readOnlyLine, refusalSentence } from '../owner/ownerSentences';
+import { CODE_EXAMPLE, loginRefusalSentence, readOnlyLine } from '../owner/ownerSentences';
 import { UNLOCK_ENDED_QUERY, UNLOCK_PATH, WAITING_PATH } from '../paths';
 
 const CODE_MAX_LENGTH = 24;  // the old page's limit: a code's 16 characters, with room for dashes and spaces
@@ -30,7 +30,7 @@ async function submit(): Promise<void> {
   const result = await unlock(code.value);
   sending.value = false;
   if (!result.ok) {
-    refusal.value = refusalSentence(result.problem, ownerOrigin);
+    refusal.value = loginRefusalSentence(result.problem, ownerOrigin);
     return;
   }
   code.value = '';

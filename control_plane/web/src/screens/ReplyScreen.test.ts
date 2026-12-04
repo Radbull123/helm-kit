@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { CliResult, PreviewReply, ReplyTargetReply } from '../api/owner';
 import {
-  buttonNamed, CSRF, heldInTheBrowser, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON, type ScriptedReply,
+  buttonNamed, CSRF, heldInTheBrowser, LOCKED, NO_ANSWER, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON, type ScriptedReply,
 } from '../owner/screenRuns';
 import { replyPath } from '../paths';
 import { reply } from '../record/replyFixtures';
@@ -14,7 +14,6 @@ const WORDS = 'Archive them after two years.';
 const CYRILLIC_WORDS = 'а'.repeat(1400);  // well inside 2000 characters, and 8,400 bytes once urlencoded (%D0%B0 each)
 const CHANGED = 'D-T-9102 changed after the page showed it';
 const HAND_OFF = 'harness web is not taking owner writes now, so nothing was sent; start harness web and try again';
-const NO_ANSWER = { status: 502, body: '<html>Bad Gateway</html>' };  // a proxy's page: the API did not answer
 const CRASHED = { status: 500, body: { type: 'about:blank', title: 'x', status: 500 } };  // answered, but with no reason: no gate refused it
 const STATEMENT = 'Archive paid invoices after a year.';
 const CONFIRM = `1796374800.${'a'.repeat(64)}.${'b'.repeat(64)}`;
@@ -65,6 +64,35 @@ test.each<[string, string, ScriptedReply, string]>([
     expect.stringContaining(says), typed,
     [{ kind: 'verdict', decision_id: DECISION_ID, verdict: 'no', rec_tag: SHOWN_TAG, words: typed, csrf: CSRF }],
   ]);
+});
+
+test('replyScreen__when_the_preview_is_refused_because_the_login_ended__then_the_screen_reads_the_login_again_and_says_it_is_locked', async () => {
+  const scripted = replies(refusedFor(403, 'session'), WRITTEN);
+  const sent = scriptApi(scripted);
+  const { global } = await screenSetup(replyPath(DECISION_ID), OWNER_PLACE);
+  const screen = mount(ReplyScreen, { props: { id: DECISION_ID }, global });
+  await vi.waitFor(() => expect(screen.text()).toContain('This decision waits for your approval'));
+  scripted['GET /api/owner/session'] = LOCKED;
+
+  await buttonNamed(screen, 'Confirm').trigger('click');
+
+  await vi.waitFor(() => expect(screen.text()).toContain('Locked.'));
+  expect(sentTo(sent, 'GET /api/owner/session')).toHaveLength(2);
+});
+
+test('replyScreen__when_the_write_is_refused_because_the_login_ended__then_the_screen_reads_the_login_again', async () => {
+  const scripted = replies(PREVIEWED, refusedFor(403, 'session'));
+  const sent = scriptApi(scripted);
+  const { global } = await screenSetup(replyPath(DECISION_ID), OWNER_PLACE);
+  const screen = mount(ReplyScreen, { props: { id: DECISION_ID }, global });
+  await vi.waitFor(() => expect(screen.text()).toContain('This decision waits for your approval'));
+  await buttonNamed(screen, 'Confirm').trigger('click');
+  await vi.waitFor(() => expect(screen.text()).toContain(STATEMENT));
+  scripted['GET /api/owner/session'] = LOCKED;
+
+  await buttonNamed(screen, 'Write it').trigger('click');
+
+  await vi.waitFor(() => expect(sentTo(sent, 'GET /api/owner/session')).toHaveLength(2));
 });
 
 test.each<[string, ScriptedReply, string, string]>([

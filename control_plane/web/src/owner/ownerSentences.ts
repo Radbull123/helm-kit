@@ -15,6 +15,7 @@ const SPENT_CODE_LINE = 'This code was used or has expired: run harness web unlo
 const RELOAD_LINE = 'The Control Plane could not read this request. Reload the page and try again.';
 const NOTHING_WRITTEN_LINE = 'Nothing was written.';
 export const NO_ANSWER_LINE = "The Control Plane did not answer, so nothing is known about this attempt. Open Waiting for you to see the item's state.";
+const LOGIN_NO_ANSWER_LINE = 'The Control Plane did not answer, so nothing is known about this attempt. Reload the page to see whether you are unlocked.';
 export const NO_ANSWER_HEADING = 'Outcome unknown';
 export const NO_ANSWER_BOX_LABEL = 'What you sent';
 const HTTP_SERVER_ERROR_FIRST = 500;
@@ -55,6 +56,11 @@ export function refusalSentence(problem: ApiProblem, ownerOrigin: string): strin
   const sentences: Readonly<Record<string, string>> = gateSentences(ownerOrigin);
   const known = Object.hasOwn(sentences, problem.reason) ? sentences[problem.reason] : undefined;
   return known ?? problemSentence(problem);
+}
+
+/** An unlock or a lock has no item to look at: with no answer, the login's own state is what to read. */
+export function loginRefusalSentence(problem: ApiProblem, ownerOrigin: string): string {
+  return problem.kind === 'server-down' ? LOGIN_NO_ANSWER_LINE : refusalSentence(problem, ownerOrigin);
 }
 
 /** The server pages' read-only line, word for word, so both doors say the same. */

@@ -7,6 +7,8 @@ import { accessResource, OWNER_SESSION_KEY, ownerSessionResource, type AccessRep
 import { isOwnerHost, ownerOrigin, PAGE_PLACE } from '../owner/ownerOrigin';
 import { useResource } from './useResource';
 
+const LOGIN_GONE_REASONS: readonly (string | undefined)[] = ['session', 'csrf'];
+
 export interface OwnerSessionState {
   readonly access: ComputedRef<AccessReply | undefined>;
   readonly session: ComputedRef<OwnerSessionReply | undefined>;
@@ -14,6 +16,8 @@ export interface OwnerSessionState {
   readonly onOwnerHost: boolean;
   readonly ownerOrigin: string;
   readonly adopt: (reply: OwnerSessionReply) => void;
+  /** A refusal that says the login or its token is gone makes every part read the login again. */
+  readonly noteRefusal: (problem: ApiProblem) => void;
 }
 
 export function useOwnerSession(): OwnerSessionState {
@@ -31,6 +35,9 @@ export function useOwnerSession(): OwnerSessionState {
     ownerOrigin: ownerOrigin(place),
     adopt: (reply) => {
       queryClient.setQueryData(OWNER_SESSION_KEY, reply);
+    },
+    noteRefusal: (problem) => {
+      if (problem.kind === 'refused' && LOGIN_GONE_REASONS.includes(problem.reason)) void queryClient.invalidateQueries({ queryKey: OWNER_SESSION_KEY });
     },
   };
 }

@@ -6,13 +6,13 @@ import { lock } from '../api/owner';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { readTime } from '../frame';
 import { OWNER_LINK_LOOK, QUIET_BUTTON_LOOK } from '../owner/ownerLooks';
-import { readOnlyLine, refusalSentence } from '../owner/ownerSentences';
+import { loginRefusalSentence, readOnlyLine } from '../owner/ownerSentences';
 import { UNLOCK_ENDED_QUERY, UNLOCK_PATH } from '../paths';
 import { MONO_LOOK, PAGE_WIDTH_LOOK } from './looks';
 import TextLink from './TextLink.vue';
 
 const router = useRouter();
-const { access, session, onOwnerHost, ownerOrigin, adopt } = useOwnerSession();
+const { access, session, onOwnerHost, ownerOrigin, adopt, noteRefusal } = useOwnerSession();
 const unlockAddress = `${ownerOrigin}${UNLOCK_PATH}`;
 const refusal = ref<string>();
 const locking = ref(false);
@@ -25,7 +25,8 @@ async function lockNow(): Promise<void> {
   const result = await lock(csrf);
   locking.value = false;
   if (!result.ok) {
-    refusal.value = refusalSentence(result.problem, ownerOrigin);
+    refusal.value = loginRefusalSentence(result.problem, ownerOrigin);
+    noteRefusal(result.problem);
     return;
   }
   refusal.value = undefined;
