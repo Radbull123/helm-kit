@@ -76,7 +76,7 @@ def project_before_a_rollback(
         ({"present": False}, ("docker is not on PATH", "install Docker Desktop", "Docker Engine 28 or newer")),
         (
             {"compose_works": False},
-            ("docker compose is not available", "'compose' is not a docker command", "docs.docker.com/compose/install"),
+            ("docker compose is not available (docker: unknown command: docker compose)", "docs.docker.com/compose/install"),
         ),
     ],
     ids=["docker absent", "the compose plugin fails"],

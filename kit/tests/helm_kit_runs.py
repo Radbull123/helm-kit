@@ -135,6 +135,8 @@ DOCKER_STAND_IN = (
     'echo "the stand-in docker answers only compose version" >&2\nexit 1\n'
 )
 DOCKER_COMPOSE_QUESTION = ("docker", "compose", "version")
+# What Docker 29 prints for `docker compose version` when it has no compose plugin: the cause, a blank line, then advice.
+DOCKER_WITHOUT_COMPOSE_SAYS = "docker: unknown command: docker compose\n\nRun 'docker --help' for more information\n"
 COMPOSE_FILE = "control_plane/compose.yaml"
 COMPOSE_FILE_STUB = "services: {}\n"  # the kit only asks whether the release carries the file
 # A node that answers its version and an npm that refuses everything, each logging its start, so a test can see what the
@@ -343,7 +345,7 @@ class DockerAnswers(ToolRunner):
         stdin_text: str | None = None,
     ) -> CommandResult:
         if tuple(str(word) for word in command) == DOCKER_COMPOSE_QUESTION and not self.compose_works:
-            return CommandResult(1, "", "docker: 'compose' is not a docker command.\n")
+            return CommandResult(1, "", DOCKER_WITHOUT_COMPOSE_SAYS)
         return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
 
 

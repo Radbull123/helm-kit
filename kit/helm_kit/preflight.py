@@ -35,7 +35,7 @@ from helm_kit.project_layout import (
 )
 from helm_kit.project_settings_file import ProjectSettingsFile, profile_folder
 from helm_kit.project_tools import ENVIRONMENT_PROJECT_FILE, UV_ERROR_PREFIX, UV_PLAIN_OUTPUT, UV_VERSION_MARK
-from helm_kit.runner import Runner
+from helm_kit.runner import CommandResult, Runner
 from helm_kit.wiring import ProjectWiring
 
 # A missing tool is named before any release is read, so that fix cannot quote the range.
@@ -58,6 +58,7 @@ DOCKER_TOOLS = ("docker",)
 REPORTED_TOOLS = tuple(tool for tool in TOOL_FIXES if tool not in NODE_TOOLS)
 TOOLS_ANY_RELEASE_NEEDS = tuple(tool for tool in REPORTED_TOOLS if tool not in DOCKER_TOOLS)
 DOCKER_COMPOSE_COMMAND = ("docker", "compose", "version")
+COMPOSE_NOTICE_PREFIX = "time="  # compose's `time=… level=warning` lines, never the error itself
 COMPOSE_MISSING = (
     "docker compose is not available ({detail}); install the Docker Compose plugin: https://docs.docker.com/compose/install/"
 )
@@ -118,6 +119,17 @@ def kit_checkout_refusals(kit_root: Path) -> list[Refusal]:
     from whatever repository lies above.
     """
     return [] if is_a_checkout(kit_root) else [Refusal(NOT_A_CLONE.format(kit_root=kit_root))]
+
+
+def first_thing_said(result: CommandResult) -> str:
+    """The first line the tool said, as `harness web` quotes it in the same sentence; the last line of a failure is
+    usually advice (`Run 'docker --help'…`), not the cause."""
+    said = [
+        line.strip()
+        for line in (result.stderr or result.stdout).splitlines()
+        if line.strip() and not line.startswith(COMPOSE_NOTICE_PREFIX)
+    ]
+    return said[0] if said else f"exit {result.exit_code}"
 
 
 class RollbackFrom(BaseModel):
@@ -247,7 +259,7 @@ class Preflight:
         if missing:
             return missing
         composed = self.runner.run(DOCKER_COMPOSE_COMMAND)
-        return [] if composed.ok else [Refusal(COMPOSE_MISSING.format(detail=composed.detail))]
+        return [] if composed.ok else [Refusal(COMPOSE_MISSING.format(detail=first_thing_said(composed)))]
 
     def control_plane_refusals(
         self, tree: KitTree, tag: str, newest: str, rollback: RollbackFrom | None = None
