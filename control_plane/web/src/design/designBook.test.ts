@@ -54,12 +54,20 @@ function instancesInOwnSection(book: VueWrapper, part: Component, name: string):
   return book.findAllComponents(part).filter((found) => sections.some((section) => section.contains(found.element)));
 }
 
+interface LookMapCase {
+  readonly name: string;
+  readonly part: Component;
+  readonly prop: string;
+  readonly looks: Readonly<Record<string, string>>;
+  readonly hasFallback: boolean;
+}
+
 // The expected entries are the map's own keys, not the book's list of them.
-test.each<[string, Component, string, Readonly<Record<string, string>>, boolean]>([
-  ['Pill', Pill, 'status', PILL_LOOKS, true],
-  ['Label', Label, 'hue', LABEL_LOOKS, false],
-  ['Pri', Pri, 'priority', PRI_LOOKS, true],
-])('designBook__when_a_part_picks_its_look_from_a_map__then_every_entry_and_the_fallback_are_drawn (%s)', async (name, part, prop, looks, hasFallback) => {
+test.each<LookMapCase>([
+  { name: 'Pill', part: Pill, prop: 'status', looks: PILL_LOOKS, hasFallback: true },
+  { name: 'Label', part: Label, prop: 'hue', looks: LABEL_LOOKS, hasFallback: false },
+  { name: 'Pri', part: Pri, prop: 'priority', looks: PRI_LOOKS, hasFallback: true },
+])('designBook__when_a_part_picks_its_look_from_a_map__then_every_entry_and_the_fallback_are_drawn ($name)', async ({ name, part, prop, looks, hasFallback }) => {
   const book = await openBook();
   const drawn: unknown[] = instancesInOwnSection(book, part, name).map((found) => (found.props() as Readonly<Record<string, unknown>>)[prop]);
   const listed: unknown[] = Object.keys(looks);
