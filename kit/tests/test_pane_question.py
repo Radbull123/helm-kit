@@ -24,6 +24,8 @@ INSTALLED_MEMORY = {"STANDARD.md": "# STANDARD\n"}
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: "
 DOCKER_CONFIG = "DOCKER_CONFIG"
+# The Docker CLI's own selection of its config, host, context and TLS, passed on as the machine sets it.
+DOCKER_SELECTION = (DOCKER_CONFIG, "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY")
 # A settings file that cannot be read is named in a plain sentence, with no exception's type before it.
 SETTINGS_FILE_SENTENCE = CANNOT_SERVE + "the settings file "
 
@@ -39,10 +41,12 @@ def harness_project(tmp_path: Path, git_environ: dict[str, str], memory_files: d
 
 
 def question_environment(tmp_path: Path, git_environ: dict[str, str]) -> dict[str, str]:
-    """A stand-in uv first on PATH and the test's own HOME; Docker keeps its compose plugin in the machine's config folder."""
+    """A stand-in uv first on PATH, the test's own HOME, and Docker selected as the machine selects it."""
     stand_in = stand_in_uv(tmp_path / "uv-bin", shutil.which("uv"))
-    docker_config = os.environ.get(DOCKER_CONFIG, str(Path.home() / ".docker"))
-    return {"PATH": f"{stand_in}{os.pathsep}{os.environ['PATH']}", "HOME": git_environ["HOME"], DOCKER_CONFIG: docker_config}
+    docker_variables = {name: os.environ[name] for name in DOCKER_SELECTION if name in os.environ}
+    # The test's HOME hides the machine's ~/.docker, where Docker Desktop keeps its compose plugin and context.
+    docker_variables.setdefault(DOCKER_CONFIG, str(Path.home() / ".docker"))
+    return {"PATH": f"{stand_in}{os.pathsep}{os.environ['PATH']}", "HOME": git_environ["HOME"], **docker_variables}
 
 
 def ask(project: Path, environment: dict[str, str]) -> CommandResult:
