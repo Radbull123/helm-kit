@@ -8,6 +8,8 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
+from pydantic import BaseModel, ConfigDict
+
 from helm_kit.folders import lies_in, same_folder
 from helm_kit.install_record import InstallRecord
 from helm_kit.kit_repo import is_a_checkout
@@ -44,10 +46,29 @@ TOOL_FIXES = {
     "python3": f"install Python {pinned_version()} or newer, for example: brew install python",
     "uv": "install uv: https://docs.astral.sh/uv/getting-started/installation/",
     "jq": "install jq, for example: brew install jq (the hook commands read their input with it)",
+    "docker": "install Docker Desktop (https://docs.docker.com/desktop/) or Docker Engine 28 or newer with the compose "
+    "plugin (the Control Plane runs in it)",
     "node": f"{NODE_FIX_FOR_ANY_RELEASE} (the Control Plane's front end runs on it)",
     "npm": f"it comes with Node.js: {NODE_FIX_FOR_ANY_RELEASE}",
 }
 NODE_TOOLS = ("node", "npm")
+DOCKER_TOOLS = ("docker",)
+# Every report names these; node only a rollback to a release that starts its front end on the host asks about, and
+# docker only a release that ships the compose file, both judged from that release's own tree.
+REPORTED_TOOLS = tuple(tool for tool in TOOL_FIXES if tool not in NODE_TOOLS)
+TOOLS_ANY_RELEASE_NEEDS = tuple(tool for tool in REPORTED_TOOLS if tool not in DOCKER_TOOLS)
+DOCKER_COMPOSE_COMMAND = ("docker", "compose", "version")
+COMPOSE_MISSING = (
+    "docker compose is not available ({detail}); install the Docker Compose plugin: https://docs.docker.com/compose/install/"
+)
+NO_COMPOSE_FILE = (
+    "release {tag} starts the Control Plane on the host with Node.js, which this helm-kit no longer sets up; install or "
+    "upgrade to a release that runs it in Docker, such as {newest}"
+)
+NODE_MODULES_GONE = (
+    "release {tag} starts its front end from {folder}, which is gone, and this helm-kit no longer installs it; stay on "
+    "{current}, whose Control Plane runs in Docker"
+)
 READ_ONLY_TOOLS = ("git",)
 SECRET_SCAN_TOOL = "gitleaks"
 SECRET_SCAN_FIX = (
@@ -99,6 +120,15 @@ def kit_checkout_refusals(kit_root: Path) -> list[Refusal]:
     return [] if is_a_checkout(kit_root) else [Refusal(NOT_A_CLONE.format(kit_root=kit_root))]
 
 
+class RollbackFrom(BaseModel):
+    """What a rollback leaves: the release the project stands on, and the folder an older release's host launch starts from."""
+
+    model_config = ConfigDict(frozen=True)
+
+    current: str
+    node_modules: Path
+
+
 class Preflight:
     def __init__(self, runner: Runner, home: Path, kit_root: Path) -> None:
         self.runner = runner
@@ -120,9 +150,6 @@ class Preflight:
         if "python3" in found:
             version, _ = self._python3_version()
             found[found.index("python3")] = f"python3 {version}" if version else "python3"
-        if "node" in found:
-            node_version = version_of(self.runner.run(NODE_VERSION_COMMAND).stdout)
-            found[found.index("node")] = f"node {node_version}" if node_version else "node"
         return ", ".join(found)
 
     def secret_scan_warnings(self) -> list[str]:
@@ -214,6 +241,31 @@ class Preflight:
         fix = NODE_FIX.format(wanted=engines)
         return [Refusal(NODE_REFUSES_RELEASE.format(version=found, tag=tag, engines=engines, fix=fix))]
 
+    def docker_refusals(self) -> list[Refusal]:
+        """Docker and its compose plugin, which the Control Plane runs in; the daemon is `harness web`'s to ask."""
+        missing = self.missing_tools(DOCKER_TOOLS)
+        if missing:
+            return missing
+        composed = self.runner.run(DOCKER_COMPOSE_COMMAND)
+        return [] if composed.ok else [Refusal(COMPOSE_MISSING.format(detail=composed.detail))]
+
+    def control_plane_refusals(
+        self, tree: KitTree, tag: str, newest: str, rollback: RollbackFrom | None = None
+    ) -> list[Refusal]:
+        """What the machine must give the target release's Control Plane, judged from that release's own tree: Docker for
+        one that ships the compose file; for one that starts on the host, a refusal of a forward move, and on a rollback
+        the node and the `node_modules` its own launch needs."""
+        if tree.has_compose_file:
+            return self.docker_refusals()
+        if rollback is None:
+            return [Refusal(NO_COMPOSE_FILE.format(tag=tag, newest=newest))]
+        refusals = self.node_refusals(tree.front_end_engines, tag)
+        if tree.front_end_engines is not None and not os.path.lexists(rollback.node_modules):
+            refusals.append(
+                Refusal(NODE_MODULES_GONE.format(tag=tag, folder=rollback.node_modules, current=rollback.current))
+            )
+        return refusals
+
     def check_install(
         self,
         project: Path,
@@ -223,6 +275,7 @@ class Preflight:
         modules: Sequence[ModuleSeed],
         tree: KitTree,
         tag: str,
+        newest: str,
     ) -> list[Refusal]:
         """Every reason to refuse an install, found without writing; the name clashes are all listed at once."""
         refusals = self.project_root_refusals(project, settings_file.profiles)
@@ -238,7 +291,7 @@ class Preflight:
                 Refusal(f"{project / CODEX_AGENTS_FILE} is the project's own file; --codex never overwrites it")
             )
         refusals += self.uv_refusals(tree.release_project, tag)
-        refusals += self.node_refusals(tree.front_end_engines, tag)
+        refusals += self.control_plane_refusals(tree, tag, newest)
         return refusals
 
     def _python3_version(self) -> tuple[str | None, str]:

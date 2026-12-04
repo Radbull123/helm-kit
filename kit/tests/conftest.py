@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 
 from kit.tests.helm_kit_runs import (
+    DOCKER_MARKER,
+    DOCKER_STAND_IN,
     EXECUTABLE_MODE,
     FIRST_RELEASE,
     FRONT_END_MARKER,
@@ -15,6 +17,7 @@ from kit.tests.helm_kit_runs import (
     docker_prerequisites,  # noqa: F401 - a fixture registers by being imported
     front_end_prerequisites,  # noqa: F401 - a fixture registers by being imported
     isolated_git_environ,
+    machine_docker_selection,
     make_repo,
     offline_uv_variables,
     release_files,
@@ -46,12 +49,16 @@ def install_environ(
 ) -> dict[str, str]:
     """What install finds on PATH before the machine's own: the two looked-up tools, stand-ins for node and npm unless
     the test is `front_end`, and `python3` as the suite's interpreter, so the kit's version check and the harness
-    command see that one; and a uv that stays offline."""
+    command see that one; a stand-in docker unless the test is `docker`, which gets the machine's own with the machine's Docker selection; and
+    a uv that stays offline."""
     tools = tmp_path / "tools"
     tools.mkdir()
     scripts = dict.fromkeys(LOOKED_UP_TOOLS, DOES_NOTHING)
     if request.node.get_closest_marker(FRONT_END_MARKER) is None:
         scripts |= NODE_STAND_INS
+    is_docker_test = request.node.get_closest_marker(DOCKER_MARKER) is not None
+    if not is_docker_test:
+        scripts["docker"] = DOCKER_STAND_IN
     for tool, text in scripts.items():
         script = tools / tool
         script.write_text(text)
@@ -61,6 +68,7 @@ def install_environ(
         **git_environ,
         "PATH": os.pathsep.join([str(tools), git_environ["PATH"]]),
         **offline_uv_variables(tmp_path),
+        **(machine_docker_selection() if is_docker_test else {}),
     }
 
 

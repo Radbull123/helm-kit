@@ -1,0 +1,239 @@
+"""A project moved across the release that runs the Control Plane in Docker, in either direction: what the kit asks of the machine, and of the release, before it writes."""
+
+from __future__ import annotations
+
+import json
+import os
+import shlex
+from pathlib import Path
+
+import pytest
+
+from kit.tests.helm_kit_runs import (
+    FIRST_RELEASE,
+    HARNESS_COMMAND,
+    INSTALL_OPTIONS,
+    NEXT_RELEASE,
+    THIRD_RELEASE,
+    VITE_ENGINES,
+    DockerAnswers,
+    NodeAnswers,
+    front_end_manifest,
+    install,
+    logging_node_tools,
+    project_files,
+    release_files,
+    run_helm_kit,
+    stand_on_tag,
+    tag_release,
+)
+
+WEB = Path("harness") / "control_plane" / "web"
+HOST_LAUNCH_RELEASE = FIRST_RELEASE  # starts its front end on the host: no compose file, a front end stating its Node range
+DOCKER_RELEASE = NEXT_RELEASE  # ships the compose file
+LEFT_BY_THE_UPGRADE = "left-by-the-upgrade"
+RANGE_FIX = f"install Node.js {VITE_ENGINES}, for example: brew install node"
+MISSING_NODE_FIX = "install Node.js in the range the release's control_plane/web/package.json states"
+NO_RELEASE_FIX = "choose another release"
+# The Docker CLI's own selection of its config, engine and TLS, which the machine sets and the kit passes on unchanged.
+DOCKER_SELECTION = {
+    "DOCKER_CONFIG": "/docker-config-folder",
+    "DOCKER_HOST": "unix:///colima.sock",
+    "DOCKER_CONTEXT": "colima",
+    "DOCKER_CERT_PATH": "/docker-certs",
+    "DOCKER_TLS_VERIFY": "1",
+}
+NOT_DOCKER_SELECTION = {"DOCKER_BUILDKIT": "0", "DOCKER_DEFAULT_PLATFORM": "linux/arm64"}
+
+
+def installed_tag(project: Path) -> str:
+    return json.loads((project / ".harness" / "install.json").read_text())["installed_tag"]
+
+
+def project_before_a_rollback(
+    tmp_path: Path, project: Path, environ: dict[str, str], engines: object = None, packages: bool = True
+) -> Path:
+    """A project on the release that runs in Docker, upgraded to it from one that starts its front end on the host, with
+    the packages that release's launch needs still in harness/ (`packages=False`: someone removed them). The release
+    that runs in Docker still ships a front-end manifest, a valid one, as the real one does. Returns the kit."""
+    kit = tmp_path / "host-launch-kit"
+    tag_release(kit, environ, {**release_files(compose=False), **front_end_manifest(engines)}, HOST_LAUNCH_RELEASE)
+    tag_release(kit, environ, {**release_files(standard="# STANDARD 2\n"), **front_end_manifest()}, DOCKER_RELEASE)
+    assert install(project, environ, kit, *INSTALL_OPTIONS, "--to", DOCKER_RELEASE).exit_code == 0
+    stand_on_tag(project, kit, environ, HOST_LAUNCH_RELEASE)
+    upgraded = run_helm_kit(["upgrade", "--project", str(project)], environ, kit)
+    assert upgraded.exit_code == 0, upgraded.text
+    if packages:
+        (project / WEB / "node_modules").mkdir(parents=True)
+        (project / WEB / "node_modules" / LEFT_BY_THE_UPGRADE).write_text("")
+    return kit
+
+
+@pytest.mark.parametrize(
+    ("docker", "expected"),
+    [
+        ({"present": False}, ("docker is not on PATH", "install Docker Desktop", "Docker Engine 28 or newer")),
+        (
+            {"compose_works": False},
+            ("docker compose is not available", "'compose' is not a docker command", "docs.docker.com/compose/install"),
+        ),
+    ],
+    ids=["docker absent", "the compose plugin fails"],
+)
+@pytest.mark.parametrize("command", ["install", "upgrade"])
+def test_command__when_the_release_runs_in_docker_and_docker_or_its_compose_plugin_is_missing__then_it_refuses_before_writing(
+    command, docker, expected, host_project, released_kit, install_environ
+):
+    if command == "upgrade":
+        assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
+        tag_release(released_kit, install_environ, release_files(standard="# STANDARD 2\n"), NEXT_RELEASE)
+    arguments = ["install", "--project", str(host_project), *INSTALL_OPTIONS] if command == "install" else [command, "--project", str(host_project)]
+    before = project_files(host_project)
+
+    outcome = run_helm_kit(arguments, install_environ, released_kit, runner=DockerAnswers(install_environ, **docker))
+
+    assert outcome.exit_code == 2, outcome.text
+    assert all(fragment in outcome.text for fragment in expected), outcome.text
+    assert project_files(host_project) == before
+
+
+@pytest.mark.parametrize("command", ["install", "upgrade"])
+def test_command__when_the_release_asked_for_has_no_compose_file__then_it_refuses_before_writing_naming_the_newest_release(
+    command, tmp_path, host_project, install_environ
+):
+    kit = tmp_path / "old-kit"
+    tag_release(kit, install_environ, release_files(compose=False), FIRST_RELEASE)
+    tag_release(kit, install_environ, release_files(compose=False, standard="# STANDARD 2\n"), NEXT_RELEASE)
+    tag_release(kit, install_environ, release_files(standard="# STANDARD 3\n"), THIRD_RELEASE)
+    if command == "install":
+        asked, arguments = FIRST_RELEASE, ["install", "--project", str(host_project), *INSTALL_OPTIONS, "--to", FIRST_RELEASE]
+    else:
+        assert install(host_project, install_environ, kit, *INSTALL_OPTIONS, "--to", THIRD_RELEASE).exit_code == 0
+        stand_on_tag(host_project, kit, install_environ, FIRST_RELEASE)
+        asked, arguments = NEXT_RELEASE, ["upgrade", "--project", str(host_project), "--to", NEXT_RELEASE]
+    before = project_files(host_project)
+
+    outcome = run_helm_kit(arguments, install_environ, kit)
+
+    assert outcome.exit_code == 2, outcome.text
+    assert f"release {asked} starts the Control Plane on the host with Node.js" in outcome.text
+    assert f"install or upgrade to a release that runs it in Docker, such as {THIRD_RELEASE}" in outcome.text
+    assert project_files(host_project) == before
+
+
+@pytest.mark.parametrize(
+    ("node", "npm_present", "engines", "expected"),
+    [
+        (None, True, None, ("node is not on PATH", MISSING_NODE_FIX)),
+        (
+            "20.18.9",
+            True,
+            None,
+            ("node on PATH is 20.18.9", f"release {HOST_LAUNCH_RELEASE} needs node {VITE_ENGINES}", RANGE_FIX),
+        ),
+        ("21.0.0", True, None, ("node on PATH is 21.0.0", RANGE_FIX)),
+        ("22.11.0", True, None, ("node on PATH is 22.11.0", RANGE_FIX)),
+        ("22.12.0-rc.1", True, None, ("node on PATH is 22.12.0-rc.1", RANGE_FIX)),
+        ("23.0.0-rc.1", True, None, ("node on PATH is 23.0.0-rc.1", RANGE_FIX)),
+        ("22.12.0", False, None, ("npm is not on PATH", "it comes with Node.js", MISSING_NODE_FIX)),
+        (
+            "22.12.0",
+            True,
+            {"node": ">=20 <23"},
+            (f"release {HOST_LAUNCH_RELEASE} states its node range as >=20 <23, which helm-kit cannot read", NO_RELEASE_FIX),
+        ),
+        (
+            "22.12.0",
+            True,
+            "node 22",
+            ('control_plane/web/package.json holds no text at "engines"."node"', NO_RELEASE_FIX),
+        ),
+    ],
+    ids=[
+        "node missing",
+        "20.18.9",
+        "21.0.0, the first release past the caret term's major",
+        "22.11.0",
+        "a pre-release of the lowest release in range",
+        "a pre-release above the range's floor",
+        "npm missing",
+        "engines.node outside the grammar",
+        "engines not an object",
+    ],
+)
+def test_rollback__when_node_cannot_start_the_front_end_of_the_release_it_returns_to__then_it_refuses_before_writing(
+    tmp_path, host_project, install_environ, node, npm_present, engines, expected
+):
+    kit = project_before_a_rollback(tmp_path, host_project, install_environ, engines)
+    before = project_files(host_project)
+
+    outcome = run_helm_kit(
+        ["rollback", "--project", str(host_project)], install_environ, kit, runner=NodeAnswers(install_environ, node, npm_present)
+    )
+
+    assert outcome.exit_code == 2, outcome.text
+    assert all(fragment in outcome.text for fragment in expected), outcome.text
+    assert project_files(host_project) == before
+    assert installed_tag(host_project) == DOCKER_RELEASE
+
+
+def test_rollback__when_the_packages_the_release_starts_from_are_gone__then_it_refuses_before_writing_naming_the_folder(
+    tmp_path, host_project, install_environ
+):
+    kit = project_before_a_rollback(tmp_path, host_project, install_environ, packages=False)
+    before = project_files(host_project)
+
+    outcome = run_helm_kit(
+        ["rollback", "--project", str(host_project)], install_environ, kit, runner=NodeAnswers(install_environ, "22.12.0")
+    )
+
+    assert outcome.exit_code == 2, outcome.text
+    assert f"starts its front end from {host_project / WEB / 'node_modules'}, which is gone" in outcome.text
+    assert f"stay on {DOCKER_RELEASE}, whose Control Plane runs in Docker" in outcome.text
+    assert project_files(host_project) == before
+    assert installed_tag(host_project) == DOCKER_RELEASE
+
+
+@pytest.mark.parametrize("node", ["20.19.0", "22.12.0"], ids=["the lowest 20", "the lowest 22"])
+def test_rollback__when_node_is_inside_the_range_and_the_packages_stand__then_it_returns_to_the_release_before(
+    tmp_path, host_project, install_environ, node
+):
+    kit = project_before_a_rollback(tmp_path, host_project, install_environ)
+
+    outcome = run_helm_kit(
+        ["rollback", "--project", str(host_project)], install_environ, kit, runner=NodeAnswers(install_environ, node)
+    )
+
+    assert outcome.exit_code == 0, outcome.text
+    assert installed_tag(host_project) == HOST_LAUNCH_RELEASE
+
+
+def test_rollback__when_it_returns_to_a_release_that_starts_on_the_host__then_the_kit_asks_node_its_version_and_runs_nothing_from_npm(
+    tmp_path, host_project, install_environ
+):
+    kit = project_before_a_rollback(tmp_path, host_project, install_environ)
+    starts = tmp_path / "node-and-npm-starts"
+    environ = {**install_environ, "PATH": os.pathsep.join([str(logging_node_tools(tmp_path / "logging-bin", starts)), install_environ["PATH"]])}
+
+    outcome = run_helm_kit(["rollback", "--project", str(host_project)], environ, kit)
+
+    assert outcome.exit_code == 0, outcome.text
+    assert starts.read_text().splitlines() == ["node --version"]
+    assert installed_tag(host_project) == HOST_LAUNCH_RELEASE
+
+
+def test_install__when_the_shell_selects_its_docker__then_the_control_plane_check_sees_that_selection_and_no_other_docker_variable(
+    tmp_path, host_project, install_environ
+):
+    seen = tmp_path / "docker-variables-the-check-saw"
+    recording_harness = release_files()[HARNESS_COMMAND].replace(
+        "web)\n", f'web)\n  env | grep "^DOCKER_" | sort > {shlex.quote(str(seen))}\n', 1
+    )
+    kit = tmp_path / "recording-kit"
+    tag_release(kit, install_environ, {**release_files(), HARNESS_COMMAND: recording_harness}, FIRST_RELEASE)
+    environ = {**install_environ, **DOCKER_SELECTION, **NOT_DOCKER_SELECTION}
+
+    outcome = install(host_project, environ, kit, *INSTALL_OPTIONS)
+
+    assert outcome.exit_code == 0, outcome.text
+    assert seen.read_text().splitlines() == sorted(f"{name}={value}" for name, value in DOCKER_SELECTION.items())

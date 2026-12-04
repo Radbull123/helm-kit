@@ -237,7 +237,9 @@ def test_uninstall__when_the_release_has_a_front_end__then_harness_goes_with_its
 def test_uninstall__when_a_folder_of_harness_cannot_be_removed__then_it_stops_saying_what_and_how_to_go_on(
     installed_host_project, released_kit, install_environ
 ):
-    locked = installed_host_project / "harness" / "control_plane"
+    # One entry only, so the folder that stops the removal is the same on every file system: control_plane/ also holds the
+    # compose file, which the system may try before the folder.
+    locked = installed_host_project / "harness" / "control_plane" / "src"
     locked.chmod(0o555)
     try:
         outcome = run_helm_kit(["uninstall", "--project", str(installed_host_project)], install_environ, released_kit)
@@ -246,7 +248,7 @@ def test_uninstall__when_a_folder_of_harness_cannot_be_removed__then_it_stops_sa
     assert (outcome.exit_code, outcome.text.splitlines()) == (
         1,
         [
-            f"uninstall stopped: [Errno 13] Permission denied: '{locked}/src'",
+            f"uninstall stopped: [Errno 13] Permission denied: '{locked}/harness_control_plane'",
             "fix that file, then run helm-kit uninstall again",
         ],
     )
@@ -1121,6 +1123,7 @@ def install_this_repository(
 
 
 @pytest.mark.front_end
+@pytest.mark.docker
 def test_install__when_the_release_is_this_repository__then_its_own_doctor_passes_and_its_hooks_are_wired(
     tmp_path, host_project, install_environ
 ):
@@ -1147,6 +1150,7 @@ def test_install__when_the_release_is_this_repository__then_its_own_doctor_passe
 
 
 @pytest.mark.front_end
+@pytest.mark.docker
 def test_install__when_the_shell_sets_uv_variables__then_the_pane_question_runs_with_them_and_never_syncs(
     tmp_path, host_project, install_environ
 ):

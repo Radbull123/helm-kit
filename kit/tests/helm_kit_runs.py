@@ -43,6 +43,9 @@ DOCKER_COMPOSE_MISSING = (
     "with the compose plugin"
 )
 DOCKER_DAEMON_DOWN = "the docker daemon does not answer; start Docker Desktop or the docker service"
+DOCKER_CONFIG = "DOCKER_CONFIG"
+# The Docker CLI's own selection of its config, host, context and TLS, passed on as the machine sets it.
+DOCKER_SELECTION = (DOCKER_CONFIG, "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY")
 
 FIRST_RELEASE = "v2026.01.01.1"
 NEXT_RELEASE = "v2026.01.01.2"
@@ -108,7 +111,7 @@ default-groups = ["pane"]
 [dependency-groups]
 pane = []
 """ + WORKSPACE_TABLE
-RELEASE_GITIGNORE = ".venv/\n"
+RELEASE_GITIGNORE = ".venv/\nnode_modules/\n"
 RELEASE_TAG_MESSAGE = "release {tag}"
 UV_SYNC = ("uv", "sync")
 # uv 0.13.3's own answer to a command in a project whose release or whose owner's uv.toml names a range it is outside.
@@ -127,6 +130,21 @@ STAND_IN_NODE = (
     + '; exit 0; fi\necho "the stand-in node answers only --version" >&2\nexit 1\n'
 )
 STAND_IN_NPM = '#!/bin/sh\necho "the stand-in npm runs nothing: $*" >&2\nexit 1\n'
+# What install finds as docker when a test is not `docker`: it answers only the compose plugin's version, so no kit test
+# needs Docker on the machine.
+DOCKER_STAND_IN = (
+    '#!/bin/sh\nif [ "$1" = compose ] && [ "$2" = version ]; then echo "Docker Compose version v2.40.0"; exit 0; fi\n'
+    'echo "the stand-in docker answers only compose version" >&2\nexit 1\n'
+)
+DOCKER_COMPOSE_QUESTION = ("docker", "compose", "version")
+COMPOSE_FILE = "control_plane/compose.yaml"
+COMPOSE_FILE_STUB = "services: {}\n"  # the kit only asks whether the release carries the file
+# A node that answers its version and an npm that refuses everything, each logging its start, so a test can see what the
+# kit started.
+LOGGING_NODE = (
+    '#!/bin/sh\necho "node $*" >> {log}\nif [ "$1" = --version ]; then echo v' + STAND_IN_NODE_VERSION + "; exit 0; fi\nexit 1\n"
+)
+LOGGING_NPM = '#!/bin/sh\necho "npm $*" >> {log}\nexit 1\n'
 # The Node range Vite 8 states, which the release's front end inherits.
 VITE_ENGINES = "^20.19.0 || >=22.12.0"
 FRONT_END_MANIFEST_FILE = f"{FRONT_END_FOLDER}/package.json"
@@ -305,6 +323,32 @@ class NodeAnswers(ToolRunner):
         return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
 
 
+class DockerAnswers(ToolRunner):
+    """Every tool runs for real but Docker's: `present=False` hides docker, and `compose_works=False` answers
+    `docker compose version` as a docker without the compose plugin does."""
+
+    def __init__(self, environ: Mapping[str, str], present: bool = True, compose_works: bool = True) -> None:
+        super().__init__(dict(environ))
+        self.present = present
+        self.compose_works = compose_works
+
+    def find(self, tool: str) -> str | None:
+        return None if tool == "docker" and not self.present else super().find(tool)
+
+    def run(
+        self,
+        command: Sequence[str],
+        cwd: Path | None = None,
+        extra_environ: Mapping[str, str] | None = None,
+        inherit: bool = True,
+        echo: TextIO | None = None,
+        stdin_text: str | None = None,
+    ) -> CommandResult:
+        if tuple(str(word) for word in command) == DOCKER_COMPOSE_QUESTION and not self.compose_works:
+            return CommandResult(1, "", "docker: 'compose' is not a docker command.\n")
+        return super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
+
+
 class ScriptedNpmCi(ToolRunner, abc.ABC):
     """Every tool runs for real but `npm ci`, which `answer_npm_ci` answers in the folder npm was run in."""
 
@@ -426,6 +470,14 @@ def docker_daemon() -> None:
     require_docker_daemon()
 
 
+def machine_docker_selection() -> dict[str, str]:
+    """Docker as the machine selects it, for a test whose own HOME hides the machine's ~/.docker, where Docker Desktop
+    keeps its compose plugin and context."""
+    selection = {name: os.environ[name] for name in DOCKER_SELECTION if name in os.environ}
+    selection.setdefault(DOCKER_CONFIG, str(Path.home() / ".docker"))
+    return selection
+
+
 def run_helm_kit(
     argv: Sequence[str],
     environ: Mapping[str, str],
@@ -484,13 +536,15 @@ def release_files(
     hooks: Mapping[str, list[object]] = RELEASE_HOOKS,
     pane_serves: bool = True,
     auto_compact: Mapping[str, object] | None = None,
+    compose: bool = True,
 ) -> dict[str, str]:
     """The files a release needs for install to take it: the plugin's two manifests, the wiring template, a memory seed,
-    the harness command, the file that marks the control plane question as answered, and a Python project with no
-    dependency, so uv locks and syncs it offline. `pane_serves=False` makes the harness command say the pane cannot.
-    `auto_compact` is the template's auto-compact unit, for a release that ships the gate."""
+    the harness command, the file that marks the control plane question as answered, a Python project with no
+    dependency, so uv locks and syncs it offline, and the compose file the Control Plane runs from (`compose=False` is a
+    release from before it, which starts its front end on the host). `pane_serves=False` makes the harness command say
+    the pane cannot. `auto_compact` is the template's auto-compact unit, for a release that ships the gate."""
     template = {"hooks": hooks, **({} if auto_compact is None else {"auto_compact": auto_compact})}
-    return {
+    files = {
         ".claude-plugin/plugin.json": PLUGIN_MANIFEST,
         ".claude-plugin/marketplace.json": PLUGIN_MANIFEST,
         "kit/wiring.template.json": json.dumps(template, indent=TEMPLATE_INDENT) + "\n",
@@ -504,6 +558,7 @@ def release_files(
         "pyproject.toml": RELEASE_PYPROJECT,
         ".gitignore": RELEASE_GITIGNORE,
     }
+    return {**files, COMPOSE_FILE: COMPOSE_FILE_STUB} if compose else files
 
 
 def front_end_manifest(engines: object = None) -> dict[str, str]:
@@ -552,10 +607,10 @@ def tag_front_end_release(
     return tag_release(kit, environ, {}, tag)
 
 
-def stand_on_release(project: Path, kit: Path, environ: Mapping[str, str], files: Mapping[str, str], tag: str) -> str:
-    """Tags `files` as `tag` and leaves the project standing on it as an older helm-kit would have: checked out in
-    `harness/` and written into the install record, with no upgrade run. Returns the release's commit."""
-    commit = tag_release(kit, environ, files, tag)
+def stand_on_tag(project: Path, kit: Path, environ: Mapping[str, str], tag: str) -> str:
+    """Leaves the project standing on `tag` of the kit as an older helm-kit would have: checked out in `harness/` and
+    written into the install record, with no upgrade run. Returns the release's commit."""
+    commit = commit_of(kit, environ, tag)
     runner = ToolRunner(dict(environ))
     git_output(runner, project / "harness", "fetch", "--quiet", "--tags", str(kit))
     git_output(runner, project / "harness", "checkout", "--quiet", commit)
@@ -564,6 +619,12 @@ def stand_on_release(project: Path, kit: Path, environ: Mapping[str, str], files
     record["installed_tag"], record["installed_commit"] = tag, commit
     record_file.write_text(json.dumps(record, indent=2) + "\n")
     return commit
+
+
+def stand_on_release(project: Path, kit: Path, environ: Mapping[str, str], files: Mapping[str, str], tag: str) -> str:
+    """Tags `files` as `tag` and leaves the project standing on it, with no upgrade run. Returns the release's commit."""
+    tag_release(kit, environ, files, tag)
+    return stand_on_tag(project, kit, environ, tag)
 
 
 def isolated_git_environ(home: Path) -> dict[str, str]:
@@ -712,4 +773,14 @@ def npm_script(folder: Path, script_text: str) -> Path:
     script = folder / "npm"
     script.write_text(script_text)
     script.chmod(EXECUTABLE_MODE)
+    return folder
+
+
+def logging_node_tools(folder: Path, log: Path) -> Path:
+    """`folder` holding a node and an npm that append each start, with its arguments, to `log`. Returns `folder`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for tool, text in (("node", LOGGING_NODE), ("npm", LOGGING_NPM)):
+        script = folder / tool
+        script.write_text(text.format(log=shlex.quote(str(log))))
+        script.chmod(EXECUTABLE_MODE)
     return folder

@@ -28,6 +28,8 @@ WIRING_TEMPLATE_PATH = "kit/wiring.template.json"
 LOCK_FILE = "uv.lock"
 # The file that answers `harness web check`; a release without it cannot be asked.
 PANE_QUESTION_PATH = "control_plane/src/harness_control_plane/serve_check.py"
+# What a release ships when the Control Plane runs in Docker; a release without it starts its front end on the host.
+COMPOSE_FILE_PATH = "control_plane/compose.yaml"
 WORKSPACE_TABLE_PATH = ("tool", "uv", "workspace")
 
 NOT_JSON = "{origin}: {release_path} is not valid JSON ({error})"
@@ -120,11 +122,12 @@ class WiringTree(BaseModel):
 
 
 class KitTree(WiringTree):
-    """What one release asks a project to wire, the Python project it brings, and the Node range of its front end
-    (None for a release that has no front end)."""
+    """What one release asks a project to wire, the Python project it brings, the Node range of its front end (None for
+    a release that has no front end) and whether it ships the compose file the Control Plane runs from."""
 
     release_project: ReleaseProject
     front_end_engines: str | None = None
+    has_compose_file: bool = False
 
 
 def json_document(text: str, origin: str, release_path: str) -> object:
@@ -208,7 +211,8 @@ def read_release(
     question: a release without them cannot be installed, whatever it wires. It must also carry no `uv.toml` at its
     root: uv reads that file in place of the `[tool.uv]` table, so the range and the groups the kit read from
     `pyproject.toml` would not be the ones uv uses, and the check before writing would disagree with the sync. A
-    release with a front end must state its Node range as text, so preflight can judge the node on PATH.
+    release with a front end must state its Node range as text, so a rollback to it can judge the node on PATH, and
+    `has_compose_file` says whether it runs the Control Plane in Docker instead.
 
     `has_file(path)` says whether a file of that name is in the release, as `require_file` asks it without raising.
     """
@@ -228,6 +232,7 @@ def read_release(
         wiring_template=wiring.wiring_template,
         release_project=ReleaseProject(origin=origin, text=project_text, groups=groups),
         front_end_engines=engines,
+        has_compose_file=has_file(COMPOSE_FILE_PATH),
     )
 
 

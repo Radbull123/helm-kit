@@ -15,7 +15,13 @@ from pathlib import Path
 import pytest
 
 from helm_kit.runner import CommandResult, ToolRunner
-from kit.tests.helm_kit_runs import make_repo, project_files, stand_in_uv, working_tree_copy
+from kit.tests.helm_kit_runs import (
+    machine_docker_selection,
+    make_repo,
+    project_files,
+    stand_in_uv,
+    working_tree_copy,
+)
 
 PROJECT_FILE = (
     '{"schema_version": 1, "owner": "human:anna", "memory_dir": "helm-memory", "profiles": ["~/.claude"], '
@@ -25,9 +31,6 @@ MEMORY_FOLDER = "helm-memory"
 INSTALLED_MEMORY = {"STANDARD.md": "# STANDARD\n"}
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: "
-DOCKER_CONFIG = "DOCKER_CONFIG"
-# The Docker CLI's own selection of its config, host, context and TLS, passed on as the machine sets it.
-DOCKER_SELECTION = (DOCKER_CONFIG, "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY")
 # The check quotes compose's own first error line between the brackets, never only the exit code.
 COMPOSE_ERROR = re.compile(r"the compose file does not render for this project \((?P<detail>.+)\); run docker compose config in ")
 EXIT_CODE_ONLY = "exit "
@@ -48,10 +51,11 @@ def harness_project(tmp_path: Path, git_environ: dict[str, str], memory_files: d
 def question_environment(tmp_path: Path, git_environ: dict[str, str]) -> dict[str, str]:
     """A stand-in uv first on PATH, the test's own HOME, and Docker selected as the machine selects it."""
     stand_in = stand_in_uv(tmp_path / "uv-bin", shutil.which("uv"))
-    docker_variables = {name: os.environ[name] for name in DOCKER_SELECTION if name in os.environ}
-    # The test's HOME hides the machine's ~/.docker, where Docker Desktop keeps its compose plugin and context.
-    docker_variables.setdefault(DOCKER_CONFIG, str(Path.home() / ".docker"))
-    return {"PATH": f"{stand_in}{os.pathsep}{os.environ['PATH']}", "HOME": git_environ["HOME"], **docker_variables}
+    return {
+        "PATH": f"{stand_in}{os.pathsep}{os.environ['PATH']}",
+        "HOME": git_environ["HOME"],
+        **machine_docker_selection(),
+    }
 
 
 def ask(project: Path, environment: dict[str, str]) -> CommandResult:

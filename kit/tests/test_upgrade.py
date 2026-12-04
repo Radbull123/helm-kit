@@ -152,50 +152,11 @@ def test_command__when_the_release_it_lands_on_has_no_front_end__then_it_needs_n
         assert harness_head(project, install_environ) == {FIRST_RELEASE: first, NEXT_RELEASE: second}[lands_on]
 
 
-def stand_before_an_upgrade_to_a_front_end(host_project, released_kit, install_environ, front_end_release):
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    tag_release(released_kit, install_environ, front_end_release, NEXT_RELEASE)
-
-
-def stand_before_a_rollback_to_a_front_end(host_project, released_kit, install_environ, front_end_release):
-    tag_release(released_kit, install_environ, front_end_release, NEXT_RELEASE)
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    tag_release(released_kit, install_environ, release_files(standard="# STANDARD 3\n"), THIRD_RELEASE)
-    assert upgrade(host_project, install_environ, released_kit).exit_code == 0
-
-
 def stand_on_a_front_end_release_without_its_packages(host_project, released_kit, install_environ, front_end_release):
     """As an older helm-kit left it: the release is checked out and recorded, and `npm ci` never ran."""
     assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
     lock = {f"{FRONT_END_FOLDER}/{FRONT_END_LOCK}": UNUSED_LOCK_TEXT}
     stand_on_release(host_project, released_kit, install_environ, {**front_end_release, **lock}, NEXT_RELEASE)
-
-
-@pytest.mark.parametrize(
-    ("command", "stand_before_the_command"),
-    [
-        ("upgrade", stand_before_an_upgrade_to_a_front_end),
-        ("rollback", stand_before_a_rollback_to_a_front_end),
-        ("upgrade", stand_on_a_front_end_release_without_its_packages),
-    ],
-    ids=["upgrade", "rollback", "upgrade at the installed release"],
-)
-def test_command__when_node_is_outside_the_range_of_a_front_end_it_would_install__then_refused_before_writing(
-    host_project, released_kit, install_environ, command, stand_before_the_command
-):
-    front_end_release = {**release_files(standard="# STANDARD 2\n"), **front_end_manifest()}
-    stand_before_the_command(host_project, released_kit, install_environ, front_end_release)
-    before = project_files(host_project)
-    outdated_node = NodeAnswers(install_environ, node_version="20.18.9")
-
-    refused = run_helm_kit(
-        [command, "--project", str(host_project)], install_environ, released_kit, runner=outdated_node
-    )
-
-    assert refused.exit_code == 2, refused.text
-    assert f"node on PATH is 20.18.9; release {NEXT_RELEASE} needs node" in refused.text
-    assert "install Node.js ^20.19.0 || >=22.12.0" in refused.text
-    assert project_files(host_project) == before
 
 
 @pytest.mark.front_end
