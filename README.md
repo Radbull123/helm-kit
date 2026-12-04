@@ -605,7 +605,7 @@ Intake runs on the interactive Claude login of the profile. It reads the sources
     Control Plane: http://127.0.0.1:<web port>/
     Owner: http://helm-cp.localhost:<web port>/ (unlock with harness web unlock)
 
-The web port is `HELM_WEB_PORT` (default 18766) and the API's is `HELM_API_PORT` (default 18767); a second project's Control Plane gives its own at launch: `HELM_WEB_PORT=18770 HELM_API_PORT=18771 harness web`. The containers see only this project's `harness/` (read-only), the memory (read-only), the state folder (read-write), `.harness/project.json` (read-only) and, when it exists, `<project>/.env` (read-only), each at the path it has on the host. No profile folder, transcript or home folder is mounted.
+The web port is `HELM_WEB_PORT` (default 18766) and the API's is `HELM_API_PORT` (default 18767); a second project's Control Plane gives its own at launch: `HELM_WEB_PORT=18770 HELM_API_PORT=18771 harness web`. The containers see only this project's `harness/` (read-only), the memory (read-only), the state folder (read-only, but for its `control-pane/` folder, which is read-write), `.harness/project.json` (read-only) and, when it exists, `<project>/.env` (read-only), each at the path it has on the host. No profile folder, transcript or home folder is mounted.
 
 | Case | What you see |
 |---|---|

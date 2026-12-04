@@ -107,8 +107,9 @@ def mounts_of(folders: dict[Path, bool]) -> set[MountFact]:
 def test_containers__when_they_run__then_each_mounts_exactly_the_folders_its_service_lists_in_the_modes_it_lists(stack, service):
     project = stack.project
     wanted = {
-        "api": {project / "harness": False, project / MEMORY_FOLDER: False, project / ".harness" / "state": True,
-                project / ".harness" / "project.json": False, project / ".env": False},
+        "api": {project / "harness": False, project / MEMORY_FOLDER: False, project / ".harness" / "state": False,
+                project / ".harness" / "state" / "control-pane": True, project / ".harness" / "project.json": False,
+                project / ".env": False},
         "web": {},
     }
 

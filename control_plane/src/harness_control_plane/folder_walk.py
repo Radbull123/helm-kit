@@ -1,4 +1,4 @@
-"""How the host reaches a folder below the state folder, which the api container can write and so can swap for a link: through
+"""How the host reaches a folder below the state folder, where the api container can write and so swap a folder for a link: through
 descriptors, one real folder at a time, never through a path that was resolved before the walk."""
 
 from __future__ import annotations

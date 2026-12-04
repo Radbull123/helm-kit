@@ -33,11 +33,13 @@ services:
     command: [uvicorn, --factory, "harness_control_plane.serve:app", --host, 0.0.0.0, --port, "${HELM_API_PORT}", --no-proxy-headers,
               --no-access-log, --log-level, warning, --timeout-graceful-shutdown, "5"]
     ports: [{target: "${HELM_API_PORT}", published: "${HELM_API_PORT}", host_ip: 127.0.0.1}]
-    # The memory is read-only: only `harness owner` on the host writes it.
+    # The memory is read-only: only `harness owner` on the host writes it. So is the state folder, where host hooks keep their
+    # own files, but for its control-pane folder: the API's attempts log and owner calls, which harness web makes before this.
     volumes:
       - {<<: *bind, source: .., target: "${HELM_CP_PROJECT}/harness", read_only: true}
       - {<<: *bind, source: "${HELM_CP_MEMORY}", target: "${HELM_CP_MEMORY}", read_only: true}
-      - {<<: *bind, source: "${HELM_CP_STATE:?harness web sets it; start the Control Plane with harness web}", target: "${HELM_CP_STATE}"}
+      - {<<: *bind, source: "${HELM_CP_STATE:?harness web sets it; start the Control Plane with harness web}", target: "${HELM_CP_STATE}", read_only: true}
+      - {<<: *bind, source: "${HELM_CP_STATE}/control-pane", target: "${HELM_CP_STATE}/control-pane"}
       - {<<: *bind, source: "${HELM_CP_PROJECT}/.harness/project.json", target: "${HELM_CP_PROJECT}/.harness/project.json", read_only: true}
     healthcheck:
       <<: *health

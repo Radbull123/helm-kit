@@ -53,7 +53,7 @@ SETTINGS_FILE_TOO_LARGE = (
     "the settings file {path} is larger than {limit} bytes, and it lies where the Control Plane's api container can write, "
     "so it is not read; shorten it, or remove it to use the defaults"
 )
-SETTINGS_FILE_BYTE_LIMIT = 2**20  # the file holds a handful of short settings; the api container can write it, so the host reads no more
+SETTINGS_FILE_BYTE_LIMIT = 2**20  # the file holds a handful of short settings; it may lie where the api container writes, so the host reads no more
 FOLDER_KEYS = ("memory_root", "workspace_root")  # the settings that choose what the next start mounts
 LINK_ERRNOS = frozenset({errno.ELOOP, errno.ENOTDIR})  # what O_NOFOLLOW answers at a link
 SETTINGS_FILE_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK  # a link is refused, and a FIFO never blocks the host
@@ -104,7 +104,7 @@ class SettingsFileUnreadable(Exception):
 
 
 def read_settings_file(settings_file: Path, state_dir: Path | None) -> str | None:
-    """The file's text, None when there is no file. The api container can write the state folder, so the host reaches the
+    """The file's text, None when there is no file. The api container can write below the state folder, so the host reaches the
     file through its folder's descriptor, never follows a link, and refuses anything but a regular file."""
     path = settings_file.expanduser()
     anchor = state_dir if state_dir is not None and path.parent.is_relative_to(state_dir) else path.parent
