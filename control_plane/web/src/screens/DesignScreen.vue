@@ -10,6 +10,7 @@ import Label from '../components/Label.vue';
 import ListCell from '../components/ListCell.vue';
 import { BTN_BASE, BTN_LOOKS, CARDS_LOOK, FOCUS_LOOK, LABEL_LOOKS, MONO_LOOK, PILL_LOOKS, PRI_LOOKS } from '../components/looks';
 import Note from '../components/Note.vue';
+import OwnerAccess from '../components/OwnerAccess.vue';
 import Page from '../components/Page.vue';
 import Pill from '../components/Pill.vue';
 import Pri from '../components/Pri.vue';
@@ -25,11 +26,12 @@ import TopBar from '../components/TopBar.vue';
 import PartSample from '../design/PartSample.vue';
 import {
   BOOK_RULES, CELL_HEADINGS, colourTokens, lookNames, SAMPLE_CARDS, SAMPLE_EXTERNAL_LINK, SAMPLE_FACTS, SAMPLE_NAV, SAMPLE_NAV_CURRENT,
-  SAMPLE_PROBLEMS, SAMPLE_ROWS, SAMPLE_SECTIONS, SAMPLE_TOOL_ROWS, UNLISTED_PRIORITIES, UNLISTED_STATUS,
+  SAMPLE_LOCK_REFUSAL, SAMPLE_OWNER_LINES, SAMPLE_PROBLEMS, SAMPLE_ROWS, SAMPLE_SECTIONS, SAMPLE_TOOL_ROWS, UNLISTED_PRIORITIES, UNLISTED_STATUS,
 } from '../design/samples';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import type { ListCellKind } from '../lists/listColumns';
 import type { SortDirection } from '../lists/sortChoice';
+import { PRIMARY_BUTTON_LOOK, WORDS_BOX_LOOK } from '../owner/ownerLooks';
 import { QUESTIONS_PATH } from '../paths';
 import themeText from '../styles/theme.css?raw';
 
@@ -76,7 +78,9 @@ function sortAddress(kind: ListCellKind, position: number): string | undefined {
     <PartSample title="Button looks" :parts="[]">
       <div class="flex flex-wrap gap-2">
         <button v-for="look in buttonLooks" :key="look" type="button" :class="[BTN_BASE, BTN_LOOKS[look], FOCUS_LOOK]">{{ look }}</button>
+        <button type="button" :class="PRIMARY_BUTTON_LOOK">Approve</button>
       </div>
+      <textarea readonly aria-label="The owner's words box" :class="WORDS_BOX_LOOK">Retry once, then email the creator.</textarea>
     </PartSample>
     <PartSample title="Links" :parts="['TextLink']">
       <div class="flex flex-wrap gap-4 text-[13.5px]">
@@ -127,6 +131,10 @@ function sortAddress(kind: ListCellKind, position: number): string | undefined {
         <Foot>Read-only view of team-memory, read at 2026-01-10 09:00:00.</Foot>
       </div>
       <ScreenProblem v-for="(problem, kind) in SAMPLE_PROBLEMS" :key="kind" :problem="problem" />
+    </PartSample>
+    <PartSample title="Owner access line" :parts="['OwnerAccess']" note="Its four states, then the unlocked line with a refused Lock. Nothing here listens to Lock.">
+      <OwnerAccess v-for="(line, state) in SAMPLE_OWNER_LINES" :key="state" v-bind="line" />
+      <OwnerAccess v-bind="SAMPLE_OWNER_LINES.unlocked" :refusal="SAMPLE_LOCK_REFUSAL" />
     </PartSample>
   </Page>
 </template>

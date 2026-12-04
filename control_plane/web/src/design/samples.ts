@@ -5,6 +5,7 @@ import type { RecordReply } from '../api/resources';
 import type { CardModel } from '../cards/cardOf';
 import type { NavItem } from '../frame';
 import type { ListCellKind } from '../lists/listColumns';
+import type { OwnerLineProps, OwnerLineState } from '../owner/ownerLine';
 
 export const BOOK_RULES: readonly string[] = [
   'Near-black ground, one step lighter for cards, one more for raised parts. No pure white, no pure black.',
@@ -129,3 +130,15 @@ export const SAMPLE_PROBLEMS: { readonly [Kind in ApiProblem['kind']]: Extract<A
   refused: { kind: 'refused', status: 403 },
   'server-down': { kind: 'server-down' },
 };
+
+const SAMPLE_UNLOCK_ADDRESS = 'http://helm-cp.localhost:18800/unlock';
+/** The owner access line in each of its four states; a state added to OwnerLineState stops vue-tsc until it has a sample. */
+export const SAMPLE_OWNER_LINES: Readonly<Record<OwnerLineState, OwnerLineProps>> = {
+  'writes-off': { access: { writes: 'off', env_file: '~/project/.env' }, onOwnerHost: true, unlockAddress: SAMPLE_UNLOCK_ADDRESS, locking: false },
+  'off-owner-host': { access: { writes: 'on', env_file: null }, onOwnerHost: false, unlockAddress: SAMPLE_UNLOCK_ADDRESS, locking: false },
+  'no-login': { access: { writes: 'on', env_file: null }, session: { state: 'locked', ends_at: null }, onOwnerHost: true,
+    unlockAddress: SAMPLE_UNLOCK_ADDRESS, locking: false },
+  unlocked: { access: { writes: 'on', env_file: null }, session: { state: 'unlocked', ends_at: '2026-01-10T18:00:00Z' }, onOwnerHost: true,
+    unlockAddress: SAMPLE_UNLOCK_ADDRESS, locking: false },
+};
+export const SAMPLE_LOCK_REFUSAL = 'The owner token is out of date; reload the page and press Lock again.';
