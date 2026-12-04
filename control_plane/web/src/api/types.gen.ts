@@ -359,11 +359,16 @@ export interface components {
             related: components["schemas"]["RelatedRecord"][];
             /** Sections */
             sections: components["schemas"]["Section"][];
+            /**
+             * Statement
+             * @description A decision's statement, its Decision section; null for every other kind. The record's text, whole.
+             */
+            statement: string | null;
             /** Status */
             status: string | null;
             /**
              * Title
-             * @description The title the record writes, or null when it writes none. The record's text, whole.
+             * @description The title the record writes, or null when it writes none; a decision whose heading only repeats its statement writes none. The record's text, whole.
              */
             title: string | null;
         };
@@ -399,11 +404,16 @@ export interface components {
              * @enum {string}
              */
             relation: "tasks" | "questions" | "decisions" | "escalations" | "evidence" | "actions" | "mentioned_in";
+            /**
+             * Statement
+             * @description A decision's statement, its Decision section; null for every other kind. The record's text, whole.
+             */
+            statement: string | null;
             /** Status */
             status: string | null;
             /**
              * Title
-             * @description The title the record writes, or null when it writes none. The record's text, whole.
+             * @description The title the record writes, or null when it writes none; a decision whose heading only repeats its statement writes none. The record's text, whole.
              */
             title: string | null;
         };

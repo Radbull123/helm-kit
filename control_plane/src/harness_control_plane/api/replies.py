@@ -24,7 +24,9 @@ class RecordRef(FrozenModel):
 
 class RecordSummary(RecordRef):
     module: str
-    title: str | None = Field(description="The title the record writes, or null when it writes none. " + WHOLE_TEXT)
+    title: str | None = Field(description="The title the record writes, or null when it writes none; a decision whose heading only "
+                                          "repeats its statement writes none. " + WHOLE_TEXT)
+    statement: str | None = Field(description="A decision's statement, its Decision section; null for every other kind. " + WHOLE_TEXT)
     status: str | None
     recorded_at: str | None
     created_at: str | None

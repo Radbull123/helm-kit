@@ -17,7 +17,7 @@ from harness_control_plane.settings import WebSettings
 
 def summary_of(record: Record) -> RecordSummary:
     """A record's own fields as a reply names them; a value the record leaves out is null, never ""."""
-    return RecordSummary(id=record.id, kind=record.kind, module=record.module, title=record.own_title,
+    return RecordSummary(id=record.id, kind=record.kind, module=record.module, title=record.own_title, statement=record.statement,
                          status=record.status or None, recorded_at=record.recorded_at or None,
                          created_at=record.created_at or None, created_source=record.created_source, fields=record.front)
 

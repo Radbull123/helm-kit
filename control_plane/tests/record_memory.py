@@ -16,6 +16,16 @@ FIXED_DATE_ENVIRON = {"GIT_AUTHOR_DATE": "2026-02-01T08:00:00Z", "GIT_COMMITTER_
 TASK_CREATED_AT = "2026-02-01T08:00:00Z"
 
 
+# D-T-9002 writes no title: its heading is its statement on one line. The statement runs over two lines, with a doubled
+# space, and to 244 characters, past the 220 a list cuts a title at.
+UNTITLED_STATEMENT = ("Send each invoice by registered mail to the billing address on file,\n"
+                      "and keep  the postal receipt with the invoice copy, so that a dispute about delivery is answered from the "
+                      "receipt alone, whatever the customer remembers of the day it arrived.")
+UNTITLED_HEADING = ("Send each invoice by registered mail to the billing address on file, and keep the postal receipt with the invoice "
+                    "copy, so that a dispute about delivery is answered from the receipt alone, whatever the customer remembers of "
+                    "the day it arrived.")
+
+
 def record_text(front: Mapping[str, str], body: str) -> str:
     """A memory record file: `key: value` front matter between fences, then the body."""
     return "---\n" + "".join(f"{key}: {value}\n" for key, value in front.items()) + "---\n" + body
@@ -46,7 +56,7 @@ RECORD_MEMORY_FILES = {
     "decisions/D-T-9002.md": record_text(
         {"id": "D-T-9002", "status": "pending-review", "category": "process", "decided_by": "lead",
          "recorded_at": "2026-03-05T09:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-05"},
-        "# D-T-9002 · Invoices are sent by mail\n\n## Decision\nSend them by mail.\n"),
+        f"# D-T-9002 · {UNTITLED_HEADING}\n\n## Decision\n{UNTITLED_STATEMENT}\n"),
     "escalations/E-9001.md": record_text(
         {"id": "E-9001", "status": "open", "question": "Q-billing-9001", "module": MODULE,
          "recorded_at": "2026-03-01T12:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
