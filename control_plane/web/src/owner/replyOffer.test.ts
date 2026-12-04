@@ -15,6 +15,8 @@ function target(overrides: Partial<ReplyTargetReply>): ReplyTargetReply {
 }
 
 const OWNER_QUESTION = target({});
+// An escalation is shown as its question but bound to the escalation record: an answer is on the question shown, not the bound id.
+const ESCALATION = target({ type: 'escalation', id: 'Q-billing-9103', bound_id: 'E-9103', bound_kind: 'escalation', bound_section: 'Escalation' });
 // A held default shows the question and binds the decision it holds: a verdict is on the decision.
 const HELD_DEFAULT = target({ type: 'held-default', id: 'Q-billing-9105', bound_id: 'D-T-9105', bound_kind: 'decision', bound_section: 'Decision',
   bound_text: 'Archive after a year.', rec_tag: HELD_TAG, digest_day: '2026-11-05', verdict: true });
@@ -22,7 +24,7 @@ const LISTED_DECISION = target({ type: 'decision', id: 'D-T-9102', bound_id: 'D-
   rec_tag: 'rec:dd0a9124', digest_day: '2026-11-05', verdict: true });
 
 test.each<[string, ReplyTargetReply, ReplyOffer]>([
-  ['a question with no bound text', target({ rec_tag: 'rec:none' }), { open: false, reason: 'no-bound-text' }],
+  ['a target with no bound text', target({ ...LISTED_DECISION, rec_tag: 'rec:none', digest_day: null }), { open: false, reason: 'no-bound-text' }],
   ['a decision no digest lists yet', target({ ...LISTED_DECISION, digest_day: null }), { open: false, reason: 'not-open' }],
   ['a listed decision the team recommends', LISTED_DECISION, { open: true, approve: 'ok', own: ['no', 'clarify'] }],
   ['an owner question the team recommends', OWNER_QUESTION, { open: true, approve: 'approve', own: ['answer', 'partial'] }],
@@ -32,9 +34,9 @@ test.each<[string, ReplyTargetReply, ReplyOffer]>([
 });
 
 test.each<[ReplyChoice, ReplyTargetReply, ActionFields]>([
-  ['approve', OWNER_QUESTION, { kind: 'answer', question_id: 'Q-billing-9101', mode: 'approve', rec_tag: QUESTION_TAG }],
-  ['answer', OWNER_QUESTION, { kind: 'answer', question_id: 'Q-billing-9101', mode: 'answer', rec_tag: QUESTION_TAG, words: WORDS }],
-  ['partial', OWNER_QUESTION, { kind: 'answer', question_id: 'Q-billing-9101', mode: 'partial', rec_tag: QUESTION_TAG, words: WORDS }],
+  ['approve', ESCALATION, { kind: 'answer', question_id: 'Q-billing-9103', mode: 'approve', rec_tag: QUESTION_TAG }],
+  ['answer', ESCALATION, { kind: 'answer', question_id: 'Q-billing-9103', mode: 'answer', rec_tag: QUESTION_TAG, words: WORDS }],
+  ['partial', ESCALATION, { kind: 'answer', question_id: 'Q-billing-9103', mode: 'partial', rec_tag: QUESTION_TAG, words: WORDS }],
   ['ok', HELD_DEFAULT, { kind: 'verdict', decision_id: 'D-T-9105', verdict: 'ok', rec_tag: HELD_TAG }],
   ['no', HELD_DEFAULT, { kind: 'verdict', decision_id: 'D-T-9105', verdict: 'no', rec_tag: HELD_TAG, words: WORDS }],
   ['clarify', HELD_DEFAULT, { kind: 'verdict', decision_id: 'D-T-9105', verdict: 'clarify', rec_tag: HELD_TAG, words: WORDS }],
