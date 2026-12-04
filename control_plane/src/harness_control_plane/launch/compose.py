@@ -173,7 +173,8 @@ def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
     if protected := next((folder for folder in host_run_folders
                           if mounts.state.is_relative_to(folder) or folder.is_relative_to(mounts.state)), None):
         reasons.append(STATE_HOLDS_HOST_CODE.format(state=mounts.state, protected=protected))
-    if mounts.lock_folder.resolve().is_relative_to(mounts.state):  # resolved as the state folder is, so a link cannot hide it
+    # Only `.harness` is resolved, so a link there cannot hide the lock folder, and a link at the lock folder is never followed.
+    if ((mounts.project / PROJECT_FOLDER_NAME).resolve() / LOCK_FOLDER).is_relative_to(mounts.state):
         reasons.append(STATE_HOLDS_LOCKS.format(state=mounts.state, lock_folder=mounts.lock_folder))
     if mounts.state.is_relative_to(mounts.memory):  # true for equal folders too
         reasons.append(OVERLAP.format(state=mounts.state, memory=mounts.memory, fix=STATE_INSIDE_MEMORY))

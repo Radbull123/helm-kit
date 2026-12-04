@@ -796,6 +796,21 @@ def test_harness_web__when_the_lock_or_its_folder_is_not_what_it_makes__then_it_
     assert stand_in_docker.up_calls() == []
 
 
+def test_harness_web__when_the_lock_folder_is_a_link_to_itself__then_it_refuses_naming_it_without_a_traceback(
+    project, web_environ, stand_in_docker
+):
+    lock_folder = lock_file(project).parent
+    lock_folder.symlink_to(lock_folder.name)  # only the owner can plant it: no folder can be reached through it
+
+    refused = run_web(project, web_environ)
+
+    assert refused.exit_code == 2, refused
+    assert all(part in refused.stderr for part in (str(lock_folder), "run harness web again")), refused
+    assert "Traceback" not in refused.stderr
+    assert lock_folder.is_symlink()
+    assert stand_in_docker.up_calls() == []
+
+
 @pytest.mark.skipif(
     os.geteuid() == 0, reason="REL-045 quality review: chmod(0) does not deny root, so this test would not remove the permission it needs"
 )
