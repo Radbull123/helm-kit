@@ -99,7 +99,7 @@ SCRUB_MEMORY_FILES = {
         "answered_by": SECRET, "answered_at": "2026-03-02T10:00:00Z"}, "Keep the file.\n"),  # 11 answered_by
     "inbox/helm/Q-billing-9003.md": record_text({"id": "Q-billing-9003", "status": "open", "module": MODULE, "tags": "[owner]",
         "recorded_at": "2026-03-01T11:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
-        f"# Q-billing-9003 · Who signs the invoice?\n\n## Question\nWhich person?\n\n## What the team would do\nAsk {SECRET} first.\n"),  # 22 an owner reply's bound text
+        f"# Q-billing-9003 · Who signs the invoice?\n\n## Question\nWhich person?\n\n## What the team would do\nAsk {SECRET} first.\n"),  # 23 an owner reply's bound text
     "outbox/billing/D-T-9002.corrected.md": record_text({"replaces": REPLACED_DECISION, "decision": SECRET}, ""),  # 12 correction's decision
     # Case 22 is caught by the /r pages and by q only: /api scrubs a reply again when it renders it.
     "decisions/D-T-9001.md": record_text({"id": "D-T-9001", "status": "active",
