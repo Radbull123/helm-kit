@@ -128,11 +128,10 @@ def docker_pane_environ(tmp_path: Path, git_environ: dict[str, str]) -> dict[str
 @pytest.fixture(scope="session")
 def no_stack_left_by_an_earlier_run(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> None:
     """Fails before anything is built while a stack an earlier run started still runs: a run that was killed cannot stop its own,
-    and only the run that started a stack may remove it. A stack counts when its project folder lies under pytest's temporary root."""
+    and only the run that started a stack may remove it. A stack counts when its project folder lies under pytest's temporary
+    root, or under the --basetemp folder when one is given."""
     require_docker_daemon()
     guard_root = leftover_guard_root(request.config.option.basetemp, tmp_path_factory.getbasetemp())
-    if guard_root is None:
-        return
     stacks_left = running_stacks_under(guard_root, dict(os.environ))
     if stacks_left:
         pytest.fail("\n".join(LEFT_BEHIND.format(name=name, folder=folder) for name, folder in stacks_left.items()))

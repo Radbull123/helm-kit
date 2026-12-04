@@ -38,11 +38,11 @@ def docker_environ(folder: Path, home: str) -> dict[str, str]:
     return {**launch_environ(folder, home), "DOCKER_CONFIG": os.environ.get("DOCKER_CONFIG", str(Path.home() / ".docker")), **forwarded}
 
 
-def leftover_guard_root(explicit_basetemp: str | Path | None, run_folder: Path) -> Path | None:
-    """Where the leftover-stack guard looks: the folder holding every run of pytest's own temporary root, or nowhere when the
-    owner gave --basetemp, because that folder's parent is the owner's to choose and could hold a pane the suite never started."""
+def leftover_guard_root(explicit_basetemp: str | Path | None, run_folder: Path) -> Path:
+    """Where the leftover-stack guard looks: the folder holding every run of pytest's own temporary root, or, when the owner gave
+    --basetemp, only that folder, because its parent is the owner's to choose and could hold a pane the suite never started."""
     if explicit_basetemp is not None:
-        return None
+        return run_folder
     return run_folder.parent
 
 
