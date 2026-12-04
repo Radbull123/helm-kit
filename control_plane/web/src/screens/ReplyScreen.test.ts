@@ -65,13 +65,13 @@ test.each<[string, string, ScriptedReply, string]>([
   ]);
 });
 
-test.each<[string, ScriptedReply, string]>([
-  ['refused for its confirm', refusedFor(403, 'confirm'), 'does not match the preview'],
-  ['refused as spent', refusedFor(409, 'confirm spent'), 'already used'],
-  ['refused by the hand-off', refusedFor(409, 'cli', HAND_OFF), HAND_OFF],
-  ['written', WRITTEN, 'Helm will post'],
-  ['stopped part-way', ok(cliResult({ status: 'stopped', reason: 'the second commit failed' })), 'Part of this was written'],
-])('replyScreen__when_the_write_is_%s__then_the_screen_says_what_happened', async (_case, answer, says) => {
+test.each<[string, ScriptedReply, string, string]>([
+  ['refused for its confirm', refusedFor(403, 'confirm'), 'does not match the preview', 'Not written'],
+  ['refused as spent', refusedFor(409, 'confirm spent'), 'already used', 'Not written'],
+  ['refused by the hand-off', refusedFor(409, 'cli', HAND_OFF), HAND_OFF, 'Not written'],
+  ['written', WRITTEN, 'Helm will post', 'Written'],
+  ['stopped part-way', ok(cliResult({ status: 'stopped', reason: 'the second commit failed' })), 'Part of this was written', 'Stopped part-way'],
+])('replyScreen__when_the_write_is_%s__then_the_screen_says_what_happened', async (_case, answer, says, landsOn) => {
   const sent = scriptApi(replies(PREVIEWED, answer));
   const { router, global } = await screenSetup(replyPath(DECISION_ID), OWNER_PLACE);
   const screen = mount(ReplyScreen, { props: { id: DECISION_ID }, global });
@@ -84,6 +84,8 @@ test.each<[string, ScriptedReply, string]>([
   await Promise.all([writeIt.trigger('click'), writeIt.trigger('click')]);  // a double click: both land before any answer
 
   await vi.waitFor(() => expect(screen.text()).toContain(says));
-  expect([confirmStep.includes(`${DECISION_ID} · ok`) && confirmStep.includes(SHOWN_TAG), sentTo(sent, WRITES), heldInTheBrowser(CONFIRM, router)])
-    .toEqual([true, [{ kind: 'verdict', decision_id: DECISION_ID, verdict: 'ok', rec_tag: SHOWN_TAG, csrf: CSRF, confirm: CONFIRM }], false]);
+  const writeButtonsLeft = screen.findAll('button').filter((button) => button.text() === 'Write it').length;
+  expect([confirmStep.includes(`${DECISION_ID} · ok`) && confirmStep.includes(SHOWN_TAG), sentTo(sent, WRITES), heldInTheBrowser(CONFIRM, router),
+    screen.get('h1').text(), writeButtonsLeft])
+    .toEqual([true, [{ kind: 'verdict', decision_id: DECISION_ID, verdict: 'ok', rec_tag: SHOWN_TAG, csrf: CSRF, confirm: CONFIRM }], false, landsOn, 0]);
 });
