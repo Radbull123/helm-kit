@@ -1,4 +1,4 @@
-"""One real stack, looked at from outside and from inside: the page, the published ports, the mounts, the environment, the address unlock prints and the memory's read-only mount."""
+"""One real stack, looked at from outside and from inside: the page, the app's compiled sources, the published ports, the mounts, the environment, the address unlock prints and the memory's read-only mount."""
 
 from __future__ import annotations
 
@@ -83,6 +83,17 @@ def test_harness_web__when_the_web_folder_holds_packages_an_earlier_release_inst
 
     assert (page.status, memory.status) == (200, 200)
     assert MODULE.encode() in memory.body
+
+
+def test_web_container__when_its_image_holds_only_the_runtime_packages__then_vite_compiles_the_app_s_sources(stack):
+    host = f"{LOOPBACK}:{stack.web_port}"
+
+    component, styles = fetch(stack.web_port, "/src/App.vue", host), fetch(stack.web_port, "/src/styles/theme.css", host)
+
+    # Compiled, a component is JavaScript with no <template> left, and the stylesheet holds Tailwind's output, not its @theme rule.
+    assert (component.status, component.headers.get("content-type", "").startswith("text/javascript"),
+            b"<template>" in component.body) == (200, True, False), component.body
+    assert (styles.status, b"--color-bg" in styles.body, b"@theme" in styles.body) == (200, True, False), styles.body
 
 
 @pytest.mark.parametrize("service", SERVICES)
