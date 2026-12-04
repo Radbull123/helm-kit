@@ -22,3 +22,7 @@ test.each<[string, string]>([
   const problem: ApiProblem = { kind: 'refused', status: 403, reason, detail: CLI_REASON };
   expect(refusalSentence(problem, OWNER_ORIGIN)).toContain(words);
 });
+
+test('refusalSentence__when_the_api_does_not_answer__then_the_sentence_says_nothing_is_known_about_the_attempt', () => {
+  expect(refusalSentence({ kind: 'server-down' }, OWNER_ORIGIN)).toContain('nothing is known');
+});
