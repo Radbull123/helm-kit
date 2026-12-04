@@ -23,6 +23,7 @@ DOCKER_MISSING = (
     "compose plugin, then run harness web again"
 )
 COMPOSE_MISSING = "docker compose is not available ({detail}); install the Docker Compose plugin: https://docs.docker.com/compose/install/"
+NO_SERVER_VERSION = "docker info gave no server version"
 DAEMON_DOWN = "the docker daemon is not running ({detail}); start Docker Desktop or the docker service, then run harness web again"
 OWNERSHIP_BROKEN = (
     "docker runs rootless or with user-namespace remapping ({option}), so the Control Plane's containers cannot act as your "
@@ -100,10 +101,10 @@ def docker_problems(environ: Mapping[str, str]) -> list[str]:
     if (problem := cli_problem(environ)) is not None:
         return [problem]
     answered = run_tool(["docker", "info", "--format", "{{json .}}"], environ)
+    if answered.exit_code != 0:
+        return [DAEMON_DOWN.format(detail=answered.detail)]
     try:
         info = DockerInfo.model_validate_json(answered.stdout)
     except ValidationError:
-        info = None
-    if answered.exit_code != 0 or info is None:
-        return [DAEMON_DOWN.format(detail=answered.detail)]
+        return [DAEMON_DOWN.format(detail=NO_SERVER_VERSION)]  # docker exited 0, so its stdout is no sentence to quote
     return engine_problems(info)

@@ -571,7 +571,8 @@ def test_harness_web__when_the_daemon_gives_no_server_version__then_it_refuses_a
     refused = run_web(project, web_environ)
 
     assert refused.exit_code == 2, refused
-    assert "the docker daemon is not running" in refused.stderr
+    assert "the docker daemon is not running (docker info gave no server version)" in refused.stderr
+    assert "OSType" not in refused.stderr  # not the whole JSON line docker printed
     assert stand_in_docker.up_calls() == []
 
 
