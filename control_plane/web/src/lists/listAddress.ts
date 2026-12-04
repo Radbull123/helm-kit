@@ -35,13 +35,13 @@ function characters(text: string): readonly string[] {
 
 function readField(query: LocationQuery, name: string, field: AddressField): ChosenField {
   // The first value given that is not blank, as the old pages read a repeated name.
-  const written = writtenValues(query, name)[0] ?? '';
+  const given = writtenValues(query, name);
+  const written = given[0] ?? '';
   switch (field.kind) {
     case 'choice':
       return field.values.includes(written) ? written : field.fallback;
     case 'choices': {
       // Every offered value given, in the offered order, as the old waiting page read its repeated `type`.
-      const given = writtenValues(query, name);
       return field.values.filter((value) => given.includes(value));
     }
     case 'switch':
