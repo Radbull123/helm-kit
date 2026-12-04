@@ -19,7 +19,25 @@ from httpx2 import Response
 from pydantic import BaseModel, ConfigDict
 
 from control_plane.tests.control_plane_runs import NEVER_DUE_SECONDS, PUBLIC_PORT, TEST_OWNER_KEY
-from control_plane.tests.owner_memory import OWNER_QUESTION, QUESTION_TAG, SHOWN_TAG, VERDICT_ON
+from control_plane.tests.owner_memory import (
+    ANSWERED_QUESTION,
+    DECISION_TEXT,
+    DIGEST_DAY,
+    DIGIT_TAG,
+    DIGIT_TAG_QUESTION,
+    DIGIT_TAG_TEXT,
+    OUTSIDE_TAG,
+    OUTSIDE_TEXT,
+    OUTSIDE_WAITING,
+    OWNER_QUESTION,
+    QUESTION_TAG,
+    QUESTION_TEXT,
+    SHOWN_TAG,
+    UNLISTED_DECISION,
+    UNLISTED_TAG,
+    UNLISTED_TEXT,
+    VERDICT_ON,
+)
 from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers by being imported
     ACCESS,
     COOKIE_NAME,
@@ -30,6 +48,7 @@ from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers
     PREVIEWED,
     PREVIEWS,
     SESSION,
+    TARGETS,
     UNLOCK,
     WRITES,
     WRITTEN,
@@ -77,12 +96,18 @@ PAGE_UNLOCK, PAGE_LOCK = "/owner/unlock", "/owner/lock"
 NOT_FOUND = {"type": "about:blank", "title": "Not Found", "status": 404}
 LOCKED = {"state": "locked", "csrf": None, "ends_at": None}
 CSRF_SHAPE = re.compile("[0-9a-f]{64}")
-# Every owner door that does not exist without a key; Task 7 adds the target read.
-OWNER_SURFACE = [pytest.param("POST", UNLOCK, id="unlock"), pytest.param("GET", SESSION, id="the session read")]
-# Every owner read asked the wrong way, and the check that refuses it; Task 7 adds the target read's two.
+# Every owner door that does not exist without a key.
+OWNER_SURFACE = [
+    pytest.param("POST", UNLOCK, id="unlock"),
+    pytest.param("GET", SESSION, id="the session read"),
+    pytest.param("GET", f"{TARGETS}/{VERDICT_ON}", id="the target read"),
+]
+# Every owner read asked the wrong way, and the check that refuses it.
 READ_REFUSALS = [
     pytest.param(SESSION, {"Host": LOOPBACK_HOST}, "host", id="the session read on another host"),
     pytest.param(SESSION, {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the session read from another site"),
+    pytest.param(f"{TARGETS}/{VERDICT_ON}", {"Host": LOOPBACK_HOST}, "host", id="the target read on another host"),
+    pytest.param(f"{TARGETS}/{VERDICT_ON}", {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the target read from another site"),
 ]
 
 
@@ -587,8 +612,8 @@ def test_write__when_the_cli_answered__then_the_next_read_shows_memory_as_the_cl
     assert (before, client.get(f"/api/decisions/{VERDICT_ON}").json()["status"]) == ("pending-review", "active")
 
 
-# Reads a browser makes while unlocked; none may carry a secret of the login. Task 7 adds the target read.
-OWNER_FLOW_READS = [ACCESS, "/api/memory", f"/api/decisions/{VERDICT_ON}"]
+# Reads a browser makes while unlocked; none may carry a secret of the login.
+OWNER_FLOW_READS = [ACCESS, "/api/memory", f"/api/decisions/{VERDICT_ON}", f"{TARGETS}/{VERDICT_ON}"]
 
 
 class OwnerFlow(BaseModel):
@@ -647,3 +672,76 @@ def test_owner_log__when_an_owner_flow_is_carried_out__then_it_holds_no_secret_a
     log_text = (owner_project.workspace_root / ATTEMPTS_FILE).read_text()
 
     assert [name for name, secret in {**flow.secrets, "words": OWNER_WORDS}.items() if secret in log_text] == []
+
+
+QUESTION_SECTION = "What the team would do"
+DECISION_SECTION = "Decision"
+
+
+def action_of(target: dict[str, object], csrf: str) -> dict[str, str]:
+    """What a reply to the target posts: a verdict on the bound decision, or an answer to the question shown, with the tag as read."""
+    if target.get("verdict"):
+        return {"kind": "verdict", "decision_id": str(target.get("bound_id")), "verdict": "ok", "rec_tag": str(target.get("rec_tag")), "csrf": csrf}
+    return {"kind": "answer", "question_id": str(target.get("id")), "mode": "approve", "rec_tag": str(target.get("rec_tag")), "csrf": csrf}
+
+
+@pytest.mark.parametrize(("record_id", "target"), [
+    pytest.param(VERDICT_ON, {"type": "decision", "id": VERDICT_ON, "bound_id": VERDICT_ON, "bound_kind": "decision", "bound_section": DECISION_SECTION,
+                              "bound_text": DECISION_TEXT, "rec_tag": SHOWN_TAG, "digest_day": DIGEST_DAY, "recommends": True, "verdict": True},
+                 id="a decision a digest lists"),
+    pytest.param(OWNER_QUESTION, {"type": "owner-question", "id": OWNER_QUESTION, "bound_id": OWNER_QUESTION, "bound_kind": "question",
+                                  "bound_section": QUESTION_SECTION, "bound_text": QUESTION_TEXT, "rec_tag": QUESTION_TAG, "digest_day": None,
+                                  "recommends": True, "verdict": False}, id="an owner question"),
+    pytest.param(OUTSIDE_WAITING, {"type": "open-question", "id": OUTSIDE_WAITING, "bound_id": OUTSIDE_WAITING, "bound_kind": "question",
+                                   "bound_section": QUESTION_SECTION, "bound_text": OUTSIDE_TEXT, "rec_tag": OUTSIDE_TAG, "digest_day": None,
+                                   "recommends": True, "verdict": False}, id="an open question Waiting for you does not list"),
+    pytest.param(UNLISTED_DECISION, {"type": "decision", "id": UNLISTED_DECISION, "bound_id": UNLISTED_DECISION, "bound_kind": "decision",
+                                     "bound_section": DECISION_SECTION, "bound_text": UNLISTED_TEXT, "rec_tag": UNLISTED_TAG, "digest_day": None,
+                                     "recommends": True, "verdict": True}, id="a decision no digest lists yet"),
+    pytest.param(DIGIT_TAG_QUESTION, {"type": "owner-question", "id": DIGIT_TAG_QUESTION, "bound_id": DIGIT_TAG_QUESTION, "bound_kind": "question",
+                                      "bound_section": QUESTION_SECTION, "bound_text": DIGIT_TAG_TEXT, "rec_tag": DIGIT_TAG, "digest_day": None,
+                                      "recommends": True, "verdict": False}, id="a bound text whose tag is all digits"),
+])
+def test_owner_target__when_a_record_can_be_replied_to__then_it_names_the_bound_text_its_tag_and_type(owner_project, owner_key_set, record_id, target):
+    runner = ScriptedRunner()
+    client = owner_client(owner_app(owner_project, runner=runner))
+    login = log_in(client, time.time())
+
+    read = client.get(f"{TARGETS}/{record_id}", headers=login.headers())
+    action = action_of(read.json(), login.csrf)
+    written = post_form(client, WRITES, {**action, "confirm": preview_confirm(client, login, action)}, login.headers())
+
+    assert (read.status_code, read.json(), written.status_code, [call.action.rec_tag for call in runner.writes()]) == (
+        200, target, 200, [target["rec_tag"]])
+
+
+def no_cookie(client: TestClient, login: OwnerLogin) -> dict[str, str]:
+    return {}
+
+
+def a_cookie_after_a_lock(client: TestClient, login: OwnerLogin) -> dict[str, str]:
+    assert post_form(client, LOCK, {"csrf": login.csrf}, login.headers()).status_code == 200
+    return login.headers()
+
+
+@pytest.mark.parametrize("sent", [no_cookie, a_cookie_after_a_lock], ids=["no cookie", "the cookie after a lock"])
+def test_owner_target__when_no_live_login_asks__then_it_is_refused_for_the_session(owner_project, owner_key_set, sent):
+    client = owner_client(owner_app(owner_project))
+    headers = sent(client, log_in(client, time.time()))
+    lines_before = len(attempt_results(owner_project))
+
+    refused = client.get(f"{TARGETS}/{VERDICT_ON}", headers=headers)
+
+    assert (refused.status_code, refused.json().get("reason")) == (403, "session")
+    assert attempt_results(owner_project)[lines_before:] == ["refused: session"]
+
+
+@pytest.mark.parametrize("record_id", [ANSWERED_QUESTION, "Q-billing-9999"], ids=["an answered question", "an unknown id"])
+def test_owner_target__when_nothing_binds_to_the_record__then_it_is_not_found(owner_project, owner_key_set, record_id):
+    client = owner_client(owner_app(owner_project))
+    login = log_in(client, time.time())
+    lines_before = len(attempt_results(owner_project))
+
+    missing = client.get(f"{TARGETS}/{record_id}", headers=login.headers())
+
+    assert (missing.status_code, missing.json(), attempt_results(owner_project)[lines_before:]) == (404, NOT_FOUND, [])

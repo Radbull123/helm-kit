@@ -6,14 +6,14 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import assert_never
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.status import HTTP_404_NOT_FOUND
 
 from harness_control_plane.api.owner_forms_doc import LOCK_FORM, PREVIEW_FORM, UNLOCK_FORM, WRITE_FORM, form_body
-from harness_control_plane.api.owner_replies import OwnerSessionReply, PreviewReply
-from harness_control_plane.api.problems import PROBLEM_RESPONSES, problem_response, problem_responses
-from harness_control_plane.api.responses import OwnerJSONResponse
+from harness_control_plane.api.owner_replies import OwnerSessionReply, PreviewReply, ReplyTargetReply, owner_target
+from harness_control_plane.api.problems import PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES, problem_response, problem_responses
+from harness_control_plane.api.responses import REC_TAG_FIELD, OwnerJSONResponse
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.owner.forms import CONFIRM_FIELD, CSRF_FIELD, owner_form, unlock_code
 from harness_control_plane.owner.gate import CONFIRM_REFUSED, CONFIRM_SPENT, UNLOCK_REFUSALS, OwnerGate
@@ -31,7 +31,7 @@ from harness_control_plane.owner.refusal import (
 from harness_control_plane.owner.route_steps import parsed, record_result
 from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession
-from harness_control_plane.web.write_gate import OwnerGateDep, OwnerReadDep, OwnerRequestDep, RunnerDep, UnlockFieldsDep
+from harness_control_plane.web.write_gate import OwnerGateDep, OwnerReadDep, OwnerRequestDep, RunnerDep, UnlockFieldsDep, owner_target_gate
 
 OWNER_API_PREFIX = "/api/owner"
 # What any owner POST can be refused for besides every route's 403 and 405: its form, its length, its size, its type, its rate.
@@ -42,6 +42,7 @@ SESSION_RESPONSES = problem_responses((HTTP_404_NOT_FOUND,))
 ACTION_RESPONSES = problem_responses((*POST_REFUSALS, HTTP_CONFLICT))
 CSRF_ONLY = frozenset({CSRF_FIELD})
 CONFIRM_ONLY = frozenset({CONFIRM_FIELD})
+REC_TAG_ONLY = frozenset({REC_TAG_FIELD})
 CLI_REFUSED: RefusalReason = "cli"
 LOCKED = OwnerSessionReply(state="locked", csrf=None, ends_at=None)
 
@@ -127,3 +128,14 @@ def make_write(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDe
     finally:
         cache.refresh_now()
     return cli_refusal(result) if result.status == "refused" else owner_reply(result)
+
+
+@owner_api_router.get("/targets/{record_id}", response_model=ReplyTargetReply, responses=RECORD_PROBLEM_RESPONSES,
+                      dependencies=[Depends(owner_target_gate)])
+def read_target(request: Request, record_id: str) -> Response:
+    """What an owner reply to this record binds to; a record nothing binds to is not found and leaves no log line."""
+    cache: IndexCache = request.app.state.cache
+    target = owner_target(cache.current(), record_id)
+    if target is None:
+        raise HTTPException(status_code=HTTP_404_NOT_FOUND)
+    return owner_reply(target, REC_TAG_ONLY)

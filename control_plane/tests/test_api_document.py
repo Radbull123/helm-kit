@@ -31,6 +31,7 @@ OWNER_ROUTE_ERRORS = {
     "/api/owner/lock": EVERY_ROUTE_ERRORS | POST_ERRORS,
     "/api/owner/previews": EVERY_ROUTE_ERRORS | POST_ERRORS | {"409"},
     "/api/owner/writes": EVERY_ROUTE_ERRORS | POST_ERRORS | {"409"},
+    "/api/owner/targets/{record_id}": RECORD_ROUTE_ERRORS,
 }
 # The fields each owner POST's form names; a union's members each on their own.
 OWNER_FORM_FIELDS = {

@@ -6,8 +6,9 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 
-from harness_control_plane.owner.gate import OwnerGate, OwnerRequest
+from harness_control_plane.owner.gate import SESSION_REFUSED, OwnerGate, OwnerRequest
 from harness_control_plane.owner.runner import OwnerRunner
+from harness_control_plane.owner.sessions import OwnerSession
 
 METHOD_NOT_ALLOWED = 405
 NOT_FOUND = 404
@@ -53,3 +54,11 @@ RunnerDep = Annotated[OwnerRunner, Depends(owner_runner)]
 UnlockFieldsDep = Annotated[dict[str, str], Depends(unlock_gate)]
 OwnerGateDep = Annotated[OwnerGate, Depends(require_owner_gate)]
 OwnerReadDep = Annotated[OwnerGate, Depends(owner_read_gate)]
+
+
+def owner_target_gate(request: Request, owner_gate: OwnerReadDep) -> OwnerSession:
+    """The target read answers the live login only, as the pages drew a reply block only for an unlocked owner."""
+    session = owner_gate.session_of(request)
+    if session is None:
+        raise owner_gate.refuse(request, SESSION_REFUSED)
+    return session

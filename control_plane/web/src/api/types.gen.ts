@@ -237,6 +237,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/targets/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Target
+         * @description What an owner reply to this record binds to; a record nothing binds to is not found and leaves no log line.
+         */
+        get: operations["read_target_api_owner_targets__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/owner/unlock": {
         parameters: {
             query?: never;
@@ -720,6 +740,44 @@ export interface components {
              * @description The type of the error the re-read ended with.
              */
             error: string;
+        };
+        /**
+         * ReplyTargetReply
+         * @description What an owner reply to a record binds to; `bound_kind` and `id` let the screen link the records, and every word it shows is its own.
+         */
+        ReplyTargetReply: {
+            /** Bound Id */
+            bound_id: string;
+            /**
+             * Bound Kind
+             * @enum {string}
+             */
+            bound_kind: "task" | "question" | "decision" | "escalation" | "evidence" | "action";
+            /** Bound Section */
+            bound_section: string;
+            /**
+             * Bound Text
+             * @description The bound section's text, whole.
+             */
+            bound_text: string;
+            /**
+             * Digest Day
+             * @description The day of the open digest that lists the bound decision, or null.
+             */
+            digest_day: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Rec Tag
+             * @description The rec-tag of the bound section's raw text, rec:none when it has none; posted back as read.
+             */
+            rec_tag: string;
+            /** Recommends */
+            recommends: boolean;
+            /** Type */
+            type: ("escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision") | "open-question";
+            /** Verdict */
+            verdict: boolean;
         };
         /** Section */
         Section: {
@@ -1651,6 +1709,73 @@ export interface operations {
             };
             /** @description Method Not Allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_target_api_owner_targets__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyTargetReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
