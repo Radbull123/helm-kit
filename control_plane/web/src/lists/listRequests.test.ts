@@ -5,7 +5,7 @@ import { BOARD_ADDRESS, boardParams } from '../board/boardView';
 import { DECISIONS_ADDRESS, requestsOf as decisionRequests } from '../decisions/decisionsView';
 import { QUESTIONS_ADDRESS, requestsOf as questionRequests } from '../questions/questionsView';
 import type { CountedRequests } from './facets';
-import { readChosen } from './listAddress';
+import { readChosen, SWITCH_ON } from './listAddress';
 
 const OPEN = ['open', 'partial'];
 
@@ -22,6 +22,8 @@ test.each<[string, object, object]>([
     { status: ['superseded', 'revoked'], sort: '-created' }],
   ['a board with the retired switch off', boardParams('billing', readChosen({}, BOARD_ADDRESS)).rows,
     { module: 'billing', retired: false, sort: 'priority' }],
+  ['a board with the retired switch on', boardParams('billing', readChosen({ retired: SWITCH_ON }, BOARD_ADDRESS)).rows,
+    { module: 'billing', sort: 'priority' }],
   ['decisions with no sort chosen', decisionRequests(readChosen({ by: 'owner' }, DECISIONS_ADDRESS)).rows,
     { by: 'owner', sort: '-created' }],
 ])('rows__when_the_chosen_chip_is_%s__then_the_api_is_asked_for_the_raw_values', (_case, rows, asked) => {
