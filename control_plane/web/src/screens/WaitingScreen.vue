@@ -28,7 +28,7 @@ const META_SEPARATOR = ' · ';
 const ROW_ID_PREFIX = 'r-';
 // The old page's rows (`a.row`, `a.row.sel`): a priority badge, then the title, then the meta line under it.
 const ROW_BASE = 'grid grid-cols-[28px_minmax(0,1fr)] gap-x-2.5 gap-y-0.5 border-b border-l-2 border-b-line py-2.5 pr-4 pl-3.5 text-ink no-underline hover:no-underline';
-const ROW_LOOK = `${ROW_BASE} border-l-transparent hover:bg-hover`;
+const WAITING_ROW_LOOK = `${ROW_BASE} border-l-transparent hover:bg-hover`;
 const OPENED_ROW_LOOK = `${ROW_BASE} border-l-accent bg-accent-bg`;
 const route = useRoute();
 const router = useRouter();
@@ -75,7 +75,7 @@ function metaOf(entry: WaitingEntry): string {
         <Note v-if="rows !== undefined && shown.length === 0">{{ NOTHING_WAITING }}</Note>
         <div class="border-t border-line">
           <TextLink v-for="(entry, position) in shown" :id="`${ROW_ID_PREFIX}${entry.record.id}`" :key="entry.record.id"
-            :to="waitingHref(chosen, { open: entry.record.id })" :look="position === opened ? OPENED_ROW_LOOK : ROW_LOOK">
+            :to="waitingHref(chosen, { open: entry.record.id })" :look="position === opened ? OPENED_ROW_LOOK : WAITING_ROW_LOOK">
             <Pri :priority="priorityOf(entry.record)" class="mt-px" />
             <span class="truncate text-[14px] text-strong">{{ shownTitle(entry.record) }}</span>
             <span class="col-start-2 truncate text-[12px] text-muted">{{ metaOf(entry) }}</span>
