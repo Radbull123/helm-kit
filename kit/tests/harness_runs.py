@@ -8,15 +8,32 @@ writes them, so a later change can alter a pin only by a hand edit that shows in
 from __future__ import annotations
 
 import json
+import os
+import re
+import shlex
 import shutil
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from pydantic import BaseModel, ConfigDict
 
-from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTemplate, parse_wiring_template
-from kit.tests.helm_kit_runs import REPOSITORY_ROOT, make_repo
+from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTemplate, WiringTree, parse_wiring_template
+from helm_kit.memory_seed import IGNORE_FILE, IGNORED_IN_MEMORY
+from helm_kit.project_settings_file import AutoCompactSettings
+from helm_kit.runner import CommandResult, ToolRunner, git_output
+from helm_kit.wiring import ProjectWiring
+from kit.tests.helm_kit_runs import (
+    EXECUTABLE_MODE,
+    FOLDER_MARK,
+    REPOSITORY_ROOT,
+    isolated_git_environ,
+    make_repo,
+    project_files,
+    write_files,
+)
 
 # The one place the interpreter that runs a project's harness scripts is named; a move of the launcher changes it here.
 PROJECT_PYTHON: tuple[str, ...] = (sys.executable, "-S")
@@ -25,6 +42,39 @@ MEMORY_FOLDER = "helm-memory"
 BUNDLE_FOLDERS = ("bin", "hooks")
 DEFAULT_PROFILES = ("~/.claude",)
 PROJECT_FILE = ".harness/project.json"
+WIRED_SETTINGS_FILE = ".claude/settings.local.json"
+WIRING_INDENT = 2
+LOCK_FILE = ".lock"
+LAUNCHER = "harness/bin/harness"
+# The launcher's own shebang names this shell. Each test starts a fresh copy's launcher, and a new executable file's first
+# start costs about 0.3 s on macOS; handed to the shell, the file is read instead of started.
+LAUNCHER_SHELL = "sh"
+PINNED = Path(__file__).resolve().parent / "pinned"
+BASE_MEMORY = PINNED / "memory"
+OUTCOMES = PINNED / "outcomes"
+# Every commit a fixture builder makes carries this date as author and committer, so history-based output is literal.
+FIXTURE_COMMIT_DATE = "2026-01-20T09:00:00Z"
+FIXTURE_COMMIT_MESSAGE = "fixture memory"
+# What `gh` answers inside these tests: the progress view would call it only for a PR link, and none may go out.
+GH_GUARD = '#!/bin/sh\necho "gh is not reachable from the harness tests" >&2\nexit 1\n'
+TOOLS_FOLDER = "tools"
+HOME_FOLDER = "home"
+# One memory commit as a pin holds it: the author line, then the raw message.
+COMMIT_FORMAT = "author: %an <%ae>%n%B%x1e"
+COMMIT_SEPARATOR = "\x1e"
+PINNED_COMMIT_SEPARATOR = "-- commit --\n"
+SHORTEST_HASH_PREFIX = 7
+INSTANT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?P<seconds>:\d{2})?(?:Z|\+00:00)")
+DAY = re.compile(r"(?<![0-9])\d{4}-\d{2}-\d{2}(?![0-9T])")
+HEX_WORD = re.compile(r"(?<![0-9a-f])[0-9a-f]{7,40}(?![0-9a-f])")
+EXIT_CODE_FILE = "exit_code"
+COMMITS_FILE = "commits"
+FILES_FOLDER = "files"
+REMOVED_FILE = "removed"
+PROJECT_FOLDER = "project"
+# Bytecode a run may leave beside the harness scripts: an interpreter started with -I or -E ignores
+# PYTHONDONTWRITEBYTECODE, so no snapshot holds it.
+BYTECODE_FOLDER = "__pycache__"
 
 
 def copy_bundle(project: Path, folders: Sequence[str] = BUNDLE_FOLDERS) -> None:
@@ -42,12 +92,46 @@ def project_script(project: Path, script: str) -> list[str]:
     return [*PROJECT_PYTHON, str(project / "harness" / "bin" / script)]
 
 
+def files_of(folder: Path) -> dict[str, str]:
+    """Every file under a fixture folder, by its path relative to the folder."""
+    return {path.relative_to(folder).as_posix(): path.read_text() for path in sorted(folder.rglob("*")) if path.is_file()}
+
+
+class CommitStep(BaseModel):
+    """One commit of a fixture memory's history: files written, then files removed, committed at `date`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    date: str
+    message: str
+    files: dict[str, str] = {}
+    removed: list[str] = []
+
+
+def fixture_commit(memory: Path, environ: Mapping[str, str], step: CommitStep) -> None:
+    runner = ToolRunner({**environ, "GIT_AUTHOR_DATE": step.date, "GIT_COMMITTER_DATE": step.date})
+    if not memory.is_dir():
+        memory.mkdir(parents=True)
+        git_output(runner, memory, "init", "--quiet")
+    write_files(memory, step.files)
+    for removed in step.removed:
+        (memory / removed).unlink()
+    git_output(runner, memory, "add", "--all")
+    git_output(runner, memory, "commit", "--quiet", "--allow-empty", "-m", step.message)
+
+
 class HarnessLayout(BaseModel):
-    """A project with this repository's `bin/` and `hooks/` as its `harness/`, its project file and a git memory."""
+    """A project with this repository's `bin/` and `hooks/` as its `harness/`, its project file and a git memory.
+
+    `installed` adds what an installed and used project also holds: the release's hook wiring, the memory seed's ignore
+    file, a `.lock` at the memory root and in each module, and fixture commits at a fixed date. Without it a project is
+    the bare layout the older harness tests were written against, file for file.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     profiles: tuple[str, ...] = DEFAULT_PROFILES
+    installed: bool = False
 
     def build(self, root: Path, environ: Mapping[str, str], memory_files: Mapping[str, str]) -> Path:
         project = root.resolve() / "project"
@@ -55,5 +139,348 @@ class HarnessLayout(BaseModel):
         settings: dict[str, object] = {"schema_version": 1, "owner": OWNER, "profiles": list(self.profiles)}
         (project / ".harness").mkdir()
         (project / PROJECT_FILE).write_text(json.dumps(settings))
-        make_repo(project / MEMORY_FOLDER, environ, memory_files)
+        memory = project / MEMORY_FOLDER
+        if not self.installed:
+            make_repo(memory, environ, memory_files)
+            return project
+        wire_as_installed(project)
+        seeded = {IGNORE_FILE: IGNORED_IN_MEMORY, **memory_files}
+        fixture_commit(memory, environ, CommitStep(date=FIXTURE_COMMIT_DATE, message=FIXTURE_COMMIT_MESSAGE, files=seeded))
+        for folder in [memory, *sorted((memory / "modules").glob("*/"))]:
+            (folder / LOCK_FILE).touch()
         return project
+
+
+def wire_as_installed(project: Path) -> None:
+    """The hook entries and values install writes for this release, from the kit's own wiring and the project file's
+    defaults."""
+    wiring = ProjectWiring(project, MEMORY_FOLDER, WIRED_SETTINGS_FILE, ToolRunner({}), AutoCompactSettings())
+    desired = wiring.desired(WiringTree(wiring_template=release_wiring_template()))
+    settings_file = project / WIRED_SETTINGS_FILE
+    settings_file.parent.mkdir(parents=True, exist_ok=True)
+    settings_file.write_text(json.dumps({"hooks": desired.hook_entries, **desired.values}, indent=WIRING_INDENT) + "\n")
+
+
+INSTALLED = HarnessLayout(installed=True)
+
+
+def base_project_at(root: Path, environ: Mapping[str, str]) -> Path:
+    """The project every write and read case starts from: the base memory, laid out as install leaves one."""
+    return INSTALLED.build(root, environ, files_of(BASE_MEMORY))
+
+
+def copied_project(source: Path, root: Path) -> Path:
+    """A fresh copy of a session-built project, so no case sees another case's writes."""
+    project = root.resolve() / "project"
+    shutil.copytree(source, project, symlinks=True)
+    return project
+
+
+def harness_tools_at(tools: Path) -> Path:
+    """The tools a run finds first on PATH: a `python3` that is the suite's interpreter, a `gh` that refuses. One folder
+    serves a whole session, since a script's first start is its slowest."""
+    tools.mkdir(parents=True, exist_ok=True)
+    for tool, text in {"python3": f'#!/bin/sh\nexec {shlex.join(PROJECT_PYTHON)} "$@"\n', "gh": GH_GUARD}.items():
+        (tools / tool).write_text(text)
+        (tools / tool).chmod(EXECUTABLE_MODE)
+    return tools
+
+
+def harness_environ(root: Path, tools: Path) -> dict[str, str]:
+    """Everything one run sees: the tools folder first on PATH, an isolated home and git config, UTC, UTF-8, no bytecode
+    written into the harness copy, and no HARNESS_* variable unless a test adds one."""
+    home = root / HOME_FOLDER
+    home.mkdir(exist_ok=True)
+    git_environ = isolated_git_environ(home)
+    return {
+        **git_environ,
+        "PATH": os.pathsep.join([str(tools), git_environ["PATH"]]),
+        "TZ": "UTC",
+        "PYTHONUTF8": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+
+
+@pytest.fixture(scope="session")
+def harness_tools(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return harness_tools_at(tmp_path_factory.mktemp(TOOLS_FOLDER))
+
+
+@pytest.fixture(scope="session")
+def base_project_source(tmp_path_factory: pytest.TempPathFactory, harness_tools: Path) -> Path:
+    root = tmp_path_factory.mktemp("base-project")
+    return base_project_at(root, harness_environ(root, harness_tools))
+
+
+@pytest.fixture
+def run_environ(tmp_path: Path, harness_tools: Path) -> dict[str, str]:
+    return harness_environ(tmp_path, harness_tools)
+
+
+@pytest.fixture
+def base_project(base_project_source: Path, tmp_path: Path) -> Path:
+    return copied_project(base_project_source, tmp_path)
+
+
+class RunWindow(BaseModel):
+    """From just before a case's setup to just after its measured run: only an instant inside it may be masked."""
+
+    model_config = ConfigDict(frozen=True)
+
+    start: datetime
+    end: datetime
+
+    @classmethod
+    def opened(cls) -> RunWindow:
+        now = datetime.now(UTC)
+        return cls(start=now, end=now)
+
+    def closed(self) -> RunWindow:
+        return self.model_copy(update={"end": datetime.now(UTC)})
+
+    def shifted(self, days: int) -> RunWindow:
+        return RunWindow(start=self.start - timedelta(days=days), end=self.end - timedelta(days=days))
+
+    def holds_instant(self, instant: datetime, to_the_minute: bool) -> bool:
+        floor = self.start.replace(second=0, microsecond=0) if to_the_minute else self.start.replace(microsecond=0)
+        return floor <= instant <= self.end
+
+    def holds_day(self, day: date) -> bool:
+        return self.start.date() <= day <= self.end.date()
+
+
+class Normaliser(BaseModel):
+    """Turns what changes from run to run into a mark, and nothing else: the project folder, instants and days inside
+    the run's window (or that window moved back by a sweep's days), and memory commit hashes by their place in history."""
+
+    model_config = ConfigDict(frozen=True)
+
+    project: Path
+    window: RunWindow
+    history: list[str]
+    sweep_days: int | None = None
+
+    def text(self, raw: str) -> str:
+        replaced = raw.replace(str(self.project), "<PROJECT>")
+        replaced = INSTANT.sub(self.instant_mark, replaced)
+        replaced = DAY.sub(self.day_mark, replaced)
+        return HEX_WORD.sub(self.commit_mark, replaced)
+
+    def file_bytes(self, raw: bytes) -> bytes:
+        try:
+            return self.text(raw.decode("utf-8")).encode("utf-8")
+        except UnicodeDecodeError:
+            return raw
+
+    def instant_mark(self, found: re.Match[str]) -> str:
+        instant = datetime.fromisoformat(found.group(0).replace("Z", "+00:00"))
+        to_the_minute = found.group("seconds") is None
+        if self.window.holds_instant(instant, to_the_minute):
+            return "<NOW>"
+        if self.sweep_days is not None and self.window.shifted(self.sweep_days).holds_instant(instant, to_the_minute):
+            return f"<NOW-{self.sweep_days}d>"
+        return found.group(0)
+
+    def day_mark(self, found: re.Match[str]) -> str:
+        day = date.fromisoformat(found.group(0))
+        if self.window.holds_day(day):
+            return "<TODAY>"
+        if self.sweep_days is not None and self.window.shifted(self.sweep_days).holds_day(day):
+            return f"<TODAY-{self.sweep_days}d>"
+        return found.group(0)
+
+    def commit_mark(self, found: re.Match[str]) -> str:
+        prefix = found.group(0)
+        place = next((number for number, sha in enumerate(self.history, start=1) if sha.startswith(prefix)), None)
+        return f"<commit:{place}>" if place is not None and len(prefix) >= SHORTEST_HASH_PREFIX else prefix
+
+
+class RunOutcome(BaseModel):
+    """One measured run, normalised: what it printed, how it exited, and what it changed in the memory and project."""
+
+    model_config = ConfigDict(frozen=True)
+
+    exit_code: int
+    stdout: str
+    stderr: str
+    commits: list[str]
+    changed: dict[str, bytes]
+    removed: list[str]
+    project_changed: dict[str, bytes] = {}
+
+
+class Snapshot(BaseModel):
+    """Every file and link under a folder with what it holds; folders are implied by their files."""
+
+    model_config = ConfigDict(frozen=True)
+
+    entries: dict[str, bytes]
+
+    @classmethod
+    def of(cls, folder: Path, skipped: Sequence[str] = ()) -> Snapshot:
+        held = project_files(folder) if folder.is_dir() else {}
+        kept = {
+            path: content
+            for path, content in held.items()
+            if content != FOLDER_MARK
+            and BYTECODE_FOLDER not in path.split("/")
+            and not any(path == skip or path.startswith(f"{skip}/") for skip in skipped)
+        }
+        return cls(entries=kept)
+
+    def changed_to(self, after: Snapshot) -> dict[str, bytes]:
+        return {path: content for path, content in after.entries.items() if self.entries.get(path) != content}
+
+    def removed_in(self, after: Snapshot) -> list[str]:
+        return [path for path in self.entries if path not in after.entries]
+
+
+def memory_history(memory: Path, environ: Mapping[str, str]) -> list[str]:
+    """Every commit of the memory, oldest first; empty when the memory is not a repository of its own."""
+    if not (memory / ".git").exists():
+        return []
+    return git_output(ToolRunner(dict(environ)), memory, "rev-list", "--reverse", "HEAD").split()
+
+
+def commits_since(memory: Path, environ: Mapping[str, str], head_before: str | None) -> list[str]:
+    """Each commit after `head_before`, oldest first, as its author line and raw message."""
+    if head_before is None:
+        return []
+    log = git_output(ToolRunner(dict(environ)), memory, "log", "--reverse", f"--format={COMMIT_FORMAT}", f"{head_before}..HEAD")
+    return [entry.lstrip("\n") for entry in log.split(COMMIT_SEPARATOR) if entry.strip()]
+
+
+def run_measured(
+    project: Path,
+    environ: Mapping[str, str],
+    command: Sequence[str],
+    window: RunWindow,
+    sweep_days: int | None = None,
+    watch_project: bool = False,
+    command_environ: Mapping[str, str] | None = None,
+) -> RunOutcome:
+    """Run one command in the project and read back, normalised, everything it changed; `window` was opened before the
+    case's setup. The reads use `environ`, so a variable or a tool given to the command alone never meets them."""
+    memory = project / MEMORY_FOLDER
+    before = Snapshot.of(memory)
+    project_before = Snapshot.of(project, (MEMORY_FOLDER,)) if watch_project else None
+    history_before = memory_history(memory, environ)
+    finished: CommandResult = ToolRunner(dict(command_environ or environ)).run(command, cwd=project)
+    normaliser = Normaliser(project=project.resolve(), window=window.closed(), history=memory_history(memory, environ), sweep_days=sweep_days)
+    after = Snapshot.of(memory)
+    project_changed = project_before.changed_to(Snapshot.of(project, (MEMORY_FOLDER,))) if project_before else {}
+    head_before = history_before[-1] if history_before else None
+    return RunOutcome(
+        exit_code=finished.exit_code,
+        stdout=normaliser.text(finished.stdout),
+        stderr=normaliser.text(finished.stderr),
+        commits=[normaliser.text(commit) for commit in commits_since(memory, environ, head_before)],
+        changed={path: normaliser.file_bytes(content) for path, content in before.changed_to(after).items()},
+        removed=before.removed_in(after),
+        project_changed={path: normaliser.file_bytes(content) for path, content in project_changed.items()},
+    )
+
+
+def harness_command(project: Path, words: Sequence[str]) -> list[str]:
+    """`harness <words>` as the project's own launcher runs it, the interpreter chosen by the launcher."""
+    return [LAUNCHER_SHELL, str(project / LAUNCHER), *words]
+
+
+def run_harness(
+    project: Path,
+    environ: Mapping[str, str],
+    words: Sequence[str],
+    window: RunWindow,
+    sweep_days: int | None = None,
+    watch_project: bool = False,
+) -> RunOutcome:
+    """`harness <words>` through the project's own launcher, as a person or a session in the project runs it."""
+    return run_measured(project, environ, harness_command(project, words), window, sweep_days, watch_project)
+
+
+def run_setup(project: Path, environ: Mapping[str, str], words: Sequence[str]) -> CommandResult:
+    """A harness call a case makes before its measured run; it must succeed, or the case is testing its own setup."""
+    finished = ToolRunner(dict(environ)).run(harness_command(project, words), cwd=project)
+    assert finished.exit_code == 0, f"setup {list(words)} failed: {finished}"
+    return finished
+
+
+class HarnessCase(BaseModel):
+    """One pinned case: setup calls made inside its window, then the measured call."""
+
+    model_config = ConfigDict(frozen=True)
+
+    case_id: str
+    words: tuple[str, ...]
+    setup: tuple[tuple[str, ...], ...] = ()
+    sweep_days: int | None = None
+    watch_project: bool = False
+
+
+def run_case(
+    case: HarnessCase, project: Path, environ: Mapping[str, str], prepare: Callable[[Path], None] | None = None
+) -> RunOutcome:
+    window = RunWindow.opened()
+    if prepare is not None:
+        prepare(project)
+    for words in case.setup:
+        run_setup(project, environ, words)
+    return run_harness(project, environ, case.words, window, case.sweep_days, case.watch_project)
+
+
+class PinnedOutcome(BaseModel):
+    """What one pinned folder holds."""
+
+    model_config = ConfigDict(frozen=True)
+
+    exit_code: int
+    stdout: str
+    stderr: str
+    commits: list[str]
+    changed: dict[str, bytes]
+    removed: list[str]
+    project_changed: dict[str, bytes]
+
+
+def pinned_files(folder: Path) -> dict[str, bytes]:
+    if not folder.is_dir():
+        return {}
+    return {path.relative_to(folder).as_posix(): path.read_bytes() for path in sorted(folder.rglob("*")) if path.is_file()}
+
+
+def optional_text(path: Path) -> str:
+    return path.read_text() if path.is_file() else ""
+
+
+def read_pin(case_dir: Path) -> PinnedOutcome:
+    """The pinned outcome; a missing folder fails the case, since nothing in the suite may write one."""
+    if not (case_dir / EXIT_CODE_FILE).is_file():
+        pytest.fail(f"no pinned outcome at {case_dir}: capture it from the protected release and read it before committing")
+    return PinnedOutcome(
+        exit_code=int((case_dir / EXIT_CODE_FILE).read_text()),
+        stdout=(case_dir / "stdout").read_text(),
+        stderr=(case_dir / "stderr").read_text(),
+        commits=[commit for commit in optional_text(case_dir / COMMITS_FILE).split(PINNED_COMMIT_SEPARATOR) if commit],
+        changed=pinned_files(case_dir / FILES_FOLDER),
+        removed=optional_text(case_dir / REMOVED_FILE).splitlines(),
+        project_changed=pinned_files(case_dir / PROJECT_FOLDER),
+    )
+
+
+def assert_pinned(outcome: RunOutcome, case_dir: Path) -> None:
+    """Compare component by component, so a failure names what differs: a stream, the exit code, a commit or a file."""
+    pin = read_pin(case_dir)
+    assert outcome.stdout == pin.stdout, f"stdout differs from {case_dir}/stdout"
+    assert outcome.stderr == pin.stderr, f"stderr differs from {case_dir}/stderr"
+    assert outcome.exit_code == pin.exit_code, f"exit code differs from {case_dir}/{EXIT_CODE_FILE}"
+    assert outcome.commits == pin.commits, f"commits differ from {case_dir}/{COMMITS_FILE}"
+    assert sorted(outcome.changed) == sorted(pin.changed), f"the changed memory files differ from {case_dir}/{FILES_FOLDER}"
+    for path, content in pin.changed.items():
+        assert outcome.changed[path] == content, f"memory file {path} differs from {case_dir}/{FILES_FOLDER}/{path}"
+    assert outcome.removed == pin.removed, f"the removed memory files differ from {case_dir}/{REMOVED_FILE}"
+    assert outcome.project_changed == pin.project_changed, f"the project files differ from {case_dir}/{PROJECT_FOLDER}"
+
+
+def assert_unchanged(outcome: RunOutcome) -> None:
+    """A run that must write nothing: no memory byte and no commit changed."""
+    assert (outcome.changed, outcome.removed, outcome.commits) == ({}, [], []), outcome
