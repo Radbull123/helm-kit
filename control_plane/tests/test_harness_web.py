@@ -30,7 +30,7 @@ from harness_control_plane.launch.compose import serve_relay_while_running
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES
 from harness_control_plane.owner.relay import BEAT_FILE
 from harness_control_plane.owner.runner import CliResult
-from harness_control_plane.settings import SETTINGS_FILE_BYTE_LIMIT
+from harness_control_plane.settings import MAX_PORT, SETTINGS_FILE_BYTE_LIMIT
 from helm_kit.runner import ToolRunner, git_output
 from kit.tests.helm_kit_runs import make_repo, project_files
 
@@ -631,6 +631,11 @@ WEB_CONTAINER = {"Service": "web", "State": "running", "Publishers": [{"URL": "1
 API_CONTAINER = {"Service": "api", "State": "running", "Publishers": [{"URL": "127.0.0.1", "TargetPort": 19124, "PublishedPort": 19124, "Protocol": "tcp"}]}
 
 
+def with_publisher(container: dict[str, object], **changes: object) -> dict[str, object]:
+    """The container with its one publisher's fields changed, named as Docker names them."""
+    return {**container, "Publishers": [{**container["Publishers"][0], **changes}]}
+
+
 @pytest.mark.parametrize(
     "ps_lines", [[API_CONTAINER, WEB_CONTAINER], [[API_CONTAINER, WEB_CONTAINER]]],  # the stand-in prints each item on a line
     ids=["one object per line", "one array"],
@@ -646,6 +651,20 @@ def test_unlock__when_docker_publishes_the_web_port__then_it_prints_a_code_and_t
     assert UNLOCK_CODE.search(unlocked.stdout) is not None
     (asked,) = [call for call in stand_in_docker.calls() if "ps" in call["words"]]
     assert asked["words"][:3] == ["compose", "-p", stack_name(project, project / MEMORY_FOLDER)]
+
+
+@pytest.mark.parametrize("published_port", [-1, MAX_PORT + 1], ids=["below the ports", "above the ports"])
+def test_unlock__when_docker_names_a_port_that_is_no_port__then_it_reads_no_stack_and_ends_in_no_traceback(
+    project, web_environ, stand_in_docker, published_port
+):
+    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
+    stand_in_docker.answer(ps=[API_CONTAINER, with_publisher(WEB_CONTAINER, PublishedPort=published_port)])
+
+    unlocked = run_unlock(project, web_environ)
+
+    assert unlocked.exit_code == 2, unlocked
+    assert "is not running for" in unlocked.stderr and "Traceback" not in unlocked.stderr
+    assert "Unlock code" not in unlocked.stdout
 
 
 def test_unlock__when_no_stack_runs_for_this_project__then_it_refuses_saying_how_to_go_on_and_prints_no_code(project, web_environ, stand_in_docker):

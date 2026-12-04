@@ -11,6 +11,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.settings import MAX_PORT
 
 WEB_SERVICE = "web"
 TOOL_SECONDS = 30
@@ -113,7 +114,7 @@ def docker_problems(environ: Mapping[str, str]) -> list[str]:
 
 
 class Publisher(DockerModel):
-    published_port: int = Field(0, alias="PublishedPort")
+    published_port: int = Field(0, ge=0, le=MAX_PORT, alias="PublishedPort")  # 0 is a port that is not published
 
 
 class StackContainer(DockerModel):
