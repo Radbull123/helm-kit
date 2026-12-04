@@ -14,9 +14,9 @@ from pydantic.fields import FieldInfo
 from pydantic_core import ErrorDetails
 from pydantic_settings import BaseSettings, EnvSettingsSource, InitSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
 
+from harness_control_plane.folder_walk import open_folder_under
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.relay import open_folder_under
 
 DEFAULT_REFRESH_SECONDS = 2
 DEFAULT_GIT_TIMEOUT_SECONDS = 30

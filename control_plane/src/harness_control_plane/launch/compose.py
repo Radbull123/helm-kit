@@ -13,6 +13,7 @@ from typing import Self
 
 from pydantic import ValidationError
 
+from harness_control_plane.folder_walk import open_folder_under
 from harness_control_plane.launch.command_line import LAUNCH_PROGRAM, LaunchOptions, read_options, say_errors, settings_from_options
 from harness_control_plane.launch.docker import run_tool
 from harness_control_plane.launch.ports import (
@@ -27,7 +28,6 @@ from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.keys import ENV_FILE_NAME, shell_key_problem
-from harness_control_plane.owner.relay import open_folder_under
 from harness_control_plane.settings import WebSettings
 
 STACK_PREFIX = "helm-cp-"

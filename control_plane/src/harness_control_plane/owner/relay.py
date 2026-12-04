@@ -18,6 +18,7 @@ from typing import Annotated
 
 from pydantic import ConfigDict, Field, StringConstraints, ValidationError, field_validator
 
+from harness_control_plane.folder_walk import open_folder_under
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import MAX_WORDS, OwnerAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, OwnerKey
@@ -34,7 +35,6 @@ MARKER_SUFFIX = ".sent"
 RESULT_SUFFIX = ".result"
 CALL_FILE_MODE = 0o600  # a call carries a live proof
 CALL_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK  # a link is refused, and a FIFO never blocks the relay
-FOLDER_OPEN_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW  # a link, a file or a FIFO at a folder's name is refused
 FRESH_OPEN_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW  # a new name only, never one that stands already
 FRESH_FILE_MODE = 0o600  # as mkstemp made them: only the owner's user reads what the host writes
 FRESH_NAME_BYTES = 16  # a name no other process can guess before the relay makes it
@@ -123,31 +123,6 @@ class RelayRunner:
             created.write(text)
             created.flush()
             os.fsync(created.fileno())
-
-
-def open_folder_under(anchor: Path, folder: Path) -> int:
-    """A descriptor on `folder`, reached from `anchor`, which the container cannot replace, one real directory at a time."""
-    steps = folder.relative_to(anchor).parts
-    folder_fd = os.open(anchor, os.O_RDONLY | os.O_DIRECTORY)
-    for step in steps:
-        try:
-            step_fd = _open_or_make_folder(step, folder_fd)
-        finally:
-            os.close(folder_fd)
-        folder_fd = step_fd
-    return folder_fd
-
-
-def _open_or_make_folder(name: str, parent_fd: int) -> int:
-    """A link, a file or a FIFO the container left at `name` is removed, never followed, and a directory made there."""
-    try:
-        return os.open(name, FOLDER_OPEN_FLAGS, dir_fd=parent_fd)
-    except FileNotFoundError:
-        pass
-    except OSError:
-        os.unlink(name, dir_fd=parent_fd)
-    os.mkdir(name, dir_fd=parent_fd)
-    return os.open(name, FOLDER_OPEN_FLAGS, dir_fd=parent_fd)
 
 
 class OwnerRelay:
