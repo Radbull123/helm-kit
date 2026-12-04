@@ -12,6 +12,7 @@ import Pri from '../components/Pri.vue';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import { DESIGN_PATH } from '../paths';
 import { createAppRouter } from '../router';
+import { colourTokens } from './samples';
 
 type BookAction = (book: VueWrapper) => Promise<unknown>;
 
@@ -113,4 +114,10 @@ test('designBook__when_the_frame_already_shows_a_problem__then_its_samples_still
   const book = await openBook({ [FRAME_PROBLEM_SENTENCE as symbol]: computed(() => frameSentence) });
 
   expect(book.get(sectionOf('ScreenProblem')).text()).toContain(frameSentence);
+});
+
+test('designBook__when_theme_css_has_a_reset_beside_its_colours__then_only_the_declared_colour_names_are_listed', () => {
+  const themeText = '--color-*: initial;\n  --color-ground: #111;\n  --color-s-red: #c33;\n  --font-sans: x;';
+
+  expect(colourTokens(themeText)).toEqual(['ground', 's-red']);
 });
