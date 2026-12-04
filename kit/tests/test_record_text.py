@@ -28,7 +28,7 @@ CORPUS = {
     "crlf": b"---\r\na: 1\r\nb: two\r\n---\r\nbody\r\n",
     "lone-cr": b"---\ra: 1\r---\rbody\r",
     "no-closing-fence": b"---\na: 1\nbody\n",
-    "fence-fallback": b"---\na: 1\n---\n",
+    "fence-fallback": b"---\na: 1---\nbody\n",
     "empty-header": b"---\n---\nbody\n",
     "no-frontmatter": b"# just a body\n",
     "not-utf-8": b"---\na: \xff\n---\n",
@@ -96,5 +96,6 @@ def test_frontmatter__when_the_hooks_and_the_cli_read_the_same_text__then_they_r
     record_file = tmp_path / "Q-billing-0001.md"
     record_file.write_bytes(CORPUS[case_id])
     reading = cli_reading(cli, record_file)
-    assert hooks_reading(hooks_reader, CORPUS[case_id]) == reading
+    # repr, not ==: 1 == 1.0 == True in Python, so equality would pass a change of type.
+    assert repr(hooks_reading(hooks_reader, CORPUS[case_id])) == repr(reading)
     assert (reading == REFUSED) == (case_id in REFUSED_BY_BOTH)
