@@ -66,11 +66,6 @@ PANE_ANSWER = re.compile(r"^control plane: (can serve|cannot serve: (.+))$", re.
 PANE_NO_ANSWER = "harness web check gave no answer: {detail}"
 
 
-def settings_of(environ: Mapping[str, str], names: frozenset[str], prefix: re.Pattern[str]) -> dict[str, str]:
-    """The variables of `environ` that are one of `names` or start with `prefix`, and nothing else of it."""
-    return {name: value for name, value in environ.items() if name in names or prefix.match(name)}
-
-
 def uv_settings(environ: Mapping[str, str]) -> dict[str, str]:
     """The uv variables of `environ` and nothing else of it.
 
@@ -79,13 +74,7 @@ def uv_settings(environ: Mapping[str, str]) -> dict[str, str]:
     `UV_PROJECT_ENVIRONMENT` or a `UV_PYTHON` there decided where the environment is and which Python it holds, and a
     question that cannot see them makes uv remove that environment and build another.
     """
-    return settings_of(environ, UV_XDG_NAMES, UV_SETTING_PREFIX)
-
-
-def first_line_starting(result: CommandResult, prefix: str) -> str:
-    """The tool's first stderr line that starts with `prefix`, else the last line the tool said."""
-    lines = result.stderr.splitlines()
-    return next((line.strip() for line in lines if line.startswith(prefix)), result.detail)
+    return {name: value for name, value in environ.items() if name in UV_XDG_NAMES or UV_SETTING_PREFIX.match(name)}
 
 
 def uv_error_line(result: CommandResult) -> str:
@@ -94,7 +83,8 @@ def uv_error_line(result: CommandResult) -> str:
     Two messages quote uv's line, the packages step's and the control plane's, and they must quote the same one: uv's
     last lines are `hint:` lines, and its advice there is wrong inside `harness/`.
     """
-    return first_line_starting(result, UV_ERROR_PREFIX)
+    lines = result.stderr.splitlines()
+    return next((line.strip() for line in lines if line.startswith(UV_ERROR_PREFIX)), result.detail)
 
 
 def uv_failure(result: CommandResult, pyproject: Path) -> str:
