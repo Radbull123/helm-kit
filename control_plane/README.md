@@ -94,7 +94,7 @@ Open the `Control Plane:` address to read. The Control Plane runs in the foregro
 
 A record opens at `http://127.0.0.1:<port>/<collection>/<id>`, the collection being `tasks`, `questions`, `decisions`, `escalations`, `evidence` or `actions`. A record opened under another kind's collection moves to its own, with no step left in the browser's history. The pages the server still draws keep their `/r/<id>` links until each of their screens moves to Vue.
 
-`harness web check` answers, without starting a server, whether the Control Plane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It judges the Control Plane as `harness web` would start it, at the port a start would try first: the pinned port, else the preferred one. It asks the API for `GET /api/memory` inside its own process and binds no port. A settings file that is not a JSON object, or a setting that is no valid value, is named with the `harness web` sentence for it; an answer other than 200 is `GET /api/memory answered <status>; run harness web and open its address to see the API's error in that terminal`. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
+`harness web check` answers, without starting a server, whether the Control Plane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It asks the API for `GET /api/memory` inside its own process, binds no port, and renders the compose file for this project with `docker compose config`, which needs Docker's CLI and no daemon. A file that does not render is `the compose file does not render for this project (<compose's first error line>); run docker compose config in <project>/harness/control_plane to see it`. A settings file that is not a JSON object, or a setting that is no valid value, is named with the `harness web` sentence for it; an answer other than 200 is `GET /api/memory answered <status>; run harness web and open its address to see the API's error in that terminal`. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
 
 ## Reading records over the API
 
@@ -105,7 +105,7 @@ The API answers in plain JSON, under `/api`:
 - `GET /api/memory` names the memory folder, its modules and when it was last read. When memory could not be read again since, `reload_failure` gives when and the error's type, and the API keeps answering from the last good read.
 - `GET /api/settings` says how PR numbers link: `pr_url_base` (null when unset) and `pr_repo_name`.
 
-`harness web check` asks `GET /api/memory`, then judges the front end as `harness web` would start it: node in range, the packages installed, its configuration loaded. It names the reinstall command when the configuration does not load.
+`harness web check` asks `GET /api/memory`, then renders the compose file.
 
 Every error under `/api` is its HTTP status with one body, sent as `application/problem+json` (RFC 9457): `{"type": "about:blank", "title": "<status phrase>", "status": <n>}`. The API answers:
 

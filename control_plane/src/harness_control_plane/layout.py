@@ -11,6 +11,7 @@ from harness_control_plane.models import FrozenModel
 
 HARNESS_FOLDER_LEVELS_UP = 3  # harness/control_plane/src/harness_control_plane/layout.py
 PROFILES_MODULE_NAME = "helm_project_profiles"
+PROJECT_FILE_PARTS = (".harness", "project.json")
 
 
 class HarnessLayout(FrozenModel):
@@ -21,6 +22,14 @@ class HarnessLayout(FrozenModel):
     @classmethod
     def of_this_copy(cls) -> Self:
         return cls(root=Path(__file__).resolve().parents[HARNESS_FOLDER_LEVELS_UP])
+
+    @property
+    def project_root(self) -> Path:
+        return self.root.parent
+
+    @property
+    def project_file(self) -> Path:
+        return self.project_root / PROJECT_FILE_PARTS[0] / PROJECT_FILE_PARTS[1]
 
     @property
     def harness_py(self) -> Path:

@@ -1,7 +1,8 @@
 """`harness web check`: helm-kit must know the Control Plane can serve before it says so, and must leave nothing running.
 
 The app is started in this process through the ASGI protocol and asked for its memory read once, so the API answers
-(settings, memory, app, lifespan, gates, a reply) and no port is bound, no thread outlives the call.
+(settings, memory, app, lifespan, gates, a reply) and no port is bound, no thread outlives the call. Compose is then asked
+to render the stack, which needs no daemon and starts nothing.
 """
 
 from __future__ import annotations
@@ -15,11 +16,13 @@ from typing import Any
 
 from pydantic import ConfigDict
 
-from harness_control_plane.launch.front_end import config_problem, front_end_problems
+from harness_control_plane.launch.compose import ComposeCommand, ProjectMounts
+from harness_control_plane.launch.docker import run_tool
+from harness_control_plane.launch.ports import LaunchPorts
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.settings import LOOPBACK_HOST, SettingsFileUnreadable, setting_reason
+from harness_control_plane.settings import LOOPBACK_HOST, SettingsFileUnreadable, WebSettings, setting_reason
 
 CAN_SERVE = "control plane: can serve"
 CANNOT_SERVE = "control plane: cannot serve: {reason}"
@@ -32,6 +35,7 @@ START_UP_FAILED = "its start-up failed"
 SEE_THE_API_ERROR = "run harness web and open its address to see the API's error in that terminal"
 NO_ANSWER = f"GET {MEMORY_READ_PATH} sent no answer; {SEE_THE_API_ERROR}"
 NOT_OK = f"GET {MEMORY_READ_PATH} answered {{status}}; {SEE_THE_API_ERROR}"
+COMPOSE_DOES_NOT_RENDER = "the compose file does not render for this project ({detail}); run docker compose config in {folder} to see it"
 
 AsgiMessage = dict[str, Any]
 # Typed as the protocol, not as FastAPI, so this module loads, and answers, in a Control Plane missing FastAPI.
@@ -48,6 +52,7 @@ class ServeQuestion(FrozenModel):
     app: AsgiApp
     origin: PublicOrigin
     layout: HarnessLayout
+    settings: WebSettings
 
 
 class StartUpFailed(RuntimeError):
@@ -55,18 +60,16 @@ class StartUpFailed(RuntimeError):
 
 
 def build_app() -> ServeQuestion:
-    """The app as a start would serve it, at the port the start would try first; nothing binds that port here."""
+    """The app as a start would serve it, at the port a start would publish first; nothing binds that port here."""
     # Imported here, not at the top, so that a Control Plane missing a library says so instead of a traceback.
     import uvicorn  # noqa: F401 - the server `harness web` starts; a pane without it cannot serve
 
     from harness_control_plane.app import create_app
-    from harness_control_plane.launch.ports import first_port
-    from harness_control_plane.settings import WebSettings
 
     layout = HarnessLayout.of_this_copy()
     settings = WebSettings.for_copy(layout, Path.home())
-    origin = PublicOrigin(port=first_port(settings))
-    return ServeQuestion(app=create_app(settings, origin, layout=layout), origin=origin, layout=layout)
+    origin = PublicOrigin(port=LaunchPorts().web_port)
+    return ServeQuestion(app=create_app(settings, origin, layout=layout), origin=origin, layout=layout, settings=settings)
 
 
 async def memory_read_status(question: ServeQuestion) -> int:
@@ -121,10 +124,17 @@ def cannot_serve_reason() -> str | None:
     status = asyncio.run(memory_read_status(question))
     if status != HTTP_OK:
         return NOT_OK.format(status=status)
-    problems = front_end_problems(question.layout, os.environ)
-    if problems:
-        return problems[0]
-    return config_problem(question.layout, os.environ)
+    return compose_render_problem(question)
+
+
+def compose_render_problem(question: ServeQuestion) -> str | None:
+    """Why compose cannot render this project's stack, or None when it can; no daemon is asked."""
+    command = ComposeCommand(mounts=ProjectMounts.of(question.settings, question.layout), ports=LaunchPorts(),
+                             uid=os.getuid(), gid=os.getgid())
+    rendered = run_tool(command.words("config", "--quiet"), command.environment(os.environ), cwd=command.compose_folder)
+    if rendered.exit_code == 0:
+        return None
+    return COMPOSE_DOES_NOT_RENDER.format(detail=rendered.detail, folder=command.compose_folder)
 
 
 def main() -> int:
