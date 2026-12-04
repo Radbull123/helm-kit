@@ -2,7 +2,7 @@
 import type { AccessReply, OwnerSessionReply } from '../api/owner';
 
 /** The login as the line sees it: its state and end time, never the csrf. */
-export type OwnerLineSession = Pick<OwnerSessionReply, 'state' | 'ends_at'>;
+export type OwnerLineSession = Pick<OwnerSessionReply, 'state' | 'ends_at'> & { readonly csrf?: never };
 
 export interface OwnerLineProps {
   readonly access: AccessReply;
