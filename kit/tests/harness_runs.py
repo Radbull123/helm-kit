@@ -20,7 +20,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from pydantic import BaseModel, ConfigDict, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from harness_control_plane.memory.rectag import own_tag_of
 from harness_control_plane.owner.forms import AnswerAction, VerdictAction
@@ -614,7 +614,8 @@ class OwnerLaunch(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     argv: list[str]
-    environ: dict[str, str]
+    # Holds the proof and, in a test that adds it, the key: kept out of the repr, so a failure report never prints them.
+    environ: dict[str, str] = Field(repr=False)
 
 
 def owner_launch(
