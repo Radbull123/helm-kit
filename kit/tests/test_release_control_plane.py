@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import os
 import shlex
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
 
+from helm_kit.project_tools import FRONT_END_FOLDER
 from kit.tests.helm_kit_runs import (
     FIRST_RELEASE,
     HARNESS_COMMAND,
@@ -30,6 +32,7 @@ from kit.tests.helm_kit_runs import (
 )
 
 WEB = Path("harness") / "control_plane" / "web"
+EMPTY_LOCK = {f"{FRONT_END_FOLDER}/package-lock.json": "{}\n"}  # no npm may read it, so any npm start shows as a failure
 HOST_LAUNCH_RELEASE = FIRST_RELEASE  # starts its front end on the host: no compose file, a front end stating its Node range
 DOCKER_RELEASE = NEXT_RELEASE  # ships the compose file
 LEFT_BY_THE_UPGRADE = "left-by-the-upgrade"
@@ -53,13 +56,23 @@ def installed_tag(project: Path) -> str:
 
 
 def project_before_a_rollback(
-    tmp_path: Path, project: Path, environ: dict[str, str], engines: object = None, packages: bool = True
+    tmp_path: Path,
+    project: Path,
+    environ: dict[str, str],
+    engines: object = None,
+    packages: bool = True,
+    front_end: bool = True,
 ) -> Path:
     """A project on the release that runs in Docker, upgraded to it from one that starts its front end on the host, with
-    the packages that release's launch needs still in harness/ (`packages=False`: someone removed them). The release
-    that runs in Docker still ships a front-end manifest, a valid one, as the real one does. Returns the kit."""
+    the packages that release's launch needs still in harness/ (`packages=False`: someone removed them). That release
+    ships a front end and its lock, the one thing that made the old kit run npm (`front_end=False`: one from before
+    there was a front end). The release that runs in Docker still ships a front-end manifest, a valid one, as the real
+    one does. Returns the kit."""
     kit = tmp_path / "host-launch-kit"
-    tag_release(kit, environ, {**release_files(compose=False), **front_end_manifest(engines)}, HOST_LAUNCH_RELEASE)
+    host_launch_files = release_files(compose=False)
+    if front_end:
+        host_launch_files = {**host_launch_files, **front_end_manifest(engines), **EMPTY_LOCK}
+    tag_release(kit, environ, host_launch_files, HOST_LAUNCH_RELEASE)
     tag_release(kit, environ, {**release_files(standard="# STANDARD 2\n"), **front_end_manifest()}, DOCKER_RELEASE)
     assert install(project, environ, kit, *INSTALL_OPTIONS, "--to", DOCKER_RELEASE).exit_code == 0
     stand_on_tag(project, kit, environ, HOST_LAUNCH_RELEASE)
@@ -237,6 +250,7 @@ def test_rollback__when_it_returns_to_a_release_that_starts_on_the_host__then_th
     assert outcome.exit_code == 0, outcome.text
     assert starts.read_text().splitlines() == ["node --version"]
     assert installed_tag(host_project) == HOST_LAUNCH_RELEASE
+    assert (host_project / WEB / "node_modules" / LEFT_BY_THE_UPGRADE).exists()
 
 
 def test_install__when_the_shell_sets_docker_variables__then_the_control_plane_check_sees_docker_config_and_no_other(
@@ -254,3 +268,97 @@ def test_install__when_the_shell_sets_docker_variables__then_the_control_plane_c
 
     assert outcome.exit_code == 0, outcome.text
     assert seen.read_text().splitlines() == [f"{DOCKER_CONFIG}={DOCKER_CONFIG_FOLDER}"]
+
+
+def test_rollback__when_the_release_before_has_no_front_end_and_no_compose_file__then_it_goes_ahead_on_a_host_with_no_node_or_npm(
+    tmp_path, host_project, install_environ
+):
+    """A release from before there was a front end serves its pane from Python alone, so it asks nothing of the host and
+    its packages folder is not the kit's to touch."""
+    kit = project_before_a_rollback(tmp_path, host_project, install_environ, front_end=False)
+    no_node = NodeAnswers(install_environ, node_version=None, npm_present=False)
+
+    outcome = run_helm_kit(["rollback", "--project", str(host_project)], install_environ, kit, runner=no_node)
+
+    assert outcome.exit_code == 0, outcome.text
+    assert installed_tag(host_project) == HOST_LAUNCH_RELEASE
+    assert (host_project / WEB / "node_modules" / LEFT_BY_THE_UPGRADE).exists()
+
+
+def release_with_a_front_end(standard: str) -> dict[str, str]:
+    """A release that runs in Docker and whose web folder still holds a front end and its lock: nothing of node or npm has any part in installing it."""
+    return {**release_files(standard=standard), **front_end_manifest(), **EMPTY_LOCK}
+
+
+@pytest.mark.parametrize("command", ["install", "upgrade", "rollback"])
+def test_command__when_the_releases_ship_the_compose_file__then_it_needs_no_node_or_npm_and_installs_no_node_modules(
+    command, tmp_path, host_project, install_environ
+):
+    kit = tmp_path / "docker-kit"
+    tag_release(kit, install_environ, release_with_a_front_end("# STANDARD 1\n"), FIRST_RELEASE)
+    no_node = NodeAnswers(install_environ, node_version=None, npm_present=False)
+    install_arguments = ["install", "--project", str(host_project), *INSTALL_OPTIONS]
+    if command == "install":
+        outcome = run_helm_kit(install_arguments, install_environ, kit, runner=no_node)
+    else:
+        assert run_helm_kit(install_arguments, install_environ, kit, runner=no_node).exit_code == 0
+        tag_release(kit, install_environ, release_with_a_front_end("# STANDARD 2\n"), NEXT_RELEASE)
+        if command == "rollback":
+            upgraded = run_helm_kit(["upgrade", "--project", str(host_project)], install_environ, kit, runner=no_node)
+            assert upgraded.exit_code == 0, upgraded.text
+        outcome = run_helm_kit([command, "--project", str(host_project)], install_environ, kit, runner=no_node)
+
+    assert outcome.exit_code == 0, outcome.text
+    assert not (host_project / WEB / "node_modules").exists()
+
+
+def test_move__when_a_project_is_upgraded_and_rolled_back__then_node_modules_is_exactly_as_it_was(
+    tmp_path, host_project, install_environ
+):
+    kit = tmp_path / "docker-kit"
+    tag_release(kit, install_environ, release_with_a_front_end("# STANDARD 1\n"), FIRST_RELEASE)
+    no_node = NodeAnswers(install_environ, node_version=None, npm_present=False)
+    install_arguments = ["install", "--project", str(host_project), *INSTALL_OPTIONS]
+    assert run_helm_kit(install_arguments, install_environ, kit, runner=no_node).exit_code == 0
+    packages = host_project / WEB / "node_modules"
+    packages.mkdir()
+    (packages / LEFT_BY_THE_UPGRADE).write_text("")
+    before = project_files(packages)
+    tag_release(kit, install_environ, release_with_a_front_end("# STANDARD 2\n"), NEXT_RELEASE)
+
+    upgraded = run_helm_kit(["upgrade", "--project", str(host_project)], install_environ, kit, runner=no_node)
+    after_the_upgrade = project_files(packages)
+    rolled_back = run_helm_kit(["rollback", "--project", str(host_project)], install_environ, kit, runner=no_node)
+
+    assert (upgraded.exit_code, rolled_back.exit_code) == (0, 0), (upgraded.text, rolled_back.text)
+    assert after_the_upgrade == before
+    assert project_files(packages) == before
+
+
+class NoDockerNoNode(NodeAnswers):
+    """A host with none of the tools a Control Plane ever ran on: no docker, no node and no npm on PATH."""
+
+    def __init__(self, environ: Mapping[str, str]) -> None:
+        super().__init__(environ, node_version=None, npm_present=False)
+
+    def find(self, tool: str) -> str | None:
+        return None if tool == "docker" else super().find(tool)
+
+
+def test_upgrade__when_the_project_stands_at_the_release_asked_for__then_it_applies_only_the_project_file_and_asks_nothing_of_docker_or_node(
+    tmp_path, host_project, install_environ
+):
+    kit = tmp_path / "docker-kit"
+    tag_release(kit, install_environ, release_files(), FIRST_RELEASE)
+    assert install(host_project, install_environ, kit, *INSTALL_OPTIONS).exit_code == 0
+    tag_release(kit, install_environ, release_with_a_front_end("# STANDARD 2\n"), NEXT_RELEASE)
+    stand_on_tag(host_project, kit, install_environ, NEXT_RELEASE)  # a front end with a lock and no node_modules
+    before = project_files(host_project)
+
+    outcome = run_helm_kit(
+        ["upgrade", "--project", str(host_project)], install_environ, kit, runner=NoDockerNoNode(install_environ)
+    )
+
+    assert outcome.exit_code == 0, outcome.text
+    assert f"is already at {NEXT_RELEASE}" in outcome.text
+    assert project_files(host_project) == before

@@ -22,13 +22,7 @@ uv sync --locked
 
 That makes `<project>/harness/.venv` with exactly the packages in `uv.lock`, for the groups the release's `pyproject.toml` lists in `[tool.uv] default-groups`: the pane's among them, the test tools never. `helm-kit upgrade` and `helm-kit rollback` run it again on every move. When nothing changed it changes nothing and needs no network; a move to a release whose `pyproject.toml` differs rebuilds the editable install and needs pypi.org, for hatchling, once uv's cached answer is about ten minutes old. The pane needs Python 3.12 or newer and uv 0.13.3 or newer, below 0.14.
 
-Its **front end** step then puts the front end's locked runtime packages in `<project>/harness/control_plane/web/node_modules`, with no dev package, whatever the shell or an `.npmrc` sets that would add one (`include`, or the deprecated `dev`, `also` and `production`), and no install script run:
-
-```sh
-npm ci --omit=dev --include=prod --no-dev --no-also --production --ignore-scripts --prefer-offline --no-audit --no-fund
-```
-
-A release with a front end therefore needs Node.js inside its `engines.node` range, and npm. A release with no lock gets no `node_modules`: the step removes it. Install, upgrade and rollback run the step on every move, and npm downloads only what its cache lacks.
+The front end is not installed on the host: it runs in a container whose image holds its locked runtime packages, built on the first `harness web` and again when the release changes, so a release needs no Node.js or npm on the machine. The pane needs Docker: Docker Desktop, or Docker Engine 28 or newer, with the Compose plugin.
 
 `harness web` runs the pane's two containers with `docker compose`; a start downloads nothing but what a first build of the images needs. `harness web` itself runs on the host from `<project>/harness/.venv`; if that environment is missing, run the `uv sync` line above yourself in `harness/`.
 

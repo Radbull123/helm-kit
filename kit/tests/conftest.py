@@ -9,10 +9,7 @@ from kit.tests.helm_kit_runs import (
     DOCKER_STAND_IN,
     EXECUTABLE_MODE,
     FIRST_RELEASE,
-    FRONT_END_MARKER,
     INSTALL_OPTIONS,
-    STAND_IN_NODE,
-    STAND_IN_NPM,
     docker_daemon,  # noqa: F401 - a fixture registers by being imported
     docker_prerequisites,  # noqa: F401 - a fixture registers by being imported
     front_end_prerequisites,  # noqa: F401 - a fixture registers by being imported
@@ -32,8 +29,6 @@ from kit.tests.hook_runs import installed_project
 # stands in for each, so no test depends on the machine having them.
 LOOKED_UP_TOOLS = ("jq", "gitleaks")
 DOES_NOTHING = "#!/bin/sh\nexit 0\n"
-# Node's two tools as preflight finds them; a test marked `front_end` gets the machine's own instead.
-NODE_STAND_INS = {"node": STAND_IN_NODE, "npm": STAND_IN_NPM}
 
 
 @pytest.fixture
@@ -47,15 +42,13 @@ def git_environ(tmp_path: Path) -> dict[str, str]:
 def install_environ(
     request: pytest.FixtureRequest, tmp_path: Path, git_environ: dict[str, str]
 ) -> dict[str, str]:
-    """What install finds on PATH before the machine's own: the two looked-up tools, stand-ins for node and npm unless
-    the test is `front_end`, and `python3` as the suite's interpreter, so the kit's version check and the harness
-    command see that one; a stand-in docker unless the test is `docker`, which gets the machine's own and the folder
-    where it keeps its compose plugin; and a uv that stays offline."""
+    """What install finds on PATH before the machine's own: the two looked-up tools, a stand-in docker unless the test is
+    `docker` (which gets the machine's own and the folder where it keeps its compose plugin, to render the compose file),
+    and `python3` as the suite's interpreter, so the kit's version check and the harness command see that one; and a uv
+    that stays offline."""
     tools = tmp_path / "tools"
     tools.mkdir()
     scripts = dict.fromkeys(LOOKED_UP_TOOLS, DOES_NOTHING)
-    if request.node.get_closest_marker(FRONT_END_MARKER) is None:
-        scripts |= NODE_STAND_INS
     is_docker_test = request.node.get_closest_marker(DOCKER_MARKER) is not None
     if not is_docker_test:
         scripts["docker"] = DOCKER_STAND_IN

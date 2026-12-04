@@ -6,45 +6,28 @@ project unseen. Every expected line is written out by hand.
 
 from __future__ import annotations
 
-import contextlib
 import io
 import json
-import os
 import shlex
 import shutil
 from pathlib import Path
 
 import pytest
 
-from helm_kit.project_layout import PROJECT_FILE_PATH
-from helm_kit.project_tools import FRONT_END_FOLDER, FRONT_END_LOCK
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import (
-    AUTO_COMPACT_UNIT,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
-    LOCKED_FOLDER_MODE,
     NEXT_RELEASE,
     PANE_QUESTION_FILE,
     RELEASE_PYPROJECT,
     THIRD_RELEASE,
-    UNLOCKED_FOLDER_MODE,
-    UNREMOVABLE_FOLDER,
     WORKSPACE_TABLE,
-    DEFAULT_FRONT_END_PACKAGE,
-    DEV_FRONT_END_PACKAGE,
     CommandOutcome,
-    ExcludeFileIsAFolder,
     InterruptedAt,
-    NodeAnswers,
-    NpmCiFails,
-    NPM_CI_NO_DNS,
-    ScriptedNpmCi,
-    NpmCiFailsAfterWriting,
     SyncRefused,
     commit_of,
-    front_end_manifest,
     git_lines,
     install,
     make_repo,
@@ -52,18 +35,10 @@ from kit.tests.helm_kit_runs import (
     release_files,
     run_helm_kit,
     stand_on_release,
-    tag_front_end_release,
     tag_release,
 )
 
-OWNER_EDIT = '{"permissions": {"allow": ["Bash(ls)"]}}\n'  # what the owner saves into the settings file mid-run
-NEWER_PACKAGE = "newer-thing"  # the front end package of the later release in the front-end moves below
 FORTY_ZEROS = "0" * 40
-# Where a release with a front end has npm install its packages, inside the project.
-PROJECT_NODE_MODULES = Path("harness") / "control_plane" / "web" / "node_modules"
-# A file no npm writes, left in node_modules: `npm ci` removes the whole folder first, so any npm ci run takes it away.
-LEFT_IN_NODE_MODULES = "left-by-the-test"
-UNUSED_LOCK_TEXT = "{}\n"  # a lock no test's npm reads: the node refusal comes before npm
 # A release that wires another hook than FIRST_RELEASE does, so an undo that left the wiring alone would show.
 OTHER_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start-two"}]}]}
 # The two commits an upgrade leaves in the memory when it is undone after its STANDARD update, newest first.
@@ -118,79 +93,6 @@ def test_rollback__when_the_project_was_upgraded__then_it_returns_to_the_release
     assert harness_head(project, install_environ) == first
     assert recorded_releases(project) == (FIRST_RELEASE, first, NEXT_RELEASE, second)
     assert (project / "harness" / ".venv" / "pyvenv.cfg").is_file()
-
-
-@pytest.mark.parametrize(
-    ("command", "options", "lands_on", "stays"),
-    [
-        ("upgrade", (), NEXT_RELEASE, False),
-        ("rollback", (), FIRST_RELEASE, False),
-        ("upgrade", ("--to", FIRST_RELEASE), FIRST_RELEASE, True),
-    ],
-    ids=["upgrade", "rollback", "upgrade at the installed release"],
-)
-def test_command__when_the_release_it_lands_on_has_no_front_end__then_it_needs_no_node_or_npm(
-    installed_host_project, released_kit, install_environ, command, options, lands_on, stays
-):
-    project = installed_host_project
-    first = commit_of(released_kit, install_environ, FIRST_RELEASE)
-    second = tag_release(released_kit, install_environ, SECOND_STANDARD, NEXT_RELEASE)
-    if command == "rollback":
-        assert upgrade(project, install_environ, released_kit).exit_code == 0
-    before = project_files(project)
-    no_node = NodeAnswers(install_environ, node_version=None, npm_present=False)
-
-    landed = run_helm_kit(
-        [command, "--project", str(project), *options], install_environ, released_kit, runner=no_node
-    )
-
-    assert landed.exit_code == 0, landed.text
-    if stays:  # nothing moves here, so the head cannot tell a skipped repair from one that ran
-        assert landed.text == f"{project} is already at {FIRST_RELEASE} ({first})"
-        assert project_files(project) == before
-    else:
-        assert harness_head(project, install_environ) == {FIRST_RELEASE: first, NEXT_RELEASE: second}[lands_on]
-
-
-def stand_on_a_front_end_release_without_its_packages(host_project, released_kit, install_environ, front_end_release):
-    """As an older helm-kit left it: the release is checked out and recorded, and `npm ci` never ran."""
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    lock = {f"{FRONT_END_FOLDER}/{FRONT_END_LOCK}": UNUSED_LOCK_TEXT}
-    stand_on_release(host_project, released_kit, install_environ, {**front_end_release, **lock}, NEXT_RELEASE)
-
-
-@pytest.mark.front_end
-def test_rollback__when_the_release_before_has_another_front_end__then_its_packages_replace_the_newer_ones(
-    host_project, released_kit, install_environ
-):
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    tag_front_end_release(released_kit, install_environ, THIRD_RELEASE, package=NEWER_PACKAGE, standard="# STANDARD 3\n")
-    assert upgrade(host_project, install_environ, released_kit).exit_code == 0
-    assert (host_project / PROJECT_NODE_MODULES / NEWER_PACKAGE).is_dir()
-
-    rolled_back = run_helm_kit(["rollback", "--project", str(host_project)], install_environ, released_kit)
-
-    assert rolled_back.exit_code == 0, rolled_back.text
-    assert (host_project / PROJECT_NODE_MODULES / DEFAULT_FRONT_END_PACKAGE / "package.json").is_file()
-    assert not (host_project / PROJECT_NODE_MODULES / NEWER_PACKAGE).exists()
-
-
-@pytest.mark.front_end
-def test_upgrade__when_it_is_undone__then_the_packages_are_those_of_the_release_it_went_back_to(
-    host_project, released_kit, install_environ
-):
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    tag_front_end_release(
-        released_kit, install_environ, THIRD_RELEASE, package=NEWER_PACKAGE, doctor_problems=1, standard="# STANDARD 3\n"
-    )
-
-    undone = upgrade(host_project, install_environ, released_kit)
-
-    assert undone.exit_code == 1, undone.text
-    assert (host_project / PROJECT_NODE_MODULES / DEFAULT_FRONT_END_PACKAGE / "package.json").is_file()
-    assert not (host_project / PROJECT_NODE_MODULES / NEWER_PACKAGE).exists()
 
 
 def test_upgrade__when_doctor_finds_more_problems__then_it_is_undone(
@@ -381,294 +283,6 @@ def test_upgrade__when_uv_refuses_while_undoing__then_one_line_names_the_rebuild
     advice = rebuild_lines[0].split("rebuild it once the cause above is fixed: ")[1]
     assert shlex.split(advice) == ["cd", str(harness), "&&", "uv", "sync", "--locked"]
     assert "))" not in rebuild_lines[0]
-
-
-@pytest.mark.front_end
-def test_upgrade__when_its_undo_cannot_rebuild_the_old_front_end__then_a_note_gives_the_npm_ci_to_run(
-    tmp_path, released_kit, install_environ
-):
-    """The project stands on a front-end release; the next release has none and a worse doctor, so the upgrade is
-    undone, and the undo's npm ci for the old release fails. The folder has a space in its name, so the advice must
-    quote it to be run as written."""
-    host_project = make_repo(tmp_path / "my project", install_environ, {"README.md": "the owner's project\n"})
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    shutil.rmtree(released_kit / "control_plane" / "web")
-    tag_release(released_kit, install_environ, release_files(doctor_problems=1, standard="# STANDARD 3\n"), THIRD_RELEASE)
-    harness = host_project / "harness"
-
-    outcome = run_helm_kit(
-        ["upgrade", "--project", str(host_project)], install_environ, released_kit, runner=NpmCiFails(install_environ)
-    )
-
-    assert outcome.exit_code == 1, outcome.text
-    assert (
-        f"npm could not reinstall the Control Plane's front end of {harness} for {NEXT_RELEASE} while undoing"
-        in outcome.text
-    )
-    assert (
-        f"cd '{harness}/control_plane/web' && npm ci --omit=dev --include=prod --no-dev --no-also --production --ignore-scripts --prefer-offline --no-audit --no-fund"
-        in outcome.text
-    )
-    assert harness_head(host_project, install_environ) == commit_of(released_kit, install_environ, NEXT_RELEASE)
-
-
-@pytest.mark.front_end
-def test_upgrade__when_the_next_release_has_a_lock__then_harness_holds_its_locked_packages(
-    host_project, released_kit, install_environ
-):
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-
-    moved = upgrade(host_project, install_environ, released_kit)
-
-    assert moved.exit_code == 0, moved.text
-    assert (host_project / PROJECT_NODE_MODULES / "local-thing" / "package.json").is_file()
-
-
-def stand_before_an_upgrade_that_drops_the_front_end(host_project, released_kit, install_environ) -> None:
-    """A project on a release with a front end, and a later release without one, so its upgrade drops the front end."""
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    shutil.rmtree(released_kit / "control_plane" / "web")
-    tag_release(released_kit, install_environ, release_files(standard="# STANDARD 3\n"), THIRD_RELEASE)
-
-
-def stand_before_an_upgrade_that_is_undone(host_project, released_kit, install_environ) -> None:
-    """FIRST_RELEASE has no front end; the next release has one and a worse doctor, so its upgrade is undone."""
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, doctor_problems=1)
-
-
-@pytest.mark.front_end
-@pytest.mark.parametrize(
-    ("stand_before_the_upgrade", "exit_code"),
-    [(stand_before_an_upgrade_that_drops_the_front_end, 0), (stand_before_an_upgrade_that_is_undone, 1)],
-    ids=["an upgrade to it", "an undone upgrade back to it"],
-)
-def test_move__when_it_lands_on_a_release_without_a_front_end__then_no_node_modules_is_left(
-    host_project, released_kit, install_environ, stand_before_the_upgrade, exit_code
-):
-    stand_before_the_upgrade(host_project, released_kit, install_environ)
-
-    moved = upgrade(host_project, install_environ, released_kit)
-
-    assert moved.exit_code == exit_code, moved.text
-    assert not (host_project / PROJECT_NODE_MODULES).exists()
-    status = run_helm_kit(["status", "--project", str(host_project)], install_environ, released_kit)
-    assert "untracked files: none" in status.text.splitlines()
-
-
-@pytest.mark.front_end
-@pytest.mark.skipif(os.geteuid() == 0, reason="root removes a folder whatever its mode, so nothing is unremovable")
-def test_rollback__when_the_front_end_removal_fails__then_the_move_is_undone_to_the_release_it_stood_on(
-    installed_host_project, released_kit, install_environ
-):
-    project = installed_host_project
-    front_end_commit = tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, hooks=OTHER_HOOKS)
-    assert upgrade(project, install_environ, released_kit).exit_code == 0
-    record_before = (project / ".harness" / "install.json").read_bytes()
-    settings_before = (project / ".claude" / "settings.local.json").read_bytes()
-    unremovable = project / PROJECT_NODE_MODULES / UNREMOVABLE_FOLDER
-    unremovable.mkdir()
-    (unremovable / "held").write_text("")
-    unremovable.chmod(LOCKED_FOLDER_MODE)
-    try:
-        outcome = run_helm_kit(["rollback", "--project", str(project)], install_environ, released_kit)
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            unremovable.chmod(UNLOCKED_FOLDER_MODE)
-
-    assert outcome.exit_code == 1, outcome.text
-    first_line = outcome.text.splitlines()[0]
-    assert first_line.startswith("rollback undone: step 'front end' failed: this release has no front end, but")
-    advice = first_line.split("remove it with: ")[1]
-    assert shlex.split(advice) == ["rm", "-rf", str(project / PROJECT_NODE_MODULES)]
-    assert harness_head(project, install_environ) == front_end_commit
-    assert (project / ".harness" / "install.json").read_bytes() == record_before
-    assert (project / ".claude" / "settings.local.json").read_bytes() == settings_before
-
-
-@pytest.mark.front_end
-def test_upgrade__when_only_the_project_file_changed_at_a_release_with_a_front_end__then_its_packages_are_left_as_they_are(
-    host_project, released_kit, install_environ
-):
-    tag_front_end_release(
-        released_kit, install_environ, NEXT_RELEASE, auto_compact=AUTO_COMPACT_UNIT, standard="# STANDARD 2\n"
-    )
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    (host_project / PROJECT_NODE_MODULES / LEFT_IN_NODE_MODULES).write_text("")
-    packages_before = project_files(host_project / PROJECT_NODE_MODULES)
-    project_file = host_project / PROJECT_FILE_PATH
-    project_file.write_text(json.dumps({**json.loads(project_file.read_text()), "auto_compact": {"enabled": False}}))
-
-    applied = upgrade(host_project, install_environ, released_kit)
-
-    assert applied.exit_code == 0, applied.text
-    assert ".harness/project.json applied: auto-compact off" in applied.text
-    assert project_files(host_project / PROJECT_NODE_MODULES) == packages_before
-
-
-@pytest.mark.front_end
-def test_upgrade__when_the_installed_front_end_release_has_no_packages__then_it_installs_them(
-    host_project, released_kit, install_environ
-):
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE)
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    shutil.rmtree(host_project / PROJECT_NODE_MODULES)
-    shown = io.StringIO()
-
-    repaired = run_helm_kit(
-        ["upgrade", "--project", str(host_project)], install_environ, released_kit, report=Report(shown)
-    )
-
-    assert repaired.exit_code == 0, repaired.text
-    assert repaired.text.startswith(f"{host_project} is already at {NEXT_RELEASE} (")
-    assert str(host_project / PROJECT_NODE_MODULES) in repaired.text
-    assert (host_project / PROJECT_NODE_MODULES / DEFAULT_FRONT_END_PACKAGE / "package.json").is_file()
-    assert not (host_project / PROJECT_NODE_MODULES / DEV_FRONT_END_PACKAGE).exists()
-    front_end_line = next(line for line in shown.getvalue().splitlines() if line.startswith("✓ front end"))
-    assert front_end_line.endswith("1 package(s) from control_plane/web/package-lock.json")
-    packages_after_repair = project_files(host_project / PROJECT_NODE_MODULES)
-    again_shown = io.StringIO()
-    again = run_helm_kit(
-        ["upgrade", "--project", str(host_project)], install_environ, released_kit, report=Report(again_shown)
-    )
-    assert again.text == f"{host_project} is already at {NEXT_RELEASE} ({commit_of(released_kit, install_environ, NEXT_RELEASE)})"
-    assert "front end" not in again_shown.getvalue()
-    assert project_files(host_project / PROJECT_NODE_MODULES) == packages_after_repair
-
-
-@pytest.mark.front_end
-def test_upgrade__when_the_wiring_and_the_front_end_both_need_applying__then_one_run_does_both_wiring_first(
-    host_project, released_kit, install_environ
-):
-    tag_front_end_release(
-        released_kit, install_environ, NEXT_RELEASE, auto_compact=AUTO_COMPACT_UNIT, standard="# STANDARD 2\n"
-    )
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    shutil.rmtree(host_project / PROJECT_NODE_MODULES)
-    project_file = host_project / PROJECT_FILE_PATH
-    project_file.write_text(json.dumps({**json.loads(project_file.read_text()), "auto_compact": {"enabled": False}}))
-    shown = io.StringIO()
-
-    applied = run_helm_kit(
-        ["upgrade", "--project", str(host_project)], install_environ, released_kit, report=Report(shown)
-    )
-
-    assert applied.exit_code == 0, applied.text
-    report_lines = shown.getvalue().splitlines()
-    hooks_position, front_end_position = (
-        next(position for position, line in enumerate(report_lines) if line.startswith(f"✓ {label}"))
-        for label in ("hooks", "front end")
-    )
-    assert hooks_position < front_end_position
-    wiring_fact, front_end_fact = ".harness/project.json applied: auto-compact off", str(host_project / PROJECT_NODE_MODULES)
-    assert applied.text.index(wiring_fact) < applied.text.index(front_end_fact)
-    assert (host_project / PROJECT_NODE_MODULES / DEFAULT_FRONT_END_PACKAGE / "package.json").is_file()
-
-
-def stand_before_a_repair(host_project, released_kit, install_environ) -> None:
-    """The project stands on a front-end release with no node_modules."""
-    front_end_release = {**release_files(standard="# STANDARD 2\n"), **front_end_manifest()}
-    stand_on_a_front_end_release_without_its_packages(host_project, released_kit, install_environ, front_end_release)
-
-
-def test_upgrade__when_the_repair_of_the_front_end_fails__then_the_project_is_as_it_was(
-    host_project, released_kit, install_environ
-):
-    stand_before_a_repair(host_project, released_kit, install_environ)
-    before = project_files(host_project)
-
-    outcome = run_helm_kit(
-        ["upgrade", "--project", str(host_project)], install_environ, released_kit,
-        runner=NpmCiFailsAfterWriting(install_environ),
-    )
-
-    assert outcome.exit_code == 1, outcome.text
-    first_line = outcome.text.splitlines()[0]
-    assert first_line.startswith(
-        "upgrade failed: step 'front end' failed: the Control Plane's front end could not be installed: npm ci failed in"
-    )
-    assert "npm error code ENOTFOUND" in first_line
-    assert str(host_project / PROJECT_NODE_MODULES) in outcome.text.splitlines()[-1]
-    assert project_files(host_project) == before
-
-
-@pytest.mark.skipif(os.geteuid() == 0, reason="root removes a folder whatever its mode, so nothing is unremovable")
-def test_upgrade__when_the_undo_of_the_repair_cannot_remove_what_npm_left__then_the_output_names_the_folder_and_the_rm(
-    tmp_path, released_kit, install_environ
-):
-    host_project = make_repo(tmp_path / "my project", install_environ, {"README.md": "the owner's project\n"})
-    stand_before_a_repair(host_project, released_kit, install_environ)
-    node_modules = host_project / PROJECT_NODE_MODULES
-    try:
-        outcome = run_helm_kit(
-            ["upgrade", "--project", str(host_project)], install_environ, released_kit,
-            runner=NpmCiFailsAfterWriting(install_environ, unremovable=True),
-        )
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            (node_modules / UNREMOVABLE_FOLDER).chmod(UNLOCKED_FOLDER_MODE)
-
-    assert outcome.exit_code == 1, outcome.text
-    lines = outcome.text.splitlines()
-    assert lines[0].startswith("upgrade failed: step 'front end' failed:")
-    assert "the undo could not put everything back:" in lines
-    note = next(line for line in lines if "remove it with: rm -rf " in line)
-    assert note.startswith(f"{node_modules} could not be removed")
-    advice = note.split("remove it with: ")[1]
-    assert shlex.split(advice) == ["rm", "-rf", str(node_modules)]
-
-
-class NpmCiFailsAfterAnEditOf(ScriptedNpmCi):
-    """The owner edits a file while `npm ci` runs, and `npm ci` then fails as it does with no network."""
-
-    def __init__(self, environ: dict[str, str], edited_file: Path) -> None:
-        super().__init__(environ)
-        self.edited_file = edited_file
-
-    def answer_npm_ci(self, web: Path) -> CommandResult:
-        self.edited_file.write_text(OWNER_EDIT)
-        return NPM_CI_NO_DNS
-
-
-def test_upgrade__when_the_repair_of_the_front_end_fails__then_a_settings_edit_made_meanwhile_is_kept(
-    host_project, released_kit, install_environ
-):
-    stand_before_a_repair(host_project, released_kit, install_environ)
-    settings_file = host_project / ".claude" / "settings.local.json"
-
-    outcome = run_helm_kit(
-        ["upgrade", "--project", str(host_project)], install_environ, released_kit,
-        runner=NpmCiFailsAfterAnEditOf(install_environ, settings_file),
-    )
-
-    assert outcome.exit_code == 1, outcome.text
-    assert settings_file.read_text() == OWNER_EDIT
-    assert "the settings file and the install record are as they were" not in outcome.text
-
-
-@pytest.mark.front_end
-def test_upgrade__when_the_wiring_step_fails_and_node_modules_was_already_there__then_it_is_not_removed(
-    host_project, released_kit, install_environ
-):
-    tag_front_end_release(
-        released_kit, install_environ, NEXT_RELEASE, auto_compact=AUTO_COMPACT_UNIT, standard="# STANDARD 2\n"
-    )
-    assert install(host_project, install_environ, released_kit, *INSTALL_OPTIONS).exit_code == 0
-    (host_project / PROJECT_NODE_MODULES / LEFT_IN_NODE_MODULES).write_text("")
-    packages_before = project_files(host_project / PROJECT_NODE_MODULES)
-    project_file = host_project / PROJECT_FILE_PATH
-    project_file.write_text(json.dumps({**json.loads(project_file.read_text()), "auto_compact": {"enabled": False}}))
-
-    outcome = run_helm_kit(
-        ["upgrade", "--project", str(host_project)], install_environ, released_kit,
-        runner=ExcludeFileIsAFolder(install_environ),
-    )
-
-    assert outcome.exit_code == 1, outcome.text
-    assert project_files(host_project / PROJECT_NODE_MODULES) == packages_before
 
 
 def release_to_install_by_name(

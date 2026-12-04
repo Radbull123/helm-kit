@@ -1,27 +1,21 @@
 """Whether a node version satisfies the Node range a release's front end states in its `engines.node`.
 
-This is the one reading of that range, so that whatever asks which Node a release runs on gets one answer: the kit's
-preflight, `harness web check` and the Control Plane's launcher all read it. It reads a small grammar on purpose, terms
-`^X.Y.Z` or `>=X.Y.Z` joined by `||`, and calls anything else unreadable rather than guessing what npm would mean by
-it. Standard library only, because `harness web` and `harness web check` import it when they start.
+Only the kit's rollback check reads it now, for a release from before the Control Plane ran in Docker: that release starts
+its front end on the host with node, so the kit asks node for its version and judges it here. It reads a small grammar on
+purpose, terms `^X.Y.Z` or `>=X.Y.Z` joined by `||`, and calls anything else unreadable rather than guessing what npm would
+mean by it. Standard library only, as it was when `harness web` imported it.
 """
 
 from __future__ import annotations
 
 import re
 
-# The fix and the install command the kit, `harness web` and the Control Plane's launcher all quote.
+# The fix the kit's rollback and tool checks quote.
 NODE_FIX = "install Node.js {wanted}, for example: brew install node"
 # The front end's manifest, in a release and in a project's harness/; its `engines.node` is the range read here.
 FRONT_END_MANIFEST_PATH = "control_plane/web/package.json"
 # What the fix asks for when it cannot quote a range; `manifest` names the file as the speaker sees it.
 NODE_WANTED_FROM_MANIFEST = "in the range {manifest} states as engines.node"
-# No install script ever runs: the front end's native parts come as prebuilt platform packages. npm installs a type
-# named in both include and omit, so the flags after --omit=dev replace what the shell or an .npmrc sets that adds dev.
-NPM_CI_COMMAND = (
-    "npm", "ci", "--omit=dev", "--include=prod", "--no-dev", "--no-also", "--production", "--ignore-scripts",
-    "--prefer-offline", "--no-audit", "--no-fund",
-)
 TERM_SEPARATOR = "||"
 TERM = re.compile(r"^(?P<operator>\^|>=)(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)$")
 CARET = "^"
