@@ -74,14 +74,18 @@ COMMIT_FORMAT = "author: %an <%ae>%n%B%x1e"
 COMMIT_SEPARATOR = "\x1e"
 PINNED_COMMIT_SEPARATOR = "-- commit --\n"
 SHORTEST_HASH_PREFIX = 7
+LONGEST_HASH = 40
 INSTANT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?P<seconds>:\d{2})?(?:Z|\+00:00)")
 DAY = re.compile(r"(?<![0-9])\d{4}-\d{2}-\d{2}(?![0-9T])")
-HEX_WORD = re.compile(r"(?<![0-9a-f])[0-9a-f]{7,40}(?![0-9a-f])")
+HEX_WORD = re.compile(rf"(?<![0-9a-f])[0-9a-f]{{{SHORTEST_HASH_PREFIX},{LONGEST_HASH}}}(?![0-9a-f])")
+# What one pinned case folder holds: the streams and exit code, the commits, and the memory and project files that changed.
 EXIT_CODE_FILE = "exit_code"
+STDOUT_FILE = "stdout"
+STDERR_FILE = "stderr"
 COMMITS_FILE = "commits"
 FILES_FOLDER = "files"
 REMOVED_FILE = "removed"
-PROJECT_FOLDER = "project"
+PROJECT_FILES_FOLDER = "project"
 # Bytecode a run may leave beside the harness scripts: an interpreter started with -I or -E ignores
 # PYTHONDONTWRITEBYTECODE, so no snapshot holds it.
 BYTECODE_FOLDER = "__pycache__"
@@ -104,7 +108,7 @@ DOCTOR_WORKING_TREE = {
 def copy_bundle(project: Path, folders: Sequence[str] = BUNDLE_FOLDERS) -> None:
     """This repository's own harness scripts as a project's `harness/`: each script finds its project from where it stands."""
     for folder in folders:
-        shutil.copytree(REPOSITORY_ROOT / folder, project / "harness" / folder, ignore=shutil.ignore_patterns("__pycache__"))
+        shutil.copytree(REPOSITORY_ROOT / folder, project / "harness" / folder, ignore=shutil.ignore_patterns(BYTECODE_FOLDER))
 
 
 def release_wiring_template() -> WiringTemplate:
@@ -349,7 +353,7 @@ class Normaliser(BaseModel):
     def commit_mark(self, found: re.Match[str]) -> str:
         prefix = found.group(0)
         place = next((number for number, sha in enumerate(self.history, start=1) if sha.startswith(prefix)), None)
-        return f"<commit:{place}>" if place is not None and len(prefix) >= SHORTEST_HASH_PREFIX else prefix
+        return f"<commit:{place}>" if place is not None else prefix
 
 
 class RunOutcome(BaseModel):
@@ -485,20 +489,6 @@ def run_case(
     return run_harness(project, environ, case.words, window, case.sweep_days, case.watch_project)
 
 
-class PinnedOutcome(BaseModel):
-    """What one pinned folder holds."""
-
-    model_config = ConfigDict(frozen=True)
-
-    exit_code: int
-    stdout: str
-    stderr: str
-    commits: list[str]
-    changed: dict[str, bytes]
-    removed: list[str]
-    project_changed: dict[str, bytes]
-
-
 def pinned_files(folder: Path) -> dict[str, bytes]:
     if not folder.is_dir():
         return {}
@@ -509,33 +499,33 @@ def optional_text(path: Path) -> str:
     return path.read_text() if path.is_file() else ""
 
 
-def read_pin(case_dir: Path) -> PinnedOutcome:
+def read_pin(case_dir: Path) -> RunOutcome:
     """The pinned outcome; a missing folder fails the case, since nothing in the suite may write one."""
     if not (case_dir / EXIT_CODE_FILE).is_file():
         pytest.fail(f"no pinned outcome at {case_dir}: capture it from the protected release and read it before committing")
-    return PinnedOutcome(
+    return RunOutcome(
         exit_code=int((case_dir / EXIT_CODE_FILE).read_text()),
-        stdout=(case_dir / "stdout").read_text(),
-        stderr=(case_dir / "stderr").read_text(),
+        stdout=(case_dir / STDOUT_FILE).read_text(),
+        stderr=(case_dir / STDERR_FILE).read_text(),
         commits=[commit for commit in optional_text(case_dir / COMMITS_FILE).split(PINNED_COMMIT_SEPARATOR) if commit],
         changed=pinned_files(case_dir / FILES_FOLDER),
         removed=optional_text(case_dir / REMOVED_FILE).splitlines(),
-        project_changed=pinned_files(case_dir / PROJECT_FOLDER),
+        project_changed=pinned_files(case_dir / PROJECT_FILES_FOLDER),
     )
 
 
 def assert_pinned(outcome: RunOutcome, case_dir: Path) -> None:
     """Compare component by component, so a failure names what differs: a stream, the exit code, a commit or a file."""
     pin = read_pin(case_dir)
-    assert outcome.stdout == pin.stdout, f"stdout differs from {case_dir}/stdout"
-    assert outcome.stderr == pin.stderr, f"stderr differs from {case_dir}/stderr"
+    assert outcome.stdout == pin.stdout, f"stdout differs from {case_dir}/{STDOUT_FILE}"
+    assert outcome.stderr == pin.stderr, f"stderr differs from {case_dir}/{STDERR_FILE}"
     assert outcome.exit_code == pin.exit_code, f"exit code differs from {case_dir}/{EXIT_CODE_FILE}"
     assert outcome.commits == pin.commits, f"commits differ from {case_dir}/{COMMITS_FILE}"
     assert sorted(outcome.changed) == sorted(pin.changed), f"the changed memory files differ from {case_dir}/{FILES_FOLDER}"
     for path, content in pin.changed.items():
         assert outcome.changed[path] == content, f"memory file {path} differs from {case_dir}/{FILES_FOLDER}/{path}"
     assert outcome.removed == pin.removed, f"the removed memory files differ from {case_dir}/{REMOVED_FILE}"
-    assert outcome.project_changed == pin.project_changed, f"the project files differ from {case_dir}/{PROJECT_FOLDER}"
+    assert outcome.project_changed == pin.project_changed, f"the project files differ from {case_dir}/{PROJECT_FILES_FOLDER}"
 
 
 def install_pre_commit_hook(project: Path, script: str) -> Path:
