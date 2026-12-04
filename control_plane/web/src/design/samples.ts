@@ -17,3 +17,13 @@ const COLOUR_TOKEN = /--color-([a-z-]+):/g;
 export function colourTokens(themeText: string): readonly string[] {
   return [...themeText.matchAll(COLOUR_TOKEN)].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
 }
+
+/** A look map's variant names, typed by its key; Object.keys alone gives string[]. */
+export function lookNames<Look extends string>(looks: Readonly<Record<Look, string>>): readonly Look[] {
+  return Object.keys(looks) as Look[];
+}
+
+/** A status no look names, so the pill's fallback look is drawn; an empty status takes the same look. */
+export const UNLISTED_STATUS = 'queued';
+/** Two priorities no look names: one with its text, and none, drawn as a dash; both take the fallback look. */
+export const UNLISTED_PRIORITIES: readonly (string | null)[] = ['P3', null];

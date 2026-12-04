@@ -1,8 +1,13 @@
 // The design book's rules, entered by the app's router at /design with no Vue Query: a part that reads cannot mount here.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
+import type { Component } from 'vue';
 import { createMemoryHistory, RouterView } from 'vue-router';
 import { api } from '../api/client';
+import Label from '../components/Label.vue';
+import { LABEL_LOOKS, PILL_LOOKS, PRI_LOOKS } from '../components/looks';
+import Pill from '../components/Pill.vue';
+import Pri from '../components/Pri.vue';
 import { DESIGN_PATH } from '../paths';
 import { createAppRouter } from '../router';
 
@@ -34,4 +39,24 @@ test.each<[string, BookAction]>([
   await flushPromises();
 
   expect([book.get('h1').text(), asked.map((spy) => spy.mock.calls.length)]).toEqual(['Design book', [0, 0, 0]]);
+});
+
+/** The part's instances drawn inside a book section whose data-parts names it. */
+function instancesInOwnSection(book: VueWrapper, part: Component, name: string): VueWrapper[] {
+  const sections = book.findAll(`section[data-parts~="${name}"]`).map((section) => section.element);
+  return book.findAllComponents(part).filter((found) => sections.some((section) => section.contains(found.element)));
+}
+
+// The expected entries are the map's own keys, not the book's list of them.
+test.each<[string, Component, string, Readonly<Record<string, string>>, boolean]>([
+  ['Pill', Pill, 'status', PILL_LOOKS, true],
+  ['Label', Label, 'hue', LABEL_LOOKS, false],
+  ['Pri', Pri, 'priority', PRI_LOOKS, true],
+])('designBook__when_a_part_picks_its_look_from_a_map__then_every_entry_and_the_fallback_are_drawn (%s)', async (name, part, prop, looks, hasFallback) => {
+  const book = await openBook();
+  const drawn: unknown[] = instancesInOwnSection(book, part, name).map((found) => (found.props() as Readonly<Record<string, unknown>>)[prop]);
+  const listed: unknown[] = Object.keys(looks);
+
+  expect({ missing: listed.filter((look) => !drawn.includes(look)), fallbackDrawn: drawn.some((value) => !listed.includes(value)) })
+    .toEqual({ missing: [], fallbackDrawn: hasFallback });
 });
