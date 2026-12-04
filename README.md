@@ -651,7 +651,7 @@ The web port is `HELM_WEB_PORT` (default 18766) and the API's is `HELM_API_PORT`
 | The memory read answers 404 | The page says `The Control Plane has nothing at this address.` |
 | The memory read or the record read answers a problem body with another status | The page says `The Control Plane refused this request (<status>).`, with that status |
 
-A first start downloads the Python and Node base images and the locked packages; with no network, Docker's own error shows and `harness web` ends with compose's exit code. Later starts build from Docker's cache.
+A first start downloads the Python and Node base images, the uv image, the Dockerfile frontend image, Debian's git package and the locked packages; with no network, Docker's own error shows and `harness web` ends with compose's exit code.
 
 ### The control-plane key
 

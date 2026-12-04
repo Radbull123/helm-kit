@@ -184,7 +184,7 @@ Envelope without `id` (the file name is its key). Files are never edited; a late
 - Tables: `| Decision | Module | Question | Helm answer | Precedent | Verdict |` · `| Escalation | Module | Question | Reason | Waiting teams |` · `| Warning | Module | Feature | Level |`.
 - Table: `| Owner record | Kind | Channel | Words | Commit |`: every record written as `human:owner`, and every control-plane write, since the last digest. Channel is `helm-chat`, `relayed` or `control-pane`; anything else shows as `other (flagged)`, and a pane write with no channel trailer as `control-pane (flagged: no Channel trailer)`. Flagged rows are for the owner.
 - Verdicts: `ok` · `no: <correct answer>` · `clarify: <the narrower rule>`. The text of a `no` or `clarify` becomes the new D-T. A question for Helm is not a verdict.
-- Only the CLI writes the verdict cell. The owner gives verdicts in the Helm session, where Helm records them with `harness verdict` from their typed words, or in the control plane, where the page runs `harness owner verdict` with source `the owner via control pane`.
+- Only the CLI writes the verdict cell. The owner gives verdicts in the Helm session, where Helm records them with `harness verdict` from their typed words, or in the control plane, where `harness web` runs `harness owner verdict` for the page with source `the owner via control pane`.
 - A control-plane answer or verdict binds by the id and the recommendation tag the page showed; the CLI refuses it when the tag, the status or the digest row changed. Helm echoes every control-plane write in chat, and the digest lists it.
 
 ### 6.8 Dossier — `modules/<m>/dossier.md` · template `standard/templates/dossier.md`
