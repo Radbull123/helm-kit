@@ -134,8 +134,8 @@ def cannot_serve_reason() -> str | None:
 
 def compose_render_problem(question: ServeQuestion) -> str | None:
     """Why compose cannot render this project's stack, or None when it can; no daemon is asked."""
-    if (docker_missing := cli_problem(os.environ)) is not None:
-        return docker_missing
+    if (cli_missing := cli_problem(os.environ)) is not None:
+        return cli_missing
     mounts = ProjectMounts.of(question.settings, question.layout)
     if refusals := mount_refusals(mounts, question.settings):
         return ERROR_SEPARATOR.join(refusals)
