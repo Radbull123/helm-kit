@@ -220,7 +220,6 @@ def test_install__when_no_release_runs_in_docker__then_the_refusal_names_no_rele
         ("22.11.0", True, None, ("node on PATH is 22.11.0", RANGE_FIX)),
         ("22.12.0-rc.1", True, None, ("node on PATH is 22.12.0-rc.1", RANGE_FIX)),
         ("23.0.0-rc.1", True, None, ("node on PATH is 23.0.0-rc.1", RANGE_FIX)),
-        ("22.12.0", False, None, ("npm is not on PATH", "it comes with Node.js", MISSING_NODE_FIX)),
         (
             "22.12.0",
             True,
@@ -241,7 +240,6 @@ def test_install__when_no_release_runs_in_docker__then_the_refusal_names_no_rele
         "22.11.0",
         "a pre-release of the lowest release in range",
         "a pre-release above the range's floor",
-        "npm missing",
         "engines.node outside the grammar",
         "engines not an object",
     ],
@@ -280,14 +278,18 @@ def test_rollback__when_the_packages_the_release_starts_from_are_gone__then_it_r
     assert installed_tag(host_project) == DOCKER_RELEASE
 
 
-@pytest.mark.parametrize("node", ["20.19.0", "22.12.0"], ids=["the lowest 20", "the lowest 22"])
+# That release's launch runs node on the packages that stand and never npm, so a host without npm can still run it.
+@pytest.mark.parametrize(
+    ("node", "npm_present"), [("20.19.0", True), ("22.12.0", True), ("22.12.0", False)],
+    ids=["the lowest 20", "the lowest 22", "no npm on PATH"],
+)
 def test_rollback__when_node_is_inside_the_range_and_the_packages_stand__then_it_returns_to_the_release_before(
-    tmp_path, host_project, install_environ, node
+    tmp_path, host_project, install_environ, node, npm_present
 ):
     kit = project_before_a_rollback(tmp_path, host_project, install_environ)
 
     outcome = run_helm_kit(
-        ["rollback", "--project", str(host_project)], install_environ, kit, runner=NodeAnswers(install_environ, node)
+        ["rollback", "--project", str(host_project)], install_environ, kit, runner=NodeAnswers(install_environ, node, npm_present)
     )
 
     assert outcome.exit_code == 0, outcome.text

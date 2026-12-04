@@ -19,7 +19,6 @@ from typing import NamedTuple, TextIO
 import pytest
 
 from helm_kit.cli import main
-from helm_kit.preflight import NODE_TOOLS
 from helm_kit.project_layout import FRONT_END_FOLDER
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
@@ -29,6 +28,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 FRONT_END_PACKAGES = REPOSITORY_ROOT / "control_plane" / "web" / "node_modules"
 FRONT_END_MARKER = "front_end"
 VITE_ENTRY = "vite/bin/vite.js"
+FRONT_END_TOOLS = ("node", "npm")  # what a front_end test runs: Vite on node, and npm ci for the packages it installs
 NODE_NOT_ON_PATH = (
     "node or npm is not on PATH; install Node.js in the range control_plane/web/package.json states as engines.node, "
     "for example: brew install node"
@@ -293,7 +293,7 @@ def front_end_prerequisites(request: pytest.FixtureRequest) -> None:
     """A `front_end` test fails, never skips, when what it runs is missing: a skipped one would read as a pass."""
     if request.node.get_closest_marker(FRONT_END_MARKER) is None:
         return
-    if any(shutil.which(tool) is None for tool in NODE_TOOLS):
+    if any(shutil.which(tool) is None for tool in FRONT_END_TOOLS):
         pytest.fail(NODE_NOT_ON_PATH)
     if not (FRONT_END_PACKAGES / VITE_ENTRY).is_file():
         pytest.fail(FRONT_END_PACKAGES_MISSING)

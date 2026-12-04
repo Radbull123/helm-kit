@@ -49,9 +49,9 @@ TOOL_FIXES = {
     "docker": "install Docker Desktop (https://docs.docker.com/desktop/) or Docker Engine 28 or newer with the compose "
     "plugin (the Control Plane runs in it)",
     "node": f"{NODE_FIX_FOR_ANY_RELEASE} (the Control Plane's front end runs on it)",
-    "npm": f"it comes with Node.js: {NODE_FIX_FOR_ANY_RELEASE}",
 }
-NODE_TOOLS = ("node", "npm")
+# A release that starts its front end on the host runs node on the packages that stand; nothing it runs calls npm.
+NODE_TOOLS = ("node",)
 DOCKER_TOOLS = ("docker",)
 # Every report names these; node only a rollback to a release that starts its front end on the host asks about, and
 # docker only a release that ships the compose file, both judged from that release's own tree.
@@ -250,8 +250,8 @@ class Preflight:
     def node_refusals(self, engines: str | None, tag: str) -> list[Refusal]:
         """A node outside the Node range the release's front end states, found before anything is written.
 
-        A release with no front end needs neither tool, so it gets no refusal; one with a front end gets a refusal for
-        each of node and npm that is missing, and then the range check.
+        A release with no front end needs no node, so it gets no refusal; one with a front end gets a refusal when node
+        is missing, and then the range check.
         """
         if engines is None:
             return []
