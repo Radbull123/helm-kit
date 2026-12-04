@@ -679,19 +679,20 @@ def test_unlock__when_the_web_port_is_published_on_every_interface__then_it_is_n
     assert "Unlock code" not in unlocked.stdout
 
 
-def test_unlock__when_the_workspace_variable_names_another_folder__then_it_asks_docker_about_the_project_s_own_stack(
+def test_unlock__when_the_workspace_variable_names_another_folder__then_it_refuses_as_harness_web_does_and_prints_no_code(
     project, web_environ, stand_in_docker, tmp_path
 ):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
-    (elsewhere / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")  # unlock reads the key from the folder the variable names
+    (elsewhere / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")  # a key the API, which reads <project>/.env, does not hold
     stand_in_docker.answer(ps=[API_CONTAINER, WEB_CONTAINER])
 
     unlocked = run_unlock(project, {**web_environ, "HARNESS_WEB_WORKSPACE_ROOT": str(elsewhere)})
 
-    assert unlocked.exit_code == 0, unlocked
-    (asked,) = [call for call in stand_in_docker.calls() if "ps" in call["words"]]
-    assert asked["words"][:3] == ["compose", "-p", stack_name(project, project / MEMORY_FOLDER)]
+    assert unlocked.exit_code == 2, unlocked
+    assert all(part in unlocked.stderr for part in ("HARNESS_WEB_WORKSPACE_ROOT", str(elsewhere), "unset it")), unlocked
+    assert "Unlock code" not in unlocked.stdout
+    assert stand_in_docker.calls() == []
 
 
 def test_unlock__when_no_stack_runs_for_this_project__then_it_refuses_saying_how_to_go_on_and_prints_no_code(project, web_environ, stand_in_docker):

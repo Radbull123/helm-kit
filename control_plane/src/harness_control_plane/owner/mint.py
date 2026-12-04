@@ -9,7 +9,7 @@ import time
 from collections.abc import Sequence
 
 from harness_control_plane.launch.command_line import UNLOCK_PROGRAM, UnlockOptions, read_options, say_errors, settings_from_options
-from harness_control_plane.launch.compose import stack_name
+from harness_control_plane.launch.compose import stack_name, workspace_problem
 from harness_control_plane.launch.docker import published_web_port, stack_containers
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.origin import PublicOrigin
@@ -31,6 +31,9 @@ def main(argv: Sequence[str]) -> int:
     settings = settings_from_options(options, layout, os.environ, sys.stderr, UNLOCK_PROGRAM)
     if settings is None:
         return REFUSED_EXIT
+    if (workspace_refusal := workspace_problem(settings, layout.project_root.resolve())) is not None:
+        say_errors([workspace_refusal], sys.stderr, UNLOCK_PROGRAM)
+        return REFUSED_EXIT
     env_file = settings.workspace_root / ENV_FILE_NAME
     if (key_problem := shell_key_problem(os.environ, env_file)) is not None:
         say_errors([key_problem], sys.stderr, UNLOCK_PROGRAM)
@@ -40,8 +43,8 @@ def main(argv: Sequence[str]) -> int:
         say_errors([f"no owner key: add {KEY_NAME} ({MIN_KEY_BYTES}+ bytes) to {env_file}"], sys.stderr, UNLOCK_PROGRAM)
         return NO_KEY_EXIT
     memory = settings.memory_root.resolve()
-    # Docker is the record of what runs: the port its web container publishes is the address the code is for. The stack is
-    # named from the project, as harness web names it, whatever HARNESS_WEB_WORKSPACE_ROOT says.
+    # The key and the stack both come from the project, as for harness web. Docker is the record of what runs: the port its
+    # web container publishes is the address the code is for.
     port = published_web_port(stack_containers(stack_name(layout.project_root.resolve(), memory), os.environ))
     if port is None:
         say_errors([NOT_RUNNING.format(memory=shown_from_home(memory))], sys.stderr, UNLOCK_PROGRAM)

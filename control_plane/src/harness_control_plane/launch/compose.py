@@ -156,11 +156,18 @@ class ComposeCommand(FrozenModel):
                 *(word for file in files for word in ("-f", str(self.compose_folder / file))), *verb]
 
 
+def workspace_problem(settings: WebSettings, project: Path) -> str | None:
+    """The containers see only the project, so a workspace elsewhere is refused, by `harness web` and `harness web unlock` alike."""
+    if settings.workspace_root.resolve() != project:
+        return WORKSPACE_ELSEWHERE.format(named=settings.workspace_root)
+    return None
+
+
 def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
     """A folder the containers could not use, or a state folder whose read-write mount would open part of the memory."""
     reasons = []
-    if settings.workspace_root.resolve() != mounts.project:
-        reasons.append(WORKSPACE_ELSEWHERE.format(named=settings.workspace_root))
+    if (workspace_refusal := workspace_problem(settings, mounts.project)) is not None:
+        reasons.append(workspace_refusal)
     if not (settings_file := settings.settings_file.expanduser().resolve()).is_relative_to(mounts.state):
         reasons.append(SETTINGS_FILE_OUTSIDE_STATE.format(settings_file=settings_file, state=mounts.state))
     # Only PATH and HOME, so a GIT_DIR in the caller's shell cannot answer for the memory.

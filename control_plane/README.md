@@ -146,7 +146,7 @@ Unlock code: XXXX-XXXX-XXXX-XXXX
 Valid for 5 minutes, once. Type it at http://helm-cp.localhost:<port>/owner/unlock
 ```
 
-It refuses, exit 2, and prints no code, when that Control Plane is not running (`the Control Plane of this project is not running for <memory>; start it with: harness web (with the same --memory, if you used one), then run unlock again`). A settings file that is not a JSON object is refused the same way, exit 2, with the `harness web` sentence for it. So is a setting that is no valid value, such as a `--memory` that is no memory folder: `harness web unlock: <setting>: <reason>; harness web unlock --help says what each option takes`, the setting named as it was typed. A key exported in the shell is refused the same way, with the `harness web` sentence for it. A Docker that does not answer reads as not running; `harness web` then names what is wrong with it.
+It refuses, exit 2, and prints no code, when that Control Plane is not running (`the Control Plane of this project is not running for <memory>; start it with: harness web (with the same --memory, if you used one), then run unlock again`). A settings file that is not a JSON object is refused the same way, exit 2, with the `harness web` sentence for it. So is a setting that is no valid value, such as a `--memory` that is no memory folder: `harness web unlock: <setting>: <reason>; harness web unlock --help says what each option takes`, the setting named as it was typed. A key exported in the shell, and a `HARNESS_WEB_WORKSPACE_ROOT` that names another folder than the project, are refused the same way, with the `harness web` sentence for each. A Docker that does not answer reads as not running; `harness web` then names what is wrong with it.
 
 Open that address and type the code. Letter case, dashes and spaces do not matter.
 
@@ -186,7 +186,7 @@ No variable is required. The `HARNESS_WEB_` value settings pass from the environ
 | Variable | Default | What it sets |
 |---|---|---|
 | `HARNESS_WEB_MEMORY_ROOT` | `<project>/<memory>` | The memory folder the pane shows and writes to. `--memory` sets it. |
-| `HARNESS_WEB_WORKSPACE_ROOT` | `<project>` | The folder whose `.env` the pane and `harness web unlock` read; the unlock and write log goes to `<state>/control-pane/attempts.jsonl`. `harness web` refuses any other folder than the project, because the containers see only the project. Leave it unset. |
+| `HARNESS_WEB_WORKSPACE_ROOT` | `<project>` | The folder whose `.env` the pane and `harness web unlock` read; the unlock and write log goes to `<state>/control-pane/attempts.jsonl`. `harness web` and `harness web unlock` refuse any other folder than the project, because the containers see only the project. Leave it unset. |
 | `HELM_WEB_PORT` | `18766` | The front end's port, published on 127.0.0.1. Given at launch, never read from `.env` or the settings file. |
 | `HELM_API_PORT` | `18767` | The API's port, published on 127.0.0.1. Given at launch. |
 | `HARNESS_WEB_HOST` | `127.0.0.1` | The only accepted value. |
