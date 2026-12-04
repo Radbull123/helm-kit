@@ -26,7 +26,8 @@ const VERDICT_CHOICES: readonly ReplyChoice[] = ['ok', 'no', 'clarify'];
 const WORDLESS_CHOICES: readonly ReplyChoice[] = ['approve', 'ok'];  // owner/forms.py's WORDLESS_CHOICES
 const VERDICT_OWN: readonly [VerdictChoice, VerdictChoice] = ['no', 'clarify'];
 const ANSWER_OWN: readonly [AnswerChoice, AnswerChoice] = ['answer', 'partial'];
-const LIST_SEPARATOR = ', ';
+/** How the confirm rows and the result list several ids. */
+export const LIST_SEPARATOR = ', ';
 const NOTHING_SAID: CliPreview = { statement: '', answer: '', files: [], source: '' };
 // The waiting page's type names, screens/waiting.py's TYPE_LABELS: the words are the screen's, the types the API's.
 const TYPE_LABELS: Readonly<Record<ReplyTargetReply['type'], string>> = {

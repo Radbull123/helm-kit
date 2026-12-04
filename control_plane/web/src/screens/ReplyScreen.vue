@@ -18,7 +18,9 @@ import {
   ANSWER_WORDS, bindingLine, CHOICE_LABELS, CLOSED_LINES, leavesOutcomeUnknown, NO_ANSWER_BOX_LABEL, NO_ANSWER_HEADING, NO_ANSWER_LINE, NO_RECOMMENDATION_LINE,
   readOnlyLine, refusalSentence, STOPPED_LINE, VERDICT_WORDS,
 } from '../owner/ownerSentences';
-import { actionFields, previewRows, replyOffer, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice } from '../owner/replyOffer';
+import {
+  actionFields, LIST_SEPARATOR, previewRows, replyOffer, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice,
+} from '../owner/replyOffer';
 import { recordPath, replyPath, UNLOCK_PATH, WAITING_PATH } from '../paths';
 import NotFoundScreen from './NotFoundScreen.vue';
 
@@ -30,7 +32,6 @@ type Step =
   | { readonly name: 'result'; readonly result: CliResult };
 
 const WORDS_MAX_LENGTH = 2000;  // owner/forms.py's MAX_WORDS
-const LIST_SEPARATOR = ', ';
 const props = defineProps<{ id: string }>();
 const { access, session, problem, onOwnerHost, ownerOrigin } = useOwnerSession();
 const canAct = () => onOwnerHost && session.value?.state === 'unlocked';
