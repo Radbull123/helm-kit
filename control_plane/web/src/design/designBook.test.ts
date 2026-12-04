@@ -14,6 +14,7 @@ import { createAppRouter } from '../router';
 type BookAction = (book: VueWrapper) => Promise<unknown>;
 
 const OPENED: BookAction = () => Promise.resolve();
+const PRESS_SAMPLE_FILTER: BookAction = (book) => book.get('section[data-parts~="TextFilter"] form').trigger('submit');
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -31,6 +32,7 @@ async function openBook(provide: Readonly<Record<symbol, unknown>> = {}): Promis
 // The spies only watch: nothing is answered in the API's place.
 test.each<[string, BookAction]>([
   ['opened at its address', OPENED],
+  ['its sample Filter is pressed', PRESS_SAMPLE_FILTER],
 ])('designBook__when_%s__then_nothing_reaches_the_api', async (_case, act) => {
   const asked = [vi.spyOn(api, 'GET'), vi.spyOn(api, 'POST'), vi.spyOn(globalThis, 'fetch')];
   const book = await openBook();
@@ -59,4 +61,17 @@ test.each<[string, Component, string, Readonly<Record<string, string>>, boolean]
 
   expect({ missing: listed.filter((look) => !drawn.includes(look)), fallbackDrawn: drawn.some((value) => !listed.includes(value)) })
     .toEqual({ missing: [], fallbackDrawn: hasFallback });
+});
+
+const SHARED_PARTS = import.meta.glob<{ default: Component }>('../components/**/*.vue', { eager: true });
+const PART_FILE_NAME = /([^/]+)\.vue$/;
+
+test('designBook__when_drawn__then_every_shared_part_has_a_sample_under_its_name', async () => {
+  const parts = Object.entries(SHARED_PARTS).map(([path, module]) => ({ name: PART_FILE_NAME.exec(path)?.[1] ?? path, definition: module.default }));
+  const book = await openBook();
+
+  const missing = parts.filter(({ name, definition }) => instancesInOwnSection(book, definition, name).length === 0).map(({ name }) => name);
+
+  // At least one part found, so a glob that matches nothing cannot pass with nothing missing.
+  expect([parts.length > 0, missing]).toEqual([true, []]);
 });

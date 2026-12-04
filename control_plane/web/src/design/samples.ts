@@ -1,5 +1,11 @@
 // The design book's fixed samples: rules as text and the colour tokens theme.css declares, so the book reads no API.
 
+import type { ApiProblem } from '../api/client';
+import type { RecordReply } from '../api/resources';
+import type { CardModel } from '../cards/cardOf';
+import type { NavItem } from '../frame';
+import type { ListCellKind } from '../lists/listColumns';
+
 export const BOOK_RULES: readonly string[] = [
   'Near-black ground, one step lighter for cards, one more for raised parts. No pure white, no pure black.',
   'Solid colour only on status pills, priority P0 and labels. Everything else is grey text on grey surfaces.',
@@ -27,3 +33,98 @@ export function lookNames<Look extends string>(looks: Readonly<Record<Look, stri
 export const UNLISTED_STATUS = 'queued';
 /** Two priorities no look names: one with its text, and none, drawn as a dash; both take the fallback look. */
 export const UNLISTED_PRIORITIES: readonly (string | null)[] = ['P3', null];
+
+/** One card per kind, written out whole rather than built by cardOf, so the book shows the card's look and vue-tsc checks each field. */
+export const SAMPLE_CARDS: readonly CardModel[] = [
+  { kind: 'Task', id: 'TASK-001', to: '/tasks/TASK-001', priority: 'P2', title: 'Scheduled CSV export for saved reports', mentions: [],
+    context: 'In iteration one', chips: [{ kind: 'pill', text: 'in_progress' }, { kind: 'label', text: 'design', hue: 'purple' }, { kind: 'label', text: 'feature', hue: 'green' }],
+    foot: 'Created 2026-01-10 · 5 decisions' },
+  { kind: 'Question', id: 'Q-team-0001', to: '/questions/Q-team-0001', priority: 'P1', title: 'Retry a failed export of TASK-001 once, or alert the creator straight away?',
+    mentions: [{ kind: 'task', id: 'TASK-001' }], context: 'team → architecture',
+    chips: [{ kind: 'pill', text: 'open' }, { kind: 'label', text: 'blocks', hue: 'red' }, { kind: 'label', text: 'owner-only', hue: 'plain' }], foot: 'Asked 2026-01-10 · task TASK-001' },
+  { kind: 'Decision', id: 'D-T-0001', to: '/decisions/D-T-0001', priority: null, title: 'A failed export is retried once, then its creator is emailed', mentions: [],
+    context: 'Decided by a team lead', chips: [{ kind: 'pill', text: 'active' }, { kind: 'label', text: 'product', hue: 'blue' }], foot: 'Recorded 2026-01-10 · 1 task' },
+  { kind: 'Escalation', id: 'E-0001', to: '/escalations/E-0001', priority: null, title: 'Does a download link need a sign-in?', mentions: [],
+    context: 'On Q-team-0002 · security zone', chips: [{ kind: 'pill', text: 'closed' }, { kind: 'label', text: 'security', hue: 'red' }], foot: 'Opened 2026-01-09 · 1 question' },
+  { kind: 'Evidence', id: 'EV-team-0001', to: '/evidence/EV-team-0001', priority: null, title: 'AC-1', mentions: [],
+    context: 'For TASK-001 · checked by the build lead', chips: [{ kind: 'pill', text: 'pass' }, { kind: 'label', text: 'pkg-sample', hue: 'plain' }], foot: 'Checked 2026-01-09 · 1 task' },
+  { kind: 'Action', id: 'A-team-0001', to: '/actions/A-team-0001', priority: null, title: 'deploy: the export worker to staging', mentions: [],
+    context: 'Outcome of A-team-0002', chips: [{ kind: 'pill', text: 'succeeded' }, { kind: 'label', text: 'install', hue: 'plain' }], foot: 'Done 2026-01-09' },
+];
+
+/** A top bar with every NavLink look: the current one, and not current. */
+export const SAMPLE_NAV: readonly NavItem[] = [
+  { key: 'board:team', to: '/modules/team/board', label: 'Team board' },
+  { key: 'questions', to: '/questions', label: 'Questions' },
+  { key: 'decisions', to: '/decisions', label: 'Decisions' },
+  { key: 'design', to: '/design', label: 'Design book' },
+];
+export const SAMPLE_NAV_CURRENT = 'design';
+
+export interface SampleTool {
+  readonly text: string;
+  readonly to: string;
+  readonly active: boolean;
+  readonly count: number | undefined;
+}
+export interface SampleToolRow {
+  readonly label: string;
+  readonly tools: readonly SampleTool[];
+}
+/** Tool chips on and off, with and without a count. */
+export const SAMPLE_TOOL_ROWS: readonly SampleToolRow[] = [
+  { label: 'Status', tools: [
+    { text: 'all', to: '/questions', active: true, count: 716 },
+    { text: 'waiting for approval', to: '/questions?status=open', active: false, count: 58 },
+    { text: 'answered', to: '/questions?status=answered', active: false, count: undefined },
+  ] },
+  { label: 'Sort', tools: [
+    { text: 'newest', to: '/questions?sort=-created', active: true, count: undefined },
+    { text: 'oldest', to: '/questions?sort=created', active: false, count: undefined },
+  ] },
+];
+
+export const SAMPLE_EXTERNAL_LINK = 'https://example.com/team/app/pull/1';
+
+/** A question and a decision written out whole, which between them fill every cell kind of a list. */
+export const SAMPLE_ROWS: readonly RecordReply[] = [
+  { id: 'Q-team-0001', kind: 'question', module: 'team', title: 'Does a download link need a sign-in?', status: 'open',
+    recorded_at: '2026-01-10T09:00:00Z', created_at: '2026-01-10T09:00:00Z', created_source: 'recorded_at',
+    fields: { priority: 'P0', blocking: 'true', feature: 'TASK-001' }, sections: [], answer: null, related: [],
+    mentions: [{ kind: 'task', id: 'TASK-001' }], prs: [] },
+  { id: 'D-T-0001', kind: 'decision', module: 'team', title: 'A failed export is retried once, then its creator is emailed', status: 'active',
+    recorded_at: '2026-01-10T10:00:00Z', created_at: '2026-01-10T10:00:00Z', created_source: 'recorded_at',
+    fields: { decided_by: 'human:product', question: 'Q-team-0001' }, sections: [], answer: null, related: [],
+    mentions: [{ kind: 'question', id: 'Q-team-0001' }], prs: [] },
+];
+
+/** One heading per cell kind; a kind added to ListCellKind stops vue-tsc until it is named here. */
+export const CELL_HEADINGS: Readonly<Record<ListCellKind, string>> = {
+  priority: 'Pri', id: 'Id', title: 'Title', state: 'Status', blocks: 'Blocks', module: 'Module',
+  task: 'Task', question: 'Question', by: 'By', kind: 'Kind', created: 'Created',
+};
+
+export interface SampleSection {
+  readonly name: string;
+  readonly text: string;
+}
+export const SAMPLE_SECTIONS: readonly SampleSection[] = [
+  { name: 'Question', text: 'Should the first release include the sorting controls?' },
+  { name: 'Options', text: 'A: yes, in the first release. B: no, in the second.' },
+];
+
+export type SampleFact =
+  | { readonly name: string; readonly look: 'pill' | 'text'; readonly value: string }
+  | { readonly name: string; readonly look: 'link'; readonly value: string; readonly to: string };
+export const SAMPLE_FACTS: readonly SampleFact[] = [
+  { name: 'Status', look: 'pill', value: 'open' },
+  { name: 'Module', look: 'text', value: 'team' },
+  { name: 'Task', look: 'link', value: 'TASK-001', to: '/tasks/TASK-001' },
+];
+
+/** One problem of each kind a screen's read can end in. */
+export const SAMPLE_PROBLEMS: { readonly [Kind in ApiProblem['kind']]: Extract<ApiProblem, { kind: Kind }> } = {
+  'not-found': { kind: 'not-found' },
+  refused: { kind: 'refused', status: 403 },
+  'server-down': { kind: 'server-down' },
+};
