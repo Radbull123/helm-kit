@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from control_plane.tests.control_plane_runs import LOOPBACK, PAGE_SECONDS, control_plane_project
-from control_plane.tests.record_memory import RECORD_MEMORY_FILES
+from control_plane.tests.record_memory import RECORD_MEMORY_FILES, UNTITLED_HEADING
 
 pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
 PR_BASE = "https://example.invalid/acme/pull/"
@@ -41,3 +41,13 @@ def test_record_screen__when_opened_at_a_record_s_address__then_vue_draws_it_fro
 
     page.goto(f"{origin}/decisions/D-T-9999")
     expect(app).to_contain_text("Not found", timeout=WAIT_MS)
+
+
+def test_record_screen__when_a_decision_writes_no_title__then_its_heading_is_its_statement_as_before(
+    tmp_path, git_environ, owner_environ, start_harness_web, page: Page
+):
+    project = control_plane_project(tmp_path, git_environ, memory_files=RECORD_MEMORY_FILES)
+    origin = f"http://{LOOPBACK}:{start_harness_web(project, owner_environ).port()}"
+
+    page.goto(f"{origin}/decisions/D-T-9002")
+    expect(page.locator("h1")).to_have_text(UNTITLED_HEADING, timeout=WAIT_MS)
