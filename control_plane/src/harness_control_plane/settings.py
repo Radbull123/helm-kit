@@ -104,7 +104,7 @@ def read_settings_file(settings_file: Path, state_dir: Path | None) -> str | Non
     """The file's text, None when there is no file. The api container can write the state folder, so the host reaches the
     file through its folder's descriptor, never follows a link, and refuses anything but a regular file."""
     path = settings_file.expanduser()
-    anchor = state_dir if state_dir is not None and path.is_relative_to(state_dir) else path.parent
+    anchor = state_dir if state_dir is not None and path.parent.is_relative_to(state_dir) else path.parent
     try:
         folder_fd = open_existing_folder_under(anchor, path.parent)
     except NotAFolderOnTheWay as error:

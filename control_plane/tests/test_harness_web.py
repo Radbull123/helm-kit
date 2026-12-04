@@ -169,6 +169,20 @@ def test_harness_web__when_the_settings_file_cannot_be_read_for_lack_of_permissi
     assert stand_in_docker.calls() == []
 
 
+def test_harness_web__when_the_settings_file_is_the_state_folder_itself__then_it_refuses_as_no_regular_file(
+    project, web_environ, stand_in_docker
+):
+    state = project / ".harness" / "state"
+    state.mkdir()
+
+    refused = run_web(project, {**web_environ, "HARNESS_WEB_SETTINGS_FILE": str(state)})
+
+    assert refused.exit_code == 2, refused
+    assert all(part in refused.stderr for part in (str(state), "not a regular file")), refused
+    assert "Traceback" not in refused.stderr
+    assert stand_in_docker.calls() == []
+
+
 def test_harness_web__when_its_memory_folder_holds_no_modules__then_it_starts_nothing_and_names_the_folder(
     project, web_environ, stand_in_docker
 ):
