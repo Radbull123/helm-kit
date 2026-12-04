@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import App from '../App.vue';
 import type { PagePlace } from '../owner/ownerOrigin';
@@ -57,5 +57,6 @@ test('ownerAccess__when_lock_is_refused__then_the_line_says_why', async () => {
   await buttonNamed(line, 'Lock').trigger('click');
 
   await vi.waitFor(() => expect(line.find('[role="alert"]').exists()).toBe(true));
+  await flushPromises();
   expect([line.get('[role="alert"]').text(), router.currentRoute.value.fullPath]).toEqual([expect.stringContaining('Reload the page'), START_PATH]);
 });
