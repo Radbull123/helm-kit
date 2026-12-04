@@ -59,7 +59,7 @@ OVERLAP = (
     "let the Control Plane's containers write the memory; {fix}"
 )
 STATE_HOLDS_HOST_CODE = (
-    "the state folder {state} is or holds {protected}, which the host runs, and the state folder is the one mount the "
+    "the state folder {state} is, lies inside or holds {protected}, which the host runs, and the state folder is the one mount the "
     "Control Plane's containers may write; point state_dir in .harness/project.json at a folder of its own, such as "
     ".harness/state"
 )

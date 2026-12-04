@@ -335,17 +335,26 @@ def test_harness_web__when_the_container_left_a_link_in_the_state_folder__then_t
     assert calls_folder(project).is_dir()
 
 
-def state_dir_is_the_git_folder(project: Path) -> str:
-    return ".git"
+class HostCodeCase(BaseModel):
+    """A `state_dir` that reaches what the host runs, and the folder (under the project) the refusal must name."""
+
+    model_config = ConfigDict(frozen=True)
+
+    state_dir: str
+    protected: str
 
 
-def state_dir_lies_in_the_harness_folder(project: Path) -> str:
-    return "harness/control_plane"
+def state_dir_is_the_git_folder(project: Path) -> HostCodeCase:
+    return HostCodeCase(state_dir=".git", protected=".git")
 
 
-def state_dir_is_a_link_to_the_project(project: Path) -> str:
+def state_dir_lies_in_the_harness_folder(project: Path) -> HostCodeCase:
+    return HostCodeCase(state_dir="harness/control_plane", protected="harness")
+
+
+def state_dir_is_a_link_to_the_project(project: Path) -> HostCodeCase:
     (project / "alias").symlink_to(project, target_is_directory=True)
-    return "alias"
+    return HostCodeCase(state_dir="alias", protected=".git")  # the project holds both; the first found is named
 
 
 @pytest.mark.parametrize(
@@ -355,13 +364,14 @@ def state_dir_is_a_link_to_the_project(project: Path) -> str:
 def test_harness_web__when_the_state_folder_is_or_holds_what_the_host_runs__then_it_refuses_naming_the_folder_and_the_fix(
     project, web_environ, stand_in_docker, case
 ):
+    host_code = case(project)
     settings = json.loads((project / PROJECT_FILE).read_text())
-    (project / PROJECT_FILE).write_text(json.dumps({**settings, "state_dir": case(project)}))
+    (project / PROJECT_FILE).write_text(json.dumps({**settings, "state_dir": host_code.state_dir}))
 
     refused = run_web(project, web_environ)
 
     assert refused.exit_code == 2, refused
     assert "the Control Plane's containers may write" in refused.stderr
     assert "such as .harness/state" in refused.stderr
-    assert str(project / ".git") in refused.stderr or str(project / "harness") in refused.stderr
+    assert f"is, lies inside or holds {project / host_code.protected}, which the host runs" in refused.stderr
     assert stand_in_docker.calls() == []
