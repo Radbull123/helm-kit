@@ -1,15 +1,15 @@
 """The hand-off of an owner write from the API container to `harness web` on the host, over files in the state folder.
 
 The memory is read-only in the container, so the API sends each call as two new files and the host answers with a third.
-Only the host deletes or replaces a file here, so no file name is acted on by both sides across the Docker VM."""
+Only the host deletes or replaces a file here, so no file name is acted on by both sides across the Docker VM. The container
+can also swap any folder under the state folder for a link, so the host reaches the calls folder only through descriptors."""
 
 from __future__ import annotations
 
 import contextlib
 import os
-import shutil
+import secrets
 import stat
-import tempfile
 import time
 import uuid
 from collections.abc import Callable
@@ -34,6 +34,11 @@ MARKER_SUFFIX = ".sent"
 RESULT_SUFFIX = ".result"
 CALL_FILE_MODE = 0o600  # a call carries a live proof
 CALL_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK  # a link is refused, and a FIFO never blocks the relay
+FOLDER_OPEN_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW  # a link, a file or a FIFO at a folder's name is refused
+FRESH_OPEN_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW  # a new name only, never one that stands already
+FRESH_FILE_MODE = 0o600  # as mkstemp made them: only the owner's user reads what the host writes
+FRESH_NAME_BYTES = 16  # a name no other process can guess before the relay makes it
+FRESH_SUFFIX = ".part"
 MAX_CALL_TOKENS = 8
 MAX_TOKEN_LENGTH = MAX_WORDS + len(WORDS_OPTION)
 RELAY_ADDED_FLAGS = frozenset({"--json", "--dry-run"})
@@ -128,41 +133,79 @@ class RelayRunner:
             os.fsync(created.fileno())
 
 
-class OwnerRelay:
-    """The host's half: beats, runs `harness owner` once per proof for each complete call, and answers it."""
+def open_folder_under(anchor: Path, folder: Path) -> int:
+    """A descriptor on `folder`, reached from `anchor`, which the container cannot replace, one real directory at a time."""
+    folder_fd = os.open(anchor, os.O_RDONLY | os.O_DIRECTORY)
+    for step in folder.relative_to(anchor).parts:
+        try:
+            step_fd = _open_or_make_folder(step, folder_fd)
+        finally:
+            os.close(folder_fd)
+        folder_fd = step_fd
+    return folder_fd
 
-    def __init__(self, calls: Path, memory_root: Path, harness_py: Path) -> None:
-        self.calls = calls
+
+def _open_or_make_folder(name: str, parent_fd: int) -> int:
+    """A link, a file or a FIFO the container left at `name` is removed, never followed, and a directory made there."""
+    try:
+        return os.open(name, FOLDER_OPEN_FLAGS, dir_fd=parent_fd)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        os.unlink(name, dir_fd=parent_fd)
+    os.mkdir(name, dir_fd=parent_fd)
+    return os.open(name, FOLDER_OPEN_FLAGS, dir_fd=parent_fd)
+
+
+class OwnerRelay:
+    """The host's half: beats, runs `harness owner` once per proof for each complete call, and answers it. It acts only
+    inside the directory its descriptor holds, so a link swapped in at the calls folder's path later leads it nowhere."""
+
+    def __init__(self, state: Path, calls: Path, memory_root: Path, harness_py: Path) -> None:
+        self.state = state
+        self.calls = calls  # where the API leaves its calls; the relay walks it from `state` and keeps a descriptor
         self.memory_root = memory_root
         self.harness_py = harness_py
         self.beats = 0
         self.run_proofs: set[str] = set()  # a call copied back into the folder is refused
+        self._calls_fd = open_folder_under(state, calls)
 
     def clear(self) -> None:
-        """What an earlier run left is never run later."""
-        shutil.rmtree(self.calls, ignore_errors=True)
-        self.calls.mkdir(parents=True, exist_ok=True)
+        """What an earlier run left is never run later; a directory the container left stays, since nothing reads under it."""
+        walked_fd = open_folder_under(self.state, self.calls)
+        os.close(self._calls_fd)
+        self._calls_fd = walked_fd
+        for name in os.listdir(self._calls_fd):
+            if not stat.S_ISDIR(os.stat(name, dir_fd=self._calls_fd, follow_symlinks=False).st_mode):
+                os.unlink(name, dir_fd=self._calls_fd)
+
+    def close(self) -> None:
+        """Lets go of the calls folder once `harness web` stops relaying."""
+        os.close(self._calls_fd)
 
     def beat(self) -> None:
         self.beats += 1
         self._replace_into_place(BEAT_FILE, str(self.beats))
 
     def serve_once(self) -> None:
-        for marker in sorted(self.calls.glob(f"*{MARKER_SUFFIX}")):
-            call_path = marker.with_suffix(CALL_SUFFIX)
-            text = self._read_call(call_path)
+        for marker in sorted(name for name in os.listdir(self._calls_fd) if name.endswith(MARKER_SUFFIX)):
+            call_id = marker.removesuffix(MARKER_SUFFIX)
+            text = self._read_call(call_id + CALL_SUFFIX)
             try:
-                call_path.unlink(missing_ok=True)
-                marker.unlink(missing_ok=True)
+                self._remove(call_id + CALL_SUFFIX)
+                self._remove(marker)
             except OSError:  # a directory the container left under the call's name: the call is left alone, never run
                 continue
-            self._replace_into_place(marker.with_suffix(RESULT_SUFFIX).name, self._result_for(text).model_dump_json())
+            self._replace_into_place(call_id + RESULT_SUFFIX, self._result_for(text).model_dump_json())
 
-    @staticmethod
-    def _read_call(call_path: Path) -> str | None:
+    def _remove(self, name: str) -> None:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(name, dir_fd=self._calls_fd)
+
+    def _read_call(self, call_name: str) -> str | None:
         """Only a regular file no longer than the largest call is read: the container can leave anything under a call's name."""
         try:
-            descriptor = os.open(call_path, CALL_OPEN_FLAGS)
+            descriptor = os.open(call_name, CALL_OPEN_FLAGS, dir_fd=self._calls_fd)
         except OSError:
             return None
         if not stat.S_ISREG(os.fstat(descriptor).st_mode):
@@ -178,14 +221,22 @@ class OwnerRelay:
     def _replace_into_place(self, name: str, text: str) -> None:
         """A fresh file moved over `name`: os.replace swaps a link the container left there instead of writing through it.
         A directory left there cannot be replaced; the page then hears no beat, or no result, and says so."""
-        descriptor, fresh_path = tempfile.mkstemp(dir=self.calls)
-        with os.fdopen(descriptor, "w", encoding="utf-8") as fresh:
-            fresh.write(text)
+        while True:
+            fresh_name = secrets.token_hex(FRESH_NAME_BYTES) + FRESH_SUFFIX
+            try:
+                descriptor = os.open(fresh_name, FRESH_OPEN_FLAGS, FRESH_FILE_MODE, dir_fd=self._calls_fd)
+                break
+            except FileExistsError:
+                continue
+            except OSError:  # a folder removed while the relay held it, or one it may not write in, takes no new file
+                return
         try:
-            os.replace(fresh_path, self.calls / name)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as fresh:
+                fresh.write(text)
+            os.replace(fresh_name, name, src_dir_fd=self._calls_fd, dst_dir_fd=self._calls_fd)
         except OSError:
             with contextlib.suppress(OSError):
-                os.unlink(fresh_path)
+                os.unlink(fresh_name, dir_fd=self._calls_fd)
 
     def _result_for(self, text: str | None) -> CliResult:
         try:
