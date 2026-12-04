@@ -15,6 +15,7 @@ from control_plane.tests.list_memory import LIST_MEMORY_FILES
 pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
 WAIT_MS = PAGE_SECONDS * 1000
 # The billing board with retired tasks hidden.
+BY_COLUMN = 3  # Id, Decision, Status, By: the decisions table's fourth cell
 BOARD_COUNTS = {"pending": 2, "in_progress": 1, "blocked": 3, "done": 1}
 
 
@@ -45,7 +46,7 @@ def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_
     expect(page.locator("tbody tr")).to_have_count(4, timeout=WAIT_MS)
 
     page.goto(f"{origin}/decisions")
-    expect(page.locator("tbody tr", has_text="D-T-9001")).to_contain_text("owner", timeout=WAIT_MS)
+    expect(page.locator("tbody tr", has_text="D-T-9001").locator("td").nth(BY_COLUMN)).to_have_text("owner", timeout=WAIT_MS)
     replaced = page.get_by_role("group", name="Status").get_by_role("link", name=re.compile(r"^replaced"))
     expect(replaced).to_contain_text("2")
     replaced.click()
@@ -55,7 +56,8 @@ def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_
     module_card = page.get_by_role("article", name="billing")
     expect(module_card).to_contain_text("4 open questions", timeout=WAIT_MS)
     expect(module_card).to_contain_text(re.compile(r"pending\s*2.*in progress\s*1.*blocked\s*3.*done\s*2"))
-    expect(page.get_by_role("article", name="D-T-9001")).to_be_visible()
+    newest_first = page.locator("h2", has_text="Newest decisions").locator("+ div").get_by_role("article").first
+    expect(newest_first).to_have_attribute("aria-label", "D-T-9001")  # the one decided on 2026-03-06, after every other
 
     page.goto(f"{origin}/search?q=d-t-9001")
     expect(page).to_have_url(f"{origin}/decisions/D-T-9001", timeout=WAIT_MS)

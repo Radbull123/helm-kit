@@ -39,6 +39,7 @@ REFUSED = [
     pytest.param("/api/tasks", {"colour": "red"}, id="an unknown parameter"),
     pytest.param("/api/escalations", {"module": "billing"}, id="any parameter where a collection takes none"),
     pytest.param("/api/tasks", {"sort": "size"}, id="an unknown sort"),
+    pytest.param("/api/tasks", {"sort": "-priority"}, id="a task sort the board never offered"),
     pytest.param("/api/questions", {"priority": "P7"}, id="a priority outside the groups"),
     pytest.param("/api/decisions", {"by": "someone"}, id="an author outside the groups"),
     pytest.param("/api/questions", {"blocking": "maybe"}, id="blocking that is no boolean"),
@@ -94,6 +95,7 @@ FILTERED = [
     pytest.param("/api/decisions", {"by": "inferred"}, ["D-L-9003"], id="inferred decisions"),
     pytest.param("/api/decisions", {"q": "fax"}, ["D-L-9003"], id="decisions by a word of the title"),
     pytest.param("/api/records", {"id": ["d-t-9001", "D-T-9001", "D-t-9001"]}, ["D-T-9001"], id="records of three spellings"),
+    pytest.param("/api/records", {"id": "d-t-9001"}, [], id="a record id in lower case, which is not the id"),
 ]
 
 
@@ -121,6 +123,9 @@ SORTED = [
     pytest.param("/api/questions", {"sort": "-blocking"},
                  ["Q-billing-9002", "Q-billing-9003", "Q-billing-9004", "Q-shipping-9001", "Q-billing-9001", "Q-billing-9005",
                   "Q-shipping-9002"], id="questions not blocking first"),
+    pytest.param("/api/questions", {"sort": "-priority"},
+                 ["Q-shipping-9001", "Q-billing-9003", "Q-billing-9002", "Q-shipping-9002", "Q-billing-9001", "Q-billing-9004",
+                  "Q-billing-9005"], id="questions by priority, lowest first, P7 and none still last"),
     pytest.param("/api/questions", {"sort": "task"},
                  ["Q-billing-9003", "Q-billing-9002", "Q-billing-9001", "Q-billing-9004", "Q-billing-9005", "Q-shipping-9001",
                   "Q-shipping-9002"], id="questions by task, those with none last"),
