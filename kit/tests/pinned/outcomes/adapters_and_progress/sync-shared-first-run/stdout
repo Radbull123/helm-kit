@@ -1,0 +1,5 @@
+wrote <PROJECT>/AGENTS.md
+linked <PROJECT>/.claude/skills/invoice-check → <PROJECT>/harness/core/skills/invoice-check
+linked <PROJECT>/.claude/skills/refund-check → <PROJECT>/harness/core/skills/refund-check
+linked <PROJECT>/.agents/skills/invoice-check → <PROJECT>/harness/core/skills/invoice-check
+linked <PROJECT>/.agents/skills/refund-check → <PROJECT>/harness/core/skills/refund-check
