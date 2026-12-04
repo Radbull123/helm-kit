@@ -6,6 +6,7 @@ import type { CardModel } from '../cards/cardOf';
 import type { NavItem } from '../frame';
 import type { ListCellKind } from '../lists/listColumns';
 import type { OwnerLineProps, OwnerLineState } from '../owner/ownerLine';
+import { loginRefusalSentence } from '../owner/ownerSentences';
 
 export const BOOK_RULES: readonly string[] = [
   'Near-black ground, one step lighter for cards, one more for raised parts. No pure white, no pure black.',
@@ -131,7 +132,8 @@ export const SAMPLE_PROBLEMS: { readonly [Kind in ApiProblem['kind']]: Extract<A
   'server-down': { kind: 'server-down' },
 };
 
-const SAMPLE_UNLOCK_ADDRESS = 'http://helm-cp.localhost:18800/unlock';
+const SAMPLE_OWNER_ORIGIN = 'http://helm-cp.localhost:18800';
+const SAMPLE_UNLOCK_ADDRESS = `${SAMPLE_OWNER_ORIGIN}/unlock`;
 /** The owner access line in each of its four states; a state added to OwnerLineState stops vue-tsc until it has a sample. */
 export const SAMPLE_OWNER_LINES: Readonly<Record<OwnerLineState, OwnerLineProps>> = {
   'writes-off': { access: { writes: 'off', env_file: '~/project/.env' }, onOwnerHost: true, unlockAddress: SAMPLE_UNLOCK_ADDRESS, locking: false },
@@ -141,4 +143,5 @@ export const SAMPLE_OWNER_LINES: Readonly<Record<OwnerLineState, OwnerLineProps>
   unlocked: { access: { writes: 'on', env_file: null }, session: { state: 'unlocked', ends_at: '2026-01-10T18:00:00Z' }, onOwnerHost: true,
     unlockAddress: SAMPLE_UNLOCK_ADDRESS, locking: false },
 };
-export const SAMPLE_LOCK_REFUSAL = 'The owner token is out of date; reload the page and press Lock again.';
+/** The sentence the app shows when Lock is refused for a stale csrf token, made by the app's own function. */
+export const SAMPLE_LOCK_REFUSAL = loginRefusalSentence({ kind: 'refused', status: 403, reason: 'csrf' }, SAMPLE_OWNER_ORIGIN);
