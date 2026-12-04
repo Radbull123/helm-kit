@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import socket
@@ -10,8 +11,8 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel, ConfigDict
 
-from control_plane.tests.control_plane_runs import LOOPBACK, MEMORY_FILES, MEMORY_FOLDER
-from control_plane.tests.door_runs import run_web
+from control_plane.tests.control_plane_runs import LOOPBACK, MEMORY_FILES, MEMORY_FOLDER, path_without
+from control_plane.tests.door_runs import DEFAULT_INFO, run_web
 from control_plane.tests.host_runs import calls_folder
 from harness_control_plane.owner.keys import KEY_NAME
 from harness_control_plane.settings import SETTINGS_FILE_BYTE_LIMIT
@@ -22,6 +23,7 @@ WEB_VARIABLE, API_VARIABLE = "HELM_WEB_PORT", "HELM_API_PORT"
 SETTINGS_FILE = Path(".harness") / "state" / "harness-web.json"
 PROJECT_FILE = Path(".harness") / "project.json"
 NO_MEMORY_FOLDER = "notes, not a memory"
+MAX_FILE_NAME_LENGTH = 255  # one more makes a file system answer ENAMETOOLONG
 # Each case: what the settings file holds, and what the refusal must say is wrong with it.
 UNREADABLE_SETTINGS_FILES = [('{"refresh_seconds": 2,}\n', "is not JSON"), ("[1]\n", "is not a JSON object"),
                              ('[["refresh_seconds", 2]]\n', "is not a JSON object"), ('["ab"]\n', "is not a JSON object")]
@@ -181,6 +183,20 @@ def test_harness_web__when_the_settings_file_cannot_be_read_for_lack_of_permissi
     assert refused.exit_code == 2, refused
     assert all(part in refused.stderr for part in (str(settings_file), "cannot be read", "Permission denied")), refused
     assert "Traceback" not in refused.stderr and "not a regular file" not in refused.stderr
+    assert stand_in_docker.calls() == []
+
+
+def test_harness_web__when_the_system_fails_the_settings_file_for_another_reason__then_it_gives_that_reason_not_a_link_s(
+    project, web_environ, stand_in_docker
+):
+    too_long = project / ".harness" / "state" / ("n" * (MAX_FILE_NAME_LENGTH + 1))
+    too_long.parent.mkdir(parents=True)
+
+    refused = run_web(project, {**web_environ, "HARNESS_WEB_SETTINGS_FILE": str(too_long)})
+
+    assert refused.exit_code == 2, refused
+    assert all(part in refused.stderr for part in (str(too_long), "cannot be read", os.strerror(errno.ENAMETOOLONG))), refused
+    assert "not a regular file" not in refused.stderr
     assert stand_in_docker.calls() == []
 
 
@@ -478,3 +494,71 @@ def test_harness_web__when_the_state_folder_is_or_holds_what_the_host_runs__then
     assert "such as .harness/state" in refused.stderr
     assert f"is, lies inside or holds {project / host_code.protected}, which the host runs" in refused.stderr
     assert stand_in_docker.calls() == []
+
+
+def docker_absent(web_environ, stand_in_docker, tmp_path):
+    environ = path_without(web_environ, frozenset({"docker"}), tmp_path / "no-docker-bin")
+    return environ, ("docker is not on PATH", "Docker Engine 28 or newer with the compose plugin")
+
+
+def compose_missing(web_environ, stand_in_docker, tmp_path):
+    stand_in_docker.answer(compose_exit=1, compose_error="docker: 'compose' is not a docker command.\n")
+    return web_environ, ("docker compose is not available", "'compose' is not a docker command", "docs.docker.com/compose/install")
+
+
+def daemon_down(web_environ, stand_in_docker, tmp_path):
+    stand_in_docker.answer(info=None)
+    return web_environ, ("the docker daemon is not running", "Cannot connect to the Docker daemon")
+
+
+def rootless_daemon(web_environ, stand_in_docker, tmp_path):
+    stand_in_docker.answer(info={**DEFAULT_INFO, "SecurityOptions": ["name=seccomp,profile=builtin", "name=rootless"]})
+    return web_environ, ("docker runs rootless or with user-namespace remapping", "name=rootless", "rootful Docker Engine or Docker Desktop")
+
+
+@pytest.mark.parametrize(
+    "case", [docker_absent, compose_missing, daemon_down, rootless_daemon],
+    ids=["docker absent", "compose fails", "daemon unreachable", "a rootless daemon"],
+)
+def test_harness_web__when_docker_is_unusable__then_it_refuses_naming_the_fix_and_starts_nothing(
+    project, web_environ, stand_in_docker, tmp_path, case
+):
+    environ, fragments = case(web_environ, stand_in_docker, tmp_path)
+
+    refused = run_web(project, environ)
+
+    assert refused.exit_code == 2, refused
+    assert all(fragment in refused.stderr for fragment in fragments), refused.stderr
+    assert stand_in_docker.up_calls() == []
+
+
+@pytest.mark.parametrize(
+    ("operating_system", "is_refused"), [("Ubuntu 24.04", True), ("Docker Desktop", False)],
+    ids=["a Linux engine", "Docker Desktop"],
+)
+def test_harness_web__when_the_engine_is_older_than_28_outside_docker_desktop__then_only_that_engine_is_refused(
+    project, web_environ, stand_in_docker, operating_system, is_refused
+):
+    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": operating_system, "ServerVersion": "27.5.1"})
+
+    result = run_web(project, web_environ)
+
+    if is_refused:
+        assert result.exit_code == 2, result
+        assert "upgrade to Docker Engine 28 or newer" in result.stderr and "27.5.1" in result.stderr
+        assert stand_in_docker.up_calls() == []
+    else:
+        assert result.exit_code == 0, result
+        assert len(stand_in_docker.up_calls()) == 1
+
+
+def test_harness_web_check__when_docker_is_not_on_path__then_it_names_the_missing_docker_not_a_compose_file_that_does_not_render(
+    project, web_environ, tmp_path
+):
+    environ = path_without(web_environ, frozenset({"docker"}), tmp_path / "no-docker-bin")
+
+    checked = run_web(project, environ, "check")
+
+    assert checked.exit_code == 1, checked
+    assert "cannot serve: docker is not on PATH" in checked.stdout, checked
+    assert "does not render" not in checked.stdout

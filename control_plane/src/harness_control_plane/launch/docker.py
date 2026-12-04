@@ -1,16 +1,37 @@
-"""The tools the Control Plane's launch asks, docker above all, run as argument lists and read through models."""
+"""What Docker says is true, asked through its CLI and read through models: whether compose and the daemon answer, how the engine runs, and which containers of a stack run."""
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from harness_control_plane.models import FrozenModel
 
 TOOL_SECONDS = 30
 NOT_STARTED_EXIT = 127
 COMPOSE_NOTICE_PREFIX = "time="  # compose's `time=… level=warning` lines, never the error itself
+FIRST_SAFE_ENGINE = 28  # an older Linux engine lets the local network reach ports published on 127.0.0.1
+DOCKER_DESKTOP = "Docker Desktop"
+LINUX = "linux"
+OWNERSHIP_OPTIONS = ("name=rootless", "name=userns")
+DOCKER_MISSING = (
+    "docker is not on PATH; install Docker Desktop (https://docs.docker.com/desktop/) or Docker Engine 28 or newer with the "
+    "compose plugin, then run harness web again"
+)
+COMPOSE_MISSING = "docker compose is not available ({detail}); install the Docker Compose plugin: https://docs.docker.com/compose/install/"
+DAEMON_DOWN = "the docker daemon is not running ({detail}); start Docker Desktop or the docker service, then run harness web again"
+OWNERSHIP_BROKEN = (
+    "docker runs rootless or with user-namespace remapping ({option}), so the Control Plane's containers cannot act as your "
+    "user on the memory and state folders; run harness web with a rootful Docker Engine or Docker Desktop"
+)
+OLD_ENGINE = (
+    "this Docker Engine ({version}) lets hosts on the local network reach ports published on 127.0.0.1; upgrade to Docker "
+    "Engine 28 or newer"
+)
 
 
 class ToolAnswer(FrozenModel):
@@ -36,3 +57,46 @@ def run_tool(argv: Sequence[str], environ: Mapping[str, str], cwd: Path | None =
     except (OSError, subprocess.TimeoutExpired) as error:
         return ToolAnswer(exit_code=NOT_STARTED_EXIT, stderr=str(error))
     return ToolAnswer(exit_code=done.returncode, stdout=done.stdout, stderr=done.stderr)
+
+
+class DockerModel(BaseModel):
+    """Docker's JSON holds far more than is read here; what is not named is ignored."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+
+class DockerInfo(DockerModel):
+    server_version: str = Field(alias="ServerVersion")
+    operating_system: str = Field(alias="OperatingSystem")
+    os_type: str = Field(alias="OSType")
+    security_options: list[str] | None = Field(None, alias="SecurityOptions")
+
+
+def engine_problems(info: DockerInfo) -> list[str]:
+    problems = [OWNERSHIP_BROKEN.format(option=option) for option in info.security_options or [] if option in OWNERSHIP_OPTIONS]
+    major = info.server_version.split(".")[0]
+    if info.os_type == LINUX and info.operating_system != DOCKER_DESKTOP and major.isdigit() and int(major) < FIRST_SAFE_ENGINE:
+        problems.append(OLD_ENGINE.format(version=info.server_version))
+    return problems
+
+
+def cli_problem(environ: Mapping[str, str]) -> str | None:
+    """Why the docker CLI or its compose plugin cannot run, which needs no daemon; None when both answer."""
+    if shutil.which("docker", path=environ.get("PATH")) is None:
+        return DOCKER_MISSING
+    composed = run_tool(["docker", "compose", "version"], environ)
+    return None if composed.exit_code == 0 else COMPOSE_MISSING.format(detail=composed.detail)
+
+
+def docker_problems(environ: Mapping[str, str]) -> list[str]:
+    """Why docker cannot start the stack, stopping at the first thing that is not there; empty when it can."""
+    if (problem := cli_problem(environ)) is not None:
+        return [problem]
+    answered = run_tool(["docker", "info", "--format", "{{json .}}"], environ)
+    try:
+        info = DockerInfo.model_validate_json(answered.stdout)
+    except ValidationError:
+        info = None
+    if answered.exit_code != 0 or info is None:
+        return [DAEMON_DOWN.format(detail=answered.detail)]
+    return engine_problems(info)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import re
@@ -47,12 +48,14 @@ SETTINGS_FILE_NO_ACCESS = (
     "the settings file {path} cannot be read ({reason}); give your user read access to it and to the folders it lies in, or "
     "remove it to use the defaults"
 )
+SETTINGS_FILE_FAILED = "the settings file {path} cannot be read ({reason}); deal with that, or remove the file to use the defaults"
 SETTINGS_FILE_TOO_LARGE = (
     "the settings file {path} is larger than {limit} bytes, and it lies where the Control Plane's api container can write, "
     "so it is not read; shorten it, or remove it to use the defaults"
 )
 SETTINGS_FILE_BYTE_LIMIT = 2**20  # the file holds a handful of short settings; the api container can write it, so the host reads no more
 FOLDER_KEYS = ("memory_root", "workspace_root")  # the settings that choose what the next start mounts
+LINK_ERRNOS = frozenset({errno.ELOOP, errno.ENOTDIR})  # what O_NOFOLLOW answers at a link
 SETTINGS_FILE_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK  # a link is refused, and a FIFO never blocks the host
 INIT_ONLY_FIELD = "project"
 VALUE_ERROR_PREFIX = "Value error, "  # what pydantic puts before a validator's own sentence
@@ -119,8 +122,10 @@ def read_settings_file(settings_file: Path, state_dir: Path | None) -> str | Non
         return None
     except PermissionError as error:
         raise SettingsFileUnreadable(SETTINGS_FILE_NO_ACCESS.format(path=settings_file, reason=error.strerror)) from error
-    except OSError as error:  # a link at the file's name ends here: O_NOFOLLOW refuses it
-        raise SettingsFileUnreadable(SETTINGS_FILE_NOT_REGULAR.format(path=settings_file)) from error
+    except OSError as error:
+        if error.errno in LINK_ERRNOS:  # a link at the file's name: O_NOFOLLOW refuses it
+            raise SettingsFileUnreadable(SETTINGS_FILE_NOT_REGULAR.format(path=settings_file)) from error
+        raise SettingsFileUnreadable(SETTINGS_FILE_FAILED.format(path=settings_file, reason=error.strerror)) from error
     if not stat.S_ISREG(os.fstat(file_fd).st_mode):
         os.close(file_fd)
         raise SettingsFileUnreadable(SETTINGS_FILE_NOT_REGULAR.format(path=settings_file))

@@ -18,7 +18,7 @@ from pydantic import ConfigDict
 
 from harness_control_plane.launch.command_line import LEGACY_PORT_IN_FILE, is_legacy_port_in_file
 from harness_control_plane.launch.compose import ComposeCommand, ProjectMounts, mount_refusals
-from harness_control_plane.launch.docker import run_tool
+from harness_control_plane.launch.docker import cli_problem, run_tool
 from harness_control_plane.launch.ports import LaunchPorts
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
@@ -134,6 +134,8 @@ def cannot_serve_reason() -> str | None:
 
 def compose_render_problem(question: ServeQuestion) -> str | None:
     """Why compose cannot render this project's stack, or None when it can; no daemon is asked."""
+    if (docker_missing := cli_problem(os.environ)) is not None:
+        return docker_missing
     mounts = ProjectMounts.of(question.settings, question.layout)
     if refusals := mount_refusals(mounts, question.settings):
         return ERROR_SEPARATOR.join(refusals)

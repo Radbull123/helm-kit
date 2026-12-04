@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from harness_control_plane.folder_walk import open_folder_under
 from harness_control_plane.launch.command_line import LAUNCH_PROGRAM, LaunchOptions, read_options, say_errors, settings_from_options
-from harness_control_plane.launch.docker import run_tool
+from harness_control_plane.launch.docker import docker_problems, run_tool
 from harness_control_plane.launch.ports import (
     API_PORT_VARIABLE,
     WEB_PORT_VARIABLE,
@@ -196,6 +196,7 @@ def main(argv: Sequence[str]) -> int:
         refusals += port_refusals(error)
     if (key_problem := shell_key_problem(os.environ, mounts.project / ENV_FILE_NAME)) is not None:
         refusals.append(key_problem)
+    refusals += docker_problems(os.environ)
     if ports is not None:
         refusals += taken_port_refusals(ports)
     if refusals or ports is None:
