@@ -43,6 +43,11 @@ SETTINGS_FILE_CHOOSES_FOLDER = (
     "choose a folder; remove {keys} from it, and give --memory or HARNESS_WEB_MEMORY_ROOT for the memory, or "
     "HARNESS_WEB_WORKSPACE_ROOT for the workspace"
 )
+SETTINGS_FILE_TOO_LARGE = (
+    "the settings file {path} is larger than {limit} bytes, and it lies where the Control Plane's api container can write, "
+    "so it is not read; shorten it, or remove it to use the defaults"
+)
+SETTINGS_FILE_BYTE_LIMIT = 2**20  # the file holds a handful of short settings; the api container can write it, so the host reads no more
 FOLDER_KEYS = ("memory_root", "workspace_root")  # the settings that choose what the next start mounts
 SETTINGS_FILE_OPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK  # a link is refused, and a FIFO never blocks the host
 INIT_ONLY_FIELD = "project"
@@ -114,7 +119,10 @@ def read_settings_file(settings_file: Path, state_dir: Path | None) -> str | Non
         os.close(file_fd)
         raise SettingsFileUnreadable(SETTINGS_FILE_NOT_REGULAR.format(path=settings_file))
     with os.fdopen(file_fd, "rb") as opened:
-        return opened.read().decode("utf-8")
+        content = opened.read(SETTINGS_FILE_BYTE_LIMIT + 1)  # a read cap, not the size fstat reported: the file may grow meanwhile
+    if len(content) > SETTINGS_FILE_BYTE_LIMIT:
+        raise SettingsFileUnreadable(SETTINGS_FILE_TOO_LARGE.format(path=settings_file, limit=SETTINGS_FILE_BYTE_LIMIT))
+    return content.decode("utf-8")
 
 
 def settings_file_source(

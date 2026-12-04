@@ -13,6 +13,7 @@ from control_plane.tests.control_plane_runs import LOOPBACK, MEMORY_FILES, MEMOR
 from control_plane.tests.door_runs import run_web
 from control_plane.tests.host_runs import calls_folder
 from harness_control_plane.owner.keys import KEY_NAME
+from harness_control_plane.settings import SETTINGS_FILE_BYTE_LIMIT
 from helm_kit.runner import ToolRunner, git_output
 from kit.tests.helm_kit_runs import make_repo, project_files
 
@@ -129,6 +130,21 @@ def test_harness_web__when_a_link_stands_where_the_settings_file_folder_belongs_
     assert all(part in refused.stderr for part in (str(state / "settings folder"), "not a folder", "can write")), refused
     assert (state / "settings folder").is_symlink()
     assert stand_in_docker.calls() == []
+
+
+@pytest.mark.parametrize(("extra_bytes", "exit_code"), [(0, 0), (1, 2)], ids=["as large as the limit", "one byte over the limit"])
+def test_harness_web__when_the_settings_file_is_over_the_size_limit__then_it_refuses_naming_the_limit(
+    project, web_environ, stand_in_docker, extra_bytes, exit_code
+):
+    settings = '{"refresh_seconds": 3}'
+    settings_file = write_settings_file(project, settings + " " * (SETTINGS_FILE_BYTE_LIMIT - len(settings) + extra_bytes))
+
+    run = run_web(project, web_environ)
+
+    assert run.exit_code == exit_code, run
+    if exit_code == 2:
+        assert all(part in run.stderr for part in (str(settings_file), f"larger than {SETTINGS_FILE_BYTE_LIMIT} bytes")), run
+        assert stand_in_docker.calls() == []
 
 
 def test_harness_web__when_its_memory_folder_holds_no_modules__then_it_starts_nothing_and_names_the_folder(
