@@ -124,7 +124,8 @@ def failure_reason(error: Exception) -> str:
 
 
 def cannot_serve_reason() -> str | None:
-    """The first reason `harness web` would not serve, in the order a start meets them; None when it would."""
+    """The first reason found among the checks that need no daemon, in the order a start meets them: the API's memory read,
+    the mounts, Docker's CLI and the compose file. None means those pass; a start also asks the daemon, the ports and the lock."""
     question = build_app()
     status = asyncio.run(memory_read_status(question))
     if status != HTTP_OK:

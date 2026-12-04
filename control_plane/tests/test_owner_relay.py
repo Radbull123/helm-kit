@@ -379,7 +379,7 @@ def test_relay_clear__when_directories_cannot_be_removed_without_following_links
 
 
 @pytest.mark.skipif(
-    os.geteuid() == 0, reason="REL-045 quality review: chmod does not deny root, so this test would not remove the permission it needs"
+    os.geteuid() == 0, reason="chmod does not deny root, so this test would not remove the permission it needs"
 )
 def test_relay_clear__when_a_planted_directory_cannot_be_removed_for_another_reason__then_it_gives_the_systems_reason(relay):
     planted = relay.calls / "planted"

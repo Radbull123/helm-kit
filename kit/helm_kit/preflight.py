@@ -70,8 +70,7 @@ NO_COMPOSE_FILE = (
 # Said only when the newest release is another release than the refused one, so the refusal never points at itself.
 NEWEST_RELEASE_HINT = ", such as {newest}"
 NODE_MODULES_GONE = (
-    "release {tag} starts its front end from {folder}, which is gone, and this helm-kit no longer installs it; stay on "
-    "{current}, whose Control Plane runs in Docker"
+    "release {tag} starts its front end from {folder}, which is gone, and this helm-kit no longer installs it; stay on {current}"
 )
 # These two and the question that finds them copy mount_refusals in the control plane's launch/compose.py, which the kit may
 # not import; change both. The containers mount the memory folder alone, so its repository must lie wholly inside it.

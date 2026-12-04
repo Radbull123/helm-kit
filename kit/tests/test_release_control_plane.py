@@ -274,7 +274,8 @@ def test_rollback__when_the_packages_the_release_starts_from_are_gone__then_it_r
 
     assert outcome.exit_code == 2, outcome.text
     assert f"starts its front end from {host_project / WEB / 'node_modules'}, which is gone" in outcome.text
-    assert f"stay on {DOCKER_RELEASE}, whose Control Plane runs in Docker" in outcome.text
+    # The release the project stands on is named, and nothing is claimed about how it runs.
+    assert outcome.text.rstrip().endswith(f"stay on {DOCKER_RELEASE}"), outcome.text
     assert project_files(host_project) == before
     assert installed_tag(host_project) == DOCKER_RELEASE
 

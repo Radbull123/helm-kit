@@ -192,7 +192,7 @@ def test_harness_web__when_the_settings_file_is_one_byte_over_the_limit__then_it
 
 
 @pytest.mark.skipif(
-    os.geteuid() == 0, reason="REL-045 quality review: chmod(0) does not deny root, so this test would not remove the permission it needs"
+    os.geteuid() == 0, reason="chmod(0) does not deny root, so this test would not remove the permission it needs"
 )
 @pytest.mark.parametrize("locked", ["the file", "its folder"])
 def test_harness_web__when_the_settings_file_cannot_be_read_for_lack_of_permission__then_it_refuses_saying_so(
@@ -940,7 +940,7 @@ def test_harness_web__when_the_container_takes_the_calls_folder_away_while_it_ru
 
 
 @pytest.mark.skipif(
-    os.geteuid() == 0, reason="REL-045 quality review: chmod(0) does not deny root, so this test would not remove the permission it needs"
+    os.geteuid() == 0, reason="chmod(0) does not deny root, so this test would not remove the permission it needs"
 )
 def test_harness_web__when_the_container_makes_the_calls_folder_unreachable__then_the_loop_says_so_and_serves_again_once_it_is_not(
     project, web_environ, stand_in_docker, start_door
@@ -1040,7 +1040,7 @@ def test_harness_web__when_the_lock_folder_is_a_link_to_itself__then_it_refuses_
 
 
 @pytest.mark.skipif(
-    os.geteuid() == 0, reason="REL-045 quality review: chmod(0) does not deny root, so this test would not remove the permission it needs"
+    os.geteuid() == 0, reason="chmod(0) does not deny root, so this test would not remove the permission it needs"
 )
 def test_harness_web__when_the_lock_of_a_running_stack_cannot_be_opened__then_it_refuses_with_the_reason_and_the_holder_keeps_it(
     project, web_environ, stand_in_docker, start_door

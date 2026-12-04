@@ -105,15 +105,6 @@ def control_plane_project(tmp_path: Path, git_environ: dict[str, str], memory_fi
     return project
 
 
-def port_is_free(port: int) -> bool:
-    with socket.socket() as probe:
-        try:
-            probe.bind((LOOPBACK, port))
-        except OSError:
-            return False
-    return True
-
-
 def accepts(host: str, port: int) -> bool:
     try:
         socket.create_connection((host, port), timeout=CONNECT_SECONDS).close()
@@ -128,16 +119,6 @@ def wait_until(condition: Callable[[], bool], timeout: float, what: str) -> None
         if time.monotonic() > deadline:
             raise AssertionError(f"{what} did not happen within {timeout} s")
         time.sleep(POLL_SECONDS)
-
-
-def holds_for(condition: Callable[[], bool], span: float) -> bool:
-    """Whether `condition` stays true for the whole span; only a span can show that something does not happen."""
-    deadline = time.monotonic() + span
-    while time.monotonic() < deadline:
-        if not condition():
-            return False
-        time.sleep(POLL_SECONDS)
-    return True
 
 
 def fetch(port: int, path: str, host: str, method: str = "GET", headers: Mapping[str, str] | None = None,
