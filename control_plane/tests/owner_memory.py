@@ -1,6 +1,7 @@
 """One invented memory for the owner's tests: a decision a digest lists and one no digest lists yet, an owner question with the
-team's recommendation, an open question Waiting for you does not list, an answered question, and an owner question whose bound
-text's rec-tag is all decimal digits. The ids sit in 9000-9999, the range the CLI keeps for fixtures and never assigns."""
+team's recommendation, an open question Waiting for you does not list, an answered question, an owner question whose bound
+text's rec-tag is all decimal digits, a held default (a question bound to the decision held for the owner) and an owner question
+whose recommendation is none. The ids sit in 9000-9999, the range the CLI keeps for fixtures and never assigns."""
 
 from __future__ import annotations
 
@@ -12,6 +13,9 @@ OWNER_QUESTION = "Q-billing-9101"
 OUTSIDE_WAITING = "Q-billing-9102"  # open, but nothing makes it wait on the owner
 ANSWERED_QUESTION = "Q-billing-9103"
 DIGIT_TAG_QUESTION = "Q-billing-9104"
+HELD_QUESTION = "Q-billing-9105"  # open, held until the owner agrees to the lead's default, which is HELD_DECISION
+HELD_DECISION = "D-T-9104"
+NO_RECOMMENDATION_QUESTION = "Q-billing-9106"
 DIGEST_DAY = "2026-11-05"
 # Each bound text and its rec-tag-v1, worked out once by hand: "rec:" and the first 8 hex digits of the text's sha256.
 DECISION_TEXT, SHOWN_TAG = "Archive after a year.", "rec:dd0a9124"
@@ -20,6 +24,8 @@ QUESTION_TEXT, QUESTION_TAG = "Send them by email.", "rec:4e9a21ef"
 OUTSIDE_TEXT, OUTSIDE_TAG = "Use the new printer.", "rec:bc607e15"
 # Found by trying "Send the invoice on day N." from 0 up: the first whose tag has no letter, which the scrub would rewrite.
 DIGIT_TAG_TEXT, DIGIT_TAG = "Send the invoice on day 35.", "rec:98403886"
+HELD_TEXT, HELD_TAG = "Keep the current invoice layout.", "rec:702c100b"
+NO_RECOMMENDATION_TAG = "rec:140bedbf"  # of "none"
 OPEN_DIGEST = f"""# Digest {DIGEST_DAY}
 
 ## Decisions pending review
@@ -58,5 +64,13 @@ OWNER_MEMORY_FILES: dict[str, str] = {
         {"id": ANSWERED_QUESTION, "status": "answered", "module": "billing", "recorded_at": "2026-10-30T09:00:00Z"},
         f"{ANSWERED_QUESTION} · Which label printer do we use?", {"Question": "The old one or the new one?"}),
     f"inbox/helm/{DIGIT_TAG_QUESTION}.md": owner_question(DIGIT_TAG_QUESTION, "When does the invoice go out?", "Which day?", DIGIT_TAG_TEXT),
+    f"inbox/helm/{HELD_QUESTION}.md": record_text(
+        {"id": HELD_QUESTION, "status": "open", "module": "billing", "held_until": "owner-ok", "lead_answer": HELD_DECISION,
+         "recorded_at": "2026-11-06T11:00:00Z"},
+        f"{HELD_QUESTION} · Which invoice layout do we keep?", {"Question": "Old layout or new?", "What the team would do": "Keep the old one."}),
+    f"decisions/{HELD_DECISION}.md": record_text(
+        {"id": HELD_DECISION, "status": "pending-review", "decided_by": "default:policy", "recorded_at": "2026-11-06T11:30:00Z"},
+        f"{HELD_DECISION} · Keep the current invoice layout", {"Decision": HELD_TEXT}),
+    f"inbox/helm/{NO_RECOMMENDATION_QUESTION}.md": owner_question(NO_RECOMMENDATION_QUESTION, "Who signs the invoices?", "Who signs?", "none"),
     f"digest/{DIGEST_DAY}.md": OPEN_DIGEST,
 }

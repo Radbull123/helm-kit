@@ -26,6 +26,12 @@ from control_plane.tests.owner_memory import (
     DIGIT_TAG,
     DIGIT_TAG_QUESTION,
     DIGIT_TAG_TEXT,
+    HELD_DECISION,
+    HELD_QUESTION,
+    HELD_TAG,
+    HELD_TEXT,
+    NO_RECOMMENDATION_QUESTION,
+    NO_RECOMMENDATION_TAG,
     OUTSIDE_TAG,
     OUTSIDE_TEXT,
     OUTSIDE_WAITING,
@@ -701,6 +707,13 @@ def action_of(target: dict[str, object], csrf: str) -> dict[str, str]:
     pytest.param(DIGIT_TAG_QUESTION, {"type": "owner-question", "id": DIGIT_TAG_QUESTION, "bound_id": DIGIT_TAG_QUESTION, "bound_kind": "question",
                                       "bound_section": QUESTION_SECTION, "bound_text": DIGIT_TAG_TEXT, "rec_tag": DIGIT_TAG, "digest_day": None,
                                       "recommends": True, "verdict": False}, id="a bound text whose tag is all digits"),
+    pytest.param(HELD_QUESTION, {"type": "held-default", "id": HELD_QUESTION, "bound_id": HELD_DECISION, "bound_kind": "decision",
+                                 "bound_section": DECISION_SECTION, "bound_text": HELD_TEXT, "rec_tag": HELD_TAG, "digest_day": None,
+                                 "recommends": True, "verdict": True}, id="a held default, bound to the decision held for the owner"),
+    pytest.param(NO_RECOMMENDATION_QUESTION, {"type": "owner-question", "id": NO_RECOMMENDATION_QUESTION, "bound_id": NO_RECOMMENDATION_QUESTION,
+                                              "bound_kind": "question", "bound_section": QUESTION_SECTION, "bound_text": "",  # a bare "none" is left out of what a page shows
+                                              "rec_tag": NO_RECOMMENDATION_TAG, "digest_day": None, "recommends": False, "verdict": False},
+                 id="an owner question whose recommendation is none"),
 ])
 def test_owner_target__when_a_record_can_be_replied_to__then_it_names_the_bound_text_its_tag_and_type(owner_project, owner_key_set, record_id, target):
     runner = ScriptedRunner()
