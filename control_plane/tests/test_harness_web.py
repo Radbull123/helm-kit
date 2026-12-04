@@ -147,6 +147,28 @@ def test_harness_web__when_the_settings_file_is_over_the_size_limit__then_it_ref
         assert stand_in_docker.calls() == []
 
 
+@pytest.mark.parametrize("locked", ["the file", "its folder"])
+def test_harness_web__when_the_settings_file_cannot_be_read_for_lack_of_permission__then_it_refuses_saying_so(
+    project, web_environ, stand_in_docker, locked
+):
+    state = project / ".harness" / "state"
+    settings_file = state / "settings folder" / "harness-web.json"
+    settings_file.parent.mkdir(parents=True)
+    settings_file.write_text('{"refresh_seconds": 3}\n')
+    locked_path = settings_file if locked == "the file" else settings_file.parent
+    locked_path.chmod(0)
+
+    try:
+        refused = run_web(project, {**web_environ, "HARNESS_WEB_SETTINGS_FILE": str(settings_file)})
+    finally:
+        locked_path.chmod(0o755)
+
+    assert refused.exit_code == 2, refused
+    assert all(part in refused.stderr for part in (str(settings_file), "cannot be read", "Permission denied")), refused
+    assert "Traceback" not in refused.stderr and "not a regular file" not in refused.stderr
+    assert stand_in_docker.calls() == []
+
+
 def test_harness_web__when_its_memory_folder_holds_no_modules__then_it_starts_nothing_and_names_the_folder(
     project, web_environ, stand_in_docker
 ):

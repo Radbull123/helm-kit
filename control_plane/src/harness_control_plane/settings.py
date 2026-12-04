@@ -43,6 +43,10 @@ SETTINGS_FILE_CHOOSES_FOLDER = (
     "choose a folder; remove {keys} from it, and give --memory or HARNESS_WEB_MEMORY_ROOT for the memory, or "
     "HARNESS_WEB_WORKSPACE_ROOT for the workspace"
 )
+SETTINGS_FILE_NO_ACCESS = (
+    "the settings file {path} cannot be read ({reason}); give your user read access to it and to the folders it lies in, or "
+    "remove it to use the defaults"
+)
 SETTINGS_FILE_TOO_LARGE = (
     "the settings file {path} is larger than {limit} bytes, and it lies where the Control Plane's api container can write, "
     "so it is not read; shorten it, or remove it to use the defaults"
@@ -105,12 +109,16 @@ def read_settings_file(settings_file: Path, state_dir: Path | None) -> str | Non
         folder_fd = open_existing_folder_under(anchor, path.parent)
     except NotAFolderOnTheWay as error:
         raise SettingsFileUnreadable(SETTINGS_FOLDER_NOT_A_FOLDER.format(path=settings_file, folder=error.folder)) from error
+    except PermissionError as error:
+        raise SettingsFileUnreadable(SETTINGS_FILE_NO_ACCESS.format(path=settings_file, reason=error.strerror)) from error
     if folder_fd is None:
         return None
     try:
         file_fd = os.open(path.name, SETTINGS_FILE_OPEN_FLAGS, dir_fd=folder_fd)
     except FileNotFoundError:
         return None
+    except PermissionError as error:
+        raise SettingsFileUnreadable(SETTINGS_FILE_NO_ACCESS.format(path=settings_file, reason=error.strerror)) from error
     except OSError as error:  # a link at the file's name ends here: O_NOFOLLOW refuses it
         raise SettingsFileUnreadable(SETTINGS_FILE_NOT_REGULAR.format(path=settings_file)) from error
     finally:
