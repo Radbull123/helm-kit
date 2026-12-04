@@ -761,14 +761,20 @@ def plant_a_folder_at_the_lock(lock: Path, outside: Path) -> Path:
     return lock
 
 
+def plant_a_fifo_at_the_lock(lock: Path, outside: Path) -> Path:
+    lock.parent.mkdir()
+    os.mkfifo(lock)
+    return lock
+
+
 def plant_a_link_at_the_lock_folder(lock: Path, outside: Path) -> Path:
     lock.parent.symlink_to(outside, target_is_directory=True)
     return lock.parent
 
 
 @pytest.mark.parametrize(
-    "plant", [plant_a_link_at_the_lock, plant_a_folder_at_the_lock, plant_a_link_at_the_lock_folder],
-    ids=["a link at the lock", "a folder at the lock", "a link at the lock folder"],
+    "plant", [plant_a_link_at_the_lock, plant_a_folder_at_the_lock, plant_a_fifo_at_the_lock, plant_a_link_at_the_lock_folder],
+    ids=["a link at the lock", "a folder at the lock", "a FIFO at the lock", "a link at the lock folder"],
 )
 def test_harness_web__when_the_lock_or_its_folder_is_not_what_it_makes__then_it_refuses_naming_it_and_unlinks_nothing(
     project, web_environ, stand_in_docker, tmp_path, plant
@@ -783,7 +789,8 @@ def test_harness_web__when_the_lock_or_its_folder_is_not_what_it_makes__then_it_
 
     assert refused.exit_code == 2, refused
     assert all(part in refused.stderr for part in (str(lock.parent), planted.name, "run harness web again")), refused
-    assert planted.is_symlink() == (plant is not plant_a_folder_at_the_lock) and planted.exists()
+    assert planted.is_symlink() == (plant in (plant_a_link_at_the_lock, plant_a_link_at_the_lock_folder)) and planted.exists()
+    assert "[Errno" not in refused.stderr or plant is not plant_a_fifo_at_the_lock, refused
     assert {path.name: path.read_text() for path in outside.iterdir()} == {"keep.txt": "not the host's to change"}
     assert stand_in_docker.up_calls() == []
 
@@ -810,6 +817,21 @@ def test_harness_web__when_the_lock_of_a_running_stack_cannot_be_opened__then_it
     assert all(part in refused.stderr for part in (str(lock.parent), "Permission denied")), refused
     assert (again.exit_code, "already starting or serving" in again.stderr) == (2, True), again
     assert len(stand_in_docker.up_calls()) == 1
+
+
+def test_harness_web__when_a_link_hides_that_the_state_folder_holds_the_lock_folder__then_it_refuses_all_the_same(
+    project, web_environ, stand_in_docker
+):
+    (project / ".harness").rename(project / "real harness")
+    (project / ".harness").symlink_to(project / "real harness", target_is_directory=True)
+    project_file = project / "real harness" / "project.json"
+    project_file.write_text(json.dumps({**json.loads(project_file.read_text()), "state_dir": "real harness"}))
+
+    refused = run_web(project, web_environ)
+
+    assert refused.exit_code == 2, refused
+    assert "where harness web keeps its locks" in refused.stderr, refused
+    assert stand_in_docker.calls() == []
 
 
 def test_harness_web__when_the_state_folder_holds_the_lock_folder__then_it_refuses_naming_both_and_starts_nothing(

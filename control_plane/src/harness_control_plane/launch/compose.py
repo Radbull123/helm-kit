@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import errno
 import fcntl
 import hashlib
 import os
@@ -17,6 +16,7 @@ from typing import Self
 
 from pydantic import ValidationError
 
+from harness_control_plane.folder_walk import FOLDER_OPEN_FLAGS
 from harness_control_plane.launch.command_line import LAUNCH_PROGRAM, LaunchOptions, read_options, say_errors, settings_from_options
 from harness_control_plane.launch.docker import docker_problems, run_tool
 from harness_control_plane.launch.ports import (
@@ -43,13 +43,12 @@ OWNER_KEY_OVERLAY = "compose.owner-key.yaml"
 EXIT_REFUSED = 2
 LOCK_FILE_MODE = 0o600
 LOCK_OPEN_FLAGS = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK  # never a link; a FIFO never blocks the open
-LOCK_FOLDER_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 STACK_HELD = (
     "another harness web is already starting or serving the Control Plane of this project and memory folder; use that one, "
     "or stop it with Ctrl-C in its terminal, then run harness web again"
 )
 FOLDER_UNUSABLE = "{folder} cannot be used ({reason}); fix or remove what it names by hand, then run harness web again"
-NOT_A_REGULAR_FILE = "is not a regular file"
+NOT_A_REGULAR_FILE = "{name} is not a regular file"
 STATE_HOLDS_LOCKS = (
     "the state folder {state} is or holds {lock_folder}, where harness web keeps its locks, and the state folder is the one mount "
     "the Control Plane's containers may write; point state_dir in .harness/project.json at a folder of its own, such as "
@@ -119,7 +118,7 @@ class ProjectMounts(FrozenModel):
 
     @property
     def lock_folder(self) -> Path:
-        """In the project's own `.harness`, which no container mounts: the lock is touched only by host processes."""
+        """Lies outside every mount, so the lock is touched only by host processes."""
         return self.project / PROJECT_FOLDER_NAME / LOCK_FOLDER
 
     @property
@@ -174,7 +173,7 @@ def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
     if protected := next((folder for folder in host_run_folders
                           if mounts.state.is_relative_to(folder) or folder.is_relative_to(mounts.state)), None):
         reasons.append(STATE_HOLDS_HOST_CODE.format(state=mounts.state, protected=protected))
-    if mounts.lock_folder.is_relative_to(mounts.state):
+    if mounts.lock_folder.resolve().is_relative_to(mounts.state):  # resolved as the state folder is, so a link cannot hide it
         reasons.append(STATE_HOLDS_LOCKS.format(state=mounts.state, lock_folder=mounts.lock_folder))
     if mounts.state.is_relative_to(mounts.memory):  # true for equal folders too
         reasons.append(OVERLAP.format(state=mounts.state, memory=mounts.memory, fix=STATE_INSIDE_MEMORY))
@@ -188,14 +187,14 @@ def take_stack_lock(lock_file: Path) -> int | None:
     folder or any file that is not a regular one at the lock's name, or a lock that cannot be opened, is an OSError: the
     lock is never unlinked or replaced."""
     lock_file.parent.mkdir(exist_ok=True)
-    folder_fd = os.open(lock_file.parent, LOCK_FOLDER_FLAGS)
+    folder_fd = os.open(lock_file.parent, FOLDER_OPEN_FLAGS)
     try:
         descriptor = os.open(lock_file.name, LOCK_OPEN_FLAGS, LOCK_FILE_MODE, dir_fd=folder_fd)
     finally:
         os.close(folder_fd)
     try:
         if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-            raise OSError(errno.EINVAL, NOT_A_REGULAR_FILE, lock_file.name)
+            raise OSError(NOT_A_REGULAR_FILE.format(name=lock_file.name))
         fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         os.close(descriptor)
