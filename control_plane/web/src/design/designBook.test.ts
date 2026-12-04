@@ -6,7 +6,7 @@ import { createMemoryHistory, RouterView } from 'vue-router';
 import { api } from '../api/client';
 import { problemSentence } from '../api/problems';
 import Label from '../components/Label.vue';
-import { LABEL_LOOKS, PILL_LOOKS, PRI_LOOKS } from '../components/looks';
+import { LABEL_LOOKS, PILL_DEFAULT_LOOK, PILL_LOOKS, PRI_DEFAULT_LOOK, PRI_LOOKS } from '../components/looks';
 import Pill from '../components/Pill.vue';
 import Pri from '../components/Pri.vue';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
@@ -59,21 +59,27 @@ interface LookMapCase {
   readonly part: Component;
   readonly prop: string;
   readonly looks: Readonly<Record<string, string>>;
-  readonly hasFallback: boolean;
+  readonly fallbackLook: string | undefined;
 }
 
 // The expected entries are the map's own keys, not the book's list of them.
 test.each<LookMapCase>([
-  { name: 'Pill', part: Pill, prop: 'status', looks: PILL_LOOKS, hasFallback: true },
-  { name: 'Label', part: Label, prop: 'hue', looks: LABEL_LOOKS, hasFallback: false },
-  { name: 'Pri', part: Pri, prop: 'priority', looks: PRI_LOOKS, hasFallback: true },
-])('designBook__when_a_part_picks_its_look_from_a_map__then_every_entry_and_the_fallback_are_drawn ($name)', async ({ name, part, prop, looks, hasFallback }) => {
+  { name: 'Pill', part: Pill, prop: 'status', looks: PILL_LOOKS, fallbackLook: PILL_DEFAULT_LOOK },
+  { name: 'Label', part: Label, prop: 'hue', looks: LABEL_LOOKS, fallbackLook: undefined },
+  { name: 'Pri', part: Pri, prop: 'priority', looks: PRI_LOOKS, fallbackLook: PRI_DEFAULT_LOOK },
+])('designBook__when_a_part_picks_its_look_from_a_map__then_every_entry_and_the_fallback_are_drawn_in_their_look ($name)', async ({ name, part, prop, looks, fallbackLook }) => {
   const book = await openBook();
-  const drawn: unknown[] = instancesInOwnSection(book, part, name).map((found) => (found.props() as Readonly<Record<string, unknown>>)[prop]);
+  const instances = instancesInOwnSection(book, part, name);
+  const drawn: unknown[] = instances.map((found) => (found.props() as Readonly<Record<string, unknown>>)[prop]);
   const listed: unknown[] = Object.keys(looks);
+  // A look is a string of classes; the instance must carry each of them, so a part that ignores its map is caught.
+  const wrongLook = instances.filter((found, at) => {
+    const expected = looks[drawn[at] as string] ?? fallbackLook ?? '';
+    return expected.split(' ').some((className) => !found.classes().includes(className));
+  }).length;
 
-  expect({ missing: listed.filter((look) => !drawn.includes(look)), fallbackDrawn: drawn.some((value) => !listed.includes(value)) })
-    .toEqual({ missing: [], fallbackDrawn: hasFallback });
+  expect({ missing: listed.filter((look) => !drawn.includes(look)), fallbackDrawn: drawn.some((value) => !listed.includes(value)), wrongLook })
+    .toEqual({ missing: [], fallbackDrawn: fallbackLook !== undefined, wrongLook: 0 });
 });
 
 const SHARED_PARTS = import.meta.glob<{ default: Component }>('../components/**/*.vue', { eager: true });
