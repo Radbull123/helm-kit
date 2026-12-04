@@ -12,7 +12,7 @@ from kit.tests.harness_runs import ADAPTER_SOURCES, OUTCOMES, PROJECT_FILE, Harn
 from kit.tests.helm_kit_runs import write_files
 
 PINS = OUTCOMES / "adapters_and_progress"
-# The project file's wiring value that makes helm-kit own the .claude/skills links, so --codex-only changes which links exist.
+# The wiring value under which sync-adapters itself writes the .claude/skills links, so --codex-only changes which links exist.
 SHARED_WIRING = "settings.json"
 SYNC_CASES = (
     HarnessCase(case_id="sync-first-run", words=("sync-adapters",), watch_project=True),
