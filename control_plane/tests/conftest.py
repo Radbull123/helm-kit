@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, control_plane_project, memory_locations
+from control_plane.tests.docker_runs import DockerPane, docker_environ
 from control_plane.tests.door_runs import HarnessWeb, StandInDocker
 from control_plane.tests.host_runs import HostPane, free_ports
 from control_plane.tests.record_memory import FIXED_DATE_ENVIRON, RECORD_MEMORY_FILES, SCRUB_MEMORY_FILES, SECRET
@@ -121,3 +122,24 @@ def start_door() -> Iterator[Callable[..., HarnessWeb]]:
     yield start
     for door in started:
         door.stop()
+
+
+@pytest.fixture
+def docker_pane_environ(tmp_path: Path, git_environ: dict[str, str]) -> dict[str, str]:
+    return docker_environ(tmp_path, git_environ["HOME"])
+
+
+@pytest.fixture
+def start_docker_pane(docker_daemon: None) -> Iterator[Callable[..., DockerPane]]:
+    """Starts `harness web` for real, waits until the page shows the memory, and stops and removes the stack at teardown."""
+    started: list[DockerPane] = []
+
+    def start(project: Path, environ: dict[str, str], wait: bool = True) -> DockerPane:
+        started.append(DockerPane(project, environ))
+        if wait:
+            started[-1].wait_until_served()
+        return started[-1]
+
+    yield start
+    for pane in started:
+        pane.stop()

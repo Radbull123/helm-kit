@@ -26,7 +26,7 @@ FIXED_NOW = 1_800_000_000.0  # a clock that never moves: a code minted at it is 
 class OwnerPage:
     """Sends what a browser on the owner host sends, and keeps the cookie the unlock answered with."""
 
-    def __init__(self, client: TestClient, port: int) -> None:
+    def __init__(self, client: httpx2.Client, port: int) -> None:
         self.client = client
         self.port = port
 
