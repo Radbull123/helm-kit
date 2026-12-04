@@ -178,7 +178,7 @@ def raw_post(app: Any, path: str, changes: dict[str, str]) -> RawAnswer:
     headers = {**OWNER_POST_HEADERS, "Content-Length": str(len(PROBE_FORM)), **changes}
     scope = {"type": "http", "method": "POST", "path": path, "raw_path": path.encode(), "query_string": b"", "scheme": "http",
              "http_version": "1.1", "server": ("testserver", 80), "client": ("testclient", 50000), "root_path": "",
-             "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()]}
+             "headers": [(name.lower().encode(), value.encode("latin-1")) for name, value in headers.items()]}  # ASGI carries header bytes as latin-1
 
     async def receive() -> dict[str, Any]:
         body_reads.append("read")
@@ -208,3 +208,9 @@ def test_owner_post__when_a_header_check_refuses_it__then_it_is_refused_before_i
     answer = raw_post(owner_app(owner_project, runner=ScriptedRunner()), path, {"Origin": FOREIGN_ORIGIN})
 
     assert (answer.statuses, answer.reason, answer.body_reads) == ([403], "origin", [])
+
+
+def test_owner_post__when_the_declared_length_is_a_digit_that_is_not_ascii__then_it_is_refused_as_a_missing_length(owner_project):
+    answer = raw_post(owner_app(owner_project, runner=ScriptedRunner()), LOCK, {"Content-Length": "\u00b2"})  # superscript two: isdigit() is true
+
+    assert (answer.statuses, answer.reason, answer.body_reads) == ([411], "length required", [])

@@ -71,7 +71,7 @@ class TransportCheck:
         if headers.get("content-type", "").split(";", 1)[0].strip().lower() != FORM_TYPE:
             return Refusal(status_code=HTTP_UNSUPPORTED_TYPE, reason="content type")
         declared_length = headers.get("content-length", "")
-        if not declared_length.isdigit():
+        if not (declared_length.isascii() and declared_length.isdigit()):
             return Refusal(status_code=HTTP_LENGTH_REQUIRED, reason="length required")
         if int(declared_length) > MAX_BODY_BYTES:
             return Refusal(status_code=HTTP_TOO_LARGE, reason="too large")
