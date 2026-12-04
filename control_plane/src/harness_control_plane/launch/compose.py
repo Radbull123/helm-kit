@@ -1,4 +1,4 @@
-"""`harness web`: the Control Plane's two containers, run by docker compose once every check that can refuse has passed on the host, and the owner's writes carried out here while they run, because the memory is read-only in the containers."""
+"""`harness web`: the Control Plane's two containers, run by docker compose once every check that can refuse has passed on the host."""
 
 from __future__ import annotations
 
@@ -45,6 +45,10 @@ NOT_AN_INSTALLED_PROJECT = (
 WORKSPACE_ELSEWHERE = "HARNESS_WEB_WORKSPACE_ROOT names {named}, but the Control Plane's containers see only this project; unset it"
 SETTINGS_FILE_OUTSIDE_STATE = (
     "the settings file {settings_file} lies outside the state folder {state}, the only one the containers see; move it there"
+)
+NOT_ITS_OWN_REPOSITORY = (
+    "the memory {memory} lies inside the git repository {toplevel} and is not a repository of its own, and the Control "
+    "Plane's containers see only the memory folder, without that repository's git folder; make the memory a repository of its own"
 )
 GIT_FOLDER_OUTSIDE = (
     "the memory {memory} keeps its git folder at {git_folder}, outside the memory folder, and the Control Plane's containers "
@@ -127,11 +131,14 @@ def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
     if not (settings_file := settings.settings_file.expanduser().resolve()).is_relative_to(mounts.state):
         reasons.append(SETTINGS_FILE_OUTSIDE_STATE.format(settings_file=settings_file, state=mounts.state))
     # Only PATH and HOME, so a GIT_DIR in the caller's shell cannot answer for the memory.
-    shared = run_tool(["git", "-C", str(mounts.memory), "rev-parse", "--git-common-dir"],
-                      {"PATH": os.environ.get("PATH", os.defpath), "HOME": os.environ.get("HOME", "")})
-    git_folder = (mounts.memory / shared.stdout.strip()).resolve()
-    if shared.exit_code == 0 and not git_folder.is_relative_to(mounts.memory):
-        reasons.append(GIT_FOLDER_OUTSIDE.format(memory=mounts.memory, git_folder=git_folder))
+    located = run_tool(["git", "-C", str(mounts.memory), "rev-parse", "--show-toplevel", "--git-common-dir"],
+                       {"PATH": os.environ.get("PATH", os.defpath), "HOME": os.environ.get("HOME", "")})
+    if located.exit_code == 0:
+        toplevel, common_dir = [(mounts.memory / line).resolve() for line in located.stdout.splitlines()]
+        if toplevel != mounts.memory:
+            reasons.append(NOT_ITS_OWN_REPOSITORY.format(memory=mounts.memory, toplevel=toplevel))
+        elif not common_dir.is_relative_to(mounts.memory):
+            reasons.append(GIT_FOLDER_OUTSIDE.format(memory=mounts.memory, git_folder=common_dir))
     # The git folder holds the hooks git runs, and harness/ the release the host runs: neither may be written from a container.
     host_run_folders = [mounts.project / GIT_FOLDER_NAME, mounts.harness]
     if protected := next((folder for folder in host_run_folders
@@ -147,10 +154,20 @@ def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
 def run_compose(command: ComposeCommand) -> int:
     """Compose stops both containers on the terminal's Ctrl-C, so this process outlives it and returns its exit code, and
     passes a SIGTERM on. Ctrl-C gets a handler, not SIG_IGN, which a child would inherit."""
+    child: subprocess.Popen | None = None
+    received: list[int] = []
+
+    def pass_on(number: int, _frame: object) -> None:
+        received.append(number)
+        if child is not None:
+            child.send_signal(number)
+
     signal.signal(signal.SIGINT, lambda _number, _frame: None)
+    signal.signal(signal.SIGTERM, pass_on)  # before the child exists, so a SIGTERM in the gap is not lost
     child = subprocess.Popen(command.words("up", "--abort-on-container-exit"), cwd=command.compose_folder,
                              env=command.environment(os.environ), stdin=subprocess.DEVNULL)
-    signal.signal(signal.SIGTERM, lambda number, _frame: child.send_signal(number))
+    for number in received:  # a signal that came before the child existed
+        child.send_signal(number)
     return child.wait()
 
 

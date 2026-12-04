@@ -1,5 +1,5 @@
 """Helpers the Control Plane's tests share: the real app over a real memory, called in-process at a port nothing binds,
-and `harness web` as the owner starts it, in a project whose harness is a copy of this tree."""
+HTTP calls to a running pane, and a project whose harness is a copy of this tree."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def run_the_refreshers_check(app: FastAPI) -> None:
     app.state.cache.refresh_now()
 
 
-PROJECT_FOLDER = "my project"  # a space, so every path the launcher passes on must be quoted
+PROJECT_FOLDER = "my project"  # a space, so every path `harness web` passes to compose must stay one word
 PROJECT_FILE = (
     '{"schema_version": 1, "owner": "human:mira", "memory_dir": "helm-memory", "profiles": ["~/.claude"], '
     '"wiring": "settings.local.json"}\n'

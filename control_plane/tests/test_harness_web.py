@@ -169,6 +169,20 @@ def test_harness_web__when_the_memory_is_a_linked_worktree__then_it_refuses_nami
     assert stand_in_docker.calls() == []
 
 
+def test_harness_web__when_the_memory_is_a_folder_inside_another_repository__then_it_refuses_naming_that_repository(
+    project, web_environ, stand_in_docker, git_environ, tmp_path
+):
+    outer = make_repo(tmp_path / "outer repository", git_environ, {"inner memory/STANDARD.md": "# STANDARD\n"})
+
+    refused = run_web(project, web_environ, "--memory", str(outer / "inner memory"))
+
+    assert refused.exit_code == 2, refused
+    assert str(outer.resolve()) in refused.stderr
+    assert "not a repository of its own" in refused.stderr
+    assert "main checkout" not in refused.stderr
+    assert stand_in_docker.calls() == []
+
+
 def state_dir_inside_the_memory(project: Path, git_environ: dict[str, str]) -> tuple[list[str], str]:
     settings = json.loads((project / PROJECT_FILE).read_text())
     (project / PROJECT_FILE).write_text(json.dumps({**settings, "state_dir": "helm-memory/state"}))

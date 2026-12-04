@@ -64,6 +64,15 @@ def host_answering_previews_only(calls: Path) -> Iterator[None]:
         thread.join()
 
 
+def test_owner_write__when_the_app_has_an_owner_key_but_no_runner__then_writes_are_off_as_without_a_key(memory_project):
+    page = unlocked_page(memory_project, None)
+
+    reply = page.post("/owner/preview", {**PREVIEW_FIELDS, "csrf": page.csrf()})
+
+    assert reply.status_code == 405
+    assert reply.headers["allow"] == "GET"
+
+
 def test_owner_write__when_harness_web_does_not_beat__then_it_is_refused_and_nothing_is_sent(memory_project, git_environ, tmp_path):
     calls = tmp_path / "owner calls"
     calls.mkdir()

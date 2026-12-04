@@ -1,4 +1,4 @@
-"""The one gate every write route depends on: FastAPI's 405 without an owner key, else the OwnerGate checks."""
+"""The one gate every write route depends on: FastAPI's 405 without an owner key or a runner, else the OwnerGate checks."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def owner_gate_of(request: Request) -> OwnerGate | None:
 
 async def write_gate(request: Request) -> OwnerRequest:
     owner_gate = owner_gate_of(request)
-    if owner_gate is None:
+    if owner_gate is None or request.app.state.runner is None:
         raise HTTPException(status_code=METHOD_NOT_ALLOWED, detail="writes are not enabled", headers={"Allow": ALLOWED_METHODS})
     return await owner_gate.admit(request)
 
