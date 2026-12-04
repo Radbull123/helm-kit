@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # The API's runtime: Python, git for the memory reads, and the locked control-pane dependencies. The code itself is not here:
 # harness/ is mounted read-only and found through PYTHONPATH, so it is always the release the project stands on.
 FROM python:3.12-slim-bookworm

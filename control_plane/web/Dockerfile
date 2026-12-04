@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # The front end: Vite's dev server and the app's sources, with the locked runtime packages built for this Linux. Keep the
 # tag inside package.json's "engines" and inside CI's setup-node range.
 FROM node:22.22.2-bookworm-slim
