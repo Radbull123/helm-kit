@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from control_plane.tests.control_plane_runs import CLI_PROOF_CONTRACT_LABEL, MEMORY_FOLDER, TEST_OWNER_KEY, control_plane_project
-from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, VERDICT_ON
+from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, SHOWN_TAG, VERDICT_ON
 from harness_control_plane.owner.forms import AnswerAction, VerdictAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import CliRunner
@@ -141,9 +141,11 @@ def test_cli_runner__when_the_real_cli_rejects_a_decision_with_hostile_words__th
     assert owner_key is not None
     runner = CliRunner(owner_key, project / MEMORY_FOLDER, harness_py=project / "harness" / "bin" / "harness.py")
     asked = VerdictAction(kind="verdict", decision_id=VERDICT_ON, verdict="no", rec_tag=UNKNOWN_TAG, words=REAL_CLI_WORDS)
-    current_tag = runner.run(asked, dry_run=True).current_rec_tag  # the CLI names the tag the bound text has now
+    preview = runner.run(asked, dry_run=True)  # the CLI refuses the stale tag and names the tag the bound text has now
 
-    result = runner.run(asked.model_copy(update={"rec_tag": current_tag}), dry_run=False)
+    result = runner.run(asked.model_copy(update={"rec_tag": preview.current_rec_tag}), dry_run=False)
+
+    assert (preview.status, preview.current_rec_tag) == ("refused", SHOWN_TAG)
 
     assert result.status == "written", result.reason
     assert f"## Decision\n{REAL_CLI_WORDS}\n" in (project / MEMORY_FOLDER / REJECTION_DECISION).read_text()
