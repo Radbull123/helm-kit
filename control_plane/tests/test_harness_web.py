@@ -563,9 +563,20 @@ def rootless_daemon(web_environ, stand_in_docker, tmp_path):
     return web_environ, ("docker runs rootless or with user-namespace remapping", "name=rootless", "rootful Docker Engine or Docker Desktop")
 
 
+def old_linux_engine(web_environ, stand_in_docker, tmp_path):
+    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": "Ubuntu 24.04", "ServerVersion": "27.5.1"})
+    return web_environ, ("upgrade to Docker Engine 28 or newer", "27.5.1")
+
+
+def linux_engine_version_not_a_number(web_environ, stand_in_docker, tmp_path):
+    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": "Ubuntu 24.04", "ServerVersion": "dev"})
+    return web_environ, ("dev", "cannot be checked against 28")
+
+
 @pytest.mark.parametrize(
-    "case", [docker_absent, compose_missing, daemon_down, rootless_daemon],
-    ids=["docker absent", "compose fails", "daemon unreachable", "a rootless daemon"],
+    "case", [docker_absent, compose_missing, daemon_down, rootless_daemon, old_linux_engine, linux_engine_version_not_a_number],
+    ids=["docker absent", "compose fails", "daemon unreachable", "a rootless daemon", "a Linux engine older than 28",
+         "a Linux engine whose version is no number"],
 )
 def test_harness_web__when_docker_is_unusable__then_it_refuses_naming_the_fix_and_starts_nothing(
     project, web_environ, stand_in_docker, tmp_path, case
@@ -579,18 +590,11 @@ def test_harness_web__when_docker_is_unusable__then_it_refuses_naming_the_fix_an
     assert stand_in_docker.up_calls() == []
 
 
-def test_harness_web__when_a_linux_engine_is_older_than_28__then_it_is_refused_naming_the_version(project, web_environ, stand_in_docker):
-    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": "Ubuntu 24.04", "ServerVersion": "27.5.1"})
-
-    refused = run_web(project, web_environ)
-
-    assert refused.exit_code == 2, refused
-    assert "upgrade to Docker Engine 28 or newer" in refused.stderr and "27.5.1" in refused.stderr
-    assert stand_in_docker.up_calls() == []
-
-
-def test_harness_web__when_docker_desktop_runs_an_engine_older_than_28__then_it_starts_compose(project, web_environ, stand_in_docker):
-    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": "Docker Desktop", "ServerVersion": "27.5.1"})
+@pytest.mark.parametrize("server_version", ["27.5.1", "dev"], ids=["older than 28", "no number"])
+def test_harness_web__when_docker_desktop_runs_an_engine_the_linux_rule_would_refuse__then_it_starts_compose(
+    project, web_environ, stand_in_docker, server_version
+):
+    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": "Docker Desktop", "ServerVersion": server_version})
 
     started = run_web(project, web_environ)
 
@@ -609,27 +613,6 @@ def test_harness_web__when_the_daemon_gives_no_server_version__then_it_refuses_a
     assert "the docker daemon is not running (docker info gave no readable answer)" in refused.stderr
     assert "OSType" not in refused.stderr  # not the whole JSON line docker printed
     assert stand_in_docker.up_calls() == []
-
-
-def test_harness_web__when_a_linux_engine_s_version_is_not_a_number__then_it_is_refused_as_unchecked_against_28(
-    project, web_environ, stand_in_docker
-):
-    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": "Ubuntu 24.04", "ServerVersion": "dev"})
-
-    refused = run_web(project, web_environ)
-
-    assert refused.exit_code == 2, refused
-    assert "dev" in refused.stderr and "cannot be checked against 28" in refused.stderr
-    assert stand_in_docker.up_calls() == []
-
-
-def test_harness_web__when_docker_desktop_s_engine_version_is_not_a_number__then_it_starts_compose(project, web_environ, stand_in_docker):
-    stand_in_docker.answer(info={**DEFAULT_INFO, "OperatingSystem": "Docker Desktop", "ServerVersion": "dev"})
-
-    started = run_web(project, web_environ)
-
-    assert started.exit_code == 0, started
-    assert len(stand_in_docker.up_calls()) == 1
 
 
 def test_harness_web_check__when_docker_is_not_on_path__then_it_names_the_missing_docker_not_a_compose_file_that_does_not_render(
@@ -701,17 +684,39 @@ def test_unlock__when_given_another_memory__then_it_asks_docker_for_that_memory_
     assert asked["words"][:3] == ["compose", "-p", stack_name(project, memory_copy)]
 
 
-@pytest.mark.parametrize("published_port", [-1, MAX_PORT + 1], ids=["below the ports", "above the ports"])
-def test_unlock__when_docker_names_a_port_that_is_no_port__then_it_reads_no_stack_and_ends_in_no_traceback(
-    project, web_environ, stand_in_docker, published_port
+def published_port_below_the_ports(project: Path, web_environ: dict[str, str], stand_in_docker, tmp_path: Path) -> dict[str, str]:
+    stand_in_docker.answer(ps=[API_CONTAINER, with_publisher(WEB_CONTAINER, PublishedPort=-1)])
+    return web_environ
+
+
+def published_port_above_the_ports(project: Path, web_environ: dict[str, str], stand_in_docker, tmp_path: Path) -> dict[str, str]:
+    stand_in_docker.answer(ps=[API_CONTAINER, with_publisher(WEB_CONTAINER, PublishedPort=MAX_PORT + 1)])
+    return web_environ
+
+
+def no_stack(project: Path, web_environ: dict[str, str], stand_in_docker, tmp_path: Path) -> dict[str, str]:
+    return web_environ
+
+
+def no_docker_on_path(project: Path, web_environ: dict[str, str], stand_in_docker, tmp_path: Path) -> dict[str, str]:
+    return path_without(web_environ, frozenset({"docker"}), tmp_path / "no-docker-bin")
+
+
+@pytest.mark.parametrize(
+    "case", [published_port_below_the_ports, published_port_above_the_ports, no_stack, no_docker_on_path],
+    ids=["a published port below the ports", "a published port above the ports", "no stack runs", "docker is not on PATH"],
+)
+def test_unlock__when_docker_shows_no_stack_it_can_read__then_it_refuses_saying_how_to_start_one_and_prints_no_code(
+    project, web_environ, stand_in_docker, tmp_path, case
 ):
     (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
-    stand_in_docker.answer(ps=[API_CONTAINER, with_publisher(WEB_CONTAINER, PublishedPort=published_port)])
+    environ = case(project, web_environ, stand_in_docker, tmp_path)
 
-    unlocked = run_unlock(project, web_environ)
+    unlocked = run_unlock(project, environ)
 
     assert unlocked.exit_code == 2, unlocked
-    assert "is not running for" in unlocked.stderr and "Traceback" not in unlocked.stderr
+    assert "is not running for" in unlocked.stderr and "start it with: harness web" in unlocked.stderr
+    assert "Traceback" not in unlocked.stderr
     assert "Unlock code" not in unlocked.stdout
 
 
@@ -740,27 +745,6 @@ def test_unlock__when_the_workspace_variable_names_another_folder__then_it_refus
     assert all(part in unlocked.stderr for part in ("HARNESS_WEB_WORKSPACE_ROOT", str(elsewhere), "unset it")), unlocked
     assert "Unlock code" not in unlocked.stdout
     assert stand_in_docker.calls() == []
-
-
-def test_unlock__when_no_stack_runs_for_this_project__then_it_refuses_saying_how_to_go_on_and_prints_no_code(project, web_environ, stand_in_docker):
-    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
-
-    unlocked = run_unlock(project, web_environ)
-
-    assert unlocked.exit_code == 2, unlocked
-    assert "is not running for" in unlocked.stderr and "start it with: harness web" in unlocked.stderr
-    assert "Unlock code" not in unlocked.stdout
-
-
-def test_unlock__when_docker_is_not_on_path__then_it_reads_not_running_and_prints_no_code(project, web_environ, tmp_path):
-    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
-    environ = path_without(web_environ, frozenset({"docker"}), tmp_path / "no-docker-bin")
-
-    unlocked = run_unlock(project, environ)
-
-    assert unlocked.exit_code == 2, unlocked
-    assert "is not running for" in unlocked.stderr and "Traceback" not in unlocked.stderr
-    assert "Unlock code" not in unlocked.stdout
 
 
 def test_unlock__when_the_owner_key_is_exported_in_the_shell__then_it_refuses_saying_the_key_comes_from_dot_env(project, web_environ, stand_in_docker):

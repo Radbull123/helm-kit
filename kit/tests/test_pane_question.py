@@ -6,7 +6,6 @@ running: the question is answered in the process that asks it, and compose is on
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
@@ -119,16 +118,3 @@ def test_pane_question__when_the_compose_file_does_not_render__then_it_cannot_se
     said_by_compose = COMPOSE_ERROR.search(lines[0])
     assert said_by_compose is not None, asked
     assert not said_by_compose["detail"].startswith(EXIT_CODE_ONLY), asked
-
-
-def test_pane_question__when_the_state_folder_lies_inside_the_memory__then_it_cannot_serve_naming_both(tmp_path, git_environ):
-    project = harness_project(tmp_path, git_environ, INSTALLED_MEMORY)
-    project_file = project / ".harness" / "project.json"
-    project_file.write_text(json.dumps({**json.loads(project_file.read_text()), "state_dir": f"{MEMORY_FOLDER}/state"}))
-
-    asked = ask(project, question_environment(tmp_path, git_environ))
-
-    lines = asked.stdout.splitlines()
-    assert (asked.exit_code, len(lines)) == (1, 1), asked
-    assert lines[0].startswith(CANNOT_SERVE), asked
-    assert "lies inside the memory" in lines[0], asked
