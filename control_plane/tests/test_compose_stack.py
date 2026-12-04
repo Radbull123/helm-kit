@@ -43,7 +43,7 @@ print(",".join(outcomes))
 
 
 @pytest.fixture(scope="module")
-def stack(tmp_path_factory: pytest.TempPathFactory) -> Iterator[DockerPane]:
+def stack(tmp_path_factory: pytest.TempPathFactory, no_stack_left_by_an_earlier_run: None) -> Iterator[DockerPane]:
     """A project as an upgrade leaves it (host packages in the web folder, an owner key in .env), started by the real `harness web`."""
     require_docker_compose()
     require_docker_daemon()

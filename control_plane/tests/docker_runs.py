@@ -24,6 +24,13 @@ WEB_VARIABLE, API_VARIABLE = "HELM_WEB_PORT", "HELM_API_PORT"
 FORWARDED_DOCKER_VARIABLES = ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY")
 PROJECT_LABEL = "com.docker.compose.project"
 SERVICE_LABEL = "com.docker.compose.service"
+FOLDER_LABEL = "com.docker.compose.project.working_dir"
+# One line per running container: its compose project and the folder compose ran from, tab apart (any other container: two empty fields).
+RUNNING_STACKS_FORMAT = f'{{{{.Label "{PROJECT_LABEL}"}}}}\t{{{{.Label "{FOLDER_LABEL}"}}}}'
+LEFT_BEHIND = (
+    "a stack an earlier run started is still running: {name} (started from {folder}); this suite removes only the stacks it starts, "
+    "so stop it with: docker compose -p {name} down --volumes, and remove its images with: docker image rm {name}-api {name}-web"
+)
 
 
 def docker_environ(folder: Path, home: str) -> dict[str, str]:
@@ -37,6 +44,18 @@ def docker_environ(folder: Path, home: str) -> dict[str, str]:
         "DOCKER_CONFIG": os.environ.get("DOCKER_CONFIG", str(Path.home() / ".docker")), **forwarded,
         WEB_VARIABLE: str(web_port), API_VARIABLE: str(api_port),
     }
+
+
+def running_stacks_under(root: Path, environ: dict[str, str]) -> dict[str, Path]:
+    """The running compose projects whose project folder lies under `root`, as name to folder; no other project is named."""
+    listed = ToolRunner(environ).run(["docker", "ps", "--format", RUNNING_STACKS_FORMAT])
+    assert listed.ok, listed.stderr
+    found = {}
+    for line in listed.stdout.splitlines():
+        name, _, folder = line.partition("\t")
+        if name and Path(folder).is_relative_to(root):
+            found[name] = Path(folder)
+    return found
 
 
 class MountFact(DockerModel):

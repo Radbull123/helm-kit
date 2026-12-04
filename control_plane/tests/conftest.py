@@ -9,7 +9,7 @@ import pytest
 from playwright.sync_api import sync_playwright
 
 from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, control_plane_project, memory_locations
-from control_plane.tests.docker_runs import DockerPane, docker_environ
+from control_plane.tests.docker_runs import LEFT_BEHIND, DockerPane, docker_environ, running_stacks_under
 from control_plane.tests.door_runs import HarnessWeb, StandInDocker
 from control_plane.tests.host_runs import HostPane, free_ports
 from control_plane.tests.record_memory import FIXED_DATE_ENVIRON, RECORD_MEMORY_FILES, SCRUB_MEMORY_FILES, SECRET
@@ -20,6 +20,7 @@ from kit.tests.helm_kit_runs import (
     front_end_prerequisites,  # noqa: F401 - a fixture registers by being imported
     isolated_git_environ,
     make_repo,
+    require_docker_daemon,
     stand_in_uv,
 )
 
@@ -130,8 +131,18 @@ def docker_pane_environ(tmp_path: Path, git_environ: dict[str, str]) -> dict[str
     return docker_environ(tmp_path, git_environ["HOME"])
 
 
+@pytest.fixture(scope="session")
+def no_stack_left_by_an_earlier_run(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Fails before anything is built while a stack an earlier run started still runs: a run that was killed cannot stop its own,
+    and only the run that started a stack may remove it. A stack counts when its project folder lies under pytest's temporary root."""
+    require_docker_daemon()
+    left = running_stacks_under(tmp_path_factory.getbasetemp().parent, dict(os.environ))
+    if left:
+        pytest.fail("\n".join(LEFT_BEHIND.format(name=name, folder=folder) for name, folder in left.items()))
+
+
 @pytest.fixture
-def start_docker_pane(docker_daemon: None) -> Iterator[Callable[..., DockerPane]]:
+def start_docker_pane(docker_daemon: None, no_stack_left_by_an_earlier_run: None) -> Iterator[Callable[..., DockerPane]]:
     """Starts `harness web` for real, waits until the page shows the memory, and stops and removes the stack at teardown."""
     with ExitStack() as stopping:  # every pane is stopped even when an earlier stop fails
 
