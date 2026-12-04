@@ -48,6 +48,11 @@ def stack_name(project: Path, memory: Path) -> str:
     return STACK_PREFIX + digest[:STACK_DIGITS]
 
 
+def calls_folder(project: Path, memory: Path | None = None) -> Path:
+    """Where this stack's relay beats and takes calls, by the spec's layout."""
+    return project / STATE_FOLDER / "control-pane" / "owner-calls" / stack_name(project, memory or project / MEMORY_FOLDER)
+
+
 class HostProcess:
     """A process a test started, in a session of its own, with its output kept; `stop` ends its whole group."""
 
@@ -131,7 +136,7 @@ class HostPane:
 
     def __init__(self, project: Path, home: str, relay: bool = False) -> None:
         self.web_port, self.api_port = free_ports(2)
-        self.calls = project / STATE_FOLDER / "control-pane" / "owner-calls" / stack_name(project, project / MEMORY_FOLDER)
+        self.calls = calls_folder(project)
         (project / STATE_FOLDER).mkdir(parents=True, exist_ok=True)  # a fresh project has none, and compose mounts it
         self.stop_relay = threading.Event()
         self.relay = OwnerRelay(project / STATE_FOLDER, self.calls, project / MEMORY_FOLDER,

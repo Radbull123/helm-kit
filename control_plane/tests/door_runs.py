@@ -7,8 +7,7 @@ import sys
 from collections.abc import Mapping
 from pathlib import Path
 
-from control_plane.tests.control_plane_runs import MEMORY_FOLDER
-from control_plane.tests.host_runs import HostProcess, stack_name
+from control_plane.tests.host_runs import HostProcess
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE
 
@@ -90,7 +89,3 @@ class HarnessWeb(HostProcess):
     def __init__(self, project: Path, environ: Mapping[str, str], *arguments: str) -> None:
         super().__init__([str(project / "harness" / "bin" / "harness"), "web", *arguments], project, environ)
 
-
-def calls_folder(project: Path, memory: Path | None = None) -> Path:
-    """Where this stack's relay beats and takes calls, by the spec's layout."""
-    return project / ".harness" / "state" / "control-pane" / "owner-calls" / stack_name(project, memory or project / MEMORY_FOLDER)

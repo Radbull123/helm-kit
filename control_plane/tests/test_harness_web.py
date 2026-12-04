@@ -7,9 +7,11 @@ import socket
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel, ConfigDict
 
 from control_plane.tests.control_plane_runs import LOOPBACK, MEMORY_FILES, MEMORY_FOLDER
 from control_plane.tests.door_runs import run_web
+from control_plane.tests.host_runs import calls_folder
 from harness_control_plane.owner.keys import KEY_NAME
 from helm_kit.runner import ToolRunner, git_output
 from kit.tests.helm_kit_runs import make_repo, project_files
@@ -183,15 +185,24 @@ def test_harness_web__when_the_memory_is_a_folder_inside_another_repository__the
     assert stand_in_docker.calls() == []
 
 
-def state_dir_inside_the_memory(project: Path, git_environ: dict[str, str]) -> tuple[list[str], str]:
+class OverlapCase(BaseModel):
+    """What a test gives `harness web` to make the two folders overlap, and the fix its refusal must name."""
+
+    model_config = ConfigDict(frozen=True)
+
+    arguments: list[str]
+    fix: str
+
+
+def state_dir_inside_the_memory(project: Path, git_environ: dict[str, str]) -> OverlapCase:
     settings = json.loads((project / PROJECT_FILE).read_text())
     (project / PROJECT_FILE).write_text(json.dumps({**settings, "state_dir": "helm-memory/state"}))
-    return [], "set state_dir in .harness/project.json"
+    return OverlapCase(arguments=[], fix="set state_dir in .harness/project.json")
 
 
-def memory_inside_the_state_folder(project: Path, git_environ: dict[str, str]) -> tuple[list[str], str]:
+def memory_inside_the_state_folder(project: Path, git_environ: dict[str, str]) -> OverlapCase:
     memory = make_repo(project / ".harness" / "state" / "memory copy", git_environ, MEMORY_FILES)
-    return ["--memory", str(memory)], "give --memory a folder outside the state folder"
+    return OverlapCase(arguments=["--memory", str(memory)], fix="give --memory a folder outside the state folder")
 
 
 @pytest.mark.parametrize(
@@ -201,14 +212,14 @@ def memory_inside_the_state_folder(project: Path, git_environ: dict[str, str]) -
 def test_harness_web__when_the_state_folder_and_the_memory_lie_one_inside_the_other__then_it_refuses_naming_both(
     project, web_environ, stand_in_docker, git_environ, case
 ):
-    arguments, fix = case(project, git_environ)
+    overlap = case(project, git_environ)
     memory_before = project_files(project / MEMORY_FOLDER)
 
-    refused = run_web(project, web_environ, *arguments)
+    refused = run_web(project, web_environ, *overlap.arguments)
 
     assert refused.exit_code == 2, refused
     assert "lie one inside the other" in refused.stderr
-    assert fix in refused.stderr
+    assert overlap.fix in refused.stderr
     assert "state folder" in refused.stderr and "memory" in refused.stderr
     assert stand_in_docker.calls() == []
     assert project_files(project / MEMORY_FOLDER) == memory_before
@@ -286,6 +297,7 @@ def test_harness_web__when_the_container_left_a_link_in_the_state_folder__then_t
     assert started.exit_code == 0, started
     assert list(outside.iterdir()) == []
     assert (state / "control-pane").is_dir() and not (state / "control-pane").is_symlink()
+    assert calls_folder(project).is_dir()
 
 
 def state_dir_is_the_git_folder(project: Path) -> str:
