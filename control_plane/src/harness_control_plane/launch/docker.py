@@ -26,7 +26,7 @@ DOCKER_MISSING = (
     "compose plugin, then run harness web again"
 )
 COMPOSE_MISSING = "docker compose is not available ({detail}); install the Docker Compose plugin: https://docs.docker.com/compose/install/"
-NO_SERVER_VERSION = "docker info gave no server version"
+NO_READABLE_ANSWER = "docker info gave no readable answer"
 DAEMON_DOWN = "the docker daemon is not running ({detail}); start Docker Desktop or the docker service, then run harness web again"
 OWNERSHIP_BROKEN = (
     "docker runs rootless or with user-namespace remapping ({option}), so the Control Plane's containers cannot act as your "
@@ -109,7 +109,7 @@ def docker_problems(environ: Mapping[str, str]) -> list[str]:
     try:
         info = DockerInfo.model_validate_json(answered.stdout)
     except ValidationError:
-        return [DAEMON_DOWN.format(detail=NO_SERVER_VERSION)]  # docker exited 0, so its stdout is no sentence to quote
+        return [DAEMON_DOWN.format(detail=NO_READABLE_ANSWER)]  # docker exited 0, so its stdout is no sentence to quote
     return engine_problems(info)
 
 
@@ -127,9 +127,11 @@ def stack_containers(name: str, environ: Mapping[str, str]) -> list[StackContain
     """The running containers of one compose project, by its name alone (`-p NAME ps` needs no compose file); none when
     docker gives no readable answer, so the caller's own refusal of an unusable docker speaks instead."""
     asked = run_tool(["docker", "compose", "-p", name, "ps", "--format", "json"], environ)
+    if asked.exit_code != 0:
+        return []
     containers: list[StackContainer] = []
     try:
-        for line in filter(str.strip, asked.stdout.splitlines() if asked.exit_code == 0 else []):
+        for line in filter(str.strip, asked.stdout.splitlines()):
             document = json.loads(line)  # one object per line from Compose 2.21 on, one array before it
             containers += [StackContainer.model_validate(item) for item in (document if isinstance(document, list) else [document])]
     except ValueError:  # a line that is no JSON, or a container that is no object: both are ValueErrors

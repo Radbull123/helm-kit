@@ -19,7 +19,7 @@ from harness_control_plane.settings import shown_from_home
 
 NO_KEY_EXIT = 1
 NOT_RUNNING_EXIT = 2
-SETTINGS_REFUSED_EXIT = 2
+REFUSED_EXIT = 2
 SECONDS_PER_MINUTE = 60
 NOT_RUNNING = ("the Control Plane of this project is not running for {memory}; start it with: harness web "
                "(with the same --memory, if you used one), then run unlock again")
@@ -30,11 +30,11 @@ def main(argv: Sequence[str]) -> int:
     layout = HarnessLayout.of_this_copy()
     settings = settings_from_options(options, layout, os.environ, sys.stderr, UNLOCK_PROGRAM)
     if settings is None:
-        return SETTINGS_REFUSED_EXIT
+        return REFUSED_EXIT
     env_file = settings.workspace_root / ENV_FILE_NAME
     if (key_problem := shell_key_problem(os.environ, env_file)) is not None:
         say_errors([key_problem], sys.stderr, UNLOCK_PROGRAM)
-        return SETTINGS_REFUSED_EXIT
+        return REFUSED_EXIT
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     if owner_key is None:
         say_errors([f"no owner key: add {KEY_NAME} ({MIN_KEY_BYTES}+ bytes) to {env_file}"], sys.stderr, UNLOCK_PROGRAM)
