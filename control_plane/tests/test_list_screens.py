@@ -14,7 +14,8 @@ from control_plane.tests.list_memory import LIST_MEMORY_FILES
 
 pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
 WAIT_MS = PAGE_SECONDS * 1000
-BY_COLUMN = 3  # Id, Decision, Status, By: the decisions table's fourth cell
+DECISION_COLUMN = 1  # Id, Decision, Status, By: the decisions table's second cell
+BY_COLUMN = 3  # the same table's fourth cell
 # The billing board with retired tasks hidden.
 BOARD_COUNTS = {"pending": 2, "in_progress": 1, "blocked": 3, "done": 1}
 
@@ -47,6 +48,8 @@ def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_
 
     page.goto(f"{origin}/decisions")
     expect(page.locator("tbody tr", has_text="D-T-9001").locator("td").nth(BY_COLUMN)).to_have_text("owner", timeout=WAIT_MS)
+    # The heading's title, not the statement "Invoices are numbered per year." that list_memory.py writes under it.
+    expect(page.locator("tbody tr", has_text="D-T-9001").locator("td").nth(DECISION_COLUMN)).to_have_text("Invoices are numbered per year", timeout=WAIT_MS)
     replaced = page.get_by_role("group", name="Status").get_by_role("link", name=re.compile(r"^replaced"))
     expect(replaced).to_contain_text("2")
     replaced.click()
