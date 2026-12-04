@@ -28,6 +28,8 @@ PROBLEM_SCHEMA_REF = f"#/components/schemas/{PROBLEM_SCHEMA_NAME}"
 EVERY_ROUTE_ERRORS = (HTTP_403_FORBIDDEN, HTTP_405_METHOD_NOT_ALLOWED, HTTP_500_INTERNAL_SERVER_ERROR)
 # 422 too: FastAPI documents its own HTTPValidationError on a route with a parameter, unless a 422 is declared.
 RECORD_ROUTE_ERRORS = (HTTP_404_NOT_FOUND, HTTP_422_UNPROCESSABLE_CONTENT)
+# 422 alone where a route takes query parameters and names no record.
+QUERY_ROUTE_ERRORS = (HTTP_422_UNPROCESSABLE_CONTENT,)
 
 
 class Problem(FrozenModel):
@@ -56,6 +58,7 @@ def problem_responses(statuses: tuple[int, ...]) -> dict[int | str, dict[str, An
 
 PROBLEM_RESPONSES = problem_responses(EVERY_ROUTE_ERRORS)
 RECORD_PROBLEM_RESPONSES = problem_responses(RECORD_ROUTE_ERRORS)
+QUERY_PROBLEM_RESPONSES = problem_responses(QUERY_ROUTE_ERRORS)
 
 
 def api_openapi(app: FastAPI) -> dict[str, Any]:

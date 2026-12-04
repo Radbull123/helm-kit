@@ -9,7 +9,6 @@ from control_plane.tests.control_plane_runs import PUBLIC_PORT, control_plane_ap
 from harness_control_plane.layout import ProjectLocations
 
 CRASH_PATH = "/api/test-only-crash"
-VALIDATED_PATH = "/api/test-only-count"
 OWN_HOST, FOREIGN_HOST = f"127.0.0.1:{PUBLIC_PORT}", f"evil.example:{PUBLIC_PORT}"
 API_HEADERS = {"cache-control": "no-store", "x-content-type-options": "nosniff",
                "content-security-policy": "default-src 'none'; frame-ancestors 'none'"}
@@ -19,14 +18,9 @@ def crash() -> None:
     raise RuntimeError("a route failed")
 
 
-def count_things(count: int) -> None:
-    """Takes a number, so a request can fail validation, which no route the app serves can."""
-
-
 def client_with_test_only_routes(locations: ProjectLocations) -> TestClient:
     app = control_plane_app(locations)
     app.add_api_route(CRASH_PATH, crash)
-    app.add_api_route(VALIDATED_PATH, count_things)
     return TestClient(app, base_url=f"http://{OWN_HOST}", raise_server_exceptions=False)
 
 
@@ -36,8 +30,8 @@ def client_with_test_only_routes(locations: ProjectLocations) -> TestClient:
     ("POST", "/api/memory", OWN_HOST, 405, "Method Not Allowed"),
     ("GET", "/api/memory", FOREIGN_HOST, 403, "Forbidden"),
     ("GET", CRASH_PATH, OWN_HOST, 500, "Internal Server Error"),
-    ("GET", f"{VALIDATED_PATH}?count=many", OWN_HOST, 422, "Unprocessable Entity"),  # Python 3.12's phrase
-], ids=["unknown record", "unknown path", "wrong method", "foreign host", "a route that raises", "a parameter that fails validation"])
+    ("GET", "/api/questions?priority=P7", OWN_HOST, 422, "Unprocessable Entity"),  # Python 3.12's phrase
+], ids=["unknown record", "unknown path", "wrong method", "foreign host", "a route that raises", "a parameter outside its query"])
 def test_api_error__when_a_request_fails__then_the_reply_is_its_status_with_the_one_problem_body(
     record_project, method, path, host, status, title
 ):

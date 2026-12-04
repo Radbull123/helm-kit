@@ -14,9 +14,9 @@ function memory(modules: readonly string[], reloadFailure: MemoryReply['reload_f
 }
 
 test.each<[string, readonly string[], readonly NavItem[]]>([
-  ['two modules', ['billing', 'shipping'], [
-    { key: 'board:billing', to: '/board/billing', label: 'Billing board' },
-    { key: 'board:shipping', to: '/board/shipping', label: 'Shipping board' }, ...FIXED_LINKS]],
+  ['two modules, one named with a space', ['billing', 'shipping ops'], [
+    { key: 'board:billing', to: '/modules/billing/board', label: 'Billing board' },
+    { key: 'board:shipping ops', to: '/modules/shipping%20ops/board', label: 'Shipping ops board' }, ...FIXED_LINKS]],
   ['no module', [], FIXED_LINKS],
 ])('navigationFor__when_memory_lists_%s__then_the_frame_links_one_board_each', (_case, modules, links) => {
   expect(navigationFor(memory(modules))).toEqual(links);

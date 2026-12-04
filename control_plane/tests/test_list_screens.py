@@ -1,0 +1,66 @@
+"""The five list screens in a real, headless browser, through the real launcher: Vue draws each at its address from
+collection replies the server filtered, and a chip counts what choosing it shows. Every count is written by hand from
+list_memory.py."""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+from playwright.sync_api import Page, expect
+
+from control_plane.tests.control_plane_runs import LOOPBACK, PAGE_SECONDS, control_plane_project
+from control_plane.tests.list_memory import LIST_MEMORY_FILES
+
+pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
+WAIT_MS = PAGE_SECONDS * 1000
+BY_COLUMN = 3  # Id, Decision, Status, By: the decisions table's fourth cell
+# The billing board with retired tasks hidden.
+BOARD_COUNTS = {"pending": 2, "in_progress": 1, "blocked": 3, "done": 1}
+
+
+def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_collections_the_server_filtered(
+    tmp_path, git_environ, owner_environ, start_harness_web, page: Page
+):
+    project = control_plane_project(tmp_path, git_environ, memory_files=LIST_MEMORY_FILES)
+    origin = f"http://{LOOPBACK}:{start_harness_web(project, owner_environ).port()}"
+    asked: list[str] = []
+    page.on("request", lambda request: asked.append(request.url))
+
+    page.goto(f"{origin}/modules/billing/board")
+    for status, count in BOARD_COUNTS.items():
+        column = page.get_by_role("region", name=status)
+        expect(column.get_by_role("article")).to_have_count(count, timeout=WAIT_MS)
+        expect(column.locator("header")).to_contain_text(str(count))
+    expect(page.get_by_role("article", name="BIL-903")).to_contain_text("1 decision · 1 open question")
+    page.get_by_role("group", name="Status").get_by_role("link", name="blocked", exact=True).click()
+    expect(page).to_have_url(re.compile(r"[?&]status=blocked(&|$)"))
+    expect(page.get_by_role("region", name="pending").get_by_role("article")).to_have_count(0, timeout=WAIT_MS)
+    expect(page.get_by_role("region", name="blocked").get_by_role("article")).to_have_count(3)
+    assert any("/api/tasks?" in url and "status=blocked" in url for url in asked), asked
+
+    page.goto(f"{origin}/questions")
+    billing = page.get_by_role("group", name="Module").get_by_role("link", name=re.compile(r"^billing"))
+    expect(billing).to_contain_text("4", timeout=WAIT_MS)
+    billing.click()
+    expect(page.locator("tbody tr")).to_have_count(4, timeout=WAIT_MS)
+
+    page.goto(f"{origin}/decisions")
+    expect(page.locator("tbody tr", has_text="D-T-9001").locator("td").nth(BY_COLUMN)).to_have_text("owner", timeout=WAIT_MS)
+    replaced = page.get_by_role("group", name="Status").get_by_role("link", name=re.compile(r"^replaced"))
+    expect(replaced).to_contain_text("2")
+    replaced.click()
+    expect(page.locator("tbody tr")).to_have_count(2, timeout=WAIT_MS)
+
+    page.goto(f"{origin}/")
+    module_card = page.get_by_role("article", name="billing")
+    expect(module_card).to_contain_text("4 open questions", timeout=WAIT_MS)
+    expect(module_card).to_contain_text(re.compile(r"pending\s*2.*in progress\s*1.*blocked\s*3.*done\s*2"))
+    newest_first = page.locator("h2", has_text="Newest decisions").locator("+ div").get_by_role("article").first
+    expect(newest_first).to_have_attribute("aria-label", "D-T-9001")  # the one decided on 2026-03-06, after every other
+
+    page.goto(f"{origin}/search?q=d-t-9001")
+    expect(page).to_have_url(f"{origin}/decisions/D-T-9001", timeout=WAIT_MS)
+
+    page.goto(f"{origin}/modules/nothing/board")
+    expect(page.locator("#app")).to_contain_text("Not found", timeout=WAIT_MS)

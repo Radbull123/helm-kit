@@ -26,9 +26,9 @@ def test_front_end__when_installed_with_only_its_runtime_packages__then_vite_ser
     assert installed.ok, installed.stderr
     port = start_harness_web(project, owner_environ).port()
     host = f"{LOOPBACK}:{port}"
-    home, record = fetch(port, "/", host), fetch(port, "/decisions/D-T-9001", host)
+    server_page, record = fetch(port, "/waiting", host), fetch(port, "/decisions/D-T-9001", host)
     component, styles = fetch(port, "/src/App.vue", host), fetch(port, "/src/styles/theme.css", host)
-    assert (home.status, b"<main>" in home.body) == (200, True), home.body
+    assert (server_page.status, b"<main>" in server_page.body) == (200, True), server_page.body
     assert (record.status, b'<div id="app"></div>' in record.body) == (200, True), record.body
     assert (component.status, component.headers["content-type"].startswith("text/javascript"),
             b"<template>" in component.body) == (200, True, False), component.body

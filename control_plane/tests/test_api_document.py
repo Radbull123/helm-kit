@@ -12,11 +12,20 @@ from harness_control_plane.api.routes import api_router
 from helm_kit.runner import ToolRunner
 
 TYPES_COMMAND = [sys.executable, "-m", "harness_control_plane.api.openapi"]  # what `npm run types` runs
-# 403 from the host gate, 405 for another method and 500 for a crash can reach any route; only a record route can miss.
+# 403 from the host gate, 405 for another method and 500 for a crash can reach any route.
 EVERY_ROUTE_ERRORS = {"403", "405", "500"}
-# 422 too where the path takes a parameter: without it FastAPI documents its own HTTPValidationError there.
-RECORD_ROUTE_ERRORS = EVERY_ROUTE_ERRORS | {"404", "422"}
+# 422 where a route takes query parameters: without it FastAPI documents its own HTTPValidationError there.
+QUERY_ROUTE_ERRORS = EVERY_ROUTE_ERRORS | {"422"}
+# Only a record route can miss.
+RECORD_ROUTE_ERRORS = QUERY_ROUTE_ERRORS | {"404"}
+UNQUERIED_PATHS = {"/api/memory", "/api/settings"}
 PROBLEM_CONTENT = {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}
+
+
+def errors_a_route_can_answer(path: str) -> set[str]:
+    if "{record_id}" in path:
+        return RECORD_ROUTE_ERRORS
+    return EVERY_ROUTE_ERRORS if path in UNQUERIED_PATHS else QUERY_ROUTE_ERRORS
 
 
 def test_api_document__when_dumped__then_it_describes_every_api_route_with_the_one_problem_body(memory_project):
@@ -36,7 +45,7 @@ def test_api_document__when_dumped__then_it_describes_every_api_route_with_the_o
 def test_api_document__when_dumped__then_each_route_documents_only_the_errors_it_can_answer():
     documented = {path: {code for code in operation["responses"] if code[0] in "45"}
                   for path, operations in api_document()["paths"].items() for operation in operations.values()}
-    expected = {path: RECORD_ROUTE_ERRORS if "{record_id}" in path else EVERY_ROUTE_ERRORS for path in documented}
+    expected = {path: errors_a_route_can_answer(path) for path in documented}
     assert documented == expected
 
 

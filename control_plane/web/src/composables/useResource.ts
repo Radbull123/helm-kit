@@ -11,7 +11,7 @@ export interface ResourceState<Value> {
   readonly problem: ComputedRef<ApiProblem | undefined>;
 }
 
-export function useResource<Value>(source: MaybeRefOrGetter<Resource<Value>>): ResourceState<Value> {
+export function useResource<Value>(source: MaybeRefOrGetter<Resource<Value>>, enabled: MaybeRefOrGetter<boolean> = true): ResourceState<Value> {
   // One computed holds the key and the load of the same resource, so a refetch of an old key reads that key's own resource.
   const options = computed(() => {
     const current = toValue(source);
@@ -22,6 +22,7 @@ export function useResource<Value>(source: MaybeRefOrGetter<Resource<Value>>): R
         if (!result.ok) throw result.problem;  // Vue Query learns of a failure only from a rejection
         return result.value;
       },
+      enabled: toValue(enabled),
       placeholderData: keepPreviousData,
       retry: (failureCount: number, problem: ApiProblem) => problem.kind === 'server-down' && failureCount < SERVER_DOWN_RETRIES,
     };

@@ -19,10 +19,10 @@ const WEB_FOLDER = fileURLToPath(new URL('.', import.meta.url));
 const STRICT_PORT_ON = '1';
 // Below these, any depth. Each later slice deletes its entries; the last slice leaves only `api`.
 const SERVER_PREFIX_PAGES = ['api', 'board', 'r', 'owner'];
-// Only the page itself, with or without a query or trailing slashes; `/questions/<id>` is the app's.
-const SERVER_EXACT_PAGES = ['questions', 'decisions', 'search', 'waiting', 'design'];
-// Any number of leading slashes, since the API's PathNormaliser reads `//api//x` as `/api/x`; `/` and `/?…` are the server's home.
-const SERVER_PATHS = `^/+(?:(?:${SERVER_PREFIX_PAGES.join('|')})(?:[/?]|$)|(?:(?:${SERVER_EXACT_PAGES.join('|')})/*)?(?:\\?|$))`;
+// Only the page itself, with or without a query or trailing slashes; `/questions`, `/decisions` and `/search` are the app's.
+const SERVER_EXACT_PAGES = ['waiting', 'design'];
+// Any number of leading slashes, since the API's PathNormaliser reads `//api//x` as `/api/x`; `/` and `/?…` are the app's home.
+const SERVER_PATHS = `^/+(?:(?:${SERVER_PREFIX_PAGES.join('|')})(?:[/?]|$)|(?:${SERVER_EXACT_PAGES.join('|')})/*(?:\\?|$))`;
 // Vite 8.3.8's serverConfigDefaults.fs.deny, copied whole: a `deny` given here replaces that default, which Vite does
 // not export. Re-copy it whenever the vite pin moves.
 const VITE_DEFAULT_DENY = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**'];

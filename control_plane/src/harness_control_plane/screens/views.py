@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from typing import Any, Literal, NamedTuple
 
 from pydantic import Field
 
+from harness_control_plane.api.listing import SORT_DIRECTIONS
+from harness_control_plane.api.record_keys import RETIRED_ITERATION, as_text, created_day, priority_rank, ticket_key
 from harness_control_plane.memory.created import created_date
 from harness_control_plane.memory.graph import MENTIONED_IN, MemoryIndex, pr_numbers_of
 from harness_control_plane.memory.records import Record, Section, text_list
@@ -23,19 +24,14 @@ UNRANKED_QUESTION_PRIORITY = "P9"
 COLUMNS = (("pending", "Pending"), ("in_progress", "In progress"), ("blocked", "Blocked"), ("done", "Done"))
 STATUSES = tuple(status for status, _ in COLUMNS)
 SORT_KEYS = ("created", "ticket")
-SORT_DIRECTIONS = ("asc", "desc")
 DEFAULT_SORT_DIRECTION = "asc"
-RETIRED_ITERATION = "retired"
 RETIRED_SWITCH_ON = "1"
-TICKET_NUMBER = re.compile(r"^(.*?)(\d+)$")
 OPEN_QUESTION_STATES = frozenset({"open", "partial"})
 QUESTION_STATES = ("open", "all")
 DEFAULT_QUESTION_STATE = QUESTION_STATES[0]
 PENDING_REVIEW = "pending-review"
 ACTIVE_STATUS = "active"
 REPLACED_STATUSES = ("superseded", "revoked")
-NO_PRIORITY = "none"
-PRIORITY_FILTERS = ("P0", "P1", "P2", "P3", NO_PRIORITY)
 RELATION_ORDER = ("tasks", "questions", "decisions", "escalations", "evidence", "actions", MENTIONED_IN)
 GENERIC_HIDDEN_FACTS = frozenset({"id", "legacy_ids", "provenance", "recorded_at", "source", "recorded_by"})
 # The folder a question sits in, in the words main's pages used.
@@ -279,27 +275,8 @@ def newest_first(chosen: list[Record]) -> list[Record]:
     return sorted(chosen, key=lambda record: (record.recorded_at, record.id), reverse=True)
 
 
-def as_text(value: Any) -> str:
-    return ", ".join(map(str, value)) if isinstance(value, list) else str(value)
-
-
 def optional_tokens(index: MemoryIndex, value: Any) -> list[Token]:
     return tokens.split(index, as_text(value)) if value not in (None, "", []) else []
-
-
-def priority_rank(priority: Any) -> tuple[int, int, str]:
-    """Numbers first in numeric order (0 included), then text priorities such as P2, then none."""
-    if isinstance(priority, int) and not isinstance(priority, bool):
-        return (0, priority, "")
-    if priority not in (None, ""):
-        return (1, 0, str(priority))
-    return (2, 0, "")
-
-
-def priority_group(priority: Any) -> str:
-    """P0 to P3 as written; anything else, including no priority, is `none`."""
-    written = str(priority or "")
-    return written if written in PRIORITY_FILTERS else NO_PRIORITY
 
 
 def tasks_of(index: MemoryIndex, module: str) -> list[Record]:
@@ -326,15 +303,6 @@ def card_of(index: MemoryIndex, task: Record) -> Card:
                 open_questions=open_question_count(index, task), decisions=len(index.relations[task.id].get("decisions", set())), created=created_date(task.created_at))
 
 
-def ticket_key(task_id: str) -> tuple[str, int]:
-    match = TICKET_NUMBER.match(task_id)
-    return (match.group(1), int(match.group(2))) if match else (task_id, 0)
-
-
-def created_day_of(task: Record) -> str:
-    return created_date(task.created_at)
-
-
 def ordered(tasks: list[Record], sort: str, direction: str) -> list[Record]:
     """Default order is priority then id; a chosen sort puts tasks without a created day last in both directions."""
     if not sort:
@@ -342,8 +310,8 @@ def ordered(tasks: list[Record], sort: str, direction: str) -> list[Record]:
     descending = direction == "desc"
     if sort == "ticket":
         return sorted(tasks, key=lambda task: ticket_key(task.id), reverse=descending)
-    dated = sorted((task for task in tasks if created_day_of(task)), key=lambda task: (created_day_of(task), ticket_key(task.id)), reverse=descending)
-    undated = sorted((task for task in tasks if not created_day_of(task)), key=lambda task: ticket_key(task.id))
+    dated = sorted((task for task in tasks if created_day(task)), key=lambda task: (created_day(task), ticket_key(task.id)), reverse=descending)
+    undated = sorted((task for task in tasks if not created_day(task)), key=lambda task: ticket_key(task.id))
     return dated + undated
 
 

@@ -15,11 +15,14 @@ from control_plane.tests.control_plane_runs import (
     control_plane_project,
     memory_locations,
 )
+from control_plane.tests.list_memory import (BILLING_ROADMAP, FIRST_DAY_ENVIRON, LATER_DAY_ENVIRON, LATER_DAY_TASK,
+                                             LIST_MEMORY_FILES, UNCOMMITTED_TASK, billing_roadmap)
 from control_plane.tests.record_memory import FIXED_DATE_ENVIRON, RECORD_MEMORY_FILES, SCRUB_MEMORY_FILES, SECRET
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.owner.keys import KEY_NAME
 from kit.tests.helm_kit_runs import (
     front_end_prerequisites,  # noqa: F401 - a fixture registers by being imported
+    git_lines,
     isolated_git_environ,
     make_repo,
     stand_in_uv,
@@ -67,6 +70,18 @@ def memory_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocati
 def record_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocations:
     workspace = tmp_path / "project"
     memory = make_repo(workspace / MEMORY_FOLDER, {**git_environ, **FIXED_DATE_ENVIRON}, RECORD_MEMORY_FILES)
+    return memory_locations(workspace, memory)
+
+
+@pytest.fixture
+def list_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocations:
+    """The list memory as three days left it: most tasks committed on the first, one on a later day, one never committed."""
+    workspace = tmp_path / "project"
+    first_day = {**LIST_MEMORY_FILES, BILLING_ROADMAP: billing_roadmap(frozenset({LATER_DAY_TASK, UNCOMMITTED_TASK}))}
+    memory = make_repo(workspace / MEMORY_FOLDER, {**git_environ, **FIRST_DAY_ENVIRON}, first_day)
+    (memory / BILLING_ROADMAP).write_text(billing_roadmap(frozenset({UNCOMMITTED_TASK})))
+    git_lines(memory, {**git_environ, **LATER_DAY_ENVIRON}, "commit", "--quiet", "--all", "-m", "later day")
+    (memory / BILLING_ROADMAP).write_text(LIST_MEMORY_FILES[BILLING_ROADMAP])
     return memory_locations(workspace, memory)
 
 
