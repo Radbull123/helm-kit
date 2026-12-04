@@ -91,6 +91,7 @@ Owner: http://helm-cp.localhost:<web port>/ (unlock with harness web unlock)
 Open the `Control Plane:` address to read. The Control Plane runs in the foreground until you stop it.
 
 - Neither half runs alone: when a container stops, compose stops the other and `harness web` ends with compose's exit code.
+- Owner writes cross to the host: the memory is read-only in every container, and `harness web` runs `harness owner` on the host for each write the page asks for (see "Owner key").
 - While it runs, `harness web` carries out the page's owner writes on the host. When the API container makes its owner-calls folder unreadable or leaves something there that cannot be replaced, `harness web` goes on, tries again every turn and says so once on standard error for each run of failing turns: `harness web cannot reach the owner-calls folder <folder> (<the system's reason>); it tries again, and owner writes wait`.
 - When it stops, `harness web` empties the owner-calls folder. If it cannot, it says so on standard error and keeps the exit code: `harness web could not empty the owner-calls folder <folder> (<the system's reason>); remove what it names by hand`; the next start refuses until that entry is removed.
 - A `harness web` killed outright (SIGKILL) leaves the containers running. The next `harness web` refuses with `harness web: the Control Plane of this project and memory folder is already running at http://127.0.0.1:<port>/; stop it with Ctrl-C in its terminal, or with docker compose -p <stack> down`, and that command stops them.
@@ -180,7 +181,7 @@ No variable is required. The `HARNESS_WEB_` value settings pass from the environ
 | Variable | Default | What it sets |
 |---|---|---|
 | `HARNESS_WEB_MEMORY_ROOT` | `<project>/<memory>` | The memory folder the pane shows and writes to. `--memory` sets it. |
-| `HARNESS_WEB_WORKSPACE_ROOT` | `<project>` | The folder whose `.env` the pane and `harness web unlock` read; the unlock and write log goes to `<state>/control-pane/attempts.jsonl`. `harness web` and `harness web unlock` refuse any other folder than the project, because the containers see only the project. Leave it unset. |
+| `HARNESS_WEB_WORKSPACE_ROOT` | `<project>` | The folder whose `.env` the pane and `harness web unlock` read. `harness web` and `harness web unlock` refuse any other folder than the project, because the containers see only the project. Leave it unset. |
 | `HELM_WEB_PORT` | `18766` | The front end's port, published on 127.0.0.1. Given at launch, never read from `.env` or the settings file. |
 | `HELM_API_PORT` | `18767` | The API's port, published on 127.0.0.1. Given at launch. |
 | `HARNESS_WEB_HOST` | `127.0.0.1` | The only accepted value. |
@@ -192,6 +193,8 @@ No variable is required. The `HARNESS_WEB_` value settings pass from the environ
 | `HARNESS_WEB_SETTINGS_FILE` | `<project>/.harness/state/harness-web.json` | The JSON settings file. A missing file is ignored. The folder is the project's state folder; `state_dir` in `.harness/project.json` can name another. The API container can write that folder, so the host opens the file through the folder's descriptor without making or replacing any folder on the way, refuses a link or any file that is not a regular one (a link or file where one of its folders belongs too), and refuses a file that names `memory_root` or `workspace_root`: those come only from `--memory`, `HARNESS_WEB_MEMORY_ROOT`, `HARNESS_WEB_WORKSPACE_ROOT` or the project's own folders. |
 
 A session's guard hook refuses agent writes under `.harness/`, so make the settings file yourself in a terminal.
+
+The unlock and write log is `<state>/control-pane/attempts.jsonl`, in the state folder; the API container writes it.
 
 ### Limits today, and what to do
 
@@ -212,3 +215,9 @@ A session's guard hook refuses agent writes under `.harness/`, so make the setti
 
 **A broken project file stops the pane.** When `<project>/.harness/project.json` exists but cannot be read, `harness web` and `harness web unlock` stop with an error. They never fall back to the defaults.
 *What to do:* repair the file. Any CLI command, for example `harness/bin/harness doctor`, refuses too and prints what is wrong.
+
+**Docker gives the containers' user the same power as yours.** Docker access is root-equivalent on a Linux host, and the API container runs as your user with the memory read-only; nothing in the API can write the memory, which only `harness owner` on the host does, but a process of your own user can disturb the hand-off files in `<state>/control-pane/owner-calls/`, or run a write's proof directly within its 30 seconds (an owner write cannot be replayed through the page; `harness owner` keeps no record of the proofs it has run).
+*What to do:* nothing; this is the same trust as your own user, and the owner's own login is the page's gate.
+
+**Docker Desktop shares the folders; a Linux engine needs 28 or newer.** On Docker Desktop the project folder must be one Docker Desktop shares, or Docker refuses the mounts with its own message. On Linux an engine older than 28 is refused. A first build needs the network.
+*What to do:* add the folder in Docker Desktop's Settings > Resources > File Sharing, or in the VM's mount list in Colima or OrbStack.

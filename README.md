@@ -334,7 +334,7 @@ harness status billing   # a module, if you seeded one with --module billing=BIL
 
 Install already ran `harness doctor` and stopped on any problem, so this is a check that the project still reads the same.
 
-Then start Helm (the harness's lead agent session) with the line install printed. Start the Control Plane with `harness web`: from anywhere inside the project when the kit's commands are installed (see "The `harness` command"), else `harness/bin/harness web` from the project folder. It runs in the foreground in Docker and prints `Control Plane: http://127.0.0.1:<port>/`, on port 18766 unless `HELM_WEB_PORT` says otherwise, and reads this project's memory and settings from the project itself. Without an owner key in the project's `.env` it is read-only. How to add the key and unlock owner writes (`harness/bin/harness web unlock`, in a second terminal) is in `harness/control_plane/README.md`. `harness/.env.example` lists every environment variable the harness reads.
+Then start Helm (the harness's lead agent session) with the line install printed. Start the Control Plane with `harness web`: from anywhere inside the project when the kit's commands are installed (see "The `harness` command"), else `harness/bin/harness web` from the project folder. It needs Docker, starts two containers, runs in the foreground and prints `Control Plane: http://127.0.0.1:<port>/`, on port 18766 unless `HELM_WEB_PORT` gives another (the API takes 18767, or `HELM_API_PORT`); see "Starting the Control Plane". Without an owner key in the project's `.env` it is read-only. How to add the key and unlock owner writes (`harness/bin/harness web unlock`, in a second terminal) is in `harness/control_plane/README.md`. `harness/.env.example` lists every environment variable the harness reads.
 
 ### The `harness` command
 
@@ -651,6 +651,8 @@ The web port is `HELM_WEB_PORT` (default 18766) and the API's is `HELM_API_PORT`
 | The memory read answers 404 | The page says `The Control Plane has nothing at this address.` |
 | The memory read or the record read answers a problem body with another status | The page says `The Control Plane refused this request (<status>).`, with that status |
 
+A first start downloads the Python and Node base images and the locked packages; with no network, Docker's own error shows and `harness web` ends with compose's exit code. Later starts build from Docker's cache.
+
 ### The control-plane key
 
 The owner writes in the control plane only with the key `HELM_CONTROL_PLANE_ENCRYPTION_KEY`. It must be at least 32 bytes. The Control Plane reads it from `<project>/.env` only. `harness owner` reads the process environment first and else that file, and `harness web` starts it with a fresh environment that holds no key.
@@ -669,6 +671,7 @@ The owner writes in the control plane only with the key `HELM_CONTROL_PLANE_ENCR
 | Upgrade or rollback: a control plane that served before cannot serve | `upgrade undone: step 'control plane' failed: the control plane served before the upgrade and cannot serve now: <reason>` (or `rollback undone: …`), then `<project>/harness is back at <tag> (<commit>)`, unless the undo could not put everything back (see "What it prints") |
 
 - `harness web` mounts `<project>/.env` read-only into the API container when the file exists, and never passes the key as a variable. A key exported in the shell is refused (see "Starting the Control Plane").
+- The memory is read-only in every container. An owner write is carried out by `harness web` on the host, through files in `<state>/control-pane/owner-calls/<stack>/`: the page's API leaves a call there, and `harness web` runs `harness owner` once per proof and leaves the result there.
 - No agent session may run `harness owner` or `harness web unlock`. A guard hook refuses both.
 - The proof the pane gives `harness owner` signs every word of the call but `--json`, `--dry-run` included, so a proof made for a preview cannot run a write: `harness owner` refuses it with `owner proof does not match this call`.
 
