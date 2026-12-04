@@ -4,6 +4,10 @@ from pathlib import Path
 
 import pytest
 
+# harness_runs is a helper module, not a test file, so pytest rewrites its asserts only when told: without this a failing
+# pin prints "stdout differs from …" and no diff. It must be registered before conftest imports the module below.
+pytest.register_assert_rewrite("kit.tests.harness_runs")
+
 from kit.tests.helm_kit_runs import (
     EXECUTABLE_MODE,
     FIRST_RELEASE,
