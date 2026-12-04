@@ -114,7 +114,7 @@ def decision_client(tmp_path: Path, git_environ: dict[str, str], heading: str, b
 
 
 @pytest.mark.parametrize(("heading", "body", "title"), TITLE_CASES)
-def test_decision_reply__when_its_heading_only_repeats_its_statement__then_title_is_null_else_the_heading_s(
+def test_decision_reply__when_its_heading_only_repeats_its_statement__then_title_is_null_else_it_is_the_heading_title(
     tmp_path: Path, git_environ: dict[str, str], heading: str, body: str, title: str | None
 ):
     reply = decision_client(tmp_path, git_environ, heading, body).get(DECISION_PATH)
