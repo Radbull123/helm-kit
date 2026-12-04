@@ -132,19 +132,30 @@ def test_harness_web__when_a_link_stands_where_the_settings_file_folder_belongs_
     assert stand_in_docker.calls() == []
 
 
-@pytest.mark.parametrize(("extra_bytes", "exit_code"), [(0, 0), (1, 2)], ids=["as large as the limit", "one byte over the limit"])
-def test_harness_web__when_the_settings_file_is_over_the_size_limit__then_it_refuses_naming_the_limit(
-    project, web_environ, stand_in_docker, extra_bytes, exit_code
-):
+def settings_file_of_size(project: Path, size: int) -> Path:
     settings = '{"refresh_seconds": 3}'
-    settings_file = write_settings_file(project, settings + " " * (SETTINGS_FILE_BYTE_LIMIT - len(settings) + extra_bytes))
+    return write_settings_file(project, settings + " " * (size - len(settings)))
 
-    run = run_web(project, web_environ)
 
-    assert run.exit_code == exit_code, run
-    if exit_code == 2:
-        assert all(part in run.stderr for part in (str(settings_file), f"larger than {SETTINGS_FILE_BYTE_LIMIT} bytes")), run
-        assert stand_in_docker.calls() == []
+def test_harness_web__when_the_settings_file_is_as_large_as_the_limit__then_it_starts_compose(project, web_environ, stand_in_docker):
+    settings_file_of_size(project, SETTINGS_FILE_BYTE_LIMIT)
+
+    started = run_web(project, web_environ)
+
+    assert started.exit_code == 0, started
+    assert len(stand_in_docker.up_calls()) == 1
+
+
+def test_harness_web__when_the_settings_file_is_one_byte_over_the_limit__then_it_refuses_naming_the_limit(
+    project, web_environ, stand_in_docker
+):
+    settings_file = settings_file_of_size(project, SETTINGS_FILE_BYTE_LIMIT + 1)
+
+    refused = run_web(project, web_environ)
+
+    assert refused.exit_code == 2, refused
+    assert all(part in refused.stderr for part in (str(settings_file), f"larger than {SETTINGS_FILE_BYTE_LIMIT} bytes")), refused
+    assert stand_in_docker.calls() == []
 
 
 @pytest.mark.parametrize("locked", ["the file", "its folder"])
