@@ -7,6 +7,7 @@ running: the question is answered in the process that asks it, and compose is on
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from pathlib import Path
 
@@ -26,6 +27,9 @@ CANNOT_SERVE = "control plane: cannot serve: "
 DOCKER_CONFIG = "DOCKER_CONFIG"
 # The Docker CLI's own selection of its config, host, context and TLS, passed on as the machine sets it.
 DOCKER_SELECTION = (DOCKER_CONFIG, "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY")
+# The check quotes compose's own first error line between the brackets, never only the exit code.
+COMPOSE_ERROR = re.compile(r"the compose file does not render for this project \((?P<detail>.+)\); run docker compose config in ")
+EXIT_CODE_ONLY = "exit "
 # A settings file that cannot be read is named in a plain sentence, with no exception's type before it.
 SETTINGS_FILE_SENTENCE = CANNOT_SERVE + "the settings file "
 
@@ -104,5 +108,6 @@ def test_pane_question__when_the_compose_file_does_not_render__then_it_cannot_se
     lines = asked.stdout.splitlines()
     assert (asked.exit_code, len(lines)) == (1, 1), asked
     assert lines[0].startswith(CANNOT_SERVE), asked
-    assert "the compose file does not render for this project" in lines[0], asked
-    assert "docker compose config" in lines[0], asked
+    said_by_compose = COMPOSE_ERROR.search(lines[0])
+    assert said_by_compose is not None, asked
+    assert not said_by_compose["detail"].startswith(EXIT_CODE_ONLY), asked

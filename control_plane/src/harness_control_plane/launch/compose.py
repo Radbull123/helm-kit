@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Self
 
-from harness_control_plane.launch.ports import LaunchPorts
+from harness_control_plane.launch.ports import API_PORT_VARIABLE, WEB_PORT_VARIABLE, LaunchPorts
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.keys import ENV_FILE_NAME
@@ -68,7 +68,7 @@ class ComposeCommand(FrozenModel):
         return {**caller, "HELM_CP_NAME": self.mounts.stack, "HELM_CP_UID": str(self.uid), "HELM_CP_GID": str(self.gid),
                 "HELM_CP_PROJECT": str(self.mounts.project), "HELM_CP_MEMORY": str(self.mounts.memory),
                 "HELM_CP_STATE": str(self.mounts.state), "HELM_CP_CALLS": str(self.mounts.calls_folder),
-                "HELM_WEB_PORT": str(self.ports.web_port), "HELM_API_PORT": str(self.ports.api_port)}
+                WEB_PORT_VARIABLE: str(self.ports.web_port), API_PORT_VARIABLE: str(self.ports.api_port)}
 
     def words(self, *verb: str) -> list[str]:
         """One word per path, a space in it or not; the owner-key file only when the project has a .env."""
