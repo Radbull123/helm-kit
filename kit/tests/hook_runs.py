@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
+import sys
 from collections.abc import Mapping
 from pathlib import Path
+from types import ModuleType
 from typing import NamedTuple
 
 from helm_kit.runner import CommandResult, ToolRunner
@@ -26,6 +29,15 @@ PROJECT_FILE: dict[str, object] = {
     "owner": "human:anna",
     "profiles": ["~/.claude"],
 }
+
+
+def module_from_file(path: Path, name: str) -> ModuleType:
+    """A script of the repository loaded in this process under `name`, as the bare python3 a hook runs on would import it."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # @dataclass looks its module up here
+    spec.loader.exec_module(module)
+    return module
 
 
 class HookOutcome(NamedTuple):

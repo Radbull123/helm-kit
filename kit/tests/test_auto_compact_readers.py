@@ -4,15 +4,13 @@ blocks goes to both, so a rule changed in one reader and not the other fails her
 
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
 from helm_kit.project_settings_file import ProjectFileError, ProjectSettingsFile
-from kit.tests.hook_runs import HOOKS_SOURCE
+from kit.tests.hook_runs import HOOKS_SOURCE, module_from_file
 
 ACCEPTED = "accepted"
 REFUSED = "refused"
@@ -24,11 +22,7 @@ LOWEST_POINT_WITH_A_WINDOW = 67_000  # Claude Code takes no window below 100,000
 
 def hooks_reader_module():
     """The hooks' own reader, loaded from its file: it is the module a hook imports on the bare python3."""
-    spec = importlib.util.spec_from_file_location("hooks_project_settings", HOOKS_SOURCE / "project_settings.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module  # a dataclass looks its own module up here
-    spec.loader.exec_module(module)
-    return module
+    return module_from_file(HOOKS_SOURCE / "project_settings.py", "hooks_project_settings")
 
 
 def numbers(**changes: object) -> dict:

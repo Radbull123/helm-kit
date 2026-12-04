@@ -3,8 +3,6 @@ bytes, so the copies cannot drift apart unseen."""
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -12,6 +10,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict
 
 from kit.tests.harness_runs import REPOSITORY_ROOT
+from kit.tests.hook_runs import module_from_file
 
 HOOKS_READER = REPOSITORY_ROOT / "hooks" / "record_text.py"
 CLI_IN_PROJECT = "harness/bin/harness.py"
@@ -54,14 +53,6 @@ REFUSED = Reading()
 
 # The rows both readers refuse; every other row is read, so agreement is never two refusals of everything.
 REFUSED_BY_BOTH = {"no-closing-fence", "no-frontmatter", "not-utf-8", "unterminated-string"}
-
-
-def module_from_file(path: Path, name: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module  # @dataclass looks its module up here
-    spec.loader.exec_module(module)
-    return module
 
 
 @pytest.fixture(scope="module")
