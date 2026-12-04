@@ -1,5 +1,5 @@
-"""The owner replies' shapes, data only: a login's state, and a preview with its confirm token. No word in them is there only
-to be shown; every sentence is the screen's."""
+"""What the owner API tells the browser about a login, a preview and the record a reply binds to, and the one place that reads
+memory to say what a reply binds to. No word in them is there only to be shown; every sentence is the screen's."""
 
 from __future__ import annotations
 

@@ -1,4 +1,5 @@
-"""The one gate every write route depends on: FastAPI's 405 without an owner key, else the OwnerGate checks."""
+"""The gates the owner routes depend on, kept in one module so each route reaches the OwnerGate the same way: the write gate (405
+without an owner key), the unlock gate and the reads (404 without one, then the read checks)."""
 
 from __future__ import annotations
 
