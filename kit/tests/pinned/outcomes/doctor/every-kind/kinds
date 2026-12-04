@@ -1,0 +1,36 @@
+# Each line of this folder's stdout, by number, and the doctor check it proves (bin/harness.py: DoctorRun.run, doctor()).
+# One finding per check; a check's other message templates belong to the slice that moves that check.
+1  check_decision_sequences: a skipped D-T number
+2  check_tag_form
+3  check_decision_authority
+4  check_product_overrides
+5  check_recategorisations
+6  check_decisions: supersedes an unknown decision
+7  check_decisions: decisions/INDEX.md out of step
+8  check_questions: an unknown feature
+9  check_outbox
+10 the record loader's schema check (DoctorRun.load)
+11 check_record_file_names
+12 check_migration_marker
+13 check_module_records
+14 check_domain_index
+15 check_roadmap
+16 check_done_features
+17 check_author_provenance
+18 check_inferred_answers
+19 check_digests
+20 check_text_history
+21 check_marker_history (run inside check_text_history)
+22 doctor(): adapter drift, with codex: true
+23 doctor(): skill not linked, with codex: true (first invented skill)
+24 doctor(): skill not linked, with codex: true (second invented skill)
+25 memory_repo_findings: uncommitted changes
+26 env_blocker_findings
+27 memory_repo_findings: commits without a reason (WARNING)
+28 check_questions: a claim older than 24 hours (NOTE, from the fixed fixture date)
+29 check_progress_headings (NOTE)
+30 check_done_features: a pre-standard feature (NOTE)
+31 check_stale_in_progress (NOTE)
+32 a corrected finding turned NOTE (check_author_provenance, corrected by A-billing-0003)
+33 auto_compact_findings (NOTE; its other kinds stay with test_doctor_auto_compact.py)
+34 the count line

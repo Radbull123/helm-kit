@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0",
+  "module": "billing",
+  "feature_prefix": "BIL",
+  "summary": "Invoices.",
+  "iterations": [
+    {
+      "id": "I1",
+      "goal": "Send invoices.",
+      "done_when": "An invoice is sent.",
+      "acceptance": [
+        "AC-BIL-1: An invoice is sent as a PDF."
+      ],
+      "artifact_rev": "4f2a9c1"
+    }
+  ],
+  "features": [
+    {
+      "id": "BIL-001",
+      "iteration": "I1",
+      "title": "Title of BIL-001",
+      "status": "pending",
+      "priority": 1,
+      "depends_on": [],
+      "parallel_with": [],
+      "acceptance": [],
+      "decision_refs": [],
+      "passes_review": false,
+      "artifact_rev": null,
+      "legacy_ids": []
+    },
+    {
+      "id": "BIL-002",
+      "iteration": "I1",
+      "title": "Title of BIL-002",
+      "status": "in_progress",
+      "priority": 2,
+      "depends_on": [],
+      "parallel_with": [],
+      "acceptance": [],
+      "decision_refs": [],
+      "passes_review": false,
+      "artifact_rev": null,
+      "legacy_ids": []
+    },
+    {
+      "id": "BIL-003",
+      "iteration": "I1",
+      "title": "Title of BIL-003",
+      "status": "done",
+      "priority": 3,
+      "depends_on": [],
+      "parallel_with": [],
+      "acceptance": [
+        "AC-BIL-1: An invoice is sent as a PDF."
+      ],
+      "decision_refs": [],
+      "passes_review": true,
+      "artifact_rev": "4f2a9c1",
+      "legacy_ids": [
+        "invoices/send-pdf"
+      ]
+    }
+  ]
+}

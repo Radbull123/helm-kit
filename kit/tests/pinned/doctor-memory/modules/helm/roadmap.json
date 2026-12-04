@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "module": "helm",
+  "feature_prefix": "HLM",
+  "summary": "The desk.",
+  "iterations": [
+    {
+      "id": "I1",
+      "goal": "Keep the desk.",
+      "done_when": "Questions are answered."
+    }
+  ],
+  "features": []
+}

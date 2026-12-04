@@ -23,6 +23,7 @@ from kit.tests.compaction_runs import Conversation
 from kit.tests.harness_runs import (  # noqa: F401 - a fixture registers by being imported
     base_project,
     base_project_source,
+    doctor_project_source,
     harness_tools,
     run_environ,
 )

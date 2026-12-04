@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0",
+  "module": "ops",
+  "feature_prefix": "OPS",
+  "summary": "Servers.",
+  "iterations": [
+    {
+      "id": "I1",
+      "goal": "Run the servers.",
+      "done_when": "They run."
+    }
+  ],
+  "features": [
+    {
+      "id": "OPS-001",
+      "iteration": "I1",
+      "title": "Title of OPS-001",
+      "status": "pending",
+      "priority": 1,
+      "depends_on": [
+        "OPS-099"
+      ],
+      "parallel_with": [],
+      "acceptance": [],
+      "decision_refs": [],
+      "passes_review": false,
+      "artifact_rev": null,
+      "legacy_ids": [],
+      "labels": [
+        "release",
+        "Not Kebab"
+      ],
+      "severity": "catastrophic"
+    },
+    {
+      "id": "OPS-003",
+      "iteration": "I1",
+      "title": "Title of OPS-003",
+      "status": "done",
+      "priority": 3,
+      "depends_on": [],
+      "parallel_with": [],
+      "acceptance": [
+        "AC-OPS-1: The servers restart on their own."
+      ],
+      "decision_refs": [],
+      "passes_review": false,
+      "artifact_rev": null,
+      "legacy_ids": []
+    }
+  ]
+}

@@ -58,6 +58,8 @@ LAUNCHER = "harness/bin/harness"
 LAUNCHER_SHELL = "sh"
 PINNED = Path(__file__).resolve().parent / "pinned"
 BASE_MEMORY = PINNED / "memory"
+DOCTOR_MEMORY = PINNED / "doctor-memory"
+DOCTOR_HISTORY = PINNED / "doctor-history.json"
 OUTCOMES = PINNED / "outcomes"
 # Every commit a fixture builder makes carries this date as author and committer, so history-based output is literal.
 FIXTURE_COMMIT_DATE = "2026-01-20T09:00:00Z"
@@ -83,6 +85,19 @@ PROJECT_FOLDER = "project"
 # PYTHONDONTWRITEBYTECODE, so no snapshot holds it.
 BYTECODE_FOLDER = "__pycache__"
 PRE_COMMIT_HOOK = ".git/hooks/pre-commit"
+# What sync-adapters copies and links: the entry file and two invented skills, so a skill added to core/ moves no pin.
+ADAPTER_SOURCES = {
+    "harness/ENTRY.md": "# Entry\n\nRead the memory before you write to it.\n",
+    "harness/core/skills/invoice-check/SKILL.md": "---\nname: invoice-check\ndescription: Checks an invoice.\n---\n# Invoice check\n",
+    "harness/core/skills/refund-check/SKILL.md": "---\nname: refund-check\ndescription: Checks a refund.\n---\n# Refund check\n",
+}
+# The doctor fixture's findings that live outside git: an adapter copy edited by hand, settings that switch the hooks
+# off, and a memory file nobody committed.
+DOCTOR_WORKING_TREE = {
+    "AGENTS.md": "# Entry, edited by hand\n",
+    ".claude/settings.json": '{"disableAllHooks": true}\n',
+    f"{MEMORY_FOLDER}/notes.md": "an uncommitted note\n",
+}
 
 
 def copy_bundle(project: Path, folders: Sequence[str] = BUNDLE_FOLDERS) -> None:
@@ -140,11 +155,16 @@ class HarnessLayout(BaseModel):
 
     profiles: tuple[str, ...] = DEFAULT_PROFILES
     installed: bool = False
+    codex: bool = False
 
-    def build(self, root: Path, environ: Mapping[str, str], memory_files: Mapping[str, str]) -> Path:
+    def build(
+        self, root: Path, environ: Mapping[str, str], memory_files: Mapping[str, str], history: Sequence[CommitStep] = ()
+    ) -> Path:
         project = root.resolve() / "project"
         copy_bundle(project)
         settings: dict[str, object] = {"schema_version": 1, "owner": OWNER, "profiles": list(self.profiles)}
+        if self.codex:
+            settings["codex"] = True
         (project / ".harness").mkdir()
         (project / PROJECT_FILE).write_text(json.dumps(settings))
         memory = project / MEMORY_FOLDER
@@ -154,6 +174,8 @@ class HarnessLayout(BaseModel):
         wire_as_installed(project)
         seeded = {IGNORE_FILE: IGNORED_IN_MEMORY, **memory_files}
         fixture_commit(memory, environ, CommitStep(date=FIXTURE_COMMIT_DATE, message=FIXTURE_COMMIT_MESSAGE, files=seeded))
+        for step in history:
+            fixture_commit(memory, environ, step)
         for folder in [memory, *sorted((memory / "modules").glob("*/"))]:
             (folder / LOCK_FILE).touch()
         return project
@@ -175,6 +197,15 @@ INSTALLED = HarnessLayout(installed=True)
 def base_project_at(root: Path, environ: Mapping[str, str]) -> Path:
     """The project every write and read case starts from: the base memory, laid out as install leaves one."""
     return INSTALLED.build(root, environ, files_of(BASE_MEMORY))
+
+
+def doctor_project_at(root: Path, environ: Mapping[str, str]) -> Path:
+    """The project holding one finding of each co-existing doctor check: its memory history committed step by step,
+    then what lives outside git."""
+    history = [CommitStep.model_validate(step) for step in json.loads(DOCTOR_HISTORY.read_text())]
+    project = HarnessLayout(installed=True, codex=True).build(root, environ, files_of(DOCTOR_MEMORY), history)
+    write_files(project, {**ADAPTER_SOURCES, **DOCTOR_WORKING_TREE})
+    return project
 
 
 def copied_project(source: Path, root: Path) -> Path:
@@ -218,6 +249,12 @@ def harness_tools(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def base_project_source(tmp_path_factory: pytest.TempPathFactory, harness_tools: Path) -> Path:
     root = tmp_path_factory.mktemp("base-project")
     return base_project_at(root, harness_environ(root, harness_tools))
+
+
+@pytest.fixture(scope="session")
+def doctor_project_source(tmp_path_factory: pytest.TempPathFactory, harness_tools: Path) -> Path:
+    root = tmp_path_factory.mktemp("doctor-project")
+    return doctor_project_at(root, harness_environ(root, harness_tools))
 
 
 @pytest.fixture

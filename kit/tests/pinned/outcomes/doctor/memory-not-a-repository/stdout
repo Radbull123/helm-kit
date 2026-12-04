@@ -1,0 +1,3 @@
+PROBLEM memory not committed: <PROJECT>/helm-memory is not in a git repository
+NOTE auto-compact on: handoff asked at 600,000, compaction at 620,000 (window 653,000), ceiling 660,000 tokens, precomputed summaries off (.harness/project.json, or defaults when it holds no auto_compact block)
+1 problem(s)

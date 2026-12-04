@@ -1,0 +1,31 @@
+[
+  {
+    "date": "2026-01-21T09:00:00Z",
+    "message": "fixture: the migration",
+    "files": {
+      "archive/.migrated": "",
+      "modules/ops/roadmap.json": "{\n  \"schema_version\": \"1.0\",\n  \"module\": \"ops\",\n  \"feature_prefix\": \"OPS\",\n  \"summary\": \"Servers.\",\n  \"iterations\": [\n    {\n      \"id\": \"I1\",\n      \"goal\": \"Run the servers.\",\n      \"done_when\": \"They run.\"\n    }\n  ],\n  \"features\": [\n    {\n      \"id\": \"OPS-001\",\n      \"iteration\": \"I1\",\n      \"title\": \"Title of OPS-001\",\n      \"status\": \"pending\",\n      \"priority\": 1,\n      \"depends_on\": [\n        \"OPS-099\"\n      ],\n      \"parallel_with\": [],\n      \"acceptance\": [],\n      \"decision_refs\": [],\n      \"passes_review\": false,\n      \"artifact_rev\": null,\n      \"legacy_ids\": [],\n      \"labels\": [\n        \"release\",\n        \"Not Kebab\"\n      ],\n      \"severity\": \"catastrophic\"\n    },\n    {\n      \"id\": \"OPS-003\",\n      \"iteration\": \"I1\",\n      \"title\": \"Title of OPS-003\",\n      \"status\": \"done\",\n      \"priority\": 3,\n      \"depends_on\": [],\n      \"parallel_with\": [],\n      \"acceptance\": [\n        \"AC-OPS-1: The servers restart on their own.\"\n      ],\n      \"decision_refs\": [],\n      \"passes_review\": false,\n      \"artifact_rev\": null,\n      \"legacy_ids\": []\n    },\n    {\n      \"id\": \"OPS-002\",\n      \"iteration\": \"I1\",\n      \"title\": \"Title of OPS-002\",\n      \"status\": \"done\",\n      \"priority\": 2,\n      \"depends_on\": [],\n      \"parallel_with\": [],\n      \"acceptance\": [],\n      \"decision_refs\": [],\n      \"passes_review\": false,\n      \"artifact_rev\": null,\n      \"legacy_ids\": [\n        \"servers/setup\"\n      ]\n    }\n  ]\n}\n"
+    }
+  },
+  {
+    "date": "2026-01-22T09:00:00Z",
+    "message": "fixture: a question's text changes by hand\n\nNo reason given.",
+    "files": {
+      "inbox/helm/Q-ops-0001.md": "---\nid: Q-ops-0001\nrecorded_at: 2026-01-13T10:00:00Z\nrecorded_by: claude-code\nprovenance: observed\nwhy: \"The move needs a region.\"\nsource: \"chat 2026-01-13\"\nlegacy_ids: []\nfrom: ops\nto: architecture\nmodule: ops\nscope: module\ncategory: architecture\ntags: []\nkind: decision\npriority: P2\nblocking: false\nfeature: null\nstatus: open\n---\n# Q-ops-0001 · Which region hosts the servers?\n\n## Context\nnone\n\n## Question\nWhich two regions host the servers?\n\n## Options the team sees\nnone\n\n## What the team would do\n\n## Already checked\nnone\n"
+    }
+  },
+  {
+    "date": "2026-01-23T09:00:00Z",
+    "message": "fixture: a tag is dropped by hand",
+    "files": {
+      "inbox/helm/processing/Q-billing-0002.md": "---\nid: Q-billing-0002\nrecorded_at: 2026-01-10T10:10:00Z\nrecorded_by: claude-code\nprovenance: observed\nwhy: \"The send step waits on this.\"\nsource: \"chat 2026-01-10\"\nlegacy_ids: []\nfrom: billing\nto: architecture\nmodule: billing\nscope: module\ncategory: money\ntags: []\nkind: decision\npriority: P2\nblocking: false\nfeature: null\nstatus: open\n---\n# Q-billing-0002 · May an invoice be sent before it is paid?\n\n## Context\nnone\n\n## Question\nMay an invoice be sent before it is paid?\n\n## Options the team sees\nnone\n\n## What the team would do\nSend it before payment.\n\n## Already checked\nnone\n"
+    }
+  },
+  {
+    "date": "2026-01-24T09:00:00Z",
+    "message": "fixture: the marker is removed",
+    "removed": [
+      "archive/.migrated"
+    ]
+  }
+]

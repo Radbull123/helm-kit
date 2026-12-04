@@ -1,0 +1,34 @@
+PROBLEM decisions: the D-T sequence skips D-T-0002 (decisions are never deleted)
+PROBLEM decisions/D-CTO-0002.md: tags [Billing] are not in the form the CLI writes ([billing]): a trimmed, lower-case list without duplicates
+PROBLEM decisions/D-T-0003.md: a D-T decision is decided by human:anna, not helm
+PROBLEM decisions/D-CTO-0003.md: an agent decision by helm supersedes or revokes D-T-0001 by human:anna; only Anna replaces a D-T, and a D-P only by its person or Anna
+PROBLEM decisions/D-T-0004.md: recategorises D-CTO-0001 (domain → data) without an approval: approved_by must name Anna's decision (for a D-P, also the person's own) that authorises it
+PROBLEM D-CTO-0003 supersedes unknown D-CTO-0099
+PROBLEM decisions/INDEX.md is out of step with the decision files (run any decide, or fix by hand)
+PROBLEM module billing: Q-billing-0001 names unknown feature or iteration BIL-099
+PROBLEM module billing: outbox/billing/Q-billing-0004.escalated.md: provenance 'guessed' not in ('user-confirmed', 'observed', 'hypothesis')
+PROBLEM module billing: modules/billing/actions/A-billing-0002.md: status 'maybe' not in ('requested', 'succeeded', 'failed', 'uncertain')
+PROBLEM escalations/notes.md is not named as a record file (E-[0-9]+.md)
+PROBLEM archive/.migrated is missing, but commit <commit:2> added it as the migration marker; restore it: git checkout <commit:2> -- archive/.migrated
+PROBLEM module billing: A-billing-0003 corrects unknown A-billing-0099
+PROBLEM module billing: domain/INDEX.md does not list K-002 in the row of refunds.md
+PROBLEM module ops: feature OPS-001 depends on unknown feature OPS-099
+PROBLEM module ops: feature OPS-003 is done but STANDARD §6.10 no longer holds: passes_review is false; missing evidence: AC-OPS-1
+PROBLEM decisions/D-CTO-0002.md: decision by helm is user-confirmed, but only a human:* decision is
+PROBLEM module ops: outbox/ops/Q-ops-0001.answered.md: inferred answer rests on unknown decision D-T-0088
+PROBLEM digest/notes.md: a digest file is named digest/YYYY-MM-DD.md (harness digest build --date YYYY-MM-DD)
+PROBLEM module ops: Q-ops-0001 question text changes at <commit:3> without --reword
+PROBLEM module billing: Q-billing-0002 drops tag owner-only at <commit:4> without Anna's decision (markers_lifted_by)
+PROBLEM adapter drift: <PROJECT>/AGENTS.md differs from ENTRY.md (edited by hand, or the source changed; run harness sync-adapters)
+PROBLEM skill not linked: <PROJECT>/.agents/skills/invoice-check → <PROJECT>/harness/core/skills/invoice-check (run harness sync-adapters)
+PROBLEM skill not linked: <PROJECT>/.agents/skills/refund-check → <PROJECT>/harness/core/skills/refund-check (run harness sync-adapters)
+PROBLEM memory repo <PROJECT>/helm-memory has uncommitted changes: notes.md
+PROBLEM .env blocker off: <PROJECT>/.claude/settings.json sets disableAllHooks
+WARNING 1 commit(s) in <PROJECT>/helm-memory have the body "No reason given." (pass --why on writes)
+NOTE module billing: Q-billing-0002 was claimed more than 24 hours ago (2026-01-20T09:00Z) and is not answered; answer it, or hand it back with harness claim --release Q-billing-0002
+NOTE module billing: progress.md has 1 heading(s) that name a session by a short session prefix (0f1e2d3c); write the full session id, (session <full id>), from the SessionStart line
+NOTE module ops: feature OPS-002 is pre-standard (migrated from servers/setup as done, before reviews were recorded): passes_review is false
+NOTE module billing: feature BIL-002 has been in_progress for more than 7 days, and no record or progress block from the last 7 days names it; move it on, or set it blocked or pending
+NOTE module billing: outbox/billing/Q-billing-0003.answered.md: answer by helm is user-confirmed, but only a human:* answer is (corrected by A-billing-0003)
+NOTE auto-compact on: handoff asked at 600,000, compaction at 620,000 (window 653,000), ceiling 660,000 tokens, precomputed summaries off (.harness/project.json, or defaults when it holds no auto_compact block)
+26 problem(s)
