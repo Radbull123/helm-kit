@@ -33,7 +33,8 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
         with:
-          # Inside pyproject.toml's required-version (>=0.13.3,<0.14), and the uv the suite was proven with on Linux.
+          # Inside pyproject.toml's required-version (>=0.13.3,<0.14), and the uv the suite was proven with on Linux. The API
+          # image's Dockerfile (control_plane/api.Dockerfile) copies the same version in, so whoever moves one moves the other.
           # Named here so the action never chooses a uv for itself; move it whenever required-version moves.
           version: "0.13.8"
           enable-cache: true
@@ -48,15 +49,15 @@ jobs:
       - name: Install the Playwright browser
         run: uv run playwright install --with-deps chromium
 
-      # The front end's tests run real npm and, from the launcher on, real Vite; Node 22 is inside the engines.
+      # The front end's Vitest tests and the screen tests that run Vite on the host need Node 22, inside the engines.
       # jsdom 30.1.3 needs ^22.22.2; setup-node matches both its cache and its download against this range, so the
-      # job gets a Node 22 at or above 22.22.2 or fails here.
+      # job gets a Node 22 at or above 22.22.2 or fails here. The Control Plane's own containers bring their own Node.
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: ">=22.22.2 <23"
 
-      # Dev included: the suite's front_end tests need the packages a developer has. No install script runs.
+      # Dev included: the front_end tests and the host screen tests need the packages a developer has. No install script runs.
       - name: Install the front end's packages
         working-directory: control_plane/web
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -80,6 +81,23 @@ jobs:
       - name: Run the front end's unit tests
         working-directory: control_plane/web
         run: npm test
+
+      # The docker tests start the real Control Plane. Engine 28 or newer publishes a loopback port to the loopback only;
+      # an older one is refused by harness web, so a runner that fell behind fails here, with the versions in the log.
+      - name: Check Docker
+        run: docker version --format '{{.Server.Version}}' && docker compose version
+
+      # The docker tests answer an owner through the page, which commits to a memory with the kit's pre-commit hook, and
+      # that hook needs gitleaks. The owner CLI starts it with PATH=/usr/bin:/bin:/opt/homebrew/bin, so it goes in /usr/bin.
+      # Pinned by version and by the tarball's sha256, which the release's own checksums file publishes.
+      - name: Install gitleaks
+        run: |
+          version=8.30.1
+          archive="gitleaks_${version}_linux_x64.tar.gz"
+          curl -sSL --fail -o "$RUNNER_TEMP/$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${version}/${archive}"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/$archive" | sha256sum --check
+          sudo tar -xzf "$RUNNER_TEMP/$archive" -C /usr/bin gitleaks
+          gitleaks version
 
       - name: Run the free tests
         run: uv run pytest -m "not live"
