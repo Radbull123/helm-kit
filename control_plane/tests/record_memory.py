@@ -101,7 +101,7 @@ SCRUB_MEMORY_FILES = {
     "decisions/D-T-9001.md": record_text({"id": "D-T-9001", "status": "active",
         "category": SECRET, "tags": f"[numbering, {SECRET}]",  # 13 a front string, 14 a front list item
         "recorded_at": "2026-03-02T10:15:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-02"},
-        f"# D-T-9001 · Invoices name a contact\n\n## Decision\nName {SECRET} on each invoice.\n"),  # 15 section text
+        f"# D-T-9001 · Invoices name {SECRET}\n\n## Decision\nName {SECRET} on each invoice.\n"),  # 15 section text, 22 heading title
     "escalations/E-9001.md": record_text({"id": "E-9001", "status": SECRET,  # 16 status
         "recorded_at": "2026-03-01T12:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
         "# E-9001 · Which contact?\n\n## Options\nA or B.\n"),
