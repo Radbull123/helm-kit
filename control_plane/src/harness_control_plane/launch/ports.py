@@ -1,37 +1,26 @@
-"""The port a start tries first, one rule for the launcher and for `harness web check`, which builds the app at that port
-without importing the launcher."""
+"""The two ports the Control Plane publishes, from the variables it is launched with, and the old port settings that no longer set one."""
 
 from __future__ import annotations
 
-import hashlib
-from pathlib import Path
+import socket
+from collections.abc import Mapping
 from typing import Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from harness_control_plane.settings import MAX_PORT, WebSettings
-
-PREFERRED_PORT_FIRST = 18766
-PREFERRED_PORT_COUNT = 100
-
-
-def preferred_port(workspace_root: Path, memory_root: Path) -> int:
-    """Each project and memory folder has a port of its own to try first, so a bookmark keeps working across restarts."""
-    digest = hashlib.sha256(f"{workspace_root.resolve()}\0{memory_root.resolve()}".encode()).hexdigest()
-    return PREFERRED_PORT_FIRST + int(digest, 16) % PREFERRED_PORT_COUNT
-
-
-def first_port(settings: WebSettings) -> int:
-    """The pinned port when one is set, else the project's preferred port."""
-    if settings.port is not None:
-        return settings.port
-    return preferred_port(settings.workspace_root, settings.memory_root)
-
+from harness_control_plane.settings import LOOPBACK_HOST, MAX_PORT, setting_reason
 
 WEB_PORT_VARIABLE = "HELM_WEB_PORT"
 API_PORT_VARIABLE = "HELM_API_PORT"
 DEFAULT_PORTS = {WEB_PORT_VARIABLE: 18766, API_PORT_VARIABLE: 18767}
+LEGACY_PORT_VARIABLE = "HARNESS_WEB_PORT"
+LEGACY_VARIABLE_REFUSED = (
+    "{variable} is no longer read: the Control Plane's ports are HELM_WEB_PORT and HELM_API_PORT, given at launch; unset "
+    "{variable}"
+)
+PORT_REFUSED = "{variable}: {reason}; set it to a port from 1 to {max_port}, or unset it to use {default}"
+PORT_IN_USE = "port {port} on 127.0.0.1 is in use; set {variable} to a free port"
 
 
 class LaunchPorts(BaseSettings):
@@ -48,3 +37,26 @@ class LaunchPorts(BaseSettings):
         if self.web_port == self.api_port:
             raise ValueError(f"{WEB_PORT_VARIABLE} and {API_PORT_VARIABLE} are both {self.web_port}; give them different ports")
         return self
+
+
+def legacy_port_refusals(environ: Mapping[str, str]) -> list[str]:
+    """The old variable, named as typed: the settings read variables whatever their case."""
+    return [LEGACY_VARIABLE_REFUSED.format(variable=name) for name in environ if name.upper() == LEGACY_PORT_VARIABLE]
+
+
+def port_refusals(error: ValidationError) -> list[str]:
+    """One sentence per refused variable; the equal-ports sentence names both already."""
+    return [PORT_REFUSED.format(variable=detail["loc"][0], reason=setting_reason(detail), max_port=MAX_PORT,
+                                default=DEFAULT_PORTS[detail["loc"][0]]) if detail["loc"] else setting_reason(detail)
+            for detail in error.errors()]
+
+
+def taken_port_refusals(ports: LaunchPorts) -> list[str]:
+    """Bound the way a publish binds, with address reuse, so a port only a closing connection holds counts as free."""
+    refusals = []
+    for port, variable in ((ports.web_port, WEB_PORT_VARIABLE), (ports.api_port, API_PORT_VARIABLE)):
+        try:
+            socket.create_server((LOOPBACK_HOST, port)).close()
+        except OSError:
+            refusals.append(PORT_IN_USE.format(port=port, variable=variable))
+    return refusals

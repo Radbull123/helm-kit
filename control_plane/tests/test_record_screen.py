@@ -1,4 +1,4 @@
-"""The record screen in a real, headless browser, through the real launcher: Vue draws a record from the API's replies."""
+"""The record screen in a real, headless browser, against the API and Vite started on the host as the containers start them: Vue draws a record from the API's replies."""
 
 from __future__ import annotations
 
@@ -16,13 +16,13 @@ WAIT_MS = PAGE_SECONDS * 1000
 
 
 def test_record_screen__when_opened_at_a_record_s_address__then_vue_draws_it_from_the_api_s_replies(
-    tmp_path, git_environ, owner_environ, start_harness_web, page: Page
+    tmp_path, git_environ, start_host_pane, page: Page
 ):
     project = control_plane_project(tmp_path, git_environ, memory_files=RECORD_MEMORY_FILES)
     settings_file = project / ".harness" / "state" / "harness-web.json"
     settings_file.parent.mkdir(parents=True, exist_ok=True)
     settings_file.write_text(json.dumps({"pr_url_base": PR_BASE}))
-    origin = f"http://{LOOPBACK}:{start_harness_web(project, owner_environ).port()}"
+    origin = f"http://{LOOPBACK}:{start_host_pane(project).web_port}"
     app = page.locator("#app")
 
     page.goto(f"{origin}/decisions/D-T-9001")

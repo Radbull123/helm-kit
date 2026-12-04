@@ -6,6 +6,7 @@ running: the question is answered in the process that asks it, and compose is on
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -66,7 +67,6 @@ def ask(project: Path, environment: dict[str, str]) -> CommandResult:
         pytest.param(INSTALLED_MEMORY, None, None, id="a memory as install makes it"),
         pytest.param({"modules/billing/dossier.md": "x\n"}, None, None, id="a memory with modules and no STANDARD.md"),
         pytest.param({"notes.md": "mine\n"}, None, "is not a memory folder", id="a folder that is no memory"),
-        pytest.param(INSTALLED_MEMORY, '{"port": 70000}\n', "65535", id="a settings file whose port is no port"),
         pytest.param(INSTALLED_MEMORY, '{"port": 18000,}\n', SETTINGS_FILE_SENTENCE, id="a settings file that is not JSON"),
         pytest.param(INSTALLED_MEMORY, "[1]\n", SETTINGS_FILE_SENTENCE, id="a settings file that is a JSON list"),
         pytest.param(INSTALLED_MEMORY, '[["port", 18000]]\n', SETTINGS_FILE_SENTENCE, id="a settings file that is a list of pairs"),
@@ -111,3 +111,17 @@ def test_pane_question__when_the_compose_file_does_not_render__then_it_cannot_se
     said_by_compose = COMPOSE_ERROR.search(lines[0])
     assert said_by_compose is not None, asked
     assert not said_by_compose["detail"].startswith(EXIT_CODE_ONLY), asked
+
+
+@pytest.mark.docker
+def test_pane_question__when_the_state_folder_lies_inside_the_memory__then_it_cannot_serve_naming_both(tmp_path, git_environ):
+    project = harness_project(tmp_path, git_environ, INSTALLED_MEMORY)
+    project_file = project / ".harness" / "project.json"
+    project_file.write_text(json.dumps({**json.loads(project_file.read_text()), "state_dir": f"{MEMORY_FOLDER}/state"}))
+
+    asked = ask(project, question_environment(tmp_path, git_environ))
+
+    lines = asked.stdout.splitlines()
+    assert (asked.exit_code, len(lines)) == (1, 1), asked
+    assert lines[0].startswith(CANNOT_SERVE), asked
+    assert "lie one inside the other" in lines[0], asked

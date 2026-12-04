@@ -15,11 +15,15 @@ from harness_control_plane.settings import ENV_PREFIX, SettingsFileUnreadable, W
 
 LAUNCH_PROGRAM = "harness web"
 UNLOCK_PROGRAM = "harness web unlock"
-SETTING_OF_OPTION = {"port": "port", "memory": "memory_root"}
+SETTING_OF_OPTION = {"memory": "memory_root"}
 REASON_SEPARATOR = "; "
 OPTION_MARK = "--"
 LOCATION_SEPARATOR = "."
 INVALID_SETTING = "{setting}: {reason}; {program} --help says what each option takes"
+LEGACY_PORT_IN_FILE = (
+    "port in the settings file is no longer read: the Control Plane's ports are HELM_WEB_PORT and HELM_API_PORT, given at "
+    "launch; remove it from that file"
+)
 
 
 class WebOptions(FrozenModel):
@@ -35,7 +39,6 @@ class WebOptions(FrozenModel):
 
 
 class LaunchOptions(WebOptions):
-    port: int | None = Field(None, description="Pin the Control Plane to this port; it refuses to start when the port is taken.")
     memory: Path | None = Field(None, description="Show this memory folder, for example a copy, instead of the project's own.")
 
 
@@ -61,7 +64,8 @@ def typed_as(setting: str, options: WebOptions, environ: Mapping[str, str]) -> s
 
 def invalid_settings(error: ValidationError, options: WebOptions, environ: Mapping[str, str], program: str) -> list[str]:
     """One line per refused setting, named as the owner typed it, else as the settings file names it."""
-    return [INVALID_SETTING.format(
+    return [LEGACY_PORT_IN_FILE if detail["type"] == "extra_forbidden" and detail["loc"] == ("port",)
+            else INVALID_SETTING.format(
                 setting=typed_as(str(detail["loc"][0]), options, environ)
                 or LOCATION_SEPARATOR.join(str(part) for part in detail["loc"]),
                 reason=setting_reason(detail), program=program)

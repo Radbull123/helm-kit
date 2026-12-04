@@ -8,15 +8,12 @@ import json
 import os
 import subprocess
 import sys
-import time
-from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from harness_control_plane.owner.forms import AnswerAction, OwnerAction, VerdictAction
-from harness_control_plane.owner.keys import CLI_PROOF_LABEL, OwnerKey
 
 CliStatus = Literal["written", "refused", "stopped", "preview"]
 
@@ -123,18 +120,3 @@ def run_owner_cli(tokens: list[str], dry_run: bool, proof: str, memory_root: Pat
         return CliResult(status="refused", reason=NOT_STARTED_REASON)
     result = last_json_line(done.stdout)
     return result if result is not None else CliResult(status=failed_status(dry_run), reason=NO_ANSWER_REASON.format(exit_code=done.returncode))
-
-
-class CliRunner:
-    """Only the CLI writes memory; this class holds the CLI purpose key, never K itself."""
-
-    def __init__(self, owner_key: OwnerKey, memory_root: Path, harness_py: Path, clock: Callable[[], float] = time.time) -> None:
-        self.__cli_key = owner_key.derive(CLI_PROOF_LABEL)
-        self.memory_root = memory_root
-        self.harness_py = harness_py
-        self.clock = clock
-
-    def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
-        tokens = owner_tokens(action)
-        proof = owner_proof(self.__cli_key, owner_argv_words(tokens, dry_run), self.clock())
-        return run_owner_cli(tokens, dry_run, proof, self.memory_root, self.harness_py)

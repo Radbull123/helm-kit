@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Self
 
@@ -21,6 +22,7 @@ CLI_PROOF_LABEL = b"helm-control-plane/cli-proof/v1"
 SESSION_LABEL = b"helm-control-plane/session/v1"
 CSRF_LABEL = b"helm-control-plane/csrf/v1"
 CONFIRM_LABEL = b"helm-control-plane/confirm/v1"
+KEY_IN_SHELL = "{name} is set in this shell, but the Control Plane reads the owner key only from {env_file}; unset it here"
 
 
 def keyed_digest(key: bytes, message: bytes) -> bytes:
@@ -75,3 +77,8 @@ class OwnerKeySettings(BaseSettings):
     def owner_key(self) -> OwnerKey | None:
         secret = self.helm_control_plane_encryption_key
         return None if secret is None else OwnerKey.from_text(secret.get_secret_value())
+
+
+def shell_key_problem(environ: Mapping[str, str], env_file: Path) -> str | None:
+    """The key the containers read is the one in `<project>/.env`; a key exported in the shell would make unlock codes that do not match it."""
+    return KEY_IN_SHELL.format(name=KEY_NAME, env_file=env_file) if KEY_NAME in environ else None

@@ -1,23 +1,17 @@
 import functools
 import os
 import shutil
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 from playwright.sync_api import sync_playwright
 
-from control_plane.tests.control_plane_runs import (
-    MEMORY_FILES,
-    MEMORY_FOLDER,
-    TEST_OWNER_KEY,
-    HarnessWeb,
-    control_plane_project,
-    memory_locations,
-)
+from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, control_plane_project, memory_locations
+from control_plane.tests.door_runs import HarnessWeb, StandInDocker
+from control_plane.tests.host_runs import HostPane, free_ports
 from control_plane.tests.record_memory import FIXED_DATE_ENVIRON, RECORD_MEMORY_FILES, SCRUB_MEMORY_FILES, SECRET
 from harness_control_plane.layout import ProjectLocations
-from harness_control_plane.owner.keys import KEY_NAME
 from kit.tests.helm_kit_runs import (
     docker_daemon,  # noqa: F401 - a fixture registers by being imported
     docker_prerequisites,  # noqa: F401 - a fixture registers by being imported
@@ -86,20 +80,44 @@ def project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
 
 
 @pytest.fixture
-def owner_environ(tmp_path: Path, git_environ: dict[str, str]) -> dict[str, str]:
-    """What the owner's terminal holds: the stand-in uv first on PATH, a home of its own, and the owner key exported."""
-    uv_folder = stand_in_uv(tmp_path / "uv-bin", shutil.which("uv"))
-    return {"PATH": f"{uv_folder}{os.pathsep}{os.environ['PATH']}", "HOME": git_environ["HOME"], KEY_NAME: TEST_OWNER_KEY}
+def start_host_pane(git_environ: dict[str, str]) -> Iterator[Callable[..., HostPane]]:
+    """Starts a project's API and Vite as the containers start them, waits until the page answers, stops both at teardown."""
+    started: list[HostPane] = []
+
+    def start(project: Path, relay: bool = False) -> HostPane:
+        started.append(HostPane(project, git_environ["HOME"], relay=relay))
+        started[-1].wait_until_served()
+        return started[-1]
+
+    yield start
+    for pane in started:
+        pane.stop()
 
 
 @pytest.fixture
-def start_harness_web() -> Iterator[Callable[..., HarnessWeb]]:
+def stand_in_docker(tmp_path: Path) -> StandInDocker:
+    return StandInDocker(tmp_path)
+
+
+@pytest.fixture
+def web_environ(tmp_path: Path, git_environ: dict[str, str], stand_in_docker: StandInDocker) -> dict[str, str]:
+    """What the owner's terminal holds: the stand-in docker and the stand-in uv first on PATH, a home of its own, two free
+    ports given at launch, and no owner key (the key comes from <project>/.env only)."""
+    uv_folder = stand_in_uv(tmp_path / "uv-bin", shutil.which("uv"))
+    web_port, api_port = free_ports(2)
+    path = os.pathsep.join([str(stand_in_docker.folder), str(uv_folder), os.environ["PATH"]])
+    return {"PATH": path, "HOME": git_environ["HOME"], "HELM_WEB_PORT": str(web_port), "HELM_API_PORT": str(api_port),
+            **stand_in_docker.environ()}
+
+
+@pytest.fixture
+def start_door() -> Iterator[Callable[..., HarnessWeb]]:
     started: list[HarnessWeb] = []
 
-    def start(project: Path, environ: Mapping[str, str], *arguments: str) -> HarnessWeb:
+    def start(project: Path, environ: dict[str, str], *arguments: str) -> HarnessWeb:
         started.append(HarnessWeb(project, environ, *arguments))
         return started[-1]
 
     yield start
-    for web in started:
-        web.stop()
+    for door in started:
+        door.stop()

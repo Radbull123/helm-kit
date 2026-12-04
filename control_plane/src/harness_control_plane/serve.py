@@ -38,4 +38,4 @@ def app() -> FastAPI:
     settings = WebSettings.for_copy(layout, Path.home())
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     runner = None if owner_key is None else relay_runner(owner_key)
-    return create_app(settings, PublicOrigin(port=LaunchPorts().web_port), layout=layout, runner=runner)
+    return create_app(settings, PublicOrigin(port=LaunchPorts().web_port), runner=runner)

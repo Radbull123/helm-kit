@@ -1,4 +1,4 @@
-// Not vite.config.ts: its plugins report to the launcher's fd and watch the launcher's pid, which a test run has neither of.
+// Not vite.config.ts: that config requires the launch variables harness web sets, which a test run does not have.
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
 

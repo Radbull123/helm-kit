@@ -1,5 +1,5 @@
 #!/bin/sh
-# harness web [--port N] [--memory DIR]: the Control Plane, its front end on Vite and its API, both on 127.0.0.1.
+# harness web [--memory DIR]: the Control Plane, its front end and its API in two containers published on 127.0.0.1.
 # harness web check: say, without starting a server, whether the Control Plane can serve this project.
 # harness web unlock [--memory DIR]: print a one-time owner code and the address of the Control Plane it is for.
 set -eu

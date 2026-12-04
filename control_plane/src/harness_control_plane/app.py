@@ -1,4 +1,4 @@
-"""The FastAPI app the launcher serves behind Vite, and `harness web check` asks in-process."""
+"""The FastAPI app the API container serves behind Vite, and `harness web check` asks in-process."""
 
 from __future__ import annotations
 
@@ -13,14 +13,13 @@ from fastapi import FastAPI
 
 from harness_control_plane.api.problems import api_openapi
 from harness_control_plane.api.routes import api_router as record_api_router
-from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.memory.redact import scrub
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.gate import OwnerGate
 from harness_control_plane.owner.keys import OwnerKey, OwnerKeySettings
-from harness_control_plane.owner.runner import CliRunner, OwnerRunner
+from harness_control_plane.owner.runner import OwnerRunner
 from harness_control_plane.owner.sessions import SessionStore
 from harness_control_plane.owner.unlock import UnlockCodes
 from harness_control_plane.screens.pages import PageDrawer
@@ -53,7 +52,7 @@ async def refresher_lifespan(app: FastAPI) -> AsyncIterator[None]:
         cache.stop()
 
 
-def create_app(settings: WebSettings, origin: PublicOrigin, *, layout: HarnessLayout, runner: OwnerRunner | None = None,
+def create_app(settings: WebSettings, origin: PublicOrigin, *, runner: OwnerRunner | None = None,
                clock: Callable[[], float] = time.time) -> FastAPI:
     """One app from one settings object; tests pass their own runner and clock.
 
@@ -67,7 +66,7 @@ def create_app(settings: WebSettings, origin: PublicOrigin, *, layout: HarnessLa
     app.state.drawer = PageDrawer(settings.pr_url_base, memory_name=scrub(settings.memory_root.name))
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     app.state.owner_gate = owner_gate_for(owner_key, settings, origin, clock) if owner_key is not None else None
-    app.state.runner = runner if runner is not None or owner_key is None else CliRunner(owner_key, settings.memory_root, harness_py=layout.harness_py)
+    app.state.runner = runner
     if owner_key is None:
         logger.warning(WRITES_OFF_LINE)
     install_error_handlers(app)

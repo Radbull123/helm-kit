@@ -16,7 +16,7 @@ from typing import Any
 
 from pydantic import ConfigDict
 
-from harness_control_plane.launch.compose import ComposeCommand, ProjectMounts
+from harness_control_plane.launch.compose import ComposeCommand, ProjectMounts, mount_refusals
 from harness_control_plane.launch.docker import run_tool
 from harness_control_plane.launch.ports import LaunchPorts
 from harness_control_plane.layout import HarnessLayout
@@ -71,7 +71,7 @@ def build_app() -> ServeQuestion:
     settings = WebSettings.for_copy(layout, Path.home())
     ports = LaunchPorts()
     origin = PublicOrigin(port=ports.web_port)
-    return ServeQuestion(app=create_app(settings, origin, layout=layout), origin=origin, layout=layout, settings=settings,
+    return ServeQuestion(app=create_app(settings, origin), origin=origin, layout=layout, settings=settings,
                          ports=ports)
 
 
@@ -132,8 +132,10 @@ def cannot_serve_reason() -> str | None:
 
 def compose_render_problem(question: ServeQuestion) -> str | None:
     """Why compose cannot render this project's stack, or None when it can; no daemon is asked."""
-    command = ComposeCommand(mounts=ProjectMounts.of(question.settings, question.layout), ports=question.ports,
-                             uid=os.getuid(), gid=os.getgid())
+    mounts = ProjectMounts.of(question.settings, question.layout)
+    if refusals := mount_refusals(mounts, question.settings):
+        return ERROR_SEPARATOR.join(refusals)
+    command = ComposeCommand(mounts=mounts, ports=question.ports, uid=os.getuid(), gid=os.getgid())
     rendered = run_tool(command.words("config", "--quiet"), command.environment(os.environ), cwd=command.compose_folder)
     if rendered.exit_code == 0:
         return None

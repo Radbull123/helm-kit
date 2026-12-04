@@ -1,17 +1,32 @@
-"""The Control Plane's two containers as `docker compose` sees them: the host folders they may see, and the one compose call
-for this project. `harness web` and `harness web check` both start from here."""
+"""`harness web`: the Control Plane's two containers, run by docker compose once every check that can refuse has passed on the host, and the owner's writes carried out here while they run, because the memory is read-only in the containers."""
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping
+import os
+import signal
+import subprocess
+import sys
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Self
 
-from harness_control_plane.launch.ports import API_PORT_VARIABLE, WEB_PORT_VARIABLE, LaunchPorts
+from pydantic import ValidationError
+
+from harness_control_plane.launch.command_line import LAUNCH_PROGRAM, LaunchOptions, read_options, say_errors, settings_from_options
+from harness_control_plane.launch.docker import run_tool
+from harness_control_plane.launch.ports import (
+    API_PORT_VARIABLE,
+    WEB_PORT_VARIABLE,
+    LaunchPorts,
+    legacy_port_refusals,
+    port_refusals,
+    taken_port_refusals,
+)
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.keys import ENV_FILE_NAME
+from harness_control_plane.origin import PublicOrigin
+from harness_control_plane.owner.keys import ENV_FILE_NAME, shell_key_problem
 from harness_control_plane.settings import WebSettings
 
 STACK_PREFIX = "helm-cp-"
@@ -19,6 +34,26 @@ STACK_DIGITS = 12
 CALLS_PARENT = Path("control-pane") / "owner-calls"
 COMPOSE_FILE = "compose.yaml"
 OWNER_KEY_OVERLAY = "compose.owner-key.yaml"
+EXIT_REFUSED = 2
+URL_LINE = "Control Plane: {url}"
+OWNER_LINE = "Owner: {owner_url} (unlock with harness web unlock)"
+NOT_AN_INSTALLED_PROJECT = (
+    "{project_file} is missing, so this is not an installed Helm project; install it with helm-kit install, then run harness web"
+)
+WORKSPACE_ELSEWHERE = "HARNESS_WEB_WORKSPACE_ROOT names {named}, but the Control Plane's containers see only this project; unset it"
+SETTINGS_FILE_OUTSIDE_STATE = (
+    "the settings file {settings_file} lies outside the state folder {state}, the only one the containers see; move it there"
+)
+GIT_FOLDER_OUTSIDE = (
+    "the memory {memory} keeps its git folder at {git_folder}, outside the memory folder, and the Control Plane's containers "
+    "see only the memory folder; use the repository's main checkout as the memory"
+)
+OVERLAP = (
+    "the state folder {state} and the memory {memory} lie one inside the other, so the state folder's read-write mount would "
+    "let the Control Plane's containers write the memory; {fix}"
+)
+STATE_INSIDE_MEMORY = "set state_dir in .harness/project.json to a folder outside the memory"
+MEMORY_INSIDE_STATE = "give --memory a folder outside the state folder"
 
 
 def stack_name(project: Path, memory: Path) -> str:
@@ -75,3 +110,69 @@ class ComposeCommand(FrozenModel):
         files = [COMPOSE_FILE, *([OWNER_KEY_OVERLAY] if self.mounts.env_file is not None else [])]
         return ["docker", "compose", "--project-directory", str(self.compose_folder),
                 *(word for file in files for word in ("-f", str(self.compose_folder / file))), *verb]
+
+
+def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
+    """A folder the containers could not use, or a state folder whose read-write mount would open part of the memory."""
+    reasons = []
+    if settings.workspace_root.resolve() != mounts.project:
+        reasons.append(WORKSPACE_ELSEWHERE.format(named=settings.workspace_root))
+    if not (settings_file := settings.settings_file.expanduser().resolve()).is_relative_to(mounts.state):
+        reasons.append(SETTINGS_FILE_OUTSIDE_STATE.format(settings_file=settings_file, state=mounts.state))
+    # Only PATH and HOME, so a GIT_DIR in the caller's shell cannot answer for the memory.
+    shared = run_tool(["git", "-C", str(mounts.memory), "rev-parse", "--git-common-dir"],
+                      {"PATH": os.environ.get("PATH", os.defpath), "HOME": os.environ.get("HOME", "")})
+    git_folder = (mounts.memory / shared.stdout.strip()).resolve()
+    if shared.exit_code == 0 and not git_folder.is_relative_to(mounts.memory):
+        reasons.append(GIT_FOLDER_OUTSIDE.format(memory=mounts.memory, git_folder=git_folder))
+    if mounts.state.is_relative_to(mounts.memory):  # true for equal folders too
+        reasons.append(OVERLAP.format(state=mounts.state, memory=mounts.memory, fix=STATE_INSIDE_MEMORY))
+    elif mounts.memory.is_relative_to(mounts.state):
+        reasons.append(OVERLAP.format(state=mounts.state, memory=mounts.memory, fix=MEMORY_INSIDE_STATE))
+    return reasons
+
+
+def run_compose(command: ComposeCommand) -> int:
+    """Compose stops both containers on the terminal's Ctrl-C, so this process outlives it and returns its exit code, and
+    passes a SIGTERM on. Ctrl-C gets a handler, not SIG_IGN, which a child would inherit."""
+    signal.signal(signal.SIGINT, lambda _number, _frame: None)
+    child = subprocess.Popen(command.words("up", "--abort-on-container-exit"), cwd=command.compose_folder,
+                             env=command.environment(os.environ), stdin=subprocess.DEVNULL)
+    signal.signal(signal.SIGTERM, lambda number, _frame: child.send_signal(number))
+    return child.wait()
+
+
+def refuse(reasons: Sequence[str]) -> int:
+    say_errors(reasons, sys.stderr, LAUNCH_PROGRAM)
+    return EXIT_REFUSED
+
+
+def main(argv: Sequence[str]) -> int:
+    options = read_options(LaunchOptions, argv, LAUNCH_PROGRAM)
+    layout = HarnessLayout.of_this_copy()
+    if not layout.project_file.is_file():
+        return refuse([NOT_AN_INSTALLED_PROJECT.format(project_file=layout.project_file)])
+    settings = settings_from_options(options, layout, os.environ, sys.stderr, LAUNCH_PROGRAM)
+    if settings is None:
+        return EXIT_REFUSED
+    mounts = ProjectMounts.of(settings, layout)
+    if refusals := mount_refusals(mounts, settings):
+        return refuse(refusals)
+    refusals = legacy_port_refusals(os.environ)
+    try:
+        ports: LaunchPorts | None = LaunchPorts()
+    except ValidationError as error:
+        ports = None
+        refusals += port_refusals(error)
+    if (key_problem := shell_key_problem(os.environ, mounts.project / ENV_FILE_NAME)) is not None:
+        refusals.append(key_problem)
+    if ports is not None:
+        refusals += taken_port_refusals(ports)
+    if refusals or ports is None:
+        return refuse(refusals)
+    # Compose creates no host folder (create_host_path: false), and a fresh project may have no state folder yet.
+    mounts.calls_folder.mkdir(parents=True, exist_ok=True)
+    origin = PublicOrigin(port=ports.web_port)
+    print(URL_LINE.format(url=origin.url()))
+    print(OWNER_LINE.format(owner_url=origin.owner_url()), flush=True)
+    return run_compose(ComposeCommand(mounts=mounts, ports=ports, uid=os.getuid(), gid=os.getgid()))
