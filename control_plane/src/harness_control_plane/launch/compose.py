@@ -57,6 +57,7 @@ STATE_HOLDS_LOCKS = (
 RELAY_TURN_FAILED = "harness web cannot reach the owner-calls folder {calls} ({reason}); it tries again, and owner writes wait"
 RELAY_NOT_EMPTIED = "harness web could not empty the owner-calls folder {calls} ({reason}); remove what it names by hand"
 GIT_FOLDER_NAME = ".git"
+CLAUDE_FOLDER_NAME = ".claude"
 URL_LINE = "Control Plane: {url}"
 OWNER_LINE = "Owner: {owner_url} (unlock with harness web unlock)"
 NOT_AN_INSTALLED_PROJECT = (
@@ -180,8 +181,9 @@ def mount_refusals(mounts: ProjectMounts, settings: WebSettings) -> list[str]:
             reasons.append(NOT_ITS_OWN_REPOSITORY.format(memory=mounts.memory, toplevel=toplevel))
         elif not common_dir.is_relative_to(mounts.memory):
             reasons.append(GIT_FOLDER_OUTSIDE.format(memory=mounts.memory, git_folder=common_dir))
-    # The git folder holds the hooks git runs, and harness/ the release the host runs: neither may be written from a container.
-    host_run_folders = [mounts.project / GIT_FOLDER_NAME, mounts.harness]
+    # The git folder holds the hooks git runs, harness/ the release the host runs and .claude the settings and hooks Claude Code
+    # runs: none may be written from a container.
+    host_run_folders = [mounts.project / GIT_FOLDER_NAME, mounts.harness, mounts.project / CLAUDE_FOLDER_NAME]
     if protected := next((folder for folder in host_run_folders
                           if mounts.state.is_relative_to(folder) or folder.is_relative_to(mounts.state)), None):
         reasons.append(STATE_HOLDS_HOST_CODE.format(state=mounts.state, protected=protected))

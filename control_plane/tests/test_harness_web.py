@@ -494,9 +494,14 @@ def state_dir_is_a_link_to_the_project(project: Path) -> HostCodeCase:
     return HostCodeCase(state_dir="alias", protected=".git")  # the project holds both; the first found is named
 
 
+def state_dir_is_the_claude_folder(project: Path) -> HostCodeCase:
+    return HostCodeCase(state_dir=".claude", protected=".claude")
+
+
 @pytest.mark.parametrize(
-    "case", [state_dir_is_the_git_folder, state_dir_lies_in_the_harness_folder, state_dir_is_a_link_to_the_project],
-    ids=[".git", "inside harness/", "a link to the project folder"],
+    "case",
+    [state_dir_is_the_git_folder, state_dir_lies_in_the_harness_folder, state_dir_is_a_link_to_the_project, state_dir_is_the_claude_folder],
+    ids=[".git", "inside harness/", "a link to the project folder", ".claude"],
 )
 def test_harness_web__when_the_state_folder_is_or_holds_what_the_host_runs__then_it_refuses_naming_the_folder_and_the_fix(
     project, web_environ, stand_in_docker, case
