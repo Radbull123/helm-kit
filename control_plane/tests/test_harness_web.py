@@ -26,7 +26,7 @@ from control_plane.tests.control_plane_runs import (
 )
 from control_plane.tests.door_runs import DEFAULT_INFO, run_web
 from control_plane.tests.host_runs import calls_folder, free_ports, lock_file, stack_name
-from harness_control_plane.launch.compose import serve_relay_while_running
+from harness_control_plane.launch.stack_lifetime import serve_relay_while_running
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES
 from harness_control_plane.owner.relay import BEAT_FILE
 from harness_control_plane.owner.runner import CliResult

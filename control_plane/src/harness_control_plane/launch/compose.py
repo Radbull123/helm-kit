@@ -2,21 +2,15 @@
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import os
-import signal
-import stat
-import subprocess
 import sys
-import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Self
 
 from pydantic import ValidationError
 
-from harness_control_plane.folder_walk import FOLDER_OPEN_FLAGS
 from harness_control_plane.launch.command_line import LAUNCH_PROGRAM, LaunchOptions, read_options, say_errors, settings_from_options
 from harness_control_plane.launch.docker import docker_problems, published_web_port, run_tool, stack_containers
 from harness_control_plane.launch.ports import (
@@ -27,11 +21,11 @@ from harness_control_plane.launch.ports import (
     port_refusals,
     taken_port_refusals,
 )
+from harness_control_plane.launch.stack_lifetime import run_compose, start_relay, stop_relay, take_stack_lock
 from harness_control_plane.layout import PROJECT_FOLDER_NAME, HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.keys import ENV_FILE_NAME, shell_key_problem
-from harness_control_plane.owner.relay import RELAY_POLL_SECONDS, OwnerRelay
 from harness_control_plane.settings import WebSettings
 
 STACK_PREFIX = "helm-cp-"
@@ -41,21 +35,16 @@ LOCK_FOLDER = "control-pane-locks"
 COMPOSE_FILE = "compose.yaml"
 OWNER_KEY_OVERLAY = "compose.owner-key.yaml"
 EXIT_REFUSED = 2
-LOCK_FILE_MODE = 0o600
-LOCK_OPEN_FLAGS = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK  # never a link; a FIFO never blocks the open
 STACK_HELD = (
     "another harness web is already starting or serving the Control Plane of this project and memory folder; use that one, "
     "or stop it with Ctrl-C in its terminal, then run harness web again"
 )
 FOLDER_UNUSABLE = "{folder} cannot be used ({reason}); fix or remove what it names by hand, then run harness web again"
-NOT_A_REGULAR_FILE = "{name} is not a regular file"
 STATE_HOLDS_LOCKS = (
     "the state folder {state} is or holds {lock_folder}, where harness web keeps its locks, and the Control Plane's containers "
     "may write below the state folder, in its control-pane folder; point state_dir in .harness/project.json at a folder of its "
     "own, such as .harness/state"
 )
-RELAY_TURN_FAILED = "harness web cannot reach the owner-calls folder {calls} ({reason}); it tries again, and owner writes wait"
-RELAY_NOT_EMPTIED = "harness web could not empty the owner-calls folder {calls} ({reason}); remove what it names by hand"
 GIT_FOLDER_NAME = ".git"
 CLAUDE_FOLDER_NAME = ".claude"
 URL_LINE = "Control Plane: {url}"
@@ -206,89 +195,6 @@ def stack_running_refusals(name: str, environ: Mapping[str, str]) -> list[str]:
         return []
     port = published_web_port(containers)
     return [STACK_RUNNING.format(where="" if port is None else f" at {PublicOrigin(port=port).url()}", name=name)]
-
-
-def take_stack_lock(lock_file: Path) -> int | None:
-    """Held until this process ends; the descriptor is not inherited, and a killed process releases it in the kernel. A link, a
-    folder or any file that is not a regular one at the lock's name, or a lock that cannot be opened, is an OSError: the
-    lock is never unlinked or replaced."""
-    lock_file.parent.mkdir(exist_ok=True)
-    folder_fd = os.open(lock_file.parent, FOLDER_OPEN_FLAGS)
-    try:
-        descriptor = os.open(lock_file.name, LOCK_OPEN_FLAGS, LOCK_FILE_MODE, dir_fd=folder_fd)
-    finally:
-        os.close(folder_fd)
-    try:
-        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
-            raise OSError(NOT_A_REGULAR_FILE.format(name=lock_file.name))
-        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        os.close(descriptor)
-        return None
-    except OSError:
-        os.close(descriptor)
-        raise
-    return descriptor
-
-
-def serve_relay_while_running(child: subprocess.Popen, relay: OwnerRelay) -> None:
-    """One turn of the relay each RELAY_POLL_SECONDS. What the container did to the calls folder costs the turn, never
-    the loop: it says so once, and tries again."""
-    reported = False
-    while child.poll() is None:
-        try:
-            relay.reach_folder()
-            relay.beat()
-            relay.serve_once()
-            reported = False
-        except OSError as error:
-            if not reported:
-                print(RELAY_TURN_FAILED.format(calls=relay.calls, reason=error), file=sys.stderr, flush=True)
-            reported = True
-        time.sleep(RELAY_POLL_SECONDS)
-
-
-def run_compose(command: ComposeCommand, relay: OwnerRelay) -> int:
-    """Compose stops both containers on the terminal's Ctrl-C, so this process outlives it, serves the owner-call relay
-    while compose runs, and returns its exit code, and passes a SIGTERM on. Ctrl-C gets a handler, not SIG_IGN, which a
-    child would inherit."""
-    child: subprocess.Popen | None = None
-    received: list[int] = []
-
-    def pass_on(number: int, _frame: object) -> None:
-        if child is None:
-            received.append(number)
-        else:
-            child.send_signal(number)
-
-    signal.signal(signal.SIGINT, lambda _number, _frame: None)
-    signal.signal(signal.SIGTERM, pass_on)  # before the child exists, so a SIGTERM in the gap is not lost
-    child = subprocess.Popen(command.words("up", "--abort-on-container-exit"), cwd=command.compose_folder,
-                             env=command.environment(os.environ), stdin=subprocess.DEVNULL)
-    for number in received:  # a signal that came before the child existed
-        child.send_signal(number)
-    serve_relay_while_running(child, relay)
-    return child.returncode
-
-
-def start_relay(mounts: ProjectMounts, layout: HarnessLayout) -> OwnerRelay:
-    """The relay on an emptied folder: what an earlier run left is never run."""
-    relay = OwnerRelay(mounts.state, mounts.calls_folder, mounts.memory, layout.harness_py)
-    try:
-        relay.clear()
-    except OSError:
-        relay.close()
-        raise
-    return relay
-
-
-def stop_relay(relay: OwnerRelay) -> None:
-    try:
-        relay.clear()
-    except OSError as error:
-        print(RELAY_NOT_EMPTIED.format(calls=relay.calls, reason=error), file=sys.stderr, flush=True)
-    finally:
-        relay.close()
 
 
 def refuse(reasons: Sequence[str]) -> int:
