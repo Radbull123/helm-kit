@@ -76,10 +76,6 @@ export function chipsOf(chosen: WaitingChosen, facets: FacetItems<WaitingFacet, 
   ];
 }
 
-const TODAY = 'today';
-const ONE_DAY = '1 day';
-const MILLISECONDS_PER_DAY = 86_400_000;
-
 /** The row the address opens: the first whose record it names, or whose reply is a verdict on the record it names; else the
  * first row, as the old page fell back. */
 export function openedOf(items: readonly WaitingEntry[], open: string): number | null {
@@ -100,6 +96,10 @@ export function stepsOf(items: readonly WaitingEntry[], position: number): Waiti
   if (shown === undefined) return null;
   return { shown, previous: items[position - 1] ?? null, next: items[position + 1] ?? null, place: `${position + 1} of ${items.length}` };
 }
+
+const TODAY = 'today';
+const ONE_DAY = '1 day';
+const MILLISECONDS_PER_DAY = 86_400_000;
 
 /** Whole days from the UTC day an item waits since to the browser's own today, as the old page counted to the server's. */
 export function waited(waitsSince: string | null, now: Date): string {
