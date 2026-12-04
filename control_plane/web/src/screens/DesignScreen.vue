@@ -38,6 +38,8 @@ provide(FRAME_PROBLEM_SENTENCE, computed(() => undefined));
 const swatches = colourTokens(themeText).map((name) => ({ name, style: { background: `var(--color-${name})` } }));
 const pillSamples = [...lookNames(PILL_LOOKS), UNLISTED_STATUS];
 const prioritySamples = [...lookNames(PRI_LOOKS), ...UNLISTED_PRIORITIES];
+const labelHues = lookNames(LABEL_LOOKS);
+const buttonLooks = lookNames(BTN_LOOKS);
 const cellKinds = lookNames(CELL_HEADINGS);
 // The first heading sorted up, the second down, the last with no link; the rest are links, unsorted.
 const SAMPLE_SORTS: readonly SortDirection[] = ['asc', 'desc'];
@@ -65,14 +67,14 @@ function sortAddress(kind: string, position: number): string | undefined {
       <div class="flex flex-wrap gap-2"><Pill v-for="status in pillSamples" :key="status" :status="status" /></div>
     </PartSample>
     <PartSample title="Labels" :parts="['Label']">
-      <div class="flex flex-wrap gap-2"><Label v-for="hue in lookNames(LABEL_LOOKS)" :key="hue" :text="hue" :hue="hue" /></div>
+      <div class="flex flex-wrap gap-2"><Label v-for="hue in labelHues" :key="hue" :text="hue" :hue="hue" /></div>
     </PartSample>
     <PartSample title="Priority" :parts="['Pri']" note="P3 and no priority take the fallback look; no priority reads as a dash.">
       <div class="flex flex-wrap gap-2"><Pri v-for="(priority, position) in prioritySamples" :key="position" :priority="priority" /></div>
     </PartSample>
     <PartSample title="Button looks" :parts="[]">
       <div class="flex flex-wrap gap-2">
-        <button v-for="look in lookNames(BTN_LOOKS)" :key="look" type="button" :class="[BTN_BASE, BTN_LOOKS[look], FOCUS_LOOK]">{{ look }}</button>
+        <button v-for="look in buttonLooks" :key="look" type="button" :class="[BTN_BASE, BTN_LOOKS[look], FOCUS_LOOK]">{{ look }}</button>
       </div>
     </PartSample>
     <PartSample title="Links" :parts="['TextLink']">
