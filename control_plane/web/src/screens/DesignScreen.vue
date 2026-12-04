@@ -28,6 +28,7 @@ import {
   SAMPLE_PROBLEMS, SAMPLE_ROWS, SAMPLE_SECTIONS, SAMPLE_TOOL_ROWS, UNLISTED_PRIORITIES, UNLISTED_STATUS,
 } from '../design/samples';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
+import type { ListCellKind } from '../lists/listColumns';
 import type { SortDirection } from '../lists/sortChoice';
 import { QUESTIONS_PATH } from '../paths';
 import themeText from '../styles/theme.css?raw';
@@ -43,7 +44,7 @@ const buttonLooks = lookNames(BTN_LOOKS);
 const cellKinds = lookNames(CELL_HEADINGS);
 // The first heading sorted up, the second down, the last with no link; the rest are links, unsorted.
 const SAMPLE_SORTS: readonly SortDirection[] = ['asc', 'desc'];
-function sortAddress(kind: string, position: number): string | undefined {
+function sortAddress(kind: ListCellKind, position: number): string | undefined {
   return position === cellKinds.length - 1 ? undefined : `${QUESTIONS_PATH}?sort=${kind}`;
 }
 </script>
