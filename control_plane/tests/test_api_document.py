@@ -5,24 +5,65 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from control_plane.tests.control_plane_runs import control_plane_app
 from harness_control_plane.api.openapi import api_document
+from harness_control_plane.api.owner_routes import owner_api_router
 from harness_control_plane.api.routes import api_router
 from helm_kit.runner import ToolRunner
 
 TYPES_COMMAND = [sys.executable, "-m", "harness_control_plane.api.openapi"]  # what `npm run types` runs
-# 403 from the host gate, 405 for another method and 500 for a crash can reach any route; only a record route can miss.
+# 403 from the host gate, 405 for another method and 500 for a crash can reach any route.
 EVERY_ROUTE_ERRORS = {"403", "405", "500"}
-# 422 too where the path takes a parameter: without it FastAPI documents its own HTTPValidationError there.
-RECORD_ROUTE_ERRORS = EVERY_ROUTE_ERRORS | {"404", "422"}
+# 422 where a route takes query parameters: without it FastAPI documents its own HTTPValidationError there.
+QUERY_ROUTE_ERRORS = EVERY_ROUTE_ERRORS | {"422"}
+# Only a record route can miss.
+RECORD_ROUTE_ERRORS = QUERY_ROUTE_ERRORS | {"404"}
+UNQUERIED_PATHS = {"/api/memory", "/api/settings", "/api/access"}
 PROBLEM_CONTENT = {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}
+FORM_MEDIA_TYPE = "application/x-www-form-urlencoded"
+# What an owner POST can answer besides every route's 403, 405 and 500: its form, its length, its size, its type, its rate.
+POST_ERRORS = {"400", "411", "413", "415", "429"}
+OWNER_ROUTE_ERRORS = {
+    "/api/owner/unlock": EVERY_ROUTE_ERRORS | POST_ERRORS | {"404", "409"},
+    "/api/owner/session": EVERY_ROUTE_ERRORS | {"404"},
+    "/api/owner/lock": EVERY_ROUTE_ERRORS | POST_ERRORS,
+    "/api/owner/previews": EVERY_ROUTE_ERRORS | POST_ERRORS | {"409"},
+    "/api/owner/writes": EVERY_ROUTE_ERRORS | POST_ERRORS | {"409"},
+    "/api/owner/targets/{record_id}": RECORD_ROUTE_ERRORS,
+}
+# The fields each owner POST's form names; a union's members each on their own.
+OWNER_FORM_FIELDS = {
+    "/api/owner/unlock": {frozenset({"code"})},
+    "/api/owner/lock": {frozenset({"csrf"})},
+    "/api/owner/previews": {frozenset({"kind", "question_id", "mode", "rec_tag", "words", "csrf"}),
+                            frozenset({"kind", "decision_id", "verdict", "rec_tag", "words", "csrf"})},
+    "/api/owner/writes": {frozenset({"kind", "question_id", "mode", "rec_tag", "words", "csrf", "confirm"}),
+                          frozenset({"kind", "decision_id", "verdict", "rec_tag", "words", "csrf", "confirm"})},
+}
+
+
+def resolved(schemas: dict[str, Any], schema: dict[str, Any]) -> dict[str, Any]:
+    """The schema a reference names; a reference that names none raises KeyError, which is the failure."""
+    return schemas[schema["$ref"].rsplit("/", 1)[1]] if "$ref" in schema else schema
+
+
+def fields_of_each_form(schemas: dict[str, Any], schema: dict[str, Any]) -> set[frozenset[str]]:
+    form = resolved(schemas, schema)
+    return {frozenset(resolved(schemas, member)["properties"]) for member in form.get("oneOf", [form])}
+
+
+def errors_a_route_can_answer(path: str) -> set[str]:
+    if "{record_id}" in path:
+        return RECORD_ROUTE_ERRORS
+    return EVERY_ROUTE_ERRORS if path in UNQUERIED_PATHS else QUERY_ROUTE_ERRORS
 
 
 def test_api_document__when_dumped__then_it_describes_every_api_route_with_the_one_problem_body(memory_project):
     document = api_document()
     # The router's own routes: in FastAPI 0.162.7 an included router is one _IncludedRouter in app.routes.
-    served = {(method, route.path) for route in api_router.routes for method in route.methods}
+    served = {(method, route.path) for router in (api_router, owner_api_router) for route in router.routes for method in route.methods}
     documented = {(method.upper(), path) for path, operations in document["paths"].items() for method in operations}
     error_contents = [response.get("content") for operations in document["paths"].values() for operation in operations.values()
                       for code, response in operation["responses"].items() if code[0] in "45"]
@@ -36,8 +77,27 @@ def test_api_document__when_dumped__then_it_describes_every_api_route_with_the_o
 def test_api_document__when_dumped__then_each_route_documents_only_the_errors_it_can_answer():
     documented = {path: {code for code in operation["responses"] if code[0] in "45"}
                   for path, operations in api_document()["paths"].items() for operation in operations.values()}
-    expected = {path: RECORD_ROUTE_ERRORS if "{record_id}" in path else EVERY_ROUTE_ERRORS for path in documented}
+    expected = {path: OWNER_ROUTE_ERRORS.get(path, errors_a_route_can_answer(path)) for path in documented}
     assert documented == expected
+
+
+def test_api_document__when_dumped__then_each_owner_post_names_the_form_it_reads():
+    document = api_document()
+    schemas = document["components"]["schemas"]
+
+    read = {path: fields_of_each_form(schemas, operations["post"]["requestBody"]["content"][FORM_MEDIA_TYPE]["schema"])
+            for path, operations in document["paths"].items() if "post" in operations}
+
+    assert read == OWNER_FORM_FIELDS
+
+
+def test_api_document__when_dumped__then_a_problems_reason_and_detail_are_optional_for_the_generated_types():
+    problem = api_document()["components"]["schemas"]["Problem"]
+
+    # openapi-typescript marks a field with a default as always present, but the server leaves both out when it has nothing to say.
+    shapes = {name: (name in problem.get("required", []), "default" in problem["properties"][name]) for name in ("reason", "detail")}
+
+    assert shapes == {"reason": (False, False), "detail": (False, False)}
 
 
 def test_types_command__when_run__then_it_prints_the_api_document(tmp_path: Path):

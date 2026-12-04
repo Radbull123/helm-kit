@@ -1,4 +1,4 @@
-"""Stacks that a test changes or ends, each its own: a commit to the host memory, an owner write through the page, the wrapper killed, a container stopped, and no stack at all."""
+"""Stacks that a test changes or ends, each its own: a commit to the host memory, an owner write through the API the page calls, the wrapper killed, a container stopped, and no stack at all."""
 
 from __future__ import annotations
 
@@ -25,7 +25,6 @@ from control_plane.tests.control_plane_runs import (
 from control_plane.tests.door_runs import run_web
 from control_plane.tests.host_runs import calls_folder
 from control_plane.tests.owner_page import OwnerPage
-from harness_control_plane.origin import UNLOCK_PATH
 from harness_control_plane.owner.keys import KEY_NAME
 from helm_kit.commit_scan import SCAN_HOOK_NAME, SEED_CONFIG_FILE, CommitScan, is_kit_hook
 from helm_kit.memory_seed import SEED_FOLDER
@@ -40,6 +39,7 @@ QUESTION_ID = f"Q-{MODULE}-0001"
 ESCALATION_ID = "E-0001"
 PARTIAL_WORDS = "Not yet: CSV first, ask again after the demo."
 STOP_COMPOSE_SECONDS = 90  # compose stops the second container within its grace period
+OWNER_UNLOCK, OWNER_PREVIEWS, OWNER_WRITES = "/api/owner/unlock", "/api/owner/previews", "/api/owner/writes"
 COMMIT_SHOWS_SECONDS = 10  # the API reads the memory again every few seconds, never at a restart
 NEW_MODULE = "shipping"
 NEW_ROADMAP = {"module": NEW_MODULE, "features": [{"id": "SHP-001", "title": "Send the parcel", "status": "pending"}]}
@@ -97,18 +97,18 @@ def test_owner_write__when_the_owner_answers_through_the_page__then_exactly_one_
     code_match = UNLOCK_CODE.search(unlocked.stdout)
     assert code_match is not None, unlocked
 
+    # The REST routes the Vue reply screen calls, through Vite's proxy, the API container and the relay to harness owner on the host.
     with httpx2.Client(base_url=f"http://{LOOPBACK}:{pane.web_port}", timeout=FETCH_SECONDS) as browser:
         page = OwnerPage(browser, pane.web_port)
-        assert page.post(UNLOCK_PATH, {"code": code_match.group(1)}).status_code == 200
+        unlocked_reply = page.post(OWNER_UNLOCK, {"code": code_match.group(1)})
+        assert unlocked_reply.status_code == 200, unlocked_reply.text
         asked = {"kind": "answer", "question_id": QUESTION_ID, "mode": "partial", "rec_tag": tagged.stdout.strip(),
-                 "words": PARTIAL_WORDS, "csrf": page.csrf()}
-        preview = page.post("/owner/preview", asked)
+                 "words": PARTIAL_WORDS, "csrf": unlocked_reply.json()["csrf"]}
+        preview = page.post(OWNER_PREVIEWS, asked)
         assert preview.status_code == 200, preview.text
-        written = page.post("/owner/write", page.write_fields(preview.text))  # what the confirm button posts
-        assert written.status_code == 303, written.text
-        result = page.get(written.headers["location"])
+        written = page.post(OWNER_WRITES, {**asked, "confirm": preview.json()["confirm"]})  # what Write it posts
 
-    assert result.status_code == 200, result.text
+    assert (written.status_code, written.json()["status"]) == (200, "written"), written.text
     commits_after = int(git_lines(memory, git_environ, "rev-list", "--count", "HEAD")[0])
     assert commits_after == commits_before + 1
     assert QUESTION_ID in "\n".join(git_lines(memory, git_environ, "log", "-1", "--format=%B"))

@@ -3,26 +3,36 @@ would change, whichever field of whichever file it was planted in."""
 
 from __future__ import annotations
 
-from control_plane.tests.control_plane_runs import api_client
+import time
+
+from control_plane.tests.control_plane_runs import TEST_OWNER_KEY, api_client
 from control_plane.tests.record_memory import (KEY_PLACEHOLDER, KEY_SECRET, NUMBER_SECRET, PLACEHOLDER, SCRUB_BOARD_PATH,
                                                SCRUB_RECORD_PATHS, SECRET)
+from control_plane.tests.owner_runs import OWNER_HOST, log_in
+from harness_control_plane.owner.keys import KEY_NAME
 
 COLLECTION_PATHS = [f"/api/{collection}" for collection in ("tasks", "questions", "decisions", "escalations", "evidence", "actions")]
 OLD_PAGE_PATHS = ["/r/" + path.rsplit("/", 1)[1] for path in SCRUB_RECORD_PATHS]
 # Replies that carry a planted field of their own, so each must show the placeholder where the secret was.
-PLANTED_REPLY_PATHS = ["/api/memory", "/api/settings", *SCRUB_RECORD_PATHS]
+RECORDS_PATHS = ["/api/records", "/api/records?q=invoice"]  # every kind at once, and cut by a word of a planted title
+PLANTED_REPLY_PATHS = ["/api/memory", "/api/settings", *SCRUB_RECORD_PATHS, *RECORDS_PATHS]
 PLANTED_SECRETS = (SECRET, KEY_SECRET, str(NUMBER_SECRET))
 # REPLACED_DECISION with its email scrubbed, written out by hand.
 REPLACED_AS_SHOWN = "D-T-9002 [email]"
+SCRUB_TARGET_PATH = "/api/owner/targets/Q-billing-9003"  # its bound section holds the planted secret
 
 
-def test_reply__when_memory_holds_a_secret__then_no_reply_that_reaches_the_browser_carries_it(scrub_project):
+def test_reply__when_memory_holds_a_secret__then_no_reply_that_reaches_the_browser_carries_it(scrub_project, monkeypatch):
+    monkeypatch.setenv(KEY_NAME, TEST_OWNER_KEY)  # the target read answers only with an owner key and a live login
     client = api_client(scrub_project, pr_repo_name=SECRET)
-    paths = ["/api/memory", "/api/settings", *COLLECTION_PATHS, *SCRUB_RECORD_PATHS, *OLD_PAGE_PATHS, SCRUB_BOARD_PATH]
+    paths = ["/api/memory", "/api/settings", *COLLECTION_PATHS, *RECORDS_PATHS, *SCRUB_RECORD_PATHS, *OLD_PAGE_PATHS,
+             SCRUB_BOARD_PATH]
     replies = {path: client.get(path) for path in paths}
-    assert {path: reply.status_code for path, reply in replies.items()} == dict.fromkeys(paths, 200)
+    login = log_in(client, time.time())
+    replies[SCRUB_TARGET_PATH] = client.get(SCRUB_TARGET_PATH, headers={"Host": OWNER_HOST, **login.headers()})
+    assert {path: reply.status_code for path, reply in replies.items()} == dict.fromkeys([*paths, SCRUB_TARGET_PATH], 200)
     assert [path for path, reply in replies.items() if any(secret in reply.text for secret in PLANTED_SECRETS)] == []
-    assert [path for path in PLANTED_REPLY_PATHS if PLACEHOLDER not in replies[path].text] == []
+    assert [path for path in [*PLANTED_REPLY_PATHS, SCRUB_TARGET_PATH] if PLACEHOLDER not in replies[path].text] == []
     assert KEY_PLACEHOLDER in replies["/api/evidence/EV-billing-9001"].json()["fields"]
 
 
@@ -32,3 +42,19 @@ def test_correction__when_the_decision_it_replaces_is_scrubbed__then_the_answer_
     page = client.get("/r/Q-billing-9002").text
     assert (answer["decision"], answer["replaced"]) == (PLACEHOLDER, REPLACED_AS_SHOWN)
     assert f"replaces {REPLACED_AS_SHOWN}" in page
+
+
+def test_records__when_q_is_text_the_scrubber_hid__then_it_finds_no_record_by_it(scrub_project):
+    client = api_client(scrub_project)
+    by_secret = client.get("/api/records", params={"q": SECRET})
+    by_other_word = client.get("/api/records", params={"q": "invoice"})  # BIL-901 is "Send the invoice to <SECRET>"
+    assert (by_secret.status_code, [item["id"] for item in by_secret.json()["items"]]) == (200, [])
+    assert "BIL-901" in [item["id"] for item in by_other_word.json()["items"]]
+
+
+def test_task__when_asked_for_a_module_status_or_id_the_scrubber_hid__then_no_record_is_found(scrub_project):
+    client = api_client(scrub_project)
+    asked = [("/api/tasks", {"module": SECRET}), ("/api/tasks", {"status": SECRET}),
+             ("/api/records", {"id": f"SHP-901 {SECRET}"})]  # the roadmap's module and status, and the board roadmap's feature id
+    replies = [client.get(path, params=params) for path, params in asked]
+    assert [(reply.status_code, reply.json()["items"]) for reply in replies] == [(200, [])] * len(asked)

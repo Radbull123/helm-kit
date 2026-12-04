@@ -16,6 +16,16 @@ FIXED_DATE_ENVIRON = {"GIT_AUTHOR_DATE": "2026-02-01T08:00:00Z", "GIT_COMMITTER_
 TASK_CREATED_AT = "2026-02-01T08:00:00Z"
 
 
+# D-T-9002 writes no title: its heading is its statement on one line. The statement runs over two lines, with a doubled
+# space, and past 220 characters, so the record screen's heading shows it whole.
+UNTITLED_STATEMENT = ("Send each invoice by registered mail to the billing address on file,\n"
+                      "and keep  the postal receipt with the invoice copy, so that a dispute about delivery is answered from the "
+                      "receipt alone, whatever the customer remembers of the day it arrived.")
+UNTITLED_HEADING = ("Send each invoice by registered mail to the billing address on file, and keep the postal receipt with the invoice "
+                    "copy, so that a dispute about delivery is answered from the receipt alone, whatever the customer remembers of "
+                    "the day it arrived.")
+
+
 def record_text(front: Mapping[str, str], body: str) -> str:
     """A memory record file: `key: value` front matter between fences, then the body."""
     return "---\n" + "".join(f"{key}: {value}\n" for key, value in front.items()) + "---\n" + body
@@ -46,11 +56,11 @@ RECORD_MEMORY_FILES = {
     "decisions/D-T-9002.md": record_text(
         {"id": "D-T-9002", "status": "pending-review", "category": "process", "decided_by": "lead",
          "recorded_at": "2026-03-05T09:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-05"},
-        "# D-T-9002 · Invoices are sent by mail\n\n## Decision\nSend them by mail.\n"),
+        f"# D-T-9002 · {UNTITLED_HEADING}\n\n## Decision\n{UNTITLED_STATEMENT}\n"),
     "escalations/E-9001.md": record_text(
         {"id": "E-9001", "status": "open", "question": "Q-billing-9001", "module": MODULE,
          "recorded_at": "2026-03-01T12:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
-        "# E-9001 · Which year starts the count?\n\n## Options\nnone\n"),
+        "# E-9001 · Which year starts the count?\n\n## Options\nnone\n\n## Decision\nStart counting in 2026.\n"),
     f"modules/{MODULE}/evidence/EV-billing-9001.md": record_text(
         {"id": "EV-billing-9001", "feature": "BIL-901", "criterion": "Every invoice carries a yearly number",
          "result": "pass", "recorded_at": "2026-03-03T08:00:00Z", "recorded_by": "claude-code",
@@ -87,11 +97,15 @@ SCRUB_MEMORY_FILES = {
         "# Q-billing-9002 · Which copy is kept?\n\n## Question\nPaper or file?\n"),
     "outbox/billing/Q-billing-9002.answered.md": record_text({"question": "Q-billing-9002", "decision": REPLACED_DECISION,  # 10 replaced
         "answered_by": SECRET, "answered_at": "2026-03-02T10:00:00Z"}, "Keep the file.\n"),  # 11 answered_by
+    "inbox/helm/Q-billing-9003.md": record_text({"id": "Q-billing-9003", "status": "open", "module": MODULE, "tags": "[owner]",
+        "recorded_at": "2026-03-01T11:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
+        f"# Q-billing-9003 · Who signs the invoice?\n\n## Question\nWhich person?\n\n## What the team would do\nAsk {SECRET} first.\n"),  # 23 an owner reply's bound text
     "outbox/billing/D-T-9002.corrected.md": record_text({"replaces": REPLACED_DECISION, "decision": SECRET}, ""),  # 12 correction's decision
+    # Case 22 is caught by the /r pages and by q only: /api scrubs a reply again when it renders it.
     "decisions/D-T-9001.md": record_text({"id": "D-T-9001", "status": "active",
         "category": SECRET, "tags": f"[numbering, {SECRET}]",  # 13 a front string, 14 a front list item
         "recorded_at": "2026-03-02T10:15:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-02"},
-        f"# D-T-9001 · Invoices name a contact\n\n## Decision\nName {SECRET} on each invoice.\n"),  # 15 section text
+        f"# D-T-9001 · Invoices name {SECRET}\n\n## Decision\nName {SECRET} on each invoice.\n"),  # 15 section text, 22 heading title
     "escalations/E-9001.md": record_text({"id": "E-9001", "status": SECRET,  # 16 status
         "recorded_at": "2026-03-01T12:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
         "# E-9001 · Which contact?\n\n## Options\nA or B.\n"),

@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from control_plane.tests.control_plane_runs import LOOPBACK, PAGE_SECONDS, control_plane_project
-from control_plane.tests.record_memory import RECORD_MEMORY_FILES
+from control_plane.tests.record_memory import RECORD_MEMORY_FILES, UNTITLED_HEADING
 
 pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
 PR_BASE = "https://example.invalid/acme/pull/"
@@ -26,7 +26,8 @@ def test_record_screen__when_opened_at_a_record_s_address__then_vue_draws_it_fro
     app = page.locator("#app")
 
     page.goto(f"{origin}/decisions/D-T-9001")
-    expect(app).to_contain_text("Invoices are numbered per year", timeout=WAIT_MS)
+    expect(page.locator("h1")).to_have_text("Invoices are numbered per year", timeout=WAIT_MS)
+    expect(app).to_contain_text("Number invoices per calendar year, as #12 does.")
     expect(app).to_contain_text("Decision · billing")
     expect(page.locator("dt", has_text="Decided by")).to_be_visible()
     expect(page.locator(f'a[href="{PR_BASE}12"]').first).to_have_text("#12")
@@ -41,3 +42,13 @@ def test_record_screen__when_opened_at_a_record_s_address__then_vue_draws_it_fro
 
     page.goto(f"{origin}/decisions/D-T-9999")
     expect(app).to_contain_text("Not found", timeout=WAIT_MS)
+
+
+def test_record_screen__when_a_decision_writes_no_title__then_its_heading_is_its_statement_as_before(
+    tmp_path, git_environ, start_host_pane, page: Page
+):
+    project = control_plane_project(tmp_path, git_environ, memory_files=RECORD_MEMORY_FILES)
+    origin = f"http://{LOOPBACK}:{start_host_pane(project).web_port}"
+
+    page.goto(f"{origin}/decisions/D-T-9002")
+    expect(page.locator("h1")).to_have_text(UNTITLED_HEADING, timeout=WAIT_MS)

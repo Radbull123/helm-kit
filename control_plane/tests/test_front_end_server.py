@@ -30,7 +30,6 @@ from control_plane.tests.control_plane_runs import (
     wait_until,
 )
 from control_plane.tests.host_runs import free_ports, start_vite
-from harness_control_plane.origin import UNLOCK_PATH
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.unlock import UnlockCodes
 
@@ -106,13 +105,13 @@ def test_owner_unlock__when_its_origin_is_not_the_owner_host_on_the_public_port_
     log = project / ATTEMPTS_LOG
     lines_before = log.read_text().splitlines() if log.exists() else []
 
-    refused = fetch(port, UNLOCK_PATH, f"{OWNER_HOST_NAME}:{port}", "POST",
+    refused = fetch(port, "/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",
                     {**form, "Origin": f"http://{OWNER_HOST_NAME}:{api}"}, body)
 
     assert refused.status == 403
     added = log.read_text().splitlines()[len(lines_before):]
     assert [json.loads(line)["result"] for line in added] == ["refused: origin"]
-    granted = fetch(port, UNLOCK_PATH, f"{OWNER_HOST_NAME}:{port}", "POST",
+    granted = fetch(port, "/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",
                     {**form, "Origin": f"http://{OWNER_HOST_NAME}:{port}"}, body)
     assert granted.status == 200, granted
     assert granted.headers["set-cookie"].startswith("cp_owner=")
@@ -153,7 +152,7 @@ def test_front_end_server__when_another_origin_asks__then_no_reply_allows_it(pro
 
 def test_page__when_the_browser_loads_it__then_it_cannot_be_framed(project, start_host_pane):
     port = start_host_pane(project).web_port
-    for path in ("/", "/design", "/no/such/screen", f"/modules/{MODULE}/board", VITE_SOURCE):
+    for path in ("/", f"/board/{MODULE}", "/no/such/screen", f"/modules/{MODULE}/board", VITE_SOURCE):
         reply = fetch(port, path, f"{LOOPBACK}:{port}")
         assert reply.status == 200, path
         assert "frame-ancestors 'none'" in reply.headers.get("content-security-policy", ""), path
@@ -202,9 +201,9 @@ def test_front_end_server__when_a_request_names_a_host__then_vite_answers_only_t
 
 FRONT_END_PAGE = b'<div id="app"></div>'
 SERVER_PAGE = b"<main>"  # every page PageDrawer.frame draws
-SERVER_DRAWN_PATHS = ["/", f"/board/{MODULE}", "/r/BIL-001", "/questions", f"/questions?module={MODULE}", "/decisions",
-                "/search?q=invoice", "/waiting", "/design", "/owner/unlock"]
-APP_PATHS = ["/questions/Q-billing-9001", "/decisions/D-T-9001", "/tasks/BIL-001", "/nothing"]
+SERVER_DRAWN_PATHS = [f"/board/{MODULE}", "/r/BIL-001", "/waiting", "/owner/unlock"]
+APP_PATHS = ["/", "/questions", f"/questions?module={MODULE}", "/decisions", "/search?q=invoice", f"/modules/{MODULE}/board",
+             "/questions/Q-billing-9001", "/decisions/D-T-9001", "/tasks/BIL-001", "/nothing", "/design", "/design/"]
 
 
 def drawn_by(port: int, path: str) -> str:

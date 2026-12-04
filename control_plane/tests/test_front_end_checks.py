@@ -19,9 +19,7 @@ pytestmark = pytest.mark.front_end
 WEB = Path("control_plane") / "web"
 RAW_HTML_COMPONENT = '<script setup lang="ts">const markup = "<b>bold</b>";</script>\n<template><div v-html="markup"></div></template>\n'
 RAW_HTML_RULE = "vue/no-v-html"
-REPLY_CLASS = "class RecordReply("
 NEXT_CLASS = "\nclass "
-FIELD_THE_RECORD_SCREEN_READS = "mentions"
 CONTROL_PLANE_SOURCES = Path("control_plane") / "src"
 
 
@@ -54,32 +52,41 @@ def test_templates__when_linted__then_raw_html_is_refused(tmp_path, git_environ,
     assert (RAW_HTML_RULE in output) is with_raw_html, output
 
 
-def without_reply_field(sources: Path, field: str) -> None:
-    """Drops one field from RecordReply where the back end defines it, as a change to the model would."""
-    defining = next(path for path in sources.rglob("*.py") if REPLY_CLASS in path.read_text())
+MODEL_FIELDS_SCREENS_USE = [
+    pytest.param(None, id="the tree as it is"),
+    pytest.param(("RecordReply", "mentions"), id="RecordReply without a field the record screen reads"),
+    pytest.param(("QuestionQuery", "priority"), id="QuestionQuery without a parameter the questions screen sends"),
+]
+
+
+def without_model_field(sources: Path, model: str, field: str) -> None:
+    """Drops one field from a model where the back end defines it, as a change to the model would."""
+    class_line = f"class {model}("
+    defining = next(path for path in sources.rglob("*.py") if class_line in path.read_text())
     text = defining.read_text()
-    class_start = text.index(REPLY_CLASS)
+    class_start = text.index(class_line)
     class_end = text.find(NEXT_CLASS, class_start)
     field_line = re.compile(rf"^    {field}: [^\n]*\n", re.MULTILINE).search(
         text, class_start, class_end if class_end != -1 else len(text)
     )
-    assert field_line is not None, f"RecordReply has no {field}"
+    assert field_line is not None, f"{model} has no {field}"
     defining.write_text(text[: field_line.start()] + text[field_line.end():])
 
 
-@pytest.mark.parametrize("field_dropped", [False, True], ids=["the tree as it is", "RecordReply without a field the screen reads"])
+@pytest.mark.parametrize("dropped", MODEL_FIELDS_SCREENS_USE)
 def test_front_end_types__when_regenerated_from_the_back_end__then_they_type_check_only_if_they_match(
-    tmp_path, git_environ, field_dropped
+    tmp_path, git_environ, dropped
 ):
     copy = tree_copy(tmp_path, git_environ)
-    if field_dropped:
-        without_reply_field(copy / CONTROL_PLANE_SOURCES, FIELD_THE_RECORD_SCREEN_READS)
+    if dropped is not None:
+        without_model_field(copy / CONTROL_PLANE_SOURCES, *dropped)
     environ = npm_environ(copy, git_environ)
 
     generated = npm_run(copy / WEB, "types", environ)
     checked = npm_run(copy / WEB, "typecheck", environ)
 
     output = checked.stdout + checked.stderr
+    field = None if dropped is None else dropped[1]
     assert generated.ok, generated.stdout + generated.stderr
-    assert checked.ok is not field_dropped, output
-    assert (FIELD_THE_RECORD_SCREEN_READS in output) is field_dropped, output
+    assert checked.ok is (field is None), output
+    assert field is None or field in output, output

@@ -96,7 +96,9 @@ Open the `Control Plane:` address to read. The Control Plane runs in the foregro
 - When it stops, `harness web` empties the owner-calls folder. If it cannot, it says so on standard error and keeps the exit code: `harness web could not empty the owner-calls folder <folder> (<the system's reason>); remove what it names by hand`; the next start refuses until that entry is removed.
 - A `harness web` killed outright (SIGKILL) leaves the containers running. The next `harness web` refuses with `harness web: the Control Plane of this project and memory folder is already running at http://127.0.0.1:<port>/; stop it with Ctrl-C in its terminal, or with docker compose -p <stack> down`, and that command stops them.
 
-A record opens at `http://127.0.0.1:<port>/<collection>/<id>`, the collection being `tasks`, `questions`, `decisions`, `escalations`, `evidence` or `actions`. A record opened under another kind's collection moves to its own, with no step left in the browser's history. The pages the server still draws keep their `/r/<id>` links until each of their screens moves to Vue.
+A record opens at `http://127.0.0.1:<port>/<collection>/<id>`, the collection being `tasks`, `questions`, `decisions`, `escalations`, `evidence` or `actions`. A record opened under another kind's collection moves to its own, with no step left in the browser's history.
+
+The app also draws home at `/`, a module's board at `/modules/<module>/board`, the questions list at `/questions`, the decisions list at `/decisions` and search at `/search?q=<text>`. Each asks the API for lists it filters and sorts on the server, and counts its columns and chips itself. A search whose text is a record's id, as typed, in capitals or with its first two letters in capitals, opens that record. The design book at `/design` draws every shared part from invented samples and asks the API for nothing itself; the frame around it still reads `GET /api/memory`. The server still draws `/board/<module>`, `/r/<id>` and `/waiting`; those addresses are not redirected, and their pages keep their `/r/<id>` and `/board/<module>` links until they are removed.
 
 `harness web check` answers, without starting a server, whether the Control Plane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It asks the API for `GET /api/memory` inside its own process, binds no port, and renders the compose file for this project with `docker compose config`, which needs Docker's CLI and no daemon. With no `docker` on PATH, or a `docker compose` that does not run, the reason is the `harness web` sentence for it (above), not a file that does not render. A file that does not render is `the compose file does not render for this project (<compose's first error line>); run docker compose config in <project>/harness/control_plane to see it`. A settings file that is not a JSON object, or a setting that is no valid value, is named with the `harness web` sentence for it; an answer other than 200 is `GET /api/memory answered <status>; run harness web and open its address to see the API's error in that terminal`. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
 
@@ -104,10 +106,18 @@ A record opens at `http://127.0.0.1:<port>/<collection>/<id>`, the collection be
 
 The API answers in plain JSON, under `/api`:
 
-- `GET /api/{collection}` lists every record of one kind, in the order memory lists them. The collections are `tasks`, `questions`, `decisions`, `escalations`, `evidence` and `actions`.
-- `GET /api/{collection}/{id}` answers one record, whole. A record asked under another kind's collection answers 308 to its own collection.
+- `GET /api/{collection}` lists the records of one kind. The collections are `tasks`, `questions`, `decisions`, `escalations`, `evidence` and `actions`. With no parameter it lists every record of the kind, in the order memory lists them. A collection takes only these parameters:
+  - `tasks`: `module`; `status`, repeatable; `iteration`, as the roadmap writes it (a number in its digits); `retired`, `true` or `false`; `sort`: `priority`, `created`, `-created`, `id` or `-id`.
+  - `questions`: `module`; `status`, repeatable; `priority`: `P0`, `P1`, `P2`, `P3`, or `none` for any other priority or none; `blocking`, `true` or `false`; `q`, words that must all occur in the title; `sort`: `priority`, `id`, `title`, `status`, `blocking`, `module`, `task` or `created`, each with a leading `-` for descending.
+  - `decisions`: `status`, repeatable; `by`: `owner`, `product`, `lead`, `default` or `inferred`; `q`; `sort`: `id`, `title`, `status`, `by`, `question` or `created`, each with a leading `-` for descending; `limit`, at least 1.
+  - `escalations`, `evidence` and `actions` take none.
+
+  A text value holds 1 to 200 characters and a repeated parameter at most 10 values. The filters given all apply; then `sort` orders the records, those without the sorted value last either way and ties by natural id; then `limit` keeps the first ones. Without `sort` the order is memory's.
+- `GET /api/records` lists every record of every kind, in memory's order (tasks, questions, decisions, escalations, evidence, actions). It takes `id`, repeatable and matched exactly, `q` and `limit`.
+- `GET /api/{collection}/{id}` answers one record, whole. A record asked under another kind's collection answers 308 to its own collection. Every record's reply carries `title`, the title it writes or null when it writes none, and `statement`, a decision's whole `Decision` section (null for every other kind); a decision whose heading only repeats its statement, as one made without `--title` does, has `title` null. `q` and `sort=title` do not read the reply's `title`: they read the heading's title, or the id when there is no heading, so a decision with a null `title` is still found by, and sorted under, its heading. A decision with no heading shows its statement, not its id, on the record screen and in lists.
 - `GET /api/memory` names the memory folder, its modules and when it was last read. When memory could not be read again since, `reload_failure` gives when and the error's type, and the API keeps answering from the last good read.
 - `GET /api/settings` says how PR numbers link: `pr_url_base` (null when unset) and `pr_repo_name`.
+- `GET /api/access` says whether owner writes are on: `writes` is `on` or `off`, and `env_file` names the `.env` the key goes in when they are off. It answers on every host the pane answers and holds no login state and no token.
 
 `harness web check` asks `GET /api/memory`, then renders the compose file.
 
@@ -116,8 +126,10 @@ Every error under `/api` is its HTTP status with one body, sent as `application/
 - 404 for an unknown record id or an unknown path under `/api`;
 - 405 for a method the route does not serve, with `Allow` naming the one it does;
 - 403 for a request whose `Host` is not one the pane answers, on any path;
-- 422 for a parameter that does not validate;
+- 422 for a parameter the route does not take, or a value outside what it allows;
 - 500 when anything fails while answering; nothing of the error reaches the reply, and the API's terminal keeps it.
+
+The owner's routes are under `/api/owner` and answer only on `http://helm-cp.localhost:<port>`: `POST unlock`, `GET session`, `GET targets/{id}`, `POST previews`, `POST writes` and `POST lock`. Each POST takes an `application/x-www-form-urlencoded` body, the form the API document names, and every POST is checked at the route, in this order: host, origin, `Sec-Fetch-Site`, rate (20 owner POSTs a minute), content type, length (8192 bytes at most), then, except on unlock, the login, then the body, the CSRF token (every POST but unlock) and, on a write, the one-time confirmation its preview gave, which is spent before `harness owner` runs. The two reads check the host, then `Sec-Fetch-Site`, then, for `targets`, the login. A refused call is the problem body with a `reason`, the check's own word, such as `csrf` or `confirm spent`; a refusal of `harness owner` is a 409 with `reason` `cli` and the CLI's own reason in `detail`. Without a key, `lock`, `previews` and `writes` answer 405 and `unlock`, `session` and `targets` 404.
 
 Three replies under `/api` come from Vite, not the API, so none of them is a problem body:
 
@@ -138,7 +150,7 @@ harness/bin/harness web unlock
 
 ```text
 Unlock code: XXXX-XXXX-XXXX-XXXX
-Valid for 5 minutes, once. Type it at http://helm-cp.localhost:<port>/owner/unlock
+Valid for 5 minutes, once. Type it at http://helm-cp.localhost:<port>/unlock
 ```
 
 It refuses, exit 2, and prints no code, when that Control Plane is not running (`the Control Plane of this project is not running for <memory>; start it with: harness web (with the same --memory, if you used one), then run unlock again`). A settings file that is not a JSON object is refused the same way, exit 2, with the `harness web` sentence for it. So is a setting that is no valid value, such as a `--memory` that is no memory folder: `harness web unlock: <setting>: <reason>; harness web unlock --help says what each option takes`, the setting named as it was typed. A key exported in the shell, and a `HARNESS_WEB_WORKSPACE_ROOT` that names another folder than the project, are refused the same way, with the `harness web` sentence for each. A Docker that does not answer reads as not running; `harness web` then names what is wrong with it.
@@ -155,7 +167,7 @@ Each write is a preview first. You confirm it within 10 minutes, and it runs onc
 
 ## Lock and stop
 
-- **Lock:** press Lock at the top of the Waiting for you page (`http://helm-cp.localhost:<port>/waiting`). Only that page shows it. The login ends; the pane keeps running for reading.
+- **Lock:** press Lock in the line under the top bar, on any screen opened at `http://helm-cp.localhost:<port>`; the Unlock screen then says the login has ended. The Waiting for you page the server still draws (`http://helm-cp.localhost:<port>/waiting`) keeps its own Lock. The login ends; the pane keeps running for reading.
 - **Stop:** press Ctrl-C in the terminal that runs `harness web`; a SIGTERM, or closing that terminal, stops it the same way. Compose stops both containers and `harness web` empties its owner-calls folder. A stop ends the login. The next start needs a new code.
 
 ## Several panes, one per project and memory folder

@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Access
+         * @description Answers on every local host, so a screen anywhere can say where the owner unlocks; it reads no cookie and carries no token.
+         */
+        get: operations["access_api_access_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/actions": {
         parameters: {
             query?: never;
@@ -157,6 +177,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/lock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Login
+         * @description Ends this login for both doors and clears its cookie.
+         */
+        post: operations["end_login_api_owner_lock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/previews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Preview
+         * @description A dry run of the owner's action, and a confirm token bound to this login, this action and this preview.
+         */
+        post: operations["make_preview_api_owner_previews_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Owner Session
+         * @description This browser's login, for a same-origin fetch on the owner host.
+         */
+        get: operations["read_owner_session_api_owner_session_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/targets/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Target
+         * @description What an owner reply to this record binds to; a record nothing binds to is not found and leaves no log line.
+         */
+        get: operations["read_target_api_owner_targets__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Login
+         * @description The first valid code wins: the reply is the new login, its cookie set; a refused code names why, and no CSRF is asked of it.
+         */
+        post: operations["start_login_api_owner_unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/writes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Write
+         * @description The confirm token is spent before the CLI runs, so a double click writes once; memory is read again after every write the
+         *     gate admitted, before either answer, so the next read shows what the CLI saw.
+         */
+        post: operations["make_write_api_owner_writes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/questions": {
         parameters: {
             query?: never;
@@ -183,6 +324,26 @@ export interface paths {
         };
         /** Question Record */
         get: operations["question_record_api_questions__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Records
+         * @description Every kind in one collection, for search: a list across kinds has no record address of its own.
+         */
+        get: operations["records_api_records_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -246,6 +407,43 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccessReply
+         * @description Whether owner writes are on, for a screen on any host; it says nothing about any login.
+         */
+        AccessReply: {
+            /**
+             * Env File
+             * @description The .env file the owner key goes in, given only when writes are off.
+             */
+            env_file: string | null;
+            /**
+             * Writes
+             * @enum {string}
+             */
+            writes: "on" | "off";
+        };
+        /** AnswerForm */
+        AnswerForm: {
+            /** Csrf */
+            csrf: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "answer";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "approve" | "answer" | "partial";
+            /** Question Id */
+            question_id: string;
+            /** Rec Tag */
+            rec_tag: string;
+            /** Words */
+            words?: string;
+        };
         /** AnswerReply */
         AnswerReply: {
             /** Answered At */
@@ -262,12 +460,107 @@ export interface components {
              */
             text: string;
         };
+        /** CliPreview */
+        CliPreview: {
+            /**
+             * Answer
+             * @default
+             */
+            answer: string;
+            /**
+             * Files
+             * @default []
+             */
+            files: string[];
+            /**
+             * Source
+             * @default
+             */
+            source: string;
+            /**
+             * Statement
+             * @default
+             */
+            statement: string;
+        };
+        /** CliRecord */
+        CliRecord: {
+            /**
+             * Commit
+             * @default
+             */
+            commit: string;
+            /**
+             * Id
+             * @default
+             */
+            id: string;
+            /**
+             * Step
+             * @default
+             */
+            step: string;
+        };
+        /** CliResult */
+        CliResult: {
+            /**
+             * Answered
+             * @default []
+             */
+            answered: string[];
+            /**
+             * Commits
+             * @default []
+             */
+            commits: string[];
+            /**
+             * Current Rec Tag
+             * @default
+             */
+            current_rec_tag: string;
+            /**
+             * Echo
+             * @default
+             */
+            echo: string;
+            preview?: components["schemas"]["CliPreview"] | null;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Rec Tag
+             * @default
+             */
+            rec_tag: string;
+            /**
+             * Records
+             * @default []
+             */
+            records: components["schemas"]["CliRecord"][];
+            /**
+             * Released
+             * @default []
+             */
+            released: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "written" | "refused" | "stopped" | "preview";
+        };
         /** CollectionReply */
         CollectionReply: {
             /** Items */
             items: components["schemas"]["RecordReply"][];
         };
         JsonValue: unknown;
+        /** LockForm */
+        LockForm: {
+            /** Csrf */
+            csrf: string;
+        };
         /** MemoryReply */
         MemoryReply: {
             /**
@@ -281,8 +574,46 @@ export interface components {
             name: string;
             reload_failure: components["schemas"]["ReloadFailureReply"] | null;
         };
+        /** OwnerSessionReply */
+        OwnerSessionReply: {
+            /**
+             * Csrf
+             * @description This login's CSRF token, which every owner POST but unlock posts back; null when locked.
+             */
+            csrf: string | null;
+            /**
+             * Ends At
+             * @description When this login ends at the latest; null when locked.
+             */
+            ends_at: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "locked" | "unlocked";
+        };
+        PreviewForm: components["schemas"]["AnswerForm"] | components["schemas"]["VerdictForm"];
+        /** PreviewReply */
+        PreviewReply: {
+            /**
+             * Confirm
+             * @description Lets this login write exactly this preview, once, within 10 minutes; posted back as issued.
+             */
+            confirm: string;
+            result: components["schemas"]["CliResult"];
+        };
         /** Problem */
         Problem: {
+            /**
+             * Detail
+             * @description The CLI's own reason, as it wrote it; sent only with reason cli.
+             */
+            detail?: string | null;
+            /**
+             * Reason
+             * @description The owner check that refused the request; only an owner route sends it.
+             */
+            reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli") | null;
             /** Status */
             status: number;
             /** Title */
@@ -339,11 +670,16 @@ export interface components {
             related: components["schemas"]["RelatedRecord"][];
             /** Sections */
             sections: components["schemas"]["Section"][];
+            /**
+             * Statement
+             * @description A decision's statement, its Decision section; null for every other kind. The record's text, whole.
+             */
+            statement: string | null;
             /** Status */
             status: string | null;
             /**
              * Title
-             * @description The title the record writes, or null when it writes none. The record's text, whole.
+             * @description The title the record writes, or null when it writes none; a decision whose heading only repeats its statement writes none. The record's text, whole.
              */
             title: string | null;
         };
@@ -379,11 +715,16 @@ export interface components {
              * @enum {string}
              */
             relation: "tasks" | "questions" | "decisions" | "escalations" | "evidence" | "actions" | "mentioned_in";
+            /**
+             * Statement
+             * @description A decision's statement, its Decision section; null for every other kind. The record's text, whole.
+             */
+            statement: string | null;
             /** Status */
             status: string | null;
             /**
              * Title
-             * @description The title the record writes, or null when it writes none. The record's text, whole.
+             * @description The title the record writes, or null when it writes none; a decision whose heading only repeats its statement writes none. The record's text, whole.
              */
             title: string | null;
         };
@@ -399,6 +740,44 @@ export interface components {
              * @description The type of the error the re-read ended with.
              */
             error: string;
+        };
+        /**
+         * ReplyTargetReply
+         * @description What an owner reply to a record binds to; `bound_kind` and `id` let the screen link the records, and every word it shows is its own.
+         */
+        ReplyTargetReply: {
+            /** Bound Id */
+            bound_id: string;
+            /**
+             * Bound Kind
+             * @enum {string}
+             */
+            bound_kind: "task" | "question" | "decision" | "escalation" | "evidence" | "action";
+            /** Bound Section */
+            bound_section: string;
+            /**
+             * Bound Text
+             * @description The bound section's text, whole.
+             */
+            bound_text: string;
+            /**
+             * Digest Day
+             * @description The day of the open digest that lists the bound decision, or null.
+             */
+            digest_day: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Rec Tag
+             * @description The rec-tag of the bound section's raw text, rec:none when it has none; posted back as read.
+             */
+            rec_tag: string;
+            /** Recommends */
+            recommends: boolean;
+            /** Type */
+            type: ("escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision") | "open-question";
+            /** Verdict */
+            verdict: boolean;
         };
         /** Section */
         Section: {
@@ -417,6 +796,79 @@ export interface components {
             /** Pr Url Base */
             pr_url_base: string | null;
         };
+        /** UnlockForm */
+        UnlockForm: {
+            /** Code */
+            code: string;
+        };
+        /** VerdictForm */
+        VerdictForm: {
+            /** Csrf */
+            csrf: string;
+            /** Decision Id */
+            decision_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "verdict";
+            /** Rec Tag */
+            rec_tag: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "ok" | "no" | "clarify";
+            /** Words */
+            words?: string;
+        };
+        /** WriteAnswerForm */
+        WriteAnswerForm: {
+            /** Confirm */
+            confirm: string;
+            /** Csrf */
+            csrf: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "answer";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "approve" | "answer" | "partial";
+            /** Question Id */
+            question_id: string;
+            /** Rec Tag */
+            rec_tag: string;
+            /** Words */
+            words?: string;
+        };
+        WriteForm: components["schemas"]["WriteAnswerForm"] | components["schemas"]["WriteVerdictForm"];
+        /** WriteVerdictForm */
+        WriteVerdictForm: {
+            /** Confirm */
+            confirm: string;
+            /** Csrf */
+            csrf: string;
+            /** Decision Id */
+            decision_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "verdict";
+            /** Rec Tag */
+            rec_tag: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "ok" | "no" | "clarify";
+            /** Words */
+            words?: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -426,6 +878,53 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    access_api_access_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     action_collection_api_actions_get: {
         parameters: {
             query?: never;
@@ -455,6 +954,15 @@ export interface operations {
             };
             /** @description Method Not Allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -542,7 +1050,13 @@ export interface operations {
     };
     decision_collection_api_decisions_get: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: string[];
+                by?: ("owner" | "product" | "lead" | "default" | "inferred") | null;
+                q?: string | null;
+                sort?: ("id" | "status" | "created" | "by" | "question" | "title" | "-id" | "-status" | "-created" | "-by" | "-question" | "-title") | null;
+                limit?: number | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -569,6 +1083,15 @@ export interface operations {
             };
             /** @description Method Not Allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -690,6 +1213,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description Internal Server Error */
             500: {
                 headers: {
@@ -797,6 +1329,15 @@ export interface operations {
             };
             /** @description Method Not Allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -929,9 +1470,559 @@ export interface operations {
             };
         };
     };
-    question_collection_api_questions_get: {
+    end_login_api_owner_lock_post: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["LockForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerSessionReply"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Length Required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    make_preview_api_owner_previews_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["PreviewForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewReply"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Length Required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_owner_session_api_owner_session_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerSessionReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_target_api_owner_targets__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyTargetReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_login_api_owner_unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["UnlockForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerSessionReply"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Length Required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    make_write_api_owner_writes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["WriteForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Length Required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    question_collection_api_questions_get: {
+        parameters: {
+            query?: {
+                module?: string | null;
+                status?: string[];
+                priority?: ("P0" | "P1" | "P2" | "P3" | "none") | null;
+                blocking?: boolean | null;
+                q?: string | null;
+                sort?: ("id" | "status" | "created" | "priority" | "blocking" | "module" | "task" | "title" | "-id" | "-status" | "-created" | "-priority" | "-blocking" | "-module" | "-task" | "-title") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -958,6 +2049,15 @@ export interface operations {
             };
             /** @description Method Not Allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1043,6 +2143,66 @@ export interface operations {
             };
         };
     };
+    records_api_records_get: {
+        parameters: {
+            query?: {
+                id?: string[];
+                q?: string | null;
+                limit?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CollectionReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     settings_api_settings_get: {
         parameters: {
             query?: never;
@@ -1092,7 +2252,13 @@ export interface operations {
     };
     task_collection_api_tasks_get: {
         parameters: {
-            query?: never;
+            query?: {
+                module?: string | null;
+                status?: string[];
+                iteration?: string | null;
+                retired?: boolean | null;
+                sort?: ("priority" | "created" | "-created" | "id" | "-id") | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1119,6 +2285,15 @@ export interface operations {
             };
             /** @description Method Not Allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

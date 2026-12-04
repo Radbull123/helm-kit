@@ -78,7 +78,7 @@ PAGE_SECONDS = 30  # the first page load waits for Vite to pre-bundle Vue and it
 FETCH_SECONDS = 10  # a reply through Vite's proxy, the first one compiling nothing
 CONNECT_SECONDS = 2  # a loopback connect answers at once or is refused
 URL_LINE = re.compile(r"^Control Plane: http://127\.0\.0\.1:(\d+)/$", re.MULTILINE)
-UNLOCK_URL = re.compile(r"Type it at http://helm-cp\.localhost:(\d+)/owner/unlock")
+UNLOCK_URL = re.compile(r"Type it at http://helm-cp\.localhost:(\d+)/unlock")
 UNLOCK_CODE = re.compile(r"^Unlock code: (\S+)$", re.MULTILINE)
 
 

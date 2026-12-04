@@ -12,9 +12,10 @@ from harness_control_plane.memory.graph import MemoryIndex
 from harness_control_plane.memory.records import Record, text_list
 from harness_control_plane.memory.rectag import OWN_SECTION_OF_KIND
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.api.record_keys import PRIORITY_FILTERS, priority_group
 from harness_control_plane.screens import tokens
 from harness_control_plane.screens.tokens import TextToken
-from harness_control_plane.screens.views import PENDING_REVIEW, PRIORITY_FILTERS, RecordView, ReplyType, TextSection, WaitingItem, WaitingType, is_open_question, priority_group, shown_sections
+from harness_control_plane.screens.views import PENDING_REVIEW, RecordView, ReplyType, TextSection, WaitingItem, WaitingType, is_open_question, shown_sections
 
 WAITING_TYPES: tuple[WaitingType, ...] = get_args(WaitingType)
 OPEN_QUESTION: ReplyType = "open-question"

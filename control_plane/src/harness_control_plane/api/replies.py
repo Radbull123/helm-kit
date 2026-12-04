@@ -24,7 +24,9 @@ class RecordRef(FrozenModel):
 
 class RecordSummary(RecordRef):
     module: str
-    title: str | None = Field(description="The title the record writes, or null when it writes none. " + WHOLE_TEXT)
+    title: str | None = Field(description="The title the record writes, or null when it writes none; a decision whose heading only "
+                                          "repeats its statement writes none. " + WHOLE_TEXT)
+    statement: str | None = Field(description="A decision's statement, its Decision section; null for every other kind. " + WHOLE_TEXT)
     status: str | None
     recorded_at: str | None
     created_at: str | None
@@ -76,3 +78,10 @@ class MemoryReply(FrozenModel):
 class SettingsReply(FrozenModel):
     pr_url_base: str | None
     pr_repo_name: str
+
+
+class AccessReply(FrozenModel):
+    """Whether owner writes are on, for a screen on any host; it says nothing about any login."""
+
+    writes: Literal["on", "off"]
+    env_file: str | None = Field(description="The .env file the owner key goes in, given only when writes are off.")

@@ -1,10 +1,10 @@
 ---
-schema_version: "1.3"
+schema_version: "1.4"
 status: approved         # a later change goes through an RFC (section 12)
-updated: 2026-11-25
+updated: 2026-12-03
 approved_by: human:owner
 ---
-# STANDARD v1.3 — memory layout and record formats
+# STANDARD v1.4 — memory layout and record formats
 ## 1. Purpose
 - The memory is the project's memory repository, the single source of truth for every Helm and team session. This file fixes where each thing lives there and what each record looks like. Every team, Helm and every sub-agent follows it. Native agent memory may cache facts, but it is never the only place a decision lives.
 - `schema_version` is `MAJOR.MINOR` (section 12). Each dossier names the version it follows.
@@ -59,7 +59,7 @@ the project's memory repository/
 | Progress block | The team lead |
 | Dossier, domain, `ext/` | The team lead, or a sub-agent inside its lead's module |
 | New features and iterations, `summary` | The team lead; Helm for delegated features |
-| Feature `status`, `priority` | The team lead; Helm for priorities it decides and for delegated features |
+| Feature `status`, `priority`, `labels`, `severity` | The team lead; Helm for priorities it decides and for delegated features |
 | `passes_review` | The lead, through the CLI, from the reviewer's result |
 | Evidence, action | Whoever checks or acts, through the CLI |
 | `artifact_rev` | The CLI, when evidence is written |
@@ -203,10 +203,11 @@ Envelope without `id` (the file name is its key). Files are never edited; a late
 - Top level: `schema_version` · `module` · `feature_prefix` · `summary` (short "Where we are" text) · `iterations[]` · `features[]`.
 - Iteration: `id` · `goal` · `done_when` (one sentence, an observable outcome) · `acceptance` (optional) · `artifact_rev` (required when `acceptance` exists) · `legacy_ids` (optional; may be a bare task name, `["<old-task>"]`).
 - Feature: `id` · `iteration` · `title` · `status` (`pending` · `in_progress` · `blocked` · `done`) · `priority` (integer, 1 runs first) · `depends_on` (feature ids) · `parallel_with` (feature ids) · `acceptance` · `decision_refs` · `passes_review` (bool) · `artifact_rev` · `legacy_ids`.
+- Optional on a feature (absent means none; the CLI never writes an empty `labels` or a null `severity`): `labels` (lower-case words or kebab-case words such as `control-plane`, suggested from use by `harness labels`) · `severity` (`critical` · `major` · `minor` · `trivial`: the technical impact of a defect on the system's functionality and stability, kept apart from `priority`, the business urgency).
 - Each `acceptance` item is `"<AC-id>: <text>"`. The iteration holds the full AC set; a feature repeats verbatim (same id, same text) the ACs it delivers.
 - `artifact_rev` is the SHA of the repo the item changes (the project's main repository for a product module, the memory repository for helm), set by the CLI when evidence is written: on every feature and iteration whose `acceptance` holds the evidence's criterion.
 - Reserved, optional (Phase 3): `initiative`, `weight` (`S`·`M`·`L`·`XL`), `window {start, end}`, `outcome`.
-- Agents add new features and iterations directly and write `summary`. In an existing feature, `status`, `priority`, `passes_review` and `artifact_rev` change only through the CLI. Any other field changes only with a decision that names the change.
+- Agents add new features and iterations directly, without labels or severity, and write `summary`. In an existing feature, `status`, `priority`, `passes_review`, `artifact_rev`, `labels` and `severity` change only through the CLI. Any other field changes only with a decision that names the change.
 - A feature is `done` only with `passes_review: true` and `pass` evidence for each of its acceptance items at its `artifact_rev`.
 - An iteration has no status field. It is done when every feature in it is done and each item in its own `acceptance` has `pass` evidence at the iteration's `artifact_rev`.
 
@@ -394,5 +395,7 @@ behind every section is one you can open.
   digest's Owner records table (§6.7), and `control-pane` as a `recorded_by` value (§5).
 - 1.3 — a progress block per loop stop (§2, §6.11), helm-kit's D-T-0103 and D-T-0104. Minor bump: an optional new
   occasion for an existing record (§12).
+- 1.4 — optional labels and severity on a feature, set only through the CLI (§3, §6.10), helm-kit's D-T-0079 and
+  D-T-0113. Minor bump: two optional fields of an existing record (§12).
 
 Every later version is this project's own: add a line here, and name the decision that approved it.

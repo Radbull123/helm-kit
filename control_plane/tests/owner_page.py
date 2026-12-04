@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import LOOPBACK, PUBLIC_PORT, TEST_OWNER_KEY, control_plane_app
 from harness_control_plane.layout import ProjectLocations
-from harness_control_plane.origin import UNLOCK_PATH
 from harness_control_plane.owner.keys import KEY_NAME, OWNER_HOST_NAME, OwnerKey
 from harness_control_plane.owner.runner import OwnerRunner
 from harness_control_plane.owner.unlock import UnlockCodes
@@ -20,6 +19,7 @@ FORM_TYPE = "application/x-www-form-urlencoded"
 CSRF_FIELD = re.compile(r'name="csrf" value="([^"]+)"')
 WRITE_FORM = re.compile(r'<form method="post" action="/owner/write">(.*?)</form>', re.DOTALL)
 HIDDEN_FIELD = re.compile(r'<input type="hidden" name="([^"]+)" value="([^"]*)">')
+SERVER_UNLOCK_PATH = "/owner/unlock"  # the unlock page the server still draws, where its form posts the code
 FIXED_NOW = 1_800_000_000.0  # a clock that never moves: a code minted at it is valid from the app's first second
 
 
@@ -62,6 +62,6 @@ def unlocked_page(locations: ProjectLocations, runner: OwnerRunner, port: int = 
     app = control_plane_app(locations, port, runner=runner, clock=lambda: FIXED_NOW)
     page = OwnerPage(TestClient(app, base_url=f"http://{LOOPBACK}:{port}", raise_server_exceptions=False), port)
     code = UnlockCodes(OwnerKey.from_text(TEST_OWNER_KEY)).mint(FIXED_NOW)
-    granted = page.post(UNLOCK_PATH, {"code": code})
+    granted = page.post(SERVER_UNLOCK_PATH, {"code": code})
     assert granted.status_code == 200, granted.text
     return page

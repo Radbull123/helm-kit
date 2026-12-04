@@ -1,5 +1,4 @@
-"""Turns a missing view, an unknown path, a refused request and a crash into replies: the one problem body under /api/, the
-framed page elsewhere."""
+"""Turns a missing view, an unknown path, a refused request, an owner refusal and a crash into replies: the one problem body under /api/, the framed page elsewhere."""
 
 from __future__ import annotations
 
@@ -10,7 +9,9 @@ from starlette.exceptions import HTTPException
 from starlette.status import HTTP_404_NOT_FOUND, HTTP_422_UNPROCESSABLE_CONTENT, HTTP_500_INTERNAL_SERVER_ERROR
 
 from harness_control_plane.api.problems import problem_response
+from harness_control_plane.contract import PAGE_SECURITY_HEADERS
 from harness_control_plane.memory.cache import IndexCache
+from harness_control_plane.owner.refusal import REFUSED_PREFIX, OwnerRefused
 from harness_control_plane.screens import pages
 from harness_control_plane.screens.pages import Drawn, PageDrawer
 from harness_control_plane.screens.waiting import waiting_total
@@ -65,6 +66,14 @@ async def invalid_request(request: Request, error: RequestValidationError) -> Re
     return await request_validation_exception_handler(request, error)
 
 
+async def owner_refused(request: Request, error: OwnerRefused) -> Response:
+    """Under /api the problem names the check that refused; a page answers as it always has, `refused: <reason>` with the page headers."""
+    refusal = error.refusal
+    if is_api_path(request.url.path):
+        return problem_response(refusal.status_code, reason=refusal.reason)
+    return await http_exception_handler(request, HTTPException(refusal.status_code, REFUSED_PREFIX + refusal.reason, PAGE_SECURITY_HEADERS))
+
+
 def view_not_found(request: Request, error: ViewNotFound) -> Response:
     return not_found(request)
 
@@ -72,5 +81,6 @@ def view_not_found(request: Request, error: ViewNotFound) -> Response:
 def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(HTTPException, http_error)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, invalid_request)  # type: ignore[arg-type]
+    app.add_exception_handler(OwnerRefused, owner_refused)  # type: ignore[arg-type]
     app.add_exception_handler(ViewNotFound, view_not_found)  # type: ignore[arg-type]
     app.add_exception_handler(Exception, server_error)

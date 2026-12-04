@@ -13,8 +13,21 @@ export type SettingsReply = Schemas['SettingsReply'];
 export type RecordKind = RecordRef['kind'];
 // The server's RecordSummary is a base class, which the document does not name; a related row and a record both are one.
 export type RecordSummary = Omit<RecordReply, 'sections' | 'answer' | 'related' | 'mentions' | 'prs'>;
-export type RecordApiPath = Extract<keyof paths, `/api/${string}/{record_id}`>;
+// The owner's target read shares the record routes' path shape but is no collection of records.
+export type RecordApiPath = Exclude<Extract<keyof paths, `/api/${string}/{record_id}`>, `/api/owner/${string}`>;
 export type RecordCollection = RecordApiPath extends `/api/${infer Collection}/{record_id}` ? Collection : never;
+export type CollectionReply = Schemas['CollectionReply'];
+// The query each listed collection documents, named from the generated document, so a parameter the API drops stops vue-tsc.
+export interface ListQueries {
+  readonly tasks: NonNullable<paths['/api/tasks']['get']['parameters']['query']>;
+  readonly questions: NonNullable<paths['/api/questions']['get']['parameters']['query']>;
+  readonly decisions: NonNullable<paths['/api/decisions']['get']['parameters']['query']>;
+}
+export type ListedCollection = keyof ListQueries;
+export type TaskListQuery = ListQueries['tasks'];
+export type QuestionListQuery = ListQueries['questions'];
+export type DecisionListQuery = ListQueries['decisions'];
+export type RecordListQuery = NonNullable<paths['/api/records']['get']['parameters']['query']>;
 
 export interface Resource<Value> {
   readonly key: readonly unknown[];
@@ -32,4 +45,24 @@ export function settingsResource(): Resource<SettingsReply> {
 export function recordResource(collection: RecordCollection, id: string): Resource<RecordReply> {
   const path: RecordApiPath = `/api/${collection}/{record_id}`;
   return { key: ['record', collection, id], load: (signal) => api.GET(path, { params: { path: { record_id: id } }, signal }) };
+}
+
+type ListLoaders = {
+  readonly [Collection in ListedCollection]: (query: ListQueries[Collection], signal: AbortSignal) => Promise<ReplyOutcome<CollectionReply>>
+};
+// One loader per listed collection, each typed by its own route's query; the mapped type keeps a collection and its query
+// together, so the generic call below needs no cast.
+const LIST_LOADERS: ListLoaders = {
+  tasks: (query, signal) => api.GET('/api/tasks', { params: { query }, signal }),
+  questions: (query, signal) => api.GET('/api/questions', { params: { query }, signal }),
+  decisions: (query, signal) => api.GET('/api/decisions', { params: { query }, signal }),
+};
+
+export function collectionResource<Collection extends ListedCollection>(collection: Collection, query: ListQueries[Collection]): Resource<CollectionReply> {
+  const load = LIST_LOADERS[collection];
+  return { key: ['collection', collection, query], load: (signal) => load(query, signal) };
+}
+
+export function recordsResource(query: RecordListQuery): Resource<CollectionReply> {
+  return { key: ['records', query], load: (signal) => api.GET('/api/records', { params: { query }, signal }) };
 }

@@ -1,0 +1,101 @@
+// What the owner screens say when the API refuses: one sentence per refusal reason, each naming what to do next, written here and
+// not by the server; the unlock sentences are the ones the server's unlock page wrote.
+import type { ApiProblem } from '../api/client';
+import type { ReplyTargetReply } from '../api/owner';
+import { problemSentence } from '../api/problems';
+import type { components } from '../api/types.gen';
+import type { ClosedReason, ReplyChoice } from './replyOffer';
+
+/** The checks an owner route names when it refuses, as the generated document states them. */
+export type RefusalReason = NonNullable<components['schemas']['Problem']['reason']>;
+type GateReason = Exclude<RefusalReason, 'cli'>;
+
+export const CODE_EXAMPLE = '7R2K-9DPA-M4QX-H1TB';
+const SPENT_CODE_LINE = 'This code was used or has expired: run harness web unlock again.';
+const RELOAD_LINE = 'The Control Plane could not read this request. Reload the page and try again.';
+const NOTHING_WRITTEN_LINE = 'Nothing was written.';
+export const NO_ANSWER_LINE = "The Control Plane did not answer, so nothing is known about this attempt. Open Waiting for you to see the item's state.";
+const LOGIN_NO_ANSWER_LINE = 'The Control Plane did not answer, so nothing is known about this attempt. Reload the page to see whether you are unlocked.';
+export const NO_ANSWER_HEADING = 'Outcome unknown';
+export const NO_ANSWER_BOX_LABEL = 'What you sent';
+const HTTP_SERVER_ERROR_FIRST = 500;
+
+/** A write that got no answer, or a crash no gate named, may have landed: only a refusal that names its reason proves nothing was written. */
+export function leavesOutcomeUnknown(problem: ApiProblem): boolean {
+  return problem.kind === 'server-down' || (problem.kind === 'refused' && problem.reason === undefined && problem.status >= HTTP_SERVER_ERROR_FIRST);
+}
+
+function gateSentences(ownerOrigin: string): Readonly<Record<GateReason, string>> {
+  const wrongPlace = `Owner actions work only on ${ownerOrigin}. Open the page there.`;
+  return {
+    host: wrongPlace,
+    origin: wrongPlace,
+    'fetch site': wrongPlace,
+    'rate limit': 'Too many owner requests in a minute. Wait a minute and try again.',
+    'content type': RELOAD_LINE,
+    'length required': RELOAD_LINE,
+    'too large': 'That is more than the Control Plane takes at once. Shorten your words and try again.',
+    session: 'Your owner login has ended. Unlock again to go on.',
+    form: 'The Control Plane could not read this form. Reload the page and try again.',
+    csrf: "This page's owner token is out of date. Reload the page and try again.",
+    confirm: 'This confirmation does not match the preview, or is older than 10 minutes. Preview again.',
+    'confirm spent': "This confirmation was already used. Open Waiting for you to see the item's state.",
+    malformed: `That is not an unlock code. A code has 16 letters and digits in four groups, like ${CODE_EXAMPLE}.`,
+    forged: SPENT_CODE_LINE,
+    expired: SPENT_CODE_LINE,
+    used: SPENT_CODE_LINE,
+    'login active': 'A login is already active. Lock it first, or wait until it ends.',
+  };
+}
+
+// Owner actions are POSTs and are never retried: with no answer nothing is known, so the sentence says where to look.
+export function refusalSentence(problem: ApiProblem, ownerOrigin: string): string {
+  if (problem.kind === 'server-down') return NO_ANSWER_LINE;
+  if (problem.kind !== 'refused' || problem.reason === undefined) return problemSentence(problem);
+  if (problem.reason === 'cli') return `${problem.detail ?? ''} ${NOTHING_WRITTEN_LINE}`.trim();
+  const sentences: Readonly<Record<string, string>> = gateSentences(ownerOrigin);
+  const known = Object.hasOwn(sentences, problem.reason) ? sentences[problem.reason] : undefined;
+  return known ?? problemSentence(problem);
+}
+
+/** An unlock or a lock has no item to look at: with no answer, the login's own state is what to read. */
+export function loginRefusalSentence(problem: ApiProblem, ownerOrigin: string): string {
+  return problem.kind === 'server-down' ? LOGIN_NO_ANSWER_LINE : refusalSentence(problem, ownerOrigin);
+}
+
+/** The server pages' read-only line, word for word, so both doors say the same. */
+export function readOnlyLine(envFile: string | null): string {
+  return `Read-only. Answering here is off: it needs the owner-writes package and HELM_CONTROL_PLANE_ENCRYPTION_KEY in ${envFile ?? '.env'}.`;
+}
+
+export interface ReplyWords {
+  readonly heading: string;
+  readonly approveBox: string;
+  readonly ownLabel: string;
+  readonly hint: string;
+}
+
+const CONFIRM_NEXT = 'You confirm on the next step; nothing is written before that.';
+export const ANSWER_WORDS: ReplyWords = {
+  heading: 'Your answer', approveBox: 'The team recommends', ownLabel: 'Or write your own',
+  hint: `Answer closes the question with your words as your decision. A note goes to the team and the question stays open. ${CONFIRM_NEXT}`,
+};
+export const VERDICT_WORDS: ReplyWords = {
+  heading: 'Your verdict', approveBox: 'This decision waits for your approval', ownLabel: 'Not right? Say what holds instead, or what is unclear',
+  hint: `Reject replaces this decision with your words. Clarify sends it back and keeps it pending. ${CONFIRM_NEXT}`,
+};
+export const CHOICE_LABELS: Readonly<Record<ReplyChoice, string>> = {
+  approve: 'Approve', ok: 'Confirm', answer: 'Answer and close', partial: 'Send as note, keep open', no: 'Reject with these words', clarify: 'Ask to clarify',
+};
+export const CLOSED_LINES: Readonly<Record<ClosedReason, string>> = {
+  'no-bound-text': "No bound text to approve: answer this one in Helm's chat.",
+  'not-open': "Not open yet. A verdict becomes possible when Helm's next daily digest lists this decision.",
+};
+export const NO_RECOMMENDATION_LINE = 'The team gave no recommendation, so there is nothing to approve.';
+export const STOPPED_LINE = 'Part of this was written. Open the item in Waiting for you and preview it again; the write finishes the missing steps. Tell Helm.';
+
+export function bindingLine(target: ReplyTargetReply): string {
+  const digest = target.digest_day === null ? '' : ` Digest ${target.digest_day}.`;
+  return `Your answer binds to the "${target.bound_section}" text of ${target.bound_id}, version ${target.rec_tag}. `
+    + `If that text changes before you confirm, the write is refused and you see the new text.${digest}`;
+}

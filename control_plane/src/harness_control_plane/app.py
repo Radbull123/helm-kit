@@ -11,6 +11,7 @@ from functools import partial
 
 from fastapi import FastAPI
 
+from harness_control_plane.api.owner_routes import owner_api_router
 from harness_control_plane.api.problems import api_openapi
 from harness_control_plane.api.routes import api_router as record_api_router
 from harness_control_plane.memory.cache import IndexCache
@@ -72,6 +73,7 @@ def create_app(settings: WebSettings, origin: PublicOrigin, *, runner: OwnerRunn
     install_error_handlers(app)
     app.include_router(page_router)
     app.include_router(record_api_router)
+    app.include_router(owner_api_router)
     app.include_router(unlock_router)
     app.include_router(owner_router)
     app.add_middleware(HostGate, origin=origin)

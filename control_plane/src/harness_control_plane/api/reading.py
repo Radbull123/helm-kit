@@ -5,17 +5,19 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from harness_control_plane.api.listing import ListingRules, listed
 from harness_control_plane.api.replies import (AnswerReply, CollectionReply, MemoryReply, RecordRef, RecordReply, RecordSummary, RelatedRecord,
                                               ReloadFailureReply, Section, SettingsReply)
 from harness_control_plane.memory.cache import ReloadFailure
 from harness_control_plane.memory.graph import MemoryIndex, pr_numbers_of
 from harness_control_plane.memory.records import Kind, Record
+from harness_control_plane.models import FrozenModel
 from harness_control_plane.settings import WebSettings
 
 
 def summary_of(record: Record) -> RecordSummary:
     """A record's own fields as a reply names them; a value the record leaves out is null, never ""."""
-    return RecordSummary(id=record.id, kind=record.kind, module=record.module, title=record.own_title,
+    return RecordSummary(id=record.id, kind=record.kind, module=record.module, title=record.own_title, statement=record.statement,
                          status=record.status or None, recorded_at=record.recorded_at or None,
                          created_at=record.created_at or None, created_source=record.created_source, fields=record.front)
 
@@ -65,9 +67,19 @@ def record_reply(index: MemoryIndex, record: Record) -> RecordReply:
                        prs=pr_numbers_of(index, record))
 
 
-def collection_reply(index: MemoryIndex, kind: Kind) -> CollectionReply:
-    """In the order memory lists them: file-name order, roadmap order for tasks."""
-    return CollectionReply(items=[record_reply(index, record) for record in index.records.values() if record.kind == kind])
+def listed_reply(index: MemoryIndex, records: list[Record], query: FrozenModel, rules: ListingRules) -> CollectionReply:
+    """Listed before any reply is built, so a cut list is never rendered whole; with no filter, in memory's order."""
+    return CollectionReply(items=[record_reply(index, record) for record in listed(records, query, rules)])
+
+
+def collection_reply(index: MemoryIndex, kind: Kind, query: FrozenModel, rules: ListingRules) -> CollectionReply:
+    of_kind = [record for record in index.records.values() if record.kind == kind]
+    return listed_reply(index, of_kind, query, rules)
+
+
+def records_reply(index: MemoryIndex, query: FrozenModel, rules: ListingRules) -> CollectionReply:
+    """Every kind at once, in memory's order: tasks, questions, decisions, escalations, evidence, actions."""
+    return listed_reply(index, list(index.records.values()), query, rules)
 
 
 def moment_of(seconds: float) -> datetime:

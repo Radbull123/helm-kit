@@ -8,6 +8,16 @@ export const QUESTIONS_PATH = '/questions';
 export const DECISIONS_PATH = '/decisions';
 export const WAITING_PATH = '/waiting';
 export const SEARCH_PATH = '/search';
+// Where the owner gives verdicts on decisions: the waiting screen the server still draws, cut to decisions and held defaults.
+export const WAITING_DECISIONS_PATH = '/waiting?type=decision&type=held-default';
+export const UNLOCK_PATH = '/unlock';
+/** The query the access line's Lock leaves on the Unlock screen, so the screen says the login ended. */
+export const UNLOCK_ENDED_QUERY = 'ended';
+export const REPLY_ROUTE_PATH = '/reply/:id';
+
+export function replyPath(id: string): string {
+  return `/reply/${encodeURIComponent(id)}`;
+}
 
 // Each record lives in its kind's collection, the plural RELATION_OF_KIND (memory/graph.py) gives it.
 export const RECORD_COLLECTIONS = {
@@ -26,7 +36,9 @@ export function recordPath(record: RecordRef): string {
   return `/${RECORD_COLLECTIONS[record.kind]}/${encodeURIComponent(record.id)}`;
 }
 
-// The board the server still draws; a later slice moves it to /modules/<module>/board.
+export const BOARD_ROUTE_PATH = '/modules/:module/board';
+
+/** A module's board, drawn by the app; the server's `/board/<module>` page is left unlinked until it is removed. */
 export function boardPath(module: string): string {
-  return `/board/${encodeURIComponent(module)}`;
+  return `/modules/${encodeURIComponent(module)}/board`;
 }

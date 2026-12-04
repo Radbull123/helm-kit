@@ -18,6 +18,11 @@ OLD_PAGES = [
     pytest.param("/r/Q-billing-9001", ["<dt>Where</dt><dd>closed</dd>", LONG_TEXT], ["archive"],
                  id="the place in words and an answer past the old cut"),
     pytest.param("/waiting", ["E-9001"], ["<h3>Options</h3>"], id="an escalation's none Options on Waiting"),
+    pytest.param("/board/billing?sort=created&dir=desc", ["BIL-901"], [], id="board drawn when sorted by created day"),
+    pytest.param("/questions?state=all&sort=task&dir=desc", ["Q-billing-9001"], [], id="questions drawn when sorted by task"),
+    pytest.param("/decisions?by=owner&sort=question&dir=desc", ["D-T-9001", "D-T-9002"], [],
+                 id="owner decisions drawn when sorted by question"),
+    pytest.param("/design", ["<h1>Design book</h1>"], [], id="the book the server still draws, its heading apart from the nav link"),
 ]
 
 
