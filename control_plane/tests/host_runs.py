@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -23,7 +24,9 @@ from control_plane.tests.control_plane_runs import (
     fetch,
     wait_until,
 )
+from harness_control_plane.launch.ports import API_PORT_VARIABLE, WEB_PORT_VARIABLE
 from harness_control_plane.owner.relay import RELAY_POLL_SECONDS, OwnerRelay
+from kit.tests.helm_kit_runs import stand_in_uv
 
 STACK_PREFIX = "helm-cp-"
 STACK_DIGITS = 12
@@ -40,6 +43,15 @@ def free_ports(count: int) -> list[int]:
     finally:
         for held in sockets:
             held.close()
+
+
+def launch_environ(folder: Path, home: str, *tool_folders: Path) -> dict[str, str]:
+    """What the owner's terminal holds when it runs `harness web`: `tool_folders` first on PATH, then the stand-in uv (the
+    project's real environment takes a network to build), a home of its own, and two free ports given at launch."""
+    uv_folder = stand_in_uv(folder / "uv-bin", shutil.which("uv"))
+    web_port, api_port = free_ports(2)
+    path = os.pathsep.join([*map(str, tool_folders), str(uv_folder), os.environ["PATH"]])
+    return {"PATH": path, "HOME": home, WEB_PORT_VARIABLE: str(web_port), API_PORT_VARIABLE: str(api_port)}
 
 
 def stack_name(project: Path, memory: Path) -> str:
@@ -117,7 +129,7 @@ def api_environ(project: Path, home: str, web_port: int, api_port: int, calls: P
     """The variables compose sets in `api`, with `project`'s harness copy found through PYTHONPATH as in the container."""
     return {
         "PATH": os.environ["PATH"], "HOME": home, "PYTHONPATH": str(project / "harness" / "control_plane" / "src"),
-        "HELM_WEB_PORT": str(web_port), "HELM_API_PORT": str(api_port), "HELM_CP_CALLS": str(calls),
+        WEB_PORT_VARIABLE: str(web_port), API_PORT_VARIABLE: str(api_port), "HELM_CP_CALLS": str(calls),
         "HELM_CP_NAME": stack_name(project, project / MEMORY_FOLDER),
     }
 
@@ -129,7 +141,7 @@ def start_api(project: Path, home: str, web_port: int, api_port: int, calls: Pat
 
 def start_vite(web_folder: Path, home: str, web_port: int, api_origin: str) -> HostProcess:
     """Vite as `web` runs it: the same entry file with the variables compose sets, on the loopback."""
-    environ = {"PATH": os.environ["PATH"], "HOME": home, "HELM_WEB_HOST": LOOPBACK, "HELM_WEB_PORT": str(web_port),
+    environ = {"PATH": os.environ["PATH"], "HOME": home, "HELM_WEB_HOST": LOOPBACK, WEB_PORT_VARIABLE: str(web_port),
                "HELM_CP_API_ORIGIN": api_origin}
     return HostProcess(["node", "node_modules/vite/bin/vite.js"], web_folder, environ)
 

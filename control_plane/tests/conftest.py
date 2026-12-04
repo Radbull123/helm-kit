@@ -1,6 +1,5 @@
 import functools
 import os
-import shutil
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from pathlib import Path
@@ -11,7 +10,7 @@ from playwright.sync_api import sync_playwright
 from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, control_plane_project, memory_locations
 from control_plane.tests.docker_runs import LEFT_BEHIND, DockerPane, docker_environ, running_stacks_under
 from control_plane.tests.door_runs import HarnessWeb, StandInDocker
-from control_plane.tests.host_runs import HostPane, free_ports
+from control_plane.tests.host_runs import HostPane, launch_environ
 from control_plane.tests.record_memory import FIXED_DATE_ENVIRON, RECORD_MEMORY_FILES, SCRUB_MEMORY_FILES, SECRET
 from harness_control_plane.layout import ProjectLocations
 from kit.tests.helm_kit_runs import (
@@ -21,7 +20,6 @@ from kit.tests.helm_kit_runs import (
     isolated_git_environ,
     make_repo,
     require_docker_daemon,
-    stand_in_uv,
 )
 
 
@@ -106,11 +104,7 @@ def stand_in_docker(tmp_path: Path) -> StandInDocker:
 def web_environ(tmp_path: Path, git_environ: dict[str, str], stand_in_docker: StandInDocker) -> dict[str, str]:
     """What the owner's terminal holds: the stand-in docker and the stand-in uv first on PATH, a home of its own, two free
     ports given at launch, and no owner key (the key comes from <project>/.env only)."""
-    uv_folder = stand_in_uv(tmp_path / "uv-bin", shutil.which("uv"))
-    web_port, api_port = free_ports(2)
-    path = os.pathsep.join([str(stand_in_docker.folder), str(uv_folder), os.environ["PATH"]])
-    return {"PATH": path, "HOME": git_environ["HOME"], "HELM_WEB_PORT": str(web_port), "HELM_API_PORT": str(api_port),
-            **stand_in_docker.environ()}
+    return {**launch_environ(tmp_path, git_environ["HOME"], stand_in_docker.folder), **stand_in_docker.environ()}
 
 
 @pytest.fixture

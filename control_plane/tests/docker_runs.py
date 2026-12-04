@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import signal
 from contextlib import suppress
 from pathlib import Path
@@ -13,13 +12,12 @@ from pydantic import ConfigDict, Field
 
 from control_plane.tests.control_plane_runs import LOOPBACK, MEMORY_FOLDER
 from control_plane.tests.door_runs import HarnessWeb
-from control_plane.tests.host_runs import free_ports, stack_name
+from control_plane.tests.host_runs import launch_environ, stack_name
 from harness_control_plane.launch.docker import DockerModel
+from harness_control_plane.launch.ports import API_PORT_VARIABLE, WEB_PORT_VARIABLE
 from helm_kit.runner import CommandResult, ToolRunner
-from kit.tests.helm_kit_runs import stand_in_uv
 
 BUILD_SECONDS = 900  # a first start downloads two base images and the locked packages
-WEB_VARIABLE, API_VARIABLE = "HELM_WEB_PORT", "HELM_API_PORT"
 # Docker finds its daemon through these, and through ~/.docker (contexts, credential helpers), none of which a temporary HOME holds.
 FORWARDED_DOCKER_VARIABLES = ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY")
 PROJECT_LABEL = "com.docker.compose.project"
@@ -34,16 +32,9 @@ LEFT_BEHIND = (
 
 
 def docker_environ(folder: Path, home: str) -> dict[str, str]:
-    """What the owner's terminal holds for a real start: the real docker with the machine's own CLI configuration, the stand-in uv
-    (the project's real environment takes a network to build), a home of its own for git, and two free ports."""
-    web_port, api_port = free_ports(2)
-    uv_folder = stand_in_uv(folder / "uv-bin", shutil.which("uv"))
+    """What the owner's terminal holds for a real start: the launch environment with the real docker, under the machine's own CLI configuration."""
     forwarded = {name: os.environ[name] for name in FORWARDED_DOCKER_VARIABLES if name in os.environ}
-    return {
-        "PATH": f"{uv_folder}{os.pathsep}{os.environ['PATH']}", "HOME": home,
-        "DOCKER_CONFIG": os.environ.get("DOCKER_CONFIG", str(Path.home() / ".docker")), **forwarded,
-        WEB_VARIABLE: str(web_port), API_VARIABLE: str(api_port),
-    }
+    return {**launch_environ(folder, home), "DOCKER_CONFIG": os.environ.get("DOCKER_CONFIG", str(Path.home() / ".docker")), **forwarded}
 
 
 def running_stacks_under(root: Path, environ: dict[str, str]) -> dict[str, Path]:
@@ -103,8 +94,8 @@ class DockerPane:
     def __init__(self, project: Path, environ: dict[str, str]) -> None:
         self.project = project
         self.environ = dict(environ)
-        self.web_port = int(environ[WEB_VARIABLE])
-        self.api_port = int(environ[API_VARIABLE])
+        self.web_port = int(environ[WEB_PORT_VARIABLE])
+        self.api_port = int(environ[API_PORT_VARIABLE])
         self.name = stack_name(project, project / MEMORY_FOLDER)
         self.door = HarnessWeb(project, environ)
 
