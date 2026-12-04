@@ -100,6 +100,37 @@ def test_harness_web__when_the_settings_file_is_not_a_regular_file__then_it_refu
     assert stand_in_docker.calls() == []
 
 
+def test_harness_web__when_the_settings_file_lies_below_a_folder_that_is_missing__then_reading_it_makes_nothing(
+    project, web_environ, stand_in_docker
+):
+    state = project / ".harness" / "state"
+    state.mkdir()
+    settings_file = state / "settings folder" / "harness-web.json"
+
+    started = run_web(project, {**web_environ, "HARNESS_WEB_SETTINGS_FILE": str(settings_file)})
+
+    assert started.exit_code == 0, started
+    assert not settings_file.parent.exists()
+
+
+def test_harness_web__when_a_link_stands_where_the_settings_file_folder_belongs__then_it_refuses_and_leaves_the_link(
+    project, web_environ, stand_in_docker, tmp_path
+):
+    state = project / ".harness" / "state"
+    state.mkdir()
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "harness-web.json").write_text('{"refresh_seconds": 3}\n')
+    (state / "settings folder").symlink_to(elsewhere, target_is_directory=True)
+
+    refused = run_web(project, {**web_environ, "HARNESS_WEB_SETTINGS_FILE": str(state / "settings folder" / "harness-web.json")})
+
+    assert refused.exit_code == 2, refused
+    assert all(part in refused.stderr for part in (str(state / "settings folder"), "not a folder", "can write")), refused
+    assert (state / "settings folder").is_symlink()
+    assert stand_in_docker.calls() == []
+
+
 def test_harness_web__when_its_memory_folder_holds_no_modules__then_it_starts_nothing_and_names_the_folder(
     project, web_environ, stand_in_docker
 ):

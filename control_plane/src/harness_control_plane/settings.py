@@ -14,7 +14,7 @@ from pydantic.fields import FieldInfo
 from pydantic_core import ErrorDetails
 from pydantic_settings import BaseSettings, EnvSettingsSource, InitSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
 
-from harness_control_plane.folder_walk import open_folder_under
+from harness_control_plane.folder_walk import NotAFolderOnTheWay, open_existing_folder_under
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.models import FrozenModel
 
@@ -31,6 +31,11 @@ SETTINGS_FILE_NOT_OBJECT = "the settings file {path} is not a JSON object; corre
 SETTINGS_FILE_NOT_REGULAR = (
     "the settings file {path} is not a regular file (a link, a folder or another kind of file), and it lies where the "
     "Control Plane's api container can write, so it is not followed; replace it with a regular file, or remove it to use "
+    "the defaults"
+)
+SETTINGS_FOLDER_NOT_A_FOLDER = (
+    "the settings file {path} is reached through {folder}, which is not a folder (a link or a file), and it lies where the "
+    "Control Plane's api container can write, so it is not followed; put the file in a real folder, or remove it to use "
     "the defaults"
 )
 SETTINGS_FILE_CHOOSES_FOLDER = (
@@ -92,8 +97,10 @@ def read_settings_file(settings_file: Path, state_dir: Path | None) -> str | Non
     path = settings_file.expanduser()
     anchor = state_dir if state_dir is not None and path.is_relative_to(state_dir) else path.parent
     try:
-        folder_fd = open_folder_under(anchor, path.parent)
-    except (FileNotFoundError, NotADirectoryError):
+        folder_fd = open_existing_folder_under(anchor, path.parent)
+    except NotAFolderOnTheWay as error:
+        raise SettingsFileUnreadable(SETTINGS_FOLDER_NOT_A_FOLDER.format(path=settings_file, folder=error.folder)) from error
+    if folder_fd is None:
         return None
     try:
         file_fd = os.open(path.name, SETTINGS_FILE_OPEN_FLAGS, dir_fd=folder_fd)
