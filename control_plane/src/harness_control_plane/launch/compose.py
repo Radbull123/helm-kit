@@ -158,8 +158,9 @@ def run_compose(command: ComposeCommand) -> int:
     received: list[int] = []
 
     def pass_on(number: int, _frame: object) -> None:
-        received.append(number)
-        if child is not None:
+        if child is None:
+            received.append(number)
+        else:
             child.send_signal(number)
 
     signal.signal(signal.SIGINT, lambda _number, _frame: None)
