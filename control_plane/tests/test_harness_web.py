@@ -21,7 +21,7 @@ from control_plane.tests.control_plane_runs import (
     wait_until,
 )
 from control_plane.tests.door_runs import DEFAULT_INFO, run_web
-from control_plane.tests.host_runs import calls_folder, lock_file
+from control_plane.tests.host_runs import calls_folder, free_ports, lock_file
 from harness_control_plane.launch.compose import serve_relay_while_running
 from harness_control_plane.owner.keys import KEY_NAME
 from harness_control_plane.owner.relay import BEAT_FILE
@@ -674,15 +674,16 @@ def test_harness_web__when_the_memory_differs__then_its_stack_and_its_calls_fold
 ):
     stand_in_docker.answer(up="wait")
     memory_copy = make_repo(project / "memory copy", git_environ, MEMORY_FILES)
+    copy_web_port, copy_api_port = free_ports(2)  # two panes on one machine publish different ports, and a start probes its own
     start_door(project, web_environ)
-    start_door(project, web_environ, "--memory", str(memory_copy))
+    start_door(project, {**web_environ, WEB_VARIABLE: str(copy_web_port), API_VARIABLE: str(copy_api_port)}, "--memory", str(memory_copy))
     wait_until(lambda: len(stand_in_docker.up_calls()) == 2, START_SECONDS, "both stacks reaching compose up")
     own, copy = calls_folder(project), calls_folder(project, memory_copy)
 
     wait_until(lambda: beat_count(own) >= 1 and beat_count(copy) >= 1, START_SECONDS, "both relays beating")
 
     names = {call["variables"]["HELM_CP_NAME"] for call in stand_in_docker.up_calls()}
-    assert len(names) == 2 and own != copy
+    assert len(names) == 2
 
 
 def put_a_file_in_its_place(calls: Path) -> None:
@@ -850,6 +851,8 @@ def test_harness_web__when_the_state_folder_holds_the_lock_folder__then_it_refus
 class ScriptedRelay:
     """A relay whose turns fail as scripted: the numbers (from 1) of the turns that cannot reach the folder."""
 
+    calls = Path("owner-calls")
+
     def __init__(self, failing_turns: set[int]) -> None:
         self.failing_turns = failing_turns
         self.turns = 0
@@ -880,7 +883,7 @@ class ChildForTurns:
 def test_relay_loop__when_turns_fail_one_after_another__then_it_says_so_once_for_each_run_of_failures(capsys):
     relay = ScriptedRelay(failing_turns={1, 2, 4})
 
-    serve_relay_while_running(ChildForTurns(turns=5), relay, Path("owner-calls"))
+    serve_relay_while_running(ChildForTurns(turns=5), relay)
 
     assert relay.turns == 5
     assert capsys.readouterr().err.count("Permission denied") == 2

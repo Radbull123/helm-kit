@@ -205,7 +205,7 @@ def take_stack_lock(lock_file: Path) -> int | None:
     return descriptor
 
 
-def serve_relay_while_running(child: subprocess.Popen, relay: OwnerRelay, calls: Path) -> None:
+def serve_relay_while_running(child: subprocess.Popen, relay: OwnerRelay) -> None:
     """One turn of the relay each RELAY_POLL_SECONDS. What the container did to the calls folder costs the turn, never
     the loop: it says so once, and tries again."""
     reported = False
@@ -217,7 +217,7 @@ def serve_relay_while_running(child: subprocess.Popen, relay: OwnerRelay, calls:
             reported = False
         except OSError as error:
             if not reported:
-                print(RELAY_TURN_FAILED.format(calls=calls, reason=error), file=sys.stderr, flush=True)
+                print(RELAY_TURN_FAILED.format(calls=relay.calls, reason=error), file=sys.stderr, flush=True)
             reported = True
         time.sleep(RELAY_POLL_SECONDS)
 
@@ -241,7 +241,7 @@ def run_compose(command: ComposeCommand, relay: OwnerRelay) -> int:
                              env=command.environment(os.environ), stdin=subprocess.DEVNULL)
     for number in received:  # a signal that came before the child existed
         child.send_signal(number)
-    serve_relay_while_running(child, relay, command.mounts.calls_folder)
+    serve_relay_while_running(child, relay)
     return child.returncode
 
 
@@ -256,11 +256,11 @@ def start_relay(mounts: ProjectMounts, layout: HarnessLayout) -> OwnerRelay:
     return relay
 
 
-def stop_relay(relay: OwnerRelay, calls: Path) -> None:
+def stop_relay(relay: OwnerRelay) -> None:
     try:
         relay.clear()
     except OSError as error:
-        print(RELAY_NOT_EMPTIED.format(calls=calls, reason=error), file=sys.stderr, flush=True)
+        print(RELAY_NOT_EMPTIED.format(calls=relay.calls, reason=error), file=sys.stderr, flush=True)
     finally:
         relay.close()
 
@@ -313,4 +313,4 @@ def main(argv: Sequence[str]) -> int:
     try:
         return run_compose(ComposeCommand(mounts=mounts, ports=ports, uid=os.getuid(), gid=os.getgid()), relay)
     finally:
-        stop_relay(relay, mounts.calls_folder)
+        stop_relay(relay)
