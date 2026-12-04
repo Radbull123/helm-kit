@@ -600,7 +600,7 @@ Intake runs on the interactive Claude login of the profile. It reads the sources
 
 ### Starting the Control Plane
 
-`harness web` runs the Control Plane of one project and memory folder as two containers, `web` (the front end, Vite) and `api`, both published on `127.0.0.1` only. It needs Docker: Docker Desktop, or Docker Engine 28 or newer, with the Compose plugin. The first start builds the two images and needs the network; later starts build from Docker's cache. Once every check below has passed it prints two lines, then runs `docker compose up` in the foreground:
+`harness web` runs the Control Plane of one project and memory folder as two containers, `web` (the front end, Vite) and `api`, both published on `127.0.0.1` only. It needs Docker: Docker Desktop, or Docker Engine 28 or newer, with the Compose plugin. The first start builds the two images (see below for what it downloads); later starts build from Docker's cache. Once every check below has passed it prints two lines, then runs `docker compose up` in the foreground:
 
     Control Plane: http://127.0.0.1:<web port>/
     Owner: http://helm-cp.localhost:<web port>/ (unlock with harness web unlock)
