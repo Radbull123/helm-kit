@@ -186,7 +186,7 @@ def test_harness_web__when_the_settings_file_cannot_be_read_for_lack_of_permissi
     assert stand_in_docker.calls() == []
 
 
-def test_harness_web__when_the_system_fails_the_settings_file_for_another_reason__then_it_gives_that_reason_not_a_link_s(
+def test_harness_web__when_the_system_fails_the_settings_file_for_another_reason__then_it_gives_that_reason_not_the_link_sentence(
     project, web_environ, stand_in_docker
 ):
     too_long = project / ".harness" / "state" / ("n" * (MAX_FILE_NAME_LENGTH + 1))
