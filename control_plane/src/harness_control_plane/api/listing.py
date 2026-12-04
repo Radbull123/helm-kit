@@ -6,9 +6,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Protocol
 
-from harness_control_plane.api.record_keys import (NO_PRIORITY, PRIORITY_FILTERS, Predicate, author_group, created_day,
+from harness_control_plane.api.record_keys import (NO_PRIORITY, Predicate, author_group, created_day,
                                                    front_text, is_blocking, is_retired, iteration_text, priority_group,
-                                                   priority_rank, ticket_key, words_in_title)
+                                                   priority_group_rank, priority_rank, ticket_key, words_in_title)
 from harness_control_plane.memory.records import Record
 from harness_control_plane.models import FrozenModel
 
@@ -46,7 +46,7 @@ QUESTION_COLUMNS: dict[str, SortColumn] = {
     "id": BY_NATURAL_ID,
     "status": SortColumn(key=lambda record: record.status),
     "created": BY_CREATED_DAY,
-    "priority": SortColumn(key=lambda record: PRIORITY_FILTERS.index(priority_group(record.front.get("priority"))),
+    "priority": SortColumn(key=lambda record: priority_group_rank(record.front.get("priority")),
                            is_empty=lambda record: priority_group(record.front.get("priority")) == NO_PRIORITY),
     "blocking": SortColumn(key=lambda record: not is_blocking(record)),
     "module": SortColumn(key=lambda record: record.module),

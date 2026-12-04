@@ -8,8 +8,8 @@ from typing import Any
 
 from harness_control_plane.api.listing import FilterRule, ListingRules, SortColumn, module_is, priority_is
 from harness_control_plane.api.reading import record_reply
-from harness_control_plane.api.record_keys import (PENDING_REVIEW, PRIORITY_FILTERS, created_day, is_open_question,
-                                                   priority_group)
+from harness_control_plane.api.record_keys import (PENDING_REVIEW, created_day, is_open_question,
+                                                   priority_group_rank)
 from harness_control_plane.api.replies import RecordRef, WaitingEntry, WaitingReason, WaitingReply
 from harness_control_plane.memory.graph import MemoryIndex
 from harness_control_plane.memory.records import Record, text_list
@@ -135,7 +135,7 @@ def since_day(waiting: Waiting) -> str:
 def priority_then_oldest(waiting: Waiting) -> tuple[int, bool, str]:
     """P0 to P3, then none; within a group the oldest wait first, an undated one last."""
     day = since_day(waiting)
-    return PRIORITY_FILTERS.index(priority_group(waiting.record.front.get("priority"))), not day, day
+    return priority_group_rank(waiting.record.front.get("priority")), not day, day
 
 
 WAITING_RULES = ListingRules(
