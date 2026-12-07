@@ -354,7 +354,7 @@ def held_by(path: Path) -> bytes:
 def working_tree_copy(destination: Path, environ: Mapping[str, str]) -> Path:
     """Every file git lists in this repository, as it is on disk now, copied into `destination`.
 
-    The pane question is tested on the tree as it is, uncommitted edits included; B27 installs from `HEAD`.
+    The Control Plane's tests run the tree as it is, uncommitted edits included; B27 installs from `HEAD`.
     """
     listed = ToolRunner(dict(environ)).run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=REPOSITORY_ROOT

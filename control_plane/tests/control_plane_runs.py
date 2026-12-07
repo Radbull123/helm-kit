@@ -68,7 +68,7 @@ def run_the_refreshers_check(app: FastAPI) -> None:
     app.state.cache.refresh_now()
 
 
-PROJECT_FOLDER = "my project"  # a space, so every path the launcher passes on must be quoted
+PROJECT_FOLDER = "my project"  # a space, so every path harness web passes on must be quoted
 PROJECT_FILE = (
     '{"schema_version": 1, "owner": "human:mira", "memory_dir": "helm-memory", "profiles": ["~/.claude"], '
     '"wiring": "settings.local.json"}\n'
