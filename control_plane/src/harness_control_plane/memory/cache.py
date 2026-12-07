@@ -12,7 +12,6 @@ from harness_control_plane.memory.graph import MemoryIndex
 from harness_control_plane.memory.loader import IndexLoader
 from harness_control_plane.settings import IdVocabulary, WebSettings
 
-STAMP_FORMAT = "%Y-%m-%d %H:%M:%S"
 STOP_JOIN_SECONDS = 5.0
 
 
@@ -25,10 +24,6 @@ class Loader(Protocol):
     def fingerprint(self) -> object: ...
 
     def load(self, full: bool = False) -> MemoryIndex: ...
-
-
-def stamp_text(moment: float) -> str:
-    return time.strftime(STAMP_FORMAT, time.localtime(moment))
 
 
 class IndexCache:
@@ -81,12 +76,6 @@ class IndexCache:
                 self.index, self.fingerprint = index, fingerprint
             self.loaded_at = self.checked_at = self.clock()
             self.failure = None
-
-    def failure_note(self) -> str:
-        failure = self.failure
-        if failure is None:
-            return ""
-        return f"Memory could not be re-read at {stamp_text(failure.at)} ({failure.error_name}). Showing the copy read at {stamp_text(self.loaded_at)}."
 
     def refresher_alive(self) -> bool:
         return self.thread is not None and self.thread.is_alive()

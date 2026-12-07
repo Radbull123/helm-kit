@@ -738,7 +738,7 @@ def action_of(target: dict[str, object], csrf: str) -> dict[str, str]:
                                  "bound_section": DECISION_SECTION, "bound_text": HELD_TEXT, "rec_tag": HELD_TAG, "digest_day": None,
                                  "recommends": True, "verdict": True}, id="a held default, bound to the decision held for the owner"),
     pytest.param(NO_RECOMMENDATION_QUESTION, {"type": "owner-question", "id": NO_RECOMMENDATION_QUESTION, "bound_id": NO_RECOMMENDATION_QUESTION,
-                                              "bound_kind": "question", "bound_section": QUESTION_SECTION, "bound_text": "",  # a bare "none" is left out of what a page shows
+                                              "bound_kind": "question", "bound_section": QUESTION_SECTION, "bound_text": "",  # a bare "none" is left out of what a reply carries
                                               "rec_tag": NO_RECOMMENDATION_TAG, "digest_day": None, "recommends": False, "verdict": False},
                  id="an owner question whose recommendation is none"),
     pytest.param(DOTTED_NONE_QUESTION, {"type": "owner-question", "id": DOTTED_NONE_QUESTION, "bound_id": DOTTED_NONE_QUESTION,

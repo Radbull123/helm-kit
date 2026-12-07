@@ -1,4 +1,4 @@
-"""The one error body of /api, RFC 9457 with about:blank: every refusal reads the same, the front end writes its own
+"""The one error body, RFC 9457 with about:blank: every refusal reads the same, the front end writes its own
 sentence, and the document names one error schema."""
 
 from __future__ import annotations
