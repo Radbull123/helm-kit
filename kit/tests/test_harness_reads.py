@@ -13,14 +13,12 @@ from kit.tests.harness_runs import (
     SOURCE,
     HarnessCase,
     RunWindow,
-    answer_action,
     assert_pinned,
     assert_unchanged,
-    keyed_launch,
     run_case,
     run_harness,
-    run_owner,
 )
+from kit.tests.owner_runs import answer_action, keyed_launch, run_owner
 
 PINS = OUTCOMES / "reads"
 SWEEP_DAYS = 2

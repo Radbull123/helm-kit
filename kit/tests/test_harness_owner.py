@@ -15,15 +15,11 @@ from pydantic import BaseModel, ConfigDict
 from harness_control_plane.owner.forms import AnswerAction, VerdictAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME
 from harness_control_plane.owner.runner import owner_proof, owner_tokens
-from kit.tests.harness_runs import (
-    OUTCOMES,
-    RunWindow,
+from kit.tests.harness_runs import OUTCOMES, RunWindow, assert_pinned, assert_unchanged, install_pre_commit_hook
+from kit.tests.owner_runs import (
     ThrowawayKey,
     answer_action,
-    assert_pinned,
-    assert_unchanged,
     git_spy_log,
-    install_pre_commit_hook,
     keyed_launch,
     own_tag,
     run_owner,
