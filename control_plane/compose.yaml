@@ -1,0 +1,42 @@
+# The Control Plane, two containers published on 127.0.0.1 only; harness/bin/harness-web sets every variable required here.
+services:
+  api:
+    build: {context: .., dockerfile: control_plane/api.Dockerfile}
+    init: true
+    # The owner's uid:gid, so what harness owner writes is the owner's on the host and git sees its own files.
+    user: ${HELM_USER:?harness/bin/harness web sets it; start the Control Plane with harness/bin/harness web}
+    # <project>/.env, read into this container alone: the owner key; without one the Control Plane is read-only.
+    env_file: [{path: ../../.env, required: false}]
+    environment:
+      HOME: /tmp
+      PYTHONPATH: ${HELM_PROJECT:?harness/bin/harness web sets it; start the Control Plane with harness/bin/harness web}/harness/control_plane/src
+      HARNESS_WEB_PORT: ${HELM_WEB_PORT:?harness/bin/harness web sets it; start the Control Plane with harness/bin/harness web}
+    command: [uvicorn, --factory, "harness_control_plane.serve:app", --host, 0.0.0.0, --port,
+              "${HELM_API_PORT:?harness/bin/harness web sets it; start the Control Plane with harness/bin/harness web}",
+              --no-proxy-headers, --no-access-log, --log-level, warning]
+    ports: [{target: "${HELM_API_PORT}", published: "${HELM_API_PORT}", host_ip: 127.0.0.1}]
+    # Each at its own host path, so every path the code derives is the host's; never a folder compose made.
+    volumes:
+      - {type: bind, source: .., target: "${HELM_PROJECT}/harness", read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: "${HELM_PROJECT}/.harness/project.json", target: "${HELM_PROJECT}/.harness/project.json",
+         read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: "${HELM_MEMORY:?harness/bin/harness web sets it; start the Control Plane with harness/bin/harness web}",
+         target: "${HELM_MEMORY}", bind: {create_host_path: false}}
+      - {type: bind, source: "${HELM_STATE:?harness/bin/harness web sets it; start the Control Plane with harness/bin/harness web}",
+         target: "${HELM_STATE}", bind: {create_host_path: false}}
+    configs: [{source: git, target: /etc/gitconfig}]
+  web:
+    build: web
+    init: true
+    environment: {HELM_WEB_HOST: 0.0.0.0, HELM_WEB_PORT: "${HELM_WEB_PORT}", HELM_CP_API_ORIGIN: "http://api:${HELM_API_PORT}"}
+    ports: [{target: "${HELM_WEB_PORT}", published: "${HELM_WEB_PORT}", host_ip: 127.0.0.1}]
+    depends_on: [api]
+configs:
+  git:
+    # The owner's git identity, and the memory alone trusted though Docker may show it as another user's; quoted for # and ;.
+    content: |
+      [user]
+          name = "${HELM_GIT_NAME:?git has no user.name for the memory; set it with: git config --global user.name NAME}"
+          email = "${HELM_GIT_EMAIL:?git has no user.email for the memory; set it with: git config --global user.email EMAIL}"
+      [safe]
+          directory = "${HELM_MEMORY}"

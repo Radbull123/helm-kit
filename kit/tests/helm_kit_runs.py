@@ -9,7 +9,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import shlex
 import shutil
 import sys
 from collections.abc import Mapping, Sequence
@@ -371,36 +370,14 @@ def working_tree_copy(destination: Path, environ: Mapping[str, str]) -> Path:
 
 
 STAND_IN_UV = """#!{executable}
-\"\"\"A stand-in for uv in the tests that run the harness command of a copy of this repository.
-
-It exists because the project's real environment, `harness/.venv`, takes a network to build. It answers `uv sync` with
-success, and turns `uv run --project <harness> ... python ... -m <module>` into running that module from that
-harness copy, with the arguments after it, on the suite's own interpreter; anything else goes to the real uv. It does NOT prove that a project's
-real environment holds the pane's libraries: only a real `uv sync` proves that, and the owner's checklist covers it.
-It never checks `--locked`, so a lock that disagrees with `pyproject.toml` passes. And the suite's own environment stays
-on `sys.path`, with its editable install pointing at the checkout the suite runs from: a package that the copy's
-`pyproject.toml` does not list is found in that checkout instead of failing. It never does what real uv does before a
-run: it neither syncs nor writes into `.venv`, never builds, removes or recreates an environment, and never fails
-offline for a missing package. So the environment a question runs in, which real uv picks from `UV_PROJECT_ENVIRONMENT`,
-`UV_PYTHON` and the cache, is never exercised here.
+\"\"\"A stand-in for uv in the test that installs this repository: the project's real environment takes a network to
+build, so uv sync answers success without building it; anything else goes to the real uv. It does NOT prove that a
+project's real environment holds the release's packages.
 \"\"\"
-import os, runpy, sys, tomllib
-from pathlib import Path
+import os, sys
 
 arguments = sys.argv[1:]
 if arguments[:1] == ["sync"]:
-    sys.exit(0)
-if arguments[:1] == ["run"] and "python" in arguments:
-    harness = Path(arguments[arguments.index("--project") + 1])
-    module = arguments[arguments.index("-m") + 1]
-    wheel = tomllib.loads((harness / "pyproject.toml").read_text())["tool"]["hatch"]["build"]["targets"]["wheel"]
-    # `python -I` puts neither this script's folder nor PYTHONPATH on sys.path: only the packages' own roots are found.
-    ignored = os.environ.get("PYTHONPATH", "").split(os.pathsep)
-    sys.path[:] = [str((harness / package).parent) for package in wheel["packages"]] + [
-        entry for entry in sys.path[1:] if entry not in ignored
-    ]
-    sys.argv = [module, *arguments[arguments.index("-m") + 2:]]
-    runpy.run_module(module, run_name="__main__", alter_sys=True)
     sys.exit(0)
 os.execv({real_uv!r}, [{real_uv!r}, *arguments])
 """
@@ -414,24 +391,3 @@ def stand_in_uv(folder: Path, real_uv: str) -> Path:
     script.chmod(EXECUTABLE_MODE)
     return folder
 
-
-RECORDING_NPM = """#!/bin/sh
-# Writes the environment it was started with to a file, then runs the real npm with the same arguments.
-env > {record}
-exec {real_npm} "$@"
-"""
-
-
-def recording_npm(folder: Path, real_npm: str, record: Path) -> Path:
-    """`folder / "npm"`, the RECORDING_NPM script, writing its environment to `record` before it runs `real_npm`.
-    Returns `folder`."""
-    return npm_script(folder, RECORDING_NPM.format(record=shlex.quote(str(record)), real_npm=shlex.quote(real_npm)))
-
-
-def npm_script(folder: Path, script_text: str) -> Path:
-    """`script_text` written as `folder / "npm"`, executable, so a PATH that starts with `folder` runs it as npm."""
-    folder.mkdir(parents=True, exist_ok=True)
-    script = folder / "npm"
-    script.write_text(script_text)
-    script.chmod(EXECUTABLE_MODE)
-    return folder

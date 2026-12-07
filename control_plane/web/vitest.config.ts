@@ -1,4 +1,4 @@
-// Not vite.config.ts: its plugins report to the launcher's fd and watch the launcher's pid, which a test run has neither of.
+// Not vite.config.ts: it refuses to load without the settings harness web's compose file gives it, which a test run has none of.
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
 

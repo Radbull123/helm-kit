@@ -1,4 +1,4 @@
-"""The FastAPI app the launcher serves behind Vite, and `harness web check` asks in-process."""
+"""The FastAPI app uvicorn serves behind Vite; serve.app builds it in the api container."""
 
 from __future__ import annotations
 

@@ -39,7 +39,7 @@ uv run pytest
 uv run pytest -m "not live"
 ```
 
-Of these two, CI runs only the free line; live tests never run in CI.
+CI runs `uv run pytest -m "not live and not docker"`; live tests never run in CI. Locally, the free line also runs the `docker` tests, which need Docker running and build the images once.
 
 `kit/classifier/` is hand-written and is not one of the three `packages` roots in `pyproject.toml`, so nothing built from this project packages it. Run it with `uv run python -m kit.classifier`.
 

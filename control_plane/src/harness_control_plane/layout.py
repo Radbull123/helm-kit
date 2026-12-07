@@ -30,18 +30,6 @@ class HarnessLayout(FrozenModel):
     def profiles_module(self) -> Path:
         return self.root / "bin" / "project_profiles.py"
 
-    @property
-    def web_folder(self) -> Path:
-        return self.root / "control_plane" / "web"
-
-    @property
-    def package_json(self) -> Path:
-        return self.web_folder / "package.json"
-
-    @property
-    def vite_entry(self) -> Path:
-        return self.web_folder / "node_modules" / "vite" / "bin" / "vite.js"
-
 
 class ProjectLocations(FrozenModel):
     """Memory, workspace and state folder of the project this copy sits in, from its project file or the generic defaults."""

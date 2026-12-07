@@ -1,6 +1,5 @@
 import functools
 import os
-import shutil
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 
@@ -11,7 +10,7 @@ from control_plane.tests.control_plane_runs import (
     MEMORY_FILES,
     MEMORY_FOLDER,
     TEST_OWNER_KEY,
-    HarnessWeb,
+    ControlPlaneServers,
     control_plane_project,
     memory_locations,
 )
@@ -26,7 +25,6 @@ from kit.tests.helm_kit_runs import (
     git_lines,
     isolated_git_environ,
     make_repo,
-    stand_in_uv,
 )
 
 
@@ -107,20 +105,20 @@ def project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
 
 
 @pytest.fixture
-def owner_environ(tmp_path: Path, git_environ: dict[str, str]) -> dict[str, str]:
-    """What the owner's terminal holds: the stand-in uv first on PATH, a home of its own, and the owner key exported."""
-    uv_folder = stand_in_uv(tmp_path / "uv-bin", shutil.which("uv"))
-    return {"PATH": f"{uv_folder}{os.pathsep}{os.environ['PATH']}", "HOME": git_environ["HOME"], KEY_NAME: TEST_OWNER_KEY}
+def owner_environ(git_environ: dict[str, str]) -> dict[str, str]:
+    """What the owner's terminal holds: this machine's PATH, a home of its own, and the owner key exported."""
+    return {"PATH": os.environ["PATH"], "HOME": git_environ["HOME"], KEY_NAME: TEST_OWNER_KEY}
 
 
 @pytest.fixture
-def start_harness_web() -> Iterator[Callable[..., HarnessWeb]]:
-    started: list[HarnessWeb] = []
+def start_control_plane() -> Iterator[Callable[[Path, Mapping[str, str]], ControlPlaneServers]]:
+    started: list[ControlPlaneServers] = []
 
-    def start(project: Path, environ: Mapping[str, str], *arguments: str) -> HarnessWeb:
-        started.append(HarnessWeb(project, environ, *arguments))
+    def start(project: Path, environ: Mapping[str, str]) -> ControlPlaneServers:
+        started.append(ControlPlaneServers(project, environ))
+        started[-1].wait_until_serving()
         return started[-1]
 
     yield start
-    for web in started:
-        web.stop()
+    for servers in started:
+        servers.stop()

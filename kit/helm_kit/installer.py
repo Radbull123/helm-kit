@@ -107,7 +107,7 @@ CLONE_IT_BACK = (
 )
 UNDO_SYNC_FAILED = (
     "uv could not rebuild the Python environment of {harness} for {tag} while undoing ({failure}); the harness "
-    "command and the hooks do not use that environment, and the control plane and intake run on what it held before "
+    "command, the hooks and the Control Plane do not use that environment, and intake runs on what it held before "
     "the undo; rebuild it once the cause above is fixed: "
     f"cd {{harness_in_command}} && {shlex.join(UV_SYNC_COMMAND)}"
 )

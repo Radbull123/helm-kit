@@ -21,10 +21,10 @@ BOARD_COUNTS = {"pending": 2, "in_progress": 1, "blocked": 3, "done": 1}
 
 
 def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_collections_the_server_filtered(
-    tmp_path, git_environ, owner_environ, start_harness_web, page: Page
+    tmp_path, git_environ, owner_environ, start_control_plane, page: Page
 ):
     project = control_plane_project(tmp_path, git_environ, memory_files=LIST_MEMORY_FILES)
-    origin = f"http://{LOOPBACK}:{start_harness_web(project, owner_environ).port()}"
+    origin = f"http://{LOOPBACK}:{start_control_plane(project, owner_environ).web_port}"
     asked: list[str] = []
     page.on("request", lambda request: asked.append(request.url))
 

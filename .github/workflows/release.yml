@@ -82,7 +82,7 @@ jobs:
         run: npm test
 
       - name: Run the free tests
-        run: uv run pytest -m "not live"
+        run: uv run pytest -m "not live and not docker"
 
       # An annotated tag needs a tagger; the bot's identity names no person.
       - name: Name the tagger
