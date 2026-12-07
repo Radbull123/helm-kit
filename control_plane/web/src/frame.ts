@@ -48,7 +48,7 @@ function capitalised(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();  // Python's str.capitalize, as main's top links used
 }
 
-// Local time, as main's stamp_text wrote it.
+// Local time as YYYY-MM-DD HH:MM:SS.
 export function readTime(moment: string): string {
   const read = new Date(moment);
   const padded = (part: number) => String(part).padStart(TIME_PART_DIGITS, '0');
