@@ -2,7 +2,7 @@
 
 The control plane is a small local web page over one project's memory. It shows the board, the questions that wait for the owner and the records behind them. Anyone on the machine can read it. Only the owner can write through it, and only after an unlock: answers to questions, and digest verdicts (ok, no or clarify on a decision listed in a digest). The pane never writes memory itself. Each write runs the project's own `harness owner` command, which commits one record.
 
-The pane listens on `127.0.0.1` only. Its API refuses a request whose `Host` is not `127.0.0.1`, `localhost` or `helm-cp.localhost` with the port the browser opens, the one `harness web` prints. Owner pages work only on `http://helm-cp.localhost:<port>`.
+The pane listens on `127.0.0.1` only. Its API refuses a request whose `Host` is not `127.0.0.1`, `localhost` or `helm-cp.localhost` with the port the browser opens, the one `harness web` prints. Owner screens work only on `http://helm-cp.localhost:<port>`.
 
 Every variable named below is listed, with its default, in `../.env.example`.
 
@@ -204,7 +204,7 @@ A session's guard hook refuses agent writes under `.harness/`, so make the setti
 
 ### Limits today, and what to do
 
-**One host name and one cookie for every pane.** Every pane's owner pages live on `helm-cp.localhost`, and the login cookie `cp_owner` is not tied to a port. A browser keeps one such cookie for all panes. When you unlock pane B, the browser drops pane A's cookie, so A's owner pages see no login. Pane A still counts its login as active, so a new code for A is refused until A restarts or 12 hours pass. The page says "A login is already active. Lock it first, or wait until it ends."
+**One host name and one cookie for every pane.** Every pane's owner screens live on `helm-cp.localhost`, and the login cookie `cp_owner` is not tied to a port. A browser keeps one such cookie for all panes. When you unlock pane B, the browser drops pane A's cookie, so A's owner screens see no login. Pane A still counts its login as active, so a new code for A is refused until A restarts or 12 hours pass. The page says "A login is already active. Lock it first, or wait until it ends."
 *What to do:* use a separate browser profile for each pane. A private window counts as one more profile. If it already happened, restart pane A and unlock it again.
 
 **A code covers only its issue time.** An unlock code carries its issue time and a signature made with the owner key, nothing else. It does not name a port, a project or a memory folder. Two panes that use the same key accept each other's codes.
