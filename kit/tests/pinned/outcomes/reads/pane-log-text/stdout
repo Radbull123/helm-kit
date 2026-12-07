@@ -1,4 +1,4 @@
-<commit:2> <NOW:sec,Z> rec:595e8bf7 billing: Q-billing-0001 claim — Which year starts the invoice count?
-<commit:3> <NOW:sec,Z> rec:595e8bf7 billing: D-T-0002 decision — ok → answers Q-billing-0001 (rec:595e8bf7)…
-<commit:4> <NOW:sec,Z> rec:595e8bf7 billing: Q-billing-0001 answer — Which year starts the invoice count?
-FLAGGED <commit:5> <NOW:sec,Z> a hand commit
+<commit:2/9> <NOW:sec,Z> rec:595e8bf7 billing: Q-billing-0001 claim — Which year starts the invoice count?
+<commit:3/9> <NOW:sec,Z> rec:595e8bf7 billing: D-T-0002 decision — ok → answers Q-billing-0001 (rec:595e8bf7)…
+<commit:4/9> <NOW:sec,Z> rec:595e8bf7 billing: Q-billing-0001 answer — Which year starts the invoice count?
+FLAGGED <commit:5/9> <NOW:sec,Z> a hand commit

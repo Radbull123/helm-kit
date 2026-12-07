@@ -9,7 +9,7 @@ PROBLEM module billing: Q-billing-0001 names unknown feature or iteration BIL-09
 PROBLEM module billing: outbox/billing/Q-billing-0004.escalated.md: provenance 'guessed' not in ('user-confirmed', 'observed', 'hypothesis')
 PROBLEM module billing: modules/billing/actions/A-billing-0002.md: status 'maybe' not in ('requested', 'succeeded', 'failed', 'uncertain')
 PROBLEM escalations/notes.md is not named as a record file (E-[0-9]+.md)
-PROBLEM archive/.migrated is missing, but commit <commit:2> added it as the migration marker; restore it: git checkout <commit:2> -- archive/.migrated
+PROBLEM archive/.migrated is missing, but commit <commit:2/9> added it as the migration marker; restore it: git checkout <commit:2/9> -- archive/.migrated
 PROBLEM module billing: A-billing-0003 corrects unknown A-billing-0099
 PROBLEM module billing: domain/INDEX.md does not list K-002 in the row of refunds.md
 PROBLEM module ops: feature OPS-001 depends on unknown feature OPS-099
@@ -17,8 +17,8 @@ PROBLEM module ops: feature OPS-003 is done but STANDARD §6.10 no longer holds:
 PROBLEM decisions/D-CTO-0002.md: decision by helm is user-confirmed, but only a human:* decision is
 PROBLEM module ops: outbox/ops/Q-ops-0001.answered.md: inferred answer rests on unknown decision D-T-0088
 PROBLEM digest/notes.md: a digest file is named digest/YYYY-MM-DD.md (harness digest build --date YYYY-MM-DD)
-PROBLEM module ops: Q-ops-0001 question text changes at <commit:3> without --reword
-PROBLEM module billing: Q-billing-0002 drops tag owner-only at <commit:4> without Anna's decision (markers_lifted_by)
+PROBLEM module ops: Q-ops-0001 question text changes at <commit:3/9> without --reword
+PROBLEM module billing: Q-billing-0002 drops tag owner-only at <commit:4/9> without Anna's decision (markers_lifted_by)
 PROBLEM adapter drift: <PROJECT>/AGENTS.md differs from ENTRY.md (edited by hand, or the source changed; run harness sync-adapters)
 PROBLEM skill not linked: <PROJECT>/.agents/skills/invoice-check → <PROJECT>/harness/core/skills/invoice-check (run harness sync-adapters)
 PROBLEM skill not linked: <PROJECT>/.agents/skills/refund-check → <PROJECT>/harness/core/skills/refund-check (run harness sync-adapters)

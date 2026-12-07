@@ -360,9 +360,10 @@ class Normaliser(BaseModel):
         return found.group(0)
 
     def commit_mark(self, found: re.Match[str]) -> str:
+        """The place in history is kept with the printed width, which the harness chooses."""
         prefix = found.group(0)
         place = next((number for number, sha in enumerate(self.history, start=1) if sha.startswith(prefix)), None)
-        return f"<commit:{place}>" if place is not None else prefix
+        return f"<commit:{place}/{len(prefix)}>" if place is not None else prefix
 
 
 class RunOutcome(BaseModel):
