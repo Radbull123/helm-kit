@@ -35,7 +35,7 @@ class MemoryIndex(FrozenModel):
     prs: dict[str, list[int]]
     modules: list[str]
     vocabulary: IdVocabulary
-    acceptance: dict[str, list[str]] = Field(default_factory=dict)
+    acceptance: dict[str, list[str]]
     open_digest_days: dict[str, str] = Field(default_factory=dict)
 
 

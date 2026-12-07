@@ -30,7 +30,7 @@ test.each<[string, string, readonly TextPart[]]>([
   ['a known id directly after a Cyrillic letter', 'питанняQ-billing-9001', [text('питанняQ-billing-9001')]],
   ['two known ids side by side', 'D-T-9001 Q-billing-9001', [record(DECISION), text(' '), record(QUESTION)]],
   ['an empty text', '', []],
-])('partsOf__when_the_text_holds_%s__then_only_the_records_mentions_lists_are_linked', (_case, written, parts) => {
+])('partsOf__when_the_text_holds_%s__then_only_the_ids_the_reply_names_are_linked', (_case, written, parts) => {
   expect(partsOf(written, NAMED, NO_BASE)).toEqual(parts);
 });
 
