@@ -168,4 +168,6 @@ export const SAMPLE_GLANCES: readonly Glance[] = [
     named: { mentions: [{ kind: 'task', id: 'TASK-001' }], acceptance_mentions: [] }, context: '', chips: [], foot: '',
     description: SAMPLE_ITEM_TEXT } },
   { state: 'reading', target: { kind: 'decision', id: 'D-T-0001' } },
+  { state: 'missing', target: { kind: 'question', id: 'Q-team-0009' } },
+  { state: 'problem', target: { kind: 'decision', id: 'D-T-0001' }, problem: { kind: 'server-down' } },
 ];

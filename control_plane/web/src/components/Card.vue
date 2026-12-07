@@ -31,5 +31,6 @@ defineProps<{ card: CardModel }>();
       </template>
     </div>
     <div v-if="card.foot" :class="ROW_LOOK">{{ card.foot }}</div>
+    <div v-if="$slots.default" :class="ROW_LOOK"><slot /></div>
   </article>
 </template>

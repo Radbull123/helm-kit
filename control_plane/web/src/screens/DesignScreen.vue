@@ -105,7 +105,7 @@ function sortAddress(kind: ListCellKind, position: number): string | undefined {
     <PartSample title="Cards" :parts="['Card']" note="One shape for every object: kind and id, title, one context line, status and labels, one foot line.">
       <div :class="CARDS_LOOK"><Card v-for="card in SAMPLE_CARDS" :key="card.id" :card="card" /></div>
     </PartSample>
-    <PartSample title="Hover card" :parts="['RecordLink', 'HoverCard']" note="A record id that opens a card when pointed at or focused (here a plain link: the book reads nothing), then the card for a record, for an acceptance item, and while it reads.">
+    <PartSample title="Hover card" :parts="['RecordLink', 'HoverCard']" note="A record id that opens a card when pointed at or focused (here a plain link: the book reads nothing), then the card for a record, for an acceptance item, while it reads, for an id the memory does not hold, and for a read that failed.">
       <RecordLink :target="SAMPLE_LINK_TARGET" mono>{{ SAMPLE_LINK_TARGET.id }}</RecordLink>
       <div class="mt-3 flex flex-wrap items-start gap-3.5"><HoverCard v-for="(glance, position) in SAMPLE_GLANCES" :key="position" :glance="glance" /></div>
     </PartSample>

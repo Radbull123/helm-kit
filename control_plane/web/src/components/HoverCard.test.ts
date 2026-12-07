@@ -3,8 +3,13 @@
 import { enableAutoUnmount } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { api } from '../api/client';
-import { fakeCardTimers, HOVER_CARD, mountLinks, pointAt, TASK, TASK_REPLY, TASK_ROUTE, TASK_TITLE } from '../cards/hoverCardRuns';
-import { ok, scriptApi } from '../owner/screenRuns';
+import { problemSentence } from '../api/problems';
+import {
+  fakeCardTimers, HOVER_CARD, mountLinks, pointAt, QUESTION, QUESTION_REPLY, QUESTION_ROUTE, QUESTION_TITLE, TASK, TASK_ITEM_TARGET,
+  TASK_REPLY, TASK_ROUTE, TASK_TITLE,
+} from '../cards/hoverCardRuns';
+import { NO_ANSWER, ok, scriptApi, type ScriptedReply } from '../owner/screenRuns';
+import type { CardTarget } from '../paths';
 
 // openapi-fetch copies globalThis.fetch when a client is made, so this stands first to watch a client made at import time too.
 const fetchedInputs = vi.hoisted(() => {
@@ -34,4 +39,56 @@ test('hoverCard__when_opened__then_it_makes_one_get_of_its_record_route_and_noth
 
   expect(api.GET).toHaveBeenCalledExactlyOnceWith('/api/tasks/{record_id}', expect.objectContaining({ params: { path: { record_id: 'BIL-9001' } } }));
   expect([sent.map((call) => call.route), fetchedInputs.length - fetchesBefore]).toEqual([[TASK_ROUTE], 0]);
+});
+
+const NOT_FOUND: ScriptedReply = { status: 404, body: { type: 'about:blank', title: 'Not Found', status: 404 } };
+const OPEN_LINK = `${HOVER_CARD} a[target="_blank"]`;
+
+test.each<[string, CardTarget, Readonly<Record<string, ScriptedReply>>, string]>([
+  ['a record', QUESTION, { [QUESTION_ROUTE]: ok(QUESTION_REPLY) }, '/questions/Q-billing-9001'],
+  ['an acceptance item', TASK_ITEM_TARGET, { [TASK_ROUTE]: ok(TASK_REPLY) }, '/tasks/BIL-9001'],
+])('hoverCard__when_open__then_its_open_link_targets_a_new_tab_at_the_page (%s)', async (_case, target, replies, page) => {
+  scriptApi(replies);
+  const wrapper = await mountLinks([target]);
+
+  await pointAt(wrapper, target);
+  const open = await vi.waitFor(() => wrapper.get(OPEN_LINK));
+
+  expect([open.attributes('href'), open.attributes('rel'), open.text()]).toEqual([page, 'noopener', 'Open ↗']);
+});
+
+test.each<[string, CardTarget, Readonly<Record<string, ScriptedReply>>]>([
+  ['the record route answers 404', QUESTION, { [QUESTION_ROUTE]: NOT_FOUND }],
+  ['the task no longer holds the item', { kind: 'acceptance', id: 'AC-billing-9', task: 'BIL-9001' }, { [TASK_ROUTE]: ok(TASK_REPLY) }],
+])('hoverCard__when_the_memory_does_not_hold_the_id__then_it_says_not_found (%s)', async (_case, target, replies) => {
+  scriptApi(replies);
+  const wrapper = await mountLinks([target]);
+
+  await pointAt(wrapper, target);
+  await vi.waitFor(() => expect(wrapper.get(HOVER_CARD).text()).toContain('Not found'));
+
+  expect([wrapper.get(HOVER_CARD).text().includes(target.id), wrapper.findAll(`${HOVER_CARD} a`).length]).toEqual([true, 0]);
+});
+
+test('hoverCard__when_the_server_does_not_answer__then_it_says_so', async () => {
+  scriptApi({ [QUESTION_ROUTE]: NO_ANSWER });
+  const wrapper = await mountLinks([QUESTION]);
+
+  await pointAt(wrapper, QUESTION);
+
+  // The screens' own sentence for a read with no answer: the card says what a screen says.
+  await vi.waitFor(() => expect(wrapper.get(HOVER_CARD).text()).toContain(problemSentence({ kind: 'server-down' })));
+});
+
+test('hoverCard__when_its_link_gets_another_target__then_it_never_shows_the_previous_record', async () => {
+  scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY), [QUESTION_ROUTE]: ok(QUESTION_REPLY) });
+  const wrapper = await mountLinks([TASK]);
+  await pointAt(wrapper, TASK);
+  await vi.waitFor(() => expect(wrapper.get(HOVER_CARD).text()).toContain(TASK_TITLE));
+
+  await wrapper.setProps({ targets: [QUESTION] });
+  const shownAtOnce = wrapper.get(HOVER_CARD).text();
+  await vi.waitFor(() => expect(wrapper.get(HOVER_CARD).text()).toContain(QUESTION_TITLE));
+
+  expect(shownAtOnce).not.toContain(TASK_TITLE);
 });

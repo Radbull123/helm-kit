@@ -8,10 +8,12 @@ import { HOVER_CARD_READER } from './hoverCardReader';
 import TextLink from './TextLink.vue';
 
 defineOptions({ inheritAttrs: false });
-defineProps<{ target: CardTarget; mono?: boolean }>();
+const props = defineProps<{ target: CardTarget; mono?: boolean }>();
 const reader = inject(HOVER_CARD_READER, null);
 const link = ref<ComponentPublicInstance | null>(null);
 const anchor = computed(() => (link.value?.$el instanceof HTMLElement ? link.value.$el : null));
+// One reader per target, so a link handed another target never shows the previous record while the next one is read.
+const readerKey = computed(() => `${targetPath(props.target)} ${props.target.id}`);
 const hover = useHoverCard();
 const open = hover.open;
 const linkListeners = reader === null ? {} : {
@@ -25,5 +27,5 @@ const linkListeners = reader === null ? {} : {
 
 <template>
   <TextLink ref="link" v-bind="$attrs" :to="targetPath(target)" :mono="mono" v-on="linkListeners"><slot /></TextLink>
-  <component :is="reader" v-if="reader !== null && open" :target="target" :anchor="anchor" />
+  <component :is="reader" :key="readerKey" v-if="reader !== null && open" :target="target" :anchor="anchor" />
 </template>

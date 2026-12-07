@@ -1,19 +1,39 @@
 <script setup lang="ts">
-// One hover card drawn from a glance: the record's card with only its title and a cut description, or that it is being read.
+// One hover card drawn from a glance: the record's card with only its title and a cut description, or why it has none,
+// and Open, the record's page in a new tab, wherever a page may exist.
+import { computed } from 'vue';
+import { problemSentence } from '../api/problems';
 import type { Glance } from '../cards/glanceOf';
+import { targetPath } from '../paths';
 import Card from './Card.vue';
 import { CARD_LOOK, HOVER_CARD_LOOK, MONO_LOOK } from './looks';
+import TextLink from './TextLink.vue';
 
-defineProps<{ glance: Glance }>();
+const props = defineProps<{ glance: Glance }>();
+const OPEN_LABEL = 'Open ↗';
 const READING_SENTENCE = 'Reading…';
+const page = computed(() => targetPath(props.glance.target));
+const sentence = computed(() => {
+  switch (props.glance.state) {
+    case 'reading':
+      return READING_SENTENCE;
+    case 'missing':
+      return `Not found: the memory holds no ${props.glance.target.id}.`;
+    case 'problem':
+      return problemSentence(props.glance.problem);
+    case 'found':
+      return '';
+  }
+});
 </script>
 
 <template>
   <div :class="HOVER_CARD_LOOK">
-    <Card v-if="glance.state === 'found'" :card="glance.card" />
+    <Card v-if="glance.state === 'found'" :card="glance.card"><TextLink :to="page" external>{{ OPEN_LABEL }}</TextLink></Card>
     <article v-else :aria-label="glance.target.id" :class="CARD_LOOK">
       <span :class="MONO_LOOK">{{ glance.target.id }}</span>
-      <p class="m-0 text-muted">{{ READING_SENTENCE }}</p>
+      <p :class="['m-0', glance.state === 'reading' ? 'text-muted' : '']">{{ sentence }}</p>
+      <TextLink v-if="glance.state !== 'missing'" :to="page" external>{{ OPEN_LABEL }}</TextLink>
     </article>
   </div>
 </template>
