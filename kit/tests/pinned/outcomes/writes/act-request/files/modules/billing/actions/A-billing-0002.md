@@ -1,6 +1,6 @@
 ---
 id: A-billing-0002
-recorded_at: <NOW>
+recorded_at: <NOW:sec,Z>
 recorded_by: claude-code
 provenance: user-confirmed
 why: "The bank confirms the account."

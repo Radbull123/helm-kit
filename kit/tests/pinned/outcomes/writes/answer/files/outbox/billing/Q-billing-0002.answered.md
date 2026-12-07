@@ -1,5 +1,5 @@
 ---
-recorded_at: <NOW>
+recorded_at: <NOW:sec,Z>
 recorded_by: claude-code
 provenance: user-confirmed
 why: "The owner answered in chat."
@@ -9,6 +9,6 @@ question: Q-billing-0002
 decision: D-T-0001
 status: answered
 answered_by: human:anna
-answered_at: <NOW>
+answered_at: <NOW:sec,Z>
 ---
 Yes, before payment.

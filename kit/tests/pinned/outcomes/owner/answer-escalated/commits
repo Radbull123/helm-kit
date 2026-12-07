@@ -7,7 +7,7 @@ Anna's own answer given in the control plane
 Record: decisions/D-T-0002.md
 Module: billing
 By: control-pane (provenance user-confirmed, decided by human:anna)
-Source: Anna via control pane; <NOW>; rec:646e50ee
+Source: Anna via control pane; <NOW:sec,Z>; rec:646e50ee
 Channel: control-pane
 Rec-Tag: rec:646e50ee
 Job: control-pane
@@ -20,7 +20,7 @@ Anna's own answer given in the control plane
 Record: outbox/billing/Q-billing-0004.answered.md
 Module: billing
 By: control-pane (provenance user-confirmed, answered by human:anna)
-Source: Anna via control pane; <NOW>; rec:646e50ee
+Source: Anna via control pane; <NOW:sec,Z>; rec:646e50ee
 Channel: control-pane
 Rec-Tag: rec:646e50ee
 Job: control-pane

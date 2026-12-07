@@ -1,4 +1,4 @@
-Related questions sweep: 1 claim(s), decision(s) and evidence from the last 2 day(s) (since <NOW-2d>; claims carry only a date, so claims from <TODAY-2d> on); 1 open question(s) listed
+Related questions sweep: 1 claim(s), decision(s) and evidence from the last 2 day(s) (since <NOW-2d:min,Z>; claims carry only a date, so claims from <TODAY-2d> on); 1 open question(s) listed
 
 - Q-billing-0001 [P1, open, billing] Which year starts the invoice count?
   - D-T-0002 (billing): keywords calendar, count, starts, year, invoice, chat +1 more (similarity 0.39) → mark harness ask billing Q-billing-0001 --tags maybe-answered:D-T-0002

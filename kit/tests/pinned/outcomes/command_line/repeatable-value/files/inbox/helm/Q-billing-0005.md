@@ -1,6 +1,6 @@
 ---
 id: Q-billing-0005
-recorded_at: <NOW>
+recorded_at: <NOW:sec,Z>
 recorded_by: claude-code
 provenance: observed
 why: "The export screen needs a list."

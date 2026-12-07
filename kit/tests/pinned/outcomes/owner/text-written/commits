@@ -19,7 +19,7 @@ Anna's own answer given in the control plane
 Record: decisions/D-T-0002.md
 Module: billing
 By: control-pane (provenance user-confirmed, decided by human:anna)
-Source: Anna via control pane; <NOW>; rec:595e8bf7
+Source: Anna via control pane; <NOW:sec,Z>; rec:595e8bf7
 Channel: control-pane
 Rec-Tag: rec:595e8bf7
 Job: control-pane
@@ -32,7 +32,7 @@ Anna's own answer given in the control plane
 Record: outbox/billing/Q-billing-0001.answered.md
 Module: billing
 By: control-pane (provenance user-confirmed, answered by human:anna)
-Source: Anna via control pane; <NOW>; rec:595e8bf7
+Source: Anna via control pane; <NOW:sec,Z>; rec:595e8bf7
 Channel: control-pane
 Rec-Tag: rec:595e8bf7
 Job: control-pane

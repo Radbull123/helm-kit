@@ -7,7 +7,7 @@ Anna's own answer given in the control plane
 Record: decisions/D-CTO-0001.md
 Module: billing
 By: control-pane (provenance user-confirmed, decided by human:anna)
-Source: Anna via control pane; <NOW>; rec:69639017
+Source: Anna via control pane; <NOW:sec,Z>; rec:69639017
 Verdict: D-CTO-0001 ok (digest/2026-01-15.md)
 Channel: control-pane
 Rec-Tag: rec:69639017

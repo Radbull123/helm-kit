@@ -1,6 +1,6 @@
 ---
 id: Q-billing-0001
-recorded_at: <NOW>
+recorded_at: <NOW:sec,Z>
 recorded_by: control-pane
 provenance: user-confirmed
 why: "Anna's own answer given in the control plane"

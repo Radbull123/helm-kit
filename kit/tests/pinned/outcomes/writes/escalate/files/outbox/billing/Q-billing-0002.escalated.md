@@ -1,5 +1,5 @@
 ---
-recorded_at: <NOW>
+recorded_at: <NOW:sec,Z>
 recorded_by: claude-code
 provenance: observed
 why: "No active precedent covers it."
@@ -9,6 +9,6 @@ question: Q-billing-0002
 escalation: E-0002
 status: escalated
 answered_by: claude-code
-answered_at: <NOW>
+answered_at: <NOW:sec,Z>
 ---
 Escalated; take another task.

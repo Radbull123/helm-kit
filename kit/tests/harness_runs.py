@@ -77,7 +77,9 @@ COMMIT_SEPARATOR = "\x1e"
 PINNED_COMMIT_SEPARATOR = "-- commit --\n"
 SHORTEST_HASH_PREFIX = 7
 LONGEST_HASH = 40
-INSTANT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?P<seconds>:\d{2})?(?:Z|\+00:00)")
+INSTANT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?P<seconds>:\d{2})?(?P<offset>Z|\+00:00)")
+MINUTE_PRECISION = "min"
+SECOND_PRECISION = "sec"
 DAY = re.compile(r"(?<![0-9])\d{4}-\d{2}-\d{2}(?![0-9T])")
 HEX_WORD = re.compile(rf"(?<![0-9a-f])[0-9a-f]{{{SHORTEST_HASH_PREFIX},{LONGEST_HASH}}}(?![0-9a-f])")
 # What one pinned case folder holds: the streams and exit code, the commits, and the memory and project files that changed.
@@ -338,12 +340,15 @@ class Normaliser(BaseModel):
             return raw
 
     def instant_mark(self, found: re.Match[str]) -> str:
+        """The instant's value is masked and its form is kept in the mark, because a list sorted by the text of a
+        timestamp reorders when the form changes."""
         instant = datetime.fromisoformat(found.group(0).replace("Z", "+00:00"))
         to_the_minute = found.group("seconds") is None
+        form = f"{MINUTE_PRECISION if to_the_minute else SECOND_PRECISION},{found.group('offset')}"
         if self.window.holds_instant(instant, to_the_minute):
-            return "<NOW>"
+            return f"<NOW:{form}>"
         if self.sweep_days is not None and self.window.shifted(self.sweep_days).holds_instant(instant, to_the_minute):
-            return f"<NOW-{self.sweep_days}d>"
+            return f"<NOW-{self.sweep_days}d:{form}>"
         return found.group(0)
 
     def day_mark(self, found: re.Match[str]) -> str:

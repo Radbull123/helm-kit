@@ -2,7 +2,7 @@
 
 Append this session's progress block to modules/billing/progress.md (STANDARD §6.11); the Stop hook checks it.
 
-Generated <NOW> from helm-memory/modules/billing/. STANDARD v1.0.
+Generated <NOW:sec,Z> from helm-memory/modules/billing/. STANDARD v1.0.
 
 ## Where we are
 
