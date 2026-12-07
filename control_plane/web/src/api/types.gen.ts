@@ -427,6 +427,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcceptanceRef */
+        AcceptanceRef: {
+            /** Id */
+            id: string;
+            /**
+             * Task
+             * @description The task that holds the acceptance item: among its holders, the first by natural id in the record's own module, else the first by natural id.
+             */
+            task: string;
+        };
         /**
          * AccessReply
          * @description Whether owner writes are on, for a screen on any host; it says nothing about any login.
@@ -656,6 +666,11 @@ export interface components {
         };
         /** RecordReply */
         RecordReply: {
+            /**
+             * Acceptance Mentions
+             * @description The acceptance ids the record's own texts name that another task holds, each with that task; an id the record holds itself is left out.
+             */
+            acceptance_mentions: components["schemas"]["AcceptanceRef"][];
             answer: components["schemas"]["AnswerReply"] | null;
             /** Created At */
             created_at: string | null;
