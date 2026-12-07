@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One hover card drawn from a glance: the record's card with only its title and a cut description, or why it has none,
+// One hover card drawn from a glance: the record's card with only its title and its whole description, or why it has none,
 // and Open, the record's page in a new tab, wherever a page may exist.
 import { computed, provide } from 'vue';
 import { problemSentence } from '../api/problems';
@@ -32,8 +32,8 @@ const sentence = computed(() => {
 
 <template>
   <div :class="[HOVER_CARD_LOOK, HOVER_CARD_RESET_LOOK]">
-    <Card v-if="glance.state === 'found'" :card="glance.card"><TextLink :to="page" external>{{ OPEN_LABEL }}</TextLink></Card>
-    <article v-else :aria-label="glance.target.id" :class="CARD_LOOK">
+    <Card v-if="glance.state === 'found'" :card="glance.card" scrolling class="min-h-0"><TextLink :to="page" external>{{ OPEN_LABEL }}</TextLink></Card>
+    <article v-else :aria-label="glance.target.id" class="min-h-0" :class="CARD_LOOK">
       <span :class="MONO_LOOK">{{ glance.target.id }}</span>
       <p :class="['m-0', glance.state === 'reading' ? 'text-muted' : '']">{{ sentence }}</p>
       <TextLink v-if="glance.state !== 'missing'" :to="page" external>{{ OPEN_LABEL }}</TextLink>

@@ -1,4 +1,4 @@
-// What a hover card says about the id it opened for: the record's kind, id, title and one short text, or why it says none.
+// What a hover card says about the id it opened for: the record's kind, id, title and a description, or why it says none.
 import type { ApiProblem } from '../api/client';
 import type { RecordKind, RecordReply } from '../api/resources';
 import type { CardTarget } from '../paths';
@@ -27,7 +27,7 @@ const evidenceLine: DescriptionSource = (reply) =>
   footOf([textOf(reply.fields.result), textOf(reply.fields.checker), createdDay(reply.recorded_at), textOf(reply.fields.why)]);
 const actionLine: DescriptionSource = (reply) => footOf([reply.status ?? '', createdDay(reply.recorded_at), textOf(reply.fields.why)]);
 
-// The owner's first-look text per kind, cut to one short text; a kind added to RecordKind stops vue-tsc until it is named here.
+// Per kind, the first source that has text is the card's whole description (a first look, not the whole record); a kind added to RecordKind stops vue-tsc until it is named here.
 const DESCRIPTION_SOURCES: Readonly<Record<RecordKind, readonly DescriptionSource[]>> = {
   task: [firstItem],
   question: [section('Question'), section('Context')],
@@ -42,7 +42,7 @@ function descriptionOf(reply: RecordReply, title: string): string {
   return sources.find((text) => text.trim() !== '' && oneLine(text) !== oneLine(title)) ?? '';
 }
 
-// Only a title and a cut description: a hover card has no context line, chips, foot or priority.
+// Only a title and a description: a hover card has no context line, chips, foot or priority.
 function glanceCard(target: CardTarget, kind: string, title: string, named: CardModel['named'], description: string): CardModel {
   return { kind, id: target.id, target, priority: null, title, named, context: '', chips: [], foot: '', description };
 }

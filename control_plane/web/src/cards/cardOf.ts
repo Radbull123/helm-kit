@@ -21,7 +21,7 @@ export interface CardModel {
   readonly context: string;
   readonly chips: readonly CardChip[];
   readonly foot: string;
-  /** A hover card's cut description; a board or list card has none. */
+  /** A hover card's description, whole; a board or list card has none. */
   readonly description?: string;
 }
 
