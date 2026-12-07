@@ -377,7 +377,8 @@ class RunOutcome(BaseModel):
     commits: list[str]
     changed: dict[str, bytes]
     removed: list[str]
-    project_changed: dict[str, bytes] = {}
+    # None when the run did not watch the project, so a check that the project is unchanged cannot pass on a run that never looked.
+    project_changed: dict[str, bytes] | None = None
 
 
 class Snapshot(BaseModel):
@@ -439,7 +440,7 @@ def run_measured(
     finished: CommandResult = ToolRunner(dict(command_environ or environ)).run(command, cwd=project)
     normaliser = Normaliser(project=project.resolve(), window=window.closed(), history=memory_history(memory, environ), sweep_days=sweep_days)
     after = Snapshot.of(memory)
-    project_changed = project_before.changed_to(Snapshot.of(project, (MEMORY_FOLDER,))) if project_before else {}
+    project_changed = project_before.changed_to(Snapshot.of(project, (MEMORY_FOLDER,))) if project_before is not None else None
     head_before = history_before[-1] if history_before else None
     return RunOutcome(
         exit_code=finished.exit_code,
@@ -448,7 +449,7 @@ def run_measured(
         commits=[normaliser.text(commit) for commit in commits_since(memory, environ, head_before)],
         changed={path: normaliser.file_bytes(content) for path, content in before.changed_to(after).items()},
         removed=before.removed_in(after),
-        project_changed={path: normaliser.file_bytes(content) for path, content in project_changed.items()},
+        project_changed=None if project_changed is None else {path: normaliser.file_bytes(content) for path, content in project_changed.items()},
     )
 
 
@@ -535,7 +536,7 @@ def assert_pinned(outcome: RunOutcome, case_dir: Path) -> None:
     for path, content in pin.changed.items():
         assert outcome.changed[path] == content, f"memory file {path} differs from {case_dir}/{FILES_FOLDER}/{path}"
     assert outcome.removed == pin.removed, f"the removed memory files differ from {case_dir}/{REMOVED_FILE}"
-    assert outcome.project_changed == pin.project_changed, f"the project files differ from {case_dir}/{PROJECT_FILES_FOLDER}"
+    assert (outcome.project_changed or {}) == pin.project_changed, f"the project files differ from {case_dir}/{PROJECT_FILES_FOLDER}"
 
 
 def install_pre_commit_hook(project: Path, script: str) -> Path:
@@ -547,8 +548,9 @@ def install_pre_commit_hook(project: Path, script: str) -> Path:
 
 
 def assert_unchanged(outcome: RunOutcome) -> None:
-    """A run that must write nothing: no memory byte and no commit changed."""
-    assert (outcome.changed, outcome.removed, outcome.commits) == ({}, [], []), outcome
+    """A run that must write nothing: no memory byte, no commit and no project file changed. The run must have watched the
+    project (`watch_project=True`), or the project half of this check would pass without looking."""
+    assert (outcome.changed, outcome.removed, outcome.commits, outcome.project_changed) == ({}, [], [], {}), outcome
 
 
 # ---------------------------------------------------------------- the owner path, driven as the Control Plane drives it
@@ -673,5 +675,5 @@ def git_spy_log(root: Path) -> list[str]:
     return (root / SPY_LOG).read_text().splitlines()
 
 
-def run_owner(project: Path, environ: Mapping[str, str], launch: OwnerLaunch, window: RunWindow) -> RunOutcome:
-    return run_measured(project, environ, launch.argv, window, command_environ=launch.environ)
+def run_owner(project: Path, environ: Mapping[str, str], launch: OwnerLaunch, window: RunWindow, watch_project: bool = False) -> RunOutcome:
+    return run_measured(project, environ, launch.argv, window, watch_project=watch_project, command_environ=launch.environ)

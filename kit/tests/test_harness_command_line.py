@@ -86,7 +86,7 @@ def test_repeatable_value__when_it_holds_a_comma__then_it_is_kept_as_one_item(ba
 
 
 def test_search_words__when_several_are_given__then_only_records_holding_every_word_are_listed(base_project, run_environ):
-    outcome = run_harness(base_project, run_environ, ("search", "refunds", "invoice", "number"), RunWindow.opened())
+    outcome = run_harness(base_project, run_environ, ("search", "refunds", "invoice", "number"), RunWindow.opened(), watch_project=True)
     assert (outcome.exit_code, LISTED_ID.findall(outcome.stdout)) == (0, ["D-CTO-0001", "Q-billing-0003"])
     assert_unchanged(outcome)
 
@@ -99,7 +99,7 @@ def test_verdict_words__when_the_text_is_given_as_several_words__then_the_new_de
 
 
 def test_passes_review__when_the_value_is_neither_true_nor_false__then_it_exits_2_naming_true_or_false_and_writes_nothing(base_project, run_environ):
-    outcome = run_harness(base_project, run_environ, ("feature", "billing", "BIL-001", "--passes-review", "maybe"), RunWindow.opened())
+    outcome = run_harness(base_project, run_environ, ("feature", "billing", "BIL-001", "--passes-review", "maybe"), RunWindow.opened(), watch_project=True)
     assert outcome.exit_code == 2
     assert outcome.stderr.splitlines()[-1] == "harness feature: error: argument --passes-review: use true or false"
     assert_unchanged(outcome)
@@ -107,7 +107,7 @@ def test_passes_review__when_the_value_is_neither_true_nor_false__then_it_exits_
 
 @pytest.mark.parametrize("case", RETIRED_FORMS, ids=lambda case: case.case_id)
 def test_retired_form__when_used__then_it_is_refused_naming_the_command_that_replaced_it(case, base_project, run_environ):
-    outcome = run_harness(base_project, run_environ, case.words, RunWindow.opened())
+    outcome = run_harness(base_project, run_environ, case.words, RunWindow.opened(), watch_project=True)
     assert (outcome.exit_code, outcome.stdout, outcome.stderr) == (1, "", case.refused_line + "\n")
     assert_unchanged(outcome)
 

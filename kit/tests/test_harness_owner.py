@@ -127,7 +127,7 @@ def test_owner_call__when_the_proof_is_a_few_seconds_old__then_it_writes_what_a_
 def test_owner_call__when_the_rec_tag_is_stale__then_it_is_refused_naming_the_current_tag_and_changes_nothing(case_id, base_project, run_environ):
     action = answer_action(base_project, rec_tag=STALE_TAG) if case_id == "answer-stale" else verdict(base_project, rec_tag=STALE_TAG)
     window = RunWindow.opened()
-    outcome = run_owner(base_project, run_environ, keyed_launch(base_project, run_environ, action), window)
+    outcome = run_owner(base_project, run_environ, keyed_launch(base_project, run_environ, action), window, watch_project=True)
     assert_unchanged(outcome)
     assert_pinned(outcome, PINS / case_id)
 
@@ -136,7 +136,7 @@ def test_owner_call__when_the_rec_tag_is_stale__then_it_is_refused_naming_the_cu
 def test_owner_call__when_it_is_a_dry_run__then_it_prints_the_preview_and_changes_no_memory_byte_or_commit(case_id, base_project, run_environ):
     action = ACTIONS["answer-words"](base_project) if case_id == "answer-dry-run" else ACTIONS["verdict-no"](base_project)
     window = RunWindow.opened()
-    outcome = run_owner(base_project, run_environ, keyed_launch(base_project, run_environ, action, dry_run=True), window)
+    outcome = run_owner(base_project, run_environ, keyed_launch(base_project, run_environ, action, dry_run=True), window, watch_project=True)
     assert_unchanged(outcome)
     assert_pinned(outcome, PINS / case_id)
 
@@ -147,7 +147,7 @@ def test_owner_call__when_the_proof_is_not_valid__then_it_is_refused_with_its_re
     action = answer_action(base_project)
     proof = case.proof(key, owner_tokens(action))
     launch = with_git_spy(keyed_launch(base_project, run_environ, action, key, proof=proof, extra_words=case.extra_words), tmp_path)
-    outcome = run_owner(base_project, run_environ, launch, RunWindow.opened())
+    outcome = run_owner(base_project, run_environ, launch, RunWindow.opened(), watch_project=True)
     assert outcome.exit_code == 1, outcome
     assert (json.loads(outcome.stdout), outcome.stderr) == (refused_line(case.reason), "")
     assert_unchanged(outcome)

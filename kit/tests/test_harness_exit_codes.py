@@ -133,13 +133,13 @@ class ProjectProblemCase(BaseModel):
 
 def harness_words(*words: str) -> Callable[[Path, dict[str, str], RunWindow], RunOutcome]:
     def run(project: Path, environ: dict[str, str], window: RunWindow) -> RunOutcome:
-        return run_harness(project, environ, words, window)
+        return run_harness(project, environ, words, window, watch_project=True)
 
     return run
 
 
 def owner_answer_with_a_valid_proof(project: Path, environ: dict[str, str], window: RunWindow) -> RunOutcome:
-    return run_owner(project, environ, keyed_launch(project, environ, answer_action(project)), window)
+    return run_owner(project, environ, keyed_launch(project, environ, answer_action(project)), window, watch_project=True)
 
 
 # --help and an unknown word would exit 0 and 2 if the command line were read first; the owner call has its own way in.
@@ -164,14 +164,14 @@ def test_refusal__when_the_command_is_refused__then_it_exits_1_with_its_refused_
     window = RunWindow.opened()
     if case.prepare is not None:
         case.prepare(base_project)
-    outcome = run_harness(base_project, run_environ, case.words, window)
+    outcome = run_harness(base_project, run_environ, case.words, window, watch_project=True)
     assert (outcome.exit_code, outcome.stdout, outcome.stderr) == (1, "", case.refused_line + "\n")
     assert_unchanged(outcome)
 
 
 @pytest.mark.parametrize("case", USAGE_ERRORS, ids=lambda case: case.case_id)
 def test_usage_error__when_the_command_line_does_not_parse__then_it_exits_2_naming_the_argument_and_writes_nothing(case, base_project, run_environ):
-    outcome = run_harness(base_project, run_environ, case.words, RunWindow.opened())
+    outcome = run_harness(base_project, run_environ, case.words, RunWindow.opened(), watch_project=True)
     assert (outcome.exit_code, outcome.stdout) == (2, "")
     assert case.named in outcome.stderr.splitlines()[-1]
     assert_unchanged(outcome)
