@@ -157,7 +157,6 @@ class IdVocabulary(FrozenModel):
 
     record_id: re.Pattern[str]
     pr_reference: re.Pattern[str]
-    token: re.Pattern[str]
 
     @classmethod
     def from_settings(cls, settings: WebSettings) -> Self:
@@ -165,5 +164,4 @@ class IdVocabulary(FrozenModel):
         record_id = re.compile(rf"\b(?:(?:{feature_ids})-\d{{3}}|{STANDARD_ID_FAMILIES})\b")
         repo = re.escape(settings.pr_repo_name)
         pr_reference = re.compile(rf"(?:{repo}#|/pull/|{NOT_AFTER_WORD_OR_AMPERSAND}#)({PR_NUMBER})\b")
-        token = re.compile(rf"(?P<id>{record_id.pattern})|(?:(?<={repo})|{NOT_AFTER_WORD_OR_AMPERSAND})#(?P<pr>{PR_NUMBER})\b")
-        return cls(record_id=record_id, pr_reference=pr_reference, token=token)
+        return cls(record_id=record_id, pr_reference=pr_reference)
