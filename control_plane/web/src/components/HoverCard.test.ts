@@ -1,13 +1,14 @@
 // An open hover card's rules: what it shows, how it stays and closes, and what it reads; entered by the record link as a
 // screen draws it, inside the reader App.vue provides, the API answered path by path.
-import { enableAutoUnmount } from '@vue/test-utils';
+import { enableAutoUnmount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { api } from '../api/client';
 import { problemSentence } from '../api/problems';
 import {
-  fakeCardTimers, HOVER_CARD, mountLinks, pointAt, QUESTION, QUESTION_REPLY, QUESTION_ROUTE, QUESTION_TITLE, TASK, TASK_ITEM_TARGET,
-  TASK_REPLY, TASK_ROUTE, TASK_TITLE,
+  fakeCardTimers, HOVER_CARD, linkTo, LONG_AFTER_MS, mountLinks, MOUSE, pointAt, pressEscape, QUESTION, QUESTION_REPLY, QUESTION_ROUTE,
+  QUESTION_TITLE, TASK, TASK_ITEM_TARGET, TASK_REPLY, TASK_ROUTE, TASK_TITLE, waited,
 } from '../cards/hoverCardRuns';
+import { CLOSE_GRACE_MS, OPEN_DELAY_MS } from '../composables/useHoverCard';
 import { NO_ANSWER, ok, scriptApi, type ScriptedReply } from '../owner/screenRuns';
 import type { CardTarget } from '../paths';
 
@@ -91,4 +92,66 @@ test('hoverCard__when_its_link_gets_another_target__then_it_never_shows_the_prev
   await vi.waitFor(() => expect(wrapper.get(HOVER_CARD).text()).toContain(QUESTION_TITLE));
 
   expect(shownAtOnce).not.toContain(TASK_TITLE);
+});
+
+test('hoverCard__when_the_pointer_moves_from_link_to_card__then_it_stays_open', async () => {
+  scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
+  const wrapper = await mountLinks([TASK]);
+  await pointAt(wrapper, TASK);
+
+  await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
+  await waited(CLOSE_GRACE_MS - 1);
+  await wrapper.get(HOVER_CARD).trigger('pointerenter', MOUSE);
+  await waited(LONG_AFTER_MS);
+
+  expect(wrapper.findAll(HOVER_CARD)).toHaveLength(1);
+});
+
+test('hoverCard__when_the_pointer_leaves_link_and_card__then_it_closes_after_the_grace', async () => {
+  scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
+  const wrapper = await mountLinks([TASK]);
+  await pointAt(wrapper, TASK);
+  await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
+  await wrapper.get(HOVER_CARD).trigger('pointerenter', MOUSE);
+
+  await wrapper.get(HOVER_CARD).trigger('pointerleave', MOUSE);
+  await waited(CLOSE_GRACE_MS - 1);
+  const openJustBefore = wrapper.findAll(HOVER_CARD).length;
+  await waited(1);
+
+  expect([openJustBefore, wrapper.findAll(HOVER_CARD).length]).toEqual([1, 0]);
+});
+
+type FocusInside = (wrapper: VueWrapper) => HTMLElement;
+const ON_THE_LINK: FocusInside = (wrapper) => linkTo(wrapper, TASK).element;
+const ON_A_LINK_IN_THE_CARD: FocusInside = (wrapper) => wrapper.get<HTMLAnchorElement>(OPEN_LINK).element;
+
+test.each<[string, FocusInside]>([
+  ['the link', ON_THE_LINK],
+  ['a link inside the card', ON_A_LINK_IN_THE_CARD],
+])('hoverCard__when_esc_is_pressed__then_it_closes_and_focus_is_on_the_link (focus on %s)', async (_case, focused) => {
+  scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
+  const wrapper = await mountLinks([TASK]);
+  await pointAt(wrapper, TASK);
+  await vi.waitFor(() => wrapper.get(OPEN_LINK));
+
+  focused(wrapper).focus();
+  pressEscape();
+  // Focus stays on the link, so the card is dismissed, not merely closed: the pointer moving off and back on does not reopen it.
+  await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
+  await linkTo(wrapper, TASK).trigger('pointerenter', MOUSE);
+  await waited(LONG_AFTER_MS);
+
+  expect([wrapper.findAll(HOVER_CARD).length, document.activeElement === linkTo(wrapper, TASK).element]).toEqual([0, true]);
+});
+
+test('hoverCard__when_a_second_link_opens_its_card__then_the_first_closes', async () => {
+  scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY), [QUESTION_ROUTE]: ok(QUESTION_REPLY) });
+  const wrapper = await mountLinks([TASK, QUESTION]);
+  linkTo(wrapper, TASK).element.focus();  // the first card keeps its focus, so only the second card's opening can close it
+  await waited(OPEN_DELAY_MS);
+
+  await pointAt(wrapper, QUESTION);
+
+  await vi.waitFor(() => expect(wrapper.findAll(HOVER_CARD).map((card) => card.text().includes(QUESTION_TITLE))).toEqual([true]));
 });

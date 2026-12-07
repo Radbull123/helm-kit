@@ -1,24 +1,33 @@
-// When a record link's hover card opens: after a pause on the link, by pointer or by keyboard focus, never by touch.
-// It reads nothing; the card it opens is the reader's.
+// When a record link's hover card opens and closes: after a pause on the link, by pointer or by keyboard focus, never by
+// touch; kept while the pointer or focus is on the link or the card, gone on Esc; one card in the whole app at a time.
 import { computed, onScopeDispose, ref, type ComputedRef } from 'vue';
 
 /** The pause before a card opens, inside the 0.3 to 0.5 s the owner asked for. */
 export const OPEN_DELAY_MS = 400;
+/** How long a card waits for the pointer to cross the gap from its link onto it. */
+export const CLOSE_GRACE_MS = 150;
 const TOUCH_POINTER = 'touch';
+const ESCAPE_KEY = 'Escape';
 
-type Phase = 'closed' | 'opening' | 'open';
-type Source = 'link' | 'focus';
+type Phase = 'closed' | 'opening' | 'open' | 'closing' | 'dismissed';
+type Source = 'link' | 'card' | 'focus';
+
+// The close of the one card open in the app, so a card that opens closes it first.
+let closeShown: (() => void) | null = null;
 
 export interface HoverCardState {
   readonly open: ComputedRef<boolean>;
   readonly linkEnter: (pointerType: string) => void;
   readonly linkLeave: () => void;
+  readonly cardEnter: () => void;
+  readonly cardLeave: () => void;
   readonly pointerPress: () => void;
   readonly focusEnter: () => void;
   readonly focusLeave: () => void;
 }
 
-export function useHoverCard(): HoverCardState {
+/** beforeClose runs while the card is still drawn, so focus inside it can go back to the link first. */
+export function useHoverCard(beforeClose: () => void): HoverCardState {
   const phase = ref<Phase>('closed');
   const present = new Set<Source>();
   let pressed = false;  // a pointer press focuses the link, and that focus is the pointer's, not the keyboard's
@@ -28,21 +37,55 @@ export function useHoverCard(): HoverCardState {
     clearTimeout(timer);
     timer = undefined;
   }
+  function release(): void {
+    document.removeEventListener('keydown', onKey);
+    if (closeShown === closeThis) closeShown = null;
+  }
+  function close(next: 'closed' | 'dismissed'): void {
+    stopTimer();
+    beforeClose();
+    release();
+    phase.value = next;
+  }
+  function closeThis(): void {
+    close('closed');
+  }
+  function onKey(event: KeyboardEvent): void {
+    if (event.key === ESCAPE_KEY) close('dismissed');
+  }
+  function show(): void {
+    closeShown?.();
+    closeShown = closeThis;
+    document.addEventListener('keydown', onKey);
+    phase.value = 'open';
+  }
   function arrive(source: Source): void {
     present.add(source);
-    if (phase.value !== 'closed') return;
-    phase.value = 'opening';
-    timer = setTimeout(() => { phase.value = 'open'; }, OPEN_DELAY_MS);
+    if (phase.value === 'closed') {
+      phase.value = 'opening';
+      timer = setTimeout(show, OPEN_DELAY_MS);
+    } else if (phase.value === 'closing') {
+      stopTimer();
+      phase.value = 'open';
+    }
   }
   function leave(source: Source): void {
     present.delete(source);
     if (present.size > 0) return;
-    stopTimer();
-    phase.value = 'closed';
+    if (phase.value === 'open') {
+      phase.value = 'closing';
+      timer = setTimeout(closeThis, CLOSE_GRACE_MS);
+    } else if (phase.value === 'opening' || phase.value === 'dismissed') {
+      stopTimer();
+      phase.value = 'closed';
+    }
   }
-  onScopeDispose(stopTimer);
+  onScopeDispose(() => {
+    stopTimer();
+    release();
+  });
   return {
-    open: computed(() => phase.value === 'open'),
+    open: computed(() => phase.value === 'open' || phase.value === 'closing'),
     linkEnter: (pointerType) => {
       if (pointerType !== TOUCH_POINTER) arrive('link');
     },
@@ -50,6 +93,8 @@ export function useHoverCard(): HoverCardState {
       pressed = false;
       leave('link');
     },
+    cardEnter: () => arrive('card'),
+    cardLeave: () => leave('card'),
     pointerPress: () => {
       pressed = true;
     },
