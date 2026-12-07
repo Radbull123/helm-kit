@@ -4,6 +4,7 @@ words it offers, each of which must have a pinned case."""
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -22,6 +23,7 @@ from kit.tests.harness_runs import (
 from kit.tests.test_harness_reads import READ_CASES
 from kit.tests.test_harness_writes import WRITE_CASES
 
+TESTS_FOLDER = Path(__file__).resolve().parent
 WRITES = OUTCOMES / "writes"
 PINS = OUTCOMES / "command_line"
 LISTED_ID = re.compile(r"^- (\S+) \[", re.MULTILINE)
@@ -121,3 +123,5 @@ def test_command_words__when_harness_lists_its_commands__then_each_word_has_a_pi
     tabled = {case.words[0] for case in (*WRITE_CASES, *READ_CASES)}
     retired = {case.words[0] for case in RETIRED_FORMS}
     assert set(listed.group(1).split(",")) - tabled - retired - set(WORDS_PINNED_ELSEWHERE) == set()
+    modules_that_do_not_exist = {word: module for word, module in WORDS_PINNED_ELSEWHERE.items() if not (TESTS_FOLDER / f"{module}.py").is_file()}
+    assert modules_that_do_not_exist == {}
