@@ -9,6 +9,7 @@ from types import ModuleType
 import pytest
 from pydantic import BaseModel, ConfigDict
 
+from kit.tests.harness_runs import copied_project
 from kit.tests.helm_kit_runs import REPOSITORY_ROOT
 from kit.tests.hook_runs import module_from_file
 
@@ -61,9 +62,11 @@ def hooks_reader() -> ModuleType:
 
 
 @pytest.fixture(scope="module")
-def cli(base_project_source: Path) -> ModuleType:
-    """The CLI as a project holds it: it reads the project file from where its copy stands."""
-    return module_from_file(base_project_source / CLI_IN_PROJECT, "harness_cli_for_parity")
+def cli(base_project_source: Path, tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
+    """The CLI as a project holds it: it reads the project file from where its copy stands. The copy is this module's own,
+    so the bytecode loading it writes lands there and not in the project every other test copies."""
+    project = copied_project(base_project_source, tmp_path_factory.mktemp("cli-for-parity"))
+    return module_from_file(project / CLI_IN_PROJECT, "harness_cli_for_parity")
 
 
 def hooks_reading(hooks_reader: ModuleType, raw: bytes) -> Reading:
