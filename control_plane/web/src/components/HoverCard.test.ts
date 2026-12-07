@@ -145,6 +145,20 @@ test.each<[string, FocusInside]>([
   expect([wrapper.findAll(HOVER_CARD).length, document.activeElement === linkTo(wrapper, TASK).element]).toEqual([0, true]);
 });
 
+test('hoverCard__when_esc_is_pressed_during_the_grace_after_the_pointer_left__then_pointing_at_the_link_again_opens_it', async () => {
+  scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
+  const wrapper = await mountLinks([TASK]);
+  await pointAt(wrapper, TASK);
+  await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
+  await waited(CLOSE_GRACE_MS - 1);
+
+  pressEscape();
+  await waited(LONG_AFTER_MS);
+  await pointAt(wrapper, TASK);
+
+  expect(wrapper.findAll(HOVER_CARD)).toHaveLength(1);
+});
+
 test('hoverCard__when_a_second_link_opens_its_card__then_the_first_closes', async () => {
   scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY), [QUESTION_ROUTE]: ok(QUESTION_REPLY) });
   const wrapper = await mountLinks([TASK, QUESTION]);

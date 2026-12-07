@@ -45,7 +45,8 @@ export function useHoverCard(beforeClose: () => void): HoverCardState {
     stopTimer();
     beforeClose();
     release();
-    phase.value = next;
+    // Esc keeps the card away only while the pointer or focus is still there to be on the link; else the next arrival opens it.
+    phase.value = next === 'dismissed' && present.size > 0 ? 'dismissed' : 'closed';
   }
   function closeThis(): void {
     close('closed');
