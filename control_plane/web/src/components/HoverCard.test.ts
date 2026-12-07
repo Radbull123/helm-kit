@@ -11,6 +11,7 @@ import {
 import { CLOSE_GRACE_MS, OPEN_DELAY_MS } from '../composables/useHoverCard';
 import { NO_ANSWER, ok, scriptApi, type ScriptedReply } from '../owner/screenRuns';
 import type { CardTarget } from '../paths';
+import { reply } from '../record/replyFixtures';
 
 // openapi-fetch copies globalThis.fetch when a client is made, so this stands first to watch a client made at import time too.
 const fetchedInputs = vi.hoisted(() => {
@@ -168,4 +169,23 @@ test('hoverCard__when_a_second_link_opens_its_card__then_the_first_closes', asyn
   await pointAt(wrapper, QUESTION);
 
   await vi.waitFor(() => expect(wrapper.findAll(HOVER_CARD).map((card) => card.text().includes(QUESTION_TITLE))).toEqual([true]));
+});
+
+const DECISION: CardTarget = { kind: 'decision', id: 'D-T-9001' };
+const DECISION_TITLE = 'Invoices are numbered per year';
+const DECISION_REPLY = reply('decision', {}, { id: 'D-T-9001', title: DECISION_TITLE,
+  statement: 'Number invoices per year, as Q-billing-9001 asked.', mentions: [{ id: 'Q-billing-9001', kind: 'question' }] });
+const DECISION_ROUTE = 'GET /api/decisions/{record_id}';
+
+test('hoverCard__when_an_id_inside_it_is_pointed_at__then_no_second_card_opens', async () => {
+  scriptApi({ [DECISION_ROUTE]: ok(DECISION_REPLY), [QUESTION_ROUTE]: ok(QUESTION_REPLY) });
+  const wrapper = await mountLinks([DECISION]);
+  await pointAt(wrapper, DECISION);
+  const inner = await vi.waitFor(() => wrapper.get(`${HOVER_CARD} p a`));
+
+  await inner.trigger('pointerenter', MOUSE);
+  await waited(OPEN_DELAY_MS);
+
+  const cards = wrapper.findAll(HOVER_CARD);
+  expect([cards.length, cards[0]?.text().includes(DECISION_TITLE)]).toEqual([1, true]);
 });

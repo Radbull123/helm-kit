@@ -7,6 +7,7 @@ import DataTable from '../components/DataTable.vue';
 import Facts from '../components/Facts.vue';
 import Foot from '../components/Foot.vue';
 import HoverCard from '../components/HoverCard.vue';
+import { HOVER_CARD_READER } from '../components/hoverCardReader';
 import Label from '../components/Label.vue';
 import ListCell from '../components/ListCell.vue';
 import { BTN_BASE, BTN_LOOKS, CARDS_LOOK, FOCUS_LOOK, LABEL_LOOKS, MONO_LOOK, PILL_LOOKS, PRI_LOOKS } from '../components/looks';
@@ -39,6 +40,8 @@ import themeText from '../styles/theme.css?raw';
 
 // The frame's sentence must not hide a sample: the book shows every problem sentence there is.
 provide(FRAME_PROBLEM_SENTENCE, computed(() => undefined));
+// The book's ids are plain links even inside the app's frame: a sample reads nothing.
+provide(HOVER_CARD_READER, null);
 
 const swatches = colourTokens(themeText).map((name) => ({ name, style: { background: `var(--color-${name})` } }));
 const pillSamples = [...lookNames(PILL_LOOKS), UNLISTED_STATUS];

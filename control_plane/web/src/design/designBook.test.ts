@@ -1,14 +1,19 @@
 // The design book's rules, entered by the app's router at /design with no Vue Query: a part that reads cannot mount here.
+import { QueryClient, VUE_QUERY_CLIENT } from '@tanstack/vue-query';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { computed, type Component } from 'vue';
 import { createMemoryHistory, RouterView } from 'vue-router';
 import { api } from '../api/client';
 import { problemSentence } from '../api/problems';
+import RecordGlance from '../cards/RecordGlance.vue';
+import { fakeCardTimers } from '../cards/hoverCardRuns';
 import Label from '../components/Label.vue';
+import { HOVER_CARD_READER } from '../components/hoverCardReader';
 import { LABEL_LOOKS, PILL_DEFAULT_LOOK, PILL_LOOKS, PRI_DEFAULT_LOOK, PRI_LOOKS } from '../components/looks';
 import Pill from '../components/Pill.vue';
 import Pri from '../components/Pri.vue';
+import { OPEN_DELAY_MS } from '../composables/useHoverCard';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import { DESIGN_PATH } from '../paths';
 import { createAppRouter } from '../router';
@@ -22,6 +27,21 @@ const sectionOf = (name: string): string => `section[data-parts~="${name}"]`;
 const OPENED: BookAction = () => Promise.resolve();
 const PRESS_SAMPLE_FILTER: BookAction = (book) => book.get(`${sectionOf('TextFilter')} form`).trigger('submit');
 const PRESS_SAMPLE_LOCK: BookAction = (book) => book.get(`${sectionOf('OwnerAccess')} button`).trigger('click');
+
+// The reader App.vue provides, and a Vue Query to read with as the app has one: with both here, only the book's own
+// provide keeps its sample ids plain, and a read that slips through is counted by the spies, not thrown.
+const AS_THE_APP_PROVIDES: Readonly<Record<string | symbol, unknown>> = {
+  [HOVER_CARD_READER as symbol]: RecordGlance,
+  [VUE_QUERY_CLIENT]: new QueryClient(),
+};
+const POINT_AT_SAMPLE_ID: BookAction = async (book) => {
+  fakeCardTimers();
+  // The section's first link is the RecordLink sample; the HoverCard samples follow it.
+  const sampleId = book.get(`${sectionOf('RecordLink')} a`);
+  await sampleId.trigger('pointerenter', { pointerType: 'mouse' });
+  await sampleId.trigger('focusin');
+  await vi.advanceTimersByTimeAsync(OPEN_DELAY_MS);
+};
 
 // openapi-fetch copies globalThis.fetch when a client is made, so this stands first to watch a client made at import time too.
 // A plain list, not vi.fn: Vitest clears a mock's calls when a test starts, after the imports have run.
@@ -43,10 +63,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
-async function openBook(provide: Readonly<Record<symbol, unknown>> = {}): Promise<VueWrapper> {
+async function openBook(provide: Readonly<Record<string | symbol, unknown>> = {}): Promise<VueWrapper> {
   const router = createAppRouter(createMemoryHistory());
   await router.push(DESIGN_PATH);
   await router.isReady();
@@ -56,13 +77,14 @@ async function openBook(provide: Readonly<Record<symbol, unknown>> = {}): Promis
 }
 
 // The spies only watch: nothing is answered in the API's place.
-test.each<[string, BookAction]>([
-  ['opened at its address', OPENED],
-  ['its sample Filter is pressed', PRESS_SAMPLE_FILTER],
-  ['its sample Lock is pressed', PRESS_SAMPLE_LOCK],
-])('designBook__when_%s__then_nothing_reaches_the_api', async (_case, act) => {
+test.each<[string, BookAction, Readonly<Record<string | symbol, unknown>>]>([
+  ['opened at its address', OPENED, {}],
+  ['its sample Filter is pressed', PRESS_SAMPLE_FILTER, {}],
+  ['its sample Lock is pressed', PRESS_SAMPLE_LOCK, {}],
+  ['a sample record id is pointed at and focused', POINT_AT_SAMPLE_ID, AS_THE_APP_PROVIDES],
+])('designBook__when_%s__then_nothing_reaches_the_api', async (_case, act, provide) => {
   const asked = [vi.spyOn(api, 'GET'), vi.spyOn(api, 'POST')];
-  const book = await openBook();
+  const book = await openBook(provide);
 
   await act(book);
   await flushPromises();
