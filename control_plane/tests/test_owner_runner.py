@@ -73,17 +73,23 @@ def test_cli_runner__when_it_starts_the_cli__then_python_runs_isolated_on_the_fi
     assert call["isolated"] == 1
 
 
-def test_cli_runner__when_the_server_holds_the_owner_key__then_the_cli_gets_a_fresh_environment_without_it(stub_cli, monkeypatch):
-    monkeypatch.setenv(KEY_NAME, TEST_OWNER_KEY)
+@pytest.mark.parametrize("server_key", [TEST_OWNER_KEY, None], ids=["the key in the server's environment", "no key there"])
+def test_cli_runner__when_it_starts_the_cli__then_it_passes_on_the_server_s_key_and_nothing_else_of_its_environment(
+    stub_cli, monkeypatch, server_key
+):
+    if server_key is None:
+        monkeypatch.delenv(KEY_NAME, raising=False)
+    else:
+        monkeypatch.setenv(KEY_NAME, server_key)
     monkeypatch.setenv("SOME_SERVER_VARIABLE", "from the server's environment")
 
     stub_cli.runner().run(VERDICT, dry_run=True)
 
     (call,) = stub_cli.calls()
     environment = call["env"]
-    assert set(environment) - MACOS_ADDED_NAMES == CLI_ENVIRONMENT_NAMES
+    assert set(environment) - MACOS_ADDED_NAMES == CLI_ENVIRONMENT_NAMES | ({KEY_NAME} if server_key else set())
+    assert environment.get(KEY_NAME) == server_key
     assert (environment["HARNESS_MEMORY_ROOT"], environment["HARNESS_JOB"]) == (str(stub_cli.memory), "control-pane")
-    assert TEST_OWNER_KEY not in json.dumps(environment)
 
 
 def test_cli_runner__when_it_signs_a_call__then_the_proof_is_the_one_the_cli_contract_computes(stub_cli):

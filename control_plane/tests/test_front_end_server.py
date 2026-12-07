@@ -41,7 +41,7 @@ from harness_control_plane.owner.keys import KEY_NAME
 pytestmark = pytest.mark.front_end
 
 OWNER_HOST_NAME = "helm-cp.localhost"
-ATTEMPTS_LOG = Path(".claude") / "state" / "control-pane" / "attempts.jsonl"
+PROJECT_ATTEMPTS_LOG = Path(".harness") / "state" / "control-pane" / "attempts.jsonl"
 FORM_TYPE = "application/x-www-form-urlencoded"
 FOREIGN_HOST_NAME = "evil.test"  # a name a rebinding page's own Host would carry
 VITE_SOURCE = "/src/main.ts"  # a file Vite serves itself, not through its proxy
@@ -108,7 +108,7 @@ def test_owner_unlock__when_its_origin_is_not_the_owner_host_on_the_public_port_
     code = UNLOCK_CODE.search(run_unlock(project, owner_environ).stdout).group(1)
     body = urlencode({"code": code}).encode()
     form = {"Content-Type": FORM_TYPE, "Sec-Fetch-Site": "same-origin"}
-    log = project / ATTEMPTS_LOG
+    log = project / PROJECT_ATTEMPTS_LOG
     lines_before = log.read_text().splitlines() if log.exists() else []
 
     refused = fetch(port, "/api/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",

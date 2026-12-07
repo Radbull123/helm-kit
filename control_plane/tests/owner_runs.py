@@ -23,7 +23,6 @@ from harness_control_plane.app import create_app
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.owner.attempts import ATTEMPTS_FILE
 from harness_control_plane.owner.forms import OwnerAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import CliPreview, CliRecord, CliResult, OwnerRunner
@@ -31,6 +30,7 @@ from harness_control_plane.owner.unlock import UnlockCodes
 from harness_control_plane.settings import WebSettings
 from kit.tests.helm_kit_runs import make_repo
 
+ATTEMPTS_LOG = Path("control-pane") / "attempts.jsonl"  # below the project's state folder, written out so a moved log shows
 OWNER_HOST = f"helm-cp.localhost:{PUBLIC_PORT}"
 OWNER_ORIGIN = f"http://{OWNER_HOST}"
 COOKIE_NAME = "cp_owner"
@@ -119,7 +119,7 @@ def log_in(client: TestClient, now: float) -> OwnerLogin:
 
 
 def attempt_lines(locations: ProjectLocations) -> list[dict[str, Any]]:
-    log = locations.workspace_root / ATTEMPTS_FILE
+    log = locations.state_dir / ATTEMPTS_LOG
     return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
 
