@@ -37,7 +37,6 @@ pytestmark = pytest.mark.usefixtures("owner_key_set")
 
 OWNER_POSTS = [UNLOCK, LOCK, PREVIEWS, WRITES]  # every owner POST; each later task adds its route here, so every header case runs on it
 SESSION_FIRST_POSTS = [LOCK, PREVIEWS, WRITES]  # the owner POSTs that check a login before reading a body
-PAGE_PREVIEW = "/owner/preview"  # the pages' door to the same gate
 PROBE_FORM = b"csrf=any"
 PADDING_FIELD = b"&pad="
 # The transport limits, written out so a changed constant in the code goes red here.
@@ -50,7 +49,6 @@ IN_CHUNKS = None  # the probe form sent in chunks, so the request states no Cont
 LOOPBACK_HOST = f"127.0.0.1:{PUBLIC_PORT}"
 FOREIGN_ORIGIN = "http://evil.test"
 API_POLICY = "default-src 'none'; frame-ancestors 'none'"
-PAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 
 def a_body_of(size: int) -> bytes:
@@ -122,13 +120,9 @@ def api_refusal(status: int, reason: str) -> SeenRefusal:
     return SeenRefusal(status=status, body=body, policy=API_POLICY, logged=[f"refused: {reason}"], cli_calls=0)
 
 
-PAGE_ORIGIN_REFUSAL = SeenRefusal(status=403, body={"detail": "refused: origin"}, policy=PAGE_POLICY, logged=["refused: origin"], cli_calls=0)
-
-
 @pytest.mark.parametrize(("path", "changes", "body", "expected"), [
     *(pytest.param(path, changes, body, api_refusal(status, reason), id=f"{path} {case}")
       for path in OWNER_POSTS for case, changes, body, status, reason in HEADER_FAILURES),
-    pytest.param(PAGE_PREVIEW, {"Origin": FOREIGN_ORIGIN}, PROBE_FORM, PAGE_ORIGIN_REFUSAL, id="a page's form from another origin"),
 ])
 def test_owner_post__when_a_header_fails__then_the_first_failing_check_in_the_fixed_order_refuses_it(owner_project, path, changes, body, expected):
     runner = ScriptedRunner()

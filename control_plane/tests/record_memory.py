@@ -101,7 +101,7 @@ SCRUB_MEMORY_FILES = {
         "recorded_at": "2026-03-01T11:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
         f"# Q-billing-9003 · Who signs the invoice?\n\n## Question\nWhich person?\n\n## What the team would do\nAsk {SECRET} first.\n"),  # 23 an owner reply's bound text
     "outbox/billing/D-T-9002.corrected.md": record_text({"replaces": REPLACED_DECISION, "decision": SECRET}, ""),  # 12 correction's decision
-    # Case 22 is caught by the /r pages and by q only: /api scrubs a reply again when it renders it.
+    # Case 22 is caught by q only: /api scrubs a reply again when it renders it.
     "decisions/D-T-9001.md": record_text({"id": "D-T-9001", "status": "active",
         "category": SECRET, "tags": f"[numbering, {SECRET}]",  # 13 a front string, 14 a front list item
         "recorded_at": "2026-03-02T10:15:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-02"},
@@ -128,4 +128,3 @@ SCRUB_MEMORY_FILES = {
 SCRUB_RECORD_PATHS = ["/api/tasks/BIL-901", "/api/questions/Q-billing-9001", "/api/questions/Q-billing-9002",
                       "/api/decisions/D-T-9001", "/api/escalations/E-9001", "/api/evidence/EV-billing-9001",
                       "/api/actions/A-billing-9001"]
-SCRUB_BOARD_PATH = f"/board/{BOARD_MODULE}"

@@ -1,5 +1,4 @@
-"""Picks and orders the records a collection query keeps: every filter the query sets, then its sort, then its limit; the old
-pages use its sort too."""
+"""Picks and orders the records a collection query keeps: every filter the query sets, then its sort, then its limit."""
 
 from __future__ import annotations
 

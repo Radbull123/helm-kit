@@ -141,7 +141,7 @@ def decision_title_of(own_title: str | None, statement: str | None) -> str | Non
 
 
 def title_of(heading: str, record_id: str) -> str:
-    """Main's built title, kept for the server's own search and the old pages; no reply carries it."""
+    """Main's built title, kept for the server's own search; no reply carries it."""
     return own_title_of(heading) or scrub(record_id)
 
 

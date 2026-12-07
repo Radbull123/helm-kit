@@ -1,4 +1,4 @@
-"""Every /api refusal and failure, and the headers on every /api reply, entered over HTTP through the real app."""
+"""Every refusal and failure the API answers, on any path, and the headers on every /api reply, entered over HTTP through the real app."""
 
 from __future__ import annotations
 
@@ -31,7 +31,8 @@ def client_with_test_only_routes(locations: ProjectLocations) -> TestClient:
     ("GET", "/api/memory", FOREIGN_HOST, 403, "Forbidden"),
     ("GET", CRASH_PATH, OWN_HOST, 500, "Internal Server Error"),
     ("GET", "/api/questions?priority=P7", OWN_HOST, 422, "Unprocessable Entity"),  # Python 3.12's phrase
-], ids=["unknown record", "unknown path", "wrong method", "foreign host", "a route that raises", "a parameter outside its query"])
+    ("GET", "/r/D-T-9001", OWN_HOST, 404, "Not Found"),
+], ids=["unknown record", "unknown path", "wrong method", "foreign host", "a route that raises", "a parameter outside its query", "a former page address"])
 def test_api_error__when_a_request_fails__then_the_reply_is_its_status_with_the_one_problem_body(
     record_project, method, path, host, status, title
 ):

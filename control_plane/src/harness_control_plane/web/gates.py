@@ -16,7 +16,7 @@ def segments_of(path: str) -> str:
 
 
 class PathNormaliser:
-    """`/board/team/` and `//board//team` become `/board/team`, so a trailing slash never redirects."""
+    """`/api/tasks/` and `//api//tasks` become `/api/tasks`, so a trailing slash never redirects."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
