@@ -30,7 +30,12 @@ from harness_control_plane.owner.runner import CliRunner, owner_proof, owner_tok
 
 from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTemplate, WiringTree, parse_wiring_template
 from helm_kit.memory_seed import IGNORE_FILE, IGNORED_IN_MEMORY
-from helm_kit.project_settings_file import AutoCompactSettings
+from helm_kit.project_settings_file import (
+    DEFAULT_COMPACTION_POINT_TOKENS,
+    DEFAULT_SCOPE,
+    AutoCompactSettings,
+    ProjectSettingsFile,
+)
 from helm_kit.runner import CommandResult, ToolRunner, git_output
 from helm_kit.wiring import ProjectWiring
 from kit.tests.helm_kit_runs import (
@@ -184,15 +189,19 @@ class HarnessLayout(BaseModel):
     ) -> Path:
         project = root.resolve() / BUILT_PROJECT_FOLDER
         copy_bundle(project)
-        settings: dict[str, object] = {"schema_version": 1, "owner": OWNER, "profiles": list(self.profiles)}
-        if self.codex:
-            settings["codex"] = True
-        (project / ".harness").mkdir()
-        (project / PROJECT_FILE).write_text(json.dumps(settings))
         memory = project / MEMORY_FOLDER
         if not self.installed:
+            bare_settings: dict[str, object] = {"schema_version": 1, "owner": OWNER, "profiles": list(self.profiles)}
+            if self.codex:
+                bare_settings["codex"] = True
+            (project / ".harness").mkdir()
+            (project / PROJECT_FILE).write_text(json.dumps(bare_settings))
             make_repo(memory, environ, memory_files)
             return project
+        installed_settings = ProjectSettingsFile.for_install(
+            OWNER, MEMORY_FOLDER, self.profiles, self.codex, DEFAULT_SCOPE, DEFAULT_COMPACTION_POINT_TOKENS
+        )
+        installed_settings.write(project)
         wire_as_installed(project)
         seeded = {IGNORE_FILE: IGNORED_IN_MEMORY, **memory_files}
         fixture_commit(memory, environ, CommitStep(date=FIXTURE_COMMIT_DATE, message=FIXTURE_COMMIT_MESSAGE, files=seeded))
