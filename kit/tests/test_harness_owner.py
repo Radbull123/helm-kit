@@ -35,8 +35,12 @@ ESCALATED_QUESTION = "inbox/helm/processing/Q-billing-0004.md"
 PENDING_DECISION = "decisions/D-CTO-0001.md"
 STALE_TAG = "rec:00000000"
 SHORT_KEY_LENGTH = 31  # one byte under the 32 the CLI needs; the other side of the edge is the parity test's
-EXPIRED_SECONDS = 120
-AHEAD_SECONDS = 60
+# The CLI refuses a proof older than 30 s or more than 5 s ahead, and reads the real clock. The cases sit well away from
+# those edges so a loaded machine does not move them across, yet a window widened to 100 s and 50 s accepts both refused
+# proofs, and one narrowed below ACCEPTED_AGE_SECONDS refuses the accepted one.
+EXPIRED_SECONDS = 60
+AHEAD_SECONDS = 20
+ACCEPTED_AGE_SECONDS = 10
 MALFORMED_PROOF = "v1.not-a-proof"
 OUTBOX_REJECTING_HOOK = (
     "#!/bin/sh\nif git diff --cached --name-only | grep -q '^outbox/'; then echo 'RuleID: outbox-rule' >&2; exit 1; fi\nexit 0\n"
@@ -108,6 +112,15 @@ def test_owner_call__when_the_proof_is_valid__then_it_writes_the_pinned_commits_
     window = RunWindow.opened()
     launch = keyed_launch(base_project, run_environ, ACTIONS[case_id](base_project))
     assert_pinned(run_owner(base_project, run_environ, launch, window), PINS / case_id)
+
+
+def test_owner_call__when_the_proof_is_a_few_seconds_old__then_it_writes_what_a_fresh_proof_writes(base_project, run_environ):
+    key = ThrowawayKey.made()
+    action = answer_action(base_project)
+    proof = made_at(-ACCEPTED_AGE_SECONDS)(key, owner_tokens(action))
+    window = RunWindow.opened()
+    outcome = run_owner(base_project, run_environ, keyed_launch(base_project, run_environ, action, key, proof=proof), window)
+    assert_pinned(outcome, PINS / "answer-approve")
 
 
 @pytest.mark.parametrize("case_id", ["answer-stale", "verdict-stale"])
