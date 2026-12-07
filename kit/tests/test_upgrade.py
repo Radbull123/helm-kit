@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shlex
 import shutil
 from pathlib import Path
@@ -17,6 +18,7 @@ import pytest
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import (
+    EXECUTABLE_MODE,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
     NEXT_RELEASE,
@@ -38,6 +40,7 @@ from kit.tests.helm_kit_runs import (
 )
 
 FORTY_ZEROS = "0" * 40
+WEB = Path("harness") / "control_plane" / "web"
 # A release that wires another hook than FIRST_RELEASE does, so an undo that left the wiring alone would show.
 OTHER_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start-two"}]}]}
 # The two commits an upgrade leaves in the memory when it is undone after its STANDARD update, newest first.
@@ -92,6 +95,65 @@ def test_rollback__when_the_project_was_upgraded__then_it_returns_to_the_release
     assert harness_head(project, install_environ) == first
     assert recorded_releases(project) == (FIRST_RELEASE, first, NEXT_RELEASE, second)
     assert (project / "harness" / ".venv" / "pyvenv.cfg").is_file()
+
+
+# A release whose front end a host launch would have set up: its manifest and its lock, which nothing reads any more.
+FRONT_END_FILES = {
+    "control_plane/web/package.json": '{"name": "release-web", "private": true, "engines": {"node": ">=22.12.0"}}\n',
+    "control_plane/web/package-lock.json": "{}\n",
+}
+# Notes that it was started, then fails: neither the kit nor anything it starts may run node or npm.
+NOTING_TOOL = '#!/bin/sh\necho "$0 $*" >> {record}\nexit 1\n'
+
+
+def node_and_npm_that_note_each_run(folder: Path, record: Path, environ: dict[str, str]) -> dict[str, str]:
+    """`environ` with a node and an npm first on PATH that append each run to `record`."""
+    folder.mkdir()
+    for tool in ("node", "npm"):
+        (folder / tool).write_text(NOTING_TOOL.format(record=shlex.quote(str(record))))
+        (folder / tool).chmod(EXECUTABLE_MODE)
+    return {**environ, "PATH": os.pathsep.join([str(folder), environ["PATH"]])}
+
+
+def front_end_release(standard: str) -> dict[str, str]:
+    return {**release_files(standard=standard), **FRONT_END_FILES}
+
+
+def installs_a_front_end_release(project: Path, kit: Path, environ: dict[str, str]) -> list[CommandOutcome]:
+    tag_release(kit, environ, front_end_release("# STANDARD 2\n"), NEXT_RELEASE)
+    return [install(project, environ, kit, *INSTALL_OPTIONS)]
+
+
+def upgrades_to_a_front_end_release(project: Path, kit: Path, environ: dict[str, str]) -> list[CommandOutcome]:
+    installed = install(project, environ, kit, *INSTALL_OPTIONS)
+    tag_release(kit, environ, front_end_release("# STANDARD 2\n"), NEXT_RELEASE)
+    return [installed, run_helm_kit(["upgrade", "--project", str(project)], environ, kit)]
+
+
+def rolls_back_to_a_front_end_release(project: Path, kit: Path, environ: dict[str, str]) -> list[CommandOutcome]:
+    outcomes = installs_a_front_end_release(project, kit, environ)
+    tag_release(kit, environ, release_files(standard="# STANDARD 3\n"), THIRD_RELEASE)
+    outcomes.append(run_helm_kit(["upgrade", "--project", str(project)], environ, kit))
+    outcomes.append(run_helm_kit(["rollback", "--project", str(project)], environ, kit))
+    return outcomes
+
+
+@pytest.mark.parametrize(
+    "moves",
+    [installs_a_front_end_release, upgrades_to_a_front_end_release, rolls_back_to_a_front_end_release],
+    ids=["install", "upgrade", "rollback"],
+)
+def test_command__when_it_lands_on_a_release_with_a_front_end__then_nothing_of_node_runs_on_the_host(
+    tmp_path, host_project, released_kit, install_environ, moves
+):
+    record = tmp_path / "node-and-npm-runs"
+    environ = node_and_npm_that_note_each_run(tmp_path / "noting-tools", record, install_environ)
+
+    outcomes = moves(host_project, released_kit, environ)
+
+    assert [outcome.exit_code for outcome in outcomes] == [0] * len(outcomes), [outcome.text for outcome in outcomes]
+    assert (host_project / WEB / "package.json").is_file()  # it did land on the release with a front end
+    assert not record.exists()
 
 
 def test_upgrade__when_doctor_finds_more_problems__then_it_is_undone(

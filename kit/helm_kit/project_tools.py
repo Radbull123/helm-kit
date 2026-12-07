@@ -57,16 +57,11 @@ DOCTOR_PROBLEM_COUNT = re.compile(r"^(\d+) problem\(s\)$", re.MULTILINE)
 CODEX_ADAPTER_ARGUMENTS = ("sync-adapters", "--codex-only")
 
 
-def first_line_starting(result: CommandResult, prefix: str) -> str:
-    """The tool's first stderr line that starts with `prefix`, else the last line the tool said."""
-    lines = result.stderr.splitlines()
-    return next((line.strip() for line in lines if line.startswith(prefix)), result.detail)
-
-
 def uv_error_line(result: CommandResult) -> str:
     """uv's own first error line, else the last line the tool said: uv's last lines are `hint:` lines, and its advice
     there is wrong inside `harness/`."""
-    return first_line_starting(result, UV_ERROR_PREFIX)
+    lines = result.stderr.splitlines()
+    return next((line.strip() for line in lines if line.startswith(UV_ERROR_PREFIX)), result.detail)
 
 
 def uv_failure(result: CommandResult, pyproject: Path) -> str:

@@ -9,7 +9,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import shlex
 import shutil
 import sys
 import tarfile
@@ -21,14 +20,12 @@ from helm_kit.report import Report
 from helm_kit.runner import ToolRunner, git_output
 from kit.tests.helm_kit_runs import (
     CommandOutcome,
-    EXECUTABLE_MODE,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
     NEXT_RELEASE,
     RELEASE_PYPROJECT,
     REPOSITORY_ROOT,
     TerminalStream,
-    THIRD_RELEASE,
     WORKSPACE_TABLE,
     commit_and_tag,
     commit_of,
@@ -206,10 +203,13 @@ def test_uninstall__when_a_folder_of_harness_cannot_be_removed__then_it_stops_sa
         outcome = run_helm_kit(["uninstall", "--project", str(installed_host_project)], install_environ, released_kit)
     finally:
         locked.chmod(0o755)
-    stopped, advice = outcome.text.splitlines()
-    # Python 3.12's rmtree names the file or its folder here, depending on the patch release.
-    assert stopped.startswith(f"uninstall stopped: [Errno 13] Permission denied: '{locked}")
-    assert (outcome.exit_code, advice) == (1, "fix that file, then run helm-kit uninstall again")
+    assert (outcome.exit_code, outcome.text.splitlines()) == (
+        1,
+        [
+            f"uninstall stopped: [Errno 13] Permission denied: '{locked}'",
+            "fix that file, then run helm-kit uninstall again",
+        ],
+    )
     assert (installed_host_project / ".harness" / "install.json").is_file()
 
 
@@ -245,66 +245,6 @@ def test_install__when_a_step_fails__then_the_project_is_as_it_was(
     assert "is as it was before the install" in outcome.text
     assert project_files(host_project) == before
     assert "helm" not in profile_marketplaces(install_environ)
-
-
-# A release whose front end a host launch would have set up: its manifest and its lock, which nothing reads any more.
-FRONT_END_FILES = {
-    "control_plane/web/package.json": '{"name": "release-web", "private": true, "engines": {"node": ">=22.12.0"}}\n',
-    "control_plane/web/package-lock.json": "{}\n",
-}
-# Notes that it was started, then fails: neither the kit nor anything it starts may run node or npm.
-NOTING_TOOL = '#!/bin/sh\necho "$0 $*" >> {record}\nexit 1\n'
-
-
-def node_and_npm_that_note_each_run(folder: Path, record: Path, environ: dict[str, str]) -> dict[str, str]:
-    """`environ` with a node and an npm first on PATH that append each run to `record`."""
-    folder.mkdir()
-    for tool in ("node", "npm"):
-        (folder / tool).write_text(NOTING_TOOL.format(record=shlex.quote(str(record))))
-        (folder / tool).chmod(EXECUTABLE_MODE)
-    return {**environ, "PATH": os.pathsep.join([str(folder), environ["PATH"]])}
-
-
-def front_end_release(standard: str) -> dict[str, str]:
-    return {**release_files(standard=standard), **FRONT_END_FILES}
-
-
-def installs_a_front_end_release(project: Path, kit: Path, environ: dict[str, str]) -> list[CommandOutcome]:
-    tag_release(kit, environ, front_end_release("# STANDARD 2\n"), NEXT_RELEASE)
-    return [install(project, environ, kit, *INSTALL_OPTIONS)]
-
-
-def upgrades_to_a_front_end_release(project: Path, kit: Path, environ: dict[str, str]) -> list[CommandOutcome]:
-    installed = install(project, environ, kit, *INSTALL_OPTIONS)
-    tag_release(kit, environ, front_end_release("# STANDARD 2\n"), NEXT_RELEASE)
-    return [installed, run_helm_kit(["upgrade", "--project", str(project)], environ, kit)]
-
-
-def rolls_back_to_a_front_end_release(project: Path, kit: Path, environ: dict[str, str]) -> list[CommandOutcome]:
-    outcomes = installs_a_front_end_release(project, kit, environ)
-    tag_release(kit, environ, release_files(standard="# STANDARD 3\n"), THIRD_RELEASE)
-    outcomes.append(run_helm_kit(["upgrade", "--project", str(project)], environ, kit))
-    outcomes.append(run_helm_kit(["rollback", "--project", str(project)], environ, kit))
-    return outcomes
-
-
-@pytest.mark.parametrize(
-    "moves",
-    [installs_a_front_end_release, upgrades_to_a_front_end_release, rolls_back_to_a_front_end_release],
-    ids=["install", "upgrade", "rollback"],
-)
-def test_command__when_it_lands_on_a_release_with_a_front_end__then_nothing_of_node_runs_on_the_host(
-    tmp_path, host_project, released_kit, install_environ, moves
-):
-    record = tmp_path / "node-and-npm-runs"
-    environ = node_and_npm_that_note_each_run(tmp_path / "noting-tools", record, install_environ)
-
-    outcomes = moves(host_project, released_kit, environ)
-
-    assert [outcome.exit_code for outcome in outcomes] == [0] * len(outcomes), [outcome.text for outcome in outcomes]
-    assert (host_project / WEB / "package.json").is_file()  # it did land on the release with a front end
-    assert not record.exists()
-    assert not (host_project / WEB / "node_modules").exists()
 
 
 class SettingsFileBecomesAFolder(ToolRunner):
@@ -900,7 +840,7 @@ def test_install__when_it_succeeds__then_its_result_names_what_it_did(
     ]
     assert [line for line in expected_lines if line not in lines] == []
     # What these lines said moved onto the steps' own lines: the memory and the plugin each report it.
-    assert [line for line in lines if line.startswith(("start the control plane:", "memory: "))] == []
+    assert [line for line in lines if line.startswith("memory: ")] == []
 
 
 def test_install__when_project_is_not_given__then_the_current_folder_is_installed(

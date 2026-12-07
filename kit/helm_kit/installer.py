@@ -214,7 +214,6 @@ class Installer:
         self.runner = runner
         self.today = today
         self.report = report if report is not None else Report()
-        self.environ = environ
         self.home = Path(environ["HOME"]) if environ.get("HOME") else Path.home()
         self.preflight = Preflight(runner, self.home, kit.root)
 
