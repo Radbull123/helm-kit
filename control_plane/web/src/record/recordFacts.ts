@@ -44,7 +44,7 @@ const recorded: FactSource = (reply) => reply.recorded_at;
 const fromTo: FactSource = (reply) => `${textOf(reply.fields.from) || UNKNOWN_END} → ${textOf(reply.fields.to) || UNKNOWN_END}`;
 const place: FactSource = (reply) => PLACE_LABELS[textOf(reply.fields.place)];
 
-// screens/views.py's lists, Priority left out: it rides in the badge, as main's page drew it.
+// The fact lists main's record page showed, Priority left out: it rides in the badge, as that page drew it.
 const FACTS_BY_KIND: Readonly<Partial<Record<RecordKind, FactList>>> = {
   task: [['Iteration', field('iteration')], ['Iteration goal', field('iteration_goal')], ['Depends on', field('depends_on')],
     ['Review passed', field('passes_review')], ['Old ids', field('legacy_ids')]],

@@ -1,4 +1,4 @@
-"""The owner's routes under /api/owner, on the one gate the pages use too: every check runs at the endpoint, on every call, in the
+"""The owner's routes under /api/owner, on the one OwnerGate: every check runs at the endpoint, on every call, in the
 fixed order, and no route declares a body, so FastAPI reads none before the session is checked. Only `harness owner` writes."""
 
 from __future__ import annotations
@@ -81,7 +81,7 @@ def start_login(request: Request, fields: UnlockFieldsDep, owner_gate: OwnerGate
 
 @owner_api_router.post("/lock", response_model=OwnerSessionReply, responses=LOCK_RESPONSES, openapi_extra=form_body(LOCK_FORM))
 def end_login(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep) -> Response:
-    """Ends this login for both doors and clears its cookie."""
+    """Ends this login and clears its cookie."""
     owner_gate.log_out(request, owner.session)
     reply = owner_reply(LOCKED, CSRF_ONLY)
     owner_gate.clear_login_cookie(reply)

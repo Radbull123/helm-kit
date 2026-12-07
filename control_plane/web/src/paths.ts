@@ -38,7 +38,7 @@ export function recordPath(record: RecordRef): string {
 
 export const BOARD_ROUTE_PATH = '/modules/:module/board';
 
-/** A module's board, drawn by the app; the server's `/board/<module>` page is left unlinked until it is removed. */
+/** A module's board, drawn by the app. */
 export function boardPath(module: string): string {
   return `/modules/${encodeURIComponent(module)}/board`;
 }

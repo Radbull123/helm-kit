@@ -29,7 +29,7 @@ const ANSWER_OWN: readonly [AnswerChoice, AnswerChoice] = ['answer', 'partial'];
 /** How the confirm rows and the result list several ids. */
 export const LIST_SEPARATOR = ', ';
 const NOTHING_SAID: CliPreview = { statement: '', answer: '', files: [], source: '' };
-// The waiting page's type names, screens/waiting.py's TYPE_LABELS: the words are the screen's, the types the API's.
+// The type names the old Waiting page used: the words are the screen's, the types the API's.
 const TYPE_LABELS: Readonly<Record<ReplyTargetReply['type'], string>> = {
   escalation: 'Escalation', 'held-default': 'Held default', 'lead-answer': 'Lead answer', 'owner-question': 'Owner question',
   'helm-question': 'Helm question', decision: 'Decision', 'open-question': 'Open question',

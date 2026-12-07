@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One link look and one routing rule: the router takes a path only when one of its screens draws it; the server answers the rest.
+// One link look and one routing rule: the router takes a path only when one of its screens draws it; any other is a full page load.
 import { computed } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { NOT_FOUND_ROUTE } from '../routeNames';

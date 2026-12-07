@@ -26,6 +26,9 @@ from control_plane.tests.owner_memory import (
     DIGIT_TAG,
     DIGIT_TAG_QUESTION,
     DIGIT_TAG_TEXT,
+    DOTTED_NONE_QUESTION,
+    DOTTED_NONE_TAG,
+    DOTTED_NONE_TEXT,
     HELD_DECISION,
     HELD_QUESTION,
     HELD_TAG,
@@ -98,7 +101,6 @@ NOT_A_CODE = "not-a-code"
 CODE_LIFETIME = 5 * 60  # a code's life, written out so a changed constant in the code goes red here
 TWELVE_HOURS = 12 * 60 * 60  # a login's longest life, written out likewise
 LOOPBACK_HOST = f"127.0.0.1:{PUBLIC_PORT}"
-PAGE_UNLOCK, PAGE_LOCK = "/owner/unlock", "/owner/lock"
 NOT_FOUND = {"type": "about:blank", "title": "Not Found", "status": 404}
 LOCKED = {"state": "locked", "csrf": None, "ends_at": None}
 CSRF_SHAPE = re.compile("[0-9a-f]{64}")
@@ -234,19 +236,6 @@ def test_owner_session__when_read_on_the_owner_host__then_it_names_the_login_s_s
     assert without_cookie == LOCKED
     assert {**with_cookie, "ends_at": datetime.fromisoformat(with_cookie["ends_at"])} == {
         "state": "unlocked", "csrf": login.csrf, "ends_at": datetime.fromtimestamp(clock.now + TWELVE_HOURS, UTC)}
-
-
-def test_owner_login__when_opened_through_the_api__then_the_server_pages_share_it(owner_project, owner_key_set):
-    clock = MovableClock()
-    client = owner_client(owner_app(owner_project, clock=clock))
-    login = log_in(client, clock.now)
-
-    page_unlock = post_form(client, PAGE_UNLOCK, {"code": fresh_code(clock.now + 1)})  # another code, a second later
-    logged = attempt_results(owner_project)[-1]
-    page_lock = post_form(client, PAGE_LOCK, {"csrf": login.csrf}, login.headers())
-
-    assert (page_unlock.status_code, logged, page_lock.status_code) == (409, "refused: login active", 200)
-    assert client.get(SESSION, headers=login.headers()).json() == LOCKED
 
 
 ACCESS_WHEN_ON = {"writes": "on", "env_file": None}
@@ -749,9 +738,13 @@ def action_of(target: dict[str, object], csrf: str) -> dict[str, str]:
                                  "bound_section": DECISION_SECTION, "bound_text": HELD_TEXT, "rec_tag": HELD_TAG, "digest_day": None,
                                  "recommends": True, "verdict": True}, id="a held default, bound to the decision held for the owner"),
     pytest.param(NO_RECOMMENDATION_QUESTION, {"type": "owner-question", "id": NO_RECOMMENDATION_QUESTION, "bound_id": NO_RECOMMENDATION_QUESTION,
-                                              "bound_kind": "question", "bound_section": QUESTION_SECTION, "bound_text": "",  # a bare "none" is left out of what a page shows
+                                              "bound_kind": "question", "bound_section": QUESTION_SECTION, "bound_text": "",  # a bare "none" is left out of what a reply carries
                                               "rec_tag": NO_RECOMMENDATION_TAG, "digest_day": None, "recommends": False, "verdict": False},
                  id="an owner question whose recommendation is none"),
+    pytest.param(DOTTED_NONE_QUESTION, {"type": "owner-question", "id": DOTTED_NONE_QUESTION, "bound_id": DOTTED_NONE_QUESTION,
+                                        "bound_kind": "question", "bound_section": QUESTION_SECTION, "bound_text": DOTTED_NONE_TEXT,
+                                        "rec_tag": DOTTED_NONE_TAG, "digest_day": None, "recommends": False, "verdict": False},
+                 id="an owner question whose recommendation is none with a full stop"),
 ])
 def test_owner_target__when_a_record_can_be_replied_to__then_it_names_the_bound_text_its_tag_and_type(owner_project, owner_key_set, record_id, target):
     runner = ScriptedRunner()

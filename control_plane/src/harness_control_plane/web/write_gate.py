@@ -28,7 +28,7 @@ async def write_gate(request: Request) -> OwnerRequest:
 
 
 def require_owner_gate(request: Request) -> OwnerGate:
-    """Without an owner key the unlock pages do not exist."""
+    """Without an owner key the unlock route and the owner reads do not exist."""
     owner_gate = owner_gate_of(request)
     if owner_gate is None:
         raise HTTPException(status_code=NOT_FOUND)
@@ -58,7 +58,7 @@ OwnerReadDep = Annotated[OwnerGate, Depends(owner_read_gate)]
 
 
 def owner_target_gate(request: Request, owner_gate: OwnerReadDep) -> OwnerSession:
-    """The target read answers the live login only, as the pages drew a reply block only for an unlocked owner."""
+    """The target read answers the live login only: a reply is offered only to an unlocked owner."""
     session = owner_gate.session_of(request)
     if session is None:
         raise owner_gate.refuse(request, SESSION_REFUSED)

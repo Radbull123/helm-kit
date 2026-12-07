@@ -24,7 +24,7 @@ function escaped(written: string): string {
   return written.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Main's IdVocabulary.token, with the ids the reply's mentions name in place of a pattern of every id's shape.
+// The id and PR pattern main's pages linked with, with the ids the reply's mentions name in place of a pattern of every id's shape.
 function tokenPattern(mentions: readonly RecordRef[], linking: PrLinking): RegExp | null {
   const alternatives: string[] = [];
   if (mentions.length > 0) {

@@ -1,5 +1,5 @@
 """What waits for the owner, and why: the owner's own rule, kept on the server so a screen is sent reasons and records and
-never decides who waits; the old pages draw from this same rule until they are removed."""
+never decides who waits; an owner reply binds by this same rule."""
 
 from __future__ import annotations
 

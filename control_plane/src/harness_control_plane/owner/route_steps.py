@@ -1,5 +1,5 @@
-"""What every owner route does around the gate, at either door: read the body as one form, a malformed one refused in the log,
-and log what `harness owner` answered. Both doors use it, so it lives beside the gate and not in either door."""
+"""What every owner route does around the gate: read the body as one form, a malformed one refused in the log, and log what
+`harness owner` answered. Every owner route uses it, so it lives beside the gate and not in the routes."""
 
 from __future__ import annotations
 

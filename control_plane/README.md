@@ -2,7 +2,7 @@
 
 The control plane is a small local web page over one project's memory. It shows the board, the questions that wait for the owner and the records behind them. Anyone on the machine can read it. Only the owner can write through it, and only after an unlock: answers to questions, and digest verdicts (ok, no or clarify on a decision listed in a digest). The pane never writes memory itself. Each write runs the project's own `harness owner` command, which commits one record.
 
-The pane listens on `127.0.0.1` only. Its API refuses a request whose `Host` is not `127.0.0.1`, `localhost` or `helm-cp.localhost` with the port the browser opens, the one `harness web` prints. Owner pages work only on `http://helm-cp.localhost:<port>`.
+The pane listens on `127.0.0.1` only. Its API refuses a request whose `Host` is not `127.0.0.1`, `localhost` or `helm-cp.localhost` with the port the browser opens, the one `harness web` prints. Owner screens work only on `http://helm-cp.localhost:<port>`.
 
 Every variable named below is listed, with its default, in `../.env.example`.
 
@@ -94,7 +94,7 @@ Open the `Control Plane:` address to read. The Control Plane runs in the foregro
 
 A record opens at `http://127.0.0.1:<port>/<collection>/<id>`, the collection being `tasks`, `questions`, `decisions`, `escalations`, `evidence` or `actions`. A record opened under another kind's collection moves to its own, with no step left in the browser's history.
 
-The app also draws home at `/`, a module's board at `/modules/<module>/board`, the questions list at `/questions`, the decisions list at `/decisions`, Waiting for you at `/waiting` and search at `/search?q=<text>`. Each asks the API for lists it filters and sorts on the server, and counts its columns and chips itself. A search whose text is a record's id, as typed, in capitals or with its first two letters in capitals, opens that record. Waiting for you shows what `GET /api/waiting` says waits for the owner, and why; an item's "Your answer ↗" or "Your verdict ↗" opens the Reply screen at `/reply/<id>`, which answers it. The design book at `/design` draws every shared part from invented samples and asks the API for nothing itself; the frame around it still reads `GET /api/memory` and, for the Waiting count in the top bar, `GET /api/waiting`. The server still draws `/board/<module>` and `/r/<id>`; those addresses are not redirected, and their pages keep their `/r/<id>` and `/board/<module>` links until they are removed.
+The app also draws home at `/`, a module's board at `/modules/<module>/board`, the questions list at `/questions`, the decisions list at `/decisions`, Waiting for you at `/waiting` and search at `/search?q=<text>`. Each asks the API for lists it filters and sorts on the server, and counts its columns and chips itself. A search whose text is a record's id, as typed, in capitals or with its first two letters in capitals, opens that record. Waiting for you shows what `GET /api/waiting` says waits for the owner, and why; an item's "Your answer ↗" or "Your verdict ↗" opens the Reply screen at `/reply/<id>`, which answers it. The design book at `/design` draws every shared part from invented samples and asks the API for nothing itself; the frame around it still reads `GET /api/memory` and, for the Waiting count in the top bar, `GET /api/waiting`. The old `/board/<module>` and `/r/<id>` addresses, and the old owner pages under `/owner/`, open the app's Not found screen; they are not redirected.
 
 `harness web check` answers, without starting a server, whether the Control Plane can serve this project. It prints `control plane: can serve` or `control plane: cannot serve: <reason>`, and exits 0 or 1. It judges the Control Plane as `harness web` would start it, at the port a start would try first: the pinned port, else the preferred one. It asks the API for `GET /api/memory` inside its own process and binds no port. A settings file that is not a JSON object, or a setting that is no valid value, is named with the `harness web` sentence for it; an answer other than 200 is `GET /api/memory answered <status>; run harness web and open its address to see the API's error in that terminal`. helm-kit asks it on install, upgrade and rollback: an install whose pane cannot serve fails and is undone, and an upgrade or rollback is undone when a pane that served before no longer serves.
 
@@ -118,9 +118,9 @@ The API answers in plain JSON, under `/api`:
 
 `harness web check` asks `GET /api/memory`, then judges the front end as `harness web` would start it: node in range, the packages installed, its configuration loaded. It names the reinstall command when the configuration does not load.
 
-Every error under `/api` is its HTTP status with one body, sent as `application/problem+json` (RFC 9457): `{"type": "about:blank", "title": "<status phrase>", "status": <n>}`. The API answers:
+Every error the API answers is its HTTP status with one body, sent as `application/problem+json` (RFC 9457): `{"type": "about:blank", "title": "<status phrase>", "status": <n>}`. The API answers:
 
-- 404 for an unknown record id or an unknown path under `/api`;
+- 404 for an unknown record id or an unknown path, under `/api` or outside it: the API serves nothing outside `/api`;
 - 405 for a method the route does not serve, with `Allow` naming the one it does;
 - 403 for a request whose `Host` is not one the pane answers, on any path;
 - 422 for a parameter the route does not take, or a value outside what it allows;
@@ -204,7 +204,7 @@ A session's guard hook refuses agent writes under `.harness/`, so make the setti
 
 ### Limits today, and what to do
 
-**One host name and one cookie for every pane.** Every pane's owner pages live on `helm-cp.localhost`, and the login cookie `cp_owner` is not tied to a port. A browser keeps one such cookie for all panes. When you unlock pane B, the browser drops pane A's cookie, so A's owner pages see no login. Pane A still counts its login as active, so a new code for A is refused until A restarts or 12 hours pass. The page says "A login is already active. Lock it first, or wait until it ends."
+**One host name and one cookie for every pane.** Every pane's owner screens live on `helm-cp.localhost`, and the login cookie `cp_owner` is not tied to a port. A browser keeps one such cookie for all panes. When you unlock pane B, the browser drops pane A's cookie, so A's owner screens see no login. Pane A still counts its login as active, so a new code for A is refused until A restarts or 12 hours pass. The page says "A login is already active. Lock it first, or wait until it ends."
 *What to do:* use a separate browser profile for each pane. A private window counts as one more profile. If it already happened, restart pane A and unlock it again.
 
 **A code covers only its issue time.** An unlock code carries its issue time and a signature made with the owner key, nothing else. It does not name a port, a project or a memory folder. Two panes that use the same key accept each other's codes.

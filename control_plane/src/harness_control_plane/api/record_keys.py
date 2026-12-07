@@ -1,5 +1,4 @@
-"""The values a record is filtered and sorted by, derived the one way every list reads them: the API's collections and,
-until they are removed, the old pages."""
+"""The values a record is filtered and sorted by, derived the one way every list reads them: the API's collections."""
 
 from __future__ import annotations
 
