@@ -52,9 +52,9 @@ Never overwrite an existing `.env`; it may hold other secrets. If it already has
 Two programs read this file, and both must find the same key:
 
 - The pane and `harness web unlock` read `<project>/.env`.
-- The `harness owner` command that the pane runs for each write reads `<project>/.env` too. The pane starts it with a clean environment, so a key exported in your shell never reaches it.
+- The `harness owner` command that the pane runs for each write reads `<project>/.env` too. The pane starts it with a small, fresh environment and passes the key on only when the pane's own environment holds one, so a key exported in your shell reaches it too.
 
-So keep the key in `<project>/.env` and do not export it in your shell. A key in the shell wins over the `.env` file for the pane and the unlock command, even when it is empty, but the write command still reads the file. Keep `.env` out of git.
+So keep the key in `<project>/.env` and do not export it in your shell. A key in the shell wins over the `.env` file for the pane, the unlock command and the write command alike, even when it is empty. Keep `.env` out of git.
 
 ## Start
 

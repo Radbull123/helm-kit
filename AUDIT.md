@@ -142,7 +142,7 @@ Intake fetches data from the sources the project declares in the intake skill's 
 | Attempts log | `<state>/control-pane/attempts.jsonl` | See section 3. |
 
 - Before a page shows text from `<memory>`, the pane replaces e-mail addresses, tokens, IBANs, phone numbers and long digit runs with a label such as `[email]`. This changes what the page shows.
-- The pane never writes `<memory>` itself. For each owner write it starts `harness owner` with a small, fresh environment: the key the pane holds and a proof made with it, and nothing else of its environment. `harness owner` takes both out before it reads anything.
+- The pane never writes `<memory>` itself. For each owner write it starts `harness owner` with a small, fresh environment: a fixed PATH and LANG, its own HOME, the key when its environment holds it, and a proof made with the key; nothing else of its environment. `harness owner` checks the proof with the key, then takes both out of its environment before it parses its arguments or reads any record.
 - The owner's login and writes have one door: the API's `/api/owner/…` routes, which the Vue screens call. They go through one gate, with one login per server start, and every check runs at the route on every call; `/api/owner` answers only on `helm-cp.localhost:<port>`. `GET /api/access` answers on every host the pane answers and says only whether owner writes are on.
 
 ### 1.6 What leaves the machine

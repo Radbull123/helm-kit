@@ -74,7 +74,7 @@ def test_cli_runner__when_it_starts_the_cli__then_python_runs_isolated_on_the_fi
 
 
 @pytest.mark.parametrize("server_key", [TEST_OWNER_KEY, None], ids=["the key in the server's environment", "no key there"])
-def test_cli_runner__when_it_starts_the_cli__then_it_passes_on_the_server_s_key_and_nothing_else_of_its_environment(
+def test_cli_runner__when_it_starts_the_cli__then_its_environment_is_the_fixed_set_plus_the_server_s_key_when_it_holds_one(
     stub_cli, monkeypatch, server_key
 ):
     if server_key is None:

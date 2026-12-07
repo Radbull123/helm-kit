@@ -108,7 +108,8 @@ class CliRunner:
         self.clock = clock
 
     def environment(self, proof: str) -> dict[str, str]:
-        # In the api container env_file puts the key in this process's environment alone; harness owner pops it first.
+        # In the api container env_file puts the key in this process's environment alone; harness owner checks the proof with it,
+        # then pops it before it parses arguments or reads a record.
         passed_key = {KEY_NAME: os.environ[KEY_NAME]} if KEY_NAME in os.environ else {}
         return {"PATH": SAFE_PATH, "HOME": os.environ.get("HOME", str(Path.home())), "LANG": CLI_LANG,
                 "HARNESS_MEMORY_ROOT": str(self.memory_root), "HARNESS_JOB": JOB_NAME, "HARNESS_OWNER_PROOF": proof, **passed_key}
