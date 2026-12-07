@@ -1,9 +1,11 @@
-// Splits a record text into plain text, links to the records the reply says it names, and PR links; nothing else is linked.
-import type { RecordRef } from '../api/resources';
+// Splits a record text into plain text, links to the records the reply says it names and to the acceptance items it says
+// another task holds, and PR links; nothing else is linked.
+import type { AcceptanceRef, NamedIds, RecordRef } from '../api/resources';
 
 export type TextPart =
   | { readonly kind: 'text'; readonly text: string }
   | { readonly kind: 'record'; readonly text: string; readonly ref: RecordRef }
+  | { readonly kind: 'acceptance'; readonly text: string; readonly ref: AcceptanceRef }
   | { readonly kind: 'pr'; readonly text: string; readonly href: string };
 
 export interface PrLinking {
@@ -24,12 +26,13 @@ function escaped(written: string): string {
   return written.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// The id and PR pattern main's pages linked with, with the ids the reply's mentions name in place of a pattern of every id's shape.
-function tokenPattern(mentions: readonly RecordRef[], linking: PrLinking): RegExp | null {
+// The id and PR pattern the Vue screens link with, with the ids the reply names, records and acceptance items alike, in place of a pattern of every id's shape.
+function tokenPattern(named: NamedIds, linking: PrLinking): RegExp | null {
   const alternatives: string[] = [];
-  if (mentions.length > 0) {
-    const ids = mentions.map((ref) => ref.id).sort((first, second) => second.length - first.length).map(escaped);
-    alternatives.push(`(?<id>${NOT_AFTER_WORD}(?:${ids.join('|')})${NOT_BEFORE_WORD})`);
+  const ids = [...named.mentions, ...named.acceptance_mentions].map((ref) => ref.id);
+  if (ids.length > 0) {
+    const longestFirst = ids.sort((first, second) => second.length - first.length).map(escaped);
+    alternatives.push(`(?<id>${NOT_AFTER_WORD}(?:${longestFirst.join('|')})${NOT_BEFORE_WORD})`);
   }
   if (linking.prUrlBase !== null) {
     alternatives.push(`(?:(?<=${escaped(linking.prRepoName)})|${NOT_AFTER_WORD_OR_AMPERSAND})#(?<pr>\\d+)${NOT_BEFORE_WORD}`);
@@ -44,19 +47,23 @@ function addText(parts: TextPart[], written: string): void {
   else parts.push({ kind: 'text', text: written });
 }
 
-export function partsOf(written: string, mentions: readonly RecordRef[], linking: PrLinking): readonly TextPart[] {
+export function partsOf(written: string, named: NamedIds, linking: PrLinking): readonly TextPart[] {
   const parts: TextPart[] = [];
-  const pattern = tokenPattern(mentions, linking);
+  const pattern = tokenPattern(named, linking);
   if (pattern === null) {
     addText(parts, written);
     return parts;
   }
-  const byId = new Map(mentions.map((ref) => [ref.id, ref]));
+  const records = new Map(named.mentions.map((ref) => [ref.id, ref]));
+  const items = new Map(named.acceptance_mentions.map((ref) => [ref.id, ref]));
   let position = 0;
   for (const found of written.matchAll(pattern)) {
     addText(parts, written.slice(position, found.index));
-    const ref = found.groups?.id === undefined ? undefined : byId.get(found.groups.id);
-    if (ref !== undefined) parts.push({ kind: 'record', text: found[0], ref });
+    const id = found.groups?.id;
+    const record = id === undefined ? undefined : records.get(id);
+    const item = id === undefined ? undefined : items.get(id);
+    if (record !== undefined) parts.push({ kind: 'record', text: found[0], ref: record });
+    else if (item !== undefined) parts.push({ kind: 'acceptance', text: found[0], ref: item });
     else parts.push({ kind: 'pr', text: found[0], href: `${linking.prUrlBase}${found.groups?.pr}` });
     position = found.index + found[0].length;
   }

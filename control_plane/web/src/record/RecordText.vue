@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // A record text as written: the records the reply names and the PRs become links, the rest stays text; never markup.
 import { computed } from 'vue';
-import type { RecordRef } from '../api/resources';
+import type { NamedIds } from '../api/resources';
 import TextLink from '../components/TextLink.vue';
 import { recordPath } from '../paths';
 import { partsOf, type PrLinking } from './recordParts';
 
-const props = defineProps<{ text: string; mentions: readonly RecordRef[]; linking: PrLinking }>();
-const parts = computed(() => partsOf(props.text, props.mentions, props.linking));
+const props = defineProps<{ text: string; named: NamedIds; linking: PrLinking }>();
+const parts = computed(() => partsOf(props.text, props.named, props.linking));
 </script>
 
 <template>

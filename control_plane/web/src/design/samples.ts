@@ -1,7 +1,7 @@
 // The design book's fixed samples: rules as text and the colour tokens theme.css declares, so the book reads no API.
 
 import type { ApiProblem } from '../api/client';
-import type { RecordReply } from '../api/resources';
+import type { NamedIds, RecordReply } from '../api/resources';
 import type { CardModel } from '../cards/cardOf';
 import type { NavItem } from '../frame';
 import type { ListCellKind } from '../lists/listColumns';
@@ -36,21 +36,24 @@ export const UNLISTED_STATUS = 'queued';
 /** Two priorities no look names: one with its text, and none, drawn as a dash; both take the fallback look. */
 export const UNLISTED_PRIORITIES: readonly (string | null)[] = ['P3', null];
 
+/** A sample card whose text names no id. */
+const NAMES_NOTHING: NamedIds = { mentions: [], acceptance_mentions: [] };
+
 /** One card per kind, written out whole rather than built by cardOf, so the book shows the card's look and vue-tsc checks each field. */
 export const SAMPLE_CARDS: readonly CardModel[] = [
-  { kind: 'Task', id: 'TASK-001', to: '/tasks/TASK-001', priority: 'P2', title: 'Scheduled CSV export for saved reports', mentions: [],
+  { kind: 'Task', id: 'TASK-001', target: { kind: 'task', id: 'TASK-001' }, priority: 'P2', title: 'Scheduled CSV export for saved reports', named: NAMES_NOTHING,
     context: 'In iteration one', chips: [{ kind: 'pill', text: 'in_progress' }, { kind: 'label', text: 'design', hue: 'purple' }, { kind: 'label', text: 'feature', hue: 'green' }],
     foot: 'Created 2026-01-10 · 5 decisions' },
-  { kind: 'Question', id: 'Q-team-0001', to: '/questions/Q-team-0001', priority: 'P1', title: 'Retry a failed export of TASK-001 once, or alert the creator straight away?',
-    mentions: [{ kind: 'task', id: 'TASK-001' }], context: 'team → architecture',
+  { kind: 'Question', id: 'Q-team-0001', target: { kind: 'question', id: 'Q-team-0001' }, priority: 'P1', title: 'Retry a failed export of TASK-001 once, or alert the creator straight away?',
+    named: { mentions: [{ kind: 'task', id: 'TASK-001' }], acceptance_mentions: [] }, context: 'team → architecture',
     chips: [{ kind: 'pill', text: 'open' }, { kind: 'label', text: 'blocks', hue: 'red' }, { kind: 'label', text: 'owner-only', hue: 'plain' }], foot: 'Asked 2026-01-10 · task TASK-001' },
-  { kind: 'Decision', id: 'D-T-0001', to: '/decisions/D-T-0001', priority: null, title: 'A failed export is retried once, then its creator is emailed', mentions: [],
+  { kind: 'Decision', id: 'D-T-0001', target: { kind: 'decision', id: 'D-T-0001' }, priority: null, title: 'A failed export is retried once, then its creator is emailed', named: NAMES_NOTHING,
     context: 'Decided by a team lead', chips: [{ kind: 'pill', text: 'active' }, { kind: 'label', text: 'product', hue: 'blue' }], foot: 'Recorded 2026-01-10 · 1 task' },
-  { kind: 'Escalation', id: 'E-0001', to: '/escalations/E-0001', priority: null, title: 'Does a download link need a sign-in?', mentions: [],
+  { kind: 'Escalation', id: 'E-0001', target: { kind: 'escalation', id: 'E-0001' }, priority: null, title: 'Does a download link need a sign-in?', named: NAMES_NOTHING,
     context: 'On Q-team-0002 · security zone', chips: [{ kind: 'pill', text: 'closed' }, { kind: 'label', text: 'security', hue: 'red' }], foot: 'Opened 2026-01-09 · 1 question' },
-  { kind: 'Evidence', id: 'EV-team-0001', to: '/evidence/EV-team-0001', priority: null, title: 'AC-1', mentions: [],
+  { kind: 'Evidence', id: 'EV-team-0001', target: { kind: 'evidence', id: 'EV-team-0001' }, priority: null, title: 'AC-1', named: NAMES_NOTHING,
     context: 'For TASK-001 · checked by the build lead', chips: [{ kind: 'pill', text: 'pass' }, { kind: 'label', text: 'pkg-sample', hue: 'plain' }], foot: 'Checked 2026-01-09 · 1 task' },
-  { kind: 'Action', id: 'A-team-0001', to: '/actions/A-team-0001', priority: null, title: 'deploy: the export worker to staging', mentions: [],
+  { kind: 'Action', id: 'A-team-0001', target: { kind: 'action', id: 'A-team-0001' }, priority: null, title: 'deploy: the export worker to staging', named: NAMES_NOTHING,
     context: 'Outcome of A-team-0002', chips: [{ kind: 'pill', text: 'succeeded' }, { kind: 'label', text: 'install', hue: 'plain' }], foot: 'Done 2026-01-09' },
 ];
 

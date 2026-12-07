@@ -4,8 +4,11 @@ import type { components, paths } from './types.gen';
 
 type Schemas = components['schemas'];
 export type RecordReply = Schemas['RecordReply'];
+/** The ids a record's texts may link: the records its reply names and the acceptance items other tasks hold. */
+export type NamedIds = Pick<RecordReply, 'mentions' | 'acceptance_mentions'>;
 export type RelatedRecord = Schemas['RelatedRecord'];
 export type RecordRef = Schemas['RecordRef'];
+export type AcceptanceRef = Schemas['AcceptanceRef'];
 export type Section = Schemas['Section'];
 export type AnswerReply = Schemas['AnswerReply'];
 export type MemoryReply = Schemas['MemoryReply'];

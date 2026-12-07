@@ -25,8 +25,8 @@ defineProps<{ cell: ListCellKind; row: RecordReply }>();
   <td v-else-if="cell === 'state'"><Pill :status="stateOf(row)" /></td>
   <td v-else-if="cell === 'blocks'"><Label v-if="isBlocking(row)" text="blocks" hue="red" /></td>
   <td v-else-if="cell === 'module'">{{ row.module }}</td>
-  <td v-else-if="cell === 'task'"><RecordText :text="textOf(row.fields.feature)" :mentions="row.mentions" :linking="NO_PR_LINKS" /></td>
-  <td v-else-if="cell === 'question'"><RecordText :text="textOf(row.fields.question)" :mentions="row.mentions" :linking="NO_PR_LINKS" /></td>
+  <td v-else-if="cell === 'task'"><RecordText :text="textOf(row.fields.feature)" :named="row" :linking="NO_PR_LINKS" /></td>
+  <td v-else-if="cell === 'question'"><RecordText :text="textOf(row.fields.question)" :named="row" :linking="NO_PR_LINKS" /></td>
   <td v-else-if="cell === 'by'">{{ authorGroup(row) }}</td>
   <td v-else-if="cell === 'kind'">{{ kindLabel(row.kind) }}</td>
   <td v-else :class="CELL_LOOKS.num">{{ createdDay(row.created_at) }}</td>
