@@ -45,6 +45,7 @@ export function useHoverCard(beforeClose: () => void): HoverCardState {
     stopTimer();
     beforeClose();
     release();
+    present.delete('card');  // a card closed under the pointer sends no pointerleave, and a closed card cannot hold the pointer
     // Esc keeps the card away only while the pointer or focus is still there to be on the link; else the next arrival opens it.
     phase.value = next === 'dismissed' && present.size > 0 ? 'dismissed' : 'closed';
   }

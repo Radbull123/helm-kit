@@ -72,7 +72,7 @@ test.each<[string, CardTarget, Readonly<Record<string, ScriptedReply>>]>([
   expect([wrapper.get(HOVER_CARD).text().includes(target.id), wrapper.findAll(`${HOVER_CARD} a`).length]).toEqual([true, 0]);
 });
 
-test('hoverCard__when_the_server_does_not_answer__then_it_says_so', async () => {
+test('hoverCard__when_the_server_does_not_answer__then_it_shows_the_screens_server_down_sentence', async () => {
   scriptApi({ [QUESTION_ROUTE]: NO_ANSWER });
   const wrapper = await mountLinks([QUESTION]);
 
@@ -153,6 +153,21 @@ test('hoverCard__when_esc_is_pressed_during_the_grace_after_the_pointer_left__th
   await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
   await waited(CLOSE_GRACE_MS - 1);
 
+  pressEscape();
+  await waited(LONG_AFTER_MS);
+  await pointAt(wrapper, TASK);
+
+  expect(wrapper.findAll(HOVER_CARD)).toHaveLength(1);
+});
+
+test('hoverCard__when_esc_is_pressed_with_the_pointer_on_the_card__then_pointing_at_the_link_again_opens_it', async () => {
+  scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
+  const wrapper = await mountLinks([TASK]);
+  await pointAt(wrapper, TASK);
+  await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
+  await wrapper.get(HOVER_CARD).trigger('pointerenter', MOUSE);
+
+  // A card taken away from under the pointer sends no pointerleave, so none is triggered here either.
   pressEscape();
   await waited(LONG_AFTER_MS);
   await pointAt(wrapper, TASK);
