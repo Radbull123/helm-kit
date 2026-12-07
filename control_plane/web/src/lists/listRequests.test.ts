@@ -7,6 +7,7 @@ import { DECISIONS_ADDRESS, requestsOf as decisionRequests } from '../decisions/
 import { QUESTIONS_ADDRESS, requestsOf as questionRequests } from '../questions/questionsView';
 import type { CountedRequests } from './facets';
 import { readChosen, SWITCH_ON } from './listAddress';
+import { requestsOf as waitingRequests, WAITING_ADDRESS } from '../waiting/waitingView';
 
 const OPEN = ['open', 'partial'];
 
@@ -28,6 +29,11 @@ test.each<[string, object, object]>([
     { module: 'billing', sort: 'priority' }],
   ['decisions with no sort chosen and words typed', decisionRequests(readChosen({ by: 'owner', q: 'invoice' }, DECISIONS_ADDRESS)).rows,
     { by: 'owner', q: 'invoice', sort: '-created' }],
+  ['waiting types, given decisions first', waitingRequests(readChosen({ type: ['decision', 'escalation'] }, WAITING_ADDRESS)).rows,
+    { reason: ['escalation', 'decision'] }],
+  ['the oldest waiting first', waitingRequests(readChosen({ order: 'oldest' }, WAITING_ADDRESS)).rows, { sort: 'since' }],
+  ['the newest waiting first', waitingRequests(readChosen({ order: 'newest' }, WAITING_ADDRESS)).rows, { sort: '-since' }],
+  ['waiting in priority order, the API default', waitingRequests(readChosen({ order: 'priority' }, WAITING_ADDRESS)).rows, {}],
 ])('rows__when_the_chosen_chip_is_%s__then_the_api_is_asked_for_the_raw_values', (_case, rows, asked) => {
   expect(rows).toEqual(asked);
 });

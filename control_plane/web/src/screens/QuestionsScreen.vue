@@ -15,11 +15,12 @@ import Toolbar from '../components/Toolbar.vue';
 import ToolRow from '../components/ToolRow.vue';
 import { useCountedList } from '../composables/useCountedList';
 import { useResource } from '../composables/useResource';
+import { offeredModule } from '../lists/facets';
 import { addressOf, hrefOf, readChosen } from '../lists/listAddress';
 import { QUESTION_COLUMNS } from '../lists/listColumns';
 import { directionOf, nextSort } from '../lists/sortChoice';
 import { QUESTIONS_PATH } from '../paths';
-import { chipsOf, offeredModule, QUESTION_FACETS, QUESTIONS_ADDRESS, requestsOf, type QuestionsChosen } from '../questions/questionsView';
+import { chipsOf, QUESTION_FACETS, QUESTIONS_ADDRESS, requestsOf, type QuestionsChosen } from '../questions/questionsView';
 
 const TEXT_ROW = 'Text';
 const TEXT_PLACEHOLDER = 'Filter by words in the question';
@@ -32,7 +33,7 @@ const { value: moduleFacet } = useResource(() => collectionResource('questions',
 // A module the screen does not offer is never sent: it is held back until the reads say, then dropped from the address.
 const sentModule = computed(() => offeredModule(chosen.value.module, memory.value?.modules, moduleFacet.value?.items));
 const asked = computed<QuestionsChosen>(() => ({ ...chosen.value, module: sentModule.value ?? '' }));
-const { rows, facets, problem } = useCountedList('questions', QUESTION_FACETS, () => requestsOf(asked.value));
+const { rows, facets, problem } = useCountedList((query) => collectionResource('questions', query), QUESTION_FACETS, () => requestsOf(asked.value));
 const shown = computed(() => rows.value ?? []);
 const toolbar = computed(() => chipsOf(asked.value, facets.value, memory.value?.modules ?? []));
 const hrefWith = (changed: Partial<QuestionsChosen>): string => hrefOf(QUESTIONS_PATH, addressOf({ ...chosen.value, ...changed }, QUESTIONS_ADDRESS));

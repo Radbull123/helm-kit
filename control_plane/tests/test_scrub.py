@@ -15,7 +15,9 @@ COLLECTION_PATHS = [f"/api/{collection}" for collection in ("tasks", "questions"
 OLD_PAGE_PATHS = ["/r/" + path.rsplit("/", 1)[1] for path in SCRUB_RECORD_PATHS]
 # Replies that carry a planted field of their own, so each must show the placeholder where the secret was.
 RECORDS_PATHS = ["/api/records", "/api/records?q=invoice"]  # every kind at once, and cut by a word of a planted title
-PLANTED_REPLY_PATHS = ["/api/memory", "/api/settings", *SCRUB_RECORD_PATHS, *RECORDS_PATHS]
+# A waiting question's options and a waiting escalation's recommendation, each in the list of its own reason.
+WAITING_PATHS = ["/api/waiting?reason=owner-question", "/api/waiting?reason=escalation"]
+PLANTED_REPLY_PATHS = ["/api/memory", "/api/settings", *SCRUB_RECORD_PATHS, *RECORDS_PATHS, *WAITING_PATHS]
 PLANTED_SECRETS = (SECRET, KEY_SECRET, str(NUMBER_SECRET))
 # REPLACED_DECISION with its email scrubbed, written out by hand.
 REPLACED_AS_SHOWN = "D-T-9002 [email]"
@@ -25,8 +27,8 @@ SCRUB_TARGET_PATH = "/api/owner/targets/Q-billing-9003"  # its bound section hol
 def test_reply__when_memory_holds_a_secret__then_no_reply_that_reaches_the_browser_carries_it(scrub_project, monkeypatch):
     monkeypatch.setenv(KEY_NAME, TEST_OWNER_KEY)  # the target read answers only with an owner key and a live login
     client = api_client(scrub_project, pr_repo_name=SECRET)
-    paths = ["/api/memory", "/api/settings", *COLLECTION_PATHS, *RECORDS_PATHS, *SCRUB_RECORD_PATHS, *OLD_PAGE_PATHS,
-             SCRUB_BOARD_PATH]
+    paths = ["/api/memory", "/api/settings", *COLLECTION_PATHS, *RECORDS_PATHS, *WAITING_PATHS, *SCRUB_RECORD_PATHS,
+             *OLD_PAGE_PATHS, SCRUB_BOARD_PATH]
     replies = {path: client.get(path) for path in paths}
     login = log_in(client, time.time())
     replies[SCRUB_TARGET_PATH] = client.get(SCRUB_TARGET_PATH, headers={"Host": OWNER_HOST, **login.headers()})
@@ -34,6 +36,8 @@ def test_reply__when_memory_holds_a_secret__then_no_reply_that_reaches_the_brows
     assert [path for path, reply in replies.items() if any(secret in reply.text for secret in PLANTED_SECRETS)] == []
     assert [path for path in [*PLANTED_REPLY_PATHS, SCRUB_TARGET_PATH] if PLACEHOLDER not in replies[path].text] == []
     assert KEY_PLACEHOLDER in replies["/api/evidence/EV-billing-9001"].json()["fields"]
+    waiting_question = next(item for item in replies[WAITING_PATHS[0]].json()["items"] if item["record"]["id"] == "Q-billing-9004")
+    assert PLACEHOLDER in str(waiting_question)  # planting 24 itself, not the owner reply's 23
 
 
 def test_correction__when_the_decision_it_replaces_is_scrubbed__then_the_answer_still_names_it_as_replaced(scrub_project):

@@ -2,7 +2,7 @@
 // A module's board: its tasks in four columns by status, filtered and sorted on the server, laid out and counted here.
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
-import { memoryResource } from '../api/resources';
+import { collectionResource, memoryResource } from '../api/resources';
 import { BOARD_ADDRESS, BOARD_FACETS, boardParams, boardToolbar, columnsOf } from '../board/boardView';
 import { taskCard } from '../cards/cardOf';
 import Card from '../components/Card.vue';
@@ -21,7 +21,7 @@ const props = defineProps<{ module: string }>();
 const route = useRoute();
 const chosen = computed(() => readChosen(route.query, BOARD_ADDRESS));
 const { value: memory } = useResource(memoryResource);
-const { rows, facets, problem } = useCountedList('tasks', BOARD_FACETS, () => boardParams(props.module, chosen.value));
+const { rows, facets, problem } = useCountedList((query) => collectionResource('tasks', query), BOARD_FACETS, () => boardParams(props.module, chosen.value));
 // A module memory does not list has no board, as the old page's 404 said; decided once memory has answered.
 const notFound = computed(() => memory.value !== undefined && !memory.value.modules.includes(props.module));
 const columns = computed(() => columnsOf(rows.value ?? []));

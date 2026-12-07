@@ -14,6 +14,7 @@ export interface NavItem {
   readonly key: string;
   readonly to: string;
   readonly label: string;
+  readonly count?: number;
 }
 
 /** The top-bar key of a module's board. */
@@ -21,14 +22,14 @@ export function boardNav(module: string): string {
   return `board:${module}`;
 }
 
-// The waiting link carries no count: deciding what waits is a later slice's rule.
-export function navigationFor(memory: MemoryReply | undefined): readonly NavItem[] {
+// The waiting link carries how many records wait for the owner, once that is known.
+export function navigationFor(memory: MemoryReply | undefined, waitingCount?: number): readonly NavItem[] {
   const boards = (memory?.modules ?? []).map((module) => ({ key: boardNav(module), to: boardPath(module), label: `${capitalised(module)} board` }));
   return [
     ...boards,
     { key: QUESTIONS_NAV, to: QUESTIONS_PATH, label: 'Questions' },
     { key: DECISIONS_NAV, to: DECISIONS_PATH, label: 'Decisions' },
-    { key: WAITING_NAV, to: WAITING_PATH, label: 'Waiting for you' },
+    { key: WAITING_NAV, to: WAITING_PATH, label: 'Waiting for you', count: waitingCount },
     { key: DESIGN_NAV, to: DESIGN_PATH, label: 'Design book' },
   ];
 }

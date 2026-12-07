@@ -8,7 +8,7 @@ export const QUESTIONS_PATH = '/questions';
 export const DECISIONS_PATH = '/decisions';
 export const WAITING_PATH = '/waiting';
 export const SEARCH_PATH = '/search';
-// Where the owner gives verdicts on decisions: the waiting screen the server still draws, cut to decisions and held defaults.
+// Where the owner gives verdicts on decisions: the waiting screen, cut to decisions and held defaults.
 export const WAITING_DECISIONS_PATH = '/waiting?type=decision&type=held-default';
 export const UNLOCK_PATH = '/unlock';
 /** The query the access line's Lock leaves on the Unlock screen, so the screen says the login ended. */

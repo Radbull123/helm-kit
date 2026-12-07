@@ -18,6 +18,7 @@ from control_plane.tests.control_plane_runs import (
 from control_plane.tests.list_memory import (BILLING_ROADMAP, FIRST_DAY_ENVIRON, LATER_DAY_ENVIRON, LATER_DAY_TASK,
                                              LIST_MEMORY_FILES, UNCOMMITTED_TASK, billing_roadmap)
 from control_plane.tests.record_memory import FIXED_DATE_ENVIRON, RECORD_MEMORY_FILES, SCRUB_MEMORY_FILES, SECRET
+from control_plane.tests.waiting_memory import WAITING_MEMORY_FILES
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.owner.keys import KEY_NAME
 from kit.tests.helm_kit_runs import (
@@ -82,6 +83,13 @@ def list_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocation
     (memory / BILLING_ROADMAP).write_text(billing_roadmap(frozenset({UNCOMMITTED_TASK})))
     git_lines(memory, {**git_environ, **LATER_DAY_ENVIRON}, "commit", "--quiet", "--all", "-m", "later day")
     (memory / BILLING_ROADMAP).write_text(LIST_MEMORY_FILES[BILLING_ROADMAP])
+    return memory_locations(workspace, memory)
+
+
+@pytest.fixture
+def waiting_project(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocations:
+    workspace = tmp_path / "project"
+    memory = make_repo(workspace / MEMORY_FOLDER, git_environ, WAITING_MEMORY_FILES)
     return memory_locations(workspace, memory)
 
 

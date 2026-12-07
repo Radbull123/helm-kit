@@ -17,6 +17,8 @@ OWNER_DECISION_PREFIX = "D-T-"
 DECISION_AUTHORS = ("owner", "product", "lead", "default", "inferred")
 RETIRED_ITERATION = "retired"
 BLOCKING_WRITTEN = "true"  # front matter is read as text, so `blocking: true` arrives as the string
+OPEN_QUESTION_STATES = frozenset({"open", "partial"})
+PENDING_REVIEW = "pending-review"
 
 Predicate = Callable[[Record], bool]
 
@@ -50,6 +52,11 @@ def priority_group(priority: Any) -> str:
     return written if written in PRIORITY_FILTERS else NO_PRIORITY
 
 
+def priority_group_rank(priority: Any) -> int:
+    """The position of a record's priority group among P0 to P3 and none, the order every list sorts it in."""
+    return PRIORITY_FILTERS.index(priority_group(priority))
+
+
 def author_group(decided_by: str, decision_id: str = "") -> str:
     """Which bucket a decision falls in. The owner is named by the record's own prefix rather than by a person's
     name: STANDARD section 4 gives `D-T` to the owner and `D-P` to a product person, so the bucket stays right in
@@ -67,6 +74,10 @@ def author_group(decided_by: str, decision_id: str = "") -> str:
 
 def is_blocking(record: Record) -> bool:
     return record.front.get("blocking") == BLOCKING_WRITTEN
+
+
+def is_open_question(record: Record) -> bool:
+    return record.kind == "question" and record.status in OPEN_QUESTION_STATES
 
 
 def created_day(record: Record) -> str:

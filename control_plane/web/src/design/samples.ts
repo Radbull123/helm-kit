@@ -59,6 +59,7 @@ export const SAMPLE_NAV: readonly NavItem[] = [
   { key: 'board:team', to: '/modules/team/board', label: 'Team board' },
   { key: 'questions', to: '/questions', label: 'Questions' },
   { key: 'decisions', to: '/decisions', label: 'Decisions' },
+  { key: 'waiting', to: '/waiting', label: 'Waiting for you', count: 3 },
   { key: 'design', to: '/design', label: 'Design book' },
 ];
 export const SAMPLE_NAV_CURRENT = 'design';

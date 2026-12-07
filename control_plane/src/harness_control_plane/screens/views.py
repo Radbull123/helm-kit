@@ -8,7 +8,8 @@ from typing import Any, Literal, NamedTuple
 from pydantic import Field
 
 from harness_control_plane.api.listing import SORT_DIRECTIONS
-from harness_control_plane.api.record_keys import RETIRED_ITERATION, as_text, created_day, priority_rank, ticket_key
+from harness_control_plane.api.record_keys import RETIRED_ITERATION, as_text, created_day, is_open_question, priority_rank, ticket_key
+from harness_control_plane.api.replies import WaitingReason
 from harness_control_plane.memory.created import created_date
 from harness_control_plane.memory.graph import MENTIONED_IN, MemoryIndex, pr_numbers_of
 from harness_control_plane.memory.records import Record, Section, text_list
@@ -26,10 +27,8 @@ STATUSES = tuple(status for status, _ in COLUMNS)
 SORT_KEYS = ("created", "ticket")
 DEFAULT_SORT_DIRECTION = "asc"
 RETIRED_SWITCH_ON = "1"
-OPEN_QUESTION_STATES = frozenset({"open", "partial"})
 QUESTION_STATES = ("open", "all")
 DEFAULT_QUESTION_STATE = QUESTION_STATES[0]
-PENDING_REVIEW = "pending-review"
 ACTIVE_STATUS = "active"
 REPLACED_STATUSES = ("superseded", "revoked")
 RELATION_ORDER = ("tasks", "questions", "decisions", "escalations", "evidence", "actions", MENTIONED_IN)
@@ -118,7 +117,7 @@ class TextSection(FrozenModel):
     tokens: list[Token]
 
 
-WaitingType = Literal["escalation", "held-default", "lead-answer", "owner-question", "helm-question", "decision"]
+WaitingType = WaitingReason
 ReplyType = WaitingType | Literal["open-question"]
 
 
@@ -254,10 +253,6 @@ def generic_facts(record: Record) -> FactList:
 
 
 FACTS_BY_KIND: dict[str, Callable[[Record], FactList]] = {"task": task_facts, "question": question_facts, "decision": decision_facts}
-
-
-def is_open_question(record: Record) -> bool:
-    return record.kind == "question" and record.status in OPEN_QUESTION_STATES
 
 
 def kind_label_of(kind: str) -> str:

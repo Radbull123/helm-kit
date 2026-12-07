@@ -403,6 +403,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Waiting
+         * @description What waits for the owner and why, as the owner's rule decides it here; how each reason reads is the screen's.
+         */
+        get: operations["waiting_api_waiting_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -821,6 +841,42 @@ export interface components {
             verdict: "ok" | "no" | "clarify";
             /** Words */
             words?: string;
+        };
+        /** WaitingEntry */
+        WaitingEntry: {
+            /** @description The record whose own text the owner's answer or verdict binds to. */
+            bound: components["schemas"]["RecordRef"];
+            /**
+             * Bound Section
+             * @description The name of the bound record's own section, the text the answer or verdict binds to.
+             */
+            bound_section: string;
+            /** @description The open escalation the record waits under; null when there is none or the escalation is the record itself. */
+            escalation: components["schemas"]["RecordReply"] | null;
+            /** @description The decision a lead's answer or held default names; null when there is none. */
+            held_answer: components["schemas"]["RecordReply"] | null;
+            /**
+             * Reason
+             * @description Why the record waits for the owner: the first of the waiting rule's six reasons that holds for it.
+             * @enum {string}
+             */
+            reason: "escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision";
+            record: components["schemas"]["RecordReply"];
+            /**
+             * Verdict
+             * @description Whether the owner's reply is a verdict on the bound decision rather than an answer to the question.
+             */
+            verdict: boolean;
+            /**
+             * Waits Since
+             * @description The created time of the record the wait counts from: the escalation's for an escalated question, else the record's own; null when it has none.
+             */
+            waits_since: string | null;
+        };
+        /** WaitingReply */
+        WaitingReply: {
+            /** Items */
+            items: components["schemas"]["WaitingEntry"][];
         };
         /** WriteAnswerForm */
         WriteAnswerForm: {
@@ -2343,6 +2399,67 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    waiting_api_waiting_get: {
+        parameters: {
+            query?: {
+                reason?: ("escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision")[];
+                module?: string | null;
+                priority?: ("P0" | "P1" | "P2" | "P3" | "none") | null;
+                sort?: "priority" | "since" | "-since";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitingReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

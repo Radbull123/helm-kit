@@ -117,6 +117,13 @@ SCRUB_MEMORY_FILES = {
         "recorded_by": "claude-code", "source": "review"}, ""),
     f"modules/{MODULE}/actions/A-billing-9001.md": record_text({"id": "A-billing-9001", "kind": "send", "target": "invoice",
         "status": "succeeded", "recorded_at": "2026-03-04T08:00:00Z", "recorded_by": SECRET, "source": "log"}, ""),  # 20 recorded_by
+    "inbox/helm/Q-billing-9004.md": record_text({"id": "Q-billing-9004", "status": "open", "module": MODULE, "tags": "[owner]",
+        "recorded_at": "2026-03-01T13:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
+        f"# Q-billing-9004 · Who gets the reminder?\n\n## Question\nWhich desk?\n\n"
+        f"## Options the team sees\nAsk {SECRET}, or ask the desk.\n"),  # 24 a waiting question's options
+    "escalations/E-9002.md": record_text({"id": "E-9002", "status": "open",
+        "recorded_at": "2026-03-01T14:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
+        f"# E-9002 · Which desk answers?\n\n## Options\nThe desk, or the owner.\n\n## Recommendation\nWrite to {SECRET}.\n"),  # 25 a waiting escalation's recommendation
 }
 SCRUB_RECORD_PATHS = ["/api/tasks/BIL-901", "/api/questions/Q-billing-9001", "/api/questions/Q-billing-9002",
                       "/api/decisions/D-T-9001", "/api/escalations/E-9001", "/api/evidence/EV-billing-9001",

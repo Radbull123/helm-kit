@@ -207,9 +207,10 @@ def test_front_end_server__when_a_request_names_a_host__then_vite_answers_only_t
 
 FRONT_END_PAGE = b'<div id="app"></div>'
 SERVER_PAGE = b"<main>"  # every page PageDrawer.frame draws
-SERVER_DRAWN_PATHS = [f"/board/{MODULE}", "/r/BIL-001", "/waiting", "/owner/unlock"]
+SERVER_DRAWN_PATHS = [f"/board/{MODULE}", "/r/BIL-001", "/owner/unlock"]
 APP_PATHS = ["/", "/questions", f"/questions?module={MODULE}", "/decisions", "/search?q=invoice", f"/modules/{MODULE}/board",
-             "/questions/Q-billing-9001", "/decisions/D-T-9001", "/tasks/BIL-001", "/nothing", "/design", "/design/"]
+             "/questions/Q-billing-9001", "/decisions/D-T-9001", "/tasks/BIL-001", "/waiting", "/waiting?type=decision&type=held-default",
+             "/nothing", "/design", "/design/"]
 
 
 def drawn_by(port: int, path: str) -> str:

@@ -8,21 +8,24 @@ export const SWITCH_ON = '1';
 
 export type AddressField =
   | { readonly kind: 'choice'; readonly values: readonly string[]; readonly fallback: string }
+  | { readonly kind: 'choices'; readonly values: readonly string[] }
   | { readonly kind: 'switch'; readonly on: string }
   | { readonly kind: 'text' }
   | { readonly kind: 'name' };
 export type AddressSpec = Readonly<Record<string, AddressField>>;
 type ChosenValue<Field> = Field extends { readonly kind: 'switch' } ? boolean
-  : Field extends { readonly values: readonly (infer Value)[]; readonly fallback: infer Fallback } ? Value | Fallback
-    : string;
+  : Field extends { readonly kind: 'choices'; readonly values: readonly (infer Value)[] } ? readonly Value[]
+    : Field extends { readonly values: readonly (infer Value)[]; readonly fallback: infer Fallback } ? Value | Fallback
+      : string;
 export type Chosen<Spec extends AddressSpec> = { readonly [Name in keyof Spec]: ChosenValue<Spec[Name]> };
-type Address = Readonly<Record<string, string>>;
+type ChosenField = string | boolean | readonly string[];
+type Address = Readonly<Record<string, string | readonly string[]>>;
 
-// The first value given that is not blank, as the old pages read a repeated name.
-function writtenIn(query: LocationQuery, name: string): string {
+// Every value given that is not blank, in the order written.
+function writtenValues(query: LocationQuery, name: string): readonly string[] {
   const value = query[name];
   const values = Array.isArray(value) ? value : [value];
-  return values.find((item): item is string => typeof item === 'string' && item !== '') ?? '';
+  return values.filter((item): item is string => typeof item === 'string' && item !== '');
 }
 
 // Characters as the API counts them: code points, so a character outside the basic plane is never cut in half.
@@ -30,10 +33,17 @@ function characters(text: string): readonly string[] {
   return Array.from(text);
 }
 
-function readField(written: string, field: AddressField): string | boolean {
+function readField(query: LocationQuery, name: string, field: AddressField): ChosenField {
+  // The first value given that is not blank, as the old pages read a repeated name.
+  const given = writtenValues(query, name);
+  const written = given[0] ?? '';
   switch (field.kind) {
     case 'choice':
       return field.values.includes(written) ? written : field.fallback;
+    case 'choices': {
+      // Every offered value given, in the offered order, as the old waiting page read its repeated `type`.
+      return field.values.filter((value) => given.includes(value));
+    }
     case 'switch':
       return written === field.on;
     case 'text':
@@ -44,14 +54,16 @@ function readField(written: string, field: AddressField): string | boolean {
 }
 
 export function readChosen<Spec extends AddressSpec>(query: LocationQuery, spec: Spec): Chosen<Spec> {
-  const chosen = Object.entries(spec).map(([name, field]) => [name, readField(writtenIn(query, name), field)]);
+  const chosen = Object.entries(spec).map(([name, field]) => [name, readField(query, name, field)]);
   return Object.fromEntries(chosen) as Chosen<Spec>;
 }
 
-function writtenField(value: string | boolean, field: AddressField): string {
+function writtenField(value: ChosenField, field: AddressField): string | readonly string[] {
   switch (field.kind) {
     case 'choice':
       return value === field.fallback ? '' : String(value);
+    case 'choices':
+      return Array.isArray(value) ? value : [];
     case 'switch':
       return value === true ? field.on : '';
     case 'text':
@@ -62,16 +74,18 @@ function writtenField(value: string | boolean, field: AddressField): string {
 
 /** The address of the chosen filters: only what differs from the screen's default, so a default address stays bare. */
 export function addressOf<Spec extends AddressSpec>(chosen: Chosen<Spec>, spec: Spec): Address {
-  const values = chosen as Readonly<Record<string, string | boolean>>;
-  const address: Record<string, string> = {};
+  const values = chosen as Readonly<Record<string, ChosenField>>;
+  const address: Record<string, string | readonly string[]> = {};
   for (const [name, field] of Object.entries(spec)) {
     const written = writtenField(values[name] ?? '', field);
-    if (written !== '') address[name] = written;
+    if (written.length > 0) address[name] = written;
   }
   return address;
 }
 
+/** A repeated name is written once per value, in order: `?type=a&type=b`. */
 export function hrefOf(path: string, address: Address): string {
-  const query = new URLSearchParams(address).toString();
+  const pairs = Object.entries(address).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value]] : value.map((item) => [name, item])));
+  const query = new URLSearchParams(pairs).toString();
   return query === '' ? path : `${path}?${query}`;
 }

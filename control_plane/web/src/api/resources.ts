@@ -28,6 +28,11 @@ export type TaskListQuery = ListQueries['tasks'];
 export type QuestionListQuery = ListQueries['questions'];
 export type DecisionListQuery = ListQueries['decisions'];
 export type RecordListQuery = NonNullable<paths['/api/records']['get']['parameters']['query']>;
+export type WaitingReply = Schemas['WaitingReply'];
+export type WaitingEntry = Schemas['WaitingEntry'];
+// pydantic writes a Literal field as an inline enum, not a named schema, so the reasons are named from the entry.
+export type WaitingReason = WaitingEntry['reason'];
+export type WaitingListQuery = NonNullable<paths['/api/waiting']['get']['parameters']['query']>;
 
 export interface Resource<Value> {
   readonly key: readonly unknown[];
@@ -65,4 +70,8 @@ export function collectionResource<Collection extends ListedCollection>(collecti
 
 export function recordsResource(query: RecordListQuery): Resource<CollectionReply> {
   return { key: ['records', query], load: (signal) => api.GET('/api/records', { params: { query }, signal }) };
+}
+
+export function waitingResource(query: WaitingListQuery): Resource<WaitingReply> {
+  return { key: ['waiting', query], load: (signal) => api.GET('/api/waiting', { params: { query }, signal }) };
 }

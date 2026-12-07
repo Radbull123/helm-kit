@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One record in the design book's look, laid out as main's record page was: its text on the left, its facts in a rail.
+// One record in the design book's look, laid out as main's record page was: its text, then its facts in a rail beside it, or under it when stacked.
 import { computed } from 'vue';
 import type { RecordReply } from '../api/resources';
 import Box from '../components/Box.vue';
@@ -21,7 +21,7 @@ import RecordText from './RecordText.vue';
 import { shownTitle } from './recordTitle';
 import { groupsOf } from './relatedGroups';
 
-const props = defineProps<{ reply: RecordReply; linking: PrLinking }>();
+const props = defineProps<{ reply: RecordReply; linking: PrLinking; stacked?: boolean }>();
 const RELATED_COLUMNS = ['Id', 'Status', 'Title', 'Created'] as const;
 const PRS_SECTION = 'PRs';
 const PR_SEPARATOR = ' ';
@@ -37,7 +37,7 @@ const sections = computed(() => {
 </script>
 
 <template>
-  <article class="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-8 max-wide:grid-cols-1">
+  <article :class="['grid items-start gap-8', stacked ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_300px] max-wide:grid-cols-1']">
     <div>
       <div :class="ROW_LOOK"><span :class="MONO_LOOK">{{ reply.id }}</span><span>{{ kindLabel(reply.kind) }} · {{ reply.module }}</span></div>
       <h1 :class="TITLE_LOOK"><RecordText :text="shownTitle(reply)" :mentions="reply.mentions" :linking="linking" /></h1>
@@ -71,7 +71,7 @@ const sections = computed(() => {
         </DataTable>
       </template>
     </div>
-    <aside class="sticky top-[62px] rounded-xl border border-line bg-card p-4 max-wide:static">
+    <aside :class="['rounded-xl border border-line bg-card p-4', stacked ? '' : 'sticky top-[62px] max-wide:static']">
       <Facts :rows="factsOf(reply)">
         <template #value="{ row }"><RecordText :text="row.text" :mentions="reply.mentions" :linking="linking" /></template>
       </Facts>
