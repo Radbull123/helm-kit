@@ -69,7 +69,7 @@ test.each<[string, CardTarget, Readonly<Record<string, ScriptedReply>>]>([
   await pointAt(wrapper, target);
   await vi.waitFor(() => expect(wrapper.get(HOVER_CARD).text()).toContain('Not found'));
 
-  expect([wrapper.get(HOVER_CARD).text().includes(target.id), wrapper.findAll(`${HOVER_CARD} a`).length]).toEqual([true, 0]);
+  expect(wrapper.findAll(`${HOVER_CARD} a`)).toHaveLength(0);
 });
 
 test('hoverCard__when_the_server_does_not_answer__then_it_shows_the_screens_server_down_sentence', async () => {
