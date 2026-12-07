@@ -3,7 +3,6 @@
 import type { RecordReply } from '../api/resources';
 import type { ListCellKind } from '../lists/listColumns';
 import { authorGroup, isBlocking } from '../lists/recordGroups';
-import { recordPath } from '../paths';
 import { kindLabel, priorityOf, textOf } from '../record/recordFacts';
 import { createdDay, stateOf } from '../record/recordLabels';
 import { NO_PR_LINKS } from '../record/recordParts';
@@ -13,14 +12,14 @@ import Label from './Label.vue';
 import { CELL_LOOKS } from './looks';
 import Pill from './Pill.vue';
 import Pri from './Pri.vue';
-import TextLink from './TextLink.vue';
+import RecordLink from './RecordLink.vue';
 
 defineProps<{ cell: ListCellKind; row: RecordReply }>();
 </script>
 
 <template>
   <td v-if="cell === 'priority'"><Pri :priority="priorityOf(row)" /></td>
-  <td v-else-if="cell === 'id'" :class="CELL_LOOKS.id"><TextLink :to="recordPath(row)" mono>{{ row.id }}</TextLink></td>
+  <td v-else-if="cell === 'id'" :class="CELL_LOOKS.id"><RecordLink :target="row" mono>{{ row.id }}</RecordLink></td>
   <td v-else-if="cell === 'title'" :class="CELL_LOOKS.title">{{ listedTitle(row) }}</td>
   <td v-else-if="cell === 'state'"><Pill :status="stateOf(row)" /></td>
   <td v-else-if="cell === 'blocks'"><Label v-if="isBlocking(row)" text="blocks" hue="red" /></td>

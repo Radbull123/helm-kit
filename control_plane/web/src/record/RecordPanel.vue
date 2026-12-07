@@ -10,10 +10,9 @@ import { CELL_LOOKS, HEADING_COUNT_LOOK, MONO_LOOK, ROW_LOOK } from '../componen
 import Note from '../components/Note.vue';
 import Pill from '../components/Pill.vue';
 import Pri from '../components/Pri.vue';
+import RecordLink from '../components/RecordLink.vue';
 import Sections from '../components/Sections.vue';
 import SortHeader from '../components/SortHeader.vue';
-import TextLink from '../components/TextLink.vue';
-import { recordPath } from '../paths';
 import { answerLine, factsOf, kindLabel, priorityOf, textSectionsOf } from './recordFacts';
 import { createdDay, labelsOf, stateOf } from './recordLabels';
 import type { PrLinking } from './recordParts';
@@ -63,7 +62,7 @@ const sections = computed(() => {
         <DataTable>
           <template #head><SortHeader v-for="column in RELATED_COLUMNS" :key="column" :text="column" /></template>
           <tr v-for="entry in group.items" :key="entry.id">
-            <td :class="CELL_LOOKS.id"><TextLink :to="recordPath(entry)" mono>{{ entry.id }}</TextLink></td>
+            <td :class="CELL_LOOKS.id"><RecordLink :target="entry" mono>{{ entry.id }}</RecordLink></td>
             <td><Pill :status="stateOf(entry)" /></td>
             <td :class="CELL_LOOKS.title">{{ shownTitle(entry) }}</td>
             <td :class="CELL_LOOKS.num">{{ createdDay(entry.created_at) }}</td>

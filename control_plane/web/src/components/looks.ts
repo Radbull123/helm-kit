@@ -78,6 +78,8 @@ export const CARDS_LOOK = 'grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] 
 export const CARD_TITLE_LOOK = 'text-[15px] font-semibold leading-[1.35] text-strong';
 /** A hover card's frame: a card's width, never wider than the window, with a shadow over the page. */
 export const HOVER_CARD_LOOK = 'block w-[360px] max-w-[calc(100vw-16px)] rounded-xl shadow-lg';
+/** The body's own text look (index.html), so a card opened from a nowrap cell, an uppercase header or a heading reads as body text. */
+export const HOVER_CARD_RESET_LOOK = 'whitespace-normal normal-case tracking-normal font-normal font-sans not-italic text-left text-wrap wrap-normal text-[14.5px]/[1.5] text-ink';
 /** A toolbar chip, and the chip of the choice shown (`.tool`, `.tool.on`), with their counts (`.tool .n`). */
 export const TOOL_LOOK = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-3 py-1 text-[13px] text-ink no-underline hover:border-faint hover:no-underline';
 export const TOOL_ON_LOOK = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-accent-bg bg-accent-bg px-3 py-1 text-[13px] font-semibold text-accent no-underline hover:no-underline';

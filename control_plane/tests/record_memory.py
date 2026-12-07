@@ -128,3 +128,29 @@ SCRUB_MEMORY_FILES = {
 SCRUB_RECORD_PATHS = ["/api/tasks/BIL-901", "/api/questions/Q-billing-9001", "/api/questions/Q-billing-9002",
                       "/api/decisions/D-T-9001", "/api/escalations/E-9001", "/api/evidence/EV-billing-9001",
                       "/api/actions/A-billing-9001"]
+
+HOVER_MODULE = "team"
+HOVER_TASK_TITLE = "Scheduled CSV export for saved reports"
+# Each description wraps to three lines and more in a 360 px card, so a card that does not wrap shows one line.
+HOVER_ITEM = ("A saved report can be exported as CSV on a schedule its owner picks, daily or weekly at a set hour, and each export "
+              "lands in the team's shared folder under the report's name and the day it ran, so nobody has to ask for it again.")
+HOVER_ITEM_LINE = f"AC-TEAM-001: {HOVER_ITEM}"
+HOVER_DECISION_TITLE = "A failed export is retried once, then its creator is emailed"
+HOVER_DECISION_STATEMENT = ("A failed scheduled export is retried once, ten minutes after the failure; if the retry fails too, the "
+                            "report's creator is emailed with the error the export ended on and a link to run it by hand, and nothing "
+                            "is retried after that.")
+HOVER_ROADMAP = {"module": HOVER_MODULE, "features": [{"id": "TASK-001", "title": HOVER_TASK_TITLE, "status": "in_progress",
+                                                       "acceptance": [HOVER_ITEM_LINE]}]}
+HOVER_MEMORY_FILES = {
+    "STANDARD.md": "# STANDARD\n",
+    f"modules/{HOVER_MODULE}/roadmap.json": json.dumps(HOVER_ROADMAP) + "\n",
+    "inbox/helm/Q-team-0001.md": record_text(
+        {"id": "Q-team-0001", "status": "open", "module": HOVER_MODULE, "feature": "TASK-001", "recorded_at": "2026-01-10T09:00:00Z",
+         "recorded_by": "claude-code", "source": "chat 2026-01-10"},
+        "# Q-team-0001 · Should a failed export alert someone at once?\n\n## Question\n"
+        "D-T-0001 says how a failed export is retried; does AC-TEAM-001 still hold when it fails twice?\n"),
+    "decisions/D-T-0001.md": record_text(
+        {"id": "D-T-0001", "status": "active", "question": "Q-team-0001", "modules": f"[{HOVER_MODULE}]", "decided_by": "human:owner",
+         "recorded_at": "2026-01-10T10:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-01-10"},
+        f"# D-T-0001 · {HOVER_DECISION_TITLE}\n\n## Decision\n{HOVER_DECISION_STATEMENT}\n"),
+}

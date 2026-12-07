@@ -6,7 +6,7 @@ import { problemSentence } from '../api/problems';
 import type { Glance } from '../cards/glanceOf';
 import { targetPath } from '../paths';
 import Card from './Card.vue';
-import { CARD_LOOK, HOVER_CARD_LOOK, MONO_LOOK } from './looks';
+import { CARD_LOOK, HOVER_CARD_LOOK, HOVER_CARD_RESET_LOOK, MONO_LOOK } from './looks';
 import TextLink from './TextLink.vue';
 
 const props = defineProps<{ glance: Glance }>();
@@ -28,7 +28,7 @@ const sentence = computed(() => {
 </script>
 
 <template>
-  <div :class="HOVER_CARD_LOOK">
+  <div :class="[HOVER_CARD_LOOK, HOVER_CARD_RESET_LOOK]">
     <Card v-if="glance.state === 'found'" :card="glance.card"><TextLink :to="page" external>{{ OPEN_LABEL }}</TextLink></Card>
     <article v-else :aria-label="glance.target.id" :class="CARD_LOOK">
       <span :class="MONO_LOOK">{{ glance.target.id }}</span>
