@@ -20,7 +20,7 @@ const STRICT_PORT_ON = '1';
 // Below this segment, any depth; every other path is the app's.
 const API_SEGMENT = 'api';
 // Any number of leading slashes, since the API's PathNormaliser reads `//api//x` as `/api/x`; `/` and `/?…` are the app's home.
-const SERVER_PATHS = `^/+${API_SEGMENT}(?:[/?]|$)`;
+const API_PATHS = `^/+${API_SEGMENT}(?:[/?]|$)`;
 // Vite 8.3.8's serverConfigDefaults.fs.deny, copied whole: a `deny` given here replaces that default, which Vite does
 // not export. Re-copy it whenever the vite pin moves.
 const VITE_DEFAULT_DENY = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**'];
@@ -169,7 +169,7 @@ export default defineConfig({
     fs: { strict: true, allow: [WEB_FOLDER], deny: [...VITE_DEFAULT_DENY, ...CONFIG_FILES] },
     proxy: {
       // Vite reads a key that starts with `^` as a regular expression.
-      [SERVER_PATHS]: { target: launcher.HELM_CP_API_ORIGIN, changeOrigin: false, xfwd: false },
+      [API_PATHS]: { target: launcher.HELM_CP_API_ORIGIN, changeOrigin: false, xfwd: false },
     },
   },
   plugins: [controlPlaneGuards(), vue(), tailwindcss(), portReport(), launcherWatchdog()],
