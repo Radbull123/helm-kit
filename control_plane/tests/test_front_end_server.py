@@ -209,7 +209,7 @@ FRONT_END_PAGE = b'<div id="app"></div>'
 # Every address but /api is the app's: the server's old page addresses too, which open its Not found screen.
 APP_PATHS = ["/", "/questions", f"/questions?module={MODULE}", "/decisions", "/search?q=invoice", f"/modules/{MODULE}/board",
              "/questions/Q-billing-9001", "/decisions/D-T-9001", "/tasks/BIL-001", "/waiting", "/waiting?type=decision&type=held-default",
-             "/nothing", "/design", "/design/", f"/board/{MODULE}", "/r/BIL-001", "/owner/unlock"]
+             "/nothing", "/design", "/design/", f"/board/{MODULE}", "/r/BIL-001", "/owner/unlock", "/apiary"]
 
 
 def drawn_by_the_app(port: int, path: str) -> bool:

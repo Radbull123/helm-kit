@@ -72,7 +72,7 @@ def html_makers(package: Path) -> list[str]:
     pytest.param(MODULE_ALIAS, [PLANTED_FILE], id="a page through a module alias"),
     pytest.param(MEDIA_TYPE_ONLY, [PLANTED_FILE], id="a page by its media type alone"),
 ])
-def test_control_plane_modules__when_their_source_is_read__then_none_makes_html(tmp_path, planted, found):
+def test_control_plane_modules__when_their_source_is_read__then_only_a_module_that_makes_html_is_found(tmp_path, planted, found):
     package = CONTROL_PLANE_PACKAGE
     if planted is not None:
         package = tmp_path / CONTROL_PLANE_PACKAGE.name

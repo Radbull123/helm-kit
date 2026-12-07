@@ -80,7 +80,7 @@ SCRUB_ROADMAP = {"module": SECRET, "features": [{"id": "BIL-901", "title": f"Sen
 REPLACED_DECISION = f"D-T-9002 {SECRET}"  # the decision a correction replaces, shown as the answer's replaced one
 # A front-matter key is only [a-z_], so no email fits there: an invented key-shaped token, which the scrub replaces with [token].
 KEY_SECRET = "pk_" + "inventedkey" * 2
-BOARD_MODULE = "shipping"  # a second roadmap, so its planted feature id shows on a board of its own
+BOARD_MODULE = "shipping"  # a second roadmap, so its planted feature id shows in the tasks of a second module
 SCRUB_BOARD_ROADMAP = {"module": BOARD_MODULE, "features": [{"id": f"SHP-901 {SECRET}", "title": "Ship the invoice", "status": "pending"}]}
 SCRUB_MEMORY_FILES = {
     "STANDARD.md": "# STANDARD\n",
