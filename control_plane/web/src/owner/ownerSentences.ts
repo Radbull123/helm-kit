@@ -1,5 +1,5 @@
 // What the owner screens say when the API refuses: one sentence per refusal reason, each naming what to do next, written here and
-// not by the server; the unlock sentences are the ones the server's unlock page wrote.
+// not by the server; the unlock sentences are the ones the old server unlock page wrote.
 import type { ApiProblem } from '../api/client';
 import type { ReplyTargetReply } from '../api/owner';
 import { problemSentence } from '../api/problems';
@@ -63,7 +63,7 @@ export function loginRefusalSentence(problem: ApiProblem, ownerOrigin: string): 
   return problem.kind === 'server-down' ? LOGIN_NO_ANSWER_LINE : refusalSentence(problem, ownerOrigin);
 }
 
-/** The server pages' read-only line, word for word, so both doors say the same. */
+/** The read-only line the old server pages wrote, word for word. */
 export function readOnlyLine(envFile: string | null): string {
   return `Read-only. Answering here is off: it needs the owner-writes package and HELM_CONTROL_PLANE_ENCRYPTION_KEY in ${envFile ?? '.env'}.`;
 }

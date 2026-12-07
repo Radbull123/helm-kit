@@ -1,5 +1,5 @@
-// The page a person opens: on 127.0.0.1 only, it tells the launcher the port it took, draws the app, hands `/api` and the
-// server's pages to the API (with Host, Origin and cookies unchanged), and serves nothing of its own folder but the app.
+// The page a person opens: on 127.0.0.1 only, it tells the launcher the port it took, draws the app, hands `/api` to the API
+// (with Host, Origin and cookies unchanged), and serves nothing of its own folder but the app.
 import { closeSync, writeSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -17,10 +17,10 @@ const OWN_HOSTS: readonly string[] = [LOOPBACK_HOST, LOCAL_HOST, OWNER_HOST];
 // Vite injects this file's own URL when it bundles the config, so this is control_plane/web wherever the copy lives.
 const WEB_FOLDER = fileURLToPath(new URL('.', import.meta.url));
 const STRICT_PORT_ON = '1';
-// Below these, any depth. Each later slice deletes its entries; the last slice leaves only `api`.
-const SERVER_PREFIX_PAGES = ['api', 'board', 'r', 'owner'];
+// Below this segment, any depth; every other path is the app's.
+const API_SEGMENT = 'api';
 // Any number of leading slashes, since the API's PathNormaliser reads `//api//x` as `/api/x`; `/` and `/?…` are the app's home.
-const SERVER_PATHS = `^/+(?:${SERVER_PREFIX_PAGES.join('|')})(?:[/?]|$)`;
+const SERVER_PATHS = `^/+${API_SEGMENT}(?:[/?]|$)`;
 // Vite 8.3.8's serverConfigDefaults.fs.deny, copied whole: a `deny` given here replaces that default, which Vite does
 // not export. Re-copy it whenever the vite pin moves.
 const VITE_DEFAULT_DENY = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', '.npmrc', '.yarnrc.yml', '**/.git/**'];
@@ -102,7 +102,7 @@ function controlPlaneGuards(): Plugin {
     enforce: 'pre',
     configureServer(server) {
       // The port is the one Vite opened, known only once it listens, so the policy is written per request.
-      // A proxied reply that sets a header of the same name replaces it, so the API's pages keep their own.
+      // A proxied reply that sets a header of the same name replaces it, so the API's replies keep their own.
       server.middlewares.use((_request, response, next) => {
         response.setHeader('Content-Security-Policy', contentSecurityPolicy(boundAddress(server)?.port));
         for (const [name, value] of Object.entries(PAGE_HEADERS)) response.setHeader(name, value);

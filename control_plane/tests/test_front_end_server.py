@@ -111,13 +111,13 @@ def test_owner_unlock__when_its_origin_is_not_the_owner_host_on_the_public_port_
     log = project / ATTEMPTS_LOG
     lines_before = log.read_text().splitlines() if log.exists() else []
 
-    refused = fetch(port, "/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",
+    refused = fetch(port, "/api/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",
                     {**form, "Origin": f"http://{OWNER_HOST_NAME}:{api}"}, body)
 
     assert refused.status == 403
     added = log.read_text().splitlines()[len(lines_before):]
     assert [json.loads(line)["result"] for line in added] == ["refused: origin"]
-    granted = fetch(port, "/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",
+    granted = fetch(port, "/api/owner/unlock", f"{OWNER_HOST_NAME}:{port}", "POST",
                     {**form, "Origin": f"http://{OWNER_HOST_NAME}:{port}"}, body)
     assert granted.status == 200, granted
     assert granted.headers["set-cookie"].startswith("cp_owner=")
@@ -158,7 +158,7 @@ def test_front_end_server__when_another_origin_asks__then_no_reply_allows_it(pro
 
 def test_page__when_the_browser_loads_it__then_it_cannot_be_framed(project, owner_environ, start_harness_web):
     port = start_harness_web(project, owner_environ).port()
-    for path in ("/", f"/board/{MODULE}", "/no/such/screen", f"/modules/{MODULE}/board", VITE_SOURCE):
+    for path in ("/", "/no/such/screen", f"/modules/{MODULE}/board", VITE_SOURCE):
         reply = fetch(port, path, f"{LOOPBACK}:{port}")
         assert reply.status == 200, path
         assert "frame-ancestors 'none'" in reply.headers.get("content-security-policy", ""), path
@@ -206,26 +206,21 @@ def test_front_end_server__when_a_request_names_a_host__then_vite_answers_only_t
 
 
 FRONT_END_PAGE = b'<div id="app"></div>'
-SERVER_PAGE = b"<main>"  # every page PageDrawer.frame draws
-SERVER_DRAWN_PATHS = [f"/board/{MODULE}", "/r/BIL-001", "/owner/unlock"]
+# Every address but /api is the app's: the server's old page addresses too, which open its Not found screen.
 APP_PATHS = ["/", "/questions", f"/questions?module={MODULE}", "/decisions", "/search?q=invoice", f"/modules/{MODULE}/board",
              "/questions/Q-billing-9001", "/decisions/D-T-9001", "/tasks/BIL-001", "/waiting", "/waiting?type=decision&type=held-default",
-             "/nothing", "/design", "/design/"]
+             "/nothing", "/design", "/design/", f"/board/{MODULE}", "/r/BIL-001", "/owner/unlock"]
 
 
-def drawn_by(port: int, path: str) -> str:
-    body = fetch(port, path, f"{LOOPBACK}:{port}").body
-    if FRONT_END_PAGE in body:
-        return "app"
-    return "server" if SERVER_PAGE in body else "neither"
+def drawn_by_the_app(port: int, path: str) -> bool:
+    return FRONT_END_PAGE in fetch(port, path, f"{LOOPBACK}:{port}").body
 
 
-def test_page__when_asked_through_the_front_end__then_the_server_draws_its_pages_and_the_app_the_rest(
+def test_page__when_asked_through_the_front_end__then_the_app_draws_every_address_the_old_server_ones_included(
     project, owner_environ, start_harness_web
 ):
     port = start_harness_web(project, owner_environ).port()
-    drawn = {path: drawn_by(port, path) for path in SERVER_DRAWN_PATHS + APP_PATHS}
-    assert drawn == {**dict.fromkeys(SERVER_DRAWN_PATHS, "server"), **dict.fromkeys(APP_PATHS, "app")}
+    assert {path: drawn_by_the_app(port, path) for path in APP_PATHS} == dict.fromkeys(APP_PATHS, True)
 
 
 class HeaderRecorder(http.server.BaseHTTPRequestHandler):
