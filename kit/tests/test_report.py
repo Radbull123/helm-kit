@@ -21,7 +21,6 @@ from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import (
     INSTALL_OPTIONS,
     NEXT_RELEASE,
-    STAND_IN_NODE_VERSION,
     THIRD_RELEASE,
     SyncRefused,
     TerminalStream,
@@ -33,7 +32,6 @@ from kit.tests.helm_kit_runs import (
 )
 
 PY = f"{sys.version_info.major}.{sys.version_info.minor}"
-PANE_LINE = "✓ control plane ready; start it in the project with: harness web"
 # Three groups across two events, so a count of events, of groups and of one cannot agree.
 THREE_HOOK_GROUPS = {
     "SessionStart": [
@@ -52,16 +50,14 @@ def an_install_with_codex(host_project: Path, kit: Path, environ: dict[str, str]
     options = ["install", "--project", str(host_project), *INSTALL_OPTIONS, "--codex"]
     assert run_helm_kit(options, environ, kit, report=report).exit_code == 0
     return [
-        f"✓ tools         git, python3 {PY}, uv, jq, node {STAND_IN_NODE_VERSION}, npm, gitleaks",
+        f"✓ tools         git, python3 {PY}, uv, jq, gitleaks",
         "✓ release       v2026.01.01.1 cloned into harness/",
         "✓ project file  .harness/project.json: owner human:anna, profile ~/.claude-test",
         "✓ memory        helm-memory/ created",
         "✓ hooks         1 hook group(s) and the Helm plugin in .claude/settings.local.json",
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ packages      pane",
-        "✓ front end     none: this release has no front end",
         "✓ codex         AGENTS.md and 0 skill link(s)",
-        PANE_LINE,
         "✓ doctor        0 problem(s)",
         "✓ record        .harness/install.json records v2026.01.01.1",
     ]
@@ -73,16 +69,14 @@ def an_install_with_other_inputs(host_project: Path, kit: Path, environ: dict[st
     options = ["install", "--project", str(host_project), *OTHER_INPUTS]
     assert run_helm_kit(options, environ, kit, report=report).exit_code == 0
     return [
-        f"✓ tools         git, python3 {PY}, uv, jq, node {STAND_IN_NODE_VERSION}, npm, gitleaks",
+        f"✓ tools         git, python3 {PY}, uv, jq, gitleaks",
         "✓ release       v2026.01.01.2 cloned into harness/",
         "✓ project file  .harness/project.json: owner human:bob, profile ~/.claude-a, ~/.claude-b",
         "✓ memory        team-mem/ created with modules billing",
         "✓ hooks         3 hook group(s) and the Helm plugin in .claude/settings.json",
         "✓ skills        use them as helm:<name>; registered in ~/.claude-a, ~/.claude-b",
         "✓ packages      pane",
-        "✓ front end     none: this release has no front end",
         "✓ codex         AGENTS.md and 0 skill link(s)",
-        PANE_LINE,
         "✓ doctor        0 problem(s)",
         "✓ record        .harness/install.json records v2026.01.01.2",
     ]
@@ -94,14 +88,12 @@ def an_upgrade(host_project: Path, kit: Path, environ: dict[str, str], report: R
     upgraded = run_helm_kit(["upgrade", "--project", str(host_project)], environ, kit, report=report)
     assert upgraded.exit_code == 0, upgraded.text
     return [
-        f"✓ tools         git, python3 {PY}, uv, jq, node {STAND_IN_NODE_VERSION}, npm, gitleaks",
+        f"✓ tools         git, python3 {PY}, uv, jq, gitleaks",
         "✓ release       v2026.01.01.2 checked out in harness/",
         "✓ hooks         1 hook group(s) and the Helm plugin in .claude/settings.local.json",
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ memory        STANDARD files as in v2026.01.01.2",
         "✓ packages      pane",
-        "✓ front end     none: this release has no front end",
-        PANE_LINE,
         "✓ doctor        0 problem(s), 0 before",
     ]
 
@@ -116,14 +108,12 @@ def an_upgrade_from_a_release_with_problems(
     upgraded = run_helm_kit(["upgrade", "--project", str(host_project)], environ, kit, report=report)
     assert upgraded.exit_code == 0, upgraded.text
     return [
-        f"✓ tools         git, python3 {PY}, uv, jq, node {STAND_IN_NODE_VERSION}, npm, gitleaks",
+        f"✓ tools         git, python3 {PY}, uv, jq, gitleaks",
         "✓ release       v2026.01.01.3 checked out in harness/",
         "✓ hooks         1 hook group(s) and the Helm plugin in .claude/settings.local.json",
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ memory        STANDARD files as in v2026.01.01.3",
         "✓ packages      pane",
-        "✓ front end     none: this release has no front end",
-        PANE_LINE,
         "✓ doctor        1 problem(s), 2 before",
     ]
 

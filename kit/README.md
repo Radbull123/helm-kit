@@ -2,7 +2,7 @@
 
 helm-kit tags releases of the harness in this repository and installs them into projects. Each project gets its own git clone of one release, its own settings and its own memory. Install it from a clone with `uv tool install --editable <clone>`, which puts `helm-kit` and `harness` on PATH, both tied to that clone, or run `./helm-kit` in the clone. Run it in your own terminal: it refuses to run inside a Claude Code session.
 
-It needs `git`, `python3` 3.12 or newer, `uv` and `jq` on PATH, for a release with a front end `npm` and a `node` inside the release's `engines.node` range, and `gitleaks` 8.20 or newer for an install that creates a memory (install onto an existing memory, upgrade and rollback only warn without it). The tool's own dependencies are pydantic and pydantic-settings, declared in the root `pyproject.toml` with every other Python dependency of the repository. This repo pins one Python for everything in it, 3.12, in `.python-version` and `pyproject.toml`: `uv sync --group dev` makes the `.venv/` that `./helm-kit` re-executes into, and refuses to start without, and that the tests run on.
+It needs `git`, `python3` 3.12 or newer, `uv` and `jq` on PATH, and `gitleaks` 8.20 or newer for an install that creates a memory (install onto an existing memory, upgrade and rollback only warn without it). The tool's own dependencies are pydantic and pydantic-settings, declared in the root `pyproject.toml` with every other Python dependency of the repository. This repo pins one Python for everything in it, 3.12, in `.python-version` and `pyproject.toml`: `uv sync --group dev` makes the `.venv/` that `./helm-kit` re-executes into, and refuses to start without, and that the tests run on.
 
 ## Commands
 
@@ -15,6 +15,8 @@ It needs `git`, `python3` 3.12 or newer, `uv` and `jq` on PATH, for a release wi
 | `helm-kit uninstall --project <path>` | Removes what install wrote. The memory stays. |
 | `helm-kit status --project <path>` | Shows the installed and the newest release, edited and untracked files in `harness/`, the settings file the plugin is registered in, whether the project loads Helm, and the profile. It writes nothing. |
 | `harness [arguments]` | Runs the harness command of the installed project the current folder is in, with the same arguments. The project is the nearest folder at or above the current one holding `.harness/install.json`. Outside any, when the current folder was removed, or when that project's `harness/bin/harness` cannot be run (missing, not executable, empty), it exits 2 and names the fix; for the last it is `git -C <project>/harness checkout -- bin/harness`. It starts with no library and runs inside a Claude Code session too. `uv tool install --editable <clone>` puts it on PATH beside `helm-kit`. |
+
+Before `helm-kit upgrade` to a release that runs the Control Plane in Docker, update the kit clone first (`git -C <kit clone> pull`): an older helm-kit requires `control_plane/src/harness_control_plane/serve_check.py` in every release, so it refuses that release with "release <tag> has no …serve_check.py" and does not say why.
 
 `--project` is required for upgrade, rollback, uninstall and status; it is never taken from the current folder. `--expect <commit>` refuses unless the release's commit is exactly that hash.
 
@@ -41,8 +43,8 @@ The new memory needs a git identity for its first commit. helm-kit asks git insi
 
 ## A failed command
 
-- **Install.** If a step fails after the clone, everything the install wrote is removed. A memory that existed before the install is kept. After the packages are in, install asks `harness web check` whether the control plane can serve, and one that cannot is such a failure.
-- **Upgrade and rollback.** If a step fails, if `harness doctor` reports more problems than before, or if a control plane that could serve before (`harness web check`) cannot now, `harness/` returns to the old commit and the settings entries follow it.
+- **Install.** If a step fails after the clone, everything the install wrote is removed. A memory that existed before the install is kept.
+- **Upgrade and rollback.** If a step fails, or if `harness doctor` reports more problems than before, `harness/` returns to the old commit and the settings entries follow it.
 
 The closing lines say the project is as it was (install) or `harness/` is back at the old release (upgrade, rollback) only when the undo put everything back; otherwise they read `the undo could not put everything back:` and name each part it could not.
 
