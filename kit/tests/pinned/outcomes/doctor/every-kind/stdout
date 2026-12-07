@@ -16,6 +16,7 @@ PROBLEM module ops: feature OPS-001 depends on unknown feature OPS-099
 PROBLEM module ops: feature OPS-003 is done but STANDARD §6.10 no longer holds: passes_review is false; missing evidence: AC-OPS-1
 PROBLEM decisions/D-CTO-0002.md: decision by helm is user-confirmed, but only a human:* decision is
 PROBLEM module ops: outbox/ops/Q-ops-0001.answered.md: inferred answer rests on unknown decision D-T-0088
+PROBLEM digest/2026-01-15.md: D-T-0001 has the verdict cell 'maybe'; only harness verdict writes it, as ok, no: <correct answer> or clarify: <the narrower rule>
 PROBLEM digest/notes.md: a digest file is named digest/YYYY-MM-DD.md (harness digest build --date YYYY-MM-DD)
 PROBLEM module ops: Q-ops-0001 question text changes at <commit:3/9> without --reword
 PROBLEM module billing: Q-billing-0002 drops tag owner-only at <commit:4/9> without Anna's decision (markers_lifted_by)
@@ -31,4 +32,4 @@ NOTE module ops: feature OPS-002 is pre-standard (migrated from servers/setup as
 NOTE module billing: feature BIL-002 has been in_progress for more than 7 days, and no record or progress block from the last 7 days names it; move it on, or set it blocked or pending
 NOTE module billing: outbox/billing/Q-billing-0003.answered.md: answer by helm is user-confirmed, but only a human:* answer is (corrected by A-billing-0003)
 NOTE auto-compact on: handoff asked at 600,000, compaction at 620,000 (window 653,000), ceiling 660,000 tokens, precomputed summaries off (.harness/project.json, or defaults when it holds no auto_compact block)
-26 problem(s)
+27 problem(s)

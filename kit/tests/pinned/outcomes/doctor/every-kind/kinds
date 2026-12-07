@@ -18,19 +18,20 @@
 16 check_done_features
 17 check_author_provenance
 18 check_inferred_answers
-19 check_digests
-20 check_text_history
-21 check_marker_history (run inside check_text_history)
-22 doctor(): adapter drift, with codex: true
-23 doctor(): skill not linked, with codex: true (first invented skill)
-24 doctor(): skill not linked, with codex: true (second invented skill)
-25 memory_repo_findings: uncommitted changes
-26 env_blocker_findings
-27 memory_repo_findings: commits without a reason (WARNING)
-28 check_questions: a claim older than 24 hours (NOTE, from the fixed fixture date)
-29 check_progress_headings (NOTE)
-30 check_done_features: a pre-standard feature (NOTE)
-31 check_stale_in_progress (NOTE)
-32 a corrected finding turned NOTE (check_author_provenance, corrected by A-billing-0003)
-33 auto_compact_findings (NOTE; its other kinds stay with test_doctor_auto_compact.py)
-34 the count line
+19 check_digests: a verdict cell that is not a CLI form (check_digest_row)
+20 check_digests: a file not named by a date
+21 check_text_history
+22 check_marker_history (run inside check_text_history)
+23 doctor(): adapter drift, with codex: true
+24 doctor(): skill not linked, with codex: true (first invented skill)
+25 doctor(): skill not linked, with codex: true (second invented skill)
+26 memory_repo_findings: uncommitted changes
+27 env_blocker_findings
+28 memory_repo_findings: commits without a reason (WARNING)
+29 check_questions: a claim older than 24 hours (NOTE, from the fixed fixture date)
+30 check_progress_headings (NOTE)
+31 check_done_features: a pre-standard feature (NOTE)
+32 check_stale_in_progress (NOTE)
+33 a corrected finding turned NOTE (check_author_provenance, corrected by A-billing-0003)
+34 auto_compact_findings (NOTE; its other kinds stay with test_doctor_auto_compact.py)
+35 the count line
