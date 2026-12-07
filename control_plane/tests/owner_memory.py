@@ -1,7 +1,7 @@
 """One invented memory for the owner's tests: a decision a digest lists and one no digest lists yet, an owner question with the
 team's recommendation, an open question Waiting for you does not list, an answered question, an owner question whose bound
 text's rec-tag is all decimal digits, a held default (a question bound to the decision held for the owner) and an owner question
-whose recommendation is none. The ids sit in 9000-9999, the range the CLI keeps for fixtures and never assigns."""
+whose recommendation is none, and one whose recommendation reads "none." (shown, yet recommending nothing). The ids sit in 9000-9999, the range the CLI keeps for fixtures and never assigns."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ DIGIT_TAG_QUESTION = "Q-billing-9104"
 HELD_QUESTION = "Q-billing-9105"  # open, held until the owner agrees to the lead's default, which is HELD_DECISION
 HELD_DECISION = "D-T-9104"
 NO_RECOMMENDATION_QUESTION = "Q-billing-9106"
+DOTTED_NONE_QUESTION = "Q-billing-9107"
 DIGEST_DAY = "2026-11-05"
 # Each bound text and its rec-tag-v1, worked out once by hand: "rec:" and the first 8 hex digits of the text's sha256.
 DECISION_TEXT, SHOWN_TAG = "Archive after a year.", "rec:dd0a9124"
@@ -26,6 +27,7 @@ OUTSIDE_TEXT, OUTSIDE_TAG = "Use the new printer.", "rec:bc607e15"
 DIGIT_TAG_TEXT, DIGIT_TAG = "Send the invoice on day 35.", "rec:98403886"
 HELD_TEXT, HELD_TAG = "Keep the current invoice layout.", "rec:702c100b"
 NO_RECOMMENDATION_TAG = "rec:140bedbf"  # of "none"
+DOTTED_NONE_TEXT, DOTTED_NONE_TAG = "none.", "rec:007fdb0d"  # the tag is sha256(b"none.")'s first 8 hex digits
 OPEN_DIGEST = f"""# Digest {DIGEST_DAY}
 
 ## Decisions pending review
@@ -72,5 +74,6 @@ OWNER_MEMORY_FILES: dict[str, str] = {
         {"id": HELD_DECISION, "status": "pending-review", "decided_by": "default:policy", "recorded_at": "2026-11-06T11:30:00Z"},
         f"{HELD_DECISION} · Keep the current invoice layout", {"Decision": HELD_TEXT}),
     f"inbox/helm/{NO_RECOMMENDATION_QUESTION}.md": owner_question(NO_RECOMMENDATION_QUESTION, "Who signs the invoices?", "Who signs?", "none"),
+    f"inbox/helm/{DOTTED_NONE_QUESTION}.md": owner_question(DOTTED_NONE_QUESTION, "Who stamps the invoices?", "Who stamps?", DOTTED_NONE_TEXT),
     f"digest/{DIGEST_DAY}.md": OPEN_DIGEST,
 }

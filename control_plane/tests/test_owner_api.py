@@ -26,6 +26,9 @@ from control_plane.tests.owner_memory import (
     DIGIT_TAG,
     DIGIT_TAG_QUESTION,
     DIGIT_TAG_TEXT,
+    DOTTED_NONE_QUESTION,
+    DOTTED_NONE_TAG,
+    DOTTED_NONE_TEXT,
     HELD_DECISION,
     HELD_QUESTION,
     HELD_TAG,
@@ -752,6 +755,10 @@ def action_of(target: dict[str, object], csrf: str) -> dict[str, str]:
                                               "bound_kind": "question", "bound_section": QUESTION_SECTION, "bound_text": "",  # a bare "none" is left out of what a page shows
                                               "rec_tag": NO_RECOMMENDATION_TAG, "digest_day": None, "recommends": False, "verdict": False},
                  id="an owner question whose recommendation is none"),
+    pytest.param(DOTTED_NONE_QUESTION, {"type": "owner-question", "id": DOTTED_NONE_QUESTION, "bound_id": DOTTED_NONE_QUESTION,
+                                        "bound_kind": "question", "bound_section": QUESTION_SECTION, "bound_text": DOTTED_NONE_TEXT,
+                                        "rec_tag": DOTTED_NONE_TAG, "digest_day": None, "recommends": False, "verdict": False},
+                 id="an owner question whose recommendation is none with a full stop"),
 ])
 def test_owner_target__when_a_record_can_be_replied_to__then_it_names_the_bound_text_its_tag_and_type(owner_project, owner_key_set, record_id, target):
     runner = ScriptedRunner()
