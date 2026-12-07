@@ -22,8 +22,9 @@ defineProps<{ card: CardModel }>();
       <Pri v-if="card.priority" :priority="card.priority" class="ml-auto" />
     </div>
     <div :class="CARD_TITLE_LOOK"><RecordText :text="card.title" :named="card.named" :linking="NO_PR_LINKS" /></div>
+    <p v-if="card.description" class="m-0 line-clamp-3 whitespace-normal"><RecordText :text="card.description" :named="card.named" :linking="NO_PR_LINKS" /></p>
     <div v-if="card.context" class="-mt-1 text-[13px] text-muted">{{ card.context }}</div>
-    <div :class="ROW_LOOK">
+    <div v-if="card.chips.length > 0" :class="ROW_LOOK">
       <template v-for="(chip, position) in card.chips" :key="position">
         <Pill v-if="chip.kind === 'pill'" :status="chip.text" />
         <Label v-else :text="chip.text" :hue="chip.hue" />

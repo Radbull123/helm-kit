@@ -3,10 +3,12 @@
 import type { ApiProblem } from '../api/client';
 import type { NamedIds, RecordReply } from '../api/resources';
 import type { CardModel } from '../cards/cardOf';
+import type { Glance } from '../cards/glanceOf';
 import type { NavItem } from '../frame';
 import type { ListCellKind } from '../lists/listColumns';
 import type { OwnerLineProps, OwnerLineState } from '../owner/ownerLine';
 import { loginRefusalSentence } from '../owner/ownerSentences';
+import type { CardTarget } from '../paths';
 
 export const BOOK_RULES: readonly string[] = [
   'Near-black ground, one step lighter for cards, one more for raised parts. No pure white, no pure black.',
@@ -149,3 +151,21 @@ export const SAMPLE_OWNER_LINES: Readonly<Record<OwnerLineState, OwnerLineProps>
 };
 /** The sentence the app shows when Lock is refused for a stale csrf token, made by the app's own function. */
 export const SAMPLE_LOCK_REFUSAL = loginRefusalSentence({ kind: 'refused', status: 403, reason: 'csrf' }, SAMPLE_OWNER_ORIGIN);
+
+const SAMPLE_TASK_TARGET: CardTarget = { kind: 'task', id: 'TASK-001' };
+const SAMPLE_ITEM_TARGET: CardTarget = { kind: 'acceptance', id: 'AC-TEAM-001', task: 'TASK-001' };
+const SAMPLE_ITEM_TEXT = 'A saved report can be exported as CSV on a schedule its owner picks, daily or weekly at a set hour, and each '
+  + 'export lands in the team folder under the report name and the day it ran.';
+/** The id the book's RecordLink sample points at; the book provides no reader, so it stays a plain link. */
+export const SAMPLE_LINK_TARGET: CardTarget = SAMPLE_TASK_TARGET;
+/** The hover card in each state it can show, written out whole so vue-tsc checks every field. */
+export const SAMPLE_GLANCES: readonly Glance[] = [
+  { state: 'found', target: SAMPLE_TASK_TARGET, card: { kind: 'Task', id: 'TASK-001', target: SAMPLE_TASK_TARGET, priority: null,
+    title: 'Scheduled CSV export for saved reports', named: NAMES_NOTHING, context: '', chips: [], foot: '',
+    description: `AC-TEAM-001: ${SAMPLE_ITEM_TEXT}` } },
+  { state: 'found', target: SAMPLE_ITEM_TARGET, card: { kind: 'Acceptance item', id: 'AC-TEAM-001', target: SAMPLE_ITEM_TARGET,
+    priority: null, title: 'In TASK-001 · Scheduled CSV export for saved reports',
+    named: { mentions: [{ kind: 'task', id: 'TASK-001' }], acceptance_mentions: [] }, context: '', chips: [], foot: '',
+    description: SAMPLE_ITEM_TEXT } },
+  { state: 'reading', target: { kind: 'decision', id: 'D-T-0001' } },
+];

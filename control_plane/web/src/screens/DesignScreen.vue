@@ -6,6 +6,7 @@ import Card from '../components/Card.vue';
 import DataTable from '../components/DataTable.vue';
 import Facts from '../components/Facts.vue';
 import Foot from '../components/Foot.vue';
+import HoverCard from '../components/HoverCard.vue';
 import Label from '../components/Label.vue';
 import ListCell from '../components/ListCell.vue';
 import { BTN_BASE, BTN_LOOKS, CARDS_LOOK, FOCUS_LOOK, LABEL_LOOKS, MONO_LOOK, PILL_LOOKS, PRI_LOOKS } from '../components/looks';
@@ -14,6 +15,7 @@ import OwnerAccess from '../components/OwnerAccess.vue';
 import Page from '../components/Page.vue';
 import Pill from '../components/Pill.vue';
 import Pri from '../components/Pri.vue';
+import RecordLink from '../components/RecordLink.vue';
 import ScreenProblem from '../components/ScreenProblem.vue';
 import Sections from '../components/Sections.vue';
 import SortHeader from '../components/SortHeader.vue';
@@ -25,7 +27,7 @@ import ToolRow from '../components/ToolRow.vue';
 import TopBar from '../components/TopBar.vue';
 import PartSample from '../design/PartSample.vue';
 import {
-  BOOK_RULES, CELL_HEADINGS, colourTokens, lookNames, SAMPLE_CARDS, SAMPLE_EXTERNAL_LINK, SAMPLE_FACTS, SAMPLE_NAV, SAMPLE_NAV_CURRENT,
+  BOOK_RULES, CELL_HEADINGS, colourTokens, lookNames, SAMPLE_CARDS, SAMPLE_EXTERNAL_LINK, SAMPLE_FACTS, SAMPLE_GLANCES, SAMPLE_LINK_TARGET, SAMPLE_NAV, SAMPLE_NAV_CURRENT,
   SAMPLE_LOCK_REFUSAL, SAMPLE_OWNER_LINES, SAMPLE_PROBLEMS, SAMPLE_ROWS, SAMPLE_SECTIONS, SAMPLE_TOOL_ROWS, UNLISTED_PRIORITIES, UNLISTED_STATUS,
 } from '../design/samples';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
@@ -102,6 +104,10 @@ function sortAddress(kind: ListCellKind, position: number): string | undefined {
     </PartSample>
     <PartSample title="Cards" :parts="['Card']" note="One shape for every object: kind and id, title, one context line, status and labels, one foot line.">
       <div :class="CARDS_LOOK"><Card v-for="card in SAMPLE_CARDS" :key="card.id" :card="card" /></div>
+    </PartSample>
+    <PartSample title="Hover card" :parts="['RecordLink', 'HoverCard']" note="A record id that opens a card when pointed at or focused (here a plain link: the book reads nothing), then the card for a record, for an acceptance item, and while it reads.">
+      <RecordLink :target="SAMPLE_LINK_TARGET" mono>{{ SAMPLE_LINK_TARGET.id }}</RecordLink>
+      <div class="mt-3 flex flex-wrap items-start gap-3.5"><HoverCard v-for="(glance, position) in SAMPLE_GLANCES" :key="position" :glance="glance" /></div>
     </PartSample>
     <PartSample title="Table" :parts="['DataTable', 'SortHeader', 'ListCell']" note="Every kind of cell a list draws, with a heading sorted each way and one that does not sort.">
       <DataTable>
