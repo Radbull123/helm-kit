@@ -188,7 +188,7 @@ export interface paths {
         put?: never;
         /**
          * End Login
-         * @description Ends this login for both doors and clears its cookie.
+         * @description Ends this login and clears its cookie.
          */
         post: operations["end_login_api_owner_lock_post"];
         delete?: never;

@@ -1,5 +1,5 @@
-"""OwnerGate: this launch's one owner login, and whether a request may act as the owner. The pages and the API both ask it, so
-the two doors share one login, one rate window and one set of spent confirms."""
+"""OwnerGate: this launch's one owner login, and whether a request may act as the owner. Every owner route asks it, so they all
+share one login, one rate window and one set of spent confirms."""
 
 from __future__ import annotations
 
@@ -11,11 +11,10 @@ from fastapi import Request, Response
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import Attempt, AttemptLog, utc_text
+from harness_control_plane.owner.confirms import SpentConfirms
 from harness_control_plane.owner.forms import CSRF_FIELD, FormRefused, OwnerAction, form_fields
 from harness_control_plane.owner.keys import LaunchKeys
 from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, HTTP_FORBIDDEN, REFUSED_PREFIX, OwnerRefused, Refusal
-from harness_control_plane.owner.results import KeptResult, ResultStore, SpentConfirms
-from harness_control_plane.owner.runner import CliResult
 from harness_control_plane.owner.sessions import OwnerSession, SessionStore, UnlockOutcome, UnlockResult
 from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, csrf_matches, csrf_token, issue_confirm
 from harness_control_plane.owner.transport import FETCH_SITE_REFUSED, HOST_REFUSED, TransportCheck
@@ -26,7 +25,7 @@ COOKIE_NAME = "cp_owner"
 COOKIE_ATTRIBUTES: dict[str, Any] = {"path": "/", "httponly": True, "samesite": "strict"}
 ConfirmState = Literal["fresh", "invalid", "spent"]
 GRANTED = "granted"
-# A refused code, named by today's log word, with the status both doors answer it with.
+# A refused code, named by today's log word, with the status the unlock route answers it with.
 UNLOCK_REFUSALS: dict[UnlockResult, Refusal] = {
     "login-active": Refusal(status_code=HTTP_CONFLICT, reason="login active"),
     "malformed": Refusal(status_code=HTTP_BAD_REQUEST, reason="malformed"),
@@ -47,7 +46,7 @@ class OwnerRequest(FrozenModel):
 
 
 class OwnerGate:
-    """Holds this launch's login state; every refusal is one attempts-log line and an OwnerRefused each door answers in its own form."""
+    """Holds this launch's login state; every refusal is one attempts-log line and an OwnerRefused, answered as the problem body."""
 
     def __init__(self, sessions: SessionStore, keys: LaunchKeys, codes: UnlockCodes, log: AttemptLog, clock: Callable[[], float], origin: PublicOrigin) -> None:
         self.sessions = sessions
@@ -58,7 +57,6 @@ class OwnerGate:
         self.origin = origin
         self.transport = TransportCheck(origin)
         self.spent_confirms = SpentConfirms()
-        self.results = ResultStore()
 
     def on_owner_host(self, request: Request) -> bool:
         return self.transport.names_owner_host(request.headers)
@@ -142,10 +140,3 @@ class OwnerGate:
         if not confirm_is_valid(self.keys.confirm, session.session_id, action, token, self.clock()):
             return "invalid"
         return "fresh" if self.spent_confirms.spend(token.rpartition(CONFIRM_SEPARATOR)[2], self.clock()) else "spent"
-
-    def keep_result(self, session: OwnerSession, action: OwnerAction, result: CliResult) -> str:
-        return self.results.keep(session.session_id, action, result, self.clock())
-
-    def kept_result(self, request: Request, result_id: str) -> KeptResult | None:
-        session = self.session_of(request)
-        return None if session is None else self.results.find(result_id, session.session_id, self.clock())

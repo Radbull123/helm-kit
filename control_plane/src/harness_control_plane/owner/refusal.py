@@ -1,5 +1,5 @@
-"""The refusal every owner check raises, which each door answers in its own form, and the words that name it in the log and
-the reply."""
+"""The refusal every owner check raises, which the reply carries as the problem body, and the words that name it in the log
+and the reply."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class Refusal(FrozenModel):
 
 
 class OwnerRefused(Exception):
-    """An owner request stopped before anything was written; the door it came through answers it with its status and reason."""
+    """An owner request stopped before anything was written; the reply carries its status and reason."""
 
     def __init__(self, refusal: Refusal) -> None:
         super().__init__(refusal.reason)
