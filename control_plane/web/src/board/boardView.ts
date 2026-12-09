@@ -1,6 +1,6 @@
 // A module's board: what its address offers, the tasks it asks the API for, its columns by status and its toolbar.
 import type { RecordReply, RecordSummary, TaskListQuery } from '../api/resources';
-import { withoutFilter, type Chip, type ChipRow, type CountedRequests } from '../lists/facets';
+import { labelRow, withoutFilter, type Chip, type ChipRow, type CountedRequests } from '../lists/facets';
 import { addressOf, hrefOf, LABEL_FIELD, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { iterationText, RETIRED_ITERATION } from '../lists/recordGroups';
 import { boardPath } from '../paths';
@@ -67,9 +67,11 @@ export function switchedRetired(chosen: BoardChosen): BoardChosen {
 }
 
 // The status chips carry no count, as the old board's did.
-export function boardToolbar(module: string, chosen: BoardChosen, facetTasks: readonly RecordSummary[] | undefined): readonly ChipRow[] {
+export function boardToolbar(module: string, chosen: BoardChosen, facetTasks: readonly RecordSummary[] | undefined,
+  labelTasks: readonly RecordSummary[] | undefined): readonly ChipRow[] {
   const chip = (text: string, changed: BoardChosen, active: boolean): Chip =>
     ({ text, href: hrefOf(boardPath(module), addressOf(changed, BOARD_ADDRESS)), active, count: undefined });
+  const labels = labelRow(chosen.label, labelTasks, (label) => hrefOf(boardPath(module), addressOf({ ...chosen, label }, BOARD_ADDRESS)));
   return [
     { label: ITERATION_ROW, chips: [chip(ALL_CHIP, { ...chosen, iteration: '' }, chosen.iteration === ''),
       ...iterationsOf(facetTasks ?? []).map((name) => chip(name, { ...chosen, iteration: name }, chosen.iteration === name))] },
@@ -77,5 +79,6 @@ export function boardToolbar(module: string, chosen: BoardChosen, facetTasks: re
       ...BOARD_COLUMNS.map((status) => chip(status.replaceAll('_', ' '), { ...chosen, status }, chosen.status === status))] },
     { label: SORT_ROW, chips: SORT_CHIPS.map(([sort, text]) => chip(text, { ...chosen, sort }, chosen.sort === sort)) },
     { label: SHOW_ROW, chips: [chip(RETIRED_SWITCH, switchedRetired(chosen), chosen.retired)] },
+    ...(labels === null ? [] : [labels]),
   ];
 }

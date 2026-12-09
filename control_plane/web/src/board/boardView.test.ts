@@ -38,7 +38,7 @@ test.each<[string, BoardChosen, BoardChosen]>([
 });
 
 test('boardToolbar__when_the_default_choice_is_shown__then_its_chips_that_keep_the_default_link_to_the_bare_board', () => {
-  const rows = boardToolbar('billing', readChosen({}, BOARD_ADDRESS), [task('BIL-901', 'pending', 'I1')]);
+  const rows = boardToolbar('billing', readChosen({}, BOARD_ADDRESS), [task('BIL-901', 'pending', 'I1')], undefined);
   const hrefOf = (label: string, text: string): string | undefined => rows.find((row) => row.label === label)?.chips.find((chip) => chip.text === text)?.href;
   expect([hrefOf('Iteration', 'all'), hrefOf('Status', 'all'), hrefOf('Sort', 'priority')]).toEqual(['/modules/billing/board', '/modules/billing/board', '/modules/billing/board']);
   expect(hrefOf('Iteration', 'I1')).toBe('/modules/billing/board?iteration=I1');

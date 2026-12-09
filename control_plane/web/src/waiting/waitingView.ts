@@ -1,7 +1,7 @@
 // The waiting list on screen: what its address offers, the reads it asks the API for, its chips, the opened item and its
 // neighbours, how long an item has waited and what the owner is asked. Which records wait, and why, is the server's.
 import type { RecordKind, RecordReply, WaitingEntry, WaitingListQuery, WaitingReason } from '../api/resources';
-import { countBy, offeredModules, withoutFilter, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
+import { countBy, labelRow, offeredModules, withoutFilter, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
 import { addressOf, hrefOf, LABEL_FIELD, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { NO_PRIORITY, PRIORITY_GROUPS, priorityGroup } from '../lists/recordGroups';
 import { WAITING_PATH } from '../paths';
@@ -67,6 +67,7 @@ export function chipsOf(chosen: WaitingChosen, facets: FacetItems<WaitingFacet, 
   const shownTypes = WAITING_REASONS.filter((reason) => (types?.[reason] ?? 0) > 0 || chosen.type.includes(reason));
   const priorityGroups = PRIORITY_GROUPS.filter((group) => group !== NO_PRIORITY || (priorities?.[group] ?? 0) > 0 || chosen.priority === group);
   const moduleNames = offeredModules([], facets.type?.map((entry) => entry.record));
+  const labels = labelRow(chosen.label, facets.label?.map((item) => item.record), (label) => waitingHref(chosen, { label }));
   return [
     { label: TYPE_ROW, chips: [chip(EVERY_TYPE_CHIP, { type: [] }, chosen.type.length === 0, facets.type?.length),
       ...shownTypes.map((reason) => chip(REASON_LABELS[reason], { type: toggledTypes(chosen.type, reason) }, chosen.type.includes(reason),
@@ -76,6 +77,7 @@ export function chipsOf(chosen: WaitingChosen, facets: FacetItems<WaitingFacet, 
     { label: PRIORITY_ROW, chips: [chip(ALL_CHIP, { priority: '' }, chosen.priority === ''),
       ...priorityGroups.map((group) => chip(group, { priority: group }, chosen.priority === group, priorities && (priorities[group] ?? 0)))] },
     { label: ORDER_ROW, chips: WAITING_ORDERS.map((order) => chip(order, { order }, chosen.order === order)) },
+    ...(labels === null ? [] : [labels]),
   ];
 }
 

@@ -1,6 +1,6 @@
 // The questions list: what its address offers, the rows and counted filters it asks the API for, and its chips.
 import type { QuestionListQuery } from '../api/resources';
-import { countBy, facetsOf, offeredModules, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
+import { countBy, facetsOf, labelRow, offeredModules, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
 import { addressOf, hrefOf, LABEL_FIELD, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { QUESTION_COLUMNS, sortValuesOf } from '../lists/listColumns';
 import { isBlocking, isOpenQuestion, NO_PRIORITY, OPEN_QUESTION_STATUSES, PRIORITY_GROUPS, priorityGroup } from '../lists/recordGroups';
@@ -49,8 +49,9 @@ const ANY_CHIP = 'any';
 const BLOCKS_CHIP = 'blocks work';
 
 export function chipsOf(chosen: QuestionsChosen, facets: FacetItems<QuestionFacet>, memoryModules: readonly string[]): readonly ChipRow[] {
+  const hrefWith = (changed: Partial<QuestionsChosen>): string => hrefOf(QUESTIONS_PATH, addressOf({ ...chosen, ...changed }, QUESTIONS_ADDRESS));
   const chip = (text: string, changed: Partial<QuestionsChosen>, active: boolean, count: number | undefined): Chip =>
-    ({ text, href: hrefOf(QUESTIONS_PATH, addressOf({ ...chosen, ...changed }, QUESTIONS_ADDRESS)), active, count });
+    ({ text, href: hrefWith(changed), active, count });
   const states = facets.state && countBy(facets.state, (item) => (isOpenQuestion(item) ? OPEN_STATE : null));
   const modules = facets.module && countBy(facets.module, (item) => item.module);
   const priorities = facets.priority && countBy(facets.priority, (item) => priorityGroup(item.fields.priority));
@@ -58,6 +59,7 @@ export function chipsOf(chosen: QuestionsChosen, facets: FacetItems<QuestionFace
   const moduleNames = offeredModules(memoryModules, facets.module);
   // The `none` chip shows only when it counts something or is the one chosen, as the old page drew it.
   const priorityGroups = PRIORITY_GROUPS.filter((group) => group !== NO_PRIORITY || (priorities?.[group] ?? 0) > 0 || chosen.priority === group);
+  const labels = labelRow(chosen.label, facets.label, (label) => hrefWith({ label }));
   return [
     { label: SHOW_ROW, chips: QUESTION_STATES.map((state) => chip(state, { state }, chosen.state === state,
       state === OPEN_STATE ? states && (states[OPEN_STATE] ?? 0) : facets.state?.length)) },
@@ -67,5 +69,6 @@ export function chipsOf(chosen: QuestionsChosen, facets: FacetItems<QuestionFace
       ...priorityGroups.map((group) => chip(group, { priority: group }, chosen.priority === group, priorities && (priorities[group] ?? 0)))] },
     { label: BLOCKS_ROW, chips: [chip(ANY_CHIP, { blocking: false }, !chosen.blocking, undefined),
       chip(BLOCKS_CHIP, { blocking: true }, chosen.blocking, blocking && (blocking[BLOCKS_CHIP] ?? 0))] },
+    ...(labels === null ? [] : [labels]),
   ];
 }
