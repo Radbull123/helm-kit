@@ -15,7 +15,6 @@ from harness_control_plane.settings import IdVocabulary
 
 # Who wrote a record and from where, not what it says: main never related records through them.
 PROVENANCE_KEYS = frozenset({"source", "recorded_by"})
-PR_SOURCES_OF_A_TASK = ("actions", "evidence")
 # A task's acceptance item as the harness writes it: its id, a colon and a space, then its text.
 ACCEPTANCE_ITEM = re.compile(r"^(AC-[^\s:]+): ")
 
@@ -23,16 +22,6 @@ ACCEPTANCE_ITEM = re.compile(r"^(AC-[^\s:]+): ")
 def searchable_text(record: Record) -> str:
     said = {key: value for key, value in record.front.items() if key not in PROVENANCE_KEYS}
     return "\n".join([record.title, json.dumps(said, default=str), *(section.text for section in record.sections)])
-
-
-def pr_numbers_of(index: MemoryIndex, record: Record) -> list[int]:
-    """A record's own PR numbers; a task's include those of its actions and evidence."""
-    pr_numbers = set(index.prs.get(record.id, []))
-    if record.kind == "task":
-        for relation in PR_SOURCES_OF_A_TASK:
-            for linked_id in index.relations[record.id].get(relation, set()):
-                pr_numbers.update(index.prs.get(linked_id, []))
-    return sorted(pr_numbers)
 
 
 def relate(relations: dict[str, Relations], by_id: dict[str, Record], source_id: str, target_id: object) -> None:

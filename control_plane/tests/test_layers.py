@@ -49,7 +49,8 @@ MODEL_LAYER = Layer(members=MODEL_MODULES, forbidden=(*WEB_FRAMEWORKS, "memory",
                     allowed=(*MODEL_MODULE_NAMES, *PORTS))
 DATA_LAYER = Layer(members=("memory/*", "owner/runner.py"), forbidden=(*WEB_FRAMEWORKS, "api", "services"), allowed=PORTS)
 SHARED_LAYER = Layer(members=SHARED_MODULES, forbidden=(*WEB_FRAMEWORKS, "api", "services", "memory", "owner"), allowed=("owner.keys",))
-LAYERS = (MODEL_LAYER, DATA_LAYER, SHARED_LAYER)
+SERVICE_LAYER = Layer(members=("services/*",), forbidden=(*WEB_FRAMEWORKS, "memory", "owner.runner", "api"), allowed=MODEL_MODULE_NAMES)
+LAYERS = (MODEL_LAYER, DATA_LAYER, SHARED_LAYER, SERVICE_LAYER)
 
 
 def imported_names(tree: ast.AST) -> list[str]:
@@ -89,6 +90,10 @@ PLANTED = [
     pytest.param(None, None, [], id="the package as it is"),
     pytest.param("api/replies.py", "\nimport harness_control_plane.api.routes\n", ["api/replies.py imports api.routes"],
                  id="a reply model module that imports a router module"),
+    pytest.param("services/planted.py", "import starlette\n", ["services/planted.py imports starlette"],
+                 id="a service module that imports starlette"),
+    pytest.param("services/planted.py", "from harness_control_plane.memory.graph import MemoryIndex\n",
+                 ["services/planted.py imports memory.graph.MemoryIndex"], id="a service module that imports the index builder"),
 ]
 
 
