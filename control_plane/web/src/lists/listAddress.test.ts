@@ -10,18 +10,18 @@ import { addressOf, hrefOf, readChosen, type AddressSpec } from './listAddress';
 
 const LONGEST = 'w'.repeat(200);  // FILTER_TEXT_MAX, written out
 const LONGEST_ASTRAL = '𝔸'.repeat(200);  // 200 characters, 400 UTF-16 units
-const QUESTION_DEFAULTS = { state: 'open', module: '', priority: '', blocking: false, q: '', sort: 'priority' };
-const BOARD_DEFAULTS = { status: '', iteration: '', retired: false, sort: 'priority' };
-const WAITING_DEFAULTS = { type: [], module: '', priority: '', order: 'priority', open: '' };
+const QUESTION_DEFAULTS = { state: 'open', module: '', priority: '', blocking: false, q: '', sort: 'priority', label: '' };
+const BOARD_DEFAULTS = { status: '', iteration: '', retired: false, sort: 'priority', label: '' };
+const WAITING_DEFAULTS = { type: [], module: '', priority: '', order: 'priority', open: '', label: '' };
 
 test.each<[string, AddressSpec, LocationQuery, Readonly<Record<string, string | boolean | readonly string[]>>]>([
   ['questions with a priority and a name they do not offer', QUESTIONS_ADDRESS,
     { state: 'all', module: 'billing', priority: 'P7', blocking: '1', colour: 'x' },
     { ...QUESTION_DEFAULTS, state: 'all', module: 'billing', blocking: true }],
   ['decisions with a sort they do not offer', DECISIONS_ADDRESS, { state: 'replaced', by: 'lead', sort: 'size', limit: 'all' },
-    { state: 'replaced', by: 'lead', q: '', sort: '-created', limit: true }],
-  ['a board with every filter', BOARD_ADDRESS, { status: 'blocked', iteration: 'I1', retired: '1', sort: '-created' },
-    { status: 'blocked', iteration: 'I1', retired: true, sort: '-created' }],
+    { state: 'replaced', by: 'lead', q: '', sort: '-created', limit: true, label: '' }],
+  ['a board with every filter', BOARD_ADDRESS, { status: 'blocked', iteration: 'I1', retired: '1', sort: '-created', label: 'oauth2' },
+    { status: 'blocked', iteration: 'I1', retired: true, sort: '-created', label: 'oauth2' }],
   ['questions with nothing', QUESTIONS_ADDRESS, {}, QUESTION_DEFAULTS],
   ['questions with words of the longest length', QUESTIONS_ADDRESS, { q: LONGEST }, { ...QUESTION_DEFAULTS, q: LONGEST }],
   ['questions with words one past it', QUESTIONS_ADDRESS, { q: `${LONGEST}x` }, { ...QUESTION_DEFAULTS, q: LONGEST }],
@@ -39,6 +39,10 @@ test.each<[string, AddressSpec, LocationQuery, Readonly<Record<string, string | 
   ['waiting with an order it does not offer', WAITING_ADDRESS, { order: 'size' }, WAITING_DEFAULTS],
   ['waiting with an opened item and a name it does not offer', WAITING_ADDRESS, { open: 'Q-x', colour: 'x' },
     { ...WAITING_DEFAULTS, open: 'Q-x' }],
+  ['questions with a kebab-case label', QUESTIONS_ADDRESS, { label: 'control-plane' }, { ...QUESTION_DEFAULTS, label: 'control-plane' }],
+  ['questions with a label in capitals with a space', QUESTIONS_ADDRESS, { label: 'Control Plane' }, QUESTION_DEFAULTS],
+  ['a board with a label of the longest length', BOARD_ADDRESS, { label: LONGEST }, { ...BOARD_DEFAULTS, label: LONGEST }],
+  ['waiting with a label one past the longest', WAITING_ADDRESS, { label: `${LONGEST}w` }, WAITING_DEFAULTS],
 ])('readChosen__when_the_address_holds_%s__then_only_offered_values_are_kept_and_the_rest_fall_back', (_case, spec, query, chosen) => {
   expect(readChosen(query, spec)).toEqual(chosen);
 });

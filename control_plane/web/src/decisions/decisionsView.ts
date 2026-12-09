@@ -1,7 +1,7 @@
 // The decisions list: what its address offers, the rows and counted filters it asks the API for, its chips and the rows it shows.
 import type { DecisionListQuery } from '../api/resources';
 import { countBy, facetsOf, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
-import { addressOf, hrefOf, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { addressOf, hrefOf, LABEL_FIELD, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { DECISION_COLUMNS, sortValuesOf } from '../lists/listColumns';
 import { authorGroup, AUTHOR_GROUPS, DECISION_STATE_STATUSES, DECISION_STATES, decisionState, type DecisionState } from '../lists/recordGroups';
 import { DECISIONS_PATH } from '../paths';
@@ -14,6 +14,7 @@ export const DECISIONS_ADDRESS = {
   q: { kind: 'text' },
   sort: { kind: 'choice', values: sortValuesOf(DECISION_COLUMNS), fallback: DEFAULT_DECISION_SORT },
   limit: { kind: 'switch', on: SHOW_ALL },
+  label: LABEL_FIELD,
 } as const satisfies AddressSpec;
 export type DecisionsChosen = Chosen<typeof DECISIONS_ADDRESS>;
 

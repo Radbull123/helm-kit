@@ -2,7 +2,7 @@
 // neighbours, how long an item has waited and what the owner is asked. Which records wait, and why, is the server's.
 import type { RecordKind, RecordReply, WaitingEntry, WaitingListQuery, WaitingReason } from '../api/resources';
 import { countBy, offeredModules, withoutFilter, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
-import { addressOf, hrefOf, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { addressOf, hrefOf, LABEL_FIELD, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { NO_PRIORITY, PRIORITY_GROUPS, priorityGroup } from '../lists/recordGroups';
 import { WAITING_PATH } from '../paths';
 import { textSectionsOf } from '../record/recordFacts';
@@ -19,6 +19,7 @@ export const WAITING_ADDRESS = {
   priority: { kind: 'choice', values: PRIORITY_GROUPS, fallback: '' },
   order: { kind: 'choice', values: WAITING_ORDERS, fallback: DEFAULT_ORDER },
   open: { kind: 'name' },
+  label: LABEL_FIELD,
 } as const satisfies AddressSpec;
 export type WaitingChosen = Chosen<typeof WAITING_ADDRESS>;
 

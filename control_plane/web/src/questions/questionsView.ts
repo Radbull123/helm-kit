@@ -1,7 +1,7 @@
 // The questions list: what its address offers, the rows and counted filters it asks the API for, and its chips.
 import type { QuestionListQuery } from '../api/resources';
 import { countBy, facetsOf, offeredModules, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
-import { addressOf, hrefOf, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { addressOf, hrefOf, LABEL_FIELD, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { QUESTION_COLUMNS, sortValuesOf } from '../lists/listColumns';
 import { isBlocking, isOpenQuestion, NO_PRIORITY, OPEN_QUESTION_STATUSES, PRIORITY_GROUPS, priorityGroup } from '../lists/recordGroups';
 import { QUESTIONS_PATH } from '../paths';
@@ -16,6 +16,7 @@ export const QUESTIONS_ADDRESS = {
   blocking: { kind: 'switch', on: SWITCH_ON },
   q: { kind: 'text' },
   sort: { kind: 'choice', values: sortValuesOf(QUESTION_COLUMNS), fallback: DEFAULT_QUESTION_SORT },
+  label: LABEL_FIELD,
 } as const satisfies AddressSpec;
 export type QuestionsChosen = Chosen<typeof QUESTIONS_ADDRESS>;
 

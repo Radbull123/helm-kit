@@ -29,10 +29,10 @@ test.each<[string, readonly RecordReply[], readonly string[]]>([
 });
 
 test.each<[string, BoardChosen, BoardChosen]>([
-  ['the retired iteration chosen', { status: '', iteration: 'retired', retired: true, sort: 'priority' },
-    { status: '', iteration: '', retired: false, sort: 'priority' }],
-  ['another iteration chosen', { status: 'done', iteration: 'I1', retired: true, sort: 'id' },
-    { status: 'done', iteration: 'I1', retired: false, sort: 'id' }],
+  ['the retired iteration chosen', { status: '', iteration: 'retired', retired: true, sort: 'priority', label: '' },
+    { status: '', iteration: '', retired: false, sort: 'priority', label: '' }],
+  ['another iteration chosen', { status: 'done', iteration: 'I1', retired: true, sort: 'id', label: '' },
+    { status: 'done', iteration: 'I1', retired: false, sort: 'id', label: '' }],
 ])('switchedRetired__when_turned_off_with_%s__then_only_a_retired_iteration_is_dropped', (_case, chosen, switched) => {
   expect(switchedRetired(chosen)).toEqual(switched);
 });
