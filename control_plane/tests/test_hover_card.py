@@ -116,7 +116,7 @@ def test_hover_card__when_an_acceptance_id_in_a_text_is_pointed_at__then_its_car
     card = page.locator(CARD)
     for shown in ("Acceptance item", "AC-TEAM-001", f"In TASK-001 · {HOVER_TASK_TITLE}", HOVER_ITEM[:DESCRIPTION_START]):
         expect(card).to_contain_text(shown, timeout=WAIT_MS)
-    expect(card.get_by_role("link", name="Open ↗")).to_have_attribute("href", "/tasks/TASK-001")
+    expect(card.get_by_role("link", name=OPEN_LABEL)).to_have_attribute("href", "/tasks/TASK-001")
 
 
 def test_hover_card__when_the_text_is_longer_than_the_card_holds__then_the_card_keeps_its_bound_and_its_body_scrolls_under_the_wheel(

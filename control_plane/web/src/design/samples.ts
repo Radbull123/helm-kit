@@ -158,6 +158,7 @@ const SAMPLE_ITEM_TEXT = 'A saved report can be exported as CSV on a schedule it
   + 'export lands in the team folder under the report name and the day it ran.';
 /** The id the book's RecordLink sample points at; the book provides no reader, so it stays a plain link. */
 export const SAMPLE_LINK_TARGET: CardTarget = SAMPLE_TASK_TARGET;
+const SAMPLE_LONG_TARGET: CardTarget = { kind: 'task', id: 'TASK-002' };
 const LONG_SAMPLE_REPEATS = 5;
 /** A description longer than a card holds, so the book shows the bound and the scroll. */
 const SAMPLE_LONG_TEXT = `${SAMPLE_ITEM_TEXT} `.repeat(LONG_SAMPLE_REPEATS).trim();
@@ -173,7 +174,7 @@ export const SAMPLE_GLANCES: readonly Glance[] = [
   { state: 'reading', target: { kind: 'decision', id: 'D-T-0001' } },
   { state: 'missing', target: { kind: 'question', id: 'Q-team-0009' } },
   { state: 'problem', target: { kind: 'decision', id: 'D-T-0001' }, problem: { kind: 'server-down' } },
-  { state: 'found', target: SAMPLE_TASK_TARGET, card: { kind: 'Task', id: 'TASK-001', target: SAMPLE_TASK_TARGET, priority: null,
+  { state: 'found', target: SAMPLE_LONG_TARGET, card: { kind: 'Task', id: 'TASK-002', target: SAMPLE_LONG_TARGET, priority: null,
     title: 'Scheduled CSV export for saved reports', named: NAMES_NOTHING, context: '', chips: [], foot: '',
     description: SAMPLE_LONG_TEXT } },
 ];

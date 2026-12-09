@@ -27,7 +27,7 @@ const evidenceLine: DescriptionSource = (reply) =>
   footOf([textOf(reply.fields.result), textOf(reply.fields.checker), createdDay(reply.recorded_at), textOf(reply.fields.why)]);
 const actionLine: DescriptionSource = (reply) => footOf([reply.status ?? '', createdDay(reply.recorded_at), textOf(reply.fields.why)]);
 
-// Per kind, the first source that has text is the card's whole description (a first look, not the whole record); a kind added to RecordKind stops vue-tsc until it is named here.
+// Per kind, the first source with text that is not the title is the card's whole description (a first look, not the whole record); a kind added to RecordKind stops vue-tsc until it is named here.
 const DESCRIPTION_SOURCES: Readonly<Record<RecordKind, readonly DescriptionSource[]>> = {
   task: [firstItem],
   question: [section('Question'), section('Context')],
