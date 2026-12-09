@@ -1,5 +1,4 @@
-"""The Control Plane answers a task whose feature carries the optional labels and severity exactly as it answers the same
-task without them, so a roadmap written before the two fields and one written after are read alike."""
+"""The Control Plane's task resource carries its feature's optional labels and severity as the roadmap writes them, and null for each a feature leaves out, so a roadmap written before the two fields is still read, never refused."""
 
 from __future__ import annotations
 
@@ -25,11 +24,18 @@ def task_reply(workspace: Path, environ: dict[str, str], optional_fields: dict[s
     return reply.json()
 
 
-def test_task_resource__when_its_feature_carries_labels_and_severity__then_it_answers_as_it_does_without(
+ABSENT = "(absent)"
+
+
+def optional_fields_of(reply: dict) -> dict[str, object]:
+    return {name: reply["fields"].get(name, ABSENT) for name in OPTIONAL_FIELDS}
+
+
+def test_task_resource__when_its_feature_carries_labels_and_severity_or_neither__then_its_fields_give_them_as_written_else_null(
     tmp_path: Path, git_environ: dict[str, str]
 ):
     without = task_reply(tmp_path / "without", git_environ, {})
     carrying = task_reply(tmp_path / "with", git_environ, OPTIONAL_FIELDS)
 
-    assert without["id"] == TASK["id"]
-    assert carrying == without
+    assert [optional_fields_of(without), carrying] == [
+        {"labels": None, "severity": None}, {**without, "fields": {**without["fields"], **OPTIONAL_FIELDS}}]
