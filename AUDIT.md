@@ -59,7 +59,7 @@ The CLI and intake find `<project>` from the place of their own files. No enviro
 
 An upgrade or a rollback runs the same `uv sync` on every move, and again while undoing one; with nothing to install it writes nothing and needs no network.
 
-`uv` makes one Python environment inside `<project>`: `<project>/harness/.venv`, at install. The control plane and intake both run from it. The release's `.gitignore` hides it from git, so `helm-kit status` does not list it as untracked files. Uninstall removes it with `harness/`.
+`uv` makes one Python environment inside `<project>`: `<project>/harness/.venv`, at install. The harness command, the hooks, the control plane and intake all run from it. The release's `.gitignore` hides it from git, so `helm-kit status` does not list it as untracked files. Uninstall removes it with `harness/`.
 
 The paths inside `<project>`:
 

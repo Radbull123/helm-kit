@@ -7,6 +7,7 @@ harness/
 ├── ENTRY.md                  short entry every agent loads (the Claude adapter imports it; Codex gets a generated copy)
 ├── contract/CONTRACT.md      what the CLI writes, operations, failure behavior (v0.2)
 ├── bin/harness               CLI: status, brief, handoff, feature, decide, ask, answer, qa, recategorise, escalate, act, evidence, learn, complete, doctor, sync-adapters
+├── src/harness_core/         the CLI's code: bin/harness.py is its entry point
 ├── bin/check_read_order.py   checks that a session ran the team-start reads in order (installed with team-start)
 ├── bin/render_roadmap.py     renders a module's roadmap page
 ├── bin/extract_metrics.py    weekly transcript metrics (local output only)
