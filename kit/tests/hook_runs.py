@@ -95,7 +95,7 @@ def _outcome(exit_code: int, stdout: str, errors: str) -> HookOutcome:
 def _run_script(
     project: Path, script: Path, arguments: list[str], stdin_text: str, environ: Mapping[str, str]
 ) -> CommandResult:
-    """A script of the project's harness copy started as Claude Code starts a hook: the bare interpreter, in the project."""
+    """A script of the project's harness copy started as Claude Code starts a hook, in the project, on the suite's python: stands for `harness/.venv/bin/python`."""
     return ToolRunner(environ).run(
         [sys.executable, "-S", script, *arguments],
         cwd=project,

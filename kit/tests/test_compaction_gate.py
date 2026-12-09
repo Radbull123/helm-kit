@@ -12,7 +12,7 @@ from typing import NamedTuple
 import pytest
 
 from kit.tests.compaction_runs import FORCED_LOG, GATE_HOOK, SESSION_ID, STATE_FOLDER, Conversation
-from kit.tests.hook_runs import HookRun, hook_file_of, installed_project, run_blocking_hook, run_shell, template_entries
+from kit.tests.hook_runs import HookRun, give_environment, hook_file_of, installed_project, run_blocking_hook, run_shell, template_entries
 
 HANDOFF_RULE_FRAGMENTS = ("HANDOFF-<slug>-<YYYY-MM-DD>.md", "full id")
 SECOND = timedelta(seconds=1)
@@ -381,8 +381,8 @@ def an_unreadable_file(hook_file) -> None:
     hook_file.chmod(0o000)
 
 
-# Red when, in a scratch copy, a PreCompact command is `python3 "$f"` alone, or tests `-f` where it needs `-r`: python3
-# then exits 2 on the file it cannot open, which blocks the compaction.
+# Red when, in a scratch copy, a PreCompact command runs `"$p" "$f"` with no file test, or tests `-f` where it needs
+# `-r`: the interpreter then exits 2 on the file it cannot open, which blocks the compaction.
 @pytest.mark.parametrize("hook_command", PRECOMPACT_COMMANDS, ids=[hook_file_of(command) for command in PRECOMPACT_COMMANDS])
 @pytest.mark.parametrize("prepare", [
     a_missing_file,
@@ -394,6 +394,7 @@ def test_precompact_command__when_its_hook_file_cannot_run__then_the_compaction_
     project = tmp_path / "project"
     hook_file = project / "harness" / "hooks" / hook_file_of(hook_command)
     hook_file.parent.mkdir(parents=True)
+    give_environment(project)
     prepare(hook_file)
     outcome = run_shell(hook_command, project, git_environ)
     assert outcome.exit_code == 0
