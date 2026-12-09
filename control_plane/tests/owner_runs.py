@@ -17,12 +17,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-from control_plane.tests.control_plane_runs import MEMORY_FOLDER, PUBLIC_PORT, REPOSITORY_ROOT, TEST_OWNER_KEY, memory_locations
+from control_plane.tests.control_plane_runs import MEMORY_FOLDER, PUBLIC_PORT, REPOSITORY_ROOT, TEST_OWNER_KEY, memory_locations, opened
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, SHOWN_TAG, VERDICT_ON
-from harness_control_plane.app import create_app
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
+from harness_control_plane.main import create_app
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.forms import OwnerAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.unlock import UnlockCodes
@@ -77,12 +76,12 @@ class MovableClock:
 def owner_app(locations: ProjectLocations, runner: OwnerRunner | None = None, clock: Callable[[], float] = time.time,
               refresh_seconds: float = READ_ON_EVERY_REQUEST) -> FastAPI:
     """The real app over a real memory at a public port nothing binds; the owner key comes from the test's environment."""
-    settings = WebSettings(project=locations, refresh_seconds=refresh_seconds)
-    return create_app(settings, PublicOrigin(port=PUBLIC_PORT), layout=HarnessLayout(root=REPOSITORY_ROOT), runner=runner, clock=clock)
+    settings = WebSettings(project=locations, port=PUBLIC_PORT, refresh_seconds=refresh_seconds)
+    return create_app(settings, layout=HarnessLayout(root=REPOSITORY_ROOT), runner=runner, clock=clock)
 
 
 def owner_client(app: FastAPI) -> TestClient:
-    return TestClient(app, base_url=OWNER_ORIGIN)
+    return opened(TestClient(app, base_url=OWNER_ORIGIN))
 
 
 def fresh_code(now: float) -> str:

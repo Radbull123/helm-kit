@@ -1,65 +1,86 @@
-"""The gates the owner routes depend on, kept in one module so each route reaches the OwnerGate the same way: the write gate (405
-without an owner key), the unlock gate and the reads (404 without one, then the read checks)."""
+"""What the routes depend on: the providers main.py binds over a launch, and the owner gates built on them, so every route reaches
+the launch's OwnerGate the same way: the write gate (405 without an owner key), the unlock gate and the reads (404 without one,
+then the read checks)."""
 
-from __future__ import annotations
-
-from typing import Annotated
+from collections.abc import Awaitable, Callable
+from typing import Annotated, Never, Self
 
 from fastapi import Depends, HTTPException, Request
 
 from harness_control_plane.api.owner_gate import SESSION_REFUSED, OwnerGate, OwnerRequest
+from harness_control_plane.memory.cache import IndexCache
+from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.sessions import OwnerSession
 from harness_control_plane.services.owner_port import OwnerRunner
+from harness_control_plane.settings import WebSettings
 
 METHOD_NOT_ALLOWED = 405
 NOT_FOUND = 404
 ALLOWED_METHODS = "GET"
+UNBOUND = "these providers serve no launch: they build the API document and are never called"
 
 
-def owner_gate_of(request: Request) -> OwnerGate | None:
-    return getattr(request.app.state, "owner_gate", None)
+class Providers(FrozenModel):
+    """One coroutine per part of a launch, which main.py binds over its slot and the routers depend on."""
+
+    settings: Callable[[], Awaitable[WebSettings]]
+    reader: Callable[[], Awaitable[IndexCache]]
+    owner_gate: Callable[[], Awaitable[OwnerGate | None]]
+    runner: Callable[[], Awaitable[OwnerRunner | None]]
+
+    @classmethod
+    def unbound(cls) -> Self:
+        """For the API document and the tests that read the routes: building a router calls no provider."""
+        async def no_launch() -> Never:
+            raise RuntimeError(UNBOUND)
+
+        return cls(settings=no_launch, reader=no_launch, owner_gate=no_launch, runner=no_launch)
 
 
-async def write_gate(request: Request) -> OwnerRequest:
-    owner_gate = owner_gate_of(request)
-    if owner_gate is None:
-        raise HTTPException(status_code=METHOD_NOT_ALLOWED, detail="writes are not enabled", headers={"Allow": ALLOWED_METHODS})
-    return await owner_gate.admit(request)
+class GateDependencies(FrozenModel):
+    """The owner gates, built over one set of providers."""
+
+    write_gate: Callable[..., Awaitable[OwnerRequest]]
+    require_owner_gate: Callable[..., Awaitable[OwnerGate]]
+    unlock_gate: Callable[..., Awaitable[dict[str, str]]]
+    owner_read_gate: Callable[..., Awaitable[OwnerGate]]
+    owner_target_gate: Callable[..., Awaitable[OwnerSession]]
 
 
-def require_owner_gate(request: Request) -> OwnerGate:
-    """Without an owner key the unlock route and the owner reads do not exist."""
-    owner_gate = owner_gate_of(request)
-    if owner_gate is None:
-        raise HTTPException(status_code=NOT_FOUND)
-    return owner_gate
+def writes_not_enabled() -> HTTPException:
+    return HTTPException(status_code=METHOD_NOT_ALLOWED, detail="writes are not enabled", headers={"Allow": ALLOWED_METHODS})
 
 
-async def unlock_gate(request: Request) -> dict[str, str]:
-    return await require_owner_gate(request).admit_unlock(request)
+def gate_dependencies(providers: Providers) -> GateDependencies:
+    LaunchGate = Annotated[OwnerGate | None, Depends(providers.owner_gate)]
 
+    async def write_gate(request: Request, owner_gate: LaunchGate) -> OwnerRequest:
+        if owner_gate is None:
+            raise writes_not_enabled()
+        return await owner_gate.admit(request)
 
-def owner_read_gate(request: Request) -> OwnerGate:
-    """The owner reads: none without an owner key, else only a same-origin fetch on the owner host."""
-    owner_gate = require_owner_gate(request)
-    owner_gate.check_read(request)
-    return owner_gate
+    async def require_owner_gate(owner_gate: LaunchGate) -> OwnerGate:
+        """Without an owner key the unlock route and the owner reads do not exist."""
+        if owner_gate is None:
+            raise HTTPException(status_code=NOT_FOUND)
+        return owner_gate
 
+    KnownGate = Annotated[OwnerGate, Depends(require_owner_gate)]
 
-def owner_runner(request: Request) -> OwnerRunner:
-    return request.app.state.runner
+    async def unlock_gate(request: Request, owner_gate: KnownGate) -> dict[str, str]:
+        return await owner_gate.admit_unlock(request)
 
+    async def owner_read_gate(request: Request, owner_gate: KnownGate) -> OwnerGate:
+        """The owner reads: none without an owner key, else only a same-origin fetch on the owner host."""
+        owner_gate.check_read(request)
+        return owner_gate
 
-OwnerRequestDep = Annotated[OwnerRequest, Depends(write_gate)]
-RunnerDep = Annotated[OwnerRunner, Depends(owner_runner)]
-UnlockFieldsDep = Annotated[dict[str, str], Depends(unlock_gate)]
-OwnerGateDep = Annotated[OwnerGate, Depends(require_owner_gate)]
-OwnerReadDep = Annotated[OwnerGate, Depends(owner_read_gate)]
+    async def owner_target_gate(request: Request, owner_gate: Annotated[OwnerGate, Depends(owner_read_gate)]) -> OwnerSession:
+        """The target read answers the live login only: a reply is offered only to an unlocked owner."""
+        session = owner_gate.session_of(request)
+        if session is None:
+            raise owner_gate.refuse(request, SESSION_REFUSED)
+        return session
 
-
-def owner_target_gate(request: Request, owner_gate: OwnerReadDep) -> OwnerSession:
-    """The target read answers the live login only: a reply is offered only to an unlocked owner."""
-    session = owner_gate.session_of(request)
-    if session is None:
-        raise owner_gate.refuse(request, SESSION_REFUSED)
-    return session
+    return GateDependencies(write_gate=write_gate, require_owner_gate=require_owner_gate, unlock_gate=unlock_gate,
+                            owner_read_gate=owner_read_gate, owner_target_gate=owner_target_gate)

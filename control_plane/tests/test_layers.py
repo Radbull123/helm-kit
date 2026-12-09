@@ -52,6 +52,10 @@ SHARED_LAYER = Layer(members=SHARED_MODULES, forbidden=(*WEB_FRAMEWORKS, "api", 
 SERVICE_LAYER = Layer(members=("services/*",), forbidden=(*WEB_FRAMEWORKS, "memory", "owner.runner", "api"),
                       allowed=MODEL_MODULE_NAMES)
 LAYERS = (MODEL_LAYER, DATA_LAYER, SHARED_LAYER, SERVICE_LAYER)
+COMPOSITION_ROOT = "main.py"
+MIDDLEWARE_MODULE = "api/middleware.py"
+STATE_NAMES = frozenset({"state", "app"})
+ATTRIBUTE_CALLS = frozenset({"getattr", "hasattr", "setattr"})
 
 
 def imported_names(tree: ast.AST) -> list[str]:
@@ -65,6 +69,31 @@ def imported_names(tree: ast.AST) -> list[str]:
     return [name.removeprefix(PACKAGE_PREFIX) for name in names]
 
 
+def names_state(node: ast.AST) -> bool:
+    return isinstance(node, ast.Constant) and node.value in STATE_NAMES
+
+
+def is_next_app(node: ast.Attribute, module_path: str) -> bool:
+    """The middleware's own `self.app` is the next ASGI app in its chain, not the FastAPI app."""
+    return module_path == MIDDLEWARE_MODULE and isinstance(node.value, ast.Name) and node.value.id == "self"
+
+
+def names_state_by_call(call: ast.Call) -> bool:
+    """getattr(x, "state") and its siblings, and any `.get("state")`; "app" likewise."""
+    if isinstance(call.func, ast.Name) and call.func.id in ATTRIBUTE_CALLS:
+        return len(call.args) > 1 and names_state(call.args[1])
+    return isinstance(call.func, ast.Attribute) and call.func.attr == "get" and bool(call.args) and names_state(call.args[0])
+
+
+def touches_state(tree: ast.AST, module_path: str) -> bool:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and (node.attr == "state" or (node.attr == "app" and not is_next_app(node, module_path))):
+            return True
+        if (isinstance(node, ast.Subscript) and names_state(node.slice)) or (isinstance(node, ast.Call) and names_state_by_call(node)):
+            return True
+    return False
+
+
 def breaches(package: Path) -> list[str]:
     found: set[str] = set()
     for module in package.rglob("*.py"):
@@ -73,6 +102,8 @@ def breaches(package: Path) -> list[str]:
         for layer in LAYERS:
             if layer.holds(module_path):
                 found.update(f"{module_path} imports {name}" for name in imported_names(tree) if layer.refuses(name))
+        if module_path != COMPOSITION_ROOT and touches_state(tree, module_path):
+            found.add(f"{module_path} touches app state")
     return sorted(found)
 
 
@@ -95,6 +126,18 @@ PLANTED = [
                  id="a service module that imports starlette"),
     pytest.param("services/planted.py", "from harness_control_plane.memory.graph import MemoryIndex\n",
                  ["services/planted.py imports memory.graph.MemoryIndex"], id="a service module that imports the index builder"),
+    *(pytest.param("api/planted.py", source, ["api/planted.py touches app state"], id=case) for case, source in [
+        ("request.state", "def read(request):\n    return request.state.parts\n"),
+        ('scope["state"]', "def read(scope):\n    return scope['state']\n"),
+        ("app.state", "def read(app):\n    return app.state.parts\n"),
+        ('getattr(request.app, "state")', "def read(request):\n    return getattr(request.app, 'state')\n"),
+        ('scope.get("state")', "def read(scope):\n    return scope.get('state')\n"),
+        ("request.app.extra", "def read(request):\n    return request.app.extra\n"),
+        ('scope["app"]', "def read(scope):\n    return scope['app']\n"),
+        ('getattr(holder, "app")', "def read(holder):\n    return getattr(holder, 'app')\n"),
+    ]),
+    pytest.param("services/planted.py", "class Planted:\n    def read(self):\n        return self.app\n",
+                 ["services/planted.py touches app state"], id="self.app in a service"),
 ]
 
 

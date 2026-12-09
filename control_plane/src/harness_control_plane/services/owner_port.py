@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Literal, Protocol
+from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict
 
@@ -49,5 +49,6 @@ class CliResult(CliModel):
         return hashlib.sha256(json.dumps(shown, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+@runtime_checkable
 class OwnerRunner(Protocol):
     def run(self, action: OwnerAction, dry_run: bool) -> CliResult: ...
