@@ -18,6 +18,7 @@ from control_plane.tests.control_plane_runs import MEMORY_FOLDER, PROJECT_FILE, 
 from harness_control_plane.owner.keys import KEY_NAME
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE
+from kit.tests.hook_runs import give_environment
 
 COMPOSE_FILE = Path("harness") / "control_plane" / "compose.yaml"
 STATE_FOLDER = Path(".harness") / "state"
@@ -150,12 +151,14 @@ def test_compose_file__when_the_launching_shell_exports_an_owner_key__then_conta
 
 
 def script_project(folder: Path, project_file: str = PROJECT_FILE, name: str = PROJECT_FOLDER, memory_folder: str = MEMORY_FOLDER) -> Path:
-    """A project whose harness holds only what harness web runs before compose, its two scripts, the project file's reader
-    and that reader's checks, and the compose file it hands compose; and its memory folder, empty."""
+    """A project whose harness holds only what harness web runs before compose, its two scripts, the python of
+    harness/.venv, the project file's reader and that reader's checks, and the compose file it hands compose; and its
+    memory folder, empty."""
     project = folder.resolve() / name
     for relative in SCRIPT_FILES:
         (project / "harness" / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPOSITORY_ROOT / relative, project / "harness" / relative)
+    give_environment(project)
     (project / ".harness").mkdir()
     (project / ".harness" / "project.json").write_text(project_file)
     (project / memory_folder).mkdir()

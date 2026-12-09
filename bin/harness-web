@@ -2,10 +2,15 @@
 # harness web: this project's Control Plane in Docker compose on 127.0.0.1, ports from HELM_WEB_PORT and HELM_API_PORT
 # (18766, 18767 unset), in the foreground until Ctrl-C. harness web unlock: one owner code, minted in the api container.
 set -eu
-bin="$(cd "$(dirname "$0")" && pwd -P)"
+bin="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+python="$(dirname "$bin")/.venv/bin/python"
+if [ ! -f "$python" ] || [ ! -x "$python" ]; then
+  printf 'harness web: %s is missing or cannot be started, so the project file cannot be read; run helm-kit upgrade in a terminal, which rebuilds harness/.venv\n' "$python" >&2
+  exit 1
+fi
 # bin/project_profiles.py, the one reader of the project file, gives the resolved project root and the memory and state folders
 # as that root joined with their names, unresolved, as the code inside derives them.
-folders="$(python3 -I -c 'import pathlib, sys; sys.path.insert(0, sys.argv[1]); import project_profiles as profiles
+folders="$("$python" -I -c 'import pathlib, sys; sys.path.insert(0, sys.argv[1]); import project_profiles as profiles
 try: found = profiles.project_locations(pathlib.Path.home())
 except profiles.ProfilesUnavailable as error: sys.exit(f"harness web: {error}")
 print(found.workspace_root); print(found.memory_dir); print(found.state_dir)' "$bin")"

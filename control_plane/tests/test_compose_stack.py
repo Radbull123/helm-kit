@@ -26,6 +26,7 @@ from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, SHOWN_TAG, VERD
 from harness_control_plane.owner.keys import KEY_NAME
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, git_lines, isolated_git_environ
+from kit.tests.hook_runs import give_environment
 
 pytestmark = pytest.mark.docker
 
@@ -50,6 +51,7 @@ class RunningStack:
         home = folder / "home"
         home.mkdir()
         self.project = control_plane_project(folder, isolated_git_environ(home), {**MEMORY_FILES, **OWNER_MEMORY_FILES})
+        give_environment(self.project)  # harness web reads the project file on harness/.venv's python
         hook = self.project / MEMORY_FOLDER / ".git" / "hooks" / "pre-commit"
         shutil.copy2(PRE_COMMIT_HOOK, hook)  # so gitleaks really runs on the owner's commit
         hook.chmod(EXECUTABLE_MODE)
