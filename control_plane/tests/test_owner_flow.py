@@ -1,11 +1,11 @@
-"""The owner's screens end to end: in a real, headless browser, through the real launcher, Vite, API and `harness owner`, the
-owner unlocks, confirms a verdict that commits one record and locks, and a code the API refuses is explained on screen."""
+"""The owner's screens end to end: in a real, headless browser, through the API and Vite started as the containers run
+them, and `harness owner`, the owner unlocks, confirms a verdict that commits one record and locks, and a code the API
+refuses is explained on screen."""
 
 from __future__ import annotations
 
 import math
 import time
-from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -14,15 +14,14 @@ from playwright.sync_api import Page, expect
 from control_plane.tests.control_plane_runs import (
     MEMORY_FOLDER,
     PAGE_SECONDS,
-    TEST_OWNER_KEY,
     UNLOCK_CODE,
-    HarnessWeb,
+    ControlPlaneServers,
     control_plane_project,
     run_unlock,
     wait_until,
 )
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, VERDICT_ON
-from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKey
+from harness_control_plane.owner.keys import MIN_KEY_BYTES, OwnerKey
 from harness_control_plane.owner.unlock import UnlockCodes
 from helm_kit.runner import ToolRunner
 
@@ -34,12 +33,10 @@ NEXT_SECOND_WAIT_SECONDS = 2  # the wait is under one second; the rest is slack 
 ANOTHER_KEY = OwnerKey(b"o" * MIN_KEY_BYTES)  # not the project's key, so a code made with it is forged
 
 
-def owner_origin(web: HarnessWeb) -> str:
+def owner_origin(web: ControlPlaneServers) -> str:
     """The owner host on the Control Plane's port, once the second it started in has passed: a code issued in that second is refused."""
-    port = web.port()  # waits for the URL line, after which the run record exists; record() reads it without waiting
-    started = datetime.fromisoformat(str(web.record()["started_at"])).timestamp()
-    wait_until(lambda: time.time() >= math.ceil(started), NEXT_SECOND_WAIT_SECONDS, "the second after the start")
-    return f"http://{OWNER_HOST_NAME}:{port}"
+    wait_until(lambda: time.time() >= math.ceil(web.started_at), NEXT_SECOND_WAIT_SECONDS, "the second after the start")
+    return f"http://{OWNER_HOST_NAME}:{web.web_port}"
 
 
 def memory_subjects(project: Path, git_environ: dict[str, str]) -> list[str]:
@@ -48,12 +45,12 @@ def memory_subjects(project: Path, git_environ: dict[str, str]) -> list[str]:
 
 
 def test_owner__when_unlocked_in_a_browser__then_a_confirmed_verdict_commits_one_record_through_the_real_cli(
-    tmp_path, git_environ, owner_environ, start_harness_web, page: Page
+    tmp_path, git_environ, owner_environ, start_control_plane, page: Page
 ):
     project = control_plane_project(tmp_path, git_environ, memory_files=OWNER_MEMORY_FILES)
-    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")  # harness owner reads the key from the project's .env alone
-    origin = owner_origin(start_harness_web(project, owner_environ))
-    unlocked = run_unlock(project, owner_environ)
+    web = start_control_plane(project, owner_environ)
+    origin = owner_origin(web)
+    unlocked = run_unlock(project, owner_environ, web.web_port)
     code = UNLOCK_CODE.search(unlocked.stdout)
     assert code is not None, unlocked
     subjects_before = memory_subjects(project, git_environ)
@@ -76,10 +73,10 @@ def test_owner__when_unlocked_in_a_browser__then_a_confirmed_verdict_commits_one
 
 
 def test_owner_screens__when_the_api_refuses_a_code__then_the_unlock_screen_says_why(
-    tmp_path, git_environ, owner_environ, start_harness_web, page: Page
+    tmp_path, git_environ, owner_environ, start_control_plane, page: Page
 ):
     project = control_plane_project(tmp_path, git_environ, memory_files=OWNER_MEMORY_FILES)
-    origin = owner_origin(start_harness_web(project, owner_environ))
+    origin = owner_origin(start_control_plane(project, owner_environ))
 
     page.goto(f"{origin}/unlock")
     page.get_by_label("Code").fill(UnlockCodes(ANOTHER_KEY).mint(time.time()))

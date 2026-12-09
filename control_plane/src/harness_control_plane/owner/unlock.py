@@ -49,7 +49,7 @@ def grouped(text: str) -> str:
 
 
 class UnlockCodes:
-    """Mints a code in the launcher and reads a typed one in the server; both hold only the unlock purpose key."""
+    """Mints a code in harness web unlock and reads a typed one in the server; both hold only the unlock purpose key."""
 
     def __init__(self, owner_key: OwnerKey) -> None:
         self.__unlock_key = owner_key.derive(UNLOCK_LABEL)

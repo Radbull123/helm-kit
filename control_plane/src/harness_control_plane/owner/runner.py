@@ -16,7 +16,7 @@ from typing import Literal, Protocol
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from harness_control_plane.owner.forms import AnswerAction, OwnerAction, VerdictAction
-from harness_control_plane.owner.keys import CLI_PROOF_LABEL, OwnerKey
+from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKey
 
 CliStatus = Literal["written", "refused", "stopped", "preview"]
 
@@ -99,7 +99,7 @@ def last_json_line(output: str) -> CliResult | None:
 
 
 class CliRunner:
-    """Only the CLI writes memory; this class holds the CLI purpose key, never K itself."""
+    """Only the CLI writes memory; this class holds the CLI purpose key, and passes K on only as its own environment holds it."""
 
     def __init__(self, owner_key: OwnerKey, memory_root: Path, harness_py: Path, clock: Callable[[], float] = time.time) -> None:
         self.__cli_key = owner_key.derive(CLI_PROOF_LABEL)
@@ -108,8 +108,11 @@ class CliRunner:
         self.clock = clock
 
     def environment(self, proof: str) -> dict[str, str]:
+        # In the api container env_file puts the key in this process's environment alone; harness owner checks the proof with it,
+        # then pops it before it parses arguments or reads a record.
+        passed_key = {KEY_NAME: os.environ[KEY_NAME]} if KEY_NAME in os.environ else {}
         return {"PATH": SAFE_PATH, "HOME": os.environ.get("HOME", str(Path.home())), "LANG": CLI_LANG,
-                "HARNESS_MEMORY_ROOT": str(self.memory_root), "HARNESS_JOB": JOB_NAME, "HARNESS_OWNER_PROOF": proof}
+                "HARNESS_MEMORY_ROOT": str(self.memory_root), "HARNESS_JOB": JOB_NAME, "HARNESS_OWNER_PROOF": proof, **passed_key}
 
     def argv(self, tokens: list[str], dry_run: bool) -> list[str]:
         return [sys.executable, "-I", str(self.harness_py), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]

@@ -1,5 +1,5 @@
 """What one release tree asks a project to wire, and what it must carry for install to use it: the settings template,
-the plugin manifest, its Python project with its own uv workspace, its lock and the file that answers the control plane.
+the plugin manifest, its Python project with its own uv workspace and its lock.
 
 A release carries its own `.claude-plugin/plugin.json`, so the harness folder a project checks out *is* the
 plugin Claude Code loads. A release without it would install a project that silently has no skills and no agents,
@@ -19,15 +19,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from helm_kit.claude_settings import HOOKS_KEY, HookEntries
-from helm_kit.node_range import FRONT_END_MANIFEST_PATH
 from helm_kit.outcome import StepFailed
 from helm_kit.plugin import MARKETPLACE_MANIFEST_PATH, PLUGIN_MANIFEST_PATH, PLUGIN_NAME
 from helm_kit.project_tools import ENVIRONMENT_PROJECT_FILE, declared_groups
 
 WIRING_TEMPLATE_PATH = "kit/wiring.template.json"
 LOCK_FILE = "uv.lock"
-# The file that answers `harness web check`; a release without it cannot be asked.
-PANE_QUESTION_PATH = "control_plane/src/harness_control_plane/serve_check.py"
 WORKSPACE_TABLE_PATH = ("tool", "uv", "workspace")
 
 NOT_JSON = "{origin}: {release_path} is not valid JSON ({error})"
@@ -41,10 +38,6 @@ RELEASE_UV_SETTINGS_FILE = "uv.toml"
 CARRIES_UV_SETTINGS_FILE = (
     "{origin} carries a uv.toml, which uv reads in place of [tool.uv] in pyproject.toml, so helm-kit cannot tell "
     "which uv versions and groups the release accepts; the release must keep its uv settings in pyproject.toml"
-)
-FRONT_END_MANIFEST_SHAPE = (
-    '{origin}: {release_path} holds no text at "engines"."node", so helm-kit cannot tell which Node '
-    "the release's front end needs; choose another release"
 )
 AUTO_COMPACT_KEY = "auto_compact"
 TEMPLATE_SHAPE = (
@@ -81,22 +74,6 @@ class WiringTemplate(BaseModel):
     auto_compact: AutoCompactWiring | None = None
 
 
-class NodeEngines(BaseModel):
-    """The `engines` table of a front end's package.json, of which the kit reads the node range alone."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    node: str
-
-
-class FrontEndManifest(BaseModel):
-    """The one key of the front end's `package.json` the kit reads; every other key is npm's and is ignored."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    engines: NodeEngines
-
-
 class ReleaseProject(BaseModel):
     """The release's Python project, which the kit asks uv about before writing and syncs after."""
 
@@ -111,7 +88,7 @@ class WiringTree(BaseModel):
     """What wiring a release into a project needs of it, and nothing of its Python project.
 
     It is all the undo of a move asks of the release it returns to: that release may predate what a move forward now
-    requires (a workspace table, a lock, the pane question), and it still has to be wired back exactly as it was.
+    requires (a workspace table, a lock), and it still has to be wired back exactly as it was.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -120,11 +97,9 @@ class WiringTree(BaseModel):
 
 
 class KitTree(WiringTree):
-    """What one release asks a project to wire, the Python project it brings, and the Node range of its front end
-    (None for a release that has no front end)."""
+    """What one release asks a project to wire, and the Python project it brings."""
 
     release_project: ReleaseProject
-    front_end_engines: str | None = None
 
 
 def json_document(text: str, origin: str, release_path: str) -> object:
@@ -161,17 +136,6 @@ def check_plugin_manifest(manifest_text: str, origin: str) -> None:
         ) from error
 
 
-def front_end_engines(manifest_text: str, origin: str) -> str:
-    """The Node range the release's front end states, refused in one sentence when it states none as text."""
-    document = json_document(manifest_text, origin, FRONT_END_MANIFEST_PATH)
-    try:
-        return FrontEndManifest.model_validate(document).engines.node
-    except ValidationError as error:
-        raise StepFailed(
-            FRONT_END_MANIFEST_SHAPE.format(origin=origin, release_path=FRONT_END_MANIFEST_PATH)
-        ) from error
-
-
 def require_own_workspace(project_text: str, path: str) -> None:
     """A release that is its own uv workspace root can never be taken as a member by a workspace above the project.
 
@@ -204,11 +168,10 @@ def read_release(
     """The one full reading of a release the kit is about to move a project to, so the tag's tree and the checked-out
     folder are refused for the same faults.
 
-    After the wiring part it needs the release's Python project with its own uv workspace, its lock and the pane
-    question: a release without them cannot be installed, whatever it wires. It must also carry no `uv.toml` at its
-    root: uv reads that file in place of the `[tool.uv]` table, so the range and the groups the kit read from
-    `pyproject.toml` would not be the ones uv uses, and the check before writing would disagree with the sync. A
-    release with a front end must state its Node range as text, so preflight can judge the node on PATH.
+    After the wiring part it needs the release's Python project with its own uv workspace and its lock: a release
+    without them cannot be installed, whatever it wires. It must also carry no `uv.toml` at its root: uv reads that
+    file in place of the `[tool.uv]` table, so the range and the groups the kit read from `pyproject.toml` would not
+    be the ones uv uses, and the check before writing would disagree with the sync.
 
     `has_file(path)` says whether a file of that name is in the release, as `require_file` asks it without raising.
     """
@@ -218,16 +181,11 @@ def read_release(
     groups = declared_groups(project_text, project_path)
     require_own_workspace(project_text, project_path)
     require_file(LOCK_FILE)
-    require_file(PANE_QUESTION_PATH)
     if has_file(RELEASE_UV_SETTINGS_FILE):
         raise StepFailed(CARRIES_UV_SETTINGS_FILE.format(origin=origin))
-    engines = (
-        front_end_engines(read_file(FRONT_END_MANIFEST_PATH), origin) if has_file(FRONT_END_MANIFEST_PATH) else None
-    )
     return KitTree(
         wiring_template=wiring.wiring_template,
         release_project=ReleaseProject(origin=origin, text=project_text, groups=groups),
-        front_end_engines=engines,
     )
 
 

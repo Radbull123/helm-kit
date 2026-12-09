@@ -1,5 +1,6 @@
-"""The Waiting screen in a real, headless browser, through the real launcher: Vue draws it at /waiting from /api/waiting,
-which filtered the list on the server. Every count is written by hand from waiting_memory.py."""
+"""The Waiting screen in a real, headless browser, through the API and Vite started as the containers run them: Vue draws
+it at /waiting from /api/waiting, which filtered the list on the server. Every count is written by hand from
+waiting_memory.py."""
 
 from __future__ import annotations
 
@@ -22,10 +23,10 @@ ASKED = "What you are asked"
 
 
 def test_waiting_screen__when_opened_at_its_address__then_vue_draws_it_from_the_list_the_server_filtered(
-    tmp_path, git_environ, owner_environ, start_harness_web, page: Page
+    tmp_path, git_environ, owner_environ, start_control_plane, page: Page
 ):
     project = control_plane_project(tmp_path, git_environ, memory_files=WAITING_MEMORY_FILES)
-    origin = f"http://{LOOPBACK}:{start_harness_web(project, owner_environ).port()}"
+    origin = f"http://{LOOPBACK}:{start_control_plane(project, owner_environ).web_port}"
     asked: list[str] = []
     page.on("request", lambda request: asked.append(request.url))
 

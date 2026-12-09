@@ -1,12 +1,34 @@
 #!/bin/sh
-# harness web [--port N] [--memory DIR]: the Control Plane, its front end on Vite and its API, both on 127.0.0.1.
-# harness web check: say, without starting a server, whether the Control Plane can serve this project.
-# harness web unlock [--memory DIR]: print a one-time owner code and the address of the Control Plane it is for.
+# harness web: this project's Control Plane in Docker compose on 127.0.0.1, ports from HELM_WEB_PORT and HELM_API_PORT
+# (18766, 18767 unset), in the foreground until Ctrl-C. harness web unlock: one owner code, minted in the api container.
 set -eu
-project="$(cd "$(dirname "$0")/.." && pwd)"
-run() { exec uv run --project "$project" --locked --offline python -I -m "$@"; }
-case "${1:-}" in
-  unlock) shift; run harness_control_plane.owner.mint "$@" ;;
-  check) [ $# -eq 1 ] || { echo "harness web check: unknown option: $2" >&2; exit 2; }; run harness_control_plane.serve_check ;;
-  *) run harness_control_plane.launch "$@" ;;
+bin="$(cd "$(dirname "$0")" && pwd -P)"
+# bin/project_profiles.py, the one reader of the project file, gives every path below resolved, as the code inside derives it.
+folders="$(python3 -I -c 'import pathlib, sys; sys.path.insert(0, sys.argv[1]); import project_profiles as profiles
+try: found = profiles.project_locations(pathlib.Path.home())
+except profiles.ProfilesUnavailable as error: sys.exit(f"harness web: {error}")
+print(found.workspace_root); print(found.memory_dir); print(found.state_dir)' "$bin")"
+HELM_PROJECT="$(printf '%s\n' "$folders" | sed -n 1p)"
+HELM_MEMORY="$(printf '%s\n' "$folders" | sed -n 2p)"
+HELM_STATE="$(printf '%s\n' "$folders" | sed -n 3p)"
+[ -d "$HELM_MEMORY" ] || { echo "harness web: no memory folder at $HELM_MEMORY; restore the memory there, or set memory_dir in $HELM_PROJECT/.harness/project.json to its folder" >&2; exit 1; }
+HELM_USER="$(id -u):$(id -g)"
+HELM_WEB_PORT="${HELM_WEB_PORT:-18766}"
+HELM_API_PORT="${HELM_API_PORT:-18767}"
+# The identity git on this host would commit to the memory with, its global and includeIf rules applied.
+HELM_GIT_NAME="$(git -C "$HELM_MEMORY" config user.name || true)"
+HELM_GIT_EMAIL="$(git -C "$HELM_MEMORY" config user.email || true)"
+export HELM_PROJECT HELM_MEMORY HELM_STATE HELM_USER HELM_WEB_PORT HELM_API_PORT HELM_GIT_NAME HELM_GIT_EMAIL
+# A compose project of this project's own, so no other project's harness web replaces its containers.
+slug="$(printf '%s' "${HELM_PROJECT##*/}" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-')"
+name="helm-cp-$slug-$(printf '%s' "$HELM_PROJECT" | cksum | cut -d ' ' -f 1)"
+compose() { exec docker compose --project-name "$name" --file "$HELM_PROJECT/harness/control_plane/compose.yaml" "$@"; }
+case "$*" in
+  '') mkdir -p "$HELM_STATE"   # the owner's, made before compose mounts it; an argument refused below writes nothing
+      echo "Control Plane: http://127.0.0.1:$HELM_WEB_PORT/"
+      echo "Owner: http://helm-cp.localhost:$HELM_WEB_PORT/ (unlock with harness web unlock)"
+      compose up --build --abort-on-container-exit ;;
+  unlock) compose exec -T api python -m harness_control_plane.owner.mint ;;
+  *) echo "harness web: $* is not an option; harness web and harness web unlock take none (HELM_WEB_PORT and HELM_API_PORT choose the ports)" >&2
+     exit 2 ;;
 esac

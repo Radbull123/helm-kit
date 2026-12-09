@@ -49,6 +49,7 @@ from control_plane.tests.owner_memory import (
 )
 from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers by being imported
     ACCESS,
+    ATTEMPTS_LOG,
     COOKIE_NAME,
     LOCK,
     OWNER_API,
@@ -78,7 +79,6 @@ from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers
     with_last_character_changed,
 )
 from harness_control_plane.layout import ProjectLocations
-from harness_control_plane.owner.attempts import ATTEMPTS_FILE
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKey
 from harness_control_plane.owner.runner import NOT_STARTED_REASON, CliResult
 from harness_control_plane.owner.unlock import UnlockCodes
@@ -702,7 +702,7 @@ def test_owner_flow__when_carried_out__then_each_secret_appears_only_where_the_c
 def test_owner_log__when_an_owner_flow_is_carried_out__then_it_holds_no_secret_and_none_of_the_owner_s_words(owner_project, owner_key_set):
     flow = carry_out_an_owner_flow(owner_client(owner_app(owner_project, runner=ScriptedRunner())))
 
-    log_text = (owner_project.workspace_root / ATTEMPTS_FILE).read_text()
+    log_text = (owner_project.state_dir / ATTEMPTS_LOG).read_text()
 
     assert [name for name, secret in {**flow.secrets, "words": OWNER_WORDS}.items() if secret in log_text] == []
 

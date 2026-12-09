@@ -1,4 +1,4 @@
-"""The owner key HELM_CONTROL_PLANE_ENCRYPTION_KEY and the purpose keys derived from it; the key itself never leaves this module."""
+"""The owner key HELM_CONTROL_PLANE_ENCRYPTION_KEY and the purpose keys derived from it; the pane keeps it here and passes it on only to `harness owner`'s environment."""
 
 from __future__ import annotations
 
