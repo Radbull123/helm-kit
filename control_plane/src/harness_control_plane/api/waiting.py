@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from harness_control_plane.api.listing import FilterRule, ListingRules, SortColumn, module_is, priority_is
+from harness_control_plane.api.listing import FilterRule, ListingRules, SortColumn, carries_label, module_is, priority_is
 from harness_control_plane.api.reading import record_reply
 from harness_control_plane.api.record_keys import (PENDING_REVIEW, created_day, is_open_question,
                                                    priority_group_rank)
@@ -139,7 +139,8 @@ def priority_then_oldest(waiting: Waiting) -> tuple[int, bool, str]:
 
 
 WAITING_RULES = ListingRules(
-    filters={"reason": reason_in, "module": of_record(module_is), "priority": of_record(priority_is)},
+    filters={"reason": reason_in, "module": of_record(module_is), "priority": of_record(priority_is),
+             "label": of_record(carries_label)},
     sorts={"priority": SortColumn(key=priority_then_oldest),
            "since": SortColumn(key=since_day, is_empty=lambda waiting: not since_day(waiting))},
 )

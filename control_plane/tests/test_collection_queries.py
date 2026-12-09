@@ -47,6 +47,9 @@ REFUSED = [
     pytest.param("/api/questions", {"q": f"{LONGEST_TEXT}x"}, id="words one past the longest"),
     pytest.param("/api/questions", {"status": ELEVEN_STATUSES}, id="one status past the most"),
     pytest.param("/api/tasks", {"module": ""}, id="a blank module"),
+    pytest.param("/api/tasks", {"label": "Control Plane"}, id="a label in capitals with a space"),
+    pytest.param("/api/questions", {"label": ""}, id="a blank label"),
+    pytest.param("/api/decisions", {"label": f"{LONGEST_TEXT}x"}, id="a label one past the longest"),
 ]
 
 
@@ -96,6 +99,14 @@ FILTERED = [
     pytest.param("/api/decisions", {"q": "fax"}, ["D-L-9003"], id="decisions by a word of the title"),
     pytest.param("/api/records", {"id": ["d-t-9001", "D-T-9001", "D-t-9001"]}, ["D-T-9001"], id="records of three spellings"),
     pytest.param("/api/records", {"id": "d-t-9001"}, [], id="a record id in lower case, which is not the id"),
+    pytest.param("/api/tasks", {"label": "oauth2"}, ["BIL-901"], id="tasks whose labels carry a label"),
+    pytest.param("/api/questions", {"label": "oauth2"}, ["Q-billing-9002", "Q-shipping-9001"],
+                 id="questions whose tags carry it, one written in capitals and one as comma text"),
+    pytest.param("/api/decisions", {"label": "oauth2"}, ["D-P-9001"], id="decisions whose tags carry it"),
+    pytest.param("/api/tasks", {"label": "nothing-carries-this"}, [], id="a label no record carries"),
+    pytest.param("/api/decisions", {"label": LONGEST_TEXT}, [], id="a label of the longest length, which nothing carries"),
+    pytest.param("/api/questions", {"label": "strasse"}, [],
+                 id="a tag that only case-folding would make the label, which the Label row never offers"),
 ]
 
 
