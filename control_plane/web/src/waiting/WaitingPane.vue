@@ -4,9 +4,9 @@
 import { computed } from 'vue';
 import { settingsResource } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS, BTN_SHAPE } from '../components/looks';
+import RecordLink from '../components/RecordLink.vue';
 import TextLink from '../components/TextLink.vue';
 import { useResource } from '../composables/useResource';
-import { recordPath } from '../paths';
 import RecordPanel from '../record/RecordPanel.vue';
 import { NO_PR_LINKS, type PrLinking } from '../record/recordParts';
 import WaitingAsk from './WaitingAsk.vue';
@@ -32,7 +32,7 @@ const openHref = (id: string): string => waitingHref(props.chosen, { open: id })
       <TextLink v-if="steps.next" :to="openHref(steps.next.record.id)" :look="STEP_LOOK" accesskey="n">↓ Next</TextLink>
       <span v-else :class="STEP_LOOK" aria-disabled="true">↓ Next</span>
       <span class="mx-2 whitespace-nowrap">{{ steps.place }}</span>
-      <TextLink :to="recordPath(steps.shown.record)" class="ml-auto" mono>{{ steps.shown.record.id }} ↗</TextLink>
+      <RecordLink :target="steps.shown.record" class="ml-auto" mono>{{ steps.shown.record.id }} ↗</RecordLink>
     </div>
     <WaitingAsk :entry="steps.shown" :linking="linking" />
     <RecordPanel :reply="steps.shown.record" :linking="linking" stacked />

@@ -4,15 +4,18 @@ import type { components, paths } from './types.gen';
 
 type Schemas = components['schemas'];
 export type RecordReply = Schemas['RecordReply'];
+/** The ids a record's texts may link: the records its reply names and the acceptance items other tasks hold. */
+export type NamedIds = Pick<RecordReply, 'mentions' | 'acceptance_mentions'>;
 export type RelatedRecord = Schemas['RelatedRecord'];
 export type RecordRef = Schemas['RecordRef'];
+export type AcceptanceRef = Schemas['AcceptanceRef'];
 export type Section = Schemas['Section'];
 export type AnswerReply = Schemas['AnswerReply'];
 export type MemoryReply = Schemas['MemoryReply'];
 export type SettingsReply = Schemas['SettingsReply'];
 export type RecordKind = RecordRef['kind'];
 // The server's RecordSummary is a base class, which the document does not name; a related row and a record both are one.
-export type RecordSummary = Omit<RecordReply, 'sections' | 'answer' | 'related' | 'mentions' | 'prs'>;
+export type RecordSummary = Omit<RecordReply, 'sections' | 'answer' | 'related' | 'mentions' | 'acceptance_mentions' | 'prs'>;
 // The owner's target read shares the record routes' path shape but is no collection of records.
 export type RecordApiPath = Exclude<Extract<keyof paths, `/api/${string}/{record_id}`>, `/api/owner/${string}`>;
 export type RecordCollection = RecordApiPath extends `/api/${infer Collection}/{record_id}` ? Collection : never;

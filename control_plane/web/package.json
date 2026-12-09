@@ -12,6 +12,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@floating-ui/vue": "2.0.1",
     "@tailwindcss/vite": "4.3.4",
     "@tanstack/vue-query": "5.105.3",
     "@vitejs/plugin-vue": "6.0.10",

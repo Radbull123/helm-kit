@@ -128,3 +128,56 @@ SCRUB_MEMORY_FILES = {
 SCRUB_RECORD_PATHS = ["/api/tasks/BIL-901", "/api/questions/Q-billing-9001", "/api/questions/Q-billing-9002",
                       "/api/decisions/D-T-9001", "/api/escalations/E-9001", "/api/evidence/EV-billing-9001",
                       "/api/actions/A-billing-9001"]
+
+HOVER_MODULE = "team"
+HOVER_TASK_TITLE = "Scheduled CSV export for saved reports"
+# Each description wraps to four lines and more in a 360 px card, so a card that clamps it at three shows less than it holds.
+HOVER_ITEM = ("A saved report can be exported as CSV on a schedule its owner picks, daily or weekly at a set hour, and each export "
+              "lands in the team's shared folder under the report's name and the day it ran, so nobody has to ask for it again.")
+HOVER_ITEM_LINE = f"AC-TEAM-001: {HOVER_ITEM}"
+HOVER_DECISION_TITLE = "A failed export is retried once, then its creator is emailed"
+HOVER_DECISION_STATEMENT = ("A failed scheduled export is retried once, ten minutes after the failure; if the retry fails too, the "
+                            "report's creator is emailed with the error the export ended on and a link to run it by hand, and nothing "
+                            "is retried after that.")
+HOVER_ROADMAP = {"module": HOVER_MODULE, "features": [{"id": "TASK-001", "title": HOVER_TASK_TITLE, "status": "in_progress",
+                                                       "acceptance": [HOVER_ITEM_LINE]}]}
+HOVER_LONG_ID = "D-T-0002"
+HOVER_LONG_TITLE = "Scheduled exports are archived after a year and then removed"
+HOVER_LONG_TOKEN = "x" * 80  # a path nobody can break by hand, wider than the card's text column
+HOVER_LONG_END = "Nothing older is kept, and nobody has to ask for it."
+# About 1,500 characters: more than twice what the card's text block shows before it scrolls.
+HOVER_LONG_STATEMENT = " ".join([
+    "Every scheduled export keeps its files in the team's shared folder for a year, and the folder is checked once a night.",
+    "A file older than a year is moved to the archive folder first and is removed only after the archive copy has been read "
+    "back and found complete.",
+    "If the archive copy cannot be read back, the file stays where it is and the report's creator is told which file it was "
+    "and why it was not moved.",
+    "The nightly check writes one line per file it looked at, so a missing export can be found later by the report's name "
+    "and the day it ran.",
+    "A person who needs an older export asks the folder's owner, who restores it from the archive within one working day.",
+    "Reports that are deleted keep their exports for the same year, because the people who read them may still need the numbers.",
+    f"The path of the shared folder is long and is never typed by hand; in the notes it appears as {HOVER_LONG_TOKEN} so "
+    "nobody retypes it wrongly.",
+    "Exports larger than the folder's limit are split by month, and each part is named after its month and the report's name.",
+    "A saved report that is renamed keeps its old exports under the new name, so the history is not split in two.",
+    "The archive folder is read-only for everyone except the nightly check, which is the only thing allowed to add to it.",
+    "A change to these periods is a new decision and does not reach files already archived.",
+    HOVER_LONG_END,
+])
+HOVER_MEMORY_FILES = {
+    "STANDARD.md": "# STANDARD\n",
+    f"modules/{HOVER_MODULE}/roadmap.json": json.dumps(HOVER_ROADMAP) + "\n",
+    "inbox/helm/Q-team-0001.md": record_text(
+        {"id": "Q-team-0001", "status": "open", "module": HOVER_MODULE, "feature": "TASK-001", "recorded_at": "2026-01-10T09:00:00Z",
+         "recorded_by": "claude-code", "source": "chat 2026-01-10"},
+        "# Q-team-0001 · Should a failed export alert someone at once?\n\n## Question\n"
+        "D-T-0001 says how a failed export is retried; does AC-TEAM-001 still hold when it fails twice?\n"),
+    "decisions/D-T-0001.md": record_text(
+        {"id": "D-T-0001", "status": "active", "question": "Q-team-0001", "modules": f"[{HOVER_MODULE}]", "decided_by": "human:owner",
+         "recorded_at": "2026-01-10T10:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-01-10"},
+        f"# D-T-0001 · {HOVER_DECISION_TITLE}\n\n## Decision\n{HOVER_DECISION_STATEMENT}\n"),
+    f"decisions/{HOVER_LONG_ID}.md": record_text(
+        {"id": HOVER_LONG_ID, "status": "active", "modules": f"[{HOVER_MODULE}]", "decided_by": "human:owner",
+         "recorded_at": "2026-01-11T10:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-01-11"},
+        f"# {HOVER_LONG_ID} · {HOVER_LONG_TITLE}\n\n## Decision\n{HOVER_LONG_STATEMENT}\n"),
+}

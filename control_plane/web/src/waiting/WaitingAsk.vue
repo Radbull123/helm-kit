@@ -46,7 +46,7 @@ const sections = computed<readonly AskedSection[]>(() => {
 <template>
   <section :aria-label="ASKED_LABEL" class="mb-6 rounded-xl border border-line bg-card px-4 pb-4">
     <Sections :sections="sections">
-      <template #body="{ section }"><RecordText :text="section.text" :mentions="section.source.mentions" :linking="linking" /></template>
+      <template #body="{ section }"><RecordText :text="section.text" :named="section.source" :linking="linking" /></template>
     </Sections>
     <TextLink :to="replyPath(entry.record.id)" :look="ANSWER_LOOK">{{ entry.verdict ? VERDICT_LINK : ANSWER_LINK }}</TextLink>
   </section>

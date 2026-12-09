@@ -6,10 +6,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 from harness_control_plane.api.listing import ListingRules, listed
-from harness_control_plane.api.replies import (AnswerReply, CollectionReply, MemoryReply, RecordRef, RecordReply, RecordSummary, RelatedRecord,
+from harness_control_plane.api.record_keys import ticket_key
+from harness_control_plane.api.replies import (AcceptanceRef, AnswerReply, CollectionReply, MemoryReply, RecordRef, RecordReply, RecordSummary, RelatedRecord,
                                               ReloadFailureReply, Section, SettingsReply)
 from harness_control_plane.memory.cache import ReloadFailure
-from harness_control_plane.memory.graph import MemoryIndex, pr_numbers_of
+from harness_control_plane.memory.graph import ACCEPTANCE_ID_IN_TEXT, MemoryIndex, pr_numbers_of
 from harness_control_plane.memory.records import Kind, Record
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.settings import WebSettings
@@ -60,10 +61,25 @@ def mentions_of(index: MemoryIndex, record: Record, answer: AnswerReply | None) 
             for record_id in sorted(named - {record.id}) if record_id in index.records]
 
 
+def holder_of(index: MemoryIndex, record: Record, holders: list[str]) -> str:
+    """The holder in the record's own module, else any holder; the first in natural id order among them."""
+    in_module = [task_id for task_id in holders if index.records[task_id].module == record.module]
+    return min(in_module or holders, key=ticket_key)
+
+
+def acceptance_mentions_of(index: MemoryIndex, record: Record, answer: AnswerReply | None) -> list[AcceptanceRef]:
+    """An acceptance id the record holds itself is its own, as its own id is left out of mentions."""
+    named = {found for text in own_texts(record, answer) for found in ACCEPTANCE_ID_IN_TEXT.findall(text)}
+    return [AcceptanceRef(id=acceptance_id, task=holder_of(index, record, index.acceptance[acceptance_id]))
+            for acceptance_id in sorted(named)
+            if acceptance_id in index.acceptance and record.id not in index.acceptance[acceptance_id]]
+
+
 def record_reply(index: MemoryIndex, record: Record) -> RecordReply:
     answer = answer_of(index, record)
     return RecordReply(**dict(summary_of(record)), sections=[Section(name=section.name, text=section.text) for section in record.sections],
                        answer=answer, related=related_of(index, record), mentions=mentions_of(index, record, answer),
+                       acceptance_mentions=acceptance_mentions_of(index, record, answer),
                        prs=pr_numbers_of(index, record))
 
 
