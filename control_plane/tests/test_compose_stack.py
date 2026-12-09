@@ -1,6 +1,7 @@
 """One real stack, started by `harness web` in a project whose harness is a copy of this tree, looked at from the host:
-the memory it serves on the given ports, a host commit it shows without a restart, and one owner write that lands in the
-host memory as the owner. The three share the stack, whose first start builds both images."""
+the memory it serves on the given ports, the app's sources compiled by an image with runtime packages only, a host commit
+it shows without a restart, and one owner write that lands in the host memory as the owner. The four share the stack,
+whose first start builds both images."""
 
 from __future__ import annotations
 
@@ -115,6 +116,15 @@ def test_harness_web__when_started_with_two_ports__then_it_serves_this_project_s
     assert {service: stack.host_bindings(service) for service in ("api", "web")} == {
         "api": [f"{LOOPBACK}:{stack.api_port}"], "web": [f"{LOOPBACK}:{stack.web_port}"]}
 
+
+def test_front_end__when_its_image_holds_only_runtime_packages__then_vite_compiles_the_app_s_component_and_stylesheet(stack):
+    host = f"{LOOPBACK}:{stack.web_port}"
+
+    component, styles = fetch(stack.web_port, "/src/App.vue", host), fetch(stack.web_port, "/src/styles/theme.css", host)
+
+    assert (component.status, component.headers.get("content-type", "").startswith("text/javascript"),
+            b"<template>" in component.body) == (HTTPStatus.OK, True, False), component.body
+    assert (styles.status, b"--color-bg" in styles.body, b"@theme" in styles.body) == (HTTPStatus.OK, True, False), styles.body
 
 def test_memory__when_a_record_is_committed_on_the_host__then_the_page_answers_it_without_a_restart(stack):
     memory = stack.project / MEMORY_FOLDER
