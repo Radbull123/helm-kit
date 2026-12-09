@@ -35,7 +35,8 @@ const EVERY_TYPE_CHIP = 'All';
 const ALL_CHIP = 'all';
 
 /** The rows' read and each counted filter's: the type chips count every waiting record, module and priority leave out only
- * their own filter and need no order, and the label chips keep the order and leave out only the label. */
+ * their own filter and need no order, and the label chips leave out the label: with none chosen they keep the order and so
+ * share the rows' read, with one chosen they drop the order too and, with no other filter, share the type chips' read. */
 export function requestsOf(chosen: WaitingChosen): CountedRequests<WaitingListQuery, WaitingFacet> {
   const rows: WaitingListQuery = {
     reason: chosen.type.length > 0 ? [...chosen.type] : undefined,
@@ -45,7 +46,7 @@ export function requestsOf(chosen: WaitingChosen): CountedRequests<WaitingListQu
     label: chosen.label || undefined,
   };
   return { rows, facets: { type: {}, module: withoutFilter(rows, 'module', 'sort'), priority: withoutFilter(rows, 'priority', 'sort'),
-    label: withoutFilter(rows, 'label') } };
+    label: chosen.label ? withoutFilter(rows, 'label', 'sort') : withoutFilter(rows, 'label') } };
 }
 
 /** The screen's address with some choices changed; an item stays open only when the change names one, as the old links did. */

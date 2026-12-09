@@ -31,6 +31,16 @@ test.each<[string, LocationQuery, Readonly<Record<WaitingFacet, WaitingListQuery
     priority: { reason: ['escalation'], module: 'billing' },
     label: { reason: ['escalation'], module: 'billing', priority: 'P1', sort: 'since' },
   }, 4],
+  // rows {label, sort}, {}, {label}: the label facet drops the order with the label, so it is the type facet's read.
+  ['a label and the oldest first', { label: 'oauth2', order: 'oldest' },
+    { type: {}, module: { label: 'oauth2' }, priority: { label: 'oauth2' }, label: {} }, 3],
+  // rows (also the label facet), {}, {priority}, {module}: with no label the label facet is the rows' own read.
+  ['a module, a priority and the oldest first', { module: 'billing', priority: 'P1', order: 'oldest' }, {
+    type: {},
+    module: { priority: 'P1' },
+    priority: { module: 'billing' },
+    label: { module: 'billing', priority: 'P1', sort: 'since' },
+  }, 4],
   ['only the defaults', {}, { type: {}, module: {}, priority: {}, label: {} }, 1],
   ['the oldest first', { order: 'oldest' }, { type: {}, module: {}, priority: {}, label: { sort: 'since' } }, 2],
   ['a label chosen', { label: 'oauth2' }, { type: {}, module: { label: 'oauth2' }, priority: { label: 'oauth2' }, label: {} }, 2],
