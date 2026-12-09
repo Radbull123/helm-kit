@@ -9,8 +9,9 @@ from typing import Any
 from harness_control_plane.api.owner_replies import OPEN_QUESTION, ReplyTargetReply, ReplyType
 from harness_control_plane.api.replies import RecordRef, WaitingEntry, WaitingReason, WaitingReply
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.services.listing import FilterRule, ListingRules, SortColumn, carries_label, module_is, priority_is
-from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, Kind, MemoryIndex, Record, text_list
+from harness_control_plane.services.listing import (FilterRule, ListingRules, SortColumn, carries_label, listed, module_is,
+                                                    priority_is)
+from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, Kind, MemoryIndex, MemoryReader, Record, text_list
 from harness_control_plane.services.record_keys import (PENDING_REVIEW, created_day, is_open_question,
                                                         priority_group_rank)
 from harness_control_plane.services.records import record_reply
@@ -198,3 +199,17 @@ def owner_target(index: MemoryIndex, record_id: str) -> ReplyTargetReply | None:
     if record is not None and is_open_question(record):
         return target_reply(index, OPEN_QUESTION, record, record)
     return None
+
+
+class WaitingService:
+    """What waits for the owner, and what an owner reply to a record binds to, each from one snapshot."""
+
+    def __init__(self, reader: MemoryReader) -> None:
+        self.reader = reader
+
+    async def waiting(self, query: FrozenModel, rules: ListingRules) -> WaitingReply:
+        index = await self.reader.current()
+        return waiting_reply(index, listed(waiting_records(index), query, rules))
+
+    async def reply_target(self, record_id: str) -> ReplyTargetReply | None:
+        return owner_target(await self.reader.current(), record_id)

@@ -9,7 +9,7 @@ from harness_control_plane.api.replies import (AcceptanceRef, AnswerReply, Colle
                                               ReloadFailureReply, Section, SettingsReply)
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.listing import ListingRules, listed
-from harness_control_plane.services.memory_port import ACCEPTANCE_ID_IN_TEXT, Kind, MemoryIndex, Record, ReloadFailure
+from harness_control_plane.services.memory_port import ACCEPTANCE_ID_IN_TEXT, Kind, MemoryIndex, MemoryReader, Record, ReloadFailure
 from harness_control_plane.services.record_keys import ticket_key
 from harness_control_plane.settings import WebSettings
 
@@ -120,3 +120,38 @@ def memory_reply(name: str, index: MemoryIndex, loaded_at: float, failure: Reloa
 
 def settings_reply(settings: WebSettings) -> SettingsReply:
     return SettingsReply(pr_url_base=settings.pr_url_base, pr_repo_name=settings.pr_repo_name)
+
+
+class RecordElsewhere(FrozenModel):
+    """A record asked for under another kind: where it lives instead."""
+
+    kind: Kind
+    id: str
+
+
+class RecordService:
+    """A record, a list of records or the memory read, each answered from one snapshot."""
+
+    def __init__(self, reader: MemoryReader, memory_name: str) -> None:
+        self.reader = reader
+        self.memory_name = memory_name
+
+    async def collection(self, kind: Kind, query: FrozenModel, rules: ListingRules) -> CollectionReply:
+        return collection_reply(await self.reader.current(), kind, query, rules)
+
+    async def search(self, query: FrozenModel, rules: ListingRules) -> CollectionReply:
+        return records_reply(await self.reader.current(), query, rules)
+
+    async def record(self, kind: Kind, record_id: str) -> RecordReply | RecordElsewhere | None:
+        index = await self.reader.current()
+        found = index.records.get(record_id)
+        if found is None:
+            return None
+        if found.kind != kind:
+            return RecordElsewhere(kind=found.kind, id=found.id)
+        return record_reply(index, found)
+
+    async def memory(self) -> MemoryReply:
+        index = await self.reader.current()  # first, so a read due now is the one named
+        status = self.reader.status()
+        return memory_reply(self.memory_name, index, status.loaded_at, status.failure)

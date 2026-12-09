@@ -8,10 +8,11 @@ from typing import Annotated, Never, Self
 from fastapi import Depends, HTTPException, Request
 
 from harness_control_plane.api.owner_gate import SESSION_REFUSED, OwnerGate, OwnerRequest
-from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.sessions import OwnerSession
 from harness_control_plane.services.owner_actions import OwnerActions
+from harness_control_plane.services.records import RecordService
+from harness_control_plane.services.waiting import WaitingService
 from harness_control_plane.settings import WebSettings
 
 METHOD_NOT_ALLOWED = 405
@@ -24,7 +25,8 @@ class Providers(FrozenModel):
     """One coroutine per part of a launch, which main.py binds over its slot and the routers depend on."""
 
     settings: Callable[[], Awaitable[WebSettings]]
-    reader: Callable[[], Awaitable[IndexCache]]
+    records: Callable[[], Awaitable[RecordService]]
+    waiting: Callable[[], Awaitable[WaitingService]]
     owner_gate: Callable[[], Awaitable[OwnerGate | None]]
     owner_actions: Callable[[], Awaitable[OwnerActions | None]]
 
@@ -34,7 +36,7 @@ class Providers(FrozenModel):
         async def no_launch() -> Never:
             raise RuntimeError(UNBOUND)
 
-        return cls(settings=no_launch, reader=no_launch, owner_gate=no_launch, owner_actions=no_launch)
+        return cls(settings=no_launch, records=no_launch, waiting=no_launch, owner_gate=no_launch, owner_actions=no_launch)
 
 
 class GateDependencies(FrozenModel):

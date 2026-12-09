@@ -31,6 +31,8 @@ from harness_control_plane.owner.sessions import SessionStore
 from harness_control_plane.owner.unlock import UnlockCodes
 from harness_control_plane.services.owner_actions import OwnerActions
 from harness_control_plane.services.owner_port import OwnerRunner
+from harness_control_plane.services.records import RecordService
+from harness_control_plane.services.waiting import WaitingService
 from harness_control_plane.settings import WebSettings
 
 LAUNCH_NONCE_BYTES = 32
@@ -59,6 +61,8 @@ class LaunchParts(FrozenModel):
     settings: WebSettings
     origin: PublicOrigin
     reader: IndexCache
+    records: RecordService
+    waiting: WaitingService
     owner_gate: OwnerGate | None
     runner: OwnerRunner | None
     owner_actions: OwnerActions | None
@@ -112,8 +116,8 @@ def compose(inputs: LaunchInputs, reader: IndexCache, runner: OwnerRunner | None
                                codes=UnlockCodes(owner_key), log=log, clock=clock, origin=inputs.origin)
         chosen_runner = runner if runner is not None else CliRunner(owner_key, settings.memory_root, harness_py=inputs.layout.harness_py)
         owner_actions = OwnerActions(runner=chosen_runner, reader=reader, confirm_key=launch_keys.confirm, log=log, clock=clock)
-    return LaunchParts(settings=settings, origin=inputs.origin, reader=reader, owner_gate=owner_gate, runner=chosen_runner,
-                       owner_actions=owner_actions)
+    return LaunchParts(settings=settings, origin=inputs.origin, reader=reader, records=RecordService(reader, settings.memory_root.name),
+                       waiting=WaitingService(reader), owner_gate=owner_gate, runner=chosen_runner, owner_actions=owner_actions)
 
 
 def providers_over(slot: LaunchSlot) -> Providers:
@@ -121,8 +125,11 @@ def providers_over(slot: LaunchSlot) -> Providers:
     async def settings() -> WebSettings:
         return slot.require().settings
 
-    async def reader() -> IndexCache:
-        return slot.require().reader
+    async def records() -> RecordService:
+        return slot.require().records
+
+    async def waiting() -> WaitingService:
+        return slot.require().waiting
 
     async def owner_gate() -> OwnerGate | None:
         return slot.require().owner_gate
@@ -130,7 +137,7 @@ def providers_over(slot: LaunchSlot) -> Providers:
     async def owner_actions() -> OwnerActions | None:
         return slot.require().owner_actions
 
-    return Providers(settings=settings, reader=reader, owner_gate=owner_gate, owner_actions=owner_actions)
+    return Providers(settings=settings, records=records, waiting=waiting, owner_gate=owner_gate, owner_actions=owner_actions)
 
 
 def create_app(settings: WebSettings | None = None, *, layout: HarnessLayout | None = None, runner: OwnerRunner | None = None,

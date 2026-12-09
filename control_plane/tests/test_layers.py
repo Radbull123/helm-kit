@@ -6,12 +6,20 @@ as test_no_html.py reads it, so an import or a state access inside a branch no r
 
 import ast
 import fnmatch
+import inspect
 import shutil
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
+from typing import Annotated
 
 import pytest
+from fastapi import APIRouter, Depends
+from fastapi.dependencies.models import Dependant
+from fastapi.routing import APIRoute
 
 from control_plane.tests.control_plane_runs import REPOSITORY_ROOT
+from harness_control_plane.api.dependencies import Providers
+from harness_control_plane.api.routers import api_routers
 from harness_control_plane.models import FrozenModel
 
 CONTROL_PLANE_PACKAGE = REPOSITORY_ROOT / "control_plane" / "src" / "harness_control_plane"
@@ -51,7 +59,9 @@ DATA_LAYER = Layer(members=("memory/*", "owner/runner.py"), forbidden=(*WEB_FRAM
 SHARED_LAYER = Layer(members=SHARED_MODULES, forbidden=(*WEB_FRAMEWORKS, "api", "services", "memory", "owner"), allowed=("owner.keys",))
 SERVICE_LAYER = Layer(members=("services/*", "owner/*"), excluded=("owner/runner.py", "owner/mint.py"),
                       forbidden=(*WEB_FRAMEWORKS, "memory", "owner.runner", "api"), allowed=MODEL_MODULE_NAMES)
-LAYERS = (MODEL_LAYER, DATA_LAYER, SHARED_LAYER, SERVICE_LAYER)
+INTERFACE_LAYER = Layer(members=("api/*", "owner/mint.py"), excluded=MODEL_MODULES, forbidden=("memory", "owner.runner"),
+                        allowed=("memory.redact", "memory.rectag"))
+LAYERS = (MODEL_LAYER, DATA_LAYER, SHARED_LAYER, SERVICE_LAYER, INTERFACE_LAYER)
 COMPOSITION_ROOT = "main.py"
 MIDDLEWARE_MODULE = "api/middleware.py"
 STATE_NAMES = frozenset({"state", "app"})
@@ -138,6 +148,8 @@ PLANTED = [
     ]),
     pytest.param("services/planted.py", "class Planted:\n    def read(self):\n        return self.app\n",
                  ["services/planted.py touches app state"], id="self.app in a service"),
+    pytest.param("api/planted.py", "import harness_control_plane.memory.reader\n", ["api/planted.py imports memory.reader"],
+                 id="a router module that imports the memory reader"),
 ]
 
 
@@ -148,3 +160,36 @@ def test_control_plane_modules__when_their_source_is_read__then_each_imports_and
     package = CONTROL_PLANE_PACKAGE if source is None else planted(tmp_path, module_path, source)
 
     assert breaches(package) == found
+
+
+def calls_of(dependant: Dependant) -> Iterator[Callable[..., object]]:
+    yield dependant.call
+    for dependency in dependant.dependencies:
+        yield from calls_of(dependency)
+
+
+def plain_functions(routers: Iterable[APIRouter]) -> list[str]:
+    """Every handler and dependency a route runs that is a plain function, which FastAPI would run in its thread pool."""
+    return sorted({call.__name__ for router in routers for route in router.routes if isinstance(route, APIRoute)
+                   for call in calls_of(route.dependant) if not inspect.iscoroutinefunction(call)})
+
+
+def planted_dependency() -> None:
+    return None
+
+
+async def planted_route(planted: Annotated[None, Depends(planted_dependency)]) -> None:
+    return planted
+
+
+def planted_router() -> APIRouter:
+    """At module level, beside the module's own globals, so FastAPI resolves the dependency whatever this file imports."""
+    router = APIRouter()
+    router.add_api_route("/planted", planted_route)
+    return router
+
+
+@pytest.mark.parametrize(("extra", "found"), [((), []), ((planted_router(),), ["planted_dependency"])],
+                         ids=["the API's routers", "a planted router with a plain dependency"])
+def test_api_routes__when_their_handlers_and_dependencies_are_read__then_every_one_is_a_coroutine_function(extra, found):
+    assert plain_functions((*api_routers(Providers.unbound()), *extra)) == found

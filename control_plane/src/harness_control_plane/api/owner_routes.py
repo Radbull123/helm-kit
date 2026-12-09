@@ -1,5 +1,6 @@
 """The owner's routes under /api/owner, on the one OwnerGate: every check runs at the endpoint, on every call, in the
-fixed order, and no route declares a body, so FastAPI reads none before the session is checked. Only `harness owner` writes."""
+fixed order, and no route declares a body, so FastAPI reads none before the session is checked. Only `harness owner` writes.
+/api/access sits beside them: whether owner writes are on, for every screen."""
 
 from datetime import UTC, datetime
 from typing import Annotated
@@ -13,9 +14,11 @@ from harness_control_plane.api.owner_forms_doc import LOCK_FORM, PREVIEW_FORM, U
 from harness_control_plane.api.owner_gate import UNLOCK_REFUSALS, OwnerGate, OwnerRequest
 from harness_control_plane.api.owner_replies import OwnerSessionReply, PreviewReply, ReplyTargetReply
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES, problem_response, problem_responses
-from harness_control_plane.api.responses import REC_TAG_FIELD, OwnerJSONResponse
-from harness_control_plane.memory.cache import IndexCache
+from harness_control_plane.api.replies import AccessReply
+from harness_control_plane.api.responses import REC_TAG_FIELD, OwnerJSONResponse, ScrubbedJSONResponse
+from harness_control_plane.api.routes import API_PREFIX
 from harness_control_plane.owner.forms import CONFIRM_FIELD, CSRF_FIELD, owner_form, unlock_code
+from harness_control_plane.owner.keys import ENV_FILE_NAME
 from harness_control_plane.owner.refusal import (
     HTTP_BAD_REQUEST,
     HTTP_CONFLICT,
@@ -29,9 +32,10 @@ from harness_control_plane.owner.refusal import (
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession
 from harness_control_plane.services.owner_actions import OwnerActions
 from harness_control_plane.services.owner_port import CliResult
-from harness_control_plane.services.waiting import owner_target
+from harness_control_plane.services.waiting import WaitingService
+from harness_control_plane.settings import WebSettings, shown_from_home
 
-OWNER_API_PREFIX = "/api/owner"
+OWNER = "/owner"
 # What any owner POST can be refused for besides every route's 403 and 405: its form, its length, its size, its type, its rate.
 POST_REFUSALS = (HTTP_BAD_REQUEST, HTTP_LENGTH_REQUIRED, HTTP_TOO_LARGE, HTTP_UNSUPPORTED_TYPE, HTTP_TOO_MANY)
 LOCK_RESPONSES = problem_responses(POST_REFUSALS)
@@ -63,21 +67,30 @@ def cli_refusal(result: CliResult) -> Response:
     return problem_response(HTTP_CONFLICT, reason=CLI_REFUSED, detail=result.reason)
 
 
-def owner_api_router(providers: Providers, gates: GateDependencies) -> APIRouter:
+def owner_access_router(providers: Providers, gates: GateDependencies) -> APIRouter:
     OwnerRequestDep = Annotated[OwnerRequest, Depends(gates.write_gate)]
     UnlockFieldsDep = Annotated[dict[str, str], Depends(gates.unlock_gate)]
     OwnerGateDep = Annotated[OwnerGate, Depends(gates.require_owner_gate)]
     OwnerReadDep = Annotated[OwnerGate, Depends(gates.owner_read_gate)]
     OwnerActionsDep = Annotated[OwnerActions, Depends(gates.owner_actions)]
-    ReaderDep = Annotated[IndexCache, Depends(providers.reader)]
-    router = APIRouter(prefix=OWNER_API_PREFIX, default_response_class=OwnerJSONResponse, responses=PROBLEM_RESPONSES)
+    WaitingDep = Annotated[WaitingService, Depends(providers.waiting)]
+    LaunchGate = Annotated[OwnerGate | None, Depends(providers.owner_gate)]
+    SettingsDep = Annotated[WebSettings, Depends(providers.settings)]
+    router = APIRouter(prefix=API_PREFIX, default_response_class=OwnerJSONResponse, responses=PROBLEM_RESPONSES)
 
-    @router.get("/session", response_model=OwnerSessionReply, responses=SESSION_RESPONSES)
+    @router.get("/access", response_class=ScrubbedJSONResponse)
+    async def access(owner_gate: LaunchGate, web_settings: SettingsDep) -> AccessReply:
+        """Answers on every local host, so a screen anywhere can say where the owner unlocks; it reads no cookie and carries no token."""
+        if owner_gate is not None:
+            return AccessReply(writes="on", env_file=None)
+        return AccessReply(writes="off", env_file=shown_from_home(web_settings.workspace_root / ENV_FILE_NAME))
+
+    @router.get(f"{OWNER}/session", response_model=OwnerSessionReply, responses=SESSION_RESPONSES)
     async def read_owner_session(request: Request, owner_gate: OwnerReadDep) -> Response:
         """This browser's login, for a same-origin fetch on the owner host."""
         return owner_reply(session_reply(owner_gate, owner_gate.session_of(request)), CSRF_ONLY)
 
-    @router.post("/unlock", response_model=OwnerSessionReply, responses=UNLOCK_RESPONSES, openapi_extra=form_body(UNLOCK_FORM))
+    @router.post(f"{OWNER}/unlock", response_model=OwnerSessionReply, responses=UNLOCK_RESPONSES, openapi_extra=form_body(UNLOCK_FORM))
     async def start_login(request: Request, fields: UnlockFieldsDep, owner_gate: OwnerGateDep) -> Response:
         """The first valid code wins: the reply is the new login, its cookie set; a refused code names why, and no CSRF is asked of it."""
         outcome = await owner_gate.log_in(request, await owner_gate.parsed(request, unlock_code, fields))
@@ -87,7 +100,7 @@ def owner_api_router(providers: Providers, gates: GateDependencies) -> APIRouter
         owner_gate.set_login_cookie(reply, outcome.session)
         return reply
 
-    @router.post("/lock", response_model=OwnerSessionReply, responses=LOCK_RESPONSES, openapi_extra=form_body(LOCK_FORM))
+    @router.post(f"{OWNER}/lock", response_model=OwnerSessionReply, responses=LOCK_RESPONSES, openapi_extra=form_body(LOCK_FORM))
     async def end_login(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep) -> Response:
         """Ends this login and clears its cookie."""
         await owner_gate.log_out(request, owner.session)
@@ -95,7 +108,7 @@ def owner_api_router(providers: Providers, gates: GateDependencies) -> APIRouter
         owner_gate.clear_login_cookie(reply)
         return reply
 
-    @router.post("/previews", response_model=PreviewReply, responses=ACTION_RESPONSES, openapi_extra=form_body(PREVIEW_FORM))
+    @router.post(f"{OWNER}/previews", response_model=PreviewReply, responses=ACTION_RESPONSES, openapi_extra=form_body(PREVIEW_FORM))
     async def make_preview(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, actions: OwnerActionsDep) -> Response:
         """A dry run of the owner's action, and a confirm token bound to this login, this action and this preview."""
         form = await owner_gate.parsed(request, owner_form, owner.fields)
@@ -104,7 +117,7 @@ def owner_api_router(providers: Providers, gates: GateDependencies) -> APIRouter
             return cli_refusal(outcome.result)
         return owner_reply(PreviewReply(result=outcome.result, confirm=outcome.confirm), CONFIRM_ONLY)
 
-    @router.post("/writes", response_model=CliResult, responses=ACTION_RESPONSES, openapi_extra=form_body(WRITE_FORM))
+    @router.post(f"{OWNER}/writes", response_model=CliResult, responses=ACTION_RESPONSES, openapi_extra=form_body(WRITE_FORM))
     async def make_write(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, actions: OwnerActionsDep) -> Response:
         """The confirm token is spent before the CLI runs, so a double click writes once; memory is read again after every write the
         gate admitted, before either answer, so the next read shows what the CLI saw."""
@@ -112,11 +125,11 @@ def owner_api_router(providers: Providers, gates: GateDependencies) -> APIRouter
         result = await actions.write(request.url.path, owner.session, form)
         return cli_refusal(result) if result.status == "refused" else owner_reply(result)
 
-    @router.get("/targets/{record_id}", response_model=ReplyTargetReply, responses=RECORD_PROBLEM_RESPONSES,
+    @router.get(f"{OWNER}/targets/{{record_id}}", response_model=ReplyTargetReply, responses=RECORD_PROBLEM_RESPONSES,
                 dependencies=[Depends(gates.owner_target_gate)])
-    async def read_target(record_id: str, reader: ReaderDep) -> Response:
+    async def read_target(record_id: str, waiting: WaitingDep) -> Response:
         """What an owner reply to this record binds to; a record nothing binds to is not found and leaves no log line."""
-        target = owner_target(reader.current(), record_id)
+        target = await waiting.reply_target(record_id)
         if target is None:
             raise HTTPException(status_code=HTTP_404_NOT_FOUND)
         return owner_reply(target, REC_TAG_ONLY)

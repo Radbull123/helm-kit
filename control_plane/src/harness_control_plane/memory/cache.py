@@ -9,7 +9,7 @@ from typing import Protocol
 
 from harness_control_plane.memory.created import FeatureDates
 from harness_control_plane.memory.loader import IndexLoader
-from harness_control_plane.services.memory_port import MemoryIndex, ReloadFailure
+from harness_control_plane.services.memory_port import MemoryIndex, ReadStatus, ReloadFailure
 from harness_control_plane.settings import IdVocabulary, WebSettings
 
 STOP_JOIN_SECONDS = 5.0
@@ -37,7 +37,7 @@ class IndexCache:
         self.loaded_at = self.checked_at = clock()
         self.failure: ReloadFailure | None = None
 
-    def current(self) -> MemoryIndex:
+    async def current(self) -> MemoryIndex:
         """With a live refresher this is a plain read. Without one (lifespan off) the request that finds the index due checks, unless another request already is."""
         if self.refresh_seconds == 0:
             with self.reload_lock:
@@ -54,6 +54,9 @@ class IndexCache:
             self.check_and_reload(full=False)
         finally:
             self.reload_lock.release()
+
+    def status(self) -> ReadStatus:
+        return ReadStatus(loaded_at=self.loaded_at, failure=self.failure)
 
     async def refresh(self) -> None:
         """The services' port while the cache still runs its check on the caller's thread."""
