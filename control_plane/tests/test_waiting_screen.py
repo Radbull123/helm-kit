@@ -1,5 +1,6 @@
-"""The Waiting screen in a real, headless browser, through the real launcher: Vue draws it at /waiting from /api/waiting,
-which filtered the list on the server. Every count is written by hand from waiting_memory.py."""
+"""The Waiting screen in a real, headless browser, through the API and Vite started as the containers run them: Vue draws
+it at /waiting from /api/waiting, which filtered the list on the server. Every count is written by hand from
+waiting_memory.py."""
 
 from __future__ import annotations
 

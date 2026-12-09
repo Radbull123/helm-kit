@@ -1,6 +1,6 @@
-"""The five list screens in a real, headless browser, through the real launcher: Vue draws each at its address from
-collection replies the server filtered, and a chip counts what choosing it shows. Every count is written by hand from
-list_memory.py."""
+"""The five list screens in a real, headless browser, through the API and Vite started as the containers run them: Vue
+draws each at its address from collection replies the server filtered, and a chip counts what choosing it shows. Every
+count is written by hand from list_memory.py."""
 
 from __future__ import annotations
 

@@ -581,6 +581,7 @@ Intake runs on the interactive Claude login of the profile. It reads the sources
 | `harness web` or `harness web unlock` with an argument | Refused before anything starts or is written, exit 2: `harness web: <args> is not an option; harness web and harness web unlock take none (HELM_WEB_PORT and HELM_API_PORT choose the ports)` |
 | `<project>/.harness/project.json` cannot be read | Exit 1, before compose runs: `harness web: <the file's sentence>`, the sentence naming the file, as in `ProjectSettingsError: <file>: not valid JSON (…)` |
 | git has no identity for the memory | Compose refuses: `git has no user.name for the memory; set it with: git config --global user.name NAME`, or the same for `user.email` |
+| A `"` or `\` in git's `user.name` or `user.email`, or in the memory's path | The api container's git config holds each inside double quotes, where git drops a `"` and reads a `\` as an escape: `Mira "M" Example` commits as `Mira M Example` without a word, and a `\` before a letter git knows no escape for makes it refuse the config, so every owner write fails. *(seen in the change's review probes)* |
 | A project the kit did not install, with no `.harness/project.json` | Docker refuses to mount it and names `.harness/project.json` |
 | A port is taken | Docker refuses to start the stack; choose another with `HELM_WEB_PORT` or `HELM_API_PORT` |
 | One container exits while the Control Plane runs | Compose stops the other; the API's last line shows above |

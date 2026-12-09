@@ -1,4 +1,5 @@
-"""The record screen in a real, headless browser, through the real launcher: Vue draws a record from the API's replies."""
+"""The record screen in a real, headless browser, through the API and Vite started as the containers run them: Vue draws
+a record from the API's replies."""
 
 from __future__ import annotations
 
