@@ -7,6 +7,10 @@ import { reply } from './replyFixtures';
 const BLOCKS: RecordLabel = { text: 'blocks', hue: 'red' };
 const NUMBERING: RecordLabel = { text: 'numbering', hue: 'plain' };
 const INVOICES: RecordLabel = { text: 'invoices', hue: 'plain' };
+const MAJOR: RecordLabel = { text: 'major', hue: 'purple' };
+const OAUTH2: RecordLabel = { text: 'oauth2', hue: 'plain' };
+const CONTROL_PLANE: RecordLabel = { text: 'control-plane', hue: 'plain' };
+const BILLING: RecordLabel = { text: 'billing', hue: 'plain' };
 
 test.each<[string, RecordReply, readonly RecordLabel[]]>([
   ['blocking written "true" and two tags', reply('question', { blocking: 'true', tags: ['numbering', 'invoices'] }), [BLOCKS, NUMBERING, INVOICES]],
@@ -14,6 +18,11 @@ test.each<[string, RecordReply, readonly RecordLabel[]]>([
   ['no blocking and tags written as one text', reply('question', { tags: 'numbering, invoices' }), [NUMBERING, INVOICES]],
   ['neither', reply('decision', {}), []],
   ['a decision with blocking written "true"', reply('decision', { blocking: 'true' }), []],
+  ['a task with two labels and severity major', reply('task', { labels: ['oauth2', 'control-plane'], severity: 'major' }), [MAJOR, OAUTH2, CONTROL_PLANE]],
+  ['a task with neither labels nor severity', reply('task', { labels: null, severity: null }), []],
+  ['a task with a severity no hue names', reply('task', { severity: 'blocker' }), [{ text: 'blocker', hue: 'plain' }]],
+  ['a task with labels written as one text', reply('task', { labels: 'oauth2, billing' }), [OAUTH2, BILLING]],
+  ['a question with a severity written', reply('question', { severity: 'major', tags: ['invoices'] }), [INVOICES]],
 ])('labelsOf__when_the_record_holds_%s__then_its_labels_are_read_as_written', (_case, record, labels) => {
   expect(labelsOf(record)).toEqual(labels);
 });

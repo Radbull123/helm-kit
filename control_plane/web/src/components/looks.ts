@@ -54,6 +54,8 @@ export const LABEL_LOOKS: Readonly<Record<LabelHue, string>> = {
   blue: 'bg-s-blue text-on-solid',
   red: 'bg-s-red text-on-solid',
 };
+/** A task's severity chip hue per severity; any other severity is drawn plain. */
+export const SEVERITY_HUES: Readonly<Record<string, LabelHue>> = { critical: 'red', major: 'purple', minor: 'blue', trivial: 'green' };
 /** A button's shape without its display (for a link that is hidden at some widths), and its look (BTN_BASE adds an inline block); a link takes them too, to look like a quiet button. */
 export const BTN_SHAPE = 'cursor-pointer whitespace-nowrap rounded-lg border px-3.5 py-1.5 text-[13px] leading-[1.4] no-underline '
   + 'hover:no-underline aria-disabled:pointer-events-none aria-disabled:opacity-35';
