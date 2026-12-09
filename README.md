@@ -468,7 +468,7 @@ No row leaves the write guard off: with no usable `harness/.venv`, the guard and
 | Later: no `uv` on PATH and none at `~/.local/bin/uv`, an intake run | `intake: uv not found on PATH or at ~/.local/bin/uv`, exit 127 |
 
 - `harness web` does not use `uv`: the Control Plane runs in Docker.
-- Install makes `harness/.venv` with the groups the release's `pyproject.toml` lists in `[tool.uv] default-groups` (`control-pane` and `intake`). Intake runs from it; the `dev` group, the test tools, never reaches a project.
+- Install makes `harness/.venv` with the groups the release's `pyproject.toml` lists in `[tool.uv] default-groups` (`control-pane` and `intake`). The harness command, the hooks and intake run from it; the control plane runs from its API image instead. The `dev` group, the test tools, never reaches a project.
 - Without `uv`, the CLI, the hooks, the records and the Control Plane still work. Only intake stops.
 
 ### jq
