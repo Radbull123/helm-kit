@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-HARNESS_ROOT = Path(__file__).resolve().parent.parent
+HARNESS_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = HARNESS_ROOT.parent
 MEMORY_ROOT_ENV = "HARNESS_MEMORY_ROOT"
 GENERIC_MEMORY_FOLDER_NAME = "helm-memory"
