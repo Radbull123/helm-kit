@@ -963,3 +963,36 @@ def test_upgrade__when_harness_venv_cannot_start_and_uv_cannot_rebuild_it__then_
     assert (project / ".harness" / "install.json").read_bytes() == record_before
     assert (project / ".claude" / "settings.local.json").read_bytes() == settings_before
     assert harness_head(project, install_environ) == head_before
+
+
+class EnvironmentBrokenAfterSync(ToolRunner):
+    """Every tool runs for real, but the interpreter uv just built stops starting, so the harness command that runs on
+    it gives no answer: a rebuild that succeeded and still leaves no baseline."""
+
+    def __init__(self, environ: dict[str, str], project: Path) -> None:
+        super().__init__(environ)
+        self.project = project
+
+    def run(self, command, *arguments, **options) -> CommandResult:
+        result = super().run(command, *arguments, **options)
+        if tuple(command[:2]) == ("uv", "sync") and result.ok:
+            give_environment(self.project, EXITS_ONE)
+        return result
+
+
+def test_upgrade__when_harness_venv_is_rebuilt_but_doctor_still_gives_no_baseline__then_it_fails_with_the_rebuild_kept(
+    installed_host_project, released_kit, install_environ
+):
+    project = installed_host_project
+    without_environment(project)
+    tag_release(released_kit, install_environ, SECOND_STANDARD, NEXT_RELEASE)
+    record_before = (project / ".harness" / "install.json").read_bytes()
+    outcome = run_helm_kit(
+        ["upgrade", "--project", str(project)],
+        install_environ,
+        released_kit,
+        runner=EnvironmentBrokenAfterSync(install_environ, project),
+    )
+    assert outcome.exit_code == 1, outcome.text
+    assert "harness/.venv was rebuilt at the installed release; nothing else was written" in outcome.text
+    assert (project / ".harness" / "install.json").read_bytes() == record_before

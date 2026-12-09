@@ -101,9 +101,7 @@ CLOSING_FACT_JOINER = "; "
 PROJECT_FILE_APPLIED = ".harness/project.json applied: auto-compact {state}"
 FRONT_END_REPAIRED = "{folder} was missing and is now installed"
 ENVIRONMENT_REBUILT = "harness/.venv was unusable and is rebuilt"
-ENVIRONMENT_NOT_REBUILT = (
-    "harness/.venv is still unusable; the install record, the settings file and the release are as they were"
-)
+ENVIRONMENT_NOT_REBUILT = "the install record, the settings file and the release are as they were"
 ENVIRONMENT_REBUILT_ONLY = "harness/.venv was rebuilt at the installed release; nothing else was written"
 APPLY_UNDONE = "the settings file and the install record are as they were"
 FRONT_END_ABSENT_AGAIN = "{folder} is absent again, as before the upgrade"
@@ -544,8 +542,7 @@ class Installer:
     def _apply_project_file(self, project: ProjectParts, target: Tag) -> Result:
         """Upgrade at the release a project stands on: nothing moves, but `.harness/project.json` may ask for what the
         wiring does not hold yet (the auto-compact switch), the front end's packages may be missing, and `harness/.venv`
-        may be unusable; a kit run is
-        the only thing that writes a settings file or runs npm."""
+        may be unusable; a kit run is the only thing that writes a settings file, runs npm or rebuilds `.venv`."""
         wiring = checked_out_wiring(project.clone.path)
         wiring_applied = project.wiring.is_applied(wiring, project.record)
         front_end_missing = project.front_end.is_missing()

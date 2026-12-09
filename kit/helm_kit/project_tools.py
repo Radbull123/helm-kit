@@ -23,11 +23,14 @@ UV_TABLE_PATH = ("tool", "uv")
 DEFAULT_GROUPS_KEY = "default-groups"
 UV_SYNC_COMMAND = ("uv", "sync", "--locked")
 VENV_FOLDER = ".venv"
-VENV_PYTHON_PATH = ".venv/bin/python"
+VENV_PYTHON_PATH = f"{VENV_FOLDER}/bin/python"
 # Starts the interpreter and reads nothing, so it fails only when the interpreter itself cannot start.
 PYTHON_STARTS_ARGUMENTS = ("-I", "-c", "")
 ENVIRONMENT_STILL_UNUSABLE = "harness/.venv is still unusable"
-VENV_NOT_REMOVED = "{venv} could not be removed: {error}"
+VENV_NOT_REMOVED = (
+    "{venv} could not be removed: {error}; remove it yourself (a link: remove the link, or point it at an environment "
+    "that starts), then run helm-kit upgrade again"
+)
 # A shell that forces colour (FORCE_COLOR, CLICOLOR_FORCE) makes uv colour its prefixes, so no line starts with
 # `error:` and its last line, a `hint:`, would stand in for the error. NO_COLOR beats both in uv 0.13.3.
 UV_PLAIN_OUTPUT = {"NO_COLOR": "1"}
@@ -198,6 +201,20 @@ def declared_groups(project_text: str, origin: str) -> tuple[str, ...]:
     return tuple(listed)
 
 
+def removal_failure(folder: Path) -> str | None:
+    """Removes `folder` and returns None, also when it is already gone; otherwise the reason it stays.
+
+    rmtree refuses a link with a bare message in `args` and no system reason in `strerror`.
+    """
+    try:
+        shutil.rmtree(folder)
+    except FileNotFoundError:
+        return None
+    except OSError as error:
+        return error.strerror or error.args[0]
+    return None
+
+
 class HarnessEnvironment:
     """The one Python environment of a project, `harness/.venv`, made from the release's own project files.
 
@@ -252,16 +269,13 @@ class HarnessEnvironment:
         """Takes `.venv` away and syncs it again, and returns the groups installed.
 
         uv recreates a missing environment, or one whose python is a dangling link, but fails on an interpreter that is
-        there and does not start, so the folder goes first. A `.venv` that is itself a link is not removed: the step
-        fails naming it, as for `node_modules`.
+        there and does not start, so the folder goes first. A `.venv` that is a live link is not removed: the step fails
+        naming it, as for `node_modules`. A dangling link is left as it is, and uv's own error fails the step.
         """
         try:
-            try:
-                shutil.rmtree(self.venv)
-            except FileNotFoundError:
-                pass
-            except OSError as error:
-                raise StepFailed(VENV_NOT_REMOVED.format(venv=self.venv, error=error.strerror or error.args[0])) from error
+            reason = removal_failure(self.venv)
+            if reason:
+                raise StepFailed(VENV_NOT_REMOVED.format(venv=self.venv, error=reason))
             return self.sync()
         except StepFailed as failure:
             raise StepFailed(f"{failure}; {ENVIRONMENT_STILL_UNUSABLE}") from failure
@@ -315,18 +329,14 @@ class FrontEndPackages:
 
         The message may use `{folder}`, `{folder_in_command}` (shell-quoted) and `{error}`.
         """
-        try:
-            shutil.rmtree(self.node_modules)
-        except FileNotFoundError:
-            return
-        except OSError as error:
-            # rmtree refuses a link with a bare message in `args` and no system reason in `strerror`.
-            reason = error.strerror or error.args[0]
+        reason = removal_failure(self.node_modules)
+        if reason:
             # The command is pasted into a shell, so its path is quoted; the sentence keeps the plain path.
-            failure = failure_message.format(
-                folder=self.node_modules, folder_in_command=shlex.quote(str(self.node_modules)), error=reason
+            raise StepFailed(
+                failure_message.format(
+                    folder=self.node_modules, folder_in_command=shlex.quote(str(self.node_modules)), error=reason
+                )
             )
-            raise StepFailed(failure) from error
 
     def _installed_count(self) -> int:
         record_file = self.folder / INSTALLED_PACKAGES_FILE

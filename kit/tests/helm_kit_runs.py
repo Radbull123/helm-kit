@@ -69,7 +69,9 @@ PANE_QUESTION_FILE = "control_plane/src/harness_control_plane/serve_check.py"
 EXECUTABLE_MODE = 0o755
 HARNESS_STAND_IN = """#!/bin/sh
 # A stand-in for the harness command, answering only what the kit asks of it; B27 crosses the real one. Like the real
-# one it runs on the release's own environment, so it answers nothing when harness/.venv cannot start.
+# one it runs on the release's own environment, so it answers nothing when harness/.venv cannot start. Only `doctor`
+# runs the interpreter; `web` is exempt because the real launcher's `web check` is the question that must still be
+# answered, with a reason, when the environment is broken.
 python="$(dirname "$0")/../.venv/bin/python"
 if [ ! -x "$python" ] && [ "$1" != web ]; then
   echo "refused: $python is missing or cannot be started" >&2
