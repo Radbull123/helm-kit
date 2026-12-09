@@ -49,7 +49,8 @@ MODEL_LAYER = Layer(members=MODEL_MODULES, forbidden=(*WEB_FRAMEWORKS, "memory",
                     allowed=(*MODEL_MODULE_NAMES, *PORTS))
 DATA_LAYER = Layer(members=("memory/*", "owner/runner.py"), forbidden=(*WEB_FRAMEWORKS, "api", "services"), allowed=PORTS)
 SHARED_LAYER = Layer(members=SHARED_MODULES, forbidden=(*WEB_FRAMEWORKS, "api", "services", "memory", "owner"), allowed=("owner.keys",))
-SERVICE_LAYER = Layer(members=("services/*",), forbidden=(*WEB_FRAMEWORKS, "memory", "owner.runner", "api"), allowed=MODEL_MODULE_NAMES)
+SERVICE_LAYER = Layer(members=("services/*",), forbidden=(*WEB_FRAMEWORKS, "memory", "owner.runner", "api"),
+                      allowed=MODEL_MODULE_NAMES)
 LAYERS = (MODEL_LAYER, DATA_LAYER, SHARED_LAYER, SERVICE_LAYER)
 
 
