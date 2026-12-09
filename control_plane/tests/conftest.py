@@ -106,7 +106,8 @@ def project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
 
 @pytest.fixture
 def owner_environ(git_environ: dict[str, str]) -> dict[str, str]:
-    """What the owner's terminal holds: this machine's PATH, a home of its own, and the owner key exported."""
+    """The api container's environment as these tests model it: this machine's PATH, a home of its own, and the owner key
+    env_file puts there."""
     return {"PATH": os.environ["PATH"], "HOME": git_environ["HOME"], KEY_NAME: TEST_OWNER_KEY}
 
 

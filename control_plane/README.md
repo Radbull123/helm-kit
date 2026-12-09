@@ -204,6 +204,9 @@ A session's guard hook refuses agent writes under `.harness/`, so make the setti
 **A rollback to a release before this one** leaves this release's stack and images behind.
 *What to do:* remove them with `docker compose -p <name> down --rmi local`, `<name>` being the `helm-cp-…` project `docker compose ls -a` lists.
 
+**`helm-kit uninstall`** leaves the project's `helm-cp-…` containers, network and images behind: the kit runs no docker command.
+*What to do:* remove them with `docker compose -p <name> down --rmi local`, `<name>` from `docker compose ls -a`. It needs no compose file, so it works after `harness/` is gone.
+
 **No network.** `harness web` builds before it starts, and the build may need the network.
 *What to do:* `docker compose -p <name> -f <project>/harness/control_plane/compose.yaml up`, without `--build`, starts the last images, with the `HELM_*` variables `harness web` exports set in the shell; compose names each one that is missing.
 

@@ -1,4 +1,5 @@
-"""The owner key HELM_CONTROL_PLANE_ENCRYPTION_KEY and the purpose keys derived from it; the pane keeps it here and passes it on only to `harness owner`'s environment."""
+"""The owner key HELM_CONTROL_PLANE_ENCRYPTION_KEY and the purpose keys derived from it. compose's env_file puts the key in the
+api container's environment, so the API's git calls inherit it too; `harness owner` gets it in the fresh environment it is given."""
 
 from __future__ import annotations
 
