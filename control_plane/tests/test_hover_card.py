@@ -1,4 +1,4 @@
-"""Hover cards in a real, headless browser, through the real launcher: pointing at a linked id shows the record its own API
+"""Hover cards in a real, headless browser, started as the other browser tests start it: pointing at a linked id shows the record its own API
 address answers, read as body text wherever the link sits."""
 
 from __future__ import annotations
@@ -85,10 +85,10 @@ POINTED_IDS = [
 
 
 def test_hover_card__when_a_record_id_is_pointed_at__then_its_card_shows_the_record_from_the_api(
-    tmp_path, git_environ, owner_environ, start_harness_web, page: Page
+    tmp_path, git_environ, owner_environ, start_control_plane, page: Page
 ):
     project = control_plane_project(tmp_path, git_environ, memory_files=HOVER_MEMORY_FILES)
-    origin = f"http://{LOOPBACK}:{start_harness_web(project, owner_environ).port()}"
+    origin = f"http://{LOOPBACK}:{start_control_plane(project, owner_environ).web_port}"
     laid_out = {}
 
     for pointed in POINTED_IDS:
@@ -105,10 +105,10 @@ def test_hover_card__when_a_record_id_is_pointed_at__then_its_card_shows_the_rec
 
 
 def test_hover_card__when_an_acceptance_id_in_a_text_is_pointed_at__then_its_card_shows_the_item_and_its_task(
-    tmp_path, git_environ, owner_environ, start_harness_web, page: Page
+    tmp_path, git_environ, owner_environ, start_control_plane, page: Page
 ):
     project = control_plane_project(tmp_path, git_environ, memory_files=HOVER_MEMORY_FILES)
-    origin = f"http://{LOOPBACK}:{start_harness_web(project, owner_environ).port()}"
+    origin = f"http://{LOOPBACK}:{start_control_plane(project, owner_environ).web_port}"
 
     page.goto(f"{origin}/questions/Q-team-0001")
     page.locator(QUESTION_TEXT).get_by_role("link", name="AC-TEAM-001").hover(timeout=WAIT_MS)
@@ -120,10 +120,10 @@ def test_hover_card__when_an_acceptance_id_in_a_text_is_pointed_at__then_its_car
 
 
 def test_hover_card__when_the_text_is_longer_than_the_card_holds__then_the_card_keeps_its_bound_and_its_body_scrolls_under_the_wheel(
-    tmp_path, git_environ, owner_environ, start_harness_web, page: Page
+    tmp_path, git_environ, owner_environ, start_control_plane, page: Page
 ):
     project = control_plane_project(tmp_path, git_environ, memory_files=HOVER_MEMORY_FILES)
-    origin = f"http://{LOOPBACK}:{start_harness_web(project, owner_environ).port()}"
+    origin = f"http://{LOOPBACK}:{start_control_plane(project, owner_environ).web_port}"
 
     page.goto(f"{origin}/decisions")
     page.locator(LONG_DECISION_LINK).hover(timeout=WAIT_MS)
@@ -149,10 +149,10 @@ def test_hover_card__when_the_text_is_longer_than_the_card_holds__then_the_card_
 
 
 def test_hover_card__when_the_window_is_shorter_than_the_card__then_it_lies_inside_the_window_and_its_text_is_reached_by_keys(
-    tmp_path, git_environ, owner_environ, start_harness_web, page: Page
+    tmp_path, git_environ, owner_environ, start_control_plane, page: Page
 ):
     project = control_plane_project(tmp_path, git_environ, memory_files=HOVER_MEMORY_FILES)
-    origin = f"http://{LOOPBACK}:{start_harness_web(project, owner_environ).port()}"
+    origin = f"http://{LOOPBACK}:{start_control_plane(project, owner_environ).web_port}"
     page.set_viewport_size(SHORT_WINDOW)
 
     page.goto(f"{origin}/decisions")
