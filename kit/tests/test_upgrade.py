@@ -138,10 +138,19 @@ def rolls_back_to_a_front_end_release(project: Path, kit: Path, environ: dict[st
     return outcomes
 
 
+def upgrades_at_the_installed_front_end_release(project: Path, kit: Path, environ: dict[str, str]) -> list[CommandOutcome]:
+    """Nothing newer to move to: the path on which helm-kit, before the Control Plane moved into compose, installed a
+    missing front end by itself."""
+    outcomes = installs_a_front_end_release(project, kit, environ)
+    outcomes.append(run_helm_kit(["upgrade", "--project", str(project)], environ, kit))
+    return outcomes
+
+
 @pytest.mark.parametrize(
     "moves",
-    [installs_a_front_end_release, upgrades_to_a_front_end_release, rolls_back_to_a_front_end_release],
-    ids=["install", "upgrade", "rollback"],
+    [installs_a_front_end_release, upgrades_to_a_front_end_release, rolls_back_to_a_front_end_release,
+     upgrades_at_the_installed_front_end_release],
+    ids=["install", "upgrade", "rollback", "upgrade at the installed release"],
 )
 def test_command__when_it_lands_on_a_release_with_a_front_end__then_nothing_of_node_runs_on_the_host(
     tmp_path, host_project, released_kit, install_environ, moves

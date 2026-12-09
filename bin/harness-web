@@ -3,7 +3,8 @@
 # (18766, 18767 unset), in the foreground until Ctrl-C. harness web unlock: one owner code, minted in the api container.
 set -eu
 bin="$(cd "$(dirname "$0")" && pwd -P)"
-# bin/project_profiles.py, the one reader of the project file, gives every path below resolved, as the code inside derives it.
+# bin/project_profiles.py, the one reader of the project file, gives the resolved project root and the memory and state folders
+# as that root joined with their names, unresolved, as the code inside derives them.
 folders="$(python3 -I -c 'import pathlib, sys; sys.path.insert(0, sys.argv[1]); import project_profiles as profiles
 try: found = profiles.project_locations(pathlib.Path.home())
 except profiles.ProfilesUnavailable as error: sys.exit(f"harness web: {error}")

@@ -916,8 +916,7 @@ def test_install__when_the_release_is_this_repository__then_its_own_doctor_passe
 
 
 def test_install__when_the_memory_exists__then_it_is_kept_as_it_was(host_project, released_kit, install_environ):
-    """Its memory holds `notes.md` only, which the real control plane refuses; it passes because the fixture's
-    harness is a stand-in."""
+    """Its memory holds `notes.md` only; it passes because the fixture's harness is a stand-in."""
     memory = make_repo(host_project / MEMORY_FOLDER, install_environ, OWNER_NOTES)
     files_before = project_files(memory)
     # project_files leaves a project's own .git/ out, and the memory's hooks and config live there.

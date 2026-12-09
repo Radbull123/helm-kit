@@ -3,9 +3,11 @@ this tree; the stack itself is test_compose_stack.py's."""
 
 from __future__ import annotations
 
+import shutil
+
 import pytest
 
-from control_plane.tests.control_plane_runs import run_unlock
+from control_plane.tests.control_plane_runs import MEMORY_FOLDER, run_unlock
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES
 
 
@@ -20,8 +22,9 @@ def test_unlock__when_there_is_no_owner_key__then_it_prints_no_code_but_where_to
     assert key is None or key not in unlocked.stderr
 
 
-@pytest.mark.parametrize(("settings_text", "named"), [("{not json", "harness-web.json"), ('{"refresh_seconds": -1}', "refresh_seconds")],
-                         ids=["not JSON", "a refused value"])
+@pytest.mark.parametrize(("settings_text", "named"), [("{not json", "harness-web.json"), ('[["refresh_seconds", 1]]', "harness-web.json"),
+                                                      ('{"refresh_seconds": -1}', "refresh_seconds")],
+                         ids=["not JSON", "a JSON list of pairs, not an object", "a refused value"])
 def test_unlock__when_the_settings_file_cannot_be_used__then_it_says_why_in_its_own_words_without_a_traceback(
     project, owner_environ, settings_text, named
 ):
@@ -33,4 +36,17 @@ def test_unlock__when_the_settings_file_cannot_be_used__then_it_says_why_in_its_
 
     assert (unlocked.exit_code, unlocked.stdout) == (1, ""), unlocked
     assert unlocked.stderr.startswith("harness web unlock: ") and named in unlocked.stderr, unlocked
+    assert "Traceback" not in unlocked.stderr, unlocked
+
+
+def test_unlock__when_the_memory_folder_holds_no_memory__then_it_says_so_naming_the_folder_without_a_traceback(project, owner_environ):
+    memory = project / MEMORY_FOLDER
+    (memory / "STANDARD.md").unlink()
+    shutil.rmtree(memory / "modules")
+
+    unlocked = run_unlock(project, owner_environ)
+
+    assert (unlocked.exit_code, unlocked.stdout) == (1, ""), unlocked
+    assert unlocked.stderr.startswith("harness web unlock: "), unlocked
+    assert "memory_root" in unlocked.stderr and str(memory) in unlocked.stderr, unlocked
     assert "Traceback" not in unlocked.stderr, unlocked

@@ -147,7 +147,7 @@ Intake fetches data from the sources the project declares in the intake skill's 
 ### 1.6 What leaves the machine
 
 - `<memory>` and `<project>/harness/` are local git repos. The kit sets each one to refuse a push.
-- Both Control Plane containers are published on `127.0.0.1` only; inside them the servers bind 0.0.0.0, which only those published ports reach.
+- Both Control Plane containers are published on `127.0.0.1` only; inside them the servers bind 0.0.0.0. On Linux, a process on the same machine can also reach both servers at their containers' own addresses on Docker's bridge network, without the published ports.
 - Four host paths reach a container, all in the api one, each at its own host path: `harness/` and `.harness/project.json` read-only, the memory and the state folder read-write. The api container runs as the owner's uid and gid and can change the memory. Every line of `<project>/.env`, the owner key among them, is in that container's environment, where `docker inspect` shows it (D-T-0133). The web container mounts nothing.
 - On Docker Desktop, an owner write made in the Control Plane and a host agent's harness write in the same second can take the same next record id, because the harness's file lock is not shared across Docker Desktop's VM. git's own lock files still guard each commit. Accepted by the owner (D-T-0140). It is reopened if a record id is ever found taken twice, if a second person writes the memory, or if the container comes to write more than the owner's manual answers.
 - Intake sends requests to the connectors the profile declares and to the model, through the Claude login. The model in that session sees what the connectors return, except the bytes of attachments.

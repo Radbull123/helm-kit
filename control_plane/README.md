@@ -183,7 +183,7 @@ A session's guard hook refuses agent writes under `.harness/`, so make the setti
 **A broken project file stops the pane.** When `<project>/.harness/project.json` exists but cannot be read, `harness web` stops with that file's sentence, exit 1. It never falls back to the defaults.
 *What to do:* repair the file. Any CLI command, for example `harness/bin/harness doctor`, refuses too and prints what is wrong.
 
-**A git name with `"` or `\`.** The container's gitconfig cannot carry it, so every owner write fails with a 409; `#` and `;` are fine.
+**A git name or email with `"`, `\` or a new line.** The container's gitconfig holds each inside double quotes. A pair of `"` is dropped without a word: `Mira "M" Example` from your global git config commits as `Mira M Example`. A lone `"`, a `\` before a letter git has no escape for, or a new line makes git refuse the config: previews still work, but every write stops before it changes the memory, and the page marks it stopped part-way with `the harness CLI ended without a result (exit 1)`. After a `"` that closes the quotes, a new line instead starts lines git reads as config of their own, sections included. `#` and `;` are fine.
 *What to do:* use a name without them for the memory, for example through an `includeIf "gitdir:…"` rule.
 
 **`commit.gpgsign` in the memory's own `.git/config`.** The container has no signing key, so every owner write fails with a 409.
@@ -203,6 +203,9 @@ A session's guard hook refuses agent writes under `.harness/`, so make the setti
 
 **A rollback to a release before this one** leaves this release's stack and images behind.
 *What to do:* remove them with `docker compose -p <name> down --rmi local`, `<name>` being the `helm-cp-…` project `docker compose ls -a` lists.
+
+**`helm-kit uninstall`** leaves the project's `helm-cp-…` containers, network and images behind: the kit runs no docker command.
+*What to do:* remove them with `docker compose -p <name> down --rmi local`, `<name>` from `docker compose ls -a`. It needs no compose file, so it works after `harness/` is gone.
 
 **No network.** `harness web` builds before it starts, and the build may need the network.
 *What to do:* `docker compose -p <name> -f <project>/harness/control_plane/compose.yaml up`, without `--build`, starts the last images, with the `HELM_*` variables `harness web` exports set in the shell; compose names each one that is missing.
