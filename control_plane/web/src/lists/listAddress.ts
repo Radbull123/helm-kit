@@ -102,3 +102,17 @@ export function hrefOf(path: string, address: Address): string {
   const query = new URLSearchParams(pairs).toString();
   return query === '' ? path : `${path}?${query}`;
 }
+
+const LABEL_PARAMETER = 'label';
+const LABEL_ADDRESS = { [LABEL_PARAMETER]: LABEL_FIELD } as const satisfies AddressSpec;
+
+/** The address's label, for the frame, which knows no screen's address. */
+export function chosenLabel(query: LocationQuery): string {
+  return readChosen(query, LABEL_ADDRESS).label;
+}
+
+/** An href with the label added as one more query parameter, or unchanged when there is none. */
+export function withLabel(href: string, label: string): string {
+  if (label === '') return href;
+  return `${href}${href.includes('?') ? '&' : '?'}${new URLSearchParams({ [LABEL_PARAMETER]: label })}`;
+}

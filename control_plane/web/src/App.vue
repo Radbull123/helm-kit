@@ -11,6 +11,7 @@ import { PAGE_WIDTH_LOOK } from './components/looks';
 import Note from './components/Note.vue';
 import TopBar from './components/TopBar.vue';
 import { useResource } from './composables/useResource';
+import { chosenLabel } from './lists/listAddress';
 import { footLine, navigationFor, reloadNote } from './frame';
 import { FRAME_PROBLEM_SENTENCE } from './frameProblem';
 import OwnerAccessFrame from './owner/OwnerAccessFrame.vue';
@@ -19,7 +20,7 @@ const route = useRoute();
 const { value: memory, problem } = useResource(memoryResource);
 // The waiting list's default read, the key the Waiting screen asks first, so on that screen the count costs no request.
 const { value: waiting } = useResource(() => waitingResource({}));
-const links = computed(() => navigationFor(memory.value, waiting.value?.items.length));
+const links = computed(() => navigationFor(memory.value, waiting.value?.items.length, chosenLabel(route.query)));
 const sentence = computed(() => (problem.value ? problemSentence(problem.value) : undefined));
 const note = computed(() => (memory.value ? reloadNote(memory.value) : null));
 provide(FRAME_PROBLEM_SENTENCE, sentence);
