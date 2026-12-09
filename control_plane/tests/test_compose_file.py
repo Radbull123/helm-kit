@@ -140,15 +140,16 @@ def test_compose_file__when_the_project_s_env_holds_the_owner_key__then_only_the
     assert sorted(name for name, service in services.items() if (service.get("environment") or {}).get(KEY_NAME) == TEST_OWNER_KEY) == ["api"]
 
 
-def script_project(folder: Path, project_file: str = PROJECT_FILE, name: str = PROJECT_FOLDER) -> Path:
+def script_project(folder: Path, project_file: str = PROJECT_FILE, name: str = PROJECT_FOLDER, memory_folder: str = MEMORY_FOLDER) -> Path:
     """A project whose harness holds only what harness web runs before compose: its two scripts, the project file's reader
-    and that reader's checks."""
+    and that reader's checks; and its memory folder, empty."""
     project = folder.resolve() / name
     for relative in SCRIPT_FILES:
         (project / "harness" / relative).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPOSITORY_ROOT / relative, project / "harness" / relative)
     (project / ".harness").mkdir()
     (project / ".harness" / "project.json").write_text(project_file)
+    (project / memory_folder).mkdir()
     return project
 
 
@@ -182,7 +183,7 @@ def handed(call: dict[str, Any], option: str) -> str:
 
 def test_harness_web__when_two_projects_start__then_each_runs_a_compose_project_of_its_own_over_its_own_folders(tmp_path, stand_in_docker):
     first = script_project(tmp_path / "one", name=ODD_PROJECT_FOLDER)
-    second = script_project(tmp_path / "two", OTHER_PROJECT_FILE, name=ODD_PROJECT_FOLDER)
+    second = script_project(tmp_path / "two", OTHER_PROJECT_FILE, name=ODD_PROJECT_FOLDER, memory_folder="team-memory")
 
     for project in (first, second):
         started = run_harness_web(project, stand_in_docker.environ)
@@ -253,3 +254,17 @@ def test_harness_web__when_the_project_file_cannot_be_read__then_it_stops_with_t
     assert str(project / ".harness" / "project.json") in stopped.stderr
     assert "Traceback" not in stopped.stderr
     assert stand_in_docker.calls() == []
+
+
+def test_harness_web__when_the_memory_folder_is_missing__then_it_stops_naming_the_folder_and_the_fix_before_compose_runs(
+    tmp_path, stand_in_docker
+):
+    project = script_project(tmp_path)
+    (project / MEMORY_FOLDER).rmdir()
+
+    stopped = run_harness_web(project, stand_in_docker.environ)
+
+    assert stopped.exit_code == 1, stopped
+    assert str(project / MEMORY_FOLDER) in stopped.stderr and "memory_dir" in stopped.stderr, stopped.stderr
+    assert stand_in_docker.calls() == []
+    assert not (project / STATE_FOLDER).exists()
