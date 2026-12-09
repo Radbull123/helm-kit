@@ -515,15 +515,14 @@ class Installer:
         already_at = ALREADY_AT.format(root=project.root, tag=target.name, commit=target.commit)
         if wiring_applied and not environment_unusable:
             return completed(already_at)
+        steps: list[Step] = []
         if not wiring_applied:
             conflicts = project.wiring.conflicts(wiring, project.record, project.settings.codex)
             refuse_if_any([Refusal(conflict) for conflict in conflicts])
-        settings_before, record_before = project.wiring.settings_bytes(), project.record.path.read_bytes()
-        steps: list[Step] = []
-        if not wiring_applied:
             steps.append(Step(HOOKS_LABEL, lambda: self._wire_with(project, wiring)))
         if environment_unusable:
             steps.append(Step(PACKAGES_LABEL, lambda: self._rebuild_packages(project)))
+        settings_before, record_before = project.wiring.settings_bytes(), project.record.path.read_bytes()
 
         def undo() -> list[str]:
             # Only what this run wrote is put back, so an edit the owner makes while `.venv` rebuilds is kept.

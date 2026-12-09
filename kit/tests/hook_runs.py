@@ -21,7 +21,8 @@ MEMORY_FOLDER = "records"
 HELM_SESSION_ID = "helm-main"
 TEAM_MODULES = ("billing", "ops")
 ENVIRONMENT_PYTHON_PARTS = ("harness", ".venv", "bin", "python")
-# What uv leaves as `harness/.venv/bin/python`, seen from outside: something that starts and runs the suite's interpreter.
+# What uv leaves as `harness/.venv/bin/python`, seen from outside: something that starts and runs the suite's
+# interpreter.
 RUNS_SUITE_PYTHON = f'#!/bin/sh\nexec "{sys.executable}" "$@"\n'
 EXITS_ONE = "#!/bin/sh\nexit 1\n"
 HOOK_FILE_IN_COMMAND = re.compile(r"(harness/(?:hooks|bin)/(\w+\.py))")
@@ -93,7 +94,8 @@ def _outcome(exit_code: int, stdout: str, errors: str) -> HookOutcome:
 def _run_script(
     project: Path, script: Path, arguments: list[str], stdin_text: str, environ: Mapping[str, str]
 ) -> CommandResult:
-    """A script of the project's harness copy started as Claude Code starts a hook, in the project, on the suite's python: stands for `harness/.venv/bin/python`."""
+    """A script of the project's harness copy started as Claude Code starts a hook, in the project, on the suite's
+    python, which stands for `harness/.venv/bin/python`."""
     return ToolRunner(environ).run(
         [sys.executable, "-S", script, *arguments],
         cwd=project,
@@ -194,6 +196,11 @@ def give_environment(project: Path, script: str = RUNS_SUITE_PYTHON) -> Path:
     python.write_text(script)
     python.chmod(EXECUTABLE_MODE)
     return python
+
+
+def environment_exits_one(project: Path) -> None:
+    """An interpreter that is there and exits 1: the one state plain `uv sync` cannot repair."""
+    give_environment(project, EXITS_ONE)
 
 
 def environment_missing(project: Path) -> None:

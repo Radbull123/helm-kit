@@ -8,13 +8,12 @@ below asks what a hook decides.
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
 import pytest
 
 from kit.tests.hook_runs import (
-    EXITS_ONE,
     dangling_environment,
+    environment_exits_one,
     environment_folder,
     environment_missing,
     environment_python,
@@ -35,10 +34,6 @@ SILENT_HOOK = "session_names_check.py"
 READABILITY_TEST = '[ -r "$f" ]'
 RECORDS_ITS_START = '#!/bin/sh\necho started >> "{record}"\nexec "{interpreter}" "$@"\n'
 FAILS_AND_RECORDS_ITS_START = '#!/bin/sh\necho started >> "{record}"\nexit 1\n'
-
-
-def environment_exits_one(project: Path) -> None:
-    give_environment(project, EXITS_ONE)
 
 
 def ids_of(commands: list[str]) -> list[str]:

@@ -40,7 +40,7 @@ from kit.tests.helm_kit_runs import (
     stand_on_release,
     tag_release,
 )
-from kit.tests.hook_runs import EXITS_ONE, environment_python, give_environment
+from kit.tests.hook_runs import EXITS_ONE, environment_exits_one, environment_python, give_environment
 
 FORTY_ZEROS = "0" * 40
 WEB = Path("harness") / "control_plane" / "web"
@@ -496,14 +496,9 @@ def starts(project: Path, environ: dict[str, str]) -> bool:
     return ToolRunner(environ).run([str(environment_python(project)), "-I", "-c", ""]).ok
 
 
-def environment_cannot_start(project: Path) -> None:
-    """The one state plain `uv sync` cannot repair: an interpreter that is there and exits 1."""
-    give_environment(project, EXITS_ONE)
-
-
 UNUSABLE_ENVIRONMENTS = pytest.mark.parametrize(
     ("spoil", "newer_release"),
-    [(without_environment, False), (environment_cannot_start, True)],
+    [(without_environment, False), (environment_exits_one, True)],
     ids=["removed, at the installed release", "cannot start, to a newer release"],
 )
 
