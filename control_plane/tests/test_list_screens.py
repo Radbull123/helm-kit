@@ -14,7 +14,7 @@ from control_plane.tests.list_memory import LIST_MEMORY_FILES
 
 pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
 WAIT_MS = PAGE_SECONDS * 1000
-DECISION_COLUMN = 1  # Id, Decision, Status, By: the decisions table's second cell
+DECISION_COLUMN = 1  # Id, Decision, Status, Tags, By: the decisions table's second cell
 BY_COLUMN = 4  # Id, Decision, Status, Tags, By: the same table's fifth cell
 # The billing board with retired tasks hidden.
 BOARD_COUNTS = {"pending": 2, "in_progress": 1, "blocked": 3, "done": 1}
