@@ -177,3 +177,18 @@ def test_front_end_packages__when_node_modules_is_a_dangling_link__then_it_is_no
     (web / NODE_MODULES).symlink_to(tmp_path / "gone")
 
     assert FrontEndPackages(tmp_path / "harness", ToolRunner({}), {}).is_missing() is False
+
+
+def test_rebuild__when_venv_is_a_link__then_it_fails_naming_it_and_removes_nothing(tmp_path):
+    # shutil.rmtree refuses a link and gives no errno text; the link is the owner's own arrangement.
+    harness = release_folder(tmp_path, LISTED_GROUPS + DEFINED_GROUPS)
+    (harness / ".venv").symlink_to(tmp_path)
+    runner = ScriptedRunner(FAILED_DOWNLOAD)
+    with pytest.raises(StepFailed) as failure:
+        HarnessEnvironment(harness, runner).rebuild()
+    message = str(failure.value)
+    assert str(harness / ".venv") in message
+    assert "harness/.venv is still unusable" in message
+    assert "None" not in message
+    assert (harness / ".venv").is_symlink()
+    assert runner.calls == []

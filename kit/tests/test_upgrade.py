@@ -55,6 +55,7 @@ from kit.tests.helm_kit_runs import (
     tag_front_end_release,
     tag_release,
 )
+from kit.tests.hook_runs import EXITS_ONE, environment_python, give_environment
 
 OWNER_EDIT = '{"permissions": {"allow": ["Bash(ls)"]}}\n'  # what the owner saves into the settings file mid-run
 NEWER_PACKAGE = "newer-thing"  # the front end package of the later release in the front-end moves below
@@ -908,3 +909,57 @@ def test_installed_project_command__when_harness_is_not_a_repository_of_its_own_
     )
     assert project_files(project) == before
     assert host() == host_before
+
+
+def starts(project: Path, environ: dict[str, str]) -> bool:
+    return ToolRunner(environ).run([str(environment_python(project)), "-I", "-c", ""]).ok
+
+
+def environment_cannot_start(project: Path) -> None:
+    """The one state plain `uv sync` cannot repair: an interpreter that is there and exits 1."""
+    give_environment(project, EXITS_ONE)
+
+
+UNUSABLE_ENVIRONMENTS = pytest.mark.parametrize(
+    ("spoil", "newer_release"),
+    [(without_environment, False), (environment_cannot_start, True)],
+    ids=["removed, at the installed release", "cannot start, to a newer release"],
+)
+
+
+@UNUSABLE_ENVIRONMENTS
+def test_upgrade__when_harness_venv_cannot_start__then_it_is_rebuilt(
+    installed_host_project, released_kit, install_environ, spoil, newer_release
+):
+    project = installed_host_project
+    spoil(project)
+    if newer_release:
+        tag_release(released_kit, install_environ, SECOND_STANDARD, NEXT_RELEASE)
+    shown = io.StringIO()
+    outcome = run_helm_kit(
+        ["upgrade", "--project", str(project)], install_environ, released_kit, report=Report(shown)
+    )
+    assert outcome.exit_code == 0, outcome.text
+    assert starts(project, install_environ)
+    assert any(line.startswith("✓ packages") for line in shown.getvalue().splitlines())
+
+
+@UNUSABLE_ENVIRONMENTS
+def test_upgrade__when_harness_venv_cannot_start_and_uv_cannot_rebuild_it__then_it_says_so_and_writes_nothing_else(
+    installed_host_project, released_kit, install_environ, spoil, newer_release
+):
+    project = installed_host_project
+    spoil(project)
+    if newer_release:
+        tag_release(released_kit, install_environ, SECOND_STANDARD, NEXT_RELEASE)
+    record_before = (project / ".harness" / "install.json").read_bytes()
+    settings_before = (project / ".claude" / "settings.local.json").read_bytes()
+    head_before = harness_head(project, install_environ)
+    outcome = run_helm_kit(
+        ["upgrade", "--project", str(project)], install_environ, released_kit, runner=SyncRefused(install_environ)
+    )
+    assert outcome.exit_code == 1, outcome.text
+    assert "harness/.venv is still unusable" in outcome.text
+    assert (project / ".harness" / "install.json").read_bytes() == record_before
+    assert (project / ".claude" / "settings.local.json").read_bytes() == settings_before
+    assert harness_head(project, install_environ) == head_before

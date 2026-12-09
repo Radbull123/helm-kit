@@ -22,6 +22,12 @@ ENVIRONMENT_PROJECT_FILE = "pyproject.toml"
 UV_TABLE_PATH = ("tool", "uv")
 DEFAULT_GROUPS_KEY = "default-groups"
 UV_SYNC_COMMAND = ("uv", "sync", "--locked")
+VENV_FOLDER = ".venv"
+VENV_PYTHON_PATH = ".venv/bin/python"
+# Starts the interpreter and reads nothing, so it fails only when the interpreter itself cannot start.
+PYTHON_STARTS_ARGUMENTS = ("-I", "-c", "")
+ENVIRONMENT_STILL_UNUSABLE = "harness/.venv is still unusable"
+VENV_NOT_REMOVED = "{venv} could not be removed: {error}"
 # A shell that forces colour (FORCE_COLOR, CLICOLOR_FORCE) makes uv colour its prefixes, so no line starts with
 # `error:` and its last line, a `hint:`, would stand in for the error. NO_COLOR beats both in uv 0.13.3.
 UV_PLAIN_OUTPUT = {"NO_COLOR": "1"}
@@ -203,6 +209,8 @@ class HarnessEnvironment:
     def __init__(self, harness_dir: Path, runner: Runner) -> None:
         self.folder = harness_dir
         self.project_file = harness_dir / ENVIRONMENT_PROJECT_FILE
+        self.venv = harness_dir / VENV_FOLDER
+        self.python = harness_dir / VENV_PYTHON_PATH
         self.runner = runner
 
     def groups(self) -> tuple[str, ...]:
@@ -232,6 +240,31 @@ class HarnessEnvironment:
                 )
             )
         return groups
+
+    def is_unusable(self) -> bool:
+        """True when `.venv/bin/python` is not an executable file (missing, or a link whose base Python is gone) or
+        does not start. `uv sync --check` cannot say: it exits 0 in all three cases."""
+        if not (self.python.is_file() and os.access(self.python, os.X_OK)):
+            return True
+        return not self.runner.run([str(self.python), *PYTHON_STARTS_ARGUMENTS], inherit=False).ok
+
+    def rebuild(self) -> tuple[str, ...]:
+        """Takes `.venv` away and syncs it again, and returns the groups installed.
+
+        uv recreates a missing environment, or one whose python is a dangling link, but fails on an interpreter that is
+        there and does not start, so the folder goes first. A `.venv` that is itself a link is not removed: the step
+        fails naming it, as for `node_modules`.
+        """
+        try:
+            try:
+                shutil.rmtree(self.venv)
+            except FileNotFoundError:
+                pass
+            except OSError as error:
+                raise StepFailed(VENV_NOT_REMOVED.format(venv=self.venv, error=error.strerror or error.args[0])) from error
+            return self.sync()
+        except StepFailed as failure:
+            raise StepFailed(f"{failure}; {ENVIRONMENT_STILL_UNUSABLE}") from failure
 
 
 class InstalledPackages(BaseModel):

@@ -68,9 +68,15 @@ HARNESS_COMMAND = "bin/harness"
 PANE_QUESTION_FILE = "control_plane/src/harness_control_plane/serve_check.py"
 EXECUTABLE_MODE = 0o755
 HARNESS_STAND_IN = """#!/bin/sh
-# A stand-in for the harness command, answering only what the kit asks of it; B27 crosses the real one.
+# A stand-in for the harness command, answering only what the kit asks of it; B27 crosses the real one. Like the real
+# one it runs on the release's own environment, so it answers nothing when harness/.venv cannot start.
+python="$(dirname "$0")/../.venv/bin/python"
+if [ ! -x "$python" ] && [ "$1" != web ]; then
+  echo "refused: $python is missing or cannot be started" >&2
+  exit 1
+fi
 case "$1" in
-doctor) echo "{doctor_problems} problem(s)" ;;
+doctor) "$python" -c 'import sys; print(sys.argv[1] + " problem(s)")' {doctor_problems} ;;
 sync-adapters) : > "$CLAUDE_PROJECT_DIR/AGENTS.md" ;;
 web)
   if [ "$2" != check ]; then echo "the stand-in harness does not answer web $2" >&2; exit 2; fi

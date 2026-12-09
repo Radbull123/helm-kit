@@ -11,7 +11,7 @@ from typing import NamedTuple
 
 from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTemplate, parse_wiring_template
 from helm_kit.runner import CommandResult, ToolRunner
-from kit.tests.helm_kit_runs import REPOSITORY_ROOT
+from kit.tests.helm_kit_runs import EXECUTABLE_MODE, REPOSITORY_ROOT
 
 HOOKS_SOURCE = REPOSITORY_ROOT / "hooks"
 HARNESS_SOURCE = REPOSITORY_ROOT / "bin" / "harness.py"
@@ -19,6 +19,10 @@ HARNESS_SOURCE = REPOSITORY_ROOT / "bin" / "harness.py"
 MEMORY_FOLDER = "records"
 HELM_SESSION_ID = "helm-main"
 TEAM_MODULES = ("billing", "ops")
+ENVIRONMENT_PYTHON_PARTS = ("harness", ".venv", "bin", "python")
+# What uv leaves as `harness/.venv/bin/python`, seen from outside: something that starts and runs the suite's interpreter.
+RUNS_SUITE_PYTHON = f'#!/bin/sh\nexec "{sys.executable}" "$@"\n'
+EXITS_ONE = "#!/bin/sh\nexit 1\n"
 ROLE_FILE_NAME = "helm-session-id"
 DEFAULT_STATE_FOLDER = ".harness/state"
 PROJECT_FILE: dict[str, object] = {
@@ -173,3 +177,19 @@ def run_doctor(project: Path, environ: Mapping[str, str]) -> list[str]:
     finished = _run_script(project, project / "harness" / "bin" / "harness.py", ["doctor"], "", environ)
     assert "Traceback" not in finished.stderr, finished.stderr
     return finished.stdout.splitlines()
+
+
+def environment_python(project: Path) -> Path:
+    return project.joinpath(*ENVIRONMENT_PYTHON_PARTS)
+
+
+def give_environment(project: Path, script: str = RUNS_SUITE_PYTHON) -> Path:
+    """`harness/.venv/bin/python` as install's uv leaves it, a script that `script` replaces (one that records or fails).
+
+    A python that is already there as a link is unlinked first, or the write would go through it."""
+    python = environment_python(project)
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.unlink(missing_ok=True)
+    python.write_text(script)
+    python.chmod(EXECUTABLE_MODE)
+    return python

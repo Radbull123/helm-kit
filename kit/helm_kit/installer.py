@@ -100,6 +100,11 @@ ALREADY_AT = "{root} is already at {tag} ({commit})"
 CLOSING_FACT_JOINER = "; "
 PROJECT_FILE_APPLIED = ".harness/project.json applied: auto-compact {state}"
 FRONT_END_REPAIRED = "{folder} was missing and is now installed"
+ENVIRONMENT_REBUILT = "harness/.venv was unusable and is rebuilt"
+ENVIRONMENT_NOT_REBUILT = (
+    "harness/.venv is still unusable; the install record, the settings file and the release are as they were"
+)
+ENVIRONMENT_REBUILT_ONLY = "harness/.venv was rebuilt at the installed release; nothing else was written"
 APPLY_UNDONE = "the settings file and the install record are as they were"
 FRONT_END_ABSENT_AGAIN = "{folder} is absent again, as before the upgrade"
 FRONT_END_NOT_REMOVED = (
@@ -130,8 +135,8 @@ PANE_CANNOT_SERVE = "the control plane cannot serve this project: {reason}"
 PANE_STOPPED = "the control plane served before the {verb} and cannot serve now: {reason}"
 UNDO_SYNC_FAILED = (
     "uv could not rebuild the Python environment of {harness} for {tag} while undoing ({failure}); the harness "
-    "command and the hooks do not use that environment, and the control plane and intake run on what it held before "
-    "the undo; rebuild it once the cause above is fixed: "
+    "command, the hooks, the control plane and intake all run on that environment, which still holds what it held "
+    "before the undo; rebuild it once the cause above is fixed: "
     f"cd {{harness_in_command}} && {shlex.join(UV_SYNC_COMMAND)}"
 )
 UNDO_FRONT_END_FAILED = (
@@ -533,15 +538,20 @@ class Installer:
     def _sync_packages(self, project: ProjectParts) -> str:
         return ", ".join(project.environment.sync()) or NOTHING_LISTED
 
+    def _rebuild_packages(self, project: ProjectParts) -> str:
+        return ", ".join(project.environment.rebuild()) or NOTHING_LISTED
+
     def _apply_project_file(self, project: ProjectParts, target: Tag) -> Result:
         """Upgrade at the release a project stands on: nothing moves, but `.harness/project.json` may ask for what the
-        wiring does not hold yet (the auto-compact switch), and the front end's packages may be missing; a kit run is
+        wiring does not hold yet (the auto-compact switch), the front end's packages may be missing, and `harness/.venv`
+        may be unusable; a kit run is
         the only thing that writes a settings file or runs npm."""
         wiring = checked_out_wiring(project.clone.path)
         wiring_applied = project.wiring.is_applied(wiring, project.record)
         front_end_missing = project.front_end.is_missing()
+        environment_unusable = project.environment.is_unusable()
         already_at = ALREADY_AT.format(root=project.root, tag=target.name, commit=target.commit)
-        if wiring_applied and not front_end_missing:
+        if wiring_applied and not front_end_missing and not environment_unusable:
             return completed(already_at)
         refusals: list[Refusal] = []
         if not wiring_applied:
@@ -558,13 +568,15 @@ class Installer:
         if not wiring_applied:
             undone_facts.append(APPLY_UNDONE)
             steps.append(Step(HOOKS_LABEL, lambda: self._wire_with(project, wiring)))
+        if environment_unusable:
+            steps.append(Step(PACKAGES_LABEL, lambda: self._rebuild_packages(project)))
         if front_end_missing:
             undone_facts.append(FRONT_END_ABSENT_AGAIN.format(folder=project.front_end.node_modules))
             steps.append(Step(FRONT_END_LABEL, project.front_end.sync))
             steps.append(
                 Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, pane_served_before, UPGRADE_VERB))
             )
-        undone_fact = CLOSING_FACT_JOINER.join(undone_facts)
+        undone_fact = CLOSING_FACT_JOINER.join(undone_facts) or APPLY_UNDONE
         self._report_tools()
         undone = run_steps_or_undo(
             steps,
@@ -583,6 +595,8 @@ class Installer:
         facts = [already_at]
         if not wiring_applied:
             facts.append(PROJECT_FILE_APPLIED.format(state="on" if project.record.settings_values else "off"))
+        if environment_unusable:
+            facts.append(ENVIRONMENT_REBUILT)
         if front_end_missing:
             facts.append(FRONT_END_REPAIRED.format(folder=project.front_end.node_modules))
         return completed(CLOSING_FACT_JOINER.join(facts))
@@ -690,9 +704,23 @@ class Installer:
         """Upgrade and rollback: check out the target, make the wiring follow, return to the old commit on failure."""
         record = project.record
         installed = Tag(name=record.installed_tag, commit=record.installed_commit)
+        environment_was_unusable = project.environment.is_unusable()
+        if environment_was_unusable:
+            # The launcher refuses without a usable environment, so it is rebuilt at the installed release before the
+            # baseline: the only write before the move, and the repair the launcher's own message names.
+            repaired = run_steps_or_undo(
+                [Step(PACKAGES_LABEL, lambda: self._rebuild_packages(project))],
+                undo=lambda: [],
+                undone_fact=ENVIRONMENT_NOT_REBUILT,
+                report=self.report,
+            )
+            if repaired:
+                return failed(f"{verb} failed: {repaired.failure}", ENVIRONMENT_NOT_REBUILT)
         try:
             problems_before = project.harness_cli.doctor_problem_count()
         except StepFailed as error:
+            if environment_was_unusable:
+                return failed(f"{verb} failed: {error}", ENVIRONMENT_REBUILT_ONLY)
             return refused_because(f"harness doctor does not run in {project.root}, so there is no baseline: {error}")
         pane_served_before = project.harness_cli.pane_problem() is None
         with_codex = project.settings.codex or bool(record.codex_paths)
@@ -707,7 +735,7 @@ class Installer:
             Step(PANE_LABEL, lambda: self._require_pane_still_serves(project, pane_served_before, verb)),
             Step(DOCTOR_LABEL, lambda: self._require_not_worse(project, problems_before)),
         ]
-        host_notes = project.wiring.host_repo_notes()  # before the first write, as in install
+        host_notes = project.wiring.host_repo_notes()  # before the release's first write, as in install
         self._report_tools()
         undone = run_steps_or_undo(
             steps,
@@ -750,7 +778,8 @@ class Installer:
         """Back to the installed commit with its wiring; a step that cannot be undone is named, not hidden.
 
         The environment and then the front end are rebuilt last, each failure with its own note, because the old
-        commit is back by then and the harness command and the hooks work without either.
+        commit is back by then; the harness command and the hooks need a `.venv` that starts, which a failed rebuild may
+        not leave, so the note names the fix.
         """
         undo_steps = [
             Step(RELEASE_LABEL, lambda: project.clone.checkout(installed.commit)),
