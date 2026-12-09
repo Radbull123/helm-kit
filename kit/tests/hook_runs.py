@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 from collections.abc import Mapping
@@ -25,6 +26,7 @@ ENVIRONMENT_PYTHON_PARTS = ("harness", ".venv", "bin", "python")
 # What uv leaves as `harness/.venv/bin/python`, seen from outside: something that starts and runs the suite's interpreter.
 RUNS_SUITE_PYTHON = f'#!/bin/sh\nexec "{sys.executable}" "$@"\n'
 EXITS_ONE = "#!/bin/sh\nexit 1\n"
+HOOK_FILE_IN_COMMAND = re.compile(r"(harness/(?:hooks|bin)/(\w+\.py))")
 ROLE_FILE_NAME = "helm-session-id"
 DEFAULT_STATE_FOLDER = ".harness/state"
 PROJECT_FILE: dict[str, object] = {
@@ -224,3 +226,30 @@ def python3_first_on_path(folder: Path, script: str, environ: Mapping[str, str])
     python3.write_text(script)
     python3.chmod(EXECUTABLE_MODE)
     return {**environ, "PATH": os.pathsep.join([str(folder), environ["PATH"]])}
+
+
+def wired_commands() -> list[str]:
+    """Every distinct command the release's template wires, the auto-compact unit's included, in the template's order."""
+    template = release_wiring_template()
+    unit_events = template.auto_compact.hooks if template.auto_compact else {}
+    events = [*template.hooks, *(event for event in unit_events if event not in template.hooks)]
+    return list(dict.fromkeys(command for event in events for _, command in template_entries(event)))
+
+
+def hook_path_of(command: str) -> str:
+    """The `harness/hooks/<hook>.py` (or `harness/bin/<script>.py`) a wired command starts."""
+    return HOOK_FILE_IN_COMMAND.search(command).group(1)
+
+
+def hook_file_of(command: str) -> str:
+    """The file name of that hook."""
+    return HOOK_FILE_IN_COMMAND.search(command).group(2)
+
+
+def project_holding_hook(folder: Path, command: str) -> Path:
+    """A folder with an empty file where `command` looks for its hook, so its file test passes and the next thing it
+    asks is whether the environment's python can start."""
+    hook_file = folder / hook_path_of(command)
+    hook_file.parent.mkdir(parents=True)
+    hook_file.write_text("")
+    return folder

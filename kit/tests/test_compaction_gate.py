@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import stat
 from datetime import timedelta
 from typing import NamedTuple
@@ -13,7 +12,7 @@ from typing import NamedTuple
 import pytest
 
 from kit.tests.compaction_runs import FORCED_LOG, GATE_HOOK, SESSION_ID, STATE_FOLDER, Conversation
-from kit.tests.hook_runs import HookRun, installed_project, run_blocking_hook, run_shell, template_entries
+from kit.tests.hook_runs import HookRun, hook_file_of, installed_project, run_blocking_hook, run_shell, template_entries
 
 HANDOFF_RULE_FRAGMENTS = ("HANDOFF-<slug>-<YYYY-MM-DD>.md", "full id")
 SECOND = timedelta(seconds=1)
@@ -371,11 +370,6 @@ def test_gate__when_a_compaction_is_forced_through__then_the_instructions_ask_fo
 
 
 PRECOMPACT_COMMANDS = [command for _, command in template_entries("PreCompact")]
-HOOK_FILE_IN_COMMAND = re.compile(r"harness/hooks/(\w+\.py)")
-
-
-def hook_file_of(command: str) -> str:
-    return HOOK_FILE_IN_COMMAND.search(command).group(1)
 
 
 def a_missing_file(hook_file) -> None:
