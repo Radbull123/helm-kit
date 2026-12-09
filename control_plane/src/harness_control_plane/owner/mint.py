@@ -7,11 +7,13 @@ import sys
 import time
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.keys import ENV_FILE_NAME, KEY_NAME, MIN_KEY_BYTES, OwnerKeySettings
 from harness_control_plane.owner.unlock import CODE_LIFETIME_SECONDS, UnlockCodes
-from harness_control_plane.settings import WebSettings
+from harness_control_plane.settings import SettingsFileUnreadable, WebSettings
 
 NO_KEY_EXIT = 1
 SECONDS_PER_MINUTE = 60
@@ -21,7 +23,10 @@ NO_KEY = "harness web unlock: no owner key: add {name} ({size}+ bytes) to {env_f
 
 def main() -> int:
     """Runs inside the api container, which holds the key and knows the port the browser opens."""
-    settings = WebSettings.for_copy(HarnessLayout.of_this_copy(), Path.home())
+    try:
+        settings = WebSettings.for_copy(HarnessLayout.of_this_copy(), Path.home())
+    except (ValidationError, SettingsFileUnreadable) as error:
+        sys.exit(f"harness web unlock: {error}")
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     if owner_key is None:
         print(NO_KEY.format(name=KEY_NAME, size=MIN_KEY_BYTES, env_file=settings.workspace_root / ENV_FILE_NAME), file=sys.stderr)

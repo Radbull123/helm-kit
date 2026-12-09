@@ -586,6 +586,7 @@ Intake runs on the interactive Claude login of the profile. It reads the sources
 | A port is taken | Docker refuses to start the stack; choose another with `HELM_WEB_PORT` or `HELM_API_PORT` |
 | One container exits while the Control Plane runs | Compose stops the other; the API's last line shows above |
 | `harness web unlock` while the stack is down | Docker's `service "api" is not running` |
+| `harness web unlock`, and the settings file is not JSON, is JSON but not an object, or holds a value the Control Plane refuses | No code, exit 1: `harness web unlock: the settings file <file> is not JSON (<json's reason>); correct it, or remove it to use the defaults`, or `… is not a JSON object; …`, or `harness web unlock: ` followed by pydantic's list of the refused settings |
 | The front end started without its settings, outside `harness web` | `<NAME> is not set; start the Control Plane with harness/bin/harness web` |
 | The page's read of memory or of a record gets no answer, or an answer with no problem body (a 5xx from the proxy, for example) | The page keeps what it last read and says `The Control Plane's server is not answering. Showing what was last read.` |
 | The record read answers 404, for example at `/decisions/D-T-9999`, or no screen draws the path | The page says `Not found` inside the frame |

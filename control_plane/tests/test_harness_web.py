@@ -18,3 +18,19 @@ def test_unlock__when_there_is_no_owner_key__then_it_prints_no_code_but_where_to
     assert (unlocked.exit_code, unlocked.stdout) == (1, ""), unlocked
     assert all(part in unlocked.stderr for part in (KEY_NAME, str(project / ".env"), "start harness web again")), unlocked
     assert key is None or key not in unlocked.stderr
+
+
+@pytest.mark.parametrize(("settings_text", "named"), [("{not json", "harness-web.json"), ('{"refresh_seconds": -1}', "refresh_seconds")],
+                         ids=["not JSON", "a refused value"])
+def test_unlock__when_the_settings_file_cannot_be_used__then_it_says_why_in_its_own_words_without_a_traceback(
+    project, owner_environ, settings_text, named
+):
+    settings_file = project / ".harness" / "state" / "harness-web.json"
+    settings_file.parent.mkdir(parents=True, exist_ok=True)
+    settings_file.write_text(settings_text)
+
+    unlocked = run_unlock(project, owner_environ)
+
+    assert (unlocked.exit_code, unlocked.stdout) == (1, ""), unlocked
+    assert unlocked.stderr.startswith("harness web unlock: ") and named in unlocked.stderr, unlocked
+    assert "Traceback" not in unlocked.stderr, unlocked
