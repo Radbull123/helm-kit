@@ -1,0 +1,101 @@
+"""Each module of the Control Plane imports and touches only what its layer allows: read from the package's own source with ast,
+as test_no_html.py reads it, so an import or a state access inside a branch no run takes is found too."""
+
+# No `from __future__ import annotations` here: FastAPI reads a route's annotations against module globals, and N2's planted
+# route must reach it as a dependency, not as a string it would take for a query parameter.
+
+import ast
+import fnmatch
+import shutil
+from pathlib import Path
+
+import pytest
+
+from control_plane.tests.control_plane_runs import REPOSITORY_ROOT
+from harness_control_plane.models import FrozenModel
+
+CONTROL_PLANE_PACKAGE = REPOSITORY_ROOT / "control_plane" / "src" / "harness_control_plane"
+PACKAGE_PREFIX = "harness_control_plane."
+WEB_FRAMEWORKS = ("fastapi", "starlette")
+MODEL_MODULES = ("api/queries.py", "api/replies.py", "api/owner_replies.py")
+MODEL_MODULE_NAMES = ("api.queries", "api.replies", "api.owner_replies")
+PORTS = ("services.memory_port", "services.owner_port")
+SHARED_MODULES = ("settings.py", "models.py", "layout.py", "origin.py", "offloop.py")
+
+
+class Layer(FrozenModel):
+    """One row of the spec's layer table: the modules it holds, and the imports it refuses, any under a forbidden prefix and
+    under no allowed one."""
+
+    members: tuple[str, ...]
+    excluded: tuple[str, ...] = ()
+    forbidden: tuple[str, ...]
+    allowed: tuple[str, ...] = ()
+
+    def holds(self, module_path: str) -> bool:
+        return (any(fnmatch.fnmatch(module_path, member) for member in self.members)
+                and not any(fnmatch.fnmatch(module_path, excluded) for excluded in self.excluded))
+
+    def refuses(self, imported: str) -> bool:
+        return (any(is_under(imported, prefix) for prefix in self.forbidden)
+                and not any(is_under(imported, prefix) for prefix in self.allowed))
+
+
+def is_under(imported: str, prefix: str) -> bool:
+    return imported == prefix or imported.startswith(f"{prefix}.")
+
+
+MODEL_LAYER = Layer(members=MODEL_MODULES, forbidden=(*WEB_FRAMEWORKS, "memory", "api", "services", "owner"),
+                    allowed=(*MODEL_MODULE_NAMES, *PORTS))
+DATA_LAYER = Layer(members=("memory/*", "owner/runner.py"), forbidden=(*WEB_FRAMEWORKS, "api", "services"), allowed=PORTS)
+SHARED_LAYER = Layer(members=SHARED_MODULES, forbidden=(*WEB_FRAMEWORKS, "api", "services", "memory", "owner"), allowed=("owner.keys",))
+LAYERS = (MODEL_LAYER, DATA_LAYER, SHARED_LAYER)
+
+
+def imported_names(tree: ast.AST) -> list[str]:
+    """`from a import b` is `a.b`, so a module and a name taken from it are judged alike; the package's own prefix is dropped."""
+    names: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom) and node.module is not None:
+            names += [f"{node.module}.{alias.name}" for alias in node.names]
+    return [name.removeprefix(PACKAGE_PREFIX) for name in names]
+
+
+def breaches(package: Path) -> list[str]:
+    found: set[str] = set()
+    for module in package.rglob("*.py"):
+        module_path = module.relative_to(package).as_posix()
+        tree = ast.parse(module.read_text(encoding="utf-8"))
+        for layer in LAYERS:
+            if layer.holds(module_path):
+                found.update(f"{module_path} imports {name}" for name in imported_names(tree) if layer.refuses(name))
+    return sorted(found)
+
+
+def planted(tmp_path: Path, module_path: str, source: str) -> Path:
+    """A copy of the package with `source` appended to `module_path`, which is made when it does not exist."""
+    package = tmp_path / CONTROL_PLANE_PACKAGE.name
+    shutil.copytree(CONTROL_PLANE_PACKAGE, package, ignore=shutil.ignore_patterns("__pycache__"))
+    target = package / module_path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("a", encoding="utf-8") as module:
+        module.write(source)
+    return package
+
+
+PLANTED = [
+    pytest.param(None, None, [], id="the package as it is"),
+    pytest.param("api/replies.py", "\nimport harness_control_plane.api.routes\n", ["api/replies.py imports api.routes"],
+                 id="a reply model module that imports a router module"),
+]
+
+
+@pytest.mark.parametrize(("module_path", "source", "found"), PLANTED)
+def test_control_plane_modules__when_their_source_is_read__then_each_imports_and_touches_only_what_its_layer_allows(
+    tmp_path, module_path, source, found
+):
+    package = CONTROL_PLANE_PACKAGE if source is None else planted(tmp_path, module_path, source)
+
+    assert breaches(package) == found

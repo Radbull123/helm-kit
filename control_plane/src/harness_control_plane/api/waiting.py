@@ -7,14 +7,13 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from harness_control_plane.api.listing import FilterRule, ListingRules, SortColumn, carries_label, module_is, priority_is
+from harness_control_plane.api.owner_replies import OPEN_QUESTION, ReplyTargetReply, ReplyType
 from harness_control_plane.api.reading import record_reply
 from harness_control_plane.api.record_keys import (PENDING_REVIEW, created_day, is_open_question,
                                                    priority_group_rank)
 from harness_control_plane.api.replies import RecordRef, WaitingEntry, WaitingReason, WaitingReply
-from harness_control_plane.memory.graph import MemoryIndex
-from harness_control_plane.memory.records import Record, text_list
-from harness_control_plane.memory.rectag import OWN_SECTION_OF_KIND
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, Kind, MemoryIndex, Record, text_list
 
 OWNER_TAGS = frozenset({"owner", "owner-only", "taste"})
 AUTHORIZATION_KIND = "authorization"
@@ -23,6 +22,10 @@ HELD_UNTIL_OK = "owner-ok"
 OPEN_ESCALATION = "open"
 # The reasons whose reply is a verdict on the bound decision rather than an answer to the question.
 VERDICT_REASONS: frozenset[WaitingReason] = frozenset({"held-default", "decision"})
+DIGEST_KIND: Kind = "decision"  # the one kind a digest lists
+# A section that reads only this is no text: the record screens leave it out, and so does a reply.
+NONE_SECTION_TEXT = "none"
+NO_RECOMMENDATION_WORDS = frozenset({"", NONE_SECTION_TEXT})
 
 
 class Waiting(FrozenModel):
@@ -164,3 +167,34 @@ def waiting_entry(index: MemoryIndex, waiting: Waiting) -> WaitingEntry:
 def waiting_reply(index: MemoryIndex, kept: list[Waiting]) -> WaitingReply:
     """Built only for the entries the query kept, so a filtered list is never rendered whole first."""
     return WaitingReply(items=[waiting_entry(index, waiting) for waiting in kept])
+
+
+def bound_text_of(record: Record, section_name: str) -> str:
+    """The first section of that name that says more than a bare `none`, whole; empty when there is none."""
+    return next((section.text for section in record.sections
+                 if section.name == section_name and section.text.strip().lower() != NONE_SECTION_TEXT), "")
+
+
+def recommends(bound_text: str) -> bool:
+    """The bound text says more than `none`, white space and full stops around it aside."""
+    return bound_text.strip().strip(".").strip().lower() not in NO_RECOMMENDATION_WORDS
+
+
+def target_reply(index: MemoryIndex, reply_type: ReplyType, shown: Record, bound: Record) -> ReplyTargetReply:
+    section_name = OWN_SECTION_OF_KIND[bound.kind]
+    bound_text = bound_text_of(bound, section_name)
+    digest_day = index.open_digest_days.get(bound.id) if bound.kind == DIGEST_KIND else None
+    return ReplyTargetReply(type=reply_type, id=shown.id, bound_id=bound.id, bound_kind=bound.kind, bound_section=section_name,
+                            bound_text=bound_text, rec_tag=bound.own_tag, digest_day=digest_day or None,
+                            recommends=recommends(bound_text), verdict=reply_type in VERDICT_REASONS)
+
+
+def owner_target(index: MemoryIndex, record_id: str) -> ReplyTargetReply | None:
+    """The waiting item the record is shown or bound in, else an open question bound to itself, from one snapshot of memory."""
+    waiting = next((item for item in waiting_records(index) if record_id in (item.id, item.bound.id)), None)
+    if waiting is not None:
+        return target_reply(index, waiting.reason, waiting.record, waiting.bound)
+    record = index.records.get(record_id)
+    if record is not None and is_open_question(record):
+        return target_reply(index, OPEN_QUESTION, record, record)
+    return None

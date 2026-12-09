@@ -10,7 +10,7 @@ from fastapi import Request
 from harness_control_plane.owner.forms import FormRefused, OwnerForm
 from harness_control_plane.owner.gate import FORM_REFUSED, OwnerGate
 from harness_control_plane.owner.refusal import REFUSED_PREFIX
-from harness_control_plane.owner.runner import CliResult
+from harness_control_plane.services.owner_port import CliResult
 
 REASON_LIMIT = 200  # the log keeps the start of a CLI's refusal, never a whole paragraph of it
 

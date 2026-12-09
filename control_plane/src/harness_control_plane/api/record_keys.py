@@ -6,14 +6,11 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from harness_control_plane.memory.created import created_date
-from harness_control_plane.memory.records import Record
+from harness_control_plane.api.queries import NO_PRIORITY, PRIORITY_FILTERS
+from harness_control_plane.services.memory_port import Record, created_date
 
 TICKET_NUMBER = re.compile(r"^(.*?)(\d+)$")
-NO_PRIORITY = "none"
-PRIORITY_FILTERS = ("P0", "P1", "P2", "P3", NO_PRIORITY)
 OWNER_DECISION_PREFIX = "D-T-"
-DECISION_AUTHORS = ("owner", "product", "lead", "default", "inferred")
 RETIRED_ITERATION = "retired"
 BLOCKING_WRITTEN = "true"  # front matter is read as text, so `blocking: true` arrives as the string
 OPEN_QUESTION_STATES = frozenset({"open", "partial"})

@@ -20,9 +20,10 @@ from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.gate import OwnerGate
 from harness_control_plane.owner.keys import OwnerKey, OwnerKeySettings
-from harness_control_plane.owner.runner import CliRunner, OwnerRunner
+from harness_control_plane.owner.runner import CliRunner
 from harness_control_plane.owner.sessions import SessionStore
 from harness_control_plane.owner.unlock import UnlockCodes
+from harness_control_plane.services.owner_port import OwnerRunner
 from harness_control_plane.settings import WebSettings
 from harness_control_plane.web.errors import install_error_handlers
 from harness_control_plane.web.gates import HostGate, PathNormaliser

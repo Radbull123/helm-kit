@@ -11,14 +11,12 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal, Protocol
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import ValidationError
 
 from harness_control_plane.owner.forms import AnswerAction, OwnerAction, VerdictAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKey
-
-CliStatus = Literal["written", "refused", "stopped", "preview"]
+from harness_control_plane.services.owner_port import CliResult, CliStatus
 
 CLI_TIMEOUT_SECONDS = 120
 SAFE_PATH = "/usr/bin:/bin:/opt/homebrew/bin"
@@ -29,46 +27,6 @@ UNSIGNED_FLAGS = frozenset({"--json", "--dry-run"})
 NO_ANSWER_REASON = "the harness CLI ended without a result (exit {exit_code}); nothing is known about this attempt, tell Helm"
 TIMEOUT_REASON = "the harness CLI did not finish in time; tell Helm"
 NOT_STARTED_REASON = "the harness CLI could not start, so nothing was written; tell Helm"
-
-
-class CliModel(BaseModel):
-    """CLI output is read leniently: a field the CLI adds later must not break the page."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-
-class CliRecord(CliModel):
-    step: str = ""
-    id: str = ""
-    commit: str = ""
-
-
-class CliPreview(CliModel):
-    statement: str = ""
-    answer: str = ""
-    files: list[str] = []
-    source: str = ""
-
-
-class CliResult(CliModel):
-    status: CliStatus
-    records: list[CliRecord] = []
-    commits: list[str] = []
-    released: list[str] = []
-    answered: list[str] = []
-    echo: str = ""
-    reason: str = ""
-    rec_tag: str = ""
-    current_rec_tag: str = ""
-    preview: CliPreview | None = None
-
-    def preview_digest(self) -> str:
-        shown = self.preview.model_dump(mode="json") if self.preview else None
-        return hashlib.sha256(json.dumps(shown, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-
-
-class OwnerRunner(Protocol):
-    def run(self, action: OwnerAction, dry_run: bool) -> CliResult: ...
 
 
 def owner_tokens(action: OwnerAction) -> list[str]:

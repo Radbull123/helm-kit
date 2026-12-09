@@ -25,8 +25,8 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.forms import OwnerAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
-from harness_control_plane.owner.runner import CliPreview, CliRecord, CliResult, OwnerRunner
 from harness_control_plane.owner.unlock import UnlockCodes
+from harness_control_plane.services.owner_port import CliPreview, CliRecord, CliResult, OwnerRunner
 from harness_control_plane.settings import WebSettings
 from kit.tests.helm_kit_runs import make_repo
 

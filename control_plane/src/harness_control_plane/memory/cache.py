@@ -5,19 +5,14 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
-from typing import NamedTuple, Protocol
+from typing import Protocol
 
 from harness_control_plane.memory.created import FeatureDates
-from harness_control_plane.memory.graph import MemoryIndex
 from harness_control_plane.memory.loader import IndexLoader
+from harness_control_plane.services.memory_port import MemoryIndex, ReloadFailure
 from harness_control_plane.settings import IdVocabulary, WebSettings
 
 STOP_JOIN_SECONDS = 5.0
-
-
-class ReloadFailure(NamedTuple):
-    at: float
-    error_name: str
 
 
 class Loader(Protocol):
@@ -68,7 +63,7 @@ class IndexCache:
             index = self.loader.load(full) if changed else None
         except Exception as error:
             with self.lock:
-                self.failure = ReloadFailure(self.clock(), type(error).__name__)
+                self.failure = ReloadFailure(at=self.clock(), error_name=type(error).__name__)
                 self.checked_at = self.clock()
             return
         with self.lock:

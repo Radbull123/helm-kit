@@ -6,11 +6,16 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints
 
-from harness_control_plane.api.listing import DECISION_COLUMNS, DESCENDING_MARK, QUESTION_COLUMNS
-from harness_control_plane.api.record_keys import DECISION_AUTHORS, PRIORITY_FILTERS
 from harness_control_plane.api.replies import WaitingReason
 from harness_control_plane.models import FrozenModel
 
+DESCENDING_MARK = "-"
+# Each list's sort keys in its columns' order, which is the order the document's enums list them in.
+QUESTION_SORT_KEYS = ("id", "status", "created", "priority", "blocking", "module", "task", "title")
+DECISION_SORT_KEYS = ("id", "status", "created", "by", "question", "title")
+NO_PRIORITY = "none"
+PRIORITY_FILTERS = ("P0", "P1", "P2", "P3", NO_PRIORITY)
+DECISION_AUTHORS = ("owner", "product", "lead", "default", "inferred")
 FILTER_TEXT_MAX = 200
 FILTER_VALUES_MAX = 10
 # One lower-case word or kebab-case words, as STANDARD 6.10 writes a label: the CLI's LABEL_PATTERN (bin/harness.py) and Vue's
@@ -36,8 +41,8 @@ def both_directions(keys: Iterable[str]) -> tuple[str, ...]:
 
 # The board offered priority ascending only, so tasks have no `-priority`.
 TaskSort = Literal["priority", "created", "-created", "id", "-id"]
-QuestionSort = Literal[both_directions(QUESTION_COLUMNS)]
-DecisionSort = Literal[both_directions(DECISION_COLUMNS)]
+QuestionSort = Literal[both_directions(QUESTION_SORT_KEYS)]
+DecisionSort = Literal[both_directions(DECISION_SORT_KEYS)]
 # The old page's three orders: priority, oldest and newest wait.
 WaitingSort = Literal["priority", "since", "-since"]
 

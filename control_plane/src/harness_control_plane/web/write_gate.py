@@ -8,8 +8,8 @@ from typing import Annotated
 from fastapi import Depends, HTTPException, Request
 
 from harness_control_plane.owner.gate import SESSION_REFUSED, OwnerGate, OwnerRequest
-from harness_control_plane.owner.runner import OwnerRunner
 from harness_control_plane.owner.sessions import OwnerSession
+from harness_control_plane.services.owner_port import OwnerRunner
 
 METHOD_NOT_ALLOWED = 405
 NOT_FOUND = 404

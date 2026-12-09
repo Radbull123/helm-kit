@@ -21,10 +21,9 @@ from harness_control_plane.api.replies import (AccessReply, CollectionReply, Mem
 from harness_control_plane.api.responses import API_REPLY_HEADERS, ScrubbedJSONResponse
 from harness_control_plane.api.waiting import WAITING_RULES, waiting_records, waiting_reply
 from harness_control_plane.memory.cache import IndexCache
-from harness_control_plane.memory.graph import RELATION_OF_KIND
-from harness_control_plane.memory.records import Kind
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.keys import ENV_FILE_NAME
+from harness_control_plane.services.memory_port import RELATION_OF_KIND, Kind
 from harness_control_plane.settings import WebSettings, shown_from_home
 from harness_control_plane.web.write_gate import owner_gate_of
 

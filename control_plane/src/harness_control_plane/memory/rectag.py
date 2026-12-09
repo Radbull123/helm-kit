@@ -6,13 +6,14 @@ import hashlib
 import re
 import unicodedata
 
+from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND
+
 FRONT_MATTER_FENCE = "---"
 NO_TAG = "rec:none"
 TAG_PREFIX = "rec:"
 TAG_HEX_LENGTH = 8
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 ASCII_WHITESPACE_RUN = re.compile(r"[ \t\n\r\f\v]+")
-OWN_SECTION_OF_KIND = {"question": "What the team would do", "escalation": "Recommendation", "decision": "Decision"}
 
 
 def without_front_matter(text: str) -> str:

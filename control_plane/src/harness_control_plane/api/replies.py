@@ -7,9 +7,8 @@ from typing import Literal
 
 from pydantic import Field, JsonValue
 
-from harness_control_plane.memory.graph import MENTIONED_IN, RELATION_OF_KIND
-from harness_control_plane.memory.records import CreatedSource, Kind
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.services.memory_port import MENTIONED_IN, RELATION_OF_KIND, CreatedSource, Kind
 
 # Built from the index's own relation names, so a relation the index adds is never refused as a 500.
 RELATION_NAMES = (*RELATION_OF_KIND.values(), MENTIONED_IN)

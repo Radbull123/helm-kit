@@ -7,8 +7,9 @@ from pathlib import Path
 from harness_control_plane.memory import records
 from harness_control_plane.memory.created import FeatureDates
 from harness_control_plane.memory.digests import digest_rows, open_digest_days
-from harness_control_plane.memory.graph import MemoryIndex, build
+from harness_control_plane.memory.graph import build
 from harness_control_plane.memory.sources import FileMemo, Fingerprint, fingerprint_of, list_sources
+from harness_control_plane.services.memory_port import MemoryIndex
 from harness_control_plane.settings import IdVocabulary
 
 

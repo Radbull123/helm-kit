@@ -80,8 +80,9 @@ from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers
 )
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKey
-from harness_control_plane.owner.runner import NOT_STARTED_REASON, CliResult
+from harness_control_plane.owner.runner import NOT_STARTED_REASON
 from harness_control_plane.owner.unlock import UnlockCodes
+from harness_control_plane.services.owner_port import CliResult
 
 
 def test_owner_write__when_there_is_no_owner_key__then_every_owner_post_but_unlock_is_not_allowed(owner_project, no_owner_key):
