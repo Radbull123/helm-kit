@@ -11,9 +11,7 @@ import json
 import os
 import shlex
 import shutil
-from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import TextIO
 
 import pytest
 
@@ -549,16 +547,8 @@ class EnvironmentBrokenAfterSync(ToolRunner):
         super().__init__(environ)
         self.project = project
 
-    def run(
-        self,
-        command: Sequence[str],
-        cwd: Path | None = None,
-        extra_environ: Mapping[str, str] | None = None,
-        inherit: bool = True,
-        echo: TextIO | None = None,
-        stdin_text: str | None = None,
-    ) -> CommandResult:
-        result = super().run(command, cwd, extra_environ, inherit, echo, stdin_text)
+    def run(self, command, *arguments, **options) -> CommandResult:
+        result = super().run(command, *arguments, **options)
         if tuple(command[:2]) == ("uv", "sync") and result.ok:
             give_environment(self.project, EXITS_ONE)
         return result

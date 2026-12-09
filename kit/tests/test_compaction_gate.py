@@ -12,15 +12,7 @@ from typing import NamedTuple
 import pytest
 
 from kit.tests.compaction_runs import FORCED_LOG, GATE_HOOK, SESSION_ID, STATE_FOLDER, Conversation
-from kit.tests.hook_runs import (
-    HookRun,
-    give_environment,
-    hook_file_of,
-    installed_project,
-    run_blocking_hook,
-    run_shell,
-    template_entries,
-)
+from kit.tests.hook_runs import HookRun, give_environment, hook_file_of, installed_project, run_blocking_hook, run_shell, template_entries
 
 HANDOFF_RULE_FRAGMENTS = ("HANDOFF-<slug>-<YYYY-MM-DD>.md", "full id")
 SECOND = timedelta(seconds=1)

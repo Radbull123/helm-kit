@@ -126,20 +126,6 @@ def declared_groups(project_text: str, origin: str) -> tuple[str, ...]:
     return tuple(listed)
 
 
-def removal_failure(folder: Path) -> str | None:
-    """Removes `folder` and returns None, also when it is already gone; otherwise the reason it stays.
-
-    rmtree refuses a link with a bare message in `args` and no system reason in `strerror`.
-    """
-    try:
-        shutil.rmtree(folder)
-    except FileNotFoundError:
-        return None
-    except OSError as error:
-        return error.strerror or error.args[0]
-    return None
-
-
 class HarnessEnvironment:
     """The one Python environment of a project, `harness/.venv`, made from the release's own project files.
 
@@ -195,12 +181,17 @@ class HarnessEnvironment:
 
         uv recreates a missing environment, or one whose python is a dangling link, but fails on an interpreter that is
         there and does not start, so the folder goes first. A `.venv` that is a live link is not removed: the step fails
-        naming it. A dangling link is left as it is, and uv's own error fails the step.
+        naming it. A dangling link is left as it is, and uv's own error fails the step. rmtree refuses a link with a bare
+        message in `args` and no system reason in `strerror`.
         """
         try:
-            reason = removal_failure(self.venv)
-            if reason:
-                raise StepFailed(VENV_NOT_REMOVED.format(venv=self.venv, error=reason))
+            shutil.rmtree(self.venv)
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            reason = VENV_NOT_REMOVED.format(venv=self.venv, error=error.strerror or error.args[0])
+            raise StepFailed(f"{reason}; {ENVIRONMENT_STILL_UNUSABLE}") from error
+        try:
             return self.sync()
         except StepFailed as failure:
             raise StepFailed(f"{failure}; {ENVIRONMENT_STILL_UNUSABLE}") from failure

@@ -6,15 +6,7 @@ from pathlib import Path
 import pytest
 
 from kit.tests.compaction_runs import Conversation, now, utc_text
-from kit.tests.hook_runs import (
-    HELM_SESSION_ID,
-    MEMORY_FOLDER,
-    give_environment,
-    installed_project,
-    run_hook,
-    run_shell,
-    template_entries,
-)
+from kit.tests.hook_runs import HELM_SESSION_ID, MEMORY_FOLDER, give_environment, installed_project, run_hook, run_shell, template_entries
 
 SESSION_START_HOOK = "helm_session_start.py"
 QUESTION = "---\nid: Q-billing-0001\nstatus: open\n---\n# A question\n"
