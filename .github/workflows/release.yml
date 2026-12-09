@@ -34,7 +34,8 @@ jobs:
         uses: astral-sh/setup-uv@v5
         with:
           # Inside pyproject.toml's required-version (>=0.13.3,<0.14), and the uv the suite was proven with on Linux.
-          # Named here so the action never chooses a uv for itself; move it whenever required-version moves.
+          # Named here so the action never chooses a uv for itself; move it, and control_plane/api.Dockerfile's uv with it,
+          # whenever required-version moves.
           version: "0.13.8"
           enable-cache: true
 
@@ -48,9 +49,10 @@ jobs:
       - name: Install the Playwright browser
         run: uv run playwright install --with-deps chromium
 
-      # The front end's tests run real npm and, from the launcher on, real Vite; Node 22 is inside the engines.
+      # The front end's tests run real npm and real Vite; Node 22 is inside the engines.
       # jsdom 30.1.3 needs ^22.22.2; setup-node matches both its cache and its download against this range, so the
-      # job gets a Node 22 at or above 22.22.2 or fails here.
+      # job gets a Node 22 at or above 22.22.2 or fails here. control_plane/web/Dockerfile's node tag stays inside this
+      # range; whoever moves one moves the other.
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -81,8 +83,15 @@ jobs:
         working-directory: control_plane/web
         run: npm test
 
+      # Both images build before anything can be released; nothing starts.
+      - name: Build the Control Plane's images
+        run: |
+          HELM_PROJECT=/unused HELM_MEMORY=/unused/memory HELM_STATE=/unused/state HELM_USER="$(id -u):$(id -g)" \
+            HELM_WEB_PORT=18766 HELM_API_PORT=18767 HELM_GIT_NAME=ci HELM_GIT_EMAIL=ci@example.invalid \
+            docker compose --project-name helm-cp-ci --file control_plane/compose.yaml build
+
       - name: Run the free tests
-        run: uv run pytest -m "not live"
+        run: uv run pytest -m "not live and not docker"
 
       # An annotated tag needs a tagger; the bot's identity names no person.
       - name: Name the tagger

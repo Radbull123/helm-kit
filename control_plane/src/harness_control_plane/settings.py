@@ -9,7 +9,6 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import BeforeValidator, DirectoryPath, Field, StringConstraints, field_validator, model_validator
 from pydantic.fields import FieldInfo
-from pydantic_core import ErrorDetails
 from pydantic_settings import BaseSettings, EnvSettingsSource, JsonConfigSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
 
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
@@ -26,7 +25,6 @@ ENV_PREFIX = "HARNESS_WEB_"
 SETTINGS_FILE_NOT_JSON = "the settings file {path} is not JSON ({reason}); correct it, or remove it to use the defaults"
 SETTINGS_FILE_NOT_OBJECT = "the settings file {path} is not a JSON object; correct it, or remove it to use the defaults"
 INIT_ONLY_FIELD = "project"
-VALUE_ERROR_PREFIX = "Value error, "  # what pydantic puts before a validator's own sentence
 PullUrlBase = Annotated[str, StringConstraints(pattern=r'^https://[^"<>\s]+/$')]
 PrefixText = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2,6}$")]
 ANY_FEATURE_PREFIX = r"[A-Z]{2,6}"
@@ -56,11 +54,6 @@ def split_comma(raw: Any) -> Any:
     elif isinstance(raw, list) and not raw:
         raise ValueError("feature_prefixes, when set, needs at least one prefix")
     return raw
-
-
-def setting_reason(detail: ErrorDetails) -> str:
-    """Why a setting was refused, in its validator's own sentence when it raised one."""
-    return detail["msg"].removeprefix(VALUE_ERROR_PREFIX)
 
 
 def default_settings_file(project: ProjectLocations) -> Path:
@@ -100,7 +93,7 @@ class WebSettings(BaseSettings):
     memory_root: DirectoryPath
     workspace_root: DirectoryPath
     host: Literal["127.0.0.1"] = LOOPBACK_HOST
-    port: int | None = Field(None, ge=1, le=MAX_PORT, description="Pins the Control Plane's port; unset, it takes this project's preferred port or the next free one above it.")
+    port: int | None = Field(None, ge=1, le=MAX_PORT, description="The port the browser opens, the front end's published port; harness web sets it.")
     refresh_seconds: float = Field(DEFAULT_REFRESH_SECONDS, ge=0, description="How often memory is checked for changes, in seconds; 0 reads it again on every request. The check reads .git/logs/HEAD, so in a memory root whose .git is a file, a commit that changes no source file is seen only when a source file next changes.")
     feature_prefixes: Annotated[tuple[PrefixText, ...], NoDecode, BeforeValidator(split_comma)] = Field(
         (), description="Feature id prefixes; with none set, any 2 to 6 capital letters count. A set list may not be empty.")

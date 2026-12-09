@@ -20,18 +20,22 @@ UNCOMMITTED_TASK = "BIL-9010"  # after BIL-908 by number, before BIL-902 as text
 
 
 def task(task_id: str, title: str, status: str, iteration: object = None, priority: object = None,
-         decisions: Iterable[str] = ()) -> dict[str, object]:
+         decisions: Iterable[str] = (), labels: list[str | None] | None = None, severity: str | None = None) -> dict[str, object]:
     feature: dict[str, object] = {"id": task_id, "title": title, "status": status, "decision_refs": list(decisions)}
     if iteration is not None:
         feature["iteration"] = iteration
     if priority is not None:
         feature["priority"] = priority
+    if labels is not None:
+        feature["labels"] = labels
+    if severity is not None:
+        feature["severity"] = severity
     return feature
 
 
 BILLING_TASKS = [
-    task("BIL-901", "Number the invoices", "pending", "I1", 2),
-    task("BIL-902", "Send the invoices", "in_progress", "I1", "P1"),
+    task("BIL-901", "Number the invoices", "pending", "I1", 2, labels=["oauth2", "invoices"], severity="major"),
+    task("BIL-902", "Send the invoices", "in_progress", "I1", "P1", labels=["mailing", None]),
     task("BIL-903", "Archive the invoices", "blocked", "I2", 10, decisions=["D-L-9001"]),
     task("BIL-904", "Close the year", "done", "I2"),
     task("BIL-905", "Drop the fax", "cancelled", "I1"),
@@ -66,12 +70,13 @@ QUESTIONS = [
     question("Q-billing-9001", "Which bank sends the invoices?", "open", BILLING, "2026-03-01T09:00:00Z",
              priority="P0", blocking="true", feature="BIL-903"),
     question("Q-billing-9002", "Who signs the invoices?", "partial", BILLING, "2026-03-02T09:00:00Z",
-             priority="P1", blocking="false", feature="BIL-902"),
+             priority="P1", blocking="false", feature="BIL-902", tags="[OAuth2, invoices]"),
     question("Q-billing-9003", "Is the number kept per year?", "answered", BILLING, "2026-03-03T09:00:00Z",
              priority="P2", feature="BIL-901"),
-    question("Q-billing-9004", "Does .* match every archive?", "open", BILLING, "2026-03-04T09:00:00Z", priority="P7"),
+    question("Q-billing-9004", "Does .* match every archive?", "open", BILLING, "2026-03-04T09:00:00Z", priority="P7", tags="[Straße]"),
     question("Q-billing-9005", "Where is the payee named?", "open", BILLING, blocking="true"),
-    question("Q-shipping-9001", "Which courier ships the invoices?", "open", SHIPPING, "2026-03-01T10:00:00Z", priority="P3"),
+    question("Q-shipping-9001", "Which courier ships the invoices?", "open", SHIPPING, "2026-03-01T10:00:00Z", priority="P3",
+             tags="oauth2, couriers"),
     question("Q-shipping-9002", "When does shipping start?", "partial", SHIPPING, "2026-03-02T10:00:00Z",
              priority="P1", blocking="true"),
 ]
@@ -81,7 +86,7 @@ DECISIONS = [
              decided_by="default:numbering"),
     decision("D-L-9003", "Invoices are sent by fax", "revoked", "2026-03-03T09:00:00Z", decided_by="inferred:review"),
     decision("D-L-9004", "Invoices are kept for ten years", "proposed"),
-    decision("D-P-9001", "Invoices name the payee", "active", "2026-03-04T09:00:00Z", decided_by="human:product"),
+    decision("D-P-9001", "Invoices name the payee", "active", "2026-03-04T09:00:00Z", decided_by="human:product", tags="[oauth2]"),
     decision("D-T-9001", "Invoices are numbered per year", "active", "2026-03-06T10:00:00Z", decided_by="human:owner",
              question="Q-billing-9003"),
 ]

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import Any, Protocol
 
 from harness_control_plane.api.record_keys import (NO_PRIORITY, Predicate, author_group, created_day,
-                                                   front_text, is_blocking, is_retired, iteration_text, priority_group,
+                                                   front_text, is_blocking, is_retired, iteration_text, label_words, priority_group,
                                                    priority_group_rank, priority_rank, ticket_key, words_in_title)
 from harness_control_plane.memory.records import Record
 from harness_control_plane.models import FrozenModel
@@ -118,15 +118,22 @@ def decided_by(group: str) -> Predicate:
     return lambda record: author_group(front_text(record, "decided_by"), record.id) == group
 
 
+def carries_label(label: str) -> Predicate:
+    return lambda record: label in label_words(record)
+
+
 def id_in(ids: list[str]) -> Predicate:
     return lambda record: record.id in ids
 
 
-TASK_RULES = ListingRules(filters={"module": module_is, "status": status_in, "iteration": iteration_is, "retired": retired_is},
+TASK_RULES = ListingRules(filters={"module": module_is, "status": status_in, "iteration": iteration_is, "retired": retired_is,
+                                  "label": carries_label},
                           sorts=TASK_COLUMNS)
 QUESTION_RULES = ListingRules(filters={"module": module_is, "status": status_in, "priority": priority_is,
-                                       "blocking": blocking_is, "q": words_in_title}, sorts=QUESTION_COLUMNS)
-DECISION_RULES = ListingRules(filters={"status": status_in, "by": decided_by, "q": words_in_title}, sorts=DECISION_COLUMNS)
+                                       "blocking": blocking_is, "q": words_in_title,
+                                       "label": carries_label}, sorts=QUESTION_COLUMNS)
+DECISION_RULES = ListingRules(filters={"status": status_in, "by": decided_by, "q": words_in_title,
+                                        "label": carries_label}, sorts=DECISION_COLUMNS)
 RECORD_RULES = ListingRules(filters={"id": id_in, "q": words_in_title})
 NO_RULES = ListingRules()
 

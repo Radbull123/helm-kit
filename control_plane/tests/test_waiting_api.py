@@ -98,6 +98,8 @@ FILTERED = [
     pytest.param({"module": "billing", "reason": "escalation"}, ["Q-billing-9001", "Q-billing-9011"], id="a module and a reason"),
     pytest.param({"module": LONGEST_TEXT}, [], id="a module of the longest length, which nothing has"),
     pytest.param({"module": "../x"}, [], id="a module that looks like a path"),
+    pytest.param({"label": "owner-only"}, ["Q-billing-9001", "Q-shipping-9001"],
+                 id="a label the shown record carries and its escalation does not"),
 ]
 
 
@@ -137,6 +139,7 @@ REFUSED = [
     pytest.param({"module": ""}, id="a blank module"),
     pytest.param({"module": f"{LONGEST_TEXT}x"}, id="a module one past the longest"),
     pytest.param({"reason": ["escalation"] * 11}, id="eleven reasons, one past the most"),
+    pytest.param({"label": "a_b"}, id="a label with an underscore"),
 ]
 
 

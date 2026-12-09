@@ -3,46 +3,39 @@ memory folder; it opens no browser and puts no code in a URL."""
 
 from __future__ import annotations
 
-import os
 import sys
 import time
-from collections.abc import Sequence
+from pathlib import Path
 
-from harness_control_plane.launch.command_line import UNLOCK_PROGRAM, UnlockOptions, read_options, say_errors, settings_from_options
-from harness_control_plane.launch.run_guard import RunGuard
+from pydantic import ValidationError
+
 from harness_control_plane.layout import HarnessLayout
-from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKeySettings
+from harness_control_plane.origin import PublicOrigin
+from harness_control_plane.owner.keys import ENV_FILE_NAME, KEY_NAME, MIN_KEY_BYTES, OwnerKeySettings
 from harness_control_plane.owner.unlock import CODE_LIFETIME_SECONDS, UnlockCodes
-from harness_control_plane.settings import shown_from_home
+from harness_control_plane.settings import SettingsFileUnreadable, WebSettings
 
 NO_KEY_EXIT = 1
-NOT_RUNNING_EXIT = 2
-SETTINGS_REFUSED_EXIT = 2
 SECONDS_PER_MINUTE = 60
-NOT_RUNNING = ("the Control Plane of this project is not running for {memory}; start it with: harness web "
-               "(with the same --memory, if you used one), then run unlock again")
-UNLOCK_STARTING = "the Control Plane of this project is starting; run harness web unlock again in a few seconds"
+# The key comes from <project>/.env when the api container starts, so a key added later needs a new start.
+NO_KEY = "harness web unlock: no owner key: add {name} ({size}+ bytes) to {env_file}, then start harness web again"
 
 
-def main(argv: Sequence[str]) -> int:
-    options = read_options(UnlockOptions, argv, UNLOCK_PROGRAM)
-    settings = settings_from_options(options, HarnessLayout.of_this_copy(), os.environ, sys.stderr, UNLOCK_PROGRAM)
-    if settings is None:
-        return SETTINGS_REFUSED_EXIT
+def main() -> int:
+    """Runs inside the api container, which holds the key and knows the port the browser opens."""
+    try:
+        settings = WebSettings.for_copy(HarnessLayout.of_this_copy(), Path.home())
+    except (ValidationError, SettingsFileUnreadable) as error:
+        sys.exit(f"harness web unlock: {error}")
     owner_key = OwnerKeySettings.from_workspace(settings.workspace_root).owner_key()
     if owner_key is None:
-        say_errors([f"no owner key: add {KEY_NAME} ({MIN_KEY_BYTES}+ bytes) to {settings.workspace_root / '.env'}"], sys.stderr, UNLOCK_PROGRAM)
+        print(NO_KEY.format(name=KEY_NAME, size=MIN_KEY_BYTES, env_file=settings.workspace_root / ENV_FILE_NAME), file=sys.stderr)
         return NO_KEY_EXIT
-    lookup = RunGuard.for_settings(settings).look()
-    if lookup.record is None:
-        refusal = UNLOCK_STARTING if lookup.state == "starting" else NOT_RUNNING.format(memory=shown_from_home(settings.memory_root.resolve()))
-        say_errors([refusal], sys.stderr, UNLOCK_PROGRAM)
-        return NOT_RUNNING_EXIT
     code = UnlockCodes(owner_key).mint(time.time())
     print(f"Unlock code: {code}")
-    print(f"Valid for {CODE_LIFETIME_SECONDS // SECONDS_PER_MINUTE} minutes, once. Type it at {lookup.record.origin().unlock_url()}")
+    print(f"Valid for {CODE_LIFETIME_SECONDS // SECONDS_PER_MINUTE} minutes, once. Type it at {PublicOrigin(port=settings.port).unlock_url()}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

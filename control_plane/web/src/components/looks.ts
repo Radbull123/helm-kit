@@ -54,6 +54,8 @@ export const LABEL_LOOKS: Readonly<Record<LabelHue, string>> = {
   blue: 'bg-s-blue text-on-solid',
   red: 'bg-s-red text-on-solid',
 };
+/** A task's severity chip hue per severity; any other severity is drawn plain. */
+export const SEVERITY_HUES: Readonly<Record<'critical' | 'major' | 'minor' | 'trivial', LabelHue>> = { critical: 'red', major: 'purple', minor: 'blue', trivial: 'green' };
 /** A button's shape without its display (for a link that is hidden at some widths), and its look (BTN_BASE adds an inline block); a link takes them too, to look like a quiet button. */
 export const BTN_SHAPE = 'cursor-pointer whitespace-nowrap rounded-lg border px-3.5 py-1.5 text-[13px] leading-[1.4] no-underline '
   + 'hover:no-underline aria-disabled:pointer-events-none aria-disabled:opacity-35';
@@ -76,6 +78,14 @@ export const CARD_LOOK = 'flex flex-col gap-[9px] rounded-xl border border-line 
 export const CARDS_LOOK = 'grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3.5';
 /** A card's title line (`.card .ct`). */
 export const CARD_TITLE_LOOK = 'text-[15px] font-semibold leading-[1.35] text-strong';
+/** A card's text: its title and description as one block between the id line and the rows under it. */
+export const CARD_BODY_LOOK = 'flex min-h-0 flex-col gap-[9px]';
+/** The block as a scroll region: it scrolls on its own, not the page behind it, and shows a ring when keyboard focus reaches it. */
+export const CARD_BODY_SCROLL_LOOK = `overflow-y-auto overscroll-contain ${FOCUS_LOOK}`;
+/** A hover card's frame: 360 px wide at most, never wider than the window; 24 rem tall at most, with a shadow over the page. */
+export const HOVER_CARD_LOOK = 'flex max-h-96 min-h-0 w-[360px] max-w-[calc(100vw-16px)] flex-col rounded-xl shadow-lg';
+/** The body's own text look (index.html), so a card opened from a nowrap cell, an uppercase header or a heading reads as body text. */
+export const HOVER_CARD_RESET_LOOK = 'whitespace-normal normal-case tracking-normal font-normal font-sans not-italic text-left text-wrap wrap-break-word text-[14.5px]/[1.5] text-ink';
 /** A toolbar chip, and the chip of the choice shown (`.tool`, `.tool.on`), with their counts (`.tool .n`). */
 export const TOOL_LOOK = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-3 py-1 text-[13px] text-ink no-underline hover:border-faint hover:no-underline';
 export const TOOL_ON_LOOK = 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-accent-bg bg-accent-bg px-3 py-1 text-[13px] font-semibold text-accent no-underline hover:no-underline';

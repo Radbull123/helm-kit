@@ -4,7 +4,7 @@ import type { DecisionListQuery, QuestionListQuery } from '../api/resources';
 
 export const DESCENDING_MARK = '-';
 export type SortValue<Key extends string> = Key | `${typeof DESCENDING_MARK}${Key}`;
-export type ListCellKind = 'priority' | 'id' | 'title' | 'state' | 'blocks' | 'module' | 'task' | 'question' | 'by' | 'kind' | 'created';
+export type ListCellKind = 'priority' | 'id' | 'title' | 'state' | 'blocks' | 'labels' | 'module' | 'task' | 'question' | 'by' | 'kind' | 'created';
 export interface ListColumn<SortKey extends string> {
   readonly heading: string;
   readonly sort: SortKey | null;
@@ -17,12 +17,14 @@ type DecisionSortKey = AscendingOf<NonNullable<DecisionListQuery['sort']>>;
 export const QUESTION_COLUMNS = [
   { heading: 'Pri', sort: 'priority', cell: 'priority' }, { heading: 'Id', sort: 'id', cell: 'id' },
   { heading: 'Question', sort: 'title', cell: 'title' }, { heading: 'Status', sort: 'status', cell: 'state' },
+  { heading: 'Tags', sort: null, cell: 'labels' },
   { heading: 'Blocks', sort: 'blocking', cell: 'blocks' }, { heading: 'Module', sort: 'module', cell: 'module' },
   { heading: 'Task', sort: 'task', cell: 'task' }, { heading: 'Created', sort: 'created', cell: 'created' },
 ] as const satisfies readonly ListColumn<QuestionSortKey>[];
 export const DECISION_COLUMNS = [
   { heading: 'Id', sort: 'id', cell: 'id' }, { heading: 'Decision', sort: 'title', cell: 'title' },
-  { heading: 'Status', sort: 'status', cell: 'state' }, { heading: 'By', sort: 'by', cell: 'by' },
+  { heading: 'Status', sort: 'status', cell: 'state' }, { heading: 'Tags', sort: null, cell: 'labels' },
+  { heading: 'By', sort: 'by', cell: 'by' },
   { heading: 'Question', sort: 'question', cell: 'question' }, { heading: 'Created', sort: 'created', cell: 'created' },
 ] as const satisfies readonly ListColumn<DecisionSortKey>[];
 export const SEARCH_COLUMNS = [

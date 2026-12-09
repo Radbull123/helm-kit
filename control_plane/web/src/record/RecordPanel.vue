@@ -10,10 +10,9 @@ import { CELL_LOOKS, HEADING_COUNT_LOOK, MONO_LOOK, ROW_LOOK } from '../componen
 import Note from '../components/Note.vue';
 import Pill from '../components/Pill.vue';
 import Pri from '../components/Pri.vue';
+import RecordLink from '../components/RecordLink.vue';
 import Sections from '../components/Sections.vue';
 import SortHeader from '../components/SortHeader.vue';
-import TextLink from '../components/TextLink.vue';
-import { recordPath } from '../paths';
 import { answerLine, factsOf, kindLabel, priorityOf, textSectionsOf } from './recordFacts';
 import { createdDay, labelsOf, stateOf } from './recordLabels';
 import type { PrLinking } from './recordParts';
@@ -40,7 +39,7 @@ const sections = computed(() => {
   <article :class="['grid items-start gap-8', stacked ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_300px] max-wide:grid-cols-1']">
     <div>
       <div :class="ROW_LOOK"><span :class="MONO_LOOK">{{ reply.id }}</span><span>{{ kindLabel(reply.kind) }} · {{ reply.module }}</span></div>
-      <h1 :class="TITLE_LOOK"><RecordText :text="shownTitle(reply)" :mentions="reply.mentions" :linking="linking" /></h1>
+      <h1 :class="TITLE_LOOK"><RecordText :text="shownTitle(reply)" :named="reply" :linking="linking" /></h1>
       <div :class="ROW_LOOK">
         <Pri v-if="priority" :priority="priority" />
         <Pill :status="stateOf(reply)" />
@@ -48,14 +47,14 @@ const sections = computed(() => {
         <span v-if="created">created {{ created }}</span>
       </div>
       <Sections :sections="sections">
-        <template #body="{ section }"><RecordText :text="section.text" :mentions="reply.mentions" :linking="linking" /></template>
+        <template #body="{ section }"><RecordText :text="section.text" :named="reply" :linking="linking" /></template>
       </Sections>
       <template v-if="reply.kind === 'question'">
         <h2>Answer</h2>
         <Note v-if="!reply.answer">No answer yet.</Note>
         <Box v-else>
-          <template #label><RecordText :text="answerLine(reply.answer)" :mentions="reply.mentions" :linking="linking" /></template>
-          <RecordText :text="reply.answer.text" :mentions="reply.mentions" :linking="linking" />
+          <template #label><RecordText :text="answerLine(reply.answer)" :named="reply" :linking="linking" /></template>
+          <RecordText :text="reply.answer.text" :named="reply" :linking="linking" />
         </Box>
       </template>
       <template v-for="group in groupsOf(reply.related)" :key="group.relation">
@@ -63,7 +62,7 @@ const sections = computed(() => {
         <DataTable>
           <template #head><SortHeader v-for="column in RELATED_COLUMNS" :key="column" :text="column" /></template>
           <tr v-for="entry in group.items" :key="entry.id">
-            <td :class="CELL_LOOKS.id"><TextLink :to="recordPath(entry)" mono>{{ entry.id }}</TextLink></td>
+            <td :class="CELL_LOOKS.id"><RecordLink :target="entry" mono>{{ entry.id }}</RecordLink></td>
             <td><Pill :status="stateOf(entry)" /></td>
             <td :class="CELL_LOOKS.title">{{ shownTitle(entry) }}</td>
             <td :class="CELL_LOOKS.num">{{ createdDay(entry.created_at) }}</td>
@@ -73,7 +72,7 @@ const sections = computed(() => {
     </div>
     <aside :class="['rounded-xl border border-line bg-card p-4', stacked ? '' : 'sticky top-[62px] max-wide:static']">
       <Facts :rows="factsOf(reply)">
-        <template #value="{ row }"><RecordText :text="row.text" :mentions="reply.mentions" :linking="linking" /></template>
+        <template #value="{ row }"><RecordText :text="row.text" :named="reply" :linking="linking" /></template>
       </Facts>
     </aside>
   </article>

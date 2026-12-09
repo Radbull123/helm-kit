@@ -6,7 +6,7 @@ const SPACE = ' ';
 const WHITESPACE_RUN = /\s+/u;
 
 /** The statement as `harness decide` writes it into a heading: each run of whitespace one space. */
-function oneLine(text: string | null): string | null {
+export function oneLine(text: string | null): string | null {
   return text === null ? null : text.split(WHITESPACE_RUN).filter(Boolean).join(SPACE);
 }
 

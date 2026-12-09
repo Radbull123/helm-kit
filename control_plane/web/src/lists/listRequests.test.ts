@@ -34,6 +34,11 @@ test.each<[string, object, object]>([
   ['the oldest waiting first', waitingRequests(readChosen({ order: 'oldest' }, WAITING_ADDRESS)).rows, { sort: 'since' }],
   ['the newest waiting first', waitingRequests(readChosen({ order: 'newest' }, WAITING_ADDRESS)).rows, { sort: '-since' }],
   ['waiting in priority order, the API default', waitingRequests(readChosen({ order: 'priority' }, WAITING_ADDRESS)).rows, {}],
+  ['a board with a label', boardParams('billing', readChosen({ label: 'oauth2' }, BOARD_ADDRESS)).rows,
+    { module: 'billing', retired: false, sort: 'priority', label: 'oauth2' }],
+  ['questions with a label', questionRequests(readChosen({ label: 'oauth2' }, QUESTIONS_ADDRESS)).rows, { status: OPEN, label: 'oauth2', sort: 'priority' }],
+  ['decisions with a label', decisionRequests(readChosen({ label: 'oauth2' }, DECISIONS_ADDRESS)).rows, { label: 'oauth2', sort: '-created' }],
+  ['waiting with a label', waitingRequests(readChosen({ label: 'oauth2' }, WAITING_ADDRESS)).rows, { label: 'oauth2' }],
 ])('rows__when_the_chosen_chip_is_%s__then_the_api_is_asked_for_the_raw_values', (_case, rows, asked) => {
   expect(rows).toEqual(asked);
 });
@@ -44,17 +49,37 @@ test.each<[string, ListedCollection, CountedRequests<object, string>, Readonly<R
     module: { status: OPEN, priority: 'P1', sort: 'priority' },
     priority: { status: OPEN, module: 'billing', sort: 'priority' },
     blocking: { status: OPEN, module: 'billing', priority: 'P1', sort: 'priority' },
+    label: { status: OPEN, module: 'billing', priority: 'P1', sort: 'priority' },
   }, 4],
   ['questions with only their defaults', 'questions', questionRequests(readChosen({}, QUESTIONS_ADDRESS)), {
     state: { sort: 'priority' },
     module: { status: OPEN, sort: 'priority' },
     priority: { status: OPEN, sort: 'priority' },
     blocking: { status: OPEN, sort: 'priority' },
+    label: { status: OPEN, sort: 'priority' },
   }, 2],
   ['decisions with nothing chosen', 'decisions', decisionRequests(readChosen({}, DECISIONS_ADDRESS)), {
     state: { sort: '-created' },
     by: { sort: '-created' },
+    label: { sort: '-created' },
   }, 1],
+  ['questions with a label chosen', 'questions', questionRequests(readChosen({ label: 'oauth2' }, QUESTIONS_ADDRESS)), {
+    state: { label: 'oauth2', sort: 'priority' },
+    module: { status: OPEN, label: 'oauth2', sort: 'priority' },
+    priority: { status: OPEN, label: 'oauth2', sort: 'priority' },
+    blocking: { status: OPEN, label: 'oauth2', sort: 'priority' },
+    label: { status: OPEN, sort: 'priority' },
+  }, 3],
+  ['decisions with a label chosen', 'decisions', decisionRequests(readChosen({ label: 'oauth2' }, DECISIONS_ADDRESS)), {
+    state: { label: 'oauth2', sort: '-created' }, by: { label: 'oauth2', sort: '-created' }, label: { sort: '-created' },
+  }, 2],
+  ['a board with nothing chosen', 'tasks', boardParams('billing', readChosen({}, BOARD_ADDRESS)), {
+    iteration: { module: 'billing', retired: false, sort: 'priority' }, label: { module: 'billing', retired: false, sort: 'priority' },
+  }, 1],
+  ['a board with a label chosen', 'tasks', boardParams('billing', readChosen({ label: 'oauth2' }, BOARD_ADDRESS)), {
+    iteration: { module: 'billing', retired: false, sort: 'priority', label: 'oauth2' },
+    label: { module: 'billing', retired: false, sort: 'priority' },
+  }, 2],
 ])('requestsOf__when_%s__then_each_facet_leaves_out_only_its_own_filter_and_equal_ones_are_one_read', (_case, collection, requests, facets, reads) => {
   expect([requests.facets, distinctReads(collection, requests)]).toEqual([facets, reads]);
 });
@@ -62,7 +87,8 @@ test.each<[string, ListedCollection, CountedRequests<object, string>, Readonly<R
 test('boardParams__when_a_status_and_an_iteration_are_chosen__then_the_iteration_chips_ask_without_either', () => {
   const requests = boardParams('billing', readChosen({ status: 'blocked', iteration: 'I1' }, BOARD_ADDRESS));
   expect([requests.facets, distinctReads('tasks', requests)]).toEqual([
-    { iteration: { module: 'billing', retired: false, sort: 'priority' } },
+    { iteration: { module: 'billing', retired: false, sort: 'priority' },
+      label: { module: 'billing', status: ['blocked'], iteration: 'I1', retired: false, sort: 'priority' } },
     2,
   ]);
 });

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from pydantic import Field
@@ -19,6 +20,10 @@ MENTIONED_IN = "mentioned_in"
 # Who wrote a record and from where, not what it says: main never related records through them.
 PROVENANCE_KEYS = frozenset({"source", "recorded_by"})
 PR_SOURCES_OF_A_TASK = ("actions", "evidence")
+# A task's acceptance item as the harness writes it: its id, a colon and a space, then its text.
+ACCEPTANCE_ITEM = re.compile(r"^(AC-[^\s:]+): ")
+# An acceptance id inside any text, ending on a word character so a full stop or a bracket after it stays out.
+ACCEPTANCE_ID_IN_TEXT = re.compile(r"\bAC-[\w.-]*\w")
 
 Relations = dict[str, set[str]]
 
@@ -30,6 +35,7 @@ class MemoryIndex(FrozenModel):
     prs: dict[str, list[int]]
     modules: list[str]
     vocabulary: IdVocabulary
+    acceptance: dict[str, list[str]]
     open_digest_days: dict[str, str] = Field(default_factory=dict)
 
 
@@ -99,6 +105,17 @@ def add_mention_links(relations: dict[str, Relations], mentions: dict[str, set[s
             relations[record_id][MENTIONED_IN] = mentioning_ids - already_related
 
 
+def acceptance_holders(by_id: dict[str, Record]) -> dict[str, list[str]]:
+    """Every task that holds each acceptance id; which holder a reply names is the API's rule, not the index's."""
+    holders: dict[str, set[str]] = {}
+    for task in (record for record in by_id.values() if record.kind == "task"):
+        for item in text_list(task.front.get("acceptance")):
+            found = ACCEPTANCE_ITEM.match(item)
+            if found is not None:
+                holders.setdefault(found.group(1), set()).add(task.id)
+    return {acceptance_id: sorted(task_ids) for acceptance_id, task_ids in holders.items()}
+
+
 def build(all_records: list[Record], answers: dict[str, AnswerNote], vocabulary: IdVocabulary, digest_days: dict[str, str] | None = None) -> MemoryIndex:
     by_id = {record.id: record for record in all_records}
     relations = field_links(by_id, answers)
@@ -107,7 +124,7 @@ def build(all_records: list[Record], answers: dict[str, AnswerNote], vocabulary:
     add_mention_links(relations, mentions)
     prs = {record.id: sorted({int(number) for number in vocabulary.pr_reference.findall(searchable_text(record))}) for record in by_id.values()}
     modules = sorted({record.module for record in by_id.values() if record.kind == "task"})
-    return MemoryIndex(records=by_id, relations=relations, answers=answers, prs=prs, modules=modules, vocabulary=vocabulary, open_digest_days=digest_days or {})
+    return MemoryIndex(records=by_id, relations=relations, answers=answers, prs=prs, modules=modules, vocabulary=vocabulary, acceptance=acceptance_holders(by_id), open_digest_days=digest_days or {})
 
 
 def load_index(memory: Path, vocabulary: IdVocabulary, feature_dates: FeatureDates | None = None) -> MemoryIndex:

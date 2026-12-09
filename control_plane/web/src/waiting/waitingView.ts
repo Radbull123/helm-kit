@@ -1,8 +1,8 @@
 // The waiting list on screen: what its address offers, the reads it asks the API for, its chips, the opened item and its
 // neighbours, how long an item has waited and what the owner is asked. Which records wait, and why, is the server's.
 import type { RecordKind, RecordReply, WaitingEntry, WaitingListQuery, WaitingReason } from '../api/resources';
-import { countBy, offeredModules, withoutFilter, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
-import { addressOf, hrefOf, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { countBy, labelRow, offeredModules, withoutFilter, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
+import { addressOf, hrefOf, LABEL_FIELD, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { NO_PRIORITY, PRIORITY_GROUPS, priorityGroup } from '../lists/recordGroups';
 import { WAITING_PATH } from '../paths';
 import { textSectionsOf } from '../record/recordFacts';
@@ -19,11 +19,12 @@ export const WAITING_ADDRESS = {
   priority: { kind: 'choice', values: PRIORITY_GROUPS, fallback: '' },
   order: { kind: 'choice', values: WAITING_ORDERS, fallback: DEFAULT_ORDER },
   open: { kind: 'name' },
+  label: LABEL_FIELD,
 } as const satisfies AddressSpec;
 export type WaitingChosen = Chosen<typeof WAITING_ADDRESS>;
 
-export type WaitingFacet = 'type' | 'module' | 'priority';
-export const WAITING_FACETS: readonly WaitingFacet[] = ['type', 'module', 'priority'];
+export type WaitingFacet = 'type' | 'module' | 'priority' | 'label';
+export const WAITING_FACETS: readonly WaitingFacet[] = ['type', 'module', 'priority', 'label'];
 // Only the dated orders are sent: priority is the API's own default.
 const SORT_OF_ORDER = { priority: undefined, oldest: 'since', newest: '-since' } as const satisfies Readonly<Record<WaitingOrder, WaitingListQuery['sort']>>;
 const TYPE_ROW = 'Type';
@@ -34,15 +35,18 @@ const EVERY_TYPE_CHIP = 'All';
 const ALL_CHIP = 'all';
 
 /** The rows' read and each counted filter's: the type chips count every waiting record, module and priority leave out only
- * their own filter, and no count needs an order. */
+ * their own filter and need no order, and the label chips leave out the label: with none chosen they keep the order and so
+ * share the rows' read, with one chosen they drop the order too and, with no other filter, share the type chips' read. */
 export function requestsOf(chosen: WaitingChosen): CountedRequests<WaitingListQuery, WaitingFacet> {
   const rows: WaitingListQuery = {
     reason: chosen.type.length > 0 ? [...chosen.type] : undefined,
     module: chosen.module || undefined,
     priority: chosen.priority || undefined,
     sort: SORT_OF_ORDER[chosen.order],
+    label: chosen.label || undefined,
   };
-  return { rows, facets: { type: {}, module: withoutFilter(rows, 'module', 'sort'), priority: withoutFilter(rows, 'priority', 'sort') } };
+  return { rows, facets: { type: {}, module: withoutFilter(rows, 'module', 'sort'), priority: withoutFilter(rows, 'priority', 'sort'),
+    label: chosen.label ? withoutFilter(rows, 'label', 'sort') : withoutFilter(rows, 'label') } };
 }
 
 /** The screen's address with some choices changed; an item stays open only when the change names one, as the old links did. */
@@ -64,6 +68,7 @@ export function chipsOf(chosen: WaitingChosen, facets: FacetItems<WaitingFacet, 
   const shownTypes = WAITING_REASONS.filter((reason) => (types?.[reason] ?? 0) > 0 || chosen.type.includes(reason));
   const priorityGroups = PRIORITY_GROUPS.filter((group) => group !== NO_PRIORITY || (priorities?.[group] ?? 0) > 0 || chosen.priority === group);
   const moduleNames = offeredModules([], facets.type?.map((entry) => entry.record));
+  const labels = labelRow(chosen.label, facets.label?.map((item) => item.record), (label) => waitingHref(chosen, { label }));
   return [
     { label: TYPE_ROW, chips: [chip(EVERY_TYPE_CHIP, { type: [] }, chosen.type.length === 0, facets.type?.length),
       ...shownTypes.map((reason) => chip(REASON_LABELS[reason], { type: toggledTypes(chosen.type, reason) }, chosen.type.includes(reason),
@@ -73,6 +78,7 @@ export function chipsOf(chosen: WaitingChosen, facets: FacetItems<WaitingFacet, 
     { label: PRIORITY_ROW, chips: [chip(ALL_CHIP, { priority: '' }, chosen.priority === ''),
       ...priorityGroups.map((group) => chip(group, { priority: group }, chosen.priority === group, priorities && (priorities[group] ?? 0)))] },
     { label: ORDER_ROW, chips: WAITING_ORDERS.map((order) => chip(order, { order }, chosen.order === order)) },
+    ...(labels === null ? [] : [labels]),
   ];
 }
 

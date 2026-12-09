@@ -427,6 +427,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AcceptanceRef */
+        AcceptanceRef: {
+            /** Id */
+            id: string;
+            /**
+             * Task
+             * @description The task that holds the acceptance item: among its holders, the first by natural id in the record's own module, else the first by natural id.
+             */
+            task: string;
+        };
         /**
          * AccessReply
          * @description Whether owner writes are on, for a screen on any host; it says nothing about any login.
@@ -656,6 +666,11 @@ export interface components {
         };
         /** RecordReply */
         RecordReply: {
+            /**
+             * Acceptance Mentions
+             * @description The acceptance ids the record's own texts name that another task holds, each with that task; an id the record holds itself is left out.
+             */
+            acceptance_mentions: components["schemas"]["AcceptanceRef"][];
             answer: components["schemas"]["AnswerReply"] | null;
             /** Created At */
             created_at: string | null;
@@ -1110,6 +1125,8 @@ export interface operations {
                 status?: string[];
                 by?: ("owner" | "product" | "lead" | "default" | "inferred") | null;
                 q?: string | null;
+                /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
+                label?: string | null;
                 sort?: ("id" | "status" | "created" | "by" | "question" | "title" | "-id" | "-status" | "-created" | "-by" | "-question" | "-title") | null;
                 limit?: number | null;
             };
@@ -2077,6 +2094,8 @@ export interface operations {
                 priority?: ("P0" | "P1" | "P2" | "P3" | "none") | null;
                 blocking?: boolean | null;
                 q?: string | null;
+                /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
+                label?: string | null;
                 sort?: ("id" | "status" | "created" | "priority" | "blocking" | "module" | "task" | "title" | "-id" | "-status" | "-created" | "-priority" | "-blocking" | "-module" | "-task" | "-title") | null;
             };
             header?: never;
@@ -2313,6 +2332,8 @@ export interface operations {
                 status?: string[];
                 iteration?: string | null;
                 retired?: boolean | null;
+                /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
+                label?: string | null;
                 sort?: ("priority" | "created" | "-created" | "id" | "-id") | null;
             };
             header?: never;
@@ -2441,6 +2462,8 @@ export interface operations {
                 reason?: ("escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision")[];
                 module?: string | null;
                 priority?: ("P0" | "P1" | "P2" | "P3" | "none") | null;
+                /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
+                label?: string | null;
                 sort?: "priority" | "since" | "-since";
             };
             header?: never;

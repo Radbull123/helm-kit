@@ -1,7 +1,7 @@
 // The questions list: what its address offers, the rows and counted filters it asks the API for, and its chips.
 import type { QuestionListQuery } from '../api/resources';
-import { countBy, facetsOf, offeredModules, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
-import { addressOf, hrefOf, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { countBy, facetsOf, labelRow, offeredModules, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
+import { addressOf, hrefOf, LABEL_FIELD, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { QUESTION_COLUMNS, sortValuesOf } from '../lists/listColumns';
 import { isBlocking, isOpenQuestion, NO_PRIORITY, OPEN_QUESTION_STATUSES, PRIORITY_GROUPS, priorityGroup } from '../lists/recordGroups';
 import { QUESTIONS_PATH } from '../paths';
@@ -16,14 +16,15 @@ export const QUESTIONS_ADDRESS = {
   blocking: { kind: 'switch', on: SWITCH_ON },
   q: { kind: 'text' },
   sort: { kind: 'choice', values: sortValuesOf(QUESTION_COLUMNS), fallback: DEFAULT_QUESTION_SORT },
+  label: LABEL_FIELD,
 } as const satisfies AddressSpec;
 export type QuestionsChosen = Chosen<typeof QUESTIONS_ADDRESS>;
 
-export type QuestionFacet = 'state' | 'module' | 'priority' | 'blocking';
-export const QUESTION_FACETS: readonly QuestionFacet[] = ['state', 'module', 'priority', 'blocking'];
+export type QuestionFacet = 'state' | 'module' | 'priority' | 'blocking' | 'label';
+export const QUESTION_FACETS: readonly QuestionFacet[] = ['state', 'module', 'priority', 'blocking', 'label'];
 // The API parameter each counted filter sets, so its chips are counted from the rows' request without it.
 const QUESTION_FACET_PARAMETERS = {
-  state: 'status', module: 'module', priority: 'priority', blocking: 'blocking',
+  state: 'status', module: 'module', priority: 'priority', blocking: 'blocking', label: 'label',
 } as const satisfies Readonly<Record<QuestionFacet, keyof QuestionListQuery>>;
 
 export function requestsOf(chosen: QuestionsChosen): CountedRequests<QuestionListQuery, QuestionFacet> {
@@ -34,6 +35,7 @@ export function requestsOf(chosen: QuestionsChosen): CountedRequests<QuestionLis
     blocking: chosen.blocking || undefined,
     q: chosen.q || undefined,
     sort: chosen.sort,
+    label: chosen.label || undefined,
   };
   return { rows, facets: facetsOf(rows, QUESTION_FACET_PARAMETERS) };
 }
@@ -47,8 +49,9 @@ const ANY_CHIP = 'any';
 const BLOCKS_CHIP = 'blocks work';
 
 export function chipsOf(chosen: QuestionsChosen, facets: FacetItems<QuestionFacet>, memoryModules: readonly string[]): readonly ChipRow[] {
+  const hrefWith = (changed: Partial<QuestionsChosen>): string => hrefOf(QUESTIONS_PATH, addressOf({ ...chosen, ...changed }, QUESTIONS_ADDRESS));
   const chip = (text: string, changed: Partial<QuestionsChosen>, active: boolean, count: number | undefined): Chip =>
-    ({ text, href: hrefOf(QUESTIONS_PATH, addressOf({ ...chosen, ...changed }, QUESTIONS_ADDRESS)), active, count });
+    ({ text, href: hrefWith(changed), active, count });
   const states = facets.state && countBy(facets.state, (item) => (isOpenQuestion(item) ? OPEN_STATE : null));
   const modules = facets.module && countBy(facets.module, (item) => item.module);
   const priorities = facets.priority && countBy(facets.priority, (item) => priorityGroup(item.fields.priority));
@@ -56,6 +59,7 @@ export function chipsOf(chosen: QuestionsChosen, facets: FacetItems<QuestionFace
   const moduleNames = offeredModules(memoryModules, facets.module);
   // The `none` chip shows only when it counts something or is the one chosen, as the old page drew it.
   const priorityGroups = PRIORITY_GROUPS.filter((group) => group !== NO_PRIORITY || (priorities?.[group] ?? 0) > 0 || chosen.priority === group);
+  const labels = labelRow(chosen.label, facets.label, (label) => hrefWith({ label }));
   return [
     { label: SHOW_ROW, chips: QUESTION_STATES.map((state) => chip(state, { state }, chosen.state === state,
       state === OPEN_STATE ? states && (states[OPEN_STATE] ?? 0) : facets.state?.length)) },
@@ -65,5 +69,6 @@ export function chipsOf(chosen: QuestionsChosen, facets: FacetItems<QuestionFace
       ...priorityGroups.map((group) => chip(group, { priority: group }, chosen.priority === group, priorities && (priorities[group] ?? 0)))] },
     { label: BLOCKS_ROW, chips: [chip(ANY_CHIP, { blocking: false }, !chosen.blocking, undefined),
       chip(BLOCKS_CHIP, { blocking: true }, chosen.blocking, blocking && (blocking[BLOCKS_CHIP] ?? 0))] },
+    ...(labels === null ? [] : [labels]),
   ];
 }

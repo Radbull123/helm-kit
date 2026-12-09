@@ -1,19 +1,15 @@
-"""The tools the kit runs inside a project: uv, for the harness's one Python environment, npm, for the Control Plane's
-front end, and the project's own harness command."""
+"""The tools the kit runs inside a project: uv, for the harness's one Python environment, and the project's own
+harness command."""
 
 from __future__ import annotations
 
 import os
 import re
-import shlex
 import shutil
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, ValidationError
-
-from helm_kit.node_range import NPM_CI_COMMAND
 from helm_kit.outcome import StepFailed
 from helm_kit.project_layout import HARNESS_COMMAND_PATH
 from helm_kit.runner import CommandResult, Runner
@@ -34,13 +30,6 @@ VENV_NOT_REMOVED = (
 # A shell that forces colour (FORCE_COLOR, CLICOLOR_FORCE) makes uv colour its prefixes, so no line starts with
 # `error:` and its last line, a `hint:`, would stand in for the error. NO_COLOR beats both in uv 0.13.3.
 UV_PLAIN_OUTPUT = {"NO_COLOR": "1"}
-# The control plane question judges the environment the packages step built, so uv must not sync one of its own first.
-UV_NO_SYNC = {"UV_NO_SYNC": "1"}
-# What chooses the environment uv builds and runs in, and so what the question must share with the sync: the project
-# environment and the Python (`UV_PROJECT_ENVIRONMENT`, `UV_PYTHON`) and the caches (`UV_CACHE_DIR`, and the XDG folders
-# uv falls back to), all `UV_` names but the XDG ones. `XDG_CONFIG_HOME` is already kept by a fresh environment.
-UV_SETTING_PREFIX = re.compile("UV_")
-UV_XDG_NAMES = frozenset({"XDG_CACHE_HOME", "XDG_DATA_HOME"})
 UV_ERROR_PREFIX = "error:"
 UNREADABLE_PROJECT_FILE = "{path} cannot be read, so this release declares no Python environment: {error}"
 NO_GROUP_LIST = (
@@ -77,77 +66,13 @@ NETWORK_FIX = (
 CAUSE_PREFIX = "cause:"
 DOCTOR_PROBLEM_COUNT = re.compile(r"^(\d+) problem\(s\)$", re.MULTILINE)
 CODEX_ADAPTER_ARGUMENTS = ("sync-adapters", "--codex-only")
-PANE_QUESTION_ARGUMENTS = ("web", "check")
-PANE_ANSWER = re.compile(r"^control plane: (can serve|cannot serve: (.+))$", re.MULTILINE)
-PANE_NO_ANSWER = "harness web check gave no answer: {detail}"
-FRONT_END_FOLDER = "control_plane/web"
-FRONT_END_LOCK = "package-lock.json"
-# npm's own record of what it installed, written by every `npm ci`.
-INSTALLED_PACKAGES_FILE = "node_modules/.package-lock.json"
-NODE_MODULES = "node_modules"
-INSTALLED_PACKAGE_PREFIX = "node_modules/"
-NPM_PLAIN_OUTPUT = {"NO_COLOR": "1"}
-NPM_ERROR_PREFIX = "npm error"
-# What npm reads from the shell to reach a registry: the proxies it honours, in either case, and its own settings,
-# `npm_config_*` in any ASCII case. Nothing else of the owner's shell reaches npm.
-NPM_PROXY_NAMES = frozenset({"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"})
-NPM_SETTING_PREFIX = re.compile("npm_config_", re.IGNORECASE | re.ASCII)
-NPM_CI_FAILED = "the Control Plane's front end could not be installed: npm ci failed in {web}: {npm_error}"
-# npm 11 prints every failed registry download as `npm error … request to <url> failed`, behind a label that varies
-# with the cause: `network` for a name that does not resolve, `FetchError:` for a refused connection, none offline.
-NPM_DOWNLOAD_FAILURE = re.compile(r"^npm error .*request to \S+ failed", re.MULTILINE)
-NPM_DOWNLOAD_FIX = "run the command again once npm can download the packages the release's lock names"
-# ENOTCACHED: npm's offline setting, from the shell or an .npmrc, keeps npm to its cache, and would on a second run too.
-NPM_NOT_CACHED = re.compile(r"^npm error code ENOTCACHED$", re.MULTILINE)
-NPM_NOT_CACHED_FIX = (
-    f"turn off npm's offline setting (npm_config_offline in the shell, offline=true in an .npmrc), or {NPM_DOWNLOAD_FIX}"
-)
-FRONT_END_INSTALLED = f"{{count}} package(s) from {FRONT_END_FOLDER}/{FRONT_END_LOCK}"
-NODE_MODULES_NOT_REMOVED = (
-    "this release has no front end, but {folder} could not be removed: {error}; "
-    "remove it with: rm -rf {folder_in_command}"
-)
-NO_FRONT_END = "none: this release has no front end"
-UNREADABLE_INSTALLED_PACKAGES = (
-    "{path} is not the record npm 7 or newer writes after npm ci, so helm-kit cannot tell what it installed; run the "
-    "command again with npm 7 or newer"
-)
-
-
-def settings_of(environ: Mapping[str, str], names: frozenset[str], prefix: re.Pattern[str]) -> dict[str, str]:
-    """The variables of `environ` that are one of `names` or start with `prefix`, and nothing else of it."""
-    return {name: value for name, value in environ.items() if name in names or prefix.match(name)}
-
-
-def uv_settings(environ: Mapping[str, str]) -> dict[str, str]:
-    """The uv variables of `environ` and nothing else of it.
-
-    A tool run in a fresh environment must never pick up the caller's repository or memory, but the question that
-    checks what `uv sync` built has to be run as the sync was: the sync took the caller's whole environment, so a
-    `UV_PROJECT_ENVIRONMENT` or a `UV_PYTHON` there decided where the environment is and which Python it holds, and a
-    question that cannot see them makes uv remove that environment and build another.
-    """
-    return settings_of(environ, UV_XDG_NAMES, UV_SETTING_PREFIX)
-
-
-def npm_settings(environ: Mapping[str, str]) -> dict[str, str]:
-    """The proxy and npm variables of `environ` and nothing else of it, so a shell's registry setup reaches npm."""
-    return settings_of(environ, NPM_PROXY_NAMES, NPM_SETTING_PREFIX)
-
-
-def first_line_starting(result: CommandResult, prefix: str) -> str:
-    """The tool's first stderr line that starts with `prefix`, else the last line the tool said."""
-    lines = result.stderr.splitlines()
-    return next((line.strip() for line in lines if line.startswith(prefix)), result.detail)
 
 
 def uv_error_line(result: CommandResult) -> str:
-    """uv's own first error line, else the last line the tool said.
-
-    Two messages quote uv's line, the packages step's and the control plane's, and they must quote the same one: uv's
-    last lines are `hint:` lines, and its advice there is wrong inside `harness/`.
-    """
-    return first_line_starting(result, UV_ERROR_PREFIX)
+    """uv's own first error line, else the last line the tool said: uv's last lines are `hint:` lines, and its advice
+    there is wrong inside `harness/`."""
+    lines = result.stderr.splitlines()
+    return next((line.strip() for line in lines if line.startswith(UV_ERROR_PREFIX)), result.detail)
 
 
 def uv_failure(result: CommandResult, pyproject: Path) -> str:
@@ -270,7 +195,7 @@ class HarnessEnvironment:
 
         uv recreates a missing environment, or one whose python is a dangling link, but fails on an interpreter that is
         there and does not start, so the folder goes first. A `.venv` that is a live link is not removed: the step fails
-        naming it, as for `node_modules`. A dangling link is left as it is, and uv's own error fails the step.
+        naming it. A dangling link is left as it is, and uv's own error fails the step.
         """
         try:
             reason = removal_failure(self.venv)
@@ -281,103 +206,17 @@ class HarnessEnvironment:
             raise StepFailed(f"{failure}; {ENVIRONMENT_STILL_UNUSABLE}") from failure
 
 
-class InstalledPackages(BaseModel):
-    """The one key of npm's record of an install the kit reads: the paths it installed, each under `node_modules/`."""
-
-    model_config = ConfigDict(frozen=True, extra="ignore")
-
-    packages: dict[str, object] = {}
-
-
-class FrontEndPackages:
-    """The Control Plane's front-end packages, `harness/control_plane/web/node_modules`, made equal to the release's lock.
-
-    npm runs in a fresh environment that keeps only npm's own settings from the owner's shell, so no other variable,
-    the Control Plane's owner key among them, reaches it; a release with no lock gets no `node_modules`, so a move
-    away from a front end leaves nothing behind.
-    """
-
-    def __init__(self, harness_dir: Path, runner: Runner, caller_environ: Mapping[str, str]) -> None:
-        self.folder = harness_dir / FRONT_END_FOLDER
-        self.lock_file = self.folder / FRONT_END_LOCK
-        self.node_modules = self.folder / NODE_MODULES
-        self.runner = runner
-        self.npm_environ = {**npm_settings(caller_environ), **NPM_PLAIN_OUTPUT}
-
-    def is_missing(self) -> bool:
-        """A lock and nothing at `node_modules`: the one state an upgrade at the installed release repairs.
-
-        A link, a dangling link or a partial folder counts as present, so it is never replaced.
-        """
-        return self.lock_file.is_file() and not os.path.lexists(self.node_modules)
-
-    def sync(self) -> str:
-        if not self.lock_file.is_file():
-            self._remove_node_modules()
-            return NO_FRONT_END
-        installed = self.runner.run(NPM_CI_COMMAND, cwd=self.folder, extra_environ=self.npm_environ, inherit=False)
-        if not installed.ok:
-            raise StepFailed(NPM_CI_FAILED.format(web=self.folder, npm_error=npm_failure(installed)))
-        return FRONT_END_INSTALLED.format(count=self._installed_count())
-
-    def _remove_node_modules(self) -> None:
-        """An older release's .gitignore may not ignore node_modules, so one left behind makes the next move refuse."""
-        self.remove(NODE_MODULES_NOT_REMOVED)
-
-    def remove(self, failure_message: str) -> None:
-        """Takes `node_modules` away; what cannot be removed raises StepFailed carrying `failure_message`.
-
-        The message may use `{folder}`, `{folder_in_command}` (shell-quoted) and `{error}`.
-        """
-        reason = removal_failure(self.node_modules)
-        if reason:
-            # The command is pasted into a shell, so its path is quoted; the sentence keeps the plain path.
-            raise StepFailed(
-                failure_message.format(
-                    folder=self.node_modules, folder_in_command=shlex.quote(str(self.node_modules)), error=reason
-                )
-            )
-
-    def _installed_count(self) -> int:
-        record_file = self.folder / INSTALLED_PACKAGES_FILE
-        try:
-            record = InstalledPackages.model_validate_json(record_file.read_bytes())
-        except FileNotFoundError:
-            return 0
-        except ValidationError as error:
-            raise StepFailed(UNREADABLE_INSTALLED_PACKAGES.format(path=record_file)) from error
-        return sum(name.startswith(INSTALLED_PACKAGE_PREFIX) for name in record.packages)
-
-
-def npm_failure(result: CommandResult) -> str:
-    """npm's first `npm error` line, which names the code, then the kit's fix when a download failed; npm's later
-    lines are the detail and the log's path."""
-    if NPM_NOT_CACHED.search(result.stderr):
-        fixes = (NPM_NOT_CACHED_FIX,)
-    elif NPM_DOWNLOAD_FAILURE.search(result.stderr):
-        fixes = (NPM_DOWNLOAD_FIX,)
-    else:
-        fixes = ()
-    return first_line_starting(result, NPM_ERROR_PREFIX) + fix_lines(fixes)
-
-
 class HarnessCli:
-    """The project's own copy of the harness command, pointed at the project's own memory.
+    """The project's own copy of the harness command, pointed at the project's own memory. It runs in a fresh
+    environment, so no variable of the owner's shell points it at another memory or folder."""
 
-    It runs in a fresh environment, so no variable of the owner's shell points it at another memory or folder; only
-    the owner's uv variables are passed on, to the one command that goes through uv.
-    """
-
-    def __init__(
-        self, project: Path, harness_dir: Path, memory_root: Path, runner: Runner, caller_environ: Mapping[str, str]
-    ) -> None:
+    def __init__(self, project: Path, harness_dir: Path, memory_root: Path, runner: Runner) -> None:
         self.project = project
         self.command = harness_dir / HARNESS_COMMAND_PATH
         self.environ = {
             "CLAUDE_PROJECT_DIR": str(project),
             "HARNESS_MEMORY_ROOT": str(memory_root),
         }
-        self.uv_environ = uv_settings(caller_environ)
         self.runner = runner
 
     def doctor_problem_count(self) -> int:
@@ -395,23 +234,3 @@ class HarnessCli:
         )
         if not synced.ok:
             raise StepFailed(f"harness {' '.join(CODEX_ADAPTER_ARGUMENTS)} failed: {synced.detail}")
-
-    def pane_problem(self) -> str | None:
-        """Why the control plane cannot serve this project, or None when it can.
-
-        The bundle prints one answer line, but a uv that cannot build the environment, or a launcher that cannot find
-        the question's module, prints none, and that is also a pane that cannot serve; the reason is then the last
-        line the tool said, or uv's own error line.
-        """
-        asked = self.runner.run(
-            [str(self.command), *PANE_QUESTION_ARGUMENTS],
-            cwd=self.project,
-            extra_environ={**self.uv_environ, **self.environ, **UV_PLAIN_OUTPUT, **UV_NO_SYNC},
-            inherit=False,
-        )
-        answer = PANE_ANSWER.search(asked.stdout)
-        if answer is not None and answer.group(2):
-            return answer.group(2)
-        if answer is not None and asked.ok:
-            return None
-        return PANE_NO_ANSWER.format(detail=uv_error_line(asked))

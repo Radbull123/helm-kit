@@ -15,7 +15,8 @@ from control_plane.tests.record_memory import (LONG_GOAL, LONG_TEXT, LONG_TITLE,
 from kit.tests.helm_kit_runs import make_repo
 
 TASK_FIELDS = {"iteration": "I1", "priority": 2, "depends_on": [], "decision_refs": ["D-T-9001"], "passes_review": False,
-               "acceptance": ["Every invoice carries a yearly number"], "legacy_ids": [], "iteration_goal": LONG_GOAL}
+               "acceptance": ["Every invoice carries a yearly number"], "legacy_ids": [], "labels": None, "severity": None,
+               "iteration_goal": LONG_GOAL}
 QUESTION_FIELDS = {"id": "Q-billing-9001", "status": "answered", "module": "billing", "priority": "P1", "blocking": "true",
                    "feature": "BIL-901", "tags": ["numbering", "invoices"], "recorded_at": "2026-03-01T09:00:00Z",
                    "recorded_by": "claude-code", "source": "chat 2026-03-01", "place": "archive"}
@@ -61,26 +62,26 @@ def ref(record_id, kind):
 EXPECTED_REPLIES = {
     "/api/tasks/BIL-901": {**TASK, "sections": [], "answer": None,
         "related": [related("decisions", DECISION), related("evidence", EVIDENCE), related("questions", QUESTION)],
-        "mentions": [ref("D-T-9001", "decision")], "prs": []},
+        "mentions": [ref("D-T-9001", "decision")], "acceptance_mentions": [], "prs": []},
     "/api/questions/Q-billing-9001": {**QUESTION, "sections": [{"name": "Question", "text": "Per year or per customer?"}],
         "answer": {"decision": "D-T-9001", "replaced": None, "answered_by": "human:owner",
                    "answered_at": "2026-03-02T10:00:00Z", "text": LONG_TEXT},
         "related": [related("decisions", DECISION), related("escalations", ESCALATION), related("tasks", TASK)],
-        "mentions": [ref("BIL-901", "task"), ref("D-T-9001", "decision")], "prs": []},
+        "mentions": [ref("BIL-901", "task"), ref("D-T-9001", "decision")], "acceptance_mentions": [], "prs": []},
     "/api/decisions/D-T-9001": {**DECISION,
         "sections": [{"name": None, "text": "Recorded from the billing review."},
                      {"name": "Decision", "text": "Number invoices per calendar year, as #12 does."},
                      {"name": "Why", "text": "Q-billing-9001 asked it."}, {"name": "Alternatives", "text": "none"},
                      {"name": "Notes", "text": LONG_TEXT}],
         "answer": None, "related": [related("questions", QUESTION), related("tasks", TASK)],
-        "mentions": [ref("Q-billing-9001", "question")], "prs": [12]},
+        "mentions": [ref("Q-billing-9001", "question")], "acceptance_mentions": [], "prs": [12]},
     "/api/decisions/D-T-9002": {**UNTITLED_DECISION, "sections": [{"name": "Decision", "text": UNTITLED_STATEMENT}], "answer": None,
-        "related": [], "mentions": [], "prs": []},
+        "related": [], "mentions": [], "acceptance_mentions": [], "prs": []},
     "/api/escalations/E-9001": {**ESCALATION, "sections": [{"name": "Options", "text": "none"}, {"name": "Decision", "text": "Start counting in 2026."}],
-                                "answer": None, "related": [related("questions", QUESTION)], "mentions": [ref("Q-billing-9001", "question")], "prs": []},
+                                "answer": None, "related": [related("questions", QUESTION)], "mentions": [ref("Q-billing-9001", "question")], "acceptance_mentions": [], "prs": []},
     "/api/evidence/EV-billing-9001": {**EVIDENCE, "sections": [], "answer": None, "related": [related("tasks", TASK)],
-        "mentions": [ref("A-billing-9001", "action"), ref("BIL-901", "task")], "prs": []},
-    "/api/actions/A-billing-9001": {**ACTION, "sections": [], "answer": None, "related": [], "mentions": [], "prs": []},
+        "mentions": [ref("A-billing-9001", "action"), ref("BIL-901", "task")], "acceptance_mentions": [], "prs": []},
+    "/api/actions/A-billing-9001": {**ACTION, "sections": [], "answer": None, "related": [], "mentions": [], "acceptance_mentions": [], "prs": []},
 }
 
 
@@ -157,3 +158,74 @@ def test_record_mentions__when_an_id_starts_the_second_line_of_a_field_value__th
     memory = make_repo(workspace / MEMORY_FOLDER, git_environ, files)
     reply = api_client(memory_locations(workspace, memory)).get("/api/tasks/BIL-901").json()
     assert reply["mentions"] == [ref("D-T-9001", "decision"), ref("D-T-9002", "decision")]
+
+
+SHIPPING = "shipping"
+
+
+def acceptance_roadmap(module: str, holders: dict[str, list[str]]) -> str:
+    """A module's roadmap whose tasks hold these acceptance items."""
+    features = [{"id": task_id, "title": f"Task {task_id}", "status": "pending", "acceptance": items}
+                for task_id, items in holders.items()]
+    return json.dumps({"module": module, "features": features}) + "\n"
+
+
+def asking_question(question_id: str, text: str) -> str:
+    return record_text({"id": question_id, "status": "open", "module": MODULE, "recorded_at": "2026-03-01T09:00:00Z",
+                        "recorded_by": "claude-code", "source": "chat 2026-03-01"},
+                       f"# {question_id} · Which items does this touch?\n\n## Question\n{text}\n")
+
+
+# Natural id order differs from plain order where it matters: BIL-9 before BIL-10, SHP-9 before SHP-10.
+ACCEPTANCE_FILES = {
+    "STANDARD.md": "# STANDARD\n",
+    f"modules/{MODULE}/roadmap.json": acceptance_roadmap(MODULE, {
+        "BIL-9": ["AC-TWO-1: Two billing tasks hold this item"],
+        "BIL-10": ["AC-TWO-1: Two billing tasks hold this item"],
+        "BIL-20": ["AC-ONE-1: A billing task and a shipping task hold this item"]}),
+    f"modules/{SHIPPING}/roadmap.json": acceptance_roadmap(SHIPPING, {
+        "AAA-1": ["AC-ONE-1: A billing task and a shipping task hold this item"],
+        "SHP-1": ["AC-SHP-1: Every parcel carries a label"],
+        "SHP-9": ["AC-NONE-1: Two shipping tasks hold this item"],
+        "SHP-10": ["AC-NONE-1: Two shipping tasks hold this item"]}),
+    "inbox/helm/Q-billing-9101.md": asking_question("Q-billing-9101", "Does the label rule (AC-SHP-1). still hold?"),
+    "inbox/helm/Q-billing-9102.md": asking_question("Q-billing-9102", "Is AC-GONE-1 still wanted?"),
+    "inbox/helm/Q-billing-9103.md": asking_question("Q-billing-9103", "Do AC-TWO-1, AC-ONE-1 and AC-NONE-1 still hold?"),
+}
+
+
+def acceptance_client(tmp_path: Path, git_environ: dict[str, str]) -> TestClient:
+    """A client of a memory whose tasks in two modules hold acceptance items that three questions name."""
+    workspace = tmp_path / "project"
+    memory = make_repo(workspace / MEMORY_FOLDER, git_environ, ACCEPTANCE_FILES)
+    return api_client(memory_locations(workspace, memory))
+
+
+def test_record_mentions__when_a_text_names_an_acceptance_id_another_task_holds__then_the_reply_names_it_with_that_task(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    reply = acceptance_client(tmp_path, git_environ).get("/api/questions/Q-billing-9101").json()
+    assert reply["acceptance_mentions"] == [{"id": "AC-SHP-1", "task": "SHP-1"}]
+
+
+@pytest.mark.parametrize("path", [
+    pytest.param("/api/questions/Q-billing-9102", id="held by no task"),
+    pytest.param("/api/tasks/SHP-1", id="held only by the record itself"),
+])
+def test_record_mentions__when_no_other_task_holds_a_named_acceptance_id__then_the_reply_leaves_it_out(
+    tmp_path: Path, git_environ: dict[str, str], path: str
+):
+    reply = acceptance_client(tmp_path, git_environ).get(path)
+    assert (reply.status_code, reply.json()["acceptance_mentions"]) == (200, [])
+
+
+@pytest.mark.parametrize(("acceptance_id", "task"), [
+    pytest.param("AC-TWO-1", "BIL-9", id="two holders in the record's module, the lower by natural id"),
+    pytest.param("AC-ONE-1", "BIL-20", id="one holder in the module, though another sorts lower"),
+    pytest.param("AC-NONE-1", "SHP-9", id="no holder in the module, the lowest by natural id"),
+])
+def test_record_mentions__when_several_tasks_hold_an_acceptance_id__then_the_holder_is_the_record_s_module_else_the_lowest_id(
+    tmp_path: Path, git_environ: dict[str, str], acceptance_id: str, task: str
+):
+    reply = acceptance_client(tmp_path, git_environ).get("/api/questions/Q-billing-9103").json()
+    assert [item["task"] for item in reply["acceptance_mentions"] if item["id"] == acceptance_id] == [task]

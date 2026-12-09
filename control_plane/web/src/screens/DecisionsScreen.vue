@@ -17,7 +17,7 @@ import Toolbar from '../components/Toolbar.vue';
 import ToolRow from '../components/ToolRow.vue';
 import { useCountedList } from '../composables/useCountedList';
 import { chipsOf, DECISION_FACETS, DECISION_STATUS_ROW, DECISIONS_ADDRESS, isCut, requestsOf, shownRows, type DecisionsChosen } from '../decisions/decisionsView';
-import { addressOf, hrefOf, readChosen } from '../lists/listAddress';
+import { addressOf, hrefOf, readChosen, withLabel } from '../lists/listAddress';
 import { DECISION_COLUMNS } from '../lists/listColumns';
 import { directionOf, nextSort } from '../lists/sortChoice';
 import { DECISIONS_PATH, WAITING_DECISIONS_PATH } from '../paths';
@@ -46,14 +46,14 @@ function filterBy(text: string): void {
     <Toolbar>
       <ToolRow v-for="row in toolbar" :key="row.label" :label="row.label">
         <Tool v-for="(chip, position) in row.chips" :key="position" :text="chip.text" :to="chip.href" :active="chip.active" :count="chip.count" />
-        <TextLink v-if="row.label === DECISION_STATUS_ROW" :to="WAITING_DECISIONS_PATH" :look="VERDICTS_LOOK">Give verdicts in Waiting for you</TextLink>
+        <TextLink v-if="row.label === DECISION_STATUS_ROW" :to="withLabel(WAITING_DECISIONS_PATH, chosen.label)" :look="VERDICTS_LOOK">Give verdicts in Waiting for you</TextLink>
       </ToolRow>
       <ToolRow :label="TEXT_ROW"><TextFilter :text="chosen.q" :placeholder="TEXT_PLACEHOLDER" @filter="filterBy" /></ToolRow>
     </Toolbar>
     <DataTable>
       <template #head>
         <SortHeader v-for="column in DECISION_COLUMNS" :key="column.heading" :text="column.heading"
-          :to="hrefWith({ sort: nextSort(chosen.sort, column.sort) })" :direction="directionOf(chosen.sort, column.sort)" />
+          :to="column.sort === null ? undefined : hrefWith({ sort: nextSort(chosen.sort, column.sort) })" :direction="directionOf(chosen.sort, column.sort)" />
       </template>
       <tr v-for="row in shown" :key="row.id"><ListCell v-for="column in DECISION_COLUMNS" :key="column.heading" :cell="column.cell" :row="row" /></tr>
     </DataTable>

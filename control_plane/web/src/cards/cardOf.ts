@@ -1,10 +1,10 @@
 // One card's parts, built from a record: a chip or a foot part more is one line here, and Card.vue draws any of them.
-import type { RecordReply, RecordRef } from '../api/resources';
+import type { NamedIds, RecordReply, RecordSummary } from '../api/resources';
 import type { LabelHue } from '../components/looks';
 import { isOpenQuestion, isRetired, iterationText, NO_PRIORITY, priorityGroup, RETIRED_ITERATION } from '../lists/recordGroups';
-import { recordPath } from '../paths';
+import type { CardTarget } from '../paths';
 import { KIND_LABELS, textOf } from '../record/recordFacts';
-import { createdDay, stateOf } from '../record/recordLabels';
+import { createdDay, labelsOf, stateOf } from '../record/recordLabels';
 import { listedTitle, shownTitle } from '../record/recordTitle';
 
 export type CardChip =
@@ -14,17 +14,24 @@ export type CardChip =
 export interface CardModel {
   readonly kind: string;
   readonly id: string;
-  readonly to: string;
+  readonly target: CardTarget;
   readonly priority: string | null;
   readonly title: string;
-  readonly mentions: readonly RecordRef[];
+  readonly named: NamedIds;
   readonly context: string;
   readonly chips: readonly CardChip[];
   readonly foot: string;
+  /** A hover card's description, whole; a board or list card has none. */
+  readonly description?: string;
 }
 
 const FOOT_SEPARATOR = ' · ';
 const RETIRED_CHIP: CardChip = { kind: 'pill', text: RETIRED_ITERATION };
+
+/** The record's own chips (blocks, severity, labels or tags), as its record page shows them. */
+function labelChips(record: RecordSummary): readonly CardChip[] {
+  return labelsOf(record).map((label): CardChip => ({ kind: 'label', ...label }));
+}
 
 function counted(count: number, noun: string): string {
   if (count === 0) return '';
@@ -36,6 +43,11 @@ export function footOf(parts: readonly string[]): string {
   return parts.filter((part) => part !== '').join(FOOT_SEPARATOR);
 }
 
+/** The ids a card's text links, taken from its record's reply. */
+export function namedIdsOf(reply: NamedIds): NamedIds {
+  return { mentions: reply.mentions, acceptance_mentions: reply.acceptance_mentions };
+}
+
 export function taskCard(task: RecordReply): CardModel {
   const priority = priorityGroup(task.fields.priority);  // only P0 to P3 ride in the badge, as the old cards drew it
   const iteration = iterationText(task.fields.iteration);
@@ -45,12 +57,12 @@ export function taskCard(task: RecordReply): CardModel {
   return {
     kind: KIND_LABELS.task,
     id: task.id,
-    to: recordPath(task),
+    target: { kind: task.kind, id: task.id },
     priority: priority === NO_PRIORITY ? null : priority,
     title: shownTitle(task),
-    mentions: task.mentions,
+    named: namedIdsOf(task),
     context: iteration === null ? '' : `In ${iteration}`,
-    chips: [{ kind: 'pill', text: stateOf(task) }, ...(isRetired(task) ? [RETIRED_CHIP] : [])],
+    chips: [{ kind: 'pill', text: stateOf(task) }, ...(isRetired(task) ? [RETIRED_CHIP] : []), ...labelChips(task)],
     foot: footOf([created === '' ? '' : `Created ${created}`, counted(decisions, 'decision'), counted(openQuestions, 'open question')]),
   };
 }
@@ -63,12 +75,12 @@ export function decisionCard(decision: RecordReply): CardModel {
   return {
     kind: KIND_LABELS.decision,
     id: decision.id,
-    to: recordPath(decision),
+    target: { kind: decision.kind, id: decision.id },
     priority: null,
     title: listedTitle(decision),
-    mentions: decision.mentions,
+    named: namedIdsOf(decision),
     context: `Decided by ${textOf(decision.fields.decided_by) || UNKNOWN_AUTHOR}`,
-    chips: [{ kind: 'pill', text: stateOf(decision) }],
+    chips: [{ kind: 'pill', text: stateOf(decision) }, ...labelChips(decision)],
     foot: footOf([created === '' ? '' : `Recorded ${created}`, question === '' ? '' : `question ${question}`]),
   };
 }

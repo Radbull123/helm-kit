@@ -16,24 +16,13 @@ from pathlib import Path
 
 import pytest
 
-from harness_control_plane.owner.keys import KEY_NAME
-from helm_kit.project_tools import INSTALLED_PACKAGES_FILE
 from helm_kit.report import Report
 from helm_kit.runner import ToolRunner, git_output
 from kit.tests.helm_kit_runs import (
     CommandOutcome,
     FIRST_RELEASE,
-    FRONT_END_PACKAGES,
     INSTALL_OPTIONS,
     NEXT_RELEASE,
-    NPM_CI_CONNECTION_REFUSED,
-    NPM_CI_NO_DNS,
-    NPM_CI_NOT_CACHED,
-    NPM_CI_OUT_OF_SYNC,
-    NpmCiFails,
-    NpmCiLeavesRecord,
-    PANE_QUESTION_FILE,
-    POSTINSTALL_MARKER,
     RELEASE_PYPROJECT,
     REPOSITORY_ROOT,
     TerminalStream,
@@ -42,30 +31,15 @@ from kit.tests.helm_kit_runs import (
     commit_of,
     git_lines,
     install,
-    linking_npm,
-    recording_npm,
     make_repo,
     project_files,
     release_files,
     run_helm_kit,
     stand_in_uv,
-    tag_front_end_release,
     tag_release,
 )
 
 MEMORY_FOLDER = "helm-memory"
-FIX_LINE_MARK = "- "
-DOWNLOAD_FIX_LINE = "- run the command again once npm can download the packages the release's lock names"
-OFFLINE_FIX_LINE = (
-    "- turn off npm's offline setting (npm_config_offline in the shell, offline=true in an .npmrc), or run the command "
-    "again once npm can download the packages the release's lock names"
-)
-# npm's own settings, which a shell may export to reach a registry through a proxy; neither changes this offline install.
-NPM_SETTINGS = {"HTTPS_PROXY": "http://proxy.invalid:3128", "npm_config_update_notifier": "false"}
-OWNER_KEY = "the-owner-key"
-# Names that fold to npm_config_ only outside ASCII (dotless ı, dotted İ); npm reads none of them as a setting.
-NPM_SETTING_LOOKALIKES = {"npm_conf\u0131g_x": "1", "npm_conf\u0130g_x": "1", "NPM_CONF\u0130G_X": "1"}
-WEB = Path("harness") / "control_plane" / "web"
 PLAIN = (
     '{\n  "schema_version": 1,\n  "owner": "human:anna",\n  "product_deciders": [],\n  "memory_dir": "helm-memory",\n'
     '  "profiles": [\n'
@@ -218,26 +192,11 @@ def test_uninstall__when_run_after_install__then_only_the_memory_is_left(
     assert "helm" not in profile_marketplaces(install_environ)
 
 
-@pytest.mark.front_end
-def test_uninstall__when_the_release_has_a_front_end__then_harness_goes_with_its_packages(
-    host_project, released_kit, install_environ
-):
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    installed = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
-    assert installed.exit_code == 0, installed.text
-    assert (host_project / WEB / "node_modules").is_dir()
-
-    uninstalled = run_helm_kit(["uninstall", "--project", str(host_project)], install_environ, released_kit)
-
-    assert uninstalled.exit_code == 0, uninstalled.text
-    assert not (host_project / "harness").exists()
-
-
 @pytest.mark.skipif(os.geteuid() == 0, reason="root removes a folder whatever its mode, so nothing is unremovable")
 def test_uninstall__when_a_folder_of_harness_cannot_be_removed__then_it_stops_saying_what_and_how_to_go_on(
     installed_host_project, released_kit, install_environ
 ):
-    locked = installed_host_project / "harness" / "control_plane"
+    locked = installed_host_project / "harness" / "bin"
     locked.chmod(0o555)
     try:
         outcome = run_helm_kit(["uninstall", "--project", str(installed_host_project)], install_environ, released_kit)
@@ -246,7 +205,7 @@ def test_uninstall__when_a_folder_of_harness_cannot_be_removed__then_it_stops_sa
     assert (outcome.exit_code, outcome.text.splitlines()) == (
         1,
         [
-            f"uninstall stopped: [Errno 13] Permission denied: '{locked}/src'",
+            f"uninstall stopped: [Errno 13] Permission denied: '{locked}'",
             "fix that file, then run helm-kit uninstall again",
         ],
     )
@@ -287,196 +246,27 @@ def test_install__when_a_step_fails__then_the_project_is_as_it_was(
     assert "helm" not in profile_marketplaces(install_environ)
 
 
-@pytest.mark.front_end
-def test_install__when_the_release_has_a_front_end__then_its_locked_packages_are_installed(
-    host_project, released_kit, install_environ
-):
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    shown = io.StringIO()
-    outcome = run_helm_kit(
-        ["install", "--project", str(host_project), *INSTALL_OPTIONS],
-        install_environ,
-        released_kit,
-        report=Report(shown),
-    )
-    assert outcome.exit_code == 0, outcome.text
-    assert (host_project / WEB / "node_modules" / "local-thing" / "package.json").is_file()
-    assert not (host_project / WEB / "node_modules" / "local-dev-tool").exists()
-    assert not (host_project / WEB / "node_modules" / "local-thing" / POSTINSTALL_MARKER).exists()
-    assert not (host_project / WEB / "vendor" / "local-thing" / POSTINSTALL_MARKER).exists()
-    assert "✓ front end     1 package(s) from control_plane/web/package-lock.json" in shown.getvalue().splitlines()
-
-
-@pytest.mark.front_end
-@pytest.mark.parametrize(
-    ("name", "value", "in_shell"),
-    [
-        ("include", "dev", True),
-        ("include", "dev", False),
-        ("dev", "true", True),
-        ("production", "false", False),
-        ("also", "dev", True),
-    ],
-    ids=[
-        "include=dev in the shell",
-        "include=dev in the owner's npmrc",
-        "the deprecated dev=true in the shell",
-        "the deprecated production=false in the owner's npmrc",
-        "the deprecated also=dev in the shell",
-    ],
-)
-def test_install__when_the_owner_s_npm_settings_include_dev_packages__then_only_runtime_packages_are_installed(
-    host_project, released_kit, install_environ, name, value, in_shell
-):
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    if in_shell:
-        install_environ = {**install_environ, f"npm_config_{name}": value}
-    else:
-        (Path(install_environ["HOME"]) / ".npmrc").write_text(f"{name}={value}\n")
-    outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
-    assert outcome.exit_code == 0, outcome.text
-    record = json.loads((host_project / WEB / INSTALLED_PACKAGES_FILE).read_text())
-    installed = [path for path in record["packages"] if path.startswith("node_modules/")]
-    assert installed == ["node_modules/local-thing"], record["packages"]
-
-
-@pytest.mark.front_end
-def test_install__when_npm_ci_fails__then_the_install_is_undone_quoting_npm(host_project, released_kit, install_environ):
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    before = project_files(host_project)
-    outcome = run_helm_kit(
-        ["install", "--project", str(host_project), *INSTALL_OPTIONS],
-        install_environ,
-        released_kit,
-        runner=NpmCiFails(install_environ),
-    )
-    assert outcome.exit_code == 1, outcome.text
-    assert "the Control Plane's front end could not be installed: npm ci failed in" in outcome.text
-    assert "npm error code ENOTFOUND" in outcome.text
-    assert project_files(host_project) == before
-
-
-@pytest.mark.front_end
-@pytest.mark.parametrize(
-    ("npm_answer", "fix_lines"),
-    [
-        pytest.param(NPM_CI_NO_DNS, [DOWNLOAD_FIX_LINE], id="the registry's name does not resolve"),
-        pytest.param(NPM_CI_CONNECTION_REFUSED, [DOWNLOAD_FIX_LINE], id="the registry refuses the connection"),
-        pytest.param(NPM_CI_NOT_CACHED, [OFFLINE_FIX_LINE], id="the shell keeps npm offline and its cache lacks a package"),
-        pytest.param(NPM_CI_OUT_OF_SYNC, [], id="the lock disagrees with package.json"),
-    ],
-)
-def test_install__when_npm_ci_fails__then_the_fix_fits_the_failure(
-    host_project, released_kit, install_environ, npm_answer, fix_lines
-):
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    outcome = run_helm_kit(
-        ["install", "--project", str(host_project), *INSTALL_OPTIONS],
-        install_environ,
-        released_kit,
-        runner=NpmCiFails(install_environ, npm_answer),
-    )
-    assert outcome.exit_code == 1, outcome.text
-    assert [line for line in outcome.text.splitlines() if line.startswith(FIX_LINE_MARK)] == fix_lines
-
-
-@pytest.mark.front_end
-@pytest.mark.parametrize(
-    "record_bytes", [pytest.param(b"{not json", id="not JSON"), pytest.param(b"\xff\xfe{}", id="not UTF-8")]
-)
-def test_install__when_npm_leaves_a_record_that_is_not_json__then_the_failure_names_that_record(
-    host_project, released_kit, install_environ, record_bytes
-):
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    before = project_files(host_project)
-    outcome = run_helm_kit(
-        ["install", "--project", str(host_project), *INSTALL_OPTIONS],
-        install_environ,
-        released_kit,
-        runner=NpmCiLeavesRecord(install_environ, record_bytes),
-    )
-    assert outcome.exit_code == 1, outcome.text
-    assert f"{host_project / WEB / INSTALLED_PACKAGES_FILE} is not the record" in outcome.text
-    assert project_files(host_project) == before
-
-
-@pytest.mark.front_end
-def test_install__when_the_shell_exports_npm_settings_and_the_owner_key__then_npm_sees_only_its_settings(
-    tmp_path, host_project, released_kit, install_environ
-):
-    """npm is a Node program the kit starts for the owner: the proxy and npm settings of the owner's shell reach it,
-    and the key that unlocks the Control Plane's owner writes never does, nor a name that only looks like a setting."""
-    tag_front_end_release(released_kit, install_environ, NEXT_RELEASE, standard="# STANDARD 2\n")
-    record = tmp_path / "npm-environment"
-    recording = recording_npm(tmp_path / "npm-bin", shutil.which("npm", path=install_environ["PATH"]), record)
-    environ = {
-        **install_environ,
-        **NPM_SETTINGS,
-        **NPM_SETTING_LOOKALIKES,
-        KEY_NAME: OWNER_KEY,
-        "PATH": os.pathsep.join([str(recording), install_environ["PATH"]]),
-    }
-    outcome = install(host_project, environ, released_kit, *INSTALL_OPTIONS)
-    assert outcome.exit_code == 0, outcome.text
-    seen = dict(line.split("=", 1) for line in record.read_text().splitlines() if "=" in line)
-    assert {name: seen.get(name) for name in NPM_SETTINGS} == NPM_SETTINGS
-    assert KEY_NAME not in seen
-    assert [name for name in NPM_SETTING_LOOKALIKES if name in seen] == []
-
-
-def a_harness_that_says_it_cannot_serve(project: Path, kit: Path, environ: dict[str, str]) -> str:
-    tag_release(kit, environ, release_files(pane_serves=False), NEXT_RELEASE)
-    return "the control plane cannot serve this project: the stand-in was told it cannot"
-
-
-def a_harness_that_gives_no_answer(project: Path, kit: Path, environ: dict[str, str]) -> str:
-    (project / "pane-says-nothing").write_text("")
-    return (
-        "the control plane cannot serve this project: harness web check gave no answer: "
-        "error: the stand-in was told to say nothing"
-    )
-
-
-@pytest.mark.parametrize(
-    "prepare",
-    [a_harness_that_says_it_cannot_serve, a_harness_that_gives_no_answer],
-    ids=["the harness says it cannot", "the harness gives no answer"],
-)
-def test_install__when_the_control_plane_cannot_serve__then_it_is_undone(
-    host_project, released_kit, install_environ, prepare
-):
-    """The fixture's harness is a stand-in that says what the case tells it to; another test asks the real one."""
-    reason = prepare(host_project, released_kit, install_environ)
-    before = project_files(host_project)
-    outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
-    assert outcome.exit_code == 1, outcome.text
-    assert "install failed: step " in outcome.text
-    assert reason in outcome.text
-    assert "is as it was before the install" in outcome.text
-    assert project_files(host_project) == before
-
-
 class SettingsFileBecomesAFolder(ToolRunner):
-    """At the pane question the settings file is replaced by a folder and the stand-in harness is told the pane cannot
-    serve, so the install fails at that step and its undo cannot rewrite the settings file. A folder, not a file mode,
-    so the case holds when the suite runs as root."""
+    """At the doctor step the settings file is replaced by a folder and the stand-in harness reports a problem, so the
+    install fails at that step and its undo cannot rewrite the settings file. A folder, not a file mode, so the case
+    holds when the suite runs as root."""
 
     def __init__(self, environ: dict[str, str], project: Path) -> None:
         super().__init__(environ)
         self.project = project
 
     def run(self, command, *arguments, **options):
-        if [str(word) for word in command[1:3]] == ["web", "check"]:
+        if [str(word) for word in command[1:2]] == ["doctor"]:
             settings = self.project / ".claude" / "settings.local.json"
             settings.unlink()
             settings.mkdir()
-            (self.project / "pane-cannot-serve").write_text("")
         return super().run(command, *arguments, **options)
 
 
 def test_install__when_its_undo_cannot_put_a_part_back__then_it_names_that_part_and_never_says_as_it_was(
     host_project, released_kit, install_environ
 ):
+    tag_release(released_kit, install_environ, release_files(doctor_problems=1), NEXT_RELEASE)
     shown = io.StringIO()
     outcome = run_helm_kit(
         ["install", "--project", str(host_project), *INSTALL_OPTIONS],
@@ -488,8 +278,7 @@ def test_install__when_its_undo_cannot_put_a_part_back__then_it_names_that_part_
     assert (outcome.exit_code, outcome.text.splitlines()) == (
         1,
         [
-            "install failed: step 'control plane' failed: the control plane cannot serve this project: the stand-in was "
-            "told it cannot",
+            "install failed: step 'doctor' failed: harness doctor reports 1 problem(s)",
             "the undo could not put everything back:",
             f"could not remove the wiring: [Errno 21] Is a directory: '{host_project}/.claude/settings.local.json'",
         ],
@@ -944,11 +733,6 @@ def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_i
         ),
         ({}, ("uv.lock",), "release v2026.01.01.2 has no uv.lock"),
         (
-            {},
-            (PANE_QUESTION_FILE,),
-            "release v2026.01.01.2 has no control_plane/src/harness_control_plane/serve_check.py",
-        ),
-        (
             {"uv.toml": "offline = true\n"},
             (),
             "release v2026.01.01.2 carries a uv.toml, which uv reads in place of [tool.uv] in pyproject.toml, so "
@@ -956,11 +740,6 @@ def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_i
             "settings in pyproject.toml",
         ),
         ({"uv.lock/kept": "x\n"}, ("uv.lock",), "release v2026.01.01.2 has no uv.lock"),
-        (
-            {f"{PANE_QUESTION_FILE}/kept": "x\n"},
-            (PANE_QUESTION_FILE,),
-            "release v2026.01.01.2 has no control_plane/src/harness_control_plane/serve_check.py",
-        ),
     ],
     ids=[
         "the manifest names another plugin",
@@ -974,10 +753,8 @@ def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_i
         "no group list",
         "no workspace table",
         "no uv.lock",
-        "no pane question",
         "a uv.toml beside pyproject.toml",
         "uv.lock is a folder",
-        "the pane question is a folder",
     ],
 )
 def test_install__when_the_release_is_malformed__then_refused_before_writing(
@@ -1061,8 +838,8 @@ def test_install__when_it_succeeds__then_its_result_names_what_it_did(
         f"start Helm under the profile: cd {host_project} && CLAUDE_CONFIG_DIR=~/.claude-test claude",
     ]
     assert [line for line in expected_lines if line not in lines] == []
-    # What these lines said moved onto the steps' own lines: the memory, the plugin and the pane each report it.
-    assert [line for line in lines if line.startswith(("start the control plane:", "memory: "))] == []
+    # What these lines said moved onto the steps' own lines: the memory and the plugin each report it.
+    assert [line for line in lines if line.startswith("memory: ")] == []
 
 
 def test_install__when_project_is_not_given__then_the_current_folder_is_installed(
@@ -1100,12 +877,10 @@ def test_install__when_the_host_is_a_uv_workspace_that_matches_harness__then_uv_
     assert not (host_project / ".venv").exists()
 
 
-def install_this_repository(
-    tmp_path: Path, project: Path, environ: dict[str, str], record: Path | None = None
-) -> tuple[CommandOutcome, Path]:
+def install_this_repository(tmp_path: Path, project: Path, environ: dict[str, str]) -> tuple[CommandOutcome, Path]:
     """This repository's HEAD, taken by `git archive` from the commit so no uncommitted edit reaches it, committed and
-    tagged as a release of a kit of its own, and installed into `project` with the stand-in uv and the linking npm first
-    on `PATH`; returns the outcome and that kit."""
+    tagged as a release of a kit of its own, and installed into `project` with the stand-in uv first on `PATH`;
+    returns the outcome and that kit."""
     runner = ToolRunner(environ)
     archive = tmp_path / "release.tar"
     git_output(runner, REPOSITORY_ROOT, "archive", "--format=tar", "-o", str(archive), "HEAD")
@@ -1114,26 +889,20 @@ def install_this_repository(
         files.extractall(release, filter="tar")
     commit_and_tag(release, environ, FIRST_RELEASE, "this repository's HEAD")
     options = ["install", "--project", str(project), *INSTALL_OPTIONS]
-    uv_folder = stand_in_uv(tmp_path / "uv-bin", shutil.which("uv", path=environ["PATH"]), record)
-    npm_folder = linking_npm(tmp_path / "npm-bin", shutil.which("npm", path=environ["PATH"]), FRONT_END_PACKAGES)
-    with_stand_in = {**environ, "PATH": os.pathsep.join([str(uv_folder), str(npm_folder), environ["PATH"]])}
+    uv_folder = stand_in_uv(tmp_path / "uv-bin", shutil.which("uv", path=environ["PATH"]))
+    with_stand_in = {**environ, "PATH": os.pathsep.join([str(uv_folder), environ["PATH"]])}
     return run_helm_kit(options, with_stand_in, release, runner=ToolRunner(with_stand_in)), release
 
 
-@pytest.mark.front_end
 def test_install__when_the_release_is_this_repository__then_its_own_doctor_passes_and_its_hooks_are_wired(
     tmp_path, host_project, install_environ
 ):
     """The one install of a real release. Real: this repository's HEAD as the release, taken by `git archive` from
     the commit, so no uncommitted edit reaches it; git, the clone and the memory; the release's own `bin/harness
-    doctor` and `bin/harness web check`, which install runs last, the second with its memory check; its wiring template
-    and its memory seed's secret scan. Scripted: `uv sync` and `uv run` alone are answered by the stand-in uv on `PATH`:
-    the first exits 0, because a real sync needs the network; the second runs the release's own pane question from the
-    release's copy on the suite's interpreter. Install's exit 0 also means the real pane answered `can serve` for a
-    memory with no modules. Not proved, because the stand-in never does it: what real uv does before a run (its sync,
-    its writes into `.venv`, building, removing or recreating the environment, its failures offline), so which
-    environment the question runs in is not exercised here. `npm ci` is answered by linking this checkout's own
-    packages, because a real one downloads."""
+    doctor`, which install runs last; its wiring template and its memory seed's secret scan. Scripted: `uv sync`
+    alone is answered by the stand-in uv on `PATH`, which exits 0, because a real sync needs the network. Not proved,
+    because the stand-in never does it: what real uv does in a sync (its writes into `.venv`, building, its failures
+    offline)."""
     outcome, release = install_this_repository(tmp_path, host_project, install_environ)
     assert outcome.exit_code == 0, outcome.text
     template = json.loads((release / "kit" / "wiring.template.json").read_text())
@@ -1146,31 +915,8 @@ def test_install__when_the_release_is_this_repository__then_its_own_doctor_passe
     assert SECRET_SCAN_MARKER in (host_project / MEMORY_FOLDER / ".git" / "hooks" / "pre-commit").read_text()
 
 
-@pytest.mark.front_end
-def test_install__when_the_shell_sets_uv_variables__then_the_pane_question_runs_with_them_and_never_syncs(
-    tmp_path, host_project, install_environ
-):
-    """The sync builds the environment where the shell's uv variables say, so the question that judges it must be run
-    with the same ones and must not build another: through the stand-in uv, which records the variables it received.
-    `npm ci` is answered by linking this checkout's own packages, because a real one downloads."""
-    record = tmp_path / "uv-runs"
-    environ = {
-        **install_environ,
-        "UV_PROJECT_ENVIRONMENT": str(tmp_path / "environment-elsewhere"),
-        "XDG_CACHE_HOME": str(tmp_path / "cache-elsewhere"),
-    }
-    outcome, _ = install_this_repository(tmp_path, host_project, environ, record)
-    assert outcome.exit_code == 0, outcome.text
-    runs = [dict(word.split("=", 1) for word in line.split()) for line in record.read_text().splitlines()]
-    assert len(runs) == 1
-    assert runs[0]["UV_PROJECT_ENVIRONMENT"] == str(tmp_path / "environment-elsewhere")
-    assert runs[0]["XDG_CACHE_HOME"] == str(tmp_path / "cache-elsewhere")
-    assert runs[0]["UV_NO_SYNC"] == "1"
-
-
 def test_install__when_the_memory_exists__then_it_is_kept_as_it_was(host_project, released_kit, install_environ):
-    """Its memory holds `notes.md` only, which the real control plane refuses; it passes because the fixture's
-    harness is a stand-in."""
+    """Its memory holds `notes.md` only; it passes because the fixture's harness is a stand-in."""
     memory = make_repo(host_project / MEMORY_FOLDER, install_environ, OWNER_NOTES)
     files_before = project_files(memory)
     # project_files leaves a project's own .git/ out, and the memory's hooks and config live there.

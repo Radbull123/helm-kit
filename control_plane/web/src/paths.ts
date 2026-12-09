@@ -1,5 +1,5 @@
 // The app's addresses, each value encoded once, so an id with a space or a slash stays one segment.
-import type { RecordCollection, RecordKind, RecordRef } from './api/resources';
+import type { AcceptanceRef, RecordCollection, RecordKind, RecordRef } from './api/resources';
 import type { operations } from './api/types.gen';
 
 export const HOME_PATH = '/';
@@ -34,6 +34,18 @@ export const RECORD_ROUTE_PATH = `/:collection(${Object.values(RECORD_COLLECTION
 
 export function recordPath(record: RecordRef): string {
   return `/${RECORD_COLLECTIONS[record.kind]}/${encodeURIComponent(record.id)}`;
+}
+
+/** What a linked id stands for: a record, or an acceptance item with the task that holds it. */
+export type CardTarget = RecordRef | ({ readonly kind: 'acceptance' } & AcceptanceRef);
+
+/** The record whose route and page answer for a target: the record itself, or the task that holds the item. */
+export function recordOf(target: CardTarget): RecordRef {
+  return target.kind === 'acceptance' ? { kind: 'task', id: target.task } : target;
+}
+
+export function targetPath(target: CardTarget): string {
+  return recordPath(recordOf(target));
 }
 
 export const BOARD_ROUTE_PATH = '/modules/:module/board';

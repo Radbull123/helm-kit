@@ -5,13 +5,18 @@ import type { LocationQuery } from 'vue-router';
 export const FILTER_TEXT_MAX = 200;
 /** What a switch writes in the address when it is on, as the old pages' `?retired=1` and `?blocking=1`. */
 export const SWITCH_ON = '1';
+/** A label's form: the API's LABEL_FORM (api/queries.py) and the CLI's LABEL_PATTERN (bin/harness.py) say the same. */
+export const LABEL_FORM = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** The address field every list screen reads its label from. */
+export const LABEL_FIELD = { kind: 'label' } as const;
 
 export type AddressField =
   | { readonly kind: 'choice'; readonly values: readonly string[]; readonly fallback: string }
   | { readonly kind: 'choices'; readonly values: readonly string[] }
   | { readonly kind: 'switch'; readonly on: string }
   | { readonly kind: 'text' }
-  | { readonly kind: 'name' };
+  | { readonly kind: 'name' }
+  | { readonly kind: 'label' };
 export type AddressSpec = Readonly<Record<string, AddressField>>;
 type ChosenValue<Field> = Field extends { readonly kind: 'switch' } ? boolean
   : Field extends { readonly kind: 'choices'; readonly values: readonly (infer Value)[] } ? readonly Value[]
@@ -33,6 +38,11 @@ function characters(text: string): readonly string[] {
   return Array.from(text);
 }
 
+/** Whether the API would take this text as a label; the length is checked first, so the pattern only sees short text. */
+export function isLabel(text: string): boolean {
+  return characters(text).length <= FILTER_TEXT_MAX && LABEL_FORM.test(text);
+}
+
 function readField(query: LocationQuery, name: string, field: AddressField): ChosenField {
   // The first value given that is not blank, as the old pages read a repeated name.
   const given = writtenValues(query, name);
@@ -50,6 +60,8 @@ function readField(query: LocationQuery, name: string, field: AddressField): Cho
       return characters(written.trim()).slice(0, FILTER_TEXT_MAX).join('');
     case 'name':
       return characters(written).length <= FILTER_TEXT_MAX ? written : '';
+    case 'label':
+      return isLabel(written) ? written : '';
   }
 }
 
@@ -68,6 +80,7 @@ function writtenField(value: ChosenField, field: AddressField): string | readonl
       return value === true ? field.on : '';
     case 'text':
     case 'name':
+    case 'label':
       return String(value);
   }
 }
@@ -88,4 +101,18 @@ export function hrefOf(path: string, address: Address): string {
   const pairs = Object.entries(address).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value]] : value.map((item) => [name, item])));
   const query = new URLSearchParams(pairs).toString();
   return query === '' ? path : `${path}?${query}`;
+}
+
+const LABEL_PARAMETER = 'label';
+const LABEL_ADDRESS = { [LABEL_PARAMETER]: LABEL_FIELD } as const satisfies AddressSpec;
+
+/** The address's label, for the frame, which knows no screen's address. */
+export function chosenLabel(query: LocationQuery): string {
+  return readChosen(query, LABEL_ADDRESS).label;
+}
+
+/** An href with the label added as one more query parameter, or unchanged when there is none. */
+export function withLabel(href: string, label: string): string {
+  if (label === '') return href;
+  return `${href}${href.includes('?') ? '&' : '?'}${new URLSearchParams({ [LABEL_PARAMETER]: label })}`;
 }

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from harness_control_plane.models import FrozenModel
 
-ATTEMPTS_FILE = Path(".claude") / "state" / "control-pane" / "attempts.jsonl"
+ATTEMPTS_FILE = Path("control-pane") / "attempts.jsonl"
 UTC_SECOND = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -27,8 +27,8 @@ def utc_text(moment: float) -> str:
 
 
 class AttemptLog:
-    def __init__(self, workspace_root: Path) -> None:
-        self.path = workspace_root / ATTEMPTS_FILE
+    def __init__(self, state_dir: Path) -> None:
+        self.path = state_dir / ATTEMPTS_FILE
         self.lock = threading.Lock()
 
     def append(self, attempt: Attempt) -> None:

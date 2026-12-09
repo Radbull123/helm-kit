@@ -1,6 +1,8 @@
 // A list's counted filters: each chip row is counted from the rows' own request with only its filter left out, so
 // equal requests share one read and a screen opened with its defaults asks once or twice, not once per row.
 import type { RecordSummary } from '../api/resources';
+import { labelWordsOf } from '../record/recordLabels';
+import { isLabel } from './listAddress';
 
 export interface CountedRequests<Query, Facet extends string> {
   readonly rows: Query;
@@ -52,4 +54,33 @@ export function offeredModule(written: string, memoryModules: readonly string[] 
   if (written === '') return '';
   if (offeredModules(memoryModules ?? [], moduleFacet).includes(written)) return written;
   return memoryModules === undefined || moduleFacet === undefined ? null : '';
+}
+
+const LABEL_ROW = 'Label';
+const ALL_LABELS_CHIP = 'all';
+
+// Each label-form word once per record that carries it, lower-cased: the form the server's filter compares.
+function labelCounts(records: readonly RecordSummary[]): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const record of records) {
+    for (const label of new Set(labelWordsOf(record).map((word) => word.toLowerCase()).filter(isLabel))) {
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
+// The most used first, then by name in code-point order, as `harness labels` prints them.
+function mostUsedFirst(counts: ReadonlyMap<string, number>): readonly string[] {
+  return [...counts.keys()].sort((first, second) => (counts.get(second) ?? 0) - (counts.get(first) ?? 0) || (first < second ? -1 : 1));
+}
+
+/** The Label chips: each label the records carry, counted, and the chosen one even when none carries it; no row when there is none to offer. */
+export function labelRow(chosen: string, records: readonly RecordSummary[] | undefined, hrefFor: (label: string) => string): ChipRow | null {
+  const counts = records === undefined ? undefined : labelCounts(records);
+  const carried = counts === undefined ? [] : mostUsedFirst(counts);
+  const offered = chosen === '' || carried.includes(chosen) ? carried : [...carried, chosen];
+  if (offered.length === 0) return null;
+  const chip = (text: string, label: string, count: number | undefined): Chip => ({ text, href: hrefFor(label), active: chosen === label, count });
+  return { label: LABEL_ROW, chips: [chip(ALL_LABELS_CHIP, '', undefined), ...offered.map((label) => chip(label, label, counts && (counts.get(label) ?? 0)))] };
 }

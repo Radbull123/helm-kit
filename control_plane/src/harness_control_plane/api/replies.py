@@ -22,6 +22,12 @@ class RecordRef(FrozenModel):
     kind: Kind
 
 
+class AcceptanceRef(FrozenModel):
+    id: str
+    task: str = Field(description="The task that holds the acceptance item: among its holders, the first by natural id in the "
+                                  "record's own module, else the first by natural id.")
+
+
 class RecordSummary(RecordRef):
     module: str
     title: str | None = Field(description="The title the record writes, or null when it writes none; a decision whose heading only "
@@ -56,6 +62,8 @@ class RecordReply(RecordSummary):
     answer: AnswerReply | None
     related: list[RelatedRecord]
     mentions: list[RecordRef]
+    acceptance_mentions: list[AcceptanceRef] = Field(description="The acceptance ids the record's own texts name that another task "
+                                                                 "holds, each with that task; an id the record holds itself is left out.")
     prs: list[int]
 
 
