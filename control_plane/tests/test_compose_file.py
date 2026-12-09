@@ -21,10 +21,13 @@ from kit.tests.helm_kit_runs import EXECUTABLE_MODE
 
 COMPOSE_FILE = Path("harness") / "control_plane" / "compose.yaml"
 STATE_FOLDER = Path(".harness") / "state"
-# What harness web exports besides the three folders; values a test may read back.
+# What harness web exports besides the three folders, as the compose file's own tests feed it; values a test may read back.
+# The stand-in case that renders what the script really exports holds these names to the script.
 HARNESS_WEB_EXPORTS = {"HELM_USER": "501:20", "HELM_WEB_PORT": "18866", "HELM_API_PORT": "18867",
                        "HELM_GIT_NAME": "Mira Example", "HELM_GIT_EMAIL": "mira@example.invalid"}
-SCRIPT_FILES = ("bin/harness", "bin/harness-web", "bin/project_profiles.py", "hooks/project_settings.py")
+SHELL_OWNER_KEY = "shell-owner-key-" + "s" * 32  # one the launching shell exports, never the project's
+SCRIPT_FILES = ("bin/harness", "bin/harness-web", "bin/project_profiles.py", "hooks/project_settings.py", "control_plane/compose.yaml")
+UNLOCK_IN_API = ["exec", "-T", "api", "python", "-m", "harness_control_plane.owner.mint"]
 # Notes what harness web hands compose, its arguments and its HELM_* variables, as one JSON line; it starts nothing.
 STAND_IN_DOCKER = """#!{python}
 import json, os, sys
@@ -131,18 +134,24 @@ def test_compose_file__when_the_memory_path_and_the_git_name_hold_hash_and_semic
     assert read == {"user.name": ["Mira #1; Example"], "safe.directory": [str(project / memory_folder)]}
 
 
-def test_compose_file__when_the_project_s_env_holds_the_owner_key__then_only_the_api_container_gets_it(tmp_path, git_environ):
+@pytest.mark.parametrize(("project_env", "keys_held"), [(None, {}), (f"{KEY_NAME}={TEST_OWNER_KEY}\n", {"api": TEST_OWNER_KEY})],
+                         ids=["no .env", "a .env holding the key"])
+def test_compose_file__when_the_launching_shell_exports_an_owner_key__then_containers_hold_only_the_key_the_project_env_gives_the_api(
+    tmp_path, git_environ, project_env, keys_held
+):
     project = compose_project(tmp_path)
-    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")
+    if project_env is not None:
+        (project / ".env").write_text(project_env)
 
-    services = rendered_services(render(project, git_environ, launch_variables(project)))
+    services = rendered_services(render(project, {**git_environ, KEY_NAME: SHELL_OWNER_KEY}, launch_variables(project)))
 
-    assert sorted(name for name, service in services.items() if (service.get("environment") or {}).get(KEY_NAME) == TEST_OWNER_KEY) == ["api"]
+    held = {name: environment[KEY_NAME] for name, service in services.items() if KEY_NAME in (environment := service.get("environment") or {})}
+    assert held == keys_held
 
 
 def script_project(folder: Path, project_file: str = PROJECT_FILE, name: str = PROJECT_FOLDER, memory_folder: str = MEMORY_FOLDER) -> Path:
-    """A project whose harness holds only what harness web runs before compose: its two scripts, the project file's reader
-    and that reader's checks; and its memory folder, empty."""
+    """A project whose harness holds only what harness web runs before compose, its two scripts, the project file's reader
+    and that reader's checks, and the compose file it hands compose; and its memory folder, empty."""
     project = folder.resolve() / name
     for relative in SCRIPT_FILES:
         (project / "harness" / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -179,6 +188,40 @@ def run_harness_web(root: Path, environ: Mapping[str, str], *arguments: str) -> 
 
 def handed(call: dict[str, Any], option: str) -> str:
     return call["argv"][call["argv"].index(option) + 1]
+
+
+def render_as_handed(call: dict[str, Any], environ: Mapping[str, str]) -> CommandResult:
+    """`docker compose config` on the compose project and file harness web named, with the HELM_* variables it exported."""
+    command = ["docker", "compose", "--project-name", handed(call, "--project-name"), "--file", handed(call, "--file"), "config"]
+    return ToolRunner(docker_environ(environ)).run(command, extra_environ=call["environ"])
+
+
+def test_harness_web__when_started__then_the_variables_it_exports_are_every_one_the_shipped_compose_file_requires(
+    tmp_path, stand_in_docker, git_environ
+):
+    project = script_project(tmp_path)
+
+    started = run_harness_web(project, stand_in_docker.environ)
+
+    assert started.exit_code == 0, started
+    (call,) = stand_in_docker.calls()
+    rendered = render_as_handed(call, git_environ)
+    assert rendered.exit_code == 0, rendered.stderr
+
+
+def test_harness_web_unlock__when_run__then_it_mints_in_the_api_container_of_the_compose_project_harness_web_starts(
+    tmp_path, stand_in_docker
+):
+    project = script_project(tmp_path)
+
+    for arguments in ((), ("unlock",)):
+        ran = run_harness_web(project, stand_in_docker.environ, *arguments)
+        assert ran.exit_code == 0, ran
+
+    started, unlocked = stand_in_docker.calls()
+    assert handed(unlocked, "--project-name") == handed(started, "--project-name")
+    assert handed(unlocked, "--file") == handed(started, "--file") == str(project / COMPOSE_FILE)
+    assert unlocked["argv"][-len(UNLOCK_IN_API):] == UNLOCK_IN_API
 
 
 def test_harness_web__when_two_projects_start__then_each_runs_a_compose_project_of_its_own_over_its_own_folders(tmp_path, stand_in_docker):
