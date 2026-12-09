@@ -21,6 +21,7 @@ test.each<[string, RecordReply, readonly RecordLabel[]]>([
   ['a task with two labels and severity major', reply('task', { labels: ['oauth2', 'control-plane'], severity: 'major' }), [MAJOR, OAUTH2, CONTROL_PLANE]],
   ['a task with neither labels nor severity', reply('task', { labels: null, severity: null }), []],
   ['a task with a severity no hue names', reply('task', { severity: 'blocker' }), [{ text: 'blocker', hue: 'plain' }]],
+  ['a task with a severity named like an inherited object key', reply('task', { severity: 'constructor' }), [{ text: 'constructor', hue: 'plain' }]],
   ['a task with labels written as one text', reply('task', { labels: 'oauth2, billing' }), [OAUTH2, BILLING]],
   ['a question with a severity written', reply('question', { severity: 'major', tags: ['invoices'] }), [INVOICES]],
 ])('labelsOf__when_the_record_holds_%s__then_its_labels_are_read_as_written', (_case, record, labels) => {

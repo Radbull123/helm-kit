@@ -37,7 +37,7 @@ export function labelWordsOf(summary: RecordSummary): readonly string[] {
 export function labelsOf(summary: RecordSummary): readonly RecordLabel[] {
   const blocks = summary.kind === BLOCKING_KIND && isBlocking(summary) ? [BLOCKS_LABEL] : [];
   const severity = summary.kind === LABELLED_KIND ? textOf(summary.fields.severity) : '';
-  const severities = severity === '' ? [] : [{ text: severity, hue: SEVERITY_HUES[severity] ?? PLAIN_HUE }];
+  const severities = severity === '' ? [] : [{ text: severity, hue: Object.hasOwn(SEVERITY_HUES, severity) ? SEVERITY_HUES[severity as keyof typeof SEVERITY_HUES] : PLAIN_HUE }];
   return [...blocks, ...severities, ...labelWordsOf(summary).map((text): RecordLabel => ({ text, hue: PLAIN_HUE }))];
 }
 
