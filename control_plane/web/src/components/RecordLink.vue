@@ -42,5 +42,5 @@ const linkListeners = reader === null ? {} : {
 <template>
   <TextLink ref="link" v-bind="$attrs" :to="targetPath(target)" :mono="mono" v-on="linkListeners"><slot /></TextLink>
   <component :is="reader" v-if="reader !== null && open" ref="glance" :key="readerKey" :target="target" :anchor="anchor"
-    @pointerenter="hover.cardEnter" @pointerleave="hover.cardLeave" @focusin="hover.focusEnter" @focusout="focusLeft" />
+    @pointerenter="hover.cardEnter" @pointerleave="hover.cardLeave" @pointerdown="hover.pointerPress" @focusin="hover.focusEnter" @focusout="focusLeft" />
 </template>

@@ -108,12 +108,25 @@ test('hoverCard__when_the_pointer_moves_from_link_to_card__then_it_stays_open', 
   expect(wrapper.findAll(HOVER_CARD)).toHaveLength(1);
 });
 
-test('hoverCard__when_the_pointer_leaves_link_and_card__then_it_closes_after_the_grace', async () => {
+type PressOnCard = (wrapper: VueWrapper) => Promise<void>;
+const NO_PRESS: PressOnCard = () => Promise.resolve();
+// A mouse press on the card's text focuses it, so focusin follows pointerdown as it does in a browser.
+const PRESS_THE_TEXT: PressOnCard = async (wrapper) => {
+  const text = await vi.waitFor(() => wrapper.get<HTMLElement>(`${HOVER_CARD} [role="region"]`));
+  await text.trigger('pointerdown', MOUSE);
+  text.element.focus();
+};
+
+test.each<[string, PressOnCard]>([
+  ['nothing is pressed', NO_PRESS],
+  ['the text of the card is pressed', PRESS_THE_TEXT],
+])('hoverCard__when_the_pointer_leaves_link_and_card__then_it_closes_after_the_grace (%s)', async (_case, pressed) => {
   scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
   const wrapper = await mountLinks([TASK]);
   await pointAt(wrapper, TASK);
   await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
   await wrapper.get(HOVER_CARD).trigger('pointerenter', MOUSE);
+  await pressed(wrapper);
 
   await wrapper.get(HOVER_CARD).trigger('pointerleave', MOUSE);
   await waited(CLOSE_GRACE_MS - 1);
@@ -121,6 +134,25 @@ test('hoverCard__when_the_pointer_leaves_link_and_card__then_it_closes_after_the
   await waited(1);
 
   expect([openJustBefore, wrapper.findAll(HOVER_CARD).length]).toEqual([1, 0]);
+});
+
+test('hoverCard__when_a_part_of_it_that_takes_no_focus_was_pressed_and_the_pointer_left__then_keyboard_focus_on_its_link_opens_it', async () => {
+  scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
+  const wrapper = await mountLinks([TASK]);
+  await pointAt(wrapper, TASK);
+  await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
+  await wrapper.get(HOVER_CARD).trigger('pointerenter', MOUSE);
+  // The card's article takes no focus, so no focusin follows this press to clear the flag.
+  const article = await vi.waitFor(() => wrapper.get(`${HOVER_CARD} article`));
+  await article.trigger('pointerdown', MOUSE);
+  await wrapper.get(HOVER_CARD).trigger('pointerleave', MOUSE);
+  await waited(CLOSE_GRACE_MS);
+  expect(wrapper.findAll(HOVER_CARD)).toHaveLength(0);
+
+  linkTo(wrapper, TASK).element.focus();
+  await waited(OPEN_DELAY_MS);
+
+  expect(wrapper.findAll(HOVER_CARD)).toHaveLength(1);
 });
 
 type FocusInside = (wrapper: VueWrapper) => HTMLElement;

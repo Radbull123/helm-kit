@@ -30,7 +30,7 @@ export interface HoverCardState {
 export function useHoverCard(beforeClose: () => void): HoverCardState {
   const phase = ref<Phase>('closed');
   const present = new Set<Source>();
-  let pressed = false;  // a pointer press focuses the link, and that focus is the pointer's, not the keyboard's
+  let pressed = false;  // a pointer press on the link or the card focuses it, and that focus is the pointer's, not the keyboard's
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function stopTimer(): void {
@@ -96,7 +96,10 @@ export function useHoverCard(beforeClose: () => void): HoverCardState {
       leave('link');
     },
     cardEnter: () => arrive('card'),
-    cardLeave: () => leave('card'),
+    cardLeave: () => {
+      pressed = false;
+      leave('card');
+    },
     pointerPress: () => {
       pressed = true;
     },
