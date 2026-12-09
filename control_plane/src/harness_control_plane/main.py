@@ -21,7 +21,7 @@ from harness_control_plane.api.owner_gate import OwnerGate
 from harness_control_plane.api.problems import api_openapi
 from harness_control_plane.api.routers import api_routers
 from harness_control_plane.layout import HarnessLayout
-from harness_control_plane.memory.cache import IndexCache
+from harness_control_plane.memory.reader import IndexCache
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import AttemptLog
