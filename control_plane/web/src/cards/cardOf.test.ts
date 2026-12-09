@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import type { RecordKind, RecordReply, RelatedRecord } from '../api/resources';
 import { relatedRecord, reply } from '../record/replyFixtures';
-import { decisionCard, taskCard, type CardChip } from './cardOf';
+import { decisionCard, taskCard, type CardChip, type CardModel } from './cardOf';
 
 const CREATED_AT = '2026-02-01T08:00:00Z';
 
@@ -25,12 +25,18 @@ test.each<[string, RecordReply, string]>([
   expect(taskCard(task).foot).toBe(foot);
 });
 
-test.each<[string, RecordReply, readonly CardChip[]]>([
-  ['in an iteration', reply('task', { iteration: 'I1' }, { status: 'pending' }), [{ kind: 'pill', text: 'pending' }]],
-  ['in the retired iteration', reply('task', { iteration: 'retired' }, { status: 'done' }),
+test.each<[string, CardModel, readonly CardChip[]]>([
+  ['a task in an iteration', taskCard(reply('task', { iteration: 'I1' }, { status: 'pending' })), [{ kind: 'pill', text: 'pending' }]],
+  ['a task in the retired iteration', taskCard(reply('task', { iteration: 'retired' }, { status: 'done' })),
     [{ kind: 'pill', text: 'done' }, { kind: 'pill', text: 'retired' }]],
-])('taskCard__when_the_task_is_%s__then_its_chips_are_its_status_then_retired', (_case, task, chips) => {
-  expect(taskCard(task).chips).toEqual(chips);
+  ['a labelled task with a severity', taskCard(reply('task', { labels: ['oauth2'], severity: 'critical' }, { status: 'pending' })),
+    [{ kind: 'pill', text: 'pending' }, { kind: 'label', text: 'critical', hue: 'red' }, { kind: 'label', text: 'oauth2', hue: 'plain' }]],
+  ['a retired labelled task', taskCard(reply('task', { iteration: 'retired', labels: ['oauth2'] }, { status: 'done' })),
+    [{ kind: 'pill', text: 'done' }, { kind: 'pill', text: 'retired' }, { kind: 'label', text: 'oauth2', hue: 'plain' }]],
+  ['a decision with tags', decisionCard(reply('decision', { tags: 'billing, Owner' }, { status: 'active' })),
+    [{ kind: 'pill', text: 'active' }, { kind: 'label', text: 'billing', hue: 'plain' }, { kind: 'label', text: 'Owner', hue: 'plain' }]],
+])('cardChips__when_the_card_is_%s__then_its_chips_are_its_state_then_retired_then_its_record_s_labels', (_case, card, chips) => {
+  expect(card.chips).toEqual(chips);
 });
 
 test.each<[string, RecordReply, string]>([
