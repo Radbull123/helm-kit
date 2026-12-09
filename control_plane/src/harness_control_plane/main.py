@@ -1,6 +1,6 @@
 """The one composition root: uvicorn serves `harness_control_plane.main:app`, the same command in compose and on the host. Each
 start builds that launch's parts in the lifespan, from today's settings sources, and drops them when it ends, so importing this
-module reads no variable and no file; only this module names the adapters and keeps a launch's parts."""
+module reads no variable and no file; only this module builds the adapters and keeps a launch's parts."""
 
 import asyncio
 import logging
@@ -99,15 +99,15 @@ def compose(inputs: LaunchInputs, reader: IndexCache, runner: OwnerRunner | None
     """Fresh launch keys each start: a restart ends the login and every CSRF and confirm token."""
     settings, owner_key = inputs.settings, inputs.owner_key
     owner_gate: OwnerGate | None = None
-    gateway = runner
+    chosen_runner = runner
     if owner_key is None:
         logger.warning(WRITES_OFF_LINE)
     else:
         launch_keys = owner_key.for_launch(secrets.token_bytes(LAUNCH_NONCE_BYTES))
         owner_gate = OwnerGate(sessions=SessionStore(launch_keys.session, started_at=clock()), keys=launch_keys,
                                codes=UnlockCodes(owner_key), log=AttemptLog(settings.project.state_dir), clock=clock, origin=inputs.origin)
-        gateway = runner if runner is not None else CliRunner(owner_key, settings.memory_root, harness_py=inputs.layout.harness_py)
-    return LaunchParts(settings=settings, origin=inputs.origin, reader=reader, owner_gate=owner_gate, runner=gateway)
+        chosen_runner = runner if runner is not None else CliRunner(owner_key, settings.memory_root, harness_py=inputs.layout.harness_py)
+    return LaunchParts(settings=settings, origin=inputs.origin, reader=reader, owner_gate=owner_gate, runner=chosen_runner)
 
 
 def providers_over(slot: LaunchSlot) -> Providers:

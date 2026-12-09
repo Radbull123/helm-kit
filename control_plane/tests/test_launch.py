@@ -1,5 +1,5 @@
 """Each start of the app builds its launch's parts in its lifespan and drops them at its end: entered through the real uvicorn
-command, through an opened and an unopened TestClient, and through the lifespan itself."""
+command and through an opened and an unopened TestClient."""
 
 from __future__ import annotations
 
@@ -60,3 +60,14 @@ def test_app__when_a_second_launch_starts_while_one_runs__then_it_is_refused_and
         still = first.get("/api/memory")
 
     assert (still.status_code, still.json()["name"]) == (200, MEMORY_FOLDER)
+
+
+def test_app__when_its_launch_has_ended__then_a_new_launch_on_the_same_app_answers(memory_project):
+    app = control_plane_app(memory_project)
+    with TestClient(app, base_url=API_BASE):
+        pass
+
+    with TestClient(app, base_url=API_BASE) as restarted:
+        reply = restarted.get("/api/memory")
+
+    assert (reply.status_code, reply.json()["name"]) == (200, MEMORY_FOLDER)
