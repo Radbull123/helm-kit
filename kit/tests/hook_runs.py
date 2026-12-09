@@ -213,6 +213,7 @@ def dangling_environment(project: Path) -> Path:
 def python3_first_on_path(folder: Path, script: str, environ: Mapping[str, str]) -> dict[str, str]:
     """`environ` with a `python3` made of `script` first on its PATH, so a command that starts it can be told."""
     folder.mkdir()
-    (folder / "python3").write_text(script)
-    (folder / "python3").chmod(EXECUTABLE_MODE)
+    python3 = folder / "python3"
+    python3.write_text(script)
+    python3.chmod(EXECUTABLE_MODE)
     return {**environ, "PATH": os.pathsep.join([str(folder), environ["PATH"]])}

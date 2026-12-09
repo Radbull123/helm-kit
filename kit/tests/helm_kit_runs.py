@@ -611,7 +611,8 @@ STAND_IN_UV = """#!{executable}
 \"\"\"A stand-in for uv in the tests that run the harness command of a copy of this repository.
 
 It exists because the project's real environment, `harness/.venv`, takes a network to build. It answers `uv sync` with
-success, leaving a `.venv/bin/python` that links to the suite's interpreter so the release's launcher can start, and turns `uv run --project <harness> ... python ... -m <module>` into running that module from that
+success, leaving a `.venv/bin/python` that links to the suite's interpreter so the release's launcher can start, and
+turns `uv run --project <harness> ... python ... -m <module>` into running that module from that
 harness copy, with the arguments after it, on the suite's own interpreter; anything else goes to the real uv. It does NOT prove that a project's
 real environment holds the pane's libraries: only a real `uv sync` proves that, and the owner's checklist covers it.
 It never checks `--locked`, so a lock that disagrees with `pyproject.toml` passes. And the suite's own environment stays
