@@ -4,7 +4,6 @@ host memory as the owner. The three share the stack, whose first start builds bo
 
 from __future__ import annotations
 
-import http.client
 import json
 import math
 import os
@@ -21,7 +20,7 @@ import pytest
 
 from control_plane.tests.control_plane_runs import (LOOPBACK, MEMORY_FILES, MEMORY_FOLDER, MODULE, REPOSITORY_ROOT, STOP_SECONDS,
                                                    TEST_OWNER_KEY, UNLOCK_CODE, UNLOCK_URL, Reply, control_plane_project,
-                                                   docker_environ, fetch, free_ports, wait_until)
+                                                   docker_environ, fetch, free_ports, serves, wait_until)
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, SHOWN_TAG, VERDICT_ON, record_text
 from harness_control_plane.owner.keys import KEY_NAME
 from helm_kit.runner import CommandResult, ToolRunner
@@ -70,15 +69,9 @@ class RunningStack:
         label = f"label=com.docker.compose.project.working_dir={self.project / COMPOSE_FOLDER}"
         return set(self.docker("ps", "--all", "--filter", label, "--format", f'{{{{.Label "{PROJECT_LABEL}"}}}}').stdout.split())
 
-    def serves(self) -> bool:
-        try:
-            return fetch(self.web_port, "/api/memory", f"{LOOPBACK}:{self.web_port}").status == HTTPStatus.OK
-        except (OSError, http.client.HTTPException):
-            return False
-
     def start(self) -> None:
-        wait_until(lambda: self.serves() or self.process.poll() is not None, STACK_START_SECONDS, "the stack answering /api/memory")
-        assert self.serves(), self.log.read_text()
+        wait_until(lambda: serves(self.web_port) or self.process.poll() is not None, STACK_START_SECONDS, "the stack answering /api/memory")
+        assert serves(self.web_port), self.log.read_text()
         self.ready_at = time.time()
         (self.name,) = self.compose_names()
 

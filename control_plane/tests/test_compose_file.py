@@ -22,8 +22,8 @@ from kit.tests.helm_kit_runs import EXECUTABLE_MODE
 COMPOSE_FILE = Path("harness") / "control_plane" / "compose.yaml"
 STATE_FOLDER = Path(".harness") / "state"
 # What harness web exports besides the three folders; values a test may read back.
-LAUNCH = {"HELM_USER": "501:20", "HELM_WEB_PORT": "18866", "HELM_API_PORT": "18867",
-          "HELM_GIT_NAME": "Mira Example", "HELM_GIT_EMAIL": "mira@example.invalid"}
+HARNESS_WEB_EXPORTS = {"HELM_USER": "501:20", "HELM_WEB_PORT": "18866", "HELM_API_PORT": "18867",
+                       "HELM_GIT_NAME": "Mira Example", "HELM_GIT_EMAIL": "mira@example.invalid"}
 SCRIPT_FILES = ("bin/harness", "bin/harness-web", "bin/project_profiles.py", "hooks/project_settings.py")
 # Notes what harness web hands compose, its arguments and its HELM_* variables, as one JSON line; it starts nothing.
 STAND_IN_DOCKER = """#!{python}
@@ -49,7 +49,7 @@ def compose_project(folder: Path, memory_folder: str = MEMORY_FOLDER) -> Path:
 
 
 def launch_variables(project: Path, memory_folder: str = MEMORY_FOLDER) -> dict[str, str]:
-    return {**LAUNCH, "HELM_PROJECT": str(project), "HELM_MEMORY": str(project / memory_folder), "HELM_STATE": str(project / STATE_FOLDER)}
+    return {**HARNESS_WEB_EXPORTS, "HELM_PROJECT": str(project), "HELM_MEMORY": str(project / memory_folder), "HELM_STATE": str(project / STATE_FOLDER)}
 
 
 def render(project: Path, environ: Mapping[str, str], variables: Mapping[str, str]) -> CommandResult:

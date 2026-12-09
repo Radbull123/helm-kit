@@ -167,10 +167,20 @@ def stop_in_session(process: subprocess.Popen[bytes]) -> None:
     process.wait(STOP_SECONDS)
 
 
+def api_environ(project: Path, environ: Mapping[str, str], web_port: int) -> dict[str, str]:
+    return {**environ, "PYTHONPATH": str(project / CONTROL_PLANE_SOURCES), "HARNESS_WEB_PORT": str(web_port)}
+
+
 def run_unlock(project: Path, environ: Mapping[str, str], web_port: int = PUBLIC_PORT) -> CommandResult:
     """`harness web unlock` as the api container runs it: the project copy's mint module, with the port the browser opens."""
-    unlock_environ = {**environ, "PYTHONPATH": str(project / CONTROL_PLANE_SOURCES), "HARNESS_WEB_PORT": str(web_port)}
-    return ToolRunner(unlock_environ).run([sys.executable, "-m", "harness_control_plane.owner.mint"], cwd=project)
+    return ToolRunner(api_environ(project, environ, web_port)).run([sys.executable, "-m", "harness_control_plane.owner.mint"], cwd=project)
+
+
+def serves(web_port: int) -> bool:
+    try:
+        return fetch(web_port, "/api/memory", f"{LOOPBACK}:{web_port}").status == HTTPStatus.OK
+    except (OSError, http.client.HTTPException):
+        return False
 
 
 class ControlPlaneServers:
@@ -179,24 +189,18 @@ class ControlPlaneServers:
 
     def __init__(self, project: Path, environ: Mapping[str, str]) -> None:
         self.web_port, self.api_port = free_ports(2)
-        api_environ = {**environ, "PYTHONPATH": str(project / CONTROL_PLANE_SOURCES), "HARNESS_WEB_PORT": str(self.web_port)}
+        # Vite first: node's start is the one that can fail, and a failed __init__ leaves no object to stop the other server.
+        self.front_end = start_front_end(project / WEB_FOLDER, environ, self.web_port, f"http://{LOOPBACK}:{self.api_port}")
         self.api = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "--factory", "harness_control_plane.serve:app", "--host", LOOPBACK,
              "--port", str(self.api_port), "--no-proxy-headers", "--no-access-log", "--log-level", "warning"],
-            cwd=project, env=api_environ, stdin=subprocess.DEVNULL, start_new_session=True,
+            cwd=project, env=api_environ(project, environ, self.web_port), stdin=subprocess.DEVNULL, start_new_session=True,
         )
-        self.front_end = start_front_end(project / WEB_FOLDER, environ, self.web_port, f"http://{LOOPBACK}:{self.api_port}")
         self.started_at = 0.0
-
-    def serves(self) -> bool:
-        try:
-            return fetch(self.web_port, "/api/memory", f"{LOOPBACK}:{self.web_port}").status == HTTPStatus.OK
-        except (OSError, http.client.HTTPException):
-            return False
 
     def wait_until_serving(self) -> None:
         """After this, a code minted now is later than the second the API started in."""
-        wait_until(self.serves, START_SECONDS, "the Control Plane answering /api/memory through its front end")
+        wait_until(lambda: serves(self.web_port), START_SECONDS, "the Control Plane answering /api/memory through its front end")
         self.started_at = time.time()
 
     def stop(self) -> None:
