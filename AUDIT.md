@@ -59,7 +59,7 @@ The CLI and intake find `<project>` from the place of their own files. No enviro
 
 An upgrade or a rollback runs the same `uv sync` on every move, and again while undoing one; with nothing to install it writes nothing and needs no network.
 
-`uv` makes one Python environment inside `<project>`: `<project>/harness/.venv`, at install. The control plane and intake both run from it. The release's `.gitignore` hides it from git, so `helm-kit status` does not list it as untracked files. Uninstall removes it with `harness/`.
+`uv` makes one Python environment inside `<project>`: `<project>/harness/.venv`, at install. Intake runs from it; the control plane runs from its API image instead. The release's `.gitignore` hides it from git, so `helm-kit status` does not list it as untracked files. Uninstall removes it with `harness/`.
 
 The paths inside `<project>`:
 
@@ -83,7 +83,7 @@ The hooks run inside each Claude Code session of the project. They read this dat
 | The first line of a handoff file the session wrote (at most 4 KB, never echoed) | The SessionStart hook after an automatic compaction | To name the handoff only while its first line holds the session id |
 
 - The `.env` blocker refuses Read, Write and Edit of a file named `.env` or `.env.<name>` by an agent. Template files such as `.env.example` pass.
-- Two programs read `<project>/.env` themselves: the control plane and `harness owner` read the control-plane key from it, and intake reads its `INTAKE_` settings from it. No hook and no other CLI command reads it.
+- `<project>/.env` is read in two ways: compose's `env_file` reads it into the Control Plane's api container, whose pane passes the control-plane key on to `harness owner`, and intake reads its `INTAKE_` settings from it. No hook and no other CLI command reads it.
 
 ### 1.3 Session transcripts
 
@@ -159,7 +159,7 @@ Intake fetches data from the sources the project declares in the intake skill's 
 
 | Identity | Where it is used | What it can do |
 |---|---|---|
-| The operating-system user | Every process: the CLI, the hooks, the control plane, intake, `helm-kit` | Read and write every file that the user can. The harness has no user of its own, and none of its programs calls `sudo`. |
+| The operating-system user | Every process: the CLI, the hooks, the control plane, intake, `helm-kit` | Read and write every file that the user can. The control plane runs as the owner's uid inside its api container, which sees only `harness/` and `.harness/project.json`, both read-only, the memory and the state folder. The harness has no user of its own, and none of its programs calls `sudo`. |
 | The Claude login of the profile | Every agent session | What that login can do in Claude Code |
 | The Claude login, for intake | Each intake run | Intake refuses to start when one of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` or `ANTHROPIC_PROFILE` is set. It then runs on the interactive login only. |
 | The owner's accounts behind the connectors (MCP) | Intake, `intake run --source <name>` or `all`: the connectors of that login that the profile's `mcp` sources name | Intake allows only the read tools that the profile lists for one source per run. A guard denies every other tool, and a deny pattern covers every other connector. The connector itself may offer write tools; intake does not allow them. |

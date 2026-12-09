@@ -414,11 +414,13 @@ The harness was built and checked on macOS.
 | `/bin/sh` | `harness/bin/harness` and `harness/bin/harness-web` are `sh` scripts. Each hook entry in the project's settings file is one `sh` command. |
 | `/bin/zsh` | The intake launcher `harness/core/skills/intake/bin/intake` is a `zsh` script. |
 | `grep`, `tr`, `mkdir`, `printf`, `dirname` | The hook entries and the two launchers call them. |
+| `sed`, `cksum`, `cut`, `id`, `git`, `python3` and `docker` | `harness/bin/harness-web` calls them as well. |
 | File locks of the `fcntl` kind | The CLI and the Stop hook lock `<memory>/.lock` with `flock` from Python's `fcntl` module. |
 | `git` in `/usr/bin`, `/bin` or `/opt/homebrew/bin` | The control plane starts the CLI with that fixed `PATH`. A `git` in another folder is not found for a control-plane write. The CLI then acts as in "git is not on PATH" below. |
 
 | Case | What you see |
 |---|---|
+| `harness web` or `harness web unlock`, and `docker` is not on PATH | `<project>/harness/bin/harness-web: line <n>: exec: docker: not found`, exit 127; `harness web` prints its two address lines and makes the state folder first. Install Docker Desktop or Docker Engine with its compose plugin. |
 | A control-plane write, and `git` is in none of `/usr/bin`, `/bin` and `/opt/homebrew/bin` | The CLI that the pane starts prints `harness: warning: record <id> written but not committed: git is not installed or not on PATH`, exit 0. The record file is on disk. It is not committed. *(not reproduced through the pane)* |
 
 Linux and Windows were not tested.
