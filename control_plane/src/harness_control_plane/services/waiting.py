@@ -6,14 +6,14 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from harness_control_plane.api.listing import FilterRule, ListingRules, SortColumn, carries_label, module_is, priority_is
 from harness_control_plane.api.owner_replies import OPEN_QUESTION, ReplyTargetReply, ReplyType
-from harness_control_plane.api.reading import record_reply
-from harness_control_plane.api.record_keys import (PENDING_REVIEW, created_day, is_open_question,
-                                                   priority_group_rank)
 from harness_control_plane.api.replies import RecordRef, WaitingEntry, WaitingReason, WaitingReply
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.services.listing import FilterRule, ListingRules, SortColumn, carries_label, module_is, priority_is
 from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, Kind, MemoryIndex, Record, text_list
+from harness_control_plane.services.record_keys import (PENDING_REVIEW, created_day, is_open_question,
+                                                        priority_group_rank)
+from harness_control_plane.services.records import record_reply
 
 OWNER_TAGS = frozenset({"owner", "owner-only", "taste"})
 AUTHORIZATION_KIND = "authorization"

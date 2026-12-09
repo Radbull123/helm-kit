@@ -6,11 +6,11 @@ from collections.abc import Callable
 from typing import Any, Protocol
 
 from harness_control_plane.api.queries import DESCENDING_MARK, NO_PRIORITY
-from harness_control_plane.api.record_keys import (Predicate, author_group, created_day,
-                                                   front_text, is_blocking, is_retired, iteration_text, label_words, priority_group,
-                                                   priority_group_rank, priority_rank, ticket_key, words_in_title)
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.memory_port import Record
+from harness_control_plane.services.record_keys import (Predicate, author_group, created_day,
+                                                        front_text, is_blocking, is_retired, iteration_text, label_words, priority_group,
+                                                        priority_group_rank, priority_rank, ticket_key, words_in_title)
 
 SORT_DIRECTIONS = ("asc", "desc")
 ASCENDING, DESCENDING = SORT_DIRECTIONS

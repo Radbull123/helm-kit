@@ -5,13 +5,13 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from harness_control_plane.api.listing import ListingRules, listed
-from harness_control_plane.api.record_keys import ticket_key
 from harness_control_plane.api.replies import (AcceptanceRef, AnswerReply, CollectionReply, MemoryReply, RecordRef, RecordReply, RecordSummary, RelatedRecord,
                                               ReloadFailureReply, Section, SettingsReply)
 from harness_control_plane.memory.graph import pr_numbers_of
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.services.listing import ListingRules, listed
 from harness_control_plane.services.memory_port import ACCEPTANCE_ID_IN_TEXT, Kind, MemoryIndex, Record, ReloadFailure
+from harness_control_plane.services.record_keys import ticket_key
 from harness_control_plane.settings import WebSettings
 
 
