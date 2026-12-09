@@ -53,7 +53,7 @@ function filterBy(text: string): void {
     <DataTable>
       <template #head>
         <SortHeader v-for="column in DECISION_COLUMNS" :key="column.heading" :text="column.heading"
-          :to="hrefWith({ sort: nextSort(chosen.sort, column.sort) })" :direction="directionOf(chosen.sort, column.sort)" />
+          :to="column.sort === null ? undefined : hrefWith({ sort: nextSort(chosen.sort, column.sort) })" :direction="directionOf(chosen.sort, column.sort)" />
       </template>
       <tr v-for="row in shown" :key="row.id"><ListCell v-for="column in DECISION_COLUMNS" :key="column.heading" :cell="column.cell" :row="row" /></tr>
     </DataTable>

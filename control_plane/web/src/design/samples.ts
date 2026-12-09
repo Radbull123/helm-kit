@@ -98,7 +98,7 @@ export const SAMPLE_EXTERNAL_LINK = 'https://example.com/team/app/pull/1';
 export const SAMPLE_ROWS: readonly RecordReply[] = [
   { id: 'Q-team-0001', kind: 'question', module: 'team', title: 'Does a download link need a sign-in?', statement: null, status: 'open',
     recorded_at: '2026-01-10T09:00:00Z', created_at: '2026-01-10T09:00:00Z', created_source: 'recorded_at',
-    fields: { priority: 'P0', blocking: 'true', feature: 'TASK-001' }, sections: [], answer: null, related: [],
+    fields: { priority: 'P0', blocking: 'true', feature: 'TASK-001', tags: ['owner-only'] }, sections: [], answer: null, related: [],
     mentions: [{ kind: 'task', id: 'TASK-001' }], acceptance_mentions: [], prs: [] },
   { id: 'D-T-0001', kind: 'decision', module: 'team', title: 'A failed export is retried once, then its creator is emailed',
     statement: 'A failed export is retried once; if it fails again, its creator is emailed.', status: 'active',
@@ -109,7 +109,7 @@ export const SAMPLE_ROWS: readonly RecordReply[] = [
 
 /** One heading per cell kind; a kind added to ListCellKind stops vue-tsc until it is named here. */
 export const CELL_HEADINGS: Readonly<Record<ListCellKind, string>> = {
-  priority: 'Pri', id: 'Id', title: 'Title', state: 'Status', blocks: 'Blocks', module: 'Module',
+  priority: 'Pri', id: 'Id', title: 'Title', state: 'Status', blocks: 'Blocks', labels: 'Tags', module: 'Module',
   task: 'Task', question: 'Question', by: 'By', kind: 'Kind', created: 'Created',
 };
 
