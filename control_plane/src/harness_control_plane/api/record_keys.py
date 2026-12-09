@@ -93,10 +93,10 @@ def words_in_title(text: str) -> Predicate:
 
 def label_words(record: Record) -> frozenset[str]:
     """A task's labels or any other record's tags, a list item by item or a text split at commas, trimmed and lower-cased:
-    lower() and not casefold(), so a tag matches exactly when Vue's Label row (toLowerCase) would offer it."""
+    lower() and not casefold(), and a null item skipped, so a tag matches exactly when Vue's Label row (toLowerCase) would offer it."""
     written = record.front.get(LABELS_FIELD if record.kind == "task" else TAGS_FIELD)
     items = written if isinstance(written, list) else str(written or "").split(LABEL_SEPARATOR)
-    return frozenset(word for word in (str(item).strip().lower() for item in items) if word)
+    return frozenset(word for word in (str(item).strip().lower() for item in items if item is not None) if word)
 
 
 def is_retired(record: Record) -> bool:

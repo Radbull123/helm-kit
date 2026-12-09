@@ -20,7 +20,7 @@ UNCOMMITTED_TASK = "BIL-9010"  # after BIL-908 by number, before BIL-902 as text
 
 
 def task(task_id: str, title: str, status: str, iteration: object = None, priority: object = None,
-         decisions: Iterable[str] = (), labels: list[str] | None = None, severity: str | None = None) -> dict[str, object]:
+         decisions: Iterable[str] = (), labels: list[str | None] | None = None, severity: str | None = None) -> dict[str, object]:
     feature: dict[str, object] = {"id": task_id, "title": title, "status": status, "decision_refs": list(decisions)}
     if iteration is not None:
         feature["iteration"] = iteration
@@ -35,7 +35,7 @@ def task(task_id: str, title: str, status: str, iteration: object = None, priori
 
 BILLING_TASKS = [
     task("BIL-901", "Number the invoices", "pending", "I1", 2, labels=["oauth2", "invoices"], severity="major"),
-    task("BIL-902", "Send the invoices", "in_progress", "I1", "P1"),
+    task("BIL-902", "Send the invoices", "in_progress", "I1", "P1", labels=["mailing", None]),
     task("BIL-903", "Archive the invoices", "blocked", "I2", 10, decisions=["D-L-9001"]),
     task("BIL-904", "Close the year", "done", "I2"),
     task("BIL-905", "Drop the fax", "cancelled", "I1"),

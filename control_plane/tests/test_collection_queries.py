@@ -107,6 +107,9 @@ FILTERED = [
     pytest.param("/api/decisions", {"label": LONGEST_TEXT}, [], id="a label of the longest length, which nothing carries"),
     pytest.param("/api/questions", {"label": "strasse"}, [],
                  id="a tag that only case-folding would make the label, which the Label row never offers"),
+    pytest.param("/api/tasks", {"label": "none"}, [],
+                 id="a null item in a roadmap's labels, which the Label row never offers, so it is no label"),
+    pytest.param("/api/tasks", {"label": "mailing"}, ["BIL-902"], id="a label beside a null item in the same list"),
 ]
 
 
