@@ -1,4 +1,4 @@
-"""Finds when each record was created: a UTC date from a timestamp, and a feature's first roadmap commit (read once per memory HEAD, then only the new commits)."""
+"""Finds when each record was created: a feature's first roadmap commit (read once per memory HEAD, then only the new commits)."""
 
 from __future__ import annotations
 
