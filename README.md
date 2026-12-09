@@ -433,8 +433,8 @@ Linux and Windows were not tested.
 |---|---|
 | This repository | Python 3.12, pinned in `.python-version` and `pyproject.toml`; `uv sync --group dev` makes the `.venv/` that `./helm-kit` and the tests run on |
 | `helm-kit` itself | Python 3.12 or newer |
-| The `harness` CLI | `python3` on PATH, 3.12 or newer |
-| The hooks | `python3` on PATH |
+| The `harness` CLI | `harness/.venv`, the project's one environment, which `uv sync --locked` builds; no `python3` on PATH is started |
+| The hooks | `harness/.venv`, as the CLI |
 | The control plane and intake | Python 3.12 or newer, in `harness/.venv`, the one environment install makes |
 
 | Case | What you see |
@@ -444,8 +444,7 @@ Linux and Windows were not tested.
 | `HELM_KIT_RELAUNCHED` is set in your shell | Refused, exit 2: `helm-kit is not running on this clone's own Python environment, <clone>/.venv, although HELM_KIT_RELAUNCHED says it already restarted there (this run's python is <python>); unset HELM_KIT_RELAUNCHED if your shell sets it, or else rebuild the environment with: uv sync --group dev --project <clone>`. Fix: unset it. The launcher sets the marker itself when it restarts into the environment, and removes it from the environment of what it runs, so it restarts at most once. |
 | Install, upgrade or rollback: no `python3` on PATH | Refused, exit 2: `python3 is not on PATH; install Python 3.12 or newer, for example: brew install python` *(not reproduced)* |
 | Install, upgrade or rollback: `python3` is older than 3.12 | Refused, exit 2: `python3 on PATH is 3.x; the harness needs 3.12 or newer; …` *(not reproduced)* |
-| Later: no `python3` on PATH, any `harness` command | `harness/bin/harness: line 4: exec: python3: not found`, exit 127 |
-| Later: `python3` is 3.9, any `harness` command | A Python `SyntaxError` that points into `harness/bin/harness.py`, exit 1. No command runs. |
+| Later: `harness/.venv/bin/python` is missing or cannot start, any `harness` command | `refused: <project>/harness/.venv/bin/python is missing or cannot be started, so no harness command can run; run helm-kit upgrade in a terminal, which rebuilds harness/.venv`, exit 1, nothing written. `harness web` is not affected: uv runs it. |
 | Later: no `python3`, an agent reads or edits a file | Every Read, Write and Edit is blocked: `BLOCKED: python3 not found, so the security hook cannot run: <file>. Read, Write and Edit stay blocked until it is fixed.` |
 | Later: no `python3`, session start | A warning that starts `SESSION START FAILED: python3 not found for <file>.` The session starts without Helm's start context: no session id, principles, open questions or helm-ritual reminder. |
 | Later: no `python3`, the memory guard and the Stop hook | The hook command ends with `sh: python3: command not found`, exit 127. Claude Code treats that as a hook error that does not block. So the guard does not run, and the Stop hook does not commit the session's prose. |

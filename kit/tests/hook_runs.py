@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 from collections.abc import Mapping
@@ -195,3 +196,23 @@ def give_environment(project: Path, script: str = RUNS_SUITE_PYTHON) -> Path:
     python.write_text(script)
     python.chmod(EXECUTABLE_MODE)
     return python
+
+
+def environment_missing(project: Path) -> None:
+    """Nothing at `harness/.venv`: the release was never synced, or it was deleted."""
+
+
+def dangling_environment(project: Path) -> Path:
+    """A `.venv/bin/python` whose base Python was removed, which is how uv leaves a link then."""
+    python = environment_python(project)
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.symlink_to(project / "removed-python")
+    return python
+
+
+def python3_first_on_path(folder: Path, script: str, environ: Mapping[str, str]) -> dict[str, str]:
+    """`environ` with a `python3` made of `script` first on its PATH, so a command that starts it can be told."""
+    folder.mkdir()
+    (folder / "python3").write_text(script)
+    (folder / "python3").chmod(EXECUTABLE_MODE)
+    return {**environ, "PATH": os.pathsep.join([str(folder), environ["PATH"]])}

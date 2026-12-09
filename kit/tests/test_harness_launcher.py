@@ -1,0 +1,69 @@
+"""The harness command's launcher, started as a real process in a project laid out as install leaves one.
+
+What it decides happens before any Python module is read: which interpreter runs the command. `python3` on PATH is a
+script here that fails the way a Python without pydantic does and records that it was started.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from helm_kit.runner import CommandResult, ToolRunner
+from kit.tests.hook_runs import dangling_environment, environment_missing, give_environment, python3_first_on_path
+from kit.tests.roadmap_runs import MODULE, harness_project, memory_commit_count, memory_files, roadmap_bytes
+
+LAUNCHER = Path("harness") / "bin" / "harness"
+PATH_PYTHON_STARTS = "python3-started"
+# What a `python3` without pydantic does when anything asks it to run the harness.
+PYTHON3_WITHOUT_PYDANTIC = (
+    "#!/bin/sh\n"
+    f': > "$(dirname "$0")/{PATH_PYTHON_STARTS}"\n'
+    "echo \"ModuleNotFoundError: No module named 'pydantic'\" >&2\n"
+    "exit 1\n"
+)
+NO_FEATURE_IN_FLIGHT = f"no feature of {MODULE} is in_progress or blocked"
+WRITE_CALL = ["feature", MODULE, "BIL-001", "--label", "control-plane"]
+
+
+def run_launcher(project: Path, environ: dict[str, str], arguments: list[str]) -> CommandResult:
+    return ToolRunner(environ).run([str(project / LAUNCHER), *arguments], cwd=project)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "printed"),
+    [(["status", MODULE], "BIL-001"), (["progress", MODULE], NO_FEATURE_IN_FLIGHT)],
+    ids=["status", "progress"],
+)
+def test_harness_command__when_python3_on_path_cannot_import_pydantic__then_it_runs_on_the_harness_environment(
+    tmp_path, git_environ, arguments, printed
+):
+    project = harness_project(tmp_path / "my folder", git_environ, memory_files())
+    give_environment(project)
+    first_on_path = tmp_path / "first-on-path"
+    environ = python3_first_on_path(first_on_path, PYTHON3_WITHOUT_PYDANTIC, git_environ)
+
+    ran = run_launcher(project, environ, arguments)
+
+    assert ran.exit_code == 0, ran
+    assert printed in ran.stdout
+    assert not (first_on_path / PATH_PYTHON_STARTS).exists()
+
+
+@pytest.mark.parametrize("spoil", [environment_missing, dangling_environment], ids=["missing", "a dangling link"])
+def test_harness_command__when_harness_venv_cannot_start__then_it_refuses_naming_helm_kit_upgrade_and_writes_nothing(
+    tmp_path, git_environ, spoil
+):
+    project = harness_project(tmp_path, git_environ, memory_files())
+    spoil(project)
+    roadmaps_before, commits_before = roadmap_bytes(project), memory_commit_count(project, git_environ)
+
+    ran = run_launcher(project, git_environ, WRITE_CALL)
+
+    assert ran.exit_code == 1, ran
+    assert ran.stdout == ""
+    assert "helm-kit upgrade" in ran.stderr
+    assert str(project / "harness" / ".venv" / "bin" / "python") in ran.stderr
+    assert roadmap_bytes(project) == roadmaps_before
+    assert memory_commit_count(project, git_environ) == commits_before
