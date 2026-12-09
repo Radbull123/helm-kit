@@ -55,6 +55,10 @@ class IndexCache:
         finally:
             self.reload_lock.release()
 
+    async def refresh(self) -> None:
+        """The services' port while the cache still runs its check on the caller's thread."""
+        self.refresh_now()
+
     def check_and_reload(self, full: bool) -> None:
         """A failed check or reload (any error: a half-written file, a full disk) keeps the last good index and is retried on the next call."""
         try:

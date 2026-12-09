@@ -29,6 +29,7 @@ from harness_control_plane.owner.keys import OwnerKey, OwnerKeySettings
 from harness_control_plane.owner.runner import CliRunner
 from harness_control_plane.owner.sessions import SessionStore
 from harness_control_plane.owner.unlock import UnlockCodes
+from harness_control_plane.services.owner_actions import OwnerActions
 from harness_control_plane.services.owner_port import OwnerRunner
 from harness_control_plane.settings import WebSettings
 
@@ -60,6 +61,7 @@ class LaunchParts(FrozenModel):
     reader: IndexCache
     owner_gate: OwnerGate | None
     runner: OwnerRunner | None
+    owner_actions: OwnerActions | None
 
 
 class LaunchSlot:
@@ -99,15 +101,19 @@ def compose(inputs: LaunchInputs, reader: IndexCache, runner: OwnerRunner | None
     """Fresh launch keys each start: a restart ends the login and every CSRF and confirm token."""
     settings, owner_key = inputs.settings, inputs.owner_key
     owner_gate: OwnerGate | None = None
+    owner_actions: OwnerActions | None = None
     chosen_runner = runner
     if owner_key is None:
         logger.warning(WRITES_OFF_LINE)
     else:
         launch_keys = owner_key.for_launch(secrets.token_bytes(LAUNCH_NONCE_BYTES))
+        log = AttemptLog(settings.project.state_dir)  # one log and one lock for the gate and the actions: no lines interleave
         owner_gate = OwnerGate(sessions=SessionStore(launch_keys.session, started_at=clock()), keys=launch_keys,
-                               codes=UnlockCodes(owner_key), log=AttemptLog(settings.project.state_dir), clock=clock, origin=inputs.origin)
+                               codes=UnlockCodes(owner_key), log=log, clock=clock, origin=inputs.origin)
         chosen_runner = runner if runner is not None else CliRunner(owner_key, settings.memory_root, harness_py=inputs.layout.harness_py)
-    return LaunchParts(settings=settings, origin=inputs.origin, reader=reader, owner_gate=owner_gate, runner=chosen_runner)
+        owner_actions = OwnerActions(runner=chosen_runner, reader=reader, confirm_key=launch_keys.confirm, log=log, clock=clock)
+    return LaunchParts(settings=settings, origin=inputs.origin, reader=reader, owner_gate=owner_gate, runner=chosen_runner,
+                       owner_actions=owner_actions)
 
 
 def providers_over(slot: LaunchSlot) -> Providers:
@@ -121,10 +127,10 @@ def providers_over(slot: LaunchSlot) -> Providers:
     async def owner_gate() -> OwnerGate | None:
         return slot.require().owner_gate
 
-    async def runner() -> OwnerRunner | None:
-        return slot.require().runner
+    async def owner_actions() -> OwnerActions | None:
+        return slot.require().owner_actions
 
-    return Providers(settings=settings, reader=reader, owner_gate=owner_gate, runner=runner)
+    return Providers(settings=settings, reader=reader, owner_gate=owner_gate, owner_actions=owner_actions)
 
 
 def create_app(settings: WebSettings | None = None, *, layout: HarnessLayout | None = None, runner: OwnerRunner | None = None,

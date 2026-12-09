@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-import threading
+import asyncio
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.offloop import run_locked
 
 ATTEMPTS_FILE = Path("control-pane") / "attempts.jsonl"
 UTC_SECOND = "%Y-%m-%dT%H:%M:%SZ"
@@ -26,13 +28,20 @@ def utc_text(moment: float) -> str:
     return datetime.fromtimestamp(moment, UTC).strftime(UTC_SECOND)
 
 
+def nothing_to_apply(written: None) -> None:
+    return written
+
+
 class AttemptLog:
     def __init__(self, state_dir: Path) -> None:
         self.path = state_dir / ATTEMPTS_FILE
-        self.lock = threading.Lock()
+        self.lock = asyncio.Lock()
 
-    def append(self, attempt: Attempt) -> None:
-        with self.lock:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8") as log_file:
-                log_file.write(attempt.model_dump_json() + "\n")
+    async def append(self, attempt: Attempt) -> None:
+        """Written in a worker thread, one line at a time, so the event loop never waits on the disk."""
+        await run_locked(self.lock, partial(self.write_line, attempt.model_dump_json()), nothing_to_apply)
+
+    def write_line(self, line: str) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("a", encoding="utf-8") as log_file:
+            log_file.write(line + "\n")

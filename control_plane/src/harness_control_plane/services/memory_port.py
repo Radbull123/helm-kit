@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Literal, Protocol, runtime_checkable
 
 from pydantic import Field
 
@@ -69,6 +69,22 @@ class ReloadFailure(FrozenModel):
 
     at: float
     error_name: str
+
+
+class ReadStatus(FrozenModel):
+    """When memory was last read, and the failure of the last re-read when it failed."""
+
+    loaded_at: float
+    failure: ReloadFailure | None
+
+
+@runtime_checkable
+class MemoryReader(Protocol):
+    async def current(self) -> MemoryIndex: ...
+
+    async def refresh(self) -> None: ...
+
+    def status(self) -> ReadStatus: ...
 
 
 def text_list(value: object) -> list[str]:

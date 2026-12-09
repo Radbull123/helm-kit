@@ -11,7 +11,7 @@ from harness_control_plane.api.owner_gate import SESSION_REFUSED, OwnerGate, Own
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.sessions import OwnerSession
-from harness_control_plane.services.owner_port import OwnerRunner
+from harness_control_plane.services.owner_actions import OwnerActions
 from harness_control_plane.settings import WebSettings
 
 METHOD_NOT_ALLOWED = 405
@@ -26,7 +26,7 @@ class Providers(FrozenModel):
     settings: Callable[[], Awaitable[WebSettings]]
     reader: Callable[[], Awaitable[IndexCache]]
     owner_gate: Callable[[], Awaitable[OwnerGate | None]]
-    runner: Callable[[], Awaitable[OwnerRunner | None]]
+    owner_actions: Callable[[], Awaitable[OwnerActions | None]]
 
     @classmethod
     def unbound(cls) -> Self:
@@ -34,7 +34,7 @@ class Providers(FrozenModel):
         async def no_launch() -> Never:
             raise RuntimeError(UNBOUND)
 
-        return cls(settings=no_launch, reader=no_launch, owner_gate=no_launch, runner=no_launch)
+        return cls(settings=no_launch, reader=no_launch, owner_gate=no_launch, owner_actions=no_launch)
 
 
 class GateDependencies(FrozenModel):
@@ -45,6 +45,7 @@ class GateDependencies(FrozenModel):
     unlock_gate: Callable[..., Awaitable[dict[str, str]]]
     owner_read_gate: Callable[..., Awaitable[OwnerGate]]
     owner_target_gate: Callable[..., Awaitable[OwnerSession]]
+    owner_actions: Callable[..., Awaitable[OwnerActions]]
 
 
 def writes_not_enabled() -> HTTPException:
@@ -72,15 +73,21 @@ def gate_dependencies(providers: Providers) -> GateDependencies:
 
     async def owner_read_gate(request: Request, owner_gate: KnownGate) -> OwnerGate:
         """The owner reads: none without an owner key, else only a same-origin fetch on the owner host."""
-        owner_gate.check_read(request)
+        await owner_gate.check_read(request)
         return owner_gate
 
     async def owner_target_gate(request: Request, owner_gate: Annotated[OwnerGate, Depends(owner_read_gate)]) -> OwnerSession:
         """The target read answers the live login only: a reply is offered only to an unlocked owner."""
         session = owner_gate.session_of(request)
         if session is None:
-            raise owner_gate.refuse(request, SESSION_REFUSED)
+            raise await owner_gate.refuse(request, SESSION_REFUSED)
         return session
 
+    async def owner_actions(actions: Annotated[OwnerActions | None, Depends(providers.owner_actions)]) -> OwnerActions:
+        """Reached only after write_gate admitted the request, so a launch without a key never gets here."""
+        if actions is None:
+            raise writes_not_enabled()
+        return actions
+
     return GateDependencies(write_gate=write_gate, require_owner_gate=require_owner_gate, unlock_gate=unlock_gate,
-                            owner_read_gate=owner_read_gate, owner_target_gate=owner_target_gate)
+                            owner_read_gate=owner_read_gate, owner_target_gate=owner_target_gate, owner_actions=owner_actions)
