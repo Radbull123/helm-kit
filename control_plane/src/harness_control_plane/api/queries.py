@@ -13,7 +13,7 @@ from harness_control_plane.models import FrozenModel
 
 FILTER_TEXT_MAX = 200
 FILTER_VALUES_MAX = 10
-# One lower-case word or kebab-case words, as STANDARD 6.10 writes a label: the CLI's LABEL_PATTERN (bin/harness.py) and Vue's
+# One lower-case word or kebab-case words, as STANDARD 6.10 writes a label: the CLI's LABEL_PATTERN (src/harness_core/harness.py) and Vue's
 # LABEL_FORM (lists/listAddress.ts) say the same, written again because the pane does not import the CLI.
 LABEL_FORM = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 LABEL_DESCRIPTION = "Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case."

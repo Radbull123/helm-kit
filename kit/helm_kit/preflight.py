@@ -87,7 +87,7 @@ class Preflight:
         self.kit_root = kit_root.resolve()
 
     def missing_tools(self, tools: Sequence[str] = tuple(TOOL_FIXES)) -> list[Refusal]:
-        """Tools that are not on PATH, and a `python3` that is too old to run the harness."""
+        """Tools that are not on PATH, and a `python3` too old for uv to build `harness/.venv` from."""
         refusals = [
             Refusal(f"{tool} is not on PATH; {TOOL_FIXES[tool]}") for tool in tools if self.runner.find(tool) is None
         ]
@@ -96,7 +96,7 @@ class Preflight:
         return refusals
 
     def found_tools(self, tools: Sequence[str]) -> str:
-        """The tools on PATH, named in the order given; `python3` with the version the harness will run on."""
+        """The tools on PATH, named in the order given; `python3` with the version uv may build `harness/.venv` from."""
         found = [tool for tool in tools if self.runner.find(tool) is not None]
         if "python3" in found:
             version, _ = self._python3_version()
@@ -198,7 +198,7 @@ class Preflight:
         return refusals
 
     def _python3_version(self) -> tuple[str | None, str]:
-        """`python3`'s major.minor as the harness will see it, or None; with what the question said when it is None."""
+        """The major.minor of the `python3` PATH finds, or None; with what the question said when it is None."""
         reported = self.runner.run(PYTHON_VERSION_COMMAND)
         version = PYTHON_VERSION.search(reported.stdout)
         return (version.group(0), "") if version else (None, reported.detail)
