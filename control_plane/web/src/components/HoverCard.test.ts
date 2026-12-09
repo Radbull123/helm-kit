@@ -136,6 +136,24 @@ test.each<[string, PressOnCard]>([
   expect([openJustBefore, wrapper.findAll(HOVER_CARD).length]).toEqual([1, 0]);
 });
 
+test('hoverCard__when_its_text_was_pressed_and_the_pointer_left_and_came_back_to_the_link__then_it_closes_after_the_pointer_leaves_again', async () => {
+  scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
+  const wrapper = await mountLinks([TASK]);
+  await pointAt(wrapper, TASK);
+  await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
+  await wrapper.get(HOVER_CARD).trigger('pointerenter', MOUSE);
+  await PRESS_THE_TEXT(wrapper);
+  await wrapper.get(HOVER_CARD).trigger('pointerleave', MOUSE);
+  await waited(CLOSE_GRACE_MS);  // the card closes and focus goes back to the link
+  expect(wrapper.findAll(HOVER_CARD)).toHaveLength(0);
+
+  await pointAt(wrapper, TASK);
+  await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
+  await waited(LONG_AFTER_MS);
+
+  expect(wrapper.findAll(HOVER_CARD)).toHaveLength(0);
+});
+
 test('hoverCard__when_a_part_of_it_that_takes_no_focus_was_pressed_and_the_pointer_left__then_keyboard_focus_on_its_link_opens_it', async () => {
   scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
   const wrapper = await mountLinks([TASK]);

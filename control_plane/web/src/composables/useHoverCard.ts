@@ -30,7 +30,9 @@ export interface HoverCardState {
 export function useHoverCard(beforeClose: () => void): HoverCardState {
   const phase = ref<Phase>('closed');
   const present = new Set<Source>();
-  let pressed = false;  // a pointer press on the link or the card focuses it, and that focus is the pointer's, not the keyboard's
+  // True from a pointer press on the link or the card, or while a close returns focus to the link, until the next focus
+  // arrives, the link's or card's pointer leave, or the end of that close: that focus is the pointer's, not the keyboard's.
+  let pressed = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function stopTimer(): void {
@@ -43,7 +45,9 @@ export function useHoverCard(beforeClose: () => void): HoverCardState {
   }
   function close(next: 'closed' | 'dismissed'): void {
     stopTimer();
+    pressed = next === 'closed';  // only Esc's focus return is the keyboard's; a close by leaving or by another card is the pointer's
     beforeClose();
+    pressed = false;
     release();
     present.delete('card');  // a card closed under the pointer sends no pointerleave, and a closed card cannot hold the pointer
     // Esc keeps the card away only while the pointer or focus is still there to be on the link; else the next arrival opens it.
