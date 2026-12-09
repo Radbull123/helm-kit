@@ -40,7 +40,6 @@ from kit.tests.helm_kit_runs import (
 )
 
 MEMORY_FOLDER = "helm-memory"
-WEB = Path("harness") / "control_plane" / "web"
 PLAIN = (
     '{\n  "schema_version": 1,\n  "owner": "human:anna",\n  "product_deciders": [],\n  "memory_dir": "helm-memory",\n'
     '  "profiles": [\n'

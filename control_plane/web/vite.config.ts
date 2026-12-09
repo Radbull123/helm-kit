@@ -26,11 +26,11 @@ const VITE_DEFAULT_DENY = ['.env', '.env.*', '*.{crt,pem,key,p12,pfx,cer,der}', 
 // Vite puts `**/` before a pattern with no slash (fsDenyGlob, node.js:37870 in 8.3.8), so a src/x.config.ts is refused too.
 const CONFIG_FILES = ['package.json', 'package-lock.json', 'tsconfig.json', '*.config.ts', '*.config.js'];
 
-const launcher = process.env;
+const environment = process.env;
 
 // harness web's compose file gives each of these; there is no default, so a front end started any other way refuses.
 function required(name: string): string {
-  const value = launcher[name];
+  const value = environment[name];
   if (value === undefined || value === '') throw new Error(`${name} is not set; start the Control Plane with harness/bin/harness web`);
   return value;
 }
