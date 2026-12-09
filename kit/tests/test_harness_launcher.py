@@ -6,13 +6,21 @@ script here that fails the way a Python without pydantic does and records that i
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
 
 from helm_kit.runner import CommandResult, ToolRunner
-from kit.tests.hook_runs import dangling_environment, environment_missing, give_environment, python3_first_on_path
-from kit.tests.roadmap_runs import MODULE, harness_project, memory_commit_count, memory_files, roadmap_bytes
+from kit.tests.hook_runs import (
+    dangling_environment,
+    environment_folder,
+    environment_missing,
+    environment_python,
+    give_environment,
+    python3_first_on_path,
+)
+from kit.tests.roadmap_runs import MODULE, harness_project, memory_files, run_writing_nothing
 
 LAUNCHER = Path("harness") / "bin" / "harness"
 PATH_PYTHON_STARTS = "python3-started"
@@ -25,24 +33,33 @@ PYTHON3_WITHOUT_PYDANTIC = (
 )
 NO_FEATURE_IN_FLIGHT = f"no feature of {MODULE} is in_progress or blocked"
 WRITE_CALL = ["feature", MODULE, "BIL-001", "--label", "control-plane"]
+# A CDPATH entry makes `cd` print the folder it changed to, which a relative start then reads as part of a path.
+CDPATH_SET = {"CDPATH": "."}
+# A sh whose echo reads escapes would print the `\f` in it as a form feed, so the refusal would name another path.
+BACKSLASH_FOLDER = "back\\folder"
 
 
-def run_launcher(project: Path, environ: dict[str, str], arguments: list[str]) -> CommandResult:
-    return ToolRunner(environ).run([str(project / LAUNCHER), *arguments], cwd=project)
+def run_launcher(project: Path, environ: Mapping[str, str], arguments: list[str]) -> CommandResult:
+    """Started by its path relative to the project, as from a shell in the project folder."""
+    return ToolRunner(dict(environ)).run([str(LAUNCHER), *arguments], cwd=project)
 
 
 @pytest.mark.parametrize(
-    ("arguments", "printed"),
-    [(["status", MODULE], "BIL-001"), (["progress", MODULE], NO_FEATURE_IN_FLIGHT)],
-    ids=["status", "progress"],
+    ("arguments", "shell_variables", "printed"),
+    [
+        (["status", MODULE], {}, "BIL-001"),
+        (["progress", MODULE], {}, NO_FEATURE_IN_FLIGHT),
+        (["status", MODULE], CDPATH_SET, "BIL-001"),
+    ],
+    ids=["status", "progress", "status with CDPATH set"],
 )
 def test_harness_command__when_python3_on_path_cannot_import_pydantic__then_it_runs_on_the_harness_environment(
-    tmp_path, git_environ, arguments, printed
+    tmp_path, git_environ, arguments, shell_variables, printed
 ):
     project = harness_project(tmp_path / "my folder", git_environ, memory_files())
     give_environment(project)
     first_on_path = tmp_path / "first-on-path"
-    environ = python3_first_on_path(first_on_path, PYTHON3_WITHOUT_PYDANTIC, git_environ)
+    environ = python3_first_on_path(first_on_path, PYTHON3_WITHOUT_PYDANTIC, {**git_environ, **shell_variables})
 
     ran = run_launcher(project, environ, arguments)
 
@@ -51,19 +68,20 @@ def test_harness_command__when_python3_on_path_cannot_import_pydantic__then_it_r
     assert not (first_on_path / PATH_PYTHON_STARTS).exists()
 
 
-@pytest.mark.parametrize("spoil", [environment_missing, dangling_environment], ids=["missing", "a dangling link"])
+@pytest.mark.parametrize(
+    "spoil",
+    [environment_missing, dangling_environment, environment_folder],
+    ids=["missing", "a dangling link", "a folder"],
+)
 def test_harness_command__when_harness_venv_cannot_start__then_it_refuses_naming_helm_kit_upgrade_and_writes_nothing(
     tmp_path, git_environ, spoil
 ):
-    project = harness_project(tmp_path, git_environ, memory_files())
+    project = harness_project(tmp_path / BACKSLASH_FOLDER, git_environ, memory_files())
     spoil(project)
-    roadmaps_before, commits_before = roadmap_bytes(project), memory_commit_count(project, git_environ)
 
-    ran = run_launcher(project, git_environ, WRITE_CALL)
+    ran = run_writing_nothing(project, git_environ, WRITE_CALL, run=run_launcher)
 
     assert ran.exit_code == 1, ran
     assert ran.stdout == ""
     assert "helm-kit upgrade" in ran.stderr
-    assert str(project / "harness" / ".venv" / "bin" / "python") in ran.stderr
-    assert roadmap_bytes(project) == roadmaps_before
-    assert memory_commit_count(project, git_environ) == commits_before
+    assert str(environment_python(project)) in ran.stderr

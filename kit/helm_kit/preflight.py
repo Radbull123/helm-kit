@@ -57,8 +57,8 @@ SECRET_SCAN_WARNING = (
     "warning: gitleaks is not on PATH; a memory with the kit's secret scan refuses every commit until it is "
     "installed, for example: brew install gitleaks"
 )
-# The bare name is deliberate: this asks for the `python3` uv builds `harness/.venv` from, the same PATH lookup, not
-# the interpreter helm-kit itself happens to run on; the installed harness no longer starts it.
+# The bare name is deliberate: with no managed 3.12 installed, uv may build `harness/.venv` from the `python3` on PATH,
+# and the hooks start it until they move onto `harness/.venv`; not the interpreter helm-kit itself runs on.
 PYTHON_VERSION_COMMAND = ("python3", "-c", REPORT_VERSION_SCRIPT)
 PYTHON_VERSION = re.compile(r"(\d+)\.(\d+)")
 # uv checks `required-version` before any project command, writes nothing and needs no interpreter, so asking it for

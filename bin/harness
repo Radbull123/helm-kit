@@ -1,9 +1,9 @@
 #!/bin/sh
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 if [ "$1" = "web" ]; then shift; exec "$root/bin/harness-web" "$@"; fi
 python="$root/.venv/bin/python"
-if [ ! -x "$python" ]; then
-  echo "refused: $python is missing or cannot be started, so no harness command can run; run helm-kit upgrade in a terminal, which rebuilds harness/.venv" >&2
+if [ ! -f "$python" ] || [ ! -x "$python" ]; then
+  printf 'refused: %s is missing or cannot be started, so no harness command can run; run helm-kit upgrade in a terminal, which rebuilds harness/.venv\n' "$python" >&2
   exit 1
 fi
 if [ "$1" = "progress" ]; then shift; exec "$python" "$root/bin/harness_progress.py" "$@"; fi

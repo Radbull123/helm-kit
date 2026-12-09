@@ -210,6 +210,13 @@ def dangling_environment(project: Path) -> Path:
     return python
 
 
+def environment_folder(project: Path) -> Path:
+    """A folder where `.venv/bin/python` should be: executable as a folder, never as a program."""
+    python = environment_python(project)
+    python.mkdir(parents=True)
+    return python
+
+
 def python3_first_on_path(folder: Path, script: str, environ: Mapping[str, str]) -> dict[str, str]:
     """`environ` with a `python3` made of `script` first on its PATH, so a command that starts it can be told."""
     folder.mkdir()

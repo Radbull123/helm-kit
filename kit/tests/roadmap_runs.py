@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import shutil
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from helm_kit.runner import CommandResult, ToolRunner
@@ -22,6 +22,8 @@ FEATURE_PREFIX = "BIL"
 ITERATION = "I1"
 MEMORY_FOLDER = "helm-memory"
 OWNER = "human:anna"
+# How a test starts the harness command: the CLI file itself, or the launcher in front of it.
+HarnessRun = Callable[[Path, Mapping[str, str], list[str]], CommandResult]
 
 
 def feature(feature_id: str, priority: int = 1, **optional_fields: object) -> dict:
@@ -112,10 +114,12 @@ def roadmap_bytes(project: Path) -> dict[str, bytes]:
     return {path.parent.name: path.read_bytes() for path in (project / MEMORY_FOLDER / "modules").glob("*/roadmap.json")}
 
 
-def run_writing_nothing(project: Path, environ: Mapping[str, str], arguments: list[str]) -> CommandResult:
+def run_writing_nothing(
+    project: Path, environ: Mapping[str, str], arguments: list[str], run: HarnessRun = run_harness
+) -> CommandResult:
     """Run harness where it must write nothing: every roadmap keeps its bytes and the memory its commit count."""
     roadmaps_before, commits_before = roadmap_bytes(project), memory_commit_count(project, environ)
-    finished = run_harness(project, environ, arguments)
+    finished = run(project, environ, arguments)
     assert roadmap_bytes(project) == roadmaps_before, finished
     assert memory_commit_count(project, environ) == commits_before, finished
     return finished
