@@ -81,11 +81,10 @@ jobs:
         working-directory: control_plane/web
         run: npm test
 
-      # Both images build before anything can be released; the folders compose requires are empty and nothing starts.
+      # Both images build before anything can be released; nothing starts.
       - name: Build the Control Plane's images
         run: |
-          folders="$(mktemp -d)" && mkdir "$folders/memory" "$folders/state"
-          HELM_PROJECT="$folders" HELM_MEMORY="$folders/memory" HELM_STATE="$folders/state" HELM_USER="$(id -u):$(id -g)" \
+          HELM_PROJECT=/unused HELM_MEMORY=/unused/memory HELM_STATE=/unused/state HELM_USER="$(id -u):$(id -g)" \
             HELM_WEB_PORT=18766 HELM_API_PORT=18767 HELM_GIT_NAME=ci HELM_GIT_EMAIL=ci@example.invalid \
             docker compose --project-name helm-cp-ci --file control_plane/compose.yaml build
 
