@@ -15,6 +15,7 @@ from control_plane.tests.record_memory import (HOVER_DECISION_STATEMENT, HOVER_D
 pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
 WAIT_MS = PAGE_SECONDS * 1000
 CARD = "[data-hover-card]"
+CARD_FRAME = f"{CARD} > div"  # the card itself: the root around it is only sized to the window
 QUESTION_TEXT = 'h3:text-is("Question") + div'  # the body of a record's Question section
 CLAMP_LINES = 3  # what the old clamp showed: a card that shows its whole text is taller than this
 PIXEL_SLACK = 1  # a laid-out box may round a fraction of a pixel up
@@ -159,7 +160,7 @@ def test_hover_card__when_the_window_is_shorter_than_the_card__then_it_lies_insi
     link.focus(timeout=WAIT_MS)  # keyboard focus, no pointer press
     card = page.locator(CARD)
     expect(card).to_contain_text(HOVER_LONG_TITLE, timeout=WAIT_MS)
-    page.wait_for_function(CARD_IN_WINDOW, arg={"selector": CARD, "slack": PIXEL_SLACK}, timeout=WAIT_MS)
+    page.wait_for_function(CARD_IN_WINDOW, arg={"selector": CARD_FRAME, "slack": PIXEL_SLACK}, timeout=WAIT_MS)
     region = card.get_by_role("region", name=LONG_TEXT_NAME)
     page.keyboard.press("Tab")  # the card's id link
     page.keyboard.press("Tab")  # the text
