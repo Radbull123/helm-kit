@@ -193,6 +193,18 @@ class ExcludeFileIsAFolder(ToolRunner):
         return super().run(command, *arguments, **options)
 
 
+def copy_harness(project: Path, extra: Sequence[str | Path] = ()) -> None:
+    """This repository's HARNESS_FOLDERS, and any `extra` folders, copied into `project`'s `harness/`; a folder already
+    there is filled in, not refused."""
+    for folder in (*HARNESS_FOLDERS, *extra):
+        shutil.copytree(
+            REPOSITORY_ROOT / folder,
+            project / "harness" / folder,
+            ignore=shutil.ignore_patterns("__pycache__"),
+            dirs_exist_ok=True,
+        )
+
+
 @pytest.fixture(autouse=True)
 def front_end_prerequisites(request: pytest.FixtureRequest) -> None:
     """A `front_end` test fails, never skips, when what it runs is missing: a skipped one would read as a pass."""

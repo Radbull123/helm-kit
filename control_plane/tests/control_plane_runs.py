@@ -32,7 +32,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 PUBLIC_PORT = 18800  # nothing binds it: the app is called in-process
 OTHER_PORT = 18801
 TEST_OWNER_KEY = "test-owner-key-" + "k" * 32
-# The label the CLI derives its proof key with (bin/harness.py), written out here so the server's copy is checked.
+# The label the CLI derives its proof key with (src/harness_core/harness.py), written out here so the server's copy is checked.
 CLI_PROOF_CONTRACT_LABEL = b"helm-control-plane/cli-proof/v1"
 MEMORY_FOLDER = "helm-memory"
 MODULE = "billing"

@@ -25,7 +25,7 @@ PYTHON_STARTS_ARGUMENTS = ("-I", "-c", "")
 ENVIRONMENT_STILL_UNUSABLE = "harness/.venv is still unusable"
 VENV_NOT_REMOVED = (
     "{venv} could not be removed: {error}; remove it yourself (a link: remove the link, or point it at an environment "
-    "that starts), then run helm-kit upgrade again"
+    "that starts), then run the command again"
 )
 # A shell that forces colour (FORCE_COLOR, CLICOLOR_FORCE) makes uv colour its prefixes, so no line starts with
 # `error:` and its last line, a `hint:`, would stand in for the error. NO_COLOR beats both in uv 0.13.3.

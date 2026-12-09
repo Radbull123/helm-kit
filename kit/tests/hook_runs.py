@@ -13,11 +13,9 @@ from typing import NamedTuple
 
 from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTemplate, parse_wiring_template
 from helm_kit.runner import CommandResult, ToolRunner
-from kit.tests.helm_kit_runs import EXECUTABLE_MODE, REPOSITORY_ROOT
+from kit.tests.helm_kit_runs import EXECUTABLE_MODE, REPOSITORY_ROOT, copy_harness
 
 HOOKS_SOURCE = REPOSITORY_ROOT / "hooks"
-HARNESS_SOURCE = REPOSITORY_ROOT / "bin" / "harness.py"
-HARNESS_PACKAGE_SOURCE = REPOSITORY_ROOT / "src"
 # Not the default `helm-memory`: a hook that ignored the project's `memory_dir` would then watch an empty folder.
 MEMORY_FOLDER = "records"
 HELM_SESSION_ID = "helm-main"
@@ -162,9 +160,7 @@ def template_entries(event: str) -> list[tuple[str | None, str]]:
 def doctor_project(folder: Path, **project_file: object) -> Path:
     """An installed project that also holds the harness command, so `harness doctor` can run in it."""
     installed_project(folder, **project_file)
-    (folder / "harness" / "bin").mkdir(parents=True)
-    shutil.copy2(HARNESS_SOURCE, folder / "harness" / "bin" / "harness.py")
-    shutil.copytree(HARNESS_PACKAGE_SOURCE, folder / "harness" / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    copy_harness(folder)
     return folder
 
 
