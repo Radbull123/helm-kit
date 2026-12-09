@@ -12,11 +12,21 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.offloop import run_locked
 
 WORK_SECONDS = 5.0  # the most the worker waits to be let go; reached only when the test fails
+NEXT_RUN_SECONDS = 5.0  # the most the next run waits for the lock; reached only when the test fails
 
 
 class CancelledRun(FrozenModel):
     held_while_working: bool
     applied: list[str]
+
+
+class FailedRun(FrozenModel):
+    error: str
+    applied: list[str]
+
+
+class WorkFailed(Exception):
+    """What the test's work raises, as a disk write that fails would."""
 
 
 def test_run_locked__when_its_caller_is_cancelled__then_the_lock_stays_held_until_the_work_returns_and_nothing_is_applied():
@@ -39,3 +49,18 @@ def test_run_locked__when_its_caller_is_cancelled__then_the_lock_stays_held_unti
         return CancelledRun(held_while_working=held_while_working, applied=applied)
 
     assert in_own_loop(scenario()) == CancelledRun(held_while_working=True, applied=[])
+
+
+def test_run_locked__when_its_work_raises__then_the_next_run_still_gets_the_lock():
+    async def scenario() -> FailedRun:
+        lock, applied = asyncio.Lock(), []
+
+        def failing_work() -> str:
+            raise WorkFailed("disk full")
+
+        with pytest.raises(WorkFailed) as failure:
+            await run_locked(lock, failing_work, applied.append)
+        await asyncio.wait_for(run_locked(lock, lambda: "read", applied.append), NEXT_RUN_SECONDS)
+        return FailedRun(error=str(failure.value), applied=applied)
+
+    assert in_own_loop(scenario()) == FailedRun(error="disk full", applied=["read"])

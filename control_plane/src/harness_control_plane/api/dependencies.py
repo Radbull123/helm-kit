@@ -84,7 +84,8 @@ def gate_dependencies(providers: Providers) -> GateDependencies:
         return session
 
     async def owner_actions(actions: Annotated[OwnerActions | None, Depends(providers.owner_actions)]) -> OwnerActions:
-        """Reached only after write_gate admitted the request, so a launch without a key never gets here."""
+        """Each action route lists the write gate first, and FastAPI resolves them in that order, so on a launch without a key the
+        gate answers 405 before this runs; a route that lists them the other way round gets the same 405 here."""
         if actions is None:
             raise writes_not_enabled()
         return actions
