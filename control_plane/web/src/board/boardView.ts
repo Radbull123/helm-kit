@@ -19,8 +19,8 @@ export const BOARD_ADDRESS = {
 } as const satisfies AddressSpec;
 export type BoardChosen = Chosen<typeof BOARD_ADDRESS>;
 
-export type BoardFacet = 'iteration';
-export const BOARD_FACETS: readonly BoardFacet[] = ['iteration'];
+export type BoardFacet = 'iteration' | 'label';
+export const BOARD_FACETS: readonly BoardFacet[] = ['iteration', 'label'];
 
 export function boardParams(module: string, chosen: BoardChosen): CountedRequests<TaskListQuery, BoardFacet> {
   const rows: TaskListQuery = {
@@ -29,9 +29,10 @@ export function boardParams(module: string, chosen: BoardChosen): CountedRequest
     iteration: chosen.iteration || undefined,
     retired: chosen.retired ? undefined : false,
     sort: chosen.sort,
+    label: chosen.label || undefined,
   };
   // The iteration chips list every iteration the retired switch lets through, whatever status or iteration is chosen.
-  return { rows, facets: { iteration: withoutFilter(rows, 'status', 'iteration') } };
+  return { rows, facets: { iteration: withoutFilter(rows, 'status', 'iteration'), label: withoutFilter(rows, 'label') } };
 }
 
 const ITERATION_ROW = 'Iteration';

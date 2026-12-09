@@ -23,8 +23,8 @@ export const WAITING_ADDRESS = {
 } as const satisfies AddressSpec;
 export type WaitingChosen = Chosen<typeof WAITING_ADDRESS>;
 
-export type WaitingFacet = 'type' | 'module' | 'priority';
-export const WAITING_FACETS: readonly WaitingFacet[] = ['type', 'module', 'priority'];
+export type WaitingFacet = 'type' | 'module' | 'priority' | 'label';
+export const WAITING_FACETS: readonly WaitingFacet[] = ['type', 'module', 'priority', 'label'];
 // Only the dated orders are sent: priority is the API's own default.
 const SORT_OF_ORDER = { priority: undefined, oldest: 'since', newest: '-since' } as const satisfies Readonly<Record<WaitingOrder, WaitingListQuery['sort']>>;
 const TYPE_ROW = 'Type';
@@ -35,15 +35,17 @@ const EVERY_TYPE_CHIP = 'All';
 const ALL_CHIP = 'all';
 
 /** The rows' read and each counted filter's: the type chips count every waiting record, module and priority leave out only
- * their own filter, and no count needs an order. */
+ * their own filter and need no order, and the label chips keep the order and leave out only the label. */
 export function requestsOf(chosen: WaitingChosen): CountedRequests<WaitingListQuery, WaitingFacet> {
   const rows: WaitingListQuery = {
     reason: chosen.type.length > 0 ? [...chosen.type] : undefined,
     module: chosen.module || undefined,
     priority: chosen.priority || undefined,
     sort: SORT_OF_ORDER[chosen.order],
+    label: chosen.label || undefined,
   };
-  return { rows, facets: { type: {}, module: withoutFilter(rows, 'module', 'sort'), priority: withoutFilter(rows, 'priority', 'sort') } };
+  return { rows, facets: { type: {}, module: withoutFilter(rows, 'module', 'sort'), priority: withoutFilter(rows, 'priority', 'sort'),
+    label: withoutFilter(rows, 'label') } };
 }
 
 /** The screen's address with some choices changed; an item stays open only when the change names one, as the old links did. */

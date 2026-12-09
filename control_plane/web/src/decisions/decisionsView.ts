@@ -18,9 +18,9 @@ export const DECISIONS_ADDRESS = {
 } as const satisfies AddressSpec;
 export type DecisionsChosen = Chosen<typeof DECISIONS_ADDRESS>;
 
-export type DecisionFacet = 'state' | 'by';
-export const DECISION_FACETS: readonly DecisionFacet[] = ['state', 'by'];
-const DECISION_FACET_PARAMETERS = { state: 'status', by: 'by' } as const satisfies Readonly<Record<DecisionFacet, keyof DecisionListQuery>>;
+export type DecisionFacet = 'state' | 'by' | 'label';
+export const DECISION_FACETS: readonly DecisionFacet[] = ['state', 'by', 'label'];
+const DECISION_FACET_PARAMETERS = { state: 'status', by: 'by', label: 'label' } as const satisfies Readonly<Record<DecisionFacet, keyof DecisionListQuery>>;
 
 // No server limit: the facets need whole lists anyway, so the 200-row cut is the screen's.
 export function requestsOf(chosen: DecisionsChosen): CountedRequests<DecisionListQuery, DecisionFacet> {
@@ -29,6 +29,7 @@ export function requestsOf(chosen: DecisionsChosen): CountedRequests<DecisionLis
     by: chosen.by || undefined,
     q: chosen.q || undefined,
     sort: chosen.sort,
+    label: chosen.label || undefined,
   };
   return { rows, facets: facetsOf(rows, DECISION_FACET_PARAMETERS) };
 }

@@ -20,11 +20,11 @@ export const QUESTIONS_ADDRESS = {
 } as const satisfies AddressSpec;
 export type QuestionsChosen = Chosen<typeof QUESTIONS_ADDRESS>;
 
-export type QuestionFacet = 'state' | 'module' | 'priority' | 'blocking';
-export const QUESTION_FACETS: readonly QuestionFacet[] = ['state', 'module', 'priority', 'blocking'];
+export type QuestionFacet = 'state' | 'module' | 'priority' | 'blocking' | 'label';
+export const QUESTION_FACETS: readonly QuestionFacet[] = ['state', 'module', 'priority', 'blocking', 'label'];
 // The API parameter each counted filter sets, so its chips are counted from the rows' request without it.
 const QUESTION_FACET_PARAMETERS = {
-  state: 'status', module: 'module', priority: 'priority', blocking: 'blocking',
+  state: 'status', module: 'module', priority: 'priority', blocking: 'blocking', label: 'label',
 } as const satisfies Readonly<Record<QuestionFacet, keyof QuestionListQuery>>;
 
 export function requestsOf(chosen: QuestionsChosen): CountedRequests<QuestionListQuery, QuestionFacet> {
@@ -35,6 +35,7 @@ export function requestsOf(chosen: QuestionsChosen): CountedRequests<QuestionLis
     blocking: chosen.blocking || undefined,
     q: chosen.q || undefined,
     sort: chosen.sort,
+    label: chosen.label || undefined,
   };
   return { rows, facets: facetsOf(rows, QUESTION_FACET_PARAMETERS) };
 }
