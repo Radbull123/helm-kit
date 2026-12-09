@@ -74,7 +74,7 @@ def checked_by_hand(locations: ProjectLocations, slot: LaunchSlot) -> FastAPI:
 def run_the_refreshers_check(client: TestClient, slot: LaunchSlot) -> None:
     """One change check and re-read, run on the app's own event loop."""
     assert client.portal is not None
-    client.portal.call(slot.require().reader.refresh_now)
+    client.portal.call(slot.require().reader.refresh)
 
 
 PROJECT_FOLDER = "my project"  # a space, so every path harness web passes on must be quoted

@@ -61,8 +61,9 @@ SERVICE_LAYER = Layer(members=("services/*", "owner/*"), excluded=("owner/runner
                       forbidden=(*WEB_FRAMEWORKS, "memory", "owner.runner", "api"), allowed=MODEL_MODULE_NAMES)
 INTERFACE_LAYER = Layer(members=("api/*", "owner/mint.py"), excluded=MODEL_MODULES, forbidden=("memory", "owner.runner"),
                         allowed=("memory.redact", "memory.rectag"))
-LAYERS = (MODEL_LAYER, DATA_LAYER, SHARED_LAYER, SERVICE_LAYER, INTERFACE_LAYER)
 COMPOSITION_ROOT = "main.py"
+ADAPTER_LAYER = Layer(members=("*",), excluded=(COMPOSITION_ROOT,), forbidden=("memory.reader", "owner.runner"))
+LAYERS = (MODEL_LAYER, DATA_LAYER, SHARED_LAYER, SERVICE_LAYER, INTERFACE_LAYER, ADAPTER_LAYER)
 MIDDLEWARE_MODULE = "api/middleware.py"
 STATE_NAMES = frozenset({"state", "app"})
 ATTRIBUTE_CALLS = frozenset({"getattr", "hasattr", "setattr"})
@@ -150,6 +151,8 @@ PLANTED = [
                  ["services/planted.py touches app state"], id="self.app in a service"),
     pytest.param("api/planted.py", "import harness_control_plane.memory.reader\n", ["api/planted.py imports memory.reader"],
                  id="a router module that imports the memory reader"),
+    pytest.param("memory/planted.py", "from harness_control_plane.memory.reader import CachedIndexReader\n",
+                 ["memory/planted.py imports memory.reader.CachedIndexReader"], id="a data module that imports the memory reader"),
 ]
 
 

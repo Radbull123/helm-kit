@@ -21,7 +21,7 @@ from harness_control_plane.api.owner_gate import OwnerGate
 from harness_control_plane.api.problems import api_openapi
 from harness_control_plane.api.routers import api_routers
 from harness_control_plane.layout import HarnessLayout
-from harness_control_plane.memory.reader import IndexCache
+from harness_control_plane.memory.reader import CachedIndexReader
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import AttemptLog
@@ -60,7 +60,7 @@ class LaunchParts(FrozenModel):
 
     settings: WebSettings
     origin: PublicOrigin
-    reader: IndexCache
+    reader: CachedIndexReader
     records: RecordService
     waiting: WaitingService
     owner_gate: OwnerGate | None
@@ -101,7 +101,7 @@ def read_launch_inputs(settings: WebSettings | None, layout: HarnessLayout | Non
     return LaunchInputs(settings=chosen, origin=PublicOrigin(port=chosen.port), layout=chosen_layout, owner_key=owner_key)
 
 
-def compose(inputs: LaunchInputs, reader: IndexCache, runner: OwnerRunner | None, clock: Callable[[], float]) -> LaunchParts:
+def compose(inputs: LaunchInputs, reader: CachedIndexReader, runner: OwnerRunner | None, clock: Callable[[], float]) -> LaunchParts:
     """Fresh launch keys each start: a restart ends the login and every CSRF and confirm token."""
     settings, owner_key = inputs.settings, inputs.owner_key
     owner_gate: OwnerGate | None = None
@@ -149,14 +149,18 @@ def create_app(settings: WebSettings | None = None, *, layout: HarnessLayout | N
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         """A start that raises here is refused by uvicorn before it accepts a connection."""
         inputs = await asyncio.to_thread(read_launch_inputs, settings, layout)
-        reader = await asyncio.to_thread(IndexCache, inputs.settings)
+        reader = await CachedIndexReader.open(inputs.settings, clock)
         parts = compose(inputs, reader, runner, clock)
         launch_slot.fill(parts)  # before `try`, so a refused second start cannot empty the running launch's slot
+        reload_task: asyncio.Task[None] | None = None
         try:
-            reader.start()
+            if inputs.settings.refresh_seconds > 0:
+                launch_slot.reload_task = reload_task = asyncio.create_task(reader.refresh_every_interval())
             yield
         finally:
-            await asyncio.to_thread(reader.stop)
+            if reload_task is not None:
+                reload_task.cancel()
+                await asyncio.wait({reload_task})
             launch_slot.empty()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, lifespan=lifespan)
