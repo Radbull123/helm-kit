@@ -1,10 +1,10 @@
 // One card's parts, built from a record: a chip or a foot part more is one line here, and Card.vue draws any of them.
-import type { NamedIds, RecordReply } from '../api/resources';
+import type { NamedIds, RecordReply, RecordSummary } from '../api/resources';
 import type { LabelHue } from '../components/looks';
 import { isOpenQuestion, isRetired, iterationText, NO_PRIORITY, priorityGroup, RETIRED_ITERATION } from '../lists/recordGroups';
 import type { CardTarget } from '../paths';
 import { KIND_LABELS, textOf } from '../record/recordFacts';
-import { createdDay, stateOf } from '../record/recordLabels';
+import { createdDay, labelsOf, stateOf } from '../record/recordLabels';
 import { listedTitle, shownTitle } from '../record/recordTitle';
 
 export type CardChip =
@@ -27,6 +27,11 @@ export interface CardModel {
 
 const FOOT_SEPARATOR = ' · ';
 const RETIRED_CHIP: CardChip = { kind: 'pill', text: RETIRED_ITERATION };
+
+/** The record's own chips (blocks, severity, labels or tags), as its record page shows them. */
+function labelChips(record: RecordSummary): readonly CardChip[] {
+  return labelsOf(record).map((label): CardChip => ({ kind: 'label', ...label }));
+}
 
 function counted(count: number, noun: string): string {
   if (count === 0) return '';
@@ -57,7 +62,7 @@ export function taskCard(task: RecordReply): CardModel {
     title: shownTitle(task),
     named: namedIdsOf(task),
     context: iteration === null ? '' : `In ${iteration}`,
-    chips: [{ kind: 'pill', text: stateOf(task) }, ...(isRetired(task) ? [RETIRED_CHIP] : [])],
+    chips: [{ kind: 'pill', text: stateOf(task) }, ...(isRetired(task) ? [RETIRED_CHIP] : []), ...labelChips(task)],
     foot: footOf([created === '' ? '' : `Created ${created}`, counted(decisions, 'decision'), counted(openQuestions, 'open question')]),
   };
 }
@@ -75,7 +80,7 @@ export function decisionCard(decision: RecordReply): CardModel {
     title: listedTitle(decision),
     named: namedIdsOf(decision),
     context: `Decided by ${textOf(decision.fields.decided_by) || UNKNOWN_AUTHOR}`,
-    chips: [{ kind: 'pill', text: stateOf(decision) }],
+    chips: [{ kind: 'pill', text: stateOf(decision) }, ...labelChips(decision)],
     foot: footOf([created === '' ? '' : `Recorded ${created}`, question === '' ? '' : `question ${question}`]),
   };
 }

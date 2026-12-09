@@ -13,6 +13,10 @@ from harness_control_plane.models import FrozenModel
 
 FILTER_TEXT_MAX = 200
 FILTER_VALUES_MAX = 10
+# One lower-case word or kebab-case words, as STANDARD 6.10 writes a label: the CLI's LABEL_PATTERN (bin/harness.py) and Vue's
+# LABEL_FORM (lists/listAddress.ts) say the same, written again because the pane does not import the CLI.
+LABEL_FORM = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+LABEL_DESCRIPTION = "Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case."
 
 FilterText = Annotated[str, StringConstraints(min_length=1, max_length=FILTER_TEXT_MAX)]
 Words = FilterText  # words that must all occur in the title
@@ -20,6 +24,8 @@ FilterValues = Annotated[list[FilterText], Field(max_length=FILTER_VALUES_MAX)] 
 PriorityGroup = Literal[PRIORITY_FILTERS]
 AuthorGroup = Literal[DECISION_AUTHORS]
 Limit = Annotated[int, Field(ge=1)]
+LabelText = Annotated[str, StringConstraints(pattern=LABEL_FORM, max_length=FILTER_TEXT_MAX)]
+LabelFilter = Annotated[LabelText | None, Field(description=LABEL_DESCRIPTION)]  # on the field itself, so the document keeps it
 
 
 def both_directions(keys: Iterable[str]) -> tuple[str, ...]:
@@ -45,6 +51,7 @@ class TaskQuery(FrozenModel):
     status: FilterValues = []
     iteration: FilterText | None = None
     retired: bool | None = None
+    label: LabelFilter = None
     sort: TaskSort | None = None
 
 
@@ -54,6 +61,7 @@ class QuestionQuery(FrozenModel):
     priority: PriorityGroup | None = None
     blocking: bool | None = None
     q: Words | None = None
+    label: LabelFilter = None
     sort: QuestionSort | None = None
 
 
@@ -61,6 +69,7 @@ class DecisionQuery(FrozenModel):
     status: FilterValues = []
     by: AuthorGroup | None = None
     q: Words | None = None
+    label: LabelFilter = None
     sort: DecisionSort | None = None
     limit: Limit | None = None
 
@@ -77,4 +86,5 @@ class WaitingQuery(FrozenModel):
     reason: Annotated[list[WaitingReason], Field(max_length=FILTER_VALUES_MAX)] = []
     module: FilterText | None = None
     priority: PriorityGroup | None = None
+    label: LabelFilter = None
     sort: WaitingSort = "priority"

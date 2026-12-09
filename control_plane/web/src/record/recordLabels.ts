@@ -1,6 +1,6 @@
-// What a record's meta row shows besides its id: its labels, its state pill and its created day, read from its fields as written.
+// What a record's meta row shows besides its id: its labels and severity, its state pill and its created day, read from its fields as written.
 import type { RecordSummary } from '../api/resources';
-import type { LabelHue } from '../components/looks';
+import { SEVERITY_HUES, type LabelHue } from '../components/looks';
 import { isBlocking } from '../lists/recordGroups';
 import { textOf } from './recordFacts';
 
@@ -12,6 +12,9 @@ export interface RecordLabel {
 const BLOCKS_LABEL: RecordLabel = { text: 'blocks', hue: 'red' };
 const TAG_SEPARATOR = ',';
 const BLOCKING_KIND = 'question';
+// The kind whose labels and severity are read.
+const LABELLED_KIND = 'task';
+const PLAIN_HUE: LabelHue = 'plain';
 // The ISO forms Python's fromisoformat reads: a date, then a time with or without colons, then Z or an offset.
 const ISO_MOMENT = new RegExp('^(?<year>\\d{4})-(?<month>\\d{2})-(?<day>\\d{2})'
   + '(?:[T ](?<hour>\\d{2})(?::?(?<minute>\\d{2})(?::?(?<second>\\d{2})(?:[.,]\\d+)?)?)?)?'
@@ -26,9 +29,16 @@ function tagsOf(value: unknown): readonly string[] {
   return written.map((tag) => tag.trim()).filter((tag) => tag !== '');
 }
 
+/** A record's labels as written: a task's feature labels, any other record's tags. */
+export function labelWordsOf(summary: RecordSummary): readonly string[] {
+  return tagsOf(summary.kind === LABELLED_KIND ? summary.fields.labels : summary.fields.tags);
+}
+
 export function labelsOf(summary: RecordSummary): readonly RecordLabel[] {
   const blocks = summary.kind === BLOCKING_KIND && isBlocking(summary) ? [BLOCKS_LABEL] : [];
-  return [...blocks, ...tagsOf(summary.fields.tags).map((text): RecordLabel => ({ text, hue: 'plain' }))];
+  const severity = summary.kind === LABELLED_KIND ? textOf(summary.fields.severity) : '';
+  const severities = severity === '' ? [] : [{ text: severity, hue: Object.hasOwn(SEVERITY_HUES, severity) ? SEVERITY_HUES[severity as keyof typeof SEVERITY_HUES] : PLAIN_HUE }];
+  return [...blocks, ...severities, ...labelWordsOf(summary).map((text): RecordLabel => ({ text, hue: PLAIN_HUE }))];
 }
 
 export function stateOf(summary: RecordSummary): string {

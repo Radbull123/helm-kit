@@ -10,7 +10,7 @@ import HoverCard from '../components/HoverCard.vue';
 import { HOVER_CARD_READER } from '../components/hoverCardReader';
 import Label from '../components/Label.vue';
 import ListCell from '../components/ListCell.vue';
-import { BTN_BASE, BTN_LOOKS, CARDS_LOOK, FOCUS_LOOK, LABEL_LOOKS, MONO_LOOK, PILL_LOOKS, PRI_LOOKS } from '../components/looks';
+import { BTN_BASE, BTN_LOOKS, CARDS_LOOK, FOCUS_LOOK, LABEL_LOOKS, MONO_LOOK, PILL_LOOKS, PRI_LOOKS, SEVERITY_HUES } from '../components/looks';
 import Note from '../components/Note.vue';
 import OwnerAccess from '../components/OwnerAccess.vue';
 import Page from '../components/Page.vue';
@@ -74,8 +74,11 @@ function sortAddress(kind: ListCellKind, position: number): string | undefined {
     <PartSample title="Status pill" :parts="['Pill']" note="The last pill is a status no look names, in the fallback look.">
       <div class="flex flex-wrap gap-2"><Pill v-for="status in pillSamples" :key="status" :status="status" /></div>
     </PartSample>
-    <PartSample title="Labels" :parts="['Label']">
-      <div class="flex flex-wrap gap-2"><Label v-for="hue in labelHues" :key="hue" :text="hue" :hue="hue" /></div>
+    <PartSample title="Labels" :parts="['Label']" note="The last four are a task's severities, each in its hue.">
+      <div class="flex flex-wrap gap-2">
+        <Label v-for="hue in labelHues" :key="hue" :text="hue" :hue="hue" />
+        <Label v-for="(hue, severity) in SEVERITY_HUES" :key="severity" :text="severity" :hue="hue" />
+      </div>
     </PartSample>
     <PartSample title="Priority" :parts="['Pri']" note="P3 and no priority take the fallback look; no priority reads as a dash.">
       <div class="flex flex-wrap gap-2"><Pri v-for="(priority, position) in prioritySamples" :key="position" :priority="priority" /></div>

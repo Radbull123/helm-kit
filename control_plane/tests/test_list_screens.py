@@ -14,8 +14,8 @@ from control_plane.tests.list_memory import LIST_MEMORY_FILES
 
 pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
 WAIT_MS = PAGE_SECONDS * 1000
-DECISION_COLUMN = 1  # Id, Decision, Status, By: the decisions table's second cell
-BY_COLUMN = 3  # the same table's fourth cell
+DECISION_COLUMN = 1  # Id, Decision, Status, Tags, By: the decisions table's second cell
+BY_COLUMN = 4  # Id, Decision, Status, Tags, By: the same table's fifth cell
 # The billing board with retired tasks hidden.
 BOARD_COUNTS = {"pending": 2, "in_progress": 1, "blocked": 3, "done": 1}
 
@@ -39,6 +39,21 @@ def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_
     expect(page.get_by_role("region", name="pending").get_by_role("article")).to_have_count(0, timeout=WAIT_MS)
     expect(page.get_by_role("region", name="blocked").get_by_role("article")).to_have_count(3)
     assert any("/api/tasks?" in url and "status=blocked" in url for url in asked), asked
+    page.goto(f"{origin}/modules/billing/board?label=oauth2")
+    expect(page.get_by_role("article")).to_have_count(1, timeout=WAIT_MS)
+    expect(page.get_by_role("article", name="BIL-901")).to_contain_text("major")
+    expect(page.get_by_role("article", name="BIL-901")).to_contain_text("oauth2")
+    assert any("/api/tasks?" in url and "label=oauth2" in url for url in asked), asked
+    page.get_by_role("navigation").get_by_role("link", name="Questions", exact=True).click()
+    expect(page).to_have_url(re.compile(r"/questions\?label=oauth2$"))
+    expect(page.locator("tbody tr")).to_have_count(2, timeout=WAIT_MS)
+    expect(page.locator("tbody tr", has_text="Q-billing-9002")).to_contain_text("OAuth2")
+    page.goto(f"{origin}/decisions?label=oauth2")
+    page.get_by_role("link", name="Give verdicts in Waiting for you").click()
+    expect(page).to_have_url(re.compile(r"/waiting\?type=decision&type=held-default&label=oauth2$"), timeout=WAIT_MS)
+    page.goto(f"{origin}/tasks/BIL-901")
+    expect(page.get_by_text("major", exact=True)).to_be_visible(timeout=WAIT_MS)
+    expect(page.get_by_text("oauth2", exact=True)).to_be_visible()
 
     page.goto(f"{origin}/questions")
     billing = page.get_by_role("group", name="Module").get_by_role("link", name=re.compile(r"^billing"))

@@ -1125,6 +1125,8 @@ export interface operations {
                 status?: string[];
                 by?: ("owner" | "product" | "lead" | "default" | "inferred") | null;
                 q?: string | null;
+                /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
+                label?: string | null;
                 sort?: ("id" | "status" | "created" | "by" | "question" | "title" | "-id" | "-status" | "-created" | "-by" | "-question" | "-title") | null;
                 limit?: number | null;
             };
@@ -2092,6 +2094,8 @@ export interface operations {
                 priority?: ("P0" | "P1" | "P2" | "P3" | "none") | null;
                 blocking?: boolean | null;
                 q?: string | null;
+                /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
+                label?: string | null;
                 sort?: ("id" | "status" | "created" | "priority" | "blocking" | "module" | "task" | "title" | "-id" | "-status" | "-created" | "-priority" | "-blocking" | "-module" | "-task" | "-title") | null;
             };
             header?: never;
@@ -2328,6 +2332,8 @@ export interface operations {
                 status?: string[];
                 iteration?: string | null;
                 retired?: boolean | null;
+                /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
+                label?: string | null;
                 sort?: ("priority" | "created" | "-created" | "id" | "-id") | null;
             };
             header?: never;
@@ -2456,6 +2462,8 @@ export interface operations {
                 reason?: ("escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision")[];
                 module?: string | null;
                 priority?: ("P0" | "P1" | "P2" | "P3" | "none") | null;
+                /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
+                label?: string | null;
                 sort?: "priority" | "since" | "-since";
             };
             header?: never;

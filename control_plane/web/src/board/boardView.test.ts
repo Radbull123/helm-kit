@@ -29,16 +29,16 @@ test.each<[string, readonly RecordReply[], readonly string[]]>([
 });
 
 test.each<[string, BoardChosen, BoardChosen]>([
-  ['the retired iteration chosen', { status: '', iteration: 'retired', retired: true, sort: 'priority' },
-    { status: '', iteration: '', retired: false, sort: 'priority' }],
-  ['another iteration chosen', { status: 'done', iteration: 'I1', retired: true, sort: 'id' },
-    { status: 'done', iteration: 'I1', retired: false, sort: 'id' }],
+  ['the retired iteration chosen', { status: '', iteration: 'retired', retired: true, sort: 'priority', label: '' },
+    { status: '', iteration: '', retired: false, sort: 'priority', label: '' }],
+  ['another iteration chosen', { status: 'done', iteration: 'I1', retired: true, sort: 'id', label: '' },
+    { status: 'done', iteration: 'I1', retired: false, sort: 'id', label: '' }],
 ])('switchedRetired__when_turned_off_with_%s__then_only_a_retired_iteration_is_dropped', (_case, chosen, switched) => {
   expect(switchedRetired(chosen)).toEqual(switched);
 });
 
 test('boardToolbar__when_the_default_choice_is_shown__then_its_chips_that_keep_the_default_link_to_the_bare_board', () => {
-  const rows = boardToolbar('billing', readChosen({}, BOARD_ADDRESS), [task('BIL-901', 'pending', 'I1')]);
+  const rows = boardToolbar('billing', readChosen({}, BOARD_ADDRESS), [task('BIL-901', 'pending', 'I1')], undefined);
   const hrefOf = (label: string, text: string): string | undefined => rows.find((row) => row.label === label)?.chips.find((chip) => chip.text === text)?.href;
   expect([hrefOf('Iteration', 'all'), hrefOf('Status', 'all'), hrefOf('Sort', 'priority')]).toEqual(['/modules/billing/board', '/modules/billing/board', '/modules/billing/board']);
   expect(hrefOf('Iteration', 'I1')).toBe('/modules/billing/board?iteration=I1');
