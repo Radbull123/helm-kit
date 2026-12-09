@@ -7,8 +7,8 @@ from collections.abc import Callable
 
 from fastapi import Request
 
+from harness_control_plane.api.owner_gate import FORM_REFUSED, OwnerGate
 from harness_control_plane.owner.forms import FormRefused, OwnerForm
-from harness_control_plane.owner.gate import FORM_REFUSED, OwnerGate
 from harness_control_plane.owner.refusal import REFUSED_PREFIX
 from harness_control_plane.services.owner_port import CliResult
 

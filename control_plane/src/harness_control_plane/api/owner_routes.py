@@ -10,13 +10,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.status import HTTP_404_NOT_FOUND
 
+from harness_control_plane.api.dependencies import OwnerGateDep, OwnerReadDep, OwnerRequestDep, RunnerDep, UnlockFieldsDep, owner_target_gate
 from harness_control_plane.api.owner_forms_doc import LOCK_FORM, PREVIEW_FORM, UNLOCK_FORM, WRITE_FORM, form_body
+from harness_control_plane.api.owner_gate import CONFIRM_REFUSED, CONFIRM_SPENT, UNLOCK_REFUSALS, OwnerGate
 from harness_control_plane.api.owner_replies import OwnerSessionReply, PreviewReply, ReplyTargetReply
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES, problem_response, problem_responses
 from harness_control_plane.api.responses import REC_TAG_FIELD, OwnerJSONResponse
 from harness_control_plane.api.routes import cache_of
 from harness_control_plane.owner.forms import CONFIRM_FIELD, CSRF_FIELD, owner_form, unlock_code
-from harness_control_plane.owner.gate import CONFIRM_REFUSED, CONFIRM_SPENT, UNLOCK_REFUSALS, OwnerGate
 from harness_control_plane.owner.refusal import (
     HTTP_BAD_REQUEST,
     HTTP_CONFLICT,
@@ -32,7 +33,6 @@ from harness_control_plane.owner.route_steps import parsed, record_result
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession
 from harness_control_plane.services.owner_port import CliResult
 from harness_control_plane.services.waiting import owner_target
-from harness_control_plane.web.write_gate import OwnerGateDep, OwnerReadDep, OwnerRequestDep, RunnerDep, UnlockFieldsDep, owner_target_gate
 
 OWNER_API_PREFIX = "/api/owner"
 # What any owner POST can be refused for besides every route's 403 and 405: its form, its length, its size, its type, its rate.

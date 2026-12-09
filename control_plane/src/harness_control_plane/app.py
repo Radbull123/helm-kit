@@ -11,6 +11,9 @@ from functools import partial
 
 from fastapi import FastAPI
 
+from harness_control_plane.api.errors import install_error_handlers
+from harness_control_plane.api.middleware import HostGate, PathNormaliser
+from harness_control_plane.api.owner_gate import OwnerGate
 from harness_control_plane.api.owner_routes import owner_api_router
 from harness_control_plane.api.problems import api_openapi
 from harness_control_plane.api.routes import api_router as record_api_router
@@ -18,15 +21,12 @@ from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.memory.cache import IndexCache
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import AttemptLog
-from harness_control_plane.owner.gate import OwnerGate
 from harness_control_plane.owner.keys import OwnerKey, OwnerKeySettings
 from harness_control_plane.owner.runner import CliRunner
 from harness_control_plane.owner.sessions import SessionStore
 from harness_control_plane.owner.unlock import UnlockCodes
 from harness_control_plane.services.owner_port import OwnerRunner
 from harness_control_plane.settings import WebSettings
-from harness_control_plane.web.errors import install_error_handlers
-from harness_control_plane.web.gates import HostGate, PathNormaliser
 
 LAUNCH_NONCE_BYTES = 32
 WRITES_OFF_LINE = "owner writes off: key missing or too short"

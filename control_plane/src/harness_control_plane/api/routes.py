@@ -11,6 +11,7 @@ from pydantic import model_validator
 from starlette.responses import RedirectResponse, Response
 from starlette.status import HTTP_308_PERMANENT_REDIRECT, HTTP_404_NOT_FOUND
 
+from harness_control_plane.api.dependencies import owner_gate_of
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, QUERY_PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES
 from harness_control_plane.api.queries import (DESCENDING_MARK, DecisionQuery, NoQuery, QuestionQuery, RecordQuery, TaskQuery,
                                                WaitingQuery)
@@ -26,7 +27,6 @@ from harness_control_plane.services.memory_port import RELATION_OF_KIND, Kind
 from harness_control_plane.services.records import collection_reply, memory_reply, record_reply, records_reply, settings_reply
 from harness_control_plane.services.waiting import WAITING_RULES, waiting_records, waiting_reply
 from harness_control_plane.settings import WebSettings, shown_from_home
-from harness_control_plane.web.write_gate import owner_gate_of
 
 COLLECTIONS: dict[str, Kind] = {collection: kind for kind, collection in RELATION_OF_KIND.items()}
 
