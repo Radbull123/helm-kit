@@ -3,7 +3,7 @@ the launch's OwnerGate the same way: the write gate (405 without an owner key), 
 then the read checks)."""
 
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Never, Self
+from typing import Annotated, Any, Never, Self
 
 from fastapi import Depends, HTTPException, Request
 
@@ -54,8 +54,13 @@ def writes_not_enabled() -> HTTPException:
     return HTTPException(status_code=METHOD_NOT_ALLOWED, detail="writes are not enabled", headers={"Allow": ALLOWED_METHODS})
 
 
+def launch_gate(providers: Providers) -> Any:
+    """The launch's OwnerGate as a route parameter: None on a launch without an owner key."""
+    return Annotated[OwnerGate | None, Depends(providers.owner_gate)]
+
+
 def gate_dependencies(providers: Providers) -> GateDependencies:
-    LaunchGate = Annotated[OwnerGate | None, Depends(providers.owner_gate)]
+    LaunchGate = launch_gate(providers)
 
     async def write_gate(request: Request, owner_gate: LaunchGate) -> OwnerRequest:
         if owner_gate is None:
