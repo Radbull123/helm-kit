@@ -63,8 +63,8 @@ EDITED_VALUE = (
     "{settings_path} holds {key} {found} where the kit wrote {written}; put {written} back, or {off_switch} and run "
     "helm-kit upgrade, which then leaves {key} as it is"
 )
-# How `harness doctor` (bin/harness.py, standard library only, so it keeps its own copies of this and of the comment rule
-# below) tells the unit's gate group; a test ties the reference to the release's template.
+# How `harness doctor` (src/harness_core/harness.py, which keeps its own copies of this and of the comment rule below
+# until a later slice imports them) tells the unit's gate group; a test ties the reference to the release's template.
 GATE_HOOK_REFERENCE = f"{HARNESS_FOLDER}/hooks/compaction_gate.py"
 SHELL_COMMENT = re.compile(r"(?:^|(?<=\s))#")
 EDITED_GROUP = (

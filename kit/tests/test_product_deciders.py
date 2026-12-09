@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from helm_kit.runner import ToolRunner
-from kit.tests.helm_kit_runs import REPOSITORY_ROOT, make_repo
+from kit.tests.helm_kit_runs import HARNESS_FOLDERS, REPOSITORY_ROOT, make_repo
 
 OWNER = "human:anna"
 DECIDER = "human:bea"
@@ -29,7 +29,7 @@ DECIDE = [
 
 def project_naming(tmp_path: Path, environ: dict[str, str], **project_file: object) -> Path:
     project = tmp_path.resolve() / "project"
-    for folder in ("bin", "hooks", Path(MEETING_INTAKE).parent):
+    for folder in (*HARNESS_FOLDERS, Path(MEETING_INTAKE).parent):
         shutil.copytree(REPOSITORY_ROOT / folder, project / "harness" / folder, ignore=shutil.ignore_patterns("__pycache__"))
     settings = {"schema_version": 1, "owner": OWNER, "profiles": ["~/.claude"], **project_file}
     (project / ".harness").mkdir()

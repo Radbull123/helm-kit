@@ -15,6 +15,7 @@ from kit.tests.helm_kit_runs import EXECUTABLE_MODE, REPOSITORY_ROOT
 
 HOOKS_SOURCE = REPOSITORY_ROOT / "hooks"
 HARNESS_SOURCE = REPOSITORY_ROOT / "bin" / "harness.py"
+HARNESS_PACKAGE_SOURCE = REPOSITORY_ROOT / "src"
 # Not the default `helm-memory`: a hook that ignored the project's `memory_dir` would then watch an empty folder.
 MEMORY_FOLDER = "records"
 HELM_SESSION_ID = "helm-main"
@@ -160,6 +161,7 @@ def doctor_project(folder: Path, **project_file: object) -> Path:
     installed_project(folder, **project_file)
     (folder / "harness" / "bin").mkdir(parents=True)
     shutil.copy2(HARNESS_SOURCE, folder / "harness" / "bin" / "harness.py")
+    shutil.copytree(HARNESS_PACKAGE_SOURCE, folder / "harness" / "src", ignore=shutil.ignore_patterns("__pycache__"))
     return folder
 
 

@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from helm_kit.runner import CommandResult, ToolRunner
-from kit.tests.helm_kit_runs import REPOSITORY_ROOT, git_lines, make_repo
+from kit.tests.helm_kit_runs import HARNESS_FOLDERS, REPOSITORY_ROOT, git_lines, make_repo
 
 MODULE = "billing"
 OTHER_MODULE = "ops"
@@ -81,7 +81,7 @@ def memory_files(extra: Mapping[str, str] | None = None) -> dict[str, str]:
 def harness_project(tmp_path: Path, environ: Mapping[str, str], files: Mapping[str, str]) -> Path:
     """A project whose memory is a git repository holding `files`."""
     project = tmp_path.resolve() / "project"
-    for folder in ("bin", "hooks"):
+    for folder in HARNESS_FOLDERS:
         shutil.copytree(REPOSITORY_ROOT / folder, project / "harness" / folder, ignore=shutil.ignore_patterns("__pycache__"))
     (project / ".harness").mkdir()
     (project / ".harness" / "project.json").write_text(
