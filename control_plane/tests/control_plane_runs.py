@@ -71,7 +71,7 @@ def checked_by_hand(locations: ProjectLocations, slot: LaunchSlot) -> FastAPI:
     return control_plane_app(locations, slot=slot, refresh_seconds=NEVER_DUE_SECONDS)
 
 
-def run_the_refreshers_check(client: TestClient, slot: LaunchSlot) -> None:
+def run_the_reload_check(client: TestClient, slot: LaunchSlot) -> None:
     """One change check and re-read, run on the app's own event loop."""
     assert client.portal is not None
     client.portal.call(slot.require().reader.refresh)
