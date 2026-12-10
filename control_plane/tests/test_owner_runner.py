@@ -12,8 +12,9 @@ import os
 import shutil
 import signal
 import sys
-from collections.abc import Iterator
+from collections.abc import Coroutine, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -181,11 +182,20 @@ SHORT_LIMIT = 1.0  # seconds a stand-in may run before the runner stops it
 SLACK_SECONDS = 2.0  # what a loaded machine may add to a limit
 STAND_IN_SECONDS = 10.0  # the most a stand-in takes to start and write its pid
 WRITES_AT_ONCE = 2  # enough for one write's post-kill wait to delay another's, were they waited for in turn
+SCENARIO_BOUND_SECONDS = 2 * STAND_IN_SECONDS + SHORT_LIMIT + KILL_WAIT_SECONDS + SLACK_SECONDS  # every wait a timed scenario holds
 
 
 @pytest.fixture
 def slow_cli(tmp_path: Path) -> SlowCli:
     return SlowCli(tmp_path / "slow")
+
+
+def bounded[Result](slow_cli: SlowCli, scenario: Coroutine[Any, Any, Result]) -> Result:
+    """A runner that lost its limit fails the scenario instead of hanging the run; a child left waiting is then let end."""
+    try:
+        return in_own_loop(asyncio.wait_for(scenario, SCENARIO_BOUND_SECONDS))
+    finally:
+        slow_cli.release()
 
 
 def kill_strays(slow_cli: SlowCli) -> None:
@@ -258,7 +268,7 @@ def test_cli_runner__when_the_cli_outlives_its_limit__then_it_is_answered_as_not
         await eventually(lambda: pid is not None and not is_running(pid), STAND_IN_SECONDS, "the stand-in gone")
         return TimedAnswer(status=result.status, reason=result.reason, seconds=seconds)
 
-    answer = in_own_loop(scenario())
+    answer = bounded(slow_cli, scenario())
 
     assert (answer.status, "did not finish in time" in answer.reason) == (status, True)
     assert answer.seconds < SHORT_LIMIT + KILL_WAIT_SECONDS + SLACK_SECONDS
@@ -331,7 +341,7 @@ def test_cli_runner__when_finishing_its_writes__then_it_stops_waiting_for_a_chil
         await eventually(lambda: not is_running(pid), KILL_WAIT_SECONDS, "the write's child gone")
         return seconds
 
-    seconds = in_own_loop(scenario())
+    seconds = bounded(slow_cli, scenario())
 
     assert (seconds < SHORT_LIMIT + KILL_WAIT_SECONDS + SLACK_SECONDS, slow_cli.is_done()) == (True, False)
 
@@ -355,6 +365,6 @@ def test_cli_runner__when_finishing_writes_whose_kills_wait_on_held_pipes__then_
             kill_strays(slow_cli)  # their pipes close, so each write's output is read to its end before the loop does
             await eventually(lambda: not runner.running_writes, STAND_IN_SECONDS, "every write's output read to its end")
 
-    seconds = in_own_loop(scenario())
+    seconds = bounded(slow_cli, scenario())
 
     assert seconds < SHORT_LIMIT + KILL_WAIT_SECONDS + SLACK_SECONDS
