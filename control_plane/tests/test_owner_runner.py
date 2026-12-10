@@ -1,5 +1,6 @@
 """The CLI runner against a stand-in harness.py: how the CLI is started, what environment it gets, the proof it carries,
-and what an attempt ends as when the CLI cannot start or does not answer; then once against the real CLI."""
+and what an attempt ends as when the CLI cannot start, gives no readable answer or writes a byte that is not UTF-8; then once
+against the real CLI."""
 
 from __future__ import annotations
 
@@ -34,8 +35,9 @@ NOW = 1_762_700_000
 CLI_ENVIRONMENT_NAMES = {"PATH", "HOME", "LANG", "HARNESS_MEMORY_ROOT", "HARNESS_JOB", "HARNESS_OWNER_PROOF"}
 MACOS_ADDED_NAMES = {"__CF_USER_TEXT_ENCODING"}  # set by macOS in every process it starts
 TOOL_OUTPUT = "Traceback: boom"
-UNDECODABLE = b"\xff"  # valid in neither UTF-8 nor ASCII, the encodings the server reads the CLI's output in
+UNDECODABLE = b"\xff"  # not valid UTF-8, the encoding the gateway reads the CLI's output in
 WRITTEN_ANSWER = '{"status": "written", "commits": ["c0ffee1"]}'
+WRITTEN_ANSWER_ECHOING_A_BAD_BYTE = b'{"status": "written", "commits": ["c0ffee1"], "echo": "Use ' + UNDECODABLE + b' 9000"}\n'
 QUESTION_ANSWER = AnswerAction(kind="answer", question_id="Q-helm-0004", mode="answer", rec_tag="rec:38e98268", words=HOSTILE_WORDS)
 VERDICT = VerdictAction(kind="verdict", decision_id="D-CTO-0004", verdict="no", rec_tag="rec:ac1fee99", words="Use 9000")
 
@@ -142,14 +144,20 @@ def test_cli_runner__when_the_cli_answers_no_json__then_the_attempt_ends_without
     assert TOOL_OUTPUT not in result.model_dump_json()
 
 
-@pytest.mark.parametrize("stream", ["stdout", "stderr"], ids=["a bad byte on stdout", "a bad byte on stderr"])
-def test_cli_runner__when_the_cli_s_output_cannot_be_decoded__then_even_a_write_is_refused_as_not_started(stub_cli, stream):
-    stub_cli.harness_py.write_text(f"import sys\nprint({WRITTEN_ANSWER!r}, flush=True)\nsys.{stream}.buffer.write({UNDECODABLE!r})\n",
-                                   encoding="utf-8")
+A_BAD_BYTE_INSIDE_THE_ANSWER_ON_STDOUT = f"import sys\nsys.stdout.buffer.write({WRITTEN_ANSWER_ECHOING_A_BAD_BYTE!r})\n"
+A_BAD_BYTE_ON_STDERR_BESIDE_THE_ANSWER = f"import sys\nprint({WRITTEN_ANSWER!r}, flush=True)\nsys.stderr.buffer.write({UNDECODABLE!r})\n"
+
+
+@pytest.mark.parametrize("stand_in", [A_BAD_BYTE_INSIDE_THE_ANSWER_ON_STDOUT, A_BAD_BYTE_ON_STDERR_BESIDE_THE_ANSWER],
+                         ids=["a bad byte on stdout", "a bad byte on stderr"])
+def test_cli_runner__when_a_written_answer_comes_with_a_byte_that_is_not_utf8__then_the_write_is_answered_as_written_with_its_commits(
+    stub_cli, stand_in
+):
+    stub_cli.harness_py.write_text(stand_in, encoding="utf-8")
 
     result = in_own_loop(stub_cli.runner().run(QUESTION_ANSWER, dry_run=False))
 
-    assert (result.status, "could not start" in result.reason) == ("refused", True)
+    assert (result.status, result.commits) == ("written", ["c0ffee1"])
 
 
 # The CLI keeps a line's words as typed; a newline it would fold into a space, so these hostile words stay on one line.
