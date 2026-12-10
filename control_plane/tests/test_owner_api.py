@@ -579,8 +579,8 @@ def test_write__when_its_confirm_was_spent__then_nothing_runs(owner_project, own
     confirm = preview_confirm(client, login, verdict_fields(login.csrf))
     send = partial(post_form, client, WRITES, verdict_fields(login.csrf, confirm=confirm), login.headers())
 
-    with ThreadPoolExecutor(max_workers=1) as thread:
-        sending = thread.submit(send)
+    with ThreadPoolExecutor(max_workers=1) as first_sender:
+        sending = first_sender.submit(send)
         if overlapping:
             assert runner.write_started.wait(HOLD_SECONDS)
         else:
