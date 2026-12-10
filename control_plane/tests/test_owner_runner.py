@@ -235,7 +235,8 @@ def test_cli_runner__when_the_cli_outlives_its_limit__then_it_is_answered_as_not
         seconds = loop.time() - started
         stray = slow_cli.grandchild_pid()
         if stray is not None:
-            os.kill(stray, signal.SIGKILL)
+            with contextlib.suppress(ProcessLookupError):  # already gone if the answer waited it out, which the time bound below reports
+                os.kill(stray, signal.SIGKILL)
         pid = slow_cli.pid()
         await eventually(lambda: pid is not None and not is_running(pid), STAND_IN_SECONDS, "the stand-in gone")
         return TimedAnswer(status=result.status, reason=result.reason, seconds=seconds)
@@ -253,6 +254,7 @@ def test_cli_runner__when_a_preview_is_cancelled__then_its_child_is_gone(slow_cl
         previewing.cancel()
         with pytest.raises(asyncio.CancelledError):
             await previewing
+        slow_cli.release()  # a child the cancel left running would now write its done marker and end
         await eventually(lambda: not is_running(pid), KILL_WAIT_SECONDS, "the cancelled preview's child gone")
 
     in_own_loop(scenario())
@@ -275,6 +277,26 @@ def test_cli_runner__when_a_write_is_cancelled__then_its_child_runs_to_its_end(s
     in_own_loop(scenario())
 
     assert slow_cli.is_done()
+
+
+def test_cli_runner__when_a_stop_has_cancelled_every_task_of_a_write__then_finishing_its_writes_returns_only_after_its_child_ends(
+    slow_cli
+):
+    async def scenario() -> bool:
+        runner = slow_cli.runner(STAND_IN_SECONDS)
+        writing = asyncio.create_task(runner.run(VERDICT, dry_run=False))  # held, so the task is not collected while it runs
+        await pid_written(slow_cli)
+        others = asyncio.all_tasks() - {asyncio.current_task()}
+        for task in others:
+            task.cancel()  # as asyncio.run's teardown does: the call, its drain and the drain's readers alike
+        await eventually(lambda: all(task.done() for task in others), STAND_IN_SECONDS, "every task of the write ended")
+        asyncio.get_running_loop().call_soon(slow_cli.release)  # runs only once finish_writes hands the loop back
+        await runner.finish_writes()
+        done_when_finished = slow_cli.is_done()  # read before anything else runs on the loop
+        slow_cli.release()  # a finish that did not wait left its child waiting for this
+        return done_when_finished
+
+    assert in_own_loop(scenario())
 
 
 def test_cli_runner__when_finishing_its_writes__then_it_stops_waiting_for_a_child_at_its_call_s_limit_and_kills_it(slow_cli):
