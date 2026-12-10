@@ -164,7 +164,7 @@ PLANTED = [
 
 
 @pytest.mark.parametrize(("module_path", "source", "found"), PLANTED)
-def test_control_plane_modules__when_their_source_is_read__then_each_imports_and_touches_only_what_its_layer_allows(
+def test_control_plane_modules__when_their_source_is_read__then_each_keeps_within_what_its_layer_allows(
     tmp_path, module_path, source, found
 ):
     package = CONTROL_PLANE_PACKAGE if source is None else planted(tmp_path, module_path, source)

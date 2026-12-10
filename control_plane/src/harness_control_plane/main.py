@@ -54,7 +54,7 @@ class LaunchInputs(FrozenModel):
 
 
 class LaunchParts(FrozenModel):
-    """One launch's parts as compose built them; none outlives the launch."""
+    """One launch's parts as assemble_launch built them; none outlives the launch."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -101,7 +101,7 @@ def read_launch_inputs(settings: WebSettings | None, layout: HarnessLayout | Non
     return LaunchInputs(settings=chosen, origin=PublicOrigin(port=chosen.port), layout=chosen_layout, owner_key=owner_key)
 
 
-def compose(inputs: LaunchInputs, reader: CachedIndexReader, runner: OwnerRunner | None, clock: Callable[[], float]) -> LaunchParts:
+def assemble_launch(inputs: LaunchInputs, reader: CachedIndexReader, runner: OwnerRunner | None, clock: Callable[[], float]) -> LaunchParts:
     """Fresh launch keys each start: a restart ends the login and every CSRF and confirm token."""
     settings, owner_key = inputs.settings, inputs.owner_key
     owner_gate: OwnerGate | None = None
@@ -150,7 +150,7 @@ def create_app(settings: WebSettings | None = None, *, layout: HarnessLayout | N
         """A start that raises here is refused by uvicorn before it accepts a connection."""
         inputs = await asyncio.to_thread(read_launch_inputs, settings, layout)
         reader = await CachedIndexReader.open(inputs.settings, clock)
-        parts = compose(inputs, reader, runner, clock)
+        parts = assemble_launch(inputs, reader, runner, clock)
         launch_slot.fill(parts)  # before `try`, so a refused second start cannot empty the running launch's slot
         reload_task: asyncio.Task[None] | None = None
         try:

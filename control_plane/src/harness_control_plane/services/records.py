@@ -1,4 +1,5 @@
-"""Turns a record of the memory index into its reply; no I/O, so the routes stay a table."""
+"""Turns a record of the memory index into its reply. The builders do no I/O and RecordService only asks the reader for the
+index, so the routes stay a table."""
 
 from __future__ import annotations
 

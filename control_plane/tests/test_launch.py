@@ -46,7 +46,9 @@ LIVE_SECONDS = 5
 ROADMAP_FILE = "modules/billing/roadmap.json"
 TASK_PATH = "/api/tasks/BIL-901"
 STAND_IN_SECONDS = 10.0
-STOP_MARGIN_SECONDS = 1.0  # far longer than a stop that does not wait for the child takes to close the loop
+# Far longer than a stop that does not wait for the child takes to close the loop; on a machine slower than that, such a stop
+# would see the release in time and pass the teardown case.
+STOP_MARGIN_SECONDS = 1.0
 STAND_IN_WRITE = VerdictAction(kind="verdict", decision_id="D-T-9102", verdict="ok", rec_tag="rec:dd0a9124")
 
 
@@ -75,7 +77,7 @@ def test_app__when_a_request_reaches_it_while_no_launch_runs__then_it_is_refused
     assert (reply.status_code, reply.headers["content-type"], reply.json()) == (403, "application/problem+json", FORBIDDEN_PROBLEM)
 
 
-def test_app__when_a_second_launch_starts_while_one_runs__then_it_is_refused_and_the_first_still_answers(memory_project):
+def test_app__when_a_second_launch_starts_while_one_runs__then_it_is_refused_with_the_first_still_answering(memory_project):
     app = control_plane_app(memory_project)
 
     with TestClient(app, base_url=API_BASE) as first:
@@ -234,7 +236,7 @@ def test_launch__when_it_stops_while_a_write_s_child_runs__then_the_stop_returns
 ):
     slow_cli, slot = SlowCli(tmp_path / "stand-in"), LaunchSlot()
     settings = WebSettings(project=memory_project, port=PUBLIC_PORT, refresh_seconds=NEVER_DUE_SECONDS)
-    app = create_app(settings, layout=HarnessLayout(root=slow_cli.root), slot=slot)  # no runner: compose builds CliRunner as in production
+    app = create_app(settings, layout=HarnessLayout(root=slow_cli.root), slot=slot)  # no runner: assemble_launch builds CliRunner as in production
 
     stopped = stop(app, slot, slow_cli)
 
