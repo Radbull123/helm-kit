@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from starlette.status import HTTP_404_NOT_FOUND
 
 from harness_control_plane.api.base import API_PREFIX
-from harness_control_plane.api.dependencies import GateDependencies, Providers, launch_gate
+from harness_control_plane.api.dependencies import GateDependencies, Providers
 from harness_control_plane.api.owner_forms_doc import LOCK_FORM, PREVIEW_FORM, UNLOCK_FORM, WRITE_FORM, form_body
 from harness_control_plane.api.owner_gate import UNLOCK_REFUSALS, OwnerGate, OwnerRequest
 from harness_control_plane.api.owner_replies import OwnerSessionReply, PreviewReply, ReplyTargetReply
@@ -74,7 +74,7 @@ def owner_access_router(providers: Providers, gates: GateDependencies) -> APIRou
     OwnerReadDep = Annotated[OwnerGate, Depends(gates.owner_read_gate)]
     OwnerActionsDep = Annotated[OwnerActions, Depends(gates.owner_actions)]
     WaitingDep = Annotated[WaitingService, Depends(providers.waiting)]
-    LaunchGate = launch_gate(providers)
+    LaunchGate = Annotated[OwnerGate | None, Depends(providers.owner_gate)]
     SettingsDep = Annotated[WebSettings, Depends(providers.settings)]
     router = APIRouter(prefix=API_PREFIX, default_response_class=OwnerJSONResponse, responses=PROBLEM_RESPONSES)
 

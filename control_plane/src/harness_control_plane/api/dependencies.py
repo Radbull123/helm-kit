@@ -3,7 +3,7 @@ the launch's OwnerGate the same way: the write gate (405 without an owner key), 
 then the read checks)."""
 
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Any, Never, Self
+from typing import Annotated, Never, Self
 
 from fastapi import Depends, HTTPException, Request
 
@@ -40,7 +40,7 @@ class Providers(FrozenModel):
 
 
 class GateDependencies(FrozenModel):
-    """The owner gates, built over one set of providers."""
+    """The owner gates and the owner-actions dependency, built over one set of providers."""
 
     write_gate: Callable[..., Awaitable[OwnerRequest]]
     require_owner_gate: Callable[..., Awaitable[OwnerGate]]
@@ -54,13 +54,8 @@ def writes_not_enabled() -> HTTPException:
     return HTTPException(status_code=METHOD_NOT_ALLOWED, detail="writes are not enabled", headers={"Allow": ALLOWED_METHODS})
 
 
-def launch_gate(providers: Providers) -> Any:
-    """The launch's OwnerGate as a route parameter: None on a launch without an owner key."""
-    return Annotated[OwnerGate | None, Depends(providers.owner_gate)]
-
-
 def gate_dependencies(providers: Providers) -> GateDependencies:
-    LaunchGate = launch_gate(providers)
+    LaunchGate = Annotated[OwnerGate | None, Depends(providers.owner_gate)]  # None on a launch without an owner key
 
     async def write_gate(request: Request, owner_gate: LaunchGate) -> OwnerRequest:
         if owner_gate is None:
