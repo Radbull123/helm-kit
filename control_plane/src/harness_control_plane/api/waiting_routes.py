@@ -4,11 +4,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from harness_control_plane.api.base import CollectionBinding, reads_router
 from harness_control_plane.api.dependencies import Providers
 from harness_control_plane.api.problems import QUERY_PROBLEM_RESPONSES
 from harness_control_plane.api.queries import WaitingQuery
 from harness_control_plane.api.replies import WaitingReply
-from harness_control_plane.api.routes import CollectionBinding, reads_router
 from harness_control_plane.services.waiting import WAITING_RULES, WaitingService
 
 WAITING_QUERY = CollectionBinding(query_model=WaitingQuery, rules=WAITING_RULES)

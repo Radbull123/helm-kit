@@ -4,9 +4,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from harness_control_plane.api.base import reads_router
 from harness_control_plane.api.dependencies import Providers
 from harness_control_plane.api.replies import MemoryReply, SettingsReply
-from harness_control_plane.api.routes import reads_router
 from harness_control_plane.services.records import RecordService, settings_reply
 from harness_control_plane.settings import WebSettings
 

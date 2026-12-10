@@ -8,7 +8,7 @@ from typing import Literal
 import pytest
 from pydantic import ValidationError
 
-from harness_control_plane.api.routes import CollectionBinding
+from harness_control_plane.api.base import CollectionBinding
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.listing import ListingRules, SortColumn, module_is
 

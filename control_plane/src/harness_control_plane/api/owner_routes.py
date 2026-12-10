@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.status import HTTP_404_NOT_FOUND
 
+from harness_control_plane.api.base import API_PREFIX
 from harness_control_plane.api.dependencies import GateDependencies, Providers, launch_gate
 from harness_control_plane.api.owner_forms_doc import LOCK_FORM, PREVIEW_FORM, UNLOCK_FORM, WRITE_FORM, form_body
 from harness_control_plane.api.owner_gate import UNLOCK_REFUSALS, OwnerGate, OwnerRequest
@@ -16,7 +17,6 @@ from harness_control_plane.api.owner_replies import OwnerSessionReply, PreviewRe
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES, problem_response, problem_responses
 from harness_control_plane.api.replies import AccessReply
 from harness_control_plane.api.responses import REC_TAG_FIELD, OwnerJSONResponse, ScrubbedJSONResponse
-from harness_control_plane.api.routes import API_PREFIX
 from harness_control_plane.owner.forms import CONFIRM_FIELD, CSRF_FIELD, owner_form, unlock_code
 from harness_control_plane.owner.keys import ENV_FILE_NAME
 from harness_control_plane.owner.refusal import (
