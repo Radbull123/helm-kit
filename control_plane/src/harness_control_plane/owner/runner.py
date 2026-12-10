@@ -113,7 +113,7 @@ class CliRunner:
                 await self.killed(process)
             raise
         if not finished:
-            self.running_writes.pop(process.pid, None)
+            self.untrack(process)
             await self.killed(process)
             return CliResult(status=failed_status, reason=TIMEOUT_REASON)
         encoding = locale.getpreferredencoding(False)
@@ -128,7 +128,18 @@ class CliRunner:
         """Registered before the call's first await after the spawn; dropped once its output is read to the end, never when a stop
         cancels the read, so a cancelled write stays for finish_writes until the launch ends."""
         self.running_writes[running.process.pid] = running
-        running.output.add_done_callback(lambda drained: drained.cancelled() or self.running_writes.pop(running.process.pid, None))
+
+        def untrack_once_read(drained: asyncio.Future[tuple[bytes, bytes]]) -> None:
+            if not drained.cancelled():
+                self.untrack(running.process)
+
+        running.output.add_done_callback(untrack_once_read)
+
+    def untrack(self, process: asyncio.subprocess.Process) -> None:
+        """Drops the write this process ran and no other: once the process has ended, its pid may name a newer write's child."""
+        tracked = self.running_writes.get(process.pid)
+        if tracked is not None and tracked.process is process:
+            del self.running_writes[process.pid]
 
     async def killed(self, process: asyncio.subprocess.Process) -> None:
         """Kills the child if it still runs, then waits for it at most KILL_WAIT_SECONDS: a grandchild holding its pipes must not hold the answer."""
