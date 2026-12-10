@@ -1,7 +1,7 @@
 """The /api record routes: a collection and a record route per kind, from one table that binds each collection to its query
 model, so each route has a literal path and parameters the document names; then the records of every kind, for search."""
 
-from typing import Annotated, Any
+from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -18,7 +18,6 @@ from harness_control_plane.services.listing import DECISION_RULES, NO_RULES, QUE
 from harness_control_plane.services.memory_port import RELATION_OF_KIND, Kind
 from harness_control_plane.services.records import RecordElsewhere, RecordService
 
-COLLECTIONS: dict[str, Kind] = {collection: kind for kind, collection in RELATION_OF_KIND.items()}
 NO_QUERY = CollectionBinding(query_model=NoQuery, rules=NO_RULES)
 COLLECTION_QUERIES: dict[Kind, CollectionBinding] = {
     "task": CollectionBinding(query_model=TaskQuery, rules=TASK_RULES),
@@ -31,14 +30,16 @@ COLLECTION_QUERIES: dict[Kind, CollectionBinding] = {
 RECORDS_QUERY = CollectionBinding(query_model=RecordQuery, rules=RECORD_RULES)
 
 
-def kind_router(collection_name: str, kind: Kind, records_dependency: Any) -> APIRouter:
-    """One kind's collection and record routes; `records_dependency` is the RecordService parameter the providers bind."""
+def kind_router(kind: Kind, providers: Providers) -> APIRouter:
+    """One kind's collection and record routes."""
     binding = COLLECTION_QUERIES[kind]
+    collection_name = RELATION_OF_KIND[kind]
+    RecordsDep = Annotated[RecordService, Depends(providers.records)]
 
-    async def collection(query: Annotated[binding.query_model, Query()], records: records_dependency) -> CollectionReply:
+    async def collection(query: Annotated[binding.query_model, Query()], records: RecordsDep) -> CollectionReply:
         return await records.collection(kind, query, binding.rules)
 
-    async def record(record_id: str, records: records_dependency) -> RecordReply | Response:
+    async def record(record_id: str, records: RecordsDep) -> RecordReply | Response:
         match await records.record(kind, record_id):
             case None:
                 raise HTTPException(status_code=HTTP_404_NOT_FOUND)
@@ -67,4 +68,4 @@ def record_routers(providers: Providers) -> list[APIRouter]:
         """Every kind in one collection, for search: a list across kinds has no record address of its own."""
         return await record_service.search(query, RECORDS_QUERY.rules)
 
-    return [*(kind_router(collection_name, kind, RecordsDep) for collection_name, kind in COLLECTIONS.items()), search]
+    return [*(kind_router(kind, providers) for kind in RELATION_OF_KIND), search]
