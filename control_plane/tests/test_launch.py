@@ -7,6 +7,8 @@ import asyncio
 import re
 import subprocess
 import sys
+import time
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 import pytest
@@ -14,14 +16,19 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import (CONTROL_PLANE_SOURCES, LOOPBACK, MAIN_APP, MEMORY_FOLDER, NEVER_DUE_SECONDS, PUBLIC_PORT,
-                                                   START_SECONDS, api_client, control_plane_app, free_ports, wait_until)
+                                                   REPOSITORY_ROOT, START_SECONDS, api_client, control_plane_app, free_ports, wait_until)
 from control_plane.tests.loop_runs import SlowCli, eventually, in_own_loop, is_running
+from control_plane.tests.owner_runs import PREVIEWED, PREVIEWS, WRITES, attempt_lines
 from control_plane.tests.owner_runs import owner_key_set  # noqa: F401 - a fixture registers by being imported
 from control_plane.tests.record_memory import RECORD_MEMORY_FILES
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.main import LAUNCH_RUNNING, LaunchSlot, create_app
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.forms import VerdictAction
+from harness_control_plane.owner.forms import OwnerAction, OwnerForm, VerdictAction
+from harness_control_plane.owner.sessions import OwnerSession
+from harness_control_plane.owner.tokens import issue_confirm
+from harness_control_plane.services.owner_actions import OwnerActions
+from harness_control_plane.services.owner_port import CliResult
 from harness_control_plane.settings import SETTINGS_FILE_NAME, WebSettings
 from kit.tests.helm_kit_runs import git_lines
 
@@ -229,3 +236,53 @@ def test_launch__when_it_stops_while_a_write_s_child_runs__then_the_stop_returns
     stopped = stop(app, slot, slow_cli)
 
     assert stopped == AtStop(child_done=True, child_running=False)
+
+
+class UnansweredRunner:
+    """A CLI call that never answers, so only a stop ends it; ScriptedRunner holds a write in a worker thread no stop can end."""
+
+    def __init__(self) -> None:
+        self.called = asyncio.Event()
+
+    async def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
+        self.called.set()
+        await asyncio.Event().wait()
+        raise AssertionError("an unanswered call ended without a stop")
+
+    async def finish_writes(self) -> None:
+        """Its calls start no child."""
+
+
+STAND_IN_LOGIN = OwnerSession(session_id="stand-in-login", created=0.0)
+
+
+def preview_call(actions: OwnerActions) -> Coroutine[Any, Any, object]:
+    return actions.preview(PREVIEWS, STAND_IN_LOGIN, OwnerForm(action=STAND_IN_WRITE))
+
+
+def write_call(actions: OwnerActions) -> Coroutine[Any, Any, object]:
+    confirm = issue_confirm(actions.confirm_key, STAND_IN_LOGIN.session_id, STAND_IN_WRITE, PREVIEWED.preview_digest(), time.time())
+    return actions.write(WRITES, STAND_IN_LOGIN, OwnerForm(action=STAND_IN_WRITE, confirm=confirm))
+
+
+@pytest.mark.parametrize(("call", "route"), [(preview_call, PREVIEWS), (write_call, WRITES)], ids=["a preview", "a write"])
+def test_owner_call__when_a_forced_stop_s_teardown_cancels_it_while_the_cli_runs__then_one_stopped_line_names_its_action(
+    memory_project, owner_key_set, call: Callable[[OwnerActions], Coroutine[Any, Any, object]], route
+):
+    runner, slot = UnansweredRunner(), LaunchSlot()
+    settings = WebSettings(project=memory_project, port=PUBLIC_PORT, refresh_seconds=NEVER_DUE_SECONDS)
+    app = create_app(settings, layout=HarnessLayout(root=REPOSITORY_ROOT), runner=runner, slot=slot)
+
+    async def scenario() -> list[asyncio.Task[Any]]:
+        launch = await held_launch(app)
+        actions = slot.require().owner_actions
+        assert actions is not None
+        acting = asyncio.create_task(call(actions))
+        await runner.called.wait()
+        return [launch, acting]  # asyncio.run's teardown cancels each once, then runs it to its end
+
+    acting = in_own_loop(scenario())[1]
+
+    logged = [{name: line[name] for name in ("route", "result", "kind", "id", "rec_tag", "commits")} for line in attempt_lines(memory_project)]
+    assert (acting.cancelled(), logged) == (True, [{"route": route, "result": "stopped", "kind": "verdict", "id": "D-T-9102",
+                                                     "rec_tag": "rec:dd0a9124", "commits": []}])

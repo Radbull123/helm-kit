@@ -1,7 +1,8 @@
 """An owner preview or write, and the promises around it: a preview's confirm token is bound to the login, the action and the
-preview; a write spends its token before the CLI runs, so a double click writes once; every attempt is one log line; and memory
-is read again after every write the gate admitted, before either answer."""
+preview; a write spends its token before the CLI runs, so a double click writes once; every attempt is one log line, one a stop
+cuts short included; and memory is read again after every write the gate admitted, before either answer."""
 
+import asyncio
 from collections.abc import Callable
 from typing import Literal, assert_never
 
@@ -17,6 +18,7 @@ from harness_control_plane.services.owner_port import CliResult, OwnerRunner
 
 REASON_LIMIT = 200  # the log keeps the start of a CLI's refusal, never a whole paragraph of it
 ConfirmState = Literal["fresh", "invalid", "spent"]
+STOPPED = CliResult(status="stopped")  # how a call a stop cancelled is logged: its CLI may have run on, so nothing is known of it
 
 
 class PreviewOutcome(FrozenModel):
@@ -43,6 +45,15 @@ class OwnerActions:
         await self.record(route, outcome, kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag,
                           commits=result.commits)
 
+    async def run_logged(self, route: str, form: OwnerForm, dry_run: bool) -> CliResult:
+        try:
+            result = await self.runner.run(form.action, dry_run=dry_run)
+        except asyncio.CancelledError:
+            await self.record_result(route, form, STOPPED)  # a stop cancels once, so this await still runs
+            raise
+        await self.record_result(route, form, result)
+        return result
+
     def take_confirm(self, session: OwnerSession, action: OwnerAction, token: str) -> ConfirmState:
         """The write repeats, word for word and within 10 minutes, the action this session previewed, and its token is spent once."""
         if not confirm_is_valid(self.confirm_key, session.session_id, action, token, self.clock()):
@@ -50,8 +61,7 @@ class OwnerActions:
         return "fresh" if self.spent_confirms.spend(token.rpartition(CONFIRM_SEPARATOR)[2], self.clock()) else "spent"
 
     async def preview(self, route: str, session: OwnerSession, form: OwnerForm) -> PreviewOutcome:
-        result = await self.runner.run(form.action, dry_run=True)
-        await self.record_result(route, form, result)
+        result = await self.run_logged(route, form, dry_run=True)
         if result.status != "preview" or result.preview is None:
             return PreviewOutcome(result=result, confirm=None)
         confirm = issue_confirm(self.confirm_key, session.session_id, form.action, result.preview_digest(), self.clock())
@@ -72,8 +82,7 @@ class OwnerActions:
             case unexpected:
                 assert_never(unexpected)  # a state this service does not know must not reach the CLI
         try:
-            result = await self.runner.run(form.action, dry_run=False)
-            await self.record_result(route, form, result)
+            result = await self.run_logged(route, form, dry_run=False)
         finally:
             await self.reader.refresh()
         return result
