@@ -152,12 +152,15 @@ class ScriptedRunner:
         self.on_write = on_write
         self.calls: list[RunnerCall] = []
 
-    def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
+    async def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
         self.calls.append(RunnerCall(action=action, dry_run=dry_run))
         if dry_run:
             return self.previewed
         self.on_write()
         return self.written
+
+    async def finish_writes(self) -> None:
+        """A scripted write leaves no child to wait for."""
 
     def writes(self) -> list[RunnerCall]:
         return [call for call in self.calls if not call.dry_run]

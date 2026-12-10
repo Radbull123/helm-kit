@@ -50,7 +50,7 @@ class OwnerActions:
         return "fresh" if self.spent_confirms.spend(token.rpartition(CONFIRM_SEPARATOR)[2], self.clock()) else "spent"
 
     async def preview(self, route: str, session: OwnerSession, form: OwnerForm) -> PreviewOutcome:
-        result = self.runner.run(form.action, dry_run=True)
+        result = await self.runner.run(form.action, dry_run=True)
         await self.record_result(route, form, result)
         if result.status != "preview" or result.preview is None:
             return PreviewOutcome(result=result, confirm=None)
@@ -72,7 +72,7 @@ class OwnerActions:
             case unexpected:
                 assert_never(unexpected)  # a state this service does not know must not reach the CLI
         try:
-            result = self.runner.run(form.action, dry_run=False)
+            result = await self.runner.run(form.action, dry_run=False)
             await self.record_result(route, form, result)
         finally:
             await self.reader.refresh()

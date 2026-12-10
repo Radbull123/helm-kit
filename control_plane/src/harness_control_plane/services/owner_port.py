@@ -51,4 +51,6 @@ class CliResult(CliModel):
 
 @runtime_checkable
 class OwnerRunner(Protocol):
-    def run(self, action: OwnerAction, dry_run: bool) -> CliResult: ...
+    async def run(self, action: OwnerAction, dry_run: bool) -> CliResult: ...
+
+    async def finish_writes(self) -> None: ...  # returns once no write child it started still runs

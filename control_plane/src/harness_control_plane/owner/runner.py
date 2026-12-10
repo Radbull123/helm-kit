@@ -2,23 +2,27 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hashlib
 import hmac
 import json
+import locale
 import os
-import subprocess
 import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
 
-from pydantic import ValidationError
+from pydantic import ConfigDict, ValidationError
 
+from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import AnswerAction, OwnerAction, VerdictAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKey
 from harness_control_plane.services.owner_port import CliResult, CliStatus
 
 CLI_TIMEOUT_SECONDS = 120
+KILL_WAIT_SECONDS = 5  # after a kill, the most it waits for pipes a grandchild may still hold
 SAFE_PATH = "/usr/bin:/bin:/opt/homebrew/bin"
 CLI_LANG = "en_US.UTF-8"
 JOB_NAME = "control-pane"
@@ -56,14 +60,27 @@ def last_json_line(output: str) -> CliResult | None:
         return None
 
 
+class RunningWrite(FrozenModel):
+    """A write's child the gateway still answers for: its output, read to the end, and when its limit runs out."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    process: asyncio.subprocess.Process
+    output: asyncio.Future[tuple[bytes, bytes]]
+    deadline: float
+
+
 class CliRunner:
     """Only the CLI writes memory; this class holds the CLI purpose key, and passes K on only as its own environment holds it."""
 
-    def __init__(self, owner_key: OwnerKey, memory_root: Path, harness_py: Path, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, owner_key: OwnerKey, memory_root: Path, harness_py: Path, clock: Callable[[], float] = time.time,
+                 timeout_seconds: float = CLI_TIMEOUT_SECONDS) -> None:
         self.__cli_key = owner_key.derive(CLI_PROOF_LABEL)
         self.memory_root = memory_root
         self.harness_py = harness_py
         self.clock = clock
+        self.timeout_seconds = timeout_seconds
+        self.running_writes: dict[int, RunningWrite] = {}
 
     def environment(self, proof: str) -> dict[str, str]:
         # In the api container env_file puts the key in this process's environment alone; harness owner checks the proof with it,
@@ -75,16 +92,55 @@ class CliRunner:
     def argv(self, tokens: list[str], dry_run: bool) -> list[str]:
         return [sys.executable, "-I", str(self.harness_py), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
 
-    def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
+    async def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
         tokens = owner_tokens(action)
         now = self.clock()
         failed_status: CliStatus = "refused" if dry_run else "stopped"
         try:
-            done = subprocess.run(self.argv(tokens, dry_run), env=self.environment(owner_proof(self.__cli_key, tokens, now)), capture_output=True, text=True,
-                                  timeout=CLI_TIMEOUT_SECONDS, shell=False, check=False, stdin=subprocess.DEVNULL)
-        except subprocess.TimeoutExpired:
-            return CliResult(status=failed_status, reason=TIMEOUT_REASON)
+            process = await asyncio.create_subprocess_exec(
+                *self.argv(tokens, dry_run), env=self.environment(owner_proof(self.__cli_key, tokens, now)),
+                stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         except (ValueError, OSError):
             return CliResult(status="refused", reason=NOT_STARTED_REASON)
-        result = last_json_line(done.stdout)
-        return result if result is not None else CliResult(status=failed_status, reason=NO_ANSWER_REASON.format(exit_code=done.returncode))
+        output = asyncio.ensure_future(process.communicate())
+        if not dry_run:
+            self.track(RunningWrite(process=process, output=output, deadline=asyncio.get_running_loop().time() + self.timeout_seconds))
+        try:
+            finished, _ = await asyncio.wait({output}, timeout=self.timeout_seconds)
+        except asyncio.CancelledError:
+            if dry_run:  # a preview writes nothing, so stopping it loses nothing; a write's child runs on, and finish_writes waits for it
+                output.cancel()
+                await self.killed(process)
+            raise
+        if not finished:
+            self.running_writes.pop(process.pid, None)
+            await self.killed(process)
+            return CliResult(status=failed_status, reason=TIMEOUT_REASON)
+        try:
+            stdout = output.result()[0].decode(locale.getpreferredencoding(False))
+        except (ValueError, OSError):  # an undecodable answer keeps today's mapping, as text=True gave it
+            return CliResult(status="refused", reason=NOT_STARTED_REASON)
+        result = last_json_line(stdout)
+        return result if result is not None else CliResult(status=failed_status, reason=NO_ANSWER_REASON.format(exit_code=process.returncode))
+
+    def track(self, running: RunningWrite) -> None:
+        """Registered before the call's first await after the spawn, and dropped once its output is read to the end."""
+        self.running_writes[running.process.pid] = running
+        running.output.add_done_callback(lambda _: self.running_writes.pop(running.process.pid, None))
+
+    async def killed(self, process: asyncio.subprocess.Process) -> None:
+        """Kills the child if it still runs, then waits for it at most KILL_WAIT_SECONDS: a grandchild holding its pipes must not hold the answer."""
+        if process.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(process.wait(), KILL_WAIT_SECONDS)
+
+    async def finish_writes(self) -> None:
+        """At the end of a launch: waits for each write child still running, within what is left of its own call's limit, draining
+        both its pipes, and kills one at its limit as its call would have."""
+        loop = asyncio.get_running_loop()
+        for running in list(self.running_writes.values()):
+            finished, _ = await asyncio.wait({running.output}, timeout=max(0.0, running.deadline - loop.time()))
+            if not finished:
+                await self.killed(running.process)

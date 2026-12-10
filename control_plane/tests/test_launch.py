@@ -3,18 +3,25 @@ command and through an opened and an unopened TestClient."""
 
 from __future__ import annotations
 
+import asyncio
 import re
 import subprocess
 import sys
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from control_plane.tests.control_plane_runs import (CONTROL_PLANE_SOURCES, LOOPBACK, MAIN_APP, MEMORY_FOLDER, PUBLIC_PORT, START_SECONDS,
-                                                   api_client, control_plane_app, free_ports, wait_until)
+from control_plane.tests.control_plane_runs import (CONTROL_PLANE_SOURCES, LOOPBACK, MAIN_APP, MEMORY_FOLDER, NEVER_DUE_SECONDS, PUBLIC_PORT,
+                                                   START_SECONDS, api_client, control_plane_app, free_ports, wait_until)
+from control_plane.tests.loop_runs import SlowCli, eventually, in_own_loop, is_running
+from control_plane.tests.owner_runs import owner_key_set  # noqa: F401 - a fixture registers by being imported
 from control_plane.tests.record_memory import RECORD_MEMORY_FILES
-from harness_control_plane.main import LAUNCH_RUNNING, LaunchSlot
-from harness_control_plane.settings import SETTINGS_FILE_NAME
+from harness_control_plane.layout import HarnessLayout
+from harness_control_plane.main import LAUNCH_RUNNING, LaunchSlot, create_app
+from harness_control_plane.models import FrozenModel
+from harness_control_plane.owner.forms import VerdictAction
+from harness_control_plane.settings import SETTINGS_FILE_NAME, WebSettings
 from kit.tests.helm_kit_runs import git_lines
 
 STARTUP_FAILED = "Application startup failed"
@@ -30,6 +37,8 @@ LIVE_REFRESH_SECONDS = 0.05
 LIVE_SECONDS = 5
 ROADMAP_FILE = "modules/billing/roadmap.json"
 TASK_PATH = "/api/tasks/BIL-901"
+STAND_IN_SECONDS = 10.0
+STAND_IN_WRITE = VerdictAction(kind="verdict", decision_id="D-T-9102", verdict="ok", rec_tag="rec:dd0a9124")
 
 
 @pytest.mark.parametrize(("chosen", "settings_text", "named"), UNUSABLE_STARTS)
@@ -108,3 +117,75 @@ def test_app__when_a_launch_without_reloads_follows_one_with_them__then_the_slot
         running_task = slot.reload_task
 
     assert running_task is None
+
+
+async def release_once_stopping(slot: LaunchSlot, slow_cli: SlowCli) -> None:
+    """Lets the stand-in end only once the launch has begun to stop: its reload task is cancelled first, so a stop that did not
+    wait for the write would already have returned."""
+    await eventually(lambda: slot.reload_task is not None and slot.reload_task.done(), STAND_IN_SECONDS, "the launch beginning to stop")
+    slow_cli.release()
+
+
+async def cancelled_write(slot: LaunchSlot, slow_cli: SlowCli) -> None:
+    """A write through the gateway the launch holds, cancelled once its child runs, as a forced stop cancels its request."""
+    runner = slot.require().runner
+    assert runner is not None
+    writing = asyncio.create_task(runner.run(STAND_IN_WRITE, dry_run=False))
+    await eventually(lambda: slow_cli.pid() is not None, STAND_IN_SECONDS, "the stand-in writing its pid")
+    writing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await writing
+
+
+class AtStop(FrozenModel):
+    """The stand-in as the stop finds it, read the moment the stop returns and before anything else runs on the loop."""
+
+    child_done: bool
+    child_running: bool
+
+
+def at_stop(slow_cli: SlowCli) -> AtStop:
+    pid = slow_cli.pid()
+    return AtStop(child_done=slow_cli.is_done(), child_running=pid is not None and is_running(pid))
+
+
+async def stop_gracefully(app: FastAPI, slot: LaunchSlot, slow_cli: SlowCli) -> AtStop:
+    async with app.router.lifespan_context(app):
+        await cancelled_write(slot, slow_cli)
+        releasing = asyncio.create_task(release_once_stopping(slot, slow_cli))
+    stopped = at_stop(slow_cli)  # no await between the lifespan's exit and this read
+    await releasing
+    return stopped
+
+
+async def stop_by_force(app: FastAPI, slot: LaunchSlot, slow_cli: SlowCli) -> AtStop:
+    running = asyncio.Event()
+
+    async def hold_the_launch() -> None:
+        async with app.router.lifespan_context(app):
+            running.set()
+            await asyncio.Event().wait()  # held at its yield, as Starlette's lifespan task waits on uvicorn's next message
+
+    launch = asyncio.create_task(hold_the_launch())
+    await running.wait()
+    await cancelled_write(slot, slow_cli)
+    releasing = asyncio.create_task(release_once_stopping(slot, slow_cli))
+    launch.cancel()  # what asyncio.run's teardown does to the lifespan task after a second Ctrl-C
+    with pytest.raises(asyncio.CancelledError):
+        await launch
+    stopped = at_stop(slow_cli)  # no await between the lifespan task's end and this read
+    await releasing
+    return stopped
+
+
+@pytest.mark.parametrize("stop", [stop_gracefully, stop_by_force], ids=["a graceful stop", "a forced stop"])
+def test_launch__when_it_stops_while_a_write_s_child_runs__then_the_stop_returns_only_after_the_child_ends(
+    memory_project, owner_key_set, tmp_path, stop
+):
+    slow_cli, slot = SlowCli(tmp_path / "stand-in"), LaunchSlot()
+    settings = WebSettings(project=memory_project, port=PUBLIC_PORT, refresh_seconds=NEVER_DUE_SECONDS)
+    app = create_app(settings, layout=HarnessLayout(root=slow_cli.root), slot=slot)  # no runner: compose builds CliRunner as in production
+
+    stopped = in_own_loop(stop(app, slot, slow_cli))
+
+    assert stopped == AtStop(child_done=True, child_running=False)

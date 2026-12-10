@@ -162,6 +162,8 @@ def create_app(settings: WebSettings | None = None, *, layout: HarnessLayout | N
             if reload_task is not None:
                 reload_task.cancel()
                 await asyncio.wait({reload_task})
+            if parts.runner is not None:  # None only without a key, and then every write route answers 405
+                await parts.runner.finish_writes()
             launch_slot.empty()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False, lifespan=lifespan)
