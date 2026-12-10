@@ -29,7 +29,7 @@ class WorkFailed(Exception):
     """What the test's work raises, as a disk write that fails would."""
 
 
-def test_run_locked__when_its_caller_is_cancelled__then_the_lock_stays_held_until_the_work_returns_and_nothing_is_applied():
+def test_run_locked__when_its_caller_is_cancelled__then_the_lock_stays_held_until_its_work_returns():
     async def scenario() -> CancelledRun:
         lock, started, let_go, applied = asyncio.Lock(), threading.Event(), threading.Event(), []
 
