@@ -24,7 +24,7 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import AnswerAction, VerdictAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import KILL_WAIT_SECONDS, CliRunner
-from harness_control_plane.services.owner_port import CliResult
+from harness_control_plane.services.owner_port import CliResult, CliStatus
 
 STUB_CLI = Path(__file__).with_name("stub_cli.py")
 # A shell would run, split or expand each of these; the CLI must get them as one word, as typed.
@@ -235,7 +235,7 @@ def test_cli_runner__when_the_cli_runs__then_the_event_loop_keeps_serving_other_
 
 
 class TimedAnswer(FrozenModel):
-    status: str
+    status: CliStatus
     reason: str
     seconds: float
 
