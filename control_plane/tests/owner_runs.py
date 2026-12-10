@@ -149,7 +149,7 @@ WRITTEN = CliResult(status="written", rec_tag=SHOWN_TAG, commits=["c0ffee1"], ec
 class ScriptedRunner:
     """Answers a dry run and a write as scripted and records every call; `on_write` stands for what the write changes in memory.
     A `held` runner keeps each write running until the test sets `release_writes`, as a slow CLI would; unreleased after
-    HOLD_SECONDS (10 s), the write raises instead of answering."""
+    HOLD_SECONDS, the write raises instead of answering."""
 
     def __init__(self, previewed: CliResult = PREVIEWED, written: CliResult = WRITTEN, on_write: Callable[[], None] = lambda: None,
                  held: bool = False) -> None:
