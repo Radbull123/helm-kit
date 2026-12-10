@@ -124,9 +124,10 @@ class CliRunner:
         return result if result is not None else CliResult(status=failed_status, reason=NO_ANSWER_REASON.format(exit_code=process.returncode))
 
     def track(self, running: RunningWrite) -> None:
-        """Registered before the call's first await after the spawn, and dropped once its output is read to the end."""
+        """Registered before the call's first await after the spawn; dropped once its output is read to the end, never when a stop
+        cancels the read, so a cancelled write stays for finish_writes until the launch ends."""
         self.running_writes[running.process.pid] = running
-        running.output.add_done_callback(lambda _: self.running_writes.pop(running.process.pid, None))
+        running.output.add_done_callback(lambda drained: drained.cancelled() or self.running_writes.pop(running.process.pid, None))
 
     async def killed(self, process: asyncio.subprocess.Process) -> None:
         """Kills the child if it still runs, then waits for it at most KILL_WAIT_SECONDS: a grandchild holding its pipes must not hold the answer."""
@@ -137,10 +138,11 @@ class CliRunner:
             await asyncio.wait_for(process.wait(), KILL_WAIT_SECONDS)
 
     async def finish_writes(self) -> None:
-        """At the end of a launch: waits for each write child still running, within what is left of its own call's limit, draining
-        both its pipes, and kills one at its limit as its call would have."""
+        """At a launch's end, waits for each write child still running up to its call's limit, then kills it as its call would. It waits
+        on the child, not its drain, which a forced stop cancels: unread pipes then hold about 128 KiB each, ample for the CLI's one JSON line."""
         loop = asyncio.get_running_loop()
         for running in list(self.running_writes.values()):
-            finished, _ = await asyncio.wait({running.output}, timeout=max(0.0, running.deadline - loop.time()))
-            if not finished:
+            try:
+                await asyncio.wait_for(running.process.wait(), max(0.0, running.deadline - loop.time()))
+            except TimeoutError:
                 await self.killed(running.process)

@@ -7,6 +7,7 @@ import asyncio
 import re
 import subprocess
 import sys
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -38,6 +39,7 @@ LIVE_SECONDS = 5
 ROADMAP_FILE = "modules/billing/roadmap.json"
 TASK_PATH = "/api/tasks/BIL-901"
 STAND_IN_SECONDS = 10.0
+STOP_MARGIN_SECONDS = 1.0  # far longer than a stop that does not wait for the child takes to close the loop
 STAND_IN_WRITE = VerdictAction(kind="verdict", decision_id="D-T-9102", verdict="ok", rec_tag="rec:dd0a9124")
 
 
@@ -149,16 +151,20 @@ def at_stop(slow_cli: SlowCli) -> AtStop:
     return AtStop(child_done=slow_cli.is_done(), child_running=pid is not None and is_running(pid))
 
 
-async def stop_gracefully(app: FastAPI, slot: LaunchSlot, slow_cli: SlowCli) -> AtStop:
-    async with app.router.lifespan_context(app):
-        await cancelled_write(slot, slow_cli)
-        releasing = asyncio.create_task(release_once_stopping(slot, slow_cli))
-    stopped = at_stop(slow_cli)  # no await between the lifespan's exit and this read
-    await releasing
-    return stopped
+def stop_gracefully(app: FastAPI, slot: LaunchSlot, slow_cli: SlowCli) -> AtStop:
+    async def scenario() -> AtStop:
+        async with app.router.lifespan_context(app):
+            await cancelled_write(slot, slow_cli)
+            releasing = asyncio.create_task(release_once_stopping(slot, slow_cli))
+        stopped = at_stop(slow_cli)  # no await between the lifespan's exit and this read
+        await releasing
+        return stopped
+
+    return in_own_loop(scenario())
 
 
-async def stop_by_force(app: FastAPI, slot: LaunchSlot, slow_cli: SlowCli) -> AtStop:
+async def held_launch(app: FastAPI) -> asyncio.Task[None]:
+    """The lifespan in a task of its own, returned once it has started and is held at its yield."""
     running = asyncio.Event()
 
     async def hold_the_launch() -> None:
@@ -168,17 +174,51 @@ async def stop_by_force(app: FastAPI, slot: LaunchSlot, slow_cli: SlowCli) -> At
 
     launch = asyncio.create_task(hold_the_launch())
     await running.wait()
-    await cancelled_write(slot, slow_cli)
-    releasing = asyncio.create_task(release_once_stopping(slot, slow_cli))
-    launch.cancel()  # what asyncio.run's teardown does to the lifespan task after a second Ctrl-C
-    with pytest.raises(asyncio.CancelledError):
-        await launch
-    stopped = at_stop(slow_cli)  # no await between the lifespan task's end and this read
-    await releasing
+    return launch
+
+
+def stop_by_force(app: FastAPI, slot: LaunchSlot, slow_cli: SlowCli) -> AtStop:
+    async def scenario() -> AtStop:
+        launch = await held_launch(app)
+        await cancelled_write(slot, slow_cli)
+        releasing = asyncio.create_task(release_once_stopping(slot, slow_cli))
+        launch.cancel()  # what asyncio.run's teardown does to the lifespan task after a second Ctrl-C
+        with pytest.raises(asyncio.CancelledError):
+            await launch
+        stopped = at_stop(slow_cli)  # no await between the lifespan task's end and this read
+        await releasing
+        return stopped
+
+    return in_own_loop(scenario())
+
+
+def release_if_the_loop_outlives_the_stop(slot: LaunchSlot, slow_cli: SlowCli) -> None:
+    """Lets the stand-in end only if the loop still runs a margin after the stop began, as it does only while the stop waits for
+    the child: a stop that did not wait has closed the loop by then, and the release never comes."""
+    reload_task = slot.reload_task
+    assert reload_task is not None
+    reload_task.add_done_callback(lambda _: asyncio.get_running_loop().call_later(STOP_MARGIN_SECONDS, slow_cli.release))
+
+
+def stop_by_teardown(app: FastAPI, slot: LaunchSlot, slow_cli: SlowCli) -> AtStop:
+    """uvicorn's forced stop ends in asyncio.run's teardown, which cancels every task at once: the lifespan, the write and its drain."""
+    async def scenario() -> list[asyncio.Task[Any]]:
+        launch = await held_launch(app)
+        runner = slot.require().runner
+        assert runner is not None
+        writing = asyncio.create_task(runner.run(STAND_IN_WRITE, dry_run=False))
+        await eventually(lambda: slow_cli.pid() is not None, STAND_IN_SECONDS, "the stand-in writing its pid")
+        release_if_the_loop_outlives_the_stop(slot, slow_cli)
+        return [launch, writing]  # held until asyncio.run has torn them down, so none is collected while it still runs
+
+    in_own_loop(scenario())
+    stopped = at_stop(slow_cli)  # the loop is closed: nothing has run since the teardown
+    slow_cli.release()  # a stop that did not wait left its child waiting for this
     return stopped
 
 
-@pytest.mark.parametrize("stop", [stop_gracefully, stop_by_force], ids=["a graceful stop", "a forced stop"])
+@pytest.mark.parametrize("stop", [stop_gracefully, stop_by_force, stop_by_teardown],
+                         ids=["a graceful stop", "a forced stop", "a forced stop's teardown, which cancels every task"])
 def test_launch__when_it_stops_while_a_write_s_child_runs__then_the_stop_returns_only_after_the_child_ends(
     memory_project, owner_key_set, tmp_path, stop
 ):
@@ -186,6 +226,6 @@ def test_launch__when_it_stops_while_a_write_s_child_runs__then_the_stop_returns
     settings = WebSettings(project=memory_project, port=PUBLIC_PORT, refresh_seconds=NEVER_DUE_SECONDS)
     app = create_app(settings, layout=HarnessLayout(root=slow_cli.root), slot=slot)  # no runner: compose builds CliRunner as in production
 
-    stopped = in_own_loop(stop(app, slot, slow_cli))
+    stopped = stop(app, slot, slow_cli)
 
     assert stopped == AtStop(child_done=True, child_running=False)
