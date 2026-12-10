@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import shutil
 import sys
 from collections.abc import Mapping
@@ -11,14 +13,19 @@ from typing import NamedTuple
 
 from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTemplate, parse_wiring_template
 from helm_kit.runner import CommandResult, ToolRunner
-from kit.tests.helm_kit_runs import REPOSITORY_ROOT
+from kit.tests.helm_kit_runs import EXECUTABLE_MODE, REPOSITORY_ROOT, copy_harness
 
 HOOKS_SOURCE = REPOSITORY_ROOT / "hooks"
-HARNESS_SOURCE = REPOSITORY_ROOT / "bin" / "harness.py"
 # Not the default `helm-memory`: a hook that ignored the project's `memory_dir` would then watch an empty folder.
 MEMORY_FOLDER = "records"
 HELM_SESSION_ID = "helm-main"
 TEAM_MODULES = ("billing", "ops")
+ENVIRONMENT_PYTHON_PARTS = ("harness", ".venv", "bin", "python")
+# What uv leaves as `harness/.venv/bin/python`, seen from outside: something that starts and runs the suite's
+# interpreter.
+RUNS_SUITE_PYTHON = f'#!/bin/sh\nexec "{sys.executable}" "$@"\n'
+EXITS_ONE = "#!/bin/sh\nexit 1\n"
+HOOK_FILE_IN_COMMAND = re.compile(r"(harness/(?:hooks|bin)/(\w+\.py))")
 ROLE_FILE_NAME = "helm-session-id"
 DEFAULT_STATE_FOLDER = ".harness/state"
 PROJECT_FILE: dict[str, object] = {
@@ -87,7 +94,8 @@ def _outcome(exit_code: int, stdout: str, errors: str) -> HookOutcome:
 def _run_script(
     project: Path, script: Path, arguments: list[str], stdin_text: str, environ: Mapping[str, str]
 ) -> CommandResult:
-    """A script of the project's harness copy started as Claude Code starts a hook: the bare interpreter, in the project."""
+    """A script of the project's harness copy started as Claude Code starts a hook, in the project, on the suite's
+    python, which stands for `harness/.venv/bin/python`."""
     return ToolRunner(environ).run(
         [sys.executable, "-S", script, *arguments],
         cwd=project,
@@ -154,8 +162,7 @@ def template_entries(event: str) -> list[tuple[str | None, str]]:
 def doctor_project(folder: Path, **project_file: object) -> Path:
     """An installed project that also holds the harness command, so `harness doctor` can run in it."""
     installed_project(folder, **project_file)
-    (folder / "harness" / "bin").mkdir(parents=True)
-    shutil.copy2(HARNESS_SOURCE, folder / "harness" / "bin" / "harness.py")
+    copy_harness(folder)
     return folder
 
 
@@ -173,3 +180,79 @@ def run_doctor(project: Path, environ: Mapping[str, str]) -> list[str]:
     finished = _run_script(project, project / "harness" / "bin" / "harness.py", ["doctor"], "", environ)
     assert "Traceback" not in finished.stderr, finished.stderr
     return finished.stdout.splitlines()
+
+
+def environment_python(project: Path) -> Path:
+    return project.joinpath(*ENVIRONMENT_PYTHON_PARTS)
+
+
+def give_environment(project: Path, script: str = RUNS_SUITE_PYTHON) -> Path:
+    """`harness/.venv/bin/python` as install's uv leaves it, a script that `script` replaces (one that records or fails).
+
+    A python that is already there as a link is unlinked first, or the write would go through it."""
+    python = environment_python(project)
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.unlink(missing_ok=True)
+    python.write_text(script)
+    python.chmod(EXECUTABLE_MODE)
+    return python
+
+
+def environment_exits_one(project: Path) -> None:
+    """An interpreter that is there and exits 1: the one state plain `uv sync` cannot repair."""
+    give_environment(project, EXITS_ONE)
+
+
+def environment_missing(project: Path) -> None:
+    """Nothing at `harness/.venv`: the release was never synced, or it was deleted."""
+
+
+def dangling_environment(project: Path) -> Path:
+    """A `.venv/bin/python` whose base Python was removed, which is how uv leaves a link then."""
+    python = environment_python(project)
+    python.parent.mkdir(parents=True, exist_ok=True)
+    python.symlink_to(project / "removed-python")
+    return python
+
+
+def environment_folder(project: Path) -> Path:
+    """A folder where `.venv/bin/python` should be: executable as a folder, never as a program."""
+    python = environment_python(project)
+    python.mkdir(parents=True)
+    return python
+
+
+def python3_first_on_path(folder: Path, script: str, environ: Mapping[str, str]) -> dict[str, str]:
+    """`environ` with a `python3` made of `script` first on its PATH, so a command that starts it can be told."""
+    folder.mkdir()
+    python3 = folder / "python3"
+    python3.write_text(script)
+    python3.chmod(EXECUTABLE_MODE)
+    return {**environ, "PATH": os.pathsep.join([str(folder), environ["PATH"]])}
+
+
+def wired_commands() -> list[str]:
+    """Every distinct command the release's template wires, the auto-compact unit's included, in the template's order."""
+    template = release_wiring_template()
+    unit_events = template.auto_compact.hooks if template.auto_compact else {}
+    events = [*template.hooks, *(event for event in unit_events if event not in template.hooks)]
+    return list(dict.fromkeys(command for event in events for _, command in template_entries(event)))
+
+
+def hook_path_of(command: str) -> str:
+    """The `harness/hooks/<hook>.py` (or `harness/bin/<script>.py`) a wired command starts."""
+    return HOOK_FILE_IN_COMMAND.search(command).group(1)
+
+
+def hook_file_of(command: str) -> str:
+    """The file name of that hook."""
+    return HOOK_FILE_IN_COMMAND.search(command).group(2)
+
+
+def project_holding_hook(folder: Path, command: str) -> Path:
+    """A folder with an empty file where `command` looks for its hook, so its file test passes and the next thing it
+    asks is whether the environment's python can start."""
+    hook_file = folder / hook_path_of(command)
+    hook_file.parent.mkdir(parents=True)
+    hook_file.write_text("")
+    return folder

@@ -22,6 +22,9 @@ from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+# What a test copies of this repository to make a project's `harness/` that runs: the harness command's launcher and
+# scripts, the hooks, and the `harness_core` package the command's entry point imports.
+HARNESS_FOLDERS = ("bin", "hooks", "src")
 # This checkout's own front-end packages, which a developer and CI install with `npm ci --ignore-scripts`.
 FRONT_END_PACKAGES = REPOSITORY_ROOT / "control_plane" / "web" / "node_modules"
 FRONT_END_MARKER = "front_end"
@@ -64,9 +67,16 @@ PLUGIN_MANIFEST = '{"name": "helm"}\n'
 HARNESS_COMMAND = "bin/harness"
 EXECUTABLE_MODE = 0o755
 HARNESS_STAND_IN = """#!/bin/sh
-# A stand-in for the harness command, answering only what the kit asks of it; B27 crosses the real one.
+# A stand-in for the harness command, answering only what the kit asks of it; B27 crosses the real one. Like the real
+# one it runs on the release's own environment, so it answers nothing when harness/.venv cannot start. Only `doctor`
+# runs the interpreter.
+python="$(dirname "$0")/../.venv/bin/python"
+if [ ! -x "$python" ]; then
+  echo "refused: $python is missing or cannot be started" >&2
+  exit 1
+fi
 case "$1" in
-doctor) echo "{doctor_problems} problem(s)" ;;
+doctor) "$python" -c 'import sys; print(sys.argv[1] + " problem(s)")' {doctor_problems} ;;
 sync-adapters) : > "$CLAUDE_PROJECT_DIR/AGENTS.md" ;;
 *) echo "the stand-in harness does not answer $1" >&2; exit 2 ;;
 esac
@@ -181,6 +191,18 @@ class ExcludeFileIsAFolder(ToolRunner):
         if "info/exclude" in [str(word) for word in command]:
             return CommandResult(0, ".\n", "")
         return super().run(command, *arguments, **options)
+
+
+def copy_harness(project: Path, extra: Sequence[str | Path] = ()) -> None:
+    """This repository's HARNESS_FOLDERS, and any `extra` folders, copied into `project`'s `harness/`; a folder already
+    there is filled in, not refused."""
+    for folder in (*HARNESS_FOLDERS, *extra):
+        shutil.copytree(
+            REPOSITORY_ROOT / folder,
+            project / "harness" / folder,
+            ignore=shutil.ignore_patterns("__pycache__"),
+            dirs_exist_ok=True,
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -371,13 +393,19 @@ def working_tree_copy(destination: Path, environ: Mapping[str, str]) -> Path:
 
 STAND_IN_UV = """#!{executable}
 \"\"\"A stand-in for uv in the test that installs this repository: the project's real environment takes a network to
-build, so uv sync answers success without building it; anything else goes to the real uv. It does NOT prove that a
-project's real environment holds the release's packages.
+build, so uv sync answers success without building it, leaving a `.venv/bin/python` that links to the suite's
+interpreter so the release's launcher can start; anything else goes to the real uv. It does NOT prove that a project's
+real environment holds the release's packages.
 \"\"\"
 import os, sys
+from pathlib import Path
 
 arguments = sys.argv[1:]
 if arguments[:1] == ["sync"]:
+    python = Path(".venv/bin/python")
+    python.parent.mkdir(parents=True, exist_ok=True)
+    if not python.is_symlink():
+        python.symlink_to(sys.executable)
     sys.exit(0)
 os.execv({real_uv!r}, [{real_uv!r}, *arguments])
 """

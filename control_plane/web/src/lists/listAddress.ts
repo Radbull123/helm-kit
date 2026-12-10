@@ -5,7 +5,7 @@ import type { LocationQuery } from 'vue-router';
 export const FILTER_TEXT_MAX = 200;
 /** What a switch writes in the address when it is on, as the old pages' `?retired=1` and `?blocking=1`. */
 export const SWITCH_ON = '1';
-/** A label's form: the API's LABEL_FORM (api/queries.py) and the CLI's LABEL_PATTERN (bin/harness.py) say the same. */
+/** A label's form: the API's LABEL_FORM (api/queries.py) and the CLI's LABEL_PATTERN (src/harness_core/harness.py) say the same. */
 export const LABEL_FORM = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** The address field every list screen reads its label from. */
 export const LABEL_FIELD = { kind: 'label' } as const;

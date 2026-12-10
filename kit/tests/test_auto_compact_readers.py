@@ -1,5 +1,5 @@
 """The kit and the hooks each read the project file's `auto_compact` block by their own code (pydantic, and the
-standard library on the bare python3 a hook runs on), and the design says both apply the same checks. One table of
+standard library, which a hook imports on `harness/.venv`), and the design says both apply the same checks. One table of
 blocks goes to both, so a rule changed in one reader and not the other fails here."""
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ LOWEST_POINT_WITH_A_WINDOW = 67_000  # Claude Code takes no window below 100,000
 
 
 def hooks_reader_module():
-    """The hooks' own reader, loaded from its file: it is the module a hook imports on the bare python3."""
+    """The hooks' own reader, loaded from its file: it is the module a hook imports on `harness/.venv`."""
     spec = importlib.util.spec_from_file_location("hooks_project_settings", HOOKS_SOURCE / "project_settings.py")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module  # a dataclass looks its own module up here

@@ -268,7 +268,8 @@ def test_access__when_sent_the_live_cookie__then_it_carries_no_login_state_or_to
 
 OWNER_WORDS = "Keep the invoices for two years."
 CHANGED_TAG = "rec:51ab66d6"
-# What the CLI answers when the bound text changed after the screen showed it (bin/harness.py's changed-tag refusal).
+# What the CLI answers when the bound text changed after the screen showed it (src/harness_core/harness.py's
+# changed-tag refusal).
 CHANGED = CliResult(status="refused", rec_tag=SHOWN_TAG, current_rec_tag=CHANGED_TAG,
                     reason=f"{VERDICT_ON} changed after the page showed it: you saw {SHOWN_TAG}; it is now {CHANGED_TAG}. Reload and read it again")
 CANNOT_START = CliResult(status="refused", reason=NOT_STARTED_REASON)
