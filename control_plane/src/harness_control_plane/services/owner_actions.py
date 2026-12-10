@@ -7,7 +7,7 @@ from collections.abc import Callable
 from typing import Literal, assert_never
 
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.attempts import Attempt, AttemptLog, utc_text
+from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.confirms import SpentConfirms
 from harness_control_plane.owner.forms import OwnerAction, OwnerForm
 from harness_control_plane.owner.refusal import CONFIRM_REFUSED, CONFIRM_SPENT, REFUSED_PREFIX, OwnerRefused
@@ -37,13 +37,10 @@ class OwnerActions:
         self.clock = clock
         self.spent_confirms = SpentConfirms()
 
-    async def record(self, route: str, result: str, **details: object) -> None:
-        await self.log.append(Attempt(at=utc_text(self.clock()), route=route, result=result, **details))  # type: ignore[arg-type]
-
     async def record_result(self, route: str, form: OwnerForm, result: CliResult) -> None:
         outcome = f"{REFUSED_PREFIX}{result.reason[:REASON_LIMIT]}" if result.status == "refused" else result.status
-        await self.record(route, outcome, kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag,
-                          commits=result.commits)
+        await self.log.record(route, outcome, kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag,
+                              commits=result.commits)
 
     async def run_logged(self, route: str, form: OwnerForm, dry_run: bool) -> CliResult:
         try:
@@ -71,11 +68,11 @@ class OwnerActions:
         """No await between the token's check and its spending, so two sends of one token cannot both pass."""
         match self.take_confirm(session, form.action, form.confirm):
             case "invalid":
-                await self.record(route, REFUSED_PREFIX + CONFIRM_REFUSED.reason)
+                await self.log.record(route, REFUSED_PREFIX + CONFIRM_REFUSED.reason)
                 raise OwnerRefused(CONFIRM_REFUSED)
             case "spent":
-                await self.record(route, REFUSED_PREFIX + CONFIRM_SPENT.reason, kind=form.action.kind, id=form.action.target_id,
-                                  rec_tag=form.action.rec_tag)
+                await self.log.record(route, REFUSED_PREFIX + CONFIRM_SPENT.reason, kind=form.action.kind, id=form.action.target_id,
+                                      rec_tag=form.action.rec_tag)
                 raise OwnerRefused(CONFIRM_SPENT)
             case "fresh":
                 pass

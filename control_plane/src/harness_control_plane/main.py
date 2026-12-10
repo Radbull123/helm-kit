@@ -111,7 +111,7 @@ def compose(inputs: LaunchInputs, reader: CachedIndexReader, runner: OwnerRunner
         logger.warning(WRITES_OFF_LINE)
     else:
         launch_keys = owner_key.for_launch(secrets.token_bytes(LAUNCH_NONCE_BYTES))
-        log = AttemptLog(settings.project.state_dir)  # one log and one lock for the gate and the actions: no lines interleave
+        log = AttemptLog(settings.project.state_dir, clock)  # one log and one lock for the gate and the actions: no lines interleave
         owner_gate = OwnerGate(sessions=SessionStore(launch_keys.session, started_at=clock()), keys=launch_keys,
                                codes=UnlockCodes(owner_key), log=log, clock=clock, origin=inputs.origin)
         chosen_runner = runner if runner is not None else CliRunner(owner_key, settings.memory_root, harness_py=inputs.layout.harness_py)

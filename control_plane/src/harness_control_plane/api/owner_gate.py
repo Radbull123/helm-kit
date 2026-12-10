@@ -10,7 +10,7 @@ from fastapi import Request, Response
 
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
-from harness_control_plane.owner.attempts import Attempt, AttemptLog, utc_text
+from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.forms import CSRF_FIELD, FormRefused, form_fields
 from harness_control_plane.owner.keys import LaunchKeys
 from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, HTTP_FORBIDDEN, REFUSED_PREFIX, OwnerRefused, Refusal
@@ -56,11 +56,8 @@ class OwnerGate:
     def on_owner_host(self, request: Request) -> bool:
         return self.transport.names_owner_host(request.headers)
 
-    async def record(self, request: Request, result: str, **details: object) -> None:
-        await self.log.append(Attempt(at=utc_text(self.clock()), route=request.url.path, result=result, **details))  # type: ignore[arg-type]
-
     async def refuse(self, request: Request, refusal: Refusal) -> OwnerRefused:
-        await self.record(request, REFUSED_PREFIX + refusal.reason)
+        await self.log.record(request.url.path, REFUSED_PREFIX + refusal.reason)
         return OwnerRefused(refusal)
 
     async def check_transport(self, request: Request) -> None:
@@ -115,12 +112,12 @@ class OwnerGate:
         now = self.clock()
         outcome = self.sessions.unlock(self.codes.read(typed_code, now), now)
         refusal = UNLOCK_REFUSALS.get(outcome.result)
-        await self.record(request, GRANTED if refusal is None else REFUSED_PREFIX + refusal.reason)
+        await self.log.record(request.url.path, GRANTED if refusal is None else REFUSED_PREFIX + refusal.reason)
         return outcome
 
     async def log_out(self, request: Request, session: OwnerSession) -> None:
         self.sessions.end(session.session_id)
-        await self.record(request, "locked")
+        await self.log.record(request.url.path, "locked")
 
     def cookie_for(self, session: OwnerSession) -> str:
         return self.sessions.cookie_value(session)
