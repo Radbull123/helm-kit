@@ -135,12 +135,18 @@ async def release_once_stopping(slot: LaunchSlot, slow_cli: SlowCli) -> None:
     slow_cli.release()
 
 
-async def cancelled_write(slot: LaunchSlot, slow_cli: SlowCli) -> None:
-    """A write through the gateway the launch holds, cancelled once its child runs, as a forced stop cancels its request."""
+async def running_write(slot: LaunchSlot, slow_cli: SlowCli) -> asyncio.Task[CliResult]:
+    """A write through the gateway the launch holds, returned once its child runs."""
     runner = slot.require().runner
     assert runner is not None
     writing = asyncio.create_task(runner.run(STAND_IN_WRITE, dry_run=False))
     await eventually(lambda: slow_cli.pid() is not None, STAND_IN_SECONDS, "the stand-in writing its pid")
+    return writing
+
+
+async def cancelled_write(slot: LaunchSlot, slow_cli: SlowCli) -> None:
+    """A running write cancelled, as a forced stop cancels its request."""
+    writing = await running_write(slot, slow_cli)
     writing.cancel()
     with pytest.raises(asyncio.CancelledError):
         await writing
@@ -211,10 +217,7 @@ def stop_by_teardown(app: FastAPI, slot: LaunchSlot, slow_cli: SlowCli) -> AtSto
     """uvicorn's forced stop ends in asyncio.run's teardown, which cancels every task at once: the lifespan, the write and its drain."""
     async def scenario() -> list[asyncio.Task[Any]]:
         launch = await held_launch(app)
-        runner = slot.require().runner
-        assert runner is not None
-        writing = asyncio.create_task(runner.run(STAND_IN_WRITE, dry_run=False))
-        await eventually(lambda: slow_cli.pid() is not None, STAND_IN_SECONDS, "the stand-in writing its pid")
+        writing = await running_write(slot, slow_cli)
         release_if_the_loop_outlives_the_stop(slot, slow_cli)
         return [launch, writing]  # held until asyncio.run has torn them down, so none is collected while it still runs
 
