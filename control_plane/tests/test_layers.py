@@ -154,6 +154,11 @@ PLANTED = [
                  id="a router module that imports the memory reader"),
     pytest.param("memory/planted.py", "from harness_control_plane.memory.reader import CachedIndexReader\n",
                  ["memory/planted.py imports memory.reader.CachedIndexReader"], id="a data module that imports the memory reader"),
+    pytest.param("memory/planted.py", "import fastapi\n", ["memory/planted.py imports fastapi"], id="a data module that imports fastapi"),
+    pytest.param("settings.py", "\nimport harness_control_plane.api.routes\n", ["settings.py imports api.routes"],
+                 id="a shared module that imports a router module"),
+    pytest.param("api/planted.py", "from harness_control_plane.memory.graph import MemoryIndex\n",
+                 ["api/planted.py imports memory.graph.MemoryIndex"], id="a router module that imports the index builder"),
     pytest.param("owner/planted.py", "import threading\n", ["owner/planted.py imports threading"], id="a module that imports threading"),
 ]
 
