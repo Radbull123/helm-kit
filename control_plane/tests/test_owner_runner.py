@@ -1,6 +1,5 @@
-"""The CLI runner against a stand-in harness.py: how the CLI is started, what environment it gets, the proof it carries,
-and what an attempt ends as when the CLI cannot start, gives no readable answer or writes a byte that is not UTF-8; then once
-against the real CLI."""
+"""The CLI runner against a stand-in harness.py: how the CLI is started, what environment it gets, the proof it carries, and what
+an attempt ends as when the CLI cannot start, gives no readable answer or writes a byte that is not UTF-8; then once against the real CLI."""
 
 from __future__ import annotations
 
