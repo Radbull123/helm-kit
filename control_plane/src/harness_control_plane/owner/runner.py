@@ -94,17 +94,20 @@ class CliRunner:
 
     async def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
         tokens = owner_tokens(action)
-        now = self.clock()
-        failed_status: CliStatus = "refused" if dry_run else "stopped"
         try:
             process = await asyncio.create_subprocess_exec(
-                *self.argv(tokens, dry_run), env=self.environment(owner_proof(self.__cli_key, tokens, now)),
+                *self.argv(tokens, dry_run), env=self.environment(owner_proof(self.__cli_key, tokens, self.clock())),
                 stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         except (ValueError, OSError):
             return CliResult(status="refused", reason=NOT_STARTED_REASON)
         output = asyncio.ensure_future(process.communicate())
         if not dry_run:
             self.track(RunningWrite(process=process, output=output, deadline=asyncio.get_running_loop().time() + self.timeout_seconds))
+        return await self.answer(process, output, dry_run)
+
+    async def answer(self, process: asyncio.subprocess.Process, output: asyncio.Future[tuple[bytes, bytes]], dry_run: bool) -> CliResult:
+        """Waits for the started child within the limit and reads its JSON answer."""
+        failed_status: CliStatus = "refused" if dry_run else "stopped"
         try:
             finished, _ = await asyncio.wait({output}, timeout=self.timeout_seconds)
         except asyncio.CancelledError:
