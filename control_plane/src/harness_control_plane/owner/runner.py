@@ -116,9 +116,10 @@ class CliRunner:
             self.running_writes.pop(process.pid, None)
             await self.killed(process)
             return CliResult(status=failed_status, reason=TIMEOUT_REASON)
+        encoding = locale.getpreferredencoding(False)
         try:
-            stdout = output.result()[0].decode(locale.getpreferredencoding(False))
-        except (ValueError, OSError):  # an undecodable answer keeps today's mapping, as text=True gave it
+            stdout, _stderr = (stream.decode(encoding) for stream in output.result())
+        except (ValueError, OSError):  # a bad byte on either stream keeps today's mapping, as text=True decoded both
             return CliResult(status="refused", reason=NOT_STARTED_REASON)
         result = last_json_line(stdout)
         return result if result is not None else CliResult(status=failed_status, reason=NO_ANSWER_REASON.format(exit_code=process.returncode))
@@ -138,11 +139,14 @@ class CliRunner:
             await asyncio.wait_for(process.wait(), KILL_WAIT_SECONDS)
 
     async def finish_writes(self) -> None:
-        """At a launch's end, waits for each write child still running up to its call's limit, then kills it as its call would. It waits
-        on the child, not its drain, which a forced stop cancels: unread pipes then hold about 128 KiB each, ample for the CLI's one JSON line."""
-        loop = asyncio.get_running_loop()
-        for running in list(self.running_writes.values()):
-            try:
-                await asyncio.wait_for(running.process.wait(), max(0.0, running.deadline - loop.time()))
-            except TimeoutError:
-                await self.killed(running.process)
+        """At a launch's end, waits for every write child still running at once, so one child's kill never delays another's beyond
+        its own limit and the post-kill bound."""
+        await asyncio.gather(*(self.finish_write(running) for running in list(self.running_writes.values())))
+
+    async def finish_write(self, running: RunningWrite) -> None:
+        """Waits for one write child up to its call's limit, then kills it as its call would. It waits on the child, not its drain,
+        which a forced stop cancels: unread pipes then hold about 128 KiB each, ample for the CLI's one JSON line."""
+        try:
+            await asyncio.wait_for(running.process.wait(), max(0.0, running.deadline - asyncio.get_running_loop().time()))
+        except TimeoutError:
+            await self.killed(running.process)

@@ -59,8 +59,8 @@ class SlowCli:
     def pid(self) -> int | None:
         return self.number_in("pid")
 
-    def grandchild_pid(self) -> int | None:
-        return self.number_in("grandchild.pid")
+    def grandchild_pids(self) -> list[int]:
+        return [int(written.read_text()) for written in self.bin.glob("grandchild.*.pid")]
 
     def is_done(self) -> bool:
         return (self.bin / "done").exists()

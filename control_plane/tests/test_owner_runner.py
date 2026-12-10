@@ -33,6 +33,8 @@ NOW = 1_762_700_000
 CLI_ENVIRONMENT_NAMES = {"PATH", "HOME", "LANG", "HARNESS_MEMORY_ROOT", "HARNESS_JOB", "HARNESS_OWNER_PROOF"}
 MACOS_ADDED_NAMES = {"__CF_USER_TEXT_ENCODING"}  # set by macOS in every process it starts
 TOOL_OUTPUT = "Traceback: boom"
+UNDECODABLE = b"\xff"  # valid in neither UTF-8 nor ASCII, the encodings the server reads the CLI's output in
+WRITTEN_ANSWER = '{"status": "written", "commits": ["c0ffee1"]}'
 QUESTION_ANSWER = AnswerAction(kind="answer", question_id="Q-helm-0004", mode="answer", rec_tag="rec:38e98268", words=HOSTILE_WORDS)
 VERDICT = VerdictAction(kind="verdict", decision_id="D-CTO-0004", verdict="no", rec_tag="rec:ac1fee99", words="Use 9000")
 
@@ -139,6 +141,16 @@ def test_cli_runner__when_the_cli_answers_no_json__then_the_attempt_ends_without
     assert TOOL_OUTPUT not in result.model_dump_json()
 
 
+@pytest.mark.parametrize("stream", ["stdout", "stderr"], ids=["a bad byte on stdout", "a bad byte on stderr"])
+def test_cli_runner__when_the_cli_s_output_cannot_be_decoded__then_even_a_write_is_refused_as_not_started(stub_cli, stream):
+    stub_cli.harness_py.write_text(f"import sys\nprint({WRITTEN_ANSWER!r}, flush=True)\nsys.{stream}.buffer.write({UNDECODABLE!r})\n",
+                                   encoding="utf-8")
+
+    result = in_own_loop(stub_cli.runner().run(QUESTION_ANSWER, dry_run=False))
+
+    assert (result.status, "could not start" in result.reason) == ("refused", True)
+
+
 # The CLI keeps a line's words as typed; a newline it would fold into a space, so these hostile words stay on one line.
 REAL_CLI_WORDS = 'x"; rm -rf ~ $(id) `whoami` --words=-x'
 REJECTION_DECISION = Path("decisions") / "D-T-0001.md"  # every decision the memory holds is in the fixture range, so the CLI numbers the new one 0001
@@ -168,11 +180,19 @@ def test_cli_runner__when_the_real_cli_rejects_a_decision_with_hostile_words__th
 SHORT_LIMIT = 1.0  # seconds a stand-in may run before the runner stops it
 SLACK_SECONDS = 2.0  # what a loaded machine may add to a limit
 STAND_IN_SECONDS = 10.0  # the most a stand-in takes to start and write its pid
+WRITES_AT_ONCE = 2  # enough for one write's post-kill wait to delay another's, were they waited for in turn
 
 
 @pytest.fixture
 def slow_cli(tmp_path: Path) -> SlowCli:
     return SlowCli(tmp_path / "slow")
+
+
+def kill_strays(slow_cli: SlowCli) -> None:
+    """The grandchildren the stand-ins left holding their pipes; one is already gone if an answer waited it out, which a time bound reports."""
+    for stray in slow_cli.grandchild_pids():
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(stray, signal.SIGKILL)
 
 
 @contextlib.contextmanager
@@ -233,10 +253,7 @@ def test_cli_runner__when_the_cli_outlives_its_limit__then_it_is_answered_as_not
         started = loop.time()
         result = await slow_cli.runner(SHORT_LIMIT).run(VERDICT, dry_run=dry_run)
         seconds = loop.time() - started
-        stray = slow_cli.grandchild_pid()
-        if stray is not None:
-            with contextlib.suppress(ProcessLookupError):  # already gone if the answer waited it out, which the time bound below reports
-                os.kill(stray, signal.SIGKILL)
+        kill_strays(slow_cli)
         pid = slow_cli.pid()
         await eventually(lambda: pid is not None and not is_running(pid), STAND_IN_SECONDS, "the stand-in gone")
         return TimedAnswer(status=result.status, reason=result.reason, seconds=seconds)
@@ -317,3 +334,27 @@ def test_cli_runner__when_finishing_its_writes__then_it_stops_waiting_for_a_chil
     seconds = in_own_loop(scenario())
 
     assert (seconds < SHORT_LIMIT + KILL_WAIT_SECONDS + SLACK_SECONDS, slow_cli.is_done()) == (True, False)
+
+
+def test_cli_runner__when_finishing_writes_whose_kills_wait_on_held_pipes__then_it_returns_within_one_limit_plus_one_kill_wait(slow_cli):
+    slow_cli.with_grandchild()
+
+    async def scenario() -> float:
+        runner = slow_cli.runner(SHORT_LIMIT)
+        writes = [asyncio.create_task(runner.run(VERDICT, dry_run=False)) for _ in range(WRITES_AT_ONCE)]
+        try:
+            await eventually(lambda: len(slow_cli.grandchild_pids()) == WRITES_AT_ONCE, STAND_IN_SECONDS, "every stand-in holding its pipes")
+            for writing in writes:
+                writing.cancel()
+            await asyncio.wait(writes)
+            loop = asyncio.get_running_loop()
+            started = loop.time()
+            await runner.finish_writes()
+            return loop.time() - started
+        finally:
+            kill_strays(slow_cli)  # their pipes close, so each write's output is read to its end before the loop does
+            await eventually(lambda: not runner.running_writes, STAND_IN_SECONDS, "every write's output read to its end")
+
+    seconds = in_own_loop(scenario())
+
+    assert seconds < SHORT_LIMIT + KILL_WAIT_SECONDS + SLACK_SECONDS
