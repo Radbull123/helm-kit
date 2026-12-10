@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from kit.tests.compaction_runs import Conversation, now, utc_text
-from kit.tests.hook_runs import HELM_SESSION_ID, MEMORY_FOLDER, installed_project, run_hook, run_shell, template_entries
+from kit.tests.hook_runs import HELM_SESSION_ID, MEMORY_FOLDER, give_environment, installed_project, run_hook, run_shell, template_entries
 
 SESSION_START_HOOK = "helm_session_start.py"
 QUESTION = "---\nid: Q-billing-0001\nstatus: open\n---\n# A question\n"
@@ -74,6 +74,7 @@ def test_session_start_command__when_the_hook_cannot_run__then_the_owner_is_told
     hook_file.parent.mkdir(parents=True)
     if hook_text is not None:
         hook_file.write_text(hook_text)
+        give_environment(project)
     message = run_shell(session_start_command(), project, git_environ).output["systemMessage"]
     assert cause in message and str(hook_file) in message
 

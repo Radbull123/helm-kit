@@ -8,19 +8,17 @@ file from where its own copy stands.
 from __future__ import annotations
 
 import json
-import shutil
 import sys
 from collections.abc import Mapping
 from pathlib import Path
 
 from helm_kit.runner import CommandResult, ToolRunner
-from kit.tests.helm_kit_runs import REPOSITORY_ROOT, make_repo
+from kit.tests.helm_kit_runs import copy_harness, make_repo
 
 OWNER = "human:anna"
 MODULE = "billing"
 MEMORY_FOLDER = "helm-memory"
 PROFILE_FOLDER = "profile"
-COPIED_FOLDERS = ("bin", "hooks")
 EMPTY_ROADMAP = {"module": MODULE, "iterations": [], "features": []}
 
 
@@ -28,8 +26,7 @@ def laid_out_project(tmp_path: Path, environ: Mapping[str, str]) -> Path:
     """The project at `<tmp>/project`, its one Claude profile at `<tmp>/profile`, named by absolute path."""
     root = tmp_path.resolve()
     project = root / "project"
-    for folder in COPIED_FOLDERS:
-        shutil.copytree(REPOSITORY_ROOT / folder, project / "harness" / folder, ignore=shutil.ignore_patterns("__pycache__"))
+    copy_harness(project)
     settings = {"schema_version": 1, "owner": OWNER, "profiles": [str(root / PROFILE_FOLDER)]}
     (project / ".harness").mkdir()
     (project / ".harness" / "project.json").write_text(json.dumps(settings))

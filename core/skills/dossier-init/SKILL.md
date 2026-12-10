@@ -38,7 +38,7 @@ A module's dossier is the first file every team session reads (STANDARD §11). T
    - `python3 -m unittest discover -s <tests>` for the scripts below;
    - apply onto the clone: `python3 -I scripts/apply_dossier.py --source <out>/modules/<m> --root <copy> --module <m> --draft <out>/install/DRAFT.sha256 --expect-draft-hash <sha> --commit --why "…"` (once without and once with `--approve` for each proposal);
    - `python3 -I scripts/check_dossier.py --root <copy> --module <m> --claims-from <copy of migrated-knowledge.md> --repo <project>/<repo>` and again with `--claims-from <copy>/archive/domains/<domain>/knowledge.jsonl`;
-   - the live frontmatter hook on every file of the copy, with `HARNESS_MEMORY_ROOT=<copy>`, as `settings.json` runs it (`python3 <hook>`, not `-I`), plus its control: a dossier without `schema_version` must fail;
+   - the live frontmatter hook on every file of the copy, with `HARNESS_MEMORY_ROOT=<copy>`, as `settings.json` runs it (`harness/.venv/bin/python <hook>`, not `-I`), plus its control: a dossier without `schema_version` must fail;
    - the new CLI's `doctor` on the clone: 0 problems;
    - gitleaks on `<copy>/modules/<m>`.
    Write each command and its output to `<out>/evidence.md`.

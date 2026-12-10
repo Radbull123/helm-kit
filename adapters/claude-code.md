@@ -25,7 +25,7 @@ The memory hooks read `HARNESS_MEMORY_ROOT` (default `<memory>`; `<memory>` is i
 | `UserPromptSubmit` | — | `change_notice.py` | The same check on every prompt | Installed |
 
 **When a hook file is missing** (the hooks are installed together with the project's hook wiring):
-- `block_env_access.py` is the one security hook, and `harness doctor` reports it as a problem when its file is missing. It blocks every Read, Write and Edit with a `BLOCKED: …` message (exit 2) when its file or `python3` is missing, or when the script fails. Its entry also sets `"onFailure": "block"`, so a timeout blocks too.
+- `block_env_access.py` is the one security hook, and `harness doctor` reports it as a problem when its file is missing. It blocks every Read, Write and Edit with a `BLOCKED: …` message (exit 2) when its file or `harness/.venv`'s python is missing, or when the script fails. Its entry also sets `"onFailure": "block"`, so a timeout blocks too.
 - Every other hook (memory guard, frontmatter check, Stop hooks, change notice, the Helm session hooks) is skipped, and the owner sees `WARNING: hook file missing, check skipped: <path>` once per session per file. Never silently.
 - `change_notice.py` never blocks, even when it fails.
 
