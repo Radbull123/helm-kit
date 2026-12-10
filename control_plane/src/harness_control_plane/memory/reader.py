@@ -104,10 +104,8 @@ class CachedIndexReader:
         match outcome:
             case Failed(error_name=error_name):
                 self.failure = ReloadFailure(at=now, error_name=error_name)
-                return
             case Read(index=index, fingerprint=fingerprint):
                 self.index, self.fingerprint = index, fingerprint
+                self.loaded_at, self.failure = now, None
             case Unchanged():
-                pass
-        self.loaded_at = now
-        self.failure = None
+                self.loaded_at, self.failure = now, None
