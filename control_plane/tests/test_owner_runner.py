@@ -38,6 +38,7 @@ TOOL_OUTPUT = "Traceback: boom"
 UNDECODABLE = b"\xff"  # not valid UTF-8, the encoding the gateway reads the CLI's output in
 WRITTEN_ANSWER = '{"status": "written", "commits": ["c0ffee1"]}'
 WRITTEN_ANSWER_ECHOING_A_BAD_BYTE = b'{"status": "written", "commits": ["c0ffee1"], "echo": "Use ' + UNDECODABLE + b' 9000"}\n'
+ANSWER_BROKEN_BY_A_BAD_BYTE = b'{"status": "written", ' + UNDECODABLE + b'"commits": ["c0ffee1"]}\n'
 QUESTION_ANSWER = AnswerAction(kind="answer", question_id="Q-helm-0004", mode="answer", rec_tag="rec:38e98268", words=HOSTILE_WORDS)
 VERDICT = VerdictAction(kind="verdict", decision_id="D-CTO-0004", verdict="no", rec_tag="rec:ac1fee99", words="Use 9000")
 
@@ -133,14 +134,24 @@ def test_cli_runner__when_the_cli_cannot_start__then_even_a_write_is_refused(stu
     assert "could not start, so nothing was written" in result.reason
 
 
+NO_RESULT = f"import sys\nprint({TOOL_OUTPUT!r})\nsys.exit(2)\n"
+A_RESULT_BROKEN_BY_A_BAD_BYTE_ON_STDOUT = (
+    f"import sys\nprint({TOOL_OUTPUT!r}, flush=True)\nsys.stdout.buffer.write({ANSWER_BROKEN_BY_A_BAD_BYTE!r})\n")
+NO_RESULT_AND_A_BAD_BYTE_ON_STDERR = f"import sys\nprint({TOOL_OUTPUT!r}, flush=True)\nsys.stderr.buffer.write({UNDECODABLE!r})\n"
+
+
+@pytest.mark.parametrize("stand_in", [NO_RESULT, A_RESULT_BROKEN_BY_A_BAD_BYTE_ON_STDOUT, NO_RESULT_AND_A_BAD_BYTE_ON_STDERR],
+                         ids=["no JSON", "a JSON line cut by a bad byte on stdout", "a bad byte on stderr and no JSON"])
 @pytest.mark.parametrize(("dry_run", "status"), [(True, "refused"), (False, "stopped")], ids=["a preview", "a write"])
-def test_cli_runner__when_the_cli_answers_no_json__then_the_attempt_ends_without_showing_its_output(stub_cli, dry_run, status):
-    stub_cli.harness_py.write_text(f"import sys\nprint({TOOL_OUTPUT!r})\nsys.exit(2)\n", encoding="utf-8")
+def test_cli_runner__when_the_cli_s_output_holds_no_readable_result__then_the_attempt_ends_as_its_kind_s_failure_without_showing_its_output(
+    stub_cli, stand_in, dry_run, status
+):
+    stub_cli.harness_py.write_text(stand_in, encoding="utf-8")
 
     result = in_own_loop(stub_cli.runner().run(QUESTION_ANSWER, dry_run=dry_run))
 
     assert result.status == status
-    assert "exit 2" in result.reason
+    assert "ended without a readable result" in result.reason
     assert TOOL_OUTPUT not in result.model_dump_json()
 
 
