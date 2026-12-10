@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import threading
 from collections import deque
 from collections.abc import Mapping
 
@@ -32,16 +31,14 @@ class RateLimiter:
         self.limit = limit
         self.window_seconds = window_seconds
         self.seen: deque[float] = deque()
-        self.lock = threading.Lock()
 
     def allow(self, now: float) -> bool:
-        with self.lock:
-            while self.seen and now - self.seen[0] >= self.window_seconds:
-                self.seen.popleft()
-            if len(self.seen) >= self.limit:
-                return False
-            self.seen.append(now)
-            return True
+        while self.seen and now - self.seen[0] >= self.window_seconds:
+            self.seen.popleft()
+        if len(self.seen) >= self.limit:
+            return False
+        self.seen.append(now)
+        return True
 
 
 class TransportCheck:

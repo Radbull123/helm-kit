@@ -5,7 +5,6 @@ from __future__ import annotations
 import hmac
 import math
 import secrets
-import threading
 from typing import Literal
 
 from harness_control_plane.models import FrozenModel
@@ -40,7 +39,6 @@ class SessionStore:
         self.earliest_issue = math.ceil(started_at)
         self.active: OwnerSession | None = None
         self.used_codes: dict[bytes, int] = {}
-        self.lock = threading.Lock()
 
     def mac_of(self, session_id: str) -> str:
         return keyed_digest(self.__session_key, session_id.encode("ascii")).hex()
@@ -58,27 +56,24 @@ class SessionStore:
             return UnlockOutcome(result=reading.verdict)
         if reading.issued < self.earliest_issue:
             return UnlockOutcome(result="expired")
-        with self.lock:
-            self.used_codes = {raw: until for raw, until in self.used_codes.items() if until >= int(now)}
-            if reading.raw in self.used_codes:
-                return UnlockOutcome(result="used")
-            self.used_codes[reading.raw] = reading.issued + CODE_LIFETIME_SECONDS
-            if self.live_session(now) is not None:
-                return UnlockOutcome(result="login-active")
-            self.active = OwnerSession(session_id=secrets.token_urlsafe(SESSION_ID_BYTES), created=now)
-            return UnlockOutcome(result="granted", session=self.active)
+        self.used_codes = {raw: until for raw, until in self.used_codes.items() if until >= int(now)}
+        if reading.raw in self.used_codes:
+            return UnlockOutcome(result="used")
+        self.used_codes[reading.raw] = reading.issued + CODE_LIFETIME_SECONDS
+        if self.live_session(now) is not None:
+            return UnlockOutcome(result="login-active")
+        self.active = OwnerSession(session_id=secrets.token_urlsafe(SESSION_ID_BYTES), created=now)
+        return UnlockOutcome(result="granted", session=self.active)
 
     def find(self, cookie: str, now: float) -> OwnerSession | None:
         session_id, _, mac = cookie.rpartition(COOKIE_SEPARATOR)
         if not session_id or not cookie.isascii() or not hmac.compare_digest(self.mac_of(session_id), mac):
             return None
-        with self.lock:
-            active = self.live_session(now)
-            if active is None or not hmac.compare_digest(active.session_id, session_id):
-                return None
-            return active
+        active = self.live_session(now)
+        if active is None or not hmac.compare_digest(active.session_id, session_id):
+            return None
+        return active
 
     def end(self, session_id: str) -> None:
-        with self.lock:
-            if self.active is not None and hmac.compare_digest(self.active.session_id, session_id):
-                self.active = None
+        if self.active is not None and hmac.compare_digest(self.active.session_id, session_id):
+            self.active = None

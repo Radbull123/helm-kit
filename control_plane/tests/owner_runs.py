@@ -4,8 +4,10 @@ above the CLI boundary, which test_owner_runner.py's real-CLI test and test_owne
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -40,6 +42,7 @@ READ_ON_EVERY_REQUEST = 0
 OWNER_API = "/api/owner"
 UNLOCK, LOCK, PREVIEWS, WRITES = f"{OWNER_API}/unlock", f"{OWNER_API}/lock", f"{OWNER_API}/previews", f"{OWNER_API}/writes"
 SESSION, TARGETS, ACCESS = f"{OWNER_API}/session", f"{OWNER_API}/targets", "/api/access"
+HOLD_SECONDS = 10  # the most a held write waits to be let go; reached only when the test fails
 
 
 @pytest.fixture
@@ -144,18 +147,27 @@ WRITTEN = CliResult(status="written", rec_tag=SHOWN_TAG, commits=["c0ffee1"], ec
 
 
 class ScriptedRunner:
-    """Answers a dry run and a write as scripted and records every call; `on_write` stands for what the write changes in memory."""
+    """Answers a dry run and a write as scripted and records every call; `on_write` stands for what the write changes in memory.
+    A `held` runner keeps each write running until the test sets `release_writes`, as a slow CLI would."""
 
-    def __init__(self, previewed: CliResult = PREVIEWED, written: CliResult = WRITTEN, on_write: Callable[[], None] = lambda: None) -> None:
+    def __init__(self, previewed: CliResult = PREVIEWED, written: CliResult = WRITTEN, on_write: Callable[[], None] = lambda: None,
+                 held: bool = False) -> None:
         self.previewed = previewed
         self.written = written
         self.on_write = on_write
         self.calls: list[RunnerCall] = []
+        self.write_started = threading.Event()
+        self.release_writes = threading.Event()
+        if not held:
+            self.release_writes.set()
 
     async def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
         self.calls.append(RunnerCall(action=action, dry_run=dry_run))
         if dry_run:
             return self.previewed
+        self.write_started.set()
+        if not self.release_writes.is_set():
+            await asyncio.to_thread(self.release_writes.wait, HOLD_SECONDS)
         self.on_write()
         return self.written
 
