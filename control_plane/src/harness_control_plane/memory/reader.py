@@ -7,8 +7,6 @@ from collections.abc import Callable
 from functools import partial
 from typing import Protocol, Self
 
-from pydantic import ConfigDict
-
 from harness_control_plane.memory.created import FeatureDates
 from harness_control_plane.memory.loader import IndexLoader
 from harness_control_plane.models import FrozenModel
@@ -29,8 +27,6 @@ class Unchanged(FrozenModel):
 
 class Read(FrozenModel):
     """A fresh snapshot, and the fingerprint it was read at."""
-
-    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     index: MemoryIndex
     fingerprint: object

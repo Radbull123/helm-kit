@@ -155,7 +155,8 @@ def create_app(settings: WebSettings | None = None, *, layout: HarnessLayout | N
         reload_task: asyncio.Task[None] | None = None
         try:
             if inputs.settings.refresh_seconds > 0:
-                launch_slot.reload_task = reload_task = asyncio.create_task(reader.refresh_every_interval())
+                reload_task = asyncio.create_task(reader.refresh_every_interval())
+            launch_slot.reload_task = reload_task  # this launch's task or None, never an earlier launch's
             yield
         finally:
             if reload_task is not None:

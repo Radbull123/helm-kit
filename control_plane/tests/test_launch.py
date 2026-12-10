@@ -97,3 +97,14 @@ def test_app__when_it_stops__then_its_reload_task_is_cancelled(memory_project):
         pass
 
     assert slot.reload_task is not None and (slot.reload_task.done(), slot.reload_task.cancelled()) == (True, True)
+
+
+def test_app__when_a_launch_without_reloads_follows_one_with_them__then_the_slot_holds_no_reload_task(memory_project):
+    slot = LaunchSlot()
+    with TestClient(control_plane_app(memory_project, slot=slot, refresh_seconds=LIVE_REFRESH_SECONDS), base_url=API_BASE):
+        pass
+
+    with TestClient(control_plane_app(memory_project, slot=slot), base_url=API_BASE):
+        running_task = slot.reload_task
+
+    assert running_task is None
