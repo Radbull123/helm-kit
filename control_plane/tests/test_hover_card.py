@@ -35,6 +35,20 @@ MAX_CARD_WIDTH_PX = 360
 MAX_CARD_HEIGHT_PX = 384  # 24 rem
 WHEEL_STEP_PX = 300
 SHORT_WINDOW = {"width": 1280, "height": 320}  # shorter than the card's own bound
+# Windows where the card is taller than the room on either side of a link set near the middle: the card must pick a side and keep it.
+MID_WINDOW_HEIGHTS_PX = (700, 768)
+MID_LINK_OFFSETS_PX = (-23.3, 12.25)  # the link's top, from the window's middle: just above it and just below it
+SETTLE_WATCH_MS = 1000  # long enough for every pass a resize observer starts; a loop that never settles repaints each frame
+# Puts the link's top at a given distance from the window's top, by pushing its table down.
+PLACE_LINK = """(link, top) => {
+  const table = link.closest('table');
+  table.style.marginTop = `${top - link.getBoundingClientRect().top + parseFloat(getComputedStyle(table).marginTop)}px`;
+}"""
+# Counts the style changes the card's root receives from now on.
+COUNT_STYLE_CHANGES = """(card) => {
+  window.styleChanges = 0;
+  new MutationObserver((records) => { window.styleChanges += records.length; }).observe(card, { attributes: true, attributeFilter: ['style'] });
+}"""
 CARD_SIZE = "(card) => { const box = card.getBoundingClientRect(); return { width: box.width, height: box.height }; }"
 BODY_SCROLL = """(body) => ({ scrollHeight: body.scrollHeight, clientHeight: body.clientHeight, scrollWidth: body.scrollWidth,
   clientWidth: body.clientWidth, overflowY: getComputedStyle(body).overflowY })"""
@@ -172,3 +186,31 @@ def test_hover_card__when_the_window_is_shorter_than_the_card__then_it_lies_insi
     page.keyboard.press("Escape")
     expect(card).to_be_hidden(timeout=WAIT_MS)
     expect(link).to_be_focused(timeout=WAIT_MS)
+
+
+@pytest.mark.parametrize("window_height", MID_WINDOW_HEIGHTS_PX)
+def test_hover_card__when_neither_side_of_the_link_has_room_for_the_card__then_it_lies_inside_the_window_and_its_place_settles(
+    tmp_path, git_environ, owner_environ, start_control_plane, page: Page, window_height
+):
+    project = control_plane_project(tmp_path, git_environ, memory_files=HOVER_MEMORY_FILES)
+    origin = f"http://{LOOPBACK}:{start_control_plane(project, owner_environ).web_port}"
+    page.set_viewport_size({"width": 1280, "height": window_height})
+    page.goto(f"{origin}/decisions")
+    link = page.locator(LONG_DECISION_LINK)
+    expect(link).to_be_visible(timeout=WAIT_MS)
+    card = page.locator(CARD)
+    placed: dict[float, dict] = {}
+
+    for offset in MID_LINK_OFFSETS_PX:
+        link.evaluate(PLACE_LINK, window_height / 2 + offset)
+        link.hover(timeout=WAIT_MS)
+        expect(card).to_contain_text(HOVER_LONG_TITLE, timeout=WAIT_MS)
+        page.wait_for_function(CARD_IN_WINDOW, arg={"selector": CARD_FRAME, "slack": PIXEL_SLACK}, timeout=WAIT_MS)
+        card.evaluate(COUNT_STYLE_CHANGES)
+        page.wait_for_timeout(SETTLE_WATCH_MS)
+        placed[offset] = {"in_window": page.evaluate(CARD_IN_WINDOW, {"selector": CARD_FRAME, "slack": PIXEL_SLACK}),
+                          "style_changes": page.evaluate("window.styleChanges")}
+        page.mouse.move(0, 0)  # leave the link, so the next offset opens a card of its own
+        expect(card).to_be_hidden(timeout=WAIT_MS)
+
+    assert placed == {offset: {"in_window": True, "style_changes": 0} for offset in MID_LINK_OFFSETS_PX}

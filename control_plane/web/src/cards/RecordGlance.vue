@@ -19,12 +19,14 @@ const { floatingStyles } = useFloating(toRef(props, 'anchor'), floating, {
     offset(LINK_GAP_PX),
     flip(),
     shift({ padding: VIEWPORT_MARGIN_PX }),
-    // The room left on the side the card opened on: a taller card scrolls its text instead of leaving the window. A card that
-    // already fits keeps no bound, so flip sees its full height once the text has loaded and picks the side with more room.
+    // The room left on the side the card opened on: a taller card scrolls its text instead of leaving the window. The bound is
+    // cleared first and the natural height read, because a bounded card measures as exactly its bound and would clear itself.
     size({
       padding: VIEWPORT_MARGIN_PX,
       apply: ({ availableHeight, elements }) => {
-        elements.floating.style.maxHeight = availableHeight >= elements.floating.scrollHeight ? '' : `${availableHeight}px`;
+        elements.floating.style.maxHeight = '';
+        const naturalHeight = elements.floating.scrollHeight;
+        if (naturalHeight > availableHeight) elements.floating.style.maxHeight = `${availableHeight}px`;
       },
     }),
   ],
