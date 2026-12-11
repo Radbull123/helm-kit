@@ -44,6 +44,7 @@ test.each<[string, LocationQuery, Readonly<Record<WaitingFacet, WaitingListQuery
   ['only the defaults', {}, { type: {}, module: {}, priority: {}, label: {} }, 1],
   ['the oldest first', { order: 'oldest' }, { type: {}, module: {}, priority: {}, label: { sort: 'since' } }, 2],
   ['a label chosen', { label: 'oauth2' }, { type: {}, module: { label: 'oauth2' }, priority: { label: 'oauth2' }, label: {} }, 2],
+  ['the retired switch on', { retired: '1' }, { type: { retired: true }, module: { retired: true }, priority: { retired: true }, label: { retired: true } }, 1],
 ])('requestsOf__when_%s__then_the_type_chips_count_every_waiting_record', (_case, query, facets, reads) => {
   const requests = requestsOf(readChosen(query, WAITING_ADDRESS));
   expect([requests.facets, distinctReads(requests)]).toEqual([facets, reads]);
