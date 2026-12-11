@@ -26,10 +26,10 @@ const router = useRouter();
 const RETIRED_ADDRESS = { retired: RETIRED_FIELD } as const satisfies AddressSpec;
 const route = useRoute();
 const showRetired = computed(() => readChosen(route.query, RETIRED_ADDRESS).retired);
-const leftOut = computed(() => reply.value?.related.filter(isRetired).length ?? 0);
+const retiredLinked = computed(() => reply.value?.related.filter(isRetired).length ?? 0);
 // Offered only when a linked list holds a retired record; the browser filters the reply it already has, so the switch costs no read.
-const toolbar = computed(() => (leftOut.value === 0 ? [] : [retiredRow(showRetired.value,
-  hrefOf(route.path, addressOf({ retired: !showRetired.value }, RETIRED_ADDRESS)), leftOut.value)]));
+const toolbar = computed(() => (retiredLinked.value === 0 ? [] : [retiredRow(showRetired.value,
+  hrefOf(route.path, addressOf({ retired: !showRetired.value }, RETIRED_ADDRESS)), retiredLinked.value)]));
 const { value: reply, problem } = useResource(() => recordResource(props.collection, props.id));
 const { value: settings } = useResource(settingsResource);
 const BACK_LOOK = `${BTN_BASE} ${BTN_LOOKS.quiet}`;

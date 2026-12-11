@@ -61,16 +61,16 @@ export function iterationsOf(tasks: readonly RecordSummary[]): readonly string[]
 // The status chips carry no count, as the old board's did.
 export function boardToolbar(module: string, chosen: BoardChosen, facetTasks: readonly RecordSummary[] | undefined,
   labelTasks: readonly RecordSummary[] | undefined): readonly ChipRow[] {
-  const chip = (text: string, changed: BoardChosen, active: boolean): Chip =>
-    ({ text, href: hrefOf(boardPath(module), addressOf(changed, BOARD_ADDRESS)), active, count: undefined });
-  const labels = labelRow(chosen.label, labelTasks, (label) => hrefOf(boardPath(module), addressOf({ ...chosen, label }, BOARD_ADDRESS)));
+  const hrefWith = (changed: Partial<BoardChosen>): string => hrefOf(boardPath(module), addressOf({ ...chosen, ...changed }, BOARD_ADDRESS));
+  const chip = (text: string, changed: Partial<BoardChosen>, active: boolean): Chip => ({ text, href: hrefWith(changed), active, count: undefined });
+  const labels = labelRow(chosen.label, labelTasks, (label) => hrefWith({ label }));
   return [
-    { label: ITERATION_ROW, chips: [chip(ALL_CHIP, { ...chosen, iteration: '' }, chosen.iteration === ''),
-      ...iterationsOf(facetTasks ?? []).map((name) => chip(name, { ...chosen, iteration: name }, chosen.iteration === name))] },
-    { label: STATUS_ROW, chips: [chip(ALL_CHIP, { ...chosen, status: '' }, chosen.status === ''),
-      ...BOARD_COLUMNS.map((status) => chip(status.replaceAll('_', ' '), { ...chosen, status }, chosen.status === status))] },
-    { label: SORT_ROW, chips: SORT_CHIPS.map(([sort, text]) => chip(text, { ...chosen, sort }, chosen.sort === sort)) },
-    retiredRow(chosen.retired, hrefOf(boardPath(module), addressOf({ ...chosen, retired: !chosen.retired }, BOARD_ADDRESS))),
+    { label: ITERATION_ROW, chips: [chip(ALL_CHIP, { iteration: '' }, chosen.iteration === ''),
+      ...iterationsOf(facetTasks ?? []).map((name) => chip(name, { iteration: name }, chosen.iteration === name))] },
+    { label: STATUS_ROW, chips: [chip(ALL_CHIP, { status: '' }, chosen.status === ''),
+      ...BOARD_COLUMNS.map((status) => chip(status.replaceAll('_', ' '), { status }, chosen.status === status))] },
+    { label: SORT_ROW, chips: SORT_CHIPS.map(([sort, text]) => chip(text, { sort }, chosen.sort === sort)) },
+    retiredRow(chosen.retired, hrefWith({ retired: !chosen.retired })),
     ...(labels === null ? [] : [labels]),
   ];
 }

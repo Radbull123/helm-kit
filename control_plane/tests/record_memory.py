@@ -78,8 +78,8 @@ PLACEHOLDER = "[email]"
 KEY_PLACEHOLDER = "[token]"
 # An invented digit run stored as a JSON number, which the scrub replaces with [number].
 NUMBER_SECRET = 900190019001
-SCRUB_ROADMAP = {"module": SECRET, "features": [{
-    "id": "BIL-901", "title": f"Send the invoice to {SECRET}", "status": SECRET,  # 1 roadmap module, 2 title, 3 status
+SCRUB_ROADMAP = {"module": SECRET, "features": [{  # 1 roadmap module
+    "id": "BIL-901", "title": f"Send the invoice to {SECRET}", "status": SECRET,  # 2 title, 3 status
     "priority": NUMBER_SECRET,  # 21 a number
     "retired_acceptance": {"AC-billing-9": {"retired_by": SECRET}}}]}  # 26 a retired acceptance entry's writer (the feature stays live)
 REPLACED_DECISION = f"D-T-9002 {SECRET}"  # the decision a correction replaces, shown as the answer's replaced one

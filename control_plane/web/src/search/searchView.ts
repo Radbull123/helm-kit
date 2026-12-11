@@ -1,4 +1,4 @@
-// Search: the text its address carries, the id spellings it tries in order, and the record it opens when one is found.
+// Search: the text its address carries, the id spellings it tries in order, and the record it opens when one is found, with the two reads it makes and the retired switch in its toolbar.
 import type { RecordListQuery, RecordRef, RecordSummary } from '../api/resources';
 import { retiredRow, type ChipRow } from '../lists/facets';
 import { addressOf, FILTER_TEXT_MAX, hrefOf, RETIRED_FIELD, type AddressSpec, type Chosen } from '../lists/listAddress';

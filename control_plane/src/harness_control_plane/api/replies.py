@@ -28,7 +28,7 @@ class AcceptanceRef(FrozenModel):
                                   "record's own module, else the first by natural id.")
 
 
-FIELDS_DESCRIPTION = ("Every front-matter field as written, provenance included, scrubbed. A retired record carries "
+FIELDS_DESCRIPTION = ("Every front-matter field as written, provenance included, scrubbed. A retired record holds a value in any of "
                       f"{', '.join(RETIRED_FIELDS)}; a task also carries {RETIRED_ACCEPTANCE_FIELD}, a map from each acceptance id it "
                       "retired to the same four.")
 
