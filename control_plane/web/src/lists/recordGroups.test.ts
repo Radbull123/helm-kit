@@ -23,6 +23,7 @@ test.each<[string, RecordReply, boolean]>([
   ['the four null, as a task the CLI never retired carries them',
     reply('task', { retired_reason: null, retired_at: null, retired_by: null, retired_decision: null }), false],
   ['an empty list in retired_reason', reply('decision', { retired_reason: [] }), false],
+  ['a non-empty list in retired_reason', reply('decision', { retired_reason: ['stale'] }), true],
   ['an iteration named retired and no mark', reply('task', { iteration: 'retired' }), false],
 ])('isRetired__when_the_record_has_%s__then_it_is_retired_exactly_when_any_of_the_four_fields_holds_a_value', (_case, record, retired) => {
   expect(isRetired(record)).toBe(retired);
