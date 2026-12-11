@@ -1,8 +1,8 @@
 // A module's board: what its address offers, the tasks it asks the API for, its columns by status and its toolbar.
 import type { RecordReply, RecordSummary, TaskListQuery } from '../api/resources';
-import { labelRow, withoutFilter, type Chip, type ChipRow, type CountedRequests } from '../lists/facets';
-import { addressOf, hrefOf, LABEL_FIELD, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
-import { iterationText, RETIRED_ITERATION } from '../lists/recordGroups';
+import { labelRow, retiredRow, withoutFilter, type Chip, type ChipRow, type CountedRequests } from '../lists/facets';
+import { addressOf, hrefOf, LABEL_FIELD, RETIRED_FIELD, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { iterationText } from '../lists/recordGroups';
 import { boardPath } from '../paths';
 
 export const BOARD_COLUMNS = ['pending', 'in_progress', 'blocked', 'done'] as const;
@@ -13,7 +13,7 @@ const DEFAULT_TASK_SORT = 'priority';
 export const BOARD_ADDRESS = {
   status: { kind: 'choice', values: BOARD_COLUMNS, fallback: '' },
   iteration: { kind: 'name' },
-  retired: { kind: 'switch', on: SWITCH_ON },
+  retired: RETIRED_FIELD,
   sort: { kind: 'choice', values: TASK_SORTS, fallback: DEFAULT_TASK_SORT },
   label: LABEL_FIELD,
 } as const satisfies AddressSpec;
@@ -27,7 +27,7 @@ export function boardParams(module: string, chosen: BoardChosen): CountedRequest
     module,
     status: chosen.status === '' ? undefined : [chosen.status],
     iteration: chosen.iteration || undefined,
-    retired: chosen.retired ? undefined : false,
+    retired: chosen.retired || undefined,
     sort: chosen.sort,
     label: chosen.label || undefined,
   };
@@ -38,9 +38,7 @@ export function boardParams(module: string, chosen: BoardChosen): CountedRequest
 const ITERATION_ROW = 'Iteration';
 const STATUS_ROW = 'Status';
 const SORT_ROW = 'Sort';
-const SHOW_ROW = 'Show';
 const ALL_CHIP = 'all';
-const RETIRED_SWITCH = 'Show retired';
 // The sort chips in the old board's words: "ticket" is the natural id.
 const SORT_CHIPS = [
   ['priority', 'priority'], ['created', 'created ▲'], ['-created', 'created ▼'], ['id', 'ticket ▲'], ['-id', 'ticket ▼'],
@@ -60,12 +58,6 @@ export function iterationsOf(tasks: readonly RecordSummary[]): readonly string[]
   return [...new Set(texts)].sort();
 }
 
-export function switchedRetired(chosen: BoardChosen): BoardChosen {
-  if (!chosen.retired) return { ...chosen, retired: true };
-  // Off also drops a chosen retired iteration, which would otherwise leave an empty board.
-  return { ...chosen, retired: false, iteration: chosen.iteration === RETIRED_ITERATION ? '' : chosen.iteration };
-}
-
 // The status chips carry no count, as the old board's did.
 export function boardToolbar(module: string, chosen: BoardChosen, facetTasks: readonly RecordSummary[] | undefined,
   labelTasks: readonly RecordSummary[] | undefined): readonly ChipRow[] {
@@ -78,7 +70,7 @@ export function boardToolbar(module: string, chosen: BoardChosen, facetTasks: re
     { label: STATUS_ROW, chips: [chip(ALL_CHIP, { ...chosen, status: '' }, chosen.status === ''),
       ...BOARD_COLUMNS.map((status) => chip(status.replaceAll('_', ' '), { ...chosen, status }, chosen.status === status))] },
     { label: SORT_ROW, chips: SORT_CHIPS.map(([sort, text]) => chip(text, { ...chosen, sort }, chosen.sort === sort)) },
-    { label: SHOW_ROW, chips: [chip(RETIRED_SWITCH, switchedRetired(chosen), chosen.retired)] },
+    retiredRow(chosen.retired, hrefOf(boardPath(module), addressOf({ ...chosen, retired: !chosen.retired }, BOARD_ADDRESS))),
     ...(labels === null ? [] : [labels]),
   ];
 }

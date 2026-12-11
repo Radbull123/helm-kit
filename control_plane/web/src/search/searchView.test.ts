@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import type { RecordKind, RecordRef, RecordReply } from '../api/resources';
 import { reply } from '../record/replyFixtures';
-import { jumpTarget, spellingsOf } from './searchView';
+import { jumpTarget, searchReads, spellingsOf } from './searchView';
 
 function found(id: string, kind: RecordKind): RecordReply {
   return reply(kind, {}, { id });
@@ -27,3 +27,8 @@ test.each<[string, string, readonly RecordReply[], RecordRef | null]>([
 ])('jumpTarget__when_the_text_is_%s__then_search_opens_the_record_it_names', (_case, text, records, target) => {
   expect(jumpTarget(records, spellingsOf(text))).toEqual(target);
 });
+
+test.each<[string, boolean]>([['off', false], ['on', true]])(
+  'searchReads__when_the_retired_switch_is_%s__then_the_typed_id_is_asked_for_whether_or_not_its_record_is_retired', (_case, retired) => {
+    expect(searchReads('d-t-9001', retired).found).toEqual({ id: ['d-t-9001', 'D-T-9001', 'D-t-9001'], retired: true });
+  });

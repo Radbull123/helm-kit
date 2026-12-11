@@ -75,6 +75,14 @@ function mostUsedFirst(counts: ReadonlyMap<string, number>): readonly string[] {
   return [...counts.keys()].sort((first, second) => (counts.get(second) ?? 0) - (counts.get(first) ?? 0) || (first < second ? -1 : 1));
 }
 
+const RETIRED_ROW = 'Retired';
+const SHOW_RETIRED_CHIP = 'show retired';
+
+/** The one switch that shows retired records: a single chip, active when they are shown, with a count when the caller has one. */
+export function retiredRow(on: boolean, href: string, count?: number): ChipRow {
+  return { label: RETIRED_ROW, chips: [{ text: SHOW_RETIRED_CHIP, href, active: on, count }] };
+}
+
 /** The Label chips: each label the records carry, counted, and the chosen one even when none carries it; no row when there is none to offer. */
 export function labelRow(chosen: string, records: readonly RecordSummary[] | undefined, hrefFor: (label: string) => string): ChipRow | null {
   const counts = records === undefined ? undefined : labelCounts(records);

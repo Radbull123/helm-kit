@@ -1,7 +1,7 @@
 // The decisions list: what its address offers, the rows and counted filters it asks the API for, its chips and the rows it shows.
 import type { DecisionListQuery } from '../api/resources';
-import { countBy, facetsOf, labelRow, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
-import { addressOf, hrefOf, LABEL_FIELD, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { countBy, facetsOf, labelRow, retiredRow, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
+import { addressOf, hrefOf, LABEL_FIELD, RETIRED_FIELD, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { DECISION_COLUMNS, sortValuesOf } from '../lists/listColumns';
 import { authorGroup, AUTHOR_GROUPS, DECISION_STATE_STATUSES, DECISION_STATES, decisionState, type DecisionState } from '../lists/recordGroups';
 import { DECISIONS_PATH } from '../paths';
@@ -14,6 +14,7 @@ export const DECISIONS_ADDRESS = {
   q: { kind: 'text' },
   sort: { kind: 'choice', values: sortValuesOf(DECISION_COLUMNS), fallback: DEFAULT_DECISION_SORT },
   limit: { kind: 'switch', on: SHOW_ALL },
+  retired: RETIRED_FIELD,
   label: LABEL_FIELD,
 } as const satisfies AddressSpec;
 export type DecisionsChosen = Chosen<typeof DECISIONS_ADDRESS>;
@@ -28,6 +29,7 @@ export function requestsOf(chosen: DecisionsChosen): CountedRequests<DecisionLis
     status: chosen.state === '' ? undefined : [...DECISION_STATE_STATUSES[chosen.state]],
     by: chosen.by || undefined,
     q: chosen.q || undefined,
+    retired: chosen.retired || undefined,
     sort: chosen.sort,
     label: chosen.label || undefined,
   };
@@ -54,6 +56,7 @@ export function chipsOf(chosen: DecisionsChosen, facets: FacetItems<DecisionFace
       state === '' ? facets.state?.length : states && (states[state] ?? 0))) },
     { label: BY_ROW, chips: [chip(ANYONE_CHIP, { by: '' }, chosen.by === '', undefined),
       ...AUTHOR_GROUPS.map((group) => chip(group, { by: group }, chosen.by === group, authors && (authors[group] ?? 0)))] },
+    retiredRow(chosen.retired, hrefWith({ retired: !chosen.retired })),
     ...(labels === null ? [] : [labels]),
   ];
 }

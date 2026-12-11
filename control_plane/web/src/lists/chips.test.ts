@@ -4,11 +4,12 @@ import type { RecordReply } from '../api/resources';
 import { boardToolbar, BOARD_ADDRESS } from '../board/boardView';
 import { chipsOf as decisionChips, DECISIONS_ADDRESS } from '../decisions/decisionsView';
 import { chipsOf as questionChips, QUESTIONS_ADDRESS } from '../questions/questionsView';
+import { searchChips, SEARCH_ADDRESS } from '../search/searchView';
 import { reply } from '../record/replyFixtures';
 import { chipsOf as waitingChips, WAITING_ADDRESS } from '../waiting/waitingView';
 import { entry } from '../waiting/waitingFixtures';
 import { labelRow, type ChipRow } from './facets';
-import { readChosen } from './listAddress';
+import { readChosen, SWITCH_ON } from './listAddress';
 
 const QUESTIONS = readChosen({}, QUESTIONS_ADDRESS);
 const QUESTIONS_CHOOSING_NONE = readChosen({ priority: 'none' }, QUESTIONS_ADDRESS);
@@ -99,4 +100,16 @@ test.each<[string, readonly ChipRow[], readonly (readonly [string, string])[]]>(
     [['all', '/waiting?priority=P1'], ['oauth2', '/waiting?priority=P1&label=oauth2']]],
 ])('chipsOf__when_a_label_is_chosen_beside_another_filter_on_%s__then_the_label_row_s_chips_change_only_the_label', (_case, rows, hrefs) => {
   expect(rows.find((row) => row.label === 'Label')?.chips.map((chip) => [chip.text, chip.href])).toEqual(hrefs);
+});
+
+test.each<[string, readonly ChipRow[], string]>([
+  ['a board with the switch on and a status', boardToolbar('billing', readChosen({ status: 'blocked', retired: SWITCH_ON }, BOARD_ADDRESS), undefined, undefined),
+    '/modules/billing/board?status=blocked'],
+  ['questions with a label', questionChips(readChosen({ label: 'oauth2' }, QUESTIONS_ADDRESS), {}, []), '/questions?retired=1&label=oauth2'],
+  ['decisions with words', decisionChips(readChosen({ q: 'fax' }, DECISIONS_ADDRESS), {}), '/decisions?q=fax&retired=1'],
+  ['waiting with a priority and an opened item', waitingChips(readChosen({ priority: 'P1', open: 'Q-x' }, WAITING_ADDRESS), {}),
+    '/waiting?priority=P1&retired=1'],
+  ['search with words', searchChips(readChosen({ q: 'fax' }, SEARCH_ADDRESS)), '/search?q=fax&retired=1'],
+])('retiredRow__when_%s__then_its_chip_links_to_the_same_address_with_only_the_switch_flipped', (_case, rows, href) => {
+  expect(rows.find((row) => row.label === 'Retired')?.chips.map((chip) => [chip.text, chip.href])).toEqual([['show retired', href]]);
 });

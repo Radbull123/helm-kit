@@ -1,7 +1,7 @@
 // The questions list: what its address offers, the rows and counted filters it asks the API for, and its chips.
 import type { QuestionListQuery } from '../api/resources';
-import { countBy, facetsOf, labelRow, offeredModules, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
-import { addressOf, hrefOf, LABEL_FIELD, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { countBy, facetsOf, labelRow, offeredModules, retiredRow, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
+import { addressOf, hrefOf, LABEL_FIELD, RETIRED_FIELD, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { QUESTION_COLUMNS, sortValuesOf } from '../lists/listColumns';
 import { isBlocking, isOpenQuestion, NO_PRIORITY, OPEN_QUESTION_STATUSES, PRIORITY_GROUPS, priorityGroup } from '../lists/recordGroups';
 import { QUESTIONS_PATH } from '../paths';
@@ -16,6 +16,7 @@ export const QUESTIONS_ADDRESS = {
   blocking: { kind: 'switch', on: SWITCH_ON },
   q: { kind: 'text' },
   sort: { kind: 'choice', values: sortValuesOf(QUESTION_COLUMNS), fallback: DEFAULT_QUESTION_SORT },
+  retired: RETIRED_FIELD,
   label: LABEL_FIELD,
 } as const satisfies AddressSpec;
 export type QuestionsChosen = Chosen<typeof QUESTIONS_ADDRESS>;
@@ -34,6 +35,7 @@ export function requestsOf(chosen: QuestionsChosen): CountedRequests<QuestionLis
     priority: chosen.priority || undefined,
     blocking: chosen.blocking || undefined,
     q: chosen.q || undefined,
+    retired: chosen.retired || undefined,
     sort: chosen.sort,
     label: chosen.label || undefined,
   };
@@ -69,6 +71,7 @@ export function chipsOf(chosen: QuestionsChosen, facets: FacetItems<QuestionFace
       ...priorityGroups.map((group) => chip(group, { priority: group }, chosen.priority === group, priorities && (priorities[group] ?? 0)))] },
     { label: BLOCKS_ROW, chips: [chip(ANY_CHIP, { blocking: false }, !chosen.blocking, undefined),
       chip(BLOCKS_CHIP, { blocking: true }, chosen.blocking, blocking && (blocking[BLOCKS_CHIP] ?? 0))] },
+    retiredRow(chosen.retired, hrefWith({ retired: !chosen.retired })),
     ...(labels === null ? [] : [labels]),
   ];
 }

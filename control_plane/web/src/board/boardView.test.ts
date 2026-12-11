@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import type { RecordReply } from '../api/resources';
 import { readChosen } from '../lists/listAddress';
 import { reply } from '../record/replyFixtures';
-import { BOARD_ADDRESS, boardToolbar, columnsOf, iterationsOf, switchedRetired, type BoardChosen } from './boardView';
+import { BOARD_ADDRESS, boardToolbar, columnsOf, iterationsOf } from './boardView';
 
 function task(id: string, status: string, iteration?: unknown): RecordReply {
   return reply('task', iteration === undefined ? {} : { iteration }, { id, status });
@@ -26,15 +26,6 @@ test.each<[string, readonly RecordReply[], readonly string[]]>([
     task('BIL-901', 'pending', 'I1')], ['3', 'I1']],
 ])('iterationsOf__when_the_tasks_let_through_are_those_of_%s__then_the_chips_are_their_sorted_iterations', (_case, tasks, chips) => {
   expect(iterationsOf(tasks)).toEqual(chips);
-});
-
-test.each<[string, BoardChosen, BoardChosen]>([
-  ['the retired iteration chosen', { status: '', iteration: 'retired', retired: true, sort: 'priority', label: '' },
-    { status: '', iteration: '', retired: false, sort: 'priority', label: '' }],
-  ['another iteration chosen', { status: 'done', iteration: 'I1', retired: true, sort: 'id', label: '' },
-    { status: 'done', iteration: 'I1', retired: false, sort: 'id', label: '' }],
-])('switchedRetired__when_turned_off_with_%s__then_only_a_retired_iteration_is_dropped', (_case, chosen, switched) => {
-  expect(switchedRetired(chosen)).toEqual(switched);
 });
 
 test('boardToolbar__when_the_default_choice_is_shown__then_its_chips_that_keep_the_default_link_to_the_bare_board', () => {

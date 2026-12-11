@@ -1,8 +1,8 @@
 // The waiting list on screen: what its address offers, the reads it asks the API for, its chips, the opened item and its
 // neighbours, how long an item has waited and what the owner is asked. Which records wait, and why, is the server's.
 import type { RecordKind, RecordReply, WaitingEntry, WaitingListQuery, WaitingReason } from '../api/resources';
-import { countBy, labelRow, offeredModules, withoutFilter, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
-import { addressOf, hrefOf, LABEL_FIELD, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { countBy, labelRow, offeredModules, retiredRow, withoutFilter, type Chip, type ChipRow, type CountedRequests, type FacetItems } from '../lists/facets';
+import { addressOf, hrefOf, LABEL_FIELD, RETIRED_FIELD, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { NO_PRIORITY, PRIORITY_GROUPS, priorityGroup } from '../lists/recordGroups';
 import { WAITING_PATH } from '../paths';
 import { textSectionsOf } from '../record/recordFacts';
@@ -19,6 +19,7 @@ export const WAITING_ADDRESS = {
   priority: { kind: 'choice', values: PRIORITY_GROUPS, fallback: '' },
   order: { kind: 'choice', values: WAITING_ORDERS, fallback: DEFAULT_ORDER },
   open: { kind: 'name' },
+  retired: RETIRED_FIELD,
   label: LABEL_FIELD,
 } as const satisfies AddressSpec;
 export type WaitingChosen = Chosen<typeof WAITING_ADDRESS>;
@@ -34,7 +35,7 @@ const ORDER_ROW = 'Order';
 const EVERY_TYPE_CHIP = 'All';
 const ALL_CHIP = 'all';
 
-/** The rows' read and each counted filter's: the type chips count every waiting record, module and priority leave out only
+/** The rows' read and each counted filter's: the type chips count every waiting record the retired switch lets through, module and priority leave out only
  * their own filter and need no order, and the label chips leave out the label: with none chosen they keep the order and so
  * share the rows' read, with one chosen they drop the order too and, with no other filter, share the type chips' read. */
 export function requestsOf(chosen: WaitingChosen): CountedRequests<WaitingListQuery, WaitingFacet> {
@@ -42,10 +43,11 @@ export function requestsOf(chosen: WaitingChosen): CountedRequests<WaitingListQu
     reason: chosen.type.length > 0 ? [...chosen.type] : undefined,
     module: chosen.module || undefined,
     priority: chosen.priority || undefined,
+    retired: chosen.retired || undefined,
     sort: SORT_OF_ORDER[chosen.order],
     label: chosen.label || undefined,
   };
-  return { rows, facets: { type: {}, module: withoutFilter(rows, 'module', 'sort'), priority: withoutFilter(rows, 'priority', 'sort'),
+  return { rows, facets: { type: { retired: rows.retired }, module: withoutFilter(rows, 'module', 'sort'), priority: withoutFilter(rows, 'priority', 'sort'),
     label: chosen.label ? withoutFilter(rows, 'label', 'sort') : withoutFilter(rows, 'label') } };
 }
 
@@ -78,6 +80,7 @@ export function chipsOf(chosen: WaitingChosen, facets: FacetItems<WaitingFacet, 
     { label: PRIORITY_ROW, chips: [chip(ALL_CHIP, { priority: '' }, chosen.priority === ''),
       ...priorityGroups.map((group) => chip(group, { priority: group }, chosen.priority === group, priorities && (priorities[group] ?? 0)))] },
     { label: ORDER_ROW, chips: WAITING_ORDERS.map((order) => chip(order, { order }, chosen.order === order)) },
+    retiredRow(chosen.retired, waitingHref(chosen, { retired: !chosen.retired })),
     ...(labels === null ? [] : [labels]),
   ];
 }

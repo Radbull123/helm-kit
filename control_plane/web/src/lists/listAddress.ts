@@ -9,6 +9,8 @@ export const SWITCH_ON = '1';
 export const LABEL_FORM = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** The address field every list screen reads its label from. */
 export const LABEL_FIELD = { kind: 'label' } as const;
+/** The address field every list screen reads its retired switch from. */
+export const RETIRED_FIELD = { kind: 'switch', on: SWITCH_ON } as const;
 
 export type AddressField =
   | { readonly kind: 'choice'; readonly values: readonly string[]; readonly fallback: string }

@@ -33,8 +33,9 @@ const OPENED_ROW_LOOK = `${ROW_BASE} border-l-accent bg-accent-bg`;
 const route = useRoute();
 const router = useRouter();
 const chosen = computed(() => readChosen(route.query, WAITING_ADDRESS));
-// Every waiting record: the same key as the type chips' read and the top bar's count, so it is asked once.
-const { value: every } = useResource(() => waitingResource({}));
+// Every waiting record: the same key as the type chips' read and the top bar's count, so it is asked once. With the switch
+// off this is `{}`, the top bar's key; with it on, `{ retired: true }`, the type chips' key, so it adds no read.
+const { value: every } = useResource(() => waitingResource({ retired: chosen.value.retired || undefined }));
 // A module no waiting record has is never sent: it is held back until the list says, then dropped from the address.
 const sentModule = computed(() => offeredModule(chosen.value.module, [], every.value?.items.map((entry) => entry.record)));
 const asked = computed<WaitingChosen>(() => ({ ...chosen.value, module: sentModule.value ?? '' }));
