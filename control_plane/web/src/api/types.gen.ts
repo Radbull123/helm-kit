@@ -1125,7 +1125,7 @@ export interface operations {
                 status?: string[];
                 by?: ("owner" | "product" | "lead" | "default" | "inferred") | null;
                 q?: string | null;
-                /** @description Records holding a value in any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well; on the waiting list it reads the record each entry shows. */
+                /** @description Records holding a value in any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well. */
                 retired?: boolean;
                 /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
                 label?: string | null;
@@ -2096,7 +2096,7 @@ export interface operations {
                 priority?: ("P0" | "P1" | "P2" | "P3" | "none") | null;
                 blocking?: boolean | null;
                 q?: string | null;
-                /** @description Records holding a value in any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well; on the waiting list it reads the record each entry shows. */
+                /** @description Records holding a value in any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well. */
                 retired?: boolean;
                 /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
                 label?: string | null;
@@ -2227,7 +2227,7 @@ export interface operations {
             query?: {
                 id?: string[];
                 q?: string | null;
-                /** @description Records holding a value in any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well; on the waiting list it reads the record each entry shows. */
+                /** @description Records holding a value in any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well. */
                 retired?: boolean;
                 limit?: number | null;
             };
@@ -2337,7 +2337,7 @@ export interface operations {
                 module?: string | null;
                 status?: string[];
                 iteration?: string | null;
-                /** @description Records holding a value in any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well; on the waiting list it reads the record each entry shows. */
+                /** @description Records holding a value in any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well. */
                 retired?: boolean;
                 /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
                 label?: string | null;

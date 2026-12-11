@@ -20,6 +20,7 @@ ESCALATIONS = 3  # Q-billing-9001, E-9003 and Q-billing-9011
 TYPE_CHIPS = 7  # All, and each of the six reasons, every one counting a record
 ROWS = "a[id^='r-']"
 ASKED = "What you are asked"
+RETIRED_PARTS = ("retired", "stale", "2026-12-10", "claude-code", "D-T-9001")  # the mark line's parts, as record_memory.py writes them
 
 
 def test_waiting_screen__when_opened_at_its_address__then_vue_draws_it_from_the_list_the_server_filtered(
@@ -54,6 +55,10 @@ def test_waiting_screen__when_opened_at_its_address__then_vue_draws_it_from_the_
 
     page.goto(f"{origin}/waiting?open=Q-billing-9002")
     expect(ask.get_by_role("link", name="Your verdict ↗")).to_have_attribute("href", "/reply/Q-billing-9002", timeout=WAIT_MS)
+
+    page.goto(f"{origin}/waiting?retired=1")  # a retired record kept shows its mark in the row's meta line
+    for part in RETIRED_PARTS:
+        expect(page.locator("#r-Q-billing-9013")).to_contain_text(part, timeout=WAIT_MS)
 
     page.goto(f"{origin}/waiting?module=nothing")
     expect(page).to_have_url(f"{origin}/waiting", timeout=WAIT_MS)

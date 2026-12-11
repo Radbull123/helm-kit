@@ -35,6 +35,7 @@ def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_
         expect(column.get_by_role("article")).to_have_count(count, timeout=WAIT_MS)
         expect(column.locator("header")).to_contain_text(str(count))
     expect(page.get_by_role("article", name="BIL-903")).to_contain_text("1 decision · 1 open question")
+    expect(page.get_by_role("article", name="BIL-911")).to_have_count(0)  # the retired task is the one hidden: the Done count alone would not say which
     page.get_by_role("group", name="Retired").get_by_role("link", name="show retired").click()
     expect(page).to_have_url(re.compile(r"[?&]retired=1(&|$)"))
     expect(page.get_by_role("region", name="done").get_by_role("article")).to_have_count(3, timeout=WAIT_MS)
@@ -67,7 +68,7 @@ def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_
     expect(retired_item).to_contain_text("stale")
     expect(page.locator("table tr", has_text="Q-billing-9006")).to_have_count(0)
     show_retired = page.get_by_role("group", name="Retired").get_by_role("link", name="show retired")
-    expect(show_retired).to_contain_text("1")  # the one retired linked record it left out
+    expect(show_retired).to_have_text(re.compile(r"show retired\s*1$"))  # the one retired linked record it left out
     show_retired.click()
     expect(page.locator("table tr", has_text="Q-billing-9006")).to_have_count(1)
     page.goto(f"{origin}/tasks/BIL-903")  # no linked record is retired, so the page offers no switch
@@ -101,6 +102,11 @@ def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_
 
     page.goto(f"{origin}/search?q=d-t-9001")
     expect(page).to_have_url(f"{origin}/decisions/D-T-9001", timeout=WAIT_MS)
+    page.goto(f"{origin}/search?q=q-billing-9006")  # a retired record: the id read carries retired=true, or this would find nothing
+    expect(page).to_have_url(f"{origin}/questions/Q-billing-9006", timeout=WAIT_MS)
+    page.goto(f"{origin}/tasks/BIL-911")  # a retired record's own page marks it in the row under its heading
+    for part in RETIRED_PARTS:
+        expect(page.locator("h1 + div")).to_contain_text(part, timeout=WAIT_MS)
 
     page.goto(f"{origin}/modules/nothing/board")
     expect(page.locator("#app")).to_contain_text("Not found", timeout=WAIT_MS)

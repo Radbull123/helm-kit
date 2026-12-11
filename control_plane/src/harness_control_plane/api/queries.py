@@ -32,9 +32,9 @@ AuthorGroup = Literal[DECISION_AUTHORS]
 Limit = Annotated[int, Field(ge=1)]
 LabelText = Annotated[str, StringConstraints(pattern=LABEL_FORM, max_length=FILTER_TEXT_MAX)]
 LabelFilter = Annotated[LabelText | None, Field(description=LABEL_DESCRIPTION)]  # on the field itself, so the document keeps it
-RETIRED_DESCRIPTION = (f"Records holding a value in any of {', '.join(RETIRED_FIELDS)} are left out unless this is true, which keeps them as well; "
-                       "on the waiting list it reads the record each entry shows.")
-RetiredFilter = Annotated[bool, Field(description=RETIRED_DESCRIPTION)]
+RETIRED_RULE = f"Records holding a value in any of {', '.join(RETIRED_FIELDS)} are left out unless this is true, which keeps them as well"
+RetiredFilter = Annotated[bool, Field(description=f"{RETIRED_RULE}.")]
+WaitingRetiredFilter = Annotated[bool, Field(description=f"{RETIRED_RULE}; on the waiting list it reads the record each entry shows.")]
 
 
 def both_directions(keys: Iterable[str]) -> tuple[str, ...]:
@@ -98,6 +98,6 @@ class WaitingQuery(FrozenModel):
     reason: Annotated[list[WaitingReason], Field(max_length=FILTER_VALUES_MAX)] = []
     module: FilterText | None = None
     priority: PriorityGroup | None = None
-    retired: RetiredFilter = False
+    retired: WaitingRetiredFilter = False
     label: LabelFilter = None
     sort: WaitingSort = "priority"

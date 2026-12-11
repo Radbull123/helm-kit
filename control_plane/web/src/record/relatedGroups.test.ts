@@ -15,7 +15,7 @@ test('groupsOf__when_related_records_come_in_any_order__then_they_are_grouped_in
   ]);
 });
 
-test('groupsOf__when_the_switch_is_off_or_on__then_retired_linked_records_are_left_out_or_kept_and_an_emptied_group_is_dropped', () => {
+test('groupsOf__when_the_switch_is_off_or_on__then_the_linked_records_listed_are_those_the_switch_lets_through', () => {
   const related = [
     relatedRecord('questions', 'Q-billing-9003', '2026-03-03T09:00:00Z'),
     { ...relatedRecord('questions', 'Q-billing-9006', '2026-03-06T09:00:00Z'), fields: RETIRED_MARK },
