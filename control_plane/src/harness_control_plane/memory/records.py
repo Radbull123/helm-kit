@@ -13,10 +13,12 @@ from harness_control_plane.memory.rectag import own_tag_of
 from harness_control_plane.memory.redact import scrub, scrub_value
 from harness_control_plane.memory.sources import FileMemo, Source, SourceKind, list_sources
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, AnswerNote, Kind, Record, Section
+from harness_control_plane.services.memory_port import (OWN_SECTION_OF_KIND, RETIRED_ACCEPTANCE_FIELD, RETIRED_FIELDS, AnswerNote,
+                                                        Kind, Record, Section)
 
 FRONT_MATTER_FENCE = "---"
-TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids", "labels", "severity")
+TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids", "labels", "severity",
+             *RETIRED_FIELDS, RETIRED_ACCEPTANCE_FIELD)
 RECORD_SOURCE_KINDS = ("question", "decision", "escalation", "evidence", "action")
 FRONT_LINE = re.compile(r"^([a-z_]+):\s*(.*)$")
 STATEMENT_SECTION = OWN_SECTION_OF_KIND["decision"]

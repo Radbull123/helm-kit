@@ -8,7 +8,8 @@ from typing import Literal
 from pydantic import Field, JsonValue
 
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.services.memory_port import MENTIONED_IN, RELATION_OF_KIND, CreatedSource, Kind
+from harness_control_plane.services.memory_port import (MENTIONED_IN, RELATION_OF_KIND, RETIRED_ACCEPTANCE_FIELD, RETIRED_FIELDS,
+                                                        CreatedSource, Kind)
 
 # Built from the index's own relation names, so a relation the index adds is never refused as a 500.
 RELATION_NAMES = (*RELATION_OF_KIND.values(), MENTIONED_IN)
@@ -27,6 +28,11 @@ class AcceptanceRef(FrozenModel):
                                   "record's own module, else the first by natural id.")
 
 
+FIELDS_DESCRIPTION = ("Every front-matter field as written, provenance included, scrubbed. A retired record carries "
+                      f"{', '.join(RETIRED_FIELDS)}; a task also carries {RETIRED_ACCEPTANCE_FIELD}, a map from each acceptance id it "
+                      "retired to the same four.")
+
+
 class RecordSummary(RecordRef):
     module: str
     title: str | None = Field(description="The title the record writes, or null when it writes none; a decision whose heading only "
@@ -36,7 +42,7 @@ class RecordSummary(RecordRef):
     recorded_at: str | None
     created_at: str | None
     created_source: CreatedSource
-    fields: dict[str, JsonValue] = Field(description="Every front-matter field as written, provenance included, scrubbed.")
+    fields: dict[str, JsonValue] = Field(description=FIELDS_DESCRIPTION)
 
 
 class RelatedRecord(RecordSummary):

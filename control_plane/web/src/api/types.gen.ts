@@ -681,7 +681,7 @@ export interface components {
             created_source: "recorded_at" | "git" | "evidence" | "none";
             /**
              * Fields
-             * @description Every front-matter field as written, provenance included, scrubbed.
+             * @description Every front-matter field as written, provenance included, scrubbed. A retired record carries retired_reason, retired_at, retired_by, retired_decision; a task also carries retired_acceptance, a map from each acceptance id it retired to the same four.
              */
             fields: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -729,7 +729,7 @@ export interface components {
             created_source: "recorded_at" | "git" | "evidence" | "none";
             /**
              * Fields
-             * @description Every front-matter field as written, provenance included, scrubbed.
+             * @description Every front-matter field as written, provenance included, scrubbed. A retired record carries retired_reason, retired_at, retired_by, retired_decision; a task also carries retired_acceptance, a map from each acceptance id it retired to the same four.
              */
             fields: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -1125,6 +1125,8 @@ export interface operations {
                 status?: string[];
                 by?: ("owner" | "product" | "lead" | "default" | "inferred") | null;
                 q?: string | null;
+                /** @description Records carrying any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well; on the waiting list it reads the record each entry shows. */
+                retired?: boolean;
                 /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
                 label?: string | null;
                 sort?: ("id" | "status" | "created" | "by" | "question" | "title" | "-id" | "-status" | "-created" | "-by" | "-question" | "-title") | null;
@@ -2094,6 +2096,8 @@ export interface operations {
                 priority?: ("P0" | "P1" | "P2" | "P3" | "none") | null;
                 blocking?: boolean | null;
                 q?: string | null;
+                /** @description Records carrying any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well; on the waiting list it reads the record each entry shows. */
+                retired?: boolean;
                 /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
                 label?: string | null;
                 sort?: ("id" | "status" | "created" | "priority" | "blocking" | "module" | "task" | "title" | "-id" | "-status" | "-created" | "-priority" | "-blocking" | "-module" | "-task" | "-title") | null;
@@ -2223,6 +2227,8 @@ export interface operations {
             query?: {
                 id?: string[];
                 q?: string | null;
+                /** @description Records carrying any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well; on the waiting list it reads the record each entry shows. */
+                retired?: boolean;
                 limit?: number | null;
             };
             header?: never;
@@ -2331,7 +2337,8 @@ export interface operations {
                 module?: string | null;
                 status?: string[];
                 iteration?: string | null;
-                retired?: boolean | null;
+                /** @description Records carrying any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well; on the waiting list it reads the record each entry shows. */
+                retired?: boolean;
                 /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
                 label?: string | null;
                 sort?: ("priority" | "created" | "-created" | "id" | "-id") | null;
@@ -2462,6 +2469,8 @@ export interface operations {
                 reason?: ("escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision")[];
                 module?: string | null;
                 priority?: ("P0" | "P1" | "P2" | "P3" | "none") | null;
+                /** @description Records carrying any of retired_reason, retired_at, retired_by, retired_decision are left out unless this is true, which keeps them as well; on the waiting list it reads the record each entry shows. */
+                retired?: boolean;
                 /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
                 label?: string | null;
                 sort?: "priority" | "since" | "-since";

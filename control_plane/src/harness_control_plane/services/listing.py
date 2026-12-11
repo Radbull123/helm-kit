@@ -102,8 +102,9 @@ def iteration_is(iteration: str) -> Predicate:
     return lambda record: iteration_text(record.front.get("iteration")) == iteration
 
 
-def retired_is(retired: bool) -> Predicate:
-    return lambda record: is_retired(record) == retired
+def retired_kept(retired: bool) -> Predicate:
+    """`retired=false`, the default, leaves out every record carrying a retired mark; `true` keeps them as well."""
+    return lambda record: retired or not is_retired(record)
 
 
 def priority_is(group: str) -> Predicate:
@@ -126,15 +127,15 @@ def id_in(ids: list[str]) -> Predicate:
     return lambda record: record.id in ids
 
 
-TASK_RULES = ListingRules(filters={"module": module_is, "status": status_in, "iteration": iteration_is, "retired": retired_is,
+TASK_RULES = ListingRules(filters={"module": module_is, "status": status_in, "iteration": iteration_is, "retired": retired_kept,
                                   "label": carries_label},
                           sorts=TASK_COLUMNS)
 QUESTION_RULES = ListingRules(filters={"module": module_is, "status": status_in, "priority": priority_is,
-                                       "blocking": blocking_is, "q": words_in_title,
+                                       "blocking": blocking_is, "q": words_in_title, "retired": retired_kept,
                                        "label": carries_label}, sorts=QUESTION_COLUMNS)
-DECISION_RULES = ListingRules(filters={"status": status_in, "by": decided_by, "q": words_in_title,
+DECISION_RULES = ListingRules(filters={"status": status_in, "by": decided_by, "q": words_in_title, "retired": retired_kept,
                                         "label": carries_label}, sorts=DECISION_COLUMNS)
-RECORD_RULES = ListingRules(filters={"id": id_in, "q": words_in_title})
+RECORD_RULES = ListingRules(filters={"id": id_in, "q": words_in_title, "retired": retired_kept})
 NO_RULES = ListingRules()
 
 

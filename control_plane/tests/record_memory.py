@@ -14,6 +14,9 @@ LONG_TEXT = "word " * 1399 + "words"  # 7,000 characters
 # Author and committer time of the fixture's one commit, so the task's created_at is known.
 FIXED_DATE_ENVIRON = {"GIT_AUTHOR_DATE": "2026-02-01T08:00:00Z", "GIT_COMMITTER_DATE": "2026-02-01T08:00:00Z"}
 TASK_CREATED_AT = "2026-02-01T08:00:00Z"
+# The four fields `harness retire` writes, every value invented: a record file carries them as front matter, a feature as keys of its roadmap object.
+RETIRED_MARK = {"retired_reason": "stale", "retired_at": "2026-12-10T09:30:12.345Z", "retired_by": "claude-code",
+                "retired_decision": "D-T-9001"}
 
 
 # D-T-9002 writes no title: its heading is its statement on one line. The statement runs over two lines, with a doubled
@@ -75,8 +78,10 @@ PLACEHOLDER = "[email]"
 KEY_PLACEHOLDER = "[token]"
 # An invented digit run stored as a JSON number, which the scrub replaces with [number].
 NUMBER_SECRET = 900190019001
-SCRUB_ROADMAP = {"module": SECRET, "features": [{"id": "BIL-901", "title": f"Send the invoice to {SECRET}", "status": SECRET,
-                                                 "priority": NUMBER_SECRET}]}  # 1 roadmap module, 2 title, 3 status, 21 a number
+SCRUB_ROADMAP = {"module": SECRET, "features": [{
+    "id": "BIL-901", "title": f"Send the invoice to {SECRET}", "status": SECRET,  # 1 roadmap module, 2 title, 3 status
+    "priority": NUMBER_SECRET,  # 21 a number
+    "retired_acceptance": {"AC-billing-9": {"retired_by": SECRET}}}]}  # 26 a retired acceptance entry's writer (the feature stays live)
 REPLACED_DECISION = f"D-T-9002 {SECRET}"  # the decision a correction replaces, shown as the answer's replaced one
 # A front-matter key is only [a-z_], so no email fits there: an invented key-shaped token, which the scrub replaces with [token].
 KEY_SECRET = "pk_" + "inventedkey" * 2

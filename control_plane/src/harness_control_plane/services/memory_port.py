@@ -16,6 +16,10 @@ CreatedSource = Literal["recorded_at", "git", "evidence", "none"]
 
 RELATION_OF_KIND: dict[Kind, str] = {"task": "tasks", "question": "questions", "decision": "decisions", "escalation": "escalations", "evidence": "evidence", "action": "actions"}
 MENTIONED_IN = "mentioned_in"
+# The four fields `harness retire` writes: front-matter keys of a record file, keys of a feature's roadmap object; a holder also keeps
+# `retired_acceptance`, a map from each acceptance id it retired to the same four.
+RETIRED_FIELDS = ("retired_reason", "retired_at", "retired_by", "retired_decision")
+RETIRED_ACCEPTANCE_FIELD = "retired_acceptance"
 # An acceptance id inside any text, ending on a word character so a full stop or a bracket after it stays out.
 ACCEPTANCE_ID_IN_TEXT = re.compile(r"\bAC-[\w.-]*\w")
 OWN_SECTION_OF_KIND = {"question": "What the team would do", "escalation": "Recommendation", "decision": "Decision"}

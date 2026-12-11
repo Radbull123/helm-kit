@@ -16,7 +16,8 @@ from kit.tests.helm_kit_runs import make_repo
 
 TASK_FIELDS = {"iteration": "I1", "priority": 2, "depends_on": [], "decision_refs": ["D-T-9001"], "passes_review": False,
                "acceptance": ["Every invoice carries a yearly number"], "legacy_ids": [], "labels": None, "severity": None,
-               "iteration_goal": LONG_GOAL}
+               "retired_reason": None, "retired_at": None, "retired_by": None, "retired_decision": None,
+               "retired_acceptance": None, "iteration_goal": LONG_GOAL}
 QUESTION_FIELDS = {"id": "Q-billing-9001", "status": "answered", "module": "billing", "priority": "P1", "blocking": "true",
                    "feature": "BIL-901", "tags": ["numbering", "invoices"], "recorded_at": "2026-03-01T09:00:00Z",
                    "recorded_by": "claude-code", "source": "chat 2026-03-01", "place": "archive"}

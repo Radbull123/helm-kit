@@ -100,6 +100,8 @@ FILTERED = [
     pytest.param({"module": "../x"}, [], id="a module that looks like a path"),
     pytest.param({"label": "owner-only"}, ["Q-billing-9001", "Q-shipping-9001"],
                  id="a label the shown record carries and its escalation does not"),
+    pytest.param({"priority": "P2"}, ["Q-shipping-9003"], id="a marked owner question left out by default"),
+    pytest.param({"priority": "P2", "retired": True}, ["Q-shipping-9003", "Q-billing-9013"], id="the marked one kept when retired is true"),
 ]
 
 

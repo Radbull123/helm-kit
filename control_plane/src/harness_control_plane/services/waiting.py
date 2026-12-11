@@ -10,7 +10,7 @@ from harness_control_plane.api.owner_replies import OPEN_QUESTION, ReplyTargetRe
 from harness_control_plane.api.replies import RecordRef, WaitingEntry, WaitingReason, WaitingReply
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.listing import (FilterRule, ListingRules, SortColumn, carries_label, listed, module_is,
-                                                    priority_is)
+                                                    priority_is, retired_kept)
 from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, Kind, MemoryIndex, MemoryReader, Record, text_list
 from harness_control_plane.services.record_keys import (PENDING_REVIEW, created_day, is_open_question,
                                                         priority_group_rank)
@@ -144,7 +144,7 @@ def priority_then_oldest(waiting: Waiting) -> tuple[int, bool, str]:
 
 WAITING_RULES = ListingRules(
     filters={"reason": reason_in, "module": of_record(module_is), "priority": of_record(priority_is),
-             "label": of_record(carries_label)},
+             "retired": of_record(retired_kept), "label": of_record(carries_label)},
     sorts={"priority": SortColumn(key=priority_then_oldest),
            "since": SortColumn(key=since_day, is_empty=lambda waiting: not since_day(waiting))},
 )

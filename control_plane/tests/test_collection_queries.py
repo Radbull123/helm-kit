@@ -25,7 +25,7 @@ def ids_of(reply) -> list[str]:
     return [item["id"] for item in reply.json().get("items", [])]
 
 
-def test_records__when_asked_with_no_parameter__then_it_lists_every_record_in_memory_order_each_as_its_address_answers_it(
+def test_records__when_asked_with_no_parameter__then_it_lists_every_record_not_retired_in_memory_order_each_as_its_address_answers_it(
     list_project
 ):
     client = api_client(list_project)
@@ -71,10 +71,20 @@ FILTERED = [
     pytest.param("/api/tasks", {"iteration": "I1"}, ["BIL-901", "BIL-902", "BIL-905", "BIL-9010", "SHP-901"],
                  id="tasks of an iteration written as text, none without one"),
     pytest.param("/api/tasks", {"iteration": "3"}, ["BIL-907"], id="tasks of an iteration written as a number"),
-    pytest.param("/api/tasks", {"retired": True}, ["BIL-906"], id="retired tasks"),
     pytest.param("/api/tasks", {"retired": False},
-                 ["BIL-901", "BIL-902", "BIL-903", "BIL-904", "BIL-905", "BIL-907", "BIL-908", "BIL-9010", "SHP-901"],
-                 id="tasks not retired, one with no iteration among them"),
+                 ["BIL-901", "BIL-902", "BIL-903", "BIL-904", "BIL-905", "BIL-906", "BIL-907", "BIL-908", "BIL-9010", "SHP-901"],
+                 id="tasks not retired: one in an iteration named retired and one with the four keys null among them"),
+    pytest.param("/api/tasks", {"status": "done"}, ["BIL-904", "BIL-906"], id="done tasks, the marked one left out by default"),
+    pytest.param("/api/tasks", {"status": "done", "retired": True}, ["BIL-904", "BIL-906", "BIL-911"],
+                 id="done tasks with retired kept: the marked one comes back"),
+    pytest.param("/api/tasks", {"iteration": "retired"}, ["BIL-906"], id="an iteration named retired retires nothing"),
+    pytest.param("/api/questions", {"priority": "P0"}, ["Q-billing-9001"], id="a marked question left out by default"),
+    pytest.param("/api/questions", {"priority": "P0", "retired": True}, ["Q-billing-9001", "Q-billing-9006"],
+                 id="a marked question kept when retired is true"),
+    pytest.param("/api/decisions", {"by": "lead", "retired": True}, ["D-L-9001", "D-L-9004", "D-L-9005"],
+                 id="a decision with a partial mark kept when retired is true"),
+    pytest.param("/api/records", {"id": "Q-billing-9006"}, [], id="a retired record asked by its id and no switch"),
+    pytest.param("/api/records", {"id": "Q-billing-9006", "retired": True}, ["Q-billing-9006"], id="the same id with retired true"),
     pytest.param("/api/tasks", {"module": "billing", "status": "blocked"}, ["BIL-903", "BIL-907", "BIL-908"],
                  id="tasks of a module in a status"),
     pytest.param("/api/tasks", {"module": "billing", "status": "review"}, [], id="filters that match nothing"),

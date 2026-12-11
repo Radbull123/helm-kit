@@ -7,11 +7,10 @@ from collections.abc import Callable
 from typing import Any
 
 from harness_control_plane.api.queries import NO_PRIORITY, PRIORITY_FILTERS
-from harness_control_plane.services.memory_port import Record, created_date
+from harness_control_plane.services.memory_port import RETIRED_FIELDS, Record, created_date
 
 TICKET_NUMBER = re.compile(r"^(.*?)(\d+)$")
 OWNER_DECISION_PREFIX = "D-T-"
-RETIRED_ITERATION = "retired"
 BLOCKING_WRITTEN = "true"  # front matter is read as text, so `blocking: true` arrives as the string
 OPEN_QUESTION_STATES = frozenset({"open", "partial"})
 PENDING_REVIEW = "pending-review"
@@ -97,8 +96,9 @@ def label_words(record: Record) -> frozenset[str]:
 
 
 def is_retired(record: Record) -> bool:
-    """A task in the `retired` iteration, compared as text; a task with no iteration is not retired."""
-    return record.front.get("iteration") == RETIRED_ITERATION
+    """Any of the four retired fields holds a value: the CLI writes all four, a hand edit may leave fewer and the record is
+    still retired; an iteration's name retires nothing."""
+    return any(front_text(record, name) for name in RETIRED_FIELDS)
 
 
 def iteration_text(value: Any) -> str | None:

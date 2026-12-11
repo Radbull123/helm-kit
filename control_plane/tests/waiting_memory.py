@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from control_plane.tests.record_memory import record_text
+from control_plane.tests.record_memory import RETIRED_MARK, record_text
 
 BILLING = "billing"
 SHIPPING = "shipping"
@@ -87,6 +87,9 @@ WAITING_RECORDS = [
                 "tags": "[owner-only]", "recorded_at": "2026-03-01T08:00:00Z"}),
     record_file(QUESTIONS, "Q-billing-9012", "Which printer is used?", {"status": "open", "module": BILLING,
                 "recorded_at": "2026-03-12T08:00:00Z"}),
+    # An owner question carrying a retired mark: the list leaves it out unless asked for.
+    record_file(QUESTIONS, "Q-billing-9013", "Who stamps the invoice?", {"status": "open", "module": BILLING, "tags": "[owner]",
+                "priority": "P2", "recorded_at": "2026-03-12T10:00:00Z", **RETIRED_MARK}),
     # A decision waiting for review.
     record_file(DECISIONS, "D-L-9003", "Invoices carry a due date", {"status": "pending-review", "module": BILLING,
                 "recorded_at": "2026-03-12T09:00:00Z"}, {"Decision": "Print a due date on every invoice."}),

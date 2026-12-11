@@ -8,6 +8,7 @@ from pydantic import Field, StringConstraints
 
 from harness_control_plane.api.replies import WaitingReason
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.services.memory_port import RETIRED_FIELDS
 
 DESCENDING_MARK = "-"
 # Each list's sort keys in its columns' order, which is the order the document's enums list them in.
@@ -31,6 +32,9 @@ AuthorGroup = Literal[DECISION_AUTHORS]
 Limit = Annotated[int, Field(ge=1)]
 LabelText = Annotated[str, StringConstraints(pattern=LABEL_FORM, max_length=FILTER_TEXT_MAX)]
 LabelFilter = Annotated[LabelText | None, Field(description=LABEL_DESCRIPTION)]  # on the field itself, so the document keeps it
+RETIRED_DESCRIPTION = (f"Records carrying any of {', '.join(RETIRED_FIELDS)} are left out unless this is true, which keeps them as well; "
+                       "on the waiting list it reads the record each entry shows.")
+RetiredFilter = Annotated[bool, Field(description=RETIRED_DESCRIPTION)]
 
 
 def both_directions(keys: Iterable[str]) -> tuple[str, ...]:
@@ -55,7 +59,7 @@ class TaskQuery(FrozenModel):
     module: FilterText | None = None
     status: FilterValues = []
     iteration: FilterText | None = None
-    retired: bool | None = None
+    retired: RetiredFilter = False
     label: LabelFilter = None
     sort: TaskSort | None = None
 
@@ -66,6 +70,7 @@ class QuestionQuery(FrozenModel):
     priority: PriorityGroup | None = None
     blocking: bool | None = None
     q: Words | None = None
+    retired: RetiredFilter = False
     label: LabelFilter = None
     sort: QuestionSort | None = None
 
@@ -74,6 +79,7 @@ class DecisionQuery(FrozenModel):
     status: FilterValues = []
     by: AuthorGroup | None = None
     q: Words | None = None
+    retired: RetiredFilter = False
     label: LabelFilter = None
     sort: DecisionSort | None = None
     limit: Limit | None = None
@@ -82,6 +88,7 @@ class DecisionQuery(FrozenModel):
 class RecordQuery(FrozenModel):
     id: FilterValues = []
     q: Words | None = None
+    retired: RetiredFilter = False
     limit: Limit | None = None
 
 
@@ -91,5 +98,6 @@ class WaitingQuery(FrozenModel):
     reason: Annotated[list[WaitingReason], Field(max_length=FILTER_VALUES_MAX)] = []
     module: FilterText | None = None
     priority: PriorityGroup | None = None
+    retired: RetiredFilter = False
     label: LabelFilter = None
     sort: WaitingSort = "priority"
