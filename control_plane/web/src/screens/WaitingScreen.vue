@@ -59,8 +59,8 @@ watch(() => chosen.value.open, (open) => {
 }, { flush: 'post' });
 
 function metaOf(entry: WaitingEntry): string {
-  const shown = entry.record;
-  return [shown.id, REASON_LABELS[entry.reason], waited(entry.waits_since, new Date()), isRetired(shown) ? retiredLine(shown.fields) : ''].filter((part) => part !== '').join(META_SEPARATOR);
+  const retired = isRetired(entry.record) ? retiredLine(entry.record.fields) : '';
+  return [entry.record.id, REASON_LABELS[entry.reason], waited(entry.waits_since, new Date()), retired].filter((part) => part !== '').join(META_SEPARATOR);
 }
 </script>
 
