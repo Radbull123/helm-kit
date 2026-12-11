@@ -151,6 +151,7 @@ def test_cli_runner__when_the_cli_s_output_holds_no_readable_result__then_the_at
 
     assert result.status == status
     assert "ended without a readable result" in result.reason
+    assert "nothing was written" not in result.reason
     assert TOOL_OUTPUT not in result.model_dump_json()
 
 
