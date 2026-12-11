@@ -17,7 +17,9 @@ import { useCountedList } from '../composables/useCountedList';
 import { useResource } from '../composables/useResource';
 import { offeredModule } from '../lists/facets';
 import { readChosen } from '../lists/listAddress';
+import { isRetired } from '../lists/recordGroups';
 import { priorityOf } from '../record/recordFacts';
+import { retiredLine } from '../record/recordLabels';
 import { shownTitle } from '../record/recordTitle';
 import { REASON_LABELS } from '../waiting/reasonLabels';
 import WaitingPane from '../waiting/WaitingPane.vue';
@@ -57,7 +59,8 @@ watch(() => chosen.value.open, (open) => {
 }, { flush: 'post' });
 
 function metaOf(entry: WaitingEntry): string {
-  return [entry.record.id, REASON_LABELS[entry.reason], waited(entry.waits_since, new Date())].filter((part) => part !== '').join(META_SEPARATOR);
+  const shown = entry.record;
+  return [shown.id, REASON_LABELS[entry.reason], waited(entry.waits_since, new Date()), isRetired(shown) ? retiredLine(shown.fields) : ''].filter((part) => part !== '').join(META_SEPARATOR);
 }
 </script>
 

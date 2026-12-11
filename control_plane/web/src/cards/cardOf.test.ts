@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, test } from 'vitest';
 import type { RecordKind, RecordReply, RelatedRecord } from '../api/resources';
-import { relatedRecord, reply } from '../record/replyFixtures';
+import { relatedRecord, reply, RETIRED_MARK } from '../record/replyFixtures';
 import { decisionCard, taskCard, type CardChip, type CardModel } from './cardOf';
 
 const CREATED_AT = '2026-02-01T08:00:00Z';
@@ -20,6 +20,10 @@ test.each<[string, RecordReply, string]>([
     related('questions', 'Q-billing-9001', 'question', 'open'), related('questions', 'Q-billing-9002', 'question', 'partial'),
     related('questions', 'Q-billing-9003', 'question', 'answered')] }),
   'Created 2026-02-01 · 2 decisions · 2 open questions'],
+  ['one live and one retired decision, one live and one retired open question', reply('task', {}, { created_at: CREATED_AT, related: [
+    related('decisions', 'D-L-9001', 'decision', 'active'), { ...related('decisions', 'D-L-9005', 'decision', 'active'), fields: RETIRED_MARK },
+    related('questions', 'Q-billing-9001', 'question', 'open'), { ...related('questions', 'Q-billing-9006', 'question', 'open'), fields: RETIRED_MARK }] }),
+  'Created 2026-02-01 · 1 decision · 1 open question'],
   ['no created day and one decision', reply('task', {}, { related: [related('decisions', 'D-L-9001', 'decision', 'active')] }), '1 decision'],
 ])('taskCard__when_the_task_has_%s__then_its_foot_names_each_count_leaving_out_a_zero', (_case, task, foot) => {
   expect(taskCard(task).foot).toBe(foot);
@@ -27,12 +31,16 @@ test.each<[string, RecordReply, string]>([
 
 test.each<[string, CardModel, readonly CardChip[]]>([
   ['a task in an iteration', taskCard(reply('task', { iteration: 'I1' }, { status: 'pending' })), [{ kind: 'pill', text: 'pending' }]],
-  ['a task in the retired iteration', taskCard(reply('task', { iteration: 'retired' }, { status: 'done' })),
+  ['a task carrying a retired mark', taskCard(reply('task', { ...RETIRED_MARK, iteration: 'I1' }, { status: 'done' })),
     [{ kind: 'pill', text: 'done' }, { kind: 'pill', text: 'retired' }]],
+  ['a task in an iteration named retired and no mark', taskCard(reply('task', { iteration: 'retired' }, { status: 'done' })),
+    [{ kind: 'pill', text: 'done' }]],
   ['a labelled task with a severity', taskCard(reply('task', { labels: ['oauth2'], severity: 'critical' }, { status: 'pending' })),
     [{ kind: 'pill', text: 'pending' }, { kind: 'label', text: 'critical', hue: 'red' }, { kind: 'label', text: 'oauth2', hue: 'plain' }]],
-  ['a retired labelled task', taskCard(reply('task', { iteration: 'retired', labels: ['oauth2'] }, { status: 'done' })),
+  ['a retired labelled task', taskCard(reply('task', { ...RETIRED_MARK, labels: ['oauth2'] }, { status: 'done' })),
     [{ kind: 'pill', text: 'done' }, { kind: 'pill', text: 'retired' }, { kind: 'label', text: 'oauth2', hue: 'plain' }]],
+  ['a retired decision', decisionCard(reply('decision', RETIRED_MARK, { status: 'active' })),
+    [{ kind: 'pill', text: 'active' }, { kind: 'pill', text: 'retired' }]],
   ['a decision with tags', decisionCard(reply('decision', { tags: 'billing, Owner' }, { status: 'active' })),
     [{ kind: 'pill', text: 'active' }, { kind: 'label', text: 'billing', hue: 'plain' }, { kind: 'label', text: 'Owner', hue: 'plain' }]],
 ])('cardChips__when_the_card_is_%s__then_its_chips_are_its_state_then_retired_then_its_record_s_labels', (_case, card, chips) => {
@@ -67,4 +75,13 @@ test.each<[string, RecordReply, string | null]>([
   ['the number 2', reply('task', { priority: 2 }), null],
 ])('taskCard__when_the_task_has_priority_%s__then_the_badge_shows_P0_to_P3_and_nothing_else', (_case, task, priority) => {
   expect(taskCard(task).priority).toBe(priority);
+});
+
+test.each<[string, CardModel]>([
+  ['a task', taskCard(reply('task', RETIRED_MARK, { created_at: CREATED_AT }))],
+  ['a decision', decisionCard(reply('decision', RETIRED_MARK, { created_at: CREATED_AT }))],
+])('cardFoot__when_the_record_is_retired_%s__then_its_foot_leads_with_its_mark_line', (_case, card) => {
+  const [lead = ''] = card.foot.split(' · ');
+  expect(lead.startsWith('retired')).toBe(true);
+  for (const part of ['stale', '2026-12-10', 'claude-code', 'D-T-9001']) expect(lead).toContain(part);
 });

@@ -12,3 +12,8 @@ export function relatedRecord(relation: RelatedRecord['relation'], id: string, r
   return { relation, id, kind: 'question', module: 'billing', title: null, statement: null, status: null, recorded_at: recordedAt,
     created_at: recordedAt, created_source: recordedAt === null ? 'none' : 'recorded_at', fields: {} };
 }
+
+/** The four fields `harness retire` writes, every value invented. */
+export const RETIRED_MARK = {
+  retired_reason: 'stale', retired_at: '2026-12-10T09:30:12.345Z', retired_by: 'claude-code', retired_decision: 'D-T-9001',
+} as const;

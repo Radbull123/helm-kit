@@ -1,7 +1,7 @@
 // Which group a record falls in for a chip, a label or a count. The API holds the same rules as filters
 // (api/record_keys.py), so each rule's cases are written by hand on both sides.
 import type { DecisionListQuery, QuestionListQuery, RecordSummary } from '../api/resources';
-import { textOf } from '../record/recordFacts';
+import { carriesMark, textOf } from '../record/recordFacts';
 
 export type PriorityGroup = NonNullable<QuestionListQuery['priority']>;
 export type AuthorGroup = NonNullable<DecisionListQuery['by']>;
@@ -47,7 +47,8 @@ export function decisionState(status: string | null): DecisionState | null {
   return DECISION_STATES.find((state) => (DECISION_STATE_STATUSES[state] as readonly string[]).includes(status ?? '')) ?? null;
 }
 
-export const RETIRED_ITERATION = 'retired';
+/** The pill's status and the `retired` look's key. */
+export const RETIRED_STATE = 'retired';
 
 /** An iteration as text: a string as written, a whole number in its digits; any other value has none (the API's rule). */
 export function iterationText(value: unknown): string | null {
@@ -56,5 +57,5 @@ export function iterationText(value: unknown): string | null {
 }
 
 export function isRetired(summary: RecordSummary): boolean {
-  return summary.fields.iteration === RETIRED_ITERATION;
+  return carriesMark(summary.fields);
 }

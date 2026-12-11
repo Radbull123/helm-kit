@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { expect, test } from 'vitest';
 import type { RecordReply } from '../api/resources';
-import { createdDay, labelsOf, stateOf, type RecordLabel } from './recordLabels';
-import { reply } from './replyFixtures';
+import { textSectionsOf, type TextSection } from './recordFacts';
+import { createdDay, labelsOf, retiredAcceptanceOf, retiredLine, stateOf, type RecordLabel } from './recordLabels';
+import { reply, RETIRED_MARK } from './replyFixtures';
 
 const BLOCKS: RecordLabel = { text: 'blocks', hue: 'red' };
 const NUMBERING: RecordLabel = { text: 'numbering', hue: 'plain' };
@@ -47,4 +48,38 @@ test.each<[string, RecordReply, string]>([
   ['neither', reply('evidence', {}), ''],
 ])('stateOf__when_the_record_has_%s__then_the_pill_shows_its_status_else_its_result', (_case, record, state) => {
   expect(stateOf(record)).toBe(state);
+});
+
+test.each<[string, Readonly<Record<string, unknown>>, readonly string[], readonly string[]]>([
+  ['all four parts', RETIRED_MARK, ['stale', '2026-12-10', 'claude-code', 'D-T-9001'], []],
+  ['a reason and an unreadable time', { retired_reason: 'stale', retired_at: 'not a time' }, ['stale'], ['not a time', 'null', 'undefined']],
+])('retiredLine__when_the_mark_holds_%s__then_it_starts_with_retired_and_names_each_part_it_holds', (_case, mark, present, absent) => {
+  const line = retiredLine(mark);
+  expect(line.startsWith('retired')).toBe(true);
+  for (const part of present) expect(line).toContain(part);
+  for (const part of absent) expect(line).not.toContain(part);
+});
+
+const ITEMS = ['AC-billing-1: Every invoice carries a number', 'AC-billing-2: Every invoice names its payer'];
+const LIVE_ITEM_1 = { name: 'Done when', text: `• ${ITEMS[0]}` };
+const BOTH_LIVE = { name: 'Done when', text: `• ${ITEMS[0]}\n• ${ITEMS[1]}` };
+
+test.each<[string, Readonly<Record<string, unknown>>, readonly TextSection[], readonly string[]]>([
+  ['one of two items', { retired_acceptance: { 'AC-billing-2': RETIRED_MARK } }, [LIVE_ITEM_1], ['AC-billing-2', 'stale']],
+  ['an id the task does not hold', { retired_acceptance: { 'AC-billing-9': RETIRED_MARK } }, [BOTH_LIVE], []],
+  ['a map that is a string', { retired_acceptance: 'AC-billing-2' }, [BOTH_LIVE], []],
+  ['an entry that holds no value', { retired_acceptance: { 'AC-billing-2': {} } }, [BOTH_LIVE], []],
+  ['every item', { retired_acceptance: { 'AC-billing-1': RETIRED_MARK, 'AC-billing-2': RETIRED_MARK } }, [], ['AC-billing-1', 'AC-billing-2', 'stale']],
+])('acceptanceSections__when_a_task_retired_%s__then_it_is_listed_under_retired_acceptance_with_its_mark_never_under_done_when',
+  (_case, fields, doneWhen, retiredParts) => {
+    const task = reply('task', { acceptance: ITEMS, ...fields });
+    const retired = retiredAcceptanceOf(task);
+    expect(textSectionsOf(task)).toEqual(doneWhen);
+    expect(retired.map((section) => section.name)).toEqual(retiredParts.length === 0 ? [] : ['Retired acceptance']);
+    for (const part of retiredParts) expect(retired[0]?.text).toContain(part);
+  });
+
+test('acceptanceSections__when_an_item_has_no_id_prefix_and_the_map_has_a_key_like_it__then_the_item_stays_under_done_when', () => {
+  const task = reply('task', { acceptance: ['Every invoice carries a number'], retired_acceptance: { 'AC-billing-1': RETIRED_MARK } });
+  expect([textSectionsOf(task), retiredAcceptanceOf(task)]).toEqual([[{ name: 'Done when', text: '• Every invoice carries a number' }], []]);
 });

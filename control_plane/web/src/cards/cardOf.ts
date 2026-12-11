@@ -1,10 +1,10 @@
 // One card's parts, built from a record: a chip or a foot part more is one line here, and Card.vue draws any of them.
 import type { NamedIds, RecordReply, RecordSummary } from '../api/resources';
 import type { LabelHue } from '../components/looks';
-import { isOpenQuestion, isRetired, iterationText, NO_PRIORITY, priorityGroup, RETIRED_ITERATION } from '../lists/recordGroups';
+import { isOpenQuestion, isRetired, iterationText, NO_PRIORITY, priorityGroup, RETIRED_STATE } from '../lists/recordGroups';
 import type { CardTarget } from '../paths';
 import { KIND_LABELS, textOf } from '../record/recordFacts';
-import { createdDay, labelsOf, stateOf } from '../record/recordLabels';
+import { createdDay, labelsOf, retiredLine, stateOf } from '../record/recordLabels';
 import { listedTitle, shownTitle } from '../record/recordTitle';
 
 export type CardChip =
@@ -26,7 +26,16 @@ export interface CardModel {
 }
 
 const FOOT_SEPARATOR = ' · ';
-const RETIRED_CHIP: CardChip = { kind: 'pill', text: RETIRED_ITERATION };
+const RETIRED_CHIP: CardChip = { kind: 'pill', text: RETIRED_STATE };
+
+function retiredChips(record: RecordSummary): readonly CardChip[] {
+  return isRetired(record) ? [RETIRED_CHIP] : [];
+}
+
+/** The mark line a retired record's foot leads with; nothing for a live one. */
+function retiredLead(record: RecordSummary): string {
+  return isRetired(record) ? retiredLine(record.fields) : '';
+}
 
 /** The record's own chips (blocks, severity, labels or tags), as its record page shows them. */
 function labelChips(record: RecordSummary): readonly CardChip[] {
@@ -52,8 +61,9 @@ export function taskCard(task: RecordReply): CardModel {
   const priority = priorityGroup(task.fields.priority);  // only P0 to P3 ride in the badge, as the old cards drew it
   const iteration = iterationText(task.fields.iteration);
   const created = createdDay(task.created_at);
-  const decisions = task.related.filter((item) => item.relation === 'decisions').length;
-  const openQuestions = task.related.filter((item) => item.relation === 'questions' && isOpenQuestion(item)).length;
+  const live = task.related.filter((item) => !isRetired(item));
+  const decisions = live.filter((item) => item.relation === 'decisions').length;
+  const openQuestions = live.filter((item) => item.relation === 'questions' && isOpenQuestion(item)).length;
   return {
     kind: KIND_LABELS.task,
     id: task.id,
@@ -62,8 +72,8 @@ export function taskCard(task: RecordReply): CardModel {
     title: shownTitle(task),
     named: namedIdsOf(task),
     context: iteration === null ? '' : `In ${iteration}`,
-    chips: [{ kind: 'pill', text: stateOf(task) }, ...(isRetired(task) ? [RETIRED_CHIP] : []), ...labelChips(task)],
-    foot: footOf([created === '' ? '' : `Created ${created}`, counted(decisions, 'decision'), counted(openQuestions, 'open question')]),
+    chips: [{ kind: 'pill', text: stateOf(task) }, ...retiredChips(task), ...labelChips(task)],
+    foot: footOf([retiredLead(task), created === '' ? '' : `Created ${created}`, counted(decisions, 'decision'), counted(openQuestions, 'open question')]),
   };
 }
 
@@ -80,7 +90,7 @@ export function decisionCard(decision: RecordReply): CardModel {
     title: listedTitle(decision),
     named: namedIdsOf(decision),
     context: `Decided by ${textOf(decision.fields.decided_by) || UNKNOWN_AUTHOR}`,
-    chips: [{ kind: 'pill', text: stateOf(decision) }, ...labelChips(decision)],
-    foot: footOf([created === '' ? '' : `Recorded ${created}`, question === '' ? '' : `question ${question}`]),
+    chips: [{ kind: 'pill', text: stateOf(decision) }, ...retiredChips(decision), ...labelChips(decision)],
+    foot: footOf([retiredLead(decision), created === '' ? '' : `Recorded ${created}`, question === '' ? '' : `question ${question}`]),
   };
 }

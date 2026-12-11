@@ -19,14 +19,18 @@ export const KIND_LABELS = {
 } as const satisfies Record<RecordKind, string>;
 // The folder a question sits in, in the words main's pages used.
 const PLACE_LABELS: Readonly<Record<string, string>> = { inbox: 'open', processing: 'claimed by Helm', archive: 'closed' };
-// What the generic rail leaves out: ids, provenance, and the time "Recorded" shows.
-const HIDDEN_FIELDS: ReadonlySet<string> = new Set(['id', 'legacy_ids', 'provenance', 'recorded_at', 'source', 'recorded_by']);
+/** The four fields a retired record carries, as the API's services/memory_port.py names them; written again here, as every rule is. */
+export const RETIRED_FIELDS = ['retired_reason', 'retired_at', 'retired_by', 'retired_decision'] as const;
+const RETIRED_ACCEPTANCE_FIELD = 'retired_acceptance';
+const ITEM_ID_SEPARATOR = ': ';
+// What the generic rail leaves out: ids, provenance, the time "Recorded" shows, and the retired mark, which has its own line.
+const HIDDEN_FIELDS: ReadonlySet<string> = new Set(['id', 'legacy_ids', 'provenance', 'recorded_at', 'source', 'recorded_by', ...RETIRED_FIELDS]);
 const PRIORITY_FIELD = 'priority';
 const LIST_SEPARATOR = ', ';
 const ANSWER_SEPARATOR = ' · ';
 const UNKNOWN_END = '?';
 const DONE_WHEN = 'Done when';
-const BULLET = '• ';
+export const BULLET = '• ';
 const UNNAMED_SECTION = 'Text';
 const NONE_TEXT = 'none';
 
@@ -37,6 +41,29 @@ export function textOf(value: unknown): string {
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   if (Array.isArray(value)) return value.map(textOf).join(LIST_SEPARATOR);
   return Object.keys(value).length === 0 ? '' : JSON.stringify(value);
+}
+
+function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Whether a record's fields, or a task's entry for one acceptance item, hold a value in any of the four. */
+export function carriesMark(fields: Readonly<Record<string, unknown>>): boolean {
+  return RETIRED_FIELDS.some((name) => textOf(fields[name]) !== '');
+}
+
+/** A task's acceptance items as text; none for any other kind or when the field is no list. */
+export function acceptanceOf(reply: RecordReply): readonly string[] {
+  const acceptance = reply.kind === 'task' ? reply.fields.acceptance : undefined;
+  return Array.isArray(acceptance) ? acceptance.map(textOf) : [];
+}
+
+/** The mark a task keeps for one acceptance item, matched by the item's `<id>: ` prefix; null when there is none or it is no object. */
+export function retiredItemMark(reply: RecordReply, item: string): Readonly<Record<string, unknown>> | null {
+  const marks = reply.fields[RETIRED_ACCEPTANCE_FIELD];
+  if (!isPlainObject(marks)) return null;
+  const mark = Object.entries(marks).find(([id]) => item.startsWith(`${id}${ITEM_ID_SEPARATOR}`))?.[1];
+  return isPlainObject(mark) && carriesMark(mark) ? mark : null;
 }
 
 const field = (name: string): FactSource => (reply) => reply.fields[name];
@@ -75,10 +102,8 @@ export function kindLabel(kind: RecordKind): string {
 }
 
 export function textSectionsOf(reply: RecordReply): readonly TextSection[] {
-  const acceptance = reply.kind === 'task' ? reply.fields.acceptance : undefined;
-  const doneWhen = Array.isArray(acceptance) && acceptance.length > 0
-    ? [{ name: DONE_WHEN, text: acceptance.map((item) => `${BULLET}${textOf(item)}`).join('\n') }]
-    : [];
+  const live = acceptanceOf(reply).filter((item) => retiredItemMark(reply, item) === null);
+  const doneWhen = live.length > 0 ? [{ name: DONE_WHEN, text: live.map((item) => `${BULLET}${item}`).join('\n') }] : [];
   const own = reply.sections
     .filter((section) => section.text.trim().toLowerCase() !== NONE_TEXT)
     .map((section) => ({ name: section.name ?? UNNAMED_SECTION, text: section.text }));

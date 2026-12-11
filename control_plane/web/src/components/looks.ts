@@ -14,6 +14,8 @@ export const PAGE_WIDTH_LOOK = 'mx-auto max-w-[1500px] px-5 max-wide:px-4';
 
 /** A row of small parts under a heading: a record's meta lines, a card's chips and foot. */
 export const ROW_LOOK = 'flex flex-wrap items-center gap-2 text-[13px] text-muted';
+/** The line under a title that says why a record is retired. */
+export const MARK_LINE_LOOK = 'text-[12px] text-muted';
 
 export type LabelHue = 'plain' | 'purple' | 'green' | 'blue' | 'red';
 export type BtnLook = 'quiet' | 'plain';

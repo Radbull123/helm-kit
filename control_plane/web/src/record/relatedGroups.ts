@@ -1,5 +1,6 @@
 // A record's related records, grouped by relation in main's order, newest first within a group.
 import type { RelatedRecord } from '../api/resources';
+import { isRetired } from '../lists/recordGroups';
 
 type Relation = RelatedRecord['relation'];
 
@@ -26,8 +27,9 @@ function newestFirst(first: RelatedRecord, second: RelatedRecord): number {
   return compareText(second.recorded_at ?? '', first.recorded_at ?? '') || compareText(second.id, first.id);
 }
 
-export function groupsOf(related: readonly RelatedRecord[]): readonly RelatedGroup[] {
+export function groupsOf(related: readonly RelatedRecord[], showRetired = false): readonly RelatedGroup[] {
+  const shown = showRetired ? related : related.filter((item) => !isRetired(item));
   return RELATION_ORDER
-    .map((relation) => ({ relation, label: RELATION_LABELS[relation], items: related.filter((item) => item.relation === relation).sort(newestFirst) }))
+    .map((relation) => ({ relation, label: RELATION_LABELS[relation], items: shown.filter((item) => item.relation === relation).sort(newestFirst) }))
     .filter((group) => group.items.length > 0);
 }

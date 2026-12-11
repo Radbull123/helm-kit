@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import type { AnswerReply, RecordReply } from '../api/resources';
 import { answerLine, factsOf, textSectionsOf, type FactRow, type TextSection } from './recordFacts';
-import { reply } from './replyFixtures';
+import { reply, RETIRED_MARK } from './replyFixtures';
 
 const PROVENANCE = { source: 'chat 2026-03-01', recorded_by: 'claude-code' };
 const QUESTION_FIELDS = { place: 'processing', priority: 'P1', blocking: 'true', category: 'domain', from: 'lead', to: 'owner',
@@ -27,6 +27,8 @@ test.each<[string, RecordReply, readonly FactRow[]]>([
   ['an escalation', reply('escalation', { id: 'E-9001', status: 'open', question: 'Q-billing-9001', ...PROVENANCE },
     { recorded_at: '2026-03-01T12:00:00Z' }),
   [{ name: 'status', text: 'open' }, { name: 'question', text: 'Q-billing-9001' }, { name: 'Recorded', text: '2026-03-01T12:00:00Z' }]],
+  ['a retired escalation', reply('escalation', { id: 'E-9001', status: 'open', ...RETIRED_MARK }, { recorded_at: '2026-03-01T12:00:00Z' }),
+    [{ name: 'status', text: 'open' }, { name: 'Recorded', text: '2026-03-01T12:00:00Z' }]],
   ['an evidence record', reply('evidence', { id: 'EV-billing-9001', feature: 'BIL-901', criterion: 'Every invoice carries a yearly number',
     result: 'pass', provenance: 'review', legacy_ids: [], ...PROVENANCE }, { recorded_at: '2026-03-03T08:00:00Z' }),
   [{ name: 'feature', text: 'BIL-901' }, { name: 'criterion', text: 'Every invoice carries a yearly number' },

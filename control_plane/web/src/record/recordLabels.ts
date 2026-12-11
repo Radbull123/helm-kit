@@ -1,8 +1,8 @@
 // What a record's meta row shows besides its id: its labels and severity, its state pill and its created day, read from its fields as written.
-import type { RecordSummary } from '../api/resources';
+import type { RecordReply, RecordSummary } from '../api/resources';
 import { SEVERITY_HUES, type LabelHue } from '../components/looks';
-import { isBlocking } from '../lists/recordGroups';
-import { textOf } from './recordFacts';
+import { isBlocking, RETIRED_STATE } from '../lists/recordGroups';
+import { acceptanceOf, BULLET, retiredItemMark, textOf, type TextSection } from './recordFacts';
 
 export interface RecordLabel {
   readonly text: string;
@@ -23,6 +23,9 @@ const HOURS_PER_DAY = 24;
 const MINUTES_PER_HOUR = 60;
 const MILLISECONDS_PER_MINUTE = 60_000;
 const ISO_DAY_LENGTH = 10;
+const RETIRED_ACCEPTANCE = 'Retired acceptance';
+const MARK_SEPARATOR = ' · ';
+const LINE_SEPARATOR = ' ';
 
 function tagsOf(value: unknown): readonly string[] {
   const written = Array.isArray(value) ? value.map(textOf) : textOf(value).split(TAG_SEPARATOR);
@@ -69,4 +72,23 @@ export function createdDay(createdAt: string | null): string {
   const offsetSign = parts.sign === '-' ? -1 : 1;
   const offsetMinutes = offsetHours * MINUTES_PER_HOUR + offsetMinutesPast;
   return new Date(written.getTime() - offsetSign * offsetMinutes * MILLISECONDS_PER_MINUTE).toISOString().slice(0, ISO_DAY_LENGTH);
+}
+
+/** How a mark reads, for a record or an acceptance item alike: each part only when the mark holds it. */
+export function retiredLine(mark: Readonly<Record<string, unknown>>): string {
+  const reason = textOf(mark.retired_reason);
+  const day = createdDay(textOf(mark.retired_at) || null);
+  const writer = textOf(mark.retired_by);
+  const decision = textOf(mark.retired_decision);
+  const parts = [RETIRED_STATE, reason && `as ${reason}`, day && `on ${day}`, writer && `by ${writer}`, decision && `under ${decision}`];
+  return parts.filter((part) => part !== '').join(LINE_SEPARATOR);
+}
+
+/** One section of a task's retired acceptance items, each with its mark line; none when it retired none. */
+export function retiredAcceptanceOf(reply: RecordReply): readonly TextSection[] {
+  const lines = acceptanceOf(reply).flatMap((item) => {
+    const mark = retiredItemMark(reply, item);
+    return mark === null ? [] : [`${BULLET}${item}${MARK_SEPARATOR}${retiredLine(mark)}`];
+  });
+  return lines.length === 0 ? [] : [{ name: RETIRED_ACCEPTANCE, text: lines.join('\n') }];
 }
