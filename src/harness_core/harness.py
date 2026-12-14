@@ -5324,7 +5324,7 @@ def resumed_bound_tag(memory: Memory, question: RecordFile, decision: RecordFile
 
 
 def lettered_options(record: RecordFile) -> dict[str, str]:
-    """A question's or escalation's lettered options by letter, each on one line with its label, as the owner read them."""
+    """A question's or escalation's lettered options by letter, each on one line with its label, as a decision carries them."""
     section_name = OPTION_SECTIONS.get(record.record_id[0])
     if section_name is None:
         return {}

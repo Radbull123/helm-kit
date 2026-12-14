@@ -35,7 +35,7 @@ ESCALATED = "Q-billing-9204"  # offers A to C itself, but is bound to ESCALATION
 ESCALATION = "E-9201"
 TEMPLATED = "Q-billing-9206"  # options "- **A. …** Pro: …" as the seed's question template writes them
 EMPTIED = "Q-billing-9208"  # an empty "- A." right before "- B. …"
-COMMENTED = "Q-billing-9207"  # option B carries an HTML comment the owner never sees
+COMMENTED = "Q-billing-9207"  # option B carries an HTML comment, kept out of the decision
 CROSSED = "Q-billing-9209"  # option A's comment runs onto an unindented line, and option C sits inside a comment
 TRAILED = "Q-billing-9205"  # options "- A. …" and "- B. …", then a plain line with no blank line before it
 # Each bound text's rec-tag-v1, worked out once by hand: "rec:" and the first 8 hex digits of the text's sha256.
