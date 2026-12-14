@@ -97,12 +97,12 @@ export const SAMPLE_EXTERNAL_LINK = 'https://example.com/team/app/pull/1';
 /** A question and a decision written out whole, which between them fill every cell kind of a list. */
 export const SAMPLE_ROWS: readonly RecordReply[] = [
   { id: 'Q-team-0001', kind: 'question', module: 'team', title: 'Does a download link need a sign-in?', statement: null, status: 'open',
-    recorded_at: '2026-01-10T09:00:00Z', created_at: '2026-01-10T09:00:00Z', created_source: 'recorded_at',
+    recorded_at: '2026-01-10T09:00:00Z', created_at: '2026-01-10T09:00:00Z', created_source: 'recorded_at', settled_by: null,
     fields: { priority: 'P0', blocking: 'true', feature: 'TASK-001', tags: ['owner-only'] }, sections: [], answer: null, related: [],
     mentions: [{ kind: 'task', id: 'TASK-001' }], acceptance_mentions: [], prs: [] },
   { id: 'D-T-0001', kind: 'decision', module: 'team', title: 'A failed export is retried once, then its creator is emailed',
     statement: 'A failed export is retried once; if it fails again, its creator is emailed.', status: 'active',
-    recorded_at: '2026-01-10T10:00:00Z', created_at: '2026-01-10T10:00:00Z', created_source: 'recorded_at',
+    recorded_at: '2026-01-10T10:00:00Z', created_at: '2026-01-10T10:00:00Z', created_source: 'recorded_at', settled_by: null,
     fields: { decided_by: 'human:product', question: 'Q-team-0001' }, sections: [], answer: null, related: [],
     mentions: [{ kind: 'question', id: 'Q-team-0001' }], acceptance_mentions: [], prs: [] },
 ];

@@ -10,7 +10,7 @@ from harness_control_plane.api.replies import (AcceptanceRef, AnswerReply, Colle
                                               ReloadFailureReply, Section, SettingsReply)
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.listing import ListingRules, listed
-from harness_control_plane.services.memory_port import ACCEPTANCE_ID_IN_TEXT, Kind, MemoryIndex, MemoryReader, Record, ReloadFailure
+from harness_control_plane.services.memory_port import ACCEPTANCE_ID_IN_TEXT, SETTLING_KIND, Kind, MemoryIndex, MemoryReader, Record, ReloadFailure
 from harness_control_plane.services.record_keys import ticket_key
 from harness_control_plane.settings import WebSettings
 
@@ -31,7 +31,9 @@ def summary_of(record: Record) -> RecordSummary:
     """A record's own fields as a reply names them; a value the record leaves out is null, never ""."""
     return RecordSummary(id=record.id, kind=record.kind, module=record.module, title=record.own_title, statement=record.statement,
                          status=record.status or None, recorded_at=record.recorded_at or None,
-                         created_at=record.created_at or None, created_source=record.created_source, fields=record.front)
+                         created_at=record.created_at or None, created_source=record.created_source,
+                         settled_by=None if record.settled_by is None else RecordRef(id=record.settled_by, kind=SETTLING_KIND),
+                         fields=record.front)
 
 
 def answer_of(index: MemoryIndex, record: Record) -> AnswerReply | None:

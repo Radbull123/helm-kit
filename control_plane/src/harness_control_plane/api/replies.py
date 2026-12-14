@@ -1,4 +1,4 @@
-"""The shape of every /api reply: the record as its file writes it, and nothing a screen would only show."""
+"""The shape of every /api reply: the record as its file writes it, but for the state the server decides from other records (`status`, `settled_by`), and nothing a screen would only show."""
 
 from __future__ import annotations
 
@@ -32,10 +32,13 @@ class RecordSummary(RecordRef):
     title: str | None = Field(description="The title the record writes, or null when it writes none; a decision whose heading only "
                                           "repeats its statement writes none. " + WHOLE_TEXT)
     statement: str | None = Field(description="A decision's statement, its Decision section; null for every other kind. " + WHOLE_TEXT)
-    status: str | None
+    status: str | None = Field(description="The record's state: its own status, except for a requested action another action settles, "
+                                           "which carries that action's status (see settled_by). fields.status keeps what the file writes.")
     recorded_at: str | None
     created_at: str | None
     created_source: CreatedSource
+    settled_by: RecordRef | None = Field(description="The action whose outcome_of names this requested action; its status is this record's "
+                                                     "status. Null when none does.")
     fields: dict[str, JsonValue] = Field(description="Every front-matter field as written, provenance included, scrubbed.")
 
 
