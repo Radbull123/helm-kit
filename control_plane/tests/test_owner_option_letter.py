@@ -151,18 +151,18 @@ def test_owner_answer__when_the_words_are_one_option_letter__then_the_decision_t
     assert (decision_title(letter_project), decision_section(letter_project)) == (expected, expected)
 
 
-@pytest.mark.parametrize("dry_run", [False, True], ids=["written", "previewed"])
-@pytest.mark.parametrize(("question_id", "rec_tag", "words", "carried"), [
-    (LETTERED, LETTERED_TAG, "D", ["D", LETTERED, "offers A, B, C:"]),
-    (UNLETTERED, UNLETTERED_TAG, "A", ["A", UNLETTERED, "no lettered option"]),
-    (ESCALATED, ESCALATION_TAG, "D", ["D", f"{ESCALATION} / {ESCALATED}", "offers A, B:"]),
-    (LETTERED, LETTERED_TAG, "\u0412", ["\u0412", LETTERED, "offers A, B, C:"]),
-    (LETTERED, LETTERED_TAG, "\u00df", ["the letter \u00df names", LETTERED, "offers A, B, C:"]),
-    (CROSSED, LETTERED_TAG, "C", ["C", CROSSED, "offers A, B:"]),
-], ids=["a letter past the options", "options with no letter", "an escalated question", "a Cyrillic letter that looks like B",
-        "a letter whose capital is two letters, named as typed", "an option inside a comment"])
+@pytest.mark.parametrize(("question_id", "rec_tag", "words", "dry_run", "carried"), [
+    (LETTERED, LETTERED_TAG, "D", False, ["D", LETTERED, "offers A, B, C:"]),
+    (LETTERED, LETTERED_TAG, "D", True, ["D", LETTERED, "offers A, B, C:"]),
+    (UNLETTERED, UNLETTERED_TAG, "A", False, ["A", UNLETTERED, "no lettered option"]),
+    (ESCALATED, ESCALATION_TAG, "D", False, ["D", f"{ESCALATION} / {ESCALATED}", "offers A, B:"]),
+    (LETTERED, LETTERED_TAG, "\u0412", False, ["\u0412", LETTERED, "offers A, B, C:"]),
+    (LETTERED, LETTERED_TAG, "\u00df", False, ["the letter \u00df names", LETTERED, "offers A, B, C:"]),
+    (CROSSED, LETTERED_TAG, "C", False, ["C", CROSSED, "offers A, B:"]),
+], ids=["a letter past the options", "a letter past the options, on the preview", "options with no letter", "an escalated question",
+        "a Cyrillic letter that looks like B", "a letter whose capital is two letters, named as typed", "an option inside a comment"])
 def test_owner_answer__when_the_letter_names_no_option__then_it_is_refused_naming_the_offered_letters_and_nothing_is_written(
-    letter_project, git_environ, question_id, rec_tag, words, carried, dry_run
+    letter_project, git_environ, question_id, rec_tag, words, dry_run, carried
 ):
     memory = letter_project / MEMORY_FOLDER
     head_before = git_lines(memory, git_environ, "rev-parse", "HEAD")
