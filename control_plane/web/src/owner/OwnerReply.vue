@@ -4,14 +4,13 @@
 import { computed, inject, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ownerTargetResource, preview, write, type CliResult } from '../api/owner';
-import { problemSentence } from '../api/problems';
 import Box from '../components/Box.vue';
 import Facts from '../components/Facts.vue';
 import Note from '../components/Note.vue';
 import TextLink from '../components/TextLink.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
-import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
+import { FRAME_PROBLEM_SENTENCE, unlessFrameSays } from '../frameProblem';
 import { UNLOCK_PATH, WAITING_PATH } from '../paths';
 import { OWNER_LINK_LOOK, PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from './ownerLooks';
 import {
@@ -47,11 +46,7 @@ const ownAddress = computed(() => `${ownerOrigin}${route.fullPath}`);
 // A refused target read says why in the owner's words; a server that is down, in the app's, unless the frame already says it.
 const readRefusal = computed(() => (targetProblem.value?.kind === 'refused' ? refusalSentence(targetProblem.value, ownerOrigin) : undefined));
 const frameSentence = inject(FRAME_PROBLEM_SENTENCE, undefined);
-const readProblem = computed(() => {
-  if (targetProblem.value?.kind !== 'server-down') return undefined;
-  const own = problemSentence(targetProblem.value);
-  return own === frameSentence?.value ? undefined : own;
-});
+const readProblem = computed(() => (targetProblem.value?.kind === 'server-down' ? unlessFrameSays(targetProblem.value, frameSentence?.value) : undefined));
 const step = ref<Step>({ name: 'compose' });
 const ownWords = ref('');
 const refusal = ref<string>();
