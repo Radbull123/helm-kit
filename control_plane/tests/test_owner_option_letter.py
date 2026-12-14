@@ -43,6 +43,9 @@ EMAIL_OPTION = f"B. Send them by email; {FEATURE_ID} ships it with AC-BIL-9001-1
 LETTER_B_BARE = f"B → answers {LETTERED} ({LETTERED_TAG})"
 LETTER_B_EXPANDED = f"{LETTER_B_BARE}: {EMAIL_OPTION}"
 NEW_DECISION = Path("decisions") / "D-T-0001.md"  # the memory holds no D-T, so the CLI numbers the new one 0001
+# A memory hook that refuses any commit touching outbox/, so an answer run stops after its decision and before its answer.
+OUTBOX_REFUSING_HOOK = "#!/bin/sh\ngit diff --cached --name-only | grep -q '^outbox/' && exit 1\nexit 0\n"
+EXECUTABLE_MODE = 0o755
 
 
 def question(record_id: str, title: str, options: str, would_do: str) -> str:
@@ -165,3 +168,53 @@ def test_feature_acceptance__when_bound_to_a_decision_answered_by_letter_through
 
     assert bound.ok, bound.stderr
     assert feature_of(letter_project, FEATURE_ID)["acceptance"] == [ACCEPTANCE_ITEM]
+
+
+def as_an_older_release_wrote_it(project: Path, git_environ: dict[str, str]) -> None:
+    """The stopped D-T's title and Decision set to the letter alone, committed without the outbox the hook refuses."""
+    decision = project / MEMORY_FOLDER / NEW_DECISION
+    decision.write_text(decision.read_text().replace(LETTER_B_EXPANDED, LETTER_B_BARE))
+    git_lines(project / MEMORY_FOLDER, git_environ, "commit", "--quiet", "-m", "as an older release wrote it", "--", "decisions")
+
+
+def stop_a_letter_answer_after_its_decision(project: Path, git_environ: dict[str, str], older_release: bool) -> str:
+    """Sends "B" while a memory hook refuses outbox/ commits, so the run stops after its D-T; the hook is gone afterwards."""
+    hook = project / MEMORY_FOLDER / ".git" / "hooks" / "pre-commit"
+    hook.write_text(OUTBOX_REFUSING_HOOK)
+    hook.chmod(EXECUTABLE_MODE)
+    stopped = cli_runner(project).run(letter_answer(LETTERED, LETTERED_TAG, "B"), dry_run=False)
+    if older_release:
+        as_an_older_release_wrote_it(project, git_environ)
+    hook.unlink()
+    return stopped.status
+
+
+def decision_files(project: Path) -> list[str]:
+    return sorted(path.name for path in (project / MEMORY_FOLDER / "decisions").glob("D-T-*.md"))
+
+
+@pytest.mark.parametrize(("older_release", "held_statement"), [(False, LETTER_B_EXPANDED), (True, LETTER_B_BARE)],
+                         ids=["written by this release", "written by an older release"])
+def test_owner_answer__when_a_letter_answer_stopped_after_its_decision__then_the_same_call_finishes_it(
+    letter_project, git_environ, older_release, held_statement
+):
+    stopped = stop_a_letter_answer_after_its_decision(letter_project, git_environ, older_release)
+
+    finished = cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, "B"), dry_run=False)
+
+    assert (stopped, finished.status) == ("stopped", "written"), finished.reason
+    assert decision_files(letter_project) == [NEW_DECISION.name]
+    assert (decision_title(letter_project), decision_section(letter_project)) == (held_statement, held_statement)
+
+
+def test_owner_answer__when_a_stopped_letter_answer_is_sent_again_with_another_letter__then_it_is_refused_with_its_decision_unchanged(
+    letter_project, git_environ
+):
+    stopped = stop_a_letter_answer_after_its_decision(letter_project, git_environ, older_release=False)
+
+    other = cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, "C"), dry_run=False)
+
+    assert (stopped, other.status) == ("stopped", "refused"), other.reason
+    assert "other words" in other.reason
+    assert decision_files(letter_project) == [NEW_DECISION.name]
+    assert decision_section(letter_project) == LETTER_B_EXPANDED
