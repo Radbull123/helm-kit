@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import type { RecordReply } from '../api/resources';
 import type { CardTarget } from '../paths';
 import { reply } from '../record/replyFixtures';
+import { NO_PR_LINKS, partsOf } from '../record/recordParts';
 import { glanceOf } from './glanceOf';
 
 const TASK_ITEMS = ['AC-billing-1: Every invoice carries a yearly number', 'AC-billing-2: Every invoice names its sender'];
@@ -42,5 +43,22 @@ test.each<[string, CardTarget]>([
 
   expect({ state: glance.state, context: card?.context, chips: card?.chips, foot: card?.foot, priority: card?.priority }).toEqual({
     state: 'found', context: '', chips: [], foot: '', priority: null,
+  });
+});
+
+test('glanceOf__when_built_for_a_settled_action__then_its_description_links_the_action_that_settled_it', () => {
+  const settled = reply('action', { kind: 'deploy', target: 'staging', why: 'the release asked for it' },
+    { status: 'succeeded', recorded_at: '2026-03-04T08:00:00Z', settled_by: { kind: 'action', id: 'A-billing-9102' } });
+
+  const glance = glanceOf({ kind: settled.kind, id: settled.id }, settled, undefined);
+  const card = glance.state === 'found' ? glance.card : undefined;
+  const description = card?.description ?? '';
+
+  expect({
+    description,
+    linked: card === undefined ? [] : partsOf(description, card.named, NO_PR_LINKS).flatMap((part) => (part.kind === 'record' ? [part.ref] : [])),
+  }).toEqual({
+    description: 'succeeded · settled by A-billing-9102 · 2026-03-04 · the release asked for it',
+    linked: [{ kind: 'action', id: 'A-billing-9102' }],
   });
 });
