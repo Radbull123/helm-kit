@@ -59,7 +59,7 @@ Standing:
 - The PR stage opens a **draft** PR without asking, after `<CHECK_CMD>` and a push. Base is the project's default branch.
 - No local machine paths in the body (home directories, scratch or worktree folders), no internal test-case labels. Lint before creating: `<PR_BODY_LINTER> < body.md`.
 - Title in the commit subject's format (**Branch, worktree, commits**).
-- The PR stays a draft while the lead works on it. At completion (SKILL.md §6: the PR reviewer approved and every acceptance item has `pass` evidence at the PR's head) the lead marks it ready for review. Never merge: merging is the human's.
+- The PR stays a draft while the lead works on it. At completion (SKILL.md §6: the PR reviewer approved and every acceptance item has `pass` evidence at the PR's head) the lead marks it ready for review. Merging follows SKILL.md §6's Merge block: by default the human merges.
 
 *The project writes:* the body's exact shape and length (its pull-request template); whether the body carries a generated-by footer or an attribution line, and where one belongs instead; where notes too long for the body go, and where steps to take at merge go; where a ticket reference must appear and which check enforces it; any label a PR needs while still a draft.
 
@@ -72,6 +72,12 @@ Standing:
 - Treat each comment as a hypothesis: open the cited code, decide `REFUTED | PARTLY | CONFIRMED`, say which on the thread, ultrashort.
 
 *The project writes:* the bot's account name and when it runs; the round budget, if the bot has one (how many rounds that request changes the project allows before a person is asked; with none stated there is no cap beyond `ROUND_CAP`); and what the bot expects of a push. A project with no review bot leaves this heading out, and the PR stage's bot steps have nothing to read.
+
+## Review score
+
+Standing: none.
+
+*The project writes:* whether the PR reviewer scores its review, the areas it scores (for example the two `helm:review-pr-full` passes: production code and feature alignment, and tests), the 1–5 scale with what each end means, and how the mean is taken. The reviewer then adds a `Score:` line to its verdict. A score never changes the verdict: `Approve.` still needs zero `P0` and `P1` lines. A project that writes nothing gets no score.
 
 ## Review output
 

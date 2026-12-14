@@ -53,12 +53,13 @@ Findings:
 - P2 …
 Verified: <claim — command / output / source seen>
 Assumed: <claim — why it could not be verified>
+Score: <area>=<1–5> …; mean=<n.n>   (only when the brief's **Review score** heading asks for it)
 Gate: <the acceptance item id(s) or the stage gate you judged> — <pass | fail> — <the commit you judged>
 ```
 
 The `Gate:` line is what the lead needs for `harness evidence`: `--criterion` (what you judged), `--result` (`Approve.` is `pass`, `Request Changes.` is `fail`) and `--artifact-rev` (the commit). Give one `Gate:` line per acceptance item or gate, never one that bundles several. The commit is the full sha of the `HEAD` or pinned ref you read, never a branch name. A design spec or plan is not committed: give its path and the run's `BASE_SHA` instead, and say that it is uncommitted. The line restates the verdict; it never changes it.
 
-`Approve.` is allowed only with zero `P0` and zero `P1` lines. An `Approve.` above a `P1` is a contradiction and the lead will send it back. Write `Request Changes.` when in doubt.
+The `Score:` line follows the brief's **Review score** heading and never changes the verdict. `Approve.` is allowed only with zero `P0` and zero `P1` lines. An `Approve.` above a `P1` is a contradiction and the lead will send it back. Write `Request Changes.` when in doubt.
 
 ## Per stage
 
