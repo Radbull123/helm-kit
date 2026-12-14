@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Waiting for you: what waits and why comes from the API; rows, chips and the opened item are built here. The address is the
-// screen's state, save one: the item a reply was sent from stays open after a re-read drops it, until the address changes.
+// screen's state, save one: the item a reply was sent from stays open after a re-read drops it, until the owner changes the address.
 import { computed, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { waitingResource, type WaitingEntry } from '../api/resources';
@@ -47,17 +47,23 @@ const steps = computed(() => shownSteps(shown.value, chosen.value.open, kept.val
 // A kept item the list no longer holds is still the one open, so a narrow window shows its pane and not the list.
 const isOpen = computed(() => isNamedRow(shown.value, chosen.value.open) || (kept.value !== null && steps.value?.shown === kept.value));
 
+// The address the screen itself moves to: not the owner's change, so it keeps the kept item.
+let ownAddress: string | null = null;
 // replace, not push: the address loses a module no waiting record has, as the old page ignored it, with no history entry.
 watch(sentModule, (checked) => {
-  if (checked === '' && chosen.value.module !== '') void router.replace(waitingHref(chosen.value, { module: '', open: chosen.value.open }));
+  if (checked !== '' || chosen.value.module === '') return;
+  const href = waitingHref(chosen.value, { module: '', open: chosen.value.open });
+  ownAddress = router.resolve(href).fullPath;
+  void router.replace(href);
 }, { immediate: true });
 // The opened row is brought into view, as the old page's #r-<id> fragment did.
 watch(() => chosen.value.open, (open) => {
   if (open !== '') document.getElementById(`${ROW_ID_PREFIX}${open}`)?.scrollIntoView({ block: 'nearest' });
 }, { flush: 'post' });
-// Any change of address (a row, a chip, Previous or Next) lets the kept item go.
-watch(() => route.fullPath, () => {
-  kept.value = null;
+// Any change of address the owner makes (a row, a chip, Previous or Next) lets the kept item go.
+watch(() => route.fullPath, (address) => {
+  if (address !== ownAddress) kept.value = null;
+  ownAddress = null;
 });
 
 function keepShown(): void {

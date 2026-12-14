@@ -77,6 +77,9 @@ const QUESTION_TARGET = questionTarget(QUESTION_ID, 'Send them by email.', 'rec:
 const OTHER_QUESTION_TARGET = questionTarget(OTHER_QUESTION_ID, 'Sign them by hand.', 'rec:5c7d9e1f');
 const WAITING_ITEMS: readonly WaitingEntry[] = [QUESTION_ENTRY, OTHER_ENTRY, LISTED];
 const AFTER_WRITE_ITEMS: readonly WaitingEntry[] = [OTHER_ENTRY];  // what waits once the reply is written
+const OTHER_MODULE_ID = 'Q-payroll-9107';
+const NO_BILLING_LEFT: readonly WaitingEntry[] = [entry('owner-question',
+  record('question', OTHER_MODULE_ID, 'payroll', null, { Question: 'Which bank?', 'What the team would do': 'Pay through the old one.' }))];
 const OTHER_DECISION_ID = 'D-T-9103';
 const OTHER_DECISION = reply('decision', {}, { id: OTHER_DECISION_ID, status: 'pending-review' });
 const OTHER_DECISION_TARGET = ok({
@@ -129,6 +132,7 @@ const OPENED_ITEM_DOOR: Door = {
   path: `${WAITING_PATH}?open=${QUESTION_ID}`, open: (global) => mount(WaitingScreen, { global }), target: QUESTION_TARGET, approve: 'Approve',
 };
 const FIRST_ITEM_DOOR: Door = { ...OPENED_ITEM_DOOR, path: WAITING_PATH };
+const MODULE_ITEM_DOOR: Door = { ...OPENED_ITEM_DOOR, path: `${WAITING_PATH}?module=billing&open=${QUESTION_ID}` };
 
 function headings(page: Pick<VueWrapper, 'findAll'>): readonly string[] {
   return page.findAll('h2').map((heading) => heading.text());
@@ -245,22 +249,24 @@ test.each<[string, Door, Readonly<Record<string, ScriptedReply>>, (page: VueWrap
 });
 
 // pane: the Waiting pane that holds the outcome, which a narrow window must keep showing instead of the list; a record page has none.
-test.each<[string, Door, string | null]>([
-  ['a record page', RECORD_DOOR, null],
-  ['the first Waiting item, which no address names', FIRST_ITEM_DOOR, QUESTION_PANE],
-])('ownerReply__when_a_reply_was_written_from_%s__then_its_outcome_stays_whatever_the_next_reads_say', async (_case, door, pane) => {
+// left: what waits after the write. With no billing item left, the screen drops the module filter from the address itself.
+test.each<[string, Door, string | null, readonly WaitingEntry[]]>([
+  ['a record page', RECORD_DOOR, null, AFTER_WRITE_ITEMS],
+  ['the first Waiting item, which no address names', FIRST_ITEM_DOOR, QUESTION_PANE, AFTER_WRITE_ITEMS],
+  ['the module filter\'s last Waiting item', MODULE_ITEM_DOOR, QUESTION_PANE, NO_BILLING_LEFT],
+])('ownerReply__when_a_reply_was_written_from_%s__then_its_outcome_stays_whatever_the_next_reads_say', async (_case, door, pane, left) => {
   const scripted = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: door.target };
   scriptApi(scripted);
   const { global, queryClient } = await screenSetup(door.path, OWNER_PLACE);
   const page = door.open(global);
   await writeThrough(page, door.approve);
   // The next reads: the server finds nothing left to decide, the decision is answered and the written item waits no more.
-  Object.assign(scripted, { [TARGET_READ]: NOT_FOUND, [DECISION_READ]: ok(ANSWERED_DECISION), [WAITING_READ]: ok({ items: AFTER_WRITE_ITEMS }) });
+  Object.assign(scripted, { [TARGET_READ]: NOT_FOUND, [DECISION_READ]: ok(ANSWERED_DECISION), [WAITING_READ]: ok({ items: left }) });
 
   await queryClient.invalidateQueries();
   await flushPromises();
 
-  expect(headings(page)).toContain('Written');
+  expect([headings(page), page.find(paneOf(OTHER_MODULE_ID)).exists()]).toEqual([expect.arrayContaining(['Written']), false]);
   if (pane !== null) expect(page.get(pane).classes(NARROW_HIDDEN)).toBe(false);
 });
 
