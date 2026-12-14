@@ -238,11 +238,14 @@ SETTLING_ACTIONS = {
     "A-billing-9102": ("succeeded", "A-billing-9101"),  # settles 9101
     "A-billing-9103": ("requested", "null"),  # nothing names it (9104 names an id no record has, not this one)
     "A-billing-9104": ("failed", "A-billing-9999"),  # names an id no record has
-    "A-billing-9105": ("succeeded", "null"),
-    "A-billing-9106": ("uncertain", "A-billing-9105"),  # names a record that is not a request
+    "A-billing-9105": ("requested", "null"),
+    "A-billing-9106": ("uncertain", "A-billing-9105"),  # the harness shape: an outcome that is not final...
+    "A-billing-9110": ("succeeded", "A-billing-9106"),  # ...settled by a later outcome that names it
     "A-billing-9107": ("requested", "null"),
     "A-billing-9108": ("failed", "[A-billing-9107]"),  # names 9107 only inside a list
     "A-billing-9109": ("requested", "A-billing-9109"),  # names itself
+    "A-billing-9111": ("requested", "null"),
+    "A-billing-9112": ("", "A-billing-9111"),  # names 9111 but writes no status
 }
 
 
@@ -260,7 +263,7 @@ SETTLING_FILES = {
 
 
 def settling_client(tmp_path: Path, git_environ: dict[str, str]) -> TestClient:
-    """A client of a memory whose one task has nine actions: a settled request and the malformed pairs around it."""
+    """A client of a memory whose one task has twelve actions: a settled request and the malformed pairs around it."""
     workspace = tmp_path / "project"
     memory = make_repo(workspace / MEMORY_FOLDER, git_environ, SETTLING_FILES)
     return api_client(memory_locations(workspace, memory))
@@ -284,12 +287,21 @@ def test_action_reply__when_another_action_s_outcome_of_names_it_while_requested
     assert (own.status_code, state_of(own.json()), state_of(task_row(client, "A-billing-9101"))) == (200, expected, expected)
 
 
+def test_action_reply__when_outcomes_chain_request_then_uncertain_then_succeeded__then_each_open_link_carries_the_last_status_and_names_the_last_action(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    client = settling_client(tmp_path, git_environ)
+    expected = {"status": "succeeded", "settled_by": ref("A-billing-9110", "action")}
+    states = [state_of(client.get(f"/api/actions/{action_id}").json()) for action_id in ("A-billing-9105", "A-billing-9106")]
+    assert states + [state_of(task_row(client, "A-billing-9105"))] == [expected, expected, expected]
+
+
 @pytest.mark.parametrize(("action_id", "status"), [
     pytest.param("A-billing-9103", "requested", id="a request nothing names"),
     pytest.param("A-billing-9104", "failed", id="an outcome naming an unknown id"),
-    pytest.param("A-billing-9105", "succeeded", id="a non-request named by an outcome"),
     pytest.param("A-billing-9107", "requested", id="a request named only inside a list"),
     pytest.param("A-billing-9109", "requested", id="a request whose outcome_of names itself"),
+    pytest.param("A-billing-9111", "requested", id="a request named only by an outcome with no status"),
 ])
 def test_action_reply__when_no_other_action_settles_it__then_it_and_its_task_row_carry_its_own_status_and_no_settler(
     tmp_path: Path, git_environ: dict[str, str], action_id: str, status: str

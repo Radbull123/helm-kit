@@ -19,6 +19,8 @@ PROVENANCE_KEYS = frozenset({"source", "recorded_by"})
 ACCEPTANCE_ITEM = re.compile(r"^(AC-[^\s:]+): ")
 # STANDARD 6.13: an action is written `requested`, then settled by a new action record whose outcome_of names it.
 REQUESTED = "requested"
+# An uncertain outcome is open too: the harness lets a later outcome name it.
+OPEN_STATUSES = frozenset({REQUESTED, "uncertain"})
 OUTCOME_OF = "outcome_of"
 
 
@@ -28,9 +30,10 @@ def searchable_text(record: Record) -> str:
 
 
 def settled(by_id: dict[str, Record]) -> dict[str, Record]:
-    """Gives each requested action that another action's outcome_of names that action's status and id, so every reply decides it once.
+    """Gives each open action (requested, or an uncertain outcome) the status and id of the last outcome its chain reaches, so every reply decides it once.
 
-    The last outcome in memory's order settles a request two outcomes name; a list, a null, an unknown id and a record's own id settle nothing.
+    A chain is followed through outcome_of links to its end. The last outcome in memory's order settles a record two outcomes name; a list, a null,
+    an unknown id, a record's own id and an outcome with no status settle nothing.
     """
     outcomes: dict[str, Record] = {}
     for record in by_id.values():
@@ -38,9 +41,19 @@ def settled(by_id: dict[str, Record]) -> dict[str, Record]:
         if record.kind == SETTLING_KIND and isinstance(target_id, str) and target_id != record.id:
             outcomes[target_id] = record
 
+    def last_outcome(record: Record) -> Record | None:
+        reached = {record.id}
+        current = record
+        while (following := outcomes.get(current.id)) is not None and following.id not in reached:
+            reached.add(following.id)
+            current = following
+        return None if current is record else current
+
     def settle(record: Record) -> Record:
-        outcome = outcomes.get(record.id)
-        if outcome is None or record.kind != SETTLING_KIND or record.status != REQUESTED:
+        if record.kind != SETTLING_KIND or record.status not in OPEN_STATUSES:
+            return record
+        outcome = last_outcome(record)
+        if outcome is None or not outcome.status:
             return record
         return record.model_copy(update={"status": outcome.status, "settled_by": outcome.id})
 
