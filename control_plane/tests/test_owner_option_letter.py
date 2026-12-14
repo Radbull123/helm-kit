@@ -34,6 +34,7 @@ UNLETTERED = "Q-billing-9203"  # options with no letter
 ESCALATED = "Q-billing-9204"  # offers A to C itself, but is bound to ESCALATION, which offers A and B
 ESCALATION = "E-9201"
 TEMPLATED = "Q-billing-9206"  # options "- **A. …** Pro: …" as the seed's question template writes them
+COMMENTED = "Q-billing-9207"  # option B carries an HTML comment the owner never sees
 TRAILED = "Q-billing-9205"  # options "- A. …" and "- B. …", then a plain line with no blank line before it
 # Each bound text's rec-tag-v1, worked out once by hand: "rec:" and the first 8 hex digits of the text's sha256.
 LETTERED_TAG = "rec:4e9a21ef"  # "Send them by email."
@@ -76,6 +77,9 @@ LETTER_MEMORY_FILES: dict[str, str] = {
         TEMPLATED, "How do invoices reach the customer?",
         "- **A. Post them on paper.** Pro: every customer can read it.\n- **B. Send them by email.** Pro: it arrives the same day.",
         "Send them by email."),
+    f"inbox/helm/{COMMENTED}.md": question(
+        COMMENTED, "How do invoices reach the customer?",
+        "- A. Post them on paper.\n- B. Send them by email. <!-- copied from the billing notes -->", "Send them by email."),
     f"inbox/helm/{UNLETTERED}.md": question(UNLETTERED, "How are receipts sent?", "- Paper\n- Email", "Send them on paper."),
     f"inbox/helm/processing/{ESCALATED}.md": question(
         ESCALATED, "How long do we keep card data?", "- A. Ask the customer.\n- B. Keep everything.\n- C. Keep nothing.", "Keep everything."),
@@ -122,9 +126,11 @@ def decision_section(project: Path) -> str:
     (ESCALATED, ESCALATION_TAG, "B", f"B → answers {ESCALATION} / {ESCALATED} ({ESCALATION_TAG}): B. Delete it after ninety days."),
     (TRAILED, LETTERED_TAG, "B", f"B → answers {TRAILED} ({LETTERED_TAG}): B. Send them by email."),
     (TEMPLATED, LETTERED_TAG, "B", f"B → answers {TEMPLATED} ({LETTERED_TAG}): B. Send them by email. Pro: it arrives the same day."),
+    (COMMENTED, LETTERED_TAG, "B", f"B → answers {COMMENTED} ({LETTERED_TAG}): B. Send them by email."),
 ], ids=["a dotted option", "a coloned option on two lines, by a lower-case letter with spaces around it",
         "an escalated question, by the escalation's option", "a last option with a plain line right after it",
-        "an option in bold as the question template writes it, without its bold markers"])
+        "an option in bold as the question template writes it, without its bold markers",
+        "an option holding an HTML comment, without the comment"])
 def test_owner_answer__when_the_words_are_one_option_letter__then_the_decision_title_and_section_carry_that_option_after_the_letter(
     letter_project, question_id, rec_tag, words, expected
 ):

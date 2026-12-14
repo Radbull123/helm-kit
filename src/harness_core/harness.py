@@ -5330,8 +5330,8 @@ def lettered_options(record: RecordFile) -> dict[str, str]:
 
 
 def option_text(bullet: re.Match[str]) -> str:
-    """One option as the owner reads it: on one line, without its bullet or the bold the templates put around its label."""
-    text = bullet.group(0).removeprefix("- ")
+    """One option as the owner reads it: on one line, without its bullet, its HTML comments or the bold around its label."""
+    text = HTML_COMMENT.sub("", bullet.group(0).removeprefix("- "))
     if text.startswith(BOLD_MARKER):
         text = text.removeprefix(BOLD_MARKER).replace(BOLD_MARKER, "", 1)
     return one_line(text)
