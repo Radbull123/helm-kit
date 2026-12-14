@@ -1,10 +1,10 @@
 ---
-schema_version: "1.4"
+schema_version: "1.5"
 status: approved         # a later change goes through an RFC (section 12)
-updated: 2026-12-03
+updated: 2026-12-14
 approved_by: human:owner
 ---
-# STANDARD v1.4 — memory layout and record formats
+# STANDARD v1.5 — memory layout and record formats
 ## 1. Purpose
 - The memory is the project's memory repository, the single source of truth for every Helm and team session. This file fixes where each thing lives there and what each record looks like. Every team, Helm and every sub-agent follows it. Native agent memory may cache facts, but it is never the only place a decision lives.
 - `schema_version` is `MAJOR.MINOR` (section 12). Each dossier names the version it follows.
@@ -202,14 +202,15 @@ Envelope without `id` (the file name is its key). Files are never edited; a late
 ### 6.10 roadmap.json — `modules/<m>/roadmap.json` · template `standard/templates/roadmap.json`
 - Top level: `schema_version` · `module` · `feature_prefix` · `summary` (short "Where we are" text) · `iterations[]` · `features[]`.
 - Iteration: `id` · `goal` · `done_when` (one sentence, an observable outcome) · `acceptance` (optional) · `artifact_rev` (required when `acceptance` exists) · `legacy_ids` (optional; may be a bare task name, `["<old-task>"]`).
-- Feature: `id` · `iteration` · `title` · `status` (`pending` · `in_progress` · `blocked` · `done`) · `priority` (integer, 1 runs first) · `depends_on` (feature ids) · `parallel_with` (feature ids) · `acceptance` · `decision_refs` · `passes_review` (bool) · `artifact_rev` · `legacy_ids`.
+- Feature: `id` · `iteration` · `title` · `status` (`pending` · `in_progress` · `blocked` · `done` · `retired`) · `priority` (integer, 1 runs first) · `depends_on` (feature ids) · `parallel_with` (feature ids) · `acceptance` · `decision_refs` · `passes_review` (bool) · `artifact_rev` · `legacy_ids`.
 - Optional on a feature (absent means none; the CLI never writes an empty `labels` or a null `severity`): `labels` (lower-case words or kebab-case words such as `control-plane`, suggested from use by `harness labels`) · `severity` (`critical` · `major` · `minor` · `trivial`: the technical impact of a defect on the system's functionality and stability, kept apart from `priority`, the business urgency).
 - Each `acceptance` item is `"<AC-id>: <text>"`. The iteration holds the full AC set; a feature repeats verbatim (same id, same text) the ACs it delivers.
 - `artifact_rev` is the SHA of the repo the item changes (the project's main repository for a product module, the memory repository for helm), set by the CLI when evidence is written: on every feature and iteration whose `acceptance` holds the evidence's criterion.
 - Reserved, optional (Phase 3): `initiative`, `weight` (`S`·`M`·`L`·`XL`), `window {start, end}`, `outcome`.
 - Agents add new features and iterations directly, without labels or severity, and write `summary`. In an existing feature, `status`, `priority`, `passes_review`, `artifact_rev`, `labels` and `severity` change only through the CLI. Any other field changes only with a decision that names the change.
 - A feature is `done` only with `passes_review: true` and `pass` evidence for each of its acceptance items at its `artifact_rev`.
-- An iteration has no status field. It is done when every feature in it is done and each item in its own `acceptance` has `pass` evidence at the iteration's `artifact_rev`.
+- A feature becomes `retired`, or comes back from it, and an item of a feature's own `acceptance` is removed, only through the CLI under an active D-T decided by the owner that lists the module and names the feature and each removed id (`harness feature <m> <id> --status … --decision <D-T>`, `--remove-acceptance <AC-id> --decision <D-T>`). A retired feature is on no board and counts toward no iteration. A removed item leaves the feature only: its iteration's copy and every evidence file stay.
+- An iteration has no status field. It is done when every feature in it that is not `retired` is done and each item in its own `acceptance` has `pass` evidence at the iteration's `artifact_rev`.
 
 ### 6.11 Progress block — `modules/<m>/progress.md` · template `standard/templates/progress.md`
 Append-only, one block per session, or one per loop stop, ids and deltas only. Every line is present; an empty one says `none`. Entries on one line are separated by `; `, ids inside one entry by `, `.
@@ -254,7 +255,7 @@ Append-only, one block per session, or one per loop stop, ids and deltas only. E
 | Question | `open` → `partial` → `answered` | `inbox/helm/` → `processing/` (claimed) → `archive/` once answered |
 | Escalation | `open` → `closed` | Closed by the owner's D-T |
 | Warning | `open` → `closed` | Closed after review; a rejected one by a `risk-accepted` D-T |
-| Feature | `pending` · `in_progress` · `blocked` · `done` | Through the CLI |
+| Feature | `pending` · `in_progress` · `blocked` · `done` · `retired` | Through the CLI; into or out of `retired` only under the owner's D-T (§6.10) |
 | Action | `requested` → `succeeded` · `failed` · `uncertain` | New record with `outcome_of` |
 | RFC | `draft` → `proposed` → `evaluating` → `accepted` / `rejected` | Through the CLI after `draft` |
 
@@ -397,5 +398,8 @@ behind every section is one you can open.
   occasion for an existing record (§12).
 - 1.4 — optional labels and severity on a feature, set only through the CLI (§3, §6.10), helm-kit's D-T-0079 and
   D-T-0113. Minor bump: two optional fields of an existing record (§12).
+- 1.5 — a feature status `retired`, off every board and counted toward no iteration, and the removal of an item
+  from a feature's own `acceptance`, each only through the CLI under the owner's D-T (§6.10, §7), helm-kit's
+  D-T-0156. Minor bump: a new value of an existing field (§12).
 
 Every later version is this project's own: add a line here, and name the decision that approved it.

@@ -11,9 +11,10 @@ from pathlib import Path
 
 import pytest
 
+from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import (
-    ITERATION, MODULE, OTHER_MODULE, OWNER, decision_file, feature, harness_project, memory_commit_count, memory_files, roadmap,
-    roadmap_path, roadmap_text, run_harness, run_writing_nothing,
+    ITERATION, MEMORY_FOLDER, MODULE, OTHER_MODULE, OWNER, decision_file, feature, harness_project, memory_commit_count,
+    memory_files, roadmap, roadmap_path, roadmap_text, run_harness, run_writing_nothing,
 )
 
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
@@ -27,6 +28,20 @@ REFUSED_DECISIONS = {
     "decisions/D-T-0005.md": decision_file("D-T-0005", MODULE, "", "BIL-002 comes back"),
 }
 
+SENT, CREDITED, ARCHIVED = "AC-BIL-1: An invoice is sent.", "AC-BIL-2: A credit note is sent.", "AC-BIL-3: An invoice is archived."
+REMOVE_CALL = ["feature", MODULE, "BIL-001", "--why", "the owner dropped it", "--remove-acceptance"]
+CHECKLIST_FILES = {
+    "decisions/D-T-0006.md": decision_file("D-T-0006", MODULE, "", "BIL-001 drops AC-BIL-1/3"),
+    f"modules/{MODULE}/evidence/EV-billing-0001.md": "---\nid: EV-billing-0001\ncriterion: AC-BIL-1\nartifact_rev: abc1234\nresult: pass\n---\n",
+}
+
+
+def checklist_roadmap() -> dict:
+    """BIL-001 holds AC-BIL-1 and AC-BIL-2; its iteration holds AC-BIL-1 and AC-BIL-3."""
+    data = roadmap([feature("BIL-001", acceptance=[SENT, CREDITED]), REVIEWED])
+    data["iterations"][0].update(acceptance=[SENT, ARCHIVED], artifact_rev="abc1234")
+    return data
+
 
 def project_with(tmp_path: Path, environ: dict[str, str], first: dict) -> Path:
     """billing's roadmap holding `first` beside BIL-002, done with review; D-T-0001, the owner's, names BIL-001."""
@@ -37,6 +52,11 @@ def project_with(tmp_path: Path, environ: dict[str, str], first: dict) -> Path:
 @pytest.fixture
 def retired_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
     return project_with(tmp_path, git_environ, feature("BIL-001", status="retired"))
+
+
+@pytest.fixture
+def checklist_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
+    return harness_project(tmp_path, git_environ, memory_files({ROADMAP_FILE: roadmap_text(checklist_roadmap()), **CHECKLIST_FILES}))
 
 
 @pytest.mark.parametrize(("before", "after"), [("pending", "retired"), ("retired", "pending")])
@@ -113,3 +133,40 @@ def test_feature_complete__when_the_feature_is_retired__then_it_is_refused_namin
 
     assert refused.exit_code == 1, refused
     assert all(part in refused.stderr for part in ("BIL-001 is retired", "--status", "--decision")), refused.stderr
+
+
+def test_feature_acceptance__when_a_line_is_removed_under_the_owners_decision__then_only_the_features_checklist_loses_it(
+    checklist_project, git_environ
+):
+    removed = run_harness(checklist_project, git_environ, [*REMOVE_CALL, "AC-BIL-1", "--decision", "D-T-0006"])
+    expected = checklist_roadmap()
+    expected["features"][0].update(acceptance=[CREDITED], decision_refs=["D-T-0006"])
+
+    assert removed.exit_code == 0, removed
+    assert json.loads(roadmap_path(checklist_project).read_text()) == expected
+    memory = checklist_project / MEMORY_FOLDER
+    assert git_lines(memory, git_environ, "show", "--name-only", "--format=", "HEAD") == [ROADMAP_FILE]
+    assert git_lines(memory, git_environ, "status", "--porcelain", "--untracked-files=no") == []
+    assert "missing: ['AC-BIL-2']" in run_harness(checklist_project, git_environ, ["complete", MODULE, "BIL-001"]).stdout
+
+
+@pytest.mark.parametrize(
+    ("call", "named"),
+    [
+        pytest.param([*REMOVE_CALL, "AC-BIL-1"], ["AC-BIL-1", "--decision", "name an active"], id="no decision"),
+        pytest.param([*REMOVE_CALL, "AC-BIL-2", "--decision", "D-T-0001"], ["D-T-0001 does not name AC-BIL-2"], id="the line not named"),
+        pytest.param([*REMOVE_CALL, "AC-BIL-3", "--decision", "D-T-0006"], ["BIL-001 does not hold AC-BIL-3"], id="an iteration-only line"),
+        pytest.param([*REMOVE_CALL, "AC-BIL-1", "--remove-acceptance", "AC-BIL-1", "--decision", "D-T-0006"], ["AC-BIL-1 is given twice"], id="given twice"),
+        pytest.param(
+            ["feature", MODULE, "next", "--add", "--iteration", ITERATION, "--title", "Credit notes", "--why", "the next slice", "--remove-acceptance", "AC-BIL-1"],
+            ["acceptance to remove"], id="with --add",
+        ),
+    ],
+)
+def test_feature_acceptance__when_a_removal_cannot_be_carried_out_as_asked__then_it_is_refused_naming_why_and_nothing_is_written(
+    checklist_project, git_environ, call, named
+):
+    refused = run_writing_nothing(checklist_project, git_environ, call)
+
+    assert refused.exit_code == 1, refused
+    assert all(name in refused.stderr for name in named), refused.stderr

@@ -3191,9 +3191,10 @@ class DecidedChange:
     iteration: str | None = None
     acceptance: list[str] = field(default_factory=list)
     status: str | None = None
+    removed_acceptance: list[str] = field(default_factory=list)
 
     def names_a_change(self) -> bool:
-        return any(value is not None for value in (self.depends_on, self.parallel_with, self.title, self.iteration, self.status)) or bool(self.acceptance)
+        return any(value is not None for value in (self.depends_on, self.parallel_with, self.title, self.iteration, self.status)) or bool(self.acceptance or self.removed_acceptance)
 
 
 def names_roadmap_id(decision: RecordFile, roadmap_id: str) -> bool:
@@ -3339,8 +3340,11 @@ def decided_acceptance(memory: Memory, roadmap: Roadmap, feature: dict, decision
 
 
 def build_decided_change(memory: Memory, module: str, feature_id: str, requested: DecidedChange, why: str | None) -> RecordWrite:
-    """An existing feature's links and title change only with a live decision that names the change (STANDARD §6.10); the decision joins decision_refs."""
+    """An existing feature's links and title change only with a live decision that names the change; its status and a removed line need the owner's, since both change what done asks (STANDARD §6.10)."""
     reason = require_reason(why, "a decided change to a feature")
+    owner_named_ids = [feature_id, *requested.removed_acceptance]
+    if requested.removed_acceptance and not requested.decision_id:
+        raise refuse(f"removing {', '.join(requested.removed_acceptance)} from {feature_id}'s acceptance needs the owner's decision: add --decision <D-T> and {owner_rule(owner_named_ids)}")
     if not requested.decision_id:
         raise refuse("an existing feature's depends_on, parallel_with, title, iteration or own acceptance changes only with a decision that names the change: pass --decision <D-id> (STANDARD §6.10)")
     if requested.title is not None and not requested.title.strip():
@@ -3357,10 +3361,10 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
             f"{decision.record_id} does not name {feature_id}: a change to {feature_id} needs a live decision whose title or Decision section contains the id {feature_id} "
             "as a whole id, in upper case (STANDARD §6.10)"
         )
-    if requested.status is not None:
-        problem = owner_decision_problem(decision, module, [feature_id])
+    if requested.status is not None or requested.removed_acceptance:
+        problem = owner_decision_problem(decision, module, owner_named_ids)
         if problem:
-            raise refuse(f"{problem}: to change {feature_id}'s status under --decision, {owner_rule([feature_id])}")
+            raise refuse(f"{problem}: to change {feature_id}'s status or remove its acceptance under --decision, {owner_rule(owner_named_ids)}")
     move = moved_iteration(roadmap, feature, requested.iteration, decision) if requested.iteration is not None else None
     new_values = {
         "depends_on": requested.depends_on,
@@ -3376,6 +3380,13 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
         acceptance_edit = decided_acceptance(memory, roadmap, feature, decision, requested.acceptance)
         changed["acceptance"] = acceptance_edit.acceptance
         summary_parts.extend(acceptance_edit.summary_parts)
+    if requested.removed_acceptance:
+        held = changed.get("acceptance", as_list(feature.get("acceptance")))
+        unheld = [item_id for item_id in requested.removed_acceptance if item_id not in acceptance_ids(held)]
+        if unheld:
+            raise refuse(f"{feature_id} does not hold {', '.join(unheld)}; an item of its iteration leaves with harness iteration {module} <iteration> --remove-acceptance (STANDARD §6.10)")
+        changed["acceptance"] = [item for item in held if not set(acceptance_ids([item])) & set(requested.removed_acceptance)]
+        summary_parts.append(f"acceptance {', '.join(f'-{item_id}' for item_id in requested.removed_acceptance)}")
     if requested.names_a_change() and not changed:
         raise refuse(f"nothing to change in {feature_id}")
     ref_is_new = decision.record_id not in as_list(feature.get("decision_refs"))
@@ -6846,7 +6857,8 @@ def build_parser() -> argparse.ArgumentParser:
     feature_cmd.add_argument("--title", help="the feature title; on an existing feature it needs --decision")
     feature_cmd.add_argument("--depends-on", help="comma-separated feature ids that exist in the module, closing no cycle; on an existing feature it replaces the list (\"\" clears it) and needs --decision")
     feature_cmd.add_argument("--parallel-with", help="comma-separated feature ids that exist in the module; on an existing feature it replaces the list (\"\" clears it) and needs --decision")
-    feature_cmd.add_argument("--decision", help="on an existing feature, with --depends-on, --parallel-with, --title, --iteration, --acceptance or --status (needs an active D-T decided by the owner), or alone to add the ref: the live decision that names the change: its title or Decision section holds the feature id as a whole id, in upper case, or in the slash shorthand PROJ-002/004 (STANDARD §6.10); it joins decision_refs")
+    feature_cmd.add_argument("--decision", help="on an existing feature, with --depends-on, --parallel-with, --title, --iteration, --acceptance, --remove-acceptance or --status (needs an active D-T decided by the owner), or alone to add the ref: the live decision that names the change: its title or Decision section holds the feature id as a whole id, in upper case, or in the slash shorthand PROJ-002/004 (STANDARD §6.10); it joins decision_refs")
+    feature_cmd.add_argument("--remove-acceptance", action="append", default=[], help="repeatable: an AC id of this existing feature; needs --decision; its iteration's copy and its evidence stay")
     feature_cmd.add_argument("--acceptance", action="append", default=[], help=f"repeatable: {ACCEPTANCE_ITEM_FORM}; with --add, repeated word for word from its iteration; on an existing feature, with --decision, an item of that feature only")
     feature_cmd.add_argument("--decision-refs", help="with --add: comma-separated decision ids")
     feature_cmd.add_argument("--legacy-ids", help="with --add: comma-separated other names, for example the plan name <plan>/<step>")
@@ -6942,16 +6954,17 @@ def decided_change_request(args: argparse.Namespace, cli_change: FeatureChange) 
     """What an existing feature's decided change names, or None when it names nothing and no decision; such a change travels alone with its decision."""
     depends_on = comma_list(args.depends_on) if args.depends_on is not None else None
     parallel_with = comma_list(args.parallel_with) if args.parallel_with is not None else None
-    requested = DecidedChange(depends_on, parallel_with, args.title, args.decision, args.iteration, args.acceptance, status=args.status if args.decision else None)
+    requested = DecidedChange(depends_on, parallel_with, args.title, args.decision, args.iteration, args.acceptance, status=args.status if args.decision else None, removed_acceptance=args.remove_acceptance)
     if not (requested.names_a_change() or args.decision):
         return None
     if cli_change.names_a_change():
         raise refuse(
-            "one change at a time: --decision goes with --depends-on, --parallel-with or --title, with --iteration, --acceptance or --status, or alone to add the decision ref; "
+            "one change at a time: --decision goes with --depends-on, --parallel-with or --title, with --iteration, --acceptance, --remove-acceptance or --status, or alone to add the decision ref; "
             "change priority, passes_review, labels or severity in a separate call"
         )
     refuse_repeated_ids("--depends-on", depends_on or [])
     refuse_repeated_ids("--parallel-with", parallel_with or [])
+    refuse_repeated_ids("--remove-acceptance", args.remove_acceptance)
     return requested
 
 
@@ -6964,10 +6977,10 @@ def refuse_add_only_options(args: argparse.Namespace) -> None:
 def new_feature_request(args: argparse.Namespace) -> NewFeature:
     if args.decision:
         raise refuse("--decision names the decision behind a change to an existing feature; a new feature lists its decisions in --decision-refs")
-    if args.status is not None or args.passes_review is not None or args.remove_label:
+    if args.status is not None or args.passes_review is not None or args.remove_label or args.remove_acceptance:
         raise refuse(
-            f"a new feature starts {NEW_FEATURE_STATUS} with passes_review false and no labels to remove (STANDARD §6.10); "
-            f"change them afterwards with harness feature {args.module} <id> --status … / --remove-label …"
+            f"a new feature starts {NEW_FEATURE_STATUS} with passes_review false and no labels or acceptance to remove (STANDARD §6.10); "
+            f"change them afterwards with harness feature {args.module} <id> --status … / --remove-label … / --remove-acceptance … --decision …"
         )
     depends_on, parallel_with = comma_list(args.depends_on), comma_list(args.parallel_with)
     refuse_repeated_ids("--depends-on", depends_on)
