@@ -1,6 +1,7 @@
 """A memory for the list screens and their collections, every value invented: tasks in each board status and one in none,
-a retired one and a done one in an iteration named retired, iterations written as text, as a number and not at all, ids whose natural order is not their text order,
-questions in every state and priority group in two modules, and a decision of every status and author group."""
+a retired one and a done one in an iteration named retired, iterations written as text, as a number and not at all,
+ids whose natural order is not their text order, questions in every state and priority group in two modules,
+and a decision of every status and author group."""
 
 from __future__ import annotations
 

@@ -11,7 +11,8 @@ from harness_control_plane.services.memory_port import Record, created_date
 
 TICKET_NUMBER = re.compile(r"^(.*?)(\d+)$")
 OWNER_DECISION_PREFIX = "D-T-"
-RETIRED_STATUS = "retired"  # the CLI's own (src/harness_core/harness.py), written again because the pane does not import the CLI; STANDARD section 6.10
+# The CLI's own (src/harness_core/harness.py), written again because the pane does not import the CLI; STANDARD section 6.10.
+RETIRED_STATUS = "retired"
 BLOCKING_WRITTEN = "true"  # front matter is read as text, so `blocking: true` arrives as the string
 OPEN_QUESTION_STATES = frozenset({"open", "partial"})
 PENDING_REVIEW = "pending-review"
