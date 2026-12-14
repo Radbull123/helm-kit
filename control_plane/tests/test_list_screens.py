@@ -34,6 +34,20 @@ def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_
         expect(column.get_by_role("article")).to_have_count(count, timeout=WAIT_MS)
         expect(column.locator("header")).to_contain_text(str(count))
     expect(page.get_by_role("article", name="BIL-903")).to_contain_text("1 decision · 1 open question")
+    expect(page.get_by_role("region", name="retired")).to_have_count(0)
+    expect(page.get_by_role("article", name="BIL-906")).to_have_count(0)
+    status_row = page.get_by_role("group", name="Status")
+    expect(status_row.get_by_role("link", name="retired", exact=True)).to_have_count(0)
+    page.get_by_role("link", name="Show retired", exact=True).click()
+    expect(page).to_have_url(re.compile(r"[?&]retired=1(&|$)"))
+    retired_column = page.get_by_role("region", name="retired")
+    expect(retired_column.get_by_role("article")).to_have_count(1, timeout=WAIT_MS)
+    expect(retired_column.get_by_role("article", name="BIL-906")).to_have_count(1)
+    assert page.locator("section[aria-label]").evaluate_all("columns => columns.map(column => column.getAttribute('aria-label'))") == [
+        "pending", "in_progress", "blocked", "done", "retired"]
+    expect(status_row.get_by_role("link", name="retired", exact=True)).to_have_count(1)
+    page.goto(f"{origin}/modules/billing/board")
+    expect(page.get_by_role("region", name="done").get_by_role("article")).to_have_count(1, timeout=WAIT_MS)
     page.get_by_role("group", name="Status").get_by_role("link", name="blocked", exact=True).click()
     expect(page).to_have_url(re.compile(r"[?&]status=blocked(&|$)"))
     expect(page.get_by_role("region", name="pending").get_by_role("article")).to_have_count(0, timeout=WAIT_MS)
@@ -79,6 +93,9 @@ def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_
 
     page.goto(f"{origin}/search?q=d-t-9001")
     expect(page).to_have_url(f"{origin}/decisions/D-T-9001", timeout=WAIT_MS)
+
+    page.goto(f"{origin}/search?q=bil-906")
+    expect(page).to_have_url(f"{origin}/tasks/BIL-906", timeout=WAIT_MS)
 
     page.goto(f"{origin}/modules/nothing/board")
     expect(page.locator("#app")).to_contain_text("Not found", timeout=WAIT_MS)

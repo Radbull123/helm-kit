@@ -2,16 +2,19 @@
 import type { RecordReply, RecordSummary, TaskListQuery } from '../api/resources';
 import { labelRow, withoutFilter, type Chip, type ChipRow, type CountedRequests } from '../lists/facets';
 import { addressOf, hrefOf, LABEL_FIELD, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
-import { iterationText, RETIRED_ITERATION } from '../lists/recordGroups';
+import { iterationText, RETIRED_STATUS } from '../lists/recordGroups';
 import { boardPath } from '../paths';
 
 export const BOARD_COLUMNS = ['pending', 'in_progress', 'blocked', 'done'] as const;
 export type BoardStatus = (typeof BOARD_COLUMNS)[number];
+// What the address may choose: the four columns, and retired once Show retired offers it.
+export const BOARD_STATUSES = [...BOARD_COLUMNS, RETIRED_STATUS] as const;
+export type ColumnStatus = (typeof BOARD_STATUSES)[number];
 export type TaskSort = NonNullable<TaskListQuery['sort']>;
 export const TASK_SORTS = ['priority', 'created', '-created', 'id', '-id'] as const satisfies readonly TaskSort[];
 const DEFAULT_TASK_SORT = 'priority';
 export const BOARD_ADDRESS = {
-  status: { kind: 'choice', values: BOARD_COLUMNS, fallback: '' },
+  status: { kind: 'choice', values: BOARD_STATUSES, fallback: '' },
   iteration: { kind: 'name' },
   retired: { kind: 'switch', on: SWITCH_ON },
   sort: { kind: 'choice', values: TASK_SORTS, fallback: DEFAULT_TASK_SORT },
@@ -47,12 +50,16 @@ const SORT_CHIPS = [
 ] as const satisfies readonly (readonly [TaskSort, string])[];
 
 export interface BoardColumn {
-  readonly status: BoardStatus;
+  readonly status: ColumnStatus;
   readonly tasks: readonly RecordReply[];
 }
 
-export function columnsOf(tasks: readonly RecordReply[]): readonly BoardColumn[] {
-  return BOARD_COLUMNS.map((status) => ({ status, tasks: tasks.filter((task) => task.status === status) }));
+export function columnsShown(retired: boolean): readonly ColumnStatus[] {
+  return retired ? BOARD_STATUSES : BOARD_COLUMNS;
+}
+
+export function columnsOf(tasks: readonly RecordReply[], retired: boolean): readonly BoardColumn[] {
+  return columnsShown(retired).map((status) => ({ status, tasks: tasks.filter((task) => task.status === status) }));
 }
 
 export function iterationsOf(tasks: readonly RecordSummary[]): readonly string[] {
@@ -62,8 +69,8 @@ export function iterationsOf(tasks: readonly RecordSummary[]): readonly string[]
 
 export function switchedRetired(chosen: BoardChosen): BoardChosen {
   if (!chosen.retired) return { ...chosen, retired: true };
-  // Off also drops a chosen retired iteration, which would otherwise leave an empty board.
-  return { ...chosen, retired: false, iteration: chosen.iteration === RETIRED_ITERATION ? '' : chosen.iteration };
+  // Off also clears a chosen retired status, which the board stops offering and would leave empty.
+  return { ...chosen, retired: false, status: chosen.status === RETIRED_STATUS ? '' : chosen.status };
 }
 
 // The status chips carry no count, as the old board's did.
@@ -76,7 +83,7 @@ export function boardToolbar(module: string, chosen: BoardChosen, facetTasks: re
     { label: ITERATION_ROW, chips: [chip(ALL_CHIP, { ...chosen, iteration: '' }, chosen.iteration === ''),
       ...iterationsOf(facetTasks ?? []).map((name) => chip(name, { ...chosen, iteration: name }, chosen.iteration === name))] },
     { label: STATUS_ROW, chips: [chip(ALL_CHIP, { ...chosen, status: '' }, chosen.status === ''),
-      ...BOARD_COLUMNS.map((status) => chip(status.replaceAll('_', ' '), { ...chosen, status }, chosen.status === status))] },
+      ...columnsShown(chosen.retired).map((status) => chip(status.replaceAll('_', ' '), { ...chosen, status }, chosen.status === status))] },
     { label: SORT_ROW, chips: SORT_CHIPS.map(([sort, text]) => chip(text, { ...chosen, sort }, chosen.sort === sort)) },
     { label: SHOW_ROW, chips: [chip(RETIRED_SWITCH, switchedRetired(chosen), chosen.retired)] },
     ...(labels === null ? [] : [labels]),

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A module's board: its tasks in four columns by status, filtered and sorted on the server, laid out and counted here.
+// A module's board: its tasks in four columns by status, five with Show retired, filtered and sorted on the server, laid out and counted here.
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { collectionResource, memoryResource } from '../api/resources';
@@ -24,7 +24,7 @@ const { value: memory } = useResource(memoryResource);
 const { rows, facets, problem } = useCountedList((query) => collectionResource('tasks', query), BOARD_FACETS, () => boardParams(props.module, chosen.value));
 // A module memory does not list has no board, as the old page's 404 said; decided once memory has answered.
 const notFound = computed(() => memory.value !== undefined && !memory.value.modules.includes(props.module));
-const columns = computed(() => columnsOf(rows.value ?? []));
+const columns = computed(() => columnsOf(rows.value ?? [], chosen.value.retired));
 const toolbar = computed(() => boardToolbar(props.module, chosen.value, facets.value.iteration, facets.value.label));
 </script>
 
