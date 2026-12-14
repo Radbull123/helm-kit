@@ -7,7 +7,6 @@ import contextlib
 import hashlib
 import hmac
 import json
-import locale
 import os
 import sys
 import time
@@ -25,10 +24,11 @@ CLI_TIMEOUT_SECONDS = 120
 KILL_WAIT_SECONDS = 5  # after a kill, the most it waits for pipes a grandchild may still hold
 SAFE_PATH = "/usr/bin:/bin:/opt/homebrew/bin"
 CLI_LANG = "en_US.UTF-8"
+CLI_ENCODING = "utf-8"  # what CLI_LANG makes the child write, whatever the server's own locale
 JOB_NAME = "control-pane"
 PROOF_VERSION = "v1"
 UNSIGNED_FLAGS = frozenset({"--json", "--dry-run"})
-NO_ANSWER_REASON = "the harness CLI ended without a result (exit {exit_code}); nothing is known about this attempt, tell Helm"
+NO_ANSWER_REASON = "the harness CLI ended without a readable result; nothing is known about this attempt, tell Helm"
 TIMEOUT_REASON = "the harness CLI did not finish in time; tell Helm"
 NOT_STARTED_REASON = "the harness CLI could not start, so nothing was written; tell Helm"
 
@@ -119,13 +119,13 @@ class CliRunner:
             self.untrack(process)
             await self.killed(process)
             return CliResult(status=failed_status, reason=TIMEOUT_REASON)
-        encoding = locale.getpreferredencoding(False)
+        unreadable_answer = CliResult(status=failed_status, reason=NO_ANSWER_REASON)
         try:
-            stdout, _stderr = (stream.decode(encoding) for stream in output.result())
-        except (ValueError, OSError):  # a bad byte on either stream keeps today's mapping, as text=True decoded both
-            return CliResult(status="refused", reason=NOT_STARTED_REASON)
-        result = last_json_line(stdout)
-        return result if result is not None else CliResult(status=failed_status, reason=NO_ANSWER_REASON.format(exit_code=process.returncode))
+            stdout, _stderr = output.result()  # stderr is never decoded: nothing reads it, so a byte there cannot touch the answer
+        except OSError:  # the pipes failed after the CLI started: its result cannot be read, and a write may have landed
+            return unreadable_answer
+        result = last_json_line(stdout.decode(CLI_ENCODING, errors="replace"))
+        return result if result is not None else unreadable_answer
 
     def track(self, running: RunningWrite) -> None:
         """Registered before the call's first await after the spawn; dropped once its output is read to the end, never when a stop
