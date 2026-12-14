@@ -10,8 +10,8 @@ from pydantic import AfterValidator, Field, StringConstraints, ValidationError, 
 
 from harness_control_plane.models import FrozenModel
 
-QUESTION_ID = r"^Q-[a-z]+-[0-9]{4}$"
-DECISION_ID = r"^D-(?:T|CTO|P)-[0-9]{4}$"
+QUESTION_ID = r"^Q-[a-z0-9][a-z0-9-]*-[0-9]{4,}$"
+DECISION_ID = r"^D-(?:T|P|CTO|CEO)-[0-9]{4,}$"
 REC_TAG = r"^rec:[0-9a-f]{8}$"
 MAX_WORDS = 2000
 MAX_FORM_FIELDS = 12
