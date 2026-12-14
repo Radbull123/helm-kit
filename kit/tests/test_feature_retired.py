@@ -1,0 +1,88 @@
+"""A feature retired or brought back, and a line taken off its checklist, only under the owner's decision; a retired
+feature is on no board and counts toward nothing.
+
+Each rule is entered by the CLI in a project laid out as install leaves one, over a real git memory.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from kit.tests.roadmap_runs import (
+    MODULE, OTHER_MODULE, OWNER, decision_file, feature, harness_project, memory_commit_count, memory_files, roadmap,
+    roadmap_path, roadmap_text, run_harness, run_writing_nothing,
+)
+
+ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
+DECIDED = ["--decision", "D-T-0001", "--why", "the owner decided it"]
+REVIEWED = feature("BIL-002", priority=2, status="done", passes_review=True)
+# Each decision fails the owner guard, or today's name check, in exactly one way.
+REFUSED_DECISIONS = {
+    "decisions/D-T-0002.md": decision_file("D-T-0002", MODULE, "", "BIL-001 comes back").replace(OWNER, "human:lee"),
+    "decisions/D-T-0003.md": decision_file("D-T-0003", MODULE, "", "BIL-001 comes back").replace("active", "pending-review"),
+    "decisions/D-T-0004.md": decision_file("D-T-0004", OTHER_MODULE, "", "BIL-001 comes back"),
+    "decisions/D-T-0005.md": decision_file("D-T-0005", MODULE, "", "BIL-002 comes back"),
+}
+
+
+def project_with(tmp_path: Path, environ: dict[str, str], first: dict) -> Path:
+    """billing's roadmap holding `first` beside BIL-002, done with review; D-T-0001, the owner's, names BIL-001."""
+    files = {ROADMAP_FILE: roadmap_text(roadmap([first, REVIEWED])), **REFUSED_DECISIONS}
+    return harness_project(tmp_path, environ, memory_files(files))
+
+
+@pytest.fixture
+def retired_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
+    return project_with(tmp_path, git_environ, feature("BIL-001", status="retired"))
+
+
+@pytest.mark.parametrize(("before", "after"), [("pending", "retired"), ("retired", "pending")])
+def test_feature_status__when_moved_across_retired_under_the_owners_decision__then_only_its_status_and_decision_refs_change(
+    tmp_path, git_environ, before, after
+):
+    project = project_with(tmp_path, git_environ, feature("BIL-001", status=before))
+    commits_before = memory_commit_count(project, git_environ)
+
+    moved = run_harness(project, git_environ, ["feature", MODULE, "BIL-001", "--status", after, *DECIDED])
+
+    assert moved.exit_code == 0, moved
+    assert json.loads(roadmap_path(project).read_text()) == roadmap([feature("BIL-001", status=after, decision_refs=["D-T-0001"]), REVIEWED])
+    assert memory_commit_count(project, git_environ) == commits_before + 1
+
+
+@pytest.mark.parametrize(
+    ("call", "named"),
+    [
+        pytest.param(["BIL-002", "--status", "retired"], ["--decision", "retired"], id="retired without a decision"),
+        pytest.param(["BIL-001", "--status", "pending"], ["--decision", "retired"], id="brought back without a decision"),
+        pytest.param(["BIL-001", "--status", "pending", "--decision", "D-T-0002"], ["D-T-0002 is not", "'s decision"], id="someone else's"),
+        pytest.param(["BIL-001", "--status", "pending", "--decision", "D-T-0003"], ["D-T-0003 is pending-review", "name an active"], id="pending-review"),
+        pytest.param(["BIL-001", "--status", "pending", "--decision", "D-T-0004"], ["is not a decision of module billing"], id="another module's"),
+        pytest.param(["BIL-001", "--status", "pending", "--decision", "D-T-0005"], ["D-T-0005 does not name BIL-001"], id="not naming the feature"),
+    ],
+)
+def test_feature_status__when_a_move_across_retired_lacks_the_owners_decision__then_it_is_refused_naming_why_and_nothing_is_written(
+    retired_project, git_environ, call, named
+):
+    refused = run_writing_nothing(retired_project, git_environ, ["feature", MODULE, *call, "--why", "the plan changed"])
+
+    assert refused.exit_code == 1, refused
+    assert all(name in refused.stderr for name in named), refused.stderr
+
+
+def test_feature_done__when_set_under_the_owners_decision_while_the_done_rule_does_not_hold__then_it_is_refused_and_nothing_is_written(
+    retired_project, git_environ
+):
+    refused = run_writing_nothing(retired_project, git_environ, ["feature", MODULE, "BIL-001", "--status", "done", *DECIDED])
+
+    assert refused.exit_code == 1, refused
+    assert "BIL-001 is not done" in refused.stderr and "passes_review is false" in refused.stderr, refused.stderr
+
+
+def test_doctor__when_a_feature_is_retired__then_it_reports_no_status_problem_for_it(retired_project, git_environ):
+    checked = run_harness(retired_project, git_environ, ["doctor"])
+
+    assert "problem(s)" in checked.stdout and "BIL-001 status" not in checked.stdout, checked.stdout

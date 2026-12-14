@@ -56,7 +56,7 @@ FEATURE_FIELDS = (
     "passes_review",
     "artifact_rev",
 )
-FEATURE_STATUSES = ("pending", "in_progress", "blocked", "done")
+FEATURE_STATUSES = ("pending", "in_progress", "blocked", "done", "retired")
 ACCEPTANCE_ITEM = re.compile(r"^(AC-[^:\s]+): \S")
 FEATURE_NUMBER_DIGITS = 3
 
