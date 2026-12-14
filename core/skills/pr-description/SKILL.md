@@ -159,7 +159,7 @@ EOF
 )"
 ```
 
-Open as **draft** by default. An agent-opened PR is ready for review only when a person says so.
+Open as **draft** by default. An agent-opened PR is marked ready for review when a person says so, or when the lead's development workflow completes it (`helm:ai-development-workflow` §6); an agent never merges one.
 
 Return the PR URL to the user.
 
