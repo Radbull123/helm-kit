@@ -375,7 +375,8 @@ QUESTION_TAG_SECTION = "What the team would do"
 ESCALATION_TAG_SECTION = "Recommendation"
 DECISION_TAG_SECTION = "Decision"
 OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
-OPTION_BULLET = re.compile(r"^- ([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
+BOLD_MARKER = "**"
+OPTION_BULLET = re.compile(r"^- (?:\*\*)?([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
 ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
 OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"
 OWNER_PROOF_ENV = "HARNESS_OWNER_PROOF"
@@ -5325,7 +5326,15 @@ def resumed_bound_tag(memory: Memory, question: RecordFile, decision: RecordFile
 def lettered_options(record: RecordFile) -> dict[str, str]:
     """A question's or escalation's lettered options by letter, each on one line with its label, as the owner read them."""
     section = record.section(OPTION_SECTIONS[record.record_id[0]])
-    return {bullet.group(1): one_line(bullet.group(0).removeprefix("- ")) for bullet in OPTION_BULLET.finditer(section)}
+    return {bullet.group(1): option_text(bullet) for bullet in OPTION_BULLET.finditer(section)}
+
+
+def option_text(bullet: re.Match[str]) -> str:
+    """One option as the owner reads it: on one line, without its bullet or the bold the templates put around its label."""
+    text = bullet.group(0).removeprefix("- ")
+    if text.startswith(BOLD_MARKER):
+        text = text.removeprefix(BOLD_MARKER).replace(BOLD_MARKER, "", 1)
+    return one_line(text)
 
 
 def chosen_option(memory: Memory, request: OwnerRequest, question_id: str, bound: GoverningTag) -> str:
