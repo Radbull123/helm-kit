@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -16,9 +17,15 @@ def option_value(tokens: list[str], name: str) -> str:
     return next((token.split("=", 1)[1] for token in tokens if token.startswith(f"{name}=")), "")
 
 
+def stdin_is_null() -> bool:
+    opened_as = os.fstat(0)
+    return stat.S_ISCHR(opened_as.st_mode) and opened_as.st_rdev == os.stat(os.devnull).st_rdev
+
+
 def main() -> int:
     with CALLS_FILE.open("a", encoding="utf-8") as calls:
-        calls.write(json.dumps({"orig_argv": sys.orig_argv, "env": dict(os.environ), "isolated": sys.flags.isolated}) + "\n")
+        calls.write(json.dumps({"orig_argv": sys.orig_argv, "env": dict(os.environ), "isolated": sys.flags.isolated,
+                                "stdin_is_null": stdin_is_null()}) + "\n")
     tokens = sys.argv[2:]
     words, rec_tag = option_value(tokens, "--words"), option_value(tokens, "--rec-tag")
     if DRY_RUN in tokens:

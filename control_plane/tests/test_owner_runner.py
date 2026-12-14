@@ -3,20 +3,29 @@ and what an attempt ends as when the CLI cannot start or does not answer; then o
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hashlib
 import hmac
 import json
+import os
 import shutil
+import signal
 import sys
+from collections.abc import Coroutine, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from control_plane.tests.control_plane_runs import CLI_PROOF_CONTRACT_LABEL, MEMORY_FOLDER, TEST_OWNER_KEY, control_plane_project
+from control_plane.tests.loop_runs import SlowCli, eventually, in_own_loop, is_running
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, SHOWN_TAG, VERDICT_ON
+from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import AnswerAction, VerdictAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
-from harness_control_plane.owner.runner import CliRunner
+from harness_control_plane.owner.runner import KILL_WAIT_SECONDS, CliRunner
+from harness_control_plane.services.owner_port import CliResult, CliStatus
 
 STUB_CLI = Path(__file__).with_name("stub_cli.py")
 # A shell would run, split or expand each of these; the CLI must get them as one word, as typed.
@@ -25,6 +34,8 @@ NOW = 1_762_700_000
 CLI_ENVIRONMENT_NAMES = {"PATH", "HOME", "LANG", "HARNESS_MEMORY_ROOT", "HARNESS_JOB", "HARNESS_OWNER_PROOF"}
 MACOS_ADDED_NAMES = {"__CF_USER_TEXT_ENCODING"}  # set by macOS in every process it starts
 TOOL_OUTPUT = "Traceback: boom"
+UNDECODABLE = b"\xff"  # valid in neither UTF-8 nor ASCII, the encodings the server reads the CLI's output in
+WRITTEN_ANSWER = '{"status": "written", "commits": ["c0ffee1"]}'
 QUESTION_ANSWER = AnswerAction(kind="answer", question_id="Q-helm-0004", mode="answer", rec_tag="rec:38e98268", words=HOSTILE_WORDS)
 VERDICT = VerdictAction(kind="verdict", decision_id="D-CTO-0004", verdict="no", rec_tag="rec:ac1fee99", words="Use 9000")
 
@@ -65,7 +76,7 @@ def stub_cli(tmp_path: Path) -> StubCli:
 def test_cli_runner__when_it_starts_the_cli__then_python_runs_isolated_on_the_fixed_script_with_the_words_as_one_token(
     stub_cli, dry_run, flags
 ):
-    stub_cli.runner().run(QUESTION_ANSWER, dry_run=dry_run)
+    in_own_loop(stub_cli.runner().run(QUESTION_ANSWER, dry_run=dry_run))
 
     (call,) = stub_cli.calls()
     assert call["orig_argv"] == [sys.executable, "-I", str(stub_cli.harness_py), "owner", "answer", "Q-helm-0004", "--mode=answer",
@@ -83,7 +94,7 @@ def test_cli_runner__when_it_starts_the_cli__then_its_environment_is_the_fixed_s
         monkeypatch.setenv(KEY_NAME, server_key)
     monkeypatch.setenv("SOME_SERVER_VARIABLE", "from the server's environment")
 
-    stub_cli.runner().run(VERDICT, dry_run=True)
+    in_own_loop(stub_cli.runner().run(VERDICT, dry_run=True))
 
     (call,) = stub_cli.calls()
     environment = call["env"]
@@ -93,7 +104,7 @@ def test_cli_runner__when_it_starts_the_cli__then_its_environment_is_the_fixed_s
 
 
 def test_cli_runner__when_it_signs_a_call__then_the_proof_is_the_one_the_cli_contract_computes(stub_cli):
-    stub_cli.runner().run(VERDICT, dry_run=True)
+    in_own_loop(stub_cli.runner().run(VERDICT, dry_run=True))
 
     (call,) = stub_cli.calls()
     signed_tokens = ["verdict", "D-CTO-0004", "--verdict=no", "--rec-tag=rec:ac1fee99", "--words=Use 9000"]
@@ -114,7 +125,7 @@ def a_nul_in_the_words(stub_cli: StubCli, monkeypatch: pytest.MonkeyPatch) -> An
 def test_cli_runner__when_the_cli_cannot_start__then_even_a_write_is_refused(stub_cli, monkeypatch, case):
     action = case(stub_cli, monkeypatch)
 
-    result = stub_cli.runner().run(action, dry_run=False)
+    result = in_own_loop(stub_cli.runner().run(action, dry_run=False))
 
     assert (result.status, stub_cli.calls()) == ("refused", [])
     assert "could not start, so nothing was written" in result.reason
@@ -124,11 +135,21 @@ def test_cli_runner__when_the_cli_cannot_start__then_even_a_write_is_refused(stu
 def test_cli_runner__when_the_cli_answers_no_json__then_the_attempt_ends_without_showing_its_output(stub_cli, dry_run, status):
     stub_cli.harness_py.write_text(f"import sys\nprint({TOOL_OUTPUT!r})\nsys.exit(2)\n", encoding="utf-8")
 
-    result = stub_cli.runner().run(QUESTION_ANSWER, dry_run=dry_run)
+    result = in_own_loop(stub_cli.runner().run(QUESTION_ANSWER, dry_run=dry_run))
 
     assert result.status == status
     assert "exit 2" in result.reason
     assert TOOL_OUTPUT not in result.model_dump_json()
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"], ids=["a bad byte on stdout", "a bad byte on stderr"])
+def test_cli_runner__when_the_cli_s_output_cannot_be_decoded__then_even_a_write_is_refused_as_not_started(stub_cli, stream):
+    stub_cli.harness_py.write_text(f"import sys\nprint({WRITTEN_ANSWER!r}, flush=True)\nsys.{stream}.buffer.write({UNDECODABLE!r})\n",
+                                   encoding="utf-8")
+
+    result = in_own_loop(stub_cli.runner().run(QUESTION_ANSWER, dry_run=False))
+
+    assert (result.status, "could not start" in result.reason) == ("refused", True)
 
 
 # The CLI keeps a line's words as typed; a newline it would fold into a space, so these hostile words stay on one line.
@@ -147,11 +168,203 @@ def test_cli_runner__when_the_real_cli_rejects_a_decision_with_hostile_words__th
     assert owner_key is not None
     runner = CliRunner(owner_key, project / MEMORY_FOLDER, harness_py=project / "harness" / "bin" / "harness.py")
     asked = VerdictAction(kind="verdict", decision_id=VERDICT_ON, verdict="no", rec_tag=UNKNOWN_TAG, words=REAL_CLI_WORDS)
-    preview = runner.run(asked, dry_run=True)  # the CLI refuses the stale tag and names the tag the bound text has now
+    preview = in_own_loop(runner.run(asked, dry_run=True))  # the CLI refuses the stale tag and names the tag the bound text has now
 
-    result = runner.run(asked.model_copy(update={"rec_tag": preview.current_rec_tag}), dry_run=False)
+    result = in_own_loop(runner.run(asked.model_copy(update={"rec_tag": preview.current_rec_tag}), dry_run=False))
 
     assert (preview.status, preview.current_rec_tag) == ("refused", SHOWN_TAG)
 
     assert result.status == "written", result.reason
     assert f"## Decision\n{REAL_CLI_WORDS}\n" in (project / MEMORY_FOLDER / REJECTION_DECISION).read_text()
+
+
+SHORT_LIMIT = 1.0  # seconds a stand-in may run before the runner stops it
+SLACK_SECONDS = 2.0  # what a loaded machine may add to a limit
+STAND_IN_SECONDS = 10.0  # the most a stand-in takes to start and write its pid
+WRITES_AT_ONCE = 2  # enough for one write's post-kill wait to delay another's, were they waited for in turn
+SCENARIO_BOUND_SECONDS = 2 * STAND_IN_SECONDS + SHORT_LIMIT + KILL_WAIT_SECONDS + SLACK_SECONDS  # every wait a timed scenario holds
+
+
+@pytest.fixture
+def slow_cli(tmp_path: Path) -> SlowCli:
+    return SlowCli(tmp_path / "slow")
+
+
+def bounded[Result](slow_cli: SlowCli, scenario: Coroutine[Any, Any, Result]) -> Result:
+    """A runner that lost its limit fails the scenario instead of hanging the run; a child left waiting is then let end."""
+    try:
+        return in_own_loop(asyncio.wait_for(scenario, SCENARIO_BOUND_SECONDS))
+    finally:
+        slow_cli.release()
+
+
+def kill_strays(slow_cli: SlowCli) -> None:
+    """The grandchildren the stand-ins left holding their pipes; one is already gone if an answer waited it out, which a time bound reports."""
+    for stray in slow_cli.grandchild_pids():
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(stray, signal.SIGKILL)
+
+
+@contextlib.contextmanager
+def server_stdin_open() -> Iterator[None]:
+    """The server's own stdin a live pipe while the CLI starts, as under a terminal; pytest has pointed it at /dev/null."""
+    read_end, write_end = os.pipe()
+    saved = os.dup(0)
+    os.dup2(read_end, 0)
+    try:
+        yield
+    finally:
+        os.dup2(saved, 0)
+        for descriptor in (saved, read_end, write_end):
+            os.close(descriptor)
+
+
+def test_cli_runner__when_it_starts_the_cli__then_its_stdin_is_the_null_device_even_when_the_server_s_is_open(stub_cli):
+    with server_stdin_open():
+        in_own_loop(stub_cli.runner().run(VERDICT, dry_run=True))
+
+    (call,) = stub_cli.calls()
+    assert call["stdin_is_null"] is True
+
+
+async def pid_written(slow_cli: SlowCli) -> int:
+    await eventually(lambda: slow_cli.pid() is not None, STAND_IN_SECONDS, "the stand-in writing its pid")
+    pid = slow_cli.pid()
+    assert pid is not None
+    return pid
+
+
+def test_cli_runner__when_the_cli_runs__then_the_event_loop_keeps_serving_other_work(slow_cli):
+    async def scenario() -> CliResult:
+        running = asyncio.create_task(slow_cli.runner(STAND_IN_SECONDS).run(VERDICT, dry_run=False))
+        await pid_written(slow_cli)
+        slow_cli.release()  # only this coroutine lets it end, and it runs only if the call left the loop free
+        return await running
+
+    assert in_own_loop(scenario()).status == "written"
+
+
+class TimedAnswer(FrozenModel):
+    status: CliStatus
+    reason: str
+    seconds: float
+
+
+@pytest.mark.parametrize(("dry_run", "grandchild", "status"), [(True, False, "refused"), (False, False, "stopped"), (False, True, "stopped")],
+                         ids=["a preview", "a write", "a write whose grandchild holds its pipes"])
+def test_cli_runner__when_the_cli_outlives_its_limit__then_it_is_answered_as_not_finished_in_time_with_its_child_gone(
+    slow_cli, dry_run, grandchild, status
+):
+    if grandchild:
+        slow_cli.with_grandchild()
+
+    async def scenario() -> TimedAnswer:
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        result = await slow_cli.runner(SHORT_LIMIT).run(VERDICT, dry_run=dry_run)
+        seconds = loop.time() - started
+        kill_strays(slow_cli)
+        pid = slow_cli.pid()
+        await eventually(lambda: pid is not None and not is_running(pid), STAND_IN_SECONDS, "the stand-in gone")
+        return TimedAnswer(status=result.status, reason=result.reason, seconds=seconds)
+
+    answer = bounded(slow_cli, scenario())
+
+    assert (answer.status, "did not finish in time" in answer.reason) == (status, True)
+    assert answer.seconds < SHORT_LIMIT + KILL_WAIT_SECONDS + SLACK_SECONDS
+
+
+def test_cli_runner__when_a_preview_is_cancelled__then_its_child_is_gone(slow_cli):
+    async def scenario() -> None:
+        previewing = asyncio.create_task(slow_cli.runner(STAND_IN_SECONDS).run(VERDICT, dry_run=True))
+        pid = await pid_written(slow_cli)
+        previewing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await previewing
+        slow_cli.release()  # a child the cancel left running would now write its done marker and end
+        await eventually(lambda: not is_running(pid), KILL_WAIT_SECONDS, "the cancelled preview's child gone")
+
+    in_own_loop(scenario())
+
+    assert not slow_cli.is_done()
+
+
+def test_cli_runner__when_a_write_is_cancelled__then_its_child_runs_to_its_end(slow_cli):
+    async def scenario() -> None:
+        runner = slow_cli.runner(STAND_IN_SECONDS)
+        writing = asyncio.create_task(runner.run(VERDICT, dry_run=False))
+        await pid_written(slow_cli)
+        writing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await writing
+        slow_cli.release()
+        await eventually(slow_cli.is_done, STAND_IN_SECONDS, "the cancelled write's child writing its done marker")
+        await runner.finish_writes()
+
+    in_own_loop(scenario())
+
+    assert slow_cli.is_done()
+
+
+def test_cli_runner__when_a_stop_has_cancelled_every_task_of_a_write__then_finishing_its_writes_returns_only_after_its_child_ends(
+    slow_cli
+):
+    async def scenario() -> bool:
+        runner = slow_cli.runner(STAND_IN_SECONDS)
+        writing = asyncio.create_task(runner.run(VERDICT, dry_run=False))  # held, so the task is not collected while it runs
+        await pid_written(slow_cli)
+        others = asyncio.all_tasks() - {asyncio.current_task()}
+        for task in others:
+            task.cancel()  # as asyncio.run's teardown does: the call, its drain and the drain's readers alike
+        await eventually(lambda: all(task.done() for task in others), STAND_IN_SECONDS, "every task of the write ended")
+        asyncio.get_running_loop().call_soon(slow_cli.release)  # runs only once finish_writes hands the loop back
+        await runner.finish_writes()
+        done_when_finished = slow_cli.is_done()  # read before anything else runs on the loop
+        slow_cli.release()  # a finish that did not wait left its child waiting for this
+        return done_when_finished
+
+    assert in_own_loop(scenario())
+
+
+def test_cli_runner__when_finishing_its_writes__then_it_stops_waiting_for_a_child_at_its_call_s_limit_and_kills_it(slow_cli):
+    async def scenario() -> float:
+        runner = slow_cli.runner(SHORT_LIMIT)
+        writing = asyncio.create_task(runner.run(VERDICT, dry_run=False))
+        pid = await pid_written(slow_cli)
+        writing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await writing
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        await runner.finish_writes()
+        seconds = loop.time() - started
+        await eventually(lambda: not is_running(pid), KILL_WAIT_SECONDS, "the write's child gone")
+        return seconds
+
+    seconds = bounded(slow_cli, scenario())
+
+    assert (seconds < SHORT_LIMIT + KILL_WAIT_SECONDS + SLACK_SECONDS, slow_cli.is_done()) == (True, False)
+
+
+def test_cli_runner__when_finishing_writes_whose_kills_wait_on_held_pipes__then_it_returns_within_one_limit_plus_one_kill_wait(slow_cli):
+    slow_cli.with_grandchild()
+
+    async def scenario() -> float:
+        runner = slow_cli.runner(SHORT_LIMIT)
+        writes = [asyncio.create_task(runner.run(VERDICT, dry_run=False)) for _ in range(WRITES_AT_ONCE)]
+        try:
+            await eventually(lambda: len(slow_cli.grandchild_pids()) == WRITES_AT_ONCE, STAND_IN_SECONDS, "every stand-in holding its pipes")
+            for writing in writes:
+                writing.cancel()
+            await asyncio.wait(writes)
+            loop = asyncio.get_running_loop()
+            started = loop.time()
+            await runner.finish_writes()
+            return loop.time() - started
+        finally:
+            kill_strays(slow_cli)  # their pipes close, so each write's output is read to its end before the loop does
+            await eventually(lambda: not runner.running_writes, STAND_IN_SECONDS, "every write's output read to its end")
+
+    seconds = bounded(slow_cli, scenario())
+
+    assert seconds < SHORT_LIMIT + KILL_WAIT_SECONDS + SLACK_SECONDS

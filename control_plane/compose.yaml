@@ -11,7 +11,7 @@ services:
       HOME: /tmp
       PYTHONPATH: ${HELM_PROJECT:?harness/bin/harness web sets it; start the Control Plane with harness/bin/harness web}/harness/control_plane/src
       HARNESS_WEB_PORT: ${HELM_WEB_PORT:?harness/bin/harness web sets it; start the Control Plane with harness/bin/harness web}
-    command: [uvicorn, --factory, "harness_control_plane.serve:app", --host, 0.0.0.0, --port,
+    command: [uvicorn, "harness_control_plane.main:app", --host, 0.0.0.0, --port,
               "${HELM_API_PORT:?harness/bin/harness web sets it; start the Control Plane with harness/bin/harness web}",
               --no-proxy-headers, --no-access-log, --log-level, warning]
     ports: [{target: "${HELM_API_PORT}", published: "${HELM_API_PORT}", host_ip: 127.0.0.1}]

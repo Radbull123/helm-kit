@@ -6,52 +6,22 @@ import json
 import re
 from pathlib import Path
 
-from pydantic import Field
-
 from harness_control_plane.memory import records
 from harness_control_plane.memory.created import FeatureDates
 from harness_control_plane.memory.digests import open_digest_days
-from harness_control_plane.memory.records import AnswerNote, Kind, Record, text_list
-from harness_control_plane.models import FrozenModel
+from harness_control_plane.services.memory_port import (MENTIONED_IN, RELATION_OF_KIND, AnswerNote, MemoryIndex, Record, Relations,
+                                                        text_list)
 from harness_control_plane.settings import IdVocabulary
 
-RELATION_OF_KIND: dict[Kind, str] = {"task": "tasks", "question": "questions", "decision": "decisions", "escalation": "escalations", "evidence": "evidence", "action": "actions"}
-MENTIONED_IN = "mentioned_in"
 # Who wrote a record and from where, not what it says: main never related records through them.
 PROVENANCE_KEYS = frozenset({"source", "recorded_by"})
-PR_SOURCES_OF_A_TASK = ("actions", "evidence")
 # A task's acceptance item as the harness writes it: its id, a colon and a space, then its text.
 ACCEPTANCE_ITEM = re.compile(r"^(AC-[^\s:]+): ")
-# An acceptance id inside any text, ending on a word character so a full stop or a bracket after it stays out.
-ACCEPTANCE_ID_IN_TEXT = re.compile(r"\bAC-[\w.-]*\w")
-
-Relations = dict[str, set[str]]
-
-
-class MemoryIndex(FrozenModel):
-    records: dict[str, Record]
-    relations: dict[str, Relations]
-    answers: dict[str, AnswerNote]
-    prs: dict[str, list[int]]
-    modules: list[str]
-    vocabulary: IdVocabulary
-    acceptance: dict[str, list[str]]
-    open_digest_days: dict[str, str] = Field(default_factory=dict)
 
 
 def searchable_text(record: Record) -> str:
     said = {key: value for key, value in record.front.items() if key not in PROVENANCE_KEYS}
     return "\n".join([record.title, json.dumps(said, default=str), *(section.text for section in record.sections)])
-
-
-def pr_numbers_of(index: MemoryIndex, record: Record) -> list[int]:
-    """A record's own PR numbers; a task's include those of its actions and evidence."""
-    pr_numbers = set(index.prs.get(record.id, []))
-    if record.kind == "task":
-        for relation in PR_SOURCES_OF_A_TASK:
-            for linked_id in index.relations[record.id].get(relation, set()):
-                pr_numbers.update(index.prs.get(linked_id, []))
-    return sorted(pr_numbers)
 
 
 def relate(relations: dict[str, Relations], by_id: dict[str, Record], source_id: str, target_id: object) -> None:

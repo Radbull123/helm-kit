@@ -1,4 +1,4 @@
-"""Finds when each record was created: a UTC date from a timestamp, and a feature's first roadmap commit (read once per memory HEAD, then only the new commits)."""
+"""Finds when each record was created: a feature's first roadmap commit (read once per memory HEAD, then only the new commits)."""
 
 from __future__ import annotations
 
@@ -12,20 +12,7 @@ from harness_control_plane.settings import DEFAULT_GIT_TIMEOUT_SECONDS
 COMMIT_MARKER = "commit-at "
 ROADMAP_PATHSPEC = "modules/*/roadmap.json"
 ADDED_FEATURE_ID = re.compile(r'"id":\s*"([A-Z]+-\d+)"')
-DATE_ONLY = re.compile(r"^(\d{4}-\d{2}-\d{2})")
 UTC_TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
-
-
-def created_date(timestamp: str) -> str:
-    """The UTC calendar day of an ISO timestamp, or empty when it is blank or unreadable."""
-    try:
-        moment = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
-    except ValueError:
-        return ""
-    if moment.tzinfo is None:
-        match = DATE_ONLY.match(timestamp)
-        return match.group(1) if match else ""
-    return moment.astimezone(UTC).date().isoformat()
 
 
 def run_git(memory: Path, timeout_seconds: float, *arguments: str) -> str | None:

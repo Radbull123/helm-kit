@@ -1,3 +1,4 @@
+import contextlib
 import functools
 import os
 from collections.abc import Callable, Iterator, Mapping
@@ -9,6 +10,7 @@ from playwright.sync_api import sync_playwright
 from control_plane.tests.control_plane_runs import (
     MEMORY_FILES,
     MEMORY_FOLDER,
+    OPEN_CLIENTS,
     TEST_OWNER_KEY,
     ControlPlaneServers,
     control_plane_project,
@@ -49,6 +51,17 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
 def browser_type_launch_args(browser_type_launch_args: dict[str, object]) -> dict[str, object]:
     """Headless always, the owner's rule: no test opens a window, on a laptop or in CI, whatever --headed says."""
     return {**browser_type_launch_args, "headless": True}
+
+
+@pytest.fixture(autouse=True)
+def open_clients() -> Iterator[None]:
+    """Every client a helper opens runs its app's launch, and ends it when its test ends."""
+    with contextlib.ExitStack() as clients:
+        token = OPEN_CLIENTS.set(clients)
+        try:
+            yield
+        finally:
+            OPEN_CLIENTS.reset(token)
 
 
 @pytest.fixture

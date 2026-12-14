@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from control_plane.tests.control_plane_runs import control_plane_app
+from harness_control_plane.api.dependencies import Providers
 from harness_control_plane.api.openapi import api_document
-from harness_control_plane.api.owner_routes import owner_api_router
-from harness_control_plane.api.routes import api_router
+from harness_control_plane.api.routers import api_routers
 from helm_kit.runner import ToolRunner
 
 TYPES_COMMAND = [sys.executable, "-m", "harness_control_plane.api.openapi"]  # what `npm run types` runs
@@ -63,7 +63,7 @@ def errors_a_route_can_answer(path: str) -> set[str]:
 def test_api_document__when_dumped__then_it_describes_every_api_route_with_the_one_problem_body(memory_project):
     document = api_document()
     # The router's own routes: in FastAPI 0.162.7 an included router is one _IncludedRouter in app.routes.
-    served = {(method, route.path) for router in (api_router, owner_api_router) for route in router.routes for method in route.methods}
+    served = {(method, route.path) for router in api_routers(Providers.unbound()) for route in router.routes for method in route.methods}
     documented = {(method.upper(), path) for path, operations in document["paths"].items() for method in operations}
     error_contents = [response.get("content") for operations in document["paths"].values() for operation in operations.values()
                       for code, response in operation["responses"].items() if code[0] in "45"]

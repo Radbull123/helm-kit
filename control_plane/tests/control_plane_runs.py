@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping
+from contextvars import ContextVar
 from http import HTTPStatus
 from pathlib import Path
 
@@ -21,9 +22,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict
 
-from harness_control_plane.app import create_app
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
-from harness_control_plane.origin import PublicOrigin
+from harness_control_plane.main import LaunchSlot, create_app
 from harness_control_plane.settings import WebSettings
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import FRONT_END_PACKAGES, make_repo, working_tree_copy
@@ -40,6 +40,8 @@ MODULE = "billing"
 ROADMAP = {"module": MODULE, "features": [{"id": "BIL-001", "title": "Send the invoice", "status": "pending"}]}
 MEMORY_FILES = {"STANDARD.md": "# STANDARD\n", f"modules/{MODULE}/roadmap.json": json.dumps(ROADMAP) + "\n"}
 NEVER_DUE_SECONDS = 3600.0  # longer than any test runs, so memory is read again only at the test's own check
+MAIN_APP = "harness_control_plane.main:app"
+OPEN_CLIENTS: ContextVar[contextlib.ExitStack] = ContextVar("open_clients")
 
 
 def memory_locations(workspace: Path, memory: Path) -> ProjectLocations:
@@ -47,26 +49,33 @@ def memory_locations(workspace: Path, memory: Path) -> ProjectLocations:
     return ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
 
 
-def control_plane_app(locations: ProjectLocations, port: int = PUBLIC_PORT, **chosen: object) -> FastAPI:
+def control_plane_app(locations: ProjectLocations, port: int = PUBLIC_PORT, slot: LaunchSlot | None = None, **chosen: object) -> FastAPI:
     """The real app over a real memory, reading it again on every request unless `chosen` says otherwise, at a public
     port nothing binds."""
-    settings = WebSettings(project=locations, **{"refresh_seconds": 0, **chosen})
-    return create_app(settings, PublicOrigin(port=port), layout=HarnessLayout(root=REPOSITORY_ROOT))
+    settings = WebSettings(project=locations, port=port, **{"refresh_seconds": 0, **chosen})
+    return create_app(settings, layout=HarnessLayout(root=REPOSITORY_ROOT), slot=slot)
+
+
+def opened(client: TestClient) -> TestClient:
+    """The client entered, so its app's launch runs; the `open_clients` fixture ends it when the test ends."""
+    return OPEN_CLIENTS.get().enter_context(client)
 
 
 def api_client(locations: ProjectLocations, **chosen: object) -> TestClient:
     """The app entered over HTTP as Vite's proxy enters it: the Host names the public port."""
-    return TestClient(control_plane_app(locations, **chosen), base_url=f"http://{LOOPBACK}:{PUBLIC_PORT}",
-                      raise_server_exceptions=False)
+    return opened(TestClient(control_plane_app(locations, **chosen), base_url=f"http://{LOOPBACK}:{PUBLIC_PORT}",
+                             raise_server_exceptions=False))
 
 
-def checked_by_hand(locations: ProjectLocations) -> FastAPI:
-    """The real app with no refresher running and no check falling due: memory is read again only when the test runs the refresher's check."""
-    return control_plane_app(locations, refresh_seconds=NEVER_DUE_SECONDS)
+def checked_by_hand(locations: ProjectLocations, slot: LaunchSlot) -> FastAPI:
+    """The real app with no check falling due: memory is read again only when the test runs the reload's check."""
+    return control_plane_app(locations, slot=slot, refresh_seconds=NEVER_DUE_SECONDS)
 
 
-def run_the_refreshers_check(app: FastAPI) -> None:
-    app.state.cache.refresh_now()
+def run_the_reload_check(client: TestClient, slot: LaunchSlot) -> None:
+    """One change check and re-read, run on the app's own event loop."""
+    assert client.portal is not None
+    client.portal.call(slot.require().reader.refresh)
 
 
 PROJECT_FOLDER = "my project"  # a space, so every path harness web passes on must be quoted
@@ -186,15 +195,15 @@ def serves(web_port: int) -> bool:
 
 class ControlPlaneServers:
     """The two servers the containers run, started directly on 127.0.0.1 from the project's copy, each in a session of
-    its own: uvicorn with the API's factory, and Vite. CI runs the Vite guards and the screens through these."""
+    its own: uvicorn with the API's app, and Vite. CI runs the Vite guards and the screens through these."""
 
     def __init__(self, project: Path, environ: Mapping[str, str]) -> None:
         self.web_port, self.api_port = free_ports(2)
         # Vite first: node's start is the one that can fail, and a failed __init__ leaves no object to stop the other server.
         self.front_end = start_front_end(project / WEB_FOLDER, environ, self.web_port, f"http://{LOOPBACK}:{self.api_port}")
         self.api = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "--factory", "harness_control_plane.serve:app", "--host", LOOPBACK,
-             "--port", str(self.api_port), "--no-proxy-headers", "--no-access-log", "--log-level", "warning"],
+            [sys.executable, "-m", "uvicorn", MAIN_APP, "--host", LOOPBACK, "--port", str(self.api_port), "--no-proxy-headers",
+             "--no-access-log", "--log-level", "warning"],
             cwd=project, env=api_environ(project, environ, self.web_port), stdin=subprocess.DEVNULL, start_new_session=True,
         )
         self.started_at = 0.0

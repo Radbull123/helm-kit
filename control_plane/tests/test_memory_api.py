@@ -9,8 +9,10 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from control_plane.tests.control_plane_runs import LOOPBACK, MEMORY_FOLDER, PUBLIC_PORT, api_client, checked_by_hand, run_the_refreshers_check
+from control_plane.tests.control_plane_runs import (LOOPBACK, MEMORY_FOLDER, PUBLIC_PORT, api_client, checked_by_hand, opened,
+                                                   run_the_reload_check)
 from control_plane.tests.record_memory import RECORD_MEMORY_FILES
+from harness_control_plane.main import LaunchSlot
 
 QUESTION_FILE = "inbox/helm/archive/Q-billing-9001.md"
 ROADMAP_FILE = "modules/billing/roadmap.json"
@@ -49,14 +51,14 @@ def test_memory_resource__when_memory_cannot_be_read_again__then_the_last_good_r
     record_project, break_memory, error, path, field, before, after
 ):
     # The error names come from the file system and the parser, not the code under test; a chmod would change no stamp.
-    app = checked_by_hand(record_project)
-    client = TestClient(app, base_url=f"http://{LOOPBACK}:{PUBLIC_PORT}")
+    slot = LaunchSlot()
+    client = opened(TestClient(checked_by_hand(record_project, slot), base_url=f"http://{LOOPBACK}:{PUBLIC_PORT}"))
     good = client.get("/api/memory").json()
     repair = break_memory(record_project.memory_dir)
-    run_the_refreshers_check(app)
+    run_the_reload_check(client, slot)
     failed, kept = client.get("/api/memory").json(), client.get(path).json()
     repair()
-    run_the_refreshers_check(app)
+    run_the_reload_check(client, slot)
     healed, fresh = client.get("/api/memory").json(), client.get(path).json()
     assert (failed["name"], failed["modules"], failed["reload_failure"]["error"]) == (MEMORY_FOLDER, ["billing"], error)
     assert kept[field] == before

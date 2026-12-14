@@ -4,10 +4,8 @@ no login is the probe: once its headers pass, it is refused for its session."""
 
 from __future__ import annotations
 
-import asyncio
 import json
 from collections.abc import Iterator
-from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
 from typing import Any
 
@@ -168,7 +166,8 @@ class RawAnswer(FrozenModel):
 
 
 def raw_post(app: Any, path: str, changes: dict[str, str], body: bytes = PROBE_FORM) -> RawAnswer:
-    """A form posted straight to the ASGI app, noting every time the app asks for the request body."""
+    """A form posted straight to the ASGI app of an opened client, noting every time the app asks for the request body."""
+    client = owner_client(app)
     body_reads: list[str] = []
     sent: list[dict[str, Any]] = []
     headers = {**OWNER_POST_HEADERS, "Content-Length": str(len(PROBE_FORM)), **changes}
@@ -183,9 +182,8 @@ def raw_post(app: Any, path: str, changes: dict[str, str], body: bytes = PROBE_F
     async def send(message: dict[str, Any]) -> None:
         sent.append(message)
 
-    # Its own thread: a browser test earlier in the run can leave an event loop running in this one.
-    with ThreadPoolExecutor(max_workers=1) as thread:
-        thread.submit(asyncio.run, app(scope, receive, send)).result()
+    assert client.portal is not None
+    client.portal.call(app, scope, receive, send)  # the client's own event loop, in its own thread
 
     reply_body = b"".join(message["body"] for message in sent if message["type"] == "http.response.body")
     return RawAnswer(statuses=[message["status"] for message in sent if message["type"] == "http.response.start"],

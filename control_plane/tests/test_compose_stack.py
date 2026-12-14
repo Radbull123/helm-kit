@@ -32,7 +32,7 @@ pytestmark = pytest.mark.docker
 
 STACK_START_SECONDS = 600  # a first start builds both images, five minutes by the budget on a 50 Mbit/s link
 SHUTDOWN_SECONDS = 60  # compose gives each container 10 s to stop
-LIVE_SECONDS = 5  # the refresher's 2 s and one request
+LIVE_SECONDS = 5  # the reload's 2 s and one request
 NEXT_SECOND_SECONDS = 2
 OWNER_HOST_NAME = "helm-cp.localhost"
 FORM_TYPE = "application/x-www-form-urlencoded"

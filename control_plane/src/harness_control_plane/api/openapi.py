@@ -8,17 +8,17 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from harness_control_plane.api.owner_routes import owner_api_router
+from harness_control_plane.api.dependencies import Providers
 from harness_control_plane.api.problems import api_openapi
-from harness_control_plane.api.routes import api_router
+from harness_control_plane.api.routers import api_routers
 
 DOCUMENT_INDENT = 2
 
 
 def api_document() -> dict[str, Any]:
     app = FastAPI()
-    app.include_router(api_router)
-    app.include_router(owner_api_router)
+    for router in api_routers(Providers.unbound()):
+        app.include_router(router)
     return api_openapi(app)
 
 

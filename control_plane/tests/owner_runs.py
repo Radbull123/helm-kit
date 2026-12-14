@@ -4,8 +4,10 @@ above the CLI boundary, which test_owner_runner.py's real-CLI test and test_owne
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -17,16 +19,15 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-from control_plane.tests.control_plane_runs import MEMORY_FOLDER, PUBLIC_PORT, REPOSITORY_ROOT, TEST_OWNER_KEY, memory_locations
+from control_plane.tests.control_plane_runs import MEMORY_FOLDER, PUBLIC_PORT, REPOSITORY_ROOT, TEST_OWNER_KEY, memory_locations, opened
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, SHOWN_TAG, VERDICT_ON
-from harness_control_plane.app import create_app
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
+from harness_control_plane.main import create_app
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.forms import OwnerAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
-from harness_control_plane.owner.runner import CliPreview, CliRecord, CliResult, OwnerRunner
 from harness_control_plane.owner.unlock import UnlockCodes
+from harness_control_plane.services.owner_port import CliPreview, CliRecord, CliResult, OwnerRunner
 from harness_control_plane.settings import WebSettings
 from kit.tests.helm_kit_runs import make_repo
 
@@ -41,6 +42,7 @@ READ_ON_EVERY_REQUEST = 0
 OWNER_API = "/api/owner"
 UNLOCK, LOCK, PREVIEWS, WRITES = f"{OWNER_API}/unlock", f"{OWNER_API}/lock", f"{OWNER_API}/previews", f"{OWNER_API}/writes"
 SESSION, TARGETS, ACCESS = f"{OWNER_API}/session", f"{OWNER_API}/targets", "/api/access"
+HOLD_SECONDS = 10  # the most a held write waits to be let go; past it the write raises, so the test fails
 
 
 @pytest.fixture
@@ -77,12 +79,12 @@ class MovableClock:
 def owner_app(locations: ProjectLocations, runner: OwnerRunner | None = None, clock: Callable[[], float] = time.time,
               refresh_seconds: float = READ_ON_EVERY_REQUEST) -> FastAPI:
     """The real app over a real memory at a public port nothing binds; the owner key comes from the test's environment."""
-    settings = WebSettings(project=locations, refresh_seconds=refresh_seconds)
-    return create_app(settings, PublicOrigin(port=PUBLIC_PORT), layout=HarnessLayout(root=REPOSITORY_ROOT), runner=runner, clock=clock)
+    settings = WebSettings(project=locations, port=PUBLIC_PORT, refresh_seconds=refresh_seconds)
+    return create_app(settings, layout=HarnessLayout(root=REPOSITORY_ROOT), runner=runner, clock=clock)
 
 
 def owner_client(app: FastAPI) -> TestClient:
-    return TestClient(app, base_url=OWNER_ORIGIN)
+    return opened(TestClient(app, base_url=OWNER_ORIGIN))
 
 
 def fresh_code(now: float) -> str:
@@ -145,20 +147,33 @@ WRITTEN = CliResult(status="written", rec_tag=SHOWN_TAG, commits=["c0ffee1"], ec
 
 
 class ScriptedRunner:
-    """Answers a dry run and a write as scripted and records every call; `on_write` stands for what the write changes in memory."""
+    """Answers a dry run and a write as scripted and records every call; `on_write` stands for what the write changes in memory.
+    A `held` runner keeps each write running until the test sets `release_writes`, as a slow CLI would; unreleased after
+    HOLD_SECONDS, the write raises instead of answering."""
 
-    def __init__(self, previewed: CliResult = PREVIEWED, written: CliResult = WRITTEN, on_write: Callable[[], None] = lambda: None) -> None:
+    def __init__(self, previewed: CliResult = PREVIEWED, written: CliResult = WRITTEN, on_write: Callable[[], None] = lambda: None,
+                 held: bool = False) -> None:
         self.previewed = previewed
         self.written = written
         self.on_write = on_write
         self.calls: list[RunnerCall] = []
+        self.write_started = threading.Event()
+        self.release_writes = threading.Event()
+        if not held:
+            self.release_writes.set()
 
-    def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
+    async def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
         self.calls.append(RunnerCall(action=action, dry_run=dry_run))
         if dry_run:
             return self.previewed
+        self.write_started.set()
+        if not self.release_writes.is_set() and not await asyncio.to_thread(self.release_writes.wait, HOLD_SECONDS):
+            raise TimeoutError("the test never let the held write go")
         self.on_write()
         return self.written
+
+    async def finish_writes(self) -> None:
+        """A scripted write leaves no child to wait for."""
 
     def writes(self) -> list[RunnerCall]:
         return [call for call in self.calls if not call.dry_run]

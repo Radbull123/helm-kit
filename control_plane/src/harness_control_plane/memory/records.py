@@ -6,53 +6,20 @@ import json
 import re
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal
-
-from pydantic import Field
+from typing import Any
 
 from harness_control_plane.memory.created import FeatureDates
-from harness_control_plane.memory.rectag import OWN_SECTION_OF_KIND, own_tag_of
+from harness_control_plane.memory.rectag import own_tag_of
 from harness_control_plane.memory.redact import scrub, scrub_value
 from harness_control_plane.memory.sources import FileMemo, Source, SourceKind, list_sources
 from harness_control_plane.models import FrozenModel
-
-Kind = Literal["task", "question", "decision", "escalation", "evidence", "action"]
-CreatedSource = Literal["recorded_at", "git", "evidence", "none"]
+from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, AnswerNote, Kind, Record, Section
 
 FRONT_MATTER_FENCE = "---"
 TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids", "labels", "severity")
 RECORD_SOURCE_KINDS = ("question", "decision", "escalation", "evidence", "action")
 FRONT_LINE = re.compile(r"^([a-z_]+):\s*(.*)$")
 STATEMENT_SECTION = OWN_SECTION_OF_KIND["decision"]
-
-
-class Section(FrozenModel):
-    name: str | None
-    text: str
-
-
-class Record(FrozenModel):
-    id: str
-    kind: Kind
-    module: str
-    title: str
-    own_title: str | None = None
-    statement: str | None = None
-    status: str
-    recorded_at: str
-    front: dict[str, Any] = Field(default_factory=dict)
-    sections: list[Section] = Field(default_factory=list)
-    created_at: str = ""
-    created_source: CreatedSource = "none"
-    own_tag: str = ""
-
-
-class AnswerNote(FrozenModel):
-    decision: str | None
-    replaced: str | None
-    answered_by: str | None
-    answered_at: str | None
-    text: str
 
 
 class ParsedFile(FrozenModel):
@@ -67,10 +34,6 @@ class ParsedBody(FrozenModel):
 
 def scrubbed_or_none(value: object) -> str | None:
     return None if value is None else scrub(str(value))
-
-
-def text_list(value: object) -> list[str]:
-    return [str(item) for item in value] if isinstance(value, list) else []
 
 
 def parse_value(raw: str) -> Any:

@@ -8,6 +8,7 @@ import math
 import re
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from functools import partial
 from http.cookies import SimpleCookie
@@ -51,6 +52,7 @@ from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers
     ACCESS,
     ATTEMPTS_LOG,
     COOKIE_NAME,
+    HOLD_SECONDS,
     LOCK,
     OWNER_API,
     OWNER_HOST,
@@ -80,8 +82,9 @@ from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers
 )
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKey
-from harness_control_plane.owner.runner import NOT_STARTED_REASON, CliResult
+from harness_control_plane.owner.runner import NOT_STARTED_REASON
 from harness_control_plane.owner.unlock import UnlockCodes
+from harness_control_plane.services.owner_port import CliResult
 
 
 def test_owner_write__when_there_is_no_owner_key__then_every_owner_post_but_unlock_is_not_allowed(owner_project, no_owner_key):
@@ -569,14 +572,23 @@ def test_write__when_confirmed_within_ten_minutes_of_its_preview__then_it_runs_o
     assert (reply.status_code, reply.json().get("status"), len(runner.writes())) == (200, "written", 1)
 
 
-def test_write__when_its_confirm_was_spent__then_nothing_runs(owner_project, owner_key_set):
-    runner = ScriptedRunner()
+@pytest.mark.parametrize("overlapping", [False, True], ids=["after the first write answered", "while the first write's CLI still runs"])
+def test_write__when_its_confirm_was_spent__then_nothing_runs(owner_project, owner_key_set, overlapping):
+    runner = ScriptedRunner(held=overlapping)
     client = owner_client(owner_app(owner_project, runner=runner))
     login = log_in(client, time.time())
     confirm = preview_confirm(client, login, verdict_fields(login.csrf))
-    first = post_form(client, WRITES, verdict_fields(login.csrf, confirm=confirm), login.headers())
+    send = partial(post_form, client, WRITES, verdict_fields(login.csrf, confirm=confirm), login.headers())
 
-    again = post_form(client, WRITES, verdict_fields(login.csrf, confirm=confirm), login.headers())
+    with ThreadPoolExecutor(max_workers=1) as first_sender:
+        sending = first_sender.submit(send)
+        if overlapping:
+            assert runner.write_started.wait(HOLD_SECONDS)
+        else:
+            sending.result()
+        again = send()
+        runner.release_writes.set()
+        first = sending.result()
 
     assert first.status_code == 200, first.text
     assert (again.status_code, again.json().get("reason"), len(runner.writes())) == (409, "confirm spent", 1)

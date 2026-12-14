@@ -1,19 +1,30 @@
-"""Turns a record of the memory index into its reply; no I/O, so the routes stay a table."""
+"""Turns a record of the memory index into its reply. The builders do no I/O and RecordService only asks the reader for the
+index, so the routes stay a table."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
 
-from harness_control_plane.api.listing import ListingRules, listed
-from harness_control_plane.api.record_keys import ticket_key
 from harness_control_plane.api.replies import (AcceptanceRef, AnswerReply, CollectionReply, MemoryReply, RecordRef, RecordReply, RecordSummary, RelatedRecord,
                                               ReloadFailureReply, Section, SettingsReply)
-from harness_control_plane.memory.cache import ReloadFailure
-from harness_control_plane.memory.graph import ACCEPTANCE_ID_IN_TEXT, MemoryIndex, pr_numbers_of
-from harness_control_plane.memory.records import Kind, Record
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.services.listing import ListingRules, listed
+from harness_control_plane.services.memory_port import ACCEPTANCE_ID_IN_TEXT, Kind, MemoryIndex, MemoryReader, Record, ReloadFailure
+from harness_control_plane.services.record_keys import ticket_key
 from harness_control_plane.settings import WebSettings
+
+PR_SOURCES_OF_A_TASK = ("actions", "evidence")
+
+
+def pr_numbers_of(index: MemoryIndex, record: Record) -> list[int]:
+    """A record's own PR numbers; a task's include those of its actions and evidence."""
+    pr_numbers = set(index.prs.get(record.id, []))
+    if record.kind == "task":
+        for relation in PR_SOURCES_OF_A_TASK:
+            for linked_id in index.relations[record.id].get(relation, set()):
+                pr_numbers.update(index.prs.get(linked_id, []))
+    return sorted(pr_numbers)
 
 
 def summary_of(record: Record) -> RecordSummary:
@@ -110,3 +121,38 @@ def memory_reply(name: str, index: MemoryIndex, loaded_at: float, failure: Reloa
 
 def settings_reply(settings: WebSettings) -> SettingsReply:
     return SettingsReply(pr_url_base=settings.pr_url_base, pr_repo_name=settings.pr_repo_name)
+
+
+class RecordElsewhere(FrozenModel):
+    """A record asked for under another kind: where it lives instead."""
+
+    kind: Kind
+    id: str
+
+
+class RecordService:
+    """A record, a list of records or the memory read, each answered from one snapshot."""
+
+    def __init__(self, reader: MemoryReader, memory_name: str) -> None:
+        self.reader = reader
+        self.memory_name = memory_name
+
+    async def collection(self, kind: Kind, query: FrozenModel, rules: ListingRules) -> CollectionReply:
+        return collection_reply(await self.reader.current(), kind, query, rules)
+
+    async def search(self, query: FrozenModel, rules: ListingRules) -> CollectionReply:
+        return records_reply(await self.reader.current(), query, rules)
+
+    async def record(self, kind: Kind, record_id: str) -> RecordReply | RecordElsewhere | None:
+        index = await self.reader.current()
+        found = index.records.get(record_id)
+        if found is None:
+            return None
+        if found.kind != kind:
+            return RecordElsewhere(kind=found.kind, id=found.id)
+        return record_reply(index, found)
+
+    async def memory(self) -> MemoryReply:
+        index = await self.reader.current()  # first, so a read due now is the one named
+        status = self.reader.status()
+        return memory_reply(self.memory_name, index, status.loaded_at, status.failure)

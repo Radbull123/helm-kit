@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from starlette.testclient import TestClient
 
-from control_plane.tests.control_plane_runs import PUBLIC_PORT, control_plane_app
+from control_plane.tests.control_plane_runs import PUBLIC_PORT, control_plane_app, opened
 from harness_control_plane.layout import ProjectLocations
 
 CRASH_PATH = "/api/test-only-crash"
@@ -21,7 +21,7 @@ def crash() -> None:
 def client_with_test_only_routes(locations: ProjectLocations) -> TestClient:
     app = control_plane_app(locations)
     app.add_api_route(CRASH_PATH, crash)
-    return TestClient(app, base_url=f"http://{OWN_HOST}", raise_server_exceptions=False)
+    return opened(TestClient(app, base_url=f"http://{OWN_HOST}", raise_server_exceptions=False))
 
 
 @pytest.mark.parametrize(("method", "path", "host", "status", "title"), [
@@ -52,7 +52,10 @@ def test_api_error__when_a_method_is_not_served__then_allow_names_the_one_that_i
     ("GET", "/api/tasks/D-T-9001", OWN_HOST, 308),
     ("GET", "/api/decisions/D-T-9999", OWN_HOST, 404), ("POST", "/api/memory", OWN_HOST, 405),
     ("GET", "/api/memory", FOREIGN_HOST, 403),
-], ids=["record", "collection", "memory", "settings", "redirect", "not found", "wrong method", "foreign host"])
+    # A whole URL: a path that starts `//` would be read as a host by the client.
+    ("GET", "/api/tasks/", OWN_HOST, 200), ("GET", f"http://{OWN_HOST}//api//tasks", OWN_HOST, 200),
+], ids=["record", "collection", "memory", "settings", "redirect", "not found", "wrong method", "foreign host", "a trailing slash",
+        "doubled slashes"])
 def test_api_reply__when_served__then_it_can_be_neither_stored_sniffed_nor_framed(record_project, method, path, host, status):
     reply = client_with_test_only_routes(record_project).request(method, path, headers={"Host": host}, follow_redirects=False)
     assert reply.status_code == status
