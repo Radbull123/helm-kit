@@ -75,7 +75,7 @@ SPLIT_TIME_FIELDS = (
     "wait_for_human_bounded_seconds",
 )
 TASK_SHARE_DECIMALS = 4
-STEP_STATUSES = frozenset({"pending", "in_progress", "blocked", "done"})
+STEP_STATUSES = frozenset({"pending", "in_progress", "blocked", "done", "retired"})
 QUESTION_PRIORITIES = frozenset({"P0", "P1", "P2", "P3"})
 
 MODEL_PATTERN = re.compile(r"^claude-[a-z0-9.-]+$|^<synthetic>$")
