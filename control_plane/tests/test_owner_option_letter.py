@@ -185,6 +185,7 @@ def test_feature_acceptance__when_bound_to_a_decision_answered_by_letter_through
     fields = {"kind": "answer", "question_id": LETTERED, "mode": "answer", "rec_tag": LETTERED_TAG, "words": "B", "csrf": login.csrf}
     previewed = post_form(client, PREVIEWS, fields, login.headers())
     assert previewed.status_code == 200, previewed.text
+    assert previewed.json()["result"]["preview"]["statement"] == LETTER_B_EXPANDED
     written = post_form(client, WRITES, {**fields, "confirm": previewed.json()["confirm"]}, login.headers())
     assert written.status_code == 200, written.text
     decision_id = next(record["id"] for record in written.json()["records"] if record["step"] == "decide")
