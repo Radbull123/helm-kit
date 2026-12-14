@@ -34,6 +34,7 @@ UNLETTERED = "Q-billing-9203"  # options with no letter
 ESCALATED = "Q-billing-9204"  # offers A to C itself, but is bound to ESCALATION, which offers A and B
 ESCALATION = "E-9201"
 TEMPLATED = "Q-billing-9206"  # options "- **A. …** Pro: …" as the seed's question template writes them
+EMPTIED = "Q-billing-9208"  # an empty "- A." right before "- B. …"
 COMMENTED = "Q-billing-9207"  # option B carries an HTML comment the owner never sees
 TRAILED = "Q-billing-9205"  # options "- A. …" and "- B. …", then a plain line with no blank line before it
 # Each bound text's rec-tag-v1, worked out once by hand: "rec:" and the first 8 hex digits of the text's sha256.
@@ -80,6 +81,8 @@ LETTER_MEMORY_FILES: dict[str, str] = {
     f"inbox/helm/{COMMENTED}.md": question(
         COMMENTED, "How do invoices reach the customer?",
         "- A. Post them on paper.\n- B. Send them by email. <!-- copied from the billing notes -->", "Send them by email."),
+    f"inbox/helm/{EMPTIED}.md": question(
+        EMPTIED, "How do invoices reach the customer?", "- A.\n- B. Send them by email.", "Send them by email."),
     f"inbox/helm/{UNLETTERED}.md": question(UNLETTERED, "How are receipts sent?", "- Paper\n- Email", "Send them on paper."),
     f"inbox/helm/processing/{ESCALATED}.md": question(
         ESCALATED, "How long do we keep card data?", "- A. Ask the customer.\n- B. Keep everything.\n- C. Keep nothing.", "Keep everything."),
@@ -127,10 +130,11 @@ def decision_section(project: Path) -> str:
     (TRAILED, LETTERED_TAG, "B", f"B → answers {TRAILED} ({LETTERED_TAG}): B. Send them by email."),
     (TEMPLATED, LETTERED_TAG, "B", f"B → answers {TEMPLATED} ({LETTERED_TAG}): B. Send them by email. Pro: it arrives the same day."),
     (COMMENTED, LETTERED_TAG, "B", f"B → answers {COMMENTED} ({LETTERED_TAG}): B. Send them by email."),
+    (EMPTIED, LETTERED_TAG, "B", f"B → answers {EMPTIED} ({LETTERED_TAG}): B. Send them by email."),
 ], ids=["a dotted option", "a coloned option on two lines, by a lower-case letter with spaces around it",
         "an escalated question, by the escalation's option", "a last option with a plain line right after it",
         "an option in bold as the question template writes it, without its bold markers",
-        "an option holding an HTML comment, without the comment"])
+        "an option holding an HTML comment, without the comment", "an option right after an empty one"])
 def test_owner_answer__when_the_words_are_one_option_letter__then_the_decision_title_and_section_carry_that_option_after_the_letter(
     letter_project, question_id, rec_tag, words, expected
 ):
@@ -140,6 +144,7 @@ def test_owner_answer__when_the_words_are_one_option_letter__then_the_decision_t
     assert (decision_title(letter_project), decision_section(letter_project)) == (expected, expected)
 
 
+@pytest.mark.parametrize("dry_run", [False, True], ids=["written", "previewed"])
 @pytest.mark.parametrize(("question_id", "rec_tag", "words", "carried"), [
     (LETTERED, LETTERED_TAG, "D", ["D", LETTERED, "offers A, B, C:"]),
     (UNLETTERED, UNLETTERED_TAG, "A", ["A", UNLETTERED, "no lettered option"]),
@@ -149,12 +154,12 @@ def test_owner_answer__when_the_words_are_one_option_letter__then_the_decision_t
 ], ids=["a letter past the options", "options with no letter", "an escalated question", "a Cyrillic letter that looks like B",
         "a letter whose capital is two letters, named as typed"])
 def test_owner_answer__when_the_letter_names_no_option__then_it_is_refused_naming_the_offered_letters_and_nothing_is_written(
-    letter_project, git_environ, question_id, rec_tag, words, carried
+    letter_project, git_environ, question_id, rec_tag, words, carried, dry_run
 ):
     memory = letter_project / MEMORY_FOLDER
     head_before = git_lines(memory, git_environ, "rev-parse", "HEAD")
 
-    result = cli_runner(letter_project).run(letter_answer(question_id, rec_tag, words), dry_run=False)
+    result = cli_runner(letter_project).run(letter_answer(question_id, rec_tag, words), dry_run=dry_run)
 
     assert result.status == "refused"
     assert [part for part in carried if part not in result.reason] == [], result.reason
@@ -162,11 +167,12 @@ def test_owner_answer__when_the_letter_names_no_option__then_it_is_refused_namin
     assert git_lines(memory, git_environ, "status", "--porcelain") == []
 
 
-def test_owner_answer__when_the_words_are_not_a_lone_letter__then_the_decision_holds_them_as_today(letter_project):
-    result = cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, "B."), dry_run=False)
+@pytest.mark.parametrize("words", ["B.", "1"], ids=["a letter with a dot", "a digit"])
+def test_owner_answer__when_the_words_are_not_a_lone_letter__then_the_decision_holds_them_as_today(letter_project, words):
+    result = cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, words), dry_run=False)
 
     assert result.status == "written", result.reason
-    assert decision_section(letter_project) == f"B. → answers {LETTERED} ({LETTERED_TAG})"
+    assert decision_section(letter_project) == f"{words} → answers {LETTERED} ({LETTERED_TAG})"
 
 
 def test_feature_acceptance__when_bound_to_a_decision_answered_by_letter_through_the_owner_route__then_the_option_s_items_are_bound(
@@ -215,7 +221,7 @@ def decision_files(project: Path) -> list[str]:
 
 @pytest.mark.parametrize(("older_release", "held_statement"), [(False, LETTER_B_EXPANDED), (True, LETTER_B_BARE)],
                          ids=["written by this release", "written by an older release"])
-def test_owner_answer__when_a_letter_answer_stopped_after_its_decision__then_the_same_call_finishes_it(
+def test_owner_answer__when_a_letter_answer_stopped_after_its_decision__then_the_same_call_previews_and_finishes_the_statement_its_decision_holds(
     letter_project, git_environ, older_release, held_statement
 ):
     stopped = stop_a_letter_answer_after_its_decision(letter_project, git_environ, older_release)
