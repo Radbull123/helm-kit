@@ -89,8 +89,10 @@ def test_roadmap_edit__when_it_sets_no_cli_only_field_on_a_roadmap_whose_feature
     assert reason is None
 
 
-@pytest.mark.parametrize("features", [[feature("BIL-001")], [RATED]], ids=["without", "with"])
-def test_frontmatter_hook__when_features_carry_labels_and_severity_or_not__then_it_reports_no_problem(
+@pytest.mark.parametrize(
+    "features", [[feature("BIL-001")], [RATED], [feature("BIL-001", status="retired")]], ids=["without", "with", "retired"]
+)
+def test_frontmatter_hook__when_features_carry_any_value_the_standard_allows__then_it_reports_no_problem(
     hook_project, git_environ, features
 ):
     path = hook_project / MEMORY_FOLDER / ROADMAP_FILE
@@ -118,3 +120,11 @@ def test_roadmap_page__when_features_carry_labels_and_severity__then_it_is_the_p
     assert (without.exit_code, carrying.exit_code) == (0, 0), (without, carrying)
     assert "BIL-001" in carrying.stdout
     assert carrying.stdout == without.stdout
+
+
+def test_roadmap_page__when_a_feature_is_retired__then_its_list_counts_and_iteration_state_leave_it_out(tmp_path, git_environ):
+    page = rendered_page(tmp_path, git_environ, [feature("BIL-001", status="done"), feature("BIL-002", priority=2, status="retired")])
+
+    assert page.exit_code == 0, page
+    assert "BIL-002" not in page.stdout
+    assert all(shown in page.stdout for shown in ("<td>1 of 1</td>", "</b>of 1 features done", 'badge done">Done</span></h3>')), page.stdout

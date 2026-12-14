@@ -1,6 +1,6 @@
 ---
 name: harness-log
-description: Record work in the project's memory (STANDARD v1.4) through the harness CLI — decisions, questions and answers, feature status, external actions, evidence, durable knowledge, qa blocks, escalations. Use whenever a module under the memory's modules/ is in play and a person decides something, a question needs an answer, a feature starts or ends, you are about to post/publish/push/write to an external system, you verified a claim, you read an outbox file, or you end the session. Also use when the user says "log it", "record that", "put it in the harness", "harnesser". To start a session on a module, use team-start first.
+description: Record work in the project's memory (STANDARD v1.5) through the harness CLI — decisions, questions and answers, feature status, external actions, evidence, durable knowledge, qa blocks, escalations. Use whenever a module under the memory's modules/ is in play and a person decides something, a question needs an answer, a feature starts or ends, you are about to post/publish/push/write to an external system, you verified a claim, you read an outbox file, or you end the session. Also use when the user says "log it", "record that", "put it in the harness", "harnesser". To start a session on a module, use team-start first.
 ---
 
 # Log work in the harness
