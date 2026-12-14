@@ -202,9 +202,11 @@ def test_owner_answer__when_a_letter_answer_stopped_after_its_decision__then_the
 ):
     stopped = stop_a_letter_answer_after_its_decision(letter_project, git_environ, older_release)
 
+    previewed = cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, "B"), dry_run=True)
     finished = cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, "B"), dry_run=False)
 
     assert (stopped, finished.status) == ("stopped", "written"), finished.reason
+    assert previewed.preview is not None and previewed.preview.statement == held_statement
     assert decision_files(letter_project) == [NEW_DECISION.name]
     assert (decision_title(letter_project), decision_section(letter_project)) == (held_statement, held_statement)
 

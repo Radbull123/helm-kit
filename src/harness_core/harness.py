@@ -5395,8 +5395,11 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
     if not category:
         raise refuse(f"{question.record_id} has no category, so {OWNER_NAME}'s D-T cannot name one; answer it in Helm's chat")
     statement = owner_statement(request, question.record_id, bound, chosen_option(memory, request, bound, question.record_id))
-    if resumed and one_line(resumed.section("Decision")) not in {one_line(statement), one_line(owner_statement(request, question.record_id, bound))}:
-        raise refuse(f"{resumed.record_id} was written from the control plane for {question.record_id} with other words; tell Helm before answering again")
+    if resumed:
+        held_statement = one_line(resumed.section("Decision"))
+        if held_statement not in {one_line(statement), one_line(owner_statement(request, question.record_id, bound))}:
+            raise refuse(f"{resumed.record_id} was written from the control plane for {question.record_id} with other words; tell Helm before answering again")
+        statement = held_statement  # the preview shows what the stopped run wrote, the bare letter included
     plan = OwnerPlan([], statement, request.words or OK_VERDICT, source, echo_subject, decision_id=resumed.record_id if resumed else None)
     decide = owner_arguments(
         "decide", team, f"--statement={statement}", f"--decided-by={OWNER}", f"--category={category}", f"--question={question.record_id}",
