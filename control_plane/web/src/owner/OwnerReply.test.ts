@@ -1,8 +1,11 @@
 import { flushPromises, mount, type GlobalMountOptions, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
+import { computed } from 'vue';
 import type { Router } from 'vue-router';
 import type { CliResult, PreviewReply, ReplyTargetReply } from '../api/owner';
+import { problemSentence } from '../api/problems';
 import type { WaitingEntry } from '../api/resources';
+import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import { reply } from '../record/replyFixtures';
 import RecordScreen from '../screens/RecordScreen.vue';
 import { entry } from '../waiting/waitingFixtures';
@@ -63,6 +66,7 @@ const OTHER_DECISION_TARGET = ok({
 } satisfies ReplyTargetReply);
 const TASK_ID = 'BIL-9001';
 const TASK = reply('task', {}, { id: TASK_ID, title: 'Send the invoice' });
+const SERVER_DOWN_WORDS = 'server is not answering';
 
 function replies(previewAnswer: ScriptedReply, writeAnswer: ScriptedReply): Record<string, ScriptedReply> {
   return {
@@ -275,4 +279,23 @@ test('ownerReply__when_owner_access_ends_during_a_confirm__then_its_reason_repla
 
   await vi.waitFor(() => expect(page.text()).toContain('~/project/.env'));
   expect([page.findAll('button').length, sentTo(sent, WRITES)]).toEqual([0, []]);
+});
+
+// The frame says the same sentence when its own reads find the server down, so the form leaves it out then.
+test.each<[string, string | undefined, boolean]>([
+  ['the frame is silent', undefined, true],
+  ['the frame says it already', problemSentence({ kind: 'server-down' }), false],
+])('ownerReply__when_a_re_read_finds_the_server_down_during_a_confirm_and_%s__then_the_confirm_stays_and_the_page_says_so_once', async (_case, frameSays, formSays) => {
+  const scripted = replies(PREVIEWED, WRITTEN);
+  scriptApi(scripted);
+  const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const framed = { ...global, provide: { ...global.provide, [FRAME_PROBLEM_SENTENCE as symbol]: computed(() => frameSays) } };
+  const form = mount(OwnerReply, { props: FORM_PROPS, global: framed });
+  await confirmThrough(form, 'Confirm');
+  scripted[TARGET_READ] = NO_ANSWER;
+
+  await queryClient.invalidateQueries();
+  await flushPromises();
+
+  expect([form.text().includes(SERVER_DOWN_WORDS), form.findAll('button').map((button) => button.text())]).toEqual([formSays, ['Write it', 'Back']]);
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The owner's reply to one record, inside the page that shows it: compose, confirm what the CLI's dry run says it will
 // write, then the outcome. The confirm token lives only in this form's state, so leaving the page drops it.
-import { computed, ref, watch } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ownerTargetResource, preview, write, type CliResult } from '../api/owner';
 import { problemSentence } from '../api/problems';
@@ -11,6 +11,7 @@ import Note from '../components/Note.vue';
 import TextLink from '../components/TextLink.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
+import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import { UNLOCK_PATH, WAITING_PATH } from '../paths';
 import { OWNER_LINK_LOOK, PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from './ownerLooks';
 import {
@@ -41,9 +42,14 @@ const { value: target, problem: targetProblem } = useResource(() => ownerTargetR
 const offer = computed(() => (target.value ? replyOffer(target.value) : undefined));
 const replyWords = computed(() => (target.value?.verdict ? VERDICT_WORDS : ANSWER_WORDS));
 const ownAddress = computed(() => `${ownerOrigin}${route.fullPath}`);
-// A refused target read says why in the owner's words; a server that is down, in the app's, inside the form.
+// A refused target read says why in the owner's words; a server that is down, in the app's, unless the frame already says it.
 const readRefusal = computed(() => (targetProblem.value?.kind === 'refused' ? refusalSentence(targetProblem.value, ownerOrigin) : undefined));
-const readProblem = computed(() => (targetProblem.value?.kind === 'server-down' ? problemSentence(targetProblem.value) : undefined));
+const frameSentence = inject(FRAME_PROBLEM_SENTENCE, undefined);
+const readProblem = computed(() => {
+  if (targetProblem.value?.kind !== 'server-down') return undefined;
+  const own = problemSentence(targetProblem.value);
+  return own === frameSentence?.value ? undefined : own;
+});
 const step = ref<Step>({ name: 'compose' });
 const ownWords = ref('');
 const refusal = ref<string>();
@@ -53,8 +59,9 @@ watch(targetProblem, (problem) => {
   if (problem !== undefined) noteRefusal(problem);
 });
 const sent = computed(() => SENT_STEPS.has(step.value.name));
-// The server's target read decides whether there is a form: a refusal, a 404 or a server that is down leaves none.
-const offered = computed(() => canAct.value && target.value !== undefined && targetProblem.value === undefined);
+// The server's target read decides whether there is a form: a refusal or a 404 leaves none; a server that is down, the last one read.
+const offered = computed(() => canAct.value && target.value !== undefined
+  && (targetProblem.value === undefined || targetProblem.value.kind === 'server-down'));
 const heading = computed(() => {
   switch (step.value.name) {
     case 'compose':
@@ -119,6 +126,7 @@ function backToCompose(): void {
 <template>
   <template v-if="sent || offered">
     <h2>{{ heading }}</h2>
+    <Note v-if="readProblem">{{ readProblem }}</Note>
     <Box v-if="step.name === 'unknown'">
       <template #label>{{ NO_ANSWER_BOX_LABEL }}</template>
       <Facts :rows="step.rows"><template #value="{ row }">{{ row.value }}</template></Facts>
