@@ -7,9 +7,9 @@ import { boardPath } from '../paths';
 
 export const BOARD_COLUMNS = ['pending', 'in_progress', 'blocked', 'done'] as const;
 export type BoardStatus = (typeof BOARD_COLUMNS)[number];
-// What the address may choose: the four columns, and retired once Show retired offers it.
-export const BOARD_STATUSES = [...BOARD_COLUMNS, RETIRED_STATUS] as const;
-export type ColumnStatus = (typeof BOARD_STATUSES)[number];
+// The four columns and retired; the Status row offers retired only under Show retired.
+const BOARD_STATUSES = [...BOARD_COLUMNS, RETIRED_STATUS] as const;
+type ShownStatus = (typeof BOARD_STATUSES)[number];
 export type TaskSort = NonNullable<TaskListQuery['sort']>;
 export const TASK_SORTS = ['priority', 'created', '-created', 'id', '-id'] as const satisfies readonly TaskSort[];
 const DEFAULT_TASK_SORT = 'priority';
@@ -50,11 +50,11 @@ const SORT_CHIPS = [
 ] as const satisfies readonly (readonly [TaskSort, string])[];
 
 export interface BoardColumn {
-  readonly status: ColumnStatus;
+  readonly status: ShownStatus;
   readonly tasks: readonly RecordReply[];
 }
 
-export function columnsShown(retired: boolean): readonly ColumnStatus[] {
+function columnsShown(retired: boolean): readonly ShownStatus[] {
   return retired ? BOARD_STATUSES : BOARD_COLUMNS;
 }
 
