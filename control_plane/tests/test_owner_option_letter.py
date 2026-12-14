@@ -36,6 +36,7 @@ ESCALATION = "E-9201"
 TEMPLATED = "Q-billing-9206"  # options "- **A. …** Pro: …" as the seed's question template writes them
 EMPTIED = "Q-billing-9208"  # an empty "- A." right before "- B. …"
 COMMENTED = "Q-billing-9207"  # option B carries an HTML comment the owner never sees
+CROSSED = "Q-billing-9209"  # option A's comment runs onto an unindented line, and option C sits inside a comment
 TRAILED = "Q-billing-9205"  # options "- A. …" and "- B. …", then a plain line with no blank line before it
 # Each bound text's rec-tag-v1, worked out once by hand: "rec:" and the first 8 hex digits of the text's sha256.
 LETTERED_TAG = "rec:4e9a21ef"  # "Send them by email."
@@ -83,6 +84,10 @@ LETTER_MEMORY_FILES: dict[str, str] = {
         "- A. Post them on paper.\n- B. Send them by email. <!-- copied from the billing notes -->", "Send them by email."),
     f"inbox/helm/{EMPTIED}.md": question(
         EMPTIED, "How do invoices reach the customer?", "- A.\n- B. Send them by email.", "Send them by email."),
+    f"inbox/helm/{CROSSED}.md": question(
+        CROSSED, "How do invoices reach the customer?",
+        "- A. Post them on paper. <!-- the lead's note\non two lines -->\n- B. Send them by email.\n<!--\n- C. Fax them.\n-->",
+        "Send them by email."),
     f"inbox/helm/{UNLETTERED}.md": question(UNLETTERED, "How are receipts sent?", "- Paper\n- Email", "Send them on paper."),
     f"inbox/helm/processing/{ESCALATED}.md": question(
         ESCALATED, "How long do we keep card data?", "- A. Ask the customer.\n- B. Keep everything.\n- C. Keep nothing.", "Keep everything."),
@@ -131,10 +136,12 @@ def decision_section(project: Path) -> str:
     (TEMPLATED, LETTERED_TAG, "B", f"B → answers {TEMPLATED} ({LETTERED_TAG}): B. Send them by email. Pro: it arrives the same day."),
     (COMMENTED, LETTERED_TAG, "B", f"B → answers {COMMENTED} ({LETTERED_TAG}): B. Send them by email."),
     (EMPTIED, LETTERED_TAG, "B", f"B → answers {EMPTIED} ({LETTERED_TAG}): B. Send them by email."),
+    (CROSSED, LETTERED_TAG, "A", f"A → answers {CROSSED} ({LETTERED_TAG}): A. Post them on paper."),
 ], ids=["a dotted option", "a coloned option on two lines, by a lower-case letter with spaces around it",
         "an escalated question, by the escalation's option", "a last option with a plain line right after it",
         "an option in bold as the question template writes it, without its bold markers",
-        "an option holding an HTML comment, without the comment", "an option right after an empty one"])
+        "an option holding an HTML comment, without the comment", "an option right after an empty one",
+        "an option whose comment runs onto the next line, without the comment"])
 def test_owner_answer__when_the_words_are_one_option_letter__then_the_decision_title_and_section_carry_that_option_after_the_letter(
     letter_project, question_id, rec_tag, words, expected
 ):
@@ -151,8 +158,9 @@ def test_owner_answer__when_the_words_are_one_option_letter__then_the_decision_t
     (ESCALATED, ESCALATION_TAG, "D", ["D", f"{ESCALATION} / {ESCALATED}", "offers A, B:"]),
     (LETTERED, LETTERED_TAG, "\u0412", ["\u0412", LETTERED, "offers A, B, C:"]),
     (LETTERED, LETTERED_TAG, "\u00df", ["the letter \u00df names", LETTERED, "offers A, B, C:"]),
+    (CROSSED, LETTERED_TAG, "C", ["C", CROSSED, "offers A, B:"]),
 ], ids=["a letter past the options", "options with no letter", "an escalated question", "a Cyrillic letter that looks like B",
-        "a letter whose capital is two letters, named as typed"])
+        "a letter whose capital is two letters, named as typed", "an option inside a comment"])
 def test_owner_answer__when_the_letter_names_no_option__then_it_is_refused_naming_the_offered_letters_and_nothing_is_written(
     letter_project, git_environ, question_id, rec_tag, words, carried, dry_run
 ):
