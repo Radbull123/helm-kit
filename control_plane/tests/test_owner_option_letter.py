@@ -127,7 +127,9 @@ def test_owner_answer__when_the_words_are_one_option_letter__then_the_decision_t
     (UNLETTERED, UNLETTERED_TAG, "A", ["A", UNLETTERED, "no lettered option"]),
     (ESCALATED, ESCALATION_TAG, "D", ["D", f"{ESCALATION} / {ESCALATED}", "offers A, B:"]),
     (LETTERED, LETTERED_TAG, "\u0412", ["\u0412", LETTERED, "offers A, B, C:"]),
-], ids=["a letter past the options", "options with no letter", "an escalated question", "a Cyrillic letter that looks like B"])
+    (LETTERED, LETTERED_TAG, "\u00df", ["the letter \u00df names", LETTERED, "offers A, B, C:"]),
+], ids=["a letter past the options", "options with no letter", "an escalated question", "a Cyrillic letter that looks like B",
+        "a letter whose capital is two letters, named as typed"])
 def test_owner_answer__when_the_letter_names_no_option__then_it_is_refused_naming_the_offered_letters_and_nothing_is_written(
     letter_project, git_environ, question_id, rec_tag, words, carried
 ):

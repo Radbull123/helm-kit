@@ -5332,12 +5332,12 @@ def chosen_option(memory: Memory, request: OwnerRequest, bound: GoverningTag, qu
     """The option a lone-letter answer names, read from the record the answer binds to; "" for any other answer."""
     if request.choice != "answer" or len(request.words) != 1 or not request.words.isalpha():
         return ""
-    letter = request.words.upper()
+    option_key = request.words.upper()
     options = lettered_options(tagged_record(memory, bound.bound_id))
-    if letter in options:
-        return options[letter]
+    if option_key in options:
+        return options[option_key]
     offered = f"it offers {', '.join(options)}: answer with one of those letters, or in words" if options else "it offers no lettered option: answer in words"
-    raise refuse(f"the letter {letter} names no option of {bound.named_with(question_id)}; {offered}")
+    raise refuse(f"the letter {request.words} names no option of {bound.named_with(question_id)}; {offered}")
 
 
 def owner_statement(request: OwnerRequest, question_id: str, bound: GoverningTag, option: str = "") -> str:
