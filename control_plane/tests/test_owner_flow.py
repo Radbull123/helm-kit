@@ -1,6 +1,6 @@
 """The owner's screens end to end: in a real, headless browser, through the API and Vite started as the containers run
-them, and `harness owner`, the owner unlocks, confirms a verdict that commits one record and locks, and a code the API
-refuses is explained on screen."""
+them, and `harness owner`, the owner unlocks, confirms a reply on the page he reads, which the CLI writes, and locks; and a
+code the API refuses is explained on screen."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def memory_subjects(project: Path, git_environ: dict[str, str]) -> list[str]:
     return ToolRunner(git_environ).run(["git", "-C", str(project / MEMORY_FOLDER), "log", "--format=%s"]).stdout.splitlines()
 
 
-def test_owner__when_unlocked_in_a_browser__then_a_confirmed_verdict_commits_one_record_through_the_real_cli(
+def test_owner__when_unlocked_in_a_browser__then_a_reply_confirmed_on_a_record_page_or_a_waiting_item_is_written_through_the_real_cli(
     tmp_path, git_environ, owner_environ, start_control_plane, page: Page
 ):
     project = control_plane_project(tmp_path, git_environ, memory_files=OWNER_MEMORY_FILES)
@@ -55,21 +55,23 @@ def test_owner__when_unlocked_in_a_browser__then_a_confirmed_verdict_commits_one
     assert code is not None, unlocked
     subjects_before = memory_subjects(project, git_environ)
     app = page.locator("#app")
+    written_heading = page.get_by_role("heading", name="Written", exact=True)
 
     page.goto(f"{origin}/unlock")
     page.get_by_label("Code").fill(code.group(1))
     page.get_by_role("button", name="Unlock").click()
     expect(app).to_contain_text("You are logged in as the owner until", timeout=PAGE_MS)
-    page.goto(f"{origin}/reply/{VERDICT_ON}")
+    page.goto(f"{origin}/decisions/{VERDICT_ON}")
     page.get_by_role("button", name="Confirm", exact=True).click()
     page.get_by_role("button", name="Write it").click()
-    expect(page.get_by_role("heading", name="Written", exact=True)).to_be_visible(timeout=PAGE_MS)
+    expect(written_heading).to_be_visible(timeout=PAGE_MS)
+    expect(page).to_have_url(f"{origin}/decisions/{VERDICT_ON}")
+    subjects_after_verdict = memory_subjects(project, git_environ)
     page.get_by_role("button", name="Lock").click()
     expect(app).to_contain_text("The owner login has ended.", timeout=PAGE_MS)
 
-    subjects_after = memory_subjects(project, git_environ)
-    written = subjects_after[: len(subjects_after) - len(subjects_before)]
-    assert [f"{VERDICT_ON} verdict" in subject for subject in written] == [True], written
+    verdict_written = subjects_after_verdict[: len(subjects_after_verdict) - len(subjects_before)]
+    assert [f"{VERDICT_ON} verdict" in subject for subject in verdict_written] == [True], verdict_written
 
 
 def test_owner_screens__when_the_api_refuses_a_code__then_the_unlock_screen_says_why(

@@ -2,6 +2,7 @@
 // The owner's reply to one record, inside the page that shows it: compose, confirm what the CLI's dry run says it will
 // write, then the outcome. The confirm token lives only in this form's state, so leaving the page drops it.
 import { computed, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { ownerTargetResource, preview, write, type CliResult } from '../api/owner';
 import { problemSentence } from '../api/problems';
 import Box from '../components/Box.vue';
@@ -10,7 +11,7 @@ import Note from '../components/Note.vue';
 import TextLink from '../components/TextLink.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
-import { replyPath, UNLOCK_PATH, WAITING_PATH } from '../paths';
+import { UNLOCK_PATH, WAITING_PATH } from '../paths';
 import { OWNER_LINK_LOOK, PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from './ownerLooks';
 import {
   ANSWER_WORDS, bindingLine, CHOICE_LABELS, CLOSED_LINES, leavesOutcomeUnknown, NO_ANSWER_BOX_LABEL, NO_ANSWER_HEADING, NO_ANSWER_LINE, NO_RECOMMENDATION_LINE,
@@ -28,13 +29,18 @@ type Step =
   | { readonly name: 'result'; readonly result: CliResult };
 
 const WORDS_MAX_LENGTH = 2000;  // owner/forms.py's MAX_WORDS
-const props = defineProps<{ id: string }>();
+// A sent write's step is its outcome, and no read after it takes its place.
+const SENT_STEPS: ReadonlySet<Step['name']> = new Set<Step['name']>(['not-written', 'unknown', 'result']);
+// decidable: whether to say why there is no form while the server cannot be asked.
+const props = defineProps<{ id: string; decidable: boolean }>();
+const route = useRoute();
 const { access, session, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
-const canAct = () => onOwnerHost && session.value?.state === 'unlocked';
+// The server is asked only on the owner host, with writes on and a live login; otherwise the state's one line stands.
+const canAct = computed(() => onOwnerHost && access.value?.writes === 'on' && session.value?.state === 'unlocked');
 const { value: target, problem: targetProblem } = useResource(() => ownerTargetResource(props.id), canAct);
 const offer = computed(() => (target.value ? replyOffer(target.value) : undefined));
 const replyWords = computed(() => (target.value?.verdict ? VERDICT_WORDS : ANSWER_WORDS));
-const ownAddress = computed(() => `${ownerOrigin}${replyPath(props.id)}`);
+const ownAddress = computed(() => `${ownerOrigin}${route.fullPath}`);
 // A refused target read says why in the owner's words; a server that is down, in the app's, inside the form.
 const readRefusal = computed(() => (targetProblem.value?.kind === 'refused' ? refusalSentence(targetProblem.value, ownerOrigin) : undefined));
 const readProblem = computed(() => (targetProblem.value?.kind === 'server-down' ? problemSentence(targetProblem.value) : undefined));
@@ -46,6 +52,9 @@ const sending = ref(false);
 watch(targetProblem, (problem) => {
   if (problem !== undefined) noteRefusal(problem);
 });
+const sent = computed(() => SENT_STEPS.has(step.value.name));
+// The server's target read decides whether there is a form: a refusal, a 404 or a server that is down leaves none.
+const offered = computed(() => canAct.value && target.value !== undefined && targetProblem.value === undefined);
 const heading = computed(() => {
   switch (step.value.name) {
     case 'compose':
@@ -108,62 +117,63 @@ function backToCompose(): void {
 </script>
 
 <template>
-  <!-- A 404 is the server finding nothing to decide on this record: there is no form. -->
-  <template v-if="targetProblem?.kind !== 'not-found'">
+  <template v-if="sent || offered">
     <h2>{{ heading }}</h2>
-    <Note v-if="access?.writes === 'off'">{{ readOnlyLine(access.env_file) }}</Note>
-    <Note v-else-if="access && !onOwnerHost">
-      Owner actions work only on the owner host. Open this reply there: <a :href="ownAddress" :class="OWNER_LINK_LOOK">{{ ownAddress }}</a>.
-    </Note>
-    <Note v-else-if="session?.state === 'locked'">Locked. <TextLink :to="UNLOCK_PATH">Unlock</TextLink> to answer here.</Note>
-    <Note v-else-if="readRefusal">{{ readRefusal }}</Note>
-    <Note v-else-if="readProblem">{{ readProblem }}</Note>
-    <template v-else-if="target && offer">
-      <Note v-if="!offer.open">{{ CLOSED_LINES[offer.reason] }}</Note>
-      <template v-else-if="step.name === 'compose'">
-        <Box v-if="offer.approve">
-          <template #label>{{ replyWords.approveBox }}</template>
-          {{ target.bound_text }}
-          <div class="mt-3"><button type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="previewApprove">{{ CHOICE_LABELS[offer.approve] }}</button></div>
-        </Box>
-        <Note v-else>{{ NO_RECOMMENDATION_LINE }}</Note>
-        <Box>
-          <template #label>{{ replyWords.ownLabel }}</template>
-          <textarea v-model="ownWords" name="words" :maxlength="WORDS_MAX_LENGTH" :aria-label="replyWords.ownLabel" :class="WORDS_BOX_LOOK"></textarea>
-          <div class="mt-3 flex flex-wrap gap-2">
-            <button v-for="(choice, place) in offer.own" :key="choice" type="button" :class="place === 0 ? PRIMARY_BUTTON_LOOK : QUIET_BUTTON_LOOK"
-              :disabled="sending || (takesWords(choice) && !ownWords.trim())" @click="previewChoice(choice)">{{ CHOICE_LABELS[choice] }}</button>
-          </div>
-        </Box>
-        <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
-        <p class="m-0 mt-3 text-[13px] text-muted">{{ replyWords.hint }}</p>
-        <p class="m-0 mt-1 text-[12px] text-faint">{{ bindingLine(target) }}</p>
-      </template>
-      <Box v-else-if="step.name === 'unknown'">
-        <template #label>{{ NO_ANSWER_BOX_LABEL }}</template>
-        <Facts :rows="step.rows"><template #value="{ row }">{{ row.value }}</template></Facts>
-        <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
-        <div class="mt-3 flex flex-wrap gap-2"><TextLink :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">Waiting for you</TextLink></div>
+    <Box v-if="step.name === 'unknown'">
+      <template #label>{{ NO_ANSWER_BOX_LABEL }}</template>
+      <Facts :rows="step.rows"><template #value="{ row }">{{ row.value }}</template></Facts>
+      <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
+      <div class="mt-3 flex flex-wrap gap-2"><TextLink :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">Waiting for you</TextLink></div>
+    </Box>
+    <Box v-else-if="step.name === 'result'">
+      <template #label>{{ heading }}</template>
+      <p v-if="step.result.status === 'stopped'" class="m-0 mb-2"><b>{{ STOPPED_LINE }}</b> {{ step.result.reason }}</p>
+      <ul class="m-0 pl-5"><li v-for="written in step.result.records" :key="`${written.step} ${written.id}`">{{ written.step }} {{ written.id }} {{ written.commit }}</li></ul>
+      <p class="m-0 mt-2">Commits: {{ step.result.commits.join(LIST_SEPARATOR) }}</p>
+      <p v-if="step.result.released.length" class="m-0 mt-2">Released: {{ step.result.released.join(LIST_SEPARATOR) }}</p>
+      <p v-if="step.result.answered.length" class="m-0 mt-2">Answered: {{ step.result.answered.join(LIST_SEPARATOR) }}</p>
+      <p class="m-0 mt-2 text-muted">Helm will post: {{ step.result.echo }}</p>
+      <div class="mt-3 flex flex-wrap gap-2"><TextLink :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">Next item</TextLink></div>
+    </Box>
+    <Box v-else-if="step.name === 'not-written' || (step.name === 'confirm' && offer?.open)">
+      <template #label>{{ step.name === 'confirm' ? 'You are about to write, as the owner via control plane' : 'Nothing was written' }}</template>
+      <Facts :rows="step.rows"><template #value="{ row }">{{ row.value }}</template></Facts>
+      <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button v-if="step.name === 'confirm'" type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="writeIt">Write it</button>
+        <button type="button" :class="QUIET_BUTTON_LOOK" :disabled="sending" @click="backToCompose">{{ step.name === 'confirm' ? 'Back' : 'Preview again' }}</button>
+      </div>
+    </Box>
+    <Note v-else-if="offer && !offer.open">{{ CLOSED_LINES[offer.reason] }}</Note>
+    <template v-else-if="target && offer?.open">
+      <Box v-if="offer.approve">
+        <template #label>{{ replyWords.approveBox }}</template>
+        {{ target.bound_text }}
+        <div class="mt-3"><button type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="previewApprove">{{ CHOICE_LABELS[offer.approve] }}</button></div>
       </Box>
-      <Box v-else-if="step.name === 'confirm' || step.name === 'not-written'">
-        <template #label>{{ step.name === 'confirm' ? 'You are about to write, as the owner via control plane' : 'Nothing was written' }}</template>
-        <Facts :rows="step.rows"><template #value="{ row }">{{ row.value }}</template></Facts>
-        <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
+      <Note v-else>{{ NO_RECOMMENDATION_LINE }}</Note>
+      <Box>
+        <template #label>{{ replyWords.ownLabel }}</template>
+        <textarea v-model="ownWords" name="words" :maxlength="WORDS_MAX_LENGTH" :aria-label="replyWords.ownLabel" :class="WORDS_BOX_LOOK"></textarea>
         <div class="mt-3 flex flex-wrap gap-2">
-          <button v-if="step.name === 'confirm'" type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="writeIt">Write it</button>
-          <button type="button" :class="QUIET_BUTTON_LOOK" :disabled="sending" @click="backToCompose">{{ step.name === 'confirm' ? 'Back' : 'Preview again' }}</button>
+          <button v-for="(choice, place) in offer.own" :key="choice" type="button" :class="place === 0 ? PRIMARY_BUTTON_LOOK : QUIET_BUTTON_LOOK"
+            :disabled="sending || (takesWords(choice) && !ownWords.trim())" @click="previewChoice(choice)">{{ CHOICE_LABELS[choice] }}</button>
         </div>
       </Box>
-      <Box v-else>
-        <template #label>{{ heading }}</template>
-        <p v-if="step.result.status === 'stopped'" class="m-0 mb-2"><b>{{ STOPPED_LINE }}</b> {{ step.result.reason }}</p>
-        <ul class="m-0 pl-5"><li v-for="written in step.result.records" :key="`${written.step} ${written.id}`">{{ written.step }} {{ written.id }} {{ written.commit }}</li></ul>
-        <p class="m-0 mt-2">Commits: {{ step.result.commits.join(LIST_SEPARATOR) }}</p>
-        <p v-if="step.result.released.length" class="m-0 mt-2">Released: {{ step.result.released.join(LIST_SEPARATOR) }}</p>
-        <p v-if="step.result.answered.length" class="m-0 mt-2">Answered: {{ step.result.answered.join(LIST_SEPARATOR) }}</p>
-        <p class="m-0 mt-2 text-muted">Helm will post: {{ step.result.echo }}</p>
-        <div class="mt-3 flex flex-wrap gap-2"><TextLink :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">Next item</TextLink></div>
-      </Box>
+      <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
+      <p class="m-0 mt-3 text-[13px] text-muted">{{ replyWords.hint }}</p>
+      <p class="m-0 mt-1 text-[12px] text-faint">{{ bindingLine(target) }}</p>
     </template>
   </template>
+  <template v-else-if="!canAct">
+    <template v-if="decidable">
+      <Note v-if="access?.writes === 'off'">{{ readOnlyLine(access.env_file) }}</Note>
+      <Note v-else-if="access && !onOwnerHost">
+        Owner actions work only on the owner host. Open this reply there: <a :href="ownAddress" :class="OWNER_LINK_LOOK">{{ ownAddress }}</a>.
+      </Note>
+      <Note v-else-if="session?.state === 'locked'">Locked. <TextLink :to="UNLOCK_PATH">Unlock</TextLink> to answer here.</Note>
+    </template>
+  </template>
+  <Note v-else-if="readRefusal">{{ readRefusal }}</Note>
+  <Note v-else-if="readProblem">{{ readProblem }}</Note>
 </template>

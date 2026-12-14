@@ -1,9 +1,16 @@
-import { mount, type VueWrapper } from '@vue/test-utils';
+import { flushPromises, mount, type GlobalMountOptions, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
+import type { Router } from 'vue-router';
 import type { CliResult, PreviewReply, ReplyTargetReply } from '../api/owner';
+import type { WaitingEntry } from '../api/resources';
+import { reply } from '../record/replyFixtures';
+import RecordScreen from '../screens/RecordScreen.vue';
+import { entry } from '../waiting/waitingFixtures';
+import type { PagePlace } from './ownerOrigin';
 import OwnerReply from './OwnerReply.vue';
 import {
-  buttonNamed, CSRF, heldInTheBrowser, LOCKED, NO_ANSWER, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON, type ScriptedReply,
+  buttonNamed, CSRF, heldInTheBrowser, LOCKED, LOOPBACK_PLACE, NO_ANSWER, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED,
+  WRITES_OFF, WRITES_ON, type ScriptedReply,
 } from './screenRuns';
 
 const DECISION_ID = 'D-T-9102';
@@ -25,7 +32,7 @@ const TARGET = ok({
   type: 'decision', id: DECISION_ID, bound_id: DECISION_ID, bound_kind: 'decision', bound_section: 'Decision',
   bound_text: 'Archive after a year.', rec_tag: SHOWN_TAG, digest_day: '2026-11-05', recommends: true, verdict: true,
 } satisfies ReplyTargetReply);
-const FORM_PROPS = { id: DECISION_ID };
+const FORM_PROPS = { id: DECISION_ID, decidable: true };
 
 function cliResult(fields: Partial<CliResult>): CliResult {
   return { status: 'written', records: [], commits: [], released: [], answered: [], echo: '', reason: '', rec_tag: SHOWN_TAG,
@@ -37,8 +44,31 @@ const PREVIEWED = ok({ result: cliResult({ status: 'preview', preview: { stateme
 const WRITTEN = ok(cliResult({ commits: ['c0ffee1'], records: [{ step: 'verdict', id: DECISION_ID, commit: 'c0ffee1' }],
   echo: `Recorded via control plane: ${DECISION_ID} = 'ok'` }));
 
+const DECISION_READ = 'GET /api/decisions/{record_id}';
+const WAITING_READ = 'GET /api/waiting';
+const SETTINGS_READ = 'GET /api/settings';
+const NARROW_HIDDEN = 'max-wide:hidden';
+const NOT_FOUND: ScriptedReply = { status: 404, body: { type: 'about:blank', title: 'Not Found', status: 404 } };
+const SETTINGS = ok({ pr_url_base: null, pr_repo_name: '' });
+const DECISION = reply('decision', {}, { id: DECISION_ID, status: 'pending-review' });
+const ANSWERED_DECISION = reply('decision', {}, { id: DECISION_ID, status: 'active' });
+const LISTED = entry('decision', DECISION, { verdict: true, bound_section: 'Decision' });
+const WAITING_ITEMS: readonly WaitingEntry[] = [LISTED];
+const AFTER_WRITE_ITEMS: readonly WaitingEntry[] = [];  // what waits once the reply is written
+const OTHER_DECISION_ID = 'D-T-9103';
+const OTHER_DECISION = reply('decision', {}, { id: OTHER_DECISION_ID, status: 'pending-review' });
+const OTHER_DECISION_TARGET = ok({
+  type: 'decision', id: OTHER_DECISION_ID, bound_id: OTHER_DECISION_ID, bound_kind: 'decision', bound_section: 'Decision',
+  bound_text: 'Send reminders weekly.', rec_tag: 'rec:98fc9c07', digest_day: '2026-11-05', recommends: true, verdict: true,
+} satisfies ReplyTargetReply);
+const TASK_ID = 'BIL-9001';
+const TASK = reply('task', {}, { id: TASK_ID, title: 'Send the invoice' });
+
 function replies(previewAnswer: ScriptedReply, writeAnswer: ScriptedReply): Record<string, ScriptedReply> {
-  return { [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [TARGET_READ]: TARGET, [PREVIEWS]: previewAnswer, [WRITES]: writeAnswer };
+  return {
+    [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [TARGET_READ]: TARGET, [PREVIEWS]: previewAnswer, [WRITES]: writeAnswer,
+    [DECISION_READ]: ok(DECISION), [WAITING_READ]: ok({ items: WAITING_ITEMS }), [SETTINGS_READ]: SETTINGS,
+  };
 }
 
 // The login ends as this route's refusal is answered, so the one session read after it is the one the refusal asked for.
@@ -55,6 +85,29 @@ async function confirmThrough(page: VueWrapper, approve: string): Promise<void> 
   await vi.waitFor(() => buttonNamed(page, approve));
   await buttonNamed(page, approve).trigger('click');
   await vi.waitFor(() => buttonNamed(page, 'Write it'));
+}
+
+/** A page the form is mounted in: where it opens, the target the server reads for its record, and the choice that approves it. */
+interface Door {
+  readonly path: string;
+  readonly open: (global: GlobalMountOptions) => VueWrapper;
+  readonly target: ScriptedReply;
+  readonly approve: string;
+}
+
+const RECORD_DOOR: Door = {
+  path: RECORD_PATH, open: (global) => mount(RecordScreen, { props: { collection: 'decisions', id: DECISION_ID }, global }),
+  target: TARGET, approve: 'Confirm',
+};
+
+function headings(page: Pick<VueWrapper, 'findAll'>): readonly string[] {
+  return page.findAll('h2').map((heading) => heading.text());
+}
+
+async function writeThrough(page: VueWrapper, approve: string): Promise<void> {
+  await confirmThrough(page, approve);
+  await buttonNamed(page, 'Write it').trigger('click');
+  await vi.waitFor(() => expect(headings(page)).toContain('Written'));
 }
 
 afterEach(() => {
@@ -140,4 +193,86 @@ test.each<[string, ScriptedReply, string, string]>([
     form.get('h2').text(), buttonsLeft, claimsNothingWritten, claimsPartWritten])
     .toEqual([true, [{ kind: 'verdict', decision_id: DECISION_ID, verdict: 'ok', rec_tag: SHOWN_TAG, csrf: CSRF, confirm: CONFIRM }], false, landsOn,
       onlyAnAnsweredRefusalCanSayIt ? ['Preview again'] : [], onlyAnAnsweredRefusalCanSayIt, landsOn === 'Stopped part-way']);
+});
+
+test.each<[string, Door, Readonly<Record<string, ScriptedReply>>, (page: VueWrapper, router: Router) => Promise<unknown>, string]>([
+  ['a record page is given another record', RECORD_DOOR, { [DECISION_READ]: ok(OTHER_DECISION), [TARGET_READ]: OTHER_DECISION_TARGET },
+    (page) => page.setProps({ collection: 'decisions', id: OTHER_DECISION_ID }), OTHER_DECISION_ID],
+])('ownerReply__when_%s_during_a_confirm__then_the_confirm_and_its_token_are_dropped', async (_case, door, nextReplies, moveOn, nextId) => {
+  const scripted = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: door.target };
+  const sent = scriptApi(scripted);
+  const { router, global } = await screenSetup(door.path, OWNER_PLACE);
+  const page = door.open(global);
+  await confirmThrough(page, door.approve);
+  Object.assign(scripted, nextReplies);
+
+  await moveOn(page, router);
+
+  await vi.waitFor(() => expect(page.text()).toContain(`text of ${nextId}`));  // the next record's own compose step
+  expect([page.findAll('button').some((button) => button.text() === 'Write it'), sentTo(sent, WRITES)]).toEqual([false, []]);
+});
+
+// pane: the Waiting pane that holds the outcome, which a narrow window must keep showing instead of the list; a record page has none.
+test.each<[string, Door, string | null]>([
+  ['a record page', RECORD_DOOR, null],
+])('ownerReply__when_a_reply_was_written_from_%s__then_its_outcome_stays_whatever_the_next_reads_say', async (_case, door, pane) => {
+  const scripted = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: door.target };
+  scriptApi(scripted);
+  const { global, queryClient } = await screenSetup(door.path, OWNER_PLACE);
+  const page = door.open(global);
+  await writeThrough(page, door.approve);
+  // The next reads: the server finds nothing left to decide, the decision is answered and the written item waits no more.
+  Object.assign(scripted, { [TARGET_READ]: NOT_FOUND, [DECISION_READ]: ok(ANSWERED_DECISION), [WAITING_READ]: ok({ items: AFTER_WRITE_ITEMS }) });
+
+  await queryClient.invalidateQueries();
+  await flushPromises();
+
+  expect(headings(page)).toContain('Written');
+  if (pane !== null) expect(page.get(pane).classes(NARROW_HIDDEN)).toBe(false);
+});
+
+test.each<[string, Door, PagePlace, ScriptedReply, ScriptedReply, string, readonly string[]]>([
+  ['owner writes are off', RECORD_DOOR, OWNER_PLACE, WRITES_OFF, UNLOCKED, '~/project/.env', []],
+  ['a record page is off the owner host', RECORD_DOOR, LOOPBACK_PLACE, WRITES_ON, UNLOCKED, 'Open this reply there:',
+    [`http://helm-cp.localhost:18800${RECORD_PATH}`]],
+  ['no login is active', RECORD_DOOR, OWNER_PLACE, WRITES_ON, LOCKED, 'Locked.', ['/unlock']],
+])('ownerReply__when_%s__then_a_page_the_owner_decides_on_says_why_in_one_line_and_offers_nothing', async (_case, door, place, access, session, says, links) => {
+  const sent = scriptApi({ ...replies(PREVIEWED, WRITTEN), [ACCESS_READ]: access, [SESSION_READ]: session, [TARGET_READ]: door.target });
+  const { global } = await screenSetup(door.path, place);
+  const page = door.open(global);
+
+  await vi.waitFor(() => expect(page.text()).toContain(says));
+
+  const shownLinks = page.findAll('a').map((link) => link.attributes('href'));
+  expect([shownLinks, page.findAll('button').length, sentTo(sent, TARGET_READ)]).toEqual([expect.arrayContaining([...links]), 0, []]);
+});
+
+test.each<[string, ScriptedReply, number]>([
+  ['locked', LOCKED, 0],
+  ['unlocked, and the server finds nothing to decide', UNLOCKED, 1],
+])('ownerReply__when_a_record_has_nothing_to_decide_and_the_owner_is_%s__then_its_page_shows_no_reply_part', async (_case, session, targetReads) => {
+  const sent = scriptApi({ ...replies(PREVIEWED, WRITTEN), [SESSION_READ]: session, [TARGET_READ]: NOT_FOUND, 'GET /api/tasks/{record_id}': ok(TASK) });
+  const { global } = await screenSetup(`/tasks/${TASK_ID}`, OWNER_PLACE);
+  const page = mount(RecordScreen, { props: { collection: 'tasks', id: TASK_ID }, global });
+  await vi.waitFor(() => expect([page.text().includes(TASK_ID), sentTo(sent, SESSION_READ).length]).toEqual([true, 1]));
+  await vi.waitFor(() => expect(sentTo(sent, TARGET_READ)).toHaveLength(targetReads));
+
+  await flushPromises();
+
+  expect([page.text().includes('Locked.'), headings(page), page.findAll('button').length]).toEqual([false, [], 0]);
+});
+
+// Writes off is the edge of "access not unlocked" a cached session hides; a lock reaches the same line (T2).
+test('ownerReply__when_owner_access_ends_during_a_confirm__then_its_reason_replaces_the_confirm', async () => {
+  const scripted = replies(PREVIEWED, WRITTEN);
+  const sent = scriptApi(scripted);
+  const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const page = RECORD_DOOR.open(global);
+  await confirmThrough(page, RECORD_DOOR.approve);
+  scripted[ACCESS_READ] = WRITES_OFF;
+
+  await queryClient.invalidateQueries();
+
+  await vi.waitFor(() => expect(page.text()).toContain('~/project/.env'));
+  expect([page.findAll('button').length, sentTo(sent, WRITES)]).toEqual([0, []]);
 });

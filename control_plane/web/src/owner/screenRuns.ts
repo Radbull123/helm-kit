@@ -61,6 +61,7 @@ export function sentTo(sent: readonly SentCall[], route: string): readonly unkno
 
 export interface ScreenSetup {
   readonly router: Router;
+  readonly queryClient: QueryClient;
   readonly global: GlobalMountOptions;
 }
 
@@ -68,7 +69,7 @@ export async function screenSetup(path: string, place: PagePlace): Promise<Scree
   const router = createAppRouter(createMemoryHistory());
   await router.push(path);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });  // a read that gives up does so at once
-  return { router, global: { plugins: [router, [VueQueryPlugin, { queryClient }]], provide: { [PAGE_PLACE as symbol]: place } } };
+  return { router, queryClient, global: { plugins: [router, [VueQueryPlugin, { queryClient }]], provide: { [PAGE_PLACE as symbol]: place } } };
 }
 
 export function buttonNamed(wrapper: Pick<VueWrapper, 'findAll'>, name: string): DOMWrapper<HTMLButtonElement> {
