@@ -45,9 +45,10 @@ def record_text(front: Mapping[str, str], heading: str, sections: Mapping[str, s
     return "\n".join(lines)
 
 
-def owner_question(record_id: str, title: str, question: str, recommendation: str) -> str:
-    return record_text({"id": record_id, "status": "open", "module": "billing", "tags": "[owner]", "recorded_at": "2026-11-06T09:00:00Z"},
-                       f"{record_id} · {title}", {"Question": question, "What the team would do": recommendation})
+def owner_question(record_id: str, title: str, question: str, recommendation: str, extra_front: Mapping[str, str] | None = None) -> str:
+    """An owner question; `extra_front` adds front-matter keys, such as the `from` and `category` the real CLI needs to answer it."""
+    front = {"id": record_id, "status": "open", "module": "billing", "tags": "[owner]", "recorded_at": "2026-11-06T09:00:00Z", **(extra_front or {})}
+    return record_text(front, f"{record_id} · {title}", {"Question": question, "What the team would do": recommendation})
 
 
 OWNER_MEMORY_FILES: dict[str, str] = {

@@ -21,7 +21,7 @@ from control_plane.tests.control_plane_runs import (
     run_unlock,
     wait_until,
 )
-from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, QUESTION_TEXT, VERDICT_ON, record_text
+from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, QUESTION_TEXT, VERDICT_ON, owner_question
 from harness_control_plane.owner.keys import MIN_KEY_BYTES, OwnerKey
 from harness_control_plane.owner.unlock import UnlockCodes
 from helm_kit.runner import ToolRunner
@@ -34,10 +34,8 @@ NEXT_SECOND_WAIT_SECONDS = 2  # the wait is under one second; the rest is slack 
 ANOTHER_KEY = OwnerKey(b"o" * MIN_KEY_BYTES)  # not the project's key, so a code made with it is forged
 ANSWER_STEPS = ("answer", "decision", "claim")  # newest first: harness owner commits an approved answer as claim, the owner's D-T, then the answer
 # The owner question as one the real CLI can answer: from a module the memory has, with the category the owner's D-T takes.
-ANSWERABLE_QUESTION = record_text(
-    {"id": OWNER_QUESTION, "status": "open", "from": "billing", "module": "billing", "category": "process", "tags": "[owner]",
-     "recorded_at": "2026-11-06T09:00:00Z"},
-    f"{OWNER_QUESTION} · May the team send invoices by email?", {"Question": "May we?", "What the team would do": QUESTION_TEXT})
+ANSWERABLE_QUESTION = owner_question(
+    OWNER_QUESTION, "May the team send invoices by email?", "May we?", QUESTION_TEXT, {"from": "billing", "category": "process"})
 REPLY_MEMORY_FILES: dict[str, str] = {
     **OWNER_MEMORY_FILES, "modules/billing/dossier.md": "# billing\n", f"inbox/helm/{OWNER_QUESTION}.md": ANSWERABLE_QUESTION,
 }

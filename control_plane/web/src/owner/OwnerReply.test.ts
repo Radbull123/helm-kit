@@ -122,7 +122,9 @@ const RECORD_DOOR: Door = {
   path: RECORD_PATH, open: (global) => mount(RecordScreen, { props: { collection: 'decisions', id: DECISION_ID }, global }),
   target: TARGET, approve: 'Confirm',
 };
-const QUESTION_PANE = `section[aria-label="${QUESTION_ID}"]`;
+/** The Waiting pane that holds one item. */
+const paneOf = (recordId: string): string => `section[aria-label="${recordId}"]`;
+const QUESTION_PANE = paneOf(QUESTION_ID);
 const OPENED_ITEM_DOOR: Door = {
   path: `${WAITING_PATH}?open=${QUESTION_ID}`, open: (global) => mount(WaitingScreen, { global }), target: QUESTION_TARGET, approve: 'Approve',
 };
@@ -296,10 +298,10 @@ test.each<[string, ScriptedReply, number]>([
 });
 
 // Writes off is the edge of "access not unlocked" a cached session hides; a lock reaches its line through a refused read, tested above.
-test.each<[string, readonly ScriptedReply[], string]>([
-  ['stays ended', [WRITES_OFF], '~/project/.env'],
-  ['comes back', [WRITES_OFF, WRITES_ON], 'This decision waits for your approval'],  // the compose step, not the old confirm
-])('ownerReply__when_owner_access_ends_during_a_confirm_and_%s__then_no_write_it_is_left_from_that_confirm', async (_case, accessReads, says) => {
+test.each<[string, readonly ScriptedReply[], string, readonly string[]]>([
+  ['stays ended', [WRITES_OFF], '~/project/.env', []],
+  ['comes back', [WRITES_OFF, WRITES_ON], 'This decision waits for your approval', ['Confirm', 'Reject with these words', 'Ask to clarify']],  // the compose step, not the old confirm
+])('ownerReply__when_owner_access_ends_during_a_confirm_and_%s__then_no_write_it_is_left_from_that_confirm', async (_case, accessReads, says, buttonsLeft) => {
   const scripted = replies(PREVIEWED, WRITTEN);
   const sent = scriptApi(scripted);
   const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
@@ -313,7 +315,7 @@ test.each<[string, readonly ScriptedReply[], string]>([
   }
 
   await vi.waitFor(() => expect(page.text()).toContain(says));
-  expect([page.findAll('button').some((button) => button.text() === 'Write it'), sentTo(sent, WRITES)]).toEqual([false, []]);
+  expect([page.findAll('button').map((button) => button.text()), sentTo(sent, WRITES)]).toEqual([buttonsLeft, []]);
 });
 
 test('ownerReply__when_a_re_read_finds_the_server_down_during_a_confirm__then_the_confirm_stays', async () => {
@@ -372,6 +374,6 @@ test('waitingScreen__when_the_address_changes_after_a_reply_was_sent__then_the_n
 
   await router.push(`${WAITING_PATH}?type=owner-question`);  // a type chip
 
-  await vi.waitFor(() => expect(page.find(`section[aria-label="${OTHER_QUESTION_ID}"]`).exists()).toBe(true));
+  await vi.waitFor(() => expect(page.find(paneOf(OTHER_QUESTION_ID)).exists()).toBe(true));
   expect(headings(page)).not.toContain('Written');
 });
