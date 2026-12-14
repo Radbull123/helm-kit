@@ -13,6 +13,7 @@ export const WAITING_DECISIONS_PATH = '/waiting?type=decision&type=held-default'
 export const UNLOCK_PATH = '/unlock';
 /** The query the access line's Lock leaves on the Unlock screen, so the screen says the login ended. */
 export const UNLOCK_ENDED_QUERY = 'ended';
+// The Reply page's old address: it now opens the record's own page.
 export const REPLY_ROUTE_PATH = '/reply/:id';
 
 export function replyPath(id: string): string {

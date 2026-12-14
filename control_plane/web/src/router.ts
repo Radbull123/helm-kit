@@ -2,8 +2,8 @@
 import { createRouter, type Router, type RouterHistory, type RouteRecordRaw } from 'vue-router';
 import type { RecordCollection } from './api/resources';
 import { boardNav, BRAND, DECISIONS_NAV, DESIGN_NAV, QUESTIONS_NAV, WAITING_NAV } from './frame';
-import { BOARD_ROUTE_PATH, DECISIONS_PATH, DESIGN_PATH, HOME_PATH, QUESTIONS_PATH, RECORD_ROUTE_PATH, REPLY_ROUTE_PATH, SEARCH_PATH, UNLOCK_PATH, WAITING_PATH } from './paths';
-import { BOARD_ROUTE, NOT_FOUND_ROUTE, RECORD_ROUTE, REPLY_ROUTE, UNLOCK_ROUTE } from './routeNames';
+import { BOARD_ROUTE_PATH, DECISIONS_PATH, DESIGN_PATH, HOME_PATH, QUESTIONS_PATH, RECORD_ROUTE_PATH, recordPath, REPLY_ROUTE_PATH, SEARCH_PATH, UNLOCK_PATH, WAITING_PATH } from './paths';
+import { BOARD_ROUTE, NOT_FOUND_ROUTE, RECORD_ROUTE, UNLOCK_ROUTE } from './routeNames';
 import BoardScreen from './screens/BoardScreen.vue';
 import DecisionsScreen from './screens/DecisionsScreen.vue';
 import DesignScreen from './screens/DesignScreen.vue';
@@ -11,7 +11,6 @@ import HomeScreen from './screens/HomeScreen.vue';
 import NotFoundScreen from './screens/NotFoundScreen.vue';
 import QuestionsScreen from './screens/QuestionsScreen.vue';
 import RecordScreen from './screens/RecordScreen.vue';
-import ReplyScreen from './screens/ReplyScreen.vue';
 import SearchScreen from './screens/SearchScreen.vue';
 import UnlockScreen from './screens/UnlockScreen.vue';
 import WaitingScreen from './screens/WaitingScreen.vue';
@@ -36,7 +35,8 @@ const routes: readonly RouteRecordRaw[] = [
   { path: SEARCH_PATH, component: SearchScreen, meta: { title: 'Search' } },
   { path: RECORD_ROUTE_PATH, name: RECORD_ROUTE, component: RecordScreen, props: true, sensitive: true, meta: { title: 'Record' } },
   { path: UNLOCK_PATH, name: UNLOCK_ROUTE, component: UnlockScreen, meta: { title: 'Unlock' } },
-  { path: REPLY_ROUTE_PATH, name: REPLY_ROUTE, component: ReplyScreen, props: true, sensitive: true, meta: { title: 'Reply' } },
+  // The Reply page's old address: a question's address, which the record screen moves to the record's own kind.
+  { path: REPLY_ROUTE_PATH, redirect: (to) => recordPath({ kind: 'question', id: String(to.params.id) }), sensitive: true },
   { path: DESIGN_PATH, component: DesignScreen, meta: { title: 'Design book', nav: DESIGN_NAV } },
   { path: '/:unknown(.*)*', name: NOT_FOUND_ROUTE, component: NotFoundScreen, meta: { title: 'Not found' } },
 ];
