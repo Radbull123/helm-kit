@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from kit.tests.roadmap_runs import (
-    MODULE, OTHER_MODULE, OWNER, decision_file, feature, harness_project, memory_commit_count, memory_files, roadmap,
+    ITERATION, MODULE, OTHER_MODULE, OWNER, decision_file, feature, harness_project, memory_commit_count, memory_files, roadmap,
     roadmap_path, roadmap_text, run_harness, run_writing_nothing,
 )
 
@@ -86,3 +86,30 @@ def test_doctor__when_a_feature_is_retired__then_it_reports_no_status_problem_fo
     checked = run_harness(retired_project, git_environ, ["doctor"])
 
     assert "problem(s)" in checked.stdout and "BIL-001 status" not in checked.stdout, checked.stdout
+
+
+@pytest.mark.parametrize("view", ["status", "handoff"])
+def test_board_view__when_a_feature_is_retired__then_it_has_no_features_row(retired_project, git_environ, view):
+    shown = run_harness(retired_project, git_environ, [view, MODULE])
+
+    assert shown.exit_code == 0, shown
+    assert "| BIL-001 |" not in shown.stdout and "| BIL-002 |" in shown.stdout, shown.stdout
+
+
+@pytest.mark.parametrize(("status", "exit_code", "not_done"), [("retired", 0, "[]"), ("pending", 1, "['BIL-001']")])
+def test_iteration_complete__when_every_other_feature_is_done__then_a_retired_feature_does_not_hold_it_back(
+    tmp_path, git_environ, status, exit_code, not_done
+):
+    project = project_with(tmp_path, git_environ, feature("BIL-001", status=status))
+
+    checked = run_harness(project, git_environ, ["complete", MODULE, ITERATION])
+
+    assert checked.exit_code == exit_code, checked
+    assert f"features not done: {not_done}" in checked.stdout, checked.stdout
+
+
+def test_feature_complete__when_the_feature_is_retired__then_it_is_refused_naming_the_way_back(retired_project, git_environ):
+    refused = run_harness(retired_project, git_environ, ["complete", MODULE, "BIL-001"])
+
+    assert refused.exit_code == 1, refused
+    assert all(part in refused.stderr for part in ("BIL-001 is retired", "--status", "--decision")), refused.stderr

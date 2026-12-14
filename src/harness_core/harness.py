@@ -2816,10 +2816,15 @@ def feature_report(feature: dict, evidence: list[RecordFile]) -> CompletionRepor
     return report
 
 
+def on_board(feature: dict) -> bool:
+    """A retired feature was taken off the plan by the owner, so no view lists it and no iteration waits for it."""
+    return feature.get("status") != RETIRED_STATUS
+
+
 def iteration_report(roadmap: Roadmap, iteration: dict, evidence: list[RecordFile]) -> CompletionReport:
     report = criteria_report(acceptance_ids(iteration.get("acceptance")), iteration.get("artifact_rev"), evidence)
     features = [feature for feature in roadmap.features if feature.get("iteration") == iteration.get("id")]
-    for feature in features:
+    for feature in filter(on_board, features):
         if feature.get("status") != "done" or not feature_report(feature, evidence).complete:
             report.features_not_done.append(feature["id"])
     report.not_started = not features and not iteration.get("acceptance")
@@ -3816,7 +3821,7 @@ def render_status(memory: Memory, module: str, reminder: str | None = None) -> s
                 table_cell(str(feature.get("severity") or "")), table_cell(", ".join(as_list(feature.get("labels")))),
                 yaml_value(bool(feature.get("passes_review"))), table_cell(feature.get("title") or ""),
             )
-            for feature in roadmap.features
+            for feature in filter(on_board, roadmap.features)
         ],
         "",
         f"## Open questions ({len(questions)})",
@@ -6986,6 +6991,8 @@ def run_complete(memory: Memory, module: str, item_id: str | None) -> int:
         print(f"passed: {report.passed}\nmissing: {report.missing}\nfailing: {report.failing}\nfeatures not done: {report.features_not_done}")
         if report.not_started:
             print(f"not started: {item_id} has no features and no acceptance")
+    elif feature is not None and not on_board(feature):
+        raise refuse(f"{item_id} is retired, so it counts toward nothing and has nothing to complete; bring it back with harness feature {module} {item_id} --status <status> --decision <D-T> --why …")
     elif feature is not None:
         report = feature_report(feature, evidence)
         print(f"passed: {report.passed}\nmissing: {report.missing}\nfailing: {report.failing}\npasses_review: {yaml_value(not report.review_missing)}\nstatus: {feature.get('status')}")

@@ -11,8 +11,10 @@ from collections.abc import Iterable
 from pathlib import Path
 
 MERMAID_SCRIPT_URL = "https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js"
-FEATURE_STATUSES = ("pending", "in_progress", "blocked", "done")
-FEATURE_STATUS_LABELS = {"pending": "Pending", "in_progress": "In progress", "blocked": "Blocked", "done": "Done"}
+# A retired feature is valid roadmap data that the page leaves off its lists and counts.
+RETIRED_STATUS = "retired"
+FEATURE_STATUSES = ("pending", "in_progress", "blocked", "done", RETIRED_STATUS)
+FEATURE_STATUS_LABELS = {"pending": "Pending", "in_progress": "In progress", "blocked": "Blocked", "done": "Done", RETIRED_STATUS: "Retired"}
 QUESTION_STATUSES = ("answered", "partial", "open")
 QUESTION_STATUS_LABELS = {"answered": "Answered", "partial": "Partly", "open": "Open"}
 QUESTION_STATUS_MEANINGS = {"answered": "agreed, or settled by what the code does", "partial": "only part is settled", "open": "not answered"}
@@ -498,7 +500,7 @@ def ordered_features(features: Iterable[dict]) -> list[dict]:
 
 
 def iteration_features(roadmap: dict, iteration_id: str) -> list[dict]:
-    return ordered_features(feature for feature in roadmap["features"] if feature["iteration"] == iteration_id)
+    return ordered_features(feature for feature in roadmap["features"] if feature["iteration"] == iteration_id and feature["status"] != RETIRED_STATUS)
 
 
 def iteration_status(features: list[dict]) -> str:
@@ -614,7 +616,7 @@ def iterations_overview(roadmap: dict) -> str:
 
 
 def where_we_are_section(roadmap: dict) -> str:
-    features = roadmap["features"]
+    features = [feature for feature in roadmap["features"] if feature["status"] != RETIRED_STATUS]
     questions = roadmap.get("questions", [])
     stats = [
         (sum(feature["status"] == "done" for feature in features), f"of {len(features)} features done"),

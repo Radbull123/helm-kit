@@ -120,3 +120,11 @@ def test_roadmap_page__when_features_carry_labels_and_severity__then_it_is_the_p
     assert (without.exit_code, carrying.exit_code) == (0, 0), (without, carrying)
     assert "BIL-001" in carrying.stdout
     assert carrying.stdout == without.stdout
+
+
+def test_roadmap_page__when_a_feature_is_retired__then_its_list_counts_and_iteration_state_leave_it_out(tmp_path, git_environ):
+    page = rendered_page(tmp_path, git_environ, [feature("BIL-001", status="done"), feature("BIL-002", priority=2, status="retired")])
+
+    assert page.exit_code == 0, page
+    assert "BIL-002" not in page.stdout
+    assert all(shown in page.stdout for shown in ("<td>1 of 1</td>", "</b>of 1 features done", 'badge done">Done</span></h3>')), page.stdout
