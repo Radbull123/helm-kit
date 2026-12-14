@@ -43,10 +43,14 @@ function descriptionOf(reply: RecordReply, title: string): string {
   return sources.find((text) => text.trim() !== '' && oneLine(text) !== oneLine(title)) ?? '';
 }
 
+function withMention(named: NamedIds, mention: NamedIds['mentions'][number]): NamedIds {
+  return { ...named, mentions: [mention, ...named.mentions] };
+}
+
 // A settled action's card links the action that settled it, as itemGlance links the task that holds an item.
 function glanceNamed(reply: RecordReply): NamedIds {
   const named = namedIdsOf(reply);
-  return reply.settled_by === null ? named : { ...named, mentions: [reply.settled_by, ...named.mentions] };
+  return reply.settled_by === null ? named : withMention(named, reply.settled_by);
 }
 
 // Only a title and a description: a hover card has no context line, chips, foot or priority.
@@ -60,7 +64,7 @@ function itemGlance(target: AcceptanceTarget, task: RecordReply): Glance {
   const item = items.find((written) => written.startsWith(prefix));
   if (item === undefined) return { state: 'missing', target };
   // The holding task's id leads the title, so it is named among the ids the card links.
-  const named = { ...namedIdsOf(task), mentions: [{ kind: task.kind, id: task.id }, ...task.mentions] };
+  const named = withMention(namedIdsOf(task), { kind: task.kind, id: task.id });
   const title = `In ${task.id}${TITLE_SEPARATOR}${shownTitle(task)}`;
   return { state: 'found', target, card: glanceCard(target, ACCEPTANCE_LABEL, title, named, item.slice(prefix.length)) };
 }

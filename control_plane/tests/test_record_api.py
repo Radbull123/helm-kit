@@ -271,8 +271,8 @@ def task_row(client: TestClient, action_id: str) -> dict:
     return next(row for row in client.get("/api/tasks/BIL-901").json()["related"] if row["id"] == action_id)
 
 
-def state_of(reply: dict) -> tuple:
-    return reply["status"], reply["settled_by"]
+def state_of(reply: dict) -> dict:
+    return {"status": reply["status"], "settled_by": reply["settled_by"]}
 
 
 def test_action_reply__when_another_action_s_outcome_of_names_it_while_requested__then_it_and_its_task_row_carry_that_action_s_status_and_name_it(
@@ -280,7 +280,7 @@ def test_action_reply__when_another_action_s_outcome_of_names_it_while_requested
 ):
     client = settling_client(tmp_path, git_environ)
     own = client.get("/api/actions/A-billing-9101")
-    expected = ("succeeded", ref("A-billing-9102", "action"))
+    expected = {"status": "succeeded", "settled_by": ref("A-billing-9102", "action")}
     assert (own.status_code, state_of(own.json()), state_of(task_row(client, "A-billing-9101"))) == (200, expected, expected)
 
 
@@ -296,5 +296,5 @@ def test_action_reply__when_no_other_action_settles_it__then_it_and_its_task_row
 ):
     client = settling_client(tmp_path, git_environ)
     own = client.get(f"/api/actions/{action_id}")
-    expected = (status, None)
+    expected = {"status": status, "settled_by": None}
     assert (own.status_code, state_of(own.json()), state_of(task_row(client, action_id))) == (200, expected, expected)

@@ -1,4 +1,4 @@
-// What a record's meta row shows besides its id: its labels and severity, its state pill and its created day, read from its fields as written.
+// What a record's meta row shows besides its id: its labels and severity, its state pill (the state the server decides) and its created day.
 import type { RecordSummary } from '../api/resources';
 import { SEVERITY_HUES, type LabelHue } from '../components/looks';
 import { isBlocking } from '../lists/recordGroups';
