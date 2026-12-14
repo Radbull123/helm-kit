@@ -1,7 +1,8 @@
 // A module's board: what its address offers, the tasks it asks the API for, its columns by status and its toolbar.
+import type { LocationQuery } from 'vue-router';
 import type { RecordReply, RecordSummary, TaskListQuery } from '../api/resources';
 import { labelRow, withoutFilter, type Chip, type ChipRow, type CountedRequests } from '../lists/facets';
-import { addressOf, hrefOf, LABEL_FIELD, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { addressOf, hrefOf, LABEL_FIELD, readChosen, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
 import { iterationText, RETIRED_STATUS } from '../lists/recordGroups';
 import { boardPath } from '../paths';
 
@@ -67,10 +68,24 @@ export function iterationsOf(tasks: readonly RecordSummary[]): readonly string[]
   return [...new Set(texts)].sort();
 }
 
-export function switchedRetired(chosen: BoardChosen): BoardChosen {
-  if (!chosen.retired) return { ...chosen, retired: true };
-  // Off also clears a chosen retired status, which the board stops offering and would leave empty.
+// With the switch off the board offers no retired status, so a chosen one would leave it empty and no chip active.
+function withSwitchOff(chosen: BoardChosen): BoardChosen {
   return { ...chosen, retired: false, status: chosen.status === RETIRED_STATUS ? '' : chosen.status };
+}
+
+/** The board's choices from its address: a retired status counts only under Show retired, as a hand-typed one may not. */
+export function readBoardChosen(query: LocationQuery): BoardChosen {
+  const chosen = readChosen(query, BOARD_ADDRESS);
+  return chosen.retired ? chosen : withSwitchOff(chosen);
+}
+
+export function switchedRetired(chosen: BoardChosen): BoardChosen {
+  return chosen.retired ? withSwitchOff(chosen) : { ...chosen, retired: true };
+}
+
+// The iterations the tasks let through, and the chosen one even when none of them holds it (only retired tasks may).
+function iterationChips(chosen: string, tasks: readonly RecordSummary[]): readonly string[] {
+  return [...new Set([...iterationsOf(tasks), ...(chosen === '' ? [] : [chosen])])].sort();
 }
 
 // The status chips carry no count, as the old board's did.
@@ -81,7 +96,7 @@ export function boardToolbar(module: string, chosen: BoardChosen, facetTasks: re
   const labels = labelRow(chosen.label, labelTasks, (label) => hrefOf(boardPath(module), addressOf({ ...chosen, label }, BOARD_ADDRESS)));
   return [
     { label: ITERATION_ROW, chips: [chip(ALL_CHIP, { ...chosen, iteration: '' }, chosen.iteration === ''),
-      ...iterationsOf(facetTasks ?? []).map((name) => chip(name, { ...chosen, iteration: name }, chosen.iteration === name))] },
+      ...iterationChips(chosen.iteration, facetTasks ?? []).map((name) => chip(name, { ...chosen, iteration: name }, chosen.iteration === name))] },
     { label: STATUS_ROW, chips: [chip(ALL_CHIP, { ...chosen, status: '' }, chosen.status === ''),
       ...columnsShown(chosen.retired).map((status) => chip(status.replaceAll('_', ' '), { ...chosen, status }, chosen.status === status))] },
     { label: SORT_ROW, chips: SORT_CHIPS.map(([sort, text]) => chip(text, { ...chosen, sort }, chosen.sort === sort)) },

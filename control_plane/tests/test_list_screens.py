@@ -46,7 +46,10 @@ def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_
     assert page.locator("section[aria-label]").evaluate_all("columns => columns.map(column => column.getAttribute('aria-label'))") == [
         "pending", "in_progress", "blocked", "done", "retired"]
     expect(status_row.get_by_role("link", name="retired", exact=True)).to_have_count(1)
-    page.goto(f"{origin}/modules/billing/board")
+    status_row.get_by_role("link", name="retired", exact=True).click()
+    expect(page).to_have_url(re.compile(r"[?&]status=retired(&|$)"))
+    page.get_by_role("link", name="Show retired", exact=True).click()
+    expect(page).to_have_url(f"{origin}/modules/billing/board")
     expect(page.get_by_role("region", name="done").get_by_role("article")).to_have_count(1, timeout=WAIT_MS)
     page.get_by_role("group", name="Status").get_by_role("link", name="blocked", exact=True).click()
     expect(page).to_have_url(re.compile(r"[?&]status=blocked(&|$)"))
@@ -88,6 +91,7 @@ def test_list_screens__when_opened_at_their_addresses__then_vue_draws_each_from_
     module_card = page.get_by_role("article", name="billing")
     expect(module_card).to_contain_text("4 open questions", timeout=WAIT_MS)
     expect(module_card).to_contain_text(re.compile(r"pending\s*2.*in progress\s*1.*blocked\s*3.*done\s*1"))
+    expect(module_card).not_to_contain_text("retired")
     newest_first = page.locator("h2", has_text="Newest decisions").locator("+ div").get_by_role("article").first
     expect(newest_first).to_have_attribute("aria-label", "D-T-9001")  # the one decided on 2026-03-06, after every other
 

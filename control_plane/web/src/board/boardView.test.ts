@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import type { RecordReply } from '../api/resources';
 import { readChosen, SWITCH_ON } from '../lists/listAddress';
 import { reply } from '../record/replyFixtures';
-import { BOARD_ADDRESS, boardToolbar, columnsOf, iterationsOf, switchedRetired, type BoardChosen } from './boardView';
+import { BOARD_ADDRESS, boardToolbar, columnsOf, iterationsOf, readBoardChosen, switchedRetired, type BoardChosen } from './boardView';
 
 function task(id: string, status: string, iteration?: unknown): RecordReply {
   return reply('task', iteration === undefined ? {} : { iteration }, { id, status });
@@ -23,7 +23,7 @@ test.each<[string, readonly RecordReply[], boolean, readonly (readonly [string, 
 
 test.each<[string, readonly RecordReply[], readonly string[]]>([
   ['tasks in ordinary iterations', [task('BIL-904', 'done', 'I2'), task('BIL-901', 'pending', 'I1'), task('BIL-902', 'in_progress', 'I1')], ['I1', 'I2']],
-  ['a task in an iteration named retired', [task('BIL-906', 'done', 'retired'), task('BIL-901', 'pending', 'I1')], ['I1', 'retired']],
+  ['a task in an iteration named retired', [task('BIL-904', 'done', 'retired'), task('BIL-901', 'pending', 'I1')], ['I1', 'retired']],
   ['a task with no iteration and one written as a number', [task('BIL-908', 'blocked'), task('BIL-907', 'blocked', 3),
     task('BIL-901', 'pending', 'I1')], ['3', 'I1']],
 ])('iterationsOf__when_the_tasks_let_through_are_those_of_%s__then_the_chips_are_their_sorted_iterations', (_case, tasks, chips) => {
@@ -54,4 +54,17 @@ test.each<[string, boolean, readonly string[]]>([
 ])('boardToolbar__when_the_show_retired_switch_is_%s__then_the_status_row_offers_retired_only_when_it_is_on', (_case, retired, texts) => {
   const rows = boardToolbar('billing', readChosen(retired ? { retired: SWITCH_ON } : {}, BOARD_ADDRESS), undefined, undefined);
   expect(rows.find((row) => row.label === 'Status')?.chips.map((chip) => chip.text)).toEqual(texts);
+});
+
+test.each<[string, Record<string, string>, string]>([
+  ['off', { status: 'retired' }, ''],
+  ['on', { status: 'retired', retired: SWITCH_ON }, 'retired'],
+])('readBoardChosen__when_the_address_names_the_retired_status_with_the_show_retired_switch_%s__then_the_status_counts_only_when_it_is_on', (_case, query, status) => {
+  expect(readBoardChosen(query).status).toBe(status);
+});
+
+test('boardToolbar__when_the_chosen_iteration_is_held_only_by_retired_tasks_and_the_switch_is_off__then_the_iteration_row_still_offers_it_as_the_active_chip', () => {
+  const rows = boardToolbar('billing', readChosen({ iteration: 'I9' }, BOARD_ADDRESS), [task('BIL-901', 'pending', 'I1')], undefined);
+  const chips = rows.find((row) => row.label === 'Iteration')?.chips ?? [];
+  expect(chips.map((chip) => [chip.text, chip.active])).toEqual([['all', false], ['I1', false], ['I9', true]]);
 });
