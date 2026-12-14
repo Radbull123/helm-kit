@@ -21,7 +21,7 @@ import { priorityOf } from '../record/recordFacts';
 import { shownTitle } from '../record/recordTitle';
 import { REASON_LABELS } from '../waiting/reasonLabels';
 import WaitingPane from '../waiting/WaitingPane.vue';
-import { chipsOf, isNamedRow, keptSteps, requestsOf, WAITING_ADDRESS, WAITING_FACETS, waited, waitingHref, type WaitingChosen } from '../waiting/waitingView';
+import { chipsOf, isNamedRow, shownSteps, requestsOf, WAITING_ADDRESS, WAITING_FACETS, waited, waitingHref, type WaitingChosen } from '../waiting/waitingView';
 
 const NOTHING_WAITING = 'Nothing waits on you here.';
 const META_SEPARATOR = ' · ';
@@ -43,7 +43,7 @@ const shown = computed(() => rows.value ?? []);
 // Chip hrefs come from the address, not from what is asked: while the every-read loads, asked.module is '' and a chip clicked then would drop the module.
 const toolbar = computed(() => chipsOf(chosen.value, facets.value));
 const kept = shallowRef<WaitingEntry | null>(null);
-const steps = computed(() => keptSteps(shown.value, chosen.value.open, kept.value));
+const steps = computed(() => shownSteps(shown.value, chosen.value.open, kept.value));
 // A kept item the list no longer holds is still the one open, so a narrow window shows its pane and not the list.
 const isOpen = computed(() => isNamedRow(shown.value, chosen.value.open) || (kept.value !== null && steps.value?.shown === kept.value));
 
