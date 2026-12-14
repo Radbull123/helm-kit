@@ -27,7 +27,7 @@ REFUSED_DECISIONS = {
     "decisions/D-T-0004.md": decision_file("D-T-0004", OTHER_MODULE, "", "BIL-001 comes back"),
     "decisions/D-T-0005.md": decision_file("D-T-0005", MODULE, "", "BIL-002 comes back"),
     "decisions/D-T-0007.md": decision_file("D-T-0007", MODULE, "", "BIL-001-retire comes back"),
-    "decisions/D-T-0008.md": decision_file("D-T-0008", MODULE, "", "BIL-0010 comes back"),
+    "decisions/D-T-0008.md": decision_file("D-T-0008", MODULE, "", "BIL-0010-retire comes back"),
 }
 # The owner's decision naming BIL-001 with a comma after it, and nowhere else.
 NAMED_BEFORE_A_COMMA = {"decisions/D-T-0009.md": decision_file("D-T-0009", MODULE, "", "BIL-001, and only it, comes back")}
