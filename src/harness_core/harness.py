@@ -374,6 +374,9 @@ FRONTMATTER_FENCE = "---\n"
 QUESTION_TAG_SECTION = "What the team would do"
 ESCALATION_TAG_SECTION = "Recommendation"
 DECISION_TAG_SECTION = "Decision"
+OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
+BOLD_MARKER = "**"
+OPTION_BULLET = re.compile(r"^- (?:\*\*)?([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
 ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
 OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"
 OWNER_PROOF_ENV = "HARNESS_OWNER_PROOF"
@@ -5018,7 +5021,7 @@ def section_of(text: str, name: str) -> str:
 
 
 def tagged_text(section: str) -> str:
-    """Exactly the text the tag covers; an owner statement quotes this, so nothing the tag cannot see reaches a D-T."""
+    """Exactly the text the tag covers; an owner statement quotes this."""
     normalised = HTML_COMMENT.sub("", section.replace("\r\n", "\n"))
     return ASCII_WHITESPACE_RUN.sub(" ", unicodedata.normalize("NFC", normalised)).strip()
 
@@ -5320,11 +5323,40 @@ def resumed_bound_tag(memory: Memory, question: RecordFile, decision: RecordFile
     return tag_of_record(closed or question)
 
 
-def owner_statement(request: OwnerRequest, question_id: str, bound: GoverningTag) -> str:
+def lettered_options(record: RecordFile) -> dict[str, str]:
+    """A question's or escalation's lettered options by letter, each on one line with its label, as a decision carries them."""
+    section_name = OPTION_SECTIONS.get(record.record_id[0])
+    if section_name is None:
+        return {}
+    section = HTML_COMMENT.sub("", record.section(section_name))  # a commented-out option is no option
+    return {bullet.group(1): option_text(bullet) for bullet in OPTION_BULLET.finditer(section)}
+
+
+def option_text(bullet: re.Match[str]) -> str:
+    """One option as a decision carries it: on one line, without its bullet or the bold around its label."""
+    text = bullet.group(0).removeprefix("- ")
+    if text.startswith(BOLD_MARKER):
+        text = text.removeprefix(BOLD_MARKER).replace(BOLD_MARKER, "", 1)
+    return one_line(text)
+
+
+def chosen_option(memory: Memory, request: OwnerRequest, question_id: str, bound: GoverningTag) -> str:
+    """The option a lone-letter answer names, from the record the answer binds to; "" for any other answer. Besides the tagged text, it is all an owner statement carries into a D-T."""
+    if request.choice != "answer" or len(request.words) != 1 or not request.words.isalpha():
+        return ""
+    option_key = request.words.upper()
+    options = lettered_options(tagged_record(memory, bound.bound_id))
+    if option_key in options:
+        return options[option_key]
+    offered = f"it offers {', '.join(options)}: answer with one of those letters, or in words" if options else "it offers no lettered option: answer in words"
+    raise refuse(f"the letter {request.words} names no option of {bound.named_with(question_id)}; {offered}")
+
+
+def owner_statement(request: OwnerRequest, question_id: str, bound: GoverningTag, option: str = "") -> str:
     named = bound.named_with(question_id)
     if request.choice == "approve":
         return f"ok → answers {named} ({request.rec_tag}): {bound.section}"
-    return f"{request.words} → answers {named} ({request.rec_tag})"
+    return f"{request.words} → answers {named} ({request.rec_tag})" + (f": {option}" if option else "")
 
 
 def refuse_held_question(question: RecordFile) -> None:
@@ -5374,9 +5406,13 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
     category = question.fields.get("category")
     if not category:
         raise refuse(f"{question.record_id} has no category, so {OWNER_NAME}'s D-T cannot name one; answer it in Helm's chat")
-    statement = owner_statement(request, question.record_id, bound)
-    if resumed and one_line(resumed.section("Decision")) != one_line(statement):
-        raise refuse(f"{resumed.record_id} was written from the control plane for {question.record_id} with other words; tell Helm before answering again")
+    option = chosen_option(memory, request, question.record_id, bound)
+    statement = owner_statement(request, question.record_id, bound, option)
+    if resumed:
+        held_statement = one_line(resumed.section("Decision"))
+        if held_statement not in {one_line(statement), one_line(owner_statement(request, question.record_id, bound))}:
+            raise refuse(f"{resumed.record_id} was written from the control plane for {question.record_id} with other words; tell Helm before answering again")
+        statement = held_statement  # the stopped run's statement, as its D-T holds it on one line
     plan = OwnerPlan([], statement, request.words or OK_VERDICT, source, echo_subject, decision_id=resumed.record_id if resumed else None)
     decide = owner_arguments(
         "decide", team, f"--statement={statement}", f"--decided-by={OWNER}", f"--category={category}", f"--question={question.record_id}",
