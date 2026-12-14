@@ -19,8 +19,8 @@ export const KIND_LABELS = {
 } as const satisfies Record<RecordKind, string>;
 // The folder a question sits in, in the words main's pages used.
 const PLACE_LABELS: Readonly<Record<string, string>> = { inbox: 'open', processing: 'claimed by Helm', archive: 'closed' };
-// What the generic rail leaves out: ids, provenance, and the time "Recorded" shows.
-const HIDDEN_FIELDS: ReadonlySet<string> = new Set(['id', 'legacy_ids', 'provenance', 'recorded_at', 'source', 'recorded_by']);
+// What the generic rail leaves out: ids, provenance, the time "Recorded" shows, and the status the record's pill already shows as the server decides it.
+const HIDDEN_FIELDS: ReadonlySet<string> = new Set(['id', 'legacy_ids', 'provenance', 'recorded_at', 'source', 'recorded_by', 'status']);
 const PRIORITY_FIELD = 'priority';
 const LIST_SEPARATOR = ', ';
 const ANSWER_SEPARATOR = ' · ';

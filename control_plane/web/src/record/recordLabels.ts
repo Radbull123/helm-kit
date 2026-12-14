@@ -11,6 +11,8 @@ export interface RecordLabel {
 
 const BLOCKS_LABEL: RecordLabel = { text: 'blocks', hue: 'red' };
 const TAG_SEPARATOR = ',';
+/** The words before the id of the action that settled a request, on its badge and on its hover card. */
+export const SETTLED_BY = 'settled by';
 const BLOCKING_KIND = 'question';
 // The kind whose labels and severity are read.
 const LABELLED_KIND = 'task';
