@@ -295,18 +295,24 @@ test.each<[string, ScriptedReply, number]>([
 });
 
 // Writes off is the edge of "access not unlocked" a cached session hides; a lock reaches the same line (T2).
-test('ownerReply__when_owner_access_ends_during_a_confirm__then_its_reason_replaces_the_confirm', async () => {
+test.each<[string, readonly ScriptedReply[], string]>([
+  ['stays ended', [WRITES_OFF], '~/project/.env'],
+  ['comes back', [WRITES_OFF, WRITES_ON], 'This decision waits for your approval'],  // the compose step, not the old confirm
+])('ownerReply__when_owner_access_ends_during_a_confirm_and_%s__then_no_write_it_is_left_from_that_confirm', async (_case, accessReads, says) => {
   const scripted = replies(PREVIEWED, WRITTEN);
   const sent = scriptApi(scripted);
   const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
   const page = RECORD_DOOR.open(global);
   await confirmThrough(page, RECORD_DOOR.approve);
-  scripted[ACCESS_READ] = WRITES_OFF;
 
-  await queryClient.invalidateQueries();
+  for (const access of accessReads) {
+    scripted[ACCESS_READ] = access;
+    await queryClient.invalidateQueries();
+    await flushPromises();
+  }
 
-  await vi.waitFor(() => expect(page.text()).toContain('~/project/.env'));
-  expect([page.findAll('button').length, sentTo(sent, WRITES)]).toEqual([0, []]);
+  await vi.waitFor(() => expect(page.text()).toContain(says));
+  expect([page.findAll('button').some((button) => button.text() === 'Write it'), sentTo(sent, WRITES)]).toEqual([false, []]);
 });
 
 // The frame says the same sentence when its own reads find the server down, so the form leaves it out then.

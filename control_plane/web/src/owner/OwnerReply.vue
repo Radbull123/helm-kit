@@ -60,6 +60,10 @@ const sending = ref(false);
 watch(targetProblem, (problem) => {
   if (problem !== undefined) noteRefusal(problem);
 });
+// A confirm and its token end with the access it was made under, so access coming back shows a new compose step.
+watch(canAct, (can) => {
+  if (!can && step.value.name === 'confirm') backToCompose();
+});
 const sent = computed(() => SENT_STEPS.has(step.value.name));
 // The server's target read decides whether there is a form: a refusal or a 404 leaves none; a server that is down, the last one read.
 const offered = computed(() => canAct.value && target.value !== undefined
