@@ -1,6 +1,6 @@
 ---
 name: ai-development-workflow
-description: Use when a team lead has a Helm feature refined through helm:team-start — acceptance set, no owner-level question open — and wants it taken all the way to a draft PR — "/loop /helm:ai-development-workflow PROJ-042", "run the AI development workflow on this feature", "take this feature to a PR", "orchestrate this end to end". Not for a free-text ask or a bare ticket (make it a feature first, through helm:team-start), for reviewing an existing PR (/helm:review-pr-full), for one stage alone (superpowers:brainstorming, superpowers:writing-plans), or for work outside the areas the project brief covers.
+description: Use when a team lead has a Helm feature refined through helm:team-start — acceptance set, no owner-level question open — and wants it taken all the way to a PR ready for review — "/loop /helm:ai-development-workflow PROJ-042", "run the AI development workflow on this feature", "take this feature to a PR", "orchestrate this end to end". Not for a free-text ask or a bare ticket (make it a feature first, through helm:team-start), for reviewing an existing PR (/helm:review-pr-full), for one stage alone (superpowers:brainstorming, superpowers:writing-plans), or for work outside the areas the project brief covers.
 argument-hint: "<feature id>"
 ---
 
@@ -16,7 +16,7 @@ Read `references/config.md` for constants and model choice, `references/protocol
 
 > ***No profile overrides this section.*** It is what makes a run safe to leave unattended; a project that relaxes it has a run nobody gates.
 
-- The orchestrator never edits code, never writes a spec or plan, never answers a subagent below high certainty, never stops between stages, never promotes the PR.
+- The orchestrator never edits code, never writes a spec or plan, never answers a subagent below high certainty, never stops between stages, never marks the PR ready before §6, never merges it.
 - Subagents never reach the human, and neither does the orchestrator except through `helm:ask-desk`. Every subagent is named `<stage>-<ID>` at spawn (`design-<ID>`, `plan-<ID>`, `impl-t3-<ID>`, `pr-reviewer-<ID>`, …), so two runs in one session never share a name and `SendMessage(to: <name>)` resumes it with its context.
 - One implementer at a time in each run; a run's tasks are serial. Two runs in one lead loop each keep their own worktree, run.md and workers.
 - Every stage's reviewer is a separate `helm:reviewer` subagent, never the worker, never the orchestrator.
@@ -74,7 +74,7 @@ For Implement, invoke `superpowers:subagent-driven-development` with the Skill t
 
 **Model, per dispatch.** Every dispatch — each task's developer and each reviewer included — gets its model and effort from the classifier (`references/config.md` § Model and effort), recorded in run.md before the `Agent` call. After the last task and the branch review, run the refactor pass when the diff adds logic, then `<CHECK_CMD>` and open the draft PR.
 
-For PR, hold every fix until the round's verdict, then one batched push; where the profile's **Project brief** gives a review-bot round budget (heading **Review bot**), each push spends one round of it. Never `gh pr ready`.
+For PR, hold every fix until the round's verdict, then one batched push; where the profile's **Project brief** gives a review-bot round budget (heading **Review bot**), each push spends one round of it. The PR stays a draft until §6 marks it ready.
 
 ## §4 Certainty
 
@@ -88,7 +88,7 @@ Follow `references/protocols.md` § Ask + wait exactly: settle the question from
 
 ## §6 Completion
 
-When the PR reviewer approves and every acceptance item has `pass` evidence at the PR's head (protocols.md § Gate evidence): `harness feature <m> <ID> --passes-review true`, `harness complete <m> <ID>`, and `harness feature <m> <ID> --status done` once it passes, as `helm:harness-log` requires. Then print in the terminal, plus `PushNotification`: PR link, worktree path, run.md path, open `P2`–`P4` lines, and "draft — promote with your own go". Never mark the PR ready. Leave the worktree and the branch in place. run.md all rows `DONE`. Then go on with the lead's loop (§7).
+When the PR reviewer approves and every acceptance item has `pass` evidence at the PR's head (protocols.md § Gate evidence): `harness feature <m> <ID> --passes-review true`, `harness complete <m> <ID>`, and `harness feature <m> <ID> --status done` once it passes, as `helm:harness-log` requires. Then mark the PR ready for review (`gh pr ready <number> --repo <REPO_SLUG>`, or the forge tool's `draft: false` update), wrapped in `harness act` like every push: a draft means the lead is still working on it, ready means it is the human's to review. Then print in the terminal, plus `PushNotification`: PR link, worktree path, run.md path, open `P2`–`P4` lines, and "ready for review — merging is yours". Never merge the PR. Leave the worktree and the branch in place. run.md all rows `DONE`. Then go on with the lead's loop (§7).
 
 ## §7 The loop
 
@@ -103,7 +103,7 @@ Re-created subagents get run.md's answers list pasted in full. Re-pin `BASE_SHA`
 
 ## §8 Red flags
 
-Making a subagent read the plan file · answering a question without a citable source · ending a turn with an uncommitted worktree (or one that breaks what the project's gate hook requires) · `gh pr ready` or the forge tool's `draft: false` update · `EnterWorktree` · `finishing-a-development-branch` · a subagent posting a review · `Approve.` accepted above a `P1` · looping past round 9 without raising it through `helm:ask-desk` · a question that reaches a person by any way but `helm:ask-desk` · a dispatch with no classifier line in run.md · a gate verdict with no evidence record · setting the feature `done` before `harness complete` passes · running tests locally wider than the profile's **Project brief** allows under **Tests** (by default, `<TEST_CMD> <path>` or `<CHECK_CMD>`) · editing anything under `<REPO_ROOT>`.
+Making a subagent read the plan file · answering a question without a citable source · ending a turn with an uncommitted worktree (or one that breaks what the project's gate hook requires) · `gh pr ready` or the forge tool's `draft: false` update before §6's completion · merging the PR · `EnterWorktree` · `finishing-a-development-branch` · a subagent posting a review · `Approve.` accepted above a `P1` · looping past round 9 without raising it through `helm:ask-desk` · a question that reaches a person by any way but `helm:ask-desk` · a dispatch with no classifier line in run.md · a gate verdict with no evidence record · setting the feature `done` before `harness complete` passes · running tests locally wider than the profile's **Project brief** allows under **Tests** (by default, `<TEST_CMD> <path>` or `<CHECK_CMD>`) · editing anything under `<REPO_ROOT>`.
 
 ## §9 Profile
 

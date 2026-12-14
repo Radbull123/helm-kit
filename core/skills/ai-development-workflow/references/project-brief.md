@@ -59,7 +59,7 @@ Standing:
 - The PR stage opens a **draft** PR without asking, after `<CHECK_CMD>` and a push. Base is the project's default branch.
 - No local machine paths in the body (home directories, scratch or worktree folders), no internal test-case labels. Lint before creating: `<PR_BODY_LINTER> < body.md`.
 - Title in the commit subject's format (**Branch, worktree, commits**).
-- Never mark the PR ready. Only the human's own word promotes it.
+- The PR stays a draft while the lead works on it. At completion (SKILL.md §6: the PR reviewer approved and every acceptance item has `pass` evidence at the PR's head) the lead marks it ready for review. Never merge: merging is the human's.
 
 *The project writes:* the body's exact shape and length (its pull-request template); whether the body carries a generated-by footer or an attribution line, and where one belongs instead; where notes too long for the body go, and where steps to take at merge go; where a ticket reference must appear and which check enforces it; any label a PR needs while still a draft.
 
