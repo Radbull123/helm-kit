@@ -9,19 +9,55 @@ from pathlib import Path
 from harness_control_plane.memory import records
 from harness_control_plane.memory.created import FeatureDates
 from harness_control_plane.memory.digests import open_digest_days
-from harness_control_plane.services.memory_port import (MENTIONED_IN, RELATION_OF_KIND, AnswerNote, MemoryIndex, Record, Relations,
-                                                        text_list)
+from harness_control_plane.services.memory_port import (MENTIONED_IN, RELATION_OF_KIND, SETTLING_KIND, AnswerNote, MemoryIndex, Record,
+                                                        Relations, text_list)
 from harness_control_plane.settings import IdVocabulary
 
 # Who wrote a record and from where, not what it says: main never related records through them.
 PROVENANCE_KEYS = frozenset({"source", "recorded_by"})
 # A task's acceptance item as the harness writes it: its id, a colon and a space, then its text.
 ACCEPTANCE_ITEM = re.compile(r"^(AC-[^\s:]+): ")
+# STANDARD 6.13: an action is written `requested`, then settled by a new action record whose outcome_of names it.
+REQUESTED = "requested"
+# An uncertain outcome is open too: the harness lets a later outcome name it.
+OPEN_STATUSES = frozenset({REQUESTED, "uncertain"})
+OUTCOME_OF = "outcome_of"
 
 
 def searchable_text(record: Record) -> str:
     said = {key: value for key, value in record.front.items() if key not in PROVENANCE_KEYS}
     return "\n".join([record.title, json.dumps(said, default=str), *(section.text for section in record.sections)])
+
+
+def settled(by_id: dict[str, Record]) -> dict[str, Record]:
+    """Gives each open action (requested, or an uncertain outcome) the status and id of the last outcome its chain reaches, so every reply decides it once.
+
+    A chain is followed through outcome_of links to its end. The last outcome in memory's order settles a record two outcomes name; a list, a null,
+    an unknown id, a record's own id and an outcome with no status settle nothing.
+    """
+    outcomes: dict[str, Record] = {}
+    for record in by_id.values():
+        target_id = record.front.get(OUTCOME_OF)
+        if record.kind == SETTLING_KIND and isinstance(target_id, str) and target_id != record.id:
+            outcomes[target_id] = record
+
+    def last_outcome(record: Record) -> Record | None:
+        reached = {record.id}
+        current = record
+        while (following := outcomes.get(current.id)) is not None and following.id not in reached:
+            reached.add(following.id)
+            current = following
+        return None if current is record else current
+
+    def settle(record: Record) -> Record:
+        if record.kind != SETTLING_KIND or record.status not in OPEN_STATUSES:
+            return record
+        outcome = last_outcome(record)
+        if outcome is None or not outcome.status:
+            return record
+        return record.model_copy(update={"status": outcome.status, "settled_by": outcome.id})
+
+    return {record_id: settle(record) for record_id, record in by_id.items()}
 
 
 def relate(relations: dict[str, Relations], by_id: dict[str, Record], source_id: str, target_id: object) -> None:
@@ -87,7 +123,7 @@ def acceptance_holders(by_id: dict[str, Record]) -> dict[str, list[str]]:
 
 
 def build(all_records: list[Record], answers: dict[str, AnswerNote], vocabulary: IdVocabulary, digest_days: dict[str, str] | None = None) -> MemoryIndex:
-    by_id = {record.id: record for record in all_records}
+    by_id = settled({record.id: record for record in all_records})
     relations = field_links(by_id, answers)
     mentions = mentions_of(by_id, vocabulary)
     add_task_links(by_id, relations, mentions)

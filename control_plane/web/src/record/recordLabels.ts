@@ -1,4 +1,4 @@
-// What a record's meta row shows besides its id: its labels and severity, its state pill and its created day, read from its fields as written.
+// What a record's meta row shows besides its id: its labels and severity, its state pill (the state the server decides) and its created day.
 import type { RecordSummary } from '../api/resources';
 import { SEVERITY_HUES, type LabelHue } from '../components/looks';
 import { isBlocking } from '../lists/recordGroups';
@@ -11,6 +11,8 @@ export interface RecordLabel {
 
 const BLOCKS_LABEL: RecordLabel = { text: 'blocks', hue: 'red' };
 const TAG_SEPARATOR = ',';
+/** The words before the id of the action that settled a request, on its badge and on its hover card. */
+export const SETTLED_BY = 'settled by';
 const BLOCKING_KIND = 'question';
 // The kind whose labels and severity are read.
 const LABELLED_KIND = 'task';

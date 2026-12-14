@@ -705,12 +705,17 @@ export interface components {
             related: components["schemas"]["RelatedRecord"][];
             /** Sections */
             sections: components["schemas"]["Section"][];
+            /** @description The action whose outcome_of names this requested action; its status is this record's status. Null when none does. */
+            settled_by: components["schemas"]["RecordRef"] | null;
             /**
              * Statement
              * @description A decision's statement, its Decision section; null for every other kind. The record's text, whole.
              */
             statement: string | null;
-            /** Status */
+            /**
+             * Status
+             * @description The record's state: its own status, except for a requested action another action settles, which carries that action's status (see settled_by). fields.status keeps what the file writes.
+             */
             status: string | null;
             /**
              * Title
@@ -750,12 +755,17 @@ export interface components {
              * @enum {string}
              */
             relation: "tasks" | "questions" | "decisions" | "escalations" | "evidence" | "actions" | "mentioned_in";
+            /** @description The action whose outcome_of names this requested action; its status is this record's status. Null when none does. */
+            settled_by: components["schemas"]["RecordRef"] | null;
             /**
              * Statement
              * @description A decision's statement, its Decision section; null for every other kind. The record's text, whole.
              */
             statement: string | null;
-            /** Status */
+            /**
+             * Status
+             * @description The record's state: its own status, except for a requested action another action settles, which carries that action's status (see settled_by). fields.status keeps what the file writes.
+             */
             status: string | null;
             /**
              * Title

@@ -16,6 +16,8 @@ CreatedSource = Literal["recorded_at", "git", "evidence", "none"]
 
 RELATION_OF_KIND: dict[Kind, str] = {"task": "tasks", "question": "questions", "decision": "decisions", "escalation": "escalations", "evidence": "evidence", "action": "actions"}
 MENTIONED_IN = "mentioned_in"
+# The one kind that is requested and then settled by a second record of the same kind.
+SETTLING_KIND: Kind = "action"
 # An acceptance id inside any text, ending on a word character so a full stop or a bracket after it stays out.
 ACCEPTANCE_ID_IN_TEXT = re.compile(r"\bAC-[\w.-]*\w")
 OWN_SECTION_OF_KIND = {"question": "What the team would do", "escalation": "Recommendation", "decision": "Decision"}
@@ -43,6 +45,7 @@ class Record(FrozenModel):
     created_at: str = ""
     created_source: CreatedSource = "none"
     own_tag: str = ""
+    settled_by: str | None = None
 
 
 class AnswerNote(FrozenModel):

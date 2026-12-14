@@ -37,7 +37,8 @@ UNTITLED_DECISION_FIELDS = {"id": "D-T-9002", "status": "pending-review", "categ
 def summary(record_id, kind, title, status, recorded_at, fields, created_at=None, created_source="recorded_at", statement=None, module="billing"):
     """A summary as a reply carries it; created_at is recorded_at unless the record is dated another way."""
     return {"id": record_id, "kind": kind, "module": module, "title": title, "statement": statement, "status": status,
-            "recorded_at": recorded_at, "created_at": created_at or recorded_at, "created_source": created_source, "fields": fields}
+            "recorded_at": recorded_at, "created_at": created_at or recorded_at, "created_source": created_source, "fields": fields,
+            "settled_by": None}
 
 
 TASK = summary("BIL-901", "task", LONG_TITLE, "in_progress", None, TASK_FIELDS, TASK_CREATED_AT, "git")
@@ -86,7 +87,7 @@ EXPECTED_REPLIES = {
 
 
 @pytest.mark.parametrize("path", list(EXPECTED_REPLIES))
-def test_record_resource__when_asked_at_its_address__then_it_answers_the_record_as_its_file_writes_it(record_project, path):
+def test_record_resource__when_asked_at_its_address__then_it_answers_the_record_whole(record_project, path):
     reply = api_client(record_project).get(path)
     assert (reply.status_code, reply.json()) == (200, EXPECTED_REPLIES[path])
 
@@ -229,3 +230,83 @@ def test_record_mentions__when_several_tasks_hold_an_acceptance_id__then_the_hol
 ):
     reply = acceptance_client(tmp_path, git_environ).get("/api/questions/Q-billing-9103").json()
     assert [item["task"] for item in reply["acceptance_mentions"] if item["id"] == acceptance_id] == [task]
+
+
+# Id, status and what outcome_of writes; "null" is how the action template writes a request.
+SETTLING_ACTIONS = {
+    "A-billing-9101": ("requested", "null"),
+    "A-billing-9102": ("succeeded", "A-billing-9101"),  # settles 9101
+    "A-billing-9103": ("requested", "null"),  # nothing names it (9104 names an id no record has, not this one)
+    "A-billing-9104": ("failed", "A-billing-9999"),  # names an id no record has
+    "A-billing-9105": ("requested", "null"),
+    "A-billing-9106": ("uncertain", "A-billing-9105"),  # the harness shape: an outcome that is not final...
+    "A-billing-9110": ("succeeded", "A-billing-9106"),  # ...settled by a later outcome that names it
+    "A-billing-9107": ("requested", "null"),
+    "A-billing-9108": ("failed", "[A-billing-9107]"),  # names 9107 only inside a list
+    "A-billing-9109": ("requested", "A-billing-9109"),  # names itself
+    "A-billing-9111": ("requested", "null"),
+    "A-billing-9112": ("", "A-billing-9111"),  # names 9111 but writes no status
+}
+
+
+def action_text(action_id: str, status: str, outcome_of: str) -> str:
+    return record_text({"id": action_id, "kind": "deploy", "target": "staging", "status": status, "outcome_of": outcome_of,
+                        "recorded_at": "2026-03-04T08:00:00Z", "recorded_by": "claude-code", "why": "part of the BIL-901 release"}, "")
+
+
+SETTLING_FILES = {
+    "STANDARD.md": "# STANDARD\n",
+    f"modules/{MODULE}/roadmap.json": acceptance_roadmap(MODULE, {"BIL-901": []}),
+    **{f"modules/{MODULE}/actions/{action_id}.md": action_text(action_id, status, outcome_of)
+       for action_id, (status, outcome_of) in SETTLING_ACTIONS.items()},
+}
+
+
+def settling_client(tmp_path: Path, git_environ: dict[str, str]) -> TestClient:
+    """A client of a memory whose one task has twelve actions: a settled request and the malformed pairs around it."""
+    workspace = tmp_path / "project"
+    memory = make_repo(workspace / MEMORY_FOLDER, git_environ, SETTLING_FILES)
+    return api_client(memory_locations(workspace, memory))
+
+
+def task_row(client: TestClient, action_id: str) -> dict:
+    """The action's row among its task's related records, as the task's page reads it."""
+    return next(row for row in client.get("/api/tasks/BIL-901").json()["related"] if row["id"] == action_id)
+
+
+def state_of(reply: dict) -> dict:
+    return {"status": reply["status"], "settled_by": reply["settled_by"]}
+
+
+def test_action_reply__when_another_action_s_outcome_of_names_it_while_requested__then_it_and_its_task_row_carry_that_action_s_status_and_name_it(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    client = settling_client(tmp_path, git_environ)
+    own = client.get("/api/actions/A-billing-9101")
+    expected = {"status": "succeeded", "settled_by": ref("A-billing-9102", "action")}
+    assert (own.status_code, state_of(own.json()), state_of(task_row(client, "A-billing-9101"))) == (200, expected, expected)
+
+
+def test_action_reply__when_outcomes_chain_request_then_uncertain_then_succeeded__then_each_open_link_carries_the_last_status_and_names_the_last_action(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    client = settling_client(tmp_path, git_environ)
+    expected = {"status": "succeeded", "settled_by": ref("A-billing-9110", "action")}
+    states = [state_of(client.get(f"/api/actions/{action_id}").json()) for action_id in ("A-billing-9105", "A-billing-9106")]
+    assert states + [state_of(task_row(client, "A-billing-9105"))] == [expected, expected, expected]
+
+
+@pytest.mark.parametrize(("action_id", "status"), [
+    pytest.param("A-billing-9103", "requested", id="a request nothing names"),
+    pytest.param("A-billing-9104", "failed", id="an outcome naming an unknown id"),
+    pytest.param("A-billing-9107", "requested", id="a request named only inside a list"),
+    pytest.param("A-billing-9109", "requested", id="a request whose outcome_of names itself"),
+    pytest.param("A-billing-9111", "requested", id="a request named only by an outcome with no status"),
+])
+def test_action_reply__when_no_other_action_settles_it__then_it_and_its_task_row_carry_its_own_status_and_no_settler(
+    tmp_path: Path, git_environ: dict[str, str], action_id: str, status: str
+):
+    client = settling_client(tmp_path, git_environ)
+    own = client.get(f"/api/actions/{action_id}")
+    expected = {"status": status, "settled_by": None}
+    assert (own.status_code, state_of(own.json()), state_of(task_row(client, action_id))) == (200, expected, expected)
