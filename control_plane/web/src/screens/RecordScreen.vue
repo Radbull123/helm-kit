@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// One record at its kind's own address. Asked under another kind's collection, the address becomes the record's own, but only
-// once the record shown is the one asked: the screen is reused from record to record, and the last record stays while the next loads.
+// One record at its kind's own address. The screen is reused from record to record and keeps the last record while the next loads,
+// so a wrong kind's address becomes the record's own, and the reply form appears, only once the record shown is the one asked.
 import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { recordResource, settingsResource, waitingResource, type RecordCollection } from '../api/resources';
@@ -44,7 +44,7 @@ watch(replacement, (path) => {
     <Page v-if="reply && replacement === null">
       <div :class="ROW_LOOK"><TextLink :to="WAITING_PATH" :look="BACK_LOOK">← Waiting for you</TextLink></div>
       <RecordPanel :reply="reply" :linking="linking">
-        <OwnerReply :key="reply.id" :id="reply.id" :decidable="decidable" />
+        <OwnerReply v-if="reply.id === id" :key="reply.id" :id="reply.id" :decidable="decidable" />
       </RecordPanel>
     </Page>
   </template>

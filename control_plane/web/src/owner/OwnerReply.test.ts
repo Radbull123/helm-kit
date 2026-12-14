@@ -12,9 +12,10 @@ import RecordScreen from '../screens/RecordScreen.vue';
 import WaitingScreen from '../screens/WaitingScreen.vue';
 import { entry, record } from '../waiting/waitingFixtures';
 import type { PagePlace } from './ownerOrigin';
+import { NO_ANSWER_HEADING } from './ownerSentences';
 import OwnerReply from './OwnerReply.vue';
 import {
-  buttonNamed, CSRF, heldInTheBrowser, LOCKED, LOOPBACK_PLACE, NO_ANSWER, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED,
+  buttonNamed, CSRF, heldInTheBrowser, heldReply, LOCKED, LOOPBACK_PLACE, NO_ANSWER, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED,
   WRITES_OFF, WRITES_ON, type ScriptedReply,
 } from './screenRuns';
 
@@ -248,6 +249,20 @@ test.each<[string, Door, Readonly<Record<string, ScriptedReply>>, (page: VueWrap
   expect([page.findAll('button').some((button) => button.text() === 'Write it'), sentTo(sent, WRITES)]).toEqual([false, []]);
 });
 
+test('ownerReply__when_a_record_page_is_given_another_record_whose_read_has_not_landed__then_no_write_it_is_left_from_the_first_confirm', async () => {
+  const scripted = replies(PREVIEWED, WRITTEN);
+  const sent = scriptApi(scripted);
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const page = RECORD_DOOR.open(global);
+  await confirmThrough(page, RECORD_DOOR.approve);
+  scripted[DECISION_READ] = heldReply(ok(OTHER_DECISION)).reply;  // never let go: the next record is still loading
+
+  await page.setProps({ collection: 'decisions', id: OTHER_DECISION_ID });
+  await flushPromises();
+
+  expect([page.text().includes(DECISION_ID), page.findAll('button').map((button) => button.text()), sentTo(sent, WRITES)]).toEqual([true, [], []]);
+});
+
 // pane: the Waiting pane that holds the outcome, which a narrow window must keep showing instead of the list; a record page has none.
 // left: what waits after the write. With no billing item left, the screen drops the module filter from the address itself.
 test.each<[string, Door, string | null, readonly WaitingEntry[]]>([
@@ -277,6 +292,7 @@ test.each<[string, Door, PagePlace, ScriptedReply, ScriptedReply, string, readon
   ['an opened Waiting item is off the owner host', OPENED_ITEM_DOOR, LOOPBACK_PLACE, WRITES_ON, UNLOCKED, 'Open this reply there:',
     [`http://helm-cp.localhost:18800${WAITING_PATH}?open=${QUESTION_ID}`]],
   ['no login is active', RECORD_DOOR, OWNER_PLACE, WRITES_ON, LOCKED, 'Locked.', ['/unlock']],
+  ['the owner access read gets no answer', RECORD_DOOR, OWNER_PLACE, NO_ANSWER, UNLOCKED, SERVER_DOWN_WORDS, []],
 ])('ownerReply__when_%s__then_a_page_the_owner_decides_on_says_why_in_one_line_and_offers_nothing', async (_case, door, place, access, session, says, links) => {
   const sent = scriptApi({ ...replies(PREVIEWED, WRITTEN), [ACCESS_READ]: access, [SESSION_READ]: session, [TARGET_READ]: door.target });
   const { global } = await screenSetup(door.path, place);
@@ -324,6 +340,28 @@ test.each<[string, readonly ScriptedReply[], string, readonly string[]]>([
   expect([page.findAll('button').map((button) => button.text()), sentTo(sent, WRITES)]).toEqual([buttonsLeft, []]);
 });
 
+test('ownerReply__when_owner_access_ends_while_a_preview_is_in_flight_and_comes_back__then_no_write_it_is_left_from_that_preview', async () => {
+  const preview = heldReply(PREVIEWED);
+  const scripted = replies(preview.reply, WRITTEN);
+  const sent = scriptApi(scripted);
+  const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const page = RECORD_DOOR.open(global);
+  await (await vi.waitFor(() => buttonNamed(page, RECORD_DOOR.approve))).trigger('click');
+  scripted[ACCESS_READ] = WRITES_OFF;
+  await queryClient.invalidateQueries();
+  await flushPromises();
+
+  preview.release();
+  await flushPromises();
+  scripted[ACCESS_READ] = WRITES_ON;
+  await queryClient.invalidateQueries();
+  await flushPromises();
+
+  await vi.waitFor(() => expect(page.text()).toContain('This decision waits for your approval'));
+  expect([page.findAll('button').map((button) => button.text()), sentTo(sent, PREVIEWS).length, sentTo(sent, WRITES)])
+    .toEqual([['Confirm', 'Reject with these words', 'Ask to clarify'], 1, []]);
+});
+
 test('ownerReply__when_a_re_read_finds_the_server_down_during_a_confirm__then_the_confirm_stays', async () => {
   const scripted = replies(PREVIEWED, WRITTEN);
   scriptApi(scripted);
@@ -357,17 +395,22 @@ test.each<[string, string | undefined, boolean]>([
   expect(form.text().includes(SERVER_DOWN_WORDS)).toBe(formSays);
 });
 
-test.each<[string, Door, readonly string[]]>([
-  ['a record page', RECORD_DOOR, [WAITING_PATH]],
-  ['a Waiting item, whose pane has its own Next', OPENED_ITEM_DOOR, []],
-])('ownerReply__when_written_from_%s__then_the_result_links_the_next_item_only_where_the_page_has_no_next_of_its_own', async (_case, door, nextLinks) => {
-  scriptApi({ ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: door.target });
+// A Waiting pane has its own Next, which keeps the filters and the kept item; a bare Waiting address would drop both.
+test.each<[string, Door, ScriptedReply, string, string, readonly string[]]>([
+  ['written from a record page', RECORD_DOOR, WRITTEN, 'Written', 'Next item', [WAITING_PATH]],
+  ['written from a Waiting item', OPENED_ITEM_DOOR, WRITTEN, 'Written', 'Next item', []],
+  ['given no answer on a record page', RECORD_DOOR, NO_ANSWER, NO_ANSWER_HEADING, 'Waiting for you', [WAITING_PATH]],
+  ['given no answer on a Waiting item', OPENED_ITEM_DOOR, NO_ANSWER, NO_ANSWER_HEADING, 'Waiting for you', []],
+])('ownerReply__when_a_write_is_%s__then_its_outcome_links_the_waiting_list_only_where_the_page_has_no_next_of_its_own', async (_case, door, answer, landsOn, linkText, links) => {
+  scriptApi({ ...replies(PREVIEWED, answer), [TARGET_READ]: door.target });
   const { global } = await screenSetup(door.path, OWNER_PLACE);
   const page = door.open(global);
+  await confirmThrough(page, door.approve);
 
-  await writeThrough(page, door.approve);
+  await buttonNamed(page, 'Write it').trigger('click');
 
-  expect(page.findAll('a').filter((link) => link.text() === 'Next item').map((link) => link.attributes('href'))).toEqual(nextLinks);
+  await vi.waitFor(() => expect(headings(page)).toContain(landsOn));
+  expect(page.findAll('a').filter((link) => link.text() === linkText).map((link) => link.attributes('href'))).toEqual(links);
 });
 
 test('waitingScreen__when_the_address_changes_after_a_reply_was_sent__then_the_new_list_s_first_row_opens', async () => {

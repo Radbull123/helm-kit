@@ -31,12 +31,12 @@ type Step =
 const WORDS_MAX_LENGTH = 2000;  // owner/forms.py's MAX_WORDS
 // A sent write's step is its outcome, and no read after it takes its place.
 const SENT_STEPS: ReadonlySet<Step['name']> = new Set<Step['name']>(['not-written', 'unknown', 'result']);
-// decidable: whether to say why there is no form while the server cannot be asked; nextLink: whether the result links the next item.
+// decidable: whether to say why there is no form while the server cannot be asked; nextLink: whether an outcome links the Waiting list.
 const props = withDefaults(defineProps<{ id: string; decidable: boolean; nextLink?: boolean }>(), { nextLink: true });
 // sent: a write is about to be posted, so the page keeps this record shown whatever its next reads say.
 const emit = defineEmits<{ sent: [] }>();
 const route = useRoute();
-const { access, session, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
+const { access, session, problem: ownerReadFailure, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
 // The server is asked only on the owner host, with writes on and a live login; otherwise the state's one line stands.
 const canAct = computed(() => onOwnerHost && access.value?.writes === 'on' && session.value?.state === 'unlocked');
 const { value: target, problem: targetProblem } = useResource(() => ownerTargetResource(props.id), canAct);
@@ -47,6 +47,8 @@ const ownAddress = computed(() => `${ownerOrigin}${route.fullPath}`);
 const readRefusal = computed(() => (targetProblem.value?.kind === 'refused' ? refusalSentence(targetProblem.value, ownerOrigin) : undefined));
 const frameSentence = inject(FRAME_PROBLEM_SENTENCE, undefined);
 const readProblem = computed(() => (targetProblem.value?.kind === 'server-down' ? unlessFrameSays(targetProblem.value, frameSentence?.value) : undefined));
+// A failed access or login read is the one reason a record the owner decides on shows no form.
+const ownerReadProblem = computed(() => unlessFrameSays(ownerReadFailure.value, frameSentence?.value));
 const step = ref<Step>({ name: 'compose' });
 const ownWords = ref('');
 const refusal = ref<string>();
@@ -55,9 +57,10 @@ const sending = ref(false);
 watch(targetProblem, (problem) => {
   if (problem !== undefined) noteRefusal(problem);
 });
-// A confirm and its token end with the access it was made under, so access coming back shows a new compose step.
-watch(canAct, (can) => {
-  if (!can && step.value.name === 'confirm') backToCompose();
+// A confirm and its token end with the access it was made under, so access coming back shows a new compose step; a preview
+// answered after the access ended is dropped as it arrives.
+watch([canAct, () => step.value.name], ([can, stepName]) => {
+  if (!can && stepName === 'confirm') backToCompose();
 });
 const sent = computed(() => SENT_STEPS.has(step.value.name));
 // The server's target read decides whether there is a form: a refusal or a 404 leaves none; a server that is down, the last one read.
@@ -133,7 +136,7 @@ function backToCompose(): void {
       <template #label>{{ NO_ANSWER_BOX_LABEL }}</template>
       <Facts :rows="step.rows"><template #value="{ row }">{{ row.value }}</template></Facts>
       <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
-      <div class="mt-3 flex flex-wrap gap-2"><TextLink :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">Waiting for you</TextLink></div>
+      <div v-if="nextLink" class="mt-3 flex flex-wrap gap-2"><TextLink :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">Waiting for you</TextLink></div>
     </Box>
     <Box v-else-if="step.name === 'result'">
       <template #label>{{ heading }}</template>
@@ -182,6 +185,7 @@ function backToCompose(): void {
         Owner actions work only on the owner host. Open this reply there: <a :href="ownAddress" :class="OWNER_LINK_LOOK">{{ ownAddress }}</a>.
       </Note>
       <Note v-else-if="session?.state === 'locked'">Locked. <TextLink :to="UNLOCK_PATH">Unlock</TextLink> to answer here.</Note>
+      <Note v-else-if="ownerReadProblem">{{ ownerReadProblem }}</Note>
     </template>
   </template>
   <Note v-else-if="readRefusal">{{ readRefusal }}</Note>
