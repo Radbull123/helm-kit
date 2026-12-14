@@ -5547,9 +5547,11 @@ def refusal_text(failure: BaseException) -> str:
 
 
 def run_owner(memory: Memory, request: OwnerRequest) -> OwnerResult:
-    """Preflight and every write under one memory lock; a failure after the first commit stops with what is in git."""
+    """Preflight and every write under one memory lock; a failure after the first commit stops with what is in git.
+
+    A preview takes no lock: it writes nothing, so it never waits behind a write, and the write that follows re-plans under the lock."""
     source = f"{PANE_SOURCE_PREFIX}; {utc_now()}; {request.rec_tag}"
-    with memory.lock(), owner_channel(OwnerChannel(request.rec_tag)):
+    with nullcontext() if request.dry_run else memory.lock(), owner_channel(OwnerChannel(request.rec_tag)):
         plan = plan_owner_answer(memory, request, source) if request.kind == "answer" else plan_owner_verdict(memory, request, source)
         result = OwnerResult("preview", request.rec_tag, released=plan.released, answered=plan.answered)
         if request.dry_run:
