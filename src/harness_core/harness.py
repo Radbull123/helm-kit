@@ -375,7 +375,7 @@ QUESTION_TAG_SECTION = "What the team would do"
 ESCALATION_TAG_SECTION = "Recommendation"
 DECISION_TAG_SECTION = "Decision"
 OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
-OPTION_BULLET = re.compile(r"^- ([A-Z])[.:]\s*(.+?)(?=^- |^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)
+OPTION_BULLET = re.compile(r"^- ([A-Z])[.:][ \t]*(.+?)(?=^- |^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)
 ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
 OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"
 OWNER_PROOF_ENV = "HARNESS_OWNER_PROOF"
