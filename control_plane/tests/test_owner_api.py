@@ -386,7 +386,7 @@ def test_owner_form__when_the_question_id_is_one_the_cli_writes__then_it_reaches
     assert (previewed.status_code, [call.action.target_id for call in runner.calls]) == (200, [question_id])
 
 
-@pytest.mark.parametrize("decision_id", ["D-T-9102", "D-P-9102", "D-CTO-9102", "D-CEO-9102"])
+@pytest.mark.parametrize("decision_id", ["D-T-9102", "D-P-9102", "D-CTO-9102", "D-CEO-9102", "D-T-10000"])
 def test_owner_form__when_the_decision_id_is_one_the_cli_writes__then_it_reaches_the_cli(owner_project, owner_key_set, decision_id):
     runner = ScriptedRunner()
     client = owner_client(owner_app(owner_project, runner=runner))
