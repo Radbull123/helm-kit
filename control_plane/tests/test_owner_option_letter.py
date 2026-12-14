@@ -209,6 +209,7 @@ def test_owner_answer__when_a_letter_answer_stopped_after_its_decision__then_the
     assert previewed.preview is not None and previewed.preview.statement == held_statement
     assert decision_files(letter_project) == [NEW_DECISION.name]
     assert (decision_title(letter_project), decision_section(letter_project)) == (held_statement, held_statement)
+    assert NEW_DECISION.stem in (letter_project / MEMORY_FOLDER / "outbox" / "billing" / f"{LETTERED}.answered.md").read_text()
 
 
 def test_owner_answer__when_a_stopped_letter_answer_is_sent_again_with_another_letter__then_it_is_refused_with_its_decision_unchanged(
