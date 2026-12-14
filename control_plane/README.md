@@ -80,7 +80,7 @@ Pointing at a record id the app links, or reaching it with the keyboard, opens a
 The API answers in plain JSON, under `/api`:
 
 - `GET /api/{collection}` lists the records of one kind. The collections are `tasks`, `questions`, `decisions`, `escalations`, `evidence` and `actions`. With no parameter it lists every record of the kind, in the order memory lists them. A collection takes only these parameters:
-  - `tasks`: `module`; `status`, repeatable; `iteration`, as the roadmap writes it (a number in its digits); `retired`, `true` or `false`; `label`, see below; `sort`: `priority`, `created`, `-created`, `id` or `-id`.
+  - `tasks`: `module`; `status`, repeatable; `iteration`, as the roadmap writes it (a number in its digits); `retired`, `true` for only the features whose status is `retired`, `false` for every other; `label`, see below; `sort`: `priority`, `created`, `-created`, `id` or `-id`.
   - `questions`: `module`; `status`, repeatable; `priority`: `P0`, `P1`, `P2`, `P3`, or `none` for any other priority or none; `blocking`, `true` or `false`; `q`, words that must all occur in the title; `label`, see below; `sort`: `priority`, `id`, `title`, `status`, `blocking`, `module`, `task` or `created`, each with a leading `-` for descending.
   - `decisions`: `status`, repeatable; `by`: `owner`, `product`, `lead`, `default` or `inferred`; `q`; `label`, see below; `sort`: `id`, `title`, `status`, `by`, `question` or `created`, each with a leading `-` for descending; `limit`, at least 1.
   - `escalations`, `evidence` and `actions` take none.

@@ -11,7 +11,7 @@ from harness_control_plane.services.memory_port import Record, created_date
 
 TICKET_NUMBER = re.compile(r"^(.*?)(\d+)$")
 OWNER_DECISION_PREFIX = "D-T-"
-RETIRED_ITERATION = "retired"
+RETIRED_STATUS = "retired"  # the CLI's own (src/harness_core/harness.py), written again because the pane does not import the CLI; STANDARD section 6.10
 BLOCKING_WRITTEN = "true"  # front matter is read as text, so `blocking: true` arrives as the string
 OPEN_QUESTION_STATES = frozenset({"open", "partial"})
 PENDING_REVIEW = "pending-review"
@@ -97,8 +97,8 @@ def label_words(record: Record) -> frozenset[str]:
 
 
 def is_retired(record: Record) -> bool:
-    """A task in the `retired` iteration, compared as text; a task with no iteration is not retired."""
-    return record.front.get("iteration") == RETIRED_ITERATION
+    """A feature is retired by its status alone, as STANDARD 1.5 names it; the name of its iteration never makes it so."""
+    return record.status == RETIRED_STATUS
 
 
 def iteration_text(value: Any) -> str | None:
