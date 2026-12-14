@@ -15,7 +15,7 @@ import type { PagePlace } from './ownerOrigin';
 import { NO_ANSWER_HEADING } from './ownerSentences';
 import OwnerReply from './OwnerReply.vue';
 import {
-  buttonNamed, CSRF, heldInTheBrowser, heldReply, LOCKED, LOOPBACK_PLACE, NO_ANSWER, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED,
+  buttonNamed, CSRF, heldInTheBrowser, heldReply, LOCKED, LOOPBACK_PLACE, NO_ANSWER, NOT_FOUND, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED,
   WRITES_OFF, WRITES_ON, type ScriptedReply,
 } from './screenRuns';
 
@@ -55,7 +55,6 @@ const TASK_READ = 'GET /api/tasks/{record_id}';
 const WAITING_READ = 'GET /api/waiting';
 const SETTINGS_READ = 'GET /api/settings';
 const NARROW_HIDDEN = 'max-wide:hidden';
-const NOT_FOUND: ScriptedReply = { status: 404, body: { type: 'about:blank', title: 'Not Found', status: 404 } };
 const SETTINGS = ok({ pr_url_base: null, pr_repo_name: '' });
 const DECISION = reply('decision', {}, { id: DECISION_ID, status: 'pending-review' });
 const ANSWERED_DECISION = reply('decision', {}, { id: DECISION_ID, status: 'active' });
@@ -265,14 +264,15 @@ test('ownerReply__when_a_record_page_is_given_another_record_whose_read_has_not_
 
 // pane: the Waiting pane that holds the outcome, which a narrow window must keep showing instead of the list; a record page has none.
 // left: what waits after the write. With no billing item left, the screen drops the module filter from the address itself.
-test.each<[string, Door, string | null, readonly WaitingEntry[]]>([
-  ['a record page', RECORD_DOOR, null, AFTER_WRITE_ITEMS],
-  ['the first Waiting item, which no address names', FIRST_ITEM_DOOR, QUESTION_PANE, AFTER_WRITE_ITEMS],
-  ['the module filter\'s last Waiting item', MODULE_ITEM_DOOR, QUESTION_PANE, NO_BILLING_LEFT],
-])('ownerReply__when_a_reply_was_written_from_%s__then_its_outcome_stays_whatever_the_next_reads_say', async (_case, door, pane, left) => {
+// address: where the page stands once the next reads have landed.
+test.each<[string, Door, string | null, readonly WaitingEntry[], string]>([
+  ['a record page', RECORD_DOOR, null, AFTER_WRITE_ITEMS, RECORD_PATH],
+  ['the first Waiting item, which no address names', FIRST_ITEM_DOOR, QUESTION_PANE, AFTER_WRITE_ITEMS, WAITING_PATH],
+  ['the module filter\'s last Waiting item', MODULE_ITEM_DOOR, QUESTION_PANE, NO_BILLING_LEFT, `${WAITING_PATH}?open=${QUESTION_ID}`],
+])('ownerReply__when_a_reply_was_written_from_%s__then_its_outcome_stays_whatever_the_next_reads_say', async (_case, door, pane, left, address) => {
   const scripted = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: door.target };
   scriptApi(scripted);
-  const { global, queryClient } = await screenSetup(door.path, OWNER_PLACE);
+  const { router, global, queryClient } = await screenSetup(door.path, OWNER_PLACE);
   const page = door.open(global);
   await writeThrough(page, door.approve);
   // The next reads: the server finds nothing left to decide, the decision is answered and the written item waits no more.
@@ -281,7 +281,8 @@ test.each<[string, Door, string | null, readonly WaitingEntry[]]>([
   await queryClient.invalidateQueries();
   await flushPromises();
 
-  expect([headings(page), page.find(paneOf(OTHER_MODULE_ID)).exists()]).toEqual([expect.arrayContaining(['Written']), false]);
+  expect([headings(page), page.find(paneOf(OTHER_MODULE_ID)).exists(), router.currentRoute.value.fullPath])
+    .toEqual([expect.arrayContaining(['Written']), false, address]);
   if (pane !== null) expect(page.get(pane).classes(NARROW_HIDDEN)).toBe(false);
 });
 
@@ -362,7 +363,7 @@ test('ownerReply__when_owner_access_ends_while_a_preview_is_in_flight_and_comes_
     .toEqual([['Confirm', 'Reject with these words', 'Ask to clarify'], 1, []]);
 });
 
-test('ownerReply__when_a_re_read_finds_the_server_down_during_a_confirm__then_the_confirm_stays', async () => {
+test('ownerReply__when_a_re_read_finds_the_server_down_during_a_confirm__then_the_confirm_stays_and_says_the_server_is_down', async () => {
   const scripted = replies(PREVIEWED, WRITTEN);
   scriptApi(scripted);
   const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
@@ -373,7 +374,7 @@ test('ownerReply__when_a_re_read_finds_the_server_down_during_a_confirm__then_th
   await queryClient.invalidateQueries();
   await flushPromises();
 
-  expect(form.findAll('button').map((button) => button.text())).toEqual(['Write it', 'Back']);
+  expect([form.findAll('button').map((button) => button.text()), form.text().includes(SERVER_DOWN_WORDS)]).toEqual([['Write it', 'Back'], true]);
 });
 
 // The frame says the same sentence when its own reads find the server down, so the form leaves it out then.

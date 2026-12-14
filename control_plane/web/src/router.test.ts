@@ -1,12 +1,11 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { RouterView } from 'vue-router';
-import { ok, OWNER_PLACE, screenSetup, scriptApi, type ScriptedReply } from './owner/screenRuns';
+import { NOT_FOUND, ok, OWNER_PLACE, screenSetup, scriptApi, type ScriptedReply } from './owner/screenRuns';
 import { reply } from './record/replyFixtures';
 
 const DECISION_ID = 'D-T-9102';
 const DECISION = reply('decision', {}, { id: DECISION_ID, status: 'pending-review' });
-const NOT_FOUND: ScriptedReply = { status: 404, body: { type: 'about:blank', title: 'Not Found', status: 404 } };
 
 afterEach(() => {
   vi.restoreAllMocks();

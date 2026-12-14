@@ -48,6 +48,7 @@ export function refusedFor(status: number, reason: string, detail?: string): Scr
   return { status, body: { type: 'about:blank', title: 'x', status, reason, ...(detail === undefined ? {} : { detail }) } };
 }
 
+export const NOT_FOUND: ScriptedReply = { status: 404, body: { type: 'about:blank', title: 'Not Found', status: 404 } };
 export const NO_ANSWER: ScriptedReply = { status: 502, body: '<html>Bad Gateway</html>' };  // a proxy's page: the API did not answer
 export const WRITES_ON = ok({ writes: 'on', env_file: null } satisfies AccessReply);
 export const WRITES_OFF = ok({ writes: 'off', env_file: '~/project/.env' } satisfies AccessReply);

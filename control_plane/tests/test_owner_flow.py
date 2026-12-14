@@ -21,7 +21,15 @@ from control_plane.tests.control_plane_runs import (
     run_unlock,
     wait_until,
 )
-from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, QUESTION_TEXT, VERDICT_ON, owner_question
+from control_plane.tests.owner_memory import (
+    OWNER_MEMORY_FILES,
+    OWNER_QUESTION,
+    OWNER_QUESTION_ASKED,
+    OWNER_QUESTION_TITLE,
+    QUESTION_TEXT,
+    VERDICT_ON,
+    owner_question,
+)
 from harness_control_plane.owner.keys import MIN_KEY_BYTES, OwnerKey
 from harness_control_plane.owner.unlock import UnlockCodes
 from helm_kit.runner import ToolRunner
@@ -35,7 +43,7 @@ ANOTHER_KEY = OwnerKey(b"o" * MIN_KEY_BYTES)  # not the project's key, so a code
 ANSWER_STEPS = ("answer", "decision", "claim")  # newest first: harness owner commits an approved answer as claim, the owner's D-T, then the answer
 # The owner question as one the real CLI can answer: from a module the memory has, with the category the owner's D-T takes.
 ANSWERABLE_QUESTION = owner_question(
-    OWNER_QUESTION, "May the team send invoices by email?", "May we?", QUESTION_TEXT, {"from": "billing", "category": "process"})
+    OWNER_QUESTION, OWNER_QUESTION_TITLE, OWNER_QUESTION_ASKED, QUESTION_TEXT, {"from": "billing", "category": "process"})
 REPLY_MEMORY_FILES: dict[str, str] = {
     **OWNER_MEMORY_FILES, "modules/billing/dossier.md": "# billing\n", f"inbox/helm/{OWNER_QUESTION}.md": ANSWERABLE_QUESTION,
 }
@@ -52,7 +60,7 @@ def memory_subjects(project: Path, git_environ: dict[str, str]) -> list[str]:
     return ToolRunner(git_environ).run(["git", "-C", str(project / MEMORY_FOLDER), "log", "--format=%s"]).stdout.splitlines()
 
 
-def test_owner__when_unlocked_in_a_browser__then_a_reply_confirmed_on_a_record_page_or_a_waiting_item_is_written_through_the_real_cli(
+def test_owner__when_unlocked_in_a_browser__then_a_reply_confirmed_on_a_record_page_and_one_on_a_waiting_item_are_written_through_the_real_cli(
     tmp_path, git_environ, owner_environ, start_control_plane, page: Page
 ):
     project = control_plane_project(tmp_path, git_environ, memory_files=REPLY_MEMORY_FILES)
