@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from control_plane.tests.control_plane_runs import MEMORY_FOLDER, TEST_OWNER_KEY, control_plane_project, memory_locations
+from control_plane.tests.loop_runs import in_own_loop
 from control_plane.tests.owner_memory import record_text
 from control_plane.tests.owner_runs import (
     PREVIEWS,
@@ -145,7 +146,7 @@ def decision_section(project: Path) -> str:
 def test_owner_answer__when_the_words_are_one_option_letter__then_the_decision_title_and_section_carry_that_option_after_the_letter(
     letter_project, question_id, rec_tag, words, expected
 ):
-    result = cli_runner(letter_project).run(letter_answer(question_id, rec_tag, words), dry_run=False)
+    result = in_own_loop(cli_runner(letter_project).run(letter_answer(question_id, rec_tag, words), dry_run=False))
 
     assert result.status == "written", result.reason
     assert (decision_title(letter_project), decision_section(letter_project)) == (expected, expected)
@@ -167,7 +168,7 @@ def test_owner_answer__when_the_letter_names_no_option__then_it_is_refused_namin
     memory = letter_project / MEMORY_FOLDER
     head_before = git_lines(memory, git_environ, "rev-parse", "HEAD")
 
-    result = cli_runner(letter_project).run(letter_answer(question_id, rec_tag, words), dry_run=dry_run)
+    result = in_own_loop(cli_runner(letter_project).run(letter_answer(question_id, rec_tag, words), dry_run=dry_run))
 
     assert result.status == "refused"
     assert [part for part in carried if part not in result.reason] == [], result.reason
@@ -177,7 +178,7 @@ def test_owner_answer__when_the_letter_names_no_option__then_it_is_refused_namin
 
 @pytest.mark.parametrize("words", ["B.", "1"], ids=["a letter with a dot", "a digit"])
 def test_owner_answer__when_the_words_are_not_a_lone_letter__then_the_decision_holds_them_as_today(letter_project, words):
-    result = cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, words), dry_run=False)
+    result = in_own_loop(cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, words), dry_run=False))
 
     assert result.status == "written", result.reason
     assert decision_section(letter_project) == f"{words} → answers {LETTERED} ({LETTERED_TAG})"
@@ -217,7 +218,7 @@ def stop_a_letter_answer_after_its_decision(project: Path, git_environ: dict[str
     hook = project / MEMORY_FOLDER / ".git" / "hooks" / "pre-commit"
     hook.write_text(OUTBOX_REFUSING_HOOK)
     hook.chmod(EXECUTABLE_MODE)
-    stopped = cli_runner(project).run(letter_answer(LETTERED, LETTERED_TAG, "B"), dry_run=False)
+    stopped = in_own_loop(cli_runner(project).run(letter_answer(LETTERED, LETTERED_TAG, "B"), dry_run=False))
     if older_release:
         as_an_older_release_wrote_it(project, git_environ)
     hook.unlink()
@@ -235,8 +236,8 @@ def test_owner_answer__when_a_letter_answer_stopped_after_its_decision__then_the
 ):
     stopped = stop_a_letter_answer_after_its_decision(letter_project, git_environ, older_release)
 
-    previewed = cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, "B"), dry_run=True)
-    finished = cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, "B"), dry_run=False)
+    previewed = in_own_loop(cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, "B"), dry_run=True))
+    finished = in_own_loop(cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, "B"), dry_run=False))
 
     assert (stopped, finished.status) == ("stopped", "written"), finished.reason
     assert previewed.preview is not None and previewed.preview.statement == held_statement
@@ -250,7 +251,7 @@ def test_owner_answer__when_a_stopped_letter_answer_is_sent_again_with_another_l
 ):
     stopped = stop_a_letter_answer_after_its_decision(letter_project, git_environ, older_release=False)
 
-    other = cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, "C"), dry_run=False)
+    other = in_own_loop(cli_runner(letter_project).run(letter_answer(LETTERED, LETTERED_TAG, "C"), dry_run=False))
 
     assert (stopped, other.status) == ("stopped", "refused"), other.reason
     assert "other words" in other.reason
