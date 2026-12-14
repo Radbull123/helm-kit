@@ -5328,7 +5328,7 @@ def lettered_options(record: RecordFile) -> dict[str, str]:
     return {bullet.group(1): one_line(bullet.group(0).removeprefix("- ")) for bullet in OPTION_BULLET.finditer(section)}
 
 
-def chosen_option(memory: Memory, request: OwnerRequest, bound: GoverningTag, question_id: str) -> str:
+def chosen_option(memory: Memory, request: OwnerRequest, question_id: str, bound: GoverningTag) -> str:
     """The option a lone-letter answer names, read from the record the answer binds to; "" for any other answer."""
     if request.choice != "answer" or len(request.words) != 1 or not request.words.isalpha():
         return ""
@@ -5394,7 +5394,7 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
     category = question.fields.get("category")
     if not category:
         raise refuse(f"{question.record_id} has no category, so {OWNER_NAME}'s D-T cannot name one; answer it in Helm's chat")
-    statement = owner_statement(request, question.record_id, bound, chosen_option(memory, request, bound, question.record_id))
+    statement = owner_statement(request, question.record_id, bound, chosen_option(memory, request, question.record_id, bound))
     if resumed:
         held_statement = one_line(resumed.section("Decision"))
         if held_statement not in {one_line(statement), one_line(owner_statement(request, question.record_id, bound))}:
