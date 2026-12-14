@@ -6,9 +6,11 @@ import type { CliResult, PreviewReply, ReplyTargetReply } from '../api/owner';
 import { problemSentence } from '../api/problems';
 import type { WaitingEntry } from '../api/resources';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
+import { WAITING_PATH } from '../paths';
 import { reply } from '../record/replyFixtures';
 import RecordScreen from '../screens/RecordScreen.vue';
-import { entry } from '../waiting/waitingFixtures';
+import WaitingScreen from '../screens/WaitingScreen.vue';
+import { entry, record } from '../waiting/waitingFixtures';
 import type { PagePlace } from './ownerOrigin';
 import OwnerReply from './OwnerReply.vue';
 import {
@@ -56,8 +58,24 @@ const SETTINGS = ok({ pr_url_base: null, pr_repo_name: '' });
 const DECISION = reply('decision', {}, { id: DECISION_ID, status: 'pending-review' });
 const ANSWERED_DECISION = reply('decision', {}, { id: DECISION_ID, status: 'active' });
 const LISTED = entry('decision', DECISION, { verdict: true, bound_section: 'Decision' });
-const WAITING_ITEMS: readonly WaitingEntry[] = [LISTED];
-const AFTER_WRITE_ITEMS: readonly WaitingEntry[] = [];  // what waits once the reply is written
+const QUESTION_ID = 'Q-billing-9101';
+const OTHER_QUESTION_ID = 'Q-billing-9106';
+const QUESTION_ENTRY = entry('owner-question',
+  record('question', QUESTION_ID, 'billing', null, { Question: 'May we?', 'What the team would do': 'Send them by email.' }));
+const OTHER_ENTRY = entry('owner-question',
+  record('question', OTHER_QUESTION_ID, 'billing', null, { Question: 'Who signs?', 'What the team would do': 'Sign them by hand.' }));
+
+function questionTarget(id: string, boundText: string, recTag: string): ScriptedReply {
+  return ok({
+    type: 'owner-question', id, bound_id: id, bound_kind: 'question', bound_section: 'What the team would do', bound_text: boundText,
+    rec_tag: recTag, digest_day: null, recommends: true, verdict: false,
+  } satisfies ReplyTargetReply);
+}
+
+const QUESTION_TARGET = questionTarget(QUESTION_ID, 'Send them by email.', 'rec:4e9a21ef');
+const OTHER_QUESTION_TARGET = questionTarget(OTHER_QUESTION_ID, 'Sign them by hand.', 'rec:5c7d9e1f');
+const WAITING_ITEMS: readonly WaitingEntry[] = [QUESTION_ENTRY, OTHER_ENTRY, LISTED];
+const AFTER_WRITE_ITEMS: readonly WaitingEntry[] = [OTHER_ENTRY];  // what waits once the reply is written
 const OTHER_DECISION_ID = 'D-T-9103';
 const OTHER_DECISION = reply('decision', {}, { id: OTHER_DECISION_ID, status: 'pending-review' });
 const OTHER_DECISION_TARGET = ok({
@@ -103,6 +121,11 @@ const RECORD_DOOR: Door = {
   path: RECORD_PATH, open: (global) => mount(RecordScreen, { props: { collection: 'decisions', id: DECISION_ID }, global }),
   target: TARGET, approve: 'Confirm',
 };
+const QUESTION_PANE = `section[aria-label="${QUESTION_ID}"]`;
+const OPENED_ITEM_DOOR: Door = {
+  path: `${WAITING_PATH}?open=${QUESTION_ID}`, open: (global) => mount(WaitingScreen, { global }), target: QUESTION_TARGET, approve: 'Approve',
+};
+const FIRST_ITEM_DOOR: Door = { ...OPENED_ITEM_DOOR, path: WAITING_PATH };
 
 function headings(page: Pick<VueWrapper, 'findAll'>): readonly string[] {
   return page.findAll('h2').map((heading) => heading.text());
@@ -202,6 +225,8 @@ test.each<[string, ScriptedReply, string, string]>([
 test.each<[string, Door, Readonly<Record<string, ScriptedReply>>, (page: VueWrapper, router: Router) => Promise<unknown>, string]>([
   ['a record page is given another record', RECORD_DOOR, { [DECISION_READ]: ok(OTHER_DECISION), [TARGET_READ]: OTHER_DECISION_TARGET },
     (page) => page.setProps({ collection: 'decisions', id: OTHER_DECISION_ID }), OTHER_DECISION_ID],
+  ['the Waiting screen opens the next item', OPENED_ITEM_DOOR, { [TARGET_READ]: OTHER_QUESTION_TARGET },
+    (_page, router) => router.push(`${WAITING_PATH}?open=${OTHER_QUESTION_ID}`), OTHER_QUESTION_ID],
 ])('ownerReply__when_%s_during_a_confirm__then_the_confirm_and_its_token_are_dropped', async (_case, door, nextReplies, moveOn, nextId) => {
   const scripted = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: door.target };
   const sent = scriptApi(scripted);
@@ -219,6 +244,7 @@ test.each<[string, Door, Readonly<Record<string, ScriptedReply>>, (page: VueWrap
 // pane: the Waiting pane that holds the outcome, which a narrow window must keep showing instead of the list; a record page has none.
 test.each<[string, Door, string | null]>([
   ['a record page', RECORD_DOOR, null],
+  ['the first Waiting item, which no address names', FIRST_ITEM_DOOR, QUESTION_PANE],
 ])('ownerReply__when_a_reply_was_written_from_%s__then_its_outcome_stays_whatever_the_next_reads_say', async (_case, door, pane) => {
   const scripted = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: door.target };
   scriptApi(scripted);
@@ -239,6 +265,8 @@ test.each<[string, Door, PagePlace, ScriptedReply, ScriptedReply, string, readon
   ['owner writes are off', RECORD_DOOR, OWNER_PLACE, WRITES_OFF, UNLOCKED, '~/project/.env', []],
   ['a record page is off the owner host', RECORD_DOOR, LOOPBACK_PLACE, WRITES_ON, UNLOCKED, 'Open this reply there:',
     [`http://helm-cp.localhost:18800${RECORD_PATH}`]],
+  ['an opened Waiting item is off the owner host', OPENED_ITEM_DOOR, LOOPBACK_PLACE, WRITES_ON, UNLOCKED, 'Open this reply there:',
+    [`http://helm-cp.localhost:18800${WAITING_PATH}?open=${QUESTION_ID}`]],
   ['no login is active', RECORD_DOOR, OWNER_PLACE, WRITES_ON, LOCKED, 'Locked.', ['/unlock']],
 ])('ownerReply__when_%s__then_a_page_the_owner_decides_on_says_why_in_one_line_and_offers_nothing', async (_case, door, place, access, session, says, links) => {
   const sent = scriptApi({ ...replies(PREVIEWED, WRITTEN), [ACCESS_READ]: access, [SESSION_READ]: session, [TARGET_READ]: door.target });
@@ -298,4 +326,31 @@ test.each<[string, string | undefined, boolean]>([
   await flushPromises();
 
   expect([form.text().includes(SERVER_DOWN_WORDS), form.findAll('button').map((button) => button.text())]).toEqual([formSays, ['Write it', 'Back']]);
+});
+
+test.each<[string, Door, readonly string[]]>([
+  ['a record page', RECORD_DOOR, [WAITING_PATH]],
+  ['a Waiting item, whose pane has its own Next', OPENED_ITEM_DOOR, []],
+])('ownerReply__when_written_from_%s__then_the_result_links_the_next_item_only_where_the_page_has_no_next_of_its_own', async (_case, door, nextLinks) => {
+  scriptApi({ ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: door.target });
+  const { global } = await screenSetup(door.path, OWNER_PLACE);
+  const page = door.open(global);
+
+  await writeThrough(page, door.approve);
+
+  expect(page.findAll('a').filter((link) => link.text() === 'Next item').map((link) => link.attributes('href'))).toEqual(nextLinks);
+});
+
+test('waitingScreen__when_the_address_changes_after_a_reply_was_sent__then_the_new_list_s_first_row_opens', async () => {
+  const scripted = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: FIRST_ITEM_DOOR.target };
+  scriptApi(scripted);
+  const { router, global } = await screenSetup(FIRST_ITEM_DOOR.path, OWNER_PLACE);
+  const page = FIRST_ITEM_DOOR.open(global);
+  await writeThrough(page, FIRST_ITEM_DOOR.approve);
+  Object.assign(scripted, { [WAITING_READ]: ok({ items: AFTER_WRITE_ITEMS }), [TARGET_READ]: OTHER_QUESTION_TARGET });
+
+  await router.push(`${WAITING_PATH}?type=owner-question`);  // a type chip
+
+  await vi.waitFor(() => expect(page.find(`section[aria-label="${OTHER_QUESTION_ID}"]`).exists()).toBe(true));
+  expect(headings(page)).not.toContain('Written');
 });

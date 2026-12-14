@@ -111,6 +111,19 @@ export function stepsOf(items: readonly WaitingEntry[], position: number): Waiti
   return { shown, previous: items[position - 1] ?? null, next: items[position + 1] ?? null, place: `${position + 1} of ${items.length}` };
 }
 
+const NO_PLACE = '';  // an item kept open after it left the list has no place in it
+
+/** The opened item and its neighbours as the address names them; once a reply was sent from an item, that item's, and when
+ * a re-read has dropped it from the list it stays shown, with the first row next. */
+export function keptSteps(items: readonly WaitingEntry[], open: string, kept: WaitingEntry | null): WaitingSteps | null {
+  if (kept === null) {
+    const opened = openedOf(items, open);
+    return opened === null ? null : stepsOf(items, opened);
+  }
+  const keptAt = items.findIndex((entry) => entry.record.id === kept.record.id);
+  return keptAt === -1 ? { shown: kept, previous: null, next: items[0] ?? null, place: NO_PLACE } : stepsOf(items, keptAt);
+}
+
 const TODAY = 'today';
 const ONE_DAY = '1 day';
 const MILLISECONDS_PER_DAY = 86_400_000;

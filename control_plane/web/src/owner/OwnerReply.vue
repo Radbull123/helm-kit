@@ -32,8 +32,10 @@ type Step =
 const WORDS_MAX_LENGTH = 2000;  // owner/forms.py's MAX_WORDS
 // A sent write's step is its outcome, and no read after it takes its place.
 const SENT_STEPS: ReadonlySet<Step['name']> = new Set<Step['name']>(['not-written', 'unknown', 'result']);
-// decidable: whether to say why there is no form while the server cannot be asked.
-const props = defineProps<{ id: string; decidable: boolean }>();
+// decidable: whether to say why there is no form while the server cannot be asked; nextLink: whether the result links the next item.
+const props = withDefaults(defineProps<{ id: string; decidable: boolean; nextLink?: boolean }>(), { nextLink: true });
+// sent: a write is about to be posted, so the page keeps this record shown whatever its next reads say.
+const emit = defineEmits<{ sent: [] }>();
 const route = useRoute();
 const { access, session, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
 // The server is asked only on the owner host, with writes on and a live login; otherwise the state's one line stands.
@@ -105,6 +107,7 @@ async function writeIt(): Promise<void> {
   if (sending.value || current.name !== 'confirm' || !csrf) return;
   sending.value = true;
   refusal.value = undefined;
+  emit('sent');
   const result = await write({ ...current.fields, csrf, confirm: current.confirm });
   sending.value = false;
   if (!result.ok) {
@@ -141,7 +144,7 @@ function backToCompose(): void {
       <p v-if="step.result.released.length" class="m-0 mt-2">Released: {{ step.result.released.join(LIST_SEPARATOR) }}</p>
       <p v-if="step.result.answered.length" class="m-0 mt-2">Answered: {{ step.result.answered.join(LIST_SEPARATOR) }}</p>
       <p class="m-0 mt-2 text-muted">Helm will post: {{ step.result.echo }}</p>
-      <div class="mt-3 flex flex-wrap gap-2"><TextLink :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">Next item</TextLink></div>
+      <div v-if="nextLink" class="mt-3 flex flex-wrap gap-2"><TextLink :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">Next item</TextLink></div>
     </Box>
     <Box v-else-if="step.name === 'not-written' || (step.name === 'confirm' && offer?.open)">
       <template #label>{{ step.name === 'confirm' ? 'You are about to write, as the owner via control plane' : 'Nothing was written' }}</template>

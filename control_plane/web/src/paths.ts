@@ -16,10 +16,6 @@ export const UNLOCK_ENDED_QUERY = 'ended';
 /** The Reply page's old address: it now opens the record's own page. */
 export const REPLY_ROUTE_PATH = '/reply/:id';
 
-export function replyPath(id: string): string {
-  return `/reply/${encodeURIComponent(id)}`;
-}
-
 // Each record lives in its kind's collection, the plural RELATION_OF_KIND (memory/graph.py) gives it.
 export const RECORD_COLLECTIONS = {
   task: 'tasks', question: 'questions', decision: 'decisions', escalation: 'escalations', evidence: 'evidence', action: 'actions',
