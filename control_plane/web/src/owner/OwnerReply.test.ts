@@ -50,6 +50,7 @@ const WRITTEN = ok(cliResult({ commits: ['c0ffee1'], records: [{ step: 'verdict'
   echo: `Recorded via control plane: ${DECISION_ID} = 'ok'` }));
 
 const DECISION_READ = 'GET /api/decisions/{record_id}';
+const TASK_READ = 'GET /api/tasks/{record_id}';
 const WAITING_READ = 'GET /api/waiting';
 const SETTINGS_READ = 'GET /api/settings';
 const NARROW_HIDDEN = 'max-wide:hidden';
@@ -283,7 +284,7 @@ test.each<[string, ScriptedReply, number]>([
   ['locked', LOCKED, 0],
   ['unlocked, and the server finds nothing to decide', UNLOCKED, 1],
 ])('ownerReply__when_a_record_has_nothing_to_decide_and_the_owner_is_%s__then_its_page_shows_no_reply_part', async (_case, session, targetReads) => {
-  const sent = scriptApi({ ...replies(PREVIEWED, WRITTEN), [SESSION_READ]: session, [TARGET_READ]: NOT_FOUND, 'GET /api/tasks/{record_id}': ok(TASK) });
+  const sent = scriptApi({ ...replies(PREVIEWED, WRITTEN), [SESSION_READ]: session, [TARGET_READ]: NOT_FOUND, [TASK_READ]: ok(TASK) });
   const { global } = await screenSetup(`/tasks/${TASK_ID}`, OWNER_PLACE);
   const page = mount(RecordScreen, { props: { collection: 'tasks', id: TASK_ID }, global });
   await vi.waitFor(() => expect([page.text().includes(TASK_ID), sentTo(sent, SESSION_READ).length]).toEqual([true, 1]));
@@ -291,7 +292,7 @@ test.each<[string, ScriptedReply, number]>([
 
   await flushPromises();
 
-  expect([page.text().includes('Locked.'), headings(page), page.findAll('button').length]).toEqual([false, [], 0]);
+  expect([page.findComponent(OwnerReply).text(), headings(page), page.findAll('button').length]).toEqual(['', [], 0]);
 });
 
 // Writes off is the edge of "access not unlocked" a cached session hides; a lock reaches the same line (T2).
@@ -315,23 +316,37 @@ test.each<[string, readonly ScriptedReply[], string]>([
   expect([page.findAll('button').some((button) => button.text() === 'Write it'), sentTo(sent, WRITES)]).toEqual([false, []]);
 });
 
-// The frame says the same sentence when its own reads find the server down, so the form leaves it out then.
-test.each<[string, string | undefined, boolean]>([
-  ['the frame is silent', undefined, true],
-  ['the frame says it already', problemSentence({ kind: 'server-down' }), false],
-])('ownerReply__when_a_re_read_finds_the_server_down_during_a_confirm_and_%s__then_the_confirm_stays_and_the_page_says_so_once', async (_case, frameSays, formSays) => {
+test('ownerReply__when_a_re_read_finds_the_server_down_during_a_confirm__then_the_confirm_stays', async () => {
   const scripted = replies(PREVIEWED, WRITTEN);
   scriptApi(scripted);
   const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
-  const framed = { ...global, provide: { ...global.provide, [FRAME_PROBLEM_SENTENCE as symbol]: computed(() => frameSays) } };
-  const form = mount(OwnerReply, { props: FORM_PROPS, global: framed });
+  const form = mount(OwnerReply, { props: FORM_PROPS, global });
   await confirmThrough(form, 'Confirm');
   scripted[TARGET_READ] = NO_ANSWER;
 
   await queryClient.invalidateQueries();
   await flushPromises();
 
-  expect([form.text().includes(SERVER_DOWN_WORDS), form.findAll('button').map((button) => button.text())]).toEqual([formSays, ['Write it', 'Back']]);
+  expect(form.findAll('button').map((button) => button.text())).toEqual(['Write it', 'Back']);
+});
+
+// The frame says the same sentence when its own reads find the server down, so the form leaves it out then.
+test.each<[string, string | undefined, boolean]>([
+  ['the frame is silent', undefined, true],
+  ['the frame says it already', problemSentence({ kind: 'server-down' }), false],
+])('ownerReply__when_a_re_read_finds_the_server_down_and_%s__then_the_form_says_so_only_where_the_frame_does_not', async (_case, frameSays, formSays) => {
+  const scripted = replies(PREVIEWED, WRITTEN);
+  scriptApi(scripted);
+  const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const framed = { ...global, provide: { ...global.provide, [FRAME_PROBLEM_SENTENCE as symbol]: computed(() => frameSays) } };
+  const form = mount(OwnerReply, { props: FORM_PROPS, global: framed });
+  await vi.waitFor(() => buttonNamed(form, 'Confirm'));
+  scripted[TARGET_READ] = NO_ANSWER;
+
+  await queryClient.invalidateQueries();
+  await flushPromises();
+
+  expect(form.text().includes(SERVER_DOWN_WORDS)).toBe(formSays);
 });
 
 test.each<[string, Door, readonly string[]]>([
