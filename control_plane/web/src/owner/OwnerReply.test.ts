@@ -295,7 +295,7 @@ test.each<[string, ScriptedReply, number]>([
   expect([page.findComponent(OwnerReply).text(), headings(page), page.findAll('button').length]).toEqual(['', [], 0]);
 });
 
-// Writes off is the edge of "access not unlocked" a cached session hides; a lock reaches the same line (T2).
+// Writes off is the edge of "access not unlocked" a cached session hides; a lock reaches its line through a refused read, tested above.
 test.each<[string, readonly ScriptedReply[], string]>([
   ['stays ended', [WRITES_OFF], '~/project/.env'],
   ['comes back', [WRITES_OFF, WRITES_ON], 'This decision waits for your approval'],  // the compose step, not the old confirm
