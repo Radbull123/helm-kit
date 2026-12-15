@@ -15,7 +15,7 @@ export type MemoryReply = Schemas['MemoryReply'];
 export type SettingsReply = Schemas['SettingsReply'];
 export type RecordKind = RecordRef['kind'];
 // The server's RecordSummary is a base class, which the document does not name; a related row and a record both are one.
-export type RecordSummary = Omit<RecordReply, 'sections' | 'answer' | 'related' | 'mentions' | 'acceptance_mentions' | 'prs'>;
+export type RecordSummary = Omit<RecordReply, 'sections' | 'answer' | 'related' | 'mentions' | 'acceptance_mentions' | 'prs' | 'brief'>;
 // The owner's target read shares the record routes' path shape but is no collection of records.
 export type RecordApiPath = Exclude<Extract<keyof paths, `/api/${string}/{record_id}`>, `/api/owner/${string}`>;
 export type RecordCollection = RecordApiPath extends `/api/${infer Collection}/{record_id}` ? Collection : never;

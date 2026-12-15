@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, JsonValue
 
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.services.memory_port import MENTIONED_IN, RELATION_OF_KIND, CreatedSource, Kind
+from harness_control_plane.services.memory_port import MENTIONED_IN, RELATION_OF_KIND, BriefReason, CreatedSource, Kind
 
 # Built from the index's own relation names, so a relation the index adds is never refused as a 500.
 RELATION_NAMES = (*RELATION_OF_KIND.values(), MENTIONED_IN)
@@ -59,6 +59,24 @@ class AnswerReply(FrozenModel):
     text: str = Field(description=WHOLE_TEXT)
 
 
+class BriefShownReply(FrozenModel):
+    state: Literal["shown"]
+    file: str
+    anchor: str
+    text: str = Field(description="From the heading line that holds the anchor to the next heading as high. " + WHOLE_TEXT)
+
+
+class BriefUnresolvedReply(FrozenModel):
+    state: Literal["unresolved"]
+    file: str = Field(description="The file the pointer names, else the value as written.")
+    anchor: str = Field(description="The anchor the pointer names, else empty.")
+    module: str = Field(description="The module whose domain folder the pointer must name; empty when a question names none.")
+    reason: BriefReason
+
+
+BriefReply = Annotated[BriefShownReply | BriefUnresolvedReply, Field(discriminator="state")]
+
+
 class RecordReply(RecordSummary):
     sections: list[Section]
     answer: AnswerReply | None
@@ -67,6 +85,8 @@ class RecordReply(RecordSummary):
     acceptance_mentions: list[AcceptanceRef] = Field(description="The acceptance ids the record's own texts name that another task "
                                                                  "holds, each with that task; an id the record holds itself is left out.")
     prs: list[int]
+    brief: BriefReply | None = Field(description="The brief the record's own pointer names: its text, or why it cannot be shown; "
+                                                 "null only when the record has no brief key. Display context: no owner reply binds to it.")
 
 
 class CollectionReply(FrozenModel):

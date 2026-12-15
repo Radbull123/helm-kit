@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from harness_control_plane.memory.briefs import BRIEF_KEY, BriefReader, question_module
 from harness_control_plane.memory.created import FeatureDates
 from harness_control_plane.memory.rectag import own_tag_of
 from harness_control_plane.memory.redact import scrub, scrub_value
@@ -173,6 +174,8 @@ def tasks_of_roadmap(roadmap_path: Path) -> list[Record]:
         if not isinstance(feature, dict) or not feature.get("id"):
             continue
         front: dict[str, Any] = {key: scrub_value(feature.get(key)) for key in TASK_KEYS}
+        if BRIEF_KEY in feature:  # only a key present carries a brief, even null or ""
+            front[BRIEF_KEY] = scrub_value(feature[BRIEF_KEY])
         goal = goals.get(feature.get("iteration"))
         front["iteration_goal"] = scrub(str(goal)) if goal else None
         title = scrub(str(feature.get("title") or ""))
@@ -213,10 +216,14 @@ def read_all(memory: Path, feature_dates: FeatureDates | None = None, memo: File
     def records_of(sources_of_kind: list[Source]) -> list[Record]:
         return [memo.read(source.location, partial(read_source_record, source)) for source in sources_of_kind]
 
-    tasks = [task for source in sources["roadmap"] for task in memo.read(source.location, partial(tasks_of_roadmap, source.path))]
+    briefs = BriefReader(memory, memo, sources["domain"])
+    # A task's own module is the folder its roadmap sits in, so each roadmap's tasks are resolved with that folder.
+    tasks = [briefs.with_brief(task, source.module_hint) for source in sources["roadmap"]
+             for task in memo.read(source.location, partial(tasks_of_roadmap, source.path))]
     evidence = records_of(sources["evidence"])
     found = with_created_dates(tasks, evidence, (feature_dates or FeatureDates()).of(memory))
-    for kind in ("question", "decision", "escalation"):
+    found += [briefs.with_brief(question, question_module(question)) for question in records_of(sources["question"])]
+    for kind in ("decision", "escalation"):
         found += records_of(sources[kind])
     found += evidence
     found += records_of(sources["action"])

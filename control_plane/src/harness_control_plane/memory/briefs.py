@@ -4,10 +4,22 @@ opened only at the exact real path the pointer names inside the memory's real ro
 
 from __future__ import annotations
 
+import json
+import os
 import re
+from functools import partial
+from pathlib import Path
+
+from pydantic import BaseModel
 
 from harness_control_plane.memory.redact import scrub
-from harness_control_plane.models import FrozenModel
+from harness_control_plane.memory.sources import FileMemo, Source
+from harness_control_plane.services.memory_port import Brief, BriefReason, BriefShown, BriefUnresolved, Record
+
+BRIEF_KEY = "brief"
+MODULES_FOLDER = "modules"
+DOMAIN_FOLDER = "domain"
+POINTER = re.compile(r"modules/(?P<module>[^/]+)/domain/(?P<name>[^/]+\.md)#(?P<anchor>[^#]+)")
 
 # A CommonMark ATX heading line; group 1's length is its level.
 HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]|$)")
@@ -31,8 +43,8 @@ def fence_closer(line: str) -> re.Pattern[str] | None:
     return re.compile(rf" {{0,3}}{re.escape(run[0])}{{{len(run)},}}[ \t]*")
 
 
-class HeadingBrief(FrozenModel):
-    """A heading line whose anchors opened a brief: one text, shared by every anchor on that line."""
+class HeadingBrief(BaseModel):
+    """A heading line whose anchors opened a brief: one text, shared by every anchor on that line, its lines growing as the scan reads on."""
 
     level: int
     anchors: list[str]
@@ -76,3 +88,68 @@ def sections_of(text: str) -> dict[str, str]:
     for brief in every_brief:
         finished.update(dict.fromkeys(brief.anchors, finished_text(brief.lines)))
     return finished
+
+
+def read_sections(real_path: str) -> dict[str, str]:
+    """Opened at its real path; a link put at that name after the check is not followed, and a folder raises."""
+    with open(real_path, encoding="utf-8", errors="replace", opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW)) as domain_file:
+        return sections_of(domain_file.read())
+
+
+def unresolved(file: str, anchor: str, own_module: str, reason: BriefReason) -> BriefUnresolved:
+    return BriefUnresolved(state="unresolved", file=file, anchor=anchor, module=scrub(own_module), reason=reason)
+
+
+def question_module(question: Record) -> str:
+    """A question's own module is its module field when that is text; a list, or no field, names none."""
+    module = question.front.get("module")
+    return module if isinstance(module, str) else ""
+
+
+class BriefReader:
+    """One load's domain files, keyed as a pointer names them, read through the load's memo; read_all passes each record's
+    own module where it knows it."""
+
+    def __init__(self, memory: Path, memo: FileMemo, domain_sources: list[Source]) -> None:
+        self.real_root = os.path.realpath(memory)
+        self.memo = memo
+        self.locations = {f"{MODULES_FOLDER}/{source.module_hint}/{DOMAIN_FOLDER}/{os.path.basename(source.location)}": source.location
+                          for source in domain_sources}
+
+    def with_brief(self, record: Record, own_module: str) -> Record:
+        """Only an absent key means no brief; a key present, even null or empty, resolves or says why it does not."""
+        if BRIEF_KEY not in record.front:
+            return record
+        return record.model_copy(update={"brief": self.brief_of(record.id, record.front[BRIEF_KEY], own_module)})
+
+    def brief_of(self, record_id: str, value: object, own_module: str) -> Brief:
+        if not isinstance(value, str):
+            return unresolved(json.dumps(value), "", own_module, "elsewhere")
+        pointer = POINTER.fullmatch(value)
+        if pointer is None:
+            return unresolved(value, "", own_module, "elsewhere")
+        name, anchor = pointer["name"], pointer["anchor"]
+        file = f"{MODULES_FOLDER}/{pointer['module']}/{DOMAIN_FOLDER}/{name}"
+        if pointer["module"] != own_module or anchor != record_id:
+            return unresolved(file, anchor, own_module, "elsewhere")
+        sections = self.sections_in(file, own_module, name)
+        if sections is None:
+            return unresolved(file, anchor, own_module, "no-file")
+        text = sections.get(anchor)
+        if text is None:
+            return unresolved(file, anchor, own_module, "no-anchor")
+        if not text:
+            return unresolved(file, anchor, own_module, "empty")
+        return BriefShown(state="shown", file=file, anchor=anchor, text=text)
+
+    def sections_in(self, file: str, own_module: str, name: str) -> dict[str, str] | None:
+        """None unless the listed file's real path is exactly the one the pointer names inside the real root; an error is
+        never kept in the memo."""
+        location = self.locations.get(file)
+        real_path = os.path.join(self.real_root, MODULES_FOLDER, own_module, DOMAIN_FOLDER, name)
+        if location is None or os.path.realpath(location) != real_path:
+            return None
+        try:
+            return self.memo.read(location, partial(read_sections, real_path))
+        except OSError:
+            return None
