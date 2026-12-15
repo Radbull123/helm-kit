@@ -75,6 +75,8 @@ Note `mergeable` and `mergeStateStatus` now — `CONFLICTING` / `DIRTY` is frequ
 
 Split the file list into production files and test files (by the test-file naming in `helm:test-policy`'s profile, else the stack's usual pattern) and give each sub-agent its own half as explicit scope, plus the whole list for context. Overlap wastes tokens and produces duplicate findings you then have to de-duplicate by hand.
 
+Then match the whole list against the UI paths the profile's **Project brief** names under **Review lanes** (each a folder prefix or a glob). A match means the design lane applies: A.1 scores it and Step 3b passes `--design`. No such heading, or no match, means no design lane.
+
 ## Step 2 — Dispatch both passes in parallel
 
 Send both `Agent` calls in a **single message** so they run concurrently. On a 30-file PR each takes 7–14 minutes; sequential doubles the wall clock for no gain.
@@ -117,6 +119,18 @@ If the stats predate the head, say the tier has not run *at this revision* and n
 
 > *Profile section **Standing checks** adds to Appendix B with this project's own checks: the failure modes its tools and deploy order make recurrent. It does not shorten Appendix B, and a check a project has no use for is skipped by saying so.*
 
+## Step 3b — Fold the lanes
+
+Join both passes' lanes tables (Appendix C) into one table under one header. A score changes only when Step 3 overturned the finding behind it, and its reason then says so. Fold the table with the script of `helm:ai-development-workflow`, the skill whose `profile.md` this command reads; `<workflow-skill-dir>` is that skill's folder:
+
+```bash
+python3 -I <workflow-skill-dir>/scripts/review_lanes.py [--design] <<'EOF'
+<the joined table>
+EOF
+```
+
+Pass `--design` only when Step 1 matched a UI path. Keep the output verbatim. `verdict: changes needed` makes the review's verdict `request changes`; `a person must look` leaves the verdict to the findings, and the report says a person must look before a merge. Under `--code-only` or `--tests-only` one pass's lanes are always missing: skip the fold, and say so where the `### Lanes` section would stand.
+
 ## Step 4 — Triage by what actually breaks
 
 "Blocker" gets overused, and an inflated blocker list trains the author to skim. Sort each surviving finding into one of three buckets and say which:
@@ -131,7 +145,7 @@ The third bucket is where over-claiming happens. Before calling a finding a bloc
 
 ## Step 5 — Report
 
-Lead with the verdict. State both SHAs. Then blockers, then the rest, then what you checked and found clean — that last part is what tells the author which of their own worries they can drop. When a feature was found, end with the For Helm block.
+Lead with the verdict, never looser than Step 3b's fold. State both SHAs. Then blockers, then the rest, then what you checked and found clean — that last part is what tells the author which of their own worries they can drop. When a feature was found, end with the For Helm block.
 
 ```
 ## Combined review: #<pr> <title>
@@ -140,6 +154,10 @@ Lead with the verdict. State both SHAs. Then blockers, then the rest, then what 
 
 Baseline `origin/main` @ <BASE>. Head <HEAD_SHA>. <N> files, +X/-Y. <mergeable state if not clean>.
 Feature: <feature-id> — <title> (module <module>)    [or: Ticket: <id> — <title>, or: Feature and ticket: none found]
+
+### Lanes
+
+<the joined lanes table, then the script's output verbatim>
 
 ### Blockers — <verified how>
 
@@ -276,7 +294,10 @@ first, prose in the style the profile's Review output set, bold **Risk:**/**Fix:
 header counts line, plus an overall verdict. End with one line
 per acceptance item (pass / fail / not shown, with the file:line that decides it) when a
 feature is given, then two explicit lists: what you VERIFIED by reading code, and what you
-INFERRED without verifying.
+INFERRED without verifying. Last, the lanes table of Appendix C, one row each for goal,
+architecture, correctness and conventions<, and design: only when Step 1 matched a UI path>,
+scored on these scales (Appendix C, pasted):
+<Appendix C>
 ```
 
 ### A.2 — Test quality
@@ -316,6 +337,10 @@ ANSWER THESE:
    names the tiers and their commands)? Check whether CI ran them AT THE HEAD
    SHA — compare any CI summary comment's updated_at against the head commit
    date, and check `gh run list --branch <headRefName>`.
+
+End with the lanes table of Appendix C, one row for tests, scored on these scales
+(Appendix C, pasted):
+<Appendix C>
 ```
 
 ## Appendix B — standing repository checks
@@ -327,3 +352,27 @@ Run these whenever the diff touches the migrations directory or a schema file. T
 If the PR adds a migration, check it against the base branch's migration history before accepting it. It must not reuse a number or key the base branch already took, and it must order after the base branch's newest migration by whatever rule the migration tool applies. A tool that applies only migrations newer than the last applied one skips an older one with no error, so an ordering fault can be silent.
 
 Where migrations run ahead of the application build, a destructive change (a dropped or retyped column) goes live while the old code still runs. Before calling that a blocker, check whether the base branch still reads the column, whether it is nullable, and whether the data is recoverable on rollback. When it bites, land the code first and the drop in a follow-up PR after the deploy is confirmed live.
+
+## Appendix C — review lanes and their scales
+
+Each lane gets a quality and a risk from 1 to 5, with one reason each. A.1 scores design only when Step 1 matched a UI path. The documents a lane reads come from the profile's **Project brief**.
+
+| Lane | Pass | Question |
+|---|---|---|
+| goal | A.1 | Is the problem real; does the change match the acceptance and the documented decisions, with no duplicate work and no scope creep? |
+| architecture | A.1 | Is each part where the project's structure puts it, with one responsibility, reused before built? |
+| correctness | A.1 | Is it right on every path, failures and the project's sensitive areas first? |
+| conventions | A.1 | Does it follow the Project brief and `code-style`, formatter-owned formatting excluded? |
+| design | A.1 | Does it follow the design system the Project brief names? |
+| tests | A.2 | Do the tests meet `helm:test-policy`? |
+
+- quality: 5 merge as-is · 4 merge, only nits · 3 merge after small fixes · 2 do not merge, a real defect · 1 do not merge, wrong approach;
+- risk: 1 no production effect · 2 fails loudly, trivially reverted · 3 visible bug in one flow · 4 quietly incorrect for a while, recoverable · 5 silent and irreversible.
+
+Return the scores in exactly this table, one row per lane:
+
+| Lane | Quality | Why | Risk | Why |
+|---|---|---|---|---|
+| correctness | 4 | one nit in the error text | 2 | a wrong path fails loudly |
+
+Each cell is stripped of spaces and nothing else: a lane or score cell is bare (no backticks, no bold), a score is one whole number from 1 to 5, and a reason may hold any text but `|`.
