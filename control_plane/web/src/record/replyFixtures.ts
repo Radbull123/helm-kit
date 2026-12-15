@@ -4,7 +4,7 @@ import type { RecordKind, RecordReply, RelatedRecord } from '../api/resources';
 export function reply(kind: RecordKind, fields: Readonly<Record<string, unknown>>, overrides: Partial<RecordReply> = {}): RecordReply {
   return {
     id: 'X-9001', kind, module: 'billing', title: null, statement: null, status: null, recorded_at: null, created_at: null, created_source: 'none',
-    settled_by: null, fields: { ...fields }, sections: [], answer: null, related: [], mentions: [], acceptance_mentions: [], prs: [], ...overrides,
+    settled_by: null, fields: { ...fields }, sections: [], answer: null, related: [], mentions: [], acceptance_mentions: [], prs: [], checklist: null, ...overrides,
   };
 }
 

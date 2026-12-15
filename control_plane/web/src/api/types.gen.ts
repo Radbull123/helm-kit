@@ -490,6 +490,31 @@ export interface components {
              */
             text: string;
         };
+        /** ChecklistItemReply */
+        ChecklistItemReply: {
+            /** @description The evidence that decides the state: the latest for the item at the feature's artifact_rev, in the order harness complete reads them; null when missing. */
+            deciding: components["schemas"]["EvidenceRunReply"] | null;
+            /**
+             * Id
+             * @description The item's acceptance id, the criterion harness complete checks.
+             */
+            id: string;
+            /**
+             * Older
+             * @description Every other evidence record for the item in the feature's module, at any revision, newest first.
+             */
+            older: components["schemas"]["EvidenceRunReply"][];
+            /**
+             * State
+             * @description pass, fail, inconclusive or missing, as harness complete reports the item at the feature's artifact_rev; a failing item takes the result its deciding evidence writes.
+             */
+            state: string;
+            /**
+             * Text
+             * @description The acceptance item whole, as the feature writes it.
+             */
+            text: string;
+        };
         /** CliPreview */
         CliPreview: {
             /**
@@ -585,6 +610,26 @@ export interface components {
             /** Items */
             items: components["schemas"]["RecordReply"][];
         };
+        /** EvidenceRunReply */
+        EvidenceRunReply: {
+            /**
+             * Artifact Rev
+             * @description The revision the evidence checked, as it writes it.
+             */
+            artifact_rev: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "question" | "decision" | "escalation" | "evidence" | "action";
+            /**
+             * Result
+             * @description pass, fail or inconclusive, as the evidence writes it.
+             */
+            result: string | null;
+        };
         JsonValue: unknown;
         /** LockForm */
         LockForm: {
@@ -672,6 +717,11 @@ export interface components {
              */
             acceptance_mentions: components["schemas"]["AcceptanceRef"][];
             answer: components["schemas"]["AnswerReply"] | null;
+            /**
+             * Checklist
+             * @description A task's checklist, one row per acceptance item with an id, worked out by the rule harness complete uses; given only at the task's own address with checklist=true, and null otherwise, for every other kind, and when harness cannot work through the feature's records.
+             */
+            checklist: components["schemas"]["ChecklistItemReply"][] | null;
             /** Created At */
             created_at: string | null;
             /**
@@ -2401,7 +2451,10 @@ export interface operations {
     };
     task_record_api_tasks__record_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Work out the task's checklist by the rule harness complete uses. */
+                checklist?: boolean;
+            };
             header?: never;
             path: {
                 record_id: string;

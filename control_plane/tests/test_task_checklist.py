@@ -3,19 +3,26 @@ memory, every expected verdict written by hand from the fixture's files, never c
 
 from __future__ import annotations
 
+from http import HTTPStatus
 from pathlib import Path
 
+import pytest
+from fastapi.testclient import TestClient
+
+from control_plane.tests.control_plane_runs import MEMORY_FOLDER, api_client, memory_locations
 from control_plane.tests.record_memory import record_text
 from kit.tests.roadmap_runs import MODULE, feature, harness_project, roadmap, roadmap_text, run_harness
 
 FEATURE_ID = "BIL-971"
 # Invented 40-hex revisions: the feature's head, and two it moved on from.
 HEAD_REV, OLD_REV, OLDER_REV = "aa11" * 10, "bb22" * 10, "cc33" * 10
-ITEMS = [f"AC-BIL-{number}: The invoice keeps rule {number}" for number in range(1, 7)]
-# EV number, criterion, artifact_rev, result: one item per state, in the order harness complete reads them.
+ITEMS = [f"AC-BIL-{number}: The invoice keeps rule {number}" for number in range(1, 8)]
+# EV number, criterion, artifact_rev, result: one item per state, in the order harness complete reads them. AC-BIL-6 and
+# AC-BIL-7 each hold a pass and a fail at the head, in opposite orders, so only "the latest decides" gives both verdicts.
 EVIDENCE = [(9701, "AC-BIL-1", OLD_REV, "fail"), (9702, "AC-BIL-1", HEAD_REV, "pass"), (9703, "AC-BIL-2", HEAD_REV, "fail"),
             (9704, "AC-BIL-3", HEAD_REV, "inconclusive"), (9705, "AC-BIL-5", OLDER_REV, "pass"), (9706, "AC-BIL-5", OLD_REV, "fail"),
-            (9707, "AC-BIL-6", HEAD_REV, "fail"), (9708, "AC-BIL-6", HEAD_REV, "pass")]
+            (9707, "AC-BIL-6", HEAD_REV, "fail"), (9708, "AC-BIL-6", HEAD_REV, "pass"), (9710, "AC-BIL-7", HEAD_REV, "pass"),
+            (9711, "AC-BIL-7", HEAD_REV, "fail")]
 CHECKLIST_FEATURE = feature(FEATURE_ID, status="in_progress", artifact_rev=HEAD_REV, acceptance=ITEMS)
 CHECKLIST_FILES = {
     "STANDARD.md": "# STANDARD\n",
@@ -28,11 +35,36 @@ CHECKLIST_FILES = {
 COMPLETE_REPORT = (
     "passed: ['AC-BIL-1', 'AC-BIL-6']\n"
     "missing: ['AC-BIL-4', 'AC-BIL-5']\n"
-    "failing: ['AC-BIL-2 (fail)', 'AC-BIL-3 (inconclusive)']\n"
+    "failing: ['AC-BIL-2 (fail)', 'AC-BIL-3 (inconclusive)', 'AC-BIL-7 (fail)']\n"
     "passes_review: false\n"
     "status: in_progress\n"
 )
 NOT_COMPLETE_EXIT = 1
+# Each item's state and the evidence that decides it, by hand from EVIDENCE: the latest at the head, none for a missing item.
+EXPECTED_ROWS = [("AC-BIL-1", "pass", "EV-billing-9702"), ("AC-BIL-2", "fail", "EV-billing-9703"), ("AC-BIL-3", "inconclusive", "EV-billing-9704"),
+                 ("AC-BIL-4", "missing", None), ("AC-BIL-5", "missing", None), ("AC-BIL-6", "pass", "EV-billing-9708"),
+                 ("AC-BIL-7", "fail", "EV-billing-9711")]
+# Each item's other evidence, newest first, as (id, revision, result), by hand from EVIDENCE.
+EXPECTED_FOLDS = {"AC-BIL-1": [("EV-billing-9701", OLD_REV, "fail")], "AC-BIL-2": [], "AC-BIL-3": [], "AC-BIL-4": [],
+                  "AC-BIL-5": [("EV-billing-9706", OLD_REV, "fail"), ("EV-billing-9705", OLDER_REV, "pass")],
+                  "AC-BIL-6": [("EV-billing-9707", HEAD_REV, "fail")], "AC-BIL-7": [("EV-billing-9710", HEAD_REV, "pass")]}
+SIBLING_ID = "BIL-972"
+SHIPPING = "shipping"  # sorts after billing, so the reversed search reads its roadmap first
+
+
+def checklist_of(client: TestClient, feature_id: str) -> list[dict] | None:
+    reply = client.get(f"/api/tasks/{feature_id}", params={"checklist": "true"})
+    assert reply.status_code == HTTPStatus.OK, reply.text
+    return reply.json()["checklist"]
+
+
+def rows_of(client: TestClient, feature_id: str) -> list[tuple] | None:
+    checklist = checklist_of(client, feature_id)
+    return None if checklist is None else [(row["id"], row["state"], row["deciding"] and row["deciding"]["id"]) for row in checklist]
+
+
+def page_client(project: Path) -> TestClient:
+    return api_client(memory_locations(project, project / MEMORY_FOLDER))
 
 
 def test_task_checklist__when_its_items_are_in_every_state__then_the_page_and_harness_complete_give_the_same_verdicts(
@@ -41,5 +73,31 @@ def test_task_checklist__when_its_items_are_in_every_state__then_the_page_and_ha
     project = harness_project(tmp_path, git_environ, CHECKLIST_FILES)
 
     completed = run_harness(project, git_environ, ["complete", MODULE, FEATURE_ID])
+    rows = rows_of(page_client(project), FEATURE_ID)
 
     assert (completed.exit_code, completed.stdout) == (NOT_COMPLETE_EXIT, COMPLETE_REPORT), completed.stderr
+    assert rows == EXPECTED_ROWS
+
+
+def test_task_checklist__when_an_item_has_other_evidence__then_its_fold_holds_it_newest_first_with_revision_and_result(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    checklist = checklist_of(page_client(harness_project(tmp_path, git_environ, CHECKLIST_FILES)), FEATURE_ID)
+
+    assert {row["id"]: [(run["id"], run["artifact_rev"], run["result"]) for run in row["older"]] for row in checklist} == EXPECTED_FOLDS
+
+
+@pytest.mark.parametrize(("extra_files", "expected"), [
+    pytest.param({f"modules/{MODULE}/evidence/EV-{MODULE}-9709.md": "A note with no front matter.\n"}, {FEATURE_ID: None},
+                 id="an evidence file with no front matter"),
+    pytest.param({f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([CHECKLIST_FEATURE, feature(SIBLING_ID, acceptance=[9])]))},
+                 {SIBLING_ID: None, FEATURE_ID: EXPECTED_ROWS}, id="a number as a sibling's acceptance item"),
+    pytest.param({f"modules/{SHIPPING}/roadmap.json": "{not json\n"}, {FEATURE_ID: EXPECTED_ROWS},
+                 id="a roadmap that is not JSON in a module searched first"),
+])
+def test_task_checklist__when_harness_cannot_work_through_some_records__then_only_the_features_they_reach_have_none(
+    tmp_path: Path, git_environ: dict[str, str], extra_files: dict[str, str], expected: dict[str, list[tuple] | None]
+):
+    client = page_client(harness_project(tmp_path, git_environ, {**CHECKLIST_FILES, **extra_files}))
+
+    assert {feature_id: rows_of(client, feature_id) for feature_id in expected} == expected

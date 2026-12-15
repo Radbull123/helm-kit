@@ -1,4 +1,4 @@
-"""The shape of every /api reply: the record as its file writes it, but for the state the server decides from other records (`status`, `settled_by`), and nothing a screen would only show."""
+"""The shape of every /api reply: the record as its file writes it, but for the state the server decides from other records (`status`, `settled_by`, a task's `checklist`), and nothing a screen would only show."""
 
 from __future__ import annotations
 
@@ -59,6 +59,22 @@ class AnswerReply(FrozenModel):
     text: str = Field(description=WHOLE_TEXT)
 
 
+class EvidenceRunReply(RecordRef):
+    artifact_rev: str | None = Field(description="The revision the evidence checked, as it writes it.")
+    result: str | None = Field(description="pass, fail or inconclusive, as the evidence writes it.")
+
+
+class ChecklistItemReply(FrozenModel):
+    id: str = Field(description="The item's acceptance id, the criterion harness complete checks.")
+    text: str = Field(description="The acceptance item whole, as the feature writes it.")
+    state: str = Field(description="pass, fail, inconclusive or missing, as harness complete reports the item at the feature's "
+                                   "artifact_rev; a failing item takes the result its deciding evidence writes.")
+    deciding: EvidenceRunReply | None = Field(description="The evidence that decides the state: the latest for the item at the "
+                                                         "feature's artifact_rev, in the order harness complete reads them; null when missing.")
+    older: list[EvidenceRunReply] = Field(description="Every other evidence record for the item in the feature's module, at any "
+                                                      "revision, newest first.")
+
+
 class RecordReply(RecordSummary):
     sections: list[Section]
     answer: AnswerReply | None
@@ -67,6 +83,10 @@ class RecordReply(RecordSummary):
     acceptance_mentions: list[AcceptanceRef] = Field(description="The acceptance ids the record's own texts name that another task "
                                                                  "holds, each with that task; an id the record holds itself is left out.")
     prs: list[int]
+    checklist: list[ChecklistItemReply] | None = Field(description="A task's checklist, one row per acceptance item with an id, worked "
+                                                                   "out by the rule harness complete uses; given only at the task's own "
+                                                                   "address with checklist=true, and null otherwise, for every other kind, "
+                                                                   "and when harness cannot work through the feature's records.")
 
 
 class CollectionReply(FrozenModel):

@@ -21,6 +21,7 @@ from harness_control_plane.api.owner_gate import OwnerGate
 from harness_control_plane.api.problems import api_openapi
 from harness_control_plane.api.routers import api_routers
 from harness_control_plane.layout import HarnessLayout
+from harness_control_plane.memory.checklist import HarnessChecklists
 from harness_control_plane.memory.reader import CachedIndexReader
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
@@ -51,6 +52,7 @@ class LaunchInputs(FrozenModel):
     origin: PublicOrigin
     layout: HarnessLayout
     owner_key: OwnerKey | None
+    checklists: HarnessChecklists
 
 
 class LaunchParts(FrozenModel):
@@ -98,7 +100,9 @@ def read_launch_inputs(settings: WebSettings | None, layout: HarnessLayout | Non
     chosen_layout = layout if layout is not None else HarnessLayout.of_this_copy()
     chosen = settings if settings is not None else WebSettings.for_copy(chosen_layout, Path.home())
     owner_key = OwnerKeySettings.from_workspace(chosen.workspace_root).owner_key()
-    return LaunchInputs(settings=chosen, origin=PublicOrigin(port=chosen.port), layout=chosen_layout, owner_key=owner_key)
+    # Arguments run left to right: an unset port is refused before harness_core is imported, as before.
+    return LaunchInputs(settings=chosen, origin=PublicOrigin(port=chosen.port), layout=chosen_layout, owner_key=owner_key,
+                        checklists=HarnessChecklists.load(chosen.memory_root))
 
 
 def assemble_launch(inputs: LaunchInputs, reader: CachedIndexReader, runner: OwnerRunner | None, clock: Callable[[], float]) -> LaunchParts:
@@ -116,8 +120,9 @@ def assemble_launch(inputs: LaunchInputs, reader: CachedIndexReader, runner: Own
                                codes=UnlockCodes(owner_key), log=log, clock=clock, origin=inputs.origin)
         chosen_runner = runner if runner is not None else CliRunner(owner_key, settings.memory_root, harness_py=inputs.layout.harness_py)
         owner_actions = OwnerActions(runner=chosen_runner, reader=reader, confirm_key=launch_keys.confirm, log=log, clock=clock)
-    return LaunchParts(settings=settings, origin=inputs.origin, reader=reader, records=RecordService(reader, settings.memory_root.name),
-                       waiting=WaitingService(reader), owner_gate=owner_gate, runner=chosen_runner, owner_actions=owner_actions)
+    return LaunchParts(settings=settings, origin=inputs.origin, reader=reader,
+                       records=RecordService(reader, settings.memory_root.name, inputs.checklists), waiting=WaitingService(reader),
+                       owner_gate=owner_gate, runner=chosen_runner, owner_actions=owner_actions)
 
 
 def providers_over(slot: LaunchSlot) -> Providers:
