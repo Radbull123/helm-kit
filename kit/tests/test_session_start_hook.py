@@ -51,14 +51,16 @@ def test_session_start__when_the_project_settings_are_broken__then_the_owner_see
     assert "wiring" in outcome.output["systemMessage"]
 
 
-# Red when, in a scratch copy, the ritual line is deleted: the `Helm's main thread` case.
-@pytest.mark.parametrize(("session_id", "agent_id", "told"), [
-    (HELM_SESSION_ID, None, True),
-    ("s1", None, False),
-    (HELM_SESSION_ID, "a1", False),
-], ids=["Helm's main thread", "another session", "a sub-agent of Helm"])
-def test_session_start__when_helms_main_thread_starts__then_it_is_told_to_run_the_ritual(hook_project, git_environ, session_id, agent_id, told):
-    payload = start(session_id, cwd=str(hook_project), **({"agent_id": agent_id} if agent_id else {}))
+# Red when, in a scratch copy, the ritual line is deleted: both `Helm's main thread` cases; when it is limited to
+# `source != "resume"`: the resume case.
+@pytest.mark.parametrize(("session_id", "agent_id", "source", "told"), [
+    (HELM_SESSION_ID, None, "startup", True),
+    (HELM_SESSION_ID, None, "resume", True),
+    ("s1", None, "startup", False),
+    (HELM_SESSION_ID, "a1", "startup", False),
+], ids=["Helm's main thread", "Helm's main thread, resumed", "another session", "a sub-agent of Helm"])
+def test_session_start__when_helms_main_thread_starts__then_it_is_told_to_run_the_ritual(hook_project, git_environ, session_id, agent_id, source, told):
+    payload = start(session_id, cwd=str(hook_project), source=source, **({"agent_id": agent_id} if agent_id else {}))
     context = run_hook(hook_project, SESSION_START_HOOK, payload, git_environ).output["hookSpecificOutput"]["additionalContext"]
     assert ("helm-ritual" in context) is told
 
