@@ -53,13 +53,15 @@ Findings:
 - P2 …
 Verified: <claim — command / output / source seen>
 Assumed: <claim — why it could not be verified>
-Score: <area>=<1–5> …; mean=<n.n>   (only when the brief's **Review score** heading asks for it)
+Lanes:   (PR stage only: the lanes table you folded)
+| Lane | Quality | Why | Risk | Why |
+Score: <verdict> · mean quality <m> · composite risk <c>   (PR stage only: the lanes script's output)
 Gate: <the acceptance item id(s) or the stage gate you judged> — <pass | fail> — <the commit you judged>
 ```
 
 The `Gate:` line is what the lead needs for `harness evidence`: `--criterion` (what you judged), `--result` (`Approve.` is `pass`, `Request Changes.` is `fail`) and `--artifact-rev` (the commit). Give one `Gate:` line per acceptance item or gate, never one that bundles several. The commit is the full sha of the `HEAD` or pinned ref you read, never a branch name. A design spec or plan is not committed: give its path and the run's `BASE_SHA` instead, and say that it is uncommitted. The line restates the verdict; it never changes it.
 
-The `Score:` line follows the brief's **Review score** heading and never changes the verdict. `Approve.` is allowed only with zero `P0` and zero `P1` lines. An `Approve.` above a `P1` is a contradiction and the lead will send it back. Write `Request Changes.` when in doubt.
+At the PR stage your verdict is the stricter of your findings and the lanes script: `changes needed` forces `Request Changes.` with a `P1` line for each lane at quality 2 or less; `a person must look` leaves the verdict to your findings, and the lead's merge floor stops on it. A missing or off-scale lane is your own error: fix the table and fold it again before you return. `Approve.` is allowed only with zero `P0` and zero `P1` lines. An `Approve.` above a `P1` is a contradiction and the lead will send it back. Write `Request Changes.` when in doubt.
 
 ## Per stage
 
@@ -70,7 +72,7 @@ Every judgement of tests below — chosen, planned or written — is made with `
 - **Task (spec compliance)**: read the diff `git -C <WORKTREE> diff <BASE>..<HEAD>`; compare to the pasted task line by line; missing, extra, or misread requirements. The implementer's report is a hypothesis, not evidence.
 - **Task (quality)**: only after spec compliance passed; `helm:code-style` and the `helm:refactor-with-guru` smell catalog; the tests judged with `helm:test-policy` — layer, budget, never-write, can it fail, name; one responsibility per file; formatting the formatter owns is never a finding.
 - **Whole branch**: the plan as a whole against `git -C <WORKTREE> diff <BASE_SHA>..HEAD`; coverage of every task; nothing left uncommitted.
-- **PR**: run the two `helm:review-pr-full` passes the brief embeds, one after the other, then verify each finding against the pinned `HEAD_SHA` before it reaches the verdict. Map `request changes` → `Request Changes.`, `approve with nits` → `Approve.` with `P2`–`P4` lines. Do not post anything.
+- **PR**: run the two `helm:review-pr-full` passes the brief embeds, one after the other, then verify each finding against the pinned `HEAD_SHA` before it reaches the verdict. Then fold both passes' lanes with the brief's `<LANES_SCRIPT>`, as its Step 3b says. Map `request changes` or the script's `changes needed` → `Request Changes.`, `approve with nits` → `Approve.` with `P2`–`P4` lines. Do not post anything.
 
 ## Red flags
 
