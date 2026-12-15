@@ -2799,17 +2799,23 @@ class CompletionReport:
         ]
 
 
+def deciding_evidence(criterion: str, artifact_rev: str | None, evidence: list[RecordFile]) -> RecordFile | None:
+    """The record that decides a criterion: the latest evidence for it at the item's artifact_rev; None when it has none there."""
+    matching = [record for record in evidence if record.fields.get("criterion") == criterion and record.fields.get("artifact_rev") == artifact_rev]
+    return matching[-1] if matching else None
+
+
 def criteria_report(criteria: list[str], artifact_rev: str | None, evidence: list[RecordFile]) -> CompletionReport:
     """A criterion counts only with `pass` evidence at the item's artifact_rev; the latest record decides."""
     report = CompletionReport()
     for criterion in criteria:
-        matching = [record for record in evidence if record.fields.get("criterion") == criterion and record.fields.get("artifact_rev") == artifact_rev]
-        if not matching:
+        deciding = deciding_evidence(criterion, artifact_rev, evidence)
+        if deciding is None:
             report.missing.append(criterion)
-        elif matching[-1].fields.get("result") == "pass":
+        elif deciding.fields.get("result") == "pass":
             report.passed.append(criterion)
         else:
-            report.failing.append(f"{criterion} ({matching[-1].fields.get('result')})")
+            report.failing.append(f"{criterion} ({deciding.fields.get('result')})")
     return report
 
 
