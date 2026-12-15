@@ -17,12 +17,14 @@ from kit.tests.helm_kit_runs import REPOSITORY_ROOT
 LANES_SCRIPT = REPOSITORY_ROOT / "core" / "skills" / "ai-development-workflow" / "scripts" / "review_lanes.py"
 LANES = ("goal", "architecture", "correctness", "conventions", "tests")
 WITH_DESIGN = (*LANES, "design")
-HEADER = "| Lane | Quality | Why | Risk | Why |\n|---|---|---|---|---|\n"
+HEADER_ROW = "| Lane | Quality | Why | Risk | Why |"
+HEADER = HEADER_ROW + "\n|---|---|---|---|---|\n"
+SWAPPED_HEADER = "| Lane | Risk | Why | Quality | Why |"
 GOOD_QUALITY, LOW_RISK = "4", "2"
 APPROVE, CHANGES_NEEDED, PERSON = "approve", "changes needed", "a person must look"
 EXIT_APPROVED, EXIT_NOT_APPROVED = 0, 1
 # The lead re-runs the fold on the Lanes: block as pasted: prose around it, indented, CRLF, no header, no end pipe.
-PASTED_LOOSELY = "Lanes:\r\n" + "".join(f"  | {lane} | 4 | fine | 2 | loud\r\n" for lane in LANES) + "Score: …\r\n"
+PASTED_LOOSELY = "Lanes:\r\n  " + HEADER_ROW.removesuffix("|") + "\r\n" + "".join(f"  | {lane} | 4 | fine | 2 | loud\r\n" for lane in LANES) + "Score: …\r\n"
 PIPE_IN_A_REASON = "| tests | 4 | covers the rule | 2 | fails loudly | or not |\n"
 
 
@@ -67,6 +69,8 @@ def assert_folded(folded: CommandResult, verdict: str, named: Sequence[str]) -> 
         (lanes_table(), [], APPROVE, []),
         (lanes_table(WITH_DESIGN), ["--design"], APPROVE, []),
         (PASTED_LOOSELY, [], APPROVE, []),
+        (lanes_table().replace(HEADER_ROW, SWAPPED_HEADER), [], PERSON, ["header"]),
+        (lanes_table().removeprefix(HEADER).replace("|---|---|---|---|---|\n", ""), [], PERSON, ["header"]),
     ],
     ids=[
         "tests missing",
@@ -78,6 +82,8 @@ def assert_folded(folded: CommandResult, verdict: str, named: Sequence[str]) -> 
         "five lanes",
         "six with design",
         "pasted loosely",
+        "swapped header",
+        "no header",
     ],
 )
 def test_lanes_fold__when_the_lanes_are_not_the_expected_ones_once_each__then_a_person_must_look(
@@ -112,8 +118,17 @@ def test_lanes_fold__when_a_score_cell_is_not_exactly_1_to_5__then_a_person_must
         (lanes_table(LANES[:4], correctness=("2", "2")), CHANGES_NEEDED, ["correctness", "tests"]),
         (lanes_table(correctness=("2", "4"), tests=("4", "4")), CHANGES_NEEDED, ["correctness", "tests"]),
         (lanes_table(correctness=("2", "6")), CHANGES_NEEDED, ["correctness"]),
+        (lanes_table(WITH_DESIGN, design=("1", "2")), PERSON, ["design"]),
     ],
-    ids=["quality 2", "quality 3", "quality 1", "and tests missing", "and composite risk 5", "and risk off-scale"],
+    ids=[
+        "quality 2",
+        "quality 3",
+        "quality 1",
+        "and tests missing",
+        "and composite risk 5",
+        "and risk off-scale",
+        "design row at quality 1 not expected",
+    ],
 )
 def test_lanes_fold__when_a_valid_lane_quality_is_2_or_less__then_changes_are_needed_whatever_else_holds(
     table, verdict, named
