@@ -61,7 +61,13 @@ def test_listing_command__when_a_record_file_cannot_be_read__then_it_is_refused_
     assert TRACEBACK not in refused.stderr, refused.stderr
 
 
-@pytest.mark.parametrize("arguments", [["status", MODULE], ["feature", MODULE, "BIL-001", "--label", "csv"]])
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        pytest.param(["status", MODULE], id="status"),
+        pytest.param(["feature", MODULE, "BIL-001", "--label", "csv"], id="feature write"),
+    ],
+)
 def test_module_command__when_its_roadmap_is_json_but_not_an_object__then_it_is_refused_naming_the_file(tmp_path, git_environ, arguments):
     project = harness_project(tmp_path, git_environ, memory_files({ROADMAP_FILE: NOT_AN_OBJECT}))
 
