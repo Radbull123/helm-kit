@@ -15,7 +15,7 @@ const NOTES: Readonly<Record<UnresolvedBrief['reason'], (brief: UnresolvedBrief,
   elsewhere: (brief, recordId) => (brief.module === ''
     ? `this question's module field does not name one module, so ${pointerWords(brief)} cannot name a domain folder; set module to one folder name under modules/.`
     : `${pointerWords(brief)} does not name this record's brief; write it as modules/${brief.module}/domain/<file>.md#${recordId}.`),
-  'no-file': (brief) => `${brief.file} is not a readable file in modules/${brief.module}/domain/, so its anchor ${brief.anchor} cannot be read; write the file there, or point brief at one that exists.`,
+  'no-file': (brief) => `${brief.file} is not a readable file in modules/${brief.module}/domain/, so its anchor ${brief.anchor} cannot be read; write it there as a plain file (INDEX.md and links do not count), or point brief at one that exists.`,
   'no-anchor': (brief) => `${brief.file} has no heading line holding <a id="${brief.anchor}"></a>; put that anchor in the heading line of the brief.`,
   empty: (brief) => `the heading holding <a id="${brief.anchor}"></a> in ${brief.file} has no text; write the brief under that heading.`,
 };

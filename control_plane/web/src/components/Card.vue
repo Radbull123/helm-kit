@@ -17,6 +17,8 @@ const props = defineProps<{ card: CardModel; scrolling?: boolean }>();
 const bodyAttributes = computed(() => (props.scrolling
   ? { class: [CARD_BODY_LOOK, CARD_BODY_SCROLL_LOOK], tabindex: 0, role: 'region', 'aria-label': `Text of ${props.card.id}` }
   : { class: CARD_BODY_LOOK }));
+// The small capitals of the card's kind row and of its Brief label.
+const LABEL_LOOK = 'text-[11px] font-semibold uppercase tracking-[.06em] text-faint';
 // A board card shows the brief's first lines as flowing text; a hover card shows it whole, as written, inside its scrolling body.
 const BRIEF_CLAMPED_LOOK = 'm-0 whitespace-normal line-clamp-4';
 const BRIEF_WHOLE_LOOK = 'm-0 whitespace-pre-wrap wrap-anywhere';
@@ -24,7 +26,7 @@ const BRIEF_WHOLE_LOOK = 'm-0 whitespace-pre-wrap wrap-anywhere';
 
 <template>
   <article :aria-label="card.id" :class="CARD_LOOK">
-    <div class="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[.06em] text-faint">
+    <div :class="['flex items-center gap-2', LABEL_LOOK]">
       <span class="flex-none">{{ card.kind }}</span>
       <RecordLink :target="card.target" mono class="font-normal normal-case tracking-normal">{{ card.id }}</RecordLink>
       <Pri v-if="card.priority" :priority="card.priority" class="ml-auto" />
@@ -33,7 +35,7 @@ const BRIEF_WHOLE_LOOK = 'm-0 whitespace-pre-wrap wrap-anywhere';
       <div :class="CARD_TITLE_LOOK"><RecordText :text="card.title" :named="card.named" :linking="NO_PR_LINKS" /></div>
       <p v-if="card.description" class="m-0 whitespace-normal"><RecordText :text="card.description" :named="card.named" :linking="NO_PR_LINKS" /></p>
       <div v-if="card.brief" role="group" :aria-label="BRIEF_LABEL" class="flex flex-col gap-1">
-        <span class="text-[11px] font-semibold uppercase tracking-[.06em] text-faint">{{ BRIEF_LABEL }}</span>
+        <span :class="LABEL_LOOK">{{ BRIEF_LABEL }}</span>
         <p :class="scrolling ? BRIEF_WHOLE_LOOK : BRIEF_CLAMPED_LOOK">{{ card.brief }}</p>
       </div>
     </div>
