@@ -1801,6 +1801,8 @@ def roadmap_changes_by_hand(memory: Memory, roadmap_path: Path) -> list[str]:
         current = json.loads(roadmap_path.read_text())
     except (GitFailure, GitNotFound, ValueError):
         return ["the whole file"]
+    if not isinstance(committed, dict) or not isinstance(current, dict):
+        return ["the whole file"]
 
     def items_by_id(roadmap: dict) -> dict[str, object]:
         listed = {str(item.get("id")): item for kind in ("iterations", "features") for item in roadmap.get(kind) or [] if isinstance(item, dict)}
@@ -6123,7 +6125,11 @@ class DoctorRun:
             self.problem(f"{MIGRATION_MARKER} is missing, but commit {short_sha} added it as the migration marker; restore it: git checkout {short_sha} -- {MIGRATION_MARKER}")
 
     def committed_roadmap(self, repo_root: Path, commit_sha: str, roadmap_path: Path) -> Roadmap:
-        return Roadmap(roadmap_path, json.loads(run_git(repo_root, "show", f"{commit_sha}:{roadmap_path}")))
+        """A revision that is not a JSON object raises ValueError, so every reader skips it as it skips invalid JSON."""
+        data = json.loads(run_git(repo_root, "show", f"{commit_sha}:{roadmap_path}"))
+        if not isinstance(data, dict):
+            raise ValueError(f"{roadmap_path} at {commit_sha} is not a JSON object")
+        return Roadmap(roadmap_path, data)
 
     def roadmap_in_repo(self, module: str) -> tuple[Path, Path] | None:
         """The memory repo root and the module's roadmap.json relative to it, once there is a migration commit."""
@@ -6141,7 +6147,7 @@ class DoctorRun:
             located = self.roadmap_in_repo(module)
             if located:
                 repo_root, roadmap_path = located
-                with suppress(GitFailure, GitNotFound, json.JSONDecodeError):
+                with suppress(GitFailure, GitNotFound, ValueError):
                     self.migrated_roadmaps[module] = self.committed_roadmap(repo_root, self.migration_commit(), roadmap_path)
         return self.migrated_roadmaps[module]
 
@@ -6154,7 +6160,7 @@ class DoctorRun:
                 repo_root, roadmap_path = located
                 with suppress(GitFailure, GitNotFound):
                     for commit_sha in run_git(repo_root, "log", "--format=%H", f"{self.migration_commit()}..HEAD", "--", str(roadmap_path)).split():
-                        with suppress(GitFailure, json.JSONDecodeError):
+                        with suppress(GitFailure, ValueError):
                             self.later_roadmaps[module].append(self.committed_roadmap(repo_root, commit_sha, roadmap_path))
         return self.later_roadmaps[module]
 

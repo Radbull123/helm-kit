@@ -12,8 +12,10 @@ from pathlib import Path
 import pytest
 
 from helm_kit.runner import CommandResult, ToolRunner
+from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import (
-    MEMORY_FOLDER, MODULE, OWNER, HarnessRun, harness_project, memory_files, run_harness, run_writing_nothing,
+    MEMORY_FOLDER, MODULE, OWNER, HarnessRun, feature, harness_project, memory_files, roadmap, roadmap_path, roadmap_text, run_harness,
+    run_writing_nothing,
 )
 
 UNREADABLE_DECISION = "decisions/D-T-0009.md"
@@ -29,6 +31,8 @@ TRACEBACK = "Traceback"
 NOT_AN_OBJECT = "[]\n"
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
 NOT_AN_OBJECT_PROBLEM = f"PROBLEM module {MODULE}: {ROADMAP_FILE} is not a JSON object"
+MIGRATION_MARKER = "archive/.migrated"
+DOCTOR_LAST_LINE_END = "problem(s)"
 
 
 def run_progress(project: Path, environ: Mapping[str, str], arguments: list[str]) -> CommandResult:
@@ -76,3 +80,34 @@ def test_doctor__when_the_current_roadmap_is_json_but_not_an_object__then_it_rep
     assert checked.exit_code == 1, checked
     assert any(line.startswith(NOT_AN_OBJECT_PROBLEM) for line in checked.stdout.splitlines()), checked.stdout
     assert TRACEBACK not in checked.stderr, checked.stderr
+
+
+def commit_not_an_object_then_fix_by_hand(project: Path, environ: Mapping[str, str]) -> None:
+    """HEAD holds a roadmap.json that is not an object; the file has since been put back by hand, uncommitted."""
+    fixed = roadmap_path(project).read_text()
+    roadmap_path(project).write_text(NOT_AN_OBJECT)
+    git_lines(project / MEMORY_FOLDER, environ, "commit", "--quiet", "--all", "-m", "a roadmap that is not an object")
+    roadmap_path(project).write_text(fixed)
+
+
+def test_doctor__when_a_committed_roadmap_revision_is_not_an_object__then_it_skips_it_and_runs_to_its_end(tmp_path, git_environ):
+    # The first commit adds the migration marker; a done feature makes doctor read every roadmap revision committed since.
+    migrated = roadmap_text(roadmap([feature("BIL-001", status="done")]))
+    project = harness_project(tmp_path, git_environ, memory_files({ROADMAP_FILE: migrated, MIGRATION_MARKER: ""}))
+    commit_not_an_object_then_fix_by_hand(project, git_environ)
+
+    checked = run_harness(project, git_environ, ["doctor"])
+
+    assert checked.stdout.rstrip().endswith(DOCTOR_LAST_LINE_END), checked
+    assert TRACEBACK not in checked.stderr, checked.stderr
+
+
+def test_feature_write__when_the_committed_roadmap_is_not_an_object__then_it_is_refused_as_a_hand_edit_of_the_whole_file(tmp_path, git_environ):
+    project = harness_project(tmp_path, git_environ, memory_files())
+    commit_not_an_object_then_fix_by_hand(project, git_environ)
+
+    refused = run_writing_nothing(project, git_environ, ["feature", MODULE, "BIL-001", "--label", "csv"])
+
+    assert (refused.exit_code, refused.stdout) == (1, ""), refused
+    assert all(named in refused.stderr for named in (ROADMAP_FILE, "(the whole file)")), refused.stderr
+    assert TRACEBACK not in refused.stderr, refused.stderr
