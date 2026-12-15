@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 
 from harness_control_plane.memory.redact import scrub
+from harness_control_plane.models import FrozenModel
 
 # A CommonMark ATX heading line; group 1's length is its level.
 HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]|$)")
@@ -16,6 +17,8 @@ ANCHOR_TAG = re.compile(r'<a id="([^"]+)"></a>')
 # blank line, and the title's strip() removes the rest.
 CLOSING_SEQUENCE = re.compile(r"(?:^|[ \t])#+[ \t]*$")
 BACKTICK = "`"
+# The only line endings CommonMark knows; str.splitlines() also splits on a form feed and other characters.
+LINE_ENDING = re.compile(r"\r\n|\r|\n")
 
 
 def fence_closer(line: str) -> re.Pattern[str] | None:
@@ -28,6 +31,14 @@ def fence_closer(line: str) -> re.Pattern[str] | None:
     return re.compile(rf" {{0,3}}{re.escape(run[0])}{{{len(run)},}}[ \t]*")
 
 
+class HeadingBrief(FrozenModel):
+    """A heading line whose anchors opened a brief: one text, shared by every anchor on that line."""
+
+    level: int
+    anchors: list[str]
+    lines: list[str]
+
+
 def finished_text(lines: list[str]) -> str:
     return scrub("\n".join(lines).strip())
 
@@ -35,11 +46,11 @@ def finished_text(lines: list[str]) -> str:
 def sections_of(text: str) -> dict[str, str]:
     """Each anchor a heading line outside a fenced block holds, and its brief: that heading without its marks and anchors,
     then every line up to the next such heading of the same or a higher level, or the end of the file; the first wins."""
-    finished: dict[str, str] = {}
-    lines_of: dict[str, list[str]] = {}
-    level_of: dict[str, int] = {}
+    claimed: set[str] = set()
+    every_brief: list[HeadingBrief] = []
+    open_briefs: list[HeadingBrief] = []
     closer: re.Pattern[str] | None = None
-    for line in text.splitlines():
+    for line in LINE_ENDING.split(text):
         if closer is not None:
             if closer.fullmatch(line):
                 closer = None
@@ -47,17 +58,21 @@ def sections_of(text: str) -> dict[str, str]:
             closer = opened
         elif (heading := HEADING.match(line)) is not None:
             level = len(heading.group(1))
-            for anchor in [anchor for anchor, open_level in level_of.items() if open_level >= level]:
-                finished[anchor] = finished_text(lines_of.pop(anchor))
-                del level_of[anchor]
-            for lines in lines_of.values():
-                lines.append(line)
-            # The closing #s go first, so a # the anchor stood against stays in the title as CommonMark keeps it.
-            title = ANCHOR_TAG.sub("", CLOSING_SEQUENCE.sub("", line[heading.end():])).strip()
-            for anchor in ANCHOR_TAG.findall(line):
-                if anchor not in finished and anchor not in level_of:
-                    lines_of[anchor], level_of[anchor] = [title], level
+            open_briefs = [brief for brief in open_briefs if brief.level < level]
+            for brief in open_briefs:
+                brief.lines.append(line)
+            new_anchors = [anchor for anchor in dict.fromkeys(ANCHOR_TAG.findall(line)) if anchor not in claimed]
+            if new_anchors:
+                claimed.update(new_anchors)
+                # The closing #s go first, so a # the anchor stood against stays in the title as CommonMark keeps it.
+                title = ANCHOR_TAG.sub("", CLOSING_SEQUENCE.sub("", line[heading.end():])).strip()
+                brief = HeadingBrief(level=level, anchors=new_anchors, lines=[title])
+                every_brief.append(brief)
+                open_briefs.append(brief)
             continue
-        for lines in lines_of.values():
-            lines.append(line)
-    return {**finished, **{anchor: finished_text(lines) for anchor, lines in lines_of.items()}}
+        for brief in open_briefs:
+            brief.lines.append(line)
+    finished: dict[str, str] = {}
+    for brief in every_brief:
+        finished.update(dict.fromkeys(brief.anchors, finished_text(brief.lines)))
+    return finished
