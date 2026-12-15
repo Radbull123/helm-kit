@@ -2256,6 +2256,8 @@ def build_question(memory: Memory, module: str, args: argparse.Namespace) -> Rec
     })
     if PRECEDENT_OK_TAG in normalised_tags(fields):
         fields[PRECEDENT_OK_WHY_FIELD] = args.why.strip()
+    if args.brief is not None:
+        set_optional(fields, BRIEF_FIELD, stored_brief(memory, module, question_id, args.brief))
     refuse_invalid("question", fields, f"inbox/helm/{question_id}.md")
     body = question_body(question_id, args.title or one_line(args.question), args.question, args)
     commit = CommitDetails(
@@ -2327,6 +2329,8 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
     body = question.body
     content_before = (revised_fields(question.fields, provenance, args.why, None, args.meeting), body)
     fields.update({flag: getattr(args, flag) for flag in QUESTION_METADATA_FLAGS if getattr(args, flag)})
+    if args.brief is not None:
+        set_optional(fields, BRIEF_FIELD, stored_brief(memory, module, question_id, args.brief))
     if args.tags is not None:
         if PRECEDENT_OK_TAG not in normalised_tags(question.fields):
             refuse_precedent_ok_without_why(comma_list(args.tags), args.why)
@@ -6849,7 +6853,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cmd.add_argument(
         "question_id",
         nargs="?",
-        help="an existing question of this team; with the same --question text: revise priority, category, links, tags or the recommendation; "
+        help="an existing question of this team; with the same --question text: revise priority, category, links, tags, the recommendation or the brief; "
         "new text or title needs --reword, an answered question --reopen",
     )
     ask_cmd.add_argument("--question", required=True)
@@ -6868,6 +6872,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cmd.add_argument("--checked", action="append", default=[], help="repeatable: a decision or principle already read")
     ask_cmd.add_argument("--reword", action="store_true", help="with a question id: change that question's text (stores reworded_from)")
     ask_cmd.add_argument("--reopen", action="store_true", help="with a question id: reopen an answered question (stores reopened_from)")
+    ask_cmd.add_argument("--brief", help=BRIEF_HELP)
     ask_cmd.add_argument("--approved-by", help="with a question id: the owner's active D-T on this question, needed to remove owner-only, taste, a zone tag, category security or kind authorization (stored as markers_lifted_by)")
 
     answer_cmd = commands.add_parser("answer", parents=[record_options], help="write outbox/<team>/<Q>.answered.md and archive the question; claim it first")

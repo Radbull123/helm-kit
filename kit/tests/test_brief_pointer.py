@@ -11,12 +11,14 @@ from pathlib import Path
 import pytest
 
 from kit.tests.roadmap_runs import (
-    ITERATION, MODULE, OTHER_MODULE, feature, feature_of, harness_project, memory_commit_count, memory_files, roadmap_path,
-    run_harness, run_writing_nothing,
+    ITERATION, MEMORY_FOLDER, MODULE, OTHER_MODULE, feature, feature_of, harness_project, memory_commit_count, memory_files,
+    roadmap_path, run_harness, run_writing_nothing,
 )
 
 FEATURE_CALL = ["feature", MODULE, "BIL-001"]
 ADD_NEXT_CALL = ["feature", MODULE, "next", "--add", "--iteration", ITERATION, "--title", "Export credit notes", "--why", "the next slice"]
+QUESTION = "Which day does the first invoice go out?"
+ASK_CALL = ["ask", MODULE, "--question", QUESTION, "--priority", "P2", "--category", "domain"]
 BRIEF_FILES = {
     f"modules/{MODULE}/domain/briefs.md": '# Briefs\n\n## <a id="BIL-001"></a>Brief · Send the first invoice\nIt goes out on the first working day.\n',
     f"modules/{MODULE}/domain/other.md": "# Other notes\n",
@@ -72,6 +74,7 @@ def test_feature_brief__when_none_is_given__then_the_pointer_is_taken_off_and_th
         pytest.param(FEATURE_CALL, "None", "BIL-001", id="none in another case"),
         pytest.param(ADD_NEXT_CALL, "missing.md", "BIL-003", id="a new feature"),
         pytest.param(ADD_NEXT_CALL, "", "BIL-003", id="an empty value on a new feature"),
+        pytest.param(ASK_CALL, "missing.md", "Q-billing-0002", id="a new question"),
     ],
 )
 def test_brief__when_it_names_no_file_of_the_records_domain_folder_or_another_anchor__then_it_is_refused_naming_it_and_nothing_is_written(
@@ -97,3 +100,40 @@ def test_feature_add__when_a_brief_is_given__then_the_new_feature_holds_the_poin
 
     assert (added.exit_code, added.stdout.strip()) == (0, "BIL-003"), added
     assert feature_of(project, "BIL-003") == feature("BIL-003", priority=3, title="Export credit notes", **optional_fields)
+
+
+def brief_lines(question: Path) -> list[str]:
+    return [line for line in question.read_text().splitlines() if line.startswith("brief:")]
+
+
+def body_of(question: Path) -> str:
+    return question.read_text().split("\n---\n", 1)[1]
+
+
+def revise_with_brief(project: Path, git_environ: dict[str, str], given: str):
+    return run_harness(project, git_environ, ["ask", MODULE, "Q-billing-0002", "--question", QUESTION, "--brief", given, "--why", "the brief moved"])
+
+
+def test_ask_brief__when_a_question_is_asked__then_its_pointer_carries_the_assigned_id(project, git_environ):
+    asked = run_harness(project, git_environ, [*ASK_CALL, "--brief", "briefs.md"])
+
+    assert (asked.exit_code, asked.stdout.strip()) == (0, "Q-billing-0002"), asked
+    question = project / MEMORY_FOLDER / "inbox" / "helm" / "Q-billing-0002.md"
+    assert brief_lines(question) == ['brief: "modules/billing/domain/briefs.md#Q-billing-0002"']
+
+
+def test_ask_brief__when_a_question_is_revised_with_the_same_text__then_its_pointer_changes_or_clears_without_reword(project, git_environ):
+    run_harness(project, git_environ, [*ASK_CALL, "--brief", "briefs.md"])
+    question = project / MEMORY_FOLDER / "inbox" / "helm" / "Q-billing-0002.md"
+    body = body_of(question)
+    commits_before = memory_commit_count(project, git_environ)
+    revisions = [("other.md", ['brief: "modules/billing/domain/other.md#Q-billing-0002"']), ("none", [])]
+
+    for revision_number, (given, stored) in enumerate(revisions, start=1):
+        revised = revise_with_brief(project, git_environ, given)
+        assert revised.exit_code == 0, revised
+        assert brief_lines(question) == stored
+        assert memory_commit_count(project, git_environ) == commits_before + revision_number
+
+    assert body_of(question) == body
+    assert "reworded_from" not in question.read_text()
