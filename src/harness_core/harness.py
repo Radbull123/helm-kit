@@ -235,6 +235,13 @@ OWNER_WORD_SUBJECTS = "an install, mod, plugin, extension, connector, MCP, hook,
 NO_ENVELOPE_COMMANDS = ("learn", "qa", "feature", "iteration")
 QUESTION_ID_PATTERN = re.compile(r"Q-([a-z0-9][a-z0-9-]*)-([0-9]+)")
 CLAIM_ANCHOR_PATTERN = re.compile(r'<a id="(K-[0-9]+)"></a>')
+# A brief keeps its feature's or question's id as an anchor in its heading; K- ids are claims, not briefs.
+BRIEF_ANCHOR_PATTERN = re.compile(r'<a id="((?!K-)[A-Za-z][A-Za-z0-9-]*-[0-9]+)"></a>')
+BRIEF_HEADING_PATTERN = re.compile(r" {0,3}(#{1,6})(?:[ \t]|$)")
+# A fence opens fenced code and the same marker closes it; an anchor or a heading inside one counts for nothing.
+FENCE_PATTERN = re.compile(r" {0,3}(`{3,}|~{3,})")
+# A backtick run with a backtick in its info string is inline code, not a fence (CommonMark); tildes have no such limit.
+BACKTICK = "`"
 BRIEF_POINTER_PATTERN = re.compile(r"modules/([^/#]+)/domain/([^/#]+\.md)#([^#]+)")
 BRIEF_FIELD = "brief"
 BRIEF_HELP = "a brief in modules/<m>/domain/: <file>.md, <file>.md#<this record's id> or the full path; none clears it; needs no decision"
@@ -2890,9 +2897,25 @@ def brief_problem(memory: Memory, module: str, record_id: str, pointer: object) 
     match = BRIEF_POINTER_PATTERN.fullmatch(pointer) if isinstance(pointer, str) else None
     if match is None or match.group(1) != module or match.group(3) != record_id:
         return f"brief {json.dumps(pointer)} is not modules/{module}/domain/<file>.md#{record_id}"
-    if match.group(2) not in {path.name for path in memory.domain_files(module)}:
+    real_path = memory.root.resolve() / "modules" / module / "domain" / match.group(2)
+    if match.group(2) not in {path.name for path in memory.domain_files(module)} or (memory.module_dir(module) / "domain" / match.group(2)).resolve() != real_path:
         return f"brief {pointer} names {match.group(2)}, which is no topic file of modules/{module}/domain/"
     return None
+
+
+def unfenced_lines(text: str) -> list[str]:
+    """The lines of a markdown file outside fenced code, the only ones where an anchor or a heading counts."""
+    lines: list[str] = []
+    fence: str | None = None
+    for line in text.splitlines():
+        marker = FENCE_PATTERN.match(line)
+        if fence is None and marker and not (marker.group(1).startswith(BACKTICK) and BACKTICK in line[marker.end():]):
+            fence = marker.group(1)
+        elif fence is not None and marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence) and not line[marker.end():].strip(" \t"):
+            fence = None
+        elif fence is None:
+            lines.append(line)
+    return lines
 
 
 def stored_brief(memory: Memory, module: str, record_id: str, given: str) -> str | None:
@@ -5990,6 +6013,8 @@ class DoctorRun:
         for question in questions:
             team = question.fields.get("from")
             roadmap = roadmaps.get(team)
+            if BRIEF_FIELD in question.fields:
+                self.check_brief(str(question.fields.get("module")), question.record_id, question.fields[BRIEF_FIELD])
             for item_id in as_list(question.fields.get("feature")):
                 if roadmap and item_id not in roadmap.item_ids():
                     self.problem(f"{question.record_id} names unknown feature or iteration {item_id}", team)
@@ -6004,6 +6029,24 @@ class DoctorRun:
                 ids = " and ".join(question.record_id for question in same_questions)
                 self.report.notes.append(f"module {team}: {ids} are open with the same question: {one_line(same_questions[0].section('Question'))}")
         return questions
+
+    def check_brief(self, module: str, record_id: str, pointer: object) -> None:
+        """A pointer leads to exactly one heading that holds the record's anchor, the section the Control Plane renders (STANDARD §6.9)."""
+        problem = brief_problem(self.memory, module, record_id, pointer)
+        if problem:
+            command = f"ask {module} {record_id} --question …" if QUESTION_ID_PATTERN.fullmatch(record_id) else f"feature {module} {record_id}"
+            self.problem(f"{record_id} {problem}; point it again with harness {command} --brief <file>.md, or clear it with --brief none", module)
+            return
+        file_name = BRIEF_POINTER_PATTERN.fullmatch(str(pointer)).group(2)
+        anchor = f'<a id="{record_id}"></a>'
+        domain_text = (self.memory.module_dir(module) / "domain" / file_name).read_text()
+        anchored = [line for line in unfenced_lines(domain_text) if record_id in BRIEF_ANCHOR_PATTERN.findall(line)]
+        if not anchored:
+            self.problem(f"{record_id} brief {pointer}: {file_name} has no {anchor}; write it into the brief's heading", module)
+        elif len(anchored) > 1:
+            self.problem(f"{record_id} brief {pointer}: {file_name} gives {anchor} {len(anchored)} times; keep it once, in the brief's heading", module)
+        elif not BRIEF_HEADING_PATTERN.match(anchored[0]):
+            self.problem(f"{record_id} brief {pointer}: {file_name} holds {anchor} on a line that is no heading; move it into the brief's heading", module)
 
     def note_old_claim(self, question: RecordFile) -> None:
         """A claim older than CLAIM_AGE_LIMIT may belong to a session that ended; escalated questions and held answers wait in processing/ on purpose."""
@@ -6096,6 +6139,8 @@ class DoctorRun:
                 self.problem(f"feature {feature.get('id')} does not start with the prefix {prefix}-", module)
             if feature.get("status") not in FEATURE_STATUSES:
                 self.problem(f"feature {feature.get('id')} status {feature.get('status')!r} not in {FEATURE_STATUSES}", module)
+            if BRIEF_FIELD in feature:
+                self.check_brief(module, str(feature.get("id")), feature[BRIEF_FIELD])
             if roadmap.iteration(feature.get("iteration")) is None:
                 self.problem(f"feature {feature.get('id')} names unknown iteration {feature.get('iteration')}", module)
             for linked_id in as_list(feature.get("depends_on")):

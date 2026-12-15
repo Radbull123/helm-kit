@@ -12,7 +12,7 @@ import pytest
 
 from kit.tests.roadmap_runs import (
     ITERATION, MEMORY_FOLDER, MODULE, OTHER_MODULE, feature, feature_of, harness_project, memory_commit_count, memory_files,
-    roadmap_path, run_harness, run_writing_nothing,
+    question_file, roadmap, roadmap_path, roadmap_text, run_harness, run_writing_nothing,
 )
 
 FEATURE_CALL = ["feature", MODULE, "BIL-001"]
@@ -137,3 +137,99 @@ def test_ask_brief__when_a_question_is_revised_with_the_same_text__then_its_poin
 
     assert body_of(question) == body
     assert "reworded_from" not in question.read_text()
+
+
+def pointed_memory(feature_brief: object, question_brief: str | None, domain_file: str, domain_text: str) -> dict[str, str]:
+    """The shared memory with BIL-001 and Q-billing-0001 carrying the pointers given, and one domain file of billing."""
+    pointed_feature = feature("BIL-001", **({"brief": feature_brief} if feature_brief else {}))
+    question = question_file("Q-billing-0001", MODULE, "owner-only")
+    if question_brief:
+        question = question.replace("status: open\n", f'status: open\nbrief: "{question_brief}"\n')
+    return memory_files({
+        f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([pointed_feature, feature("BIL-002", priority=2)])),
+        "inbox/helm/Q-billing-0001.md": question,
+        f"modules/{MODULE}/domain/{domain_file}": domain_text,
+        f"modules/{OTHER_MODULE}/domain/ops.md": '# Ops notes\n\n## <a id="BIL-001"></a>Brief · Not billing\'s\n',
+    })
+
+
+HEADED = '# Briefs\n\n## <a id="BIL-001"></a>Brief · Send the first invoice\nIt goes out on the first working day.\n'
+FENCED = '# Fenced\n\nHow a brief is written:\n\n```markdown\n## <a id="BIL-001"></a>Brief · Example\n```\n'
+INFO_LINE_IN_FENCE = '# Fenced\n\n```\n```js\n## <a id="BIL-001"></a>Brief · Example\n```\n'
+
+
+@pytest.mark.parametrize(
+    ("files", "named", "linked"),
+    [
+        pytest.param(
+            pointed_memory("modules/billing/domain/missing.md#BIL-001", None, "briefs.md", HEADED), ("BIL-001", "missing.md"), None,
+            id="a feature's file that does not exist",
+        ),
+        pytest.param(
+            pointed_memory("modules/billing/domain/other.md#BIL-001", None, "other.md", "# Other notes\n"),
+            ("BIL-001", "other.md", '<a id="BIL-001"></a>'), None, id="a feature's anchor missing from its file",
+        ),
+        pytest.param(
+            pointed_memory(None, "modules/billing/domain/other.md#Q-billing-0001", "other.md", "# Other notes\n"),
+            ("Q-billing-0001", "other.md", '<a id="Q-billing-0001"></a>'), None, id="a question's anchor missing from its file",
+        ),
+        pytest.param(
+            pointed_memory("modules/ops/domain/ops.md#BIL-001", None, "briefs.md", HEADED), ("BIL-001", "modules/ops/domain/ops.md"), None,
+            id="a hand-written pointer into another module",
+        ),
+        pytest.param(
+            pointed_memory("modules/billing/domain/plain.md#BIL-001", None, "plain.md", '# Plain\n\n<a id="BIL-001"></a>It goes out on Monday.\n'),
+            ("BIL-001", "plain.md", '<a id="BIL-001"></a>', "heading"), None, id="an anchor on a line that is no heading",
+        ),
+        pytest.param(
+            pointed_memory("modules/billing/domain/twice.md#BIL-001", None, "twice.md", HEADED + '\n## <a id="BIL-001"></a>Brief · Again\n'),
+            ("BIL-001", "twice.md", '<a id="BIL-001"></a>'), None, id="an anchor given twice in its file",
+        ),
+        pytest.param(
+            pointed_memory("modules/billing/domain/longer.md#BIL-001", None, "longer.md", '# Longer\n\n## <a id="BIL-0010"></a>Brief · Another\n'),
+            ("BIL-001", "longer.md", '<a id="BIL-001"></a>'), None, id="only an anchor whose id starts with the record's",
+        ),
+        pytest.param(
+            pointed_memory(["modules/billing/domain/briefs.md#BIL-001"], None, "briefs.md", HEADED), ("BIL-001", "briefs.md"), None,
+            id="a hand-written pointer that is no text",
+        ),
+        pytest.param(
+            pointed_memory("modules/billing/domain/fenced.md#BIL-001", None, "fenced.md", FENCED), ("BIL-001", "fenced.md", '<a id="BIL-001"></a>'), None,
+            id="an anchor only inside fenced code",
+        ),
+        pytest.param(
+            pointed_memory("modules/billing/domain/fenced.md#BIL-001", None, "fenced.md", INFO_LINE_IN_FENCE),
+            ("BIL-001", "fenced.md", '<a id="BIL-001"></a>'), None, id="an anchor after a fence line with an info string inside an open fence",
+        ),
+        pytest.param(
+            pointed_memory("modules/billing/domain/linked.md#BIL-001", None, "briefs.md", HEADED), ("BIL-001", "linked.md"), "linked.md",
+            id="a file that is a link out of the memory",
+        ),
+    ],
+)
+def test_doctor__when_a_pointer_does_not_resolve__then_one_problem_names_the_record_file_and_anchor(
+    tmp_path, git_environ, files, named, linked
+):
+    project = harness_project(tmp_path, git_environ, files)
+    if linked:
+        outside = tmp_path / "outside.md"
+        outside.write_text(HEADED)
+        (project / MEMORY_FOLDER / "modules" / MODULE / "domain" / linked).symlink_to(outside)
+
+    checked = run_harness(project, git_environ, ["doctor"])
+
+    brief_problems = [line for line in checked.stdout.splitlines() if line.startswith("PROBLEM ") and "brief" in line]
+    assert len(brief_problems) == 1, checked.stdout
+    assert all(name in brief_problems[0] for name in named), brief_problems[0]
+
+
+def test_doctor__when_a_pointer_resolves_or_is_absent__then_no_line_concerns_a_brief(tmp_path, git_environ):
+    # A backtick run whose info string holds a backtick opens no fence, so both headings below still count.
+    headed = "```js` names the language inline\n\n" + HEADED + '\n## <a id="Q-billing-0001"></a>Brief · Which year starts the count\nThe calendar year.\n'
+    files = pointed_memory("modules/billing/domain/briefs.md#BIL-001", "modules/billing/domain/briefs.md#Q-billing-0001", "briefs.md", headed)
+    project = harness_project(tmp_path, git_environ, files)
+
+    checked = run_harness(project, git_environ, ["doctor"])
+
+    assert "brief" in (project / MEMORY_FOLDER / "inbox" / "helm" / "Q-billing-0001.md").read_text()
+    assert not [line for line in (checked.stdout + checked.stderr).splitlines() if "brief" in line.lower()], checked.stdout

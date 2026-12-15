@@ -284,8 +284,11 @@ def test_feature_label__when_it_is_a_word_in_use_or_far_from_every_word_in_use__
     assert feature_of(project, "BIL-001")["labels"] == labels_after
 
 
-def test_status__when_features_carry_labels_and_severity__then_each_features_row_shows_them(tmp_path, git_environ):
-    features = [feature("BIL-001", labels=["control-plane", "oauth2"], severity="major"), feature("BIL-002", priority=2)]
+def test_status__when_features_carry_optional_fields__then_each_features_row_shows_labels_and_severity(tmp_path, git_environ):
+    features = [
+        feature("BIL-001", labels=["control-plane", "oauth2"], severity="major", brief="modules/billing/domain/briefs.md#BIL-001"),
+        feature("BIL-002", priority=2),
+    ]
     project = harness_project(tmp_path, git_environ, memory_files({f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap(features))}))
 
     shown = run_harness(project, git_environ, ["status", MODULE])
