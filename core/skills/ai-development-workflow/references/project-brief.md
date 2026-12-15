@@ -73,11 +73,13 @@ Standing:
 
 *The project writes:* the bot's account name and when it runs; the round budget, if the bot has one (how many rounds that request changes the project allows before a person is asked; with none stated there is no cap beyond `ROUND_CAP`); and what the bot expects of a push. A project with no review bot leaves this heading out, and the PR stage's bot steps have nothing to read.
 
-## Review score
+## Review lanes
 
-Standing: none.
+Standing:
 
-*The project writes:* whether the PR reviewer scores its review, the areas it scores (for example the two `helm:review-pr-full` passes: production code and feature alignment, and tests), the 1–5 scale with what each end means, and how the mean is taken. The reviewer then adds a `Score:` line to its verdict. A score never changes the verdict: `Approve.` still needs zero `P0` and `P1` lines. A project that writes nothing gets no score.
+- The PR reviewer scores the lanes of `helm:review-pr-full` Appendix C, quality and risk from 1 to 5 on its scales, and folds them with the lanes script (`stage-briefs.md` § PR — reviewer). The fold only makes the verdict stricter: `Approve.` still needs zero `P0` and `P1` lines.
+
+*The project writes:* the UI paths (folder prefixes or globs) whose change makes the design lane apply, and the documents each lane reads (the architecture, the stack, the design system). A project that writes nothing has no UI path, so no design lane.
 
 ## Review output
 

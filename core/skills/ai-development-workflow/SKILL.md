@@ -95,11 +95,12 @@ When the PR reviewer approves and every acceptance item has `pass` evidence at t
 The lead does not merge. The terminal line ends "merging is yours": the PR is the human's to review and merge.
 </default>
 <override>
-The profile's **Merge** section replaces the default. It states when the lead merges its own PR, for example a minimum review score, and how (squash, rebase or a merge commit). It may only add conditions to the floor.
+The profile's **Merge** section replaces the default. It states when the lead merges its own PR, for example the least mean quality the lanes script must print, and how (squash, rebase or a merge commit). It may only add conditions to the floor.
 </override>
 <floor>
 No profile lowers these. The lead merges only when every one holds, and checks each again just before it merges:
 - the PR's head is the commit the final PR review approved (`Approve.`, no `P0` or `P1` line), and every acceptance item has `pass` evidence at that commit;
+- the lanes script's result on the final review's scores at the PR's head is `approve`. Just before merging, the lead runs `<LANES_SCRIPT>` (`references/stage-briefs.md` § PR — reviewer) itself on the reviewer's `Lanes:` table from that commit's review, passing `--design` by the same match of the PR's file list against the **Review lanes** UI paths as the reviewer's Step 1, and reads the script's own output: a copied `Score:` line is not trusted. A Merge section's mean is compared against that output;
 - `harness complete <m> <ID>` passes and the feature is `done`;
 - the forge reports the PR mergeable and every required check passed;
 - the merge is wrapped in `harness act` with kind `github-pr`, like every push, and its receipt is the merge commit.
@@ -164,7 +165,7 @@ The other sections the profile may carry, each marked where it applies:
 | Review bot: when it runs, round budget, what it expects of a push | **Review bot** | no budget beyond `ROUND_CAP`; one batched push per round |
 | Hygiene beyond no secrets (for example no customer data in logs); the risks the PR reviewer's production-code pass checks first | **Principles that become findings** | no secrets, never approve a PR yourself; `<SENSITIVE_AREAS>` |
 | How the review commands word and post what they produce | **Review output** | each command's own default |
-| Scores the PR reviewer gives, for a **Merge** section to cite: the areas, the 1–5 scale, how the mean is taken | **Review score** | no score; the verdict alone |
+| The UI paths whose change makes the PR reviewer score the design lane; the documents each lane reads | **Review lanes** | the lanes, scales and fold of `helm:review-pr-full` Appendix C; no UI path, so no design lane |
 
 §0 Contract, §4 Certainty, and the Advance rule and Certainty rule in `references/protocols.md` have no section and cannot be overridden. The project's test layers, test commands and test naming have no section here either: they belong to `helm:test-policy`'s profile.
 
