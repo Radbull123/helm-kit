@@ -133,7 +133,7 @@ def floored_mean(qualities: list[int]) -> str:
     return f"{hundredths // HUNDREDTHS}.{hundredths % HUNDREDTHS:02d}"
 
 
-def fold(lanes: list[Lane], expected: tuple[str, ...], header: list[str]) -> Fold:
+def fold(lanes: list[Lane], expected: tuple[str, ...], header_problems: list[str]) -> Fold:
     """The first rule that holds decides the verdict; every rule that holds gives its reason."""
     counted = [lane for lane in lanes if lane.name in expected]
     qualities = [lane.quality for lane in counted if lane.quality is not None]
@@ -143,7 +143,7 @@ def fold(lanes: list[Lane], expected: tuple[str, ...], header: list[str]) -> Fol
         for lane in counted
         if lane.quality is not None and lane.quality <= BLOCK_QUALITY
     ]
-    problems = header + lane_problems(lanes, expected)
+    problems = header_problems + lane_problems(lanes, expected)
     composite = composite_risk(risks)
     escalated = []
     if composite is not None and composite >= ESCALATE_RISK:

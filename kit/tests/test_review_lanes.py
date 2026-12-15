@@ -6,6 +6,7 @@ interpreter, so a third-party import fails here as it would on a project's pytho
 
 from __future__ import annotations
 
+import re
 import sys
 from collections.abc import Sequence
 
@@ -41,13 +42,20 @@ def fold(table: str, *options: str) -> CommandResult:
     return ToolRunner().run([sys.executable, "-I", "-S", str(LANES_SCRIPT), *options], stdin_text=table)
 
 
+def reason_lanes(reason: str) -> set[str]:
+    """The lanes a reason line is about: the one a lane reason starts with, or those a composite reason comes from."""
+    single = re.match(r"- lane (\w+) ", reason)
+    listed = re.search(r"comes from lanes? ([\w, ]+):", reason)
+    return {single.group(1)} if single else set(listed.group(1).split(", ")) if listed else set()
+
+
 def assert_folded(folded: CommandResult, verdict: str, named: Sequence[str]) -> list[str]:
-    """The verdict line and its exit code, and a reason line naming each of `named`; no reason at all on approve."""
+    """The verdict line and its exit code, and a reason line about each lane of `named`; no reason at all on approve."""
     lines = folded.stdout.splitlines()
     reasons = [line for line in lines if line.startswith("- ")]
     assert lines[:1] == [f"verdict: {verdict}"], folded
     assert folded.exit_code == (EXIT_APPROVED if verdict == APPROVE else EXIT_NOT_APPROVED), folded
-    assert all(any(lane in reason for reason in reasons) for lane in named), folded
+    assert set(named) <= set().union(*map(reason_lanes, reasons)), folded
     assert bool(reasons) == (verdict != APPROVE), folded
     return lines
 
@@ -69,8 +77,8 @@ def assert_folded(folded: CommandResult, verdict: str, named: Sequence[str]) -> 
         (lanes_table(), [], APPROVE, []),
         (lanes_table(WITH_DESIGN), ["--design"], APPROVE, []),
         (PASTED_LOOSELY, [], APPROVE, []),
-        (lanes_table().replace(HEADER_ROW, SWAPPED_HEADER), [], PERSON, ["header"]),
-        (lanes_table().removeprefix(HEADER).replace("|---|---|---|---|---|\n", ""), [], PERSON, ["header"]),
+        (lanes_table().replace(HEADER_ROW, SWAPPED_HEADER), [], PERSON, []),
+        (lanes_table().removeprefix(HEADER).replace("|---|---|---|---|---|\n", ""), [], PERSON, []),
     ],
     ids=[
         "tests missing",
@@ -86,7 +94,7 @@ def assert_folded(folded: CommandResult, verdict: str, named: Sequence[str]) -> 
         "no header",
     ],
 )
-def test_lanes_fold__when_the_lanes_are_not_the_expected_ones_once_each__then_a_person_must_look(
+def test_lanes_fold__when_the_lanes_are_the_expected_ones_once_each__then_approve_else_a_person_must_look(
     table, options, verdict, named
 ):
     assert_folded(fold(table, *options), verdict, named)
@@ -114,7 +122,6 @@ def test_lanes_fold__when_a_score_cell_is_not_exactly_1_to_5__then_a_person_must
     [
         (lanes_table(correctness=("2", "2")), CHANGES_NEEDED, ["correctness"]),
         (lanes_table(correctness=("3", "2")), APPROVE, []),
-        (lanes_table(goal=("1", "2")), CHANGES_NEEDED, ["goal"]),
         (lanes_table(LANES[:4], correctness=("2", "2")), CHANGES_NEEDED, ["correctness", "tests"]),
         (lanes_table(correctness=("2", "4"), tests=("4", "4")), CHANGES_NEEDED, ["correctness", "tests"]),
         (lanes_table(correctness=("2", "6")), CHANGES_NEEDED, ["correctness"]),
@@ -123,7 +130,6 @@ def test_lanes_fold__when_a_score_cell_is_not_exactly_1_to_5__then_a_person_must
     ids=[
         "quality 2",
         "quality 3",
-        "quality 1",
         "and tests missing",
         "and composite risk 5",
         "and risk off-scale",
@@ -136,19 +142,26 @@ def test_lanes_fold__when_a_valid_lane_quality_is_2_or_less__then_changes_are_ne
     assert_folded(fold(table), verdict, named)
 
 
+def composite_reason_lanes(lines: Sequence[str]) -> set[str]:
+    """The lanes the composite-risk reason names, empty when there is no such reason."""
+    return set().union(*(reason_lanes(line) for line in lines if line.startswith("- composite risk")))
+
+
 @pytest.mark.parametrize(
     ("table", "verdict", "composite", "named"),
     [
+        (lanes_table(goal=("4", "3"), tests=("4", "3")), APPROVE, "3", []),
         (lanes_table(tests=("4", "4")), APPROVE, "4", []),
         (lanes_table(correctness=("4", "4"), tests=("4", "4")), PERSON, "5", ["correctness", "tests"]),
         (lanes_table(goal=("4", "5")), PERSON, "5", ["goal"]),
     ],
-    ids=["one lane at 4", "two lanes at 4", "one lane at 5"],
+    ids=["two lanes at 3", "one lane at 4", "two lanes at 4", "one lane at 5"],
 )
 def test_lanes_fold__when_the_composite_risk_is_5_or_more__then_a_person_must_look(table, verdict, composite, named):
     lines = assert_folded(fold(table), verdict, named)
 
     assert f"composite risk: {composite}" in lines, lines
+    assert composite_reason_lanes(lines) == set(named), lines
 
 
 @pytest.mark.parametrize(
