@@ -1,11 +1,13 @@
-// The record page as a screen mounts it: where the state badge appears, a settled action also names and links the action that settled it.
+// The record page as a screen mounts it: where the state badge appears, a settled action also names and links the action that settled it;
+// a record's brief shows in its own block, apart from the record's sections.
 import { mount } from '@vue/test-utils';
 import { expect, test } from 'vitest';
 import { createMemoryHistory } from 'vue-router';
+import type { RecordReply } from '../api/resources';
 import { createAppRouter } from '../router';
 import { NO_PR_LINKS } from './recordParts';
 import RecordPanel from './RecordPanel.vue';
-import { relatedRecord, reply } from './replyFixtures';
+import { BRIEF_BLOCK, MISSING_FILE_BRIEF, relatedRecord, reply, SHOWN_BRIEF, SHOWN_LINE } from './replyFixtures';
 
 const PAGE_SETTLER = { kind: 'action', id: 'A-billing-9102' } as const;
 const ROW_SETTLER = { kind: 'action', id: 'A-billing-9104' } as const;
@@ -24,4 +26,30 @@ test('recordPanel__when_the_record_and_a_related_row_are_settled__then_each_stat
     ['A-billing-9103', '/actions/A-billing-9103'],
     ['A-billing-9104', '/actions/A-billing-9104'],
   ]);
+});
+
+const CONTEXT = 'The tax office asks for one series.';
+
+/** The text under the record's own Context heading, or null when it has none. */
+function contextText(element: Element): string | null {
+  const heading = [...element.querySelectorAll('h3')].find((found) => found.textContent === 'Context');
+  return heading?.nextElementSibling?.textContent ?? null;
+}
+
+test.each<[string, RecordReply, readonly string[] | null, string | null]>([
+  ['a task with a shown brief', reply('task', {}, { brief: SHOWN_BRIEF }), ['Brief', SHOWN_LINE], null],
+  ['a question with a brief and its own Context section', reply('question', {}, { brief: SHOWN_BRIEF,
+    sections: [{ name: 'Context', text: CONTEXT }, { name: 'Question', text: 'Per year or per customer?' }] }), ['Brief', SHOWN_LINE], CONTEXT],
+  ['a task with an unresolved brief', reply('task', {}, { brief: MISSING_FILE_BRIEF }), ['Brief', MISSING_FILE_BRIEF.file, MISSING_FILE_BRIEF.anchor], null],
+  ['a task with no brief', reply('task', {}), null, null],
+])('recordPanel__when_drawn_for_%s__then_its_brief_has_one_block_of_its_own_else_none', async (_case, record, named, context) => {
+  const router = createAppRouter(createMemoryHistory());
+  await router.push('/');
+
+  const wrapper = mount(RecordPanel, { props: { reply: record, linking: NO_PR_LINKS }, global: { plugins: [router] } });
+  const blocks = wrapper.findAll(BRIEF_BLOCK).map((block) => block.text());
+
+  // One block missing none of the parts it must name, or none; the Context section keeps its own text only.
+  expect([blocks.map((text) => (named ?? []).filter((part) => !text.includes(part))), contextText(wrapper.element)])
+    .toEqual([named === null ? [] : [[]], context]);
 });

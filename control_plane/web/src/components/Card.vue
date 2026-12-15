@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// One card for every object: kind and id with the priority at the right, the title, one context line, the chips and one
-// foot line (`.card`); a card is drawn from a CardModel and knows no record kind.
+// One card for every object: kind and id with the priority at the right, the title, its brief when it has one, one context
+// line, the chips and one foot line (`.card`); a card is drawn from a CardModel and knows no record kind.
 import { computed } from 'vue';
 import type { CardModel } from '../cards/cardOf';
+import { BRIEF_LABEL } from '../record/briefOf';
 import { NO_PR_LINKS } from '../record/recordParts';
 import RecordText from '../record/RecordText.vue';
 import Label from './Label.vue';
@@ -16,6 +17,9 @@ const props = defineProps<{ card: CardModel; scrolling?: boolean }>();
 const bodyAttributes = computed(() => (props.scrolling
   ? { class: [CARD_BODY_LOOK, CARD_BODY_SCROLL_LOOK], tabindex: 0, role: 'region', 'aria-label': `Text of ${props.card.id}` }
   : { class: CARD_BODY_LOOK }));
+// A board card shows the brief's first lines as flowing text; a hover card shows it whole, as written, inside its scrolling body.
+const BRIEF_CLAMPED_LOOK = 'm-0 whitespace-normal line-clamp-4';
+const BRIEF_WHOLE_LOOK = 'm-0 whitespace-pre-wrap wrap-anywhere';
 </script>
 
 <template>
@@ -28,6 +32,10 @@ const bodyAttributes = computed(() => (props.scrolling
     <div v-bind="bodyAttributes">
       <div :class="CARD_TITLE_LOOK"><RecordText :text="card.title" :named="card.named" :linking="NO_PR_LINKS" /></div>
       <p v-if="card.description" class="m-0 whitespace-normal"><RecordText :text="card.description" :named="card.named" :linking="NO_PR_LINKS" /></p>
+      <section v-if="card.brief" :aria-label="BRIEF_LABEL" class="flex flex-col gap-1">
+        <span class="text-[11px] font-semibold uppercase tracking-[.06em] text-faint">{{ BRIEF_LABEL }}</span>
+        <p :class="scrolling ? BRIEF_WHOLE_LOOK : BRIEF_CLAMPED_LOOK">{{ card.brief }}</p>
+      </section>
     </div>
     <div v-if="card.context" class="-mt-1 text-[13px] text-muted">{{ card.context }}</div>
     <div v-if="card.chips.length > 0" :class="ROW_LOOK">

@@ -11,6 +11,7 @@ export type RecordRef = Schemas['RecordRef'];
 export type AcceptanceRef = Schemas['AcceptanceRef'];
 export type Section = Schemas['Section'];
 export type AnswerReply = Schemas['AnswerReply'];
+export type UnresolvedBrief = Schemas['BriefUnresolvedReply'];
 export type MemoryReply = Schemas['MemoryReply'];
 export type SettingsReply = Schemas['SettingsReply'];
 export type RecordKind = RecordRef['kind'];
