@@ -1039,7 +1039,7 @@ class Memory:
         return [self.record(path) for path in sorted(paths, key=lambda path: (path.name.rsplit("-", 1)[0], record_number(path.stem)))]
 
     def record(self, path: Path) -> RecordFile:
-        """A listed record that cannot be read refuses naming its file, while the command builds."""
+        """One unreadable record file names itself in a refusal, instead of ending every listing command in a traceback."""
         try:
             return read_record(path)
         except ValueError as failure:

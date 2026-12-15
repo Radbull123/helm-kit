@@ -56,7 +56,7 @@ OPEN_LIFECYCLE = "OPEN"
 MERGED_LIFECYCLE = "MERGED"
 LIVE_LIFECYCLES = (OPEN_LIFECYCLE, MERGED_LIFECYCLE)
 NO_LIVE_PULL_DETAIL = "no open or merged PR in the action records"
-# A record that cannot be parsed, or a GitHub answer of the wrong shape: the step is unknown, never a crash.
+# A step whose other data cannot be read, or a GitHub answer of the wrong shape, shows ?; an unreadable record file refuses, naming the file.
 UNREADABLE_DATA_ERRORS = (OSError, ValueError, AttributeError, KeyError, TypeError)
 
 
