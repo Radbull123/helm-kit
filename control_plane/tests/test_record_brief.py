@@ -16,7 +16,7 @@ from control_plane.tests.control_plane_runs import (LOOPBACK, MEMORY_FOLDER, PUB
                                                    opened, run_the_reload_check)
 from control_plane.tests.record_memory import record_text
 from harness_control_plane.main import LaunchSlot
-from harness_control_plane.memory.briefs import sections_of
+from harness_control_plane.memory.briefs import read_sections, sections_of
 from harness_control_plane.models import FrozenModel
 from kit.tests.helm_kit_runs import make_repo
 
@@ -285,3 +285,12 @@ def test_record_reply__when_its_domain_file_is_edited__then_the_next_reload_chec
 
     assert [before, client.get(TASK_PATH).json()["brief"]["text"]] == [
         TASK_BRIEF, "Brief · BIL-901 · Yearly numbers\n\nNumber invoices per calendar year, from one."]
+
+
+def test_read_sections__when_the_name_is_a_link__then_the_open_refuses_it(tmp_path: Path):
+    # A link put at the checked name after the real-path check must not be followed to the file it names.
+    (tmp_path / "planted.md").write_text(PLANTED)
+    (tmp_path / "briefs.md").symlink_to(tmp_path / "planted.md")
+
+    with pytest.raises(OSError):
+        read_sections(str(tmp_path / "briefs.md"))
