@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from helm_kit.runner import CommandResult
 
 from kit.tests.roadmap_runs import (
     ITERATION, MEMORY_FOLDER, MODULE, OTHER_MODULE, feature, feature_of, harness_project, memory_commit_count, memory_files,
@@ -110,7 +111,7 @@ def body_of(question: Path) -> str:
     return question.read_text().split("\n---\n", 1)[1]
 
 
-def revise_with_brief(project: Path, git_environ: dict[str, str], given: str):
+def revise_with_brief(project: Path, git_environ: dict[str, str], given: str) -> CommandResult:
     return run_harness(project, git_environ, ["ask", MODULE, "Q-billing-0002", "--question", QUESTION, "--brief", given, "--why", "the brief moved"])
 
 
@@ -141,9 +142,9 @@ def test_ask_brief__when_a_question_is_revised_with_the_same_text__then_its_poin
 
 def pointed_memory(feature_brief: object, question_brief: str | None, domain_file: str, domain_text: str) -> dict[str, str]:
     """The shared memory with BIL-001 and Q-billing-0001 carrying the pointers given, and one domain file of billing."""
-    pointed_feature = feature("BIL-001", **({"brief": feature_brief} if feature_brief else {}))
+    pointed_feature = feature("BIL-001", **({} if feature_brief is NO_BRIEF else {"brief": feature_brief}))
     question = question_file("Q-billing-0001", MODULE, "owner-only")
-    if question_brief:
+    if question_brief is not None:
         question = question.replace("status: open\n", f'status: open\nbrief: "{question_brief}"\n')
     return memory_files({
         f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([pointed_feature, feature("BIL-002", priority=2)])),
@@ -153,6 +154,7 @@ def pointed_memory(feature_brief: object, question_brief: str | None, domain_fil
     })
 
 
+NO_BRIEF = object()  # a fixture value meaning "write no brief key"; None is written as a null
 HEADED = '# Briefs\n\n## <a id="BIL-001"></a>Brief · Send the first invoice\nIt goes out on the first working day.\n'
 FENCED = '# Fenced\n\nHow a brief is written:\n\n```markdown\n## <a id="BIL-001"></a>Brief · Example\n```\n'
 INFO_LINE_IN_FENCE = '# Fenced\n\n```\n```js\n## <a id="BIL-001"></a>Brief · Example\n```\n'
@@ -170,16 +172,20 @@ INFO_LINE_IN_FENCE = '# Fenced\n\n```\n```js\n## <a id="BIL-001"></a>Brief · Ex
             ("BIL-001", "other.md", '<a id="BIL-001"></a>'), None, id="a feature's anchor missing from its file",
         ),
         pytest.param(
-            pointed_memory(None, "modules/billing/domain/other.md#Q-billing-0001", "other.md", "# Other notes\n"),
+            pointed_memory(NO_BRIEF, "modules/billing/domain/other.md#Q-billing-0001", "other.md", "# Other notes\n"),
             ("Q-billing-0001", "other.md", '<a id="Q-billing-0001"></a>'), None, id="a question's anchor missing from its file",
         ),
         pytest.param(
-            pointed_memory("modules/ops/domain/ops.md#BIL-001", None, "briefs.md", HEADED), ("BIL-001", "modules/ops/domain/ops.md"), None,
+            pointed_memory("modules/ops/domain/briefs.md#BIL-001", None, "briefs.md", HEADED), ("BIL-001", "modules/ops/domain/briefs.md"), None,
             id="a hand-written pointer into another module",
         ),
         pytest.param(
             pointed_memory("modules/billing/domain/plain.md#BIL-001", None, "plain.md", '# Plain\n\n<a id="BIL-001"></a>It goes out on Monday.\n'),
             ("BIL-001", "plain.md", '<a id="BIL-001"></a>', "heading"), None, id="an anchor on a line that is no heading",
+        ),
+        pytest.param(
+            pointed_memory("modules/billing/domain/indented.md#BIL-001", None, "indented.md", '# Indented\n\n    ## <a id="BIL-001"></a>Brief\n'),
+            ("BIL-001", "indented.md", "no heading"), None, id="an anchor on a line indented four spaces",
         ),
         pytest.param(
             pointed_memory("modules/billing/domain/twice.md#BIL-001", None, "twice.md", HEADED + '\n## <a id="BIL-001"></a>Brief · Again\n'),
@@ -200,6 +206,15 @@ INFO_LINE_IN_FENCE = '# Fenced\n\n```\n```js\n## <a id="BIL-001"></a>Brief · Ex
         pytest.param(
             pointed_memory("modules/billing/domain/fenced.md#BIL-001", None, "fenced.md", INFO_LINE_IN_FENCE),
             ("BIL-001", "fenced.md", '<a id="BIL-001"></a>'), None, id="an anchor after a fence line with an info string inside an open fence",
+        ),
+        pytest.param(
+            pointed_memory("", None, "briefs.md", HEADED), ("BIL-001", '""'), None, id="a hand-written empty pointer",
+        ),
+        pytest.param(
+            pointed_memory(NO_BRIEF, "", "briefs.md", HEADED), ("Q-billing-0001", '""'), None, id="a question's hand-written empty pointer",
+        ),
+        pytest.param(
+            pointed_memory(None, None, "briefs.md", HEADED), ("BIL-001", "null"), None, id="a hand-written null pointer",
         ),
         pytest.param(
             pointed_memory("modules/billing/domain/linked.md#BIL-001", None, "briefs.md", HEADED), ("BIL-001", "linked.md"), "linked.md",

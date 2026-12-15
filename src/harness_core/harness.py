@@ -238,7 +238,8 @@ CLAIM_ANCHOR_PATTERN = re.compile(r'<a id="(K-[0-9]+)"></a>')
 # A brief keeps its feature's or question's id as an anchor in its heading; K- ids are claims, not briefs.
 BRIEF_ANCHOR_PATTERN = re.compile(r'<a id="((?!K-)[A-Za-z][A-Za-z0-9-]*-[0-9]+)"></a>')
 BRIEF_HEADING_PATTERN = re.compile(r" {0,3}(#{1,6})(?:[ \t]|$)")
-# A fence opens fenced code and the same marker closes it; an anchor or a heading inside one counts for nothing.
+# A fence opens fenced code; a closer is the same character, at least as long, with only spaces or tabs after it.
+# An anchor or a heading inside fenced code counts for nothing.
 FENCE_PATTERN = re.compile(r" {0,3}(`{3,}|~{3,})")
 # A backtick run with a backtick in its info string is inline code, not a fence (CommonMark); tildes have no such limit.
 BACKTICK = "`"
