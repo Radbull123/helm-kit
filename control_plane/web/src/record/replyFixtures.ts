@@ -5,7 +5,7 @@ import type { RecordKind, RecordReply, RelatedRecord, UnresolvedBrief } from '..
 export const BRIEF_BLOCK = '[aria-label="Brief"]';
 export const SHOWN_LINE = 'Number invoices per calendar year.';
 export const SHOWN_BRIEF: RecordReply['brief'] = {
-  state: 'shown', file: 'modules/billing/domain/briefs.md', anchor: 'X-9001', text: `Brief · X-9001 · Yearly numbers\n\n${SHOWN_LINE}`,
+  state: 'shown', file: 'modules/billing/domain/briefs.md', anchor: 'X-9001', text: `Yearly numbers · X-9001 · Series\n\n${SHOWN_LINE}`,
 };
 export const MISSING_FILE_BRIEF: UnresolvedBrief = {
   state: 'unresolved', file: 'modules/billing/domain/absent.md', anchor: 'X-9001', module: 'billing', reason: 'no-file',

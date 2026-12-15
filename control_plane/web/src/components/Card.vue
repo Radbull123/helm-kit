@@ -32,10 +32,10 @@ const BRIEF_WHOLE_LOOK = 'm-0 whitespace-pre-wrap wrap-anywhere';
     <div v-bind="bodyAttributes">
       <div :class="CARD_TITLE_LOOK"><RecordText :text="card.title" :named="card.named" :linking="NO_PR_LINKS" /></div>
       <p v-if="card.description" class="m-0 whitespace-normal"><RecordText :text="card.description" :named="card.named" :linking="NO_PR_LINKS" /></p>
-      <section v-if="card.brief" :aria-label="BRIEF_LABEL" class="flex flex-col gap-1">
+      <div v-if="card.brief" role="group" :aria-label="BRIEF_LABEL" class="flex flex-col gap-1">
         <span class="text-[11px] font-semibold uppercase tracking-[.06em] text-faint">{{ BRIEF_LABEL }}</span>
         <p :class="scrolling ? BRIEF_WHOLE_LOOK : BRIEF_CLAMPED_LOOK">{{ card.brief }}</p>
-      </section>
+      </div>
     </div>
     <div v-if="card.context" class="-mt-1 text-[13px] text-muted">{{ card.context }}</div>
     <div v-if="card.chips.length > 0" :class="ROW_LOOK">
