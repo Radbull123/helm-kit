@@ -1033,7 +1033,14 @@ class Memory:
         if not folder.is_dir():
             return []
         paths = [path for path in folder.glob(f"{prefix}*.md") if path.name != "INDEX.md"]
-        return [read_record(path) for path in sorted(paths, key=lambda path: (path.name.rsplit("-", 1)[0], record_number(path.stem)))]
+        return [self.record(path) for path in sorted(paths, key=lambda path: (path.name.rsplit("-", 1)[0], record_number(path.stem)))]
+
+    def record(self, path: Path) -> RecordFile:
+        """A listed record that cannot be read stops the command naming its file, before any write."""
+        try:
+            return read_record(path)
+        except ValueError as failure:
+            raise refuse(f"{self.relative(path)} cannot be read ({failure}); fix it by hand first") from None
 
     def next_id(self, prefix: str, folders: list[Path], width: int = RECORD_NUMBER_WIDTH) -> str:
         pattern = re.compile(rf"{re.escape(prefix)}-([0-9]+)\.md")

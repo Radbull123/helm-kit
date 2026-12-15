@@ -549,7 +549,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=f"harness {COMMAND_NAME}",
         description=(
-            "Print a feature's progress, computed from records and the PR states on GitHub; writes nothing. A step whose data cannot be read prints ? and is not counted. "
+            "Print a feature's progress, computed from records and the PR states on GitHub; writes nothing. A record file that cannot be read stops the command, naming the file; a step whose other data cannot be read prints ? and is not counted. "
             f"The design step is there only when {SETTINGS_KEY}.{DESIGN_DIR_KEY} in {'/'.join(PROJECT_FILE_PARTS)} names the project's design folder."
         ),
     )
