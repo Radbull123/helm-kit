@@ -1025,9 +1025,12 @@ class Memory:
         if not path.exists():
             raise refuse(f"module {module} has no roadmap.json")
         try:
-            return Roadmap(path, json.loads(path.read_text()))
-        except json.JSONDecodeError as failure:
+            data = json.loads(path.read_text())
+        except ValueError as failure:
             raise refuse(f"{self.relative(path)} is not valid JSON ({failure}); fix it by hand first") from None
+        if not isinstance(data, dict):
+            raise refuse(f"{self.relative(path)} is not a JSON object; fix it by hand first")
+        return Roadmap(path, data)
 
     def records_in(self, folder: Path, prefix: str = "") -> list[RecordFile]:
         if not folder.is_dir():
@@ -2886,7 +2889,7 @@ def labels_after(current: list[str], added: list[str], removed: list[str]) -> li
 
 def labels_of_each_feature(memory: Memory, module: str | None) -> list[list[str]]:
     """The labels each feature carries in one module or in every module. A module with no roadmap.json has no feature to count;
-    a roadmap that is not valid JSON is refused when its module is named, and skipped with a warning in a read of the whole memory."""
+    a roadmap that is not valid JSON or not a JSON object is refused when its module is named, and skipped with a warning in a read of the whole memory."""
     labels_per_feature: list[list[str]] = []
     for name in [module] if module else memory.modules():
         roadmap_path = memory.module_dir(name) / "roadmap.json"
@@ -2897,7 +2900,7 @@ def labels_of_each_feature(memory: Memory, module: str | None) -> list[list[str]
         except SystemExit:
             if module:
                 raise
-            print(f"harness: warning: {memory.relative(roadmap_path)} is not valid JSON, so its labels are not counted; fix it by hand first", file=sys.stderr)
+            print(f"harness: warning: {memory.relative(roadmap_path)} is not valid JSON or not a JSON object, so its labels are not counted; fix it by hand first", file=sys.stderr)
             continue
         labels_per_feature.extend(as_list(feature.get("labels")) for feature in roadmap.features if isinstance(feature, dict))
     return labels_per_feature
@@ -6024,9 +6027,10 @@ class DoctorRun:
         if not path.exists():
             return None
         try:
-            return Roadmap(path, json.loads(path.read_text()))
-        except json.JSONDecodeError:
+            data = json.loads(path.read_text())
+        except ValueError:
             return None
+        return Roadmap(path, data) if isinstance(data, dict) else None
 
     def check_roadmap(self, module: str) -> None:
         path = self.memory.module_dir(module) / "roadmap.json"
@@ -6034,8 +6038,11 @@ class DoctorRun:
             return
         try:
             data = json.loads(path.read_text())
-        except json.JSONDecodeError as failure:
+        except ValueError as failure:
             self.problem(f"roadmap.json is not valid JSON ({failure})", module)
+            return
+        if not isinstance(data, dict):
+            self.problem(f"{self.memory.relative(path)} is not a JSON object; fix it by hand first", module)
             return
         roadmap = Roadmap(path, data)
         prefix = data.get("feature_prefix")

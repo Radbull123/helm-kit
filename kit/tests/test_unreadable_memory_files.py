@@ -26,6 +26,9 @@ DECIDE_CALL = [
     "--source", "Helm chat", "--why", "the owner decided it",
 ]
 TRACEBACK = "Traceback"
+NOT_AN_OBJECT = "[]\n"
+ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
+NOT_AN_OBJECT_PROBLEM = f"PROBLEM module {MODULE}: {ROADMAP_FILE} is not a JSON object"
 
 
 def run_progress(project: Path, environ: Mapping[str, str], arguments: list[str]) -> CommandResult:
@@ -52,3 +55,24 @@ def test_listing_command__when_a_record_file_cannot_be_read__then_it_is_refused_
     assert (refused.exit_code, refused.stdout) == (1, ""), refused
     assert all(named in refused.stderr for named in (record_file, "fix it by hand")), refused.stderr
     assert TRACEBACK not in refused.stderr, refused.stderr
+
+
+@pytest.mark.parametrize("arguments", [["status", MODULE], ["feature", MODULE, "BIL-001", "--label", "csv"]])
+def test_module_command__when_its_roadmap_is_json_but_not_an_object__then_it_is_refused_naming_the_file(tmp_path, git_environ, arguments):
+    project = harness_project(tmp_path, git_environ, memory_files({ROADMAP_FILE: NOT_AN_OBJECT}))
+
+    refused = run_writing_nothing(project, git_environ, arguments)
+
+    assert (refused.exit_code, refused.stdout) == (1, ""), refused
+    assert all(named in refused.stderr for named in (ROADMAP_FILE, "not a JSON object")), refused.stderr
+    assert TRACEBACK not in refused.stderr, refused.stderr
+
+
+def test_doctor__when_the_current_roadmap_is_json_but_not_an_object__then_it_reports_a_problem_naming_the_file(tmp_path, git_environ):
+    project = harness_project(tmp_path, git_environ, memory_files({ROADMAP_FILE: NOT_AN_OBJECT}))
+
+    checked = run_harness(project, git_environ, ["doctor"])
+
+    assert checked.exit_code == 1, checked
+    assert any(line.startswith(NOT_AN_OBJECT_PROBLEM) for line in checked.stdout.splitlines()), checked.stdout
+    assert TRACEBACK not in checked.stderr, checked.stderr
