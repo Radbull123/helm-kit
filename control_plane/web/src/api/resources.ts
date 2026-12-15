@@ -55,6 +55,13 @@ export function recordResource(collection: RecordCollection, id: string): Resour
   return { key: ['record', collection, id], load: (signal) => api.GET(path, { params: { path: { record_id: id } }, signal }) };
 }
 
+/** The record page's read: a task's own page alone asks for its checklist, so a hover card or a list never pays for it. */
+export function recordPageResource(collection: RecordCollection, id: string): Resource<RecordReply> {
+  if (collection !== 'tasks') return recordResource(collection, id);
+  return { key: ['record', collection, id, 'checklist'],
+    load: (signal) => api.GET('/api/tasks/{record_id}', { params: { path: { record_id: id }, query: { checklist: true } }, signal }) };
+}
+
 type ListLoaders = {
   readonly [Collection in ListedCollection]: (query: ListQueries[Collection], signal: AbortSignal) => Promise<ReplyOutcome<CollectionReply>>
 };

@@ -76,7 +76,8 @@ export function kindLabel(kind: RecordKind): string {
 
 export function textSectionsOf(reply: RecordReply): readonly TextSection[] {
   const acceptance = reply.kind === 'task' ? reply.fields.acceptance : undefined;
-  const doneWhen = Array.isArray(acceptance) && acceptance.length > 0
+  // The checklist's rows stand in for "Done when" only when they show every item.
+  const doneWhen = Array.isArray(acceptance) && acceptance.length > 0 && reply.checklist?.length !== acceptance.length
     ? [{ name: DONE_WHEN, text: acceptance.map((item) => `${BULLET}${textOf(item)}`).join('\n') }]
     : [];
   const own = reply.sections
