@@ -243,6 +243,8 @@ BRIEF_HEADING_PATTERN = re.compile(r" {0,3}(#{1,6})(?:[ \t]|$)")
 FENCE_PATTERN = re.compile(r" {0,3}(`{3,}|~{3,})")
 # A backtick run with a backtick in its info string is inline code, not a fence (CommonMark); tildes have no such limit.
 BACKTICK = "`"
+# CommonMark ends a line at \n, \r or \r\n only; str.splitlines also breaks at form feeds and other separators.
+LINE_BREAK_PATTERN = re.compile(r"\r\n|\r|\n")
 BRIEF_POINTER_PATTERN = re.compile(r"modules/([^/#]+)/domain/([^/#]+\.md)#([^#]+)")
 BRIEF_FIELD = "brief"
 BRIEF_HELP = "a brief in modules/<m>/domain/: <file>.md, <file>.md#<this record's id> or the full path; none clears it; needs no decision"
@@ -2908,7 +2910,7 @@ def unfenced_lines(text: str) -> list[str]:
     """The lines of a markdown file outside fenced code, the only ones where an anchor or a heading counts."""
     lines: list[str] = []
     fence: str | None = None
-    for line in text.splitlines():
+    for line in LINE_BREAK_PATTERN.split(text):
         marker = FENCE_PATTERN.match(line)
         if fence is None and marker and not (marker.group(1).startswith(BACKTICK) and BACKTICK in line[marker.end():]):
             fence = marker.group(1)
@@ -6015,7 +6017,7 @@ class DoctorRun:
             team = question.fields.get("from")
             roadmap = roadmaps.get(team)
             if BRIEF_FIELD in question.fields:
-                self.check_brief(str(question.fields.get("module")), question.record_id, question.fields[BRIEF_FIELD])
+                self.check_brief(str(question.fields.get("module")), question.record_id, question.fields[BRIEF_FIELD], answered=question.fields.get("status") == "answered")
             for item_id in as_list(question.fields.get("feature")):
                 if roadmap and item_id not in roadmap.item_ids():
                     self.problem(f"{question.record_id} names unknown feature or iteration {item_id}", team)
@@ -6031,10 +6033,13 @@ class DoctorRun:
                 self.report.notes.append(f"module {team}: {ids} are open with the same question: {one_line(same_questions[0].section('Question'))}")
         return questions
 
-    def check_brief(self, module: str, record_id: str, pointer: object) -> None:
+    def check_brief(self, module: str, record_id: str, pointer: object, answered: bool = False) -> None:
         """A pointer leads to exactly one heading that holds the record's anchor, the section the Control Plane renders (STANDARD §6.9)."""
         problem = brief_problem(self.memory, module, record_id, pointer)
         if problem:
+            if answered:
+                self.problem(f"{record_id} {problem}; an answered question keeps its brief, so restore the file or the anchor <a id=\"{record_id}\"></a> in it", module)
+                return
             command = f"ask {module} {record_id} --question …" if QUESTION_ID_PATTERN.fullmatch(record_id) else f"feature {module} {record_id}"
             self.problem(f"{record_id} {problem}; point it again with harness {command} --brief <file>.md, or clear it with --brief none", module)
             return

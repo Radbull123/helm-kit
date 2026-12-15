@@ -157,6 +157,8 @@ def pointed_memory(feature_brief: object, question_brief: str | None, domain_fil
 NO_BRIEF = object()  # a fixture value meaning "write no brief key"; None is written as a null
 HEADED = '# Briefs\n\n## <a id="BIL-001"></a>Brief · Send the first invoice\nIt goes out on the first working day.\n'
 FENCED = '# Fenced\n\nHow a brief is written:\n\n```markdown\n## <a id="BIL-001"></a>Brief · Example\n```\n'
+LONGER_FENCE = '# Fenced\n\n````\n```\n## <a id="BIL-001"></a>Brief · Example\n````\n'
+TILDE_FENCED = '# Fenced\n\n~~~\n## <a id="BIL-001"></a>Brief · Example\n~~~\n'
 INFO_LINE_IN_FENCE = '# Fenced\n\n```\n```js\n## <a id="BIL-001"></a>Brief · Example\n```\n'
 
 
@@ -184,8 +186,20 @@ INFO_LINE_IN_FENCE = '# Fenced\n\n```\n```js\n## <a id="BIL-001"></a>Brief · Ex
             ("BIL-001", "plain.md", '<a id="BIL-001"></a>', "heading"), None, id="an anchor on a line that is no heading",
         ),
         pytest.param(
+            pointed_memory("modules/billing/domain/fenced.md#BIL-001", None, "fenced.md", LONGER_FENCE),
+            ("BIL-001", "fenced.md", '<a id="BIL-001"></a>'), None, id="an anchor after a shorter fence line inside a longer fence",
+        ),
+        pytest.param(
+            pointed_memory("modules/billing/domain/fenced.md#BIL-001", None, "fenced.md", TILDE_FENCED),
+            ("BIL-001", "fenced.md", '<a id="BIL-001"></a>'), None, id="an anchor only inside a tilde fence",
+        ),
+        pytest.param(
             pointed_memory("modules/billing/domain/indented.md#BIL-001", None, "indented.md", '# Indented\n\n    ## <a id="BIL-001"></a>Brief\n'),
             ("BIL-001", "indented.md", "no heading"), None, id="an anchor on a line indented four spaces",
+        ),
+        pytest.param(
+            pointed_memory("modules/billing/domain/formfeed.md#BIL-001", None, "formfeed.md", '# Form feed\n\nintro\x0c## <a id="BIL-001"></a>Brief\n'),
+            ("BIL-001", "formfeed.md", "no heading"), None, id="an anchor after a form feed on one line",
         ),
         pytest.param(
             pointed_memory("modules/billing/domain/twice.md#BIL-001", None, "twice.md", HEADED + '\n## <a id="BIL-001"></a>Brief · Again\n'),
@@ -248,3 +262,15 @@ def test_doctor__when_a_pointer_resolves_or_is_absent__then_no_line_concerns_a_b
 
     assert "brief" in (project / MEMORY_FOLDER / "inbox" / "helm" / "Q-billing-0001.md").read_text()
     assert not [line for line in (checked.stdout + checked.stderr).splitlines() if "brief" in line.lower()], checked.stdout
+
+
+def test_doctor__when_an_answered_questions_pointer_leads_to_no_file__then_the_fix_is_to_restore_it_not_ask_brief(tmp_path, git_environ):
+    files = pointed_memory(NO_BRIEF, "modules/billing/domain/missing.md#Q-billing-0001", "briefs.md", HEADED)
+    files["inbox/helm/Q-billing-0001.md"] = files["inbox/helm/Q-billing-0001.md"].replace("status: open", "status: answered")
+    project = harness_project(tmp_path, git_environ, files)
+
+    checked = run_harness(project, git_environ, ["doctor"])
+
+    brief_problems = [line for line in checked.stdout.splitlines() if line.startswith("PROBLEM ") and "brief" in line]
+    assert len(brief_problems) == 1, checked.stdout
+    assert 'restore' in brief_problems[0] and '<a id="Q-billing-0001"></a>' in brief_problems[0] and "ask" not in brief_problems[0].split(";", 1)[1], brief_problems[0]
