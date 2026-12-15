@@ -1,6 +1,6 @@
 """A task or a question names its brief by a pointer it carries, and the pointer is untrusted: nothing is opened until it
 matches one pattern and names a listed domain file of the record's own module and the record's own id, and that file is
-opened only at the exact real path the pointer names inside the memory's real root, never through a link."""
+opened only at the exact real path the pointer names inside the memory's real root, never through a link at the file's own name."""
 
 from __future__ import annotations
 
