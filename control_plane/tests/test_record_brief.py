@@ -4,6 +4,7 @@ HTTP through the real app on a real memory folder with real files and links; eve
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -120,6 +121,14 @@ SECTION_CASES = [
     pytest.param('## <a id="BIL-901"></a>Brief · BIL-901 · Yearly numbers\n\nPage one.\x0c## <a id="BIL-902"></a>Not a heading\n',
                  {"BIL-901": 'Brief · BIL-901 · Yearly numbers\n\nPage one.\x0c## <a id="BIL-902"></a>Not a heading'},
                  id="a form feed inside a line starts no line, so no heading"),
+    pytest.param('## <a id="BIL-901"></a>Brief · BIL-901 · Yearly numbers\r\n\r\nNumber invoices per year.\r\n\r\n'
+                 '## <a id="BIL-902"></a>Brief · BIL-902 · Senders\r\n\r\nName the sender.\r\n',
+                 {"BIL-901": "Brief · BIL-901 · Yearly numbers\n\nNumber invoices per year.", "BIL-902": "Brief · BIL-902 · Senders\n\nName the sender."},
+                 id="CRLF line endings end lines as LF does"),
+    pytest.param('## <a id="BIL-901"></a>Brief · BIL-901 · Yearly numbers\r\rNumber invoices per year.\r\r'
+                 '## <a id="BIL-902"></a>Brief · BIL-902 · Senders\r\rName the sender.\r',
+                 {"BIL-901": "Brief · BIL-901 · Yearly numbers\n\nNumber invoices per year.", "BIL-902": "Brief · BIL-902 · Senders\n\nName the sender."},
+                 id="a lone CR ends a line as LF does"),
 ]
 
 ANCHOR_CASES = [
@@ -252,6 +261,7 @@ FOLDER = None  # in `extra`, a folder in place of a file
                  id="another record's id"),
     pytest.param(TASK_PATH, {"task_brief": 7}, {}, unresolved("7", "", "elsewhere"), id="a JSON number"),
     pytest.param(TASK_PATH, {"task_brief": ""}, {}, unresolved("", "", "elsewhere"), id="a task's empty value"),
+    pytest.param(TASK_PATH, {"task_brief": None}, {}, unresolved("null", "", "elsewhere"), id="a task's null"),
     pytest.param(QUESTION_PATH, {"question_brief": "null"}, {}, unresolved("null", "", "elsewhere"), id="a question's null"),
     pytest.param(QUESTION_PATH, {"question_brief": f'"{pointer(QUESTION_ID)}"', "question_module": "[billing, shipping]"}, {},
                  unresolved(BRIEFS_FILE, QUESTION_ID, "elsewhere", module=""), id="a question whose module field is a list"),
@@ -277,10 +287,21 @@ def test_record_reply__when_its_brief_key_cannot_be_resolved__then_its_brief_is_
         (memory / name).mkdir()
     client = client_of(memory)
 
-    reply, neighbour = client.get(path), client.get(NEIGHBOUR_PATH)
+    reply = client.get(path)
 
-    # The neighbour's brief in the same file still resolves whatever this pointer does, even a folder named like a domain file.
-    assert [reply.status_code, reply.json()["brief"], neighbour.json()["brief"]] == [200, expected, NEIGHBOUR_SHOWN]
+    assert [reply.status_code, reply.json()["brief"]] == [200, expected]
+
+
+def test_record_reply__when_another_tasks_pointer_names_a_folder__then_a_neighbours_brief_still_shows(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    folder = f"{DOMAIN}/folder.md"
+    memory = made_memory(tmp_path, git_environ, memory_files(task_brief=pointer(TASK_ID, folder)))
+    (memory / folder).mkdir()
+
+    neighbour = client_of(memory).get(NEIGHBOUR_PATH)
+
+    assert neighbour.json()["brief"] == NEIGHBOUR_SHOWN
 
 
 def test_record_reply__when_its_domain_file_is_edited__then_the_next_reload_check_serves_the_new_brief(
@@ -296,6 +317,30 @@ def test_record_reply__when_its_domain_file_is_edited__then_the_next_reload_chec
 
     assert [before, client.get(TASK_PATH).json()["brief"]["text"]] == [
         TASK_BRIEF, "Brief · BIL-901 · Yearly numbers\n\nNumber invoices per calendar year, from one."]
+
+
+UNREADABLE = 0o000
+READABLE = 0o644
+ONE_SECOND_NS = 1_000_000_000
+
+
+def test_record_reply__when_its_domain_file_could_not_be_opened__then_the_next_reload_check_opens_it_again(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    memory = made_memory(tmp_path, git_environ, memory_files(task_brief=pointer(TASK_ID)))
+    (memory / BRIEFS_FILE).chmod(UNREADABLE)
+    slot = LaunchSlot()
+    client = opened(TestClient(checked_by_hand(memory_locations(memory.parent, memory), slot), base_url=f"http://{LOOPBACK}:{PUBLIC_PORT}"))
+    before = client.get(TASK_PATH).json()["brief"]
+
+    (memory / BRIEFS_FILE).chmod(READABLE)  # its stamp stays the one the failed open saw
+    # A later roadmap stamp makes the check read memory again; without it nothing changed and nothing is read.
+    later = (memory / ROADMAP_FILE).stat().st_mtime_ns + ONE_SECOND_NS
+    os.utime(memory / ROADMAP_FILE, ns=(later, later))
+    run_the_reload_check(client, slot)
+
+    assert [before, client.get(TASK_PATH).json()["brief"]] == [
+        unresolved(BRIEFS_FILE, TASK_ID, "no-file"), {"state": "shown", "file": BRIEFS_FILE, "anchor": TASK_ID, "text": TASK_BRIEF}]
 
 
 def test_read_sections__when_the_name_is_a_link__then_the_open_refuses_it(tmp_path: Path):
