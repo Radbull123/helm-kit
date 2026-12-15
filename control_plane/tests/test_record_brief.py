@@ -159,6 +159,17 @@ def test_record_reply__when_a_task_or_a_question_points_at_its_brief__then_only_
     }
 
 
+def test_record_reply__when_the_pointed_file_name_holds_a_number_the_scrubber_hides__then_the_brief_is_shown(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    numbered_file = f"{DOMAIN}/notes-20261215.md"  # eight digits, a run every reply scrubs
+    memory = made_memory(tmp_path, git_environ, memory_files(task_brief=pointer(TASK_ID, numbered_file), extra={numbered_file: BRIEFS_TEXT}))
+
+    brief = client_of(memory).get(TASK_PATH).json()["brief"]
+
+    assert brief == {"state": "shown", "file": f"{DOMAIN}/notes-[number].md", "anchor": TASK_ID, "text": TASK_BRIEF}
+
+
 class Planted(FrozenModel):
     """What a confinement case points BIL-901 at, and the brief the reply must carry for it."""
 

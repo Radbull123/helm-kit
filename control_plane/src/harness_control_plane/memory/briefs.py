@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from harness_control_plane.memory.redact import scrub
 from harness_control_plane.memory.sources import FileMemo, Source
-from harness_control_plane.services.memory_port import Brief, BriefReason, BriefShown, BriefUnresolved, Record
+from harness_control_plane.services.memory_port import Brief, BriefPointer, BriefReason, BriefShown, BriefUnresolved, Record
 
 BRIEF_KEY = "brief"
 MODULES_FOLDER = "modules"
@@ -97,18 +97,18 @@ def read_sections(real_path: str) -> dict[str, str]:
 
 
 def unresolved(file: str, anchor: str, own_module: str, reason: BriefReason) -> BriefUnresolved:
-    return BriefUnresolved(state="unresolved", file=file, anchor=anchor, module=scrub(own_module), reason=reason)
+    return BriefUnresolved(state="unresolved", file=scrub(file), anchor=scrub(anchor), module=scrub(own_module), reason=reason)
 
 
-def question_module(question: Record) -> str:
+def question_module(front: dict[str, object]) -> str:
     """A question's own module is its module field when that is text; a list, or no field, names none."""
-    module = question.front.get("module")
+    module = front.get("module")
     return module if isinstance(module, str) else ""
 
 
 class BriefReader:
-    """One load's domain files, keyed as a pointer names them, read through the load's memo; read_all passes each record's
-    own module where it knows it."""
+    """One load's domain files, keyed as a pointer names them, read through the load's memo. A pointer is matched as its file
+    writes it, so a name the scrubber would change still resolves; only what a reply echoes is scrubbed."""
 
     def __init__(self, memory: Path, memo: FileMemo, domain_sources: list[Source]) -> None:
         self.real_root = os.path.realpath(memory)
@@ -116,21 +116,22 @@ class BriefReader:
         self.locations = {f"{MODULES_FOLDER}/{source.module_hint}/{DOMAIN_FOLDER}/{os.path.basename(source.location)}": source.location
                           for source in domain_sources}
 
-    def with_brief(self, record: Record, own_module: str) -> Record:
+    def with_brief(self, record: Record) -> Record:
         """Only an absent key means no brief; a key present, even null or empty, resolves or says why it does not."""
-        if BRIEF_KEY not in record.front:
+        if record.brief_pointer is None:
             return record
-        return record.model_copy(update={"brief": self.brief_of(record.id, record.front[BRIEF_KEY], own_module)})
+        return record.model_copy(update={"brief": self.brief_of(record.brief_pointer)})
 
-    def brief_of(self, record_id: str, value: object, own_module: str) -> Brief:
-        if not isinstance(value, str):
-            return unresolved(json.dumps(value), "", own_module, "elsewhere")
-        pointer = POINTER.fullmatch(value)
+    def brief_of(self, brief_pointer: BriefPointer) -> Brief:
+        own_module = brief_pointer.module
+        if not isinstance(brief_pointer.value, str):
+            return unresolved(json.dumps(brief_pointer.value), "", own_module, "elsewhere")
+        pointer = POINTER.fullmatch(brief_pointer.value)
         if pointer is None:
-            return unresolved(value, "", own_module, "elsewhere")
+            return unresolved(brief_pointer.value, "", own_module, "elsewhere")
         name, anchor = pointer["name"], pointer["anchor"]
         file = f"{MODULES_FOLDER}/{pointer['module']}/{DOMAIN_FOLDER}/{name}"
-        if pointer["module"] != own_module or anchor != record_id:
+        if pointer["module"] != own_module or anchor != brief_pointer.record_id:
             return unresolved(file, anchor, own_module, "elsewhere")
         sections = self.sections_in(file, own_module, name)
         if sections is None:
@@ -140,7 +141,7 @@ class BriefReader:
             return unresolved(file, anchor, own_module, "no-anchor")
         if not text:
             return unresolved(file, anchor, own_module, "empty")
-        return BriefShown(state="shown", file=file, anchor=anchor, text=text)
+        return BriefShown(state="shown", file=scrub(file), anchor=scrub(anchor), text=text)
 
     def sections_in(self, file: str, own_module: str, name: str) -> dict[str, str] | None:
         """None unless the listed file's real path is exactly the one the pointer names inside the real root; an error is

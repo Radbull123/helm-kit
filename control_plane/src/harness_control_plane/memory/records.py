@@ -14,7 +14,7 @@ from harness_control_plane.memory.rectag import own_tag_of
 from harness_control_plane.memory.redact import scrub, scrub_value
 from harness_control_plane.memory.sources import FileMemo, Source, SourceKind, list_sources
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, AnswerNote, Kind, Record, Section
+from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, AnswerNote, BriefPointer, Kind, Record, Section
 
 FRONT_MATTER_FENCE = "---"
 TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids", "labels", "severity")
@@ -118,9 +118,14 @@ def module_of(front: dict[str, Any], module_hint: str) -> str:
 def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None = None) -> Record:
     raw_text = path.read_text(encoding="utf-8", errors="replace")
     parsed = parse_file(raw_text)
-    # Every field below is read from this scrubbed copy, never from parsed.front, so none can reach a page raw.
+    # Every field below is read from this scrubbed copy so none can reach a page raw; only the brief pointer, which no reply
+    # serialises, reads parsed.front.
     front = {scrub(key): scrub_value(value) for key, value in parsed.front.items()}
     record_id = str(front.get("id") or scrub(path.stem))
+    brief_pointer = None
+    if kind == "question" and BRIEF_KEY in parsed.front:
+        brief_pointer = BriefPointer(value=parsed.front[BRIEF_KEY], record_id=str(parsed.front.get("id") or path.stem),
+                                     module=question_module(parsed.front))
     body = parse_body(parsed.body)
     if place is not None:
         front["place"] = place
@@ -151,6 +156,7 @@ def read_record(path: Path, kind: Kind, module_hint: str = "", place: str | None
         created_at=recorded_at,
         created_source="recorded_at" if recorded_at else "none",
         own_tag=own_tag_of(kind, raw_text),
+        brief_pointer=brief_pointer,
     )
 
 
@@ -174,13 +180,16 @@ def tasks_of_roadmap(roadmap_path: Path) -> list[Record]:
         if not isinstance(feature, dict) or not feature.get("id"):
             continue
         front: dict[str, Any] = {key: scrub_value(feature.get(key)) for key in TASK_KEYS}
+        brief_pointer = None
         if BRIEF_KEY in feature:  # only a key present carries a brief, even null or ""
             front[BRIEF_KEY] = scrub_value(feature[BRIEF_KEY])
+            # A task's own module is the folder its roadmap sits in.
+            brief_pointer = BriefPointer(value=feature[BRIEF_KEY], record_id=str(feature["id"]), module=roadmap_path.parent.name)
         goal = goals.get(feature.get("iteration"))
         front["iteration_goal"] = scrub(str(goal)) if goal else None
         title = scrub(str(feature.get("title") or ""))
         tasks.append(Record(id=scrub(str(feature["id"])), kind="task", module=module, title=title, own_title=title or None,
-                            status=scrub(str(feature.get("status") or "")), recorded_at="", front=front))
+                            status=scrub(str(feature.get("status") or "")), recorded_at="", front=front, brief_pointer=brief_pointer))
     return tasks
 
 
@@ -217,12 +226,10 @@ def read_all(memory: Path, feature_dates: FeatureDates | None = None, memo: File
         return [memo.read(source.location, partial(read_source_record, source)) for source in sources_of_kind]
 
     briefs = BriefReader(memory, memo, sources["domain"])
-    # A task's own module is the folder its roadmap sits in, so each roadmap's tasks are resolved with that folder.
-    tasks = [briefs.with_brief(task, source.module_hint) for source in sources["roadmap"]
-             for task in memo.read(source.location, partial(tasks_of_roadmap, source.path))]
+    tasks = [briefs.with_brief(task) for source in sources["roadmap"] for task in memo.read(source.location, partial(tasks_of_roadmap, source.path))]
     evidence = records_of(sources["evidence"])
     found = with_created_dates(tasks, evidence, (feature_dates or FeatureDates()).of(memory))
-    found += [briefs.with_brief(question, question_module(question)) for question in records_of(sources["question"])]
+    found += [briefs.with_brief(question) for question in records_of(sources["question"])]
     for kind in ("decision", "escalation"):
         found += records_of(sources[kind])
     found += evidence

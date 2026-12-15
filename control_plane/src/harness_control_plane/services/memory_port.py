@@ -56,6 +56,14 @@ class BriefUnresolved(FrozenModel):
 Brief = Annotated[BriefShown | BriefUnresolved, Field(discriminator="state")]
 
 
+class BriefPointer(FrozenModel):
+    """A record's brief key, its id and its own module as the files write them, unscrubbed: matched against real names, never sent."""
+
+    value: Any
+    record_id: str
+    module: str
+
+
 class Record(FrozenModel):
     id: str
     kind: Kind
@@ -72,6 +80,7 @@ class Record(FrozenModel):
     own_tag: str = ""
     settled_by: str | None = None
     brief: Brief | None = None
+    brief_pointer: BriefPointer | None = Field(default=None, exclude=True)
 
 
 class AnswerNote(FrozenModel):
