@@ -4,6 +4,7 @@ harness_core for both and only reshapes the answer."""
 from __future__ import annotations
 
 import asyncio
+import logging
 from functools import partial
 from pathlib import Path
 from types import ModuleType
@@ -14,12 +15,16 @@ from harness_control_plane.offloop import run_locked
 from harness_control_plane.services.memory_port import ChecklistItem, EvidenceRun, Kind
 
 if TYPE_CHECKING:
-    from harness_core.harness import RecordFile
+    from harness_core.harness import CompletionReport, Memory, RecordFile
 
 PASS = "pass"
 MISSING = "missing"
 EVIDENCE_KIND: Kind = "evidence"
 NO_HARNESS_CORE = "harness_core cannot be imported ({error}): this package needs harness/src on PYTHONPATH, next to harness/control_plane/src"
+# The error's type alone, never its message, which may quote memory.
+NO_CHECKLIST_LINE = "no checklist for %s: harness stopped with %s; harness complete <module> <id> shows where"
+
+logger = logging.getLogger(__name__)
 
 
 def text_or_none(value: object) -> str | None:
@@ -33,6 +38,23 @@ def evidence_run(record: RecordFile) -> EvidenceRun:
 
 def same[Value](value: Value) -> Value:
     return value
+
+
+def state_of(criterion: str, report: CompletionReport, deciding: RecordFile | None) -> str:
+    """The verdict harness complete gives; a failing item shows the result its deciding evidence writes."""
+    if criterion in report.passed:
+        return PASS
+    if criterion in report.missing:
+        return MISSING
+    return str(deciding.fields.get("result"))
+
+
+def feature_in(memory: Memory, module: str, feature_id: str) -> dict | None:
+    """A roadmap harness cannot read holds no feature here, so a module searched before the feature's own cannot hide it."""
+    try:
+        return memory.roadmap(module).feature(feature_id)
+    except (Exception, SystemExit):
+        return None
 
 
 class HarnessChecklists:
@@ -56,19 +78,16 @@ class HarnessChecklists:
 
     def feature_checklist(self, feature_id: str) -> list[ChecklistItem] | None:
         """Reversed, so the module found is the one whose task the snapshot keeps; any harness failure leaves the feature with none."""
-        memory = self.rule.Memory(self.memory_root)
-        for module in reversed(memory.modules()):
-            try:
-                feature = memory.roadmap(module).feature(feature_id)
-            except (Exception, SystemExit):
-                continue
-            if feature is None:
-                continue
-            try:
-                return self.rows_of(feature, memory.module_records(module, EVIDENCE_KIND))
-            except (Exception, SystemExit):
-                return None
-        return None
+        try:
+            memory = self.rule.Memory(self.memory_root)
+            for module in reversed(memory.modules()):
+                feature = feature_in(memory, module, feature_id)
+                if feature is not None:
+                    return self.rows_of(feature, memory.module_records(module, EVIDENCE_KIND))
+            return None
+        except (Exception, SystemExit) as error:
+            logger.warning(NO_CHECKLIST_LINE, scrub(feature_id), type(error).__name__)
+            return None
 
     def rows_of(self, feature: dict, evidence: list[RecordFile]) -> list[ChecklistItem]:
         head = feature.get("artifact_rev")
@@ -77,7 +96,7 @@ class HarnessChecklists:
         for item in feature.get("acceptance") or []:
             for criterion in self.rule.acceptance_ids([item]):
                 deciding = self.rule.deciding_evidence(criterion, head, evidence)
-                state = PASS if criterion in report.passed else MISSING if criterion in report.missing else str(deciding.fields.get("result"))
+                state = state_of(criterion, report, deciding)
                 # The fold only shows what the rule passed over; it decides nothing.
                 older = [record for record in reversed(evidence) if record.fields.get("criterion") == criterion and record is not deciding]
                 rows.append(ChecklistItem(id=scrub(criterion), text=scrub(str(item)), state=scrub(state),

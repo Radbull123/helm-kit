@@ -506,7 +506,7 @@ export interface components {
             older: components["schemas"]["EvidenceRunReply"][];
             /**
              * State
-             * @description pass, fail, inconclusive or missing, as harness complete reports the item at the feature's artifact_rev; a failing item takes the result its deciding evidence writes.
+             * @description pass, fail, inconclusive or missing, as harness complete reports the item at the feature's artifact_rev, else the result its deciding evidence writes.
              */
             state: string;
             /**
@@ -626,7 +626,7 @@ export interface components {
             kind: "task" | "question" | "decision" | "escalation" | "evidence" | "action";
             /**
              * Result
-             * @description pass, fail or inconclusive, as the evidence writes it.
+             * @description pass, fail or inconclusive, else the result the evidence writes, as it writes it.
              */
             result: string | null;
         };

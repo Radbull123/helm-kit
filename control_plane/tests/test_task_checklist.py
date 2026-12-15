@@ -3,6 +3,7 @@ memory, every expected verdict written by hand from the fixture's files, never c
 
 from __future__ import annotations
 
+import logging
 from http import HTTPStatus
 from pathlib import Path
 
@@ -50,6 +51,10 @@ EXPECTED_FOLDS = {"AC-BIL-1": [("EV-billing-9701", OLD_REV, "fail")], "AC-BIL-2"
                   "AC-BIL-6": [("EV-billing-9707", HEAD_REV, "fail")], "AC-BIL-7": [("EV-billing-9710", HEAD_REV, "pass")]}
 SIBLING_ID = "BIL-972"
 SHIPPING = "shipping"  # sorts after billing, so the reversed search reads its roadmap first
+LOCKED_MODE = 0o000  # a folder no one may list or enter, so harness cannot tell whether it holds a roadmap
+NO_FRONT_MATTER = {f"modules/{MODULE}/evidence/EV-{MODULE}-9709.md": "A note with no front matter.\n"}
+NO_FRONT_MATTER_ERROR = "ValueError"  # what harness raises for it, by hand from parse_record_text
+NO_FRONT_MATTER_MESSAGE = "has no frontmatter"
 
 
 def checklist_of(client: TestClient, feature_id: str) -> list[dict] | None:
@@ -87,17 +92,34 @@ def test_task_checklist__when_an_item_has_other_evidence__then_its_fold_holds_it
     assert {row["id"]: [(run["id"], run["artifact_rev"], run["result"]) for run in row["older"]] for row in checklist} == EXPECTED_FOLDS
 
 
-@pytest.mark.parametrize(("extra_files", "expected"), [
-    pytest.param({f"modules/{MODULE}/evidence/EV-{MODULE}-9709.md": "A note with no front matter.\n"}, {FEATURE_ID: None},
-                 id="an evidence file with no front matter"),
-    pytest.param({f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([CHECKLIST_FEATURE, feature(SIBLING_ID, acceptance=[9])]))},
+@pytest.mark.parametrize(("extra_files", "locked_folders", "expected"), [
+    pytest.param(NO_FRONT_MATTER, [], {FEATURE_ID: None}, id="an evidence file with no front matter"),
+    pytest.param({f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([CHECKLIST_FEATURE, feature(SIBLING_ID, acceptance=[9])]))}, [],
                  {SIBLING_ID: None, FEATURE_ID: EXPECTED_ROWS}, id="a number as a sibling's acceptance item"),
-    pytest.param({f"modules/{SHIPPING}/roadmap.json": "{not json\n"}, {FEATURE_ID: EXPECTED_ROWS},
+    pytest.param({f"modules/{SHIPPING}/roadmap.json": "{not json\n"}, [], {FEATURE_ID: EXPECTED_ROWS},
                  id="a roadmap that is not JSON in a module searched first"),
+    pytest.param({f"modules/{SHIPPING}/roadmap.json": "{not json\n"}, [f"modules/{SHIPPING}"], {FEATURE_ID: None},
+                 id="a module folder harness cannot read"),
 ])
 def test_task_checklist__when_harness_cannot_work_through_some_records__then_only_the_features_they_reach_have_none(
-    tmp_path: Path, git_environ: dict[str, str], extra_files: dict[str, str], expected: dict[str, list[tuple] | None]
+    tmp_path: Path, git_environ: dict[str, str], extra_files: dict[str, str], locked_folders: list[str],
+    expected: dict[str, list[tuple] | None]
 ):
-    client = page_client(harness_project(tmp_path, git_environ, {**CHECKLIST_FILES, **extra_files}))
+    project = harness_project(tmp_path, git_environ, {**CHECKLIST_FILES, **extra_files})
+    for folder in locked_folders:
+        (project / MEMORY_FOLDER / folder).chmod(LOCKED_MODE)
+    client = page_client(project)
 
     assert {feature_id: rows_of(client, feature_id) for feature_id in expected} == expected
+
+
+def test_task_checklist__when_harness_cannot_work_through_a_feature__then_the_log_names_the_error_type_and_not_its_message(
+    tmp_path: Path, git_environ: dict[str, str], caplog: pytest.LogCaptureFixture
+):
+    client = page_client(harness_project(tmp_path, git_environ, {**CHECKLIST_FILES, **NO_FRONT_MATTER}))
+
+    with caplog.at_level(logging.WARNING):
+        checklist = checklist_of(client, FEATURE_ID)
+    logged = "\n".join(record.getMessage() for record in caplog.records if record.levelno == logging.WARNING)
+
+    assert (checklist, NO_FRONT_MATTER_ERROR in logged, NO_FRONT_MATTER_MESSAGE in logged) == (None, True, False), logged
