@@ -66,7 +66,7 @@ test('recordChecklist__when_a_task_page_opens__then_each_row_shows_its_item_stat
   ]);
 });
 
-test('recordChecklist__when_an_item_has_older_evidence__then_it_sits_in_a_closed_fold_newest_first_with_revision_and_result', async () => {
+test('recordChecklist__when_an_item_has_older_evidence__then_it_sits_in_a_closed_fold_in_the_server_order_with_revision_and_result', async () => {
   const page = await openPage(`/tasks/${TASK_ID}`);
   const fold = await vi.waitFor(() => page.get('details'));
 

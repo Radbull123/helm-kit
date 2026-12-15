@@ -100,8 +100,8 @@ def read_launch_inputs(settings: WebSettings | None, layout: HarnessLayout | Non
     chosen_layout = layout if layout is not None else HarnessLayout.of_this_copy()
     chosen = settings if settings is not None else WebSettings.for_copy(chosen_layout, Path.home())
     owner_key = OwnerKeySettings.from_workspace(chosen.workspace_root).owner_key()
-    # Arguments run left to right: an unset port is refused before harness_core is imported, as before.
-    return LaunchInputs(settings=chosen, origin=PublicOrigin(port=chosen.port), layout=chosen_layout, owner_key=owner_key,
+    origin = PublicOrigin(port=chosen.port)  # an unset port is refused before harness_core is imported
+    return LaunchInputs(settings=chosen, origin=origin, layout=chosen_layout, owner_key=owner_key,
                         checklists=HarnessChecklists.load(chosen.memory_root))
 
 

@@ -129,8 +129,9 @@ def test_decision_reply__when_it_has_no_decision_section__then_statement_is_null
 
 
 @pytest.mark.parametrize(("project_fixture", "collection", "ids"),
-                         [("record_project", "decisions", ["D-T-9001", "D-T-9002"]), ("memory_project", "escalations", [])],
-                         ids=["two of the kind and others", "a kind with no record"])
+                         [("record_project", "decisions", ["D-T-9001", "D-T-9002"]), ("memory_project", "escalations", []),
+                          ("record_project", "tasks", ["BIL-901"])],
+                         ids=["two of the kind and others", "a kind with no record", "a task, listed with no checklist as its address gives none"])
 def test_collection__when_asked__then_it_lists_exactly_its_kind_each_as_its_own_address_answers_it(
     request, project_fixture, collection, ids
 ):

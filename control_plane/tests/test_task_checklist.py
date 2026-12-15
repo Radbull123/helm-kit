@@ -17,19 +17,24 @@ from kit.tests.roadmap_runs import MODULE, feature, harness_project, roadmap, ro
 FEATURE_ID = "BIL-971"
 # Invented 40-hex revisions: the feature's head, and two it moved on from.
 HEAD_REV, OLD_REV, OLDER_REV = "aa11" * 10, "bb22" * 10, "cc33" * 10
-ITEMS = [f"AC-BIL-{number}: The invoice keeps rule {number}" for number in range(1, 8)]
+# The last item has no id, so neither harness complete nor the page gives it a verdict or a row.
+ITEMS = [*(f"AC-BIL-{number}: The invoice keeps rule {number}" for number in range(1, 8)), "The invoice keeps its own currency"]
 # EV number, criterion, artifact_rev, result: one item per state, in the order harness complete reads them. AC-BIL-6 and
 # AC-BIL-7 each hold a pass and a fail at the head, in opposite orders, so only "the latest decides" gives both verdicts.
 EVIDENCE = [(9701, "AC-BIL-1", OLD_REV, "fail"), (9702, "AC-BIL-1", HEAD_REV, "pass"), (9703, "AC-BIL-2", HEAD_REV, "fail"),
             (9704, "AC-BIL-3", HEAD_REV, "inconclusive"), (9705, "AC-BIL-5", OLDER_REV, "pass"), (9706, "AC-BIL-5", OLD_REV, "fail"),
             (9707, "AC-BIL-6", HEAD_REV, "fail"), (9708, "AC-BIL-6", HEAD_REV, "pass"), (9710, "AC-BIL-7", HEAD_REV, "pass"),
             (9711, "AC-BIL-7", HEAD_REV, "fail")]
+SIBLING_ID = "BIL-972"
+# Harness counts evidence by its criterion alone, so this record names the sibling and still decides AC-BIL-1.
+FILED_UNDER_SIBLING = 9702
 CHECKLIST_FEATURE = feature(FEATURE_ID, status="in_progress", artifact_rev=HEAD_REV, acceptance=ITEMS)
 CHECKLIST_FILES = {
     "STANDARD.md": "# STANDARD\n",
     f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([CHECKLIST_FEATURE])),
     **{f"modules/{MODULE}/evidence/EV-{MODULE}-{number}.md": record_text(
-        {"id": f"EV-{MODULE}-{number}", "feature": FEATURE_ID, "criterion": criterion, "artifact_rev": revision, "result": result}, "")
+        {"id": f"EV-{MODULE}-{number}", "feature": SIBLING_ID if number == FILED_UNDER_SIBLING else FEATURE_ID, "criterion": criterion,
+         "artifact_rev": revision, "result": result}, "")
        for number, criterion, revision, result in EVIDENCE},
 }
 # What harness complete prints for the feature, byte for byte: its lists' order and the "<id> (<result>)" form included.
@@ -49,7 +54,6 @@ EXPECTED_ROWS = [("AC-BIL-1", "pass", "EV-billing-9702"), ("AC-BIL-2", "fail", "
 EXPECTED_FOLDS = {"AC-BIL-1": [("EV-billing-9701", OLD_REV, "fail")], "AC-BIL-2": [], "AC-BIL-3": [], "AC-BIL-4": [],
                   "AC-BIL-5": [("EV-billing-9706", OLD_REV, "fail"), ("EV-billing-9705", OLDER_REV, "pass")],
                   "AC-BIL-6": [("EV-billing-9707", HEAD_REV, "fail")], "AC-BIL-7": [("EV-billing-9710", HEAD_REV, "pass")]}
-SIBLING_ID = "BIL-972"
 SHIPPING = "shipping"  # sorts after billing, so the reversed search reads its roadmap first
 LOCKED_MODE = 0o000  # a folder no one may list or enter, so harness cannot tell whether it holds a roadmap
 NO_FRONT_MATTER = {f"modules/{MODULE}/evidence/EV-{MODULE}-9709.md": "A note with no front matter.\n"}
