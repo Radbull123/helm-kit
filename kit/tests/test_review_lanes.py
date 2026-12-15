@@ -101,3 +101,53 @@ def test_lanes_fold__when_the_lanes_are_not_the_expected_ones_once_each__then_a_
 )
 def test_lanes_fold__when_a_score_cell_is_not_exactly_1_to_5__then_a_person_must_look(table, verdict, named):
     assert_folded(fold(table), verdict, named)
+
+
+@pytest.mark.parametrize(
+    ("table", "verdict", "named"),
+    [
+        (lanes_table(correctness=("2", "2")), CHANGES_NEEDED, ["correctness"]),
+        (lanes_table(correctness=("3", "2")), APPROVE, []),
+        (lanes_table(goal=("1", "2")), CHANGES_NEEDED, ["goal"]),
+        (lanes_table(LANES[:4], correctness=("2", "2")), CHANGES_NEEDED, ["correctness", "tests"]),
+        (lanes_table(correctness=("2", "4"), tests=("4", "4")), CHANGES_NEEDED, ["correctness", "tests"]),
+        (lanes_table(correctness=("2", "6")), CHANGES_NEEDED, ["correctness"]),
+    ],
+    ids=["quality 2", "quality 3", "quality 1", "and tests missing", "and composite risk 5", "and risk off-scale"],
+)
+def test_lanes_fold__when_a_valid_lane_quality_is_2_or_less__then_changes_are_needed_whatever_else_holds(
+    table, verdict, named
+):
+    assert_folded(fold(table), verdict, named)
+
+
+@pytest.mark.parametrize(
+    ("table", "verdict", "composite", "named"),
+    [
+        (lanes_table(tests=("4", "4")), APPROVE, "4", []),
+        (lanes_table(correctness=("4", "4"), tests=("4", "4")), PERSON, "5", ["correctness", "tests"]),
+        (lanes_table(goal=("4", "5")), PERSON, "5", ["goal"]),
+    ],
+    ids=["one lane at 4", "two lanes at 4", "one lane at 5"],
+)
+def test_lanes_fold__when_the_composite_risk_is_5_or_more__then_a_person_must_look(table, verdict, composite, named):
+    lines = assert_folded(fold(table), verdict, named)
+
+    assert f"composite risk: {composite}" in lines, lines
+
+
+@pytest.mark.parametrize(
+    ("table", "options", "mean"),
+    [
+        (lanes_table(goal=("5", "2"), architecture=("5", "2"), tests=("5", "2")), [], "4.60"),
+        (lanes_table(WITH_DESIGN, design=("5", "2")), ["--design"], "4.16"),
+        (lanes_table(), [], "4.00"),
+    ],
+    ids=["23 over 5, where a float gives 4.59", "25 over 6, where rounding gives 4.17", "whole"],
+)
+def test_lanes_fold__when_the_qualities_are_folded__then_the_mean_is_the_exact_mean_floored_to_two_places(
+    table, options, mean
+):
+    lines = assert_folded(fold(table, *options), APPROVE, [])
+
+    assert f"mean quality: {mean}" in lines, lines
