@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import type { AnswerReply, RecordReply } from '../api/resources';
 import { answerLine, factsOf, textSectionsOf, type FactRow, type TextSection } from './recordFacts';
-import { reply } from './replyFixtures';
+import { checklistRow, reply } from './replyFixtures';
 
 const PROVENANCE = { source: 'chat 2026-03-01', recorded_by: 'claude-code' };
 const QUESTION_FIELDS = { place: 'processing', priority: 'P1', blocking: 'true', category: 'domain', from: 'lead', to: 'owner',
@@ -41,6 +41,9 @@ test.each<[string, RecordReply, readonly FactRow[]]>([
 
 test.each<[string, RecordReply, readonly TextSection[]]>([
   ['a task with acceptance', reply('task', { acceptance: ['A', 'B'] }), [{ name: 'Done when', text: '• A\n• B' }]],
+  ['a checklist row for every item', reply('task', { acceptance: ['A', 'B'] }, { checklist: [checklistRow('AC-1'), checklistRow('AC-2')] }), []],
+  ['checklist rows for some items', reply('task', { acceptance: ['A', 'B'] }, { checklist: [checklistRow('AC-1')] }),
+    [{ name: 'Done when', text: '• A\n• B' }]],
   ['a section with no name', reply('decision', {}, { sections: [{ name: null, text: 'Pre' }, { name: 'Why', text: 'W' }] }),
     [{ name: 'Text', text: 'Pre' }, { name: 'Why', text: 'W' }]],
   ['a section that reads none', reply('decision', {}, { sections: [{ name: 'Alternatives', text: ' None ' }] }), []],

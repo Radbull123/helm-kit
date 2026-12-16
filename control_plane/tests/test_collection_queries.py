@@ -1,4 +1,4 @@
-"""Each collection's query parameters, entered over HTTP through the real app on a real memory folder: what every filter
+"""Each route's query parameters, entered over HTTP through the real app on a real memory folder: what every filter
 keeps, the order every sort gives, what a limit cuts and what is refused. Every expected id is written by hand from
 list_memory.py, never computed by the code under test."""
 
@@ -50,11 +50,12 @@ REFUSED = [
     pytest.param("/api/tasks", {"label": "Control Plane"}, id="a label in capitals with a space"),
     pytest.param("/api/questions", {"label": ""}, id="a blank label"),
     pytest.param("/api/decisions", {"label": f"{LONGEST_TEXT}x"}, id="a label one past the longest"),
+    pytest.param("/api/tasks/BIL-901", {"colour": "red"}, id="an unknown parameter at a task's own address"),
 ]
 
 
 @pytest.mark.parametrize(("path", "params"), REFUSED)
-def test_collection__when_asked_with_a_parameter_its_query_does_not_take__then_it_answers_422_with_the_problem_body(
+def test_route__when_asked_with_a_parameter_its_query_does_not_take__then_it_answers_422_with_the_problem_body(
     list_project, path, params
 ):
     reply = api_client(list_project).get(path, params=params)

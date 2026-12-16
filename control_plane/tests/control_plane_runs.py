@@ -93,6 +93,7 @@ CONNECT_SECONDS = 2  # a loopback connect answers at once or is refused
 UNLOCK_URL = re.compile(r"Type it at http://helm-cp\.localhost:(\d+)/unlock")
 UNLOCK_CODE = re.compile(r"^Unlock code: (\S+)$", re.MULTILINE)
 CONTROL_PLANE_SOURCES = Path("harness") / "control_plane" / "src"
+HARNESS_SOURCES = Path("harness") / "src"
 VITE_ENTRY_IN_WEB = Path("node_modules") / "vite" / "bin" / "vite.js"
 # Docker Desktop's CLI finds its socket and its compose plugin through its config folder, which a test's own HOME hides.
 DOCKER_CLIENT_NAMES = ("DOCKER_HOST", "DOCKER_CONTEXT")
@@ -178,7 +179,8 @@ def stop_in_session(process: subprocess.Popen[bytes]) -> None:
 
 
 def api_environ(project: Path, environ: Mapping[str, str], web_port: int) -> dict[str, str]:
-    return {**environ, "PYTHONPATH": str(project / CONTROL_PLANE_SOURCES), "HARNESS_WEB_PORT": str(web_port)}
+    return {**environ, "PYTHONPATH": os.pathsep.join([str(project / CONTROL_PLANE_SOURCES), str(project / HARNESS_SOURCES)]),
+            "HARNESS_WEB_PORT": str(web_port)}
 
 
 def run_unlock(project: Path, environ: Mapping[str, str], web_port: int = PUBLIC_PORT) -> CommandResult:

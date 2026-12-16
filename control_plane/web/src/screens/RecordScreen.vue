@@ -3,7 +3,7 @@
 // so a wrong kind's address becomes the record's own, and the reply form appears, only once the record shown is the one asked.
 import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { recordResource, settingsResource, waitingResource, type RecordCollection } from '../api/resources';
+import { recordPageResource, settingsResource, waitingResource, type RecordCollection } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS, ROW_LOOK } from '../components/looks';
 import Page from '../components/Page.vue';
 import ScreenProblem from '../components/ScreenProblem.vue';
@@ -19,7 +19,7 @@ import NotFoundScreen from './NotFoundScreen.vue';
 
 const props = defineProps<{ collection: RecordCollection; id: string }>();
 const router = useRouter();
-const { value: reply, problem } = useResource(() => recordResource(props.collection, props.id));
+const { value: reply, problem } = useResource(() => recordPageResource(props.collection, props.id));
 const { value: settings } = useResource(settingsResource);
 // The frame's own waiting read, so asking whether the owner decides on this record costs no request.
 const { value: waiting } = useResource(() => waitingResource({}));
