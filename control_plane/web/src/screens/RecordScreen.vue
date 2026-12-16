@@ -3,14 +3,13 @@
 // so a wrong kind's address becomes the record's own, and the reply form appears, only once the record shown is the one asked.
 import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { recordResource, settingsResource, waitingResource, type RecordCollection } from '../api/resources';
+import { ownerDecidesResource, recordResource, settingsResource, type RecordCollection } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS, ROW_LOOK } from '../components/looks';
 import Page from '../components/Page.vue';
 import ScreenProblem from '../components/ScreenProblem.vue';
 import TextLink from '../components/TextLink.vue';
 import { useResource } from '../composables/useResource';
 import OwnerReply from '../owner/OwnerReply.vue';
-import { ownerDecides } from '../owner/replyOffer';
 import { WAITING_PATH } from '../paths';
 import { replacementPath } from '../record/addressFix';
 import RecordPanel from '../record/RecordPanel.vue';
@@ -21,9 +20,10 @@ const props = defineProps<{ collection: RecordCollection; id: string }>();
 const router = useRouter();
 const { value: reply, problem } = useResource(() => recordResource(props.collection, props.id));
 const { value: settings } = useResource(settingsResource);
-// The frame's own waiting read, so asking whether the owner decides on this record costs no request.
-const { value: waiting } = useResource(() => waitingResource({}));
-const decidable = computed(() => reply.value !== undefined && ownerDecides(reply.value, waiting.value?.items ?? []));
+// The server's own rule, asked whatever the login says: Waiting for you does not list every record the owner decides on, and the
+// target read cannot answer a locked page.
+const { value: ownerDecision } = useResource(() => ownerDecidesResource(props.id));
+const decidable = computed(() => reply.value !== undefined && (ownerDecision.value?.decides ?? false));
 const BACK_LOOK = `${BTN_BASE} ${BTN_LOOKS.quiet}`;
 const linking = computed<PrLinking>(() => (settings.value
   ? { prUrlBase: settings.value.pr_url_base, prRepoName: settings.value.pr_repo_name }

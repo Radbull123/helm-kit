@@ -1,10 +1,7 @@
 // @vitest-environment node
 import { expect, test } from 'vitest';
 import type { ReplyTargetReply } from '../api/owner';
-import type { RecordSummary } from '../api/resources';
-import { reply } from '../record/replyFixtures';
-import { entry, record } from '../waiting/waitingFixtures';
-import { actionFields, ownerDecides, replyOffer, type ActionFields, type ReplyChoice, type ReplyOffer } from './replyOffer';
+import { actionFields, replyOffer, type ActionFields, type ReplyChoice, type ReplyOffer } from './replyOffer';
 
 const WORDS = 'Send them by post.';
 const QUESTION_TAG = 'rec:4e9a21ef';
@@ -45,22 +42,4 @@ test.each<[ReplyChoice, ReplyTargetReply, ActionFields]>([
   ['clarify', HELD_DEFAULT, { kind: 'verdict', decision_id: 'D-T-9105', verdict: 'clarify', rec_tag: HELD_TAG, words: WORDS }],
 ])('actionFields__when_the_owner_chooses_%s__then_it_posts_exactly_the_server_s_fields', (choice, shown, fields) => {
   expect(actionFields(shown, choice, WORDS)).toStrictEqual(fields);
-});
-
-// Written by hand from services/waiting.py's owner_target: a waiting item shows or binds the record, else an open question.
-const HELD_DECISION = reply('decision', {}, { id: 'D-T-9105', status: 'pending-review' });
-const WAITING = [
-  entry('escalation', record('escalation', 'E-9103')),
-  entry('held-default', record('question', 'Q-billing-9105'),
-    { bound: { id: HELD_DECISION.id, kind: 'decision' }, held_answer: HELD_DECISION, bound_section: 'Decision', verdict: true }),
-];
-
-test.each<[string, RecordSummary, boolean]>([
-  ['shown by a waiting item', record('escalation', 'E-9103'), true],
-  ["bound by a waiting item, as a held default's decision", HELD_DECISION, true],
-  ['an open question no waiting item shows', reply('question', {}, { id: 'Q-billing-9102', status: 'open' }), true],
-  ['an answered question', reply('question', {}, { id: 'Q-billing-9103', status: 'answered' }), false],
-  ['an open escalation no waiting item shows', reply('escalation', {}, { id: 'E-9104', status: 'open' }), false],
-])('ownerDecides__when_the_record_is_%s__then_it_follows_the_server_s_rule', (_case, shown, decides) => {
-  expect(ownerDecides(shown, WAITING)).toBe(decides);
 });

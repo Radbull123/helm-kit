@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import type { Router } from 'vue-router';
 import type { CliResult, PreviewReply, ReplyTargetReply } from '../api/owner';
 import { problemSentence } from '../api/problems';
-import type { WaitingEntry } from '../api/resources';
+import type { OwnerDecidesReply, WaitingEntry } from '../api/resources';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import { WAITING_PATH } from '../paths';
 import { reply } from '../record/replyFixtures';
@@ -54,6 +54,9 @@ const DECISION_READ = 'GET /api/decisions/{record_id}';
 const TASK_READ = 'GET /api/tasks/{record_id}';
 const WAITING_READ = 'GET /api/waiting';
 const SETTINGS_READ = 'GET /api/settings';
+const DECIDES_READ = 'GET /api/waiting/decides/{record_id}';
+const OWNER_DECIDES = ok({ decides: true } satisfies OwnerDecidesReply);
+const NOTHING_TO_DECIDE = ok({ decides: false } satisfies OwnerDecidesReply);
 const NARROW_HIDDEN = 'max-wide:hidden';
 const SETTINGS = ok({ pr_url_base: null, pr_repo_name: '' });
 const DECISION = reply('decision', {}, { id: DECISION_ID, status: 'pending-review' });
@@ -94,6 +97,7 @@ function replies(previewAnswer: ScriptedReply, writeAnswer: ScriptedReply): Reco
   return {
     [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [TARGET_READ]: TARGET, [PREVIEWS]: previewAnswer, [WRITES]: writeAnswer,
     [DECISION_READ]: ok(DECISION), [WAITING_READ]: ok({ items: WAITING_ITEMS }), [SETTINGS_READ]: SETTINGS,
+    [DECIDES_READ]: OWNER_DECIDES,
   };
 }
 
@@ -286,16 +290,18 @@ test.each<[string, Door, string | null, readonly WaitingEntry[], string]>([
   if (pane !== null) expect(page.get(pane).classes(NARROW_HIDDEN)).toBe(false);
 });
 
-test.each<[string, Door, PagePlace, ScriptedReply, ScriptedReply, string, readonly string[]]>([
+test.each<[string, Door, PagePlace, ScriptedReply, ScriptedReply, string, readonly string[], Readonly<Record<string, ScriptedReply>>?]>([
   ['owner writes are off', RECORD_DOOR, OWNER_PLACE, WRITES_OFF, UNLOCKED, '~/project/.env', []],
   ['a record page is off the owner host', RECORD_DOOR, LOOPBACK_PLACE, WRITES_ON, UNLOCKED, 'Open this reply there:',
     [`http://helm-cp.localhost:18800${RECORD_PATH}`]],
   ['an opened Waiting item is off the owner host', OPENED_ITEM_DOOR, LOOPBACK_PLACE, WRITES_ON, UNLOCKED, 'Open this reply there:',
     [`http://helm-cp.localhost:18800${WAITING_PATH}?open=${QUESTION_ID}`]],
   ['no login is active', RECORD_DOOR, OWNER_PLACE, WRITES_ON, LOCKED, 'Locked.', ['/unlock']],
+  ['no login is active on a record Waiting for you does not list', RECORD_DOOR, OWNER_PLACE, WRITES_ON, LOCKED, 'Locked.', ['/unlock'],
+    { [WAITING_READ]: ok({ items: [] }) }],
   ['the owner access read gets no answer', RECORD_DOOR, OWNER_PLACE, NO_ANSWER, UNLOCKED, SERVER_DOWN_WORDS, []],
-])('ownerReply__when_%s__then_a_page_the_owner_decides_on_says_why_in_one_line_and_offers_nothing', async (_case, door, place, access, session, says, links) => {
-  const sent = scriptApi({ ...replies(PREVIEWED, WRITTEN), [ACCESS_READ]: access, [SESSION_READ]: session, [TARGET_READ]: door.target });
+])('ownerReply__when_%s__then_a_page_the_owner_decides_on_says_why_in_one_line_and_offers_nothing', async (_case, door, place, access, session, says, links, reads = {}) => {
+  const sent = scriptApi({ ...replies(PREVIEWED, WRITTEN), [ACCESS_READ]: access, [SESSION_READ]: session, [TARGET_READ]: door.target, ...reads });
   const { global } = await screenSetup(door.path, place);
   const page = door.open(global);
 
@@ -309,7 +315,8 @@ test.each<[string, ScriptedReply, number]>([
   ['locked', LOCKED, 0],
   ['unlocked, and the server finds nothing to decide', UNLOCKED, 1],
 ])('ownerReply__when_a_record_has_nothing_to_decide_and_the_owner_is_%s__then_its_page_shows_no_reply_part', async (_case, session, targetReads) => {
-  const sent = scriptApi({ ...replies(PREVIEWED, WRITTEN), [SESSION_READ]: session, [TARGET_READ]: NOT_FOUND, [TASK_READ]: ok(TASK) });
+  const sent = scriptApi({ ...replies(PREVIEWED, WRITTEN), [SESSION_READ]: session, [TARGET_READ]: NOT_FOUND, [TASK_READ]: ok(TASK),
+    [DECIDES_READ]: NOTHING_TO_DECIDE });
   const { global } = await screenSetup(`/tasks/${TASK_ID}`, OWNER_PLACE);
   const page = mount(RecordScreen, { props: { collection: 'tasks', id: TASK_ID }, global });
   await vi.waitFor(() => expect([page.text().includes(TASK_ID), sentTo(sent, SESSION_READ).length]).toEqual([true, 1]));
@@ -318,6 +325,22 @@ test.each<[string, ScriptedReply, number]>([
   await flushPromises();
 
   expect([page.findComponent(OwnerReply).text(), headings(page), page.findAll('button').length]).toEqual(['', [], 0]);
+});
+
+test('ownerReply__when_a_locked_record_page_is_given_a_record_whose_decides_read_has_not_landed__then_it_does_not_say_what_the_first_record_decided', async () => {
+  const scripted: Record<string, ScriptedReply> = { ...replies(PREVIEWED, WRITTEN), [SESSION_READ]: LOCKED, [TARGET_READ]: NOT_FOUND,
+    [TASK_READ]: ok(TASK) };
+  scriptApi(scripted);
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const page = RECORD_DOOR.open(global);
+  await vi.waitFor(() => expect(page.text()).toContain('Locked.'));  // the decision is one the owner decides on
+  scripted[DECIDES_READ] = heldReply(NOTHING_TO_DECIDE).reply;  // never let go: the task's own answer is still on its way
+
+  await page.setProps({ collection: 'tasks', id: TASK_ID });
+  await vi.waitFor(() => expect(page.text()).toContain(TASK_ID));
+  await flushPromises();
+
+  expect(page.text()).not.toContain('Locked.');
 });
 
 // Writes off is the edge of "access not unlocked" a cached session hides; a lock reaches its line through a refused read, tested above.
