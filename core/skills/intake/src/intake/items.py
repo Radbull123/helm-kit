@@ -60,6 +60,8 @@ class ParsedReply:
     rows: list[dict[str, Any]] = field(default_factory=list)
     rejected: list[RejectedLine] = field(default_factory=list)
     cursor: str | None = None
+    # The numbers of the rejected rows a retry reply corrected, from each taken row's `row` field.
+    corrected: set[int] = field(default_factory=set)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -163,9 +165,20 @@ def parse_reply(reply_text: str, expected_source: str) -> ParsedReply:
             kept_row = {field_name: row.get(field_name) for field_name in ITEM_FIELDS}
             kept_row["attachments"] = decisions.kept
             parsed.rows.append(kept_row)
+            if isinstance(row.get("row"), int):
+                parsed.corrected.add(row["row"])
     cursors = CURSOR_PATTERN.findall(reply_text)
     parsed.cursor = cursors[-1] if cursors else None
     return parsed
+
+
+def render_rows_not_taken(bad_lines: list[dict[str, str]]) -> str:
+    entries = "\n".join(f"- {bad['day']}, {bad['reason']}:\n\n  ````\n  {bad['line']}\n  ````" for bad in bad_lines)
+    return (
+        "## Rows not taken\n\n"
+        "Written by the script. These rows failed the row check twice, so they are not in `items.jsonl` and no later "
+        f"run fetches them again. Check each against its source and route it by hand, or drop it.\n\n{entries}\n"
+    )
 
 
 def append_rows(items_path: Path, rows: Iterable[dict[str, Any]]) -> None:

@@ -1,7 +1,7 @@
 """PreToolUse guard: the second wall behind the allow and deny lists. It runs for every tool call.
 
 An intake agent reads nothing but its own run folder. A local source gets Read, Glob and Grep inside it; an mcp
-source that fetches attachments gets Read inside its `media/` folder alone. Every other tool is a source's read tool.
+source gets Read inside `large-results/` and `media/` alone. Every other tool is a source's read tool.
 """
 
 import re
@@ -35,10 +35,12 @@ def glob_stays_inside(pattern: str) -> bool:
     return PARENT_SEGMENT not in pattern and not GLOB_ESCAPING_START.search(pattern)
 
 
-def file_tool_denial(tool_name: str, tool_input: Mapping[str, Any], out_dir: Path, file_root: Path) -> str | None:
-    """Read, Glob and Grep: the place they name, and the pattern they match, must stay inside `file_root`.
+def file_tool_denial(
+    tool_name: str, tool_input: Mapping[str, Any], out_dir: Path, file_roots: tuple[Path, ...]
+) -> str | None:
+    """Read, Glob and Grep: the place they name, and the pattern they match, must stay inside one of `file_roots`.
 
-    An absent root argument means the agent's cwd, the run folder; that is allowed only when `file_root` holds it.
+    An absent root argument means the agent's cwd, the run folder; that is allowed only when a root holds it.
     """
     root_key = FILE_TOOL_ROOT_KEYS[tool_name]
     named = tool_input.get(root_key)
@@ -46,8 +48,9 @@ def file_tool_denial(tool_name: str, tool_input: Mapping[str, Any], out_dir: Pat
         return "Read needs a file_path"
     if named is not None and not isinstance(named, str):
         return f"{root_key} must be a text path"
-    if not path_is_inside(named or str(out_dir), out_dir, file_root):
-        return f"{tool_name} may only reach inside {file_root.name if file_root != out_dir else 'the run folder'}"
+    if not any(path_is_inside(named or str(out_dir), out_dir, file_root) for file_root in file_roots):
+        places = " or ".join("the run folder" if file_root == out_dir else file_root.name for file_root in file_roots)
+        return f"{tool_name} may only reach inside {places}"
     glob_key = FILE_TOOL_GLOB_KEYS.get(tool_name)
     pattern = tool_input.get(glob_key) if glob_key else None
     if pattern is not None and not (isinstance(pattern, str) and glob_stays_inside(pattern)):
@@ -60,7 +63,7 @@ def tool_call_denial(
     tool_input: Mapping[str, Any],
     allowed_tools: frozenset[str],
     out_dir: Path,
-    file_root: Path | None = None,
+    file_roots: tuple[Path, ...] | None = None,
 ) -> str | None:
     """Return why the call is denied, or None when the guard has no objection."""
     if tool_name in ALWAYS_DENIED_TOOLS:
@@ -71,7 +74,7 @@ def tool_call_denial(
         if key in PATH_ARGUMENT_KEYS and isinstance(value, str) and not path_is_inside(value, out_dir):
             return f"{key}={value!r} is outside the run folder"
     if tool_name in FILE_TOOLS:
-        return file_tool_denial(tool_name, tool_input, out_dir, out_dir if file_root is None else file_root)
+        return file_tool_denial(tool_name, tool_input, out_dir, file_roots or (out_dir,))
     return None
 
 
@@ -85,10 +88,12 @@ def deny(reason: str) -> HookJSONOutput:
     }
 
 
-def build_tool_guard(allowed_tools: frozenset[str], out_dir: Path, file_root: Path | None = None) -> HookCallback:
+def build_tool_guard(
+    allowed_tools: frozenset[str], out_dir: Path, file_roots: tuple[Path, ...] | None = None
+) -> HookCallback:
     async def guard(hook_input: HookInput, tool_use_id: str | None, context: HookContext) -> HookJSONOutput:
         reason = tool_call_denial(
-            str(hook_input.get("tool_name", "")), hook_input.get("tool_input") or {}, allowed_tools, out_dir, file_root
+            str(hook_input.get("tool_name", "")), hook_input.get("tool_input") or {}, allowed_tools, out_dir, file_roots
         )
         return deny(reason) if reason else {}
 
