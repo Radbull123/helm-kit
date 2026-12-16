@@ -115,7 +115,7 @@ class ChatService:
                                 title=title_of(form.text) if form.new else "")
             result = await self.runner.run(call, dry_run=False, body=block)
         except asyncio.CancelledError:
-            # the request was dropped or the API is stopping: the agent has cleared the queue, and the turn still gets its one line
+            # the request was dropped or the API is stopping: the agent has deleted its turn file, and the turn still gets its one line
             await self.log.record(route, CANCELLED_RESULT, kind=CHAT_KIND, id=record.id)
             raise
         await self.log.record(route, f"{result.status}: {outcome.status}", kind=CHAT_KIND, id=record.id, commits=result.commits)
