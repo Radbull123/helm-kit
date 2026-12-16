@@ -75,6 +75,7 @@ def test_feature_label__when_the_request_cannot_be_applied_as_written__then_it_i
         pytest.param(["feature", OTHER_MODULE, "OPS-001", "--label", "control-plane"], id="a carried label added"),
         pytest.param([*FEATURE_CALL, "--remove-label", "csv"], id="an absent label removed"),
         pytest.param([*FEATURE_CALL, "--severity", "none"], id="no severity cleared"),
+        pytest.param([*FEATURE_CALL, "--brief", "none"], id="no brief cleared"),
     ],
 )
 def test_feature_change__when_it_changes_nothing__then_it_is_refused_and_nothing_is_written(project, git_environ, call):
@@ -151,6 +152,7 @@ def test_feature_add__when_a_label_is_to_be_removed__then_it_is_refused_and_noth
         pytest.param(["--label", "ui"], id="label"),
         pytest.param(["--remove-label", "csv"], id="remove label"),
         pytest.param(["--severity", "minor"], id="severity"),
+        pytest.param(["--brief", "briefs.md"], id="brief"),
     ],
 )
 def test_feature_change__when_a_cli_only_flag_comes_with_a_decision__then_it_is_refused_and_nothing_is_written(
@@ -287,8 +289,11 @@ def test_feature_label__when_it_is_a_word_in_use_or_far_from_every_word_in_use__
     assert feature_of(project, "BIL-001")["labels"] == labels_after
 
 
-def test_status__when_features_carry_labels_and_severity__then_each_features_row_shows_them(tmp_path, git_environ):
-    features = [feature("BIL-001", labels=["control-plane", "oauth2"], severity="major"), feature("BIL-002", priority=2)]
+def test_status__when_features_carry_optional_fields__then_each_features_row_shows_labels_and_severity(tmp_path, git_environ):
+    features = [
+        feature("BIL-001", labels=["control-plane", "oauth2"], severity="major", brief="modules/billing/domain/briefs.md#BIL-001"),
+        feature("BIL-002", priority=2),
+    ]
     project = harness_project(tmp_path, git_environ, memory_files({f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap(features))}))
 
     shown = run_harness(project, git_environ, ["status", MODULE])
