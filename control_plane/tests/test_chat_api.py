@@ -162,3 +162,12 @@ def test_chat_turn__when_its_words_are_not_text_it_can_write__then_it_is_refused
     reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, text, new=True)
 
     assert (reply.status_code, reply.json().get("reason"), agent.turns, runner.calls) == (400, "form", [], [])
+
+
+def test_chat_turn__when_its_form_holds_a_field_a_turn_does_not_take__then_it_is_refused_as_a_form_and_no_session_starts(owner_project):
+    turn_on(owner_project)
+    clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
+
+    reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, QUESTION, extra_fields={"confirm": "1"})
+
+    assert (reply.status_code, reply.json().get("reason"), agent.turns, runner.calls) == (400, "form", [], [])

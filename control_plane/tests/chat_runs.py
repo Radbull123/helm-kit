@@ -90,8 +90,10 @@ class ChatPage(FrozenModel):
         path = CHAT_API if record_id is None else f"{CHAT_API}/{record_id}"
         return self.client.get(path, headers={"Host": OWNER_HOST, **self.login.headers(), **(headers or {})})
 
-    def send(self, record_id: str, text: str, new: bool = False, headers: dict[str, str] | None = None, csrf: str | None = None) -> Response:
-        fields = {"csrf": self.login.csrf if csrf is None else csrf, "text": text, **({"new": "1"} if new else {})}
+    def send(self, record_id: str, text: str, new: bool = False, headers: dict[str, str] | None = None, csrf: str | None = None,
+             extra_fields: dict[str, str] | None = None) -> Response:
+        """extra_fields are sent beside the turn's own, as a page that is not the panel might."""
+        fields = {"csrf": self.login.csrf if csrf is None else csrf, "text": text, **({"new": "1"} if new else {}), **(extra_fields or {})}
         return post_form(self.client, f"{CHAT_API}/{record_id}/turns", fields, {**self.login.headers(), **(headers or {})})
 
 

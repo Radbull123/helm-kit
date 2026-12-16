@@ -127,6 +127,6 @@ class ChatForm(FrozenModel):
 
 def chat_form(fields: dict[str, str]) -> ChatForm:
     try:
-        return ChatForm.model_validate({name: value for name, value in fields.items() if name not in TOKEN_FIELDS})
+        return ChatForm.model_validate({name: value for name, value in fields.items() if name != CSRF_FIELD})
     except ValidationError as error:
         raise FormRefused("the form does not describe one chat turn") from error
