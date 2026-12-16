@@ -38,6 +38,7 @@ UNRESOLVED = {
     "Q-billing-9118": True,  # an id in a roadmap that is half-written
     "Q-billing-9120": True,  # a feature whose status is none of the five
     "D-L-9107": True,  # a decision whose question memory does not hold
+    "E-9103": True,  # an escalation whose question memory does not hold, so it shows itself
     "Q-billing-9119": True,  # an iteration the roadmap holds that has no feature
 }
 BY_LIST = {
@@ -55,7 +56,10 @@ BY_DECISION_REFS = {
     "D-L-9101": True,  # a feature in progress names it, and it names no question
     "D-L-9102": False,  # only a pending feature names it
     "D-L-9108": True,  # a pending feature and one in progress both name it
+}
+BY_EITHER_RECORD = {
     "Q-billing-9110": True,  # a held default on a pending feature, whose decision a feature in progress names
+    "Q-billing-9122": True,  # a held default on a feature in progress, whose decision names no ticket
 }
 DECIDES = {
     "E-9101": True,  # an escalation Waiting for you leaves out: its question is on a pending feature
@@ -93,11 +97,16 @@ def test_waiting__when_a_feature_names_a_decision_in_its_decision_refs__then_the
     assert listing(api_client(ticket_project), BY_DECISION_REFS) == BY_DECISION_REFS
 
 
+def test_waiting__when_the_record_shown_or_the_record_a_reply_binds_to_is_on_a_live_ticket__then_the_item_is_listed(ticket_project):
+    assert listing(api_client(ticket_project), BY_EITHER_RECORD) == BY_EITHER_RECORD
+
+
 def test_waiting_decides__when_asked_of_a_record__then_it_says_yes_exactly_when_an_owner_reply_binds_to_it_whether_or_not_waiting_lists_it(
     ticket_project
 ):
     client = api_client(ticket_project)
+    assert listing(client, HIDDEN_FROM_WAITING) == HIDDEN_FROM_WAITING
+
     replies = {record_id: client.get(f"/api/waiting/decides/{record_id}") for record_id in DECIDES}
     answered = {record_id: (reply.status_code, reply.json()) for record_id, reply in replies.items()}
-    assert (listing(client, HIDDEN_FROM_WAITING), answered) == (
-        HIDDEN_FROM_WAITING, {record_id: (200, {"decides": decides}) for record_id, decides in DECIDES.items()})
+    assert answered == {record_id: (200, {"decides": decides}) for record_id, decides in DECIDES.items()}

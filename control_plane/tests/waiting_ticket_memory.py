@@ -62,12 +62,15 @@ TICKET_RECORDS = [
     record(DECISIONS, "D-L-9105", "pending-review"),
     record(QUESTIONS, "Q-billing-9110", "open", feature="BIL-904", held_until="owner-ok", lead_answer="D-L-9104"),
     record(DECISIONS, "D-L-9104", "pending-review"),
+    record(QUESTIONS, "Q-billing-9122", "open", feature="BIL-901", held_until="owner-ok", lead_answer="D-L-9111"),
+    record(DECISIONS, "D-L-9111", "pending-review"),
     # Naming no ticket, or one memory cannot resolve: a decision with no question, with a blank one and with one memory lacks, and
-    # an escalation with no question.
+    # an escalation with no question and with one memory lacks.
     record(DECISIONS, "D-L-9106", "pending-review"),
     record(DECISIONS, "D-L-9110", "pending-review", question='""'),
     record(DECISIONS, "D-L-9107", "pending-review", question="Q-billing-9999"),
     record(ESCALATIONS, "E-9102", "open"),
+    record(ESCALATIONS, "E-9103", "open", question="Q-billing-9998"),
     # Named only by features' decision_refs.
     record(DECISIONS, "D-L-9101", "pending-review"),
     record(DECISIONS, "D-L-9102", "pending-review"),
