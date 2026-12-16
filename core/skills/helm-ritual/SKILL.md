@@ -35,7 +35,7 @@ Run it at a new session, at a resume (`helm -- -r <id>` appends to the same tran
 1. Read, in this order:
    1. `<memory>/STANDARD.md`
    2. `<memory>/principles.md`. It is absent until Phase 4: write exactly "principles.md: absent".
-   3. `<memory>/decisions/INDEX.md`
+   3. `<memory>/decisions/INDEX.md` (a row shows a decision's id, status and short title; open a candidate's `decisions/<id>.md` for its full text)
 2. Read the PreCompact list of claimed questions, `<state>/helm-processing.json`. If it is absent, list `<memory>/inbox/helm/processing/`; if that is absent too, say "no claimed questions". Resume each claimed question first, at the per-question step where it stopped.
 3. Read answered escalations: every `escalations/E-*.md` with `status: open`, and the owner's answers to them in this chat and in the digest. For each escalation the owner answered under the binding rule below:
    - `harness decide <m> --decided-by human:owner --question <E-id> --category <category> --statement "<statement>" --source "Helm chat <date>; asked_at <UTC time shown>; answer to <E-id> (rec:<tag>)" --why "<why>"`. Pass the E-id the owner was shown unchanged: the CLI records the D-T on the question that escalation is open on and closes the escalation (`status: closed`, `decision`, **Owner's answer**); it refuses an unknown or closed escalation before it writes anything.
@@ -68,7 +68,7 @@ For one question at a time, in this order:
    - Pass no `--precedents`, `--criteria`, `--supersedes` or `--revokes`. The CLI decides what follows: an unfenced question is answered at once (`<Q-id>.answered.md`) and the team acts; a fenced question or one that blocks a Helm phase is held (`<Q-id>.held.md`, `held_until: owner-ok`) and the team waits for the owner's digest `ok`. Then stop: steps 2 to 8 do not apply to this question. An escalated question is refused: The owner answers it now.
 2. **Check the desk.** Before Phase 3, a product question is answered as a D-CTO or escalated, never forwarded (STANDARD §11).
 3. **Re-read the dossiers from disk:** `modules/<m>/dossier.md` of every module the question names.
-4. **Find active precedents:** search `principles.md`, `decisions/INDEX.md` (status `active` only) and the module's `qa.md` (`harness search --active`). A `pending-review` decision may be cited, never rested on (STANDARD §7).
+4. **Find active precedents:** search `principles.md`, `decisions/INDEX.md` (status `active` only) and the module's `qa.md` (`harness search --active`). An index row shows only a decision's short title: open each candidate's `decisions/<id>.md` for its full text before resting on it. A `pending-review` decision may be cited, never rested on (STANDARD §7).
 5. **Ask the architecture adviser** (agent `architecture-adviser`) for the four §8 flags, each with its precedent ids, the **Differences from precedents** text, the options and a recommendation. The adviser has no Bash, so Helm sends it exactly three things, in this order:
    1. the memory root, as an absolute path (of `<memory>`; a dry run sends its clone's path);
    2. the output of `harness brief <m> --topic "<tags>"`, where `<tags>` is the question's `tags`, comma-separated (with no tags the brief covers the whole module);

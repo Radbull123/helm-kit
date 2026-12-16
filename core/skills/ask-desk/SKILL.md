@@ -19,7 +19,7 @@ Read these three, in this order. Search by the question's nouns, not only its wo
 | # | Read (under `<root>`) | Take from it |
 |---|---|---|
 | 1 | `principles.md` | A principle that settles it. The file is absent until Phase 4; then write `principles.md: absent (Phase 4)` under Already checked |
-| 2 | `decisions/INDEX.md`, every row | Candidate decisions. Only an `active` decision can fit. Open each candidate's `decisions/<id>.md`, confirm its `status` and read its **Decision** section. Follow a `superseded` row's `superseded_by` to the newest decision and judge that one. A `revoked` decision has no successor and does not fit |
+| 2 | `decisions/INDEX.md`, every row | Candidate decisions, by their short titles: a row shows a decision's id, status and title, never its full text. Only an `active` decision can fit. Open each candidate's `decisions/<id>.md` for its full text, confirm its `status` and read its **Decision** section. Follow a `superseded` row's `superseded_by` to the newest decision and judge that one. A `revoked` decision has no successor and does not fit |
 | 3 | `modules/<m>/qa.md` | Earlier answers to the same or a close question. Each block names its decision; check that decision as in read 2 |
 
 Also list `inbox/helm/` and `inbox/helm/processing/`. If an open question of the module already asks the same thing, do not ask again. Add your new facts with `harness ask <m> <Q-id> --question "<its exact text>" --reword --context "…" [--checked …]`, or wait on it (step 3).
