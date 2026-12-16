@@ -10,6 +10,9 @@ from pathlib import Path
 CHAT_FOLDER = Path("control-pane") / "chat"
 QUEUE_FOLDER = "queue"
 HEARTBEAT_FILE = "worker.alive"
+PROBE_FILE = "probe"
+TURN_SUFFIX = ".turn.json"
+REPLY_SUFFIX = ".reply.json"
 PARTIAL_SUFFIX = ".partial"
 
 

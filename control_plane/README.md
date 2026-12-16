@@ -214,6 +214,15 @@ owner key.
 - An Anthropic profile, exit 2: `the chat worker refuses to start: <home>/.config/anthropic/active_config holds an Anthropic profile,
   which would outrank the chat's Claude login; remove it or log it out with ant auth logout` (or a file under `configs/`).
 - Running, it writes `<state>/control-pane/chat/worker.alive`, holding its process id, every 5 seconds.
+- The API hands it each turn through `<state>/control-pane/chat/queue/`: `<turn>.turn.json` from the API, `<turn>.reply.json` from
+  the worker, both deleted when the turn ends; the worker clears the folder when it starts and drops a file that is not a turn.
+  Before each turn the API stamps `<state>/control-pane/chat/probe` and counts the worker alive while `worker.alive` is no more
+  than 15 seconds older; otherwise the turn gets 503 `chat worker`, `detail`
+  `the chat worker is not running; stop the Control Plane and start it again with harness web`, and nothing is handed on or written.
+  A turn whose request is dropped, or whose API stops, while it waits for the worker or the write, leaves no file in the queue, and
+  its line in `attempts.jsonl` reads `stopped`.
+- It logs one JSON line per turn to `<state>/control-pane/chat/worker.log`, the last 1000 kept: `at`, `turn_id`, `status`,
+  `offered_tools` (the tools the session's `init` message listed), `model`, `duration_ms`. Never your words or the reply.
 
 ## Several panes, one per project
 

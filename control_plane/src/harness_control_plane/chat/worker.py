@@ -8,12 +8,20 @@ import asyncio
 import os
 import shutil
 import sys
+import time
 from collections.abc import Mapping
 from pathlib import Path
 
+from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 from intake.config import forbidden_credentials_present
+from pydantic import ValidationError
 
-from harness_control_plane.chat.queue import CHAT_FOLDER, HEARTBEAT_FILE, QUEUE_FOLDER, write_whole
+from harness_control_plane.chat.queue import CHAT_FOLDER, HEARTBEAT_FILE, QUEUE_FOLDER, REPLY_SUFFIX, TURN_SUFFIX, write_whole
+from harness_control_plane.chat.session import CHAT_MODEL, ChatClientFactory, chat_options, run_turn, system_prompt
+from harness_control_plane.layout import HarnessLayout
+from harness_control_plane.models import FrozenModel
+from harness_control_plane.owner.attempts import utc_text
+from harness_control_plane.services.chat_port import ChatStatus, TurnInput
 from harness_control_plane.settings import CHAT_OFF_SENTENCE, CHAT_ON, chat_switch_file, chat_switch_in
 
 HEARTBEAT_SECONDS = 5
@@ -24,6 +32,12 @@ PROFILE_REFUSED = ("the chat worker refuses to start: {path} holds an Anthropic 
                    "login; remove it or log it out with ant auth logout")
 ANTHROPIC_PROFILES = Path(".config") / "anthropic"
 PROFILE_FILES = ("active_config", "configs/*")
+QUEUE_POLL_SECONDS = 0.25
+WORKER_DEADLINE_SECONDS = 120.0
+LOG_FILE = "worker.log"
+LOG_LINES_KEPT = 1000
+ENTRY_FILE = "ENTRY.md"
+MILLISECONDS_PER_SECOND = 1000
 
 
 def start_refusal(environ: Mapping[str, str], home: Path) -> str | None:
@@ -49,6 +63,65 @@ def cleared_queue(chat_dir: Path) -> None:
     queue.mkdir(parents=True)
 
 
+class TurnLogLine(FrozenModel):
+    """One turn as the worker's log keeps it: how it ended and what the session was offered, never the owner's words or the reply."""
+
+    at: str
+    turn_id: str
+    status: ChatStatus
+    offered_tools: list[str]
+    model: str
+    duration_ms: int
+
+
+def logged(chat_dir: Path, line: TurnLogLine) -> None:
+    log = chat_dir / LOG_FILE
+    kept = log.read_text(encoding="utf-8").splitlines()[-(LOG_LINES_KEPT - 1):] if log.exists() else []
+    write_whole(log, "\n".join([*kept, line.model_dump_json()]) + "\n")
+
+
+def taken(turn_file: Path) -> TurnInput | None:
+    """A turn leaves the queue as it is read, so it is answered once; a file that is not a turn is dropped and never answered."""
+    try:
+        text = turn_file.read_bytes()
+        turn_file.unlink()
+        return TurnInput.model_validate_json(text)
+    except (FileNotFoundError, ValidationError):
+        turn_file.unlink(missing_ok=True)
+        return None
+
+
+async def answer(turn: TurnInput, chat_dir: Path, options: ClaudeAgentOptions, client_factory: ChatClientFactory,
+                 deadline_seconds: float) -> None:
+    """The log line is written before the reply, so the API never reads a reply its line is missing for."""
+    started = time.monotonic()
+    ending = await run_turn(client_factory, options, turn, deadline_seconds)
+    line = TurnLogLine(at=utc_text(time.time()), turn_id=turn.turn_id, status=ending.outcome.status, offered_tools=ending.offered_tools,
+                       model=options.model or CHAT_MODEL, duration_ms=round((time.monotonic() - started) * MILLISECONDS_PER_SECOND))
+    await asyncio.to_thread(logged, chat_dir, line)
+    await asyncio.to_thread(write_whole, chat_dir / QUEUE_FOLDER / f"{turn.turn_id}{REPLY_SUFFIX}", ending.outcome.model_dump_json())
+
+
+async def answer_turns(chat_dir: Path, options: ClaudeAgentOptions, client_factory: ChatClientFactory, deadline_seconds: float) -> None:
+    """One turn at a time, in the order of their names; the pane sends one turn at a time anyway."""
+    queue = chat_dir / QUEUE_FOLDER
+    while True:
+        waiting = sorted(queue.glob(f"*{TURN_SUFFIX}"))
+        if not waiting:
+            await asyncio.sleep(QUEUE_POLL_SECONDS)
+            continue
+        turn = await asyncio.to_thread(taken, waiting[0])
+        if turn is not None:
+            await answer(turn, chat_dir, options, client_factory, deadline_seconds)
+
+
+async def serve(chat_dir: Path, options: ClaudeAgentOptions, client_factory: ChatClientFactory = ClaudeSDKClient,
+                deadline_seconds: float = WORKER_DEADLINE_SECONDS) -> None:
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(beat(chat_dir))
+        tasks.create_task(answer_turns(chat_dir, options, client_factory, deadline_seconds))
+
+
 def main(arguments: list[str] | None = None) -> int:
     state_dir, chat_claude_dir = (Path(argument) for argument in (sys.argv[1:] if arguments is None else arguments))
     settings_file = chat_switch_file(state_dir)
@@ -61,7 +134,8 @@ def main(arguments: list[str] | None = None) -> int:
         return REFUSED_EXIT
     chat_dir = state_dir / CHAT_FOLDER
     cleared_queue(chat_dir)
-    asyncio.run(beat(chat_dir))
+    options = chat_options(chat_claude_dir, system_prompt(HarnessLayout.of_this_copy().root / ENTRY_FILE))
+    asyncio.run(serve(chat_dir, options))
     return 0
 
 

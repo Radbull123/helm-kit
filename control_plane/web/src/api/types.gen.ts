@@ -910,7 +910,7 @@ export interface components {
              * Reason
              * @description The owner check that refused the request; only an owner route sends it.
              */
-            reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli" | "chat off" | "conversation full" | "turn running") | null;
+            reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli" | "chat off" | "conversation full" | "turn running" | "chat worker") | null;
             /** Status */
             status: number;
             /** Title */
@@ -2069,6 +2069,15 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

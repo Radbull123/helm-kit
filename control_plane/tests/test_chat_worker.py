@@ -3,17 +3,34 @@ starts only on the owner's Claude login and only while the chat is on; on an eve
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
-from control_plane.tests.control_plane_runs import stop_in_session, wait_until
+from control_plane.tests.chat_runs import (ANSWER, QUESTION, ScriptedConverseRunner, answered_with, chat_app, chat_page, memory_head,
+                                           running_worker, scripted_sdk, turn_on)  # noqa: F401 - a fixture registers by being imported
+from control_plane.tests.control_plane_runs import PUBLIC_PORT, stop_in_session, wait_until
+from control_plane.tests.loop_runs import eventually, in_own_loop
+from control_plane.tests.owner_memory import OWNER_QUESTION
+from control_plane.tests.owner_runs import (HOLD_SECONDS, MovableClock, attempt_results, owner_key_set,  # noqa: F401 - fixtures register by being imported
+                                            owner_project)
+from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
+from harness_control_plane.chat.queue import CHAT_FOLDER
+from harness_control_plane.memory.reader import CachedIndexReader
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.owner.attempts import AttemptLog
+from harness_control_plane.owner.forms import ChatForm
+from harness_control_plane.services.chat import ChatService
+from harness_control_plane.services.chat_port import TurnInput
+from harness_control_plane.settings import WebSettings
 
 WORKER = [sys.executable, "-I", "-m", "harness_control_plane.chat.worker"]
 EXIT_SECONDS = 10  # a refusal is printed before anything else is done
@@ -118,3 +135,100 @@ def test_chat_worker__when_the_chat_is_on_and_only_the_login_is_there__then_it_b
         stop_in_session(process)
 
     assert beat == str(process.pid)
+
+
+STALE_BY_SECONDS = 16  # one second past the 15 a heartbeat may lag the API's probe
+CHAT_TURN_ROUTE = f"/api/owner/chat/{OWNER_QUESTION}/turns"
+TURN = TurnInput(turn_id="3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7", record_text=f"# {OWNER_QUESTION} · May the team send invoices by email?",
+                 conversation_text="", owner_text=QUESTION)
+
+
+def handed_over(chat_dir: Path, turn: TurnInput) -> object:
+    """One turn through the real queue, bounded, so a worker that stopped serving fails the case instead of hanging it."""
+    return in_own_loop(asyncio.wait_for(HostWorkerAgent(chat_dir).run(turn), HOLD_SECONDS))
+
+
+@pytest.mark.usefixtures("owner_key_set")
+def test_chat_turn__when_the_host_worker_beats__then_its_session_answers_through_the_queue(owner_project, running_worker):
+    turn_on(owner_project)
+    chat_dir = owner_project.state_dir / CHAT_FOLDER
+    running_worker(chat_dir, scripted_sdk(answered_with(ANSWER)))
+    wait_until((chat_dir / "worker.alive").exists, ALIVE_SECONDS, "the worker's first heartbeat")
+    clock, runner = MovableClock(), ScriptedConverseRunner()
+
+    reply = chat_page(chat_app(owner_project, HostWorkerAgent(chat_dir), runner, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+
+    (sent,) = runner.calls
+    assert (reply.status_code, reply.json()["status"], ANSWER in sent.body.decode("utf-8"), sorted((chat_dir / "queue").iterdir())) == (
+        200, "answered", True, [])
+
+
+@pytest.mark.usefixtures("owner_key_set")
+def test_chat_turn__when_the_worker_s_heartbeat_is_16_seconds_old__then_it_is_refused_naming_harness_web_and_nothing_is_handed_on(
+    owner_project, git_environ
+):
+    turn_on(owner_project)
+    queue = owner_project.state_dir / CHAT_FOLDER / "queue"
+    queue.mkdir(parents=True)
+    heartbeat = queue.parent / "worker.alive"
+    heartbeat.write_text("4242")
+    stale = time.time() - STALE_BY_SECONDS
+    os.utime(heartbeat, (stale, stale))
+    head = memory_head(owner_project, git_environ)
+    clock, runner = MovableClock(), ScriptedConverseRunner()
+
+    reply = chat_page(chat_app(owner_project, HostWorkerAgent(queue.parent), runner, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+
+    assert (reply.status_code, reply.json().get("reason"), "harness web" in reply.json().get("detail", "")) == (503, "chat worker", True)
+    assert (runner.calls, sorted(queue.iterdir()), memory_head(owner_project, git_environ)) == ([], [], head)
+
+
+def test_chat_worker__when_it_answers_a_turn__then_its_log_line_names_the_offered_tools_and_holds_none_of_the_turn_s_words(
+    tmp_path, running_worker
+):
+    chat_dir = tmp_path / "state" / CHAT_FOLDER
+    running_worker(chat_dir, scripted_sdk(answered_with(ANSWER)))
+
+    handed_over(chat_dir, TURN)
+
+    log = (chat_dir / "worker.log").read_text()
+    line = json.loads(log.splitlines()[-1])
+    assert {name: line[name] for name in ("turn_id", "status", "offered_tools", "model")} == {
+        "turn_id": TURN.turn_id, "status": "answered", "offered_tools": [], "model": "claude-sonnet-5-5"}
+    assert not any(words in log for words in (QUESTION, ANSWER, OWNER_QUESTION))
+
+
+def test_chat_worker__when_a_queued_file_is_not_a_turn__then_it_drops_it_and_answers_the_next(tmp_path, running_worker):
+    chat_dir = tmp_path / "state" / CHAT_FOLDER
+    not_a_turn = chat_dir / "queue" / f"{'0' * 32}.turn.json"  # sorts before every other turn, so it is taken first
+    not_a_turn.parent.mkdir(parents=True)
+    not_a_turn.write_text("not a turn")
+    running_worker(chat_dir, scripted_sdk(answered_with(ANSWER)))
+
+    outcome = handed_over(chat_dir, TURN)
+
+    assert (outcome.status, outcome.text, not_a_turn.exists()) == ("answered", ANSWER, False)
+
+
+def test_chat_turn__when_its_hand_off_is_cancelled__then_no_file_stays_in_the_queue_nothing_is_written_and_its_attempts_line_reads_stopped(
+    owner_project
+):
+    turn_on(owner_project)
+    chat_dir = owner_project.state_dir / CHAT_FOLDER
+    queue = chat_dir / "queue"
+    queue.mkdir(parents=True)
+    (chat_dir / "worker.alive").write_text("4242")  # a fresh heartbeat from a worker that never reads its queue
+    clock, runner = MovableClock(), ScriptedConverseRunner()
+    settings = WebSettings(project=owner_project, port=PUBLIC_PORT, refresh_seconds=0)
+
+    async def scenario() -> list[Path]:
+        chat = ChatService(agent=HostWorkerAgent(chat_dir), runner=runner, reader=await CachedIndexReader.open(settings, clock),
+                           log=AttemptLog(owner_project.state_dir, clock), settings=settings, clock=clock)
+        waiting = asyncio.create_task(chat.turn(CHAT_TURN_ROUTE, OWNER_QUESTION, ChatForm(text=QUESTION, new=True)))
+        await eventually(lambda: any(queue.glob("*.turn.json")), HOLD_SECONDS, "the turn handed to the queue, written whole")
+        waiting.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await waiting
+        return sorted(queue.iterdir())
+
+    assert (in_own_loop(scenario()), runner.calls, attempt_results(owner_project)[-1:]) == ([], [], ["stopped"])

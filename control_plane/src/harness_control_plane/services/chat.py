@@ -14,7 +14,7 @@ from harness_control_plane.chat.transcript import (BLOCK_LIMIT_BYTES, CONVERSATI
                                                   render_block, title_of, turn_input)
 from harness_control_plane.owner.attempts import AttemptLog, utc_text
 from harness_control_plane.owner.forms import ChatForm
-from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, REFUSED_PREFIX, OwnerRefused, Refusal
+from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, HTTP_UNAVAILABLE, REFUSED_PREFIX, OwnerRefused, Refusal
 from harness_control_plane.services.chat_port import ChatAgent, Conversation
 from harness_control_plane.services.memory_port import Kind, MemoryReader, Record
 from harness_control_plane.services.owner_port import ConverseCall, OwnerRunner
@@ -22,11 +22,14 @@ from harness_control_plane.settings import CHAT_OFF_SENTENCE, CHAT_ON, CHAT_ON_L
 
 CHAT_KINDS: frozenset[Kind] = frozenset({"question", "escalation", "decision"})
 CHAT_KIND = "chat"
+CANCELLED_RESULT = "stopped"
 NEW_NEEDED = Refusal(status_code=HTTP_BAD_REQUEST, reason="form")  # a turn without `new` needs a conversation in HEAD to go on with
 CONVERSATION_FULL = Refusal(status_code=HTTP_CONFLICT, reason="conversation full",
                             detail="this conversation is full; start a new conversation on this record")
 TURN_RUNNING = Refusal(status_code=HTTP_CONFLICT, reason="turn running",
                        detail="another turn of this chat is still running; send this one when its answer is in")
+NO_WORKER = Refusal(status_code=HTTP_UNAVAILABLE, reason="chat worker",
+                    detail="the chat worker is not running; stop the Control Plane and start it again with harness web")
 
 
 class ChatService:
@@ -100,14 +103,21 @@ class ChatService:
         if not form.new and conversation is not None and conversation.size_bytes + BLOCK_LIMIT_BYTES > CONVERSATION_LIMIT_BYTES:
             raise await self.refused(route, record.id, CONVERSATION_FULL)
         earlier = "" if form.new or conversation is None else conversation.text
-        turn_id = uuid.uuid4().hex
-        asked_at = utc_text(self.clock())
-        outcome = await self.agent.run(turn_input(turn_id, record, earlier, form.text))
-        block = render_block(TurnRecord(turn_id=turn_id, owner_text=form.text, asked_at=asked_at, ended_at=utc_text(self.clock()),
-                                        outcome=outcome))
-        call = ConverseCall(record_id=record.id, turn_id=turn_id, body_sha256=hashlib.sha256(block).hexdigest(), new=form.new,
-                            title=title_of(form.text) if form.new else "")
-        result = await self.runner.run(call, dry_run=False, body=block)
+        if not await self.agent.alive():
+            raise await self.refused(route, record.id, NO_WORKER)
+        try:
+            turn_id = uuid.uuid4().hex
+            asked_at = utc_text(self.clock())
+            outcome = await self.agent.run(turn_input(turn_id, record, earlier, form.text))
+            block = render_block(TurnRecord(turn_id=turn_id, owner_text=form.text, asked_at=asked_at, ended_at=utc_text(self.clock()),
+                                            outcome=outcome))
+            call = ConverseCall(record_id=record.id, turn_id=turn_id, body_sha256=hashlib.sha256(block).hexdigest(), new=form.new,
+                                title=title_of(form.text) if form.new else "")
+            result = await self.runner.run(call, dry_run=False, body=block)
+        except asyncio.CancelledError:
+            # the request was dropped or the API is stopping: the agent has cleared the queue, and the turn still gets its one line
+            await self.log.record(route, CANCELLED_RESULT, kind=CHAT_KIND, id=record.id)
+            raise
         await self.log.record(route, f"{result.status}: {outcome.status}", kind=CHAT_KIND, id=record.id, commits=result.commits)
         return ChatTurnReply(turn_id=turn_id, status=outcome.status, reason=outcome.reason or None,
                              commit=result.commits[-1] if result.commits else None)

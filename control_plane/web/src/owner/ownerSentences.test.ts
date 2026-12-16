@@ -17,6 +17,7 @@ const NEXT_STEP: Readonly<Record<RefusalReason, string>> = {
   'chat off': 'The Control Plane refused this request (403).',
   'conversation full': 'The Control Plane refused this request (403).',
   'turn running': 'The Control Plane refused this request (403).',
+  'chat worker': 'The Control Plane refused this request (403).',
 };
 
 test.each<[string, string]>([

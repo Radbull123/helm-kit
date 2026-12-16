@@ -3,15 +3,22 @@ config folder of its own, and the one turn it runs through the Agent SDK."""
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
+from typing import Protocol
 
-from claude_agent_sdk import ClaudeAgentOptions
+from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, Message, SystemMessage, TextBlock
+
+from harness_control_plane.models import FrozenModel
+from harness_control_plane.services.chat_port import ChatOutcome, TurnInput
 
 CHAT_MODEL = "claude-sonnet-5-5"
 CHAT_EFFORT = "medium"
 WORK_FOLDER = "work"
 CONFIG_DIR_VARIABLE = "CLAUDE_CONFIG_DIR"
 ROLE_TEXT = Path(__file__).with_name("prompt.md")
+INIT_SUBTYPE = "init"
+NO_CONVERSATION_YET = "(none yet)"
 
 
 def chat_options(chat_claude_dir: Path, system_prompt: str) -> ClaudeAgentOptions:
@@ -24,3 +31,55 @@ def chat_options(chat_claude_dir: Path, system_prompt: str) -> ClaudeAgentOption
 def system_prompt(entry_md: Path) -> str:
     """The chat's role, then what Helm knows: harness/ENTRY.md, as every agent session of the project reads it."""
     return f"{ROLE_TEXT.read_text(encoding='utf-8')}\n\n{entry_md.read_text(encoding='utf-8')}"
+
+
+class ChatClient(Protocol):
+    """The part of ClaudeSDKClient one turn uses."""
+
+    async def connect(self) -> None: ...
+
+    async def query(self, prompt: str) -> None: ...
+
+    def receive_response(self) -> AsyncIterator[Message]: ...
+
+    async def interrupt(self) -> None: ...
+
+    async def disconnect(self) -> None: ...
+
+
+ChatClientFactory = Callable[[ClaudeAgentOptions], ChatClient]
+
+
+class TurnEnding(FrozenModel):
+    """How the session ended a turn, and the tools its `init` message offered it, which the worker's log keeps."""
+
+    outcome: ChatOutcome
+    offered_tools: list[str] = []
+
+
+def user_message(turn: TurnInput) -> str:
+    """The stable parts first, so prompt caching reuses the record and the earlier turns from one turn to the next."""
+    return (f"The record:\n\n{turn.record_text}\n\nThe conversation so far:\n\n{turn.conversation_text or NO_CONVERSATION_YET}\n\n"
+            f"The owner now says:\n\n{turn.owner_text}")
+
+
+async def collected(client: ChatClient) -> TurnEnding:
+    texts: list[str] = []
+    offered: list[str] = []
+    async for message in client.receive_response():
+        if isinstance(message, SystemMessage) and message.subtype == INIT_SUBTYPE:
+            offered = list(message.data.get("tools") or [])
+        elif isinstance(message, AssistantMessage):
+            texts += [block.text for block in message.content if isinstance(block, TextBlock)]
+    return TurnEnding(outcome=ChatOutcome(status="answered", text="".join(texts)), offered_tools=offered)
+
+
+async def run_turn(client_factory: ChatClientFactory, options: ClaudeAgentOptions, turn: TurnInput, deadline_seconds: float) -> TurnEnding:
+    """A fresh client per turn and no session resumed, so the session can never hold a turn memory does not."""
+    client = client_factory(options)
+    try:
+        await client.connect()
+        await client.query(user_message(turn))
+        return await collected(client)
+    finally:
+        await client.disconnect()

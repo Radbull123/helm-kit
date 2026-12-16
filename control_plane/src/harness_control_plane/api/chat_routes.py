@@ -4,7 +4,7 @@ body, so FastAPI reads none before the gate has run, and only `harness owner con
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from starlette.status import HTTP_404_NOT_FOUND, HTTP_409_CONFLICT, HTTP_422_UNPROCESSABLE_CONTENT
+from starlette.status import HTTP_404_NOT_FOUND, HTTP_409_CONFLICT, HTTP_422_UNPROCESSABLE_CONTENT, HTTP_503_SERVICE_UNAVAILABLE
 
 from harness_control_plane.api.base import API_PREFIX
 from harness_control_plane.api.dependencies import GateDependencies
@@ -18,7 +18,8 @@ from harness_control_plane.owner.forms import chat_form
 from harness_control_plane.services.chat import ChatService
 
 CHAT = "/owner/chat"
-TURN_RESPONSES = problem_responses((*POST_REFUSALS, HTTP_404_NOT_FOUND, HTTP_409_CONFLICT, HTTP_422_UNPROCESSABLE_CONTENT))
+TURN_RESPONSES = problem_responses((*POST_REFUSALS, HTTP_404_NOT_FOUND, HTTP_409_CONFLICT, HTTP_422_UNPROCESSABLE_CONTENT,
+                                    HTTP_503_SERVICE_UNAVAILABLE))
 
 
 def chat_router(gates: GateDependencies) -> APIRouter:

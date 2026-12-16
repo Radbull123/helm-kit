@@ -4,12 +4,15 @@ chat and sends turns, and a scripted session agent. The agent stands above the q
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
+import pytest
+from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, Message, ResultMessage, SystemMessage, TextBlock
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
@@ -18,6 +21,9 @@ from pydantic import ConfigDict
 from control_plane.tests.control_plane_runs import PUBLIC_PORT, REPOSITORY_ROOT
 from control_plane.tests.owner_memory import OWNER_QUESTION
 from control_plane.tests.owner_runs import HOLD_SECONDS, OWNER_API, OWNER_HOST, MovableClock, OwnerLogin, log_in, owner_client, post_form
+from harness_control_plane.chat.queue import QUEUE_FOLDER
+from harness_control_plane.chat.session import CHAT_MODEL, ChatClient, chat_options
+from harness_control_plane.chat.worker import WORKER_DEADLINE_SECONDS, serve
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.main import create_app
 from harness_control_plane.models import FrozenModel
@@ -161,3 +167,99 @@ def commit_memory_file(locations: ProjectLocations, environ: dict[str, str], rel
 def commit_conversation(locations: ProjectLocations, environ: dict[str, str], record_id: str, stamp: str, text: str) -> Path:
     """A conversation file committed to memory, where converse keeps one."""
     return commit_memory_file(locations, environ, f"conversations/{record_id}/{stamp}.md", text, f"{record_id} conversation {stamp}")
+
+
+SDK_SESSION = "chat-test-session"
+WORKER_STOP_SECONDS = 10
+INIT_ONLY: list[Message] = [SystemMessage(subtype="init", data={"tools": []})]
+INTERRUPTED = ResultMessage(subtype="error_during_execution", duration_ms=1, duration_api_ms=1, is_error=True, num_turns=1,
+                            session_id=SDK_SESSION)
+
+
+def answered_with(text: str, tools: list[str] | None = None) -> list[Message]:
+    """What the SDK streams for a turn it answers: `init` with the tools it offers, the assistant's text, then the result."""
+    return [SystemMessage(subtype="init", data={"tools": tools or []}), AssistantMessage(content=[TextBlock(text=text)], model=CHAT_MODEL),
+            ResultMessage(subtype="success", duration_ms=1, duration_api_ms=1, is_error=False, num_turns=1, session_id=SDK_SESSION)]
+
+
+class ScriptedChatClient:
+    """Stands in for ClaudeSDKClient above the SDK boundary, which test_chat_live.py crosses: one stream per turn, of the SDK's own
+    message types. One that hangs sends nothing more until it is interrupted, then ends the turn as the CLI does."""
+
+    def __init__(self, messages: list[Message], hangs: bool = False, connect_error: Exception | None = None) -> None:
+        self.messages = messages
+        self.hangs = hangs
+        self.connect_error = connect_error
+        self.next_message = 0
+        self.interrupted: asyncio.Event | None = None
+
+    async def connect(self) -> None:
+        self.interrupted = asyncio.Event()
+        if self.connect_error is not None:
+            raise self.connect_error
+
+    async def query(self, prompt: str) -> None:
+        """The prompt is the worker's own text; the tests assert what the queue carried instead."""
+
+    async def receive_response(self) -> AsyncIterator[Message]:
+        """A read after an interrupt goes on where the last one stopped, as the SDK's does."""
+        while self.next_message < len(self.messages):
+            self.next_message += 1
+            yield self.messages[self.next_message - 1]
+        if self.hangs and self.interrupted is not None:
+            await self.interrupted.wait()
+            self.hangs = False
+            yield INTERRUPTED
+
+    async def interrupt(self) -> None:
+        if self.interrupted is not None:
+            self.interrupted.set()
+
+    async def disconnect(self) -> None:
+        """A scripted client holds no child to stop."""
+
+
+def scripted_sdk(messages: list[Message], hangs: bool = False,
+                 connect_error: Exception | None = None) -> Callable[[ClaudeAgentOptions], ChatClient]:
+    """A client factory whose every client streams the same script."""
+    return lambda options: ScriptedChatClient(messages, hangs, connect_error)
+
+
+class RunningWorker:
+    """The worker's `serve`, its heartbeat and its turn loop, on an event loop in a thread of its own, over the real queue folder."""
+
+    def __init__(self, chat_dir: Path, client_factory: Callable[[ClaudeAgentOptions], ChatClient], deadline_seconds: float) -> None:
+        (chat_dir / QUEUE_FOLDER).mkdir(parents=True, exist_ok=True)
+        self.loop = asyncio.new_event_loop()
+        self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
+        self.thread.start()
+        options = chat_options(chat_dir / "chat-claude", "the chat's role")
+        asyncio.run_coroutine_threadsafe(serve(chat_dir, options, client_factory, deadline_seconds), self.loop)
+
+    async def cancelled(self) -> None:
+        serving = asyncio.all_tasks() - {asyncio.current_task()}
+        for task in serving:
+            task.cancel()
+        await asyncio.gather(*serving, return_exceptions=True)
+        await self.loop.shutdown_default_executor()
+
+    def stop(self) -> None:
+        with contextlib.suppress(TimeoutError):
+            asyncio.run_coroutine_threadsafe(self.cancelled(), self.loop).result(WORKER_STOP_SECONDS)
+        self.loop.call_soon_threadsafe(self.loop.stop)
+        self.thread.join(WORKER_STOP_SECONDS)
+        self.loop.close()
+
+
+@pytest.fixture
+def running_worker() -> Iterator[Callable[..., RunningWorker]]:
+    started: list[RunningWorker] = []
+
+    def start(chat_dir: Path, client_factory: Callable[[ClaudeAgentOptions], ChatClient],
+              deadline_seconds: float = WORKER_DEADLINE_SECONDS) -> RunningWorker:
+        started.append(RunningWorker(chat_dir, client_factory, deadline_seconds))
+        return started[-1]
+
+    yield start
+    for worker in started:
+        worker.stop()

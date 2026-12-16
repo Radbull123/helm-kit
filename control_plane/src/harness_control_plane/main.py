@@ -20,6 +20,8 @@ from harness_control_plane.api.middleware import HostGate, PathNormaliser
 from harness_control_plane.api.owner_gate import OwnerGate
 from harness_control_plane.api.problems import api_openapi
 from harness_control_plane.api.routers import api_routers
+from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
+from harness_control_plane.chat.queue import CHAT_FOLDER
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.memory.checklist import HarnessChecklists
 from harness_control_plane.memory.reader import CachedIndexReader
@@ -125,8 +127,8 @@ def assemble_launch(inputs: LaunchInputs, reader: CachedIndexReader, runner: Own
                                codes=UnlockCodes(owner_key), log=log, clock=clock, origin=inputs.origin)
         chosen_runner = runner if runner is not None else CliRunner(owner_key, settings.memory_root, harness_py=inputs.layout.harness_py)
         owner_actions = OwnerActions(runner=chosen_runner, reader=reader, confirm_key=launch_keys.confirm, log=log, clock=clock)
-        if chat_agent is not None:
-            chat = ChatService(agent=chat_agent, runner=chosen_runner, reader=reader, log=log, settings=settings, clock=clock)
+        agent = chat_agent if chat_agent is not None else HostWorkerAgent(settings.project.state_dir / CHAT_FOLDER)
+        chat = ChatService(agent=agent, runner=chosen_runner, reader=reader, log=log, settings=settings, clock=clock)
     return LaunchParts(settings=settings, origin=inputs.origin, reader=reader,
                        records=RecordService(reader, settings.memory_root.name, inputs.checklists), waiting=WaitingService(reader),
                        owner_gate=owner_gate, runner=chosen_runner, owner_actions=owner_actions, chat=chat)
