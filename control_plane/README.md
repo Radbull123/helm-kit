@@ -181,9 +181,10 @@ A `HARNESS_WEB_CHAT` variable does not turn it on either: the chat worker on the
 - 404 for an id that is not a question, escalation or decision in memory. The bare read answers `record_id` and `conversation` null
   while the chat is on.
 
-`POST /api/owner/chat/<id>/turns` passes the owner gate as every owner POST does. It takes the form fields `csrf`, `text` (1 to 2000
-characters, not all blank) and, to start a new conversation on the record, `new=1`. It hands the turn to the session, renders one
-turn block (your words and the session's ending, scrubbed, at most 65 536 bytes), and runs `harness owner converse` with it.
+`POST /api/owner/chat/<id>/turns` passes the owner gate as every owner POST does, except that its body may be up to 16 384 bytes;
+every other owner POST keeps 8192. It takes the form fields `csrf`, `text` (1 to 2000 characters, not all blank) and, to start a
+new conversation on the record, `new=1`. It hands the turn to the session, renders one turn block (your words and the session's
+ending, scrubbed, at most 65 536 bytes), and runs `harness owner converse` with it.
 
 - 200: `{"turn_id", "status": "answered" | "stopped" | "failed", "reason", "commit"}`. `reason` is the session's sentence when it
   stopped or failed the turn. `commit` is null when a retry found the turn already written.

@@ -10,6 +10,7 @@ from fastapi import Depends, HTTPException, Request
 from harness_control_plane.api.owner_gate import SESSION_REFUSED, OwnerGate, OwnerRequest
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.sessions import OwnerSession
+from harness_control_plane.owner.transport import CHAT_MAX_BODY_BYTES
 from harness_control_plane.services.chat import ChatService
 from harness_control_plane.services.owner_actions import OwnerActions
 from harness_control_plane.services.records import RecordService
@@ -45,6 +46,7 @@ class GateDependencies(FrozenModel):
     """The owner gates and the owner-actions dependency, built over one set of providers."""
 
     write_gate: Callable[..., Awaitable[OwnerRequest]]
+    chat_write_gate: Callable[..., Awaitable[OwnerRequest]]
     require_owner_gate: Callable[..., Awaitable[OwnerGate]]
     unlock_gate: Callable[..., Awaitable[dict[str, str]]]
     owner_read_gate: Callable[..., Awaitable[OwnerGate]]
@@ -64,6 +66,12 @@ def gate_dependencies(providers: Providers) -> GateDependencies:
         if owner_gate is None:
             raise writes_not_enabled()
         return await owner_gate.admit(request)
+
+    async def chat_write_gate(request: Request, owner_gate: LaunchGate) -> OwnerRequest:
+        """The chat route's own body limit; every other owner POST keeps MAX_BODY_BYTES."""
+        if owner_gate is None:
+            raise writes_not_enabled()
+        return await owner_gate.admit(request, CHAT_MAX_BODY_BYTES)
 
     async def require_owner_gate(owner_gate: LaunchGate) -> OwnerGate:
         """Without an owner key the unlock route and the owner reads do not exist."""
@@ -101,6 +109,6 @@ def gate_dependencies(providers: Providers) -> GateDependencies:
             raise writes_not_enabled()
         return chat
 
-    return GateDependencies(write_gate=write_gate, require_owner_gate=require_owner_gate, unlock_gate=unlock_gate,
-                            owner_read_gate=owner_read_gate, owner_target_gate=owner_target_gate, owner_actions=owner_actions,
-                            chat_service=chat_service)
+    return GateDependencies(write_gate=write_gate, chat_write_gate=chat_write_gate, require_owner_gate=require_owner_gate,
+                            unlock_gate=unlock_gate, owner_read_gate=owner_read_gate, owner_target_gate=owner_target_gate,
+                            owner_actions=owner_actions, chat_service=chat_service)

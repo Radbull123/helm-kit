@@ -23,7 +23,7 @@ TURN_RESPONSES = problem_responses((*POST_REFUSALS, HTTP_404_NOT_FOUND, HTTP_409
 
 def chat_router(gates: GateDependencies) -> APIRouter:
     ChatDep = Annotated[ChatService, Depends(gates.chat_service)]
-    TurnRequestDep = Annotated[OwnerRequest, Depends(gates.write_gate)]
+    TurnRequestDep = Annotated[OwnerRequest, Depends(gates.chat_write_gate)]
     OwnerGateDep = Annotated[OwnerGate, Depends(gates.require_owner_gate)]
     router = APIRouter(prefix=API_PREFIX, default_response_class=OwnerJSONResponse, responses=PROBLEM_RESPONSES)
 
