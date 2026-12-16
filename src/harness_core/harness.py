@@ -1857,19 +1857,19 @@ def parse_criteria(raw_criteria: str | None) -> dict | None:
 def short_title(decision: RecordFile) -> str:
     """The decision's heading title on one line, cut so a view of many decisions stays short."""
     title = one_line(body_title(decision.body))
-    return title if len(title) <= TITLE_CUT else title[:TITLE_CUT - 1].rstrip() + SUBJECT_ELLIPSIS
+    return title if len(title) <= TITLE_CUT else title[: TITLE_CUT - len(SUBJECT_ELLIPSIS)].rstrip() + SUBJECT_ELLIPSIS
 
 
 def decision_line(decision: RecordFile) -> str:
     """An index row's last cell: the short title, then the successor a reader follows, which the cut never reaches."""
-    title = short_title(decision)
+    cell = short_title(decision)
     status = decision.fields.get("status")
     successors = ", ".join(decision.fields.get("superseded_by") or [])
     if status == "superseded" and successors:
-        title += f" Superseded by {successors}."
+        cell += f" Superseded by {successors}."
     elif status == "revoked" and successors:
-        title += f" Revoked by {successors}."
-    return title
+        cell += f" Revoked by {successors}."
+    return cell
 
 
 def render_decisions_index(decisions: list[RecordFile]) -> str:
