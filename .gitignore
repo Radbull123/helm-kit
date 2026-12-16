@@ -19,3 +19,5 @@ artifacts/
 tmp/
 helm-memory/
 
+# A project's own skill profiles: written inside the installed harness/ clone, never shipped, kept across upgrades.
+core/skills/*/profile.md

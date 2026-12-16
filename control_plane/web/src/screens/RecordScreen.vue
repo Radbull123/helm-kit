@@ -1,14 +1,16 @@
 <script setup lang="ts">
-// One record at its kind's own address. Asked under another kind's collection, the address becomes the record's own, but only
-// once the record shown is the one asked: the screen is reused from record to record, and the last record stays while the next loads.
+// One record at its kind's own address. The screen is reused from record to record and keeps the last record while the next loads,
+// so a wrong kind's address becomes the record's own, and the reply form appears, only once the record shown is the one asked.
 import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { recordPageResource, settingsResource, type RecordCollection } from '../api/resources';
+import { recordPageResource, settingsResource, waitingResource, type RecordCollection } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS, ROW_LOOK } from '../components/looks';
 import Page from '../components/Page.vue';
 import ScreenProblem from '../components/ScreenProblem.vue';
 import TextLink from '../components/TextLink.vue';
 import { useResource } from '../composables/useResource';
+import OwnerReply from '../owner/OwnerReply.vue';
+import { ownerDecides } from '../owner/replyOffer';
 import { WAITING_PATH } from '../paths';
 import { replacementPath } from '../record/addressFix';
 import RecordPanel from '../record/RecordPanel.vue';
@@ -19,6 +21,9 @@ const props = defineProps<{ collection: RecordCollection; id: string }>();
 const router = useRouter();
 const { value: reply, problem } = useResource(() => recordPageResource(props.collection, props.id));
 const { value: settings } = useResource(settingsResource);
+// The frame's own waiting read, so asking whether the owner decides on this record costs no request.
+const { value: waiting } = useResource(() => waitingResource({}));
+const decidable = computed(() => reply.value !== undefined && ownerDecides(reply.value, waiting.value?.items ?? []));
 const BACK_LOOK = `${BTN_BASE} ${BTN_LOOKS.quiet}`;
 const linking = computed<PrLinking>(() => (settings.value
   ? { prUrlBase: settings.value.pr_url_base, prRepoName: settings.value.pr_repo_name }
@@ -38,7 +43,9 @@ watch(replacement, (path) => {
     <ScreenProblem :problem="problem" />
     <Page v-if="reply && replacement === null">
       <div :class="ROW_LOOK"><TextLink :to="WAITING_PATH" :look="BACK_LOOK">← Waiting for you</TextLink></div>
-      <RecordPanel :reply="reply" :linking="linking" />
+      <RecordPanel :reply="reply" :linking="linking">
+        <OwnerReply v-if="reply.id === id" :key="reply.id" :id="reply.id" :decidable="decidable" />
+      </RecordPanel>
     </Page>
   </template>
 </template>

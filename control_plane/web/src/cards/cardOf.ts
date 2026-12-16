@@ -1,8 +1,9 @@
 // One card's parts, built from a record: a chip or a foot part more is one line here, and Card.vue draws any of them.
 import type { NamedIds, RecordReply, RecordSummary } from '../api/resources';
 import type { LabelHue } from '../components/looks';
-import { isOpenQuestion, isRetired, iterationText, NO_PRIORITY, priorityGroup, RETIRED_ITERATION } from '../lists/recordGroups';
+import { isOpenQuestion, iterationText, NO_PRIORITY, priorityGroup } from '../lists/recordGroups';
 import type { CardTarget } from '../paths';
+import { briefText } from '../record/briefOf';
 import { KIND_LABELS, textOf } from '../record/recordFacts';
 import { createdDay, labelsOf, stateOf } from '../record/recordLabels';
 import { listedTitle, shownTitle } from '../record/recordTitle';
@@ -23,10 +24,11 @@ export interface CardModel {
   readonly foot: string;
   /** A hover card's description, whole; a board or list card has none. */
   readonly description?: string;
+  /** The record's brief, or the note on why it cannot be shown; none when the record carries no brief. */
+  readonly brief?: string;
 }
 
 const FOOT_SEPARATOR = ' · ';
-const RETIRED_CHIP: CardChip = { kind: 'pill', text: RETIRED_ITERATION };
 
 /** The record's own chips (blocks, severity, labels or tags), as its record page shows them. */
 function labelChips(record: RecordSummary): readonly CardChip[] {
@@ -62,8 +64,9 @@ export function taskCard(task: RecordReply): CardModel {
     title: shownTitle(task),
     named: namedIdsOf(task),
     context: iteration === null ? '' : `In ${iteration}`,
-    chips: [{ kind: 'pill', text: stateOf(task) }, ...(isRetired(task) ? [RETIRED_CHIP] : []), ...labelChips(task)],
+    chips: [{ kind: 'pill', text: stateOf(task) }, ...labelChips(task)],
     foot: footOf([created === '' ? '' : `Created ${created}`, counted(decisions, 'decision'), counted(openQuestions, 'open question')]),
+    brief: briefText(task),
   };
 }
 

@@ -490,6 +490,51 @@ export interface components {
              */
             text: string;
         };
+        /** BriefShownReply */
+        BriefShownReply: {
+            /** Anchor */
+            anchor: string;
+            /** File */
+            file: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "shown";
+            /**
+             * Text
+             * @description From the heading line that holds the anchor to the next heading as high. The record's text, whole.
+             */
+            text: string;
+        };
+        /** BriefUnresolvedReply */
+        BriefUnresolvedReply: {
+            /**
+             * Anchor
+             * @description The anchor the pointer names, else empty.
+             */
+            anchor: string;
+            /**
+             * File
+             * @description The file the pointer names, else the value as written.
+             */
+            file: string;
+            /**
+             * Module
+             * @description The module whose domain folder the pointer must name; empty when a question names none.
+             */
+            module: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "elsewhere" | "no-file" | "no-anchor" | "empty";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            state: "unresolved";
+        };
         /** ChecklistItemReply */
         ChecklistItemReply: {
             /** @description The evidence that decides the state: the latest for the item at the feature's artifact_rev, in the order harness complete reads them; null when missing. */
@@ -717,6 +762,11 @@ export interface components {
              */
             acceptance_mentions: components["schemas"]["AcceptanceRef"][];
             answer: components["schemas"]["AnswerReply"] | null;
+            /**
+             * Brief
+             * @description The brief the record's own pointer names: its text, or why it cannot be shown; null only when the record has no brief key. Display context: no owner reply binds to it.
+             */
+            brief: (components["schemas"]["BriefShownReply"] | components["schemas"]["BriefUnresolvedReply"]) | null;
             /**
              * Checklist
              * @description A task's checklist, one row per acceptance item with an id, worked out by the rule harness complete uses; given only at the task's own address with checklist=true, and null otherwise, for every other kind, and when harness cannot work through the feature's records.

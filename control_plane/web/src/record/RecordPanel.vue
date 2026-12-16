@@ -13,6 +13,7 @@ import RecordLink from '../components/RecordLink.vue';
 import Sections from '../components/Sections.vue';
 import SortHeader from '../components/SortHeader.vue';
 import RecordChecklist from './RecordChecklist.vue';
+import { BRIEF_LABEL, briefText } from './briefOf';
 import { answerLine, factsOf, kindLabel, priorityOf, textSectionsOf } from './recordFacts';
 import { createdDay, labelsOf } from './recordLabels';
 import type { PrLinking } from './recordParts';
@@ -29,6 +30,8 @@ const PR_SEPARATOR = ' ';
 const TITLE_LOOK = 'text-balance leading-[1.3]';
 const priority = computed(() => priorityOf(props.reply));
 const created = computed(() => createdDay(props.reply.created_at));
+// Display context, apart from the record's own sections: no owner reply binds to it.
+const brief = computed(() => briefText(props.reply));
 // The PRs section's numbers are written as #N, so they link exactly when a record text's would.
 const sections = computed(() => {
   const prs = props.reply.prs.map((number) => `#${number}`).join(PR_SEPARATOR);
@@ -51,6 +54,10 @@ const sections = computed(() => {
       <Sections :sections="sections">
         <template #body="{ section }"><RecordText :text="section.text" :named="reply" :linking="linking" /></template>
       </Sections>
+      <Box v-if="brief" role="region" :aria-label="BRIEF_LABEL">
+        <template #label>{{ BRIEF_LABEL }}</template>
+        {{ brief }}
+      </Box>
       <template v-if="reply.kind === 'question'">
         <h2>Answer</h2>
         <Note v-if="!reply.answer">No answer yet.</Note>
@@ -59,6 +66,7 @@ const sections = computed(() => {
           <RecordText :text="reply.answer.text" :named="reply" :linking="linking" />
         </Box>
       </template>
+      <slot />
       <template v-for="group in groupsOf(reply.related)" :key="group.relation">
         <h2>{{ group.label }}<span :class="HEADING_COUNT_LOOK">{{ group.items.length }}</span></h2>
         <DataTable>

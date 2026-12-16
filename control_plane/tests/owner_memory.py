@@ -10,6 +10,7 @@ from collections.abc import Mapping
 VERDICT_ON = "D-T-9102"  # pending review and listed in the open digest: a verdict item in Waiting for you
 UNLISTED_DECISION = "D-T-9103"  # pending review, in no digest yet
 OWNER_QUESTION = "Q-billing-9101"
+OWNER_QUESTION_TITLE, OWNER_QUESTION_ASKED = "May the team send invoices by email?", "May we?"
 OUTSIDE_WAITING = "Q-billing-9102"  # open, but nothing makes it wait on the owner
 ANSWERED_QUESTION = "Q-billing-9103"
 DIGIT_TAG_QUESTION = "Q-billing-9104"
@@ -45,9 +46,10 @@ def record_text(front: Mapping[str, str], heading: str, sections: Mapping[str, s
     return "\n".join(lines)
 
 
-def owner_question(record_id: str, title: str, question: str, recommendation: str) -> str:
-    return record_text({"id": record_id, "status": "open", "module": "billing", "tags": "[owner]", "recorded_at": "2026-11-06T09:00:00Z"},
-                       f"{record_id} · {title}", {"Question": question, "What the team would do": recommendation})
+def owner_question(record_id: str, title: str, question: str, recommendation: str, extra_front: Mapping[str, str] | None = None) -> str:
+    """An owner question; `extra_front` adds front-matter keys, such as the `from` and `category` the real CLI needs to answer it."""
+    front = {"id": record_id, "status": "open", "module": "billing", "tags": "[owner]", "recorded_at": "2026-11-06T09:00:00Z", **(extra_front or {})}
+    return record_text(front, f"{record_id} · {title}", {"Question": question, "What the team would do": recommendation})
 
 
 OWNER_MEMORY_FILES: dict[str, str] = {
@@ -58,7 +60,7 @@ OWNER_MEMORY_FILES: dict[str, str] = {
     f"decisions/{UNLISTED_DECISION}.md": record_text(
         {"id": UNLISTED_DECISION, "status": "pending-review", "decided_by": "lead", "recorded_at": "2026-11-06T12:00:00Z"},
         f"{UNLISTED_DECISION} · Remind unpaid customers weekly", {"Decision": UNLISTED_TEXT}),
-    f"inbox/helm/{OWNER_QUESTION}.md": owner_question(OWNER_QUESTION, "May the team send invoices by email?", "May we?", QUESTION_TEXT),
+    f"inbox/helm/{OWNER_QUESTION}.md": owner_question(OWNER_QUESTION, OWNER_QUESTION_TITLE, OWNER_QUESTION_ASKED, QUESTION_TEXT),
     f"inbox/helm/{OUTSIDE_WAITING}.md": record_text(
         {"id": OUTSIDE_WAITING, "status": "open", "module": "billing", "recorded_at": "2026-11-06T10:00:00Z"},
         f"{OUTSIDE_WAITING} · Which printer prints the returns label?", {"Question": "Old or new?", "What the team would do": OUTSIDE_TEXT}),

@@ -57,7 +57,7 @@ EXPECTED_FOLDS = {"AC-BIL-1": [("EV-billing-9701", OLD_REV, "fail")], "AC-BIL-2"
 SHIPPING = "shipping"  # sorts after billing, so the reversed search reads its roadmap first
 LOCKED_MODE = 0o000  # a folder no one may list or enter, so harness cannot tell whether it holds a roadmap
 NO_FRONT_MATTER = {f"modules/{MODULE}/evidence/EV-{MODULE}-9709.md": "A note with no front matter.\n"}
-NO_FRONT_MATTER_ERROR = "ValueError"  # what harness raises for it, by hand from parse_record_text
+NO_FRONT_MATTER_ERROR = "SystemExit"  # harness refuses the file by name, by hand from Memory.record
 NO_FRONT_MATTER_MESSAGE = "has no frontmatter"
 
 

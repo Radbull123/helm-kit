@@ -47,8 +47,11 @@ async function openPage(path: string): Promise<VueWrapper> {
   return mount(RouterView, { global });
 }
 
+// A record's own address has its collection and id; the frame's reads (settings, waiting, access) have one segment.
+const RECORD_ADDRESS = /^\/api\/[^/]+\/[^/?]+/;
+
 function recordReads(): readonly string[] {
-  return sent.addresses.filter((address) => address !== SETTINGS_PATH);
+  return sent.addresses.filter((address) => RECORD_ADDRESS.test(address));
 }
 
 test('recordChecklist__when_a_task_page_opens__then_each_row_shows_its_item_state_and_deciding_evidence', async () => {

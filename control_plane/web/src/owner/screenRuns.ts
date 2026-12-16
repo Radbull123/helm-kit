@@ -18,6 +18,13 @@ const HTTP_ERROR_FIRST = 400;
 export interface ScriptedReply {
   readonly status: number;
   readonly body: unknown;
+  readonly answeredAfter?: Promise<void>;  // the reply comes only once this settles
+}
+
+/** A reply that waits until the test lets it go, so a test can act while its request is still in flight. */
+export interface HeldReply {
+  readonly reply: ScriptedReply;
+  readonly release: () => void;
 }
 
 export interface SentCall {
@@ -29,10 +36,19 @@ export function ok(body: unknown): ScriptedReply {
   return { status: 200, body };
 }
 
+export function heldReply(answer: ScriptedReply): HeldReply {
+  let release = (): void => undefined;
+  const answeredAfter = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { reply: { ...answer, answeredAfter }, release };
+}
+
 export function refusedFor(status: number, reason: string, detail?: string): ScriptedReply {
   return { status, body: { type: 'about:blank', title: 'x', status, reason, ...(detail === undefined ? {} : { detail }) } };
 }
 
+export const NOT_FOUND: ScriptedReply = { status: 404, body: { type: 'about:blank', title: 'Not Found', status: 404 } };
 export const NO_ANSWER: ScriptedReply = { status: 502, body: '<html>Bad Gateway</html>' };  // a proxy's page: the API did not answer
 export const WRITES_ON = ok({ writes: 'on', env_file: null } satisfies AccessReply);
 export const WRITES_OFF = ok({ writes: 'off', env_file: '~/project/.env' } satisfies AccessReply);
@@ -48,7 +64,8 @@ export function scriptApi(replies: Readonly<Record<string, ScriptedReply>>): Sen
     const reply = replies[route];
     if (reply === undefined) return Promise.reject(new TypeError(`no reply scripted for ${route}`));
     const response = new Response(null, { status: reply.status });
-    return Promise.resolve(reply.status < HTTP_ERROR_FIRST ? { data: reply.body, response } : { error: reply.body, response });
+    const settled = reply.status < HTTP_ERROR_FIRST ? { data: reply.body, response } : { error: reply.body, response };
+    return reply.answeredAfter === undefined ? Promise.resolve(settled) : reply.answeredAfter.then(() => settled);
   };
   vi.spyOn(api, 'GET').mockImplementation(answer('GET') as never);
   vi.spyOn(api, 'POST').mockImplementation(answer('POST') as never);
@@ -61,6 +78,7 @@ export function sentTo(sent: readonly SentCall[], route: string): readonly unkno
 
 export interface ScreenSetup {
   readonly router: Router;
+  readonly queryClient: QueryClient;
   readonly global: GlobalMountOptions;
 }
 
@@ -68,7 +86,7 @@ export async function screenSetup(path: string, place: PagePlace): Promise<Scree
   const router = createAppRouter(createMemoryHistory());
   await router.push(path);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });  // a read that gives up does so at once
-  return { router, global: { plugins: [router, [VueQueryPlugin, { queryClient }]], provide: { [PAGE_PLACE as symbol]: place } } };
+  return { router, queryClient, global: { plugins: [router, [VueQueryPlugin, { queryClient }]], provide: { [PAGE_PLACE as symbol]: place } } };
 }
 
 export function buttonNamed(wrapper: Pick<VueWrapper, 'findAll'>, name: string): DOMWrapper<HTMLButtonElement> {

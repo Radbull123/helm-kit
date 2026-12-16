@@ -94,7 +94,8 @@ def record_reply(index: MemoryIndex, record: Record, checklist: list[ChecklistIt
     return RecordReply(**dict(summary_of(record)), sections=[Section(name=section.name, text=section.text) for section in record.sections],
                        answer=answer, related=related_of(index, record), mentions=mentions_of(index, record, answer),
                        acceptance_mentions=acceptance_mentions_of(index, record, answer),
-                       prs=pr_numbers_of(index, record), checklist=checklist)
+                       prs=pr_numbers_of(index, record), checklist=checklist,
+                       brief=None if record.brief is None else record.brief.model_dump())
 
 
 def listed_reply(index: MemoryIndex, records: list[Record], query: FrozenModel, rules: ListingRules) -> CollectionReply:
