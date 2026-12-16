@@ -7,7 +7,7 @@ import App from '../App.vue';
 import type { ChatReadReply } from '../api/chat';
 import type { PagePlace } from '../owner/ownerOrigin';
 import {
-  buttonNamed, ok, OWNER_PLACE, paramsSentTo, screenSetup, scriptApi, UNLOCKED, WRITES_ON, type ScriptedReply, type SentCall,
+  buttonNamed, LOCKED, ok, OWNER_PLACE, paramsSentTo, screenSetup, scriptApi, UNLOCKED, WRITES_ON, type ScriptedReply, type SentCall,
 } from '../owner/screenRuns';
 import ChatPanel from './ChatPanel.vue';
 
@@ -66,4 +66,15 @@ test('chatPanel__when_the_owner_goes_from_one_record_to_another_and_then_to_a_li
   await flushPromises();
 
   expect([panel.text().includes(QUESTION_Y), recordIdsRead(sent)]).toEqual([true, [QUESTION_X, QUESTION_Y]]);
+});
+
+test.each([[1, 'true'], [2, 'false']])('chatPanel__when_toggled_%i_times_and_the_page_reloads__then_it_opens_as_it_was_left', async (clicks, expanded) => {
+  scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: LOCKED });
+  const before = mount(ChatPanel, { global: (await screenSetup('/', OWNER_PLACE)).global });
+  for (let click = 0; click < clicks; click += 1) await before.get('aside > button').trigger('click');
+  before.unmount();
+
+  const reloaded = mount(ChatPanel, { global: (await screenSetup('/', OWNER_PLACE)).global });
+
+  expect(reloaded.get('aside > button').attributes('aria-expanded')).toBe(expanded);
 });
