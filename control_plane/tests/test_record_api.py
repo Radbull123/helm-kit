@@ -161,6 +161,26 @@ def test_record_mentions__when_an_id_starts_the_second_line_of_a_field_value__th
     assert reply["mentions"] == [ref("D-T-9001", "decision"), ref("D-T-9002", "decision")]
 
 
+def test_record_mentions__when_a_text_names_a_question_or_decision_id_the_cli_writes__then_it_is_mentioned(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    item = "Asks Q-shop-2-9101, follows D-CEO-9101, D-T-10000 and Q-billing-9101-followup"
+    feature = {**ROADMAP["features"][0], "decision_refs": [], "acceptance": [item]}
+    files = {**RECORD_MEMORY_FILES, f"modules/{MODULE}/roadmap.json": json.dumps({**ROADMAP, "features": [feature]}) + "\n",
+             "inbox/helm/Q-shop-2-9101.md": asking_question("Q-shop-2-9101", "Which carrier ships it?"),
+             "inbox/helm/Q-billing-9101.md": asking_question("Q-billing-9101", "Which year starts the count?"),
+             "decisions/D-CEO-9101.md": record_text({"id": "D-CEO-9101", "status": "active", "recorded_at": "2026-03-06T09:00:00Z",
+                                                     "recorded_by": "claude-code", "source": "chat 2026-03-06"},
+                                                    "# D-CEO-9101 · Invoices go out on Mondays\n\n## Decision\nSend them on Mondays.\n"),
+             "decisions/D-T-10000.md": record_text({"id": "D-T-10000", "status": "active", "recorded_at": "2026-03-06T10:00:00Z",
+                                                    "recorded_by": "claude-code", "source": "chat 2026-03-06"},
+                                                   "# D-T-10000 · Invoices carry a year\n\n## Decision\nNumber them per year.\n")}
+    workspace = tmp_path / "project"
+    memory = make_repo(workspace / MEMORY_FOLDER, git_environ, files)
+    reply = api_client(memory_locations(workspace, memory)).get("/api/tasks/BIL-901").json()
+    assert reply["mentions"] == [ref("D-CEO-9101", "decision"), ref("D-T-10000", "decision"), ref("Q-billing-9101", "question"), ref("Q-shop-2-9101", "question")]
+
+
 SHIPPING = "shipping"
 
 

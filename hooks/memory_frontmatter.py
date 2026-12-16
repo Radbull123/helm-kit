@@ -213,10 +213,12 @@ def feature_problems(
     problems.extend(acceptance_problems(feature_id, feature_acceptance))
     if iteration is not None and isinstance(feature_acceptance, list):
         iteration_acceptance = iteration.get("acceptance") or []
+        # An item whose id the iteration does not hold is the feature's own (STANDARD §6.10), so it repeats nothing.
+        held_ids = {str(held).split(":")[0] for held in iteration_acceptance}
         problems.extend(
             f"{feature_id}: {str(item).split(':')[0]} does not repeat its iteration's text verbatim"
             for item in feature_acceptance
-            if item not in iteration_acceptance
+            if str(item).split(":")[0] in held_ids and item not in iteration_acceptance
         )
     return problems
 

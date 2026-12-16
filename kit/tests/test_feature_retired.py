@@ -26,7 +26,11 @@ REFUSED_DECISIONS = {
     "decisions/D-T-0003.md": decision_file("D-T-0003", MODULE, "", "BIL-001 comes back").replace("active", "pending-review"),
     "decisions/D-T-0004.md": decision_file("D-T-0004", OTHER_MODULE, "", "BIL-001 comes back"),
     "decisions/D-T-0005.md": decision_file("D-T-0005", MODULE, "", "BIL-002 comes back"),
+    "decisions/D-T-0007.md": decision_file("D-T-0007", MODULE, "", "BIL-001-retire comes back"),
+    "decisions/D-T-0008.md": decision_file("D-T-0008", MODULE, "", "BIL-0010-retire comes back"),
 }
+# The owner's decision naming BIL-001 with a comma after it, and nowhere else.
+NAMED_BEFORE_A_COMMA = {"decisions/D-T-0009.md": decision_file("D-T-0009", MODULE, "", "BIL-001, and only it, comes back")}
 
 SENT, CREDITED, ARCHIVED = "AC-BIL-1: An invoice is sent.", "AC-BIL-2: A credit note is sent.", "AC-BIL-3: An invoice is archived."
 REMOVE_CALL = ["feature", MODULE, "BIL-001", "--why", "the owner dropped it", "--remove-acceptance"]
@@ -45,7 +49,7 @@ def checklist_roadmap() -> dict:
 
 def project_with(tmp_path: Path, environ: dict[str, str], first: dict) -> Path:
     """billing's roadmap holding `first` beside BIL-002, done with review; D-T-0001, the owner's, names BIL-001."""
-    files = {ROADMAP_FILE: roadmap_text(roadmap([first, REVIEWED])), **REFUSED_DECISIONS}
+    files = {ROADMAP_FILE: roadmap_text(roadmap([first, REVIEWED])), **REFUSED_DECISIONS, **NAMED_BEFORE_A_COMMA}
     return harness_project(tmp_path, environ, memory_files(files))
 
 
@@ -59,17 +63,20 @@ def checklist_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
     return harness_project(tmp_path, git_environ, memory_files({ROADMAP_FILE: roadmap_text(checklist_roadmap()), **CHECKLIST_FILES}))
 
 
-@pytest.mark.parametrize(("before", "after"), [("pending", "retired"), ("retired", "pending")])
+@pytest.mark.parametrize(
+    ("before", "after", "decision"),
+    [("pending", "retired", "D-T-0001"), ("retired", "pending", "D-T-0001"), pytest.param("retired", "pending", "D-T-0009", id="named before a comma")],
+)
 def test_feature_status__when_moved_across_retired_under_the_owners_decision__then_only_its_status_and_decision_refs_change(
-    tmp_path, git_environ, before, after
+    tmp_path, git_environ, before, after, decision
 ):
     project = project_with(tmp_path, git_environ, feature("BIL-001", status=before))
     commits_before = memory_commit_count(project, git_environ)
 
-    moved = run_harness(project, git_environ, ["feature", MODULE, "BIL-001", "--status", after, *DECIDED])
+    moved = run_harness(project, git_environ, ["feature", MODULE, "BIL-001", "--status", after, "--decision", decision, "--why", "the owner decided it"])
 
     assert moved.exit_code == 0, moved
-    assert json.loads(roadmap_path(project).read_text()) == roadmap([feature("BIL-001", status=after, decision_refs=["D-T-0001"]), REVIEWED])
+    assert json.loads(roadmap_path(project).read_text()) == roadmap([feature("BIL-001", status=after, decision_refs=[decision]), REVIEWED])
     assert memory_commit_count(project, git_environ) == commits_before + 1
 
 
@@ -82,6 +89,8 @@ def test_feature_status__when_moved_across_retired_under_the_owners_decision__th
         pytest.param(["BIL-001", "--status", "pending", "--decision", "D-T-0003"], ["D-T-0003 is pending-review", "name an active"], id="pending-review"),
         pytest.param(["BIL-001", "--status", "pending", "--decision", "D-T-0004"], ["is not a decision of module billing"], id="another module's"),
         pytest.param(["BIL-001", "--status", "pending", "--decision", "D-T-0005"], ["D-T-0005 does not name BIL-001"], id="not naming the feature"),
+        pytest.param(["BIL-001", "--status", "pending", "--decision", "D-T-0007"], ["D-T-0007 does not name BIL-001"], id="the id followed by a hyphen"),
+        pytest.param(["BIL-001", "--status", "pending", "--decision", "D-T-0008"], ["D-T-0008 does not name BIL-001"], id="the id followed by a digit"),
     ],
 )
 def test_feature_status__when_a_move_across_retired_lacks_the_owners_decision__then_it_is_refused_naming_why_and_nothing_is_written(

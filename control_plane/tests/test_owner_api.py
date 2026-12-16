@@ -345,6 +345,9 @@ BROKEN_FORMS = [
     pytest.param(VALID_VERDICT.replace("kind=verdict", "kind=delete"), id="an unknown kind"),
     pytest.param(ANSWER_BASE.replace("Q-billing-9101", "Q-Billing-1") + "&mode=approve", id="a question id of the wrong form"),
     pytest.param(VALID_VERDICT.replace("D-T-9102", "D-X-9102"), id="a decision id of the wrong form"),
+    pytest.param(ANSWER_BASE.replace("Q-billing-9101", "Q--billing-9101") + "&mode=approve", id="a question module that starts with a hyphen"),
+    pytest.param(ANSWER_BASE.replace("Q-billing-9101", "Q-billing-910") + "&mode=approve", id="a question number of three digits"),
+    pytest.param(VALID_VERDICT.replace("D-T-9102", "D-CEO-910"), id="a decision number of three digits"),
     pytest.param(ANSWER_BASE + "&mode=maybe&words=Yes", id="an unknown mode"),
     pytest.param(VALID_VERDICT.replace("verdict=ok", "verdict=yes"), id="an unknown verdict"),
     pytest.param(VALID_VERDICT.replace("rec%3Add0a9124", "rec%3AXYZ"), id="a tag of the wrong form"),
@@ -369,6 +372,29 @@ def test_owner_form__when_a_field_breaks_its_rule__then_it_is_refused_before_the
     refused = client.post(PREVIEWS, content=body.format(csrf=login.csrf), headers={**OWNER_POST_HEADERS, **login.headers()})
 
     assert (refused.status_code, refused.json().get("reason"), runner.calls) == (400, "form", [])
+
+
+# Each is an id the CLI writes: a module name with a digit or a hyphen in it, a number past 9999, and every decision desk.
+@pytest.mark.parametrize("question_id", ["Q-shop-2-9101", "Q-2fa-9101", "Q-billing-10000"])
+def test_owner_form__when_the_question_id_is_one_the_cli_writes__then_it_reaches_the_cli(owner_project, owner_key_set, question_id):
+    runner = ScriptedRunner()
+    client = owner_client(owner_app(owner_project, runner=runner))
+    login = log_in(client, time.time())
+
+    previewed = post_form(client, PREVIEWS, {**answer_fields(login.csrf), "question_id": question_id}, login.headers())
+
+    assert (previewed.status_code, [call.action.target_id for call in runner.calls]) == (200, [question_id])
+
+
+@pytest.mark.parametrize("decision_id", ["D-T-9102", "D-P-9102", "D-CTO-9102", "D-CEO-9102", "D-T-10000"])
+def test_owner_form__when_the_decision_id_is_one_the_cli_writes__then_it_reaches_the_cli(owner_project, owner_key_set, decision_id):
+    runner = ScriptedRunner()
+    client = owner_client(owner_app(owner_project, runner=runner))
+    login = log_in(client, time.time())
+
+    previewed = post_form(client, PREVIEWS, {**verdict_fields(login.csrf), "decision_id": decision_id}, login.headers())
+
+    assert (previewed.status_code, [call.action.target_id for call in runner.calls]) == (200, [decision_id])
 
 
 @pytest.mark.parametrize("words", ["Keep\tthem\r\nfor two years.", "w" * 2000], ids=["a tab, a newline and a carriage return", "exactly 2000 characters"])

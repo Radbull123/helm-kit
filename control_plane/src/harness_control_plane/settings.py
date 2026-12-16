@@ -29,7 +29,7 @@ PullUrlBase = Annotated[str, StringConstraints(pattern=r'^https://[^"<>\s]+/$')]
 PrefixText = Annotated[str, StringConstraints(pattern=r"^[A-Z]{2,6}$")]
 ANY_FEATURE_PREFIX = r"[A-Z]{2,6}"
 
-STANDARD_ID_FAMILIES = r"Q-[a-z]+-\d{4}|D-(?:T|CTO|P)-\d{4}|E-\d{4}|EV-[a-z]+-\d{4}|A-[a-z]+-\d{4}"
+STANDARD_ID_FAMILIES = r"Q-[a-z0-9][a-z0-9-]*-\d{4,}|D-(?:T|P|CTO|CEO)-\d{4,}|E-\d{4}|EV-[a-z]+-\d{4}|A-[a-z]+-\d{4}"
 PR_NUMBER = r"\d+"
 NOT_AFTER_WORD_OR_AMPERSAND = r"(?<![\w&])"
 

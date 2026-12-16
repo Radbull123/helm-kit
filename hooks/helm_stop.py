@@ -4,8 +4,8 @@ Whole-repo checks: every `answered` outbox file names a decision file that exist
 (inbox/helm/archive/, migrated ones with legacy_ids excepted) has a decision naming it, an escalation naming it,
 or an answered outbox file whose decision exists; decisions/INDEX.md rows equal the top-level decision files.
 Session check: every decision this session's `harness decide` printed has its outbox file: an answered file
-carrying it, or a corrected file carrying it, or the question held as a lead answer with it; a correction has a
-`<old>.corrected.md` in every module of the decision it replaces.
+carrying it, or a corrected file carrying or replacing it, or the question held as a lead answer with it; a
+correction has a `<old>.corrected.md` in every module of the decision it replaces.
 It blocks once per stop chain (exit 2, reason on stderr); inside a chain it only reports, so the session can end.
 Never blocks on its own error. Runs on Python 3.9+.
 """
@@ -39,6 +39,9 @@ INDEX_ROW = re.compile(r"^\| (D-[A-Z]+-[0-9]+) \|", re.MULTILINE)
 DECIDE_COMMAND = re.compile(r"(?:^|[\s;&|(/])harness(?:\.py)?\s+decide\b")
 PRINTED_DECISION = re.compile(r"^(D-[A-Z]+-[0-9]+)\s*$", re.MULTILINE)
 LEAD_ANSWER_FIELD = "lead_answer"
+ANSWERED_NOTE_FIELDS = ("decision",)
+# A correction note names the new decision and the one it replaces; both are carried by it.
+CORRECTED_NOTE_FIELDS = ("decision", "replaces")
 BLOCK_EXIT = 2
 MAX_PROBLEMS_SHOWN = 12
 
@@ -112,8 +115,10 @@ def decisions_written(transcript: Path) -> list[str]:
     return written
 
 
-def carried_by(notes: dict, decision_id: str) -> bool:
-    return any(note is not None and note.fields.get("decision") == decision_id for note in notes.values())
+def carried_by(notes: dict, decision_id: str, fields: tuple[str, ...]) -> bool:
+    return any(
+        note is not None and any(note.fields.get(field) == decision_id for field in fields) for note in notes.values()
+    )
 
 
 def held_as_lead_answer(root: Path, question_id: str, decision_id: str) -> bool:
@@ -136,8 +141,8 @@ def session_problems(root: Path, decisions: dict, written: list[str]) -> list[st
             continue
         question_id = record.fields.get("question")
         if question_id and not (
-            carried_by(answered, decision_id)
-            or carried_by(corrected, decision_id)
+            carried_by(answered, decision_id, ANSWERED_NOTE_FIELDS)
+            or carried_by(corrected, decision_id, CORRECTED_NOTE_FIELDS)
             or held_as_lead_answer(root, question_id, decision_id)
         ):
             problems.append(
