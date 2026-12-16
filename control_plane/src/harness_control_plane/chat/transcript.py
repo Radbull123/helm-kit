@@ -1,0 +1,45 @@
+"""The pane's side of a conversation's text: one turn block as memory keeps it, scrubbed before anything is cut, and the title a new
+conversation takes from the owner's first words. The CLI treats a block as opaque UTF-8; its shape is the RFC's."""
+
+from __future__ import annotations
+
+from harness_control_plane.memory.redact import scrub
+from harness_control_plane.models import FrozenModel
+from harness_control_plane.services.chat_port import ChatOutcome
+
+BLOCK_LIMIT_BYTES = 65_536
+REPLY_CUT_MARK = "[reply cut]"
+TITLE_MAX_CHARACTERS = 120
+ANSWERED = "answered"
+
+
+class TurnRecord(FrozenModel):
+    """One turn as it ended: the owner's words and when he sent them, and the session's ending and when it came."""
+
+    turn_id: str
+    owner_text: str
+    asked_at: str
+    ended_at: str
+    outcome: ChatOutcome
+
+
+def block_text(turn: TurnRecord, session_text: str) -> str:
+    return (f"<!-- turn {turn.turn_id} -->\n**Owner** · {turn.asked_at}\n\n{scrub(turn.owner_text)}\n\n"
+            f"**Session** · {turn.ended_at} · {turn.outcome.status}\n\n{session_text}\n\n")
+
+
+def render_block(turn: TurnRecord) -> bytes:
+    """The session's part is its answer, or the sentence of a turn that did not end in one. It is scrubbed before it is measured,
+    so a cut can never leave half of a secret; a part too long for the block keeps what fits, on a character boundary, and is marked."""
+    said = scrub(turn.outcome.text if turn.outcome.status == ANSWERED else turn.outcome.reason)
+    whole = block_text(turn, said).encode("utf-8")
+    if len(whole) <= BLOCK_LIMIT_BYTES:
+        return whole
+    room = BLOCK_LIMIT_BYTES - len(block_text(turn, f"\n{REPLY_CUT_MARK}").encode("utf-8"))
+    kept = said.encode("utf-8")[:room].decode("utf-8", errors="ignore")
+    return block_text(turn, f"{kept}\n{REPLY_CUT_MARK}").encode("utf-8")
+
+
+def title_of(owner_text: str) -> str:
+    """The record line, the front matter and the commit subject all carry it, so it is scrubbed, then cut, and kept to one line."""
+    return scrub(owner_text.strip().splitlines()[0])[:TITLE_MAX_CHARACTERS].rstrip()
