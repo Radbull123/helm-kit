@@ -236,6 +236,19 @@ OWNER_WORD_SUBJECTS = "an install, mod, plugin, extension, connector, MCP, hook,
 NO_ENVELOPE_COMMANDS = ("learn", "qa", "feature", "iteration")
 QUESTION_ID_PATTERN = re.compile(r"Q-([a-z0-9][a-z0-9-]*)-([0-9]+)")
 CLAIM_ANCHOR_PATTERN = re.compile(r'<a id="(K-[0-9]+)"></a>')
+# A brief keeps its feature's or question's id as an anchor in its heading; K- ids are claims, not briefs.
+BRIEF_ANCHOR_PATTERN = re.compile(r'<a id="((?!K-)[A-Za-z][A-Za-z0-9-]*-[0-9]+)"></a>')
+BRIEF_HEADING_PATTERN = re.compile(r" {0,3}(#{1,6})(?:[ \t]|$)")
+# A fence opens fenced code; a closer is the same character, at least as long, with only spaces or tabs after it.
+# An anchor or a heading inside fenced code counts for nothing.
+FENCE_PATTERN = re.compile(r" {0,3}(`{3,}|~{3,})")
+# A backtick run with a backtick in its info string is inline code, not a fence (CommonMark); tildes have no such limit.
+BACKTICK = "`"
+# CommonMark ends a line at \n, \r or \r\n only; str.splitlines also breaks at form feeds and other separators.
+LINE_BREAK_PATTERN = re.compile(r"\r\n|\r|\n")
+BRIEF_POINTER_PATTERN = re.compile(r"modules/([^/#]+)/domain/([^/#]+\.md)#([^#]+)")
+BRIEF_FIELD = "brief"
+BRIEF_HELP = "a brief in modules/<m>/domain/: <file>.md, <file>.md#<this record's id> or the full path; none clears it; needs no decision"
 # A K-id or a range of them in a domain INDEX row: "K-nnn", "K-nnn–K-mmm", "K-nnn…K-mmm".
 CLAIM_RANGE_SEPARATOR = r"(?:–|…|—|\.\.\.|-)"
 CLAIM_SPAN = rf"K-[0-9]+(?:{CLAIM_RANGE_SEPARATOR}K-[0-9]+)?"
@@ -262,6 +275,7 @@ NOT_IN_A_LABEL = re.compile(r"[^a-z0-9]+")
 LABEL_FORM_FIX = "use lower-case letters, digits and hyphens"
 SEVERITIES = ("critical", "major", "minor", "trivial")
 NO_SEVERITY = "none"
+NO_BRIEF = NO_SEVERITY
 NO_LABELS_IN_USE = "no labels or tags in use."
 # What two words may differ by and still be one word. The colon is one: a tag such as zone:security is the word zone-security.
 LABEL_SEPARATORS = re.compile(r"[\s_.:-]+")
@@ -2274,6 +2288,8 @@ def build_question(memory: Memory, module: str, args: argparse.Namespace) -> Rec
     })
     if PRECEDENT_OK_TAG in normalised_tags(fields):
         fields[PRECEDENT_OK_WHY_FIELD] = args.why.strip()
+    if args.brief is not None:
+        set_optional(fields, BRIEF_FIELD, stored_brief(memory, module, question_id, args.brief))
     refuse_invalid("question", fields, f"inbox/helm/{question_id}.md")
     body = question_body(question_id, args.title or one_line(args.question), args.question, args)
     commit = CommitDetails(
@@ -2345,6 +2361,8 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
     body = question.body
     content_before = (revised_fields(question.fields, provenance, args.why, None, args.meeting), body)
     fields.update({flag: getattr(args, flag) for flag in QUESTION_METADATA_FLAGS if getattr(args, flag)})
+    if args.brief is not None:
+        set_optional(fields, BRIEF_FIELD, stored_brief(memory, module, question_id, args.brief))
     if args.tags is not None:
         if PRECEDENT_OK_TAG not in normalised_tags(question.fields):
             refuse_precedent_ok_without_why(comma_list(args.tags), args.why)
@@ -2893,6 +2911,49 @@ def set_optional(feature: dict, name: str, value: list[str] | str | None) -> Non
         feature.pop(name, None)
 
 
+def brief_pointer(module: str, record_id: str, given: str) -> str:
+    """The stored form of what --brief names: a file of the record's own domain folder, anchored at the record's id unless given."""
+    path, _, anchor = given.removeprefix(f"modules/{module}/domain/").partition("#")
+    return f"modules/{module}/domain/{path}#{anchor or record_id}"
+
+
+def brief_problem(memory: Memory, module: str, record_id: str, pointer: object) -> str | None:
+    """Why a pointer cannot be followed, decided before anything is opened: the CLI and doctor share this one rule."""
+    match = BRIEF_POINTER_PATTERN.fullmatch(pointer) if isinstance(pointer, str) else None
+    if match is None or match.group(1) != module or match.group(3) != record_id:
+        return f"brief {json.dumps(pointer)} is not modules/{module}/domain/<file>.md#{record_id}"
+    real_path = memory.root.resolve() / "modules" / module / "domain" / match.group(2)
+    if match.group(2) not in {path.name for path in memory.domain_files(module)} or (memory.module_dir(module) / "domain" / match.group(2)).resolve() != real_path:
+        return f"brief {pointer} names {match.group(2)}, which is no topic file of modules/{module}/domain/"
+    return None
+
+
+def unfenced_lines(text: str) -> list[str]:
+    """The lines of a markdown file outside fenced code, the only ones where an anchor or a heading counts."""
+    lines: list[str] = []
+    fence: str | None = None
+    for line in LINE_BREAK_PATTERN.split(text):
+        marker = FENCE_PATTERN.match(line)
+        if fence is None and marker and not (marker.group(1).startswith(BACKTICK) and BACKTICK in line[marker.end():]):
+            fence = marker.group(1)
+        elif fence is not None and marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence) and not line[marker.end():].strip(" \t"):
+            fence = None
+        elif fence is None:
+            lines.append(line)
+    return lines
+
+
+def stored_brief(memory: Memory, module: str, record_id: str, given: str) -> str | None:
+    """The pointer --brief writes, or None for none; a pointer that cannot be followed is refused before anything is written."""
+    if given == NO_BRIEF:
+        return None
+    pointer = brief_pointer(module, record_id, given)
+    problem = brief_problem(memory, module, record_id, pointer)
+    if problem:
+        raise refuse(f"--brief {given} for {record_id}: {problem}; give <file>.md or <file>.md#{record_id} of a file in modules/{module}/domain/, or none to clear it")
+    return pointer
+
+
 def labels_after(current: list[str], added: list[str], removed: list[str]) -> list[str]:
     """`current` followed by each added label it lacks, in call order, without the removed ones."""
     kept = [*current, *(label for label in added if label not in current)]
@@ -3008,9 +3069,10 @@ class FeatureChange:
     add_labels: list[str] = field(default_factory=list)
     remove_labels: list[str] = field(default_factory=list)
     severity: str | None = None
+    brief: str | None = None
 
     def names_a_change(self) -> bool:
-        return any(value is not None for value in (self.status, self.priority, self.passes_review, self.severity)) or bool(self.add_labels or self.remove_labels)
+        return any(value is not None for value in (self.status, self.priority, self.passes_review, self.severity, self.brief)) or bool(self.add_labels or self.remove_labels)
 
 
 def stored_severity(word: str | None) -> str | None:
@@ -3051,6 +3113,8 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
         change_optional_field(feature, changes, "labels", current_labels, labels_after(current_labels, requested.add_labels, requested.remove_labels))
     if requested.severity is not None:
         change_optional_field(feature, changes, "severity", feature.get("severity"), stored_severity(requested.severity))
+    if requested.brief is not None:
+        change_optional_field(feature, changes, BRIEF_FIELD, feature.get(BRIEF_FIELD), stored_brief(memory, module, feature_id, requested.brief))
     if not changes:
         raise refuse(f"nothing to change in {feature_id}")
     if requested.status == "done":
@@ -3077,6 +3141,7 @@ class NewFeature:
     legacy_ids: list[str]
     labels: list[str] = field(default_factory=list)
     severity: str | None = None
+    brief: str | None = None
 
 
 def acceptance_item_id(item: str) -> str:
@@ -3197,6 +3262,7 @@ def build_feature_addition(memory: Memory, module: str, requested_id: str, new: 
     ), strict=True))
     set_optional(feature, "labels", new.labels)
     set_optional(feature, "severity", stored_severity(new.severity))
+    set_optional(feature, BRIEF_FIELD, stored_brief(memory, module, feature_id, new.brief) if new.brief is not None else None)
     roadmap.data.setdefault("features", []).append(feature)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=f"add: {title}", record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
@@ -6031,6 +6097,8 @@ class DoctorRun:
         for question in questions:
             team = question.fields.get("from")
             roadmap = roadmaps.get(team)
+            if BRIEF_FIELD in question.fields:
+                self.check_brief(str(question.fields.get("module")), question.record_id, question.fields[BRIEF_FIELD], answered=question.fields.get("status") == "answered")
             for item_id in as_list(question.fields.get("feature")):
                 if roadmap and item_id not in roadmap.item_ids():
                     self.problem(f"{question.record_id} names unknown feature or iteration {item_id}", team)
@@ -6045,6 +6113,27 @@ class DoctorRun:
                 ids = " and ".join(question.record_id for question in same_questions)
                 self.report.notes.append(f"module {team}: {ids} are open with the same question: {one_line(same_questions[0].section('Question'))}")
         return questions
+
+    def check_brief(self, module: str, record_id: str, pointer: object, answered: bool = False) -> None:
+        """A pointer leads to exactly one heading that holds the record's anchor, the section the Control Plane renders (STANDARD §6.9)."""
+        problem = brief_problem(self.memory, module, record_id, pointer)
+        if problem:
+            if answered:
+                self.problem(f"{record_id} {problem}; an answered question keeps its brief, so restore the file or the anchor <a id=\"{record_id}\"></a> in it", module)
+                return
+            command = f"ask {module} {record_id} --question …" if QUESTION_ID_PATTERN.fullmatch(record_id) else f"feature {module} {record_id}"
+            self.problem(f"{record_id} {problem}; point it again with harness {command} --brief <file>.md, or clear it with --brief none", module)
+            return
+        file_name = BRIEF_POINTER_PATTERN.fullmatch(str(pointer)).group(2)
+        anchor = f'<a id="{record_id}"></a>'
+        domain_text = (self.memory.module_dir(module) / "domain" / file_name).read_text()
+        anchored = [line for line in unfenced_lines(domain_text) if record_id in BRIEF_ANCHOR_PATTERN.findall(line)]
+        if not anchored:
+            self.problem(f"{record_id} brief {pointer}: {file_name} has no {anchor}; write it into the brief's heading", module)
+        elif len(anchored) > 1:
+            self.problem(f"{record_id} brief {pointer}: {file_name} gives {anchor} {len(anchored)} times; keep it once, in the brief's heading", module)
+        elif not BRIEF_HEADING_PATTERN.match(anchored[0]):
+            self.problem(f"{record_id} brief {pointer}: {file_name} holds {anchor} on a line that is no heading; move it into the brief's heading", module)
 
     def note_old_claim(self, question: RecordFile) -> None:
         """A claim older than CLAIM_AGE_LIMIT may belong to a session that ended; escalated questions and held answers wait in processing/ on purpose."""
@@ -6141,6 +6230,8 @@ class DoctorRun:
                 self.problem(f"feature {feature.get('id')} does not start with the prefix {prefix}-", module)
             if feature.get("status") not in FEATURE_STATUSES:
                 self.problem(f"feature {feature.get('id')} status {feature.get('status')!r} not in {FEATURE_STATUSES}", module)
+            if BRIEF_FIELD in feature:
+                self.check_brief(module, str(feature.get("id")), feature[BRIEF_FIELD])
             if roadmap.iteration(feature.get("iteration")) is None:
                 self.problem(f"feature {feature.get('id')} names unknown iteration {feature.get('iteration')}", module)
             for linked_id in as_list(feature.get("depends_on")):
@@ -6909,7 +7000,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cmd.add_argument(
         "question_id",
         nargs="?",
-        help="an existing question of this team; with the same --question text: revise priority, category, links, tags or the recommendation; "
+        help="an existing question of this team; with the same --question text: revise priority, category, links, tags, the recommendation or the brief; "
         "new text or title needs --reword, an answered question --reopen",
     )
     ask_cmd.add_argument("--question", required=True)
@@ -6928,6 +7019,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cmd.add_argument("--checked", action="append", default=[], help="repeatable: a decision or principle already read")
     ask_cmd.add_argument("--reword", action="store_true", help="with a question id: change that question's text (stores reworded_from)")
     ask_cmd.add_argument("--reopen", action="store_true", help="with a question id: reopen an answered question (stores reopened_from)")
+    ask_cmd.add_argument("--brief", help=BRIEF_HELP)
     ask_cmd.add_argument("--approved-by", help="with a question id: the owner's active D-T on this question, needed to remove owner-only, taste, a zone tag, category security or kind authorization (stored as markers_lifted_by)")
 
     answer_cmd = commands.add_parser("answer", parents=[record_options], help="write outbox/<team>/<Q>.answered.md and archive the question; claim it first")
@@ -6978,7 +7070,7 @@ def build_parser() -> argparse.ArgumentParser:
     evidence_cmd.add_argument("--ref")
     evidence_cmd.add_argument("--feature", help="comma-separated feature ids")
 
-    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options], help="change a feature's status, priority, passes_review, labels or severity in roadmap.json, or add a new feature (--add)")
+    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options], help="change a feature's status, priority, passes_review, labels, severity or brief in roadmap.json, or add a new feature (--add)")
     feature_cmd.add_argument("module")
     feature_cmd.add_argument("feature_id", help=f"the feature; with --add, a new <PREFIX>-nnn or {NEXT_FEATURE} for the module's next one")
     feature_cmd.add_argument("--status", choices=FEATURE_STATUSES)
@@ -6996,6 +7088,7 @@ def build_parser() -> argparse.ArgumentParser:
     feature_cmd.add_argument("--legacy-ids", help="with --add: comma-separated other names, for example the plan name <plan>/<step>")
     feature_cmd.add_argument("--label", action="append", default=[], help="repeatable: add a label, one lower-case word or kebab-case words such as control-plane; harness labels lists those in use; needs no decision")
     feature_cmd.add_argument("--remove-label", action="append", default=[], help="repeatable: take a label off an existing feature; needs no decision")
+    feature_cmd.add_argument("--brief", help=BRIEF_HELP)
     feature_cmd.add_argument("--severity", choices=(*SEVERITIES, NO_SEVERITY), help="the technical impact of a defect on the system's functionality and stability, kept apart from --priority, the business urgency: neither changes the other; none clears it; needs no decision")
 
     iteration_cmd = commands.add_parser("iteration", parents=[why_option, no_envelope_options], help="add or remove acceptance items of an iteration in roadmap.json")
@@ -7092,7 +7185,7 @@ def decided_change_request(args: argparse.Namespace, cli_change: FeatureChange) 
     if cli_change.names_a_change():
         raise refuse(
             "one change at a time: --decision goes with --depends-on, --parallel-with or --title, with --iteration, --acceptance, --remove-acceptance or --status, or alone to add the decision ref; "
-            "change priority, passes_review, labels or severity in a separate call"
+            "change priority, passes_review, labels, severity or brief in a separate call"
         )
     refuse_repeated_ids("--depends-on", depends_on or [])
     refuse_repeated_ids("--parallel-with", parallel_with or [])
@@ -7120,7 +7213,7 @@ def new_feature_request(args: argparse.Namespace) -> NewFeature:
     refuse_repeated_ids("--acceptance", [acceptance_item_id(item) for item in args.acceptance])
     return NewFeature(
         iteration=args.iteration, title=args.title, priority=args.priority, depends_on=depends_on, parallel_with=parallel_with, acceptance=args.acceptance,
-        decision_refs=comma_list(args.decision_refs), legacy_ids=comma_list(args.legacy_ids), labels=args.label, severity=args.severity,
+        decision_refs=comma_list(args.decision_refs), legacy_ids=comma_list(args.legacy_ids), labels=args.label, severity=args.severity, brief=args.brief,
     )
 
 
@@ -7238,7 +7331,7 @@ def main(argv: list[str]) -> int:
         else:
             refuse_add_only_options(args)
             cli_change = FeatureChange(
-                status=None if args.decision else args.status, priority=args.priority, passes_review=args.passes_review, add_labels=args.label, remove_labels=args.remove_label, severity=args.severity,
+                status=None if args.decision else args.status, priority=args.priority, passes_review=args.passes_review, add_labels=args.label, remove_labels=args.remove_label, severity=args.severity, brief=args.brief,
             )
             decided = decided_change_request(args, cli_change)
             if decided:

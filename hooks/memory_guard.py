@@ -58,7 +58,7 @@ except Exception as role_guard_error:  # noqa: BLE001 - any load failure, not on
 else:
     ROLE_GUARD_FAILURE = None
 
-PROTECTED_FEATURE_FIELDS = ("status", "priority", "passes_review", "artifact_rev", "labels", "severity")
+PROTECTED_FEATURE_FIELDS = ("status", "priority", "passes_review", "artifact_rev", "labels", "severity", "brief")
 FIELD_COMMANDS = {
     "status": "harness feature {module} {feature} --status …",
     "priority": "harness feature {module} {feature} --priority …",
@@ -66,10 +66,11 @@ FIELD_COMMANDS = {
     "artifact_rev": "harness evidence … (the CLI sets artifact_rev when evidence is written)",
     "labels": "harness feature {module} {feature} --label … / --remove-label …",
     "severity": "harness feature {module} {feature} --severity …",
+    "brief": "harness feature {module} {feature} --brief …",
 }
 NEW_FEATURE_STATUS = "pending"
 NEW_FEATURE_COMMAND = (
-    "harness feature {module} {feature} --status … / --passes-review … / --label … / --severity … "
+    "harness feature {module} {feature} --status … / --passes-review … / --label … / --severity … / --brief … "
     "(artifact_rev: harness evidence …)"
 )
 GIT_SHOW_TIMEOUT_SECONDS = 5
@@ -332,7 +333,7 @@ def protected_field_problems(module: str, baseline: dict, proposed: dict) -> lis
 
 
 def new_feature_problems(module: str, baseline: dict, proposed: dict) -> list[str]:
-    """A feature added directly starts pending, unreviewed, without artifact_rev, labels or severity; the CLI moves it on."""
+    """A feature added directly starts pending, unreviewed, without artifact_rev, labels, severity or brief; the CLI moves it on."""
     baseline_ids = set(features_by_id(baseline))
     problems = []
     for feature_id, feature in features_by_id(proposed).items():
@@ -346,6 +347,7 @@ def new_feature_problems(module: str, baseline: dict, proposed: dict) -> list[st
                 ("artifact_rev", feature.get("artifact_rev") is None),
                 ("labels", not feature.get("labels")),
                 ("severity", feature.get("severity") is None),
+                ("brief", feature.get("brief") is None),
             )
             if not is_allowed
         ]
@@ -353,7 +355,7 @@ def new_feature_problems(module: str, baseline: dict, proposed: dict) -> list[st
             command = NEW_FEATURE_COMMAND.format(module=module, feature=feature_id)
             problems.append(
                 f"new feature {feature_id} has {', '.join(wrong_fields)}; add it as status pending, "
-                f"passes_review false, no artifact_rev and no labels or severity, then use {command}"
+                f"passes_review false, no artifact_rev and no labels, severity or brief, then use {command}"
             )
     return problems
 
@@ -382,7 +384,7 @@ def roadmap_refusal(tool_name: str, tool_input: dict, target: Path, root: Path, 
         return (
             f"{relative_path}: a shell write to roadmap.json cannot be checked field by field. "
             "Add features, iterations "
-            f"and summary with Edit or Write; change status, priority, passes_review, labels or severity with harness feature {module} …"
+            f"and summary with Edit or Write; change status, priority, passes_review, labels, severity or brief with harness feature {module} …"
         )
     current_text = target.read_text() if target.is_file() else None
     if tool_name == "Write":
