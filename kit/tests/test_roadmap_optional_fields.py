@@ -1,5 +1,5 @@
-"""A feature's optional `labels` and `severity` change only through the CLI, and every reader of roadmap.json keeps working
-with or without them.
+"""A feature's optional `labels`, `severity` and `brief` change only through the CLI, and every reader of roadmap.json keeps
+working with or without them.
 
 The hooks are started as Claude Code starts them, through `run_hook`.
 """
@@ -20,7 +20,7 @@ GUARD_HOOK = "memory_guard.py"
 FRONTMATTER_HOOK = "memory_frontmatter.py"
 RENDER_SCRIPT = REPOSITORY_ROOT / "bin" / "render_roadmap.py"
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
-RATED = feature("BIL-001", labels=["ui"], severity="minor")
+RATED = feature("BIL-001", labels=["ui"], severity="minor", brief="modules/billing/domain/briefs.md#BIL-001")
 BARE = feature("BIL-002", priority=2)
 
 
@@ -64,6 +64,16 @@ def labelled_roadmap(hook_project):
             "Write", {"content": roadmap_text(roadmap([feature("BIL-001", labels=["ui"]), BARE]))}, "--severity",
             "severity: 'minor' \u2192 None",
             id="an existing severity cleared by hand",
+        ),
+        pytest.param(
+            "Edit", {"old_string": '"Title of BIL-002"', "new_string": '"Title of BIL-002", "brief": "modules/billing/domain/briefs.md#BIL-002"'}, "--brief",
+            "brief: None \u2192 'modules/billing/domain/briefs.md#BIL-002'",
+            id="a brief set by hand on a feature that has none",
+        ),
+        pytest.param(
+            "Write", {"content": roadmap_text(roadmap([RATED, BARE, feature("BIL-003", priority=3, brief="modules/billing/domain/briefs.md#BIL-003")]))},
+            "--brief", "brief 'modules/billing/domain/briefs.md#BIL-003'",
+            id="a new feature written with a brief",
         ),
     ],
 )
@@ -111,7 +121,7 @@ def rendered_page(memory: Path, environ: dict[str, str], features: list[dict]) -
     return ToolRunner(environ).run([sys.executable, str(RENDER_SCRIPT), str(module_folder)], cwd=memory)
 
 
-def test_roadmap_page__when_features_carry_labels_and_severity__then_it_is_the_page_of_the_roadmap_without_them(
+def test_roadmap_page__when_features_carry_the_optional_fields__then_it_is_the_page_of_the_roadmap_without_them(
     tmp_path, git_environ
 ):
     without = rendered_page(tmp_path / "plain", git_environ, [feature("BIL-001")])

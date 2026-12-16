@@ -1,0 +1,14 @@
+# helm-tick
+
+| Field | Value |
+|---|---|
+| Version | 1.0.0 |
+| Status | installed |
+| Install path | `<project>/harness/core/skills/helm-tick/SKILL.md` (linked from `<project>/.claude/skills/helm-tick`; `<project>` is the project root, the folder that holds `harness/` and `.harness/`) |
+| Owner | Helm (helm module) |
+| Sources | helm-ritual 1.3.0 Loop and default policy |
+
+## Change log
+| Version | Date | Change |
+|---|---|---|
+| 1.0.0 | 2026-12-15 | REL-066 (helm-kit's D-T-0183): one tick of Helm's loop, `/loop /helm:helm-tick`. A guard that runs helm-ritual instead after an unanswered SessionStart line; the tick's order, each step pointing at the helm-ritual step that holds its commands; the digest, fetch and session-name checks, moved from helm-ritual. |
