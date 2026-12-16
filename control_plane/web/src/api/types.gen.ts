@@ -177,6 +177,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Switch
+         * @description With no record bound: whether the chat is on, and while it is off, how to turn it on.
+         */
+        get: operations["read_switch_api_owner_chat_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/chat/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Conversation
+         * @description The record's newest conversation as memory's HEAD holds it, or, while the chat is off, how to turn it on.
+         */
+        get: operations["read_conversation_api_owner_chat__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/owner/lock": {
         parameters: {
             query?: never;
@@ -555,6 +595,48 @@ export interface components {
              */
             state: "unresolved";
         };
+        /**
+         * ChatOffReply
+         * @description The chat is off: the line that turns it on and the file it goes in; nothing else was read.
+         */
+        ChatOffReply: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            chat: "off";
+            /**
+             * Settings File
+             * @description The resolved path of the settings file harness web reads.
+             */
+            settings_file: string;
+            /**
+             * Turn On
+             * @description The exact line to add to the settings file: "chat": "on".
+             */
+            turn_on: string;
+        };
+        /** ChatOnReply */
+        ChatOnReply: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            chat: "on";
+            /** @description The record's newest conversation as memory's HEAD holds it; null when it has none. */
+            conversation: components["schemas"]["Conversation"] | null;
+            /**
+             * Record Id
+             * @description The record the read is for; null on the bare read, which the panel makes before one is bound.
+             */
+            record_id: string | null;
+            /**
+             * Worker
+             * @description Whether the chat worker harness web starts beat its heartbeat in the last 15 seconds.
+             * @enum {string}
+             */
+            worker: "alive" | "missing";
+        };
         /** ChecklistItemReply */
         ChecklistItemReply: {
             /** @description The evidence that decides the state: the latest for the item at the feature's artifact_rev, in the order harness complete reads them; null when missing. */
@@ -674,6 +756,18 @@ export interface components {
         CollectionReply: {
             /** Items */
             items: components["schemas"]["RecordReply"][];
+        };
+        /**
+         * Conversation
+         * @description A record's newest conversation as memory's HEAD holds it.
+         */
+        Conversation: {
+            /** Path */
+            path: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Text */
+            text: string;
         };
         /** EvidenceRunReply */
         EvidenceRunReply: {
@@ -1663,6 +1757,129 @@ export interface operations {
             };
             /** @description Method Not Allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_switch_api_owner_chat_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatOnReply"] | components["schemas"]["ChatOffReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_conversation_api_owner_chat__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatOnReply"] | components["schemas"]["ChatOffReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

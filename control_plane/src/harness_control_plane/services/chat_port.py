@@ -3,7 +3,7 @@ somewhere. Where and how the session runs stays in chat/."""
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, Protocol, runtime_checkable
 
 from harness_control_plane.models import FrozenModel
 
@@ -16,3 +16,27 @@ class ChatOutcome(FrozenModel):
     status: ChatStatus
     text: str = ""
     reason: str = ""
+
+
+class TurnInput(FrozenModel):
+    """Everything the session reads for one turn, scrubbed: it keeps no state of its own, so the conversation comes from memory each turn."""
+
+    turn_id: str
+    record_text: str
+    conversation_text: str
+    owner_text: str
+
+
+class Conversation(FrozenModel):
+    """A record's newest conversation as memory's HEAD holds it."""
+
+    path: str
+    text: str
+    size_bytes: int
+
+
+@runtime_checkable
+class ChatAgent(Protocol):
+    async def run(self, turn: TurnInput) -> ChatOutcome: ...
+
+    async def alive(self) -> bool: ...

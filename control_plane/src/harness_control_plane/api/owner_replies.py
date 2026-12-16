@@ -4,12 +4,13 @@ only to be shown; every sentence is the screen's."""
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
 from harness_control_plane.api.replies import WaitingReason
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.services.chat_port import Conversation
 from harness_control_plane.services.memory_port import Kind
 from harness_control_plane.services.owner_port import CliResult
 
@@ -44,3 +45,21 @@ class ReplyTargetReply(FrozenModel):
     digest_day: str | None = Field(description="The day of the open digest that lists the bound decision, or null.")
     recommends: bool
     verdict: bool
+
+
+class ChatOffReply(FrozenModel):
+    """The chat is off: the line that turns it on and the file it goes in; nothing else was read."""
+
+    chat: Literal["off"]
+    turn_on: str = Field(description='The exact line to add to the settings file: "chat": "on".')
+    settings_file: str = Field(description="The resolved path of the settings file harness web reads.")
+
+
+class ChatOnReply(FrozenModel):
+    chat: Literal["on"]
+    record_id: str | None = Field(description="The record the read is for; null on the bare read, which the panel makes before one is bound.")
+    worker: Literal["alive", "missing"] = Field(description="Whether the chat worker harness web starts beat its heartbeat in the last 15 seconds.")
+    conversation: Conversation | None = Field(description="The record's newest conversation as memory's HEAD holds it; null when it has none.")
+
+
+ChatReadReply = Annotated[ChatOnReply | ChatOffReply, Field(discriminator="chat")]

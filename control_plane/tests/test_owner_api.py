@@ -112,6 +112,8 @@ OWNER_SURFACE = [
     pytest.param("POST", UNLOCK, id="unlock"),
     pytest.param("GET", SESSION, id="the session read"),
     pytest.param("GET", f"{TARGETS}/{VERDICT_ON}", id="the target read"),
+    pytest.param("GET", f"{OWNER_API}/chat/{VERDICT_ON}", id="the chat read"),
+    pytest.param("GET", f"{OWNER_API}/chat", id="the bare chat read"),
 ]
 # Every owner read asked the wrong way, and the check that refuses it.
 READ_REFUSALS = [
@@ -119,6 +121,10 @@ READ_REFUSALS = [
     pytest.param(SESSION, {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the session read from another site"),
     pytest.param(f"{TARGETS}/{VERDICT_ON}", {"Host": LOOPBACK_HOST}, "host", id="the target read on another host"),
     pytest.param(f"{TARGETS}/{VERDICT_ON}", {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the target read from another site"),
+    pytest.param(f"{OWNER_API}/chat/{VERDICT_ON}", {"Host": LOOPBACK_HOST}, "host", id="the chat read on another host"),
+    pytest.param(f"{OWNER_API}/chat/{VERDICT_ON}", {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the chat read from another site"),
+    pytest.param(f"{OWNER_API}/chat", {"Host": LOOPBACK_HOST}, "host", id="the bare chat read on another host"),
+    pytest.param(f"{OWNER_API}/chat", {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the bare chat read from another site"),
 ]
 
 

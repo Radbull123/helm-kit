@@ -27,7 +27,7 @@ PACKAGE_PREFIX = "harness_control_plane."
 WEB_FRAMEWORKS = ("fastapi", "starlette")
 MODEL_MODULES = ("api/queries.py", "api/replies.py", "api/owner_replies.py")
 MODEL_MODULE_NAMES = tuple(Path(module_path).with_suffix("").as_posix().replace("/", ".") for module_path in MODEL_MODULES)
-PORTS = ("services.memory_port", "services.owner_port")
+PORTS = ("services.memory_port", "services.owner_port", "services.chat_port")
 SHARED_MODULES = ("settings.py", "models.py", "layout.py", "origin.py", "offloop.py")
 
 

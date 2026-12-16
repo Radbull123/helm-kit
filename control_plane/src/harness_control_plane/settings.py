@@ -127,6 +127,7 @@ class WebSettings(BaseSettings):
     pr_url_base: PullUrlBase | None = Field(None, description="Links PR numbers when set; without it they stay plain text.")
     pr_repo_name: str = "the repository"
     git_timeout_seconds: float = Field(DEFAULT_GIT_TIMEOUT_SECONDS, gt=0)
+    chat: ChatSwitch = Field(CHAT_OFF, description='Accepted so the settings file may hold it; the chat reads it from <state>/harness-web.json alone, through chat_switch_in.')
     settings_file: Path
 
     @classmethod

@@ -165,6 +165,22 @@ holds this line, and you start harness web again:
 The API and the chat worker read the switch from that file alone. `HARNESS_WEB_SETTINGS_FILE` may move the pane's other settings
 to another file; a `"chat"` line there does not turn the chat on.
 
+A `HARNESS_WEB_CHAT` variable does not turn it on either: the chat worker on the host never sees the pane's variables.
+
+### The chat's API
+
+`GET /api/owner/chat/<id>`, for the unlocked owner on `helm-cp.localhost:<port>`, as the target read is asked, and
+`GET /api/owner/chat`, the same read with no record bound, which the panel asks before you open one:
+
+- While the chat is off: `{"chat": "off", "turn_on": "\"chat\": \"on\"", "settings_file": "<the resolved settings file>"}`, read
+  from nothing else.
+- While it is on: `{"chat": "on", "record_id", "worker": "alive" | "missing", "conversation": {"path", "text", "size_bytes"} | null}`.
+  `conversation` is the record's newest file under `conversations/<id>/` as memory's `HEAD` holds it, so a file a killed write
+  left uncommitted is never shown. `worker` is `missing` when the worker's heartbeat is more than 15 seconds older than the API's
+  own probe.
+- 404 for an id that is not a question, escalation or decision in memory. The bare read answers `record_id` and `conversation` null
+  while the chat is on.
+
 ### The chat worker
 
 `harness web` starts the chat worker on your machine beside the two containers. Its sentences, on harness web's terminal:
