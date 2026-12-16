@@ -3201,13 +3201,13 @@ class DecidedChange:
 
 
 def names_roadmap_id(decision: RecordFile, roadmap_id: str) -> bool:
-    """A feature or acceptance id is a whole id in the decision's title or Decision section: no letter, digit or hyphen before it, no letter or digit after it, exact case.
+    """A feature or acceptance id is a whole id in the decision's title or Decision section: no letter, digit or hyphen before it, no letter, digit or hyphen after it, exact case.
 
     The slash shorthand "PROJ-002/004" or "AC-<x>-1/2" also names the later numbers (same prefix, the numbers after the first full id).
     """
     text = f"{body_title(decision.body)}\n{decision.section('Decision')}"
     prefix, _, _ = roadmap_id.rpartition("-")
-    shorthand = re.compile(rf"(?<![A-Za-z0-9-]){re.escape(prefix)}-([0-9]+)((?:/[0-9]+)*)(?![0-9A-Za-z])")
+    shorthand = re.compile(rf"(?<![A-Za-z0-9-]){re.escape(prefix)}-([0-9]+)((?:/[0-9]+)*)(?![0-9A-Za-z-])")
     named_ids = {f"{prefix}-{number}" for match in shorthand.finditer(text) for number in [match.group(1), *match.group(2).split("/")[1:]]}
     return roadmap_id in named_ids
 
