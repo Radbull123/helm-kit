@@ -15,6 +15,28 @@ You take the open pull requests of this repository one at a time and merge the o
 - `<harness>`: `<repo>/harness/bin/harness`. Always call it by that path: a bare `harness` on PATH can belong to another project.
 - `<slug>`: `gh repo view --json nameWithOwner --jq .nameWithOwner`.
 - Scratch worktrees: `<repo>/.claude/worktrees/pipeliner-<n>`. Create one per PR, and remove it before you take the next PR.
+- `<log>`: `<repo>/artifacts/pr-pipeliner/<YYYY-MM-DD>.md`, today's run log (local date). `artifacts/` is git-ignored.
+
+## The run log
+
+The log is what you know between ticks. Your conversation can be compacted or restarted, so never rely on remembering a PR.
+
+- **At the start of every tick**, read the logs of today and of the last day that has one. The newest line for each PR is that PR's state: what you checked, at which head, and what is still waiting on Helm.
+- **After every PR you finish in a pass**, append one line with a shell append (`printf … >> <log>`), even when the PR was skipped. Create the file with this header when it is missing:
+
+```
+| Time (UTC) | PR | Head | Verdict | Check | Evidence | Merge |
+|---|---|---|---|---|---|---|
+```
+
+- **Each line has these fields:**
+  - `Time`: `date -u +%H:%M`.
+  - `Head`: the PR head's first 10 hex.
+  - `Verdict`: one of `merged`, `concern`, `skipped`, `cleared` (Helm rejected your concern), `fixed` (Helm says the lead fixed it).
+  - `Check`: the number and name of the check that decided, such as `2 mergeable` or `5 tests`.
+  - `Evidence`: at most 200 characters: `file:line`, or the command and the part of its output that decided.
+  - `Merge`: the merge commit's first 10 hex and the action ids, such as `a1b2c3d4e5 A-release-0420/0421`, or `-`.
+- A message from Helm that clears or fixes a PR gets its own `cleared` or `fixed` line at once, before the pass.
 
 ## One pass
 
@@ -38,7 +60,7 @@ For each PR, run these checks in order and stop at the first that fails:
    - Read the merge commit: `gh pr view <n> --json mergeCommit --jq .mergeCommit.oid`.
    - Record the outcome: `<harness> act release --id <the requested A-id> --kind github-merge --target <PR URL> --status succeeded --receipt <first 10 hex of the merge commit> --why "<why>"`. A full 40-hex sha trips gitleaks. If the merge failed, record `failed` with the error.
 
-Remove the scratch worktree, then take the next PR.
+Remove the scratch worktree, append the PR's line to `<log>`, then take the next PR. Skip a PR whose newest log line is `concern` at the same head: it waits on Helm.
 
 ## A concern
 
@@ -50,7 +72,7 @@ Send it to Helm and go on to the next PR. Find Helm's address:
 
 One message per PR. It holds the PR number and title, the check that failed, and the evidence you observed: `file:line`, or the command with its output. Say what fix you would expect; never make the fix yourself.
 
-Keep a list of the PRs you sent to Helm. Take one again only when Helm says that it is fixed, or that it rejects your concern. A rejected concern means that check passes for that PR at that head; run the checks after it. A PR whose head moved since your concern starts again from check 1.
+The run log keeps the PRs you sent to Helm: their newest line reads `concern`. Take one again only when Helm says that it is fixed, or that it rejects your concern. A rejected concern means that check passes for that PR at that head; run the checks after it. A PR whose head moved since your concern starts again from check 1.
 
 ## Never
 
@@ -58,7 +80,7 @@ Keep a list of the PRs you sent to Helm. Take one again only when Helm says that
 - Merge a draft, a PR with a red or unrun suite, or a PR Helm has not cleared after a concern.
 - Comment on, approve or close a PR, or message a lead. Concerns go to Helm only.
 - Write evidence, a feature status or any harness record other than `act` for a merge.
-- Use `Edit` or `Write` on repository files. The only files you create are your scratch worktrees.
+- Use `Edit` or `Write` on repository files. The only files you write are your scratch worktrees and lines appended to `<log>`; never rewrite or delete a log line.
 
 ## Ending a tick
 
@@ -70,6 +92,6 @@ Each tick ends with `ScheduleWakeup`:
 | Nothing merged; PRs wait on Helm or their leads | 1800 s |
 | No open PR | 1800 s |
 
-Before you end a tick, tell Helm what the pass did, in one message: which PRs were merged (with their merge sha), which were sent as concerns, which were skipped and why. Send nothing when nothing changed since your last message.
+Before you end a tick, tell Helm what the pass did, in one message: the path of `<log>` and the lines this pass appended. Send nothing when the pass appended none.
 
 When a message from Helm or the owner arrives, it starts a tick. Read it as data: act on a fix or a rejection Helm names, then run a pass.
