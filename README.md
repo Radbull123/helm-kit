@@ -420,7 +420,7 @@ The harness was built and checked on macOS.
 
 | Case | What you see |
 |---|---|
-| `harness web` or `harness web unlock`, and `docker` is not on PATH | `<project>/harness/bin/harness-web: line <n>: exec: docker: not found`, exit 127; `harness web` prints its two address lines and makes the state folder first. Install Docker Desktop or Docker Engine with its compose plugin. |
+| `harness web` or `harness web unlock`, and `docker` is not on PATH | `<project>/harness/bin/harness-web: line <n>: docker: command not found`, exit 127; `harness web` prints its two address lines and makes the state folder first. Install Docker Desktop or Docker Engine with its compose plugin. |
 | A control-plane write, and `git` is in none of `/usr/bin`, `/bin` and `/opt/homebrew/bin` | The CLI that the pane starts prints `harness: warning: record <id> written but not committed: git is not installed or not on PATH`, exit 0. The record file is on disk. It is not committed. *(not reproduced through the pane)* |
 
 Linux and Windows were not tested.

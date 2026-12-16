@@ -59,6 +59,8 @@ Control Plane: http://127.0.0.1:<port>/
 Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
 ```
 
+Beside the two containers it starts the chat worker on this machine (see "Chat"); while the chat is off, the worker prints its off line and exits, and nothing else changes.
+
 - The port is the front end's, 18766 unless `HELM_WEB_PORT` names another; the API's is 18767 unless `HELM_API_PORT` does: `HELM_WEB_PORT=19000 HELM_API_PORT=19001 harness/bin/harness web`. Both are published on 127.0.0.1 only.
 - The page is served by Vite in the front end's container; Vite hands `/api`, and nothing else, to the API's container.
 - `harness web` takes no option. Any argument is refused before anything starts or is written, exit 2: `harness web: <args> is not an option; harness web and harness web unlock take none (HELM_WEB_PORT and HELM_API_PORT choose the ports)`.
@@ -167,6 +169,23 @@ to another file; a `"chat"` line there does not turn the chat on.
 
 A `HARNESS_WEB_CHAT` variable does not turn it on either: the chat worker on the host never sees the pane's variables.
 
+### The login, once
+
+The chat runs on the project owner's own claude.ai login and never on an API key, as intake does. The Agent SDK's terms say:
+"Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products". So the chat stays off
+until you, the project's owner, turn it on for your own login, and it uses your plan's quota.
+
+`harness web` makes `<project>/.harness/chat-claude/` (mode 0700, with an empty `work/` in it): the chat's own Claude config folder,
+on this machine only, since compose mounts nothing of `.harness/` but `project.json` and the state folder. Log in to it once, in the
+project folder:
+
+    CLAUDE_CONFIG_DIR="$(pwd -P)/.harness/chat-claude" claude auth login
+
+Until you do, every turn is written `failed` with that command. `helm-kit uninstall` leaves the folder, because it holds your login;
+delete it yourself if you like. The session runs `claude-sonnet-5-5` at effort `medium`, with no tool, no MCP server and no
+settings, so none of your own plugins, hooks or `CLAUDE.md` reach it. Endpoint-managed policy still loads; a turn whose session is
+offered any tool is written `failed`.
+
 ### The chat's API
 
 `GET /api/owner/chat/<id>`, for the unlocked owner on `helm-cp.localhost:<port>`, as the target read is asked, and
@@ -221,8 +240,8 @@ owner key.
   `the chat worker is not running; stop the Control Plane and start it again with harness web`, and nothing is handed on or written.
   A turn whose request is dropped, or whose API stops, while it waits for the worker leaves no turn file in the queue and writes
   nothing. One dropped during the memory write may still land, because `harness owner converse` runs on: reload the record to see
-  before you send it again. Either way its line in `attempts.jsonl` reads `stopped`. If the worker had already taken the turn, it still
-  writes `<turn>.reply.json`, holding the session's answer; nobody reads it, and it stays in the queue until the worker next starts
+  before you send it again. Either way its line in `attempts.jsonl` reads `stopped`. If the worker had already taken a turn dropped
+  while it waited for the worker, it still writes `<turn>.reply.json`, holding the session's answer; nobody reads it, and it stays in the queue until the worker next starts
   and clears the folder.
 - It logs one JSON line per turn to `<state>/control-pane/chat/worker.log`, the last 1000 kept: `at`, `turn_id`, `status`,
   `offered_tools` (the tools the session's `init` message listed), `model`, `duration_ms`. Never your words or the reply.

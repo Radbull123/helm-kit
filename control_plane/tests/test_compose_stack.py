@@ -22,6 +22,7 @@ import pytest
 from control_plane.tests.control_plane_runs import (LOOPBACK, MEMORY_FILES, MEMORY_FOLDER, MODULE, REPOSITORY_ROOT, STOP_SECONDS,
                                                    TEST_OWNER_KEY, UNLOCK_CODE, UNLOCK_URL, Reply, control_plane_project,
                                                    docker_environ, fetch, free_ports, serves, wait_until)
+from control_plane.tests.loop_runs import is_running
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, SHOWN_TAG, VERDICT_ON, record_text
 from harness_control_plane.owner.keys import KEY_NAME
 from helm_kit.runner import CommandResult, ToolRunner
@@ -47,11 +48,15 @@ PROJECT_LABEL = "com.docker.compose.project"
 class RunningStack:
     """`harness web` run by the owner in the foreground, in a session of its own, its output in a file."""
 
-    def __init__(self, folder: Path) -> None:
+    def __init__(self, folder: Path, *, chat_on: bool = False) -> None:
         home = folder / "home"
         home.mkdir()
         self.project = control_plane_project(folder, isolated_git_environ(home), {**MEMORY_FILES, **OWNER_MEMORY_FILES})
         give_environment(self.project)  # harness web reads the project file on harness/.venv's python
+        if chat_on:  # the settings file harness web reads, holding the line that turns the chat on
+            settings_file = self.project / ".harness" / "state" / "harness-web.json"
+            settings_file.parent.mkdir(parents=True)
+            settings_file.write_text('{"chat": "on"}\n')
         hook = self.project / MEMORY_FOLDER / ".git" / "hooks" / "pre-commit"
         shutil.copy2(PRE_COMMIT_HOOK, hook)  # so gitleaks really runs on the owner's commit
         hook.chmod(EXECUTABLE_MODE)
@@ -177,3 +182,22 @@ def test_owner_write__when_confirmed_through_the_page__then_one_commit_lands_in_
     trailers = git_lines(memory, stack.environ, "log", "-1", "--format=%(trailers:key=Channel,valueonly)", new_commits[0])
     assert [line for line in trailers if line] == ["control-pane"]
     assert stack.docker("compose", "--project-name", stack.name, "exec", "-T", "api", "id", "-u").stdout.strip() == str(os.getuid())
+
+
+CHAT_HEARTBEAT = Path(".harness") / "state" / "control-pane" / "chat" / "worker.alive"
+WORKER_START_SECONDS = 30  # the worker starts before compose, so it beats long before the stack serves
+
+
+def test_harness_web__when_the_chat_is_on__then_its_worker_runs_with_the_stack_and_stops_when_the_stack_stops(tmp_path):
+    stack = RunningStack(tmp_path, chat_on=True)
+    heartbeat = stack.project / CHAT_HEARTBEAT
+    try:
+        stack.start()
+        wait_until(heartbeat.exists, WORKER_START_SECONDS, "the chat worker's first heartbeat")
+        worker = int(heartbeat.read_text())
+        running_with_the_stack = is_running(worker)
+    finally:
+        stack.stop()
+
+    wait_until(lambda: not is_running(worker), STOP_SECONDS, "the chat worker gone with the stack")
+    assert running_with_the_stack
