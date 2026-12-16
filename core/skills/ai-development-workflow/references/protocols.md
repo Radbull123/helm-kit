@@ -28,7 +28,7 @@ waiting: none | {stage, worker name, Q-ids, since}
 |------|-------|-------------|-------------|----------------|--------|
 
 ## answers (citations only; the records are in Helm)
-- <stage> · <question> → Answered by D-…: <its one-line decision> | Q-<m>-nnnn answered in outbox → D-… | accepted worker assumption (<worker>: <assumption>)
+- <stage> · <question> → Answered by D-…: <its Decision section in one line, from decisions/<id>.md> | Q-<m>-nnnn answered in outbox → D-… | accepted worker assumption (<worker>: <assumption>)
 ```
 
 Statuses: `PENDING | RUNNING | waiting | DONE | FAILED`. Flip a row the moment its state changes. On every loop tick (SKILL.md §7), continue from the first row that is not `DONE`. Paste the answers list into every re-created subagent.
