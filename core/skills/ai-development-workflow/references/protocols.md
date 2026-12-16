@@ -57,6 +57,9 @@ Findings:
 - P2 … - P3 … - P4 …
 Verified: <claim — command / output / source seen>
 Assumed: <claim — why it could not be verified>
+Lanes:   (PR stage only: the folded lanes table, on the lines below)
+| Lane | Quality | Why | Risk | Why |
+Score: <verdict> · mean quality <m> · composite risk <c>   (PR stage only)
 Gate: <one acceptance item id or the stage gate> — <pass | fail> — <the commit judged>
 ```
 
@@ -69,7 +72,9 @@ One `Gate:` line per item judged. Severity: `P0` wrong or unsafe (<SENSITIVE_ARE
 Advance when all three hold: verdict is `Approve.`; no `P0` or `P1` line; the Ready-check passes.
 
 - `Approve.` with a `P0`/`P1` line, or with a `Gate: … fail` line, is a schema violation: treat as `Request Changes.`, quote the contradiction, re-run the reviewer.
+- `Approve.` above `Score: changes needed` is a schema violation: treat as `Request Changes.`, quote the contradiction, re-run the reviewer.
 - Missing `Verified:` block or `Gate:` line: re-run the reviewer. A gate without its artifact did not run.
+- At the PR stage, the `Score:` line carries no reasons, so the lead cannot judge a missing or off-scale lane from it. The lead re-runs `<LANES_SCRIPT>` (with `--design` decided by the same UI-path match as the reviewer's Step 1) on the verdict's `Lanes:` table; when the script's result or mean differs from the `Score:` line, or the table is missing, re-run the reviewer.
 - `Approve.` with open `P2`–`P4`: `SendMessage` the worker "your call; report what you took and what you declined". If it edited the artifact, run one delta review that checks only for new `P0`/`P1`.
 
 ## Gate evidence
