@@ -322,6 +322,8 @@ Written by the CLI. One row per decision, sorted by prefix (D-T, D-CTO, D-CEO), 
 | Id | Date | Modules | Category | Status | Decision in one line |
 |---|---|---|---|---|---|
 """
+# The views show a decision's title cut to this many characters, the last an ellipsis; its file and search keep the whole text.
+TITLE_CUT = 350
 # A migrated roadmap item stays pre-standard only while these fields and its state match the migration commit in every later revision.
 PRE_STANDARD_IDENTITY_FIELDS = {"feature": ("title", "iteration", "acceptance", "legacy_ids"), "iteration": ("goal", "acceptance", "legacy_ids")}
 # The .env blocker fails closed; doctor checks that it is there and that settings.json runs it.
@@ -1852,19 +1854,26 @@ def parse_criteria(raw_criteria: str | None) -> dict | None:
     return {name: flags[name] for name in CRITERIA_FLAGS}
 
 
+def short_title(decision: RecordFile) -> str:
+    """The decision's heading title on one line, cut so a view of many decisions stays short."""
+    title = one_line(body_title(decision.body))
+    return title if len(title) <= TITLE_CUT else title[:TITLE_CUT - 1].rstrip() + SUBJECT_ELLIPSIS
+
+
 def decision_line(decision: RecordFile) -> str:
-    statement = one_line(decision.section("Decision"))
+    """An index row's last cell: the short title, then the successor a reader follows, which the cut never reaches."""
+    title = short_title(decision)
     status = decision.fields.get("status")
     successors = ", ".join(decision.fields.get("superseded_by") or [])
     if status == "superseded" and successors:
-        statement += f" Superseded by {successors}."
+        title += f" Superseded by {successors}."
     elif status == "revoked" and successors:
-        statement += f" Revoked by {successors}."
-    return statement
+        title += f" Revoked by {successors}."
+    return title
 
 
 def render_decisions_index(decisions: list[RecordFile]) -> str:
-    """decisions/INDEX.md from the decision files; the migration and doctor use the same rendering."""
+    """decisions/INDEX.md from the decision files; every command that writes the index, and doctor, use this rendering."""
     rows = []
     for decision in sorted(decisions, key=lambda record: decision_sort_key(record.record_id)):
         fields = decision.fields
@@ -3856,13 +3865,10 @@ def render_status(memory: Memory, module: str, reminder: str | None = None) -> s
         "",
         f"## Decisions in force ({len(decisions)})",
         "",
-        "| Id | Status | Decision | By | Source |",
-        "|---|---|---|---|---|",
+        "| Id | Status | Title | By |",
+        "|---|---|---|---|",
         *[
-            table_row(
-                decision.record_id, decision.fields.get("status"), table_cell(with_why(decision.section("Decision"), decision.fields)),
-                decision.fields.get("decided_by"), table_cell(decision.fields.get("source") or ""),
-            )
+            table_row(decision.record_id, decision.fields.get("status"), table_cell(short_title(decision)), decision.fields.get("decided_by"))
             for decision in decisions
         ],
         "",
