@@ -2,7 +2,7 @@
 
 Everything that can be decided without a model lives in `resolve.py`. This module only gets one structured answer
 back, and refuses rather than guesses when it does not come: a guessed verdict would be indistinguishable from a
-real one, and the caller would route work on it.
+real one, and the caller would route work on it. The one exception is a search cut at its turn cap, which `__init__.py` lets go on without its answer.
 """
 
 from __future__ import annotations
@@ -28,11 +28,17 @@ RESEARCH_MAX_TURNS = 15
 RESEARCH_TOOLS = ["Grep", "Glob", "Read"]
 BRIEF = "The work:\n{task}\n\nWhat would make the work accepted:\n{acceptance}"
 NO_VERDICT = "{model} gave no usable {what} ({reason}); classify it again, and pick the model by hand if it keeps happening."
+# What the SDK reports as a result's `subtype` when a call stops at `max_turns`; it exports no constant for it.
+TURN_CAP = "error_max_turns"
 type Ask = Callable[..., AsyncIterator[Message]]  # the SDK's `query`, or a scripted stand-in in a test
 
 
 class AnswerRefused(Exception):
     """The model did not answer, so there is no verdict to be had and none is invented."""
+
+
+class TurnCapReached(AnswerRefused):
+    """The call stopped at its turn cap before it answered; only the search may go on without its answer."""
 
 
 async def triage(task: Task, ask: Ask) -> Triage:
@@ -64,12 +70,18 @@ async def consult[Answer: BaseModel](
     )
     what = shape.__name__.lower()
     result: ResultMessage | None = None
+    failure: Exception | None = None
     try:
         async for message in ask(prompt=BRIEF.format(task=task.task, acceptance=task.acceptance), options=options):
             if isinstance(message, ResultMessage):
                 result = message
     except Exception as error:
-        raise AnswerRefused(NO_VERDICT.format(model=CLASSIFIER_MODEL, what=what, reason=f"{type(error).__name__}: {error}")) from error
+        failure = error
+    # The SDK yields the error result before it raises, so the result tells a turn cap from every other failure.
+    if result is not None and result.subtype == TURN_CAP:
+        raise TurnCapReached(NO_VERDICT.format(model=CLASSIFIER_MODEL, what=what, reason=f"the call ended with {result.subtype}")) from failure
+    if failure is not None:
+        raise AnswerRefused(NO_VERDICT.format(model=CLASSIFIER_MODEL, what=what, reason=f"{type(failure).__name__}: {failure}")) from failure
     if result is None or result.is_error or result.structured_output is None:
         reason = "no result" if result is None else f"the call ended with {result.subtype}"
         raise AnswerRefused(NO_VERDICT.format(model=CLASSIFIER_MODEL, what=what, reason=reason))

@@ -15,7 +15,7 @@ from typing import TextIO
 from claude_agent_sdk import query
 
 from . import classify
-from .call import AnswerRefused, Ask
+from .call import RESEARCH_MAX_TURNS, AnswerRefused, Ask
 from .schema import INPUT_FIELDS, InputRefused, read_task
 
 EXIT_OK = 0
@@ -25,6 +25,10 @@ ROOT_FLAG = "--root"
 BAD_ARGUMENTS = "this command takes only `--root <project folder>`; give the task as one JSON object on stdin."
 NOT_A_FOLDER = "--root {root} is not a folder; give the project's root, which is searched before routing work that needs judgement."
 SEARCHED = "searched {root}: {precedent}; found: {findings}; searches: {searches}"
+CUT_SHORT = (
+    "searched {root}: cut short at its cap of {cap} turns before it answered, so this verdict comes from the triage and "
+    "the risk zone's floor alone; pick the model by hand if the work needs what the search would have found."
+)
 NOT_JSON = "the task input is not JSON ({error}); give one JSON object with " + INPUT_FIELDS + "."
 NOT_AN_OBJECT = f"the task input is not a JSON object; give one object with {INPUT_FIELDS}."
 
@@ -39,17 +43,20 @@ def main(argv: Sequence[str], stdin: TextIO, stdout: TextIO, stderr: TextIO, ask
             raise InputRefused(NOT_JSON.format(error=error)) from error
         if not isinstance(raw, dict):
             raise InputRefused(NOT_AN_OBJECT)
-        verdict, found = classify(read_task(raw), root, ask)
+        classification = classify(read_task(raw), root, ask)
     except InputRefused as refusal:
         print(refusal, file=stderr)
         return EXIT_REFUSED
     except AnswerRefused as failure:
         print(failure, file=stderr)
         return EXIT_FAILED
-    if found is not None:
+    found = classification.research
+    if classification.cut_short:
+        print(CUT_SHORT.format(root=root, cap=RESEARCH_MAX_TURNS), file=stderr)
+    elif found is not None:
         findings, searches = "; ".join(found.findings) or "none", "; ".join(found.searches)
         print(SEARCHED.format(root=root, precedent=found.precedent, findings=findings, searches=searches), file=stderr)
-    stdout.write(verdict.model_dump_json() + "\n")
+    stdout.write(classification.verdict.model_dump_json() + "\n")
     return EXIT_OK
 
 

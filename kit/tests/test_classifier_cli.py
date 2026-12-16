@@ -14,7 +14,8 @@ import pytest
 from claude_agent_sdk import Message, ResultError, ResultMessage
 from pydantic import BaseModel, ConfigDict
 
-from kit.classifier.cli import EXIT_FAILED, main
+from kit.classifier.call import RESEARCH_MAX_TURNS
+from kit.classifier.cli import EXIT_FAILED, EXIT_OK, main
 
 TRIAGE_NEEDS_JUDGEMENT = {"judgement_needed": True, "effort": "medium"}
 Call = list[Message | Exception]  # what one model call delivers, in order: messages are yielded, an exception is raised
@@ -71,6 +72,26 @@ def run_classifier(root: Path, zone: str, calls: list[Call]) -> Ran:
     exit_code = main(["--root", str(root)], io.StringIO(json.dumps(task)), stdout, stderr, ask=ask)
     assert not ask.unplayed, "the classifier stopped before it used every scripted call"
     return Ran(exit_code=exit_code, stdout=stdout.getvalue(), stderr=stderr.getvalue())
+
+
+@pytest.mark.parametrize(
+    ("zone", "expected_verdict"),
+    [("security", {"model": "opus", "effort": "high"}), ("none", {"model": "haiku", "effort": "medium"})],
+    ids=["a zone with a floor", "a zone with no floor"],
+)
+def test_classifier__when_the_search_stops_at_its_turn_cap__then_the_triage_and_the_zone_floor_give_the_verdict(
+    tmp_path, zone, expected_verdict
+):
+    cut_short = ended_with("error_max_turns", f"Reached maximum number of turns ({RESEARCH_MAX_TURNS})")
+
+    ran = run_classifier(tmp_path, zone, [answered(TRIAGE_NEEDS_JUDGEMENT), cut_short])
+
+    assert ran.exit_code == EXIT_OK
+    assert json.loads(ran.stdout) == expected_verdict
+    [line] = ran.stderr.splitlines()
+    root = str(tmp_path.resolve())
+    assert root in line and "cut short" in line
+    assert str(RESEARCH_MAX_TURNS) in line.replace(root, "")  # digits in the temp folder's name must not satisfy it
 
 
 @pytest.mark.parametrize(
