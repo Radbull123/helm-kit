@@ -157,6 +157,9 @@ The chat is a Claude session that works like a lightweight lead for the question
 what Helm knows (`harness/ENTRY.md`), has no tool of any kind, and writes nothing itself: each turn, yours and the session's, is
 written into that record's newest conversation in memory by `harness owner converse`, one commit per turn.
 
+The panel sits on the right of every screen; Chat opens it. It is bound to the question, escalation or decision you opened
+last, a list screen keeps that record, and it shows the record's newest conversation as memory's HEAD holds it.
+
 ### Off until you turn it on
 
 The chat is off until the settings file harness web makes in the project's state folder, `.harness/state/harness-web.json`,
