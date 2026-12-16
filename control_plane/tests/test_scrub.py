@@ -36,8 +36,12 @@ def test_reply__when_memory_holds_a_secret__then_no_reply_that_reaches_the_brows
     assert KEY_PLACEHOLDER in replies["/api/evidence/EV-billing-9001"].json()["fields"]
     waiting_question = next(item for item in replies[WAITING_PATHS[0]].json()["items"] if item["record"]["id"] == "Q-billing-9004")
     assert PLACEHOLDER in str(waiting_question)  # planting 24 itself, not the owner reply's 23
+    [row] = replies["/api/tasks/BIL-901?checklist=true"].json()["checklist"]
+    planted_in_row = {"text": row["text"], "state": row["state"], "deciding.artifact_rev": row["deciding"]["artifact_rev"],  # 26, 28, 27
+                      "deciding.result": row["deciding"]["result"], "older[0].id": row["older"][0]["id"]}  # 28, 19
+    assert [field for field, value in planted_in_row.items() if PLACEHOLDER not in value] == []
     signing = next(item for item in replies["/api/questions"].json()["items"] if item["id"] == "Q-billing-9003")
-    assert (signing["brief"]["state"], PLACEHOLDER in signing["brief"]["text"]) == ("shown", True)  # planting 26
+    assert (signing["brief"]["state"], PLACEHOLDER in signing["brief"]["text"]) == ("shown", True)  # planting 29
 
 
 def test_correction__when_the_decision_it_replaces_is_scrubbed__then_the_answer_still_names_it_as_replaced(scrub_project):

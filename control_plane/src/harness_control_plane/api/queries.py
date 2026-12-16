@@ -19,7 +19,7 @@ DECISION_AUTHORS = ("owner", "product", "lead", "default", "inferred")
 FILTER_TEXT_MAX = 200
 FILTER_VALUES_MAX = 10
 # One lower-case word or kebab-case words, as STANDARD 6.10 writes a label: the CLI's LABEL_PATTERN (src/harness_core/harness.py) and Vue's
-# LABEL_FORM (lists/listAddress.ts) say the same, written again because the pane does not import the CLI.
+# LABEL_FORM (lists/listAddress.ts) say the same, written again because importing the CLI reads the project's files, which importing this module must not.
 LABEL_FORM = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 LABEL_DESCRIPTION = "Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case."
 
@@ -77,6 +77,12 @@ class DecisionQuery(FrozenModel):
     label: LabelFilter = None
     sort: DecisionSort | None = None
     limit: Limit | None = None
+
+
+class TaskRecordQuery(FrozenModel):
+    """A task's own address: only the record page asks for the checklist, so a hover card or a list never pays for it."""
+
+    checklist: bool = Field(False, description="Work out the task's checklist by the rule harness complete uses.")
 
 
 class RecordQuery(FrozenModel):

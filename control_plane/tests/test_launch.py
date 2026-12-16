@@ -4,6 +4,7 @@ command and through an opened and an unopened TestClient."""
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import subprocess
 import sys
@@ -15,8 +16,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from control_plane.tests.control_plane_runs import (CONTROL_PLANE_SOURCES, LOOPBACK, MAIN_APP, MEMORY_FOLDER, NEVER_DUE_SECONDS, PUBLIC_PORT,
-                                                   REPOSITORY_ROOT, START_SECONDS, api_client, control_plane_app, free_ports, wait_until)
+from control_plane.tests.control_plane_runs import (CONTROL_PLANE_SOURCES, HARNESS_SOURCES, LOOPBACK, MAIN_APP, MEMORY_FOLDER, NEVER_DUE_SECONDS,
+                                                   PUBLIC_PORT, REPOSITORY_ROOT, START_SECONDS, api_client, control_plane_app, free_ports, wait_until)
 from control_plane.tests.loop_runs import SlowCli, eventually, in_own_loop, is_running
 from control_plane.tests.owner_runs import PREVIEWED, PREVIEWS, WRITES, attempt_lines
 from control_plane.tests.owner_runs import owner_key_set  # noqa: F401 - a fixture registers by being imported
@@ -30,16 +31,19 @@ from harness_control_plane.owner.tokens import issue_confirm
 from harness_control_plane.services.owner_actions import OwnerActions
 from harness_control_plane.services.owner_port import CliResult
 from harness_control_plane.settings import SETTINGS_FILE_NAME, WebSettings
-from kit.tests.helm_kit_runs import git_lines
+from kit.tests.helm_kit_runs import git_lines, write_files
 
 STARTUP_FAILED = "Application startup failed"
 STARTUP_FAILURE_EXIT = 3  # uvicorn's exit status when the lifespan refuses the start
 FORBIDDEN_PROBLEM = {"type": "about:blank", "title": "Forbidden", "status": 403}
 API_BASE = f"http://{LOOPBACK}:{PUBLIC_PORT}"
+STUB_FOLDER = "stub"  # first on the server's PYTHONPATH, so a package planted there hides the project's own
 UNUSABLE_STARTS = [
-    pytest.param({}, None, re.compile(r"^port$", re.MULTILINE), id="no port the browser opens"),
-    pytest.param({"HARNESS_WEB_PORT": str(PUBLIC_PORT)}, "{not json", re.compile(re.escape(SETTINGS_FILE_NAME)),
-                 id="a settings file that is not JSON"),
+    pytest.param({}, {}, re.compile(r"^port$", re.MULTILINE), id="no port the browser opens"),
+    pytest.param({"HARNESS_WEB_PORT": str(PUBLIC_PORT)}, {f".harness/state/{SETTINGS_FILE_NAME}": "{not json"},
+                 re.compile(re.escape(SETTINGS_FILE_NAME)), id="a settings file that is not JSON"),
+    pytest.param({"HARNESS_WEB_PORT": str(PUBLIC_PORT)}, {f"{STUB_FOLDER}/harness_core/__init__.py": ""},
+                 re.compile(re.escape("harness/src on PYTHONPATH")), id="a harness_core without the harness module"),
 ]
 LIVE_REFRESH_SECONDS = 0.05
 LIVE_SECONDS = 5
@@ -52,15 +56,13 @@ STOP_MARGIN_SECONDS = 1.0
 STAND_IN_WRITE = VerdictAction(kind="verdict", decision_id="D-T-9102", verdict="ok", rec_tag="rec:dd0a9124")
 
 
-@pytest.mark.parametrize(("chosen", "settings_text", "named"), UNUSABLE_STARTS)
-def test_server__when_its_settings_cannot_be_used__then_it_refuses_to_start_naming_what_is_wrong(
-    project, owner_environ, chosen, settings_text, named
+@pytest.mark.parametrize(("chosen", "files", "named"), UNUSABLE_STARTS)
+def test_server__when_a_launch_input_cannot_be_used__then_it_refuses_to_start_naming_what_is_wrong(
+    project, owner_environ, chosen, files, named
 ):
-    if settings_text is not None:
-        settings_file = project / ".harness" / "state" / SETTINGS_FILE_NAME
-        settings_file.parent.mkdir(parents=True, exist_ok=True)
-        settings_file.write_text(settings_text)
-    environ = {**owner_environ, "PYTHONPATH": str(project / CONTROL_PLANE_SOURCES), **chosen}
+    write_files(project, files)
+    search_path = [project / STUB_FOLDER, project / CONTROL_PLANE_SOURCES, project / HARNESS_SOURCES]
+    environ = {**owner_environ, "PYTHONPATH": os.pathsep.join(map(str, search_path)), **chosen}
 
     started = subprocess.run([sys.executable, "-m", "uvicorn", MAIN_APP, "--host", LOOPBACK, "--port", str(free_ports(1)[0])],
                              cwd=project, env=environ, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=START_SECONDS)

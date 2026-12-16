@@ -17,7 +17,7 @@ export type SettingsReply = Schemas['SettingsReply'];
 export type OwnerDecidesReply = Schemas['OwnerDecidesReply'];
 export type RecordKind = RecordRef['kind'];
 // The server's RecordSummary is a base class, which the document does not name; a related row and a record both are one.
-export type RecordSummary = Omit<RecordReply, 'sections' | 'answer' | 'related' | 'mentions' | 'acceptance_mentions' | 'prs' | 'brief'>;
+export type RecordSummary = Omit<RecordReply, 'sections' | 'answer' | 'related' | 'mentions' | 'acceptance_mentions' | 'prs' | 'checklist' | 'brief'>;
 // The owner's target read and the waiting list's decides read share the record routes' path shape but are no collection of records.
 export type RecordApiPath = Exclude<Extract<keyof paths, `/api/${string}/{record_id}`>, `/api/owner/${string}` | `/api/waiting/${string}`>;
 export type RecordCollection = RecordApiPath extends `/api/${infer Collection}/{record_id}` ? Collection : never;
@@ -57,6 +57,13 @@ export function settingsResource(): Resource<SettingsReply> {
 export function recordResource(collection: RecordCollection, id: string): Resource<RecordReply> {
   const path: RecordApiPath = `/api/${collection}/{record_id}`;
   return { key: ['record', collection, id], load: (signal) => api.GET(path, { params: { path: { record_id: id } }, signal }) };
+}
+
+/** The record page's read: a task's own page alone asks for its checklist, so a hover card or a list never pays for it. */
+export function recordPageResource(collection: RecordCollection, id: string): Resource<RecordReply> {
+  if (collection !== 'tasks') return recordResource(collection, id);
+  return { key: ['record', collection, id, 'checklist'],
+    load: (signal) => api.GET('/api/tasks/{record_id}', { params: { path: { record_id: id }, query: { checklist: true } }, signal }) };
 }
 
 type ListLoaders = {

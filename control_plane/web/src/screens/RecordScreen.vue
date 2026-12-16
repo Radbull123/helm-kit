@@ -3,7 +3,7 @@
 // so a wrong kind's address becomes the record's own, and the reply form appears, only once the record shown is the one asked.
 import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { ownerDecidesResource, recordResource, settingsResource, type RecordCollection } from '../api/resources';
+import { ownerDecidesResource, recordPageResource, settingsResource, type RecordCollection } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS, ROW_LOOK } from '../components/looks';
 import Page from '../components/Page.vue';
 import ScreenProblem from '../components/ScreenProblem.vue';
@@ -18,7 +18,7 @@ import NotFoundScreen from './NotFoundScreen.vue';
 
 const props = defineProps<{ collection: RecordCollection; id: string }>();
 const router = useRouter();
-const { value: reply, problem } = useResource(() => recordResource(props.collection, props.id));
+const { value: reply, problem } = useResource(() => recordPageResource(props.collection, props.id));
 const { value: settings } = useResource(settingsResource);
 // The server's own rule, asked whatever the login says: Waiting for you does not list every record the owner decides on, and the
 // target read cannot answer a locked page.

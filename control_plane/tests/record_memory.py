@@ -75,8 +75,12 @@ PLACEHOLDER = "[email]"
 KEY_PLACEHOLDER = "[token]"
 # An invented digit run stored as a JSON number, which the scrub replaces with [number].
 NUMBER_SECRET = 900190019001
+PLANTED_ITEM = f"AC-billing-9001-{SECRET}"  # an acceptance id, the criterion its evidence names
+PLANTED_REV = f"rev-{SECRET}"
 SCRUB_ROADMAP = {"module": SECRET, "features": [{"id": "BIL-901", "title": f"Send the invoice to {SECRET}", "status": SECRET,
-                                                 "priority": NUMBER_SECRET}]}  # 1 roadmap module, 2 title, 3 status, 21 a number
+                                                 "priority": NUMBER_SECRET,  # 1 roadmap module, 2 title, 3 status, 21 a number
+                                                 "acceptance": [f"{PLANTED_ITEM}: Each invoice names a contact"],  # 26 item id and text
+                                                 "artifact_rev": PLANTED_REV}]}  # 27 the head revision
 REPLACED_DECISION = f"D-T-9002 {SECRET}"  # the decision a correction replaces, shown as the answer's replaced one
 # A front-matter key is only [a-z_], so no email fits there: an invented key-shaped token, which the scrub replaces with [token].
 KEY_SECRET = "pk_" + "inventedkey" * 2
@@ -103,7 +107,7 @@ SCRUB_MEMORY_FILES = {
         "brief": f'"modules/{MODULE}/domain/briefs.md#Q-billing-9003"',
         "recorded_at": "2026-03-01T11:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
         f"# Q-billing-9003 · Who signs the invoice?\n\n## Question\nWhich person?\n\n## What the team would do\nAsk {SECRET} first.\n"),  # 23 an owner reply's bound text
-    f"modules/{MODULE}/domain/briefs.md": f'## <a id="Q-billing-9003"></a>Brief · Q-billing-9003 · Signing\n\nAsk {SECRET} before signing.\n',  # 26 a brief's text
+    f"modules/{MODULE}/domain/briefs.md": f'## <a id="Q-billing-9003"></a>Brief · Q-billing-9003 · Signing\n\nAsk {SECRET} before signing.\n',  # 29 a brief's text
     "outbox/billing/D-T-9002.corrected.md": record_text({"replaces": REPLACED_DECISION, "decision": SECRET}, ""),  # 12 correction's decision
     # Case 22 is caught by q only: /api scrubs a reply again when it renders it.
     "decisions/D-T-9001.md": record_text({"id": "D-T-9001", "status": "active",
@@ -117,8 +121,11 @@ SCRUB_MEMORY_FILES = {
         "criterion": "Each invoice names a contact", "result": "pass", "recorded_at": SECRET,  # 17 recorded_at
         "recorded_by": "claude-code", "source": "review", KEY_SECRET: "yes"}, ""),  # 18 a front key
     f"modules/{MODULE}/evidence/EV-billing-9002.md": record_text({"id": f"EV-billing-9002 {SECRET}", "feature": "BIL-901",  # 19 id, among BIL-901's related
-        "criterion": "Each invoice names its sender", "result": "pass", "recorded_at": "2026-03-03T09:00:00Z",
+        "criterion": PLANTED_ITEM, "result": "pass", "recorded_at": "2026-03-03T09:00:00Z",  # 19 also an older run of the item
         "recorded_by": "claude-code", "source": "review"}, ""),
+    f"modules/{MODULE}/evidence/EV-billing-9003.md": record_text({"id": "EV-billing-9003", "feature": "BIL-901", "criterion": PLANTED_ITEM,
+        "artifact_rev": PLANTED_REV, "result": SECRET,  # 27 the deciding revision, 28 a result that is the item's state
+        "recorded_at": "2026-03-03T10:00:00Z", "recorded_by": "claude-code", "source": "review"}, ""),
     f"modules/{MODULE}/actions/A-billing-9001.md": record_text({"id": "A-billing-9001", "kind": "send", "target": "invoice",
         "status": "succeeded", "recorded_at": "2026-03-04T08:00:00Z", "recorded_by": SECRET, "source": "log"}, ""),  # 20 recorded_by
     "inbox/helm/Q-billing-9004.md": record_text({"id": "Q-billing-9004", "status": "open", "module": MODULE, "tags": "[owner]", "feature": "SHP-902",
@@ -135,7 +142,7 @@ SCRUB_MEMORY_FILES = {
 }
 SCRUB_RECORD_PATHS = ["/api/tasks/BIL-901", "/api/questions/Q-billing-9001", "/api/questions/Q-billing-9002",
                       "/api/decisions/D-T-9001", "/api/escalations/E-9001", "/api/evidence/EV-billing-9001",
-                      "/api/actions/A-billing-9001"]
+                      "/api/actions/A-billing-9001", "/api/tasks/BIL-901?checklist=true"]
 
 HOVER_MODULE = "team"
 HOVER_TASK_TITLE = "Scheduled CSV export for saved reports"

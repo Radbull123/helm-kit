@@ -13,6 +13,7 @@ from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
     ClaudeSDKClient,
+    HookCallback,
     HookContext,
     HookInput,
     HookJSONOutput,
@@ -55,8 +56,16 @@ from intake.items import (
     ITEMS_FILE_NAME,
     RUN_LOG_FILE_NAME,
     SUMMARY_FILE_NAME,
+    ParsedReply,
+    RejectedLine,
     append_rows,
     parse_reply,
+    render_rows_not_taken,
+)
+from intake.large_results import (
+    LARGE_RESULTS_DIR_NAME,
+    page_large_result,
+    with_saved_result,
 )
 from intake.local_source import LocalFile
 from intake.media import MEDIA_DIR_NAME, MediaError, is_media
@@ -65,19 +74,20 @@ from intake.prompts import (
     CHUNK_MARKER,
     COMPACT_COMMAND,
     CONTINUE_MARKER,
+    REJECTED_MARKER,
     SUMMARY_MARKER,
     checkpoint_prompt,
     checkpoint_retry_prompt,
     chunk_prompt,
     compact_command,
     continue_prompt,
+    rejected_rows_prompt,
     summary_prompt,
     system_prompt,
 )
 
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 90.0
 CONNECT_POLL_SECONDS = 2.0
-REJECTED_LINE_LOG_LIMIT = 500
 SUCCESS_RESULT = "success"
 MAX_TURNS_RESULT = "error_max_turns"
 CONNECTED_STATUS = "connected"
@@ -337,19 +347,32 @@ class IntakeSession:
         (self.source_dir / RUN_LOG_FILE_NAME).write_text(run_log_text, encoding="utf-8")
 
     def hooks(self) -> dict[str, list[HookMatcher]]:
-        file_root = self.source_dir if self.profile.is_local else self.source_dir / MEDIA_DIR_NAME
-        guard = build_tool_guard(frozenset(allowed_tool_names(self.settings.source)), self.source_dir, file_root)
+        fetched_roots = (self.source_dir / LARGE_RESULTS_DIR_NAME, self.source_dir / MEDIA_DIR_NAME)
+        file_roots = (self.source_dir,) if self.profile.is_local else fetched_roots
+        guard = build_tool_guard(frozenset(allowed_tool_names(self.settings.source)), self.source_dir, file_roots)
         hooks = {
             "PreToolUse": [HookMatcher(matcher=None, hooks=[guard], on_failure="block")],
             "PreCompact": [HookMatcher(matcher=None, hooks=[self.precompact_snapshot])],
         }
-        if self.profile.attachment_tool:
+        if not self.profile.is_local:
             # Blocking on failure: a capture error must never let the file bytes through to the model.
-            capture = build_attachment_capture(self.profile, self.quarantine, self.log["errors"].append)
             hooks["PostToolUse"] = [
-                HookMatcher(matcher=None, hooks=[capture], on_failure="block", timeout=MEDIA_HOOK_TIMEOUT_SECONDS)
+                HookMatcher(
+                    matcher=None, hooks=[self.result_hook()], on_failure="block", timeout=MEDIA_HOOK_TIMEOUT_SECONDS
+                )
             ]
         return hooks
+
+    def result_hook(self) -> HookCallback:
+        """One hook, so an attachment's bytes are always captured before a large result is written out for the agent."""
+        capture = build_attachment_capture(self.profile, self.quarantine, self.log["errors"].append)
+
+        async def handle_result(hook_input: HookInput, tool_use_id: str | None, context: HookContext) -> HookJSONOutput:
+            whole_input = with_saved_result(hook_input)
+            captured = await capture(whole_input, tool_use_id, context)
+            return captured or page_large_result(hook_input, whole_input, tool_use_id, self.source_dir)
+
+        return handle_result
 
     async def precompact_snapshot(
         self, hook_input: HookInput, tool_use_id: str | None, context: HookContext
@@ -569,9 +592,11 @@ class IntakeSession:
             try:
                 outcome = await self.exchange(client, prompt, kind, day)
             except UnexpectedResultError as error:
-                self.record_items(error.outcome.text, chunk)
+                self.record_rows_not_taken(self.record_items(error.outcome.text, chunk), set(), chunk)
                 raise
-            self.record_items(outcome.text, chunk)
+            rejected = self.record_items(outcome.text, chunk)
+            if rejected:
+                await self.retry_rejected_rows(client, rejected, chunk, day)
             if self.state.context_tokens >= self.state.threshold:
                 await self.checkpoint_and_compact(client)
             if outcome.result_subtype == SUCCESS_RESULT and self.state.cursor == DONE_CURSOR:
@@ -618,8 +643,40 @@ class IntakeSession:
                 decision["stored_path"] = str(stored_path)
                 self.log["attachments_stored"] += 1
 
-    def record_items(self, reply_text: str, chunk: ChunkProgress) -> None:
+    def record_items(self, reply_text: str, chunk: ChunkProgress) -> list[RejectedLine]:
+        """Take the reply's valid rows and its cursor; the rows that failed the check go back to the caller."""
         parsed = parse_reply(reply_text, self.settings.source)
+        self.take_rows(parsed, chunk)
+        if parsed.cursor:
+            self.state.cursor = parsed.cursor
+        self.save_log()
+        return parsed.rejected
+
+    async def retry_rejected_rows(
+        self, client: SessionClient, rejected: list[RejectedLine], chunk: ChunkProgress, day: date
+    ) -> None:
+        """Ask once for the rejected rows again; a row that does not come back right is left for a person."""
+        corrected: set[int] = set()
+        try:
+            outcome = await self.exchange(client, rejected_rows_prompt(rejected), REJECTED_MARKER, day)
+            parsed = parse_reply(outcome.text, self.settings.source)
+            self.take_rows(parsed, chunk)
+            corrected = parsed.corrected
+        finally:
+            self.record_rows_not_taken(rejected, corrected, chunk)
+
+    def record_rows_not_taken(self, rejected: list[RejectedLine], corrected: set[int], chunk: ChunkProgress) -> None:
+        not_taken = [line for number, line in enumerate(rejected, start=1) if number not in corrected]
+        if not not_taken:
+            return
+        self.log["bad_lines"].extend({"day": chunk.day, "reason": line.reason, "line": line.line} for line in not_taken)
+        self.log["warnings"].append(
+            f"{chunk.day}: {len(not_taken)} of {len(rejected)} rejected rows not corrected; see Rows not taken in "
+            f"{SUMMARY_FILE_NAME}"
+        )
+        self.save_log()
+
+    def take_rows(self, parsed: ParsedReply, chunk: ChunkProgress) -> None:
         rows = self.admitted_rows(parsed.rows)
         self.store_attachments(rows, chunk.day)
         append_rows(self.source_dir / ITEMS_FILE_NAME, rows)
@@ -627,13 +684,6 @@ class IntakeSession:
         chunk.items += len(rows)
         for warning in parsed.warnings:
             self.log["warnings"].append(f"{chunk.day}: {warning}")
-        for rejected in parsed.rejected:
-            self.log["bad_lines"].append(
-                {"day": chunk.day, "reason": rejected.reason, "line": rejected.line[:REJECTED_LINE_LOG_LIMIT]}
-            )
-        if parsed.cursor:
-            self.state.cursor = parsed.cursor
-        self.save_log()
 
     async def obtain_valid_checkpoint(self, client: SessionClient, checkpoint_number: int) -> Path:
         """Ask for the checkpoint, ask once more if a section is missing or empty, else stop the run."""
@@ -688,6 +738,8 @@ class IntakeSession:
         prompt = summary_prompt(self.settings.source, days[0], days[-1])
         outcome = await self.exchange(client, prompt, SUMMARY_MARKER, None)
         summary_text = outcome.text + "\n"
+        if self.log["bad_lines"]:
+            summary_text += "\n" + render_rows_not_taken(self.log["bad_lines"])
         if self.quarantine.saved:
             summary_text += "\n" + render_attachment_section(self.quarantine)
         (self.source_dir / SUMMARY_FILE_NAME).write_text(summary_text, encoding="utf-8")

@@ -28,7 +28,7 @@ waiting: none | {stage, worker name, Q-ids, since}
 |------|-------|-------------|-------------|----------------|--------|
 
 ## answers (citations only; the records are in Helm)
-- <stage> · <question> → Answered by D-…: <its one-line decision> | Q-<m>-nnnn answered in outbox → D-… | accepted worker assumption (<worker>: <assumption>)
+- <stage> · <question> → Answered by D-…: <its Decision section in one line, from decisions/<id>.md> | Q-<m>-nnnn answered in outbox → D-… | accepted worker assumption (<worker>: <assumption>)
 ```
 
 Statuses: `PENDING | RUNNING | waiting | DONE | FAILED`. Flip a row the moment its state changes. On every loop tick (SKILL.md §7), continue from the first row that is not `DONE`. Paste the answers list into every re-created subagent.
@@ -113,7 +113,7 @@ An answer is high certainty only when you can cite its source: the feature's bri
 
 ## Ask + wait
 
-1. **Settle it from the records first**, as `helm:ask-desk` §1 says: `principles.md`, `decisions/INDEX.md` and each candidate decision, `modules/<m>/qa.md`, the open questions in `inbox/helm/`, any unfiled answer in `outbox/<m>/`. A fitting `active` decision → write `Answered by D-…: <its one-line decision>` in run.md's answers list, `SendMessage` the worker, and go on. No `harness ask`.
+1. **Settle it from the records first**, as `helm:ask-desk` §1 says: `principles.md`, `decisions/INDEX.md` (a row holds a decision's short title) and each candidate's `decisions/<id>.md`, `modules/<m>/qa.md`, the open questions in `inbox/helm/`, any unfiled answer in `outbox/<m>/`. A fitting `active` decision → write `Answered by D-…: <its Decision section in one line, from decisions/<id>.md>` in run.md's answers list, `SendMessage` the worker, and go on. No `harness ask`.
 2. **Nothing fits: raise it**, one `harness ask <m> …` per question, with the fields `helm:ask-desk` §2b lists: `--blocks <ID>` when the worker cannot go on without it, else `--feature <ID>`; the worker's `assumption` as `--recommendation`; at least two `--option`s; one `--checked` per record read in step 1. A question only the owner settles gets its marker (`helm:harness-log`). Check that `inbox/helm/Q-<m>-nnnn.md` exists.
 3. A question that blocks the feature → `harness feature <m> <ID> --status blocked` (ask-desk §3).
 4. run.md: stage `waiting`; `waiting: {stage, worker name, Q-ids, since}`.

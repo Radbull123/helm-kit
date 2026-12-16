@@ -7,7 +7,8 @@ from intake.attachments import SavedAttachment
 from intake.checkpoint import REQUIRED_SECTIONS
 from intake.config import MAX_TURNS_PER_MESSAGE, SourceProfile
 from intake.fetch_state import FetchWindow, utc_iso
-from intake.items import DONE_CURSOR
+from intake.items import DONE_CURSOR, RejectedLine
+from intake.large_results import LARGE_RESULTS_DIR_NAME
 from intake.media import MEDIA_DIR_NAME
 
 CHUNK_MARKER = "CHUNK"
@@ -15,6 +16,7 @@ CONTINUE_MARKER = "CONTINUE"
 CHECKPOINT_MARKER = "CHECKPOINT"
 COMPACT_COMMAND = "/compact"
 SUMMARY_MARKER = "SUMMARY"
+REJECTED_MARKER = "REJECTED"
 TAKE_ALL_SCOPE = "decisions, questions, knowledge, actions, risks"
 
 REPLY_RESERVE_TURNS = 2
@@ -42,8 +44,8 @@ RECORDING_RULE = f"""A recording (video or audio) is split by the script into fr
 frames/ (stills at scene changes, each named with its offset) and media.json. Read the transcript, look at the frames
 that matter, and cite what you take from it with the offset of the cue, as #hh:mm:ss."""
 
-MEDIA_READ_RULE = f"""- Your only file tool is Read, and only inside {MEDIA_DIR_NAME}/ in your working directory: the transcript and
-  frames of recordings you fetch as attachments. Never read anywhere else.
+MEDIA_READ_RULE = f"""- Read also opens {MEDIA_DIR_NAME}/ in your working directory: the transcript and frames of recordings you fetch as
+  attachments.
 - {RECORDING_RULE}"""
 
 LOCAL_TOOLS_RULE = f"""- Your only tools are Read, Glob and Grep, and only inside your working directory (the run folder). Never
@@ -51,8 +53,10 @@ LOCAL_TOOLS_RULE = f"""- Your only tools are Read, Glob and Grep, and only insid
 - The files to cover are copies the script made in attachments/ (named AT-nnnn-<name>), listed in each message.
   {RECORDING_RULE}"""
 
-MCP_TOOLS_RULE = """- You have no file tools; the script that runs you writes every file from your replies.
-- Use ToolSearch to load the {source} tools you need, then call only those read tools."""
+MCP_TOOLS_RULE = f"""- Your only file tool is Read, and only where a tool result points you. A result too large to show is saved in
+  {LARGE_RESULTS_DIR_NAME}/ in your working directory: read all of it there before you report on it. Never read anywhere
+  else. The script that runs you writes every file from your replies.
+- Use ToolSearch to load the {{source}} tools you need, then call only those read tools."""
 
 
 def output_contract(max_turns: int, with_attachments: bool = False, source_ref_text: str = MCP_SOURCE_REF) -> str:
@@ -188,6 +192,19 @@ def continue_prompt(source: str, day: date, cursor: str | None, resume_context: 
         f"{CONTINUE_MARKER} source={source} day={day.isoformat()}.\n"
         f"{position}; use about {fetch_turn_budget(MAX_TURNS_PER_MESSAGE)} turns before you reply, and report "
         f"only new items per the output contract.{resume_section(resume_context)}"
+    )
+
+
+def rejected_rows_prompt(rejected: list[RejectedLine]) -> str:
+    listed = "\n".join(f"{number}. {line.reason}\n{line.line}" for number, line in enumerate(rejected, start=1))
+    return (
+        f"{REJECTED_MARKER}: the script could not take {len(rejected)} of the rows you just sent. Each is listed with "
+        f"its number and what is wrong:\n{listed}\n\n"
+        "Send the corrected rows once more in one ```jsonl block, each with its number added as a field "
+        '(`"row": 1`), and nothing else: no new items, no rows that were not listed, no CURSOR line. For an empty '
+        "quote, copy the person's exact words from what you read, or read the source again to find them. Never invent "
+        "a quote and never change a row to fyi to avoid one: leave out a row you cannot correct, and a person will "
+        "look at it."
     )
 
 

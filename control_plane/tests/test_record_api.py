@@ -63,26 +63,26 @@ def ref(record_id, kind):
 EXPECTED_REPLIES = {
     "/api/tasks/BIL-901": {**TASK, "sections": [], "answer": None,
         "related": [related("decisions", DECISION), related("evidence", EVIDENCE), related("questions", QUESTION)],
-        "mentions": [ref("D-T-9001", "decision")], "acceptance_mentions": [], "prs": [], "brief": None},
+        "mentions": [ref("D-T-9001", "decision")], "acceptance_mentions": [], "prs": [], "checklist": None, "brief": None},
     "/api/questions/Q-billing-9001": {**QUESTION, "sections": [{"name": "Question", "text": "Per year or per customer?"}],
         "answer": {"decision": "D-T-9001", "replaced": None, "answered_by": "human:owner",
                    "answered_at": "2026-03-02T10:00:00Z", "text": LONG_TEXT},
         "related": [related("decisions", DECISION), related("escalations", ESCALATION), related("tasks", TASK)],
-        "mentions": [ref("BIL-901", "task"), ref("D-T-9001", "decision")], "acceptance_mentions": [], "prs": [], "brief": None},
+        "mentions": [ref("BIL-901", "task"), ref("D-T-9001", "decision")], "acceptance_mentions": [], "prs": [], "checklist": None, "brief": None},
     "/api/decisions/D-T-9001": {**DECISION,
         "sections": [{"name": None, "text": "Recorded from the billing review."},
                      {"name": "Decision", "text": "Number invoices per calendar year, as #12 does."},
                      {"name": "Why", "text": "Q-billing-9001 asked it."}, {"name": "Alternatives", "text": "none"},
                      {"name": "Notes", "text": LONG_TEXT}],
         "answer": None, "related": [related("questions", QUESTION), related("tasks", TASK)],
-        "mentions": [ref("Q-billing-9001", "question")], "acceptance_mentions": [], "prs": [12], "brief": None},
+        "mentions": [ref("Q-billing-9001", "question")], "acceptance_mentions": [], "prs": [12], "checklist": None, "brief": None},
     "/api/decisions/D-T-9002": {**UNTITLED_DECISION, "sections": [{"name": "Decision", "text": UNTITLED_STATEMENT}], "answer": None,
-        "related": [], "mentions": [], "acceptance_mentions": [], "prs": [], "brief": None},
+        "related": [], "mentions": [], "acceptance_mentions": [], "prs": [], "checklist": None, "brief": None},
     "/api/escalations/E-9001": {**ESCALATION, "sections": [{"name": "Options", "text": "none"}, {"name": "Decision", "text": "Start counting in 2026."}],
-                                "answer": None, "related": [related("questions", QUESTION)], "mentions": [ref("Q-billing-9001", "question")], "acceptance_mentions": [], "prs": [], "brief": None},
+                                "answer": None, "related": [related("questions", QUESTION)], "mentions": [ref("Q-billing-9001", "question")], "acceptance_mentions": [], "prs": [], "checklist": None, "brief": None},
     "/api/evidence/EV-billing-9001": {**EVIDENCE, "sections": [], "answer": None, "related": [related("tasks", TASK)],
-        "mentions": [ref("A-billing-9001", "action"), ref("BIL-901", "task")], "acceptance_mentions": [], "prs": [], "brief": None},
-    "/api/actions/A-billing-9001": {**ACTION, "sections": [], "answer": None, "related": [], "mentions": [], "acceptance_mentions": [], "prs": [], "brief": None},
+        "mentions": [ref("A-billing-9001", "action"), ref("BIL-901", "task")], "acceptance_mentions": [], "prs": [], "checklist": None, "brief": None},
+    "/api/actions/A-billing-9001": {**ACTION, "sections": [], "answer": None, "related": [], "mentions": [], "acceptance_mentions": [], "prs": [], "checklist": None, "brief": None},
 }
 
 
@@ -129,8 +129,9 @@ def test_decision_reply__when_it_has_no_decision_section__then_statement_is_null
 
 
 @pytest.mark.parametrize(("project_fixture", "collection", "ids"),
-                         [("record_project", "decisions", ["D-T-9001", "D-T-9002"]), ("memory_project", "escalations", [])],
-                         ids=["two of the kind and others", "a kind with no record"])
+                         [("record_project", "decisions", ["D-T-9001", "D-T-9002"]), ("memory_project", "escalations", []),
+                          ("record_project", "tasks", ["BIL-901"])],
+                         ids=["two of the kind and others", "a kind with no record", "a task, listed with no checklist as its address gives none"])
 def test_collection__when_asked__then_it_lists_exactly_its_kind_each_as_its_own_address_answers_it(
     request, project_fixture, collection, ids
 ):

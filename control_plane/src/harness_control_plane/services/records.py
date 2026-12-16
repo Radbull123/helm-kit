@@ -1,16 +1,17 @@
-"""Turns a record of the memory index into its reply. The builders do no I/O and RecordService only asks the reader for the
-index, so the routes stay a table."""
+"""Turns a record of the memory index into its reply. The builders do no I/O: RecordService asks the reader for the index and,
+for a task asked with the flag, the checklist reader for its rows, so the routes stay a table."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
 
-from harness_control_plane.api.replies import (AcceptanceRef, AnswerReply, CollectionReply, MemoryReply, RecordRef, RecordReply, RecordSummary, RelatedRecord,
-                                              ReloadFailureReply, Section, SettingsReply)
+from harness_control_plane.api.replies import (AcceptanceRef, AnswerReply, ChecklistItemReply, CollectionReply, MemoryReply, RecordRef, RecordReply,
+                                              RecordSummary, RelatedRecord, ReloadFailureReply, Section, SettingsReply)
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.listing import ListingRules, listed
-from harness_control_plane.services.memory_port import ACCEPTANCE_ID_IN_TEXT, SETTLING_KIND, Kind, MemoryIndex, MemoryReader, Record, ReloadFailure
+from harness_control_plane.services.memory_port import (ACCEPTANCE_ID_IN_TEXT, SETTLING_KIND, ChecklistReader, Kind, MemoryIndex, MemoryReader, Record,
+                                                        ReloadFailure)
 from harness_control_plane.services.record_keys import ticket_key
 from harness_control_plane.settings import WebSettings
 
@@ -88,12 +89,13 @@ def acceptance_mentions_of(index: MemoryIndex, record: Record, answer: AnswerRep
             if acceptance_id in index.acceptance and record.id not in index.acceptance[acceptance_id]]
 
 
-def record_reply(index: MemoryIndex, record: Record) -> RecordReply:
+def record_reply(index: MemoryIndex, record: Record, checklist: list[ChecklistItemReply] | None = None) -> RecordReply:
     answer = answer_of(index, record)
     return RecordReply(**dict(summary_of(record)), sections=[Section(name=section.name, text=section.text) for section in record.sections],
                        answer=answer, related=related_of(index, record), mentions=mentions_of(index, record, answer),
                        acceptance_mentions=acceptance_mentions_of(index, record, answer),
-                       prs=pr_numbers_of(index, record), brief=None if record.brief is None else record.brief.model_dump())
+                       prs=pr_numbers_of(index, record), checklist=checklist,
+                       brief=None if record.brief is None else record.brief.model_dump())
 
 
 def listed_reply(index: MemoryIndex, records: list[Record], query: FrozenModel, rules: ListingRules) -> CollectionReply:
@@ -135,9 +137,10 @@ class RecordElsewhere(FrozenModel):
 class RecordService:
     """A record, a list of records or the memory read, each answered from one snapshot."""
 
-    def __init__(self, reader: MemoryReader, memory_name: str) -> None:
+    def __init__(self, reader: MemoryReader, memory_name: str, checklists: ChecklistReader) -> None:
         self.reader = reader
         self.memory_name = memory_name
+        self.checklists = checklists
 
     async def collection(self, kind: Kind, query: FrozenModel, rules: ListingRules) -> CollectionReply:
         return collection_reply(await self.reader.current(), kind, query, rules)
@@ -145,14 +148,17 @@ class RecordService:
     async def search(self, query: FrozenModel, rules: ListingRules) -> CollectionReply:
         return records_reply(await self.reader.current(), query, rules)
 
-    async def record(self, kind: Kind, record_id: str) -> RecordReply | RecordElsewhere | None:
+    async def record(self, kind: Kind, record_id: str, with_checklist: bool = False) -> RecordReply | RecordElsewhere | None:
         index = await self.reader.current()
         found = index.records.get(record_id)
         if found is None:
             return None
         if found.kind != kind:
             return RecordElsewhere(kind=found.kind, id=found.id)
-        return record_reply(index, found)
+        if not (with_checklist and found.kind == "task"):
+            return record_reply(index, found)
+        rows = await self.checklists.checklist(found.id)
+        return record_reply(index, found, None if rows is None else [ChecklistItemReply.model_validate(row, from_attributes=True) for row in rows])
 
     async def memory(self) -> MemoryReply:
         index = await self.reader.current()  # first, so a read due now is the one named

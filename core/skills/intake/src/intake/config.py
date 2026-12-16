@@ -313,13 +313,12 @@ except SourceProfileError as error:
 
 
 def allowed_tool_names(source: str) -> list[str]:
-    """A local source reads files, and nothing else. An mcp source calls its read tools; when it can fetch
-    attachments it also gets Read, which the guard confines to the folder the recordings are processed into."""
+    """A local source reads files, and nothing else. An mcp source calls its read tools, and gets Read for what the
+    script puts in the run folder for it: large results and recordings. The guard confines it to those folders."""
     profile = SOURCES[source]
     if profile.is_local:
         return list(FILE_TOOLS)
-    names = [TOOL_SEARCH] + [profile.tool_prefix + tool for tool in profile.read_tools]
-    return names + [READ_TOOL] if profile.attachment_tool else names
+    return [TOOL_SEARCH, READ_TOOL] + [profile.tool_prefix + tool for tool in profile.read_tools]
 
 
 def denied_tool_names(source: str) -> list[str]:

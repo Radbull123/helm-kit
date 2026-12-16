@@ -11,7 +11,7 @@ from starlette.status import HTTP_308_PERMANENT_REDIRECT, HTTP_404_NOT_FOUND
 from harness_control_plane.api.base import API_PREFIX, CollectionBinding, reads_router
 from harness_control_plane.api.dependencies import Providers
 from harness_control_plane.api.problems import QUERY_PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES
-from harness_control_plane.api.queries import DecisionQuery, NoQuery, QuestionQuery, RecordQuery, TaskQuery
+from harness_control_plane.api.queries import DecisionQuery, NoQuery, QuestionQuery, RecordQuery, TaskQuery, TaskRecordQuery
 from harness_control_plane.api.replies import CollectionReply, RecordReply
 from harness_control_plane.api.responses import API_REPLY_HEADERS
 from harness_control_plane.services.listing import DECISION_RULES, NO_RULES, QUESTION_RULES, RECORD_RULES, TASK_RULES
@@ -30,6 +30,19 @@ COLLECTION_QUERIES: dict[Kind, CollectionBinding] = {
 RECORDS_QUERY = CollectionBinding(query_model=RecordQuery, rules=RECORD_RULES)
 
 
+def record_answer(found: RecordReply | RecordElsewhere | None) -> RecordReply | Response:
+    """The record, a permanent redirect to its own kind's address, or 404."""
+    match found:
+        case None:
+            raise HTTPException(status_code=HTTP_404_NOT_FOUND)
+        case RecordElsewhere(kind=own_kind, id=own_id):
+            # Built with the API's headers itself: FastAPI sends a returned Response as it is.
+            own_address = f"{API_PREFIX}/{RELATION_OF_KIND[own_kind]}/{quote(own_id, safe='')}"
+            return RedirectResponse(own_address, status_code=HTTP_308_PERMANENT_REDIRECT, headers=API_REPLY_HEADERS)
+        case reply:
+            return reply
+
+
 def kind_router(kind: Kind, providers: Providers) -> APIRouter:
     """One kind's collection and record routes."""
     binding = COLLECTION_QUERIES[kind]
@@ -40,20 +53,15 @@ def kind_router(kind: Kind, providers: Providers) -> APIRouter:
         return await records.collection(kind, query, binding.rules)
 
     async def record(record_id: str, records: RecordsDep) -> RecordReply | Response:
-        match await records.record(kind, record_id):
-            case None:
-                raise HTTPException(status_code=HTTP_404_NOT_FOUND)
-            case RecordElsewhere(kind=own_kind, id=own_id):
-                # Built with the API's headers itself: FastAPI sends a returned Response as it is.
-                own_address = f"{API_PREFIX}/{RELATION_OF_KIND[own_kind]}/{quote(own_id, safe='')}"
-                return RedirectResponse(own_address, status_code=HTTP_308_PERMANENT_REDIRECT, headers=API_REPLY_HEADERS)
-            case found:
-                return found
+        return record_answer(await records.record(kind, record_id))
+
+    async def task_record(record_id: str, query: Annotated[TaskRecordQuery, Query()], records: RecordsDep) -> RecordReply | Response:
+        return record_answer(await records.record(kind, record_id, with_checklist=query.checklist))
 
     router = reads_router()
     router.add_api_route(f"/{collection_name}", collection, methods=["GET"], name=f"{kind}_collection",
                          response_model=CollectionReply, responses=QUERY_PROBLEM_RESPONSES)
-    router.add_api_route(f"/{collection_name}/{{record_id}}", record, methods=["GET"], name=f"{kind}_record",
+    router.add_api_route(f"/{collection_name}/{{record_id}}", task_record if kind == "task" else record, methods=["GET"], name=f"{kind}_record",
                          response_model=RecordReply, responses=RECORD_PROBLEM_RESPONSES)
     return router
 

@@ -55,11 +55,12 @@ def question_file(question_id: str, module: str, tags: str) -> str:
     )
 
 
-def decision_file(decision_id: str, modules: str, tags: str, title: str) -> str:
-    """A live decision of the named modules; `title` is also its Decision section, which is where a feature id is named."""
+def decision_file(decision_id: str, modules: str, tags: str, title: str, statement: str | None = None) -> str:
+    """A live decision of the named modules; its Decision section, which is where a feature id is named, is `statement`,
+    or `title` with a full stop when no statement is given."""
     return (
         f"---\nid: {decision_id}\nstatus: active\nmodules: [{modules}]\ndecided_by: {OWNER}\ntags: [{tags}]\n---\n"
-        f"# {decision_id} · {title}\n\n## Decision\n{title}.\n"
+        f"# {decision_id} · {title}\n\n## Decision\n{statement or f'{title}.'}\n"
     )
 
 

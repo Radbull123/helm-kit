@@ -12,6 +12,7 @@ import Pri from '../components/Pri.vue';
 import RecordLink from '../components/RecordLink.vue';
 import Sections from '../components/Sections.vue';
 import SortHeader from '../components/SortHeader.vue';
+import RecordChecklist from './RecordChecklist.vue';
 import { BRIEF_LABEL, briefText } from './briefOf';
 import { answerLine, factsOf, kindLabel, priorityOf, textSectionsOf } from './recordFacts';
 import { createdDay, labelsOf } from './recordLabels';
@@ -49,6 +50,7 @@ const sections = computed(() => {
         <Label v-for="(label, position) in labelsOf(reply)" :key="position" :text="label.text" :hue="label.hue" />
         <span v-if="created">created {{ created }}</span>
       </div>
+      <RecordChecklist :reply="reply" :linking="linking" />
       <Sections :sections="sections">
         <template #body="{ section }"><RecordText :text="section.text" :named="reply" :linking="linking" /></template>
       </Sections>

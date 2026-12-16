@@ -1,4 +1,4 @@
-"""What the services may know of memory: the shapes of a record and of the index, their vocabulary, and the reader they ask for a snapshot. The parser, the index builder and the reader's adapter stay in memory/."""
+"""What the services may know of memory: the shapes of a record, of the index and of a checklist row, their vocabulary, the reader they ask for a snapshot and the checklist reader they ask for a feature's rows. The parser, the index builder and the adapters stay in memory/."""
 
 from __future__ import annotations
 
@@ -114,6 +114,30 @@ class ReadStatus(FrozenModel):
 
     loaded_at: float
     failure: ReloadFailure | None
+
+
+class EvidenceRun(FrozenModel):
+    """One evidence record as a checklist row shows it."""
+
+    id: str
+    kind: Kind
+    artifact_rev: str | None
+    result: str | None
+
+
+class ChecklistItem(FrozenModel):
+    """One acceptance item of a feature: the state harness complete gives it, the evidence that decides it, and the rest."""
+
+    id: str
+    text: str
+    state: str
+    deciding: EvidenceRun | None
+    older: list[EvidenceRun]
+
+
+@runtime_checkable
+class ChecklistReader(Protocol):
+    async def checklist(self, feature_id: str) -> list[ChecklistItem] | None: ...
 
 
 @runtime_checkable
