@@ -272,6 +272,7 @@ def test_chat_turn__when_another_turn_s_session_or_write_still_runs__then_it_is_
     agent, runner = ScriptedAgent(held=held == "the session"), ScriptedConverseRunner(held=held == "the memory write")
     page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
     running = agent.started if held == "the session" else runner.write_started
+    lines_before = len(attempt_results(owner_project))
 
     with ThreadPoolExecutor(max_workers=1) as first_tab:
         first = first_tab.submit(page.send, OWNER_QUESTION, QUESTION, True)
@@ -282,8 +283,9 @@ def test_chat_turn__when_another_turn_s_session_or_write_still_runs__then_it_is_
         first_reply = first.result(HOLD_SECONDS)
 
     assert (second.status_code, second.json().get("reason"), first_reply.status_code) == (409, "turn running", 200)
-    assert ([turn.owner_text for turn in agent.turns], [seen.call.turn_id for seen in runner.calls]) == (
-        [QUESTION], [first_reply.json()["turn_id"]])
+    assert ([turn.owner_text for turn in agent.turns], [seen.call.turn_id for seen in runner.calls],
+            attempt_results(owner_project)[lines_before:]) == (
+        [QUESTION], [first_reply.json()["turn_id"]], ["refused: turn running", "written: answered"])
 
 
 EMAIL = "mira.example@example.test"  # invented
