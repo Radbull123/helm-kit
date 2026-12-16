@@ -180,6 +180,7 @@ STRAY_ENTRY_FILES = memory_files({
     OTHER_ROADMAP_FILE: roadmap_text(roadmap([feature("OPS-001", labels=["control-plane", "release"]), "stray"], OTHER_MODULE, "OPS")),
 })
 BROKEN_OTHER_ROADMAP_FILES = memory_files({OTHER_ROADMAP_FILE: "{not json"})
+NOT_AN_OBJECT_OTHER_ROADMAP_FILES = memory_files({OTHER_ROADMAP_FILE: "[]\n"})
 # Ten features carry control-plane and nine of them oauth2, so the counts differ in width.
 TWO_DIGIT_COUNT_FILES = {
     f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([
@@ -209,6 +210,10 @@ TWO_DIGIT_COUNT_FILES = {
         pytest.param(
             BROKEN_OTHER_ROADMAP_FILES, ["labels"], "1  owner-only\n1  zone:security\n", [OTHER_ROADMAP_FILE],
             id="a roadmap that is not valid JSON",
+        ),
+        pytest.param(
+            NOT_AN_OBJECT_OTHER_ROADMAP_FILES, ["labels"], "1  owner-only\n1  zone:security\n", [OTHER_ROADMAP_FILE],
+            id="a roadmap that is not a JSON object",
         ),
     ],
 )

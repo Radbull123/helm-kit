@@ -1025,15 +1025,25 @@ class Memory:
         if not path.exists():
             raise refuse(f"module {module} has no roadmap.json")
         try:
-            return Roadmap(path, json.loads(path.read_text()))
-        except json.JSONDecodeError as failure:
+            data = json.loads(path.read_text())
+        except ValueError as failure:
             raise refuse(f"{self.relative(path)} is not valid JSON ({failure}); fix it by hand first") from None
+        if not isinstance(data, dict):
+            raise refuse(f"{self.relative(path)} is not a JSON object; fix it by hand first")
+        return Roadmap(path, data)
 
     def records_in(self, folder: Path, prefix: str = "") -> list[RecordFile]:
         if not folder.is_dir():
             return []
         paths = [path for path in folder.glob(f"{prefix}*.md") if path.name != "INDEX.md"]
-        return [read_record(path) for path in sorted(paths, key=lambda path: (path.name.rsplit("-", 1)[0], record_number(path.stem)))]
+        return [self.record(path) for path in sorted(paths, key=lambda path: (path.name.rsplit("-", 1)[0], record_number(path.stem)))]
+
+    def record(self, path: Path) -> RecordFile:
+        """One unreadable record file names itself in a refusal, instead of ending every listing command in a traceback."""
+        try:
+            return read_record(path)
+        except ValueError as failure:
+            raise refuse(f"{self.relative(path)} cannot be read ({failure}); fix it by hand first") from None
 
     def next_id(self, prefix: str, folders: list[Path], width: int = RECORD_NUMBER_WIDTH) -> str:
         pattern = re.compile(rf"{re.escape(prefix)}-([0-9]+)\.md")
@@ -1790,6 +1800,8 @@ def roadmap_changes_by_hand(memory: Memory, roadmap_path: Path) -> list[str]:
         committed = json.loads(run_git(repo_root, "show", f"HEAD:{roadmap_path.resolve().relative_to(repo_root)}"))
         current = json.loads(roadmap_path.read_text())
     except (GitFailure, GitNotFound, ValueError):
+        return ["the whole file"]
+    if not isinstance(committed, dict) or not isinstance(current, dict):
         return ["the whole file"]
 
     def items_by_id(roadmap: dict) -> dict[str, object]:
@@ -2879,7 +2891,7 @@ def labels_after(current: list[str], added: list[str], removed: list[str]) -> li
 
 def labels_of_each_feature(memory: Memory, module: str | None) -> list[list[str]]:
     """The labels each feature carries in one module or in every module. A module with no roadmap.json has no feature to count;
-    a roadmap that is not valid JSON is refused when its module is named, and skipped with a warning in a read of the whole memory."""
+    a roadmap that is not valid JSON or not a JSON object is refused when its module is named, and skipped with a warning in a read of the whole memory."""
     labels_per_feature: list[list[str]] = []
     for name in [module] if module else memory.modules():
         roadmap_path = memory.module_dir(name) / "roadmap.json"
@@ -2890,7 +2902,7 @@ def labels_of_each_feature(memory: Memory, module: str | None) -> list[list[str]
         except SystemExit:
             if module:
                 raise
-            print(f"harness: warning: {memory.relative(roadmap_path)} is not valid JSON, so its labels are not counted; fix it by hand first", file=sys.stderr)
+            print(f"harness: warning: {memory.relative(roadmap_path)} is not valid JSON or not a JSON object, so its labels are not counted; fix it by hand first", file=sys.stderr)
             continue
         labels_per_feature.extend(as_list(feature.get("labels")) for feature in roadmap.features if isinstance(feature, dict))
     return labels_per_feature
@@ -6019,9 +6031,10 @@ class DoctorRun:
         if not path.exists():
             return None
         try:
-            return Roadmap(path, json.loads(path.read_text()))
-        except json.JSONDecodeError:
+            data = json.loads(path.read_text())
+        except ValueError:
             return None
+        return Roadmap(path, data) if isinstance(data, dict) else None
 
     def check_roadmap(self, module: str) -> None:
         path = self.memory.module_dir(module) / "roadmap.json"
@@ -6029,8 +6042,11 @@ class DoctorRun:
             return
         try:
             data = json.loads(path.read_text())
-        except json.JSONDecodeError as failure:
+        except ValueError as failure:
             self.problem(f"roadmap.json is not valid JSON ({failure})", module)
+            return
+        if not isinstance(data, dict):
+            self.problem(f"{self.memory.relative(path)} is not a JSON object; fix it by hand first", module)
             return
         roadmap = Roadmap(path, data)
         prefix = data.get("feature_prefix")
@@ -6114,7 +6130,11 @@ class DoctorRun:
             self.problem(f"{MIGRATION_MARKER} is missing, but commit {short_sha} added it as the migration marker; restore it: git checkout {short_sha} -- {MIGRATION_MARKER}")
 
     def committed_roadmap(self, repo_root: Path, commit_sha: str, roadmap_path: Path) -> Roadmap:
-        return Roadmap(roadmap_path, json.loads(run_git(repo_root, "show", f"{commit_sha}:{roadmap_path}")))
+        """A revision that is not a JSON object raises ValueError, so every reader skips it as it skips invalid JSON."""
+        data = json.loads(run_git(repo_root, "show", f"{commit_sha}:{roadmap_path}"))
+        if not isinstance(data, dict):
+            raise ValueError(f"{roadmap_path} at {commit_sha} is not a JSON object")
+        return Roadmap(roadmap_path, data)
 
     def roadmap_in_repo(self, module: str) -> tuple[Path, Path] | None:
         """The memory repo root and the module's roadmap.json relative to it, once there is a migration commit."""
@@ -6132,7 +6152,7 @@ class DoctorRun:
             located = self.roadmap_in_repo(module)
             if located:
                 repo_root, roadmap_path = located
-                with suppress(GitFailure, GitNotFound, json.JSONDecodeError):
+                with suppress(GitFailure, GitNotFound, ValueError):
                     self.migrated_roadmaps[module] = self.committed_roadmap(repo_root, self.migration_commit(), roadmap_path)
         return self.migrated_roadmaps[module]
 
@@ -6145,7 +6165,7 @@ class DoctorRun:
                 repo_root, roadmap_path = located
                 with suppress(GitFailure, GitNotFound):
                     for commit_sha in run_git(repo_root, "log", "--format=%H", f"{self.migration_commit()}..HEAD", "--", str(roadmap_path)).split():
-                        with suppress(GitFailure, json.JSONDecodeError):
+                        with suppress(GitFailure, ValueError):
                             self.later_roadmaps[module].append(self.committed_roadmap(repo_root, commit_sha, roadmap_path))
         return self.later_roadmaps[module]
 
