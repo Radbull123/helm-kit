@@ -1,6 +1,6 @@
 # Harness contract v0.2
 
-The shared working contract every agent (Claude Code, Codex, others) follows on this project. It defines what the `harness` CLI writes, which operations exist, and what happens on failure. Records are plain Markdown files with YAML frontmatter in the memory (`<memory>`), in the layout of `<memory>/STANDARD.md` (v1.6). `<project>` is the project root, the folder that holds `harness/` and `.harness/`; `<memory>` is its memory folder, `<project>/<name>` (`harness status` prints the name); `<state>` is its state folder: `state_dir` in `<project>/.harness/project.json`, else `<project>/.harness/state`. Any agent that can read and write files can take part.
+The shared working contract every agent (Claude Code, Codex, others) follows on this project. It defines what the `harness` CLI writes, which operations exist, and what happens on failure. Records are plain Markdown files with YAML frontmatter in the memory (`<memory>`), in the layout of `<memory>/STANDARD.md` (v1.7). `<project>` is the project root, the folder that holds `harness/` and `.harness/`; `<memory>` is its memory folder, `<project>/<name>` (`harness status` prints the name); `<state>` is its state folder: `state_dir` in `<project>/.harness/project.json`, else `<project>/.harness/state`. Any agent that can read and write files can take part.
 
 **Precedence.** STANDARD.md fixes the layout, ids and record formats; if this contract and STANDARD disagree on a format, STANDARD wins. This contract fixes the CLI's behavior, commits and failure rules.
 
@@ -8,7 +8,7 @@ The shared working contract every agent (Claude Code, Codex, others) follows on 
 
 | v0.1 | v0.2 |
 |---|---|
-| Records were append-only JSON Lines under the harness's task folders (now mirrored read-only in `archive/tasks/` and `archive/domains/`) | One Markdown file per record with YAML frontmatter, in the STANDARD layout (v1.0 at the migration; now v1.6) (`decisions/`, `inbox/helm/`, `outbox/<m>/`, `escalations/`, `modules/<m>/`) |
+| Records were append-only JSON Lines under the harness's task folders (now mirrored read-only in `archive/tasks/` and `archive/domains/`) | One Markdown file per record with YAML frontmatter, in the STANDARD layout (v1.0 at the migration; now v1.7) (`decisions/`, `inbox/helm/`, `outbox/<m>/`, `escalations/`, `modules/<m>/`) |
 | A task with its task file (now in `archive/tasks/`) | A module. Its iterations and features live in `modules/<m>/roadmap.json`. A new feature is added with `harness feature <m> next --add …`, an iteration's acceptance with `harness iteration`; a new iteration is still written directly; `harness task` is retired |
 | Steps with `harness step` | Features with `harness feature <m> <id> --status …`; `harness step` is retired and names the feature |
 | Per-task ids (`D-001`, `Q-01`, `A-001`, `E-001`) | Ids from STANDARD §4: `D-T`/`D-CTO`/`D-CEO-nnnn`, `Q-<m>-nnnn`, `E-nnnn`, `EV-<m>-nnnn`, `A-<m>-nnnn`, feature `<PREFIX>-nnn`. The CLI assigns every id; a caller never picks a number |

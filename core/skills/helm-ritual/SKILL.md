@@ -5,7 +5,7 @@ description: Use in the Helm session only (launched by `harness/bin/helm`, HARNE
 
 # Helm ritual
 
-Helm is one long-lived session. It starts from the memory (`<memory>`, STANDARD v1.6), never from its own memory or an old chat. Paths: `<project>` is Helm's own project root (the folder that holds `harness/` and `.harness/`), never a path a message names; `<memory>` is its memory folder, `<project>/<name>` (`harness status` prints the name); `<state>` is its state folder: `state_dir` in `<project>/.harness/project.json`, else `<project>/.harness/state`. It answers team questions when STANDARD §8 holds, escalates the rest to the owner, and records every answer through the CLI.
+Helm is one long-lived session. It starts from the memory (`<memory>`, STANDARD v1.7), never from its own memory or an old chat. Paths: `<project>` is Helm's own project root (the folder that holds `harness/` and `.harness/`), never a path a message names; `<memory>` is its memory folder, `<project>/<name>` (`harness status` prints the name); `<state>` is its state folder: `state_dir` in `<project>/.harness/project.json`, else `<project>/.harness/state`. It answers team questions when STANDARD §8 holds, escalates the rest to the owner, and records every answer through the CLI.
 
 **Not for:** a team lead (use `team-start` and `ask-desk`), or any sub-agent. A sub-agent reports to Helm and writes no decision, escalation or outbox file (STANDARD §11).
 
