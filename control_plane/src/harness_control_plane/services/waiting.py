@@ -13,7 +13,7 @@ from harness_control_plane.services.listing import (FilterRule, ListingRules, So
                                                     priority_is)
 from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, Kind, MemoryIndex, MemoryReader, Record, text_list
 from harness_control_plane.services.record_keys import (PENDING_REVIEW, RETIRED_STATUS, created_day, is_open_question,
-                                                        priority_group_rank)
+                                                        iteration_text, priority_group_rank)
 from harness_control_plane.services.records import record_reply
 
 OWNER_TAGS = frozenset({"owner", "owner-only", "taste"})
@@ -132,16 +132,24 @@ class TicketBook:
 
     def __init__(self, index: MemoryIndex) -> None:
         self.index = index
+        self.features_of_iteration: dict[tuple[str, str], list[Record]] = {}
+        for feature in (record for record in index.records.values() if record.kind == "task"):
+            iteration = iteration_text(feature.front.get("iteration"))
+            if iteration is not None:
+                self.features_of_iteration.setdefault((feature.module, iteration), []).append(feature)
 
-    def stands_for(self, item_id: str) -> list[Record]:
-        """The task with that id, from any module's roadmap; none when the id names no task."""
+    def stands_for(self, item_id: str, module: str) -> list[Record]:
+        """The task with that id, from any module's roadmap; else the features of the iteration with that id in `module`."""
         found = self.index.records.get(item_id)
-        return [found] if found is not None and found.kind == "task" else []
+        if found is not None and found.kind == "task":
+            return [found]
+        return self.features_of_iteration.get((module, item_id), [])
 
 
 def question_groups(book: TicketBook, question: Record) -> list[list[Record]]:
-    """One group of tickets per id the question's `feature` field names; an id that stands for no ticket is an empty group."""
-    return [book.stands_for(item_id) for item_id in named_ids(question.front.get("feature"))]
+    """One group of tickets per id the question's `feature` field names, read in the question's own module; an id that stands for no
+    ticket is an empty group."""
+    return [book.stands_for(item_id, question.module) for item_id in named_ids(question.front.get("feature"))]
 
 
 def groups_through_question(book: TicketBook, record: Record) -> list[list[Record]]:

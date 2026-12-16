@@ -38,10 +38,18 @@ UNRESOLVED = {
     "Q-billing-9118": True,  # an id in a roadmap that is half-written
     "Q-billing-9120": True,  # a feature whose status is none of the five
     "D-L-9107": True,  # a decision whose question memory does not hold
+    "Q-billing-9119": True,  # an iteration the roadmap holds that has no feature
 }
 BY_LIST = {
     "Q-billing-9114": True,  # a pending feature and one in progress
     "Q-billing-9115": False,  # a pending feature and a retired one
+    "Q-billing-9121": False,  # a task and an iteration, both on hold: every id is resolved, not only the first
+}
+BY_ITERATION = {
+    "Q-billing-9112": True,  # billing's iteration one holds a feature in progress
+    "Q-shipping-9101": False,  # shipping's iteration one holds only a pending one: each module is read apart
+    "Q-billing-9113": False,  # an iteration the roadmap writes as the number 3, whose one feature is pending
+    "D-L-9109": True,  # a shipping decision whose billing question names iteration one: the question's module decides
 }
 
 
@@ -61,3 +69,7 @@ def test_waiting__when_a_named_ticket_or_question_cannot_be_found__then_the_reco
 
 def test_waiting__when_a_record_names_several_ids__then_it_is_listed_when_any_one_qualifies(ticket_project):
     assert listing(api_client(ticket_project), BY_LIST) == BY_LIST
+
+
+def test_waiting__when_a_record_names_an_iteration__then_each_feature_of_that_iteration_in_its_own_module_counts(ticket_project):
+    assert listing(api_client(ticket_project), BY_ITERATION) == BY_ITERATION
