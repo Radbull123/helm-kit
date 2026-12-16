@@ -104,7 +104,7 @@ A run takes the files whose modification time falls in its window (`--since last
 - `kind="api"` and `kind="script"` (a project's own fetcher) are not supported yet; intake refuses a profile that declares one, and refuses any `<source>` it cannot use, before a run starts.
 
 ## Guardrails (what they mean for you)
-- A row that fails the row check (most often: no quote) goes back to the agent once. One that still fails is in `summary.md` under `## Rows not taken`, with a warning in `run.json`. The run still succeeds and the cursor moves, so no later run brings that row back: you settle it (see Route the result).
+- A row that fails the row check (most often: no quote), or is not in a closed `jsonl` block, goes back to the agent once. One that still fails is in `summary.md` under `## Rows not taken`, with a warning in `run.json`. The run still succeeds and the cursor moves, so no later run brings that row back: you settle it (see Route the result).
 - At most 10 turns per message. A day that needs more continues in the next message from the agent's cursor; `run.json` lists each continuation.
 - At 800K context tokens (or 80% of the model window if smaller) the agent writes a checkpoint with six sections (critical path, critical findings, pivots, critical conversations, open threads, coverage); the script checks it, then compacts. A bad checkpoint stops the run without compacting.
 

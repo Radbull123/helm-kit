@@ -87,7 +87,7 @@ For a connector source, the `PostToolUse` capture hook runs the pipeline (in a t
 
 ## Rejected rows
 
-The script checks every row of a reply (`row_problem` in `src/intake/items.py`): a known type and confidence, a source reference, an ISO time, and the person's exact words for anything but an `fyi` row. Rows that fail are sent back to the agent once, in the same session, numbered and each with its reason. The agent may read the source again to find a missing quote, and it is told never to invent one. A corrected row is taken like any other.
+The script checks every row of a reply (`row_problem` in `src/intake/items.py`): a known type and confidence, a source reference, an ISO time, and the person's exact words for anything but an `fyi` row. Rows that fail, and rows the agent wrote outside a closed ```` ```jsonl ```` block, are sent back to the agent once, in the same session, numbered and each with its reason. The agent may read the source again to find a missing quote, and it is told never to invent one. A corrected row is taken like any other.
 
 A row that does not come back right is not lost silently:
 

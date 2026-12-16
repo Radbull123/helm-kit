@@ -62,3 +62,28 @@ def test_row_still_wrong_after_its_retry_is_shown_whole_in_the_summary(tmp_path:
     assert "quote is empty" in summary and json.dumps(quoteless) in summary
     assert any("1 of 1 rejected rows" in warning for warning in run_log["warnings"])
     assert exit_code == 0, "a row only a person can settle must not hold the source's cursor"
+
+
+ROW_LINE = json.dumps(item_row())
+
+
+@pytest.mark.parametrize(
+    ("first_answer", "sent_back"),
+    [
+        pytest.param(f"```jsonl\n{ROW_LINE}\nCURSOR: DONE", ROW_LINE, id="block never closed"),
+        pytest.param(f"```json\n{ROW_LINE}\n```\nCURSOR: DONE", ROW_LINE, id="json block"),
+        pytest.param(f"{ROW_LINE}\nCURSOR: DONE", ROW_LINE, id="no block"),
+        pytest.param(f"```jsonl\n{ROW_LINE[:60]}", ROW_LINE[:60], id="reply cut off inside a row"),
+    ],
+)
+def test_row_outside_a_closed_jsonl_block_is_sent_back_like_a_rejected_one(
+    tmp_path: Path, first_answer: str, sent_back: str
+) -> None:
+    client = ScriptedClient([first_answer, reply(item_row(row=1), cursor=None)])
+
+    exit_code = run_intake(tmp_path / "run", client)
+
+    assert exit_code == 0
+    assert f"\n{sent_back}\n" in client.prompts[1]
+    assert taken_quotes(tmp_path / "run") == ["the kiln opens at noon"]
+    assert json.loads((tmp_path / "run/run.json").read_text())["warnings"] == []
