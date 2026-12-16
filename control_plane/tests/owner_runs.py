@@ -95,7 +95,8 @@ def fresh_code(now: float) -> str:
 
 
 def post_form(client: TestClient, path: str, fields: dict[str, str], headers: dict[str, str] | None = None) -> Response:
-    return client.post(path, content=urlencode(fields), headers={**OWNER_POST_HEADERS, **(headers or {})})
+    """A lone surrogate goes out as its percent-escaped bytes, as a hand-made POST could send it; no browser form would."""
+    return client.post(path, content=urlencode(fields, errors="surrogatepass"), headers={**OWNER_POST_HEADERS, **(headers or {})})
 
 
 def unlock(client: TestClient, code: str) -> Response:

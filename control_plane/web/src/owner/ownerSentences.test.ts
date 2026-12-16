@@ -13,6 +13,8 @@ const NEXT_STEP: Readonly<Record<RefusalReason, string>> = {
   csrf: 'Reload the page', confirm: 'Preview again', 'confirm spent': "this item's page", malformed: 'four groups',
   forged: 'used or has expired', expired: 'used or has expired', used: 'used or has expired', 'login active': 'Lock it first',
   cli: `${CLI_REASON} Nothing was written.`,
+  // The chat panel shows the server's own sentence; an owner screen falls back to the one any unknown refusal gets.
+  'chat off': 'The Control Plane refused this request (403).',
 };
 
 test.each<[string, string]>([

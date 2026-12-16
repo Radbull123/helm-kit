@@ -3,16 +3,28 @@ turn's tasks on, a scripted `harness owner converse`: the pane's own rules about
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
-from control_plane.tests.chat_runs import NOT_FOUND, UNKNOWN_RECORD, ScriptedAgent, chat_app, chat_page, turn_on
-from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, ROADMAP, memory_locations
+from control_plane.tests.chat_runs import (
+    ANSWER,
+    NOT_FOUND,
+    QUESTION,
+    UNKNOWN_RECORD,
+    ScriptedAgent,
+    ScriptedConverseRunner,
+    chat_app,
+    chat_page,
+    memory_head,
+    turn_on,
+)
+from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, PUBLIC_PORT, ROADMAP, memory_locations
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, VERDICT_ON
-from control_plane.tests.owner_runs import MovableClock, owner_key_set, owner_project  # noqa: F401 - a fixture registers by being imported
+from control_plane.tests.owner_runs import MovableClock, attempt_results, owner_key_set, owner_project  # noqa: F401 - a fixture registers by being imported
 from harness_control_plane.layout import ProjectLocations
 from kit.tests.helm_kit_runs import make_repo
 
@@ -82,3 +94,71 @@ def test_chat_read__when_the_record_is_none_the_chat_takes__then_it_is_not_found
     reply = chat_page(chat_app(owner_project_with_a_feature, ScriptedAgent(), clock=clock), clock).read(record_id)
 
     assert (reply.status_code, reply.json()) == (404, NOT_FOUND)
+
+
+LOOPBACK_HOST = f"127.0.0.1:{PUBLIC_PORT}"  # a host the API serves but the owner does not
+FOREIGN_ORIGIN = "http://evil.test"
+ANOTHER_PAGES_TOKEN = "0" * 64
+
+
+@pytest.mark.parametrize(("changed", "reason"), [
+    pytest.param({"headers": {"Host": LOOPBACK_HOST}}, "host", id="another host"),
+    pytest.param({"headers": {"Origin": FOREIGN_ORIGIN}}, "origin", id="another origin"),
+    pytest.param({"headers": {"Cookie": ""}}, "session", id="no login"),
+    pytest.param({"csrf": ANOTHER_PAGES_TOKEN}, "csrf", id="another page's token"),
+])
+def test_chat_turn__when_the_owner_gate_refuses_it__then_no_session_runs_nothing_is_written_and_one_attempts_line_is_left(
+    owner_project, git_environ, changed, reason
+):
+    turn_on(owner_project)
+    clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
+    page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
+    head, lines_before = memory_head(owner_project, git_environ), len(attempt_results(owner_project))
+
+    reply = page.send(OWNER_QUESTION, QUESTION, new=True, **changed)
+
+    assert (reply.status_code, reply.json().get("reason")) == (403, reason)
+    assert (agent.turns, runner.calls, memory_head(owner_project, git_environ)) == ([], [], head)
+    assert attempt_results(owner_project)[lines_before:] == [f"refused: {reason}"]
+
+
+def test_chat_turn__when_the_chat_is_off__then_it_is_refused_naming_the_line_and_the_file_and_no_session_starts(owner_project, git_environ):
+    clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
+    page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
+    head, lines_before = memory_head(owner_project, git_environ), len(attempt_results(owner_project))
+
+    reply = page.send(OWNER_QUESTION, QUESTION, new=True)
+
+    detail = reply.json().get("detail", "")
+    settings_file = str((owner_project.state_dir / "harness-web.json").resolve())
+    assert (reply.status_code, reply.json().get("reason"), CHAT_ON_LINE in detail, settings_file in detail) == (409, "chat off", True, True)
+    assert (agent.turns, runner.calls, memory_head(owner_project, git_environ)) == ([], [], head)
+    assert attempt_results(owner_project)[lines_before:] == ["refused: chat off"]
+
+
+def test_chat_turn__when_the_chat_is_on__then_the_session_s_answer_goes_to_harness_owner_converse_as_one_block_under_its_digest(owner_project):
+    turn_on(owner_project)
+    clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
+
+    reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+
+    (sent,) = runner.calls
+    block = sent.body.decode("utf-8")
+    assert (reply.status_code, reply.json()["status"], reply.json()["turn_id"]) == (200, "answered", sent.call.turn_id)
+    assert (sent.call.record_id, sent.call.new, sent.call.title, sent.call.body_sha256) == (
+        OWNER_QUESTION, True, QUESTION, hashlib.sha256(sent.body).hexdigest())
+    assert (block.startswith(f"<!-- turn {sent.call.turn_id} -->\n"), QUESTION in block, ANSWER in block) == (True, True, True)
+    assert [turn.owner_text for turn in agent.turns] == [QUESTION]
+
+
+LONE_SURROGATE = "\ud83d"  # half of a pair: no text, and render_block could not encode it
+
+
+@pytest.mark.parametrize("text", [" \n\t ", LONE_SURROGATE], ids=["only blank words", "a lone surrogate"])
+def test_chat_turn__when_its_words_are_not_text_it_can_write__then_it_is_refused_as_a_form_and_no_session_starts(owner_project, text):
+    turn_on(owner_project)
+    clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
+
+    reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, text, new=True)
+
+    assert (reply.status_code, reply.json().get("reason"), agent.turns, runner.calls) == (400, "form", [], [])

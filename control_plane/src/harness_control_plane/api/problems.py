@@ -1,5 +1,5 @@
-"""The one error body, RFC 9457 with about:blank: every refusal reads the same, the front end writes its own
-sentence, and the document names one error schema."""
+"""The one error body, RFC 9457 with about:blank: every refusal reads the same, and the document names one error schema. The front
+end writes the sentence for each reason, except where `detail` carries the server's own: the CLI's reason, and the chat's refusals."""
 
 from __future__ import annotations
 
@@ -46,7 +46,8 @@ class Problem(FrozenModel):
     status: int
     reason: RefusalReason | None = Field(None, description="The owner check that refused the request; only an owner route sends it.",
                                          json_schema_extra=without_default)
-    detail: str | None = Field(None, description="The CLI's own reason, as it wrote it; sent only with reason cli.", json_schema_extra=without_default)
+    detail: str | None = Field(None, description="The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a "
+                                                 "chat reason; left out otherwise.", json_schema_extra=without_default)
 
 
 class ProblemResponse(ScrubbedJSONResponse):

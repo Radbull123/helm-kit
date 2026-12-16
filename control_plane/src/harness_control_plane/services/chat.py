@@ -5,16 +5,22 @@ refuses one attempts line."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import uuid
 from collections.abc import Callable
 
-from harness_control_plane.api.owner_replies import ChatOffReply, ChatOnReply
-from harness_control_plane.owner.attempts import AttemptLog
+from harness_control_plane.api.owner_replies import ChatOffReply, ChatOnReply, ChatTurnReply
+from harness_control_plane.chat.transcript import TurnRecord, render_block, title_of, turn_input
+from harness_control_plane.owner.attempts import AttemptLog, utc_text
+from harness_control_plane.owner.forms import ChatForm
+from harness_control_plane.owner.refusal import HTTP_CONFLICT, REFUSED_PREFIX, OwnerRefused, Refusal
 from harness_control_plane.services.chat_port import ChatAgent
 from harness_control_plane.services.memory_port import Kind, MemoryReader, Record
-from harness_control_plane.services.owner_port import OwnerRunner
-from harness_control_plane.settings import CHAT_ON, CHAT_ON_LINE, WebSettings, chat_switch_file, chat_switch_in
+from harness_control_plane.services.owner_port import ConverseCall, OwnerRunner
+from harness_control_plane.settings import CHAT_OFF_SENTENCE, CHAT_ON, CHAT_ON_LINE, WebSettings, chat_switch_file, chat_switch_in
 
 CHAT_KINDS: frozenset[Kind] = frozenset({"question", "escalation", "decision"})
+CHAT_KIND = "chat"
 
 
 class ChatService:
@@ -53,3 +59,33 @@ class ChatService:
         if await self.chat_record(record_id) is None:
             return None
         return reply.model_copy(update={"record_id": record_id})
+
+    def off_refusal(self) -> Refusal:
+        return Refusal(status_code=HTTP_CONFLICT, reason="chat off", detail=CHAT_OFF_SENTENCE.format(settings_file=self.settings_file()))
+
+    async def refused(self, route: str, record_id: str, refusal: Refusal) -> OwnerRefused:
+        """A refusal past the gate leaves its attempts line too, so the log holds every turn the owner asked for."""
+        await self.log.record(route, REFUSED_PREFIX + refusal.reason, kind=CHAT_KIND, id=record_id)
+        return OwnerRefused(refusal)
+
+    async def turn(self, route: str, record_id: str, form: ChatForm) -> ChatTurnReply | None:
+        """None for a record the chat does not take; a refusal raises, its attempts line written."""
+        if not await self.chat_is_on():
+            raise await self.refused(route, record_id, self.off_refusal())
+        record = await self.chat_record(record_id)
+        if record is None:
+            return None
+        return await self.admitted(route, record, form)
+
+    async def admitted(self, route: str, record: Record, form: ChatForm) -> ChatTurnReply:
+        turn_id = uuid.uuid4().hex
+        asked_at = utc_text(self.clock())
+        outcome = await self.agent.run(turn_input(turn_id, record, "", form.text))
+        block = render_block(TurnRecord(turn_id=turn_id, owner_text=form.text, asked_at=asked_at, ended_at=utc_text(self.clock()),
+                                        outcome=outcome))
+        call = ConverseCall(record_id=record.id, turn_id=turn_id, body_sha256=hashlib.sha256(block).hexdigest(), new=form.new,
+                            title=title_of(form.text) if form.new else "")
+        result = await self.runner.run(call, dry_run=False, body=block)
+        await self.log.record(route, f"{result.status}: {outcome.status}", kind=CHAT_KIND, id=record.id, commits=result.commits)
+        return ChatTurnReply(turn_id=turn_id, status=outcome.status, reason=outcome.reason or None,
+                             commit=result.commits[-1] if result.commits else None)

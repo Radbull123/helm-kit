@@ -5,7 +5,8 @@ from __future__ import annotations
 
 from harness_control_plane.memory.redact import scrub
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.services.chat_port import ChatOutcome
+from harness_control_plane.services.chat_port import ChatOutcome, TurnInput
+from harness_control_plane.services.memory_port import Record
 
 BLOCK_LIMIT_BYTES = 65_536
 REPLY_CUT_MARK = "[reply cut]"
@@ -43,3 +44,14 @@ def render_block(turn: TurnRecord) -> bytes:
 def title_of(owner_text: str) -> str:
     """The record line, the front matter and the commit subject all carry it, so it is scrubbed, then cut, and kept to one line."""
     return scrub(owner_text.strip().splitlines()[0])[:TITLE_MAX_CHARACTERS].rstrip()
+
+
+def record_text(record: Record) -> str:
+    """The record as the session reads it: its heading, then each of its own sections as its file writes them."""
+    sections = "".join(f"\n## {section.name}\n{section.text}\n" if section.name else f"\n{section.text}\n" for section in record.sections)
+    return f"# {record.id} · {record.title}\n{sections}"
+
+
+def turn_input(turn_id: str, record: Record, conversation_text: str, owner_text: str) -> TurnInput:
+    """What the session reads for one turn: the record, the conversation so far as memory holds it, and the owner's words."""
+    return TurnInput(turn_id=turn_id, record_text=record_text(record), conversation_text=conversation_text, owner_text=owner_text)

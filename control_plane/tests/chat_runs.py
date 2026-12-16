@@ -20,9 +20,11 @@ from control_plane.tests.owner_runs import HOLD_SECONDS, OWNER_API, OWNER_HOST, 
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.main import create_app
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.owner.forms import OwnerAction
 from harness_control_plane.services.chat_port import ChatAgent, ChatOutcome, TurnInput
-from harness_control_plane.services.owner_port import OwnerRunner
+from harness_control_plane.services.owner_port import CliRecord, CliResult, ConverseCall, OwnerRunner
 from harness_control_plane.settings import WebSettings
+from kit.tests.helm_kit_runs import git_lines
 
 CHAT_API = f"{OWNER_API}/chat"
 SETTINGS_FILE = "harness-web.json"
@@ -96,3 +98,42 @@ class ChatPage(FrozenModel):
 def chat_page(app: FastAPI, clock: MovableClock) -> ChatPage:
     client = owner_client(app)
     return ChatPage(client=client, login=log_in(client, clock.now))
+
+
+WRITTEN_TURN = CliResult(status="written", commits=["c0ffee1"], records=[CliRecord(step="converse", id="Q-billing-9101", commit="c0ffee1")])
+
+
+class SeenConverse(FrozenModel):
+    """One `harness owner converse` call as the pane made it: the signed arguments and the block it sent on stdin."""
+
+    call: ConverseCall
+    body: bytes
+
+
+class ScriptedConverseRunner:
+    """Stands in for `harness owner converse` above CliRunner: keeps each call with its block and answers as scripted. A held runner
+    answers only once the test lets it go. test_chat_memory.py crosses the real CLI."""
+
+    def __init__(self, answer: CliResult = WRITTEN_TURN, held: bool = False) -> None:
+        self.answer = answer
+        self.calls: list[SeenConverse] = []
+        self.write_started = threading.Event()
+        self.release = threading.Event()
+        if not held:
+            self.release.set()
+
+    async def run(self, action: OwnerAction | ConverseCall, dry_run: bool, body: bytes = b"") -> CliResult:
+        if not isinstance(action, ConverseCall):
+            raise TypeError("the chat runs harness owner converse and nothing else")
+        self.calls.append(SeenConverse(call=action, body=body))
+        self.write_started.set()
+        if not self.release.is_set() and not await asyncio.to_thread(self.release.wait, HOLD_SECONDS):
+            raise TimeoutError("the test never let the held write go")
+        return self.answer
+
+    async def finish_writes(self) -> None:
+        """A scripted write leaves no child to wait for."""
+
+
+def memory_head(locations: ProjectLocations, environ: dict[str, str]) -> str:
+    return git_lines(locations.memory_dir, environ, "rev-parse", "HEAD")[0]

@@ -10,7 +10,7 @@ from pydantic import Field
 
 from harness_control_plane.api.replies import WaitingReason
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.services.chat_port import Conversation
+from harness_control_plane.services.chat_port import ChatStatus, Conversation
 from harness_control_plane.services.memory_port import Kind
 from harness_control_plane.services.owner_port import CliResult
 
@@ -63,3 +63,12 @@ class ChatOnReply(FrozenModel):
 
 
 ChatReadReply = Annotated[ChatOnReply | ChatOffReply, Field(discriminator="chat")]
+
+
+class ChatTurnReply(FrozenModel):
+    """A turn memory now holds: its id, how the session ended it, and the commit that wrote it."""
+
+    turn_id: str
+    status: ChatStatus
+    reason: str | None = Field(description="The session's sentence when it stopped or failed the turn; null when it answered.")
+    commit: str | None = Field(description="The memory commit that wrote the turn; null when a retry found it already written.")

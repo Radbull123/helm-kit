@@ -110,7 +110,7 @@ Every error the API answers is its HTTP status with one body, sent as `applicati
 - 422 for a parameter the route does not take, or a value outside what it allows;
 - 500 when anything fails while answering; nothing of the error reaches the reply, and the API's terminal keeps it.
 
-The owner's routes are under `/api/owner` and answer only on `http://helm-cp.localhost:<port>`: `POST unlock`, `GET session`, `GET targets/{id}`, `POST previews`, `POST writes` and `POST lock`. Each POST takes an `application/x-www-form-urlencoded` body, the form the API document names, and every POST is checked at the route, in this order: host, origin, `Sec-Fetch-Site`, rate (20 owner POSTs a minute), content type, length (8192 bytes at most), then, except on unlock, the login, then the body, the CSRF token (every POST but unlock) and, on a write, the one-time confirmation its preview gave, which is spent before `harness owner` runs. The two reads check the host, then `Sec-Fetch-Site`, then, for `targets`, the login. A refused call is the problem body with a `reason`, the check's own word, such as `csrf` or `confirm spent`; a refusal of `harness owner` is a 409 with `reason` `cli` and the CLI's own reason in `detail`. Without a key, `lock`, `previews` and `writes` answer 405 and `unlock`, `session` and `targets` 404.
+The owner's routes are under `/api/owner` and answer only on `http://helm-cp.localhost:<port>`: `POST unlock`, `GET session`, `GET targets/{id}`, `POST previews`, `POST writes` and `POST lock`. Each POST takes an `application/x-www-form-urlencoded` body, the form the API document names, and every POST is checked at the route, in this order: host, origin, `Sec-Fetch-Site`, rate (20 owner POSTs a minute), content type, length (8192 bytes at most), then, except on unlock, the login, then the body, the CSRF token (every POST but unlock) and, on a write, the one-time confirmation its preview gave, which is spent before `harness owner` runs. The two reads check the host, then `Sec-Fetch-Site`, then, for `targets`, the login. A refused call is the problem body with a `reason`, the check's own word, such as `csrf` or `confirm spent`; a refusal of `harness owner` is a 409 with `reason` `cli` and the CLI's own reason in `detail`. Without a key, `lock`, `previews`, `writes` and the chat's `turns` answer 405 and `unlock`, `session` and `targets` 404.
 
 Three replies under `/api` come from Vite, not the API, so none of them is a problem body:
 
@@ -180,6 +180,19 @@ A `HARNESS_WEB_CHAT` variable does not turn it on either: the chat worker on the
   own probe.
 - 404 for an id that is not a question, escalation or decision in memory. The bare read answers `record_id` and `conversation` null
   while the chat is on.
+
+`POST /api/owner/chat/<id>/turns` passes the owner gate as every owner POST does. It takes the form fields `csrf`, `text` (1 to 2000
+characters, not all blank) and, to start a new conversation on the record, `new=1`. It hands the turn to the session, renders one
+turn block (your words and the session's ending, scrubbed, at most 65 536 bytes), and runs `harness owner converse` with it.
+
+- 200: `{"turn_id", "status": "answered" | "stopped" | "failed", "reason", "commit"}`. `reason` is the session's sentence when it
+  stopped or failed the turn. `commit` is null when a retry found the turn already written.
+- 409 `chat off`, with `detail`: `the chat is off; add "chat": "on" to <the resolved settings file> and start harness web again`.
+  Nothing is handed on or written.
+- 400 `form` for a form that is not one turn, blank words included. 404 for an id that is not a question, escalation or decision
+  in memory.
+- Each turn past the gate leaves one line in `attempts.jsonl`, with `kind` `chat` and `id` the record's: `written: <status>` with
+  its commits, or `refused: <reason>`.
 
 ### The chat worker
 
