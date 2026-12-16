@@ -162,8 +162,17 @@ def groups_through_question(book: TicketBook, record: Record) -> list[list[Recor
     return question_groups(book, question) if question is not None and question.kind == "question" else [[]]
 
 
+def decision_ref_groups(book: TicketBook, record: Record) -> list[list[Record]]:
+    """One group per feature whose decision_refs names the decision; none for any other kind of record."""
+    if record.kind != "decision":
+        return []
+    return [[book.index.records[task_id]] for task_id in book.index.relations.get(record.id, {}).get("tasks", ())]
+
+
 def ticket_groups(book: TicketBook, record: Record) -> list[list[Record]]:
-    return question_groups(book, record) if record.kind == "question" else groups_through_question(book, record)
+    if record.kind == "question":
+        return question_groups(book, record)
+    return [*decision_ref_groups(book, record), *groups_through_question(book, record)]
 
 
 def waits_on_live_ticket(book: TicketBook, waiting: Waiting) -> bool:

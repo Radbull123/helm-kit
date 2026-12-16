@@ -73,3 +73,13 @@ def test_waiting__when_a_record_names_several_ids__then_it_is_listed_when_any_on
 
 def test_waiting__when_a_record_names_an_iteration__then_each_feature_of_that_iteration_in_its_own_module_counts(ticket_project):
     assert listing(api_client(ticket_project), BY_ITERATION) == BY_ITERATION
+BY_DECISION_REFS = {
+    "D-L-9101": True,  # a feature in progress names it, and it names no question
+    "D-L-9102": False,  # only a pending feature names it
+    "D-L-9108": True,  # a pending feature and one in progress both name it
+    "Q-billing-9110": True,  # a held default on a pending feature, whose decision a feature in progress names
+}
+
+
+def test_waiting__when_a_feature_names_a_decision_in_its_decision_refs__then_the_decision_belongs_to_that_feature(ticket_project):
+    assert listing(api_client(ticket_project), BY_DECISION_REFS) == BY_DECISION_REFS
