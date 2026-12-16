@@ -17,6 +17,8 @@ pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
 WAIT_MS = PAGE_SECONDS * 1000
 WAITING_TOTAL = 16
 ESCALATIONS = 3  # Q-billing-9001, E-9003 and Q-billing-9011
+# Nine listed; Q-billing-9013 and Q-billing-9014 wait on no live ticket and are not counted.
+OWNER_QUESTIONS = 9
 TYPE_CHIPS = 7  # All, and each of the six reasons, every one counting a record
 ROWS = "a[id^='r-']"
 ASKED = "What you are asked"
@@ -35,6 +37,8 @@ def test_waiting_screen__when_opened_at_its_address__then_vue_draws_it_from_the_
     expect(top_link).to_contain_text(str(WAITING_TOTAL), timeout=WAIT_MS)
     escalation_chip = page.get_by_role("group", name="Type").get_by_role("link", name=re.compile(r"^Escalation"))
     expect(escalation_chip).to_contain_text(str(ESCALATIONS), timeout=WAIT_MS)
+    owner_question_chip = page.get_by_role("group", name="Type").get_by_role("link", name=re.compile(r"^Owner question"))
+    expect(owner_question_chip).to_have_text(re.compile(rf"^Owner question\s*{OWNER_QUESTIONS}\s*$"))
     escalation_chip.click()
     expect(page.locator(ROWS)).to_have_count(ESCALATIONS, timeout=WAIT_MS)
     assert any("/api/waiting?" in url and "reason=escalation" in url for url in asked), asked
