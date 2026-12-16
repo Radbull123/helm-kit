@@ -4,6 +4,7 @@ code the API refuses is explained on screen."""
 
 from __future__ import annotations
 
+import json
 import math
 import time
 from itertools import zip_longest
@@ -41,11 +42,16 @@ PAGE_MS = PAGE_SECONDS * 1000
 NEXT_SECOND_WAIT_SECONDS = 2  # the wait is under one second; the rest is slack for a loaded machine
 ANOTHER_KEY = OwnerKey(b"o" * MIN_KEY_BYTES)  # not the project's key, so a code made with it is forged
 ANSWER_STEPS = ("answer", "decision", "claim")  # newest first: harness owner commits an approved answer as claim, the owner's D-T, then the answer
-# The owner question as one the real CLI can answer: from a module the memory has, with the category the owner's D-T takes.
+# The owner question as one the real CLI can answer and Waiting for you lists: from a module the memory has, with the category the
+# owner's D-T takes, on a feature in progress.
+BILLING_FEATURE = "BIL-9101"
+BILLING_ROADMAP = {"module": "billing", "features": [{"id": BILLING_FEATURE, "title": "Send invoices by email", "status": "in_progress"}]}
 ANSWERABLE_QUESTION = owner_question(
-    OWNER_QUESTION, OWNER_QUESTION_TITLE, OWNER_QUESTION_ASKED, QUESTION_TEXT, {"from": "billing", "category": "process"})
+    OWNER_QUESTION, OWNER_QUESTION_TITLE, OWNER_QUESTION_ASKED, QUESTION_TEXT,
+    {"from": "billing", "category": "process", "feature": BILLING_FEATURE})
 REPLY_MEMORY_FILES: dict[str, str] = {
     **OWNER_MEMORY_FILES, "modules/billing/dossier.md": "# billing\n", f"inbox/helm/{OWNER_QUESTION}.md": ANSWERABLE_QUESTION,
+    "modules/billing/roadmap.json": json.dumps(BILLING_ROADMAP) + "\n",
 }
 
 

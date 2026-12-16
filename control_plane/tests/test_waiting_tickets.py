@@ -1,0 +1,63 @@
+"""GET /api/waiting's ticket rule, entered over HTTP through the real app on a real memory folder: a waiting record is listed only
+while a ticket it belongs to is live. Every expected value is written by hand from waiting_ticket_memory.py and the rule's table."""
+
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from control_plane.tests.control_plane_runs import api_client
+
+
+def listing(client: TestClient, cases: dict[str, bool]) -> dict[str, bool]:
+    """Whether Waiting for you lists each record of `cases`, by the id of the record its entry shows."""
+    shown = {entry["record"]["id"] for entry in client.get("/api/waiting").json()["items"]}
+    return {record_id: record_id in shown for record_id in cases}
+
+
+# True: listed.
+BY_STATUS = {
+    "Q-billing-9101": True,  # a question on a feature in progress
+    "Q-billing-9102": True,  # blocked
+    "Q-billing-9103": True,  # done
+    "Q-billing-9104": False,  # pending
+    "Q-billing-9105": False,  # retired
+    "Q-billing-9106": True,  # in progress inside an iteration named retired: the status alone decides
+    "Q-shipping-9102": False,  # a question of shipping on a pending feature of billing's roadmap: task ids are global
+    "Q-billing-9107": False,  # shown for E-9101, an escalation whose question is on a pending feature
+    "D-L-9103": True,  # a decision whose question is on a feature in progress
+    "Q-billing-9109": False,  # a held default on a pending feature
+}
+NO_TICKET = {
+    "Q-billing-9111": False,  # an owner question with no feature field
+    "Q-billing-9123": False,  # a feature field holding blank text
+    "D-L-9106": False,  # a decision awaiting a verdict, with no question
+    "D-L-9110": False,  # a decision whose question field holds blank text
+    "E-9102": False,  # an open escalation with no question
+}
+UNRESOLVED = {
+    "Q-billing-9118": True,  # an id in a roadmap that is half-written
+    "Q-billing-9120": True,  # a feature whose status is none of the five
+    "D-L-9107": True,  # a decision whose question memory does not hold
+}
+BY_LIST = {
+    "Q-billing-9114": True,  # a pending feature and one in progress
+    "Q-billing-9115": False,  # a pending feature and a retired one
+}
+
+
+def test_waiting__when_records_name_tickets_in_each_status__then_only_those_with_a_ticket_neither_pending_nor_retired_are_listed(
+    ticket_project
+):
+    assert listing(api_client(ticket_project), BY_STATUS) == BY_STATUS
+
+
+def test_waiting__when_a_record_names_no_ticket__then_it_is_not_listed(ticket_project):
+    assert listing(api_client(ticket_project), NO_TICKET) == NO_TICKET
+
+
+def test_waiting__when_a_named_ticket_or_question_cannot_be_found__then_the_record_stays_listed(ticket_project):
+    assert listing(api_client(ticket_project), UNRESOLVED) == UNRESOLVED
+
+
+def test_waiting__when_a_record_names_several_ids__then_it_is_listed_when_any_one_qualifies(ticket_project):
+    assert listing(api_client(ticket_project), BY_LIST) == BY_LIST
