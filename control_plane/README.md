@@ -219,8 +219,9 @@ owner key.
   Before each turn the API stamps `<state>/control-pane/chat/probe` and counts the worker alive while `worker.alive` is no more
   than 15 seconds older; otherwise the turn gets 503 `chat worker`, `detail`
   `the chat worker is not running; stop the Control Plane and start it again with harness web`, and nothing is handed on or written.
-  A turn whose request is dropped, or whose API stops, while it waits for the worker or the write, leaves no turn file in the queue,
-  nothing is written to memory, and its line in `attempts.jsonl` reads `stopped`. If the worker had already taken the turn, it still
+  A turn whose request is dropped, or whose API stops, while it waits for the worker leaves no turn file in the queue and writes
+  nothing. One dropped during the memory write may still land, because `harness owner converse` runs on: reload the record to see
+  before you send it again. Either way its line in `attempts.jsonl` reads `stopped`. If the worker had already taken the turn, it still
   writes `<turn>.reply.json`, holding the session's answer; nobody reads it, and it stays in the queue until the worker next starts
   and clears the folder.
 - It logs one JSON line per turn to `<state>/control-pane/chat/worker.log`, the last 1000 kept: `at`, `turn_id`, `status`,
