@@ -2,7 +2,8 @@
 
 Everything that can be decided without a model lives in `resolve.py`. This module only gets one structured answer
 back, and refuses rather than guesses when it does not come: a guessed verdict would be indistinguishable from a
-real one, and the caller would route work on it. The one exception is a search cut at its turn cap, which `__init__.py` lets go on without its answer.
+real one, and the caller would route work on it. The one exception is a search cut at its turn cap, which
+`__init__.py` lets go on without its answer.
 """
 
 from __future__ import annotations
