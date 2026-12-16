@@ -57,6 +57,7 @@ const sections = computed(() => {
           <RecordText :text="reply.answer.text" :named="reply" :linking="linking" />
         </Box>
       </template>
+      <slot />
       <template v-for="group in groupsOf(reply.related)" :key="group.relation">
         <h2>{{ group.label }}<span :class="HEADING_COUNT_LOOK">{{ group.items.length }}</span></h2>
         <DataTable>

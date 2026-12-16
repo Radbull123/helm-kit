@@ -1,26 +1,22 @@
 <script setup lang="ts">
-// What the owner is asked about the opened item, read-only: the question, its options, what an answer or a verdict
-// approves, the answer a lead holds, and the page to answer on; each text links the ids its own record names.
+// What the owner is asked about the opened item, then his reply: the question, its options, what an answer or a verdict
+// approves and the answer a lead holds, each text linking the ids its own record names, and the reply form under them.
 import { computed } from 'vue';
 import type { WaitingEntry } from '../api/resources';
-import { BTN_BASE, BTN_LOOKS } from '../components/looks';
 import Sections from '../components/Sections.vue';
-import TextLink from '../components/TextLink.vue';
-import { replyPath } from '../paths';
+import OwnerReply from '../owner/OwnerReply.vue';
 import type { PrLinking } from '../record/recordParts';
 import RecordText from '../record/RecordText.vue';
 import { approvedOf, heldOf, optionsOf, questionOf, type AskedText } from './waitingView';
 
 const props = defineProps<{ entry: WaitingEntry; linking: PrLinking }>();
+const emit = defineEmits<{ sent: [] }>();
 const ASKED_LABEL = 'What you are asked';
 const QUESTION_HEADING = 'Question';
 const OPTIONS_HEADING = 'Options';
 const RECOMMENDED_HEADING = 'The team recommends';
 const VERDICT_HEADING = 'This decision waits for your approval';
 const HELD_HEADING = 'Held answer';
-const ANSWER_LINK = 'Your answer ↗';
-const VERDICT_LINK = 'Your verdict ↗';
-const ANSWER_LOOK = `${BTN_BASE} ${BTN_LOOKS.plain} mt-4`;
 
 interface AskedSection extends AskedText {
   readonly name: string;
@@ -48,6 +44,7 @@ const sections = computed<readonly AskedSection[]>(() => {
     <Sections :sections="sections">
       <template #body="{ section }"><RecordText :text="section.text" :named="section.source" :linking="linking" /></template>
     </Sections>
-    <TextLink :to="replyPath(entry.record.id)" :look="ANSWER_LOOK">{{ entry.verdict ? VERDICT_LINK : ANSWER_LINK }}</TextLink>
+    <!-- Every Waiting item waits on the owner, and the pane's own Next moves on, so the form links no next item of its own. -->
+    <OwnerReply :key="entry.record.id" :id="entry.record.id" decidable :next-link="false" @sent="emit('sent')" />
   </section>
 </template>

@@ -9,7 +9,7 @@ import {
   QUESTION_TITLE, TASK, TASK_ITEM_TARGET, TASK_REPLY, TASK_ROUTE, TASK_TITLE, waited,
 } from '../cards/hoverCardRuns';
 import { CLOSE_GRACE_MS, OPEN_DELAY_MS } from '../composables/useHoverCard';
-import { NO_ANSWER, ok, scriptApi, type ScriptedReply } from '../owner/screenRuns';
+import { NO_ANSWER, NOT_FOUND, ok, scriptApi, type ScriptedReply } from '../owner/screenRuns';
 import type { CardTarget } from '../paths';
 import { reply } from '../record/replyFixtures';
 
@@ -43,7 +43,6 @@ test('hoverCard__when_opened__then_it_makes_one_get_of_its_record_route_and_noth
   expect([sent.map((call) => call.route), fetchedInputs.length - fetchesBefore]).toEqual([[TASK_ROUTE], 0]);
 });
 
-const NOT_FOUND: ScriptedReply = { status: 404, body: { type: 'about:blank', title: 'Not Found', status: 404 } };
 const OPEN_LINK = `${HOVER_CARD} a[target="_blank"]`;
 
 test.each<[string, CardTarget, Readonly<Record<string, ScriptedReply>>, string]>([

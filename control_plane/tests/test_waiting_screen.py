@@ -43,17 +43,12 @@ def test_waiting_screen__when_opened_at_its_address__then_vue_draws_it_from_the_
     ask = page.get_by_role("region", name=ASKED)
     expect(ask).to_contain_text(ESCALATED_OPTIONS, timeout=WAIT_MS)
     expect(ask).to_contain_text(ESCALATED_RECOMMENDATION)
-    expect(ask.get_by_role("link", name="Your answer ↗")).to_have_attribute("href", "/reply/Q-billing-9001")
     page.get_by_role("link", name="↓ Next").click()
     expect(page).to_have_url(re.compile(r"[?&]open=E-9003(&|$)"), timeout=WAIT_MS)
-    expect(ask.get_by_role("link", name="Your answer ↗")).to_have_attribute("href", "/reply/E-9003")
 
     page.goto(f"{origin}/waiting?open=Q-billing-9005")
     expect(ask).to_contain_text(TEAM_OPTIONS, timeout=WAIT_MS)
     expect(ask).not_to_contain_text(STRAY_OPTIONS)
-
-    page.goto(f"{origin}/waiting?open=Q-billing-9002")
-    expect(ask.get_by_role("link", name="Your verdict ↗")).to_have_attribute("href", "/reply/Q-billing-9002", timeout=WAIT_MS)
 
     page.goto(f"{origin}/waiting?module=nothing")
     expect(page).to_have_url(f"{origin}/waiting", timeout=WAIT_MS)
