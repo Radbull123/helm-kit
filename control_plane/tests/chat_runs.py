@@ -16,6 +16,7 @@ from httpx2 import Response
 from pydantic import ConfigDict
 
 from control_plane.tests.control_plane_runs import PUBLIC_PORT, REPOSITORY_ROOT
+from control_plane.tests.owner_memory import OWNER_QUESTION
 from control_plane.tests.owner_runs import HOLD_SECONDS, OWNER_API, OWNER_HOST, MovableClock, OwnerLogin, log_in, owner_client, post_form
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.main import create_app
@@ -139,3 +140,19 @@ class ScriptedConverseRunner:
 
 def memory_head(locations: ProjectLocations, environ: dict[str, str]) -> str:
     return git_lines(locations.memory_dir, environ, "rev-parse", "HEAD")[0]
+
+
+EARLIER_STAMP = "20261215T090000Z"
+EARLIER_CONVERSATION = (f"# {OWNER_QUESTION} · Shall we email invoices?\n\n<!-- turn 8c1d4e2f6a0b4c3d9e7f1a2b3c4d5e6f -->\n"
+                        "**Owner** · 2026-12-15T09:00:00Z\n\nShall we email invoices?\n\n"
+                        "**Session** · 2026-12-15T09:00:20Z · answered\n\nOnly the paid ones.\n\n")
+
+
+def commit_conversation(locations: ProjectLocations, environ: dict[str, str], record_id: str, stamp: str, text: str) -> Path:
+    """A conversation file committed to memory, where converse keeps one."""
+    path = locations.memory_dir / "conversations" / record_id / f"{stamp}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    git_lines(locations.memory_dir, environ, "add", "--all")
+    git_lines(locations.memory_dir, environ, "commit", "--quiet", "-m", f"{record_id} conversation {stamp}")
+    return path

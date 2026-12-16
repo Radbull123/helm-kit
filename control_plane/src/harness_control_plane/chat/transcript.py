@@ -1,17 +1,24 @@
 """The pane's side of a conversation's text: one turn block as memory keeps it, scrubbed before anything is cut, and the title a new
-conversation takes from the owner's first words. The CLI treats a block as opaque UTF-8; its shape is the RFC's."""
+conversation takes from the owner's first words, and the newest conversation as memory's HEAD holds it. The CLI treats a block as
+opaque UTF-8; its shape is the RFC's."""
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
+from harness_control_plane.memory.created import run_git
 from harness_control_plane.memory.redact import scrub
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.services.chat_port import ChatOutcome, TurnInput
+from harness_control_plane.services.chat_port import ChatOutcome, Conversation, TurnInput
 from harness_control_plane.services.memory_port import Record
 
 BLOCK_LIMIT_BYTES = 65_536
 REPLY_CUT_MARK = "[reply cut]"
 TITLE_MAX_CHARACTERS = 120
 ANSWERED = "answered"
+CONVERSATIONS_FOLDER = "conversations"
+GIT_ENVIRONMENT_NAMES = ("PATH", "HOME", "LANG")
 
 
 class TurnRecord(FrozenModel):
@@ -55,3 +62,18 @@ def record_text(record: Record) -> str:
 def turn_input(turn_id: str, record: Record, conversation_text: str, owner_text: str) -> TurnInput:
     """What the session reads for one turn: the record, the conversation so far as memory holds it, and the owner's words."""
     return TurnInput(turn_id=turn_id, record_text=record_text(record), conversation_text=conversation_text, owner_text=owner_text)
+
+
+def git_environment() -> dict[str, str]:
+    """Only what git needs to read HEAD: in the api container this process holds the owner key, which no git hook or helper may see."""
+    return {name: os.environ[name] for name in GIT_ENVIRONMENT_NAMES if name in os.environ}
+
+
+def newest_conversation(memory_root: Path, record_id: str, timeout_seconds: float) -> Conversation | None:
+    """The record's newest conversation file as HEAD holds it, never the working tree's: a file a killed write left uncommitted is
+    neither shown nor appended to, and its name, a UTC stamp, orders the files."""
+    environ = git_environment()
+    listed = run_git(memory_root, timeout_seconds, "ls-tree", "--name-only", "HEAD", f"{CONVERSATIONS_FOLDER}/{record_id}/", environ=environ)
+    paths = sorted(listed.splitlines()) if listed else []
+    text = run_git(memory_root, timeout_seconds, "show", f"HEAD:{paths[-1]}", environ=environ) if paths else None
+    return None if text is None else Conversation(path=paths[-1], text=text, size_bytes=len(text.encode("utf-8")))

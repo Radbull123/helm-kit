@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import shlex
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -12,6 +15,8 @@ import pytest
 
 from control_plane.tests.chat_runs import (
     ANSWER,
+    EARLIER_CONVERSATION,
+    EARLIER_STAMP,
     NOT_FOUND,
     QUESTION,
     UNKNOWN_RECORD,
@@ -19,6 +24,7 @@ from control_plane.tests.chat_runs import (
     ScriptedConverseRunner,
     chat_app,
     chat_page,
+    commit_conversation,
     memory_head,
     turn_on,
 )
@@ -26,7 +32,8 @@ from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, 
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, VERDICT_ON
 from control_plane.tests.owner_runs import MovableClock, attempt_results, owner_key_set, owner_project  # noqa: F401 - a fixture registers by being imported
 from harness_control_plane.layout import ProjectLocations
-from kit.tests.helm_kit_runs import make_repo
+from harness_control_plane.owner.keys import KEY_NAME
+from kit.tests.helm_kit_runs import EXECUTABLE_MODE, make_repo
 
 pytestmark = pytest.mark.usefixtures("owner_key_set")
 
@@ -171,3 +178,63 @@ def test_chat_turn__when_its_form_holds_a_field_a_turn_does_not_take__then_it_is
     reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, QUESTION, extra_fields={"confirm": "1"})
 
     assert (reply.status_code, reply.json().get("reason"), agent.turns, runner.calls) == (400, "form", [], [])
+
+
+FOLLOW_UP = "And the unpaid ones?"
+KEY_HELD = "key-held"
+# A git first on PATH that notes each call's words, marked when the owner key reached it, then runs the real git.
+KEY_NOTING_GIT = '#!/bin/sh\necho "${{{key}:+key-held}} $*" >> {calls}\nexec {real_git} "$@"\n'
+
+
+def test_chat__when_the_record_has_conversations_in_head__then_the_read_shows_the_newest_and_the_next_turn_carries_it(
+    owner_project, git_environ
+):
+    turn_on(owner_project)
+    commit_conversation(owner_project, git_environ, OWNER_QUESTION, "20261214T090000Z", "an older conversation\n")
+    commit_conversation(owner_project, git_environ, OWNER_QUESTION, EARLIER_STAMP, EARLIER_CONVERSATION)
+    clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
+    page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
+
+    shown = page.read(OWNER_QUESTION).json()["conversation"]
+    page.send(OWNER_QUESTION, FOLLOW_UP)
+
+    assert shown == {"path": f"conversations/{OWNER_QUESTION}/{EARLIER_STAMP}.md", "text": EARLIER_CONVERSATION,
+                     "size_bytes": len(EARLIER_CONVERSATION.encode("utf-8"))}
+    assert [turn.conversation_text for turn in agent.turns] == [EARLIER_CONVERSATION]
+    assert [(seen.call.new, seen.call.title) for seen in runner.calls] == [(False, "")]  # a follow-up: neither --new nor --title
+
+
+def test_chat__when_a_conversation_file_is_on_disk_but_not_in_head__then_it_is_neither_shown_nor_continued(owner_project):
+    turn_on(owner_project)
+    uncommitted = owner_project.memory_dir / "conversations" / OWNER_QUESTION / f"{EARLIER_STAMP}.md"
+    uncommitted.parent.mkdir(parents=True)
+    uncommitted.write_text(EARLIER_CONVERSATION)
+    clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
+    page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
+
+    shown = page.read(OWNER_QUESTION).json()["conversation"]
+    continued = page.send(OWNER_QUESTION, FOLLOW_UP)
+
+    assert (shown, continued.status_code, continued.json().get("reason"), agent.turns, runner.calls) == (None, 400, "form", [], [])
+
+
+def test_chat_read__when_the_api_s_process_holds_the_owner_key__then_its_git_reads_of_head_run_without_it(
+    owner_project, git_environ, tmp_path, monkeypatch
+):
+    turn_on(owner_project)
+    commit_conversation(owner_project, git_environ, OWNER_QUESTION, EARLIER_STAMP, EARLIER_CONVERSATION)
+    calls = tmp_path / "git-calls"
+    real_git = shutil.which("git")
+    assert real_git is not None, "git is not on this machine's PATH"
+    shim = tmp_path / "shim" / "git"
+    shim.parent.mkdir()
+    shim.write_text(KEY_NOTING_GIT.format(key=KEY_NAME, calls=shlex.quote(str(calls)), real_git=shlex.quote(real_git)))
+    shim.chmod(EXECUTABLE_MODE)
+    monkeypatch.setenv("PATH", f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
+    clock = MovableClock()
+
+    shown = chat_page(chat_app(owner_project, ScriptedAgent(), clock=clock), clock).read(OWNER_QUESTION).json()["conversation"] or {}
+
+    chat_reads = [line for line in calls.read_text().splitlines() if "conversations/" in line] if calls.exists() else []
+    assert (shown.get("path"), bool(chat_reads), [line for line in chat_reads if line.startswith(KEY_HELD)]) == (
+        f"conversations/{OWNER_QUESTION}/{EARLIER_STAMP}.md", True, [])

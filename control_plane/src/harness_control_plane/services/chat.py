@@ -10,17 +10,18 @@ import uuid
 from collections.abc import Callable
 
 from harness_control_plane.api.owner_replies import ChatOffReply, ChatOnReply, ChatTurnReply
-from harness_control_plane.chat.transcript import TurnRecord, render_block, title_of, turn_input
+from harness_control_plane.chat.transcript import TurnRecord, newest_conversation, render_block, title_of, turn_input
 from harness_control_plane.owner.attempts import AttemptLog, utc_text
 from harness_control_plane.owner.forms import ChatForm
-from harness_control_plane.owner.refusal import HTTP_CONFLICT, REFUSED_PREFIX, OwnerRefused, Refusal
-from harness_control_plane.services.chat_port import ChatAgent
+from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, REFUSED_PREFIX, OwnerRefused, Refusal
+from harness_control_plane.services.chat_port import ChatAgent, Conversation
 from harness_control_plane.services.memory_port import Kind, MemoryReader, Record
 from harness_control_plane.services.owner_port import ConverseCall, OwnerRunner
 from harness_control_plane.settings import CHAT_OFF_SENTENCE, CHAT_ON, CHAT_ON_LINE, WebSettings, chat_switch_file, chat_switch_in
 
 CHAT_KINDS: frozenset[Kind] = frozenset({"question", "escalation", "decision"})
 CHAT_KIND = "chat"
+NEW_NEEDED = Refusal(status_code=HTTP_BAD_REQUEST, reason="form")  # a turn without `new` needs a conversation in HEAD to go on with
 
 
 class ChatService:
@@ -45,6 +46,9 @@ class ChatService:
         found = (await self.reader.current()).records.get(record_id)
         return found if found is not None and found.kind in CHAT_KINDS else None
 
+    async def newest(self, record_id: str) -> Conversation | None:
+        return await asyncio.to_thread(newest_conversation, self.settings.memory_root, record_id, self.settings.git_timeout_seconds)
+
     async def switch(self) -> ChatOnReply | ChatOffReply:
         """While the chat is off, how to turn it on, and nothing else read; while it is on, the worker's state, with no record bound."""
         if not await self.chat_is_on():
@@ -58,7 +62,7 @@ class ChatService:
             return reply
         if await self.chat_record(record_id) is None:
             return None
-        return reply.model_copy(update={"record_id": record_id})
+        return reply.model_copy(update={"record_id": record_id, "conversation": await self.newest(record_id)})
 
     def off_refusal(self) -> Refusal:
         return Refusal(status_code=HTTP_CONFLICT, reason="chat off", detail=CHAT_OFF_SENTENCE.format(settings_file=self.settings_file()))
@@ -78,9 +82,13 @@ class ChatService:
         return await self.admitted(route, record, form)
 
     async def admitted(self, route: str, record: Record, form: ChatForm) -> ChatTurnReply:
+        conversation = await self.newest(record.id)
+        if not form.new and conversation is None:
+            raise await self.refused(route, record.id, NEW_NEEDED)
+        earlier = "" if form.new or conversation is None else conversation.text
         turn_id = uuid.uuid4().hex
         asked_at = utc_text(self.clock())
-        outcome = await self.agent.run(turn_input(turn_id, record, "", form.text))
+        outcome = await self.agent.run(turn_input(turn_id, record, earlier, form.text))
         block = render_block(TurnRecord(turn_id=turn_id, owner_text=form.text, asked_at=asked_at, ended_at=utc_text(self.clock()),
                                         outcome=outcome))
         call = ConverseCall(record_id=record.id, turn_id=turn_id, body_sha256=hashlib.sha256(block).hexdigest(), new=form.new,
