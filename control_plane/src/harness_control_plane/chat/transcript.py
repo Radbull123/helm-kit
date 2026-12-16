@@ -61,8 +61,8 @@ def record_text(record: Record) -> str:
 
 
 def turn_input(turn_id: str, record: Record, conversation_text: str, owner_text: str) -> TurnInput:
-    """What the session reads for one turn, every text scrubbed again: the record, the conversation so far as memory holds it, which
-    a host write may have added to, and the owner's words."""
+    """What the session reads for one turn, every text scrubbed: the record and the conversation so far as memory holds it, which a
+    host write may have added to, again, and the owner's words for the first time."""
     return TurnInput(turn_id=turn_id, record_text=scrub(record_text(record)), conversation_text=scrub(conversation_text),
                      owner_text=scrub(owner_text))
 
