@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BeforeValidator, DirectoryPath, Field, StringConstraints, field_validator, model_validator
+from pydantic import BeforeValidator, ConfigDict, DirectoryPath, Field, StringConstraints, ValidationError, field_validator, model_validator
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, EnvSettingsSource, JsonConfigSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
 
@@ -32,6 +32,11 @@ ANY_FEATURE_PREFIX = r"[A-Z]{2,6}"
 STANDARD_ID_FAMILIES = r"Q-[a-z0-9][a-z0-9-]*-\d{4,}|D-(?:T|P|CTO|CEO)-\d{4,}|E-\d{4}|EV-[a-z]+-\d{4}|A-[a-z]+-\d{4}"
 PR_NUMBER = r"\d+"
 NOT_AFTER_WORD_OR_AMPERSAND = r"(?<![\w&])"
+ChatSwitch = Literal["on", "off"]
+CHAT_ON: ChatSwitch = "on"
+CHAT_OFF: ChatSwitch = "off"
+CHAT_ON_LINE = '"chat": "on"'
+CHAT_OFF_SENTENCE = "the chat is off; add " + CHAT_ON_LINE + " to {settings_file} and start harness web again"
 
 
 def shown_from_home(path: Path) -> str:
@@ -73,6 +78,28 @@ def require_json_object(settings_file: Path | str | None) -> None:
     text = path.read_text(encoding="utf-8")
     if text.strip() and not isinstance(json.loads(text), dict):
         raise SettingsFileUnreadable(SETTINGS_FILE_NOT_OBJECT.format(path=settings_file))
+
+
+class ChatSwitchFile(FrozenModel):
+    """The one key the chat reads from the settings file, for the API and the worker alike; every other key there is the pane's."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    chat: ChatSwitch = CHAT_OFF
+
+
+def chat_switch_file(state_dir: Path) -> Path:
+    """The switch lives in the settings file harness web makes in the state folder, wherever HARNESS_WEB_SETTINGS_FILE moves the
+    pane's other settings: the worker on the host is given the state folder alone, and both sides must read the one file."""
+    return state_dir / SETTINGS_FILE_NAME
+
+
+def chat_switch_in(settings_file: Path) -> ChatSwitch:
+    """A missing file, or one that is not a JSON object holding "chat": "on", leaves the chat off."""
+    try:
+        return ChatSwitchFile.model_validate_json(settings_file.read_bytes()).chat
+    except (OSError, ValidationError):
+        return CHAT_OFF
 
 
 class EnvWithoutProject(EnvSettingsSource):

@@ -149,6 +149,36 @@ Each write is a preview first. You confirm it within 10 minutes, and it runs onc
 - **Lock:** press Lock in the line under the top bar, on any screen opened at `http://helm-cp.localhost:<port>`; the Unlock screen then says the login has ended. The login ends; the pane keeps running for reading.
 - **Stop:** press Ctrl-C in the terminal that runs `harness web`. Compose stops both containers. A stop ends the login. The next start needs a new code.
 
+## Chat
+
+The chat is a Claude session that works like a lightweight lead for the question, escalation or decision you have open. It knows
+what Helm knows (`harness/ENTRY.md`), has no tool of any kind, and writes nothing itself: each turn, yours and the session's, is
+written into that record's newest conversation in memory by `harness owner converse`, one commit per turn.
+
+### Off until you turn it on
+
+The chat is off until the settings file harness web makes in the project's state folder, `.harness/state/harness-web.json`,
+holds this line, and you start harness web again:
+
+    "chat": "on"
+
+The API and the chat worker read the switch from that file alone. `HARNESS_WEB_SETTINGS_FILE` may move the pane's other settings
+to another file; a `"chat"` line there does not turn the chat on.
+
+### The chat worker
+
+`harness web` starts the chat worker on your machine beside the two containers. Its sentences, on harness web's terminal:
+
+- The chat is off: `the chat is off; add "chat": "on" to <state>/harness-web.json and start harness web again`. Exit 0; the stack
+  starts as usual.
+- A credential that would take the login's place, exit 2:
+  `the chat worker refuses to start: <VARIABLE> is set; the chat runs on the Claude login only, so unset it and start harness web again`.
+  The variables are intake's: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`,
+  `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` and `ANTHROPIC_PROFILE`.
+- An Anthropic profile, exit 2: `the chat worker refuses to start: <home>/.config/anthropic/active_config holds an Anthropic profile,
+  which would outrank the chat's Claude login; remove it or log it out with ant auth logout` (or a file under `configs/`).
+- Running, it writes `<state>/control-pane/chat/worker.alive`, holding its process id, every 5 seconds.
+
 ## Several panes, one per project
 
 Each project runs its own Control Plane from its own `harness/` copy. Each has its own memory, key, log and settings, because it takes them from its own project. Each runs as a compose project of its own, `helm-cp-<folder>-<checksum>`, so one project's `harness web` never replaces another's containers. A second project must take other ports:
