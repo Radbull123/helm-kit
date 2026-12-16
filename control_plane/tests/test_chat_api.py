@@ -238,3 +238,22 @@ def test_chat_read__when_the_api_s_process_holds_the_owner_key__then_its_git_rea
     chat_reads = [line for line in calls.read_text().splitlines() if "conversations/" in line] if calls.exists() else []
     assert (shown.get("path"), bool(chat_reads), [line for line in chat_reads if line.startswith(KEY_HELD)]) == (
         f"conversations/{OWNER_QUESTION}/{EARLIER_STAMP}.md", True, [])
+
+
+CONVERSATION_LIMIT, BLOCK_LIMIT = 262_144, 65_536  # written out, so a changed constant in the code goes red here
+
+
+@pytest.mark.parametrize(("size", "expected"), [
+    pytest.param(CONVERSATION_LIMIT - BLOCK_LIMIT, (200, None, 1, 1), id="a whole block's room left"),
+    pytest.param(CONVERSATION_LIMIT - BLOCK_LIMIT + 1, (409, "conversation full", 0, 0), id="one byte less room than a block"),
+])
+def test_chat_turn__when_a_block_could_take_the_conversation_past_262144_bytes__then_it_is_refused_before_any_session(
+    owner_project, git_environ, size, expected
+):
+    turn_on(owner_project)
+    commit_conversation(owner_project, git_environ, OWNER_QUESTION, EARLIER_STAMP, "x" * size)
+    clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
+
+    reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, FOLLOW_UP)
+
+    assert (reply.status_code, reply.json().get("reason"), len(agent.turns), len(runner.calls)) == expected

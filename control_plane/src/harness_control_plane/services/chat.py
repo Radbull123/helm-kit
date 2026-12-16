@@ -10,7 +10,8 @@ import uuid
 from collections.abc import Callable
 
 from harness_control_plane.api.owner_replies import ChatOffReply, ChatOnReply, ChatTurnReply
-from harness_control_plane.chat.transcript import TurnRecord, newest_conversation, render_block, title_of, turn_input
+from harness_control_plane.chat.transcript import (BLOCK_LIMIT_BYTES, CONVERSATION_LIMIT_BYTES, TurnRecord, newest_conversation,
+                                                  render_block, title_of, turn_input)
 from harness_control_plane.owner.attempts import AttemptLog, utc_text
 from harness_control_plane.owner.forms import ChatForm
 from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, REFUSED_PREFIX, OwnerRefused, Refusal
@@ -22,6 +23,8 @@ from harness_control_plane.settings import CHAT_OFF_SENTENCE, CHAT_ON, CHAT_ON_L
 CHAT_KINDS: frozenset[Kind] = frozenset({"question", "escalation", "decision"})
 CHAT_KIND = "chat"
 NEW_NEEDED = Refusal(status_code=HTTP_BAD_REQUEST, reason="form")  # a turn without `new` needs a conversation in HEAD to go on with
+CONVERSATION_FULL = Refusal(status_code=HTTP_CONFLICT, reason="conversation full",
+                            detail="this conversation is full; start a new conversation on this record")
 
 
 class ChatService:
@@ -85,6 +88,8 @@ class ChatService:
         conversation = await self.newest(record.id)
         if not form.new and conversation is None:
             raise await self.refused(route, record.id, NEW_NEEDED)
+        if not form.new and conversation is not None and conversation.size_bytes + BLOCK_LIMIT_BYTES > CONVERSATION_LIMIT_BYTES:
+            raise await self.refused(route, record.id, CONVERSATION_FULL)
         earlier = "" if form.new or conversation is None else conversation.text
         turn_id = uuid.uuid4().hex
         asked_at = utc_text(self.clock())

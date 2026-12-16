@@ -910,7 +910,7 @@ export interface components {
              * Reason
              * @description The owner check that refused the request; only an owner route sends it.
              */
-            reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli" | "chat off") | null;
+            reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli" | "chat off" | "conversation full") | null;
             /** Status */
             status: number;
             /** Title */

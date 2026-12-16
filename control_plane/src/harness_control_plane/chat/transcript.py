@@ -14,6 +14,7 @@ from harness_control_plane.services.chat_port import ChatOutcome, Conversation, 
 from harness_control_plane.services.memory_port import Record
 
 BLOCK_LIMIT_BYTES = 65_536
+CONVERSATION_LIMIT_BYTES = 262_144
 REPLY_CUT_MARK = "[reply cut]"
 TITLE_MAX_CHARACTERS = 120
 ANSWERED = "answered"
