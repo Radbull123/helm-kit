@@ -29,7 +29,7 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.forms import ChatForm
 from harness_control_plane.services.chat import ChatService
-from harness_control_plane.services.chat_port import TurnInput
+from harness_control_plane.services.chat_port import ChatOutcome, TurnInput
 from harness_control_plane.settings import WebSettings
 
 WORKER = [sys.executable, "-I", "-m", "harness_control_plane.chat.worker"]
@@ -143,7 +143,7 @@ TURN = TurnInput(turn_id="3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7", record_text=f"# {OW
                  conversation_text="", owner_text=QUESTION)
 
 
-def handed_over(chat_dir: Path, turn: TurnInput) -> object:
+def handed_over(chat_dir: Path, turn: TurnInput) -> ChatOutcome:
     """One turn through the real queue, bounded, so a worker that stopped serving fails the case instead of hanging it."""
     return in_own_loop(asyncio.wait_for(HostWorkerAgent(chat_dir).run(turn), HOLD_SECONDS))
 
