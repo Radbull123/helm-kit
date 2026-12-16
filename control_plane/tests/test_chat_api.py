@@ -5,17 +5,21 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
 from control_plane.tests.chat_runs import NOT_FOUND, UNKNOWN_RECORD, ScriptedAgent, chat_app, chat_page, turn_on
-from control_plane.tests.owner_memory import OWNER_QUESTION, VERDICT_ON
+from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, ROADMAP, memory_locations
+from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, VERDICT_ON
 from control_plane.tests.owner_runs import MovableClock, owner_key_set, owner_project  # noqa: F401 - a fixture registers by being imported
 from harness_control_plane.layout import ProjectLocations
+from kit.tests.helm_kit_runs import make_repo
 
 pytestmark = pytest.mark.usefixtures("owner_key_set")
 
 CHAT_ON_LINE = '"chat": "on"'  # written out, so a changed line in the code goes red here
+A_FEATURE = ROADMAP["features"][0]["id"]  # a task the memory holds, of a kind the chat does not take
 
 
 @pytest.mark.parametrize("record_id", [OWNER_QUESTION, None], ids=["the read for a record", "the bare read, no record bound"])
@@ -63,10 +67,18 @@ def test_chat_read__when_the_chat_is_on__then_it_answers_for_a_decision_or_no_re
     assert (reply.status_code, reply.json()) == (200, {"chat": "on", "record_id": record_id, "worker": "missing", "conversation": None})
 
 
-def test_chat_read__when_the_record_is_none_the_chat_takes__then_it_is_not_found(owner_project):
-    turn_on(owner_project)
+@pytest.fixture
+def owner_project_with_a_feature(tmp_path: Path, git_environ: dict[str, str]) -> ProjectLocations:
+    """The owner's memory with a roadmap beside it, so it holds a record of a kind the chat does not take."""
+    workspace = tmp_path / "project"
+    return memory_locations(workspace, make_repo(workspace / MEMORY_FOLDER, git_environ, OWNER_MEMORY_FILES | MEMORY_FILES))
+
+
+@pytest.mark.parametrize("record_id", [UNKNOWN_RECORD, A_FEATURE], ids=["an id in no memory", "a feature the memory holds"])
+def test_chat_read__when_the_record_is_none_the_chat_takes__then_it_is_not_found(owner_project_with_a_feature, record_id):
+    turn_on(owner_project_with_a_feature)
     clock = MovableClock()
 
-    reply = chat_page(chat_app(owner_project, ScriptedAgent(), clock=clock), clock).read(UNKNOWN_RECORD)
+    reply = chat_page(chat_app(owner_project_with_a_feature, ScriptedAgent(), clock=clock), clock).read(record_id)
 
     assert (reply.status_code, reply.json()) == (404, NOT_FOUND)
