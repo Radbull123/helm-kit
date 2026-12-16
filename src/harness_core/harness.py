@@ -110,6 +110,7 @@ PROVENANCES = ("user-confirmed", "observed", "hypothesis")
 # Taken off the plan by the owner's decision: on no board, counted toward no iteration.
 RETIRED_STATUS = "retired"
 FEATURE_STATUSES = ("pending", "in_progress", "blocked", "done", RETIRED_STATUS)
+OPEN_FEATURE_STATUSES = ("pending", "in_progress", "blocked")
 QUESTION_KINDS = ("info", "decision", "authorization")
 QUESTION_STATUSES = ("open", "partial", "answered")
 OPEN_QUESTION_STATUSES = ("open", "partial")
@@ -3686,6 +3687,9 @@ def build_claim(memory: Memory, module: str, args: argparse.Namespace) -> Record
 
 # ---------------------------------------------------------------- views
 
+# The outbox notes that carry an answer a lead files in qa.md.
+ANSWER_NOTE_SUFFIXES = (".answered.md", ".corrected.md")
+
 
 def with_why(text: str, fields: dict) -> str:
     return f"{text} (why: {one_line(fields['why'])})" if fields.get("why") else text
@@ -3695,6 +3699,24 @@ def action_line(action: RecordFile) -> str:
     fields = action.fields
     outcome_note = f" (outcome of {fields['outcome_of']})" if fields.get("outcome_of") else ""
     return f"- {action.record_id} {fields.get('kind')} → {fields.get('target')}: **{fields.get('status')}**{outcome_note}"
+
+
+def open_actions(memory: Memory, module: str, status: str) -> list[RecordFile]:
+    """The module's actions in `status` with no outcome recorded yet."""
+    actions = memory.module_records(module, "actions")
+    closed_ids = outcomes_of(actions).keys()
+    return [action for action in actions if action.record_id not in closed_ids and action.fields.get("status") == status]
+
+
+def unfiled_answers(memory: Memory, module: str) -> list[Path]:
+    """Answered and corrected outbox notes whose record has no block in the module's qa.md yet."""
+    outbox = memory.outbox_dir(module)
+    if not outbox.is_dir():
+        return []
+    filed = {record_id for record_id, _ in qa_blocks(memory, module)}
+    return sorted(
+        path for suffix in ANSWER_NOTE_SUFFIXES for path in outbox.glob(f"*{suffix}") if path.name.removesuffix(suffix) not in filed
+    )
 
 
 def live_decisions(memory: Memory, module: str) -> list[RecordFile]:
@@ -3750,9 +3772,14 @@ def lead_answer_lines(memory: Memory, module: str) -> list[str]:
     return [f"## Lead answers awaiting {OWNER_NAME} (§10) ({len(rows)})", "", explanation, "", *table, ""]
 
 
+def module_held_defaults(memory: Memory, module: str) -> list[RecordFile]:
+    """The held defaults a module's view lists: helm's lists every team's."""
+    return [question for question in held_defaults(memory) if module == HELM_MODULE or question.fields.get("from") == module]
+
+
 def held_default_lines(memory: Memory, module: str) -> list[str]:
     """Fenced P2/P3 defaults the team must not act on until the owner's digest ok; helm's view shows every team's."""
-    held = [question for question in held_defaults(memory) if module == HELM_MODULE or question.fields.get("from") == module]
+    held = module_held_defaults(memory, module)
     rows = []
     for question in held:
         decision_id = str(question.fields.get(LEAD_ANSWER_FIELD))
@@ -3804,11 +3831,8 @@ def lead_settled_lines(memory: Memory, module: str) -> list[str]:
 def render_status(memory: Memory, module: str, reminder: str | None = None) -> str:
     roadmap = memory.roadmap(module)
     evidence = memory.module_records(module, "evidence")
-    actions = memory.module_records(module, "actions")
-    closed_ids = outcomes_of(actions).keys()
-    open_actions = [action for action in actions if action.record_id not in closed_ids]
-    requested = [action for action in open_actions if action.fields.get("status") == "requested"]
-    uncertain = [action for action in open_actions if action.fields.get("status") == "uncertain"]
+    requested = open_actions(memory, module, "requested")
+    uncertain = open_actions(memory, module, "uncertain")
     questions = open_questions(memory, module)
     decisions = live_decisions(memory, module)
     outbox = sorted(memory.outbox_dir(module).glob("*.md")) if memory.outbox_dir(module).is_dir() else []
@@ -3884,6 +3908,22 @@ def render_status(memory: Memory, module: str, reminder: str | None = None) -> s
         "",
         *([action_line(action) for action in uncertain] or ["None."]),
         "",
+    ]
+    return "\n".join(lines)
+
+
+def render_quiet_status(memory: Memory, module: str) -> str:
+    """Counts of what is open in the module, so a tick reads a few lines; the question, held-default and action counts are the full view's own lists."""
+    statuses = [feature.get("status") for feature in memory.roadmap(module).features]
+    lines = [
+        f"# Module: {module} (quiet)",
+        "Open features: " + ", ".join(f"{statuses.count(status)} {status}" for status in OPEN_FEATURE_STATUSES),
+        f"Open questions: {len(open_questions(memory, module))}",
+        f"Outbox answers not filed in qa.md: {len(unfiled_answers(memory, module))}",
+        f"Held defaults awaiting {OWNER_NAME}'s ok: {len(module_held_defaults(memory, module))}",
+        f"Actions not settled (requested): {len(open_actions(memory, module, 'requested'))}",
+        f"Uncertain actions: {len(open_actions(memory, module, 'uncertain'))}",
+        f"Full view: harness status {module}",
     ]
     return "\n".join(lines)
 
@@ -6800,6 +6840,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     status_cmd = commands.add_parser("status", help="print a module's view: roadmap, open questions, outbox, decisions, actions")
     status_cmd.add_argument("module")
+    status_cmd.add_argument(
+        "--quiet", action="store_true",
+        help="print counts only: open features by status, open questions, unfiled outbox answers, held defaults, requested and uncertain actions",
+    )
 
     labels_cmd = commands.add_parser("labels", help="print every feature label and every question and decision tag in use, with how many records carry it; writes nothing")
     labels_cmd.add_argument("module", nargs="?", help="only this module's features, questions and decisions")
@@ -7118,7 +7162,8 @@ def main(argv: list[str]) -> int:
     elif command == "task":
         refuse_task_command()
     elif command == "status":
-        print(render_status(memory, memory.require_module(args.module)))
+        module = memory.require_module(args.module)
+        print(render_quiet_status(memory, module) if args.quiet else render_status(memory, module))
     elif command == "handoff":
         module = memory.require_module(args.module)
         print(render_status(memory, module, reminder=f"Append this session's progress block to modules/{module}/progress.md (STANDARD §6.11); the Stop hook checks it."))

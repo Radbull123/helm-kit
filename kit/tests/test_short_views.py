@@ -12,7 +12,10 @@ from pathlib import Path
 import pytest
 
 from kit.tests.helm_kit_runs import git_lines
-from kit.tests.roadmap_runs import MEMORY_FOLDER, MODULE, OWNER, decision_file, harness_project, memory_files, run_harness
+from kit.tests.roadmap_runs import (
+    MEMORY_FOLDER, MODULE, OTHER_MODULE, OWNER, decision_file, feature, harness_project, memory_files, question_file, roadmap,
+    roadmap_text, run_harness,
+)
 
 # 350 characters, one of them a pipe the table escapes: kept whole.
 KEPT_TITLE = "Invoices | kept whole " + "k" * 328
@@ -39,6 +42,25 @@ INDEX_HEADER = (
     "| Id | Date | Modules | Category | Status | Decision in one line |\n"
     "|---|---|---|---|---|---|\n"
 )
+QUIET_FILES = {
+    f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([
+        feature("BIL-001"), feature("BIL-002", status="in_progress"), feature("BIL-003", status="done"), feature("BIL-004", status="retired"),
+    ])),
+    # Q-billing-0001 from memory_files is open; this one is open too, and holds a default until the owner's ok.
+    "inbox/helm/Q-billing-0002.md": question_file("Q-billing-0002", MODULE, "").replace(
+        "status: open\n", "status: open\nheld_until: owner-ok\nlead_answer: D-T-0001\n"
+    ),
+    "inbox/helm/archive/Q-billing-0003.md": question_file("Q-billing-0003", MODULE, "").replace("status: open", "status: answered"),
+    f"outbox/{MODULE}/Q-billing-0004.answered.md": "---\nquestion: Q-billing-0004\n---\nThe count starts in 2020.\n",
+    f"outbox/{MODULE}/Q-billing-0005.answered.md": "---\nquestion: Q-billing-0005\n---\nThe count starts in 2021.\n",
+    f"modules/{MODULE}/qa.md": f"# {MODULE} Q&A\n\n## Q-billing-0005 · 2026-01-10\n- **Question:** Which year starts the count?\n",
+    f"modules/{MODULE}/actions/A-billing-0001.md": "---\nid: A-billing-0001\nkind: deploy\ntarget: staging\nstatus: requested\n---\n",
+    f"modules/{MODULE}/actions/A-billing-0002.md": "---\nid: A-billing-0002\nkind: deploy\ntarget: production\nstatus: uncertain\n---\n",
+    f"modules/{MODULE}/actions/A-billing-0003.md": "---\nid: A-billing-0003\nkind: notify\ntarget: finance\nstatus: requested\n---\n",
+    f"modules/{MODULE}/actions/A-billing-0004.md": (
+        "---\nid: A-billing-0004\nkind: notify\ntarget: finance\nstatus: succeeded\noutcome_of: A-billing-0003\n---\n"
+    ),
+}
 
 
 def section(view: str, heading: str) -> str:
@@ -139,3 +161,30 @@ def test_doctor__when_the_index_differs_from_the_rendering_only_in_its_last_colu
     findings = index_findings(stale.stdout)
     assert len(findings) == 1 and findings[0].startswith("WARNING") and "decide" in findings[0], stale.stdout
     assert stale.stdout.splitlines()[-1] == fresh.stdout.splitlines()[-1], (fresh.stdout, stale.stdout)
+
+
+@pytest.mark.parametrize(
+    ("module", "counts"),
+    [
+        pytest.param(MODULE, ["1 pending, 1 in_progress, 0 blocked", "2", "1", "1", "1", "1"], id="one open and one settled item of each kind"),
+        pytest.param(OTHER_MODULE, ["1 pending, 0 in_progress, 0 blocked", "0", "0", "0", "0", "0"], id="no outbox, qa.md or actions"),
+    ],
+)
+def test_status_quiet__when_a_module_holds_open_and_settled_items__then_it_prints_only_the_counts_of_what_is_open(
+    tmp_path, git_environ, module, counts
+):
+    project = harness_project(tmp_path, git_environ, memory_files(QUIET_FILES))
+
+    shown = run_harness(project, git_environ, ["status", module, "--quiet"])
+
+    features, questions, unfiled, held, requested, uncertain = counts
+    assert (shown.exit_code, shown.stdout) == (0, "\n".join([
+        f"# Module: {module} (quiet)",
+        f"Open features: {features}",
+        f"Open questions: {questions}",
+        f"Outbox answers not filed in qa.md: {unfiled}",
+        f"Held defaults awaiting Anna's ok: {held}",
+        f"Actions not settled (requested): {requested}",
+        f"Uncertain actions: {uncertain}",
+        f"Full view: harness status {module}",
+    ]) + "\n"), shown
