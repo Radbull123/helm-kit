@@ -33,7 +33,9 @@ from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, 
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, VERDICT_ON
 from control_plane.tests.owner_runs import HOLD_SECONDS, MovableClock, attempt_results, owner_key_set, owner_project  # noqa: F401 - a fixture registers by being imported
 from harness_control_plane.layout import ProjectLocations
+from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.keys import KEY_NAME
+from harness_control_plane.services.chat_port import ChatOutcome
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, make_repo
 
 pytestmark = pytest.mark.usefixtures("owner_key_set")
@@ -282,3 +284,40 @@ def test_chat_turn__when_another_turn_s_session_or_write_still_runs__then_it_is_
     assert (second.status_code, second.json().get("reason"), first_reply.status_code) == (409, "turn running", 200)
     assert ([turn.owner_text for turn in agent.turns], [seen.call.turn_id for seen in runner.calls]) == (
         [QUESTION], [first_reply.json()["turn_id"]])
+
+
+EMAIL = "mira.example@example.test"  # invented
+TOKEN = "sk-a1b2c3d4e5f6g7h8"  # a key's shape, invented
+PHONE = "+380 44 123 4567"  # invented
+
+
+class Planted(FrozenModel):
+    """Where a case puts its secret: the owner's words, the session's reply, or a conversation memory already holds."""
+
+    words: str
+    reply: str = ANSWER
+    new: bool = True
+    in_memory: str | None = None
+
+
+@pytest.mark.parametrize(("planted", "secret", "label"), [
+    pytest.param(Planted(words=f"{QUESTION}\nWrite to {EMAIL} about it."), EMAIL, "[email]", id="an address in the owner's words"),
+    pytest.param(Planted(words=QUESTION, reply=f"Use {TOKEN} for that."), TOKEN, "[token]", id="a key in the session's reply"),
+    pytest.param(Planted(words=f"Call {PHONE} about it"), PHONE, "[phone]", id="a phone number in the words that name the conversation"),
+    pytest.param(Planted(words=FOLLOW_UP, new=False, in_memory=f"Earlier: write to {EMAIL}.\n"), EMAIL, "[email]",
+                 id="an address in the conversation memory holds"),
+])
+def test_chat_turn__when_text_holds_what_the_scrubber_replaces__then_no_copy_reaches_the_session_or_harness_owner_converse(
+    owner_project, git_environ, planted, secret, label
+):
+    turn_on(owner_project)
+    if planted.in_memory is not None:
+        commit_conversation(owner_project, git_environ, OWNER_QUESTION, EARLIER_STAMP, planted.in_memory)
+    clock, runner = MovableClock(), ScriptedConverseRunner()
+    agent = ScriptedAgent(outcome=ChatOutcome(status="answered", text=planted.reply))
+
+    chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, planted.words, new=planted.new)
+
+    (turn,), (sent,) = agent.turns, runner.calls
+    crossed = [turn.record_text, turn.conversation_text, turn.owner_text, sent.call.title, sent.body.decode("utf-8")]
+    assert (any(secret in text for text in crossed), any(label in text for text in crossed)) == (False, True)

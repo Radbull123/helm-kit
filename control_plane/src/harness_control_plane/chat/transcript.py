@@ -61,8 +61,10 @@ def record_text(record: Record) -> str:
 
 
 def turn_input(turn_id: str, record: Record, conversation_text: str, owner_text: str) -> TurnInput:
-    """What the session reads for one turn: the record, the conversation so far as memory holds it, and the owner's words."""
-    return TurnInput(turn_id=turn_id, record_text=record_text(record), conversation_text=conversation_text, owner_text=owner_text)
+    """What the session reads for one turn, every text scrubbed again: the record, the conversation so far as memory holds it, which
+    a host write may have added to, and the owner's words."""
+    return TurnInput(turn_id=turn_id, record_text=scrub(record_text(record)), conversation_text=scrub(conversation_text),
+                     owner_text=scrub(owner_text))
 
 
 def git_environment() -> dict[str, str]:

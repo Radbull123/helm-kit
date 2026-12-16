@@ -183,8 +183,9 @@ A `HARNESS_WEB_CHAT` variable does not turn it on either: the chat worker on the
 
 `POST /api/owner/chat/<id>/turns` passes the owner gate as every owner POST does, except that its body may be up to 16 384 bytes;
 every other owner POST keeps 8192. It takes the form fields `csrf`, `text` (1 to 2000 characters, not all blank) and, to start a
-new conversation on the record, `new=1`. It hands the turn to the session, renders one turn block (your words and the session's
-ending, scrubbed, at most 65 536 bytes), and runs `harness owner converse` with it. Without new=1 the turn goes on with the
+new conversation on the record, `new=1`. It hands the turn to the session (your words, the record and the conversation so far,
+each scrubbed), renders one turn block (your words and the session's ending, scrubbed, at most 65 536 bytes), and runs
+`harness owner converse` with it. Without new=1 the turn goes on with the
 record's newest conversation as HEAD holds it, which is also what the session is given as "the conversation so far"; a record
 with none in HEAD needs new=1 (400 form without it). The pane reads HEAD with git under PATH, HOME and LANG alone, never the
 owner key.
