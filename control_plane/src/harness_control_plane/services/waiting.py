@@ -22,7 +22,7 @@ AUTHORIZATION_KIND = "authorization"
 HELM_QUESTION_PREFIX = "Q-helm-"
 HELD_UNTIL_OK = "owner-ok"
 OPEN_ESCALATION = "open"
-# A feature in either of these states keeps what belongs to it off Waiting for you; its status alone decides.
+# A feature in either of these states does not keep what belongs to it on Waiting for you; another live ticket still can.
 ON_HOLD_STATUSES = frozenset({"pending", RETIRED_STATUS})
 # The reasons whose reply is a verdict on the bound decision rather than an answer to the question.
 VERDICT_REASONS: frozenset[WaitingReason] = frozenset({"held-default", "decision"})
