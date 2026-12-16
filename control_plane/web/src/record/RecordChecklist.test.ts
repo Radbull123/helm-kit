@@ -37,6 +37,7 @@ beforeEach(() => {
   sent.answers.set(SETTINGS_PATH, { pr_url_base: null, pr_repo_name: 'invoices' });
   sent.answers.set(`/api/tasks/${TASK_ID}`, reply('task', {}, { id: TASK_ID, checklist: [PASSED, FOLDED] }));
   sent.answers.set(`/api/decisions/${DECISION_ID}`, reply('decision', {}, { id: DECISION_ID }));
+  for (const id of [TASK_ID, DECISION_ID]) sent.answers.set(`/api/waiting/decides/${id}`, { decides: false });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -47,8 +48,9 @@ async function openPage(path: string): Promise<VueWrapper> {
   return mount(RouterView, { global });
 }
 
-// A record's own address has its collection and id; the frame's reads (settings, waiting, access) have one segment.
-const RECORD_ADDRESS = /^\/api\/[^/]+\/[^/?]+/;
+// A record's own address has its collection and id; the frame's reads (settings, waiting, access) have one segment, and the
+// page's decides read, though shaped like a record's, sits under waiting.
+const RECORD_ADDRESS = /^\/api\/(?!waiting\/)[^/]+\/[^/?]+/;
 
 function recordReads(): readonly string[] {
   return sent.addresses.filter((address) => RECORD_ADDRESS.test(address));

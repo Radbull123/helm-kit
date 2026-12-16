@@ -1,9 +1,7 @@
-// What the reply form may offer for a target, whether a record has anything to offer while the server cannot be asked, the exact
-// fields each choice posts and the rows its confirm step shows: the server's rules, read here in one place.
+// What the reply form may offer for a target, the exact fields each choice posts and the rows its confirm step shows: the server's
+// rules, read here in one place.
 import type { CliPreview, CliResult, PreviewForm, ReplyTargetReply } from '../api/owner';
-import type { RecordSummary, WaitingEntry } from '../api/resources';
 import type { components } from '../api/types.gen';
-import { isOpenQuestion } from '../lists/recordGroups';
 
 type AnswerForm = components['schemas']['AnswerForm'];
 type VerdictForm = components['schemas']['VerdictForm'];
@@ -78,11 +76,4 @@ export function previewRows(target: ReplyTargetReply, choice: ReplyChoice, resul
     ...lists.filter((row) => row.value !== ''),
     { name: 'Files', value: said.files.join(LIST_SEPARATOR) },
   ];
-}
-
-/** owner_target's admission rule (services/waiting.py), written again here: used only to say why there is no form while the
- * server cannot be asked; once it can, its target read alone decides. An escalation is open too, hence the kind. */
-export function ownerDecides(record: RecordSummary, waiting: readonly WaitingEntry[]): boolean {
-  return waiting.some((entry) => entry.record.id === record.id || entry.bound.id === record.id)
-    || (record.kind === 'question' && isOpenQuestion(record));
 }

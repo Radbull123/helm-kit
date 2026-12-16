@@ -135,6 +135,11 @@ class WaitingReply(FrozenModel):
     items: list[WaitingEntry]
 
 
+class OwnerDecidesReply(FrozenModel):
+    decides: bool = Field(description="Whether an owner reply would bind to the record, by the reply guard's own rule, whether or not "
+                                      "Waiting for you lists it.")
+
+
 class ReloadFailureReply(FrozenModel):
     at: datetime
     error: str = Field(description="The type of the error the re-read ended with.")

@@ -85,7 +85,9 @@ REPLACED_DECISION = f"D-T-9002 {SECRET}"  # the decision a correction replaces, 
 # A front-matter key is only [a-z_], so no email fits there: an invented key-shaped token, which the scrub replaces with [token].
 KEY_SECRET = "pk_" + "inventedkey" * 2
 BOARD_MODULE = "shipping"  # a second roadmap, so its planted feature id shows in the tasks of a second module
-SCRUB_BOARD_ROADMAP = {"module": BOARD_MODULE, "features": [{"id": f"SHP-901 {SECRET}", "title": "Ship the invoice", "status": "pending"}]}
+SCRUB_BOARD_ROADMAP = {"module": BOARD_MODULE, "features": [
+    {"id": f"SHP-901 {SECRET}", "title": "Ship the invoice", "status": "pending"},
+    {"id": "SHP-902", "title": "Ship the reminder", "status": "in_progress"}]}  # the feature the waiting items below stand on
 SCRUB_MEMORY_FILES = {
     "STANDARD.md": "# STANDARD\n",
     f"modules/{MODULE}/roadmap.json": json.dumps(SCRUB_ROADMAP) + "\n",
@@ -126,11 +128,15 @@ SCRUB_MEMORY_FILES = {
         "recorded_at": "2026-03-03T10:00:00Z", "recorded_by": "claude-code", "source": "review"}, ""),
     f"modules/{MODULE}/actions/A-billing-9001.md": record_text({"id": "A-billing-9001", "kind": "send", "target": "invoice",
         "status": "succeeded", "recorded_at": "2026-03-04T08:00:00Z", "recorded_by": SECRET, "source": "log"}, ""),  # 20 recorded_by
-    "inbox/helm/Q-billing-9004.md": record_text({"id": "Q-billing-9004", "status": "open", "module": MODULE, "tags": "[owner]",
+    "inbox/helm/Q-billing-9004.md": record_text({"id": "Q-billing-9004", "status": "open", "module": MODULE, "tags": "[owner]", "feature": "SHP-902",
         "recorded_at": "2026-03-01T13:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
         f"# Q-billing-9004 · Who gets the reminder?\n\n## Question\nWhich desk?\n\n"
         f"## Options the team sees\nAsk {SECRET}, or ask the desk.\n"),  # 24 a waiting question's options
-    "escalations/E-9002.md": record_text({"id": "E-9002", "status": "open",
+    # An open question no reason holds by itself: E-9002 shows it, and the feature it names is in progress.
+    "inbox/helm/Q-billing-9005.md": record_text({"id": "Q-billing-9005", "status": "open", "module": MODULE, "feature": "SHP-902",
+        "recorded_at": "2026-03-01T13:30:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
+        "# Q-billing-9005 · Which desk is asked?\n\n## Question\nWhich desk?\n"),
+    "escalations/E-9002.md": record_text({"id": "E-9002", "status": "open", "question": "Q-billing-9005",
         "recorded_at": "2026-03-01T14:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
         f"# E-9002 · Which desk answers?\n\n## Options\nThe desk, or the owner.\n\n## Recommendation\nWrite to {SECRET}.\n"),  # 25 a waiting escalation's recommendation
 }
