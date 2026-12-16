@@ -7,9 +7,10 @@ real one, and the caller would route work on it.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
-from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+from claude_agent_sdk import ClaudeAgentOptions, Message, ResultMessage
 from pydantic import BaseModel, ValidationError
 
 from .schema import Research, Task, Triage
@@ -27,24 +28,25 @@ RESEARCH_MAX_TURNS = 15
 RESEARCH_TOOLS = ["Grep", "Glob", "Read"]
 BRIEF = "The work:\n{task}\n\nWhat would make the work accepted:\n{acceptance}"
 NO_VERDICT = "{model} gave no usable {what} ({reason}); classify it again, and pick the model by hand if it keeps happening."
+type Ask = Callable[..., AsyncIterator[Message]]  # the SDK's `query`, or a scripted stand-in in a test
 
 
 class AnswerRefused(Exception):
     """The model did not answer, so there is no verdict to be had and none is invented."""
 
 
-async def triage(task: Task) -> Triage:
+async def triage(task: Task, ask: Ask) -> Triage:
     """Judgement and effort, from the brief alone: no tools, one turn."""
-    return await consult(task, "triage.md", Triage)
+    return await consult(task, "triage.md", Triage, ask)
 
 
-async def research(task: Task, root: Path) -> Research:
+async def research(task: Task, root: Path, ask: Ask) -> Research:
     """What the project already holds for the work, found by searching `root` read-only."""
-    return await consult(task, "research.md", Research, tools=RESEARCH_TOOLS, root=root)
+    return await consult(task, "research.md", Research, ask, tools=RESEARCH_TOOLS, root=root)
 
 
 async def consult[Answer: BaseModel](
-    task: Task, prompt: str, shape: type[Answer], tools: list[str] | None = None, root: Path | None = None
+    task: Task, prompt: str, shape: type[Answer], ask: Ask, tools: list[str] | None = None, root: Path | None = None
 ) -> Answer:
     """Ask Haiku one prompt about one brief and return its answer in `shape`, or refuse; never a guess."""
     options = ClaudeAgentOptions(
@@ -63,7 +65,7 @@ async def consult[Answer: BaseModel](
     what = shape.__name__.lower()
     result: ResultMessage | None = None
     try:
-        async for message in query(prompt=BRIEF.format(task=task.task, acceptance=task.acceptance), options=options):
+        async for message in ask(prompt=BRIEF.format(task=task.task, acceptance=task.acceptance), options=options):
             if isinstance(message, ResultMessage):
                 result = message
     except Exception as error:

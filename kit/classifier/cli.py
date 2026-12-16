@@ -12,8 +12,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
+from claude_agent_sdk import query
+
 from . import classify
-from .call import AnswerRefused
+from .call import AnswerRefused, Ask
 from .schema import INPUT_FIELDS, InputRefused, read_task
 
 EXIT_OK = 0
@@ -27,7 +29,7 @@ NOT_JSON = "the task input is not JSON ({error}); give one JSON object with " + 
 NOT_AN_OBJECT = f"the task input is not a JSON object; give one object with {INPUT_FIELDS}."
 
 
-def main(argv: Sequence[str], stdin: TextIO, stdout: TextIO, stderr: TextIO) -> int:
+def main(argv: Sequence[str], stdin: TextIO, stdout: TextIO, stderr: TextIO, ask: Ask = query) -> int:
     """Read one task, print one verdict, and say on stderr why when there is none."""
     try:
         root = project_root(argv)
@@ -37,7 +39,7 @@ def main(argv: Sequence[str], stdin: TextIO, stdout: TextIO, stderr: TextIO) -> 
             raise InputRefused(NOT_JSON.format(error=error)) from error
         if not isinstance(raw, dict):
             raise InputRefused(NOT_AN_OBJECT)
-        verdict, found = classify(read_task(raw), root)
+        verdict, found = classify(read_task(raw), root, ask)
     except InputRefused as refusal:
         print(refusal, file=stderr)
         return EXIT_REFUSED
