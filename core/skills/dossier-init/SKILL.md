@@ -26,7 +26,7 @@ A module's dossier is the first file every team session reads (STANDARD §11). T
 - No secret, credential, personal data or real customer data (identifiers, account details, amounts). Name where a value lives instead.
 
 ## Steps
-1. **Read** `<root>/STANDARD.md` §6.8–§6.11 and `standard/templates/` (dossier, domain/INDEX, 01-glossary, flow file, roadmap.json, progress). Read the module's migrated `dossier.md`, `domain/`, `roadmap.json`, the last block of `progress.md`, `decisions/INDEX.md` rows for the module, and its open questions in `inbox/helm/`.
+1. **Read** `<root>/STANDARD.md` §6.8–§6.11 and `standard/templates/` (dossier, domain/INDEX, 01-glossary, flow file, roadmap.json, progress). Read the module's migrated `dossier.md`, `domain/`, `roadmap.json`, the last block of `progress.md`, `decisions/INDEX.md` rows for the module (each a decision's short title; open a candidate's `decisions/<id>.md` for its full text), and its open questions in `inbox/helm/`.
 2. **Read the sources** the dossier names. For an artifact, also list its files (`scope: "files"`) and compare sizes with any local copy before you rely on the copy.
 3. **Group the claims.** Sort every K-id into flow or free files by subject (`flow-<name>.md`, `<name>.md`); keep supersede pairs together. Write each file as a template with a line `{{CLAIMS K-001 K-002 …}}` and expand it with `python3 -I scripts/expand_claims.py <migrated-knowledge.md> <templates> <out>/modules/<m>/domain`; it exits 1 on a claim placed nowhere, twice, or unknown.
 4. **Write the six fixed topics** (§6.9 column sets): `01-glossary.md`, `02-practitioner-job.md`, `03-theory-vs-practice.md`, `04-pains-and-must-haves.md`, `05-out-of-scope.md`, `06-invariants.md`. Link claims as `[K-nnn](<file>.md#K-nnn)`.

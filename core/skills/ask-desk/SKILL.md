@@ -14,12 +14,12 @@ A team lead asks a question only when the memory does not already answer it (STA
 - The question in one sentence, and the feature it holds up.
 
 ## 1. Search before you ask
-Read these three, in this order. Search by the question's nouns, not only its words: the value, the table, the rule, the feature id.
+Read these three, in this order. Search by the question's nouns, not only its words: the value, the table, the rule, the feature id. The index holds titles only, so also run `harness search <nouns> --active --module <m>`, which matches each decision's whole record.
 
 | # | Read (under `<root>`) | Take from it |
 |---|---|---|
 | 1 | `principles.md` | A principle that settles it. The file is absent until Phase 4; then write `principles.md: absent (Phase 4)` under Already checked |
-| 2 | `decisions/INDEX.md`, every row | Candidate decisions. Only an `active` decision can fit. Open each candidate's `decisions/<id>.md`, confirm its `status` and read its **Decision** section. Follow a `superseded` row's `superseded_by` to the newest decision and judge that one. A `revoked` decision has no successor and does not fit |
+| 2 | `decisions/INDEX.md`, every row | Candidate decisions: a row shows a decision's id, status and short title, never its full text, so a decision whose title lacks your nouns is found by `harness search <nouns> --active --module <m>`. Only an `active` decision can fit. Open each candidate's `decisions/<id>.md` for its full text, confirm its `status` and read its **Decision** section. Follow a `superseded` row's `superseded_by` to the newest decision and judge that one. A `revoked` decision has no successor and does not fit |
 | 3 | `modules/<m>/qa.md` | Earlier answers to the same or a close question. Each block names its decision; check that decision as in read 2 |
 
 Also list `inbox/helm/` and `inbox/helm/processing/`. If an open question of the module already asks the same thing, do not ask again. Add your new facts with `harness ask <m> <Q-id> --question "<its exact text>" --reword --context "…" [--checked …]`, or wait on it (step 3).
@@ -34,7 +34,7 @@ Also list `outbox/<m>/`. An `answered` or `corrected` file with no `## <key> ·`
 A `pending-review` decision is context, never the fit (STANDARD §7). One exception: when `qa.md` shows that this same question was already answered by a `pending-review` D-CTO, the answer stands inside the module (§10). Cite it as `Answered by D-CTO-… (pending-review, Q-…)` and do not ask a new question. If your case differs materially, reopen that question instead: `harness ask <m> <Q-id> --question "<its exact text>" --reopen`.
 
 ## 2a. A decision fits: cite it, do not ask
-- Write the citation where the question came up: your report, the plan, the PR text. Form: `Answered by D-…: <its one-line decision>`.
+- Write the citation where the question came up: your report, the plan, the PR text. Form: `Answered by D-…: <its Decision section in one line, from decisions/<id>.md>`.
 - Run no `harness ask`. Write no question file.
 - If two active decisions disagree, that is a question (go to 2b) and both go under Already checked.
 
