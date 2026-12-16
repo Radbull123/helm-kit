@@ -1,9 +1,9 @@
 <script setup lang="ts">
-// A module's board: its tasks in four columns by status, filtered and sorted on the server, laid out and counted here.
+// A module's board: its tasks in four columns by status, five with Show retired, filtered and sorted on the server, laid out and counted here.
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { collectionResource, memoryResource } from '../api/resources';
-import { BOARD_ADDRESS, BOARD_FACETS, boardParams, boardToolbar, columnsOf } from '../board/boardView';
+import { BOARD_FACETS, boardParams, boardToolbar, columnsOf, readBoardChosen } from '../board/boardView';
 import { taskCard } from '../cards/cardOf';
 import Card from '../components/Card.vue';
 import Page from '../components/Page.vue';
@@ -14,17 +14,16 @@ import Toolbar from '../components/Toolbar.vue';
 import ToolRow from '../components/ToolRow.vue';
 import { useCountedList } from '../composables/useCountedList';
 import { useResource } from '../composables/useResource';
-import { readChosen } from '../lists/listAddress';
 import NotFoundScreen from './NotFoundScreen.vue';
 
 const props = defineProps<{ module: string }>();
 const route = useRoute();
-const chosen = computed(() => readChosen(route.query, BOARD_ADDRESS));
+const chosen = computed(() => readBoardChosen(route.query));
 const { value: memory } = useResource(memoryResource);
 const { rows, facets, problem } = useCountedList((query) => collectionResource('tasks', query), BOARD_FACETS, () => boardParams(props.module, chosen.value));
 // A module memory does not list has no board, as the old page's 404 said; decided once memory has answered.
 const notFound = computed(() => memory.value !== undefined && !memory.value.modules.includes(props.module));
-const columns = computed(() => columnsOf(rows.value ?? []));
+const columns = computed(() => columnsOf(rows.value ?? [], chosen.value.retired));
 const toolbar = computed(() => boardToolbar(props.module, chosen.value, facets.value.iteration, facets.value.label));
 </script>
 

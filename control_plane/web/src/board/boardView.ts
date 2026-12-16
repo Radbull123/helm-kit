@@ -1,17 +1,21 @@
 // A module's board: what its address offers, the tasks it asks the API for, its columns by status and its toolbar.
+import type { LocationQuery } from 'vue-router';
 import type { RecordReply, RecordSummary, TaskListQuery } from '../api/resources';
 import { labelRow, withoutFilter, type Chip, type ChipRow, type CountedRequests } from '../lists/facets';
-import { addressOf, hrefOf, LABEL_FIELD, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
-import { iterationText, RETIRED_ITERATION } from '../lists/recordGroups';
+import { addressOf, hrefOf, LABEL_FIELD, readChosen, SWITCH_ON, type AddressSpec, type Chosen } from '../lists/listAddress';
+import { iterationText, RETIRED_STATUS } from '../lists/recordGroups';
 import { boardPath } from '../paths';
 
 export const BOARD_COLUMNS = ['pending', 'in_progress', 'blocked', 'done'] as const;
 export type BoardStatus = (typeof BOARD_COLUMNS)[number];
+// The four columns and retired; the Status row offers retired only under Show retired.
+const BOARD_STATUSES = [...BOARD_COLUMNS, RETIRED_STATUS] as const;
+type ShownStatus = (typeof BOARD_STATUSES)[number];
 export type TaskSort = NonNullable<TaskListQuery['sort']>;
 export const TASK_SORTS = ['priority', 'created', '-created', 'id', '-id'] as const satisfies readonly TaskSort[];
 const DEFAULT_TASK_SORT = 'priority';
 export const BOARD_ADDRESS = {
-  status: { kind: 'choice', values: BOARD_COLUMNS, fallback: '' },
+  status: { kind: 'choice', values: BOARD_STATUSES, fallback: '' },
   iteration: { kind: 'name' },
   retired: { kind: 'switch', on: SWITCH_ON },
   sort: { kind: 'choice', values: TASK_SORTS, fallback: DEFAULT_TASK_SORT },
@@ -47,12 +51,16 @@ const SORT_CHIPS = [
 ] as const satisfies readonly (readonly [TaskSort, string])[];
 
 export interface BoardColumn {
-  readonly status: BoardStatus;
+  readonly status: ShownStatus;
   readonly tasks: readonly RecordReply[];
 }
 
-export function columnsOf(tasks: readonly RecordReply[]): readonly BoardColumn[] {
-  return BOARD_COLUMNS.map((status) => ({ status, tasks: tasks.filter((task) => task.status === status) }));
+function columnsShown(retired: boolean): readonly ShownStatus[] {
+  return retired ? BOARD_STATUSES : BOARD_COLUMNS;
+}
+
+export function columnsOf(tasks: readonly RecordReply[], retired: boolean): readonly BoardColumn[] {
+  return columnsShown(retired).map((status) => ({ status, tasks: tasks.filter((task) => task.status === status) }));
 }
 
 export function iterationsOf(tasks: readonly RecordSummary[]): readonly string[] {
@@ -60,10 +68,24 @@ export function iterationsOf(tasks: readonly RecordSummary[]): readonly string[]
   return [...new Set(texts)].sort();
 }
 
+// With the switch off the board offers no retired status, so a chosen one would leave it empty and no chip active.
+function withSwitchOff(chosen: BoardChosen): BoardChosen {
+  return { ...chosen, retired: false, status: chosen.status === RETIRED_STATUS ? '' : chosen.status };
+}
+
+/** The board's choices from its address: a retired status counts only under Show retired, as a hand-typed one may not. */
+export function readBoardChosen(query: LocationQuery): BoardChosen {
+  const chosen = readChosen(query, BOARD_ADDRESS);
+  return chosen.retired ? chosen : withSwitchOff(chosen);
+}
+
 export function switchedRetired(chosen: BoardChosen): BoardChosen {
-  if (!chosen.retired) return { ...chosen, retired: true };
-  // Off also drops a chosen retired iteration, which would otherwise leave an empty board.
-  return { ...chosen, retired: false, iteration: chosen.iteration === RETIRED_ITERATION ? '' : chosen.iteration };
+  return chosen.retired ? withSwitchOff(chosen) : { ...chosen, retired: true };
+}
+
+// The iterations the tasks let through, and the chosen one even when none of them holds it (only retired tasks may).
+function iterationChips(chosen: string, tasks: readonly RecordSummary[]): readonly string[] {
+  return [...new Set([...iterationsOf(tasks), ...(chosen === '' ? [] : [chosen])])].sort();
 }
 
 // The status chips carry no count, as the old board's did.
@@ -74,9 +96,9 @@ export function boardToolbar(module: string, chosen: BoardChosen, facetTasks: re
   const labels = labelRow(chosen.label, labelTasks, (label) => hrefOf(boardPath(module), addressOf({ ...chosen, label }, BOARD_ADDRESS)));
   return [
     { label: ITERATION_ROW, chips: [chip(ALL_CHIP, { ...chosen, iteration: '' }, chosen.iteration === ''),
-      ...iterationsOf(facetTasks ?? []).map((name) => chip(name, { ...chosen, iteration: name }, chosen.iteration === name))] },
+      ...iterationChips(chosen.iteration, facetTasks ?? []).map((name) => chip(name, { ...chosen, iteration: name }, chosen.iteration === name))] },
     { label: STATUS_ROW, chips: [chip(ALL_CHIP, { ...chosen, status: '' }, chosen.status === ''),
-      ...BOARD_COLUMNS.map((status) => chip(status.replaceAll('_', ' '), { ...chosen, status }, chosen.status === status))] },
+      ...columnsShown(chosen.retired).map((status) => chip(status.replaceAll('_', ' '), { ...chosen, status }, chosen.status === status))] },
     { label: SORT_ROW, chips: SORT_CHIPS.map(([sort, text]) => chip(text, { ...chosen, sort }, chosen.sort === sort)) },
     { label: SHOW_ROW, chips: [chip(RETIRED_SWITCH, switchedRetired(chosen), chosen.retired)] },
     ...(labels === null ? [] : [labels]),
