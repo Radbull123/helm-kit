@@ -30,7 +30,7 @@ JSONL_BLOCK_PATTERN = re.compile(r"```jsonl[^\n]*\n(?P<body>.*?)```", re.DOTALL)
 CURSOR_PATTERN = re.compile(r"^CURSOR:\s*(?P<cursor>.+?)\s*$", re.MULTILINE)
 JSON_FENCE_PATTERN = re.compile(r"```json(?![A-Za-z])")
 JSONL_FENCE_OPEN = "```jsonl"
-ANY_FENCED_BLOCK_PATTERN = re.compile(r"```.*?```", re.DOTALL)
+UNREAD_REASON = "outside a closed ```jsonl block"
 CLOCK_SUFFIX_PATTERN = re.compile(r"(?P<clock>\d{2}:\d{2}:\d{2})$")
 
 # An email or Slack statement is never a decision; the invoking lead routes every non-noise row.
@@ -60,6 +60,8 @@ class ParsedReply:
     rows: list[dict[str, Any]] = field(default_factory=list)
     rejected: list[RejectedLine] = field(default_factory=list)
     cursor: str | None = None
+    # The numbers of the rejected rows a retry reply corrected, from each taken row's `row` field.
+    corrected: set[int] = field(default_factory=set)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -124,28 +126,26 @@ def checked_attachment_decisions(decisions: object) -> AttachmentDecisions:
     return AttachmentDecisions(kept=kept, problems=problems)
 
 
-def format_warnings(reply_text: str, closed_jsonl_blocks: int) -> list[str]:
-    """Item rows the parser cannot see: a json fence, an unclosed jsonl fence, or JSON lines outside a fence."""
-    warnings = []
-    json_fences = len(JSON_FENCE_PATTERN.findall(reply_text))
-    if json_fences:
-        warnings.append(f"{json_fences} ```json fence(s) instead of ```jsonl; their rows were not read")
-    if reply_text.count(JSONL_FENCE_OPEN) > closed_jsonl_blocks:
-        warnings.append("an unclosed ```jsonl fence; its rows were not read")
-    outside_fences = ANY_FENCED_BLOCK_PATTERN.sub("", reply_text)
-    bare_lines = [
-        line for line in outside_fences.splitlines() if line.strip().startswith("{") and line.strip().endswith("}")
-    ]
-    if bare_lines:
-        warnings.append(f"{len(bare_lines)} JSON lines outside a ```jsonl fence; they were not read")
-    return warnings
+def unread_rows(reply_text: str) -> list[RejectedLine]:
+    """Row lines outside a closed jsonl block: a json or missing fence, or one never closed."""
+    outside_blocks = JSONL_BLOCK_PATTERN.sub("", reply_text)
+    row_lines = [line.strip() for line in outside_blocks.splitlines() if line.strip().startswith("{")]
+    return [RejectedLine(line=line, reason=UNREAD_REASON) for line in row_lines]
+
+
+def format_warnings(reply_text: str) -> list[str]:
+    """A block that is not a closed jsonl one and shows no row line, so there is nothing to send back."""
+    outside_blocks = JSONL_BLOCK_PATTERN.sub("", reply_text)
+    if JSON_FENCE_PATTERN.search(outside_blocks) or JSONL_FENCE_OPEN in outside_blocks:
+        return ["a block that is not a closed ```jsonl one; nothing in it was read"]
+    return []
 
 
 def parse_reply(reply_text: str, expected_source: str) -> ParsedReply:
     parsed = ParsedReply()
-    jsonl_blocks = list(JSONL_BLOCK_PATTERN.finditer(reply_text))
-    parsed.warnings = format_warnings(reply_text, len(jsonl_blocks))
-    for block in jsonl_blocks:
+    parsed.rejected = unread_rows(reply_text)
+    parsed.warnings = [] if parsed.rejected else format_warnings(reply_text)
+    for block in JSONL_BLOCK_PATTERN.finditer(reply_text):
         for line in block.group("body").splitlines():
             if not line.strip():
                 continue
@@ -163,9 +163,20 @@ def parse_reply(reply_text: str, expected_source: str) -> ParsedReply:
             kept_row = {field_name: row.get(field_name) for field_name in ITEM_FIELDS}
             kept_row["attachments"] = decisions.kept
             parsed.rows.append(kept_row)
+            if isinstance(row.get("row"), int):
+                parsed.corrected.add(row["row"])
     cursors = CURSOR_PATTERN.findall(reply_text)
     parsed.cursor = cursors[-1] if cursors else None
     return parsed
+
+
+def render_rows_not_taken(bad_lines: list[dict[str, str]]) -> str:
+    entries = "\n".join(f"- {bad['day']}, {bad['reason']}:\n\n  ````\n  {bad['line']}\n  ````" for bad in bad_lines)
+    return (
+        "## Rows not taken\n\n"
+        "Written by the script. These rows could not be taken, and one retry did not correct them, so they are not in `items.jsonl` and no later "
+        f"run fetches them again. Check each against its source and route it by hand, or drop it.\n\n{entries}\n"
+    )
 
 
 def append_rows(items_path: Path, rows: Iterable[dict[str, Any]]) -> None:

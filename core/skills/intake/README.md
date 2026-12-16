@@ -85,6 +85,23 @@ uv sync --group media --directory <project>/harness/core/skills/intake
 
 For a connector source, the `PostToolUse` capture hook runs the pipeline (in a thread, with a long hook timeout) and adds a `recording` entry to the metadata the agent sees: folder, captions, transcript path, frame count, duration. For a local source the chunk prompt lists the same.
 
+## Rejected rows
+
+The script checks every row of a reply (`row_problem` in `src/intake/items.py`): a known type and confidence, a source reference, an ISO time, and the person's exact words for anything but an `fyi` row. Rows that fail, and rows the agent wrote outside a closed ```` ```jsonl ```` block, are sent back to the agent once, in the same session, numbered and each with its reason. The agent may read the source again to find a missing quote, and it is told never to invent one. A corrected row is taken like any other.
+
+A row that does not come back right is not lost silently:
+
+- `summary.md` gets a script-written `## Rows not taken` section with the whole row and the reason, and `run.json` keeps the same in `bad_lines`.
+- `run.json` `warnings` says how many of the rejected rows were not corrected.
+- **The run still exits 0 and the cursor still moves.** The row is kept whole in the run folder, so a new fetch adds nothing a person needs, while one row the agent can never correct (a summary with nobody's exact words) would hold its source at the same window for ever.
+
+## Large results
+
+Claude Code does not show the agent a tool result over 25,000 tokens or 50,000 characters. It saves it under the session's `tool-results` folder in the Claude home, often as one line that `Read` cannot page, and `MAX_MCP_OUTPUT_TOKENS` does not lift the character limit. The agent may not read that folder, so `src/intake/large_results.py` brings the content to it: the `PostToolUse` hook takes the whole text, writes it to `<out>/<source>/large-results/<tool use id>.txt` in lines of at most 1,000 characters, and shows the agent that path in place of the result. The agent reads it there in pages.
+
+- The hook follows a path in a result only when it is a file directly inside the running session's own `tool-results` folder, because the text that names it could come from an email.
+- An attachment tool's response goes through the attachment capture first, so a large raw email gives its files to the script and only their metadata to the agent.
+
 ## Attachments
 
 Attachments of an `attachment-tool` source, and the files of a local source, are saved before the parse. The model never sees an attachment's content (a recording's frames and transcript, which the pipeline produces, excepted).
@@ -114,7 +131,7 @@ Default dir `<project>/tmp/intake/state/` (flag `--state-dir`). It outlives the 
 ## Guardrails
 
 - Read-only: each session allows only its source's read tools. A `PreToolUse` guard (`src/intake/guard.py`) denies every other tool, and a glob denies every other MCP server. `Bash`, `Write`, `Edit`, `MultiEdit` and `NotebookEdit` are denied always, and any `file_path`, `path`, `notebook_path`, `output_path`, `directory` or `cwd` argument of any tool must stay inside the run folder. The script writes every file.
-- File tools are the only addition, and the guard confines them: a local source gets `Read`, `Glob` and `Grep` inside the run folder; a connector source with an attachment tool gets `Read` inside its `media/` folder alone (not `attachments/`, whose files are untrusted bytes the agent never opens). `Read` must name a `file_path` inside that folder (symlinks are resolved, so a link out of it is denied); `Glob` and `Grep` search from `path`, or from the run folder when it is absent, and a `Glob` `pattern` or a `Grep` `glob` that starts at `/` or `~`, climbs with `..`, or does so inside braces is denied. `ToolSearch` is allowed only for a connector source.
+- File tools are the only addition, and the guard confines them: a local source gets `Read`, `Glob` and `Grep` inside the run folder; a connector source gets `Read` inside its `large-results/` and `media/` folders alone (not `attachments/`, whose files are untrusted bytes the agent never opens). `Read` must name a `file_path` inside one of those folders (symlinks are resolved, so a link out of it is denied); `Glob` and `Grep` search from `path`, or from the run folder when it is absent, and a `Glob` `pattern` or a `Grep` `glob` that starts at `/` or `~`, climbs with `..`, or does so inside braces is denied. `ToolSearch` is allowed only for a connector source.
 - At most 10 API turns per message. A day that needs more continues from the agent's `CURSOR` line, up to the source's continuation cap.
 - At 800K context tokens (or 80% of the model window, if smaller) the agent writes a six-section checkpoint. The script checks it, then sends `/compact`. A bad checkpoint stops the run.
 - The run refuses to start if an API key, OAuth token, cloud-provider flag or `ANTHROPIC_PROFILE` is set.
@@ -123,8 +140,9 @@ Default dir `<project>/tmp/intake/state/` (flag `--state-dir`). It outlives the 
 
 ## Develop
 
-intake is one of the packages of helm-kit's root project. In a clone of helm-kit, `uv sync --all-groups` at the root installs it with the rest, and `uv run python -m intake --help` runs it. Its tests are not in this repository.
+intake is one of the packages of helm-kit's root project. In a clone of helm-kit, `uv sync --all-groups` at the root installs it with the rest, and `uv run python -m intake --help` runs it. Its tests are `kit/tests/test_intake_*.py`; they cover rejected rows and large results, not the whole skill.
 
 ```bash
+uv run pytest kit/tests/test_intake_rejected_rows.py kit/tests/test_intake_large_results.py
 uvx --offline ruff check core/skills/intake/src
 ```

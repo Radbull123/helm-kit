@@ -43,7 +43,7 @@ Every configured source in parallel, one command, as background Bash:
 $I run --source all --from 2026-11-03 --to 2026-11-04 --brief "billing go-live, blockers" --module billing --out "$OUT"
 ```
 
-One source: `--source <a name from profile.md>`. Each source writes `$OUT/<source>/`: `raw/`, `items.jsonl`, `summary.md`, `attachments/` and `attachments.jsonl` (fetched files and a local source's files, quarantined), `media/<id>/` (frames and transcript of each recording), `checkpoint-*.md` (only if the 800K guardrail fired), `run.json`. A failed source leaves the others running; the exit code is non-zero if any failed. Read `run.json` `errors` first.
+One source: `--source <a name from profile.md>`. Each source writes `$OUT/<source>/`: `raw/`, `items.jsonl`, `summary.md`, `attachments/` and `attachments.jsonl` (fetched files and a local source's files, quarantined), `media/<id>/` (frames and transcript of each recording), `large-results/` (tool results too large to show the agent, which it reads there in pages), `checkpoint-*.md` (only if the 800K guardrail fired), `run.json`. A failed source leaves the others running; the exit code is non-zero if any failed. Read `run.json` `errors` first.
 
 ## Sources
 
@@ -100,15 +100,16 @@ A run takes the files whose modification time falls in its window (`--since last
 
 ### Attachments and recordings
 - **Attachments rule.** Whatever a source can download is downloaded into the run folder and parsed by the script, not shown to the agent: it sees metadata and cites each file's id (see Route the result).
-- **Media rule.** A video or audio file, from a local folder or downloaded from any source, becomes frames plus captions or a transcript under `media/<id>/`: scene-change frames (ffmpeg), and `transcript.vtt` with timestamps — the file's own subtitle track or a sidecar `.vtt`/`.srt` when there is one, else a local faster-whisper transcription (nothing leaves the machine) — and a small `media.json`. The agent reads the transcript and the frames and cites `#hh:mm:ss` offsets; a connector source's agent gets `Read` for the `media/` folder only. If a recording cannot be processed (ffmpeg missing mid-run, a model that will not load), the run ends non-zero with the fix and the cursor stays, so nothing is lost.
+- **Media rule.** A video or audio file, from a local folder or downloaded from any source, becomes frames plus captions or a transcript under `media/<id>/`: scene-change frames (ffmpeg), and `transcript.vtt` with timestamps — the file's own subtitle track or a sidecar `.vtt`/`.srt` when there is one, else a local faster-whisper transcription (nothing leaves the machine) — and a small `media.json`. The agent reads the transcript and the frames and cites `#hh:mm:ss` offsets; a connector source's agent gets `Read` for the `media/` and `large-results/` folders only. If a recording cannot be processed (ffmpeg missing mid-run, a model that will not load), the run ends non-zero with the fix and the cursor stays, so nothing is lost.
 - `kind="api"` and `kind="script"` (a project's own fetcher) are not supported yet; intake refuses a profile that declares one, and refuses any `<source>` it cannot use, before a run starts.
 
 ## Guardrails (what they mean for you)
+- A row that fails the row check (most often: no quote), or is not in a closed `jsonl` block, goes back to the agent once. One that still fails is in `summary.md` under `## Rows not taken`, with a warning in `run.json`. The run still succeeds and the cursor moves, so no later run brings that row back: you settle it (see Route the result).
 - At most 10 turns per message. A day that needs more continues in the next message from the agent's cursor; `run.json` lists each continuation.
 - At 800K context tokens (or 80% of the model window if smaller) the agent writes a checkpoint with six sections (critical path, critical findings, pivots, critical conversations, open threads, coverage); the script checks it, then compacts. A bad checkpoint stops the run without compacting.
 
 ## Route the result
-1. Read `summary.md`, then `items.jsonl`. Each row: `source, source_ref, when, who, type, module_guess, quote, summary, confidence, attachments`.
+1. Read `summary.md`, then `items.jsonl`. If `summary.md` has a `## Rows not taken` section, check each row there against its source and route it by hand, or drop it; `to-routing` does not include them. Each row: `source, source_ref, when, who, type, module_guess, quote, summary, confidence, attachments`.
    - Attachments: the agent saw metadata only (a recording's transcript and frames excepted) and chose per file. `store: artifacts` files are already copied to `<project>/artifacts/<topic>/`; the row's `stored_path` and the `## Attachments` table in `summary.md` say where. Cite that path as the source of a `learn` claim; never copy the file into the memory. `store: none` files stay in `$OUT/<source>/attachments/` and go with the run folder. A `problem` on a decision means it was not stored; read `run.json` `warnings`.
    - A local source's rows cite the file's path as `source_ref` (with `#hh:mm:ss` for a recording); the files are in `$OUT/<source>/attachments/` and the originals are where they always were.
 2. Convert and validate: `$I to-routing "$OUT/<source>"` (it writes `$OUT/<source>/intake-routing.json` and prints its path; do not redirect stdout onto that file), then `python3 $MI validate --memory <memory> "$OUT/<source>/intake-routing.json"` → `0 problem(s)`.
