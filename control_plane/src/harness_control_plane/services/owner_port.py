@@ -8,6 +8,7 @@ from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict
 
+from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import OwnerAction
 
 CliStatus = Literal["written", "refused", "stopped", "preview"]
@@ -49,8 +50,18 @@ class CliResult(CliModel):
         return hashlib.sha256(json.dumps(shown, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+class ConverseCall(FrozenModel):
+    """One chat turn's memory write: never an OwnerAction, so no owner form can name it; the pane's chat alone builds one."""
+
+    record_id: str
+    turn_id: str
+    body_sha256: str
+    new: bool
+    title: str = ""
+
+
 @runtime_checkable
 class OwnerRunner(Protocol):
-    async def run(self, action: OwnerAction, dry_run: bool) -> CliResult: ...
+    async def run(self, action: OwnerAction | ConverseCall, dry_run: bool, body: bytes = b"") -> CliResult: ...
 
     async def finish_writes(self) -> None: ...  # returns once no write child it started still runs
