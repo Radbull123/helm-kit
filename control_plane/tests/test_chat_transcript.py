@@ -17,7 +17,8 @@ EMAIL = "mira.example@example.test"  # invented
 EMAIL_LABEL = "[email]"
 QUESTION = "Which record is this?"
 FOUR_BYTE_TEXT = "😀" * 2000  # the most a form takes, at four bytes a character
-LONG_REPLY_CHARACTERS = 70_000
+LONG_REPLY_CHARACTERS = 20_000  # four-byte characters: 80 000 bytes, past the block limit
+FOUR_BYTE_WIDTH = 4
 LINE_SEPARATOR = " "  # ends a line for str.splitlines, though it is not "\n"; a title must stop there too
 
 
@@ -35,15 +36,21 @@ def reply_of_a_whole_block(owner_text: str) -> str:
     return "r" * room_for_a_whole_reply(owner_text)
 
 
+def room_beside_the_mark(owner_text: str) -> int:
+    """The bytes a cut reply keeps: what is left once the mark is in the block."""
+    return room_for_a_whole_reply(owner_text) - len(f"\n{CUT_MARK}")
+
+
 def reply_with_an_address_across_the_cut(owner_text: str) -> str:
     """Scrubbed, the reply is one byte too long, so it is cut after its [email]; cut before scrubbing, the cut would split the address."""
-    room_beside_the_mark = room_for_a_whole_reply(owner_text) - len(f"\n{CUT_MARK}")
-    before = room_beside_the_mark - 10
+    before = room_beside_the_mark(owner_text) - 10
     return " " * before + EMAIL + " " * (room_for_a_whole_reply(owner_text) - before - len(EMAIL_LABEL) + 1)
 
 
 def long_reply(owner_text: str) -> str:
-    return "r" * LONG_REPLY_CHARACTERS
+    """Four-byte characters, with room for a whole number of them ruled out, so the byte cut lands inside one."""
+    assert room_beside_the_mark(owner_text) % FOUR_BYTE_WIDTH != 0, "the cut must fall inside a character"
+    return "😀" * LONG_REPLY_CHARACTERS
 
 
 @pytest.mark.parametrize(("owner_text", "reply_for", "cut", "kept", "never"), [
