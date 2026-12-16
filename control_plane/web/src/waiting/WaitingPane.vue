@@ -13,6 +13,7 @@ import WaitingAsk from './WaitingAsk.vue';
 import { waitingHref, type WaitingChosen, type WaitingSteps } from './waitingView';
 
 const props = defineProps<{ steps: WaitingSteps; chosen: WaitingChosen }>();
+const emit = defineEmits<{ sent: [] }>();
 const STEP_LOOK = `${BTN_BASE} ${BTN_LOOKS.quiet}`;
 // In a wide window the list sits beside the item, so "← List" shows only in a narrow one.
 const BACK_LOOK = `hidden max-wide:inline-block ${BTN_SHAPE} ${BTN_LOOKS.quiet}`;
@@ -34,7 +35,7 @@ const openHref = (id: string): string => waitingHref(props.chosen, { open: id })
       <span class="mx-2 whitespace-nowrap">{{ steps.place }}</span>
       <RecordLink :target="steps.shown.record" class="ml-auto" mono>{{ steps.shown.record.id }} ↗</RecordLink>
     </div>
-    <WaitingAsk :entry="steps.shown" :linking="linking" />
+    <WaitingAsk :entry="steps.shown" :linking="linking" @sent="emit('sent')" />
     <RecordPanel :reply="steps.shown.record" :linking="linking" stacked />
   </section>
 </template>

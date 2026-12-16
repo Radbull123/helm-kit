@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// Waiting for you: what waits for the owner and why comes from the API; the rows, the chips, the opened item and its
-// neighbours are built here from its replies, and the address is the screen's only state.
-import { computed, watch } from 'vue';
+// Waiting for you: what waits and why comes from the API; rows, chips and the opened item are built here. The address is the
+// screen's state, save one: the item a reply was sent from stays open after a re-read drops it, until the owner changes the address.
+import { computed, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { waitingResource, type WaitingEntry } from '../api/resources';
 import { HEADING_COUNT_LOOK } from '../components/looks';
@@ -21,7 +21,7 @@ import { priorityOf } from '../record/recordFacts';
 import { shownTitle } from '../record/recordTitle';
 import { REASON_LABELS } from '../waiting/reasonLabels';
 import WaitingPane from '../waiting/WaitingPane.vue';
-import { chipsOf, isNamedRow, openedOf, requestsOf, stepsOf, WAITING_ADDRESS, WAITING_FACETS, waited, waitingHref, type WaitingChosen } from '../waiting/waitingView';
+import { chipsOf, isNamedRow, shownSteps, requestsOf, WAITING_ADDRESS, WAITING_FACETS, waited, waitingHref, type WaitingChosen } from '../waiting/waitingView';
 
 const NOTHING_WAITING = 'Nothing waits on you here.';
 const META_SEPARATOR = ' · ';
@@ -42,18 +42,33 @@ const { rows, facets, problem } = useCountedList(waitingResource, WAITING_FACETS
 const shown = computed(() => rows.value ?? []);
 // Chip hrefs come from the address, not from what is asked: while the every-read loads, asked.module is '' and a chip clicked then would drop the module.
 const toolbar = computed(() => chipsOf(chosen.value, facets.value));
-const opened = computed(() => openedOf(shown.value, chosen.value.open));
-const steps = computed(() => (opened.value === null ? null : stepsOf(shown.value, opened.value)));
-const isOpen = computed(() => isNamedRow(shown.value, chosen.value.open));
+const kept = shallowRef<WaitingEntry | null>(null);
+const steps = computed(() => shownSteps(shown.value, chosen.value.open, kept.value));
+// A kept item the list no longer holds is still the one open, so a narrow window shows its pane and not the list.
+const isOpen = computed(() => isNamedRow(shown.value, chosen.value.open) || (kept.value !== null && steps.value?.shown === kept.value));
 
+// The address the screen itself moves to: not the owner's change, so it keeps the kept item.
+let ownAddress: string | null = null;
 // replace, not push: the address loses a module no waiting record has, as the old page ignored it, with no history entry.
 watch(sentModule, (checked) => {
-  if (checked === '' && chosen.value.module !== '') void router.replace(waitingHref(chosen.value, { module: '', open: chosen.value.open }));
+  if (checked !== '' || chosen.value.module === '') return;
+  const href = waitingHref(chosen.value, { module: '', open: chosen.value.open });
+  ownAddress = router.resolve(href).fullPath;
+  void router.replace(href);
 }, { immediate: true });
 // The opened row is brought into view, as the old page's #r-<id> fragment did.
 watch(() => chosen.value.open, (open) => {
   if (open !== '') document.getElementById(`${ROW_ID_PREFIX}${open}`)?.scrollIntoView({ block: 'nearest' });
 }, { flush: 'post' });
+// Any change of address the owner makes (a row, a chip, Previous or Next) lets the kept item go.
+watch(() => route.fullPath, (address) => {
+  if (address !== ownAddress) kept.value = null;
+  ownAddress = null;
+});
+
+function keepShown(): void {
+  kept.value = steps.value?.shown ?? null;
+}
 
 function metaOf(entry: WaitingEntry): string {
   return [entry.record.id, REASON_LABELS[entry.reason], waited(entry.waits_since, new Date())].filter((part) => part !== '').join(META_SEPARATOR);
@@ -73,15 +88,15 @@ function metaOf(entry: WaitingEntry): string {
         </Toolbar>
         <Note v-if="rows !== undefined && shown.length === 0">{{ NOTHING_WAITING }}</Note>
         <div class="border-t border-line">
-          <TextLink v-for="(entry, position) in shown" :id="`${ROW_ID_PREFIX}${entry.record.id}`" :key="`${entry.reason}/${entry.bound.id}/${entry.record.id}`"
-            :to="waitingHref(chosen, { open: entry.record.id })" :look="position === opened ? OPENED_ROW_LOOK : WAITING_ROW_LOOK">
+          <TextLink v-for="entry in shown" :id="`${ROW_ID_PREFIX}${entry.record.id}`" :key="`${entry.reason}/${entry.bound.id}/${entry.record.id}`"
+            :to="waitingHref(chosen, { open: entry.record.id })" :look="entry === steps?.shown ? OPENED_ROW_LOOK : WAITING_ROW_LOOK">
             <Pri :priority="priorityOf(entry.record)" class="mt-px" />
             <span class="truncate text-[14px] text-strong">{{ shownTitle(entry.record) }}</span>
             <span class="col-start-2 truncate text-[12px] text-muted">{{ metaOf(entry) }}</span>
           </TextLink>
         </div>
       </div>
-      <WaitingPane v-if="steps" :class="{ 'max-wide:hidden': !isOpen }" :steps="steps" :chosen="chosen" />
+      <WaitingPane v-if="steps" :class="{ 'max-wide:hidden': !isOpen }" :steps="steps" :chosen="chosen" @sent="keepShown" />
     </div>
   </Page>
 </template>
