@@ -6063,10 +6063,13 @@ class DoctorRun:
             for linked_id in as_list(feature.get("depends_on")):
                 if roadmap.feature(linked_id) is None:
                     self.problem(f"feature {feature.get('id')} depends on unknown feature {linked_id}", module)
-            iteration_items = set((roadmap.iteration(feature.get("iteration")) or {}).get("acceptance") or [])
+            iteration_items = (roadmap.iteration(feature.get("iteration")) or {}).get("acceptance") or []
+            # An item whose id the iteration does not hold is the feature's own (STANDARD §6.10), so it repeats nothing.
+            held_ids = {str(held).split(":")[0] for held in iteration_items}
             for item in feature.get("acceptance") or []:
-                if iteration_items and item not in iteration_items:
-                    self.report.warnings.append(f"module {module}: feature {feature.get('id')} acceptance {item.split(':')[0]} is not repeated verbatim from its iteration")
+                item_id = str(item).split(":")[0]
+                if item_id in held_ids and item not in iteration_items:
+                    self.report.warnings.append(f"module {module}: feature {feature.get('id')} acceptance {item_id} is not repeated verbatim from its iteration")
 
     def all_correctors(self) -> dict[str, list[str]]:
         return correctors_by_id([action for actions in self.module_actions.values() for action in actions])

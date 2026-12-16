@@ -1,10 +1,10 @@
 ---
-schema_version: "1.5"
+schema_version: "1.6"
 status: approved         # a later change goes through an RFC (section 12)
-updated: 2026-12-14
+updated: 2026-12-15
 approved_by: human:owner
 ---
-# STANDARD v1.5 — memory layout and record formats
+# STANDARD v1.6 — memory layout and record formats
 ## 1. Purpose
 - The memory is the project's memory repository, the single source of truth for every Helm and team session. This file fixes where each thing lives there and what each record looks like. Every team, Helm and every sub-agent follows it. Native agent memory may cache facts, but it is never the only place a decision lives.
 - `schema_version` is `MAJOR.MINOR` (section 12). Each dossier names the version it follows.
@@ -204,7 +204,7 @@ Envelope without `id` (the file name is its key). Files are never edited; a late
 - Iteration: `id` · `goal` · `done_when` (one sentence, an observable outcome) · `acceptance` (optional) · `artifact_rev` (required when `acceptance` exists) · `legacy_ids` (optional; may be a bare task name, `["<old-task>"]`).
 - Feature: `id` · `iteration` · `title` · `status` (`pending` · `in_progress` · `blocked` · `done` · `retired`) · `priority` (integer, 1 runs first) · `depends_on` (feature ids) · `parallel_with` (feature ids) · `acceptance` · `decision_refs` · `passes_review` (bool) · `artifact_rev` · `legacy_ids`.
 - Optional on a feature (absent means none; the CLI never writes an empty `labels` or a null `severity`): `labels` (lower-case words or kebab-case words such as `control-plane`, suggested from use by `harness labels`) · `severity` (`critical` · `major` · `minor` · `trivial`: the technical impact of a defect on the system's functionality and stability, kept apart from `priority`, the business urgency).
-- Each `acceptance` item is `"<AC-id>: <text>"`. The iteration holds the full AC set; a feature repeats verbatim (same id, same text) the ACs it delivers.
+- Each `acceptance` item is `"<AC-id>: <text>"`. The iteration holds the AC set its features share; a feature repeats verbatim (same id, same text) each of those ACs it delivers, and may also carry items of its own, whose ids its iteration does not hold, added under the owner's decision that names the feature (`harness feature <m> <id> --acceptance "<AC-id>: <text>" --decision <D-id>`). Every id stays unique in the module (§4).
 - `artifact_rev` is the SHA of the repo the item changes (the project's main repository for a product module, the memory repository for helm), set by the CLI when evidence is written: on every feature and iteration whose `acceptance` holds the evidence's criterion.
 - Reserved, optional (Phase 3): `initiative`, `weight` (`S`·`M`·`L`·`XL`), `window {start, end}`, `outcome`.
 - Agents add new features and iterations directly, without labels or severity, and write `summary`. In an existing feature, `status`, `priority`, `passes_review`, `artifact_rev`, `labels` and `severity` change only through the CLI. Any other field changes only with a decision that names the change.
@@ -401,5 +401,9 @@ behind every section is one you can open.
 - 1.5 — a feature status `retired`, off every board and counted toward no iteration, and the removal of an item
   from a feature's own `acceptance`, each only through the CLI under the owner's D-T (§6.10, §7), helm-kit's
   D-T-0156. Minor bump: a new value of an existing field (§12).
+- 1.6 — a feature may carry acceptance items of its own, whose ids its iteration does not hold, added under the
+  owner's decision that names the feature; doctor and the front-matter hook flag an item only when its iteration
+  holds its id with other text (§6.10), helm-kit's D-T-0175. Minor bump: an optional new part of an existing field
+  (§12).
 
 Every later version is this project's own: add a line here, and name the decision that approved it.
