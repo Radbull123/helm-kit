@@ -226,10 +226,11 @@ owner key.
 
 - The chat is off: `the chat is off; add "chat": "on" to <state>/harness-web.json and start harness web again`. Exit 0; the stack
   starts as usual.
-- A credential that would take the login's place, exit 2:
-  `the chat worker refuses to start: <VARIABLE> is set; the chat runs on the Claude login only, so unset it and start harness web again`.
-  The variables are intake's: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`,
-  `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` and `ANTHROPIC_PROFILE`.
+- `harness web` starts the worker under `env -i` with `PATH`, `HOME`, `LANG` and `CLAUDE_CONFIG_DIR` only, so none of intake's
+  credential variables reaches it: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`,
+  `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` and `ANTHROPIC_PROFILE`. Started another way with one of them set, the worker
+  refuses itself, exit 2: `the chat worker refuses to start: <VARIABLE> is set; the chat runs on the Claude login only, so unset it
+  and start harness web again`.
 - An Anthropic profile, exit 2: `the chat worker refuses to start: <home>/.config/anthropic/active_config holds an Anthropic profile,
   which would outrank the chat's Claude login; remove it or log it out with ant auth logout` (or a file under `configs/`).
 - Running, it writes `<state>/control-pane/chat/worker.alive`, holding its process id, every 5 seconds.
