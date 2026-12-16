@@ -20,3 +20,11 @@ def write_whole(path: Path, text: str) -> None:
     partial = path.with_name(f"{path.name}{PARTIAL_SUFFIX}")
     partial.write_text(text, encoding="utf-8")
     os.replace(partial, path)
+
+
+def turn_file(chat_dir: Path, turn_id: str) -> Path:
+    return chat_dir / QUEUE_FOLDER / f"{turn_id}{TURN_SUFFIX}"
+
+
+def reply_file(chat_dir: Path, turn_id: str) -> Path:
+    return chat_dir / QUEUE_FOLDER / f"{turn_id}{REPLY_SUFFIX}"

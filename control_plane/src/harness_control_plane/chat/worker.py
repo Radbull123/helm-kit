@@ -16,7 +16,7 @@ from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient
 from intake.config import forbidden_credentials_present
 from pydantic import ValidationError
 
-from harness_control_plane.chat.queue import CHAT_FOLDER, HEARTBEAT_FILE, QUEUE_FOLDER, REPLY_SUFFIX, TURN_SUFFIX, write_whole
+from harness_control_plane.chat.queue import CHAT_FOLDER, HEARTBEAT_FILE, QUEUE_FOLDER, TURN_SUFFIX, reply_file, write_whole
 from harness_control_plane.chat.session import CHAT_MODEL, ChatClientFactory, chat_options, run_turn, system_prompt
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
@@ -99,7 +99,7 @@ async def answer(turn: TurnInput, chat_dir: Path, options: ClaudeAgentOptions, c
     line = TurnLogLine(at=utc_text(time.time()), turn_id=turn.turn_id, status=ending.outcome.status, offered_tools=ending.offered_tools,
                        model=options.model or CHAT_MODEL, duration_ms=round((time.monotonic() - started) * MILLISECONDS_PER_SECOND))
     await asyncio.to_thread(logged, chat_dir, line)
-    await asyncio.to_thread(write_whole, chat_dir / QUEUE_FOLDER / f"{turn.turn_id}{REPLY_SUFFIX}", ending.outcome.model_dump_json())
+    await asyncio.to_thread(write_whole, reply_file(chat_dir, turn.turn_id), ending.outcome.model_dump_json())
 
 
 async def answer_turns(chat_dir: Path, options: ClaudeAgentOptions, client_factory: ChatClientFactory, deadline_seconds: float) -> None:

@@ -5,9 +5,12 @@ from __future__ import annotations
 
 from typing import Literal, Protocol, runtime_checkable
 
+from pydantic import Field
+
 from harness_control_plane.models import FrozenModel
 
 ChatStatus = Literal["answered", "stopped", "failed"]
+TURN_ID_PATTERN = r"^[0-9a-f]{32}$"  # uuid4().hex: the queue names its files from it, so it can never name a path
 
 
 class ChatOutcome(FrozenModel):
@@ -21,7 +24,7 @@ class ChatOutcome(FrozenModel):
 class TurnInput(FrozenModel):
     """Everything the session reads for one turn, scrubbed: it keeps no state of its own, so the conversation comes from memory each turn."""
 
-    turn_id: str
+    turn_id: str = Field(pattern=TURN_ID_PATTERN)
     record_text: str
     conversation_text: str
     owner_text: str

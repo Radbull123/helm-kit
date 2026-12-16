@@ -23,7 +23,7 @@ from control_plane.tests.owner_memory import OWNER_QUESTION
 from control_plane.tests.owner_runs import (HOLD_SECONDS, MovableClock, attempt_results, owner_key_set,  # noqa: F401 - fixtures register by being imported
                                             owner_project)
 from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
-from harness_control_plane.chat.queue import CHAT_FOLDER
+from harness_control_plane.chat.queue import CHAT_FOLDER, REPLY_SUFFIX
 from harness_control_plane.memory.reader import CachedIndexReader
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import AttemptLog
@@ -198,16 +198,28 @@ def test_chat_worker__when_it_answers_a_turn__then_its_log_line_names_the_offere
     assert not any(words in log for words in (QUESTION, ANSWER, OWNER_QUESTION))
 
 
-def test_chat_worker__when_a_queued_file_is_not_a_turn__then_it_drops_it_and_answers_the_next(tmp_path, running_worker):
+def a_turn_whose_id_is_a_path(tmp_path: Path) -> str:
+    """Absolute, so a reply named from it would land outside the queue, in the test's own folder."""
+    return TURN.model_copy(update={"turn_id": str(tmp_path / "outside")}).model_dump_json()
+
+
+@pytest.mark.parametrize("not_a_turn_text", [
+    pytest.param(lambda tmp_path: "not a turn", id="text that is not a turn"),
+    pytest.param(a_turn_whose_id_is_a_path, id="a turn whose id is a path, not 32 hex"),
+])
+def test_chat_worker__when_a_queued_file_is_not_a_turn__then_it_drops_it_writes_no_reply_for_it_and_answers_the_next(
+    tmp_path, running_worker, not_a_turn_text
+):
     chat_dir = tmp_path / "state" / CHAT_FOLDER
     not_a_turn = chat_dir / "queue" / f"{'0' * 32}.turn.json"  # sorts before every other turn, so it is taken first
     not_a_turn.parent.mkdir(parents=True)
-    not_a_turn.write_text("not a turn")
+    not_a_turn.write_text(not_a_turn_text(tmp_path))
     running_worker(chat_dir, scripted_sdk(answered_with(ANSWER)))
 
     outcome = handed_over(chat_dir, TURN)
 
-    assert (outcome.status, outcome.text, not_a_turn.exists()) == ("answered", ANSWER, False)
+    assert (outcome.status, outcome.text, not_a_turn.exists(), sorted(tmp_path.rglob(f"*{REPLY_SUFFIX}"))) == (
+        "answered", ANSWER, False, [])
 
 
 def test_chat_turn__when_its_hand_off_is_cancelled__then_no_file_stays_in_the_queue_nothing_is_written_and_its_attempts_line_reads_stopped(
