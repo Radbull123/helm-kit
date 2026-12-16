@@ -51,6 +51,20 @@ BY_ITERATION = {
     "Q-billing-9113": False,  # an iteration the roadmap writes as the number 3, whose one feature is pending
     "D-L-9109": True,  # a shipping decision whose billing question names iteration one: the question's module decides
 }
+BY_DECISION_REFS = {
+    "D-L-9101": True,  # a feature in progress names it, and it names no question
+    "D-L-9102": False,  # only a pending feature names it
+    "D-L-9108": True,  # a pending feature and one in progress both name it
+    "Q-billing-9110": True,  # a held default on a pending feature, whose decision a feature in progress names
+}
+DECIDES = {
+    "E-9101": True,  # an escalation Waiting for you leaves out: its question is on a pending feature
+    "D-L-9105": True,  # the decision a hidden held default binds to
+    "Q-billing-9116": True,  # an open question no waiting reason holds, to which a reply binds itself
+    "Q-billing-9108": False,  # an answered question
+    "Q-billing-9999": False,  # an id memory does not hold: a plain no, never a 404
+}
+HIDDEN_FROM_WAITING = {"Q-billing-9107": False, "Q-billing-9109": False}  # as BY_STATUS says: how E-9101 and the held default show
 
 
 def test_waiting__when_records_name_tickets_in_each_status__then_only_those_with_a_ticket_neither_pending_nor_retired_are_listed(
@@ -73,13 +87,17 @@ def test_waiting__when_a_record_names_several_ids__then_it_is_listed_when_any_on
 
 def test_waiting__when_a_record_names_an_iteration__then_each_feature_of_that_iteration_in_its_own_module_counts(ticket_project):
     assert listing(api_client(ticket_project), BY_ITERATION) == BY_ITERATION
-BY_DECISION_REFS = {
-    "D-L-9101": True,  # a feature in progress names it, and it names no question
-    "D-L-9102": False,  # only a pending feature names it
-    "D-L-9108": True,  # a pending feature and one in progress both name it
-    "Q-billing-9110": True,  # a held default on a pending feature, whose decision a feature in progress names
-}
 
 
 def test_waiting__when_a_feature_names_a_decision_in_its_decision_refs__then_the_decision_belongs_to_that_feature(ticket_project):
     assert listing(api_client(ticket_project), BY_DECISION_REFS) == BY_DECISION_REFS
+
+
+def test_waiting_decides__when_asked_of_a_record__then_it_says_yes_exactly_when_an_owner_reply_binds_to_it_whether_or_not_waiting_lists_it(
+    ticket_project
+):
+    client = api_client(ticket_project)
+    replies = {record_id: client.get(f"/api/waiting/decides/{record_id}") for record_id in DECIDES}
+    answered = {record_id: (reply.status_code, reply.json()) for record_id, reply in replies.items()}
+    assert (listing(client, HIDDEN_FROM_WAITING), answered) == (
+        HIDDEN_FROM_WAITING, {record_id: (200, {"decides": decides}) for record_id, decides in DECIDES.items()})

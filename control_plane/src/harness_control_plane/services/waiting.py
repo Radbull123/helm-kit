@@ -1,5 +1,6 @@
 """What waits for the owner, and why: the owner's own rule, kept on the server so a screen is sent reasons and records and
-never decides who waits. An owner reply binds by the rule's walk alone; the list also keeps only what belongs to a live ticket."""
+never decides who waits. An owner reply binds, and a record page learns whether one would, by the rule's walk alone; the list
+also keeps only what belongs to a live ticket."""
 
 from __future__ import annotations
 
@@ -279,3 +280,7 @@ class WaitingService:
 
     async def reply_target(self, record_id: str) -> ReplyTargetReply | None:
         return owner_target(await self.reader.current(), record_id)
+
+    async def decides(self, record_id: str) -> bool:
+        """Whether an owner reply would bind to the record: the reply guard's own rule, which the list's ticket rule never narrows."""
+        return owner_target(await self.reader.current(), record_id) is not None
