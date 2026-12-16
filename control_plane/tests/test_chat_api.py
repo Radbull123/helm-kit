@@ -26,6 +26,7 @@ from control_plane.tests.chat_runs import (
     chat_app,
     chat_page,
     commit_conversation,
+    commit_memory_file,
     memory_head,
     turn_on,
 )
@@ -291,15 +292,17 @@ def test_chat_turn__when_another_turn_s_session_or_write_still_runs__then_it_is_
 EMAIL = "mira.example@example.test"  # invented
 TOKEN = "sk-a1b2c3d4e5f6g7h8"  # a key's shape, invented
 PHONE = "+380 44 123 4567"  # invented
+RECORD_FILE = "inbox/helm/{record_id}.md"  # where an owner question's file sits in memory
 
 
 class Planted(FrozenModel):
-    """Where a case puts its secret: the owner's words, the session's reply, or a conversation memory already holds."""
+    """Where a case puts its secret: the owner's words, the session's reply, a conversation memory already holds, or the record."""
 
     words: str
     reply: str = ANSWER
     new: bool = True
     in_memory: str | None = None
+    in_record: str | None = None
 
 
 @pytest.mark.parametrize(("planted", "secret", "label"), [
@@ -308,6 +311,7 @@ class Planted(FrozenModel):
     pytest.param(Planted(words=f"Call {PHONE} about it"), PHONE, "[phone]", id="a phone number in the words that name the conversation"),
     pytest.param(Planted(words=FOLLOW_UP, new=False, in_memory=f"Earlier: write to {EMAIL}.\n"), EMAIL, "[email]",
                  id="an address in the conversation memory holds"),
+    pytest.param(Planted(words=QUESTION, in_record=f"Write to {EMAIL} about it.\n"), EMAIL, "[email]", id="an address in the record"),
 ])
 def test_chat_turn__when_text_holds_what_the_scrubber_replaces__then_no_copy_reaches_the_session_or_harness_owner_converse(
     owner_project, git_environ, planted, secret, label
@@ -315,6 +319,10 @@ def test_chat_turn__when_text_holds_what_the_scrubber_replaces__then_no_copy_rea
     turn_on(owner_project)
     if planted.in_memory is not None:
         commit_conversation(owner_project, git_environ, OWNER_QUESTION, EARLIER_STAMP, planted.in_memory)
+    if planted.in_record is not None:
+        record_file = RECORD_FILE.format(record_id=OWNER_QUESTION)
+        held = (owner_project.memory_dir / record_file).read_text(encoding="utf-8")
+        commit_memory_file(owner_project, git_environ, record_file, held + planted.in_record, f"{OWNER_QUESTION} with a secret")
     clock, runner = MovableClock(), ScriptedConverseRunner()
     agent = ScriptedAgent(outcome=ChatOutcome(status="answered", text=planted.reply))
 

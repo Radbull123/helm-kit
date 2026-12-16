@@ -148,11 +148,16 @@ EARLIER_CONVERSATION = (f"# {OWNER_QUESTION} · Shall we email invoices?\n\n<!--
                         "**Session** · 2026-12-15T09:00:20Z · answered\n\nOnly the paid ones.\n\n")
 
 
-def commit_conversation(locations: ProjectLocations, environ: dict[str, str], record_id: str, stamp: str, text: str) -> Path:
-    """A conversation file committed to memory, where converse keeps one."""
-    path = locations.memory_dir / "conversations" / record_id / f"{stamp}.md"
+def commit_memory_file(locations: ProjectLocations, environ: dict[str, str], relative_path: str, text: str, message: str) -> Path:
+    """A file written into memory and committed, so HEAD holds what the test put there."""
+    path = locations.memory_dir / relative_path
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     git_lines(locations.memory_dir, environ, "add", "--all")
-    git_lines(locations.memory_dir, environ, "commit", "--quiet", "-m", f"{record_id} conversation {stamp}")
+    git_lines(locations.memory_dir, environ, "commit", "--quiet", "-m", message)
     return path
+
+
+def commit_conversation(locations: ProjectLocations, environ: dict[str, str], record_id: str, stamp: str, text: str) -> Path:
+    """A conversation file committed to memory, where converse keeps one."""
+    return commit_memory_file(locations, environ, f"conversations/{record_id}/{stamp}.md", text, f"{record_id} conversation {stamp}")
