@@ -233,6 +233,23 @@ test.each<[string, ScriptedReply, string, string]>([
       onlyAnAnsweredRefusalCanSayIt ? ['Preview again'] : [], onlyAnAnsweredRefusalCanSayIt, landsOn === 'Stopped part-way']);
 });
 
+// With the outcome's links off, what is left on screen is its own line, and none of them may send the owner to Waiting for you.
+test.each<[string, ScriptedReply, string]>([
+  ['given no answer', NO_ANSWER, 'nothing is known'],
+  ['refused as spent', refusedFor(409, 'confirm spent'), 'already used'],
+  ['stopped part-way', ok(cliResult({ status: 'stopped', reason: 'the second commit failed' })), 'Part of this was written'],
+])('ownerReply__when_a_write_is_%s__then_its_line_does_not_send_the_owner_to_waiting_for_you', async (_case, answer, says) => {
+  scriptApi(replies(PREVIEWED, answer));
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const form = mount(OwnerReply, { props: { ...FORM_PROPS, nextLink: false }, global });
+  await confirmThrough(form, 'Confirm');
+
+  await buttonNamed(form, 'Write it').trigger('click');
+
+  await vi.waitFor(() => expect(form.text()).toContain(says));
+  expect(form.text()).not.toContain('Waiting for you');
+});
+
 test.each<[string, Door, Readonly<Record<string, ScriptedReply>>, (page: VueWrapper, router: Router) => Promise<unknown>, string]>([
   ['a record page is given another record', RECORD_DOOR, { [DECISION_READ]: ok(OTHER_DECISION), [TARGET_READ]: OTHER_DECISION_TARGET },
     (page) => page.setProps({ collection: 'decisions', id: OTHER_DECISION_ID }), OTHER_DECISION_ID],
