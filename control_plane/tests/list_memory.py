@@ -1,6 +1,7 @@
 """A memory for the list screens and their collections, every value invented: tasks in each board status and one in none,
-a retired one, iterations written as text, as a number and not at all, ids whose natural order is not their text order,
-questions in every state and priority group in two modules, and a decision of every status and author group."""
+a retired one and a done one in an iteration named retired, iterations written as text, as a number and not at all,
+ids whose natural order is not their text order, questions in every state and priority group in two modules,
+and a decision of every status and author group."""
 
 from __future__ import annotations
 
@@ -37,9 +38,9 @@ BILLING_TASKS = [
     task("BIL-901", "Number the invoices", "pending", "I1", 2, labels=["oauth2", "invoices"], severity="major"),
     task("BIL-902", "Send the invoices", "in_progress", "I1", "P1", labels=["mailing", None]),
     task("BIL-903", "Archive the invoices", "blocked", "I2", 10, decisions=["D-L-9001"]),
-    task("BIL-904", "Close the year", "done", "I2"),
+    task("BIL-904", "Close the year", "done", "retired"),
     task("BIL-905", "Drop the fax", "cancelled", "I1"),
-    task("BIL-906", "Print on paper", "done", "retired"),
+    task("BIL-906", "Print on paper", "retired", "I2"),
     task("BIL-907", "Name the payer", "blocked", 3, "P2"),
     task("BIL-908", "Name the payee", "blocked"),
     task("BIL-9010", "Name the bank", "pending", "I1"),
