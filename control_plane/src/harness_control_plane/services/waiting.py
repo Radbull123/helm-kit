@@ -12,7 +12,8 @@ from harness_control_plane.api.replies import RecordRef, WaitingEntry, WaitingRe
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.listing import (FilterRule, ListingRules, SortColumn, carries_label, listed, module_is,
                                                     priority_is)
-from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, Kind, MemoryIndex, MemoryReader, Record, text_list
+from harness_control_plane.services.memory_port import (OWN_SECTION_OF_KIND, RELATION_OF_KIND, Kind, MemoryIndex, MemoryReader, Record,
+                                                        text_list)
 from harness_control_plane.services.record_keys import (PENDING_REVIEW, RETIRED_STATUS, created_day, is_open_question,
                                                         iteration_text, priority_group_rank)
 from harness_control_plane.services.records import record_reply
@@ -167,7 +168,8 @@ def decision_ref_groups(book: TicketBook, record: Record) -> list[list[Record]]:
     """One group per feature whose decision_refs names the decision; none for any other kind of record."""
     if record.kind != "decision":
         return []
-    return [[book.index.records[task_id]] for task_id in book.index.relations.get(record.id, {}).get("tasks", ())]
+    naming_tasks = book.index.relations.get(record.id, {}).get(RELATION_OF_KIND["task"], ())
+    return [[book.index.records[task_id]] for task_id in naming_tasks]
 
 
 def ticket_groups(book: TicketBook, record: Record) -> list[list[Record]]:
@@ -176,12 +178,16 @@ def ticket_groups(book: TicketBook, record: Record) -> list[list[Record]]:
     return [*decision_ref_groups(book, record), *groups_through_question(book, record)]
 
 
+def group_is_live(group: list[Record]) -> bool:
+    """An empty group is an id memory could not resolve, and keeps the record listed; else any ticket of it not on hold does."""
+    return not group or any(ticket.status not in ON_HOLD_STATUSES for ticket in group)
+
+
 def waits_on_live_ticket(book: TicketBook, waiting: Waiting) -> bool:
     """Listed when a ticket the record belongs to is not on hold. A record that names no ticket is not listed; one memory cannot
     resolve, an unknown id, question or status, stays listed."""
     belonging = {waiting.record.id: waiting.record, waiting.bound.id: waiting.bound}.values()
-    groups = [group for record in belonging for group in ticket_groups(book, record)]
-    return any(not group or any(ticket.status not in ON_HOLD_STATUSES for ticket in group) for group in groups)
+    return any(group_is_live(group) for record in belonging for group in ticket_groups(book, record))
 
 
 def reason_in(reasons: list[WaitingReason]) -> Callable[[Waiting], bool]:
