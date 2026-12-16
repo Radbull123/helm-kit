@@ -10,10 +10,12 @@ from typing import Any, Literal, NamedTuple
 
 from harness_control_plane.memory.digests import digest_files
 
-SourceKind = Literal["roadmap", "question", "decision", "escalation", "evidence", "action", "answered", "corrected", "digest"]
+SourceKind = Literal["roadmap", "question", "decision", "escalation", "evidence", "action", "answered", "corrected", "digest", "domain"]
 
 QUESTION_PLACES = {"inbox/helm": "inbox", "inbox/helm/processing": "processing", "inbox/helm/archive": "archive"}
 GIT_HEAD_LOG = os.path.join(".git", "logs", "HEAD")
+# A domain folder's table of contents, which the CLI does not count as a topic.
+DOMAIN_INDEX = "INDEX.md"
 
 
 class Stamp(NamedTuple):
@@ -66,6 +68,8 @@ def list_sources(memory: Path) -> dict[SourceKind, list[Source]]:
         "answered": [Source(location, "answered") for folder in outbox_folders for location in locations_in(folder, "", ".answered.md")],
         "corrected": [Source(location, "corrected") for folder in outbox_folders for location in locations_in(folder, "", ".corrected.md")],
         "digest": [Source(str(path), "digest") for _, path in digest_files(memory)],
+        "domain": [Source(location, "domain", os.path.basename(folder)) for folder in module_folders
+                   for location in locations_in(os.path.join(folder, "domain"), "", ".md") if os.path.basename(location) != DOMAIN_INDEX],
     }
 
 

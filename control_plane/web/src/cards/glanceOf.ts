@@ -2,6 +2,7 @@
 import type { ApiProblem } from '../api/client';
 import type { NamedIds, RecordKind, RecordReply } from '../api/resources';
 import type { CardTarget } from '../paths';
+import { briefText } from '../record/briefOf';
 import { KIND_LABELS, textOf, textSectionsOf } from '../record/recordFacts';
 import { createdDay, SETTLED_BY } from '../record/recordLabels';
 import { oneLine, shownTitle } from '../record/recordTitle';
@@ -75,5 +76,6 @@ export function glanceOf(target: CardTarget, reply: RecordReply | undefined, pro
   if (reply === undefined) return { state: 'reading', target };
   if (target.kind === 'acceptance') return itemGlance(target, reply);
   const title = shownTitle(reply);
-  return { state: 'found', target, card: glanceCard(target, KIND_LABELS[reply.kind], title, glanceNamed(reply), descriptionOf(reply, title)) };
+  const card = glanceCard(target, KIND_LABELS[reply.kind], title, glanceNamed(reply), descriptionOf(reply, title));
+  return { state: 'found', target, card: { ...card, brief: briefText(reply) } };
 }

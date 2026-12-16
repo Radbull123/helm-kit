@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import Any, Literal, Protocol, runtime_checkable
+from typing import Annotated, Any, Literal, Protocol, runtime_checkable
 
 from pydantic import Field
 
@@ -31,6 +31,39 @@ class Section(FrozenModel):
     text: str
 
 
+BriefReason = Literal["elsewhere", "no-file", "no-anchor", "empty"]
+
+
+class BriefShown(FrozenModel):
+    """A record's brief, cut from the domain file its pointer names."""
+
+    state: Literal["shown"]
+    file: str
+    anchor: str
+    text: str
+
+
+class BriefUnresolved(FrozenModel):
+    """A pointer a record carries that names no brief the pane may show, and why."""
+
+    state: Literal["unresolved"]
+    file: str
+    anchor: str
+    module: str
+    reason: BriefReason
+
+
+Brief = Annotated[BriefShown | BriefUnresolved, Field(discriminator="state")]
+
+
+class BriefPointer(FrozenModel):
+    """A record's brief key, its id and its own module as the files write them, unscrubbed: matched against real names, never sent."""
+
+    value: Any
+    record_id: str
+    module: str
+
+
 class Record(FrozenModel):
     id: str
     kind: Kind
@@ -46,6 +79,8 @@ class Record(FrozenModel):
     created_source: CreatedSource = "none"
     own_tag: str = ""
     settled_by: str | None = None
+    brief: Brief | None = None
+    brief_pointer: BriefPointer | None = Field(default=None, exclude=True)
 
 
 class AnswerNote(FrozenModel):
