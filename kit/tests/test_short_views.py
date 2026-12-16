@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import MEMORY_FOLDER, MODULE, OWNER, decision_file, harness_project, memory_files, run_harness
 
 # 350 characters, one of them a pipe the table escapes: kept whole.
@@ -94,3 +95,47 @@ def test_decide__when_it_writes_the_index__then_each_row_holds_the_cut_title_wit
         f"| D-T-0001 |  | {MODULE} |  | superseded | {SHORTENED_TITLE} Superseded by D-T-0002. |\n"
         f"| D-T-0002 | {decided_on(decided_project)} | {MODULE} | domain | active | {NEW_TITLE} |\n"
     )
+
+
+def commit_index(project: Path, environ: dict[str, str], index_text: str) -> None:
+    """A hand edit of the index, committed, so doctor finds no uncommitted change to report instead."""
+    index_path(project).write_text(index_text)
+    git_lines(project / MEMORY_FOLDER, environ, "commit", "--quiet", "-m", "a hand edit of the index", "--", "decisions/INDEX.md")
+
+
+def index_findings(doctor_output: str) -> list[str]:
+    """Doctor's PROBLEM and WARNING lines that name the decisions index."""
+    return [line for line in doctor_output.splitlines() if line.startswith(("PROBLEM", "WARNING")) and "decisions/INDEX.md" in line]
+
+
+def test_doctor__when_a_write_command_just_wrote_the_index__then_it_reports_nothing_about_the_index(decided_project, git_environ):
+    checked = run_harness(decided_project, git_environ, ["doctor"])
+
+    assert checked.stdout.splitlines()[-1].endswith("problem(s)"), checked
+    assert index_findings(checked.stdout) == [], checked.stdout
+
+
+def test_doctor__when_an_index_rows_status_disagrees_with_its_decision_file__then_it_reports_a_problem_naming_the_index(
+    decided_project, git_environ
+):
+    commit_index(decided_project, git_environ, index_path(decided_project).read_text().replace("| active |", "| revoked |"))
+
+    checked = run_harness(decided_project, git_environ, ["doctor"])
+
+    assert [finding.split(" ", 1)[0] for finding in index_findings(checked.stdout)] == ["PROBLEM"], checked.stdout
+
+
+def test_doctor__when_the_index_differs_from_the_rendering_only_in_its_last_column__then_it_warns_naming_the_fix_and_counts_no_problem(
+    decided_project, git_environ
+):
+    fresh = run_harness(decided_project, git_environ, ["doctor"])
+    commit_index(decided_project, git_environ, INDEX_HEADER + (
+        f"| D-T-0001 |  | {MODULE} |  | superseded | {CUT_STATEMENT} Superseded by D-T-0002. |\n"
+        f"| D-T-0002 | {decided_on(decided_project)} | {MODULE} | domain | active | {NEW_STATEMENT} |\n"
+    ))
+
+    stale = run_harness(decided_project, git_environ, ["doctor"])
+
+    findings = index_findings(stale.stdout)
+    assert len(findings) == 1 and findings[0].startswith("WARNING") and "decide" in findings[0], stale.stdout
+    assert stale.stdout.splitlines()[-1] == fresh.stdout.splitlines()[-1], (fresh.stdout, stale.stdout)

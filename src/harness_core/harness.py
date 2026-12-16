@@ -5724,6 +5724,19 @@ def sync_adapters(codex_only: bool = False) -> list[str]:
 # ---------------------------------------------------------------- doctor
 
 
+# An index row's cells before its last: id, date, modules, category and status, none of which holds " | ".
+INDEX_KEY_COLUMNS = 5
+INDEX_OLDER_WORDING = "decisions/INDEX.md shows an older wording of its last column; the next decide, recategorise or verdict rewrites it"
+
+
+def index_key_cells(index_text: str) -> list[str]:
+    """The index with each table row cut to its first INDEX_KEY_COLUMNS cells; every other line whole."""
+    return [
+        " | ".join(line.split(" | ", INDEX_KEY_COLUMNS)[:INDEX_KEY_COLUMNS]) if line.startswith("| ") else line
+        for line in index_text.splitlines()
+    ]
+
+
 @dataclass
 class DoctorReport:
     problems: list[str] = field(default_factory=list)
@@ -5945,9 +5958,17 @@ class DoctorRun:
                     verb = "supersedes" if linked_id in as_list(decision.fields.get("supersedes")) else "is superseded by"
                     self.problem(f"{decision.record_id} {verb} unknown {linked_id}")
         index_path = self.memory.decisions_dir / "INDEX.md"
-        if (decisions or index_path.exists()) and (not index_path.exists() or index_path.read_text() != render_decisions_index(decisions)):
-            self.problem("decisions/INDEX.md is out of step with the decision files (run any decide, or fix by hand)")
+        if decisions or index_path.exists():
+            self.check_decisions_index(index_path, render_decisions_index(decisions))
         return decision_ids
+
+    def check_decisions_index(self, index_path: Path, expected: str) -> None:
+        """Its first five columns are facts the decision files hold; its last is wording, so an older wording only warns."""
+        actual = index_path.read_text() if index_path.exists() else None
+        if actual is None or index_key_cells(actual) != index_key_cells(expected):
+            self.problem("decisions/INDEX.md is out of step with the decision files (run any decide, or fix by hand)")
+        elif actual != expected:
+            self.report.warnings.append(INDEX_OLDER_WORDING)
 
     def check_questions(self, modules: list[str]) -> list[RecordFile]:
         roadmaps = {module: self.roadmap_or_none(module) for module in modules}
