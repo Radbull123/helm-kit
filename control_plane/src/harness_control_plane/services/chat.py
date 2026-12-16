@@ -25,6 +25,8 @@ CHAT_KIND = "chat"
 NEW_NEEDED = Refusal(status_code=HTTP_BAD_REQUEST, reason="form")  # a turn without `new` needs a conversation in HEAD to go on with
 CONVERSATION_FULL = Refusal(status_code=HTTP_CONFLICT, reason="conversation full",
                             detail="this conversation is full; start a new conversation on this record")
+TURN_RUNNING = Refusal(status_code=HTTP_CONFLICT, reason="turn running",
+                       detail="another turn of this chat is still running; send this one when its answer is in")
 
 
 class ChatService:
@@ -36,6 +38,7 @@ class ChatService:
         self.log = log
         self.settings = settings
         self.clock = clock
+        self.busy = False
 
     def settings_file(self) -> str:
         """The file the switch lives in, resolved, as the owner opens it to add the line; the worker reads the same one."""
@@ -82,7 +85,13 @@ class ChatService:
         record = await self.chat_record(record_id)
         if record is None:
             return None
-        return await self.admitted(route, record, form)
+        if self.busy:
+            raise await self.refused(route, record.id, TURN_RUNNING)
+        self.busy = True  # no await between the check and the set, so two turns cannot both pass
+        try:
+            return await self.admitted(route, record, form)
+        finally:
+            self.busy = False
 
     async def admitted(self, route: str, record: Record, form: ChatForm) -> ChatTurnReply:
         conversation = await self.newest(record.id)

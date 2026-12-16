@@ -194,6 +194,7 @@ owner key.
 - 409 `chat off`, with `detail`: `the chat is off; add "chat": "on" to <the resolved settings file> and start harness web again`.
   Nothing is handed on or written.
 - 409 conversation full, detail this conversation is full; start a new conversation on this record: the conversation could pass 262 144 bytes with one more block. Nothing is handed on.
+- 409 turn running, detail another turn of this chat is still running; send this one when its answer is in: one turn runs at a time in a pane, from its session to the end of its memory write. Nothing is written for the refused turn.
 - 400 `form` for a form that is not one turn, blank words included. 404 for an id that is not a question, escalation or decision
   in memory.
 - Each turn past the gate leaves one line in `attempts.jsonl`, with `kind` `chat` and `id` the record's: `written: <status>` with

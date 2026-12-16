@@ -16,6 +16,7 @@ const NEXT_STEP: Readonly<Record<RefusalReason, string>> = {
   // The chat panel shows the server's own sentence; an owner screen falls back to the one any unknown refusal gets.
   'chat off': 'The Control Plane refused this request (403).',
   'conversation full': 'The Control Plane refused this request (403).',
+  'turn running': 'The Control Plane refused this request (403).',
 };
 
 test.each<[string, string]>([

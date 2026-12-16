@@ -9,6 +9,7 @@ import os
 import shlex
 import shutil
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -30,7 +31,7 @@ from control_plane.tests.chat_runs import (
 )
 from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, PUBLIC_PORT, ROADMAP, memory_locations
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, VERDICT_ON
-from control_plane.tests.owner_runs import MovableClock, attempt_results, owner_key_set, owner_project  # noqa: F401 - a fixture registers by being imported
+from control_plane.tests.owner_runs import HOLD_SECONDS, MovableClock, attempt_results, owner_key_set, owner_project  # noqa: F401 - a fixture registers by being imported
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.owner.keys import KEY_NAME
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, make_repo
@@ -257,3 +258,27 @@ def test_chat_turn__when_a_block_could_take_the_conversation_past_262144_bytes__
     reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, FOLLOW_UP)
 
     assert (reply.status_code, reply.json().get("reason"), len(agent.turns), len(runner.calls)) == expected
+
+
+SECOND_TAB = "A second tab asks too."
+
+
+@pytest.mark.parametrize("held", ["the session", "the memory write"])
+def test_chat_turn__when_another_turn_s_session_or_write_still_runs__then_it_is_refused_and_nothing_is_written_for_it(owner_project, held):
+    turn_on(owner_project)
+    clock = MovableClock()
+    agent, runner = ScriptedAgent(held=held == "the session"), ScriptedConverseRunner(held=held == "the memory write")
+    page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
+    running = agent.started if held == "the session" else runner.write_started
+
+    with ThreadPoolExecutor(max_workers=1) as first_tab:
+        first = first_tab.submit(page.send, OWNER_QUESTION, QUESTION, True)
+        assert running.wait(HOLD_SECONDS)
+        second = page.send(OWNER_QUESTION, SECOND_TAB, new=True)
+        agent.release.set()
+        runner.release.set()
+        first_reply = first.result(HOLD_SECONDS)
+
+    assert (second.status_code, second.json().get("reason"), first_reply.status_code) == (409, "turn running", 200)
+    assert ([turn.owner_text for turn in agent.turns], [seen.call.turn_id for seen in runner.calls]) == (
+        [QUESTION], [first_reply.json()["turn_id"]])
