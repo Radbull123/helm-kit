@@ -3,6 +3,7 @@ import type { NamedIds, RecordReply, RecordSummary } from '../api/resources';
 import type { LabelHue } from '../components/looks';
 import { isOpenQuestion, iterationText, NO_PRIORITY, priorityGroup } from '../lists/recordGroups';
 import type { CardTarget } from '../paths';
+import { briefText } from '../record/briefOf';
 import { KIND_LABELS, textOf } from '../record/recordFacts';
 import { createdDay, labelsOf, stateOf } from '../record/recordLabels';
 import { listedTitle, shownTitle } from '../record/recordTitle';
@@ -23,6 +24,8 @@ export interface CardModel {
   readonly foot: string;
   /** A hover card's description, whole; a board or list card has none. */
   readonly description?: string;
+  /** The record's brief, or the note on why it cannot be shown; none when the record carries no brief. */
+  readonly brief?: string;
 }
 
 const FOOT_SEPARATOR = ' · ';
@@ -63,6 +66,7 @@ export function taskCard(task: RecordReply): CardModel {
     context: iteration === null ? '' : `In ${iteration}`,
     chips: [{ kind: 'pill', text: stateOf(task) }, ...labelChips(task)],
     foot: footOf([created === '' ? '' : `Created ${created}`, counted(decisions, 'decision'), counted(openQuestions, 'open question')]),
+    brief: briefText(task),
   };
 }
 
