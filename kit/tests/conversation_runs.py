@@ -246,9 +246,11 @@ def run_converse(
     proof_age_seconds: float = 0.0,
     path_first: Path | None = None,
     command_environ: Mapping[str, str] | None = None,
+    allow_traceback: bool = False,
 ) -> Converse:
     """`harness owner converse` with a proof for the call it makes (or for `signed`, when the call must differ from what
-    was signed) and `block` on stdin. `path_first` puts a folder before the rest of PATH, for a git stand-in."""
+    was signed) and `block` on stdin. `path_first` puts a folder before the rest of PATH, for a git stand-in; `allow_traceback`
+    is for a run whose point is a failure the command does not turn into a refusal."""
     when = int(time.time()) + DEADLINE_SECONDS if deadline is None else deadline
     argv_tokens = converse_tokens(record_id, turn_id, digest_of(block) if body_sha256 is None else body_sha256, when, new, title)
     cli_key = OwnerKey.from_text(OWNER_KEY).derive(CLI_PROOF_LABEL)
@@ -265,7 +267,7 @@ def run_converse(
     finished = ToolRunner(base).run(
         command, cwd=project, extra_environ={KEY_NAME: OWNER_KEY, **({"HARNESS_OWNER_PROOF": proof} if with_proof else {}), "HARNESS_JOB": "control-pane"}
     )
-    assert "Traceback" not in finished.stderr, finished.stderr
+    assert allow_traceback or "Traceback" not in finished.stderr, finished.stderr
     return Converse(finished, json.loads(finished.stdout.splitlines()[-1]) if finished.stdout.strip() else {})
 
 

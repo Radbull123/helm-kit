@@ -345,54 +345,74 @@ def with_host_edit(project: Path) -> str:
     return record.read_text()
 
 
-def test_converse__when_another_writers_edit_to_the_record_is_not_committed__then_a_new_conversation_is_refused_and_an_append_leaves_it_alone(
-    tmp_path, git_environ
-):
-    refused_project = conversation_project(tmp_path / "refused", git_environ)
-    edited = with_host_edit(refused_project)
-    tree_before, head_before = memory_tree(refused_project), head_sha(refused_project, git_environ)
+def test_converse__when_another_writers_edit_to_the_record_is_not_committed__then_a_new_conversation_is_refused_and_the_edit_stays(project, git_environ):
+    edited = with_host_edit(project)
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
 
-    refused = run_converse(refused_project, git_environ, QUESTION_ID, BLOCK, **NEW)
+    refused = run_converse(project, git_environ, QUESTION_ID, BLOCK, **NEW)
 
     assert (refused.result.exit_code, refused.status) == (1, "refused"), refused
     assert refused.reason == f"{QUESTION_ID} has uncommitted changes from another harness write; wait for it to commit, then send the turn again"
-    assert memory_tree(refused_project) == tree_before
-    assert head_sha(refused_project, git_environ) == head_before
-    assert read_memory_file(refused_project, RECORD_FILES[QUESTION_ID]) == edited
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before
+    assert read_memory_file(project, RECORD_FILES[QUESTION_ID]) == edited
 
-    appended_project = conversation_project(tmp_path / "appended", git_environ, conversations_of(QUESTION_ID, [NEWEST_STAMP]))
-    edited = with_host_edit(appended_project)
 
-    appended = run_converse(appended_project, git_environ, QUESTION_ID, BLOCK)
+def test_converse__when_another_writers_edit_to_the_record_is_not_committed__then_an_appended_turn_leaves_the_edit_uncommitted(tmp_path, git_environ):
+    project = conversation_project(tmp_path, git_environ, conversations_of(QUESTION_ID, [NEWEST_STAMP]))
+    edited = with_host_edit(project)
+
+    appended = run_converse(project, git_environ, QUESTION_ID, BLOCK)
 
     assert appended.status == "written", appended
-    assert read_memory_file(appended_project, RECORD_FILES[QUESTION_ID]) == edited
-    memory = memory_of(appended_project)
+    assert read_memory_file(project, RECORD_FILES[QUESTION_ID]) == edited
+    memory = memory_of(project)
     assert git_lines(memory, git_environ, "show", "--name-only", "--format=", "HEAD") == [f"conversations/{QUESTION_ID}/{NEWEST_STAMP}.md"]
     assert git_lines(memory, git_environ, "diff", "--name-only") == [RECORD_FILES[QUESTION_ID]]
 
 
-def test_converse__when_the_record_changes_between_its_read_and_its_apply__then_the_turn_is_refused_and_the_other_writers_edit_stays(
-    project, git_environ, tmp_path
+def changed_when_git_is_asked_for_head(path: Path, marker: Path, tmp_path: Path, git_environ: dict[str, str]) -> Path:
+    """A git stand-in that has a second writer add `HOST_EDIT` to `path` the moment the command asks git for HEAD, which is between the command's read and its apply."""
+    return git_shim(tmp_path / "shim", git_environ, f'[ "$3 $4" = "rev-parse HEAD" ] && [ ! -e "{marker}" ] && : > "{marker}" && printf \'{HOST_EDIT}\' >> "{path}"')
+
+
+@pytest.mark.parametrize(
+    ("starting", "extra_files", "changed_file"),
+    [
+        pytest.param(NEW, None, RECORD_FILES[QUESTION_ID], id="a new conversation, the record changes"),
+        pytest.param({}, conversations_of(QUESTION_ID, [NEWEST_STAMP]), f"conversations/{QUESTION_ID}/{NEWEST_STAMP}.md", id="an appended turn, the conversation file changes"),
+    ],
+)
+def test_converse__when_a_file_changes_between_its_read_and_its_apply__then_the_turn_is_refused_and_the_other_writers_edit_stays(
+    tmp_path, git_environ, starting, extra_files, changed_file
 ):
-    record = memory_of(project) / RECORD_FILES[QUESTION_ID]
+    project = conversation_project(tmp_path / "memory", git_environ, extra_files)
     marker = tmp_path / "edited"
-    # a second writer's change landing the moment the command asks git for HEAD, which is between its read and its apply
-    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3 $4" = "rev-parse HEAD" ] && [ ! -e "{marker}" ] && : > "{marker}" && printf \'{HOST_EDIT}\' >> "{record}"')
+    shim = changed_when_git_is_asked_for_head(memory_of(project) / changed_file, marker, tmp_path, git_environ)
     tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
 
-    refused = run_converse(project, git_environ, QUESTION_ID, BLOCK, path_first=shim, **NEW)
+    refused = run_converse(project, git_environ, QUESTION_ID, BLOCK, path_first=shim, **starting)
 
     assert marker.exists(), "the stand-in git never saw the command ask for HEAD"
     assert (refused.result.exit_code, refused.status) == (1, "refused"), refused
     assert refused.reason == f"{QUESTION_ID} changed while the turn was being written; send it again"
-    assert memory_tree(project) == {**tree_before, RECORD_FILES[QUESTION_ID]: tree_before[RECORD_FILES[QUESTION_ID]] + HOST_EDIT.encode()}
+    assert memory_tree(project) == {**tree_before, changed_file: tree_before[changed_file] + HOST_EDIT.encode()}
     assert head_sha(project, git_environ) == head_before
+
+
+# The lines the memory's real pre-commit hook prints when gitleaks finds a secret: its first line and its last differ.
+REJECTING_HOOK = """#!/bin/sh
+echo 'Finding:     REDACTED' >&2
+echo 'leaks found: 1' >&2
+echo 'memory: commit refused: gitleaks found a secret in the staged changes, or could not scan them.' >&2
+echo 'Take the secret out, stage the file again and commit; write where the secret lives (an environment variable, a vault path) instead.' >&2
+exit 1
+"""
 
 
 def reject_by_hook(project: Path, git_environ: dict[str, str]) -> None:
     hook = memory_of(project) / ".git" / "hooks" / "pre-commit"
-    hook.write_text("#!/bin/sh\necho 'gitleaks: 1 leak found in the staged changes' >&2\nexit 1\n")
+    hook.write_text(REJECTING_HOOK)
     hook.chmod(0o755)
 
 
@@ -403,7 +423,7 @@ def move_to_another_branch(project: Path, git_environ: dict[str, str]) -> None:
 @pytest.mark.parametrize(
     ("break_the_commit", "named"),
     [
-        pytest.param(reject_by_hook, ["pre-commit check refused the commit: gitleaks: 1 leak found in the staged changes"], id="a pre-commit hook rejects it"),
+        pytest.param(reject_by_hook, ["pre-commit check refused the commit: Finding:     REDACTED; nothing was written"], id="a pre-commit hook rejects it"),
         pytest.param(move_to_another_branch, ["is on scratch, not main"], id="the memory is on another branch"),
     ],
 )
@@ -415,7 +435,61 @@ def test_converse__when_git_will_not_commit__then_it_is_refused_with_gits_reason
 
     assert (refused.result.exit_code, refused.status) == (1, "refused"), refused
     assert all(fragment in refused.reason for fragment in named) and refused.reason.endswith("nothing was written"), refused.reason
+    assert "Take the secret out" not in refused.reason, refused.reason  # git's first line, not its last advice
     assert str(project) not in refused.reason, refused.reason  # the pane shows the sentence to a person: no path of this machine in it
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
     assert git_lines(memory_of(project), git_environ, "status", "--porcelain") == []
+
+
+GIT_TIMEOUT_ONE_SECOND = {"HARNESS_GIT_TIMEOUT_SECONDS": "1"}
+SLOWER_THAN_THE_TIMEOUT_SECONDS = 5
+
+
+def test_converse__when_git_times_out_reading_the_record_from_head__then_the_timeout_is_reported_and_not_called_an_edit_by_another_writer(
+    project, git_environ, tmp_path
+):
+    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3 $4" = "show HEAD:{RECORD_FILES[QUESTION_ID]}" ] && sleep {SLOWER_THAN_THE_TIMEOUT_SECONDS}')
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+
+    stopped = run_converse(project, git_environ, QUESTION_ID, BLOCK, path_first=shim, command_environ=GIT_TIMEOUT_ONE_SECOND, allow_traceback=True, **NEW)
+
+    assert "git show timed out after 1s" in stopped.result.stderr, stopped
+    assert stopped.status == "", stopped  # no refusal was printed: the record was never judged to be another writer's
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before
+
+
+LOCK_HELD_SECONDS = 1.5  # well past the command's own pace to its first write, so a run that did not wait fails while the lock is held
+INDEX_LOCKED = "the memory's git index is locked by another write; send the turn again in a minute"
+
+
+def hold_index_lock(project: Path) -> Path:
+    lock = memory_of(project) / ".git" / "index.lock"
+    lock.touch()
+    return lock
+
+
+def test_converse__when_git_holds_its_index_lock_at_the_start__then_it_waits_for_the_lock_and_writes_the_turn(project, git_environ):
+    lock = hold_index_lock(project)
+    release = threading.Timer(LOCK_HELD_SECONDS, lock.unlink)
+    release.start()
+    try:
+        written = run_converse(project, git_environ, QUESTION_ID, BLOCK, **NEW)
+    finally:
+        release.cancel()
+
+    assert (written.result.exit_code, written.status) == (0, "written"), written
+    assert not lock.exists()
+
+
+def test_converse__when_the_index_lock_never_clears__then_it_is_refused_naming_the_wait_and_nothing_is_touched(project, git_environ):
+    lock = hold_index_lock(project)
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+
+    refused = run_converse(project, git_environ, QUESTION_ID, BLOCK, command_environ=GIT_TIMEOUT_ONE_SECOND, **NEW)
+
+    assert (refused.result.exit_code, refused.status, refused.reason) == (1, "refused", INDEX_LOCKED), refused
+    assert lock.exists()
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before

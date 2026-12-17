@@ -443,6 +443,8 @@ BODY_DIGEST_PATTERN = re.compile(r"[0-9a-f]{64}")
 MAX_TURN_BYTES = 65536
 MAX_CONVERSATION_BYTES = 262144
 MAX_CONVERSATION_TITLE = 120
+INDEX_LOCK_POLL_SECONDS = 0.1
+INDEX_LOCKED = "the memory's git index is locked by another write; {again} in a minute"
 # Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
 DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
 PANE_COMMIT_LABEL = re.compile(r"[^:]+: (\S+) (claim|answer|verdict|decision)\b")
@@ -5653,7 +5655,8 @@ def restore_files(originals: dict[Path, str | None]) -> None:
             replace_file_text(path, text)
 
 
-def change_path_text(path: Path) -> str | None:
+def disk_text(path: Path) -> str | None:
+    """The file as it is on disk right now, or None when there is none."""
     return path.read_text() if path.exists() else None
 
 
@@ -5672,9 +5675,9 @@ def write_owner_step(memory: Memory, step: OwnerStep) -> OwnerRecord:
     refuse_hand_edited_roadmap(memory, record_write.changes)
     originals: dict[Path, str | None] = {}
     for change in record_write.changes:
-        originals.setdefault(change.path, change.path.read_text() if change.path.exists() else None)
+        originals.setdefault(change.path, disk_text(change.path))
     head_before = memory_head(memory)
-    if step.planned_from is not None and any(change_path_text(path) != text for path, text in step.planned_from.items()):
+    if step.planned_from is not None and any(disk_text(path) != text for path, text in step.planned_from.items()):
         raise OwnerStopped(f"{record_write.record_id} changed while the turn was being written; send it again")
     apply_changes(record_write.changes)
     try:
@@ -5859,6 +5862,15 @@ def new_conversation_text(request: ConverseRequest, rec_tag: str, source: str, b
     return render_record(fields, f"# {request.record_id} · {request.title}\n\n{block}")
 
 
+def wait_for_index_lock(repo_root: Path, again: str) -> None:
+    """A held index lock means a git process is still finishing in the memory: wait for it, up to the git timeout, before reading the tree."""
+    give_up_at = time.monotonic() + git_timeout_seconds()
+    while stale_index_lock(repo_root) is not None:
+        if time.monotonic() >= give_up_at:
+            raise refuse(INDEX_LOCKED.format(again=again))
+        time.sleep(INDEX_LOCK_POLL_SECONDS)
+
+
 def conversation_commit(record: RecordFile, title: str, source: str) -> CommitDetails:
     """The commit of one turn: `control-pane: <id> conversation turn — <title>`, the pane's trailers from the channel and `Record: <id>`."""
     modules = as_list(record.fields.get("modules")) or [str(record.fields.get("from") or HELM_MODULE)]
@@ -5905,6 +5917,8 @@ def committed_text(repo_root: Path, path: Path) -> str | None:
     """`path` as `HEAD` holds it, or None when `HEAD` has no such file."""
     try:
         return run_git(repo_root, "show", f"HEAD:{path.resolve().relative_to(repo_root)}")
+    except GitTimeout:
+        raise
     except GitFailure:
         return None
 
@@ -5927,13 +5941,14 @@ def turn_is_in_head(memory: Memory, repo_root: Path, record_id: str, turn_id: st
 def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerResult:
     """Every check, then the one write of the turn, under the memory lock; a preview takes none, as `run_owner`'s."""
     with nullcontext() if request.dry_run else memory.lock():
+        repo_root = memory_repo_root(memory.root)
+        wait_for_index_lock(repo_root, "send the turn again")
         record = find_tagged_record(memory, request.record_id)
         if record is None:
             raise refuse(f"no record {request.record_id} in the memory; open it in the pane again")
         rec_tag = tag_of_record(record).tag
         source = f"{PANE_SOURCE_PREFIX}; {utc_now()}; {rec_tag}"
         with owner_channel(OwnerChannel(rec_tag)):
-            repo_root = memory_repo_root(memory.root)
             if turn_is_in_head(memory, repo_root, request.record_id, request.turn_id):
                 return OwnerResult("written", rec_tag, echo=CONVERSATION_ALREADY_WRITTEN.format(record_id=request.record_id))
             if request.new:
@@ -5946,6 +5961,7 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
                 if not files_in_head:
                     raise refuse(f"{request.record_id} has no conversation yet; start one with --new")
                 step = appended_conversation_step(memory, record, request, block, source, files_in_head[-1])
+            assert step.files is not None  # both conversation steps name their files
             if request.dry_run:
                 return OwnerResult("preview", rec_tag, preview=OwnerPreview(CONVERSATION_PREVIEW.format(record_id=request.record_id), answer="", files=step.files, source=source))
             try:
