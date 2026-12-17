@@ -302,7 +302,7 @@ def test_converse__when_the_turn_id_is_already_in_head__then_it_is_reported_writ
     block = turn_block(turn_id)
     if first_run is not None:  # the run whose answer the pane never read
         first = run_converse(project, git_environ, QUESTION_ID, block, turn_id=turn_id, **first_run)
-        assert first.status == "written", first
+        assert (first.status, bool(first.answer["commits"])) == ("written", True), first
     tree_before, commits_before = memory_tree(project), memory_commit_count(project, git_environ)
 
     again = run_converse(project, git_environ, QUESTION_ID, block, turn_id=turn_id, **retry)
@@ -310,3 +310,16 @@ def test_converse__when_the_turn_id_is_already_in_head__then_it_is_reported_writ
     assert (again.result.exit_code, again.status, again.answer["records"], again.answer["commits"]) == (0, "written", [], []), again
     assert memory_tree(project) == tree_before
     assert memory_commit_count(project, git_environ) == commits_before
+
+
+def test_converse__when_dry_run_is_given__then_the_files_are_previewed_and_nothing_is_written(project, git_environ):
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+
+    previewed = run_converse(project, git_environ, QUESTION_ID, BLOCK, dry_run=True, **NEW)
+
+    assert (previewed.result.exit_code, previewed.status) == (0, "preview"), previewed
+    [conversation, record] = previewed.answer["preview"]["files"]
+    assert STAMP_NAME.fullmatch(Path(conversation).name) and Path(conversation).parent.as_posix() == f"conversations/{QUESTION_ID}", conversation
+    assert record == RECORD_FILES[QUESTION_ID]
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before

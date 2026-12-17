@@ -5919,6 +5919,8 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
                 if not files_in_head:
                     raise refuse(f"{request.record_id} has no conversation yet; start one with --new")
                 step = appended_conversation_step(memory, record, request, block, source, files_in_head[-1])
+            if request.dry_run:
+                return OwnerResult("preview", rec_tag, preview=OwnerPreview(CONVERSATION_PREVIEW.format(record_id=request.record_id), "", step.files or [], source))
             try:
                 written = write_owner_step(memory, step)
             except (OwnerStopped, SystemExit) as failure:
