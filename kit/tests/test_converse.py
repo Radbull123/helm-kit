@@ -361,9 +361,9 @@ def test_converse__when_another_writers_edit_to_the_record_is_not_committed__the
 
 
 def with_retitled_line(project: Path) -> str:
-    """The question's file with the title of its one Conversations line changed by another writer and not yet committed; its text after."""
+    """The question's file with the title of its one Conversations line (and not its heading) changed by another writer and not yet committed; its text after."""
     record = memory_of(project) / RECORD_FILES[QUESTION_ID]
-    record.write_text(record.read_text().replace(f" · {TITLE}\n", f" · {RETITLE}\n"))
+    record.write_text(record.read_text().replace(f"{NEWEST_FILE} · {TITLE}\n", f"{NEWEST_FILE} · {RETITLE}\n"))
     return record.read_text()
 
 
@@ -577,3 +577,24 @@ def test_converse__when_head_names_a_file_it_does_not_hold__then_that_line_never
     assert git_lines(memory_of(project), git_environ, "status", "--porcelain", "--untracked-files=all", "--", KILLED_FILE) == status_before
     [in_head] = git_lines(memory_of(project), git_environ, "ls-tree", "-r", "--name-only", "HEAD", "--", f"conversations/{QUESTION_ID}/")
     assert in_head != KILLED_FILE
+
+
+OUT_OF_TIME = "the write ran out of time before its commit; nothing was written; send the turn again"
+GIT_TIMEOUT_SECONDS = 2  # the commit's own bound in these cases; with the 5 s margin the command needs 7 s before its deadline
+FITS_SECONDS, TOO_SHORT_SECONDS = 12, 6
+
+
+def test_converse__when_a_commit_could_end_after_the_signed_deadline__then_none_is_started_and_every_file_is_put_back(project, git_environ):
+    slow_git = {"HARNESS_GIT_TIMEOUT_SECONDS": str(GIT_TIMEOUT_SECONDS)}
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+
+    refused = run_converse(project, git_environ, QUESTION_ID, BLOCK, deadline=int(time.time()) + TOO_SHORT_SECONDS, command_environ=slow_git, **NEW)
+
+    assert (refused.result.exit_code, refused.status, refused.reason) == (1, "refused", OUT_OF_TIME), refused
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before
+    assert git_lines(memory_of(project), git_environ, "status", "--porcelain") == []
+
+    written = run_converse(project, git_environ, QUESTION_ID, BLOCK, deadline=int(time.time()) + FITS_SECONDS, command_environ=slow_git, **NEW)
+
+    assert (written.result.exit_code, written.status) == (0, "written"), written

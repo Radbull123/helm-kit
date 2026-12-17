@@ -446,6 +446,8 @@ MAX_TURN_BYTES = 65536
 MAX_CONVERSATION_BYTES = 262144
 MAX_CONVERSATION_TITLE = 120
 INDEX_LOCK_POLL_SECONDS = 0.1
+COMMIT_DEADLINE_MARGIN_SECONDS = 5
+COMMIT_OUT_OF_TIME = "the write ran out of time before its commit; nothing was written; send the turn again"
 INDEX_LOCKED = "the memory's git index is locked by another write; {again} in a minute"
 # Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
 DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
@@ -820,6 +822,10 @@ class GitTimeout(GitFailure):
     pass
 
 
+class CommitOutOfTime(GitTimeout):
+    """A commit that could end after the caller's deadline is never started: the caller would answer, and the commit land after it."""
+
+
 class GitNotFound(Exception):
     """git itself could not be run."""
 
@@ -829,6 +835,25 @@ def git_timeout_seconds() -> float:
         return float(os.environ.get(GIT_TIMEOUT_ENV) or GIT_TIMEOUT_SECONDS)
     except ValueError:
         return GIT_TIMEOUT_SECONDS
+
+
+COMMIT_DEADLINE: ContextVar[int | None] = ContextVar("commit_deadline", default=None)
+
+
+@contextmanager
+def commit_deadline(deadline: int) -> Iterator[None]:
+    """While set, `commit_files` starts no `git commit` that git's own timeout and a margin would carry past this unix second."""
+    token = COMMIT_DEADLINE.set(deadline)
+    try:
+        yield
+    finally:
+        COMMIT_DEADLINE.reset(token)
+
+
+def refuse_commit_past_deadline() -> None:
+    deadline = COMMIT_DEADLINE.get()
+    if deadline is not None and time.time() + git_timeout_seconds() + COMMIT_DEADLINE_MARGIN_SECONDS > deadline:
+        raise CommitOutOfTime(COMMIT_OUT_OF_TIME)
 
 
 def stop_process_group(process: subprocess.Popen[str]) -> None:
@@ -941,6 +966,7 @@ def commit_files(written_paths: list[Path], message: str) -> None:
         if not run_git(repo_root, "diff", "--cached", "--name-only", "--", *relative_paths).strip():
             return
         try:
+            refuse_commit_past_deadline()
             run_git(repo_root, "commit", "--quiet", "--file=-", "--", *relative_paths, stdin_text=message, environment=agent_author_environment(repo_root))
         except GitFailure as failure:
             if isinstance(failure, GitTimeout):
@@ -5666,6 +5692,8 @@ def commit_stopped_text(step: OwnerStep, failure: Exception) -> str:
     """Why a step's commit failed; a guarded write (a conversation turn) says what git said and that nothing was written."""
     if step.planned_from is None:
         return f"the {step.label} commit failed: {failure}"
+    if isinstance(failure, CommitOutOfTime):
+        return str(failure)
     if isinstance(failure, CommitRefused) and failure.hook_rejected:
         return f"the memory's pre-commit check refused the commit: {failure.output.splitlines()[0] if failure.output else failure}; nothing was written"
     return f"the {step.label} commit failed: {failure}; nothing was written"
@@ -5942,7 +5970,7 @@ class ConversationState:
     """What a record's conversations hold that `HEAD` does not: the leftover of a write killed before its commit; and what `HEAD`
     names that it does not hold, a residual, which never blocks a turn."""
 
-    files: list[Path]  # untracked (and not named by the record in HEAD) or changed under conversations/<id>/
+    files: list[Path]  # every path git status lists under conversations/<id>/, except a residual's file
     own_lines: list[str]  # lines of the record's Conversations section, uncommitted, naming a file HEAD does not hold
     residuals: list[str]  # files a line already in HEAD names and HEAD does not hold
 
@@ -5998,7 +6026,7 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
         rec_tag = tag_of_record(record).tag
         source = f"{PANE_SOURCE_PREFIX}; {utc_now()}; {rec_tag}"
         record_text = record.path.read_text()
-        with owner_channel(OwnerChannel(rec_tag)):
+        with owner_channel(OwnerChannel(rec_tag)), commit_deadline(request.deadline):
             files_in_head = conversation_files_in_head(memory, repo_root, request.record_id)
             if conversation_state(memory, repo_root, record, record_text, files_in_head).unfinished:
                 raise refuse(UNFINISHED_WRITE.format(record_id=request.record_id))
