@@ -69,7 +69,7 @@ CASES = load_cases()
 
 @pytest.mark.live
 @pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
-def test_classifier_matches_the_rule_every_time(case: Case):
+def test_classifier__when_a_case_is_run_repeatedly__then_every_run_matches_the_expected_value(case: Case):
     task = case.as_task()
     expected = case.expected.value
     observed = []
