@@ -6956,6 +6956,34 @@ class DoctorRun:
                         f"from the last {STALE_IN_PROGRESS_DAYS} days names it; move it on, or set it blocked or pending"
                     )
 
+    def check_conversations(self, records: list[RecordFile]) -> None:
+        """A conversation folder belongs to a record; a killed write's leftover names the command that clears it; a line of the
+        record that names a file HEAD does not hold is a warning, not a problem: install needs no problem, and slice 1 has no
+        repair for it."""
+        root = self.memory.root / CONVERSATIONS_FOLDER
+        folders = sorted(path.name for path in root.iterdir() if path.is_dir()) if root.is_dir() else []
+        for record_id in folders:
+            if find_tagged_record(self.memory, record_id) is None:
+                self.problem(f"{CONVERSATIONS_FOLDER}/{record_id}/ holds conversations of {record_id}, which is not in the memory; restore the record from git history, or move the folder out of the memory")
+        try:
+            repo_root = memory_repo_root(self.memory.root)
+            for record in records:
+                if record.record_id in folders or record.section(CONVERSATIONS_SECTION).strip():
+                    self.check_conversation_state(repo_root, record)
+        except (GitFailure, GitNotFound):
+            return  # the memory repo's own findings say so
+
+    def check_conversation_state(self, repo_root: Path, record: RecordFile) -> None:
+        state = conversation_state(self.memory, repo_root, record, record.path.read_text(), conversation_files_in_head(self.memory, repo_root, record.record_id))
+        clear = f"run harness {CLEAR_COMMAND} {record.record_id}"
+        for file in state.files:
+            self.problem(f"{self.memory.relative(file)} is left from a killed conversation write; {clear}")
+        for line in state.own_lines:
+            named = CONVERSATION_LINE_PATTERN.match(line).group(1)
+            self.problem(f"{self.memory.relative(record.path)} holds the uncommitted line of a killed conversation write, which names {named}; {clear}")
+        for path in state.residuals:
+            self.report.warnings.append(f"{record.record_id}'s Conversations line names {path}, which is not in memory; it is not repaired in slice 1, and a turn found lost reopens D-T-0190")
+
     def run(self) -> None:
         modules = self.memory.modules()
         decision_ids = self.check_decisions()
@@ -6981,6 +7009,7 @@ class DoctorRun:
         self.check_inferred_answers()
         self.check_digests()
         self.check_text_history()
+        self.check_conversations([*questions, *escalations, *self.decisions])
 
 
 def git_config_value(repo_root: Path, key: str) -> str | None:

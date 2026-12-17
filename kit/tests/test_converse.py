@@ -20,6 +20,7 @@ from kit.tests.conversation_runs import (
     GIT_TIMEOUT_ONE_SECOND,
     KILLED_FILE,
     KILLED_LINE,
+    LOCK_HELD_SECONDS,
     MAX_CONVERSATION_BYTES,
     NEW,
     NEWEST_FILE,
@@ -477,7 +478,6 @@ def test_converse__when_git_times_out_reading_the_record_from_head__then_the_tim
     assert head_sha(project, git_environ) == head_before
 
 
-LOCK_HELD_SECONDS = 1.5  # well past the command's own pace to its first write, so a run that did not wait fails while the lock is held
 INDEX_LOCKED = "the memory's git index is locked by another write; send the turn again in a minute"
 
 

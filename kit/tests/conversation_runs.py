@@ -36,6 +36,7 @@ DEADLINE_SECONDS = 600  # far past any run's pace, so a loaded machine never tri
 STDIN_FILE = "stdin.bin"
 NEW = {"new": True, "title": TITLE}  # the keyword arguments that start a conversation
 LOCK_FILE = ".lock"
+LOCK_HELD_SECONDS = 1.5  # well past the command's own pace to its first write, so a run that did not wait fails while the lock is still held
 GIT_TIMEOUT_ONE_SECOND = {"HARNESS_GIT_TIMEOUT_SECONDS": "1"}  # the environment of a run that must give up on a held lock within a second
 HEAD = "HEAD"
 RECORD_FILES = {

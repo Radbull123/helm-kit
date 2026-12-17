@@ -14,6 +14,7 @@ from kit.tests.conversation_runs import (
     GIT_TIMEOUT_ONE_SECOND,
     KILLED_FILE,
     KILLED_LINE,
+    LOCK_HELD_SECONDS,
     MEMORY_RECORDS,
     NEWEST_FILE,
     NEWEST_STAMP,
@@ -39,7 +40,6 @@ CLEAR_CALL = ["converse-clear", QUESTION_ID]
 HOST_EDIT = "a host edit\n"
 RECORD_FILE = RECORD_FILES[QUESTION_ID]
 NOTHING_COMMITTED = "nothing was committed"
-LOCK_HELD_SECONDS = 0.5  # long enough that a run which refused at once would do so while the lock is still held
 UNKNOWN_QUESTION_ID = "Q-billing-0099"
 QUOTED_FOLDER = "équipe billing"  # git quotes a non-ASCII name in plain output, and a space splits it
 
