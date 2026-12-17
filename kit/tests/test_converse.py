@@ -21,6 +21,7 @@ from kit.tests.conversation_runs import (
     KILLED_LINE,
     MAX_CONVERSATION_BYTES,
     NEW,
+    NEWEST_FILE,
     NEWEST_STAMP,
     OTHER_TURN_ID,
     QUESTION_ID,
@@ -454,8 +455,9 @@ def test_converse__when_git_times_out_reading_the_record_from_head__then_the_tim
 
     stopped = run_converse(project, git_environ, QUESTION_ID, BLOCK, path_first=shim, command_environ=GIT_TIMEOUT_ONE_SECOND, allow_traceback=True, **NEW)
 
-    assert "git show timed out after 1s" in stopped.result.stderr, stopped
-    assert stopped.status == "", stopped  # no refusal was printed: the record was never judged to be another writer's
+    printed = stopped.result.stdout + stopped.result.stderr
+    assert "timed out" in printed, stopped
+    assert "another harness write" not in printed, stopped  # the record was never judged to be another writer's
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
 
@@ -493,3 +495,63 @@ def test_converse__when_the_index_lock_never_clears__then_it_is_refused_naming_t
     assert lock.exists()
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
+
+
+def test_converse__when_git_times_out_asking_where_the_index_lock_is__then_the_turn_is_not_written(project, git_environ, tmp_path):
+    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3 $4" = "rev-parse --git-path" ] && sleep {SLOWER_THAN_THE_TIMEOUT_SECONDS}')
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+
+    stopped = run_converse(project, git_environ, QUESTION_ID, BLOCK, path_first=shim, command_environ=GIT_TIMEOUT_ONE_SECOND, allow_traceback=True, **NEW)
+
+    assert "timed out" in stopped.result.stdout + stopped.result.stderr, stopped  # a lock that could not be looked for is not a lock that is gone
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before
+
+
+UNFINISHED_WRITE = f"conversations/{QUESTION_ID} holds an unfinished write; run harness doctor and the command it names, then send the turn again"
+HEADING_WITH_TRAILING_SPACE = f"{QUESTION_TEXT}\n## Conversations \n"  # the writer does not take it for the section, so its line goes under a second heading
+
+
+def leave_deleted_conversation(project: Path) -> None:
+    """A conversation file `HEAD` holds, gone from the disk."""
+    (memory_of(project) / NEWEST_FILE).unlink()
+
+
+@pytest.mark.parametrize(
+    ("leftover", "committed", "call"),
+    [
+        pytest.param(leave_killed_file, {}, NEW, id="an untracked conversation file"),
+        pytest.param(leave_killed_line, {}, NEW, id="an uncommitted line of the record"),
+        pytest.param(leave_killed_line, {RECORD_FILES[QUESTION_ID]: HEADING_WITH_TRAILING_SPACE}, NEW, id="an uncommitted line when the record's heading ends in a space"),
+        pytest.param(leave_killed_block, conversations_of(QUESTION_ID, [NEWEST_STAMP]), {}, id="an uncommitted block in a tracked conversation"),
+        pytest.param(leave_deleted_conversation, conversations_of(QUESTION_ID, [NEWEST_STAMP]), {}, id="a tracked conversation gone from the disk"),
+    ],
+)
+def test_converse__when_a_killed_write_left_bytes_behind__then_it_is_refused_naming_harness_doctor_and_nothing_is_touched(
+    tmp_path, git_environ, leftover, committed, call
+):
+    project = conversation_project(tmp_path, git_environ, committed)
+    leftover(project)
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+
+    refused = run_converse(project, git_environ, QUESTION_ID, BLOCK, **call)  # the very turn the killed write held
+
+    assert (refused.result.exit_code, refused.status, refused.reason) == (1, "refused", UNFINISHED_WRITE), refused
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before
+
+
+def test_converse__when_head_names_a_file_it_does_not_hold__then_that_line_never_blocks_a_new_conversation_and_its_file_is_untouched(
+    tmp_path, git_environ
+):
+    record_text = f"{QUESTION_TEXT.rstrip(chr(10))}\n\n## Conversations\n{KILLED_LINE}"
+    project = conversation_project(tmp_path, git_environ, {RECORD_FILES[QUESTION_ID]: record_text})
+    leave_killed_file(project)  # the file the committed line names, still on disk and not in HEAD
+    residual_bytes = (memory_of(project) / KILLED_FILE).read_bytes()
+
+    written = run_converse(project, git_environ, QUESTION_ID, BLOCK, **NEW)
+
+    assert (written.result.exit_code, written.status) == (0, "written"), written
+    assert (memory_of(project) / KILLED_FILE).read_bytes() == residual_bytes
+    [in_head] = git_lines(memory_of(project), git_environ, "ls-tree", "-r", "--name-only", "HEAD", "--", f"conversations/{QUESTION_ID}/")
+    assert in_head != KILLED_FILE

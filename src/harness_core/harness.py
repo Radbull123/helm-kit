@@ -436,6 +436,8 @@ CONVERSATION_RECORD_LABEL = "{record_id} conversation turn"
 CONVERSATION_PREVIEW = "conversation turn on {record_id}"
 CONVERSATION_ECHO = "Recorded via control plane: conversation turn on {record_id} ({rec_tag}) in {path}"
 CONVERSATION_LINE = "- {day} · {path} · {title}"
+CONVERSATION_LINE_PATTERN = re.compile(r"^- \S+ · (conversations/\S+\.md) · ", re.MULTILINE)
+UNFINISHED_WRITE = "conversations/{record_id} holds an unfinished write; run harness doctor and the command it names, then send the turn again"
 CONVERSATION_ALREADY_WRITTEN = "Recorded via control plane: this turn on {record_id} was already written; nothing new was committed"
 TURN_MARKER = "<!-- turn {turn_id} -->"
 TURN_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
@@ -5863,9 +5865,12 @@ def new_conversation_text(request: ConverseRequest, rec_tag: str, source: str, b
 
 
 def wait_for_index_lock(repo_root: Path, again: str) -> None:
-    """A held index lock means a git process is still finishing in the memory: wait for it, up to the git timeout, before reading the tree."""
+    """A held index lock means a git process is still finishing in the memory: wait for it, up to the git timeout, before reading the tree.
+
+    git is asked once where the lock is and the file is then looked at, so no process starts per poll and a git that is slow to answer is never read as a lock that cleared."""
+    lock_path = index_lock_path(repo_root)
     give_up_at = time.monotonic() + git_timeout_seconds()
-    while stale_index_lock(repo_root) is not None:
+    while lock_path.exists():
         if time.monotonic() >= give_up_at:
             raise refuse(INDEX_LOCKED.format(again=again))
         time.sleep(INDEX_LOCK_POLL_SECONDS)
@@ -5880,10 +5885,20 @@ def conversation_commit(record: RecordFile, title: str, source: str) -> CommitDe
     )
 
 
+def conversation_folder(memory: Memory, record_id: str) -> Path:
+    """Where a record's conversation files are on disk."""
+    return memory.root / CONVERSATIONS_FOLDER / record_id
+
+
+def conversation_folder_in_repo(memory: Memory, repo_root: Path, record_id: str) -> Path:
+    """The same folder as git names it, relative to the repo root: what `HEAD` and `git status` are asked about."""
+    return conversation_folder(memory, record_id).resolve().relative_to(repo_root)
+
+
 def new_conversation_step(memory: Memory, record: RecordFile, record_text: str, request: ConverseRequest, block: str, rec_tag: str, source: str) -> OwnerStep:
     """A conversation's first turn: its file, and its line in the record, in one commit."""
     moment = datetime.now(UTC)
-    conversation = memory.root / CONVERSATIONS_FOLDER / request.record_id / f"{moment.strftime(CONVERSATION_STAMP_FORMAT)}.md"
+    conversation = conversation_folder(memory, request.record_id) / f"{moment.strftime(CONVERSATION_STAMP_FORMAT)}.md"
     relative = memory.relative(conversation)
     line = CONVERSATION_LINE.format(day=moment.date().isoformat(), path=relative, title=request.title)
     changes = [
@@ -5908,9 +5923,8 @@ def appended_conversation_step(memory: Memory, record: RecordFile, request: Conv
 
 def conversation_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
     """The record's conversation files as `HEAD` holds them, oldest first (their names are UTC stamps)."""
-    folder = memory.root / CONVERSATIONS_FOLDER / record_id
-    listed = run_git(repo_root, "ls-tree", "--name-only", "HEAD", f"{folder.resolve().relative_to(repo_root)}/").splitlines()
-    return sorted(folder / Path(name).name for name in listed)
+    listed = run_git(repo_root, "ls-tree", "--name-only", "HEAD", f"{conversation_folder_in_repo(memory, repo_root, record_id)}/").splitlines()
+    return sorted(conversation_folder(memory, record_id) / Path(name).name for name in listed)
 
 
 def committed_text(repo_root: Path, path: Path) -> str | None:
@@ -5923,10 +5937,53 @@ def committed_text(repo_root: Path, path: Path) -> str | None:
         return None
 
 
+@dataclass(frozen=True)
+class ConversationState:
+    """What a record's conversations hold that `HEAD` does not: the leftover of a write killed before its commit; and what `HEAD`
+    names that it does not hold, a residual, which never blocks a turn."""
+
+    files: list[Path]  # untracked (and not named by the record in HEAD) or changed under conversations/<id>/
+    own_lines: list[str]  # lines of the record's Conversations section, uncommitted, naming a file HEAD does not hold
+    residuals: list[str]  # files a line already in HEAD names and HEAD does not hold
+
+    @property
+    def unfinished(self) -> bool:
+        return bool(self.files or self.own_lines)
+
+
+def conversation_lines(text: str, record_id: str) -> dict[str, str]:
+    """The record's Conversations lines that name one of its conversation files, each under the path it names. The section is found
+    as `with_conversation_line` finds it, so a heading the writer does not take for the section is not read as one here either."""
+    prefix = f"{CONVERSATIONS_FOLDER}/{record_id}/"
+    named = (CONVERSATION_LINE_PATTERN.match(line) for line in section_text(text, CONVERSATIONS_SECTION).splitlines())
+    return {found.group(1): found.string for found in named if found and found.group(1).startswith(prefix)}
+
+
+def conversation_state(memory: Memory, repo_root: Path, record: RecordFile, record_text: str, files_in_head: list[Path]) -> ConversationState:
+    """The one reading of a record's conversations against `HEAD`, so converse, converse-clear and doctor agree on what is a leftover."""
+    record_id = record.record_id
+    held = {memory.relative(file) for file in files_in_head}
+    committed = conversation_lines(committed_text(repo_root, record.path) or "", record_id)
+    own_lines = [line for path, line in conversation_lines(record_text, record_id).items() if line not in committed.values() and path not in held]
+    folder = conversation_folder(memory, record_id)
+    in_repo = conversation_folder_in_repo(memory, repo_root, record_id)
+    entries = iter(run_git(repo_root, "status", "--porcelain", "-z", "--untracked-files=all", "--", str(in_repo)).split("\0"))
+    files: list[Path] = []
+    for entry in entries:
+        if not entry:
+            continue
+        if entry[0] in "RC":
+            next(entries, None)  # a rename or copy is followed by its original path
+        path = folder / Path(entry[PORCELAIN_STATUS_WIDTH:]).relative_to(in_repo)
+        if not (entry.startswith(UNTRACKED_STATUS) and memory.relative(path) in committed):
+            files.append(path)
+    return ConversationState(files, own_lines, sorted(path for path in committed if path not in held))
+
+
 def turn_is_in_head(memory: Memory, repo_root: Path, record_id: str, turn_id: str) -> bool:
     """Only `HEAD` counts: a turn on disk and not committed is a leftover, never a turn written. `git grep -q` exits 1 and prints
     nothing for no match; anything it prints is an error."""
-    folder = (memory.root / CONVERSATIONS_FOLDER / record_id).resolve().relative_to(repo_root)
+    folder = conversation_folder_in_repo(memory, repo_root, record_id)
     try:
         run_git(repo_root, "grep", "-F", "-q", "-e", TURN_MARKER.format(turn_id=turn_id), "HEAD", "--", f"{folder}/")
     except GitTimeout:
@@ -5948,16 +6005,18 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
             raise refuse(f"no record {request.record_id} in the memory; open it in the pane again")
         rec_tag = tag_of_record(record).tag
         source = f"{PANE_SOURCE_PREFIX}; {utc_now()}; {rec_tag}"
+        record_text = record.path.read_text()
         with owner_channel(OwnerChannel(rec_tag)):
+            files_in_head = conversation_files_in_head(memory, repo_root, request.record_id)
+            if conversation_state(memory, repo_root, record, record_text, files_in_head).unfinished:
+                raise refuse(UNFINISHED_WRITE.format(record_id=request.record_id))
             if turn_is_in_head(memory, repo_root, request.record_id, request.turn_id):
                 return OwnerResult("written", rec_tag, echo=CONVERSATION_ALREADY_WRITTEN.format(record_id=request.record_id))
             if request.new:
-                record_text = record.path.read_text()
                 if record_text != committed_text(repo_root, record.path):
                     raise refuse(f"{request.record_id} has uncommitted changes from another harness write; wait for it to commit, then send the turn again")
                 step = new_conversation_step(memory, record, record_text, request, block, rec_tag, source)
             else:
-                files_in_head = conversation_files_in_head(memory, repo_root, request.record_id)
                 if not files_in_head:
                     raise refuse(f"{request.record_id} has no conversation yet; start one with --new")
                 step = appended_conversation_step(memory, record, request, block, source, files_in_head[-1])
@@ -6881,10 +6940,15 @@ def commits_without_reason(repo_root: Path) -> int:
     return sum(1 for body in bodies if body.strip().split("\n\n")[0].strip() == NO_REASON)
 
 
+def index_lock_path(repo_root: Path) -> Path:
+    """Where git keeps this repo's index lock; git names it, because a worktree or a GIT_DIR moves it."""
+    lock_path = Path(run_git(repo_root, "rev-parse", "--git-path", "index.lock").strip())
+    return lock_path if lock_path.is_absolute() else repo_root / lock_path
+
+
 def stale_index_lock(repo_root: Path) -> Path | None:
     with suppress(GitFailure, GitNotFound):
-        lock_path = Path(run_git(repo_root, "rev-parse", "--git-path", "index.lock").strip())
-        lock_path = lock_path if lock_path.is_absolute() else repo_root / lock_path
+        lock_path = index_lock_path(repo_root)
         return lock_path if lock_path.exists() else None
     return None
 
