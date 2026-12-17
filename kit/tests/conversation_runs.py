@@ -174,6 +174,12 @@ def stamp_turn_id(stamp: str) -> str:
     return stamp.lower()[:8].ljust(32, "0")
 
 
+def stamp_day(stamp: str) -> str:
+    """The `YYYY-MM-DD` day of a conversation stamp, or of a path ending in one."""
+    digits = stamp.removesuffix(".md")[-16:]
+    return f"{digits[0:4]}-{digits[4:6]}-{digits[6:8]}"
+
+
 def conversation_text(record_id: str, title: str = TITLE, blocks: Sequence[str] = ()) -> str:
     """A conversation file as `converse` makes one, written out here so a test does not use the code that is under test."""
     return (
@@ -191,7 +197,7 @@ def conversations_of(record_id: str, stamps: Sequence[str], record_text: str | N
     for stamp in stamps:
         path = f"conversations/{record_id}/{stamp}.md"
         texts[path] = conversation_text(record_id, blocks=[turn_block(stamp_turn_id(stamp))])
-        lines += f"- {stamp[0:4]}-{stamp[4:6]}-{stamp[6:8]} · {path} · {TITLE}\n"
+        lines += f"- {stamp_day(stamp)} · {path} · {TITLE}\n"
     texts[RECORD_FILES[record_id]] = f"{texts[RECORD_FILES[record_id]].rstrip(chr(10))}\n\n## Conversations\n{lines}"
     return texts
 

@@ -46,6 +46,7 @@ from kit.tests.conversation_runs import (
     record_project,
     record_tag,
     run_converse,
+    stamp_day,
     stamp_turn_id,
     turn_block,
 )
@@ -82,15 +83,13 @@ def test_converse__when_a_new_conversation_starts__then_one_commit_holds_the_fil
     assert (written.result.exit_code, written.status) == (0, "written"), written
     assert memory_commit_count(project, git_environ) == commits_before + 1
     [file_path] = conversation_paths(project, record_id)
-    stamp = Path(file_path).name
-    assert STAMP_NAME.fullmatch(stamp), file_path
-    day = f"{stamp[0:4]}-{stamp[4:6]}-{stamp[6:8]}"
+    assert STAMP_NAME.fullmatch(Path(file_path).name), file_path
     conversation = read_memory_file(project, file_path)
     assert conversation.startswith("---\n")
     for field_line in ("recorded_by: control-pane", "provenance: observed", f"record: {record_id}", f"about_rec_tag: {tag}", f"title: {json.dumps(TITLE)}"):
         assert field_line in conversation.split("\n---\n")[0].splitlines(), conversation
     assert conversation.endswith(f"\n---\n# {record_id} · {TITLE}\n\n{block}"), conversation
-    record_line = f"- {day} · {file_path} · {TITLE}\n"
+    record_line = f"- {stamp_day(file_path)} · {file_path} · {TITLE}\n"
     assert read_memory_file(project, record_path) == f"{record_before.rstrip(chr(10))}\n\n## Conversations\n{record_line}"
     memory = memory_of(project)
     assert sorted(git_lines(memory, git_environ, "show", "--name-only", "--format=", "HEAD")) == sorted([file_path, record_path])
@@ -99,6 +98,7 @@ def test_converse__when_a_new_conversation_starts__then_one_commit_holds_the_fil
     for trailer in ("Channel: control-pane", f"Rec-Tag: {tag}", f"Record: {record_id}"):
         assert trailer in message.splitlines(), message
     assert written.answer["commits"] == [head_sha(project, git_environ)]
+    assert written.answer["records"] == [{"step": "converse", "id": record_id, "commit": head_sha(project, git_environ)}]
 
 
 @pytest.mark.parametrize("record_id", RECORD_CASES)
@@ -115,23 +115,19 @@ def test_converse__when_a_new_conversation_starts__then_the_records_rec_tag_is_u
 BLOCK = turn_block()
 
 
-# Inputs the design does not list and a person will meet: a section the record already has, and the owner's own language.
-# Where the question sits, the memory's branch and a call without a usable proof are cases of C1, the refused commit and C3.
+# An input the design does not list and a person will meet: a Conversations section the record already has, before another.
 
-def test_converse__when_the_record_already_has_a_conversations_section_before_another__then_the_line_ends_that_section_and_the_tag_stays(
+def test_converse__when_the_record_already_has_a_conversations_section_before_another__then_the_line_ends_that_section(
     tmp_path, git_environ
 ):
     old_line = f"- 2026-10-01 · conversations/{QUESTION_ID}/{FIRST_STAMP}.md · {TITLE}\n"
     files = conversations_of(QUESTION_ID, [FIRST_STAMP])
     record_before = QUESTION_TEXT.replace("## Already checked", f"## Conversations\n{old_line}\n## Already checked")
     project = conversation_project(tmp_path, git_environ, {**files, RECORD_FILES[QUESTION_ID]: record_before})
-    tag_before = record_tag(project, git_environ, QUESTION_ID)
 
     written = run_converse(project, git_environ, QUESTION_ID, BLOCK, **NEW)
 
     assert written.status == "written", written
     [new_file] = [path for path in conversation_paths(project, QUESTION_ID) if FIRST_STAMP not in path]
-    day = f"{new_file[-19:-15]}-{new_file[-15:-13]}-{new_file[-13:-11]}"
-    new_line = f"- {day} · {new_file} · {TITLE}\n"
+    new_line = f"- {stamp_day(new_file)} · {new_file} · {TITLE}\n"
     assert read_memory_file(project, RECORD_FILES[QUESTION_ID]) == record_before.replace(old_line, old_line + new_line)
-    assert record_tag(project, git_environ, QUESTION_ID) == tag_before

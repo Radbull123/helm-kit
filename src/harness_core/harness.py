@@ -5780,13 +5780,7 @@ def with_conversation_line(text: str, line: str) -> str:
     """`text` with `line` ending its `## Conversations` section, which is made at the end of the body when it has none.
 
     No byte of any other section moves, so the rec tag of the section the owner decides on is the same afterwards."""
-    found = re.search(rf"^## {CONVERSATIONS_SECTION}[^\n]*\n(?P<body>.*?)(?=^## |\Z)", text, re.DOTALL | re.MULTILINE)
-    if found is None:
-        return f"{text.rstrip(chr(10))}\n\n## {CONVERSATIONS_SECTION}\n{line}\n"
-    body = found.group("body")
-    kept = body.rstrip("\n")
-    new_body = f"{kept}\n{line}{body[len(kept):] or chr(10)}" if kept else f"{line}\n{body}"
-    return text[: found.start("body")] + new_body + text[found.end("body"):]
+    return replace_section(text, CONVERSATIONS_SECTION, f"{section_text(text, CONVERSATIONS_SECTION)}\n{line}".strip())
 
 
 def new_conversation_text(request: ConverseRequest, rec_tag: str, source: str, block: str) -> str:
@@ -7241,7 +7235,7 @@ def build_parser() -> argparse.ArgumentParser:
     verdict_cmd.add_argument("--category", choices=CATEGORIES, help="no or clarify on a decision without a category only: the new D-T's category")
     verdict_cmd.add_argument("--revisit-when", help="no or clarify on a risk-accepted decision without revisit_when only: the new D-T's revisit_when")
 
-    owner_cmd = commands.add_parser("owner", help="the owner's own answer or verdict from the control plane; refused without HARNESS_OWNER_PROOF made with the key")
+    owner_cmd = commands.add_parser("owner", help="the owner's own answer, verdict or chat turn from the control plane; refused without HARNESS_OWNER_PROOF made with the key")
     owner_actions = owner_cmd.add_subparsers(dest="owner_action", required=True)
     owner_flags = argparse.ArgumentParser(add_help=False)
     owner_flags.add_argument("--dry-run", action="store_true", help="check everything and print what would be written; writes nothing")
