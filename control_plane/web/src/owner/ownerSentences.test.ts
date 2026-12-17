@@ -10,7 +10,7 @@ const CLI_REASON = 'D-T-9102 changed after the page showed it';
 const NEXT_STEP: Readonly<Record<RefusalReason, string>> = {
   host: OWNER_ORIGIN, origin: OWNER_ORIGIN, 'fetch site': OWNER_ORIGIN, 'rate limit': 'Wait a minute', 'content type': 'Reload the page',
   'length required': 'Reload the page', 'too large': 'Shorten your words', session: 'Unlock again', form: 'Reload the page',
-  csrf: 'Reload the page', confirm: 'Preview again', 'confirm spent': 'Waiting for you', malformed: 'four groups',
+  csrf: 'Reload the page', confirm: 'Preview again', 'confirm spent': "this item's page", malformed: 'four groups',
   forged: 'used or has expired', expired: 'used or has expired', used: 'used or has expired', 'login active': 'Lock it first',
   cli: `${CLI_REASON} Nothing was written.`,
 };

@@ -14,7 +14,7 @@ export const CODE_EXAMPLE = '7R2K-9DPA-M4QX-H1TB';
 const SPENT_CODE_LINE = 'This code was used or has expired: run harness web unlock again.';
 const RELOAD_LINE = 'The Control Plane could not read this request. Reload the page and try again.';
 const NOTHING_WRITTEN_LINE = 'Nothing was written.';
-export const NO_ANSWER_LINE = "The Control Plane did not answer, so nothing is known about this attempt. Open Waiting for you to see the item's state.";
+export const NO_ANSWER_LINE = "The Control Plane did not answer, so nothing is known about this attempt. Open this item's page to see its state.";
 const LOGIN_NO_ANSWER_LINE = 'The Control Plane did not answer, so nothing is known about this attempt. Reload the page to see whether you are unlocked.';
 export const NO_ANSWER_HEADING = 'Outcome unknown';
 export const NO_ANSWER_BOX_LABEL = 'What you sent';
@@ -39,7 +39,7 @@ function gateSentences(ownerOrigin: string): Readonly<Record<GateReason, string>
     form: 'The Control Plane could not read this form. Reload the page and try again.',
     csrf: "This page's owner token is out of date. Reload the page and try again.",
     confirm: 'This confirmation does not match the preview, or is older than 10 minutes. Preview again.',
-    'confirm spent': "This confirmation was already used. Open Waiting for you to see the item's state.",
+    'confirm spent': "This confirmation was already used. Open this item's page to see its state.",
     malformed: `That is not an unlock code. A code has 16 letters and digits in four groups, like ${CODE_EXAMPLE}.`,
     forged: SPENT_CODE_LINE,
     expired: SPENT_CODE_LINE,
@@ -92,7 +92,7 @@ export const CLOSED_LINES: Readonly<Record<ClosedReason, string>> = {
   'not-open': "Not open yet. A verdict becomes possible when Helm's next daily digest lists this decision.",
 };
 export const NO_RECOMMENDATION_LINE = 'The team gave no recommendation, so there is nothing to approve.';
-export const STOPPED_LINE = 'Part of this was written. Open the item in Waiting for you and preview it again; the write finishes the missing steps. Tell Helm.';
+export const STOPPED_LINE = "Part of this was written. Open this item's page and preview it again; the write finishes the missing steps. Tell Helm.";
 
 export function bindingLine(target: ReplyTargetReply): string {
   const digest = target.digest_day === null ? '' : ` Digest ${target.digest_day}.`;

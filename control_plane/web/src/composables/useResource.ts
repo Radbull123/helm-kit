@@ -1,4 +1,4 @@
-// One Vue Query query per resource: the last good value stays while the next loads, and a failure is one named problem.
+// One Vue Query query per resource: the last good value stays while the next loads, unless the resource drops it, and a failure is one named problem.
 import { keepPreviousData, useQuery } from '@tanstack/vue-query';
 import { computed, toValue, type ComputedRef, type MaybeRefOrGetter } from 'vue';
 import { settle, type ApiProblem } from '../api/client';
@@ -23,7 +23,7 @@ export function useResource<Value>(source: MaybeRefOrGetter<Resource<Value>>, en
         return result.value;
       },
       enabled: toValue(enabled),
-      placeholderData: keepPreviousData,
+      placeholderData: current.dropsPreviousValue ? undefined : keepPreviousData,
       retry: (failureCount: number, problem: ApiProblem) => problem.kind === 'server-down' && failureCount < SERVER_DOWN_RETRIES,
     };
   });
