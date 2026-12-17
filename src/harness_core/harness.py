@@ -397,6 +397,7 @@ OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
 BOLD_MARKER = "**"
 OPTION_BULLET = re.compile(r"^- (?:\*\*)?([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
 ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
+TAGGED_RECORD_ID_PATTERNS = (QUESTION_ID_PATTERN, ESCALATION_ID_PATTERN, DECISION_ID_PATTERN)  # the records a rec tag governs, in the order `find_tagged_record` looks them up
 OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"
 OWNER_PROOF_ENV = "HARNESS_OWNER_PROOF"
 OWNER_KEY_MIN_BYTES = 32
@@ -439,7 +440,10 @@ TURN_MARKER = "<!-- turn {turn_id} -->"
 TURN_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
 BODY_DIGEST_PATTERN = re.compile(r"[0-9a-f]{64}")
 MAX_TURN_BYTES = 65536
+MAX_CONVERSATION_BYTES = 262144
 MAX_CONVERSATION_TITLE = 120
+# Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
+DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
 PANE_COMMIT_LABEL = re.compile(r"[^:]+: (\S+) (claim|answer|verdict|decision)\b")
 PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision"}
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
@@ -5244,12 +5248,10 @@ def governing_tag(memory: Memory, record: RecordFile) -> GoverningTag:
 
 def find_tagged_record(memory: Memory, record_id: str) -> RecordFile | None:
     """A question (wherever it sits), escalation or decision by its exact id, or None."""
-    if QUESTION_ID_PATTERN.fullmatch(record_id):
-        return memory.question(record_id)
-    if ESCALATION_ID_PATTERN.fullmatch(record_id):
-        return memory.escalation(record_id)
-    if DECISION_ID_PATTERN.fullmatch(record_id):
-        return memory.decision(record_id)
+    finders = (memory.question, memory.escalation, memory.decision)
+    for id_pattern, find in zip(TAGGED_RECORD_ID_PATTERNS, finders, strict=True):
+        if id_pattern.fullmatch(record_id):
+            return find(record_id)
     return None
 
 
@@ -5780,6 +5782,7 @@ class ConverseRequest:
 
 
 def refuse_unfit_title(new: bool, title: str | None) -> None:
+    """A title lands in the front matter, the record's line and the commit subject: one non-blank line of bounded length, and only a new conversation has one."""
     if title is not None and not new:
         raise refuse("--title goes with --new only")
     if not new:
@@ -5794,13 +5797,13 @@ def refuse_unfit_title(new: bool, title: str | None) -> None:
 
 def converse_request(args: argparse.Namespace) -> ConverseRequest:
     """Everything that needs neither the record nor stdin: the id form, the hex forms, the deadline and the title rules."""
-    if not any(pattern.fullmatch(args.record) for pattern in (QUESTION_ID_PATTERN, ESCALATION_ID_PATTERN, DECISION_ID_PATTERN)):
+    if not any(id_pattern.fullmatch(args.record) for id_pattern in TAGGED_RECORD_ID_PATTERNS):
         raise refuse(f"owner converse takes a Q-<team>-nnnn, E-nnnn or D-… id, not {args.record!r}")
     if not TURN_ID_PATTERN.fullmatch(args.turn_id):
         raise refuse(f"--turn-id {args.turn_id!r} is not 32 lowercase hex characters")
     if not BODY_DIGEST_PATTERN.fullmatch(args.body_sha256):
         raise refuse(f"--body-sha256 {args.body_sha256!r} is not 64 lowercase hex characters")
-    if not (args.deadline.isascii() and args.deadline.isdigit()):
+    if not DEADLINE_PATTERN.fullmatch(args.deadline):
         raise refuse(f"--deadline {args.deadline!r} is not a unix time in seconds")
     refuse_unfit_title(args.new, args.title)
     return ConverseRequest(args.record, args.turn_id, args.body_sha256, int(args.deadline), args.new, args.title or "", args.dry_run)
@@ -5809,16 +5812,16 @@ def converse_request(args: argparse.Namespace) -> ConverseRequest:
 def read_turn_block(request: ConverseRequest) -> str:
     """The turn block on stdin, which is data and never an instruction: read only after the proof, and kept only when its
     size, its encoding, its signed digest and its turn id are as the call says."""
-    data = sys.stdin.buffer.read()
-    if not data:
+    block_bytes = sys.stdin.buffer.read()
+    if not block_bytes:
         raise refuse("the turn on stdin is empty; the pane sends one turn block")
-    if len(data) > MAX_TURN_BYTES:
-        raise refuse(f"the turn on stdin is {len(data)} bytes; at most {MAX_TURN_BYTES}")
+    if len(block_bytes) > MAX_TURN_BYTES:
+        raise refuse(f"the turn on stdin is {len(block_bytes)} bytes; at most {MAX_TURN_BYTES}")
     try:
-        block = data.decode("utf-8")
+        block = block_bytes.decode("utf-8")
     except UnicodeDecodeError:
         raise refuse("the turn on stdin is not UTF-8 text; the pane sends UTF-8") from None
-    if hashlib.sha256(data).hexdigest() != request.body_sha256:
+    if hashlib.sha256(block_bytes).hexdigest() != request.body_sha256:
         raise refuse("the turn on stdin does not match --body-sha256; the pane sends the block it signed")
     if not block.startswith(TURN_MARKER.format(turn_id=request.turn_id)):
         raise refuse("the turn on stdin does not start with its turn id; the pane sends the block it rendered")
@@ -5839,8 +5842,17 @@ def new_conversation_text(request: ConverseRequest, rec_tag: str, source: str, b
     return render_record(fields, f"# {request.record_id} · {request.title}\n\n{block}")
 
 
-def conversation_step(memory: Memory, record: RecordFile, request: ConverseRequest, block: str, rec_tag: str, source: str) -> OwnerStep:
-    """The one write of a turn that starts a conversation: its file, and its line in the record, in one commit."""
+def conversation_commit(record: RecordFile, title: str, source: str) -> CommitDetails:
+    """The commit of one turn: `control-pane: <id> conversation turn — <title>`, the pane's trailers from the channel and `Record: <id>`."""
+    modules = as_list(record.fields.get("modules")) or [str(record.fields.get("from") or HELM_MODULE)]
+    return CommitDetails(
+        owner=PANE_RECORDER, record_label=CONVERSATION_RECORD_LABEL.format(record_id=record.record_id), summary=title, record_path=record.record_id, modules=modules,
+        author=PANE_RECORDER, attribution=attribution_text(DEFAULT_PROVENANCE), reason=reason_text(None, CONVERSATION_REASON.format(owner=OWNER_NAME)), source=source,
+    )
+
+
+def new_conversation_step(memory: Memory, record: RecordFile, request: ConverseRequest, block: str, rec_tag: str, source: str) -> OwnerStep:
+    """A conversation's first turn: its file, and its line in the record, in one commit."""
     moment = datetime.now(UTC)
     conversation = memory.root / CONVERSATIONS_FOLDER / request.record_id / f"{moment.strftime(CONVERSATION_STAMP_FORMAT)}.md"
     relative = memory.relative(conversation)
@@ -5849,12 +5861,27 @@ def conversation_step(memory: Memory, record: RecordFile, request: ConverseReque
         FileChange(conversation, new_conversation_text(request, rec_tag, source, block), new_record=True),
         FileChange(record.path, with_conversation_line(record.path.read_text(), line)),
     ]
-    modules = as_list(record.fields.get("modules")) or [str(record.fields.get("from") or HELM_MODULE)]
-    details = CommitDetails(
-        owner=PANE_RECORDER, record_label=CONVERSATION_RECORD_LABEL.format(record_id=request.record_id), summary=request.title, record_path=request.record_id,
-        modules=modules, author=PANE_RECORDER, attribution=attribution_text(DEFAULT_PROVENANCE), reason=reason_text(None, CONVERSATION_REASON.format(owner=OWNER_NAME)), source=source,
-    )
-    return OwnerStep(CONVERSATION_STEP, lambda: RecordWrite(request.record_id, changes, details, relative), [relative, memory.relative(record.path)])
+    write = RecordWrite(request.record_id, changes, conversation_commit(record, request.title, source), relative)
+    return OwnerStep(CONVERSATION_STEP, lambda: write, [relative, memory.relative(record.path)])
+
+
+def appended_conversation_step(memory: Memory, record: RecordFile, request: ConverseRequest, block: str, source: str, conversation: Path) -> OwnerStep:
+    """A later turn: one block at the end of the newest conversation. The record is never part of this write."""
+    relative = memory.relative(conversation)
+    existing = conversation.read_text()
+    text = existing + ("" if existing.endswith("\n") else "\n") + block
+    if len(text.encode("utf-8")) > MAX_CONVERSATION_BYTES:
+        raise refuse(f"{relative} would pass {MAX_CONVERSATION_BYTES} bytes; start a new conversation with --new")
+    title = str(memory.record(conversation).fields.get("title") or request.record_id)
+    write = RecordWrite(request.record_id, [FileChange(conversation, text)], conversation_commit(record, title, source), relative)
+    return OwnerStep(CONVERSATION_STEP, lambda: write, [relative])
+
+
+def newest_conversation_in_head(memory: Memory, repo_root: Path, record_id: str) -> Path | None:
+    """The record's newest conversation file as `HEAD` holds it (the names are UTC stamps, so the last name), or None."""
+    folder = memory.root / CONVERSATIONS_FOLDER / record_id
+    listed = run_git(repo_root, "ls-tree", "--name-only", "HEAD", f"{folder.resolve().relative_to(repo_root)}/").splitlines()
+    return folder / max(Path(name).name for name in listed) if listed else None
 
 
 def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerResult:
@@ -5866,7 +5893,13 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
         rec_tag = tag_of_record(record).tag
         source = f"{PANE_SOURCE_PREFIX}; {utc_now()}; {rec_tag}"
         with owner_channel(OwnerChannel(rec_tag)):
-            step = conversation_step(memory, record, request, block, rec_tag, source)
+            newest = newest_conversation_in_head(memory, memory_repo_root(memory.root), request.record_id)
+            if request.new:
+                step = new_conversation_step(memory, record, request, block, rec_tag, source)
+            elif newest is None:
+                raise refuse(f"{request.record_id} has no conversation yet; start one with --new")
+            else:
+                step = appended_conversation_step(memory, record, request, block, source, newest)
             try:
                 written = write_owner_step(memory, step)
             except (OwnerStopped, SystemExit) as failure:

@@ -136,12 +136,14 @@ def test_converse__when_the_record_already_has_a_conversations_section_before_an
 UNKNOWN_RECORD = "Q-billing-0099"
 NOT_UTF8 = f"<!-- turn {TURN_ID} -->\n".encode() + b"\xff\xfe\n"
 MAX_TURN_BYTES = 65536
+MAX_TITLE_CHARACTERS = 120
 REFUSALS = [
     pytest.param(UNKNOWN_RECORD, NEW, ["no record Q-billing-0099 in the memory", "open it in the pane again"], id="an unknown record"),
     pytest.param("EV-billing-0001", {}, ["'EV-billing-0001'", "Q-<team>-nnnn, E-nnnn or D-"], id="an evidence id"),
     pytest.param(QUESTION_ID, {**NEW, "turn_id": "not-hex"}, ["--turn-id", "'not-hex'", "32 lowercase hex"], id="a turn id that is not hex"),
     pytest.param(QUESTION_ID, {**NEW, "body_sha256": "abc"}, ["--body-sha256", "'abc'", "64 lowercase hex"], id="a digest that is not hex"),
     pytest.param(QUESTION_ID, {**NEW, "deadline": "soon"}, ["--deadline", "'soon'", "not a unix time in seconds"], id="a deadline that is not a time"),
+    pytest.param(QUESTION_ID, {**NEW, "deadline": "9" * 4301}, ["--deadline", "not a unix time in seconds"], id="a deadline of more digits than int() reads"),
     pytest.param(QUESTION_ID, {**NEW, "block": ""}, ["stdin is empty", "the pane sends one turn block"], id="an empty block"),
     pytest.param(QUESTION_ID, {**NEW, "block": NOT_UTF8}, ["not UTF-8 text", "the pane sends UTF-8"], id="a block that is not UTF-8"),
     pytest.param(QUESTION_ID, {**NEW, "block": turn_block(OTHER_TURN_ID)}, ["does not start with its turn id", "the pane sends the block it rendered"], id="a block of another turn"),
@@ -149,6 +151,7 @@ REFUSALS = [
     pytest.param(QUESTION_ID, {"new": True, "title": "t" * 121}, ["--title is 121 characters", "at most 120"], id="a title of 121 characters"),
     pytest.param(QUESTION_ID, {"new": True, "title": "two\nlines"}, ["--title is one line", "drop the line break"], id="a title of two lines"),
     pytest.param(QUESTION_ID, {"title": TITLE}, ["--title goes with --new only"], id="a title without --new"),
+    pytest.param(QUESTION_ID, {}, ["Q-billing-0001 has no conversation yet", "start one with --new"], id="no --new while the record has no conversation"),
 ]
 
 
@@ -180,15 +183,19 @@ def test_converse__when_the_block_is_at_the_size_limit__then_65536_bytes_is_writ
     assert written.status == "written", written
 
 
-@pytest.mark.parametrize("case", ["a block that is not the signed one", "a digest the proof does not cover", "no proof", "a proof a minute old"])
+@pytest.mark.parametrize(
+    "case", ["a block that is not the signed one", "a digest the proof does not cover", "no proof", "no proof and an empty block", "a proof a minute old"]
+)
 def test_converse__when_the_call_is_not_signed_as_it_arrives__then_it_is_refused_before_any_write(project, git_environ, case):
     deadline = int(time.time()) + 100
     unsigned_digest = [token for token in converse_tokens(QUESTION_ID, TURN_ID, digest_of(BLOCK), deadline, True, TITLE) if not token.startswith("--body-sha256=")]
     call, named = {
         "a block that is not the signed one": ({"block": turn_block(owner_text="other words"), "body_sha256": digest_of(BLOCK)}, "does not match --body-sha256"),
         "a digest the proof does not cover": ({"block": BLOCK, "signed": unsigned_digest}, "owner proof does not match this call"),
-        "no proof": ({"block": BLOCK, "with_proof": False}, "owner proof"),
-        "a proof a minute old": ({"block": BLOCK, "proof_age_seconds": 60.0}, "owner proof"),
+        "no proof": ({"block": BLOCK, "with_proof": False}, "owner proof missing"),
+        # An empty block would be refused too, but only after the proof: the proof's refusal showing proves stdin is not read first.
+        "no proof and an empty block": ({"block": "", "with_proof": False}, "owner proof missing"),
+        "a proof a minute old": ({"block": BLOCK, "proof_age_seconds": 60.0}, "owner proof expired"),
     }[case]
     tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
 
@@ -198,3 +205,81 @@ def test_converse__when_the_call_is_not_signed_as_it_arrives__then_it_is_refused
     assert named in refused.reason, refused.reason
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
+
+
+def test_converse__when_a_turn_has_no_new_flag__then_one_block_is_appended_to_the_newest_conversation_and_the_record_is_untouched(
+    tmp_path, git_environ
+):
+    project = conversation_project(tmp_path, git_environ, conversations_of(QUESTION_ID, [FIRST_STAMP, NEWEST_STAMP]))
+    newest, first = (f"conversations/{QUESTION_ID}/{stamp}.md" for stamp in (NEWEST_STAMP, FIRST_STAMP))
+    newest_before, first_before, record_before = (read_memory_file(project, path) for path in (newest, first, RECORD_FILES[QUESTION_ID]))
+    commits_before = memory_commit_count(project, git_environ)
+    block = turn_block(OTHER_TURN_ID, owner_text="And the year after?")
+
+    written = run_converse(project, git_environ, QUESTION_ID, block, turn_id=OTHER_TURN_ID)
+
+    assert (written.result.exit_code, written.status) == (0, "written"), written
+    assert read_memory_file(project, newest) == newest_before + block
+    assert read_memory_file(project, first) == first_before
+    assert read_memory_file(project, RECORD_FILES[QUESTION_ID]) == record_before
+    assert memory_commit_count(project, git_environ) == commits_before + 1
+    memory = memory_of(project)
+    assert git_lines(memory, git_environ, "show", "--name-only", "--format=", "HEAD") == [newest]
+    assert git_lines(memory, git_environ, "log", "-1", "--format=%s") == [f"control-pane: {QUESTION_ID} conversation turn — {TITLE}"]
+
+
+TWO_BYTE_CHARACTER = "я"
+
+
+def padded_conversation(record_id: str, size: int) -> str:
+    """A conversation file of exactly `size` bytes ending in a newline, with one two-byte character so bytes and characters differ."""
+    bare = conversation_text(record_id)
+    padding = "p" * (size - len(bare.encode()) - len(TWO_BYTE_CHARACTER.encode()) - 1)
+    return bare + TWO_BYTE_CHARACTER + padding + "\n"
+
+
+def test_converse__when_the_file_would_end_at_262144_bytes__then_the_turn_is_written_and_one_byte_more_is_refused(tmp_path, git_environ):
+    block = turn_block()
+    size_of_block = len(block.encode())
+    texts = conversations_of(QUESTION_ID, [NEWEST_STAMP])
+    newest = f"conversations/{QUESTION_ID}/{NEWEST_STAMP}.md"
+    cases = {"over": MAX_CONVERSATION_BYTES - size_of_block + 1, "at": MAX_CONVERSATION_BYTES - size_of_block}
+
+    for name, existing_size in cases.items():
+        project = conversation_project(tmp_path / name, git_environ, {**texts, newest: padded_conversation(QUESTION_ID, existing_size)})
+        tree_before = memory_tree(project)
+
+        result = run_converse(project, git_environ, QUESTION_ID, block)
+
+        if name == "over":
+            assert (result.result.exit_code, result.status) == (1, "refused"), result
+            assert f"{newest} would pass 262144 bytes; start a new conversation with --new" in result.reason, result.reason
+            assert memory_tree(project) == tree_before
+        else:
+            assert (result.result.exit_code, result.status) == (0, "written"), result
+            assert len(read_memory_file(project, newest).encode()) == MAX_CONVERSATION_BYTES
+
+
+def test_converse__when_the_words_are_ukrainian_with_quotes_and_a_colon__then_the_title_counts_characters_and_comes_back_on_the_next_commit(
+    tmp_path, git_environ
+):
+    project = conversation_project(tmp_path, git_environ)
+    # Exactly 120 characters (about 230 bytes), so a limit counted in bytes, or refusing at the limit, fails the accepted case.
+    at_limit = ("Рік: «початок» відліку. " * 6)[:119] + "."
+    block = turn_block(owner_text="Чи варто закрити це питання? Так: «закрити».")
+
+    refused = run_converse(project, git_environ, QUESTION_ID, block, new=True, title=at_limit + "я")
+    written = run_converse(project, git_environ, QUESTION_ID, block, new=True, title=at_limit)
+
+    assert len(at_limit) == MAX_TITLE_CHARACTERS
+    assert (refused.status, "121 characters" in refused.reason) == ("refused", True), refused
+    assert written.status == "written", written
+    [file_path] = conversation_paths(project, QUESTION_ID)
+    conversation = read_memory_file(project, file_path)
+    assert f"title: {json.dumps(at_limit, ensure_ascii=False)}\n" in conversation and conversation.endswith(block)
+
+    later = run_converse(project, git_environ, QUESTION_ID, turn_block(OTHER_TURN_ID, owner_text="А далі?"), turn_id=OTHER_TURN_ID)
+
+    assert later.status == "written", later
+    subject = git_lines(memory_of(project), git_environ, "log", "-1", "--format=%s")[0]
+    assert subject.startswith(f"control-pane: {QUESTION_ID} conversation turn — Рік: «початок»")
