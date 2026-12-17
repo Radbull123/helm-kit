@@ -806,8 +806,8 @@ class GitFailure(Exception):
 class CommitRefused(GitFailure):
     """git refused the commit itself (a pre-commit hook, a missing identity); the record is on disk and untracked."""
 
-    def __init__(self, message: str, *, hook_rejected: bool, hook_rule_ids: list[str]) -> None:
-        super().__init__(message)
+    def __init__(self, message: str, *, hook_rejected: bool, hook_rule_ids: list[str], output: str = "") -> None:
+        super().__init__(message, output)
         self.hook_rejected = hook_rejected
         self.hook_rule_ids = hook_rule_ids
 
@@ -927,7 +927,7 @@ def commit_files(written_paths: list[Path], message: str) -> None:
     repo_root = memory_repo_root(anchor.parent)
     branch = current_branch(repo_root)
     if branch != MEMORY_BRANCH:
-        raise GitFailure(f"{repo_root} is on {branch or 'a detached HEAD'}, not {MEMORY_BRANCH}")
+        raise GitFailure(f"{repo_root.name} is on {branch or 'a detached HEAD'}, not {MEMORY_BRANCH}")
     relative_paths = [str(path.resolve().relative_to(repo_root)) for path in written_paths]
     with ledger_lock(repo_root):
         relative_paths = stageable_paths(repo_root, relative_paths)
@@ -949,7 +949,7 @@ def commit_files(written_paths: list[Path], message: str) -> None:
                 reason = f"{failure}; the commit hook rejected it; the record may contain a secret: {existing_paths_text(written_paths)}"
             else:
                 reason = str(failure)
-            raise CommitRefused(reason, hook_rejected=hook_rejected, hook_rule_ids=rule_ids) from None
+            raise CommitRefused(reason, hook_rejected=hook_rejected, hook_rule_ids=rule_ids, output=failure.output) from None
 
 
 def commit_refused_message(record_label: str, written_paths: list[Path], failure: CommitRefused) -> str:
@@ -5398,6 +5398,7 @@ class OwnerStep:
     label: str
     build: Callable[[], RecordWrite]
     files: list[str] | None = None
+    planned_from: dict[Path, str | None] | None = None  # a guarded write: the text each file had when it was planned, None for a file not there yet
 
 
 @dataclass(frozen=True)
@@ -5652,6 +5653,19 @@ def restore_files(originals: dict[Path, str | None]) -> None:
             replace_file_text(path, text)
 
 
+def change_path_text(path: Path) -> str | None:
+    return path.read_text() if path.exists() else None
+
+
+def commit_stopped_text(step: OwnerStep, failure: Exception) -> str:
+    """Why a step's commit failed; a guarded write (a conversation turn) says what git said and that nothing was written."""
+    if step.planned_from is None:
+        return f"the {step.label} commit failed: {failure}"
+    if isinstance(failure, CommitRefused) and failure.hook_rejected:
+        return f"the memory's pre-commit check refused the commit: {failure.output.splitlines()[0] if failure.output else failure}; nothing was written"
+    return f"the {step.label} commit failed: {failure}; nothing was written"
+
+
 def write_owner_step(memory: Memory, step: OwnerStep) -> OwnerRecord:
     """One step, one commit; a refused commit puts the files back, so a rerun finds git and disk at the last good step."""
     record_write = step.build()
@@ -5660,13 +5674,15 @@ def write_owner_step(memory: Memory, step: OwnerStep) -> OwnerRecord:
     for change in record_write.changes:
         originals.setdefault(change.path, change.path.read_text() if change.path.exists() else None)
     head_before = memory_head(memory)
+    if step.planned_from is not None and any(change_path_text(path) != text for path, text in step.planned_from.items()):
+        raise OwnerStopped(f"{record_write.record_id} changed while the turn was being written; send it again")
     apply_changes(record_write.changes)
     try:
         commit_files([change.path for change in record_write.changes], record_write.commit.message())
         head_after = memory_head(memory)
     except (GitFailure, GitNotFound) as failure:
         restore_files(originals)
-        raise OwnerStopped(f"the {step.label} commit failed: {failure}") from None
+        raise OwnerStopped(commit_stopped_text(step, failure)) from None
     if head_after == head_before:
         restore_files(originals)
         raise OwnerStopped(f"the {step.label} step committed nothing")
@@ -5852,7 +5868,7 @@ def conversation_commit(record: RecordFile, title: str, source: str) -> CommitDe
     )
 
 
-def new_conversation_step(memory: Memory, record: RecordFile, request: ConverseRequest, block: str, rec_tag: str, source: str) -> OwnerStep:
+def new_conversation_step(memory: Memory, record: RecordFile, record_text: str, request: ConverseRequest, block: str, rec_tag: str, source: str) -> OwnerStep:
     """A conversation's first turn: its file, and its line in the record, in one commit."""
     moment = datetime.now(UTC)
     conversation = memory.root / CONVERSATIONS_FOLDER / request.record_id / f"{moment.strftime(CONVERSATION_STAMP_FORMAT)}.md"
@@ -5860,10 +5876,10 @@ def new_conversation_step(memory: Memory, record: RecordFile, request: ConverseR
     line = CONVERSATION_LINE.format(day=moment.date().isoformat(), path=relative, title=request.title)
     changes = [
         FileChange(conversation, new_conversation_text(request, rec_tag, source, block), new_record=True),
-        FileChange(record.path, with_conversation_line(record.path.read_text(), line)),
+        FileChange(record.path, with_conversation_line(record_text, line)),
     ]
     write = RecordWrite(request.record_id, changes, conversation_commit(record, request.title, source), relative)
-    return OwnerStep(CONVERSATION_STEP, lambda: write, [relative, memory.relative(record.path)])
+    return OwnerStep(CONVERSATION_STEP, lambda: write, [relative, memory.relative(record.path)], {conversation: None, record.path: record_text})
 
 
 def appended_conversation_step(memory: Memory, record: RecordFile, request: ConverseRequest, block: str, source: str, conversation: Path) -> OwnerStep:
@@ -5875,7 +5891,7 @@ def appended_conversation_step(memory: Memory, record: RecordFile, request: Conv
         raise refuse(f"{relative} would pass {MAX_CONVERSATION_BYTES} bytes; start a new conversation with --new")
     title = str(memory.record(conversation).fields.get("title") or request.record_id)
     write = RecordWrite(request.record_id, [FileChange(conversation, text)], conversation_commit(record, title, source), relative)
-    return OwnerStep(CONVERSATION_STEP, lambda: write, [relative])
+    return OwnerStep(CONVERSATION_STEP, lambda: write, [relative], {conversation: existing})
 
 
 def conversation_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
@@ -5883,6 +5899,14 @@ def conversation_files_in_head(memory: Memory, repo_root: Path, record_id: str) 
     folder = memory.root / CONVERSATIONS_FOLDER / record_id
     listed = run_git(repo_root, "ls-tree", "--name-only", "HEAD", f"{folder.resolve().relative_to(repo_root)}/").splitlines()
     return sorted(folder / Path(name).name for name in listed)
+
+
+def committed_text(repo_root: Path, path: Path) -> str | None:
+    """`path` as `HEAD` holds it, or None when `HEAD` has no such file."""
+    try:
+        return run_git(repo_root, "show", f"HEAD:{path.resolve().relative_to(repo_root)}")
+    except GitFailure:
+        return None
 
 
 def turn_is_in_head(memory: Memory, repo_root: Path, record_id: str, turn_id: str) -> bool:
@@ -5913,14 +5937,17 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
             if turn_is_in_head(memory, repo_root, request.record_id, request.turn_id):
                 return OwnerResult("written", rec_tag, echo=CONVERSATION_ALREADY_WRITTEN.format(record_id=request.record_id))
             if request.new:
-                step = new_conversation_step(memory, record, request, block, rec_tag, source)
+                record_text = record.path.read_text()
+                if record_text != committed_text(repo_root, record.path):
+                    raise refuse(f"{request.record_id} has uncommitted changes from another harness write; wait for it to commit, then send the turn again")
+                step = new_conversation_step(memory, record, record_text, request, block, rec_tag, source)
             else:
                 files_in_head = conversation_files_in_head(memory, repo_root, request.record_id)
                 if not files_in_head:
                     raise refuse(f"{request.record_id} has no conversation yet; start one with --new")
                 step = appended_conversation_step(memory, record, request, block, source, files_in_head[-1])
             if request.dry_run:
-                return OwnerResult("preview", rec_tag, preview=OwnerPreview(CONVERSATION_PREVIEW.format(record_id=request.record_id), "", step.files or [], source))
+                return OwnerResult("preview", rec_tag, preview=OwnerPreview(CONVERSATION_PREVIEW.format(record_id=request.record_id), answer="", files=step.files, source=source))
             try:
                 written = write_owner_step(memory, step)
             except (OwnerStopped, SystemExit) as failure:

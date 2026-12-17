@@ -312,7 +312,7 @@ def test_converse__when_the_turn_id_is_already_in_head__then_it_is_reported_writ
     assert memory_commit_count(project, git_environ) == commits_before
 
 
-def test_converse__when_dry_run_is_given__then_the_files_are_previewed_and_nothing_is_written(project, git_environ):
+def test_converse__when_dry_run_is_given__then_the_files_are_previewed_and_nothing_is_written(project, git_environ, tmp_path):
     tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
 
     previewed = run_converse(project, git_environ, QUESTION_ID, BLOCK, dry_run=True, **NEW)
@@ -323,3 +323,99 @@ def test_converse__when_dry_run_is_given__then_the_files_are_previewed_and_nothi
     assert record == RECORD_FILES[QUESTION_ID]
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
+
+    appending = conversation_project(tmp_path / "appending", git_environ, conversations_of(QUESTION_ID, [FIRST_STAMP, NEWEST_STAMP]))
+    tree_before, head_before = memory_tree(appending), head_sha(appending, git_environ)
+
+    previewed = run_converse(appending, git_environ, QUESTION_ID, BLOCK, dry_run=True)
+
+    assert (previewed.result.exit_code, previewed.status) == (0, "preview"), previewed
+    assert previewed.answer["preview"]["files"] == [f"conversations/{QUESTION_ID}/{NEWEST_STAMP}.md"]
+    assert memory_tree(appending) == tree_before
+    assert head_sha(appending, git_environ) == head_before
+
+
+HOST_EDIT = "a host edit\n"
+
+
+def with_host_edit(project: Path) -> str:
+    """The question's file with a line another harness write has applied and not yet committed; its text after."""
+    record = memory_of(project) / RECORD_FILES[QUESTION_ID]
+    record.write_text(record.read_text() + HOST_EDIT)
+    return record.read_text()
+
+
+def test_converse__when_another_writers_edit_to_the_record_is_not_committed__then_a_new_conversation_is_refused_and_an_append_leaves_it_alone(
+    tmp_path, git_environ
+):
+    refused_project = conversation_project(tmp_path / "refused", git_environ)
+    edited = with_host_edit(refused_project)
+    tree_before, head_before = memory_tree(refused_project), head_sha(refused_project, git_environ)
+
+    refused = run_converse(refused_project, git_environ, QUESTION_ID, BLOCK, **NEW)
+
+    assert (refused.result.exit_code, refused.status) == (1, "refused"), refused
+    assert refused.reason == f"{QUESTION_ID} has uncommitted changes from another harness write; wait for it to commit, then send the turn again"
+    assert memory_tree(refused_project) == tree_before
+    assert head_sha(refused_project, git_environ) == head_before
+    assert read_memory_file(refused_project, RECORD_FILES[QUESTION_ID]) == edited
+
+    appended_project = conversation_project(tmp_path / "appended", git_environ, conversations_of(QUESTION_ID, [NEWEST_STAMP]))
+    edited = with_host_edit(appended_project)
+
+    appended = run_converse(appended_project, git_environ, QUESTION_ID, BLOCK)
+
+    assert appended.status == "written", appended
+    assert read_memory_file(appended_project, RECORD_FILES[QUESTION_ID]) == edited
+    memory = memory_of(appended_project)
+    assert git_lines(memory, git_environ, "show", "--name-only", "--format=", "HEAD") == [f"conversations/{QUESTION_ID}/{NEWEST_STAMP}.md"]
+    assert git_lines(memory, git_environ, "diff", "--name-only") == [RECORD_FILES[QUESTION_ID]]
+
+
+def test_converse__when_the_record_changes_between_its_read_and_its_apply__then_the_turn_is_refused_and_the_other_writers_edit_stays(
+    project, git_environ, tmp_path
+):
+    record = memory_of(project) / RECORD_FILES[QUESTION_ID]
+    marker = tmp_path / "edited"
+    # a second writer's change landing the moment the command asks git for HEAD, which is between its read and its apply
+    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3 $4" = "rev-parse HEAD" ] && [ ! -e "{marker}" ] && : > "{marker}" && printf \'{HOST_EDIT}\' >> "{record}"')
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+
+    refused = run_converse(project, git_environ, QUESTION_ID, BLOCK, path_first=shim, **NEW)
+
+    assert marker.exists(), "the stand-in git never saw the command ask for HEAD"
+    assert (refused.result.exit_code, refused.status) == (1, "refused"), refused
+    assert refused.reason == f"{QUESTION_ID} changed while the turn was being written; send it again"
+    assert memory_tree(project) == {**tree_before, RECORD_FILES[QUESTION_ID]: tree_before[RECORD_FILES[QUESTION_ID]] + HOST_EDIT.encode()}
+    assert head_sha(project, git_environ) == head_before
+
+
+def reject_by_hook(project: Path, git_environ: dict[str, str]) -> None:
+    hook = memory_of(project) / ".git" / "hooks" / "pre-commit"
+    hook.write_text("#!/bin/sh\necho 'gitleaks: 1 leak found in the staged changes' >&2\nexit 1\n")
+    hook.chmod(0o755)
+
+
+def move_to_another_branch(project: Path, git_environ: dict[str, str]) -> None:
+    git_lines(memory_of(project), git_environ, "checkout", "--quiet", "-b", "scratch")
+
+
+@pytest.mark.parametrize(
+    ("break_the_commit", "named"),
+    [
+        pytest.param(reject_by_hook, ["pre-commit check refused the commit: gitleaks: 1 leak found in the staged changes"], id="a pre-commit hook rejects it"),
+        pytest.param(move_to_another_branch, ["is on scratch, not main"], id="the memory is on another branch"),
+    ],
+)
+def test_converse__when_git_will_not_commit__then_it_is_refused_with_gits_reason_and_every_file_is_put_back(project, git_environ, break_the_commit, named):
+    break_the_commit(project, git_environ)
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+
+    refused = run_converse(project, git_environ, QUESTION_ID, BLOCK, **NEW)
+
+    assert (refused.result.exit_code, refused.status) == (1, "refused"), refused
+    assert all(fragment in refused.reason for fragment in named) and refused.reason.endswith("nothing was written"), refused.reason
+    assert str(project) not in refused.reason, refused.reason  # the pane shows the sentence to a person: no path of this machine in it
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before
+    assert git_lines(memory_of(project), git_environ, "status", "--porcelain") == []
