@@ -436,7 +436,7 @@ CONVERSATION_RECORD_LABEL = "{record_id} conversation turn"
 CONVERSATION_PREVIEW = "conversation turn on {record_id}"
 CONVERSATION_ECHO = "Recorded via control plane: conversation turn on {record_id} ({rec_tag}) in {path}"
 CONVERSATION_LINE = "- {day} · {path} · {title}"
-CONVERSATION_LINE_PATTERN = re.compile(r"^- \S+ · (conversations/\S+\.md) · ", re.MULTILINE)
+CONVERSATION_LINE_PATTERN = re.compile(rf"^- \S+ · ({CONVERSATIONS_FOLDER}/\S+\.md) · ")  # one line, in the shape CONVERSATION_LINE writes it
 UNFINISHED_WRITE = "conversations/{record_id} holds an unfinished write; run harness doctor and the command it names, then send the turn again"
 CONVERSATION_ALREADY_WRITTEN = "Recorded via control plane: this turn on {record_id} was already written; nothing new was committed"
 TURN_MARKER = "<!-- turn {turn_id} -->"
@@ -5965,19 +5965,11 @@ def conversation_state(memory: Memory, repo_root: Path, record: RecordFile, reco
     held = {memory.relative(file) for file in files_in_head}
     committed = conversation_lines(committed_text(repo_root, record.path) or "", record_id)
     own_lines = [line for path, line in conversation_lines(record_text, record_id).items() if line not in committed.values() and path not in held]
+    residuals = sorted(path for path in committed if path not in held)
     folder = conversation_folder(memory, record_id)
     in_repo = conversation_folder_in_repo(memory, repo_root, record_id)
-    entries = iter(run_git(repo_root, "status", "--porcelain", "-z", "--untracked-files=all", "--", str(in_repo)).split("\0"))
-    files: list[Path] = []
-    for entry in entries:
-        if not entry:
-            continue
-        if entry[0] in "RC":
-            next(entries, None)  # a rename or copy is followed by its original path
-        path = folder / Path(entry[PORCELAIN_STATUS_WIDTH:]).relative_to(in_repo)
-        if not (entry.startswith(UNTRACKED_STATUS) and memory.relative(path) in committed):
-            files.append(path)
-    return ConversationState(files, own_lines, sorted(path for path in committed if path not in held))
+    changed = (folder / Path(path).relative_to(in_repo) for path in uncommitted_paths(repo_root, str(in_repo), every_untracked_file=True))
+    return ConversationState([file for file in changed if memory.relative(file) not in residuals], own_lines, residuals)
 
 
 def turn_is_in_head(memory: Memory, repo_root: Path, record_id: str, turn_id: str) -> bool:
@@ -6918,8 +6910,11 @@ def git_config_value(repo_root: Path, key: str) -> str | None:
         return None
 
 
-def uncommitted_paths(repo_root: Path) -> list[str]:
-    entries = iter(run_git(repo_root, "status", "--porcelain", "-z").split("\0"))
+def uncommitted_paths(repo_root: Path, pathspec: str | None = None, *, every_untracked_file: bool = False) -> list[str]:
+    """What `git status` lists, relative to the repo root: everything, or what lies under `pathspec`. An untracked folder is listed
+    as the folder, or with `every_untracked_file` as each file in it."""
+    options = ["--untracked-files=all"] if every_untracked_file else []
+    entries = iter(run_git(repo_root, "status", "--porcelain", "-z", *options, *(["--", pathspec] if pathspec else [])).split("\0"))
     paths: list[str] = []
     for entry in entries:
         if not entry:

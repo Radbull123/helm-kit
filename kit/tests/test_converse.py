@@ -337,6 +337,7 @@ def test_converse__when_dry_run_is_given__then_the_files_are_previewed_and_nothi
 
 
 HOST_EDIT = "a host edit\n"
+RETITLE = "Retitled by another writer"
 
 
 def with_host_edit(project: Path) -> str:
@@ -359,9 +360,22 @@ def test_converse__when_another_writers_edit_to_the_record_is_not_committed__the
     assert read_memory_file(project, RECORD_FILES[QUESTION_ID]) == edited
 
 
-def test_converse__when_another_writers_edit_to_the_record_is_not_committed__then_an_appended_turn_leaves_the_edit_uncommitted(tmp_path, git_environ):
+def with_retitled_line(project: Path) -> str:
+    """The question's file with the title of its one Conversations line changed by another writer and not yet committed; its text after."""
+    record = memory_of(project) / RECORD_FILES[QUESTION_ID]
+    record.write_text(record.read_text().replace(f" · {TITLE}\n", f" · {RETITLE}\n"))
+    return record.read_text()
+
+
+@pytest.mark.parametrize(
+    "edit_the_record",
+    [pytest.param(with_host_edit, id="a line is added"), pytest.param(with_retitled_line, id="the title of a conversation's line is changed")],
+)
+def test_converse__when_another_writers_edit_to_the_record_is_not_committed__then_an_appended_turn_leaves_the_edit_uncommitted(
+    tmp_path, git_environ, edit_the_record
+):
     project = conversation_project(tmp_path, git_environ, conversations_of(QUESTION_ID, [NEWEST_STAMP]))
-    edited = with_host_edit(project)
+    edited = edit_the_record(project)
 
     appended = run_converse(project, git_environ, QUESTION_ID, BLOCK)
 
@@ -541,17 +555,25 @@ def test_converse__when_a_killed_write_left_bytes_behind__then_it_is_refused_nam
     assert head_sha(project, git_environ) == head_before
 
 
+@pytest.mark.parametrize(
+    "stage_the_file",
+    [pytest.param(False, id="the file is untracked"), pytest.param(True, id="the file is staged, as a run killed between git add and git commit leaves it")],
+)
 def test_converse__when_head_names_a_file_it_does_not_hold__then_that_line_never_blocks_a_new_conversation_and_its_file_is_untouched(
-    tmp_path, git_environ
+    tmp_path, git_environ, stage_the_file
 ):
     record_text = f"{QUESTION_TEXT.rstrip(chr(10))}\n\n## Conversations\n{KILLED_LINE}"
     project = conversation_project(tmp_path, git_environ, {RECORD_FILES[QUESTION_ID]: record_text})
     leave_killed_file(project)  # the file the committed line names, still on disk and not in HEAD
+    if stage_the_file:
+        git_lines(memory_of(project), git_environ, "add", "--", KILLED_FILE)
     residual_bytes = (memory_of(project) / KILLED_FILE).read_bytes()
+    status_before = git_lines(memory_of(project), git_environ, "status", "--porcelain", "--untracked-files=all", "--", KILLED_FILE)
 
     written = run_converse(project, git_environ, QUESTION_ID, BLOCK, **NEW)
 
     assert (written.result.exit_code, written.status) == (0, "written"), written
     assert (memory_of(project) / KILLED_FILE).read_bytes() == residual_bytes
+    assert git_lines(memory_of(project), git_environ, "status", "--porcelain", "--untracked-files=all", "--", KILLED_FILE) == status_before
     [in_head] = git_lines(memory_of(project), git_environ, "ls-tree", "-r", "--name-only", "HEAD", "--", f"conversations/{QUESTION_ID}/")
     assert in_head != KILLED_FILE
