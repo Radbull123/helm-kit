@@ -436,6 +436,7 @@ CONVERSATION_RECORD_LABEL = "{record_id} conversation turn"
 CONVERSATION_PREVIEW = "conversation turn on {record_id}"
 CONVERSATION_ECHO = "Recorded via control plane: conversation turn on {record_id} ({rec_tag}) in {path}"
 CONVERSATION_LINE = "- {day} · {path} · {title}"
+CONVERSATION_ALREADY_WRITTEN = "Recorded via control plane: this turn on {record_id} was already written; nothing new was committed"
 TURN_MARKER = "<!-- turn {turn_id} -->"
 TURN_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
 BODY_DIGEST_PATTERN = re.compile(r"[0-9a-f]{64}")
@@ -5877,11 +5878,26 @@ def appended_conversation_step(memory: Memory, record: RecordFile, request: Conv
     return OwnerStep(CONVERSATION_STEP, lambda: write, [relative])
 
 
-def newest_conversation_in_head(memory: Memory, repo_root: Path, record_id: str) -> Path | None:
-    """The record's newest conversation file as `HEAD` holds it (the names are UTC stamps, so the last name), or None."""
+def conversation_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
+    """The record's conversation files as `HEAD` holds them, oldest first (their names are UTC stamps)."""
     folder = memory.root / CONVERSATIONS_FOLDER / record_id
     listed = run_git(repo_root, "ls-tree", "--name-only", "HEAD", f"{folder.resolve().relative_to(repo_root)}/").splitlines()
-    return folder / max(Path(name).name for name in listed) if listed else None
+    return sorted(folder / Path(name).name for name in listed)
+
+
+def turn_is_in_head(memory: Memory, repo_root: Path, record_id: str, turn_id: str) -> bool:
+    """Only `HEAD` counts: a turn on disk and not committed is a leftover, never a turn written. `git grep -q` exits 1 and prints
+    nothing for no match; anything it prints is an error."""
+    folder = (memory.root / CONVERSATIONS_FOLDER / record_id).resolve().relative_to(repo_root)
+    try:
+        run_git(repo_root, "grep", "-F", "-q", "-e", TURN_MARKER.format(turn_id=turn_id), "HEAD", "--", f"{folder}/")
+    except GitTimeout:
+        raise
+    except GitFailure as failure:
+        if failure.output:
+            raise
+        return False
+    return True
 
 
 def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerResult:
@@ -5893,13 +5909,16 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
         rec_tag = tag_of_record(record).tag
         source = f"{PANE_SOURCE_PREFIX}; {utc_now()}; {rec_tag}"
         with owner_channel(OwnerChannel(rec_tag)):
-            newest = newest_conversation_in_head(memory, memory_repo_root(memory.root), request.record_id)
+            repo_root = memory_repo_root(memory.root)
+            if turn_is_in_head(memory, repo_root, request.record_id, request.turn_id):
+                return OwnerResult("written", rec_tag, echo=CONVERSATION_ALREADY_WRITTEN.format(record_id=request.record_id))
             if request.new:
                 step = new_conversation_step(memory, record, request, block, rec_tag, source)
-            elif newest is None:
-                raise refuse(f"{request.record_id} has no conversation yet; start one with --new")
             else:
-                step = appended_conversation_step(memory, record, request, block, source, newest)
+                files_in_head = conversation_files_in_head(memory, repo_root, request.record_id)
+                if not files_in_head:
+                    raise refuse(f"{request.record_id} has no conversation yet; start one with --new")
+                step = appended_conversation_step(memory, record, request, block, source, files_in_head[-1])
             try:
                 written = write_owner_step(memory, step)
             except (OwnerStopped, SystemExit) as failure:

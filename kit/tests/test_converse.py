@@ -137,6 +137,7 @@ UNKNOWN_RECORD = "Q-billing-0099"
 NOT_UTF8 = f"<!-- turn {TURN_ID} -->\n".encode() + b"\xff\xfe\n"
 MAX_TURN_BYTES = 65536
 MAX_TITLE_CHARACTERS = 120
+SUBJECT_CHARACTERS = 72
 REFUSALS = [
     pytest.param(UNKNOWN_RECORD, NEW, ["no record Q-billing-0099 in the memory", "open it in the pane again"], id="an unknown record"),
     pytest.param("EV-billing-0001", {}, ["'EV-billing-0001'", "Q-<team>-nnnn, E-nnnn or D-"], id="an evidence id"),
@@ -282,4 +283,30 @@ def test_converse__when_the_words_are_ukrainian_with_quotes_and_a_colon__then_th
 
     assert later.status == "written", later
     subject = git_lines(memory_of(project), git_environ, "log", "-1", "--format=%s")[0]
-    assert subject.startswith(f"control-pane: {QUESTION_ID} conversation turn — Рік: «початок»")
+    full_subject = f"control-pane: {QUESTION_ID} conversation turn — {at_limit}"
+    assert subject == full_subject[: SUBJECT_CHARACTERS - 1].rstrip() + "…"  # the commit subject is cut to 72 characters, not bytes
+
+
+@pytest.mark.parametrize(
+    ("first_run", "retry", "turn_id"),
+    [
+        pytest.param({}, {}, OTHER_TURN_ID, id="a plain retry"),
+        pytest.param(None, NEW, stamp_turn_id(FIRST_STAMP), id="a retry that starts a conversation, the turn in an older one"),
+        pytest.param(NEW, NEW, OTHER_TURN_ID, id="a retry that starts a conversation, after a run whose answer was lost"),
+    ],
+)
+def test_converse__when_the_turn_id_is_already_in_head__then_it_is_reported_written_with_no_new_commit_and_no_new_file(
+    tmp_path, git_environ, first_run, retry, turn_id
+):
+    project = conversation_project(tmp_path, git_environ, conversations_of(QUESTION_ID, [FIRST_STAMP, NEWEST_STAMP]))
+    block = turn_block(turn_id)
+    if first_run is not None:  # the run whose answer the pane never read
+        first = run_converse(project, git_environ, QUESTION_ID, block, turn_id=turn_id, **first_run)
+        assert first.status == "written", first
+    tree_before, commits_before = memory_tree(project), memory_commit_count(project, git_environ)
+
+    again = run_converse(project, git_environ, QUESTION_ID, block, turn_id=turn_id, **retry)
+
+    assert (again.result.exit_code, again.status, again.answer["records"], again.answer["commits"]) == (0, "written", [], []), again
+    assert memory_tree(project) == tree_before
+    assert memory_commit_count(project, git_environ) == commits_before
