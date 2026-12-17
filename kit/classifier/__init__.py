@@ -17,7 +17,7 @@ class Classification(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     verdict: Verdict
-    research: Research | None  # what the search found, kept so a verdict can be checked afterwards; None when not run
+    research: Research | None  # what the search found, to check a verdict afterwards; None if not run or cut short
     cut_short: bool  # the search stopped at its turn cap, so the verdict rests on the triage and the zone floor alone
 
 
