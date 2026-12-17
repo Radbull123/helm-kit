@@ -424,6 +424,17 @@ OWNER_EXIT_CODES = {"written": 0, "preview": 0, "refused": 1, "stopped": COMMIT_
 TRAILER_FIELD_SEPARATOR = "\x1f"
 REFUSED_PREFIX = "refused: "
 RECORD_TRAILER_KEY = "Record"
+CONVERSE_ACTION = "converse"
+CONVERSATIONS_FOLDER = "conversations"
+CONVERSATIONS_SECTION = "Conversations"
+CONVERSATION_STEP = "converse"
+CONVERSATION_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
+CONVERSATION_WHY = "{owner}'s conversation about {record_id} in the control plane, written turn by turn."
+CONVERSATION_REASON = "{owner}'s conversation turn, written through the control plane (STANDARD section 6.15)."
+CONVERSATION_RECORD_LABEL = "{record_id} conversation turn"
+CONVERSATION_PREVIEW = "conversation turn on {record_id}"
+CONVERSATION_ECHO = "Recorded via control plane: conversation turn on {record_id} ({rec_tag}) in {path}"
+CONVERSATION_LINE = "- {day} · {path} · {title}"
 PANE_COMMIT_LABEL = re.compile(r"[^:]+: (\S+) (claim|answer|verdict|decision)\b")
 PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision"}
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
@@ -5731,12 +5742,91 @@ def run_owner_command(argv: list[str]) -> int:
         return print_owner_result(OwnerResult("refused", reason=problem), as_json)
     args = build_parser().parse_args(argv)
     try:
+        if args.owner_action == CONVERSE_ACTION:
+            return print_owner_result(run_converse(Memory.current(), converse_request(args), read_turn_block()), as_json)
         request = owner_request(args)
         return print_owner_result(run_owner(Memory.current(), request), as_json)
     except SystemExit as refusal:
         if not isinstance(refusal.code, str):
             raise
-        return print_owner_result(refused_owner_result(refusal, args.rec_tag), as_json)
+        return print_owner_result(refused_owner_result(refusal, getattr(args, "rec_tag", "")), as_json)
+
+
+# ---------------------------------------------------------------- harness owner converse
+
+
+@dataclass(frozen=True)
+class ConverseRequest:
+    """One `harness owner converse` call as its command line states it; the turn block itself comes on stdin."""
+
+    record_id: str
+    turn_id: str
+    body_sha256: str
+    deadline: int
+    new: bool
+    title: str
+    dry_run: bool
+
+
+def converse_request(args: argparse.Namespace) -> ConverseRequest:
+    return ConverseRequest(args.record, args.turn_id, args.body_sha256, int(args.deadline), args.new, args.title or "", args.dry_run)
+
+
+def read_turn_block() -> str:
+    return sys.stdin.buffer.read().decode("utf-8")
+
+
+def with_conversation_line(text: str, line: str) -> str:
+    """`text` with `line` ending its `## Conversations` section, which is made at the end of the body when it has none.
+
+    No byte of any other section moves, so the rec tag of the section the owner decides on is the same afterwards."""
+    found = re.search(rf"^## {CONVERSATIONS_SECTION}[^\n]*\n(?P<body>.*?)(?=^## |\Z)", text, re.DOTALL | re.MULTILINE)
+    if found is None:
+        return f"{text.rstrip(chr(10))}\n\n## {CONVERSATIONS_SECTION}\n{line}\n"
+    body = found.group("body")
+    kept = body.rstrip("\n")
+    new_body = f"{kept}\n{line}{body[len(kept):] or chr(10)}" if kept else f"{line}\n{body}"
+    return text[: found.start("body")] + new_body + text[found.end("body"):]
+
+
+def new_conversation_text(request: ConverseRequest, rec_tag: str, source: str, block: str) -> str:
+    """The file a new conversation starts as: the envelope without an id, the record it is about, and its first turn."""
+    why = CONVERSATION_WHY.format(owner=OWNER_NAME, record_id=request.record_id)
+    fields = {**envelope(None, DEFAULT_PROVENANCE, why, source), "record": request.record_id, "about_rec_tag": rec_tag, "title": request.title}
+    return render_record(fields, f"# {request.record_id} · {request.title}\n\n{block}")
+
+
+def conversation_step(memory: Memory, record: RecordFile, request: ConverseRequest, block: str, rec_tag: str, source: str) -> OwnerStep:
+    """The one write of a turn that starts a conversation: its file, and its line in the record, in one commit."""
+    moment = datetime.now(UTC)
+    conversation = memory.root / CONVERSATIONS_FOLDER / request.record_id / f"{moment.strftime(CONVERSATION_STAMP_FORMAT)}.md"
+    relative = memory.relative(conversation)
+    line = CONVERSATION_LINE.format(day=moment.date().isoformat(), path=relative, title=request.title)
+    changes = [
+        FileChange(conversation, new_conversation_text(request, rec_tag, source, block), new_record=True),
+        FileChange(record.path, with_conversation_line(record.path.read_text(), line)),
+    ]
+    modules = as_list(record.fields.get("modules")) or [str(record.fields.get("from") or HELM_MODULE)]
+    details = CommitDetails(
+        owner=PANE_RECORDER, record_label=CONVERSATION_RECORD_LABEL.format(record_id=request.record_id), summary=request.title, record_path=request.record_id,
+        modules=modules, author=PANE_RECORDER, attribution=attribution_text(DEFAULT_PROVENANCE), reason=reason_text(None, CONVERSATION_REASON.format(owner=OWNER_NAME)), source=source,
+    )
+    return OwnerStep(CONVERSATION_STEP, lambda: RecordWrite(request.record_id, changes, details, relative), [relative, memory.relative(record.path)])
+
+
+def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerResult:
+    """Every check, then the one write of the turn, under the memory lock; a preview takes none, as `run_owner`'s."""
+    with nullcontext() if request.dry_run else memory.lock():
+        record = tagged_record(memory, request.record_id)
+        rec_tag = tag_of_record(record).tag
+        source = f"{PANE_SOURCE_PREFIX}; {utc_now()}; {rec_tag}"
+        with owner_channel(OwnerChannel(rec_tag)):
+            step = conversation_step(memory, record, request, block, rec_tag, source)
+            try:
+                written = write_owner_step(memory, step)
+            except (OwnerStopped, SystemExit) as failure:
+                raise refuse(refusal_text(failure)) from None
+            return OwnerResult("written", rec_tag, records=[written], echo=CONVERSATION_ECHO.format(record_id=request.record_id, rec_tag=rec_tag, path=step.files[0]))
 
 
 # ---------------------------------------------------------------- harness pane-log
@@ -7153,17 +7243,25 @@ def build_parser() -> argparse.ArgumentParser:
 
     owner_cmd = commands.add_parser("owner", help="the owner's own answer or verdict from the control plane; refused without HARNESS_OWNER_PROOF made with the key")
     owner_actions = owner_cmd.add_subparsers(dest="owner_action", required=True)
-    owner_options = argparse.ArgumentParser(add_help=False)
+    owner_flags = argparse.ArgumentParser(add_help=False)
+    owner_flags.add_argument("--dry-run", action="store_true", help="check everything and print what would be written; writes nothing")
+    owner_flags.add_argument("--json", action="store_true", help="print one JSON object (status, records, commits, released, answered, echo, reason, preview)")
+    owner_options = argparse.ArgumentParser(add_help=False, parents=[owner_flags])
     owner_options.add_argument("--rec-tag", required=True, help="the rec:<8 hex> tag the page showed; refused when the bound text changed since")
     owner_options.add_argument("--words", default="", help=f"the owner's own words, at most {MAX_OWNER_WORDS} characters; none for approve and ok")
-    owner_options.add_argument("--dry-run", action="store_true", help="check everything and print what would be written; writes nothing")
-    owner_options.add_argument("--json", action="store_true", help="print one JSON object (status, records, commits, released, answered, echo, reason, preview)")
     owner_answer_cmd = owner_actions.add_parser("answer", parents=[owner_options], help="answer one question as the owner: claim, decide and answer under one lock")
     owner_answer_cmd.add_argument("question", help="the Q-<team>-nnnn the page showed")
     owner_answer_cmd.add_argument("--mode", required=True, choices=OWNER_ANSWER_MODES, help="approve the recommendation, answer in the owner's own words, or add a partial note")
     owner_verdict_cmd = owner_actions.add_parser("verdict", parents=[owner_options], help="the owner's digest verdict on one pending-review decision")
     owner_verdict_cmd.add_argument("decision", help="the pending-review D-… the page showed")
     owner_verdict_cmd.add_argument("--verdict", required=True, choices=OWNER_VERDICTS, help="ok, or no / clarify with --words")
+    owner_converse_cmd = owner_actions.add_parser(CONVERSE_ACTION, parents=[owner_flags], help="write one turn of the owner's chat into a record's conversation, one commit; the turn block comes on stdin")
+    owner_converse_cmd.add_argument("record", help="the Q-<team>-nnnn, E-nnnn or D-… the chat is bound to")
+    owner_converse_cmd.add_argument("--turn-id", required=True, help="32 lowercase hex characters; a turn id already in the record's conversations in HEAD is reported written, with no new commit")
+    owner_converse_cmd.add_argument("--body-sha256", required=True, help="64 lowercase hex characters: the sha256 of the turn block on stdin, which the proof signs")
+    owner_converse_cmd.add_argument("--deadline", required=True, help="the unix second the caller will kill this call; no commit is started that could end after it")
+    owner_converse_cmd.add_argument("--new", action="store_true", help="start a new conversation: a new file, and one line in the record's Conversations section")
+    owner_converse_cmd.add_argument("--title", help="with --new: the conversation's title, one line of at most 120 characters")
 
     pane_log_cmd = commands.add_parser("pane-log", help="list the control-plane commits after a revision of the memory repo; writes nothing")
     pane_log_cmd.add_argument("--since", required=True, help="a git revision of the memory repo; commits after it are listed")
