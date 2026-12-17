@@ -438,6 +438,9 @@ CONVERSATION_ECHO = "Recorded via control plane: conversation turn on {record_id
 CONVERSATION_LINE = "- {day} · {path} · {title}"
 CONVERSATION_LINE_PATTERN = re.compile(rf"^- \S+ · ({CONVERSATIONS_FOLDER}/\S+\.md) · ")  # one line, in the shape CONVERSATION_LINE writes it
 UNFINISHED_WRITE = "conversations/{record_id} holds an unfinished write; run harness doctor and the command it names, then send the turn again"
+CLEAR_COMMAND = "converse-clear"
+NOTHING_TO_CLEAR = "nothing to clear for {record_id}"
+CLEARED_SUMMARY = "cleared {count} leftover(s) under conversations/{record_id}/; nothing was committed"
 CONVERSATION_ALREADY_WRITTEN = "Recorded via control plane: this turn on {record_id} was already written; nothing new was committed"
 TURN_MARKER = "<!-- turn {turn_id} -->"
 TURN_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
@@ -851,6 +854,7 @@ def commit_deadline(deadline: int) -> Iterator[None]:
 
 
 def refuse_commit_past_deadline() -> None:
+    """Refuses a commit that git's own timeout and the margin could carry past the signed deadline, so a turn the pane has given up on is never written."""
     deadline = COMMIT_DEADLINE.get()
     if deadline is not None and time.time() + git_timeout_seconds() + COMMIT_DEADLINE_MARGIN_SECONDS > deadline:
         raise CommitOutOfTime(COMMIT_OUT_OF_TIME)
@@ -966,8 +970,9 @@ def commit_files(written_paths: list[Path], message: str) -> None:
         if not run_git(repo_root, "diff", "--cached", "--name-only", "--", *relative_paths).strip():
             return
         try:
+            author_environment = agent_author_environment(repo_root)  # its git config calls take time, so they run before the deadline check
             refuse_commit_past_deadline()
-            run_git(repo_root, "commit", "--quiet", "--file=-", "--", *relative_paths, stdin_text=message, environment=agent_author_environment(repo_root))
+            run_git(repo_root, "commit", "--quiet", "--file=-", "--", *relative_paths, stdin_text=message, environment=author_environment)
         except GitFailure as failure:
             if isinstance(failure, GitTimeout):
                 unstage(repo_root, relative_paths)
@@ -6050,6 +6055,52 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
             return OwnerResult("written", rec_tag, records=[written], echo=CONVERSATION_ECHO.format(record_id=request.record_id, rec_tag=rec_tag, path=step.files[0]))
 
 
+def record_with_lines(committed: str | None, lines: list[str]) -> str | None:
+    """What the record would read like with only these Conversations lines added to what `HEAD` holds."""
+    text = committed
+    for line in lines:
+        text = None if text is None else with_conversation_line(text, line)
+    return text
+
+
+def run_converse_clear(memory: Memory, record_id: str) -> int:
+    """Takes a killed write's bytes out of the working tree and commits nothing: a file `HEAD` never held is removed, a file it
+    holds goes back to it, and the record goes back to `HEAD` only when a killed run's own line is its one difference, as the
+    command found it a moment before."""
+    again = f"run harness {CLEAR_COMMAND} {record_id} again"
+    with memory.lock():
+        repo_root = memory_repo_root(memory.root)
+        wait_for_index_lock(repo_root, again)
+        record = find_tagged_record(memory, record_id)
+        if record is None:
+            raise refuse(f"no record {record_id} in the memory")
+        record_text = record.path.read_text()
+        state = conversation_state(memory, repo_root, record, record_text, conversation_files_in_head(memory, repo_root, record_id))
+        if not state.unfinished:
+            print(NOTHING_TO_CLEAR.format(record_id=record_id))
+            return 0
+        committed = committed_text(repo_root, record.path)
+        if record_text not in (committed, record_with_lines(committed, state.own_lines)):
+            raise refuse(f"{record_id} has uncommitted changes from another harness write; wait for it to commit, then {again}")
+        if record.path.read_text() != record_text:
+            raise refuse(f"{record_id} changed while its leftovers were being cleared; {again}")
+        leftovers = {file: str(file.resolve().relative_to(repo_root)) for file in state.files}
+        paths = [*leftovers.values(), *([str(record.path.resolve().relative_to(repo_root))] if record_text != committed else [])]
+        run_git(repo_root, "reset", "--quiet", "--", *paths)  # what a write killed after its git add left staged
+        in_head = set(run_git(repo_root, "ls-tree", "-r", "--name-only", "HEAD", "--", *paths).split())
+        if in_head:
+            run_git(repo_root, "checkout", "--quiet", "HEAD", "--", *sorted(in_head))
+        for file, path in leftovers.items():
+            if path not in in_head:  # a file HEAD holds was put back above, and must stay
+                file.unlink(missing_ok=True)
+        for file in state.files:
+            print(f"cleared {memory.relative(file)}")
+        for line in state.own_lines:
+            print(f"cleared the uncommitted line in {memory.relative(record.path)}: {line}")
+        print(CLEARED_SUMMARY.format(count=len(state.files) + len(state.own_lines), record_id=record_id))
+        return 0
+
+
 # ---------------------------------------------------------------- harness pane-log
 
 
@@ -7492,6 +7543,9 @@ def build_parser() -> argparse.ArgumentParser:
     owner_converse_cmd.add_argument("--new", action="store_true", help="start a new conversation: a new file, and one line in the record's Conversations section")
     owner_converse_cmd.add_argument("--title", help="with --new: the conversation's title, one line of at most 120 characters")
 
+    converse_clear_cmd = commands.add_parser(CLEAR_COMMAND, help="clear what a killed owner converse left of a conversation write in the working tree of the memory, as harness doctor names it; commits nothing")
+    converse_clear_cmd.add_argument("record", help="the Q-<team>-nnnn, E-nnnn or D-… whose conversation write was killed")
+
     pane_log_cmd = commands.add_parser("pane-log", help="list the control-plane commits after a revision of the memory repo; writes nothing")
     pane_log_cmd.add_argument("--since", required=True, help="a git revision of the memory repo; commits after it are listed")
     pane_log_cmd.add_argument("--json", action="store_true")
@@ -7687,6 +7741,8 @@ def main(argv: list[str]) -> int:
         print(write_record(memory, lambda: build_digest(memory, day, args)).printed)
     elif command == "verdict":
         print(write_record(memory, lambda: build_verdict(memory, args.decision, args.words, args)).printed)
+    elif command == CLEAR_COMMAND:
+        return run_converse_clear(memory, args.record)
     elif command == "pane-log":
         print(render_pane_log(args.since, pane_log(memory, args.since), args.json))
     elif command == "rectag":

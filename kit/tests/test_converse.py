@@ -580,21 +580,22 @@ def test_converse__when_head_names_a_file_it_does_not_hold__then_that_line_never
 
 
 OUT_OF_TIME = "the write ran out of time before its commit; nothing was written; send the turn again"
-GIT_TIMEOUT_SECONDS = 2  # the commit's own bound in these cases; with the 5 s margin the command needs 7 s before its deadline
-FITS_SECONDS, TOO_SHORT_SECONDS = 12, 6
+GIT_TIMEOUT_TWO_SECONDS = {"HARNESS_GIT_TIMEOUT_SECONDS": "2"}  # with the 5 s margin the command needs 7 s before its deadline
+GIT_TIMEOUT_TEN_SECONDS = {"HARNESS_GIT_TIMEOUT_SECONDS": "10"}  # with the margin 15 s: a deadline 12 s ahead fits the margin alone, not the timeout
+FITS_SECONDS, TOO_SHORT_SECONDS, FITS_THE_MARGIN_ONLY_SECONDS = 12, 6, 12
 
 
 def test_converse__when_a_commit_could_end_after_the_signed_deadline__then_none_is_started_and_every_file_is_put_back(project, git_environ):
-    slow_git = {"HARNESS_GIT_TIMEOUT_SECONDS": str(GIT_TIMEOUT_SECONDS)}
     tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+    # the two refusals: a deadline short of the timeout and the margin, and one that only the timeout carries past
+    for git_timeout, seconds_ahead in ((GIT_TIMEOUT_TWO_SECONDS, TOO_SHORT_SECONDS), (GIT_TIMEOUT_TEN_SECONDS, FITS_THE_MARGIN_ONLY_SECONDS)):
+        refused = run_converse(project, git_environ, QUESTION_ID, BLOCK, deadline=int(time.time()) + seconds_ahead, command_environ=git_timeout, **NEW)
 
-    refused = run_converse(project, git_environ, QUESTION_ID, BLOCK, deadline=int(time.time()) + TOO_SHORT_SECONDS, command_environ=slow_git, **NEW)
+        assert (refused.result.exit_code, refused.status, refused.reason) == (1, "refused", OUT_OF_TIME), refused
+        assert memory_tree(project) == tree_before
+        assert head_sha(project, git_environ) == head_before
+        assert git_lines(memory_of(project), git_environ, "status", "--porcelain") == []
 
-    assert (refused.result.exit_code, refused.status, refused.reason) == (1, "refused", OUT_OF_TIME), refused
-    assert memory_tree(project) == tree_before
-    assert head_sha(project, git_environ) == head_before
-    assert git_lines(memory_of(project), git_environ, "status", "--porcelain") == []
-
-    written = run_converse(project, git_environ, QUESTION_ID, BLOCK, deadline=int(time.time()) + FITS_SECONDS, command_environ=slow_git, **NEW)
+    written = run_converse(project, git_environ, QUESTION_ID, BLOCK, deadline=int(time.time()) + FITS_SECONDS, command_environ=GIT_TIMEOUT_TWO_SECONDS, **NEW)
 
     assert (written.result.exit_code, written.status) == (0, "written"), written
