@@ -5,13 +5,16 @@ The leftovers are what a killed `harness owner converse` leaves; the command is 
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import pytest
 
 from kit.tests.conversation_runs import (
+    GIT_TIMEOUT_ONE_SECOND,
     KILLED_FILE,
     KILLED_LINE,
+    MEMORY_RECORDS,
     NEWEST_FILE,
     NEWEST_STAMP,
     QUESTION_ID,
@@ -21,6 +24,7 @@ from kit.tests.conversation_runs import (
     conversations_of,
     git_shim,
     head_sha,
+    hold_index_lock,
     leave_killed_block,
     leave_killed_file,
     leave_killed_line,
@@ -29,12 +33,15 @@ from kit.tests.conversation_runs import (
     read_memory_file,
 )
 from kit.tests.helm_kit_runs import git_lines
-from kit.tests.roadmap_runs import memory_commit_count, run_harness
+from kit.tests.roadmap_runs import harness_project, memory_commit_count, run_harness
 
 CLEAR_CALL = ["converse-clear", QUESTION_ID]
 HOST_EDIT = "a host edit\n"
 RECORD_FILE = RECORD_FILES[QUESTION_ID]
 NOTHING_COMMITTED = "nothing was committed"
+LOCK_HELD_SECONDS = 0.5  # long enough that a run which refused at once would do so while the lock is still held
+UNKNOWN_QUESTION_ID = "Q-billing-0099"
+QUOTED_FOLDER = "équipe billing"  # git quotes a non-ASCII name in plain output, and a space splits it
 
 
 @pytest.fixture
@@ -131,11 +138,54 @@ def test_converse_clear__when_head_names_a_file_it_does_not_hold__then_nothing_i
 
 def test_converse_clear__when_the_index_lock_never_clears__then_it_is_refused_naming_the_wait_and_nothing_is_touched(project, git_environ):
     leave_killed_write(project, git_environ, staged=False)
-    (memory_of(project) / ".git" / "index.lock").touch()
+    hold_index_lock(project)
     tree_before = memory_tree(project)
 
-    refused = run_harness(project, {**git_environ, "HARNESS_GIT_TIMEOUT_SECONDS": "1"}, CLEAR_CALL)
+    refused = run_harness(project, {**git_environ, **GIT_TIMEOUT_ONE_SECOND}, CLEAR_CALL)
 
     assert refused.exit_code == 1, refused
-    assert "git index is locked by another write" in refused.stderr and f"run harness converse-clear {QUESTION_ID} again" in refused.stderr, refused.stderr
+    assert "git index is locked by another write" in refused.stderr and f"run harness converse-clear {QUESTION_ID} again in a minute" in refused.stderr, refused.stderr
     assert memory_tree(project) == tree_before
+
+
+def test_converse_clear__when_git_holds_its_index_lock_at_the_start__then_it_waits_for_the_lock_and_clears(project, git_environ):
+    leave_killed_write(project, git_environ, staged=False)
+    lock = hold_index_lock(project)
+    release = threading.Timer(LOCK_HELD_SECONDS, lock.unlink)
+    release.start()
+    try:
+        cleared = run_harness(project, git_environ, CLEAR_CALL)
+    finally:
+        release.cancel()
+
+    assert cleared.exit_code == 0, cleared
+    assert "cleared 2 leftover(s)" in cleared.stdout, cleared.stdout
+    assert not lock.exists()
+    assert git_lines(memory_of(project), git_environ, "status", "--porcelain") == []
+
+
+def test_converse_clear__when_the_record_is_not_in_the_memory__then_it_is_refused_naming_the_id_and_harness_doctor(project, git_environ):
+    tree_before = memory_tree(project)
+
+    refused = run_harness(project, git_environ, ["converse-clear", UNKNOWN_QUESTION_ID])
+
+    assert refused.exit_code == 1, refused
+    assert f"no record {UNKNOWN_QUESTION_ID} in the memory" in refused.stderr and "harness doctor" in refused.stderr, refused.stderr
+    assert memory_tree(project) == tree_before
+
+
+def test_converse_clear__when_the_record_lies_in_a_folder_whose_name_git_quotes_and_splits__then_the_record_goes_back_to_head(tmp_path, git_environ):
+    memory_folder = f"{QUOTED_FOLDER}/"
+    project = harness_project(tmp_path, git_environ, {**{memory_folder + path: text for path, text in MEMORY_RECORDS.items()}, ".gitignore": ".lock\n"})
+    memory = memory_of(project) / QUOTED_FOLDER
+    record = memory / RECORD_FILE
+    committed_record = record.read_text()
+    record.write_text(f"{committed_record.rstrip(chr(10))}\n\n## Conversations\n{KILLED_LINE}")
+    environ = {**git_environ, "HARNESS_MEMORY_ROOT": str(memory)}
+
+    cleared = run_harness(project, environ, CLEAR_CALL)
+
+    assert cleared.exit_code == 0, cleared
+    assert "cleared 1 leftover(s)" in cleared.stdout, cleared.stdout
+    assert record.read_text() == committed_record
+    assert git_lines(memory_of(project), git_environ, "status", "--porcelain") == []

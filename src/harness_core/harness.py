@@ -440,6 +440,9 @@ CONVERSATION_LINE_PATTERN = re.compile(rf"^- \S+ · ({CONVERSATIONS_FOLDER}/\S+\
 UNFINISHED_WRITE = "conversations/{record_id} holds an unfinished write; run harness doctor and the command it names, then send the turn again"
 CLEAR_COMMAND = "converse-clear"
 NOTHING_TO_CLEAR = "nothing to clear for {record_id}"
+OTHER_WRITERS_CHANGE = "{record_id} has uncommitted changes from another harness write; wait for it to commit, then {again}"
+CLEARED_FILE = "cleared {path}"
+CLEARED_LINE = "cleared the uncommitted line in {path}: {line}"
 CLEARED_SUMMARY = "cleared {count} leftover(s) under conversations/{record_id}/; nothing was committed"
 CONVERSATION_ALREADY_WRITTEN = "Recorded via control plane: this turn on {record_id} was already written; nothing new was committed"
 TURN_MARKER = "<!-- turn {turn_id} -->"
@@ -6039,7 +6042,7 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
                 return OwnerResult("written", rec_tag, echo=CONVERSATION_ALREADY_WRITTEN.format(record_id=request.record_id))
             if request.new:
                 if record_text != committed_text(repo_root, record.path):
-                    raise refuse(f"{request.record_id} has uncommitted changes from another harness write; wait for it to commit, then send the turn again")
+                    raise refuse(OTHER_WRITERS_CHANGE.format(record_id=request.record_id, again="send the turn again"))
                 step = new_conversation_step(memory, record, record_text, request, block, rec_tag, source)
             else:
                 if not files_in_head:
@@ -6073,7 +6076,7 @@ def run_converse_clear(memory: Memory, record_id: str) -> int:
         wait_for_index_lock(repo_root, again)
         record = find_tagged_record(memory, record_id)
         if record is None:
-            raise refuse(f"no record {record_id} in the memory")
+            raise refuse(f"no record {record_id} in the memory; use the id harness doctor names")
         record_text = record.path.read_text()
         state = conversation_state(memory, repo_root, record, record_text, conversation_files_in_head(memory, repo_root, record_id))
         if not state.unfinished:
@@ -6081,22 +6084,22 @@ def run_converse_clear(memory: Memory, record_id: str) -> int:
             return 0
         committed = committed_text(repo_root, record.path)
         if record_text not in (committed, record_with_lines(committed, state.own_lines)):
-            raise refuse(f"{record_id} has uncommitted changes from another harness write; wait for it to commit, then {again}")
-        if record.path.read_text() != record_text:
-            raise refuse(f"{record_id} changed while its leftovers were being cleared; {again}")
+            raise refuse(OTHER_WRITERS_CHANGE.format(record_id=record_id, again=again))
         leftovers = {file: str(file.resolve().relative_to(repo_root)) for file in state.files}
         paths = [*leftovers.values(), *([str(record.path.resolve().relative_to(repo_root))] if record_text != committed else [])]
-        run_git(repo_root, "reset", "--quiet", "--", *paths)  # what a write killed after its git add left staged
-        in_head = set(run_git(repo_root, "ls-tree", "-r", "--name-only", "HEAD", "--", *paths).split())
+        in_head = set(run_git(repo_root, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", *paths).split("\0")) - {""}
+        if record.path.read_text() != record_text:  # the last look, with no git call between it and the first discard
+            raise refuse(f"{record_id} changed while its leftovers were being cleared; {again}")
         if in_head:
             run_git(repo_root, "checkout", "--quiet", "HEAD", "--", *sorted(in_head))
+        run_git(repo_root, "reset", "--quiet", "--", *paths)  # what a write killed after its git add left staged
         for file, path in leftovers.items():
             if path not in in_head:  # a file HEAD holds was put back above, and must stay
                 file.unlink(missing_ok=True)
         for file in state.files:
-            print(f"cleared {memory.relative(file)}")
+            print(CLEARED_FILE.format(path=memory.relative(file)))
         for line in state.own_lines:
-            print(f"cleared the uncommitted line in {memory.relative(record.path)}: {line}")
+            print(CLEARED_LINE.format(path=memory.relative(record.path), line=line))
         print(CLEARED_SUMMARY.format(count=len(state.files) + len(state.own_lines), record_id=record_id))
         return 0
 

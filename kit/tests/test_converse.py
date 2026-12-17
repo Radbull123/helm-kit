@@ -17,6 +17,7 @@ from kit.tests.conversation_runs import (
     DECISION_ID,
     ESCALATION_ID,
     FIRST_STAMP,
+    GIT_TIMEOUT_ONE_SECOND,
     KILLED_FILE,
     KILLED_LINE,
     MAX_CONVERSATION_BYTES,
@@ -38,6 +39,7 @@ from kit.tests.conversation_runs import (
     digest_of,
     git_shim,
     head_sha,
+    hold_index_lock,
     leave_killed_block,
     leave_killed_file,
     leave_killed_line,
@@ -457,7 +459,6 @@ def test_converse__when_git_will_not_commit__then_it_is_refused_with_gits_reason
     assert git_lines(memory_of(project), git_environ, "status", "--porcelain") == []
 
 
-GIT_TIMEOUT_ONE_SECOND = {"HARNESS_GIT_TIMEOUT_SECONDS": "1"}
 SLOWER_THAN_THE_TIMEOUT_SECONDS = 5
 
 
@@ -478,12 +479,6 @@ def test_converse__when_git_times_out_reading_the_record_from_head__then_the_tim
 
 LOCK_HELD_SECONDS = 1.5  # well past the command's own pace to its first write, so a run that did not wait fails while the lock is held
 INDEX_LOCKED = "the memory's git index is locked by another write; send the turn again in a minute"
-
-
-def hold_index_lock(project: Path) -> Path:
-    lock = memory_of(project) / ".git" / "index.lock"
-    lock.touch()
-    return lock
 
 
 def test_converse__when_git_holds_its_index_lock_at_the_start__then_it_waits_for_the_lock_and_writes_the_turn(project, git_environ):

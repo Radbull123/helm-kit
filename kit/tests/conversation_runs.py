@@ -36,6 +36,7 @@ DEADLINE_SECONDS = 600  # far past any run's pace, so a loaded machine never tri
 STDIN_FILE = "stdin.bin"
 NEW = {"new": True, "title": TITLE}  # the keyword arguments that start a conversation
 LOCK_FILE = ".lock"
+GIT_TIMEOUT_ONE_SECOND = {"HARNESS_GIT_TIMEOUT_SECONDS": "1"}  # the environment of a run that must give up on a held lock within a second
 HEAD = "HEAD"
 RECORD_FILES = {
     QUESTION_ID: f"inbox/helm/processing/{QUESTION_ID}.md",
@@ -215,6 +216,13 @@ def record_project(tmp_path: Path, environ: Mapping[str, str], record_id: str, r
 
 def memory_of(project: Path) -> Path:
     return project / MEMORY_FOLDER
+
+
+def hold_index_lock(project: Path) -> Path:
+    """Takes git's index lock in the memory, as a git process still finishing would hold it."""
+    lock = memory_of(project) / ".git" / "index.lock"
+    lock.touch()
+    return lock
 
 
 def read_memory_file(project: Path, relative: str) -> str:
