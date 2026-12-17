@@ -435,6 +435,11 @@ CONVERSATION_RECORD_LABEL = "{record_id} conversation turn"
 CONVERSATION_PREVIEW = "conversation turn on {record_id}"
 CONVERSATION_ECHO = "Recorded via control plane: conversation turn on {record_id} ({rec_tag}) in {path}"
 CONVERSATION_LINE = "- {day} · {path} · {title}"
+TURN_MARKER = "<!-- turn {turn_id} -->"
+TURN_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
+BODY_DIGEST_PATTERN = re.compile(r"[0-9a-f]{64}")
+MAX_TURN_BYTES = 65536
+MAX_CONVERSATION_TITLE = 120
 PANE_COMMIT_LABEL = re.compile(r"[^:]+: (\S+) (claim|answer|verdict|decision)\b")
 PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision"}
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
@@ -5237,15 +5242,20 @@ def governing_tag(memory: Memory, record: RecordFile) -> GoverningTag:
     return tag_of_record(record)
 
 
+def find_tagged_record(memory: Memory, record_id: str) -> RecordFile | None:
+    """A question (wherever it sits), escalation or decision by its exact id, or None."""
+    if QUESTION_ID_PATTERN.fullmatch(record_id):
+        return memory.question(record_id)
+    if ESCALATION_ID_PATTERN.fullmatch(record_id):
+        return memory.escalation(record_id)
+    if DECISION_ID_PATTERN.fullmatch(record_id):
+        return memory.decision(record_id)
+    return None
+
+
 def tagged_record(memory: Memory, record_id: str) -> RecordFile:
     """A question, escalation or decision by its exact id."""
-    record: RecordFile | None = None
-    if QUESTION_ID_PATTERN.fullmatch(record_id):
-        record = memory.question(record_id)
-    elif ESCALATION_ID_PATTERN.fullmatch(record_id):
-        record = memory.escalation(record_id)
-    elif DECISION_ID_PATTERN.fullmatch(record_id):
-        record = memory.decision(record_id)
+    record = find_tagged_record(memory, record_id)
     if record is None:
         raise refuse(f"unknown record {record_id!r}; rectag takes an existing Q-…, E-… or D-… id")
     return record
@@ -5743,7 +5753,8 @@ def run_owner_command(argv: list[str]) -> int:
     args = build_parser().parse_args(argv)
     try:
         if args.owner_action == CONVERSE_ACTION:
-            return print_owner_result(run_converse(Memory.current(), converse_request(args), read_turn_block()), as_json)
+            converse = converse_request(args)
+            return print_owner_result(run_converse(Memory.current(), converse, read_turn_block(converse)), as_json)
         request = owner_request(args)
         return print_owner_result(run_owner(Memory.current(), request), as_json)
     except SystemExit as refusal:
@@ -5768,18 +5779,56 @@ class ConverseRequest:
     dry_run: bool
 
 
+def refuse_unfit_title(new: bool, title: str | None) -> None:
+    if title is not None and not new:
+        raise refuse("--title goes with --new only")
+    if not new:
+        return
+    if title is None or not title.strip():
+        raise refuse(f"--new needs --title=<one line, at most {MAX_CONVERSATION_TITLE} characters>")
+    if title.splitlines() != [title]:
+        raise refuse("--title is one line; drop the line break")
+    if len(title) > MAX_CONVERSATION_TITLE:
+        raise refuse(f"--title is {len(title)} characters; at most {MAX_CONVERSATION_TITLE}")
+
+
 def converse_request(args: argparse.Namespace) -> ConverseRequest:
+    """Everything that needs neither the record nor stdin: the id form, the hex forms, the deadline and the title rules."""
+    if not any(pattern.fullmatch(args.record) for pattern in (QUESTION_ID_PATTERN, ESCALATION_ID_PATTERN, DECISION_ID_PATTERN)):
+        raise refuse(f"owner converse takes a Q-<team>-nnnn, E-nnnn or D-… id, not {args.record!r}")
+    if not TURN_ID_PATTERN.fullmatch(args.turn_id):
+        raise refuse(f"--turn-id {args.turn_id!r} is not 32 lowercase hex characters")
+    if not BODY_DIGEST_PATTERN.fullmatch(args.body_sha256):
+        raise refuse(f"--body-sha256 {args.body_sha256!r} is not 64 lowercase hex characters")
+    if not (args.deadline.isascii() and args.deadline.isdigit()):
+        raise refuse(f"--deadline {args.deadline!r} is not a unix time in seconds")
+    refuse_unfit_title(args.new, args.title)
     return ConverseRequest(args.record, args.turn_id, args.body_sha256, int(args.deadline), args.new, args.title or "", args.dry_run)
 
 
-def read_turn_block() -> str:
-    return sys.stdin.buffer.read().decode("utf-8")
+def read_turn_block(request: ConverseRequest) -> str:
+    """The turn block on stdin, which is data and never an instruction: read only after the proof, and kept only when its
+    size, its encoding, its signed digest and its turn id are as the call says."""
+    data = sys.stdin.buffer.read()
+    if not data:
+        raise refuse("the turn on stdin is empty; the pane sends one turn block")
+    if len(data) > MAX_TURN_BYTES:
+        raise refuse(f"the turn on stdin is {len(data)} bytes; at most {MAX_TURN_BYTES}")
+    try:
+        block = data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise refuse("the turn on stdin is not UTF-8 text; the pane sends UTF-8") from None
+    if hashlib.sha256(data).hexdigest() != request.body_sha256:
+        raise refuse("the turn on stdin does not match --body-sha256; the pane sends the block it signed")
+    if not block.startswith(TURN_MARKER.format(turn_id=request.turn_id)):
+        raise refuse("the turn on stdin does not start with its turn id; the pane sends the block it rendered")
+    return block
 
 
 def with_conversation_line(text: str, line: str) -> str:
     """`text` with `line` ending its `## Conversations` section, which is made at the end of the body when it has none.
 
-    No byte of any other section moves, so the rec tag of the section the owner decides on is the same afterwards."""
+    No other section's text changes, so the rec tag of the section the owner decides on is the same afterwards."""
     return replace_section(text, CONVERSATIONS_SECTION, f"{section_text(text, CONVERSATIONS_SECTION)}\n{line}".strip())
 
 
@@ -5811,7 +5860,9 @@ def conversation_step(memory: Memory, record: RecordFile, request: ConverseReque
 def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerResult:
     """Every check, then the one write of the turn, under the memory lock; a preview takes none, as `run_owner`'s."""
     with nullcontext() if request.dry_run else memory.lock():
-        record = tagged_record(memory, request.record_id)
+        record = find_tagged_record(memory, request.record_id)
+        if record is None:
+            raise refuse(f"no record {request.record_id} in the memory; open it in the pane again")
         rec_tag = tag_of_record(record).tag
         source = f"{PANE_SOURCE_PREFIX}; {utc_now()}; {rec_tag}"
         with owner_channel(OwnerChannel(rec_tag)):

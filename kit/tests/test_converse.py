@@ -131,3 +131,70 @@ def test_converse__when_the_record_already_has_a_conversations_section_before_an
     [new_file] = [path for path in conversation_paths(project, QUESTION_ID) if FIRST_STAMP not in path]
     new_line = f"- {stamp_day(new_file)} · {new_file} · {TITLE}\n"
     assert read_memory_file(project, RECORD_FILES[QUESTION_ID]) == record_before.replace(old_line, old_line + new_line)
+
+
+UNKNOWN_RECORD = "Q-billing-0099"
+NOT_UTF8 = f"<!-- turn {TURN_ID} -->\n".encode() + b"\xff\xfe\n"
+MAX_TURN_BYTES = 65536
+REFUSALS = [
+    pytest.param(UNKNOWN_RECORD, NEW, ["no record Q-billing-0099 in the memory", "open it in the pane again"], id="an unknown record"),
+    pytest.param("EV-billing-0001", {}, ["'EV-billing-0001'", "Q-<team>-nnnn, E-nnnn or D-"], id="an evidence id"),
+    pytest.param(QUESTION_ID, {**NEW, "turn_id": "not-hex"}, ["--turn-id", "'not-hex'", "32 lowercase hex"], id="a turn id that is not hex"),
+    pytest.param(QUESTION_ID, {**NEW, "body_sha256": "abc"}, ["--body-sha256", "'abc'", "64 lowercase hex"], id="a digest that is not hex"),
+    pytest.param(QUESTION_ID, {**NEW, "deadline": "soon"}, ["--deadline", "'soon'", "not a unix time in seconds"], id="a deadline that is not a time"),
+    pytest.param(QUESTION_ID, {**NEW, "block": ""}, ["stdin is empty", "the pane sends one turn block"], id="an empty block"),
+    pytest.param(QUESTION_ID, {**NEW, "block": NOT_UTF8}, ["not UTF-8 text", "the pane sends UTF-8"], id="a block that is not UTF-8"),
+    pytest.param(QUESTION_ID, {**NEW, "block": turn_block(OTHER_TURN_ID)}, ["does not start with its turn id", "the pane sends the block it rendered"], id="a block of another turn"),
+    pytest.param(QUESTION_ID, {"new": True}, ["--new needs --title=", "at most 120 characters"], id="--new without a title"),
+    pytest.param(QUESTION_ID, {"new": True, "title": "t" * 121}, ["--title is 121 characters", "at most 120"], id="a title of 121 characters"),
+    pytest.param(QUESTION_ID, {"new": True, "title": "two\nlines"}, ["--title is one line", "drop the line break"], id="a title of two lines"),
+    pytest.param(QUESTION_ID, {"title": TITLE}, ["--title goes with --new only"], id="a title without --new"),
+]
+
+
+@pytest.mark.parametrize(("record_id", "call", "named"), REFUSALS)
+def test_converse__when_an_input_cannot_be_kept__then_it_is_refused_naming_the_fix_and_nothing_is_written(
+    project, git_environ, record_id, call, named
+):
+    arguments = {"block": BLOCK, **call}
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+
+    refused = run_converse(project, git_environ, record_id, arguments.pop("block"), **arguments)
+
+    assert (refused.result.exit_code, refused.status) == (1, "refused"), refused
+    assert all(fragment in refused.reason for fragment in named), refused.reason
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before
+
+
+def padded_block(size: int) -> str:
+    """A turn block of exactly `size` bytes, all ASCII."""
+    return turn_block(reply="r" * (size - len(turn_block(reply="").encode())))
+
+
+def test_converse__when_the_block_is_at_the_size_limit__then_65536_bytes_is_written_and_one_byte_more_is_refused(project, git_environ):
+    refused = run_converse(project, git_environ, QUESTION_ID, padded_block(MAX_TURN_BYTES + 1), **NEW)
+    written = run_converse(project, git_environ, QUESTION_ID, padded_block(MAX_TURN_BYTES), **NEW)
+
+    assert (refused.status, "is 65537 bytes; at most 65536" in refused.reason) == ("refused", True), refused
+    assert written.status == "written", written
+
+
+@pytest.mark.parametrize("case", ["a block that is not the signed one", "a digest the proof does not cover", "no proof", "a proof a minute old"])
+def test_converse__when_the_call_is_not_signed_as_it_arrives__then_it_is_refused_before_any_write(project, git_environ, case):
+    deadline = int(time.time()) + 100
+    unsigned_digest = [token for token in converse_tokens(QUESTION_ID, TURN_ID, digest_of(BLOCK), deadline, True, TITLE) if not token.startswith("--body-sha256=")]
+    call, named = {
+        "a block that is not the signed one": ({"block": turn_block(owner_text="other words"), "body_sha256": digest_of(BLOCK)}, "does not match --body-sha256"),
+        "a digest the proof does not cover": ({"block": BLOCK, "signed": unsigned_digest}, "owner proof does not match this call"),
+        "no proof": ({"block": BLOCK, "with_proof": False}, "owner proof"),
+        "a proof a minute old": ({"block": BLOCK, "proof_age_seconds": 60.0}, "owner proof"),
+    }[case]
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+
+    refused = run_converse(project, git_environ, QUESTION_ID, call.pop("block"), deadline=deadline, **call, **NEW)
+
+    assert (refused.result.exit_code, refused.status) == (1, "refused"), refused
+    assert named in refused.reason, refused.reason
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before
