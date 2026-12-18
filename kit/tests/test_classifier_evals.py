@@ -69,13 +69,19 @@ CASES = load_cases()
 
 @pytest.mark.live
 @pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
-def test_classifier_matches_the_rule_every_time(case: Case):
+def test_classifier__when_a_case_is_run_repeatedly__then_every_run_matches_the_expected_value(case: Case):
     task = case.as_task()
     expected = case.expected.value
     observed = []
     for run in range(1, RUNS_PER_CASE + 1):
         try:
-            observed.append(getattr(classify(task).verdict, case.assert_field).value)
+            classification = classify(task)
+            if classification.cut_short:
+                pytest.fail(
+                    f"case {case.id} run {run} of {RUNS_PER_CASE}: the search stopped at its turn cap, so the verdict "
+                    f"has no precedent to route on; observed so far: {observed}"
+                )
+            observed.append(getattr(classification.verdict, case.assert_field).value)
         except Exception as error:
             pytest.fail(
                 f"case {case.id} run {run} of {RUNS_PER_CASE}: the classifier raised before returning a verdict "

@@ -25,7 +25,7 @@ uv run --directory <helm root> python -m kit.classifier --root <project root>
 - `<helm root>` is three levels above this skill's base directory (`core/skills/ai-development-workflow/`).
 - `task` is the brief exactly as it will be pasted. `acceptance` is what makes this dispatch's work accepted: the feature's acceptance items for design, plan and the PR; the task's rules for an implement task; the gate a reviewer judges.
 - `risk_zone` is the zone the work touches: `security`, `irreversible-data`, `auth`, `guards`, `hooks`, `installs`, else `none`. A `<SENSITIVE_AREAS>` path is one of these; one that fits no named zone is `security`.
-- Pass the verdict's `model` and `effort` on the `Agent` call. Log both, and the classifier's stderr line (what it searched and found, or `none`), in run.md before dispatching.
+- Pass the verdict's `model` and `effort` on the `Agent` call. Log both, and the classifier's stderr line (what it searched and found, that its search was cut short at the turn cap, or `none`), in run.md before dispatching.
 - **One rung up.** A subagent that returns `BLOCKED` or `DONE_WITH_CONCERNS` is re-dispatched one rung up, never retried on the same one: the next model on `haiku → sonnet → opus`; from `opus` or `fable`, the next effort on `low → medium → high → xhigh`. At `xhigh` there is no rung left (SKILL.md §2).
 - **Fallback.** Exit 2 means the input was refused: fix what its stderr names and run it again. If it fails (exit 1) or cannot run at all, dispatch on the agent's front-matter model and effort, and write `classifier: fallback — <why>` in run.md.
 
