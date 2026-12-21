@@ -22,7 +22,7 @@ Rules (STANDARD §11; the Bash reading is best effort, as in memory_guard):
   `find -exec rm` delete under their start folders (and in any `.harness/` folder they name), and `rg --pre` is refused.
 This is a guardrail against agent mistakes, not a security boundary. Runs on Python 3.9+.
 
-A command handed to another shell — `sh -c "…"`, `eval`, `env -S`, a heredoc or a pipe into a shell —
+A command handed to another shell — `sh -c "…"`, `eval`, `env -S`, a heredoc or a quoted string piped into a shell —
 is unwrapped by memory_shell.nested_shell_commands before any rule reads it, to a bounded depth. This hook
 stops a mistake, not an adversary: a generated or encoded command is still opaque to it.
 """

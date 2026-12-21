@@ -27,7 +27,7 @@ HELM_ONLY_COMMAND = "harness decide helm --statement x"
 GUARD_MATCHER = "Write|Edit|MultiEdit|NotebookEdit|Bash"
 STATE_FOLDER = "helm-state"
 TEAM_ROLE = "team:billing"
-# Each hands `{command}` to another shell; the guard must judge what that shell will run.
+# Each but `typed plainly` hands `{command}` to another shell; the guard must judge what that shell will run.
 # A command filled in must hold no single quote: the wrappers quote it by hand.
 SHELL_WRAPPERS = {
     "typed plainly": "{command}",
@@ -151,6 +151,7 @@ def test_helm_only_command__when_nested_to_the_depth_limit__then_seen_to_three_l
     environ = {**git_environ, "HARNESS_ROLE": TEAM_ROLE}
     reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), environ))
     assert (reason is not None) is denied
+    assert not denied or "harness ask" in reason
 
 
 # Red when, in a scratch copy, `bash_write_targets` reads only the command itself, not `nested_shell_commands`: the 12
