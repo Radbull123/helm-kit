@@ -6975,9 +6975,7 @@ class DoctorRun:
             if record.record_id in folders or record.section(CONVERSATIONS_SECTION).strip():
                 try:
                     self.check_conversation_state(repo_root, record)
-                except GitTimeout:
-                    raise  # as commits_without_reason: a hung git is not a finding about one record
-                except GitFailure as failure:
+                except GitFailure as failure:  # a timeout too: nothing above doctor catches it, and the later records still need checking
                     self.problem(f"git could not read the conversations of {record.record_id}: {failure}; run harness doctor again once git answers, so a leftover is not missed")
 
     def check_conversation_state(self, repo_root: Path, record: RecordFile) -> None:

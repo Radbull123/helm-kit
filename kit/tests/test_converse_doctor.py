@@ -6,10 +6,14 @@ Each memory is laid out as the CLI leaves one and read by the real command; only
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
+
+import pytest
 
 from kit.tests.conversation_runs import (
     ESCALATION_ID,
+    GIT_TIMEOUT_ONE_SECOND,
     KILLED_FILE,
     KILLED_LINE,
     KILLED_STAMP,
@@ -37,7 +41,7 @@ def conversation_findings(project: Path, environ: dict[str, str]) -> list[str]:
     return doctor_lines(project, environ, lambda line: "onversation" in line and "uncommitted changes" not in line)
 
 
-def doctor_lines(project: Path, environ: dict[str, str], wanted) -> list[str]:
+def doctor_lines(project: Path, environ: dict[str, str], wanted: Callable[[str], bool]) -> list[str]:
     """The lines doctor prints that `wanted` accepts; a doctor that crashes fails here, so no test passes on a traceback."""
     done = run_harness(project, environ, ["doctor"])
     assert "Traceback" not in done.stderr, done.stderr
@@ -60,7 +64,7 @@ def test_doctor__when_a_record_has_a_sound_conversation__then_nothing_is_reporte
     assert conversation_findings(project, git_environ) == []
 
 
-def test_doctor__when_a_record_with_a_conversation_folder_is_malformed__then_it_is_reported_as_any_unreadable_record_is_and_doctor_goes_on(tmp_path, git_environ):
+def test_doctor__when_a_record_with_a_conversation_folder_is_malformed__then_it_is_reported_as_unreadable_not_missing(tmp_path, git_environ):
     malformed = {**conversations_of(QUESTION_ID, [NEWEST_STAMP]), RECORD_FILE: "---\nid: Q-billing-0001\nno closing line\n"}
     project = conversation_project(tmp_path, git_environ, malformed)
 
@@ -70,19 +74,26 @@ def test_doctor__when_a_record_with_a_conversation_folder_is_malformed__then_it_
     assert not any("not in the memory" in line for line in printed), printed  # the record is in the memory, unreadable
 
 
-def test_doctor__when_git_cannot_read_one_records_conversations__then_that_record_is_reported_and_a_later_leftover_still_is(tmp_path, git_environ):
+@pytest.mark.parametrize(
+    ("shim_body", "git_environment", "reason"),
+    [
+        pytest.param('echo "fatal: simulated failure" >&2 && exit 128', {}, "simulated failure", id="git fails"),
+        pytest.param("sleep 5", GIT_TIMEOUT_ONE_SECOND, "timed out", id="git times out"),
+    ],
+)
+def test_doctor__when_git_cannot_read_one_records_conversations__then_a_later_record_is_still_checked(tmp_path, git_environ, shim_body, git_environment, reason):
     project = conversation_project(tmp_path, git_environ)
     leave_killed_file(project)  # the question is checked first; git fails for it
     later_leftover = memory_of(project) / f"conversations/{ESCALATION_ID}/{KILLED_STAMP}.md"
     later_leftover.parent.mkdir(parents=True)
     later_leftover.write_text(conversation_text(ESCALATION_ID))
-    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3" = "ls-tree" ] && [ "$6" = "conversations/{QUESTION_ID}/" ] && echo "fatal: simulated failure" >&2 && exit 128')
+    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3" = "ls-tree" ] && [ "$6" = "conversations/{QUESTION_ID}/" ] && {{ {shim_body}; }}')
 
-    findings = conversation_findings(project, {**git_environ, "PATH": f"{shim}:{git_environ['PATH']}"})
+    findings = conversation_findings(project, {**git_environ, **git_environment, "PATH": f"{shim}:{git_environ['PATH']}"})
 
     assert len(findings) == 2, findings
     for_the_question, for_the_escalation = sorted(findings, key=lambda line: QUESTION_ID not in line)
-    assert for_the_question.startswith("PROBLEM ") and QUESTION_ID in for_the_question and "simulated failure" in for_the_question
+    assert for_the_question.startswith("PROBLEM ") and QUESTION_ID in for_the_question and reason in for_the_question
     assert for_the_escalation.startswith("PROBLEM ") and for_the_escalation.endswith(f"harness converse-clear {ESCALATION_ID}")
 
 
@@ -100,7 +111,7 @@ def test_doctor__when_a_killed_write_left_its_file_and_line__then_each_is_report
     assert RECORD_FILE not in for_the_file and KILLED_FILE in for_the_file
 
 
-def test_doctor__when_head_names_a_file_it_does_not_hold__then_it_is_a_warning_that_names_the_reopen_trigger_and_no_problem(tmp_path, git_environ):
+def test_doctor__when_head_names_a_file_it_does_not_hold__then_it_is_a_warning_that_names_the_reopen_trigger(tmp_path, git_environ):
     record_text = f"{QUESTION_TEXT.rstrip(chr(10))}\n\n## Conversations\n{KILLED_LINE}"
     project = conversation_project(tmp_path, git_environ, {RECORD_FILE: record_text})
 
