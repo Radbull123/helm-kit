@@ -7,9 +7,10 @@ stays part of that word.
 
 A command handed to another shell is followed NESTED_COMMAND_DEPTH levels deep, so a guard judges what that
 shell will run: the string after sh -c or bash -c (any of SHELL_PROGRAMS), eval's words, env -S's string, a
-heredoc or here-string a shell reads, and a quoted string piped into a shell. This is not a shell parser, and
-four forms are known gaps it does not follow: a command in backticks, a command substitution inside double
-quotes ("$(…)"), an unquoted pipe into a shell (echo harness decide … | sh), and variables other than $HOME.
+heredoc, here-string or process substitution a shell reads, and a quoted string piped into a shell. This is not
+a shell parser, and four forms are known gaps it does not follow: a command in backticks, a command
+substitution inside double quotes ("$(…)"), an unquoted pipe into a shell (echo harness decide … | sh), and
+variables other than $HOME.
 """
 
 from __future__ import annotations

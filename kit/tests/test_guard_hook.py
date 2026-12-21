@@ -194,8 +194,8 @@ def test_ripgrep__when_given_a_preprocessor__then_denied(hook_project, git_envir
 
 # Red when, in a scratch copy, R11 is deleted: the 2 refused cases.
 @pytest.mark.parametrize(("command", "session_id", "role", "denied"), [
-    ("harness ask ops Q-ops-0001 --question y", "s1", "team:billing", True),
-    ("harness ask billing Q-billing-0001 --question y", "s1", "team:billing", False),
+    ("harness ask ops Q-ops-0001 --question y", "s1", TEAM_ROLE, True),
+    ("harness ask billing Q-billing-0001 --question y", "s1", TEAM_ROLE, False),
     ("harness ask ops Q-ops-0001 --question y", HELM_SESSION_ID, None, True),
     ("harness ask ops Q-ops-0001 --add-tag owner --approved-by D-T-9001", HELM_SESSION_ID, None, False),
 ], ids=["team, other team's", "team, its own", "Helm, other team's", "Helm, owner backfill"])
