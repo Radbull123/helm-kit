@@ -3,6 +3,7 @@ after a turn that answered, stopped, failed, was retried, or could not be writte
 
 from __future__ import annotations
 
+import json
 import shlex
 from collections.abc import Callable
 from pathlib import Path
@@ -10,9 +11,9 @@ from typing import Any
 
 import pytest
 
-from control_plane.tests.chat_runs import (ANSWER, FAIL_FIRST_COMMIT, FOLLOW_UP, QUESTION, SLOW_COMMIT, CliChat, ScriptedAgent, ScriptedConverseRunner,
-                                           blocks_in_head, chat_page, cli_chat, conversation_files_in_head, head_text, shim_pids, wrapped_cli,
-                                           wrapped_runner)  # noqa: F401 - a fixture registers by being imported
+from control_plane.tests.chat_runs import (ANSWER, FAIL_FIRST_COMMIT, FOLLOW_UP, INIT_ONLY, QUESTION, SLOW_COMMIT, CliChat, ScriptedAgent,
+                                           ScriptedConverseRunner, blocks_in_head, chat_page, cli_chat, conversation_files_in_head, head_text,
+                                           running_worker, scripted_sdk, shim_pids, wrapped_cli, wrapped_runner)  # noqa: F401 - fixtures register by being imported
 from control_plane.tests.control_plane_runs import wait_until
 from control_plane.tests.loop_runs import is_running
 from control_plane.tests.owner_memory import OWNER_QUESTION
@@ -194,3 +195,24 @@ def test_chat_turn__when_the_worker_never_replies__then_the_api_stops_at_its_dea
     written = reply.json()
     assert (reply.status_code, written["status"], written["reason"], sorted((chat_dir / "queue").iterdir())) == (200, "stopped", STOPPED_SENTENCE, [])
     assert STOPPED_SENTENCE in head_text(cli_chat, written["conversation"]["path"])
+
+
+WORKER_TEST_DEADLINE_SECONDS = 0.2
+API_WAITS_SECONDS = 5.0  # far past the worker's deadline: only the worker's own stop writes its log line in time
+HEARTBEAT_SECONDS = 6
+
+
+def test_chat_turn__when_the_session_does_not_answer_in_time__then_the_worker_stops_it_and_it_is_written_stopped(cli_chat, running_worker):
+    chat_dir = cli_chat.locations.state_dir / CHAT_FOLDER
+    running_worker(chat_dir, scripted_sdk(INIT_ONLY, hangs=True), WORKER_TEST_DEADLINE_SECONDS)
+    wait_until((chat_dir / "worker.alive").exists, HEARTBEAT_SECONDS, "the worker's first heartbeat")
+    clock = MovableClock()
+    agent = HostWorkerAgent(chat_dir, deadline_seconds=API_WAITS_SECONDS)
+
+    reply = chat_page(cli_chat.app(agent, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+
+    written = reply.json()
+    log = chat_dir / "worker.log"
+    worker_status = json.loads(log.read_text().splitlines()[-1])["status"] if log.exists() else None
+    assert (reply.status_code, written["status"], written["reason"], worker_status) == (200, "stopped", STOPPED_SENTENCE, "stopped")
+    assert f"· stopped\n\n{STOPPED_SENTENCE}" in head_text(cli_chat, written["conversation"]["path"])

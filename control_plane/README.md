@@ -246,6 +246,7 @@ owner key.
   before you send it again. Either way its line in `attempts.jsonl` reads `stopped`. If the worker had already taken a turn dropped
   while it waited for the worker, it still writes `<turn>.reply.json`, holding the session's answer; nobody reads it, and it stays in the queue until the worker next starts
   and clears the folder.
+- A turn its session does not finish in 120 seconds is interrupted and written stopped: the session did not answer within 120 seconds; send again.
 - It logs one JSON line per turn to `<state>/control-pane/chat/worker.log`, the last 1000 kept: `at`, `turn_id`, `status`,
   `offered_tools` (the tools the session's `init` message listed), `model`, `duration_ms`. Never your words or the reply.
 

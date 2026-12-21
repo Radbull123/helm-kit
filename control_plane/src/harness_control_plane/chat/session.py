@@ -3,6 +3,8 @@ config folder of its own, and the one turn it runs through the Agent SDK."""
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Protocol
@@ -10,7 +12,7 @@ from typing import Protocol
 from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, Message, SystemMessage, TextBlock
 
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.services.chat_port import ChatOutcome, TurnInput
+from harness_control_plane.services.chat_port import NO_ANSWER_IN_TIME, ChatOutcome, TurnInput
 
 CHAT_MODEL = "claude-sonnet-5-5"
 CHAT_EFFORT = "medium"
@@ -19,6 +21,7 @@ CONFIG_DIR_VARIABLE = "CLAUDE_CONFIG_DIR"
 ROLE_TEXT = Path(__file__).with_name("prompt.md")
 INIT_SUBTYPE = "init"
 NO_CONVERSATION_YET = "(none yet)"
+DRAIN_SECONDS = 5.0
 
 
 def chat_options(chat_claude_dir: Path, system_prompt: str) -> ClaudeAgentOptions:
@@ -74,12 +77,26 @@ async def collected(client: ChatClient) -> TurnEnding:
     return TurnEnding(outcome=ChatOutcome(status="answered", text="".join(texts)), offered_tools=offered)
 
 
+async def drained(client: ChatClient) -> None:
+    """After an interrupt the SDK's stream is read to its result, as the SDK asks, but never for longer than DRAIN_SECONDS."""
+    with contextlib.suppress(TimeoutError):
+        async with asyncio.timeout(DRAIN_SECONDS):
+            async for _message in client.receive_response():
+                pass
+
+
 async def run_turn(client_factory: ChatClientFactory, options: ClaudeAgentOptions, turn: TurnInput, deadline_seconds: float) -> TurnEnding:
     """A fresh client per turn and no session resumed, so the session can never hold a turn memory does not."""
     client = client_factory(options)
     try:
         await client.connect()
         await client.query(user_message(turn))
-        return await collected(client)
+        try:
+            async with asyncio.timeout(deadline_seconds):
+                return await collected(client)
+        except TimeoutError:
+            await client.interrupt()
+            await drained(client)
+            return TurnEnding(outcome=ChatOutcome(status="stopped", reason=NO_ANSWER_IN_TIME))
     finally:
         await client.disconnect()
