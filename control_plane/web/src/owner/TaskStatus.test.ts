@@ -25,10 +25,10 @@ afterEach(() => {
 
 async function mountStatus(task: RecordSummary, replies: Readonly<Record<string, ScriptedReply>>, place: PagePlace = OWNER_PLACE) {
   const sent = scriptApi(replies);
-  const { global } = await screenSetup(`/tasks/${task.id}`, place);
+  const { global, queryClient } = await screenSetup(`/tasks/${task.id}`, place);
   const wrapper = mount(TaskStatus, { props: { task }, global, attachTo: document.body });
   await flushPromises();
-  return { wrapper, sent };
+  return { wrapper, sent, queryClient };
 }
 
 async function chooseDone(wrapper: VueWrapper): Promise<void> {
@@ -46,13 +46,26 @@ test('taskStatus__when_unlocked_and_a_status_is_chosen__then_one_change_is_poste
   expect(sent.map((call) => call.route).filter((route) => route.startsWith('POST'))).toEqual([CHANGES]);
 });
 
-test('taskStatus__when_a_move_is_written__then_the_live_region_names_the_old_and_the_new_status_and_no_alert_is_shown', async () => {
-  const { wrapper } = await mountStatus(TASK, UNLOCKED_OWNER);
+test('taskStatus__when_a_move_is_written__then_the_live_region_names_the_old_and_the_new_status', async () => {
+  const { wrapper, queryClient } = await mountStatus(TASK, UNLOCKED_OWNER);
+  const invalidated = vi.spyOn(queryClient, 'invalidateQueries');
 
   await chooseDone(wrapper);
 
   expect({ polite: wrapper.find('[aria-live="polite"]').text(), alert: wrapper.find('[role="alert"]').exists() })
     .toEqual({ polite: 'BIL-9201 moved from in progress to done.', alert: false });
+  expect(invalidated).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['waiting'] }));
+});
+
+test('taskStatus__when_the_task_becomes_another_one__then_the_last_move_is_not_shown', async () => {
+  const { wrapper } = await mountStatus(TASK, { ...UNLOCKED_OWNER, [CHANGES]: BUSY });
+  await chooseDone(wrapper);
+  expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+
+  await wrapper.setProps({ task: { ...TASK, id: 'BIL-9202' } });
+  await flushPromises();
+
+  expect(wrapper.find('[role="alert"]').exists()).toBe(false);
 });
 
 test('taskStatus__when_a_move_is_refused__then_its_line_goes_to_the_alert_alone', async () => {

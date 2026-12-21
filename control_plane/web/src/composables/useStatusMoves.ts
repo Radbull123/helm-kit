@@ -1,18 +1,20 @@
 // The owner's status moves: each a Vue Query mutation under one key, so every part sees the moves running anywhere, and the tasks
 // are read again whenever one settles, whatever its outcome.
 import { useMutation, useMutationState, useQueryClient } from '@tanstack/vue-query';
-import { computed, ref, type ComputedRef, type Ref } from 'vue';
+import { ref, type Ref } from 'vue';
 import { change, type StatusMove } from '../api/owner';
+import { collectionKey, recordKey, WAITING_KEY } from '../api/resources';
 import { moveLine, type MoveLine } from '../owner/ownerSentences';
 import { useOwnerSession } from './useOwnerSession';
 
 export const OWNER_CHANGE_KEY = ['owner-change'] as const;
-const TASK_LISTS_KEY = ['collection', 'tasks'] as const;
 
 export interface StatusMoves {
-  readonly running: ComputedRef<readonly StatusMove[]>;
-  readonly line: Ref<MoveLine | undefined>;
+  readonly running: Readonly<Ref<readonly StatusMove[]>>;
+  readonly line: Readonly<Ref<MoveLine | undefined>>;
   readonly move: (move: StatusMove) => void;
+  /** Forgets the last outcome, for a part that now shows another task. */
+  readonly clearLine: () => void;
 }
 
 export function useStatusMoves(): StatusMoves {
@@ -27,20 +29,25 @@ export function useStatusMoves(): StatusMoves {
       if (!outcome.ok) noteRefusal(outcome.problem);
     },
     onSettled: (_outcome, _error, move) => Promise.all([
-      queryClient.invalidateQueries({ queryKey: TASK_LISTS_KEY }),
-      queryClient.invalidateQueries({ queryKey: ['record', 'tasks', move.feature_id] }),
+      queryClient.invalidateQueries({ queryKey: collectionKey('tasks') }),
+      queryClient.invalidateQueries({ queryKey: recordKey('tasks', move.feature_id) }),
+      queryClient.invalidateQueries({ queryKey: WAITING_KEY }),
     ]),
   });
   // The mutation cache does not type its variables by key, so the one cast is here.
   const running = useMutationState({ filters: { mutationKey: OWNER_CHANGE_KEY, status: 'pending' },
     select: (pending) => pending.state.variables as StatusMove });
+  const clearLine = (): void => {
+    line.value = undefined;
+  };
   return {
-    running: computed(() => running.value),
+    running,
     line,
     move: (statusMove) => {
       if (!session.value?.csrf) return;
-      line.value = undefined;  // a repeated outcome must change the text, or a screen reader does not announce it again
+      clearLine();  // a repeated outcome must change the text, or a screen reader does not announce it again
       mutation.mutate(statusMove);
     },
+    clearLine,
   };
 }

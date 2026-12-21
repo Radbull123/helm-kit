@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A task's status where the owner reads it, as one part a page or a side panel can hold: the control when the owner can write here,
 // else the plain pill, and each move's outcome said in a live region.
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { isFeatureStatus, type FeatureStatus } from '../api/owner';
 import type { RecordSummary } from '../api/resources';
 import { mayMove, placedTasks } from '../board/boardMoves';
@@ -12,8 +12,12 @@ import StatusControl from './StatusControl.vue';
 
 const props = defineProps<{ task: RecordSummary }>();
 const { canWrite } = useOwnerSession();
-const { running, line, move } = useStatusMoves();
+const { running, line, move, clearLine } = useStatusMoves();
 const shown = computed(() => placedTasks([props.task], running.value)[0] ?? props.task);
+// The same part may show another task (a route or a side panel), and the last outcome is not that task's.
+watch(() => props.task.id, () => {
+  clearLine();
+});
 
 function choose(to: FeatureStatus): void {
   const from = props.task.status;

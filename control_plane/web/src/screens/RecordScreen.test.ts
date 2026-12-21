@@ -19,7 +19,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('recordScreen__when_a_stale_refusal_comes_back__then_the_task_is_read_again_and_its_new_status_is_shown', async () => {
+test('recordScreen__when_a_stale_move_settles__then_the_task_is_read_again', async () => {
   const replies: Record<string, ScriptedReply> = { 'GET /api/access': WRITES_ON, 'GET /api/owner/session': UNLOCKED, [TASK_READ]: ok(IN_PROGRESS), [CHANGES]: STALE };
   scriptApi(replies);
   const { global } = await screenSetup('/tasks/BIL-9201', OWNER_PLACE);
