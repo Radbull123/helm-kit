@@ -17,6 +17,13 @@ test.each<[string, readonly StatusMove[], readonly (string | null)[]]>([
   expect(placedTasks([PENDING_TASK, BLOCKED_TASK], running).map((task) => task.status)).toEqual(statuses);
 });
 
+const SECOND_PENDING_TASK = reply('task', {}, { id: 'BIL-9202', status: 'pending' });
+const SECOND_PENDING_TO_DONE: StatusMove = { module: 'billing', feature_id: 'BIL-9202', from_status: 'pending', to: 'done' };
+
+test('placedTasks__when_only_the_second_of_two_pending_cards_moves__then_only_that_card_shows_the_new_status', () => {
+  expect(placedTasks([PENDING_TASK, SECOND_PENDING_TASK], [SECOND_PENDING_TO_DONE]).map((task) => task.status)).toEqual(['pending', 'done']);
+});
+
 test.each<[string, readonly StatusMove[], boolean]>([
   ['its own move runs', [FIRST_TO_DONE], false],
   ['only another card moves', [SECOND_TO_RETIRED], true],
