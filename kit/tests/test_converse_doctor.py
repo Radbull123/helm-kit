@@ -9,8 +9,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from kit.tests.conversation_runs import (
+    ESCALATION_ID,
     KILLED_FILE,
     KILLED_LINE,
+    KILLED_STAMP,
     NEWEST_STAMP,
     QUESTION_ID,
     QUESTION_TEXT,
@@ -18,8 +20,10 @@ from kit.tests.conversation_runs import (
     conversation_project,
     conversation_text,
     conversations_of,
+    git_shim,
     leave_killed_file,
     leave_killed_line,
+    memory_of,
 )
 from kit.tests.roadmap_runs import run_harness
 
@@ -30,20 +34,55 @@ RECORD_FILE = RECORD_FILES[QUESTION_ID]
 
 def conversation_findings(project: Path, environ: dict[str, str]) -> list[str]:
     """What doctor prints about conversations. Its other findings, and the memory's uncommitted paths it lists, are not these."""
+    return doctor_lines(project, environ, lambda line: "onversation" in line and "uncommitted changes" not in line)
+
+
+def doctor_lines(project: Path, environ: dict[str, str], wanted) -> list[str]:
+    """The lines doctor prints that `wanted` accepts; a doctor that crashes fails here, so no test passes on a traceback."""
     done = run_harness(project, environ, ["doctor"])
     assert "Traceback" not in done.stderr, done.stderr
-    return [line for line in done.stdout.splitlines() if "onversation" in line and "uncommitted changes" not in line]
+    return [line for line in done.stdout.splitlines() if wanted(line)]
 
 
-def test_doctor__when_a_conversation_folder_has_no_record__then_that_folder_is_reported_and_a_sound_conversation_is_not(tmp_path, git_environ):
-    orphan = {ORPHAN_FILE: conversation_text(ORPHAN_ID)}
-    project = conversation_project(tmp_path, git_environ, {**conversations_of(QUESTION_ID, [NEWEST_STAMP]), **orphan})
+def test_doctor__when_a_conversation_folder_has_no_record__then_that_folder_is_reported(tmp_path, git_environ):
+    project = conversation_project(tmp_path, git_environ, {ORPHAN_FILE: conversation_text(ORPHAN_ID)})
 
     findings = conversation_findings(project, git_environ)
 
     assert len(findings) == 1, findings
     assert findings[0].startswith("PROBLEM ")
     assert all(named in findings[0] for named in (f"conversations/{ORPHAN_ID}/", ORPHAN_ID, "not in the memory", "restore the record", "move the folder out")), findings
+
+
+def test_doctor__when_a_record_has_a_sound_conversation__then_nothing_is_reported_about_conversations(tmp_path, git_environ):
+    project = conversation_project(tmp_path, git_environ, conversations_of(QUESTION_ID, [NEWEST_STAMP]))
+
+    assert conversation_findings(project, git_environ) == []
+
+
+def test_doctor__when_a_record_with_a_conversation_folder_is_malformed__then_it_is_reported_as_any_unreadable_record_is_and_doctor_goes_on(tmp_path, git_environ):
+    malformed = {**conversations_of(QUESTION_ID, [NEWEST_STAMP]), RECORD_FILE: "---\nid: Q-billing-0001\nno closing line\n"}
+    project = conversation_project(tmp_path, git_environ, malformed)
+
+    findings = doctor_lines(project, git_environ, lambda line: RECORD_FILE in line)
+
+    assert any(line.startswith("PROBLEM ") and line.split(RECORD_FILE, 1)[1].startswith(":") for line in findings), findings  # the load's own sentence
+
+
+def test_doctor__when_git_cannot_read_one_records_conversations__then_that_record_is_reported_and_a_later_leftover_still_is(tmp_path, git_environ):
+    project = conversation_project(tmp_path, git_environ)
+    leave_killed_file(project)  # the question is checked first; git fails for it
+    later_leftover = memory_of(project) / f"conversations/{ESCALATION_ID}/{KILLED_STAMP}.md"
+    later_leftover.parent.mkdir(parents=True)
+    later_leftover.write_text(conversation_text(ESCALATION_ID))
+    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3" = "ls-tree" ] && [ "$6" = "conversations/{QUESTION_ID}/" ] && echo "fatal: simulated failure" >&2 && exit 128')
+
+    findings = conversation_findings(project, {**git_environ, "PATH": f"{shim}:{git_environ['PATH']}"})
+
+    assert len(findings) == 2, findings
+    for_the_question, for_the_escalation = sorted(findings, key=lambda line: QUESTION_ID not in line)
+    assert for_the_question.startswith("PROBLEM ") and QUESTION_ID in for_the_question and "simulated failure" in for_the_question
+    assert for_the_escalation.startswith("PROBLEM ") and for_the_escalation.endswith(f"harness converse-clear {ESCALATION_ID}")
 
 
 def test_doctor__when_a_killed_write_left_its_file_and_line__then_each_is_reported_with_the_command_that_clears_it(tmp_path, git_environ):

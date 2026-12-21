@@ -5979,7 +5979,7 @@ class ConversationState:
     names that it does not hold, a residual, which never blocks a turn."""
 
     files: list[Path]  # every path git status lists under conversations/<id>/, except a residual's file
-    own_lines: list[str]  # lines of the record's Conversations section, uncommitted, naming a file HEAD does not hold
+    own_lines: dict[str, str]  # the file each names -> lines of the record's Conversations section, uncommitted, naming a file HEAD does not hold
     residuals: list[str]  # files a line already in HEAD names and HEAD does not hold
 
     @property
@@ -6000,7 +6000,7 @@ def conversation_state(memory: Memory, repo_root: Path, record: RecordFile, reco
     record_id = record.record_id
     held = {memory.relative(file) for file in files_in_head}
     committed = conversation_lines(committed_text(repo_root, record.path) or "", record_id)
-    own_lines = [line for path, line in conversation_lines(record_text, record_id).items() if line not in committed.values() and path not in held]
+    own_lines = {path: line for path, line in conversation_lines(record_text, record_id).items() if line not in committed.values() and path not in held}
     residuals = sorted(path for path in committed if path not in held)
     folder = conversation_folder(memory, record_id)
     in_repo = conversation_folder_in_repo(memory, repo_root, record_id)
@@ -6083,7 +6083,7 @@ def run_converse_clear(memory: Memory, record_id: str) -> int:
             print(NOTHING_TO_CLEAR.format(record_id=record_id))
             return 0
         committed = committed_text(repo_root, record.path)
-        if record_text not in (committed, record_with_lines(committed, state.own_lines)):
+        if record_text not in (committed, record_with_lines(committed, list(state.own_lines.values()))):
             raise refuse(OTHER_WRITERS_CHANGE.format(record_id=record_id, again=again))
         leftovers = {file: str(file.resolve().relative_to(repo_root)) for file in state.files}
         paths = [*leftovers.values(), *([str(record.path.resolve().relative_to(repo_root))] if record_text != committed else [])]
@@ -6098,7 +6098,7 @@ def run_converse_clear(memory: Memory, record_id: str) -> int:
                 file.unlink(missing_ok=True)
         for file in state.files:
             print(CLEARED_FILE.format(path=memory.relative(file)))
-        for line in state.own_lines:
+        for line in state.own_lines.values():
             print(CLEARED_LINE.format(path=memory.relative(record.path), line=line))
         print(CLEARED_SUMMARY.format(count=len(state.files) + len(state.own_lines), record_id=record_id))
         return 0
@@ -6962,27 +6962,32 @@ class DoctorRun:
         repair for it."""
         root = self.memory.root / CONVERSATIONS_FOLDER
         folders = sorted(path.name for path in root.iterdir() if path.is_dir()) if root.is_dir() else []
+        loaded_ids = {record.record_id for record in records}  # the records load already read: a malformed one is reported there, not parsed again here
         for record_id in folders:
-            if find_tagged_record(self.memory, record_id) is None:
+            if record_id not in loaded_ids:
                 self.problem(f"{CONVERSATIONS_FOLDER}/{record_id}/ holds conversations of {record_id}, which is not in the memory; restore the record from git history, or move the folder out of the memory")
         try:
             repo_root = memory_repo_root(self.memory.root)
-            for record in records:
-                if record.record_id in folders or record.section(CONVERSATIONS_SECTION).strip():
-                    self.check_conversation_state(repo_root, record)
         except (GitFailure, GitNotFound):
             return  # the memory repo's own findings say so
+        for record in records:
+            if record.record_id in folders or record.section(CONVERSATIONS_SECTION).strip():
+                try:
+                    self.check_conversation_state(repo_root, record)
+                except GitTimeout:
+                    raise  # as commits_without_reason: a hung git is not a finding about one record
+                except GitFailure as failure:
+                    self.problem(f"git could not read the conversations of {record.record_id}: {failure}; run harness doctor again once git answers, so a leftover is not missed")
 
     def check_conversation_state(self, repo_root: Path, record: RecordFile) -> None:
         state = conversation_state(self.memory, repo_root, record, record.path.read_text(), conversation_files_in_head(self.memory, repo_root, record.record_id))
         clear = f"run harness {CLEAR_COMMAND} {record.record_id}"
         for file in state.files:
             self.problem(f"{self.memory.relative(file)} is left from a killed conversation write; {clear}")
-        for line in state.own_lines:
-            named = CONVERSATION_LINE_PATTERN.match(line).group(1)
+        for named in state.own_lines:
             self.problem(f"{self.memory.relative(record.path)} holds the uncommitted line of a killed conversation write, which names {named}; {clear}")
         for path in state.residuals:
-            self.report.warnings.append(f"{record.record_id}'s Conversations line names {path}, which is not in memory; it is not repaired in slice 1, and a turn found lost reopens D-T-0190")
+            self.report.warnings.append(f"{record.record_id}'s Conversations line names {path}, which is not in the memory; it is not repaired in slice 1, and a turn found lost reopens D-T-0190")
 
     def run(self) -> None:
         modules = self.memory.modules()
