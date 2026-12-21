@@ -17,6 +17,7 @@ from helm_kit.runner import CommandResult, ToolRunner, git_output
 from kit.tests.helm_kit_runs import REPOSITORY_ROOT, make_repo, project_files
 
 APPLY_DOSSIER = REPOSITORY_ROOT / "core" / "skills" / "dossier-init" / "scripts" / "apply_dossier.py"
+ROADMAP_TEMPLATE = REPOSITORY_ROOT / "kit" / "memory-seed" / "standard" / "templates" / "roadmap.json"
 MODULE = "billing"
 MISSING_MODULE = "ghost"
 EXIT_TARGET_MISSING = 2
@@ -28,13 +29,13 @@ COMMIT_REASON = "the billing dossier is reviewed and approved"
 ROADMAP_FRAGMENTS = (f"modules/{MODULE}", "standard/templates/roadmap.json")
 FOLDER_FRAGMENTS = (f"modules/{MISSING_MODULE}", "run the migration first")
 WRITE_PINS = ("--write-pins",)
-APPLY_AND_COMMIT = ("--draft", "{out}/install/DRAFT.sha256", "--commit", "--why", COMMIT_REASON)
 
 
-def memory_root(tmp_path: Path, environ: Mapping[str, str], roadmap: Mapping[str, object] | None = None) -> Path:
-    """A memory repository whose module `billing` holds a dossier, and a roadmap.json only when `roadmap` is given."""
+def memory_root(tmp_path: Path, environ: Mapping[str, str], summary: str | None = None) -> Path:
+    """A memory repository whose module `billing` holds a dossier, and a roadmap.json from the template only when `summary` is given."""
     files = {f"modules/{MODULE}/dossier.md": DOSSIER_STUB}
-    if roadmap is not None:
+    if summary is not None:
+        roadmap = json.loads(ROADMAP_TEMPLATE.read_text()) | {"module": MODULE, "summary": summary}
         files[f"modules/{MODULE}/roadmap.json"] = json.dumps(roadmap, indent=2) + "\n"
     return make_repo(tmp_path / "memory", environ, files)
 
@@ -47,16 +48,29 @@ def source_folder(output: Path) -> Path:
     return source
 
 
+def write_pins_words(output: Path) -> list[str]:
+    return list(WRITE_PINS)
+
+
+def apply_and_commit_words(output: Path) -> list[str]:
+    """Apply with --commit; the draft is absent on purpose, since the check must come before it is read."""
+    return ["--draft", str(output / "install" / "DRAFT.sha256"), "--commit", "--why", COMMIT_REASON]
+
+
 def run_apply_dossier(environ: Mapping[str, str], arguments: Sequence[str]) -> CommandResult:
     return ToolRunner(dict(environ)).run([sys.executable, "-I", str(APPLY_DOSSIER), *arguments])
 
 
 @pytest.mark.parametrize(
     ("mode", "module", "fragments"),
-    [(WRITE_PINS, MODULE, ROADMAP_FRAGMENTS), (APPLY_AND_COMMIT, MODULE, ROADMAP_FRAGMENTS), (WRITE_PINS, MISSING_MODULE, FOLDER_FRAGMENTS)],
+    [
+        (write_pins_words, MODULE, ROADMAP_FRAGMENTS),
+        (apply_and_commit_words, MODULE, ROADMAP_FRAGMENTS),
+        (write_pins_words, MISSING_MODULE, FOLDER_FRAGMENTS),
+    ],
     ids=["write-pins", "apply-commit", "write-pins-no-folder"],
 )
-def test_apply_dossier__when_the_module_has_no_roadmap_json__then_it_refuses_before_writing(
+def test_apply_dossier__when_the_module_cannot_be_read__then_it_refuses_before_writing(
     tmp_path, git_environ, mode, module, fragments
 ):
     root = memory_root(tmp_path, git_environ)
@@ -65,8 +79,7 @@ def test_apply_dossier__when_the_module_has_no_roadmap_json__then_it_refuses_bef
     head_before = git_output(ToolRunner(git_environ), root, "rev-parse", "HEAD")
     memory_before, output_before = project_files(root), project_files(output)
 
-    mode_words = [word.format(out=output) for word in mode]
-    refused = run_apply_dossier(git_environ, [*mode_words, "--source", str(source), "--root", str(root), "--module", module])
+    refused = run_apply_dossier(git_environ, [*mode(output), "--source", str(source), "--root", str(root), "--module", module])
 
     assert refused.exit_code == EXIT_TARGET_MISSING, refused
     assert refused.stderr == "", refused
@@ -79,7 +92,7 @@ def test_apply_dossier__when_the_module_has_no_roadmap_json__then_it_refuses_bef
 
 
 def test_apply_dossier__when_the_module_has_its_roadmap_json__then_write_pins_records_its_summary(tmp_path, git_environ):
-    root = memory_root(tmp_path, git_environ, {"module": MODULE, "summary": INVENTED_SUMMARY, "iterations": [], "features": []})
+    root = memory_root(tmp_path, git_environ, INVENTED_SUMMARY)
     source = source_folder(tmp_path / "out")
 
     pinned = run_apply_dossier(git_environ, [*WRITE_PINS, "--source", str(source), "--root", str(root), "--module", MODULE])
