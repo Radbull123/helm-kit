@@ -22,6 +22,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext, supp
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
+from functools import cached_property
 from pathlib import Path
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
@@ -719,7 +720,14 @@ def acceptance_ids(acceptance: list[str] | None) -> list[str]:
 class Roadmap:
     path: Path
     data: dict
-    commits_touching: list[PaneCommit] | None = field(default=None, repr=False, compare=False)  # `git log` of this file, read once by `owner_set_done`
+
+    @cached_property
+    def commits_touching(self) -> list[PaneCommit]:
+        """`git log` of this file, oldest first and from every channel, read once per roadmap; empty when git cannot say."""
+        try:
+            return pane_commits(self.path.parent, "--", self.path.name, every_channel=True)
+        except (GitFailure, GitNotFound):
+            return []
 
     @property
     def module(self) -> str:
@@ -2970,11 +2978,6 @@ def on_board(feature: dict) -> bool:
 def owner_set_done(roadmap: Roadmap, feature_id: str) -> bool:
     """Whether the newest commit that moved this feature's status, the lead's or the owner's, is the owner's write that set it
     done; one git call per roadmap, made only for a done feature that lacks review or evidence."""
-    if roadmap.commits_touching is None:
-        try:
-            roadmap.commits_touching = pane_commits(roadmap.path.parent, "--", roadmap.path.name, every_channel=True)
-        except (GitFailure, GitNotFound):
-            roadmap.commits_touching = []
     for commit in reversed(roadmap.commits_touching):
         label = PANE_COMMIT_LABEL.match(commit.subject)
         if label and label.groups() == (feature_id, STATUS_ACTION):

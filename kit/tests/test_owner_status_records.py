@@ -16,11 +16,13 @@ import pytest
 from kit.tests.conversation_runs import (
     FEATURE_ID,
     SHORT_SHA_LENGTH,
+    git_shim,
     head_sha,
     memory_of,
     owner_records_rows,
     run_owner_status,
     status_project,
+    with_path_first,
 )
 from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import FEATURE_PREFIX, ITERATION, MODULE, roadmap_path, roadmap_text, run_harness
@@ -30,6 +32,8 @@ THIRD_FEATURE_ID = f"{FEATURE_PREFIX}-003"
 FOURTH_FEATURE_ID = f"{FEATURE_PREFIX}-004"
 FIFTH_FEATURE_ID = f"{FEATURE_PREFIX}-005"
 PANE_CHANNEL_ONLY = "Channel: control-pane"
+# a git that cannot read the roadmap's history: only `git log … -- roadmap.json` fails, every other call is the real git
+FAILING_ROADMAP_LOG = 'for last; do :; done; [ "$3" = log ] && [ "$last" = roadmap.json ] && echo "fatal: the stand-in git cannot read the history" >&2 && exit 128'
 PANE_TAG_ONLY = "Rec-Tag: rec:none"  # what a pane write carries, but with no channel trailer
 
 
@@ -129,3 +133,14 @@ def test_complete__when_a_feature_is_done_without_review_and_evidence__then_only
 
     assert completed.exit_code == exit_code, completed
     assert shown in completed.stdout, completed.stdout
+
+
+def test_doctor__when_git_cannot_read_the_roadmaps_history__then_the_owner_done_feature_is_a_problem_and_nothing_raises(tmp_path, git_environ):
+    project = status_project(tmp_path, git_environ, "in_progress")
+    owner_set(project, git_environ, FEATURE_ID, "done", "in_progress")
+    shim = git_shim(tmp_path / "shim", git_environ, FAILING_ROADMAP_LOG)
+
+    checked = run_harness(project, with_path_first(git_environ, shim), ["doctor"])
+
+    assert "Traceback" not in checked.stderr, checked.stderr
+    assert f"feature {FEATURE_ID} is done but STANDARD §6.10 no longer holds" in checked.stdout, checked.stdout
