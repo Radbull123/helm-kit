@@ -33,6 +33,10 @@ SEED_REASON = (
 UPDATE_SUBJECT = "Update the STANDARD files"
 UPDATE_REASON = "The STANDARD files changed in the harness copy this project runs."
 MODULE_REASON = "A new module starts with an empty dossier, roadmap, progress file, question log and domain index."
+MODULES_NEED_A_VERSION = (
+    f"this release's {SEED_FOLDER}/{STANDARD_FILE} gives no schema_version MAJOR.MINOR in its front matter, "
+    "so no module can be started from it; choose another release with --to"
+)
 
 
 class MemorySeed:
@@ -48,7 +52,7 @@ class MemorySeed:
         """True when the folder is the top level of a git repo, not a folder inside the host repo."""
         return self.memory_root.is_dir() and own_repository_problem(self.runner, self.memory_root) is None
 
-    def create(self, modules: Sequence[ModuleSeed], owner: str, today: date) -> None:
+    def create(self, modules: Sequence[ModuleSeed], owner: str, today: date, schema_version: str | None) -> None:
         """Commit 1 holds the STANDARD files; commit 2, only with modules, holds their skeletons."""
         if not (self.seed_folder / STANDARD_FILE).is_file():
             raise StepFailed(f"this release has no {SEED_FOLDER}/{STANDARD_FILE} to start a memory from")
@@ -67,7 +71,9 @@ class MemorySeed:
         self._write(LAYOUT_MARKER, "")
         self._commit(SEED_SUBJECT, SEED_REASON, seed_paths)
         if modules:
-            self._add_modules(modules, owner, today)
+            if schema_version is None:
+                raise StepFailed(MODULES_NEED_A_VERSION)
+            self._add_modules(modules, owner, today, schema_version)
 
     def update_standard(self) -> bool:
         """Copies the release's STANDARD files in; one commit of those files, and only when they differ from HEAD."""
@@ -97,10 +103,10 @@ class MemorySeed:
                 'includeIf "gitdir:…" rule of your git config cover this folder; helm-kit never sets an identity'
             )
 
-    def _add_modules(self, modules: Sequence[ModuleSeed], owner: str, today: date) -> None:
+    def _add_modules(self, modules: Sequence[ModuleSeed], owner: str, today: date, schema_version: str) -> None:
         written_paths = []
         for module in modules:
-            for memory_path, content in module_files(module, owner, today).items():
+            for memory_path, content in module_files(module, owner, today, schema_version).items():
                 self._write(memory_path, content)
                 written_paths.append(memory_path)
         names = ", ".join(module.name for module in modules)

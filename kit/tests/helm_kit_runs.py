@@ -41,6 +41,10 @@ FRONT_END_PACKAGES_MISSING = (
 FIRST_RELEASE = "v2026.01.01.1"
 NEXT_RELEASE = "v2026.01.01.2"
 THIRD_RELEASE = "v2026.01.01.3"
+# The version the default release's seed STANDARD.md names. Chosen by hand, not read from this repository's own seed,
+# so a constant held in the kit cannot satisfy a test; "3.10" also shows a version is kept as text, not read as 3.1.
+SEED_STANDARD_VERSION = "3.10"
+SEED_STANDARD = f'---\nschema_version: "{SEED_STANDARD_VERSION}"\nstatus: approved\n---\n# STANDARD 1\n'
 TEST_GIT_CONFIG = """[user]
 \tname = helm-kit tests
 \temail = tests@example.invalid
@@ -270,7 +274,7 @@ def write_files(folder: Path, files: Mapping[str, str]) -> None:
 
 def release_files(
     doctor_problems: int = 0,
-    standard: str = "# STANDARD 1\n",
+    standard: str = SEED_STANDARD,
     hooks: Mapping[str, list[object]] = RELEASE_HOOKS,
     auto_compact: Mapping[str, object] | None = None,
 ) -> dict[str, str]:

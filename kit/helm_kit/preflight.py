@@ -12,7 +12,7 @@ from helm_kit.folders import lies_in, same_folder
 from helm_kit.install_record import InstallRecord
 from helm_kit.kit_repo import is_a_checkout
 from helm_kit.kit_tree import KitTree, ReleaseProject
-from helm_kit.memory_seed import MemorySeed
+from helm_kit.memory_seed import SEED_FOLDER, STANDARD_FILE, MemorySeed
 from helm_kit.module_skeleton import ModuleSeed, module_problems
 from helm_kit.outcome import Refusal
 from helm_kit.pinned_python import PINNED_PYTHON, REPORT_VERSION_SCRIPT, pinned_version
@@ -51,6 +51,11 @@ PYTHON_VERSION = re.compile(r"(\d+)\.(\d+)")
 # its version in a folder that holds only the release's pyproject.toml is the cheapest question it answers about the
 # range. Any other failure of the question (a broken uv.toml, UV_FROZEN, a dynamic version) is the sync's to report.
 UV_VERSION_COMMAND = ("uv", "version", "--short")
+SEED_HAS_NO_VERSION = (
+    f"release {{tag}}: {SEED_FOLDER}/{STANDARD_FILE} carries no schema_version MAJOR.MINOR in its front matter, "
+    "so a new module's dossier cannot name the STANDARD it follows; "
+    "choose another release with --to, or install without --module"
+)
 UV_REFUSES_RELEASE = (
     "uv refuses release {tag}: {uv_error}; [tool.uv] required-version, in the release's pyproject.toml or in a "
     "uv.toml of yours, names the uv versions it accepts, so install a uv in that range, or, where the "
@@ -134,11 +139,15 @@ class Preflight:
             refusals.append(Refusal(INSTALL_PATHS_TAKEN.format(root=root, found=" and ".join(found))))
         return refusals
 
-    def memory_refusals(self, memory: MemorySeed, modules: Sequence[ModuleSeed]) -> list[Refusal]:
+    def memory_refusals(
+        self, memory: MemorySeed, modules: Sequence[ModuleSeed], seed_version: str | None, tag: str
+    ) -> list[Refusal]:
         """An existing memory must be its own git repo; module seeds and a missing gitleaks matter for a new one."""
         refusals = [Refusal(problem) for problem in module_problems(modules)]
         if not memory.exists() and self.runner.find(SECRET_SCAN_TOOL) is None:
             refusals.append(Refusal(f"{SECRET_SCAN_TOOL} is not on PATH; {SECRET_SCAN_FIX}"))
+        if not memory.exists() and modules and seed_version is None:
+            refusals.append(Refusal(SEED_HAS_NO_VERSION.format(tag=tag)))
         if memory.exists():
             if not memory.is_its_own_repo():
                 refusals.append(
@@ -180,12 +189,13 @@ class Preflight:
         modules: Sequence[ModuleSeed],
         tree: KitTree,
         tag: str,
+        seed_version: str | None,
     ) -> list[Refusal]:
         """Every reason to refuse an install, found without writing; the name clashes are all listed at once."""
         refusals = self.project_root_refusals(project, settings_file.profiles)
         if refusals:
             return refusals
-        refusals = self.memory_refusals(memory, modules)
+        refusals = self.memory_refusals(memory, modules, seed_version, tag)
         refusals += [
             Refusal(conflict)
             for conflict in wiring.conflicts(tree, InstallRecord(project=project), settings_file.codex, at_install=True)
