@@ -426,6 +426,12 @@ TRAILER_FIELD_SEPARATOR = "\x1f"
 REFUSED_PREFIX = "refused: "
 RECORD_TRAILER_KEY = "Record"
 CONVERSE_ACTION = "converse"
+STATUS_ACTION = "status"
+STATUS_RECORD_LABEL = "{feature_id} status"
+STATUS_MOVE = "{from_status} → {to_status}"
+STATUS_TRAILER_KEY = "Status"
+STATUS_REASON = "{owner}'s status change in the control plane (STANDARD section 6.10)."
+STATUS_ECHO = "Recorded via control plane: {feature_id} {move}"
 CONVERSATIONS_FOLDER = "conversations"
 CONVERSATIONS_SECTION = "Conversations"
 CONVERSATION_STEP = "converse"
@@ -5539,6 +5545,8 @@ class OwnerResult:
     reason: str = ""
     current_rec_tag: str = ""
     preview: OwnerPreview | None = None
+    current_status: str = ""
+    refusal: str = ""
 
     @property
     def exit_code(self) -> int:
@@ -5555,6 +5563,8 @@ class OwnerResult:
             "reason": self.reason,
             "rec_tag": self.rec_tag,
             "current_rec_tag": self.current_rec_tag,
+            "current_status": self.current_status,
+            "refusal": self.refusal,
             "preview": None if self.preview is None else {"statement": self.preview.statement, "answer": self.preview.answer, "files": self.preview.files, "source": self.preview.source},
         }, ensure_ascii=False)
 
@@ -5901,12 +5911,45 @@ def run_owner_command(argv: list[str]) -> int:
         if args.owner_action == CONVERSE_ACTION:
             converse = converse_request(args)
             return print_owner_result(run_converse(Memory.current(), converse, read_turn_block(converse)), as_json)
+        if args.owner_action == STATUS_ACTION:
+            return print_owner_result(run_owner_status(Memory.current(), args), as_json)
         request = owner_request(args)
         return print_owner_result(run_owner(Memory.current(), request), as_json)
     except SystemExit as refusal:
         if not isinstance(refusal.code, str):
             raise
         return print_owner_result(refused_owner_result(refusal, getattr(args, "rec_tag", "")), as_json)
+
+
+# ---------------------------------------------------------------- harness owner status
+
+
+def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
+    """The owner's status write (STANDARD §6.10): any status to any status, one commit, with no review, evidence or decision.
+
+    A preview takes no lock, as `run_owner`'s: it writes nothing."""
+    with nullcontext() if args.dry_run else memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
+        module = memory.require_module(args.module)
+        roadmap = memory.roadmap(module)
+        planned_text = roadmap.path.read_text()
+        feature = roadmap.feature(args.feature_id)
+        if feature is None:
+            raise refuse(f"unknown feature {args.feature_id} in modules/{module}/roadmap.json")
+        current = str(feature.get("status"))
+        move = STATUS_MOVE.format(from_status=current, to_status=args.to_status)
+        feature["status"] = args.to_status
+        source = f"{PANE_SOURCE_PREFIX}; {utc_now()}"
+        commit = CommitDetails(
+            owner=module, record_label=STATUS_RECORD_LABEL.format(feature_id=args.feature_id), summary=move, record_path=f"modules/{module}/roadmap.json#{args.feature_id}",
+            modules=[module], author=PANE_RECORDER, attribution=attribution_text(DEFAULT_PROVENANCE), reason=STATUS_REASON.format(owner=OWNER_NAME), source=source,
+            extra_trailers=[f"{STATUS_TRAILER_KEY}: {move}"],
+        )
+        write = RecordWrite(args.feature_id, [FileChange(roadmap.path, roadmap.text())], commit, move)
+        step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(roadmap.path)], {roadmap.path: planned_text})
+        if args.dry_run:
+            return OwnerResult("preview", preview=OwnerPreview(f"{args.feature_id} {move}", "", step.files, source), current_status=current)
+        written = write_owner_step(memory, step)
+        return OwnerResult("written", records=[written], echo=STATUS_ECHO.format(feature_id=args.feature_id, move=move), current_status=args.to_status)
 
 
 # ---------------------------------------------------------------- harness owner converse
@@ -7652,7 +7695,7 @@ def build_parser() -> argparse.ArgumentParser:
     verdict_cmd.add_argument("--category", choices=CATEGORIES, help="no or clarify on a decision without a category only: the new D-T's category")
     verdict_cmd.add_argument("--revisit-when", help="no or clarify on a risk-accepted decision without revisit_when only: the new D-T's revisit_when")
 
-    owner_cmd = commands.add_parser("owner", help="the owner's own answer, verdict or chat turn from the control plane; refused without HARNESS_OWNER_PROOF made with the key")
+    owner_cmd = commands.add_parser("owner", help="the owner's own answer, verdict, chat turn or status change from the control plane; refused without HARNESS_OWNER_PROOF made with the key")
     owner_actions = owner_cmd.add_subparsers(dest="owner_action", required=True)
     owner_flags = argparse.ArgumentParser(add_help=False)
     owner_flags.add_argument("--dry-run", action="store_true", help="check everything and print what would be written; writes nothing")
@@ -7673,6 +7716,11 @@ def build_parser() -> argparse.ArgumentParser:
     owner_converse_cmd.add_argument("--deadline", required=True, help="the unix second the caller will kill this call; no commit is started that could end after it")
     owner_converse_cmd.add_argument("--new", action="store_true", help="start a new conversation: a new file, and one line in the record's Conversations section")
     owner_converse_cmd.add_argument("--title", help="with --new: the conversation's title, one line of at most 120 characters")
+    owner_status_cmd = owner_actions.add_parser(STATUS_ACTION, parents=[owner_flags], help="move one feature to any status as the owner, one commit, with no review, evidence or decision")
+    owner_status_cmd.add_argument("module")
+    owner_status_cmd.add_argument("feature_id", help="the feature the page showed")
+    owner_status_cmd.add_argument("--to", dest="to_status", required=True, help=f"the new status: {', '.join(FEATURE_STATUSES)}")
+    owner_status_cmd.add_argument("--from", dest="from_status", required=True, help="the status the page showed; refused when the feature's status is no longer this one")
 
     converse_clear_cmd = commands.add_parser(CLEAR_COMMAND, help="clear what a killed owner converse left of a conversation write in the working tree of the memory, as harness doctor names it; commits nothing")
     converse_clear_cmd.add_argument("record", help="the Q-<team>-nnnn, E-nnnn or D-… whose conversation write was killed")

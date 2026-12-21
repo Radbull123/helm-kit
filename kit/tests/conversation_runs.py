@@ -21,7 +21,7 @@ from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import owner_proof
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, FOLDER_MARK, git_lines, project_files
-from kit.tests.roadmap_runs import MEMORY_FOLDER, harness_project, run_harness
+from kit.tests.roadmap_runs import FEATURE_PREFIX, MEMORY_FOLDER, MODULE, feature, harness_project, roadmap, roadmap_text, run_harness
 
 OWNER_KEY = "test-owner-key-" + "c" * 32
 QUESTION_ID = "Q-billing-0001"
@@ -147,7 +147,7 @@ exec "$REAL_GIT" "$@"
 
 
 class Converse(NamedTuple):
-    """What one converse run printed: the process result, and its last line read as the JSON the pane reads."""
+    """What one `harness owner` run printed: the process result, and its last line read as the JSON the pane reads."""
 
     result: CommandResult
     answer: dict
@@ -282,8 +282,6 @@ def run_converse(
     is for a run whose point is a failure the command does not turn into a refusal."""
     when = int(time.time()) + DEADLINE_SECONDS if deadline is None else deadline
     argv_tokens = converse_tokens(record_id, turn_id, digest_of(block) if body_sha256 is None else body_sha256, when, new, title)
-    cli_key = OwnerKey.from_text(OWNER_KEY).derive(CLI_PROOF_LABEL)
-    proof = owner_proof(cli_key, list(argv_tokens if signed is None else signed), time.time() - proof_age_seconds)
     stdin_path = project.parent / STDIN_FILE
     stdin_path.write_bytes(block.encode() if isinstance(block, str) else block)
     base = {**environ, **(command_environ or {})}
@@ -293,11 +291,45 @@ def run_converse(
         "sh", "-c", 'exec "$@" < "$0"', str(stdin_path),
         sys.executable, "-S", str(project / "harness" / "bin" / "harness.py"), "owner", *argv_tokens, "--json", *(["--dry-run"] if dry_run else []),
     ]
-    finished = ToolRunner(base).run(
-        command, cwd=project, extra_environ={KEY_NAME: OWNER_KEY, **({"HARNESS_OWNER_PROOF": proof} if with_proof else {}), "HARNESS_JOB": "control-pane"}
-    )
+    finished = ToolRunner(base).run(command, cwd=project, extra_environ=owner_call_environ(argv_tokens if signed is None else signed, with_proof, proof_age_seconds))
     assert allow_traceback or "Traceback" not in finished.stderr, finished.stderr
+    return reply_of(finished)
+
+
+def owner_call_environ(signed: Sequence[str], with_proof: bool = True, proof_age_seconds: float = 0.0) -> dict[str, str]:
+    """The key, the proof over the signed words and the job, as the Control Plane's runner gives them to one owner call."""
+    cli_key = OwnerKey.from_text(OWNER_KEY).derive(CLI_PROOF_LABEL)
+    proof = owner_proof(cli_key, list(signed), time.time() - proof_age_seconds)
+    return {KEY_NAME: OWNER_KEY, **({"HARNESS_OWNER_PROOF": proof} if with_proof else {}), "HARNESS_JOB": "control-pane"}
+
+
+def reply_of(finished: CommandResult) -> Converse:
     return Converse(finished, json.loads(finished.stdout.splitlines()[-1]) if finished.stdout.strip() else {})
+
+
+FEATURE_ID = f"{FEATURE_PREFIX}-001"
+
+
+def status_project(tmp_path: Path, environ: Mapping[str, str], *statuses: str) -> Path:
+    """The project of `conversation_project`, its billing roadmap holding one feature in iteration I1 per status given:
+    BIL-001 in the first, BIL-002 in the second, and so on."""
+    features = [feature(f"{FEATURE_PREFIX}-{number:03d}", status=status) for number, status in enumerate(statuses, start=1)]
+    return conversation_project(tmp_path, environ, {f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap(features))})
+
+
+def run_owner_status(
+    project: Path, environ: Mapping[str, str], feature_id: str, to_status: str, from_status: str, *,
+    dry_run: bool = False, with_proof: bool = True, path_first: Path | None = None,
+) -> Converse:
+    """`harness owner status` as the pane's runner starts it: the real command in its own process, with a proof over the
+    words it signs, in the order the Control Plane signs them. `path_first` puts a folder before the rest of PATH, for a
+    git stand-in. A traceback fails the run."""
+    tokens = ["status", MODULE, feature_id, f"--to={to_status}", f"--from={from_status}"]
+    base = {**environ, **({"PATH": f"{path_first}:{environ['PATH']}"} if path_first is not None else {})}
+    command = [sys.executable, "-S", str(project / "harness" / "bin" / "harness.py"), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
+    finished = ToolRunner(base).run(command, cwd=project, extra_environ=owner_call_environ(tokens, with_proof))
+    assert "Traceback" not in finished.stderr, finished.stderr
+    return reply_of(finished)
 
 
 def conversation_paths(project: Path, record_id: str, in_head: bool = False, environ: Mapping[str, str] | None = None) -> list[str]:
