@@ -22,11 +22,11 @@ from kit.tests.conversation_runs import (
     status_project,
 )
 from kit.tests.helm_kit_runs import git_lines
-from kit.tests.roadmap_runs import ITERATION, MODULE, roadmap_path, roadmap_text, run_harness
+from kit.tests.roadmap_runs import FEATURE_PREFIX, ITERATION, MODULE, roadmap_path, roadmap_text, run_harness
 
-SECOND_FEATURE_ID = "BIL-002"
-THIRD_FEATURE_ID = "BIL-003"
-FOURTH_FEATURE_ID = "BIL-004"
+SECOND_FEATURE_ID = f"{FEATURE_PREFIX}-002"
+THIRD_FEATURE_ID = f"{FEATURE_PREFIX}-003"
+FOURTH_FEATURE_ID = f"{FEATURE_PREFIX}-004"
 PANE_CHANNEL_ONLY = "Channel: control-pane"
 
 

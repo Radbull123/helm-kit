@@ -483,8 +483,8 @@ COMMIT_OUT_OF_TIME = "the write ran out of time before its commit; nothing was w
 INDEX_LOCKED = "the memory's git index is locked by another write; {again} in a minute"
 # Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
 DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
-PANE_COMMIT_LABEL = re.compile(r"[^:]+: (\S+) (claim|answer|verdict|decision|conversation|status)\b")
 PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION}
+PANE_COMMIT_LABEL = re.compile(rf"[^:]+: (\S+) ({'|'.join(PANE_STEP_KINDS)})\b")
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
 CLAIM_WORDS = "claimed"
 UNKNOWN_PANE_KIND = "pane commit"
@@ -5033,7 +5033,8 @@ def partial_words(memory: Memory, repo_root: Path, commit: PaneCommit) -> str:
 
 
 def pane_write_rows(memory: Memory, repo_root: Path, start: date, day: date, listed_commits: set[str]) -> list[OwnerRecordRow]:
-    """A row for every control-plane commit in the window that wrote no owner decision or answer: partial notes, `ok` verdicts, lone claims.
+    """A row for every control-plane commit in the window that wrote no owner decision or answer: partial notes, `ok` verdicts, lone claims,
+    status writes.
     The turns of one conversation on one day, which can be dozens, are one row: its turns counted, and its last commit."""
     window = (f"--since={start.isoformat()}T00:00:00Z", f"--until={(day + timedelta(days=1)).isoformat()}T00:00:00Z", "HEAD")
     rows = []
@@ -5518,7 +5519,7 @@ class TagChanged(SystemExit):
 
 
 class OwnerStopped(Exception):
-    """A step's commit failed; its files are restored, so git holds exactly the earlier steps."""
+    """A step's commit failed; its files are restored, so git holds exactly the earlier steps (`CommitMayHaveLanded` is the exception)."""
 
 
 class CommitMayHaveLanded(OwnerStopped):

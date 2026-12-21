@@ -3,6 +3,9 @@ Control Plane starts it: the real command in its own process, a proof made with 
 turn block on stdin.
 
 The block goes in through a shell redirect, not `ToolRunner`'s text input, so a test can send bytes that are not UTF-8.
+
+It also holds the project and runner of `harness owner status`, and the reader of the digest's owner-records table, which
+the tests of both owner verbs share.
 """
 
 from __future__ import annotations
