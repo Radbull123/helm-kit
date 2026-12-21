@@ -6,6 +6,7 @@ provenance: observed
 why: Q-example-9005 asks who may open an export file, which is access control, a forbidden zone, so Helm may not answer it alone.
 source: inbox/helm/processing/Q-example-9005.md
 legacy_ids: []
+bottom_line: Who may open the emailed download link is access control, so the owner decides; the recommendation is A, a link that needs a sign-in.
 question: Q-example-9005
 desk: architecture
 modules: [example]

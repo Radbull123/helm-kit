@@ -5,6 +5,7 @@ recorded_by: claude-code
 provenance: observed
 why: The scheduler core is on main; the queue worker builds on main from here
 legacy_ids: ["scheduled-export/E-021"]
+bottom_line: The scheduler core is merged to main, and 14 of 14 checks passed.
 criterion: "Scheduler core merged (EXM-001 + EXM-003)"
 feature: [EXM-001, EXM-003]
 checker: "GitHub: PR #118 state"

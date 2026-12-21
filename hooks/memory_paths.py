@@ -38,6 +38,7 @@ TOP_FOLDER_COMMANDS = {
     "escalations": "harness escalate …",
     "warnings": "harness warn … (Phase 3)",
     "digest": "harness digest build … / harness verdict <D-id> …",
+    "conversations": "harness owner converse … (the control plane writes every conversation; harness converse-clear <id> clears a killed write)",
 }
 MODULE_FOLDER_COMMANDS = {
     "evidence": "harness evidence …",
