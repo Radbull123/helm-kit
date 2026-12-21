@@ -4906,7 +4906,7 @@ def owner_records_in(memory: Memory) -> list[OwnerWrittenRecord]:
 
 
 def owner_record_rows(memory: Memory, day: date) -> list[OwnerRecordRow]:
-    """Every record written as the owner since the last digest, oldest first, with its channel."""
+    """Every record written as the owner since the last digest, with its channel: one row per record, then one per conversation per day, which come last."""
     start = owner_window_start(memory, day)
     try:
         repo_root: Path | None = memory_repo_root(memory.root)
@@ -4973,10 +4973,10 @@ def pane_write_rows(memory: Memory, repo_root: Path, start: date, day: date, lis
             rows.append(OwnerRecordRow(table_cell(record_id), kind, PANE_CHANNEL, owner_words_cell(pane_write_words(memory, repo_root, commit, kind)), commit.sha[:SHORT_SHA_LENGTH]))
         else:
             rows.append(OwnerRecordRow(table_cell(record_id), kind, FLAGGED_OTHER_CHANNEL, owner_words_cell(commit.subject), commit.sha[:SHORT_SHA_LENGTH]))
-    return [*rows, *(conversation_row(memory, repo_root, conversation[0], turns) for conversation, turns in turns_by_conversation.items())]
+    return [*rows, *(conversation_row(repo_root, conversation[0], turns) for conversation, turns in turns_by_conversation.items())]
 
 
-def conversation_row(memory: Memory, repo_root: Path, conversation_file: str, turns: list[PaneCommit]) -> OwnerRecordRow:
+def conversation_row(repo_root: Path, conversation_file: str, turns: list[PaneCommit]) -> OwnerRecordRow:
     """One conversation's row for one day: its turns counted, its title as the file holds it (a commit subject cuts a long one), its last commit."""
     last_turn = turns[-1]
     record_id = PANE_COMMIT_LABEL.match(last_turn.subject).group(1)  # the pane wrote this subject, and the caller matched it
