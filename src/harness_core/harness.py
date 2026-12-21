@@ -432,6 +432,9 @@ STATUS_MOVE = "{from_status} → {to_status}"
 STATUS_TRAILER_KEY = "Status"
 STATUS_REASON = "{owner}'s status change in the control plane (STANDARD section 6.10)."
 STATUS_ECHO = "Recorded via control plane: {feature_id} {move}"
+OWNER_DONE_SUBJECT_END = " → done"  # how the subject of an owner status write that set a feature done ends
+LEAD_STATUS_SUBJECT = re.compile(r"[^:]+: (\S+) feature — (?:.*, )?status \S+ → ")  # a lead's harness feature commit that moved the status
+OWNER_DONE_NOTE = "done by the owner's status write in the control plane, in place of review and evidence"
 STALE_STATUS = "{feature_id} is {current}, not {shown}: it changed after the page showed it; reload and choose again"
 BUSY_STATUS = "{path} changed while the status was being written; try again"
 UNCHANGED_STATUS = "{feature_id} is already {current}; nothing to change"
@@ -2963,11 +2966,33 @@ def on_board(feature: dict) -> bool:
     return feature.get("status") != RETIRED_STATUS
 
 
+def owner_set_done(roadmap: Roadmap, feature_id: str) -> bool:
+    """Whether the newest commit that moved this feature's status, the lead's or the owner's, is the owner's write that set it
+    done; one git call, so it is asked only of a done feature that lacks review or evidence."""
+    try:
+        commits = pane_commits(roadmap.path.parent, "--", roadmap.path.name, every_channel=True)
+    except (GitFailure, GitNotFound):
+        return False
+    for commit in reversed(commits):
+        label = PANE_COMMIT_LABEL.match(commit.subject)
+        if label and label.groups() == (feature_id, STATUS_ACTION):
+            return commit.names_pane_channel and commit.is_pane_write and commit.subject.endswith(OWNER_DONE_SUBJECT_END)
+        lead_move = LEAD_STATUS_SUBJECT.match(commit.subject)
+        if lead_move and lead_move.group(1) == feature_id:
+            return False
+    return False
+
+
+def feature_done(roadmap: Roadmap, feature: dict, evidence: list[RecordFile]) -> bool:
+    """Done either way STANDARD §6.10 allows: with review and evidence, or set done by the owner's status write."""
+    return feature.get("status") == "done" and (feature_report(feature, evidence).complete or owner_set_done(roadmap, str(feature.get("id"))))
+
+
 def iteration_report(roadmap: Roadmap, iteration: dict, evidence: list[RecordFile]) -> CompletionReport:
     report = criteria_report(acceptance_ids(iteration.get("acceptance")), iteration.get("artifact_rev"), evidence)
     features = [feature for feature in roadmap.features if feature.get("iteration") == iteration.get("id")]
     for feature in filter(on_board, features):
-        if feature.get("status") != "done" or not feature_report(feature, evidence).complete:
+        if not feature_done(roadmap, feature, evidence):
             report.features_not_done.append(feature["id"])
     report.not_started = not features and not iteration.get("acceptance")
     return report
@@ -6319,6 +6344,7 @@ class PaneCommit:
     subject: str
     rec_tag: str
     records: list[str]
+    names_pane_channel: bool
 
     @property
     def is_pane_write(self) -> bool:
@@ -6348,8 +6374,9 @@ def pane_log(memory: Memory, since: str) -> list[PaneCommit]:
     return pane_commits(repo_root, f"{since}..HEAD")
 
 
-def pane_commits(repo_root: Path, *log_arguments: str) -> list[PaneCommit]:
-    """The commits `git log` selects with these arguments, oldest first, whose trailer block names the control plane's channel `control-pane`."""
+def pane_commits(repo_root: Path, *log_arguments: str, every_channel: bool = False) -> list[PaneCommit]:
+    """The commits `git log` selects with these arguments, oldest first, whose trailer block names the control plane's channel `control-pane`;
+    with `every_channel`, every commit it selects, each saying whether it names that channel."""
     trailer_fields = TRAILER_FIELD_SEPARATOR.join(f"%(trailers:key={key},valueonly,separator=%x2C)" for key in (CHANNEL_TRAILER_KEY, REC_TAG_TRAILER_KEY, RECORD_TRAILER_KEY))
     log_format = TRAILER_FIELD_SEPARATOR.join(("%H", "%cI", "%s", trailer_fields)) + LOG_RECORD_SEPARATOR
     output = run_git(repo_root, "log", "--reverse", f"--format={log_format}", *log_arguments)
@@ -6359,8 +6386,9 @@ def pane_commits(repo_root: Path, *log_arguments: str) -> list[PaneCommit]:
         if len(cells) != len(PANE_LOG_FIELDS):
             continue
         sha, committed_at, subject, channel, tag, records = cells
-        if PANE_CHANNEL in comma_list(channel):
-            commits.append(PaneCommit(sha, committed_at, subject, tag.strip(), comma_list(records)))
+        names_pane_channel = PANE_CHANNEL in comma_list(channel)
+        if every_channel or names_pane_channel:
+            commits.append(PaneCommit(sha, committed_at, subject, tag.strip(), comma_list(records), names_pane_channel))
     return commits
 
 
@@ -6929,7 +6957,7 @@ class DoctorRun:
         roadmap = self.roadmap_or_none(module)
         correctors = self.all_correctors()
         for feature in roadmap.features if roadmap else []:
-            if feature.get("status") == "done":
+            if feature.get("status") == "done" and not feature_done(roadmap, feature, self.module_evidence.get(module, [])):
                 report = feature_report(feature, self.module_evidence.get(module, []))
                 migrated_step = self.pre_standard_source(module, feature, "feature")
                 if not report.complete and migrated_step and not feature.get("acceptance"):
@@ -7874,6 +7902,9 @@ def run_complete(memory: Memory, module: str, item_id: str | None) -> int:
         raise refuse(f"{item_id} is retired, so it counts toward nothing and has nothing to complete; bring it back with harness feature {module} {item_id} --status <status> --decision <D-T> --why …")
     elif feature is not None:
         report = feature_report(feature, evidence)
+        if not report.complete and feature_done(roadmap, feature, evidence):
+            print(f"status: done\n{OWNER_DONE_NOTE}")
+            return 0
         print(f"passed: {report.passed}\nmissing: {report.missing}\nfailing: {report.failing}\npasses_review: {yaml_value(not report.review_missing)}\nstatus: {feature.get('status')}")
     else:
         raise refuse(f"unknown iteration or feature {item_id} in modules/{module}/roadmap.json")
