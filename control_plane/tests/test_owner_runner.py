@@ -22,7 +22,7 @@ from control_plane.tests.control_plane_runs import CLI_PROOF_CONTRACT_LABEL, MEM
 from control_plane.tests.loop_runs import SlowCli, eventually, in_own_loop, is_running
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, SHOWN_TAG, VERDICT_ON
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.forms import AnswerAction, VerdictAction
+from harness_control_plane.owner.forms import AnswerAction, StatusAction, VerdictAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import KILL_WAIT_SECONDS, CliRunner
 from harness_control_plane.services.owner_port import CliResult, CliStatus
@@ -40,6 +40,9 @@ WRITTEN_ANSWER_ECHOING_A_BAD_BYTE = b'{"status": "written", "commits": ["c0ffee1
 ANSWER_BROKEN_BY_A_BAD_BYTE = b'{"status": "written", ' + UNDECODABLE + b'"commits": ["c0ffee1"]}\n'
 QUESTION_ANSWER = AnswerAction(kind="answer", question_id="Q-helm-0004", mode="answer", rec_tag="rec:38e98268", words=HOSTILE_WORDS)
 VERDICT = VerdictAction(kind="verdict", decision_id="D-CTO-0004", verdict="no", rec_tag="rec:ac1fee99", words="Use 9000")
+STATUS_CHANGE = StatusAction(kind="status", module="billing", feature_id="BIL-9201", to="done", from_status="in_progress")
+QUESTION_TOKENS = ["answer", "Q-helm-0004", "--mode=answer", "--rec-tag=rec:38e98268", f"--words={HOSTILE_WORDS}"]
+STATUS_TOKENS = ["status", "billing", "BIL-9201", "--to=done", "--from=in_progress"]  # contract §7.1; no --words (D-T-0219)
 
 
 def contract_proof(key_text: str, timestamp: int, signed_tokens: list[str]) -> str:
@@ -74,15 +77,16 @@ def stub_cli(tmp_path: Path) -> StubCli:
     return StubCli(tmp_path)
 
 
+@pytest.mark.parametrize(("action", "tokens"), [(QUESTION_ANSWER, QUESTION_TOKENS), (STATUS_CHANGE, STATUS_TOKENS)],
+                         ids=["an answer", "a status change"])
 @pytest.mark.parametrize(("dry_run", "flags"), [(True, ["--json", "--dry-run"]), (False, ["--json"])], ids=["a preview", "a write"])
-def test_cli_runner__when_it_starts_the_cli__then_python_runs_isolated_on_the_fixed_script_with_the_words_as_one_token(
-    stub_cli, dry_run, flags
+def test_cli_runner__when_it_starts_the_cli__then_python_runs_isolated_on_the_fixed_script_with_each_option_as_one_token(
+    stub_cli, action, tokens, dry_run, flags
 ):
-    in_own_loop(stub_cli.runner().run(QUESTION_ANSWER, dry_run=dry_run))
+    in_own_loop(stub_cli.runner().run(action, dry_run=dry_run))
 
     (call,) = stub_cli.calls()
-    assert call["orig_argv"] == [sys.executable, "-I", str(stub_cli.harness_py), "owner", "answer", "Q-helm-0004", "--mode=answer",
-                                 "--rec-tag=rec:38e98268", f"--words={HOSTILE_WORDS}", *flags]
+    assert call["orig_argv"] == [sys.executable, "-I", str(stub_cli.harness_py), "owner", *tokens, *flags]
     assert call["isolated"] == 1
 
 

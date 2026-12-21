@@ -79,7 +79,21 @@ class VerdictAction(FrozenModel):
         return self.decision_id
 
 
+class StatusAction(FrozenModel):
+    kind: Literal["status"]
+    module: str
+    feature_id: str
+    to: str
+    from_status: str
+
+    @property
+    def target_id(self) -> str:
+        return self.feature_id
+
+
 OwnerAction = Annotated[AnswerAction | VerdictAction, Field(discriminator="kind")]
+# Every action harness owner is asked to run; previews and writes take OwnerAction alone.
+CliAction = Annotated[AnswerAction | VerdictAction | StatusAction, Field(discriminator="kind")]
 
 
 class OwnerForm(FrozenModel):

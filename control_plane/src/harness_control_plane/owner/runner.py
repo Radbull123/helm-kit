@@ -16,7 +16,7 @@ from pathlib import Path
 from pydantic import ConfigDict, ValidationError
 
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.forms import AnswerAction, OwnerAction, VerdictAction
+from harness_control_plane.owner.forms import AnswerAction, CliAction, StatusAction, VerdictAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKey
 from harness_control_plane.services.owner_port import CliResult, CliStatus
 
@@ -33,9 +33,11 @@ TIMEOUT_REASON = "the harness CLI did not finish in time; tell Helm"
 NOT_STARTED_REASON = "the harness CLI could not start, so nothing was written; tell Helm"
 
 
-def owner_tokens(action: OwnerAction) -> list[str]:
+def owner_tokens(action: CliAction) -> list[str]:
     """The signed argv words after `owner`: one `--name=value` word per option, words only when given."""
     match action:
+        case StatusAction():
+            return ["status", action.module, action.feature_id, f"--to={action.to}", f"--from={action.from_status}"]
         case AnswerAction():
             tokens = ["answer", action.question_id, f"--mode={action.mode}", f"--rec-tag={action.rec_tag}"]
         case VerdictAction():
@@ -92,7 +94,7 @@ class CliRunner:
     def argv(self, tokens: list[str], dry_run: bool) -> list[str]:
         return [sys.executable, "-I", str(self.harness_py), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
 
-    async def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
+    async def run(self, action: CliAction, dry_run: bool) -> CliResult:
         tokens = owner_tokens(action)
         try:
             process = await asyncio.create_subprocess_exec(

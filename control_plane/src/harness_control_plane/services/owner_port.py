@@ -8,7 +8,7 @@ from typing import Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict
 
-from harness_control_plane.owner.forms import OwnerAction
+from harness_control_plane.owner.forms import CliAction
 
 CliStatus = Literal["written", "refused", "stopped", "preview"]
 
@@ -51,6 +51,6 @@ class CliResult(CliModel):
 
 @runtime_checkable
 class OwnerRunner(Protocol):
-    async def run(self, action: OwnerAction, dry_run: bool) -> CliResult: ...
+    async def run(self, action: CliAction, dry_run: bool) -> CliResult: ...
 
     async def finish_writes(self) -> None: ...  # returns once no write child it started still runs
