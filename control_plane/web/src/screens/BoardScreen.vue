@@ -39,7 +39,6 @@ const dragged = ref<RecordReply>();
 const DRAG_TYPE = 'text/plain';  // Firefox starts a drag only when some data is set
 const DROP_TARGET_LOOK = 'rounded-xl outline-2 outline-dashed outline-accent';
 const MOVING_LOOK = 'opacity-50';
-const MOVE_EFFECT = 'move';  // a drop here moves the card, so the browser shows no copy cursor
 // The card whose control started a move: its id stays armed until that move settles, so focus follows the card through each column it is mounted in.
 const controlMoveId = ref<string>();
 const columnsBox = ref<HTMLElement>();
@@ -60,21 +59,12 @@ function startDrag(event: DragEvent, task: RecordReply): void {
     event.preventDefault();  // a card whose move runs cannot start another, even from text dragged inside it
     return;
   }
-  if (event.dataTransfer) {
-    event.dataTransfer.setData(DRAG_TYPE, task.id);
-    event.dataTransfer.effectAllowed = MOVE_EFFECT;
-  }
+  event.dataTransfer?.setData(DRAG_TYPE, task.id);
   dragged.value = task;
 }
 
 function takesDrop(status: string): boolean {
   return dragged.value !== undefined && dragged.value.status !== status;
-}
-
-function allowDrop(event: DragEvent, status: string): void {
-  if (!takesDrop(status)) return;
-  event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = MOVE_EFFECT;
 }
 
 function dropOn(status: FeatureStatus): void {
@@ -110,7 +100,7 @@ watch([columns, running], () => {
       <div ref="columnsBox" class="flex items-start gap-[18px] overflow-x-auto pb-2">
         <section v-for="column in columns" :key="column.status" :aria-label="column.status" class="flex flex-[0_0_310px] flex-col gap-2.5"
           :class="takesDrop(column.status) ? DROP_TARGET_LOOK : ''"
-          @dragover="allowDrop($event, column.status)" @drop.prevent="dropOn(column.status)">
+          @dragover="takesDrop(column.status) && $event.preventDefault()" @drop.prevent="dropOn(column.status)">
           <header class="flex items-center gap-2.5 px-0.5 pt-0.5 pb-1"><Pill :status="column.status" /><span class="text-[14px] text-muted">{{ column.tasks.length }}</span></header>
           <Card v-for="task in column.tasks" :key="task.id" :card="taskCard(task)" :draggable="canWrite && mayMove(task.id, running)"
             :class="dragged?.id === task.id || !mayMove(task.id, running) ? MOVING_LOOK : ''" @dragstart="startDrag($event, task)"
