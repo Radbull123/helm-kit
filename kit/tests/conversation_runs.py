@@ -330,14 +330,15 @@ def status_project(tmp_path: Path, environ: Mapping[str, str], *statuses: str) -
 
 def run_owner_status(
     project: Path, environ: Mapping[str, str], feature_id: str, to_status: str, from_status: str, *,
-    dry_run: bool = False, with_proof: bool = True, path_first: Path | None = None,
+    dry_run: bool = False, with_proof: bool = True, path_first: Path | None = None, signed_to_status: str | None = None,
 ) -> Converse:
     """`harness owner status` as the pane's runner starts it: the real command in its own process, with a proof over the
     words it signs, in the order the Control Plane signs them. `path_first` puts a folder before the rest of PATH, for a
-    git stand-in. A traceback fails the run."""
+    git stand-in; `signed_to_status` signs a different `--to` than the one sent. A traceback fails the run."""
     tokens = ["status", MODULE, feature_id, f"--to={to_status}", f"--from={from_status}"]
+    signed = [f"--to={signed_to_status}" if word.startswith("--to=") and signed_to_status else word for word in tokens]
     command = owner_command(project, tokens, dry_run)
-    finished = ToolRunner(with_path_first(environ, path_first)).run(command, cwd=project, extra_environ=owner_call_environ(tokens, with_proof))
+    finished = ToolRunner(with_path_first(environ, path_first)).run(command, cwd=project, extra_environ=owner_call_environ(signed, with_proof))
     assert "Traceback" not in finished.stderr, finished.stderr
     return reply_of(finished)
 

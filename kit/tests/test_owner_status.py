@@ -7,11 +7,15 @@ Control Plane makes one.
 
 from __future__ import annotations
 
+import fcntl
+import threading
+
 import pytest
 
 from kit.tests.conversation_runs import (
     FEATURE_ID,
     GIT_TIMEOUT_ONE_SECOND,
+    LOCK_FILE,
     SLOWER_THAN_THE_TIMEOUT_SECONDS,
     git_shim,
     head_sha,
@@ -67,6 +71,30 @@ def test_owner_status__when_it_is_a_dry_run__then_it_previews_the_move_and_write
     assert head_sha(project, git_environ) == head_before
 
 
+LOCK_SAFETY_RELEASE_SECONDS = 10  # lets go of a held lock a run that waited for it would otherwise never get, far past a preview's pace
+
+
+def test_owner_status__when_it_is_a_dry_run_while_another_writer_holds_the_memory_lock__then_it_previews_without_waiting_for_the_lock(tmp_path, git_environ):
+    project = status_project(tmp_path, git_environ, "in_progress")
+    lock_let_go = threading.Event()
+    with open(memory_of(project) / LOCK_FILE, "w") as other_writer:
+        fcntl.flock(other_writer, fcntl.LOCK_EX)
+
+        def let_go() -> None:
+            lock_let_go.set()
+            other_writer.close()
+
+        release = threading.Timer(LOCK_SAFETY_RELEASE_SECONDS, let_go)
+        release.start()
+        try:
+            previewed = run_owner_status(project, git_environ, FEATURE_ID, "done", "in_progress", dry_run=True)
+        finally:
+            release.cancel()
+
+    assert (previewed.result.exit_code, previewed.status) == (0, "preview"), previewed
+    assert not lock_let_go.is_set(), "the preview waited until the held lock was let go"
+
+
 @pytest.mark.parametrize(
     ("status_then", "sent_before", "status_now"),
     [
@@ -93,14 +121,16 @@ def test_owner_status__when_from_is_not_the_status_now__then_nothing_is_written_
 FAILING_HEAD = '[ "$3 $4" = "rev-parse HEAD" ] && echo "fatal: the stand-in git cannot read HEAD" >&2 && exit 128'  # a broken memory repository
 
 
+UNKNOWN_FEATURE_ID = "BIL-099"  # a feature the roadmap does not hold, so a command that read the roadmap before the proof would say so
 UNREADABLE_MODE = 0o000  # a roadmap the harness's user may neither read nor write
 
 
 @pytest.mark.parametrize(
     ("feature_id", "to_status", "setup", "named", "status_now"),
     [
-        pytest.param(FEATURE_ID, "done", {"with_proof": False}, ("owner proof missing",), "", id="no proof, refused before the arguments are read"),
-        pytest.param("BIL-099", "done", {}, ("unknown feature BIL-099",), "", id="an unknown feature"),
+        pytest.param(UNKNOWN_FEATURE_ID, "done", {"with_proof": False}, ("owner proof missing",), "", id="no proof, refused before the roadmap is read"),
+        pytest.param(FEATURE_ID, "retired", {"signed_to_status": "done"}, ("owner proof does not match this call",), "", id="a proof signed for other words"),
+        pytest.param(UNKNOWN_FEATURE_ID, "done", {}, (f"unknown feature {UNKNOWN_FEATURE_ID}",), "", id="an unknown feature"),
         pytest.param(FEATURE_ID, "in_progress", {}, ("already in_progress; nothing to change",), "in_progress", id="the status it already has"),
         pytest.param(FEATURE_ID, "finished", {}, ("--to 'finished' is not a feature status",), "", id="a word that is no status"),
         pytest.param(FEATURE_ID, "done", {"from_status": "started"}, ("--from 'started' is not a feature status",), "", id="a from word that is no status"),
@@ -127,7 +157,7 @@ def test_owner_status__when_it_is_refused_for_any_other_reason__then_it_prints_o
     roadmap_path(project).chmod(setup.get("roadmap_mode", mode_before))
 
     try:
-        refused = run_owner_status(project, git_environ, feature_id, to_status, setup.get("from_status", "in_progress"), with_proof=setup.get("with_proof", True), path_first=path_first)
+        refused = run_owner_status(project, git_environ, feature_id, to_status, setup.get("from_status", "in_progress"), with_proof=setup.get("with_proof", True), path_first=path_first, signed_to_status=setup.get("signed_to_status"))
     finally:
         roadmap_path(project).chmod(mode_before)
 
