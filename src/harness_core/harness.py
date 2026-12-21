@@ -719,6 +719,7 @@ def acceptance_ids(acceptance: list[str] | None) -> list[str]:
 class Roadmap:
     path: Path
     data: dict
+    commits_touching: list[PaneCommit] | None = field(default=None, repr=False, compare=False)  # `git log` of this file, read once by `owner_set_done`
 
     @property
     def module(self) -> str:
@@ -2968,15 +2969,16 @@ def on_board(feature: dict) -> bool:
 
 def owner_set_done(roadmap: Roadmap, feature_id: str) -> bool:
     """Whether the newest commit that moved this feature's status, the lead's or the owner's, is the owner's write that set it
-    done; one git call, so it is asked only of a done feature that lacks review or evidence."""
-    try:
-        commits = pane_commits(roadmap.path.parent, "--", roadmap.path.name, every_channel=True)
-    except (GitFailure, GitNotFound):
-        return False
-    for commit in reversed(commits):
+    done; one git call per roadmap, made only for a done feature that lacks review or evidence."""
+    if roadmap.commits_touching is None:
+        try:
+            roadmap.commits_touching = pane_commits(roadmap.path.parent, "--", roadmap.path.name, every_channel=True)
+        except (GitFailure, GitNotFound):
+            roadmap.commits_touching = []
+    for commit in reversed(roadmap.commits_touching):
         label = PANE_COMMIT_LABEL.match(commit.subject)
         if label and label.groups() == (feature_id, STATUS_ACTION):
-            return commit.names_pane_channel and commit.is_pane_write and commit.subject.endswith(OWNER_DONE_SUBJECT_END)
+            return commit.is_pane_write and commit.subject.endswith(OWNER_DONE_SUBJECT_END)
         lead_move = LEAD_STATUS_SUBJECT.match(commit.subject)
         if lead_move and lead_move.group(1) == feature_id:
             return False
@@ -6338,7 +6340,8 @@ def run_converse_clear(memory: Memory, record_id: str) -> int:
 
 @dataclass(frozen=True)
 class PaneCommit:
-    """A commit whose trailer block names the control plane's channel `control-pane`; a real pane write also has a valid tag and a CLI subject."""
+    """A commit `git log` selected, and whether its trailer block names the control plane's channel `control-pane`; a real pane write
+    names it and also has a valid tag and a CLI subject."""
 
     sha: str
     committed_at: str
@@ -6349,7 +6352,7 @@ class PaneCommit:
 
     @property
     def is_pane_write(self) -> bool:
-        return is_pane_commit(self.subject, self.rec_tag)
+        return self.names_pane_channel and is_pane_commit(self.subject, self.rec_tag)
 
 
 def is_pane_commit(subject: str, rec_tag: str) -> bool:
@@ -6957,14 +6960,15 @@ class DoctorRun:
         """A feature marked done whose evidence or review no longer holds is a problem (STANDARD §6.10)."""
         roadmap = self.roadmap_or_none(module)
         correctors = self.all_correctors()
+        evidence = self.module_evidence.get(module, [])
         for feature in roadmap.features if roadmap else []:
-            if feature.get("status") == "done" and not feature_done(roadmap, feature, self.module_evidence.get(module, [])):
-                report = feature_report(feature, self.module_evidence.get(module, []))
+            if feature.get("status") == "done" and not feature_done(roadmap, feature, evidence):
+                report = feature_report(feature, evidence)
                 migrated_step = self.pre_standard_source(module, feature, "feature")
-                if not report.complete and migrated_step and not feature.get("acceptance"):
+                if migrated_step and not feature.get("acceptance"):
                     note = f"feature {feature.get('id')} is pre-standard (migrated from {migrated_step} as done, before reviews were recorded): {'; '.join(report.problems())}"
                     self.report.notes.append(f"module {module}: {note}")
-                elif not report.complete:
+                else:
                     message = f"feature {feature.get('id')} is done but STANDARD §6.10 no longer holds: {'; '.join(report.problems())}"
                     self.report_finding(CorrectableFinding(message, correctors.get(str(feature.get("id")), [])), module)
 
