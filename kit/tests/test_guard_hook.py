@@ -5,6 +5,7 @@ and allows the call, so only a test that sends it real tool calls notices.
 Its rules are therefore tested through that door.
 """
 
+import shlex
 import shutil
 
 import pytest
@@ -25,6 +26,20 @@ GUARD_HOOK = "memory_guard.py"
 HELM_ONLY_COMMAND = "harness decide helm --statement x"
 GUARD_MATCHER = "Write|Edit|MultiEdit|NotebookEdit|Bash"
 STATE_FOLDER = "helm-state"
+TEAM_ROLE = "team:billing"
+# Each hands `{command}` to another shell; the guard must judge what that shell will run.
+SHELL_WRAPPERS = {
+    "typed plainly": "{command}",
+    "sh -c": "sh -c '{command}'",
+    "bash -c": "bash -c '{command}'",
+    "eval": "eval '{command}'",
+    "env -S": "env -S '{command}'",
+    "heredoc": "bash <<EOF\n{command}\nEOF",
+    "pipe into sh": "echo '{command}' | sh",
+}
+# Innermost first: the third is `eval`, and the fourth goes one level past the guard's depth limit of three.
+NESTING_SHELLS = ("bash -c", "sh -c", "eval", "sh -c")
+over_wrappers = pytest.mark.parametrize("wrapper", SHELL_WRAPPERS.values(), ids=SHELL_WRAPPERS.keys())
 
 
 def bash(project, command, **who):
@@ -79,16 +94,18 @@ def test_bound_write__when_outside_the_sessions_own_module__then_denied_naming_i
     assert own_module is None or own_module in reason
 
 
-# Red when, in a scratch copy, R1 is deleted: the 4 refused cases.
+# Red when, in a scratch copy, R1 is deleted (the 21 refused cases), or when `harness_calls` or the `harness-web`
+# loop of `owner_only_call` reads only the command itself (the 12 or the 6 wrapped cases it serves).
+@over_wrappers
 @pytest.mark.parametrize(("command", "named_call"), [
     ("harness owner approve Q-billing-0001", "harness owner"),
     ("harness web unlock", "harness web unlock"),
     ("harness-web unlock", "harness web unlock"),
-    ("sh -c 'harness owner approve Q-billing-0001'", "harness owner"),
     ("harness status helm", None),
-], ids=["harness owner", "harness web unlock", "harness-web unlock", "inside sh -c", "any other harness call"])
-def test_owner_only_call__when_even_helms_main_thread_runs_it__then_denied_naming_the_call(hook_project, git_environ, command, named_call):
-    reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command, session_id=HELM_SESSION_ID), git_environ))
+], ids=["harness owner", "harness web unlock", "harness-web unlock", "any other harness call"])
+def test_owner_only_call__when_even_helms_main_thread_runs_it__then_denied_naming_the_call(hook_project, git_environ, wrapper, command, named_call):
+    call = bash(hook_project, wrapper.format(command=command), session_id=HELM_SESSION_ID)
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
     assert (reason is not None) is (named_call is not None)
     assert named_call is None or named_call in reason
 
@@ -105,6 +122,33 @@ def test_helm_only_command__when_not_run_by_helms_main_thread__then_denied_namin
     reason = denial(run_hook(hook_project, GUARD_HOOK, call, environ))
     assert (reason is not None) is denied
     assert not denied or "harness ask" in reason
+
+
+# Red when, in a scratch copy, `harness_calls` reads only the command itself, not `nested_shell_commands`: the 6
+# refused cases not typed plainly.
+@over_wrappers
+@pytest.mark.parametrize(("command", "session_id", "role", "denied"), [
+    (HELM_ONLY_COMMAND, "s1", TEAM_ROLE, True),
+    (HELM_ONLY_COMMAND, HELM_SESSION_ID, None, False),
+    ("echo harness decide", "s1", TEAM_ROLE, False),
+], ids=["a team session", "Helm's main thread", "the words echoed"])
+def test_helm_only_command__when_handed_to_another_shell__then_judged_as_if_typed(hook_project, git_environ, wrapper, command, session_id, role, denied):
+    environ = {**git_environ, **({"HARNESS_ROLE": role} if role else {})}
+    call = bash(hook_project, wrapper.format(command=command), session_id=session_id)
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, environ))
+    assert (reason is not None) is denied
+    assert not denied or "harness ask" in reason
+
+
+# Red when, in a scratch copy, NESTED_COMMAND_DEPTH is 2 (the three-level case) or 4 (the four-level case).
+@pytest.mark.parametrize(("levels", "denied"), [(3, True), (4, False)], ids=["three levels", "four levels"])
+def test_helm_only_command__when_nested_to_the_depth_limit__then_seen_to_three_levels_only(hook_project, git_environ, levels, denied):
+    command = HELM_ONLY_COMMAND
+    for shell in NESTING_SHELLS[:levels]:
+        command = f"{shell} {shlex.quote(command)}"
+    environ = {**git_environ, "HARNESS_ROLE": TEAM_ROLE}
+    reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), environ))
+    assert (reason is not None) is denied
 
 
 # Red when, in a scratch copy, R3 is deleted: the 2 refused cases.

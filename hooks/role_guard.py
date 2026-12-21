@@ -38,13 +38,9 @@ from helm_common import is_helm_main_thread
 from memory_paths import is_new_layout, relative_to_memory
 from memory_shell import (
     END_OF_OPTIONS,
-    ENV_ASSIGNMENT,
-    NESTED_COMMAND_DEPTH,
-    nested_commands,
     nested_shell_commands,
     program_words,
     shell_segments,
-    stdin_commands,
 )
 from project_settings import (
     CONTROL_FOLDER,
