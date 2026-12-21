@@ -161,7 +161,8 @@ def test_owner_status__when_git_commits_and_then_times_out__then_it_says_the_sta
 
     stopped = run_owner_status(project, {**git_environ, **GIT_TIMEOUT_ONE_SECOND}, FEATURE_ID, "done", "in_progress", path_first=shim)
 
-    assert (stopped.result.exit_code, stopped.status, stopped.answer.get("refusal")) == (1, "refused", "other"), stopped
+    # The status read before the write is stale once the commit may have landed, so no status is sent for the page to redraw.
+    assert (stopped.result.exit_code, stopped.status, stopped.answer.get("refusal"), stopped.answer.get("current_status")) == (1, "refused", "other", ""), stopped
     assert all(named in stopped.reason for named in ("timed out", "the status may be written", "reload the page")), stopped.reason
     assert "turn" not in stopped.reason, stopped.reason  # a status has no turn to send again, and a resend of it would be refused as stale
     assert feature_of(project, FEATURE_ID)["status"] == "done"  # the commit landed and is not put back

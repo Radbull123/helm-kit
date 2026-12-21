@@ -5496,6 +5496,10 @@ class OwnerStopped(Exception):
     """A step's commit failed; its files are restored, so git holds exactly the earlier steps."""
 
 
+class CommitMayHaveLanded(OwnerStopped):
+    """A step's commit failed after the memory's HEAD moved, so the write may stand and its files are kept."""
+
+
 class PlannedFileChanged(OwnerStopped):
     """A guarded write found a file changed since it was planned: another writer was in it, and nothing was written."""
 
@@ -5838,7 +5842,7 @@ def write_owner_step(memory: Memory, step: OwnerStep) -> OwnerRecord:
         head_moved = memory_head_moved(memory, head_before)
         if not head_moved:
             restore_unchanged_files(originals, applied)
-        raise OwnerStopped(commit_stopped_text(step, failure, head_moved)) from None
+        raise (CommitMayHaveLanded if head_moved else OwnerStopped)(commit_stopped_text(step, failure, head_moved)) from None
     if head_after == head_before:
         restore_unchanged_files(originals, applied)
         raise OwnerStopped(f"the {step.label} step committed nothing")
@@ -5971,6 +5975,8 @@ def write_status_step(memory: Memory, step: OwnerStep, current: str) -> OwnerRec
         return write_owner_step(memory, step)
     except PlannedFileChanged:
         raise StatusRefused(BUSY_STATUS.format(path=step.files[0]), BUSY_REFUSAL, current) from None  # the status step names its one file
+    except CommitMayHaveLanded as failure:
+        raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, "") from None  # the status read before the write may be stale now
     except OwnerStopped as failure:
         raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, current) from None
     except (GitFailure, GitNotFound) as failure:
