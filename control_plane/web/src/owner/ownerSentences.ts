@@ -120,10 +120,12 @@ export function moveLine(move: StatusMove, outcome: ReplyResult<CliResult>, owne
   }
   if (outcome.ok || leavesOutcomeUnknown(outcome.problem)) return { text: MOVE_UNKNOWN_LINE, alert: true };
   const problem = outcome.problem;
-  if (problem.kind === 'refused' && problem.refusal === 'stale') {
-    const now = statusWords(problem.currentStatus ?? '');
-    return { text: `${move.feature_id} is now ${now}: someone moved it after this page loaded. ${NOTHING_WRITTEN_LINE}`, alert: true };
+  if (problem.kind === 'refused') {
+    if (problem.refusal === 'stale') {
+      const now = statusWords(problem.currentStatus ?? '');
+      return { text: `${move.feature_id} is now ${now}: someone moved it after this page loaded. ${NOTHING_WRITTEN_LINE}`, alert: true };
+    }
+    if (problem.refusal === 'busy') return { text: BUSY_LINE, alert: true };
   }
-  if (problem.kind === 'refused' && problem.refusal === 'busy') return { text: BUSY_LINE, alert: true };
   return { text: refusalSentence(problem, ownerOrigin), alert: true };
 }
