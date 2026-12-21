@@ -1,5 +1,6 @@
 """What waits for the owner, and why: the owner's own rule, kept on the server so a screen is sent reasons and records and
-never decides who waits; an owner reply binds by this same rule."""
+never decides who waits. An owner reply binds, and a record page learns whether one would, by the rule's walk alone; the list
+also keeps only what belongs to a live ticket."""
 
 from __future__ import annotations
 
@@ -11,9 +12,10 @@ from harness_control_plane.api.replies import RecordRef, WaitingEntry, WaitingRe
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.listing import (FilterRule, ListingRules, SortColumn, carries_label, listed, module_is,
                                                     priority_is)
-from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, Kind, MemoryIndex, MemoryReader, Record, text_list
-from harness_control_plane.services.record_keys import (PENDING_REVIEW, created_day, is_open_question,
-                                                        priority_group_rank)
+from harness_control_plane.services.memory_port import (OWN_SECTION_OF_KIND, RELATION_OF_KIND, Kind, MemoryIndex, MemoryReader, Record,
+                                                        text_list)
+from harness_control_plane.services.record_keys import (PENDING_REVIEW, RETIRED_STATUS, created_day, is_open_question,
+                                                        iteration_text, priority_group_rank)
 from harness_control_plane.services.records import record_reply
 
 OWNER_TAGS = frozenset({"owner", "owner-only", "taste"})
@@ -21,6 +23,8 @@ AUTHORIZATION_KIND = "authorization"
 HELM_QUESTION_PREFIX = "Q-helm-"
 HELD_UNTIL_OK = "owner-ok"
 OPEN_ESCALATION = "open"
+# A feature in either of these states does not keep what belongs to it on Waiting for you; another live ticket still can.
+ON_HOLD_STATUSES = frozenset({"pending", RETIRED_STATUS})
 # The reasons whose reply is a verdict on the bound decision rather than an answer to the question.
 VERDICT_REASONS: frozenset[WaitingReason] = frozenset({"held-default", "decision"})
 DIGEST_KIND: Kind = "decision"  # the one kind a digest lists
@@ -119,6 +123,73 @@ def waiting_records(index: MemoryIndex) -> list[Waiting]:
     return WaitingWalk(index).walk()
 
 
+def named_ids(value: object) -> list[str]:
+    """The ids a field names: a text is one id, a list its items; a blank id names nothing."""
+    items = [value] if isinstance(value, str) else text_list(value)
+    return [item for item in items if item.strip()]
+
+
+class TicketBook:
+    """The tickets an id can stand for, from one snapshot of memory."""
+
+    def __init__(self, index: MemoryIndex) -> None:
+        self.index = index
+        self.features_of_iteration: dict[tuple[str, str], list[Record]] = {}
+        for feature in (record for record in index.records.values() if record.kind == "task"):
+            iteration = iteration_text(feature.front.get("iteration"))
+            if iteration is not None:
+                self.features_of_iteration.setdefault((feature.module, iteration), []).append(feature)
+
+    def stands_for(self, item_id: str, module: str) -> list[Record]:
+        """The task with that id, from any module's roadmap; else the features of the iteration with that id in `module`."""
+        found = self.index.records.get(item_id)
+        if found is not None and found.kind == "task":
+            return [found]
+        return self.features_of_iteration.get((module, item_id), [])
+
+
+def question_groups(book: TicketBook, question: Record) -> list[list[Record]]:
+    """One group of tickets per id the question's `feature` field names, read in the question's own module; an id that stands for no
+    ticket is an empty group."""
+    return [book.stands_for(item_id, question.module) for item_id in named_ids(question.front.get("feature"))]
+
+
+def groups_through_question(book: TicketBook, record: Record) -> list[list[Record]]:
+    """A decision's or an escalation's groups are those of its question. No question, or a blank one, gives no group; a question
+    memory lacks gives one empty group."""
+    question_id = record.front.get("question")
+    if not isinstance(question_id, str) or not question_id.strip():
+        return []
+    question = book.index.records.get(question_id)
+    return question_groups(book, question) if question is not None and question.kind == "question" else [[]]
+
+
+def decision_ref_groups(book: TicketBook, record: Record) -> list[list[Record]]:
+    """One group per feature whose decision_refs names the decision; none for any other kind of record."""
+    if record.kind != "decision":
+        return []
+    naming_tasks = book.index.relations.get(record.id, {}).get(RELATION_OF_KIND["task"], ())
+    return [[book.index.records[task_id]] for task_id in naming_tasks]
+
+
+def ticket_groups(book: TicketBook, record: Record) -> list[list[Record]]:
+    if record.kind == "question":
+        return question_groups(book, record)
+    return [*decision_ref_groups(book, record), *groups_through_question(book, record)]
+
+
+def group_is_live(group: list[Record]) -> bool:
+    """An empty group is an id memory could not resolve, and keeps the record listed; else any ticket of it not on hold does."""
+    return not group or any(ticket.status not in ON_HOLD_STATUSES for ticket in group)
+
+
+def waits_on_live_ticket(book: TicketBook, waiting: Waiting) -> bool:
+    """Listed when a ticket the record belongs to is not on hold. A record that names no ticket is not listed; one memory cannot
+    resolve, an unknown id, question or status, stays listed."""
+    belonging = {waiting.record.id: waiting.record, waiting.bound.id: waiting.bound}.values()
+    return any(group_is_live(group) for record in belonging for group in ticket_groups(book, record))
+
+
 def reason_in(reasons: list[WaitingReason]) -> Callable[[Waiting], bool]:
     return lambda waiting: waiting.reason in reasons
 
@@ -209,7 +280,13 @@ class WaitingService:
 
     async def waiting(self, query: FrozenModel, rules: ListingRules) -> WaitingReply:
         index = await self.reader.current()
-        return waiting_reply(index, listed(waiting_records(index), query, rules))
+        book = TicketBook(index)
+        on_live_tickets = [item for item in waiting_records(index) if waits_on_live_ticket(book, item)]
+        return waiting_reply(index, listed(on_live_tickets, query, rules))
 
     async def reply_target(self, record_id: str) -> ReplyTargetReply | None:
         return owner_target(await self.reader.current(), record_id)
+
+    async def decides(self, record_id: str) -> bool:
+        """Whether an owner reply would bind to the record: the reply guard's own rule, which the list's ticket rule never narrows."""
+        return owner_target(await self.reader.current(), record_id) is not None

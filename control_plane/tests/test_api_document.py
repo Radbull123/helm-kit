@@ -54,8 +54,12 @@ def fields_of_each_form(schemas: dict[str, Any], schema: dict[str, Any]) -> set[
     return {frozenset(resolved(schemas, member)["properties"]) for member in form.get("oneOf", [form])}
 
 
+# The decides read answers a plain no for an id memory does not hold, so it never answers 404.
+NEVER_MISSING_RECORD_PATHS = {"/api/waiting/decides/{record_id}"}
+
+
 def errors_a_route_can_answer(path: str) -> set[str]:
-    if "{record_id}" in path:
+    if "{record_id}" in path and path not in NEVER_MISSING_RECORD_PATHS:
         return RECORD_ROUTE_ERRORS
     return EVERY_ROUTE_ERRORS if path in UNQUERIED_PATHS else QUERY_ROUTE_ERRORS
 

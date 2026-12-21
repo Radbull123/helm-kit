@@ -423,6 +423,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/waiting/decides/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner Decides
+         * @description Whether an owner reply would bind to this record, listed in Waiting for you or not; an id memory does not hold is a plain no.
+         */
+        get: operations["owner_decides_api_waiting_decides__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -693,6 +713,14 @@ export interface components {
             /** Name */
             name: string;
             reload_failure: components["schemas"]["ReloadFailureReply"] | null;
+        };
+        /** OwnerDecidesReply */
+        OwnerDecidesReply: {
+            /**
+             * Decides
+             * @description Whether an owner reply would bind to the record, by the reply guard's own rule, whether or not Waiting for you lists it.
+             */
+            decides: boolean;
         };
         /** OwnerSessionReply */
         OwnerSessionReply: {
@@ -2592,6 +2620,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WaitingReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    owner_decides_api_waiting_decides__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerDecidesReply"];
                 };
             };
             /** @description Forbidden */

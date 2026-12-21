@@ -14,11 +14,12 @@ export type AnswerReply = Schemas['AnswerReply'];
 export type UnresolvedBrief = Schemas['BriefUnresolvedReply'];
 export type MemoryReply = Schemas['MemoryReply'];
 export type SettingsReply = Schemas['SettingsReply'];
+export type OwnerDecidesReply = Schemas['OwnerDecidesReply'];
 export type RecordKind = RecordRef['kind'];
 // The server's RecordSummary is a base class, which the document does not name; a related row and a record both are one.
 export type RecordSummary = Omit<RecordReply, 'sections' | 'answer' | 'related' | 'mentions' | 'acceptance_mentions' | 'prs' | 'checklist' | 'brief'>;
-// The owner's target read shares the record routes' path shape but is no collection of records.
-export type RecordApiPath = Exclude<Extract<keyof paths, `/api/${string}/{record_id}`>, `/api/owner/${string}`>;
+// The owner's target read and the waiting list's decides read share the record routes' path shape but are no collection of records.
+export type RecordApiPath = Exclude<Extract<keyof paths, `/api/${string}/{record_id}`>, `/api/owner/${string}` | `/api/waiting/${string}`>;
 export type RecordCollection = RecordApiPath extends `/api/${infer Collection}/{record_id}` ? Collection : never;
 export type CollectionReply = Schemas['CollectionReply'];
 // The query each listed collection documents, named from the generated document, so a parameter the API drops stops vue-tsc.
@@ -41,6 +42,8 @@ export type WaitingListQuery = NonNullable<paths['/api/waiting']['get']['paramet
 export interface Resource<Value> {
   readonly key: readonly unknown[];
   readonly load: (signal: AbortSignal) => Promise<ReplyOutcome<Value>>;
+  /** Set for a read that answers about one record: while another key loads, the last key's value is not shown in its place. */
+  readonly dropsPreviousValue?: boolean;
 }
 
 export function memoryResource(): Resource<MemoryReply> {
@@ -85,4 +88,11 @@ export function recordsResource(query: RecordListQuery): Resource<CollectionRepl
 
 export function waitingResource(query: WaitingListQuery): Resource<WaitingReply> {
   return { key: ['waiting', query], load: (signal) => api.GET('/api/waiting', { params: { query }, signal }) };
+}
+
+export function ownerDecidesResource(id: string): Resource<OwnerDecidesReply> {
+  return {
+    key: ['owner-decides', id], dropsPreviousValue: true,
+    load: (signal) => api.GET('/api/waiting/decides/{record_id}', { params: { path: { record_id: id } }, signal }),
+  };
 }

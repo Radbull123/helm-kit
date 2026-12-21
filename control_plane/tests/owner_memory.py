@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-VERDICT_ON = "D-T-9102"  # pending review and listed in the open digest: a verdict item in Waiting for you
+VERDICT_ON = "D-T-9102"  # pending review and listed in the open digest: a verdict item the reply guard binds to; Waiting for you hides it (no ticket)
 UNLISTED_DECISION = "D-T-9103"  # pending review, in no digest yet
 OWNER_QUESTION = "Q-billing-9101"
 OWNER_QUESTION_TITLE, OWNER_QUESTION_ASKED = "May the team send invoices by email?", "May we?"

@@ -746,6 +746,8 @@ def test_owner_log__when_an_owner_flow_is_carried_out__then_it_holds_no_secret_a
     assert [name for name, secret in {**flow.secrets, "words": OWNER_WORDS}.items() if secret in log_text] == []
 
 
+# Every record the target test replies to is hidden from this list, which owner_memory.py makes so by naming no ticket.
+WAITING_LIST = "/api/waiting"
 QUESTION_SECTION = "What the team would do"
 DECISION_SECTION = "Decision"
 
@@ -789,6 +791,7 @@ def test_owner_target__when_a_record_can_be_replied_to__then_it_names_the_bound_
     runner = ScriptedRunner()
     client = owner_client(owner_app(owner_project, runner=runner))
     login = log_in(client, time.time())
+    assert record_id not in {entry["record"]["id"] for entry in client.get(WAITING_LIST).json()["items"]}
 
     read = client.get(f"{TARGETS}/{record_id}", headers=login.headers())
     action = action_of(read.json(), login.csrf)
