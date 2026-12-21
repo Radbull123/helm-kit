@@ -1,5 +1,6 @@
-"""What reads the owner's status write back: `harness pane-log` and the digest list it as a pane write. A commit that only
-claims the pane's channel counts for nothing.
+"""What reads the owner's status write back: `harness pane-log` and the digest list it as a pane write, and `harness doctor` and
+`harness complete` count a feature it set done as done. A commit that only claims the pane's channel, or only carries a pane
+write's tag, counts for nothing.
 
 Every owner write here is made by the real `harness owner status`; a hand commit is made with git, as a person would.
 """
@@ -50,7 +51,7 @@ def hand_commit(project: Path, environ: Mapping[str, str], feature_id: str, to_s
 
 
 def hand_status_commit(project: Path, environ: Mapping[str, str], feature_id: str, to_status: str, from_status: str, trailers: str) -> str:
-    """A hand commit under the owner write's subject, with `trailers` claiming the pane's channel."""
+    """A hand commit under the owner write's subject, with `trailers` imitating a pane write's: the channel, the tag, both or neither."""
     return hand_commit(project, environ, feature_id, to_status, f"{MODULE}: {feature_id} status — {from_status} → {to_status}\n\nSet by hand.\n\n{trailers}\n")
 
 
@@ -107,17 +108,24 @@ def test_doctor__when_done_features_lack_review_and_evidence__then_only_those_th
 
 
 @pytest.mark.parametrize(
-    ("item", "shown"),
+    ("item", "owner_set_it", "exit_code", "shown"),
     [
-        pytest.param(FEATURE_ID, "done by the owner's status write", id="the feature"),
-        pytest.param(ITERATION, "features not done: []", id="its iteration, whose only feature it is"),
+        pytest.param(FEATURE_ID, True, 0, "done by the owner's status write", id="the feature the owner set done"),
+        pytest.param(ITERATION, True, 0, "features not done: []", id="its iteration, whose only feature the owner set done"),
+        pytest.param(FEATURE_ID, False, 1, "passes_review: false", id="the feature a hand edit set done"),
+        pytest.param(ITERATION, False, 1, f"features not done: ['{FEATURE_ID}']", id="its iteration, whose only feature a hand edit set done"),
     ],
 )
-def test_complete__when_the_owner_set_the_feature_done__then_the_feature_and_its_iteration_count_it_done(tmp_path, git_environ, item, shown):
+def test_complete__when_a_feature_is_done_without_review_and_evidence__then_only_the_owners_close_counts_for_it_and_its_iteration(
+    tmp_path, git_environ, item, owner_set_it, exit_code, shown
+):
     project = status_project(tmp_path, git_environ, "in_progress")
-    owner_set(project, git_environ, FEATURE_ID, "done", "in_progress")
+    if owner_set_it:
+        owner_set(project, git_environ, FEATURE_ID, "done", "in_progress")
+    else:
+        hand_commit(project, git_environ, FEATURE_ID, "done", "Roadmap tidied by hand.")
 
     completed = run_harness(project, git_environ, ["complete", MODULE, item])
 
-    assert completed.exit_code == 0, completed
+    assert completed.exit_code == exit_code, completed
     assert shown in completed.stdout, completed.stdout
