@@ -48,7 +48,7 @@ class TurnNotKept(FrozenModel):
 
 
 class TurnMayBeWritten(FrozenModel):
-    """A turn every attempt left unsettled: memory may or may not hold it, so only the page, read from HEAD, can say."""
+    """A turn an attempt left unsettled and no later attempt wrote: memory may or may not hold it, so only the page, read from HEAD, can say."""
 
     sentence: str
 
