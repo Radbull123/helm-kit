@@ -78,24 +78,25 @@ async def collected(client: ChatClient) -> TurnEnding:
 
 
 async def drained(client: ChatClient) -> None:
-    """After an interrupt the SDK's stream is read to its result, as the SDK asks, but never for longer than DRAIN_SECONDS."""
+    """After a deadline the session is interrupted and its stream read, for at most DRAIN_SECONDS; an interrupt the SDK fails on is not a crash."""
     with contextlib.suppress(TimeoutError):
         async with asyncio.timeout(DRAIN_SECONDS):
+            with contextlib.suppress(Exception):  # the SDK's control reply timeout is a plain Exception
+                await client.interrupt()
             async for _message in client.receive_response():
                 pass
 
 
 async def run_turn(client_factory: ChatClientFactory, options: ClaudeAgentOptions, turn: TurnInput, deadline_seconds: float) -> TurnEnding:
-    """A fresh client per turn and no session resumed, so the session can never hold a turn memory does not."""
+    """A fresh client per turn and no session resumed, so the session can never hold a turn memory does not. The deadline covers connect too."""
     client = client_factory(options)
     try:
-        await client.connect()
-        await client.query(user_message(turn))
         try:
             async with asyncio.timeout(deadline_seconds):
+                await client.connect()
+                await client.query(user_message(turn))
                 return await collected(client)
         except TimeoutError:
-            await client.interrupt()
             await drained(client)
             return TurnEnding(outcome=ChatOutcome(status="stopped", reason=NO_ANSWER_IN_TIME))
     finally:
