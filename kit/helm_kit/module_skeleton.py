@@ -111,12 +111,12 @@ def seed_schema_version(text: str) -> str | None:
     if not lines or lines[0].rstrip() != FRONT_MATTER_FENCE:
         return None
     after_opening_fence = lines[1:]
-    closing_fence = next(
+    closing_fence_index = next(
         (position for position, line in enumerate(after_opening_fence) if line.rstrip() == FRONT_MATTER_FENCE), None
     )
-    if closing_fence is None:
+    if closing_fence_index is None:
         return None
-    for line in after_opening_fence[:closing_fence]:
+    for line in after_opening_fence[:closing_fence_index]:
         key, separator, value = line.partition(":")
         if separator and key == SCHEMA_VERSION_KEY:
             version = value.split(VERSION_COMMENT_MARK)[0].strip().strip("\"'")
