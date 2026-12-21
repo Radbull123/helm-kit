@@ -6962,9 +6962,10 @@ class DoctorRun:
         repair for it."""
         root = self.memory.root / CONVERSATIONS_FOLDER
         folders = sorted(path.name for path in root.iterdir() if path.is_dir()) if root.is_dir() else []
-        loaded_ids = {record.record_id for record in records}  # the records load already read: a malformed one is reported there, not parsed again here
+        record_folders = [*self.memory.question_dirs, self.memory.escalations_dir, self.memory.decisions_dir]
+        record_ids = {path.stem for folder in record_folders if folder.is_dir() for path in folder.glob("*.md")}  # by file name, unparsed: an unreadable record is reported by load, and is still in the memory
         for record_id in folders:
-            if record_id not in loaded_ids:
+            if record_id not in record_ids:
                 self.problem(f"{CONVERSATIONS_FOLDER}/{record_id}/ holds conversations of {record_id}, which is not in the memory; restore the record from git history, or move the folder out of the memory")
         try:
             repo_root = memory_repo_root(self.memory.root)

@@ -64,9 +64,10 @@ def test_doctor__when_a_record_with_a_conversation_folder_is_malformed__then_it_
     malformed = {**conversations_of(QUESTION_ID, [NEWEST_STAMP]), RECORD_FILE: "---\nid: Q-billing-0001\nno closing line\n"}
     project = conversation_project(tmp_path, git_environ, malformed)
 
-    findings = doctor_lines(project, git_environ, lambda line: RECORD_FILE in line)
+    printed = doctor_lines(project, git_environ, lambda line: True)
 
-    assert any(line.startswith("PROBLEM ") and line.split(RECORD_FILE, 1)[1].startswith(":") for line in findings), findings  # the load's own sentence
+    assert any(line.startswith("PROBLEM ") and line.split(RECORD_FILE, 1)[1].startswith(":") for line in printed if RECORD_FILE in line), printed  # the load's own sentence
+    assert not any("not in the memory" in line for line in printed), printed  # the record is in the memory, unreadable
 
 
 def test_doctor__when_git_cannot_read_one_records_conversations__then_that_record_is_reported_and_a_later_leftover_still_is(tmp_path, git_environ):
