@@ -98,6 +98,9 @@ async def answer(turn: TurnInput, chat_dir: Path, options: ClaudeAgentOptions, c
     try:
         ending = await run_turn(client_factory, options, turn, deadline_seconds)
     except Exception:  # ClaudeSDKError, or anything else a session raises: that turn fails, and the loop goes on to the next
+        running = asyncio.current_task()
+        if running is not None and running.cancelling():
+            raise  # a cleanup error raised while the worker stops, by the SDK's connect say, must not turn the stop into a failed turn
         ending = failed(COULD_NOT_RUN, [])
     line = TurnLogLine(at=utc_text(time.time()), turn_id=turn.turn_id, status=ending.outcome.status, offered_tools=ending.offered_tools,
                        model=options.model or CHAT_MODEL, duration_ms=round((time.monotonic() - started) * MILLISECONDS_PER_SECOND))

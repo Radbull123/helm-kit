@@ -274,15 +274,31 @@ def test_chat_worker__when_a_session_raises_an_error_no_ending_names__then_that_
     assert ((first.status, COULD_NOT_RUN in (first.reason or "")), (second.status, second.text)) == (("failed", True), ("answered", ANSWER))
 
 
-def test_chat_worker__when_it_is_stopped_while_a_session_s_disconnect_fails__then_it_stops_and_answers_nothing_for_that_turn(tmp_path):
+class ConnectCleanupFails(ScriptedChatClient):
+    """A session still connecting when the worker is stopped: its connect cleans up and fails, as the SDK's does when its own
+    disconnect raises, so an Exception comes out in place of the cancellation."""
+
+    def __init__(self) -> None:
+        super().__init__([])
+        self.connecting = False
+
+    async def connect(self) -> None:
+        self.connecting = True
+        try:
+            await asyncio.Event().wait()
+        except BaseException:
+            raise RuntimeError("the session's pipe is already closed") from None
+
+
+def test_chat_worker__when_it_is_stopped_while_a_session_s_connect_cleanup_fails__then_it_stops_and_answers_nothing_for_that_turn(tmp_path):
     chat_dir = tmp_path / "state" / CHAT_FOLDER
     (chat_dir / QUEUE_FOLDER).mkdir(parents=True)
-    client = ScriptedChatClient(INIT_ONLY, hangs=True, disconnect_error=RuntimeError("the session's pipe is already closed"))
+    client = ConnectCleanupFails()
     options = chat_options(chat_dir / "chat-claude", "the chat's role")
 
     async def scenario() -> None:
         answering = asyncio.create_task(answer(TURN, chat_dir, options, lambda chosen: client, WORKER_DEADLINE_SECONDS))
-        await eventually(lambda: client.interrupted is not None, HOLD_SECONDS, "the session connected")
+        await eventually(lambda: client.connecting, HOLD_SECONDS, "the session started to connect")
         answering.cancel()
         with contextlib.suppress(asyncio.CancelledError, RuntimeError):
             await answering
