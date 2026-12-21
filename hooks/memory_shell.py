@@ -3,8 +3,13 @@
 Heredoc bodies are dropped as data. A << inside quotes ('…', "…", $'…') or after a # comment is text, not a
 heredoc. A comment is a # that starts a word outside quotes; it is cut out up to its newline before the
 lexer runs, so it never hides the next line, and a # inside a word (${x#y}, $#, a URL #fragment, a#b)
-stays part of that word. This is not a shell parser:
-command substitution, bash -c strings and variables other than $HOME are not followed.
+stays part of that word.
+
+A command handed to another shell is followed NESTED_COMMAND_DEPTH levels deep, so a guard judges what that
+shell will run: the string after sh -c or bash -c (any of SHELL_PROGRAMS), eval's words, env -S's string, a
+heredoc or here-string a shell reads, and a quoted string piped into a shell. This is not a shell parser, and
+four forms are known gaps it does not follow: a command in backticks, a command substitution inside double
+quotes ("$(…)"), an unquoted pipe into a shell (echo harness decide … | sh), and variables other than $HOME.
 """
 
 from __future__ import annotations
