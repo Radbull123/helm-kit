@@ -8,7 +8,14 @@ const HTTP_NOT_FOUND = 404;
 
 export type ApiProblem =
   | { readonly kind: 'not-found' }
-  | { readonly kind: 'refused'; readonly status: number; readonly reason?: string; readonly detail?: string }
+  | {
+      readonly kind: 'refused';
+      readonly status: number;
+      readonly reason?: string;
+      readonly detail?: string;
+      readonly refusal?: string;
+      readonly currentStatus?: string;
+    }
   | { readonly kind: 'server-down' };
 
 export type ReplyResult<Value> = { readonly ok: true; readonly value: Value } | { readonly ok: false; readonly problem: ApiProblem };

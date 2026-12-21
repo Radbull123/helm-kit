@@ -1,7 +1,7 @@
 // What the owner screens say when the API refuses: one sentence per refusal reason, each naming what to do next, written here and
 // not by the server; the unlock sentences are the ones the old server unlock page wrote.
-import type { ApiProblem } from '../api/client';
-import type { ReplyTargetReply } from '../api/owner';
+import type { ApiProblem, ReplyResult } from '../api/client';
+import type { CliResult, ReplyTargetReply, StatusMove } from '../api/owner';
 import { problemSentence } from '../api/problems';
 import type { components } from '../api/types.gen';
 import type { ClosedReason, ReplyChoice } from './replyOffer';
@@ -98,4 +98,32 @@ export function bindingLine(target: ReplyTargetReply): string {
   const digest = target.digest_day === null ? '' : ` Digest ${target.digest_day}.`;
   return `Your answer binds to the "${target.bound_section}" text of ${target.bound_id}, version ${target.rec_tag}. `
     + `If that text changes before you confirm, the write is refused and you see the new text.${digest}`;
+}
+
+export function statusWords(status: string): string {
+  return status.replaceAll('_', ' ');
+}
+
+export interface MoveLine {
+  readonly text: string;
+  readonly alert: boolean;
+}
+
+export const MOVE_UNKNOWN_LINE = 'The Control Plane did not finish, so this move may have landed. The page now shows what memory holds.';
+// What the CLI answers when roadmap.json changed between its read and its write.
+const BUSY_LINE = `Memory was being written at the same moment. ${NOTHING_WRITTEN_LINE} Try again.`;
+
+/** The first rule that matches decides: written, then outcome unknown, then the CLI's refusal kind, then the refusal's own sentence. */
+export function moveLine(move: StatusMove, outcome: ReplyResult<CliResult>, ownerOrigin: string): MoveLine {
+  if (outcome.ok && outcome.value.status === 'written') {
+    return { text: `${move.feature_id} moved from ${statusWords(move.from_status)} to ${statusWords(move.to)}.`, alert: false };
+  }
+  if (outcome.ok || leavesOutcomeUnknown(outcome.problem)) return { text: MOVE_UNKNOWN_LINE, alert: true };
+  const problem = outcome.problem;
+  if (problem.kind === 'refused' && problem.refusal === 'stale') {
+    const now = statusWords(problem.currentStatus ?? '');
+    return { text: `${move.feature_id} is now ${now}: someone moved it after this page loaded. ${NOTHING_WRITTEN_LINE}`, alert: true };
+  }
+  if (problem.kind === 'refused' && problem.refusal === 'busy') return { text: BUSY_LINE, alert: true };
+  return { text: refusalSentence(problem, ownerOrigin), alert: true };
 }
