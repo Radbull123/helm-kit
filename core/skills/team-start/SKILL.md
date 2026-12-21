@@ -85,7 +85,7 @@ When the session start context says "Automatic compaction under the hand-off rul
 - Each new `answered` or `corrected` file gets its `qa.md` block through the CLI, never by hand: `harness qa <m> <Q-id or old D-id>`.
 - A feature status change (`pending → in_progress`, `→ blocked`) goes through the CLI only: `harness feature <m> <id> --status <status>`. Never edit it in `roadmap.json`.
 - Then start the next feature under the naming convention.
-- Questions go up the chain (§11). A worker reports its question to its lead and writes no question file. A team lead follows the `ask-desk` skill: it searches principles, active decisions and `qa.md` first and asks Helm with `harness ask <m> …` only when no active decision fits. A top-level session with no lead asks the owner.
+- Questions go up the chain (§11). A worker reports its question to its lead and writes no question file. A team lead follows the `ask-desk` skill: it researches first, decides by default and records the choice, and asks Helm with `harness ask <m> …` only a critical pivot, security or irreversible data, or an authorization. A top-level session with no lead asks the owner.
 
 ## How a lead works
 These hold for every lead, in every module, for the whole session. Nobody has to remind you.
