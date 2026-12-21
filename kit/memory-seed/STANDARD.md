@@ -112,10 +112,10 @@ Every record file the CLI writes is Markdown with YAML frontmatter. The frontmat
 | `provenance` | `user-confirmed` (a person decided or confirmed it) · `observed` (read from a source) · `hypothesis` (unverified; never promoted without a new record) | yes |
 | `why` | 1–2 sentences: why this write, in what scope. Belongs to this write only | no |
 | `source` | Where it came from: chat and date, meeting timestamp, file, PR | no |
-| `bottom_line` | A short plain-language summary a person reads first: 1–3 sentences of at most 300 characters, the verdict first, readable without opening any other record (D-T-0215) | no |
 | `meeting` | The meeting the record comes from, as `<dump path>#<hh:mm:ss>`: a meeting dump folder or transcript and one timestamp. The CLI refuses any other form | no |
 | `supersedes` | Id of the record this one corrects (a decision uses a list, 6.1) | corrections only |
 | `legacy_ids` | Old ids of a migrated record, as `<task>/<old id>` plus any other old name (`["<old-task>/D-001"]`) | migrated records |
+| `bottom_line` | A short plain-language summary a person reads first: 1–3 sentences of at most 300 characters, the verdict first, readable without opening any other record (D-T-0215) | no |
 
 - A migrated record copies `recorded_at`, `recorded_by`, `provenance`, `why` and `source` unchanged from the old record's latest revision. Only `legacy_ids` and the commit message name the migration.
 - A record body starts with `# <id> · <short title>`; a draft RFC uses `# draft-<name> · <short title>`. Evidence and action records need no body, and outbox files need no title.
@@ -210,8 +210,7 @@ Envelope without `id` (the file name is its key). Files are never edited; a late
 - Top level: `schema_version` · `module` · `feature_prefix` · `summary` (short "Where we are" text) · `iterations[]` · `features[]`.
 - Iteration: `id` · `goal` · `done_when` (one sentence, an observable outcome) · `acceptance` (optional) · `artifact_rev` (required when `acceptance` exists) · `legacy_ids` (optional; may be a bare task name, `["<old-task>"]`).
 - Feature: `id` · `iteration` · `title` · `status` (`pending` · `in_progress` · `blocked` · `done` · `retired`) · `priority` (integer, 1 runs first) · `depends_on` (feature ids) · `parallel_with` (feature ids) · `acceptance` · `decision_refs` · `passes_review` (bool) · `artifact_rev` · `legacy_ids`.
-- A feature may carry `bottom_line`, with the meaning given in section 5 (D-T-0215).
-- Optional on a feature (absent means none; the CLI never writes an empty `labels` or a null `severity` or `brief`): `labels` (lower-case words or kebab-case words such as `control-plane`, suggested from use by `harness labels`) · `severity` (`critical` · `major` · `minor` · `trivial`: the technical impact of a defect on the system's functionality and stability, kept apart from `priority`, the business urgency) · `brief` (`modules/<m>/domain/<file>.md#<feature id>`: where the feature's brief lives, §6.9).
+- Optional on a feature (absent means none; the CLI never writes an empty `labels` or a null `severity` or `brief`): `labels` (lower-case words or kebab-case words such as `control-plane`, suggested from use by `harness labels`) · `severity` (`critical` · `major` · `minor` · `trivial`: the technical impact of a defect on the system's functionality and stability, kept apart from `priority`, the business urgency) · `brief` (`modules/<m>/domain/<file>.md#<feature id>`: where the feature's brief lives, §6.9) · `bottom_line` (section 5).
 - Each `acceptance` item is `"<AC-id>: <text>"`. The iteration holds the AC set its features share; a feature repeats verbatim (same id, same text) each of those ACs it delivers, and may also carry items of its own, whose ids its iteration does not hold, added under the owner's decision that names the feature (`harness feature <m> <id> --acceptance "<AC-id>: <text>" --decision <D-id>`). Every id stays unique in the module (§4).
 - `artifact_rev` is the SHA of the repo the item changes (the project's main repository for a product module, the memory repository for helm), set by the CLI when evidence is written: on every feature and iteration whose `acceptance` holds the evidence's criterion.
 - Reserved, optional (Phase 3): `initiative`, `weight` (`S`·`M`·`L`·`XL`), `window {start, end}`, `outcome`.
