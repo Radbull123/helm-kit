@@ -4,10 +4,11 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Router } from 'vue-router';
 import App from '../App.vue';
-import type { ChatReadReply } from '../api/chat';
+import type { ChatReadReply, ChatTurnReply } from '../api/chat';
 import type { PagePlace } from '../owner/ownerOrigin';
 import {
-  buttonNamed, LOCKED, ok, OWNER_PLACE, paramsSentTo, screenSetup, scriptApi, UNLOCKED, WRITES_ON, type ScriptedReply, type SentCall,
+  buttonNamed, heldReply, LOCKED, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, UNLOCKED, WRITES_ON, type ScriptedReply,
+  type SentCall,
 } from '../owner/screenRuns';
 import ChatPanel from './ChatPanel.vue';
 
@@ -77,4 +78,66 @@ test.each([[1, 'true'], [2, 'false']])('chatPanel__when_toggled_%i_times_and_the
   const reloaded = mount(ChatPanel, { global: (await screenSetup('/', OWNER_PLACE)).global });
 
   expect(reloaded.get('aside > button').attributes('aria-expanded')).toBe(expanded);
+});
+
+const CHAT_TURN = 'POST /api/owner/chat/{record_id}/turns';
+const WORDS = 'And the unpaid ones?';
+const ANSWER = 'Only after a reminder.';
+const PENDING = 'The session is answering';
+const WRITTEN = {
+  turn_id: '3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7', status: 'answered', reason: null, commit: 'c0ffee1',
+  conversation: { path: `conversations/${QUESTION_X}/20261215T090000Z.md`, text: `${EARLIER}${WORDS}\n\n${ANSWER}\n\n`, size_bytes: 1 },
+} satisfies ChatTurnReply;
+const TURN_RUNNING_DETAIL = 'another turn of this chat is still running; send this one when its answer is in';
+const NOT_WRITTEN_DETAIL = 'not written: no record Q-billing-9101 in the memory; nothing was kept, send it again';
+const NOT_WRITTEN: ScriptedReply = {
+  status: 502, body: { type: 'about:blank', title: 'Bad Gateway', status: 502, reason: 'not written', detail: NOT_WRITTEN_DETAIL, reply: ANSWER },
+};
+const MAY_BE_WRITTEN_DETAIL = "this turn may have been written: memory did not answer; open this record's page to see what memory holds before you send it again";
+const MAY_BE_WRITTEN: ScriptedReply = {
+  status: 502, body: { type: 'about:blank', title: 'Bad Gateway', status: 502, detail: MAY_BE_WRITTEN_DETAIL },
+};
+
+function composer(panel: VueWrapper): HTMLTextAreaElement {
+  return panel.get('textarea').element as HTMLTextAreaElement;
+}
+
+async function sendWords(panel: VueWrapper): Promise<void> {
+  await vi.waitFor(() => expect(panel.text()).toContain('Shall we email invoices?'));
+  await panel.get('textarea').setValue(WORDS);
+  await buttonNamed(panel, 'Send').trigger('click');
+}
+
+test('chatPanel__when_a_turn_is_sent__then_a_pending_line_shows_until_the_conversation_memory_wrote_replaces_it', async () => {
+  const written = heldReply(ok(WRITTEN));
+  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: written.reply });
+
+  await sendWords(panel);
+  await vi.waitFor(() => expect(panel.text()).toContain(PENDING));
+  written.release();
+
+  await vi.waitFor(() => expect(panel.text()).toContain(ANSWER));
+  expect([panel.text().includes(PENDING), composer(panel).value]).toEqual([false, '']);
+});
+
+test.each<[string, ScriptedReply, string, string | null]>([
+  ['another turn is running', refusedFor(409, 'turn running', TURN_RUNNING_DETAIL), TURN_RUNNING_DETAIL, null],
+  ['memory did not take it', NOT_WRITTEN, NOT_WRITTEN_DETAIL, ANSWER],
+])('chatPanel__when_the_turn_is_refused_because_%s__then_it_says_why_and_gives_the_words_back', async (_case, reply, says, unkept) => {
+  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: reply });
+
+  await sendWords(panel);
+  await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
+
+  expect([panel.get('[role="alert"]').text(), composer(panel).value, unkept === null || panel.text().includes(`Not kept: ${unkept}`)])
+    .toEqual([says, WORDS, true]);
+});
+
+test('chatPanel__when_the_turn_may_have_been_written__then_it_says_so_in_the_servers_words_and_not_that_it_was_refused', async () => {
+  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: MAY_BE_WRITTEN });
+
+  await sendWords(panel);
+  await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
+
+  expect([panel.get('[role="alert"]').text(), panel.text().includes('Not kept')]).toEqual([MAY_BE_WRITTEN_DETAIL, false]);
 });
