@@ -432,6 +432,11 @@ STATUS_MOVE = "{from_status} → {to_status}"
 STATUS_TRAILER_KEY = "Status"
 STATUS_REASON = "{owner}'s status change in the control plane (STANDARD section 6.10)."
 STATUS_ECHO = "Recorded via control plane: {feature_id} {move}"
+STALE_STATUS = "{feature_id} is {current}, not {shown}: it changed after the page showed it; reload and choose again"
+# The refusal kinds a page acts on without reading the reason: the status moved, or another writer was in the file.
+STALE_REFUSAL = "stale"
+BUSY_REFUSAL = "busy"
+OTHER_REFUSAL = "other"
 CONVERSATIONS_FOLDER = "conversations"
 CONVERSATIONS_SECTION = "Conversations"
 CONVERSATION_STEP = "converse"
@@ -5879,8 +5884,12 @@ def run_owner(memory: Memory, request: OwnerRequest) -> OwnerResult:
         return result
 
 
-def refused_owner_result(refusal: SystemExit, rec_tag: str = "") -> OwnerResult:
-    return OwnerResult("refused", rec_tag, reason=refusal_text(refusal), current_rec_tag=getattr(refusal, "current_tag", ""))
+def refused_owner_result(refusal: SystemExit, rec_tag: str = "", refusal_kind: str = "") -> OwnerResult:
+    """A refusal as the page reads it; a status write's own kind and status, when it named them, win over `refusal_kind`."""
+    return OwnerResult(
+        "refused", rec_tag, reason=refusal_text(refusal), current_rec_tag=getattr(refusal, "current_tag", ""),
+        current_status=getattr(refusal, "current_status", ""), refusal=getattr(refusal, "refusal_kind", refusal_kind),
+    )
 
 
 def print_owner_result(result: OwnerResult, as_json: bool) -> int:
@@ -5898,14 +5907,15 @@ def print_owner_result(result: OwnerResult, as_json: bool) -> int:
 def run_owner_command(argv: list[str]) -> int:
     """The proof is checked before the arguments are parsed and before any record is read."""
     as_json = "--json" in argv[1:]
+    refusal_kind = OTHER_REFUSAL if argv[1:2] == [STATUS_ACTION] else ""  # answer, verdict and converse carry no kind
     if PROJECT.problem:
-        return print_owner_result(OwnerResult("refused", reason=PROJECT.problem), as_json)
+        return print_owner_result(OwnerResult("refused", reason=PROJECT.problem, refusal=refusal_kind), as_json)
     check = OwnerProofCheck(owner_key(os.environ, WORKSPACE_ROOT / ENV_FILE_NAME), int(time.time()))
     problem = check.problem(os.environ.get(OWNER_PROOF_ENV), argv[1:])
     for secret_name in (OWNER_KEY_NAME, OWNER_PROOF_ENV):
         os.environ.pop(secret_name, None)
     if problem:
-        return print_owner_result(OwnerResult("refused", reason=problem), as_json)
+        return print_owner_result(OwnerResult("refused", reason=problem, refusal=refusal_kind), as_json)
     args = build_parser().parse_args(argv)
     try:
         if args.owner_action == CONVERSE_ACTION:
@@ -5918,24 +5928,45 @@ def run_owner_command(argv: list[str]) -> int:
     except SystemExit as refusal:
         if not isinstance(refusal.code, str):
             raise
-        return print_owner_result(refused_owner_result(refusal, getattr(args, "rec_tag", "")), as_json)
+        return print_owner_result(refused_owner_result(refusal, getattr(args, "rec_tag", ""), refusal_kind), as_json)
 
 
 # ---------------------------------------------------------------- harness owner status
+
+
+class StatusRefused(SystemExit):
+    """A status write refused with the kind the page chooses its sentence by, and the status the CLI read under its lock."""
+
+    def __init__(self, reason: str, kind: str, current_status: str) -> None:
+        super().__init__(f"{REFUSED_PREFIX}{reason}")
+        self.refusal_kind = kind
+        self.current_status = current_status
+
+
+def refuse_unknown_status(args: argparse.Namespace) -> None:
+    """Both status words are checked before any record is read."""
+    for flag, word in (("--to", args.to_status), ("--from", args.from_status)):
+        if word not in FEATURE_STATUSES:
+            raise refuse(f"{flag} {word!r} is not a feature status; use one of {', '.join(FEATURE_STATUSES)}")
 
 
 def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
     """The owner's status write (STANDARD §6.10): any status to any status, one commit, with no review, evidence or decision.
 
     A preview takes no lock, as `run_owner`'s: it writes nothing."""
+    refuse_unknown_status(args)
     with nullcontext() if args.dry_run else memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
         module = memory.require_module(args.module)
+        planned_text = disk_text(memory.module_dir(module) / ROADMAP_FILE_NAME)  # read before it is parsed, so a change between the two reads trips the guard
         roadmap = memory.roadmap(module)
-        planned_text = roadmap.path.read_text()
         feature = roadmap.feature(args.feature_id)
         if feature is None:
             raise refuse(f"unknown feature {args.feature_id} in modules/{module}/roadmap.json")
         current = str(feature.get("status"))
+        if current != args.from_status:
+            raise StatusRefused(STALE_STATUS.format(feature_id=args.feature_id, current=current, shown=args.from_status), STALE_REFUSAL, current)
+        if args.to_status == current:
+            raise StatusRefused(f"{args.feature_id} is already {current}; nothing to change", OTHER_REFUSAL, current)
         move = STATUS_MOVE.format(from_status=current, to_status=args.to_status)
         feature["status"] = args.to_status
         source = f"{PANE_SOURCE_PREFIX}; {utc_now()}"
@@ -5948,7 +5979,14 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
         step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(roadmap.path)], {roadmap.path: planned_text})
         if args.dry_run:
             return OwnerResult("preview", preview=OwnerPreview(f"{args.feature_id} {move}", "", step.files, source), current_status=current)
-        written = write_owner_step(memory, step)
+        try:
+            written = write_owner_step(memory, step)
+        except OwnerStopped as failure:
+            raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, current) from None
+        except (GitFailure, GitNotFound) as failure:
+            raise StatusRefused(f"git failed before the status was written: {failure}; nothing was written", OTHER_REFUSAL, current) from None
+        except SystemExit as refusal:
+            raise StatusRefused(refusal_text(refusal), OTHER_REFUSAL, current) from None
         return OwnerResult("written", records=[written], echo=STATUS_ECHO.format(feature_id=args.feature_id, move=move), current_status=args.to_status)
 
 
@@ -7699,7 +7737,7 @@ def build_parser() -> argparse.ArgumentParser:
     owner_actions = owner_cmd.add_subparsers(dest="owner_action", required=True)
     owner_flags = argparse.ArgumentParser(add_help=False)
     owner_flags.add_argument("--dry-run", action="store_true", help="check everything and print what would be written; writes nothing")
-    owner_flags.add_argument("--json", action="store_true", help="print one JSON object (status, records, commits, released, answered, echo, reason, preview)")
+    owner_flags.add_argument("--json", action="store_true", help="print one JSON object (status, records, commits, released, answered, echo, reason, preview, current_status, refusal)")
     owner_options = argparse.ArgumentParser(add_help=False, parents=[owner_flags])
     owner_options.add_argument("--rec-tag", required=True, help="the rec:<8 hex> tag the page showed; refused when the bound text changed since")
     owner_options.add_argument("--words", default="", help=f"the owner's own words, at most {MAX_OWNER_WORDS} characters; none for approve and ok")

@@ -284,16 +284,21 @@ def run_converse(
     argv_tokens = converse_tokens(record_id, turn_id, digest_of(block) if body_sha256 is None else body_sha256, when, new, title)
     stdin_path = project.parent / STDIN_FILE
     stdin_path.write_bytes(block.encode() if isinstance(block, str) else block)
-    base = {**environ, **(command_environ or {})}
-    if path_first is not None:
-        base["PATH"] = f"{path_first}:{base['PATH']}"
-    command = [
-        "sh", "-c", 'exec "$@" < "$0"', str(stdin_path),
-        sys.executable, "-S", str(project / "harness" / "bin" / "harness.py"), "owner", *argv_tokens, "--json", *(["--dry-run"] if dry_run else []),
-    ]
+    base = with_path_first({**environ, **(command_environ or {})}, path_first)
+    command = ["sh", "-c", 'exec "$@" < "$0"', str(stdin_path), *owner_command(project, argv_tokens, dry_run)]
     finished = ToolRunner(base).run(command, cwd=project, extra_environ=owner_call_environ(argv_tokens if signed is None else signed, with_proof, proof_age_seconds))
     assert allow_traceback or "Traceback" not in finished.stderr, finished.stderr
     return reply_of(finished)
+
+
+def owner_command(project: Path, tokens: Sequence[str], dry_run: bool) -> list[str]:
+    """The real `harness owner <tokens> --json` command line, started by the interpreter and script the project holds."""
+    return [sys.executable, "-S", str(project / "harness" / "bin" / "harness.py"), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
+
+
+def with_path_first(environ: Mapping[str, str], path_first: Path | None) -> dict[str, str]:
+    """The environment with `path_first`, when there is one, ahead of the rest of PATH, for a git stand-in."""
+    return {**environ, **({"PATH": f"{path_first}:{environ['PATH']}"} if path_first is not None else {})}
 
 
 def owner_call_environ(signed: Sequence[str], with_proof: bool = True, proof_age_seconds: float = 0.0) -> dict[str, str]:
@@ -325,9 +330,8 @@ def run_owner_status(
     words it signs, in the order the Control Plane signs them. `path_first` puts a folder before the rest of PATH, for a
     git stand-in. A traceback fails the run."""
     tokens = ["status", MODULE, feature_id, f"--to={to_status}", f"--from={from_status}"]
-    base = {**environ, **({"PATH": f"{path_first}:{environ['PATH']}"} if path_first is not None else {})}
-    command = [sys.executable, "-S", str(project / "harness" / "bin" / "harness.py"), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
-    finished = ToolRunner(base).run(command, cwd=project, extra_environ=owner_call_environ(tokens, with_proof))
+    command = owner_command(project, tokens, dry_run)
+    finished = ToolRunner(with_path_first(environ, path_first)).run(command, cwd=project, extra_environ=owner_call_environ(tokens, with_proof))
     assert "Traceback" not in finished.stderr, finished.stderr
     return reply_of(finished)
 

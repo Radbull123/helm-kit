@@ -11,6 +11,7 @@ import pytest
 
 from kit.tests.conversation_runs import (
     FEATURE_ID,
+    git_shim,
     head_sha,
     memory_of,
     memory_tree,
@@ -18,7 +19,7 @@ from kit.tests.conversation_runs import (
     status_project,
 )
 from kit.tests.helm_kit_runs import git_lines
-from kit.tests.roadmap_runs import MODULE, feature_of, memory_commit_count
+from kit.tests.roadmap_runs import MODULE, feature_of, memory_commit_count, roadmap_path
 
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
 
@@ -60,5 +61,63 @@ def test_owner_status__when_it_is_a_dry_run__then_it_previews_the_move_and_write
     assert (previewed.result.exit_code, previewed.status, previewed.answer.get("current_status")) == (0, "preview", "in_progress"), previewed
     shown = {name: value for name, value in previewed.answer["preview"].items() if name != "source"}
     assert shown == {"statement": f"{FEATURE_ID} in_progress → done", "answer": "", "files": [ROADMAP_FILE]}
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before
+
+
+@pytest.mark.parametrize(
+    ("status_then", "sent_before", "status_now"),
+    [
+        pytest.param("blocked", False, "blocked", id="someone moved it after the page loaded"),
+        pytest.param("in_progress", True, "done", id="the same move sent twice"),
+    ],
+)
+def test_owner_status__when_from_is_not_the_status_now__then_nothing_is_written_and_the_refusal_is_stale_naming_the_status_now(
+    tmp_path, git_environ, status_then, sent_before, status_now
+):
+    project = status_project(tmp_path, git_environ, status_then)
+    if sent_before:
+        assert run_owner_status(project, git_environ, FEATURE_ID, "done", "in_progress").status == "written"
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+
+    refused = run_owner_status(project, git_environ, FEATURE_ID, "done", "in_progress")
+
+    assert (refused.result.exit_code, refused.status, refused.answer.get("refusal"), refused.answer.get("current_status")) == (1, "refused", "stale", status_now), refused
+    assert all(named in refused.reason for named in (FEATURE_ID, f"is {status_now}", "not in_progress", "reload")), refused.reason
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before
+
+
+FAILING_HEAD = '[ "$3 $4" = "rev-parse HEAD" ] && echo "fatal: the stand-in git cannot read HEAD" >&2 && exit 128'  # a broken memory repository
+
+
+@pytest.mark.parametrize(
+    ("feature_id", "to_status", "setup", "named", "status_now"),
+    [
+        pytest.param(FEATURE_ID, "done", {"with_proof": False}, "owner proof missing", "", id="no proof, refused before the arguments are read"),
+        pytest.param("BIL-099", "done", {}, "unknown feature BIL-099", "", id="an unknown feature"),
+        pytest.param(FEATURE_ID, "in_progress", {}, "already in_progress; nothing to change", "in_progress", id="the status it already has"),
+        pytest.param(FEATURE_ID, "finished", {}, "--to 'finished' is not a feature status", "", id="a word that is no status"),
+        pytest.param(FEATURE_ID, "done", {"hand_edit": True}, "holds an uncommitted hand edit", "in_progress", id="an uncommitted hand edit in the roadmap"),
+        pytest.param(FEATURE_ID, "done", {"git_shim": FAILING_HEAD}, "git failed before the status was written", "in_progress", id="git fails before the write"),
+        pytest.param(FEATURE_ID, "done", {"git_first": ["checkout", "--quiet", "-b", "scratch"]}, "is on scratch, not main", "in_progress", id="git refuses the commit"),
+    ],
+)
+def test_owner_status__when_it_is_refused_for_any_other_reason__then_it_prints_one_json_line_with_the_refusal_other_and_writes_nothing(
+    tmp_path, git_environ, feature_id, to_status, setup, named, status_now
+):
+    project = status_project(tmp_path / "memory", git_environ, "in_progress")
+    if "git_first" in setup:
+        git_lines(memory_of(project), git_environ, *setup["git_first"])
+    if setup.get("hand_edit"):  # an uncommitted edit, which a CLI write would sweep into its own commit
+        roadmap_path(project).write_text(roadmap_path(project).read_text().replace('"Invoices."', '"Invoices, edited by hand."'))
+    path_first = git_shim(tmp_path / "shim", git_environ, setup["git_shim"]) if "git_shim" in setup else None
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+
+    refused = run_owner_status(project, git_environ, feature_id, to_status, "in_progress", with_proof=setup.get("with_proof", True), path_first=path_first)
+
+    assert len(refused.result.stdout.splitlines()) == 1, refused
+    assert (refused.result.exit_code, refused.status, refused.answer.get("refusal"), refused.answer.get("current_status")) == (1, "refused", "other", status_now), refused
+    assert named in refused.reason, refused.reason
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
