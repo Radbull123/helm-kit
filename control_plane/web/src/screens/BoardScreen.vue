@@ -31,6 +31,8 @@ const { rows, facets, problem } = useCountedList((query) => collectionResource('
 const notFound = computed(() => memory.value !== undefined && !memory.value.modules.includes(props.module));
 const { canWrite } = useOwnerSession();
 const { running, line, move } = useStatusMoves();
+// The board's route is reused when only the module changes, so a move's outcome shows here only for the module it was for.
+const shownLine = computed(() => (line.value?.module === props.module ? line.value : undefined));
 const columns = computed(() => columnsOf(placedTasks(rows.value ?? [], running.value), chosen.value.retired));
 const toolbar = computed(() => boardToolbar(props.module, chosen.value, facets.value.iteration, facets.value.label));
 const dragged = ref<RecordReply>();
@@ -103,8 +105,8 @@ watch([columns, running], () => {
           <Tool v-for="(chip, position) in row.chips" :key="position" :text="chip.text" :to="chip.href" :active="chip.active" :count="chip.count" />
         </ToolRow>
       </Toolbar>
-      <p v-if="line?.alert" role="alert" class="m-0 mb-2 text-ink">{{ line.text }}</p>
-      <p class="sr-only" aria-live="polite">{{ line && !line.alert ? line.text : '' }}</p>
+      <p v-if="shownLine?.alert" role="alert" class="m-0 mb-2 text-ink">{{ shownLine.text }}</p>
+      <p class="sr-only" aria-live="polite">{{ shownLine && !shownLine.alert ? shownLine.text : '' }}</p>
       <div ref="columnsBox" class="flex items-start gap-[18px] overflow-x-auto pb-2">
         <section v-for="column in columns" :key="column.status" :aria-label="column.status" class="flex flex-[0_0_310px] flex-col gap-2.5"
           :class="takesDrop(column.status) ? DROP_TARGET_LOOK : ''"

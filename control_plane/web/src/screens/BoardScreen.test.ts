@@ -13,10 +13,13 @@ enableAutoUnmount(afterEach);
 const TASK_ID = 'BIL-9201';
 const TASKS_READ = 'GET /api/tasks';
 const CHANGES = 'POST /api/owner/changes';
-const MEMORY = ok({ name: 'helm-memory', modules: ['billing'], loaded_at: '2026-12-17T09:00:00Z', reload_failure: null } satisfies MemoryReply);
+const MEMORY = ok({ name: 'helm-memory', modules: ['billing', 'invoicing'], loaded_at: '2026-12-17T09:00:00Z', reload_failure: null } satisfies MemoryReply);
 const TO_DONE = { kind: 'status', module: 'billing', feature_id: TASK_ID, to: 'done', from_status: 'in_progress', csrf: CSRF };
 const STALE: ScriptedReply = { status: 409, body: { type: 'about:blank', title: 'Conflict', status: 409, reason: 'cli',
   detail: `${TASK_ID} is blocked`, refusal: 'stale', current_status: 'blocked' } };
+
+const BUSY: ScriptedReply = { status: 409, body: { type: 'about:blank', title: 'Conflict', status: 409, reason: 'cli', refusal: 'busy',
+  detail: `${TASK_ID} is being moved` } };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -154,4 +157,17 @@ test('board__when_a_status_is_chosen_on_the_card_control_and_refused__then_focus
   await flushPromises();
 
   expect(document.activeElement).toBe(wrapper.find(`section[aria-label="in_progress"] button[aria-label^="Change status of ${TASK_ID}"]`).element);
+});
+
+test('board__when_a_move_is_refused_busy_and_the_module_changes__then_its_alert_is_not_shown_on_the_other_board', async () => {
+  const { wrapper } = await mountBoard(UNLOCKED, BUSY);
+  await wrapper.find('button[aria-haspopup="dialog"]').trigger('click');
+  await buttonNamed(wrapper, 'done').trigger('click');
+  await flushPromises();
+  const alertedHere = wrapper.find('[role="alert"]').exists();
+
+  await wrapper.setProps({ module: 'invoicing' });
+  await flushPromises();
+
+  expect({ here: alertedHere, there: wrapper.find('[role="alert"]').exists() }).toEqual({ here: true, there: false });
 });

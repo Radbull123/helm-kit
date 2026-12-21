@@ -9,9 +9,10 @@ import { useOwnerSession } from './useOwnerSession';
 
 export const OWNER_CHANGE_KEY = ['owner-change'] as const;
 
-/** A move's outcome line, with the id of the task the move was for, so a part shows only the outcome of its own task. */
+/** A move's outcome line, with the task and module the move was for, so a part shows only the outcome of its own task or module. */
 export interface MoveNote extends MoveLine {
   readonly featureId: string;
+  readonly module: string;
 }
 
 export interface StatusMoves {
@@ -28,7 +29,7 @@ export function useStatusMoves(): StatusMoves {
     mutationKey: OWNER_CHANGE_KEY,
     mutationFn: (move: StatusMove) => change(move, session.value?.csrf ?? ''),
     onSuccess: (outcome, move) => {
-      line.value = { featureId: move.feature_id, ...moveLine(move, outcome, ownerOrigin) };
+      line.value = { featureId: move.feature_id, module: move.module, ...moveLine(move, outcome, ownerOrigin) };
       if (!outcome.ok) noteRefusal(outcome.problem);
     },
     onSettled: (_outcome, _error, move) => Promise.all([

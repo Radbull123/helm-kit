@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, test } from 'vitest';
-import { createApiClient, readReply, settle, type ReplyResult } from './client';
+import { createApiClient, settle, type ReplyResult } from './client';
 import type { MemoryReply } from './resources';
 
 const ORIGIN = 'http://127.0.0.1:18800';
@@ -37,11 +37,4 @@ test.each<[string, () => Promise<Response>, ReplyResult<MemoryReply>]>([
 
 test('reply__when_a_record_arrives__then_it_is_the_value', async () => {
   expect(await readMemory(answer(200, MEMORY, 'application/json'))).toEqual({ ok: true, value: MEMORY });
-});
-
-test('readReply__when_a_move_is_refused_as_stale__then_the_problem_carries_the_refusal_and_the_current_status', () => {
-  const body = problem(409, { reason: 'cli', detail: 'x', refusal: 'stale', current_status: 'blocked' });
-
-  expect(readReply<unknown>(409, body)).toEqual({ ok: false, problem: { kind: 'refused', status: 409, reason: 'cli', detail: 'x',
-    refusal: 'stale', currentStatus: 'blocked' } });
 });

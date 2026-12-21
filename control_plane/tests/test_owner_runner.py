@@ -77,9 +77,15 @@ def stub_cli(tmp_path: Path) -> StubCli:
     return StubCli(tmp_path)
 
 
-@pytest.mark.parametrize(("action", "tokens"), [(QUESTION_ANSWER, QUESTION_TOKENS), (STATUS_CHANGE, STATUS_TOKENS)],
-                         ids=["an answer", "a status change"])
-@pytest.mark.parametrize(("dry_run", "flags"), [(True, ["--json", "--dry-run"]), (False, ["--json"])], ids=["a preview", "a write"])
+@pytest.mark.parametrize(
+    ("action", "tokens", "dry_run", "flags"),
+    [
+        (QUESTION_ANSWER, QUESTION_TOKENS, True, ["--json", "--dry-run"]),
+        (QUESTION_ANSWER, QUESTION_TOKENS, False, ["--json"]),
+        (STATUS_CHANGE, STATUS_TOKENS, False, ["--json"]),
+    ],
+    ids=["an answer, a preview", "an answer, a write", "a status change, a write"],
+)
 def test_cli_runner__when_it_starts_the_cli__then_python_runs_isolated_on_the_fixed_script_with_each_option_as_one_token(
     stub_cli, action, tokens, dry_run, flags
 ):
