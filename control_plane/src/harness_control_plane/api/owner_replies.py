@@ -66,7 +66,7 @@ ChatReadReply = Annotated[ChatOnReply | ChatOffReply, Field(discriminator="chat"
 
 
 class ChatTurnReply(FrozenModel):
-    """A turn memory now holds: its id, how the session ended it, and the commit that wrote it."""
+    """A turn memory now holds: its id, how the session ended it, the commit that wrote it, and the conversation as it stands after."""
 
     turn_id: str
     status: ChatStatus

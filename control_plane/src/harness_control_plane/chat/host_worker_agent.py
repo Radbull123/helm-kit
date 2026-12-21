@@ -38,7 +38,7 @@ class HostWorkerAgent:
         handed = turn_file(self.chat_dir, turn.turn_id)
         reply = reply_file(self.chat_dir, turn.turn_id)
         try:
-            await asyncio.to_thread(write_whole, handed, turn.model_dump_json())
+            write_whole(handed, turn.model_dump_json())  # no await: a cancelled hand-off cannot leave the file after the unlink below
             async with asyncio.timeout(self.deadline_seconds):
                 while not reply.exists():
                     await asyncio.sleep(REPLY_POLL_SECONDS)

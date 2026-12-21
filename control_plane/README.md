@@ -169,6 +169,8 @@ to another file; a `"chat"` line there does not turn the chat on.
 
 A `HARNESS_WEB_CHAT` variable does not turn it on either: the chat worker on the host never sees the pane's variables.
 
+The `"chat"` setting takes `"on"` or `"off"` and nothing else: a malformed one (`"chat": "On"`, or `HARNESS_WEB_CHAT=yes`) stops the pane at launch.
+
 ### The login, once
 
 The chat runs on the project owner's own claude.ai login and never on an API key, as intake does. The Agent SDK's terms say:
@@ -219,7 +221,7 @@ owner key.
 - 502 with no `reason`, `detail` `this turn may have been written: <the CLI's reason>; open this record's page to see what memory holds before you send it again`: an attempt was refused with that sentence, or the CLI was stopped or gave no readable answer, and no later attempt wrote it, so memory may or may not hold the turn. There is no `reply`; the record's page shows what HEAD holds.
 - 400 `form` for a form that is not one turn, blank words included. 404 for an id that is not a question, escalation or decision
   in memory.
-- Each turn past the gate leaves one line in `attempts.jsonl`, with `kind` `chat` and `id` the record's: `written: <status>` with
+- Each turn the chat takes (every one but a 404) leaves one line in `attempts.jsonl`, with `kind` `chat` and `id` the record's: `written: <status>` with
   its commits, `not written: <the CLI's reason>`, `may be written: <the CLI's reason>`, or `refused: <reason>`.
 
 ### The chat worker

@@ -1,6 +1,6 @@
 """One record's chat under the pane's promises: off until the project's owner turns it on, only for a question, escalation or
-decision, each turn handed to the session and written into memory by `harness owner converse` alone, and every turn it admits or
-refuses one attempts line."""
+decision, each turn handed to the session and written into memory by `harness owner converse` alone, and every turn it takes,
+admitted or refused, one attempts line (a record it does not take is a 404 and leaves none)."""
 
 from __future__ import annotations
 

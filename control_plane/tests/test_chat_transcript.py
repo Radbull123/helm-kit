@@ -19,7 +19,7 @@ QUESTION = "Which record is this?"
 FOUR_BYTE_TEXT = "😀" * 2000  # the most a form takes, at four bytes a character
 LONG_REPLY_CHARACTERS = 20_000  # four-byte characters: 80 000 bytes, past the block limit
 FOUR_BYTE_WIDTH = 4
-LINE_SEPARATOR = " "  # ends a line for str.splitlines, though it is not "\n"; a title must stop there too
+LINE_SEPARATOR = "\u2028"  # ends a line for str.splitlines, though it is not "\n"; a title must stop there too
 
 
 def turn(owner_text: str, reply: str) -> TurnRecord:
@@ -33,7 +33,7 @@ def room_for_a_whole_reply(owner_text: str) -> int:
 
 
 def reply_of_a_whole_block(owner_text: str) -> str:
-    return "r" * room_for_a_whole_reply(owner_text)
+    return "!" * room_for_a_whole_reply(owner_text)
 
 
 def room_beside_the_mark(owner_text: str) -> int:

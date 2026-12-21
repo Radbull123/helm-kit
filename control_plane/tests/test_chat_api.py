@@ -256,6 +256,11 @@ def test_chat_read__when_the_api_s_process_holds_the_owner_key__then_its_git_rea
 CONVERSATION_LIMIT, BLOCK_LIMIT = 262_144, 65_536  # written out, so a changed constant in the code goes red here
 
 
+def spaced_text_of(size: int) -> str:
+    """Exactly `size` bytes of short lines: one unbroken run makes the scrubber's email rule quadratic."""
+    return ("x\n" * size)[:size]
+
+
 @pytest.mark.parametrize(("size", "expected"), [
     pytest.param(CONVERSATION_LIMIT - BLOCK_LIMIT, (200, None, 1, 1), id="a whole block's room left"),
     pytest.param(CONVERSATION_LIMIT - BLOCK_LIMIT + 1, (409, "conversation full", 0, 0), id="one byte less room than a block"),
@@ -264,7 +269,7 @@ def test_chat_turn__when_a_block_could_take_the_conversation_past_262144_bytes__
     owner_project, git_environ, size, expected
 ):
     turn_on(owner_project)
-    commit_conversation(owner_project, git_environ, OWNER_QUESTION, EARLIER_STAMP, "x" * size)
+    commit_conversation(owner_project, git_environ, OWNER_QUESTION, EARLIER_STAMP, spaced_text_of(size))
     clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
 
     reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, FOLLOW_UP)

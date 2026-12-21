@@ -671,7 +671,7 @@ export interface components {
         };
         /**
          * ChatTurnReply
-         * @description A turn memory now holds: its id, how the session ended it, and the commit that wrote it.
+         * @description A turn memory now holds: its id, how the session ended it, the commit that wrote it, and the conversation as it stands after.
          */
         ChatTurnReply: {
             /**

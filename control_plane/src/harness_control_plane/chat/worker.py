@@ -21,7 +21,7 @@ from harness_control_plane.chat.session import CHAT_MODEL, COULD_NOT_RUN, ChatCl
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import utc_text
-from harness_control_plane.services.chat_port import ChatStatus, TurnInput
+from harness_control_plane.services.chat_port import WORKER_DEADLINE_SECONDS, ChatStatus, TurnInput
 from harness_control_plane.settings import CHAT_OFF_SENTENCE, CHAT_ON, chat_switch_file, chat_switch_in
 
 HEARTBEAT_SECONDS = 5
@@ -33,7 +33,6 @@ PROFILE_REFUSED = ("the chat worker refuses to start: {path} holds an Anthropic 
 ANTHROPIC_PROFILES = Path(".config") / "anthropic"
 PROFILE_FILES = ("active_config", "configs/*")
 QUEUE_POLL_SECONDS = 0.25
-WORKER_DEADLINE_SECONDS = 120.0
 LOG_FILE = "worker.log"
 LOG_LINES_KEPT = 1000
 ENTRY_FILE = "ENTRY.md"
