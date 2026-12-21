@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // A module's board: its tasks in four columns by status, five with Show retired, filtered and sorted on the server, laid out and counted here;
 // with owner access, its cards carry the status control and move by drag between visible columns.
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { isFeatureStatus, type FeatureStatus } from '../api/owner';
 import { collectionResource, memoryResource, type RecordReply } from '../api/resources';
@@ -37,10 +37,18 @@ const dragged = ref<RecordReply>();
 const DRAG_TYPE = 'text/plain';  // Firefox starts a drag only when some data is set
 const DROP_TARGET_LOOK = 'rounded-xl outline-2 outline-dashed outline-accent';
 const MOVING_LOOK = 'opacity-50';
+const MOVE_EFFECT = 'move';  // a drop here moves the card, so the browser shows no copy cursor
+// The card whose control started a move: its control is mounted again in the column the move takes it to, and focus goes with it.
+const controlMoveId = ref<string>();
 
-function startMove(task: RecordReply, to: FeatureStatus): void {
-  if (!mayMove(task.id, running.value) || !isFeatureStatus(task.status) || task.status === to) return;
+function startMove(task: RecordReply, to: FeatureStatus): boolean {
+  if (!mayMove(task.id, running.value) || !isFeatureStatus(task.status) || task.status === to) return false;
   move({ module: props.module, feature_id: task.id, from_status: task.status, to });
+  return true;
+}
+
+function chooseOnCard(task: RecordReply, to: FeatureStatus): void {
+  if (startMove(task, to)) controlMoveId.value = task.id;
 }
 
 function startDrag(event: DragEvent, task: RecordReply): void {
@@ -49,7 +57,10 @@ function startDrag(event: DragEvent, task: RecordReply): void {
     event.preventDefault();  // a card whose move runs cannot start another, even from text dragged inside it
     return;
   }
-  event.dataTransfer?.setData(DRAG_TYPE, task.id);
+  if (event.dataTransfer) {
+    event.dataTransfer.setData(DRAG_TYPE, task.id);
+    event.dataTransfer.effectAllowed = MOVE_EFFECT;
+  }
   dragged.value = task;
 }
 
@@ -57,11 +68,25 @@ function takesDrop(status: string): boolean {
   return dragged.value !== undefined && dragged.value.status !== status;
 }
 
+function allowDrop(event: DragEvent, status: string): void {
+  if (!takesDrop(status)) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = MOVE_EFFECT;
+}
+
 function dropOn(status: FeatureStatus): void {
   const task = dragged.value;
   dragged.value = undefined;
   if (task !== undefined) startMove(task, status);
 }
+
+// Runs after the columns are drawn, so the card's control found here is the one in its new column.
+watch(columns, () => {
+  const movedId = controlMoveId.value;
+  if (movedId === undefined) return;
+  controlMoveId.value = undefined;
+  document.querySelector<HTMLButtonElement>(`article[aria-label="${movedId}"] button[aria-haspopup="dialog"]`)?.focus();
+}, { flush: 'post' });
 </script>
 
 <template>
@@ -80,13 +105,13 @@ function dropOn(status: FeatureStatus): void {
       <div class="flex items-start gap-[18px] overflow-x-auto pb-2">
         <section v-for="column in columns" :key="column.status" :aria-label="column.status" class="flex flex-[0_0_310px] flex-col gap-2.5"
           :class="takesDrop(column.status) ? DROP_TARGET_LOOK : ''"
-          @dragover="takesDrop(column.status) && $event.preventDefault()" @drop.prevent="dropOn(column.status)">
+          @dragover="allowDrop($event, column.status)" @drop.prevent="dropOn(column.status)">
           <header class="flex items-center gap-2.5 px-0.5 pt-0.5 pb-1"><Pill :status="column.status" /><span class="text-[14px] text-muted">{{ column.tasks.length }}</span></header>
           <Card v-for="task in column.tasks" :key="task.id" :card="taskCard(task)" :draggable="canWrite && mayMove(task.id, running)"
             :class="dragged?.id === task.id || !mayMove(task.id, running) ? MOVING_LOOK : ''" @dragstart="startDrag($event, task)"
             @dragend="dragged = undefined">
             <template v-if="canWrite && isFeatureStatus(task.status)" #status>
-              <StatusControl :record-id="task.id" :status="task.status ?? ''" :disabled="!mayMove(task.id, running)" @choose="(to) => startMove(task, to)" />
+              <StatusControl :record-id="task.id" :status="task.status" :disabled="!mayMove(task.id, running)" @choose="(to) => chooseOnCard(task, to)" />
             </template>
           </Card>
         </section>

@@ -112,16 +112,33 @@ test('board__when_a_card_whose_move_runs_is_dragged_or_chosen_again__then_no_sec
   expect(sentTo(sent, CHANGES)).toEqual([TO_DONE]);
 });
 
-test('board__when_locked_a_drag_that_starts_on_the_card_id_link_lights_no_column_and_fades_no_card', async () => {
+test('board__when_locked_and_a_drag_starts_on_the_card_id_link__then_no_column_lights_and_no_card_fades', async () => {
   const { wrapper } = await mountBoard(LOCKED);
   const link = wrapper.find(`article[aria-label="${TASK_ID}"] a`);
+  const dragStart = new Event('dragstart', { bubbles: true, cancelable: true });
 
-  await link.trigger('dragstart');
+  link.element.dispatchEvent(dragStart);
   await wrapper.find('section[aria-label="done"]').trigger('dragover');
 
   expect({
     link: link.exists(),
     lit: wrapper.find('section[aria-label="done"]').classes().includes('outline-dashed'),
     faded: wrapper.find(`article[aria-label="${TASK_ID}"]`).classes().includes('opacity-50'),
-  }).toEqual({ link: true, lit: false, faded: false });
+    prevented: dragStart.defaultPrevented,
+  }).toEqual({ link: true, lit: false, faded: false, prevented: false });
+});
+
+test('board__when_a_status_is_chosen_on_the_card_control__then_focus_stays_on_that_cards_control_in_its_new_column', async () => {
+  const held = heldReply(ok(WRITTEN_CHANGE));
+  const { wrapper } = await mountBoard(UNLOCKED, held.reply);
+
+  await wrapper.find('button[aria-haspopup="dialog"]').trigger('click');
+  await buttonNamed(wrapper, 'done').trigger('click');
+  await flushPromises();
+
+  const focused = document.activeElement;
+  const doneControl = wrapper.find(`section[aria-label="done"] button[aria-label^="Change status of ${TASK_ID}"]`).element;
+  held.release();
+  await flushPromises();
+  expect(focused).toBe(doneControl);
 });
