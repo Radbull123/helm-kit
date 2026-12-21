@@ -249,3 +249,37 @@ def test_write__when_it_lands_in_an_installed_release__then_denied_naming_the_up
     reason = denial(run_hook(project, GUARD_HOOK, call, git_environ))
     assert (reason is not None) is denied
     assert not denied or "helm-kit upgrade" in reason
+
+
+# Red when, in a scratch copy, the `conversations` entry of `TOP_FOLDER_COMMANDS` is deleted: the 2 refused cases.
+@pytest.mark.parametrize(("tool", "target", "denied"), [
+    ("Write", "conversations/Q-billing-0001/20261216T100000Z.md", True),
+    ("Bash", "conversations/Q-billing-0001/20261216T100000Z.md", True),
+    ("Write", "modules/billing/ext/conversations/notes.md", False),
+], ids=["write tool", "redirect", "a folder merely named conversations"])
+def test_write__when_it_lands_under_conversations__then_denied_naming_the_command_that_writes_it(hook_project, git_environ, tool, target, denied):
+    path = hook_project / MEMORY_FOLDER / target
+    call = bash(hook_project, f"echo x > {path}") if tool == "Bash" else write(hook_project, path)
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
+    assert (reason is not None) is denied
+    assert not denied or all(named in reason for named in ("conversations/Q-billing-0001", "harness owner converse"))
+
+
+# Red when, in a scratch copy, the queue check in `target_refusal` is deleted: the 3 refused cases. The state folder is
+# outside `.harness/`, so the control-folder rule cannot answer for it. Taking guarded projects out of `chat_queues` turns the
+# `a guarded project's` case red.
+@pytest.mark.parametrize(("project_of", "tool", "target", "denied"), [
+    ("own", "Write", "queue/3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7.reply.json", True),
+    ("own", "Bash", "queue/3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7.reply.json", True),
+    ("other", "Write", "queue/3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7.reply.json", True),
+    ("own", "Write", "worker.log", False),
+], ids=["own, write tool", "own, redirect", "a guarded project's", "a file beside the queue"])
+def test_write__when_it_lands_in_the_chat_queue__then_denied_naming_the_path(tmp_path, git_environ, project_of, tool, target, denied):
+    other = project_layout(tmp_path / "other", state_dir=STATE_FOLDER)
+    project = installed_project(tmp_path / "project", state_dir=STATE_FOLDER, guarded_projects=[str(other)])
+    state = (project if project_of == "own" else other) / STATE_FOLDER / "control-pane" / "chat"
+    path = state / target
+    call = bash(project, f"echo x > {path}") if tool == "Bash" else write(project, path)
+    reason = denial(run_hook(project, GUARD_HOOK, call, git_environ))
+    assert (reason is not None) is denied
+    assert not denied or all(named in reason for named in (path.name, "chat's queue"))

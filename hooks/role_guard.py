@@ -8,6 +8,8 @@ Rules (STANDARD §11; the Bash reading is best effort, as in memory_guard):
   are told to use `harness ask`. Applies to new-layout memory only (archive/.migrated), where the roles exist.
 - Nobody sets HARNESS_ROLE in a Bash command, and nobody writes Helm's role file: this project's, that of every
   project its settings list in guarded_projects, or that of the workspace these hooks belong to.
+- Nobody writes the chat's queue, <state>/control-pane/chat/queue/, of this project or of a project it guards: the pane and its
+  chat worker hand turns and replies over there, and a forged reply would reach the memory as the session's answer.
 - Nobody writes inside a project's installed Helm, <project>/harness/ (the same projects): it is a release,
   changed in the helm-kit repository and brought here with helm-kit upgrade.
 - A team session (HARNESS_ROLE=team:<m>, set where the session starts) and its sub-agents write only inside
@@ -54,6 +56,7 @@ from project_settings import (
     shown_with_tilde,
 )
 
+CHAT_QUEUE_PARTS = ("control-pane", "chat", "queue")
 HELM_ONLY_COMMANDS = {"decide", "recategorise", "escalate", "answer", "verdict", "claim", "digest"}
 HARNESS_PROGRAMS = {"harness", "harness.py"}
 WEB_LAUNCHER_PROGRAMS = {"harness-web"}
@@ -123,6 +126,11 @@ def guarded_scopes(home: Path, environ: dict[str, str]) -> list[ProjectSettings]
 def role_files(home: Path, environ: dict[str, str]) -> list[Path]:
     """The project's own role file and those of the projects it guards."""
     return [scope.helm_session_file for scope in guarded_scopes(home, environ)]
+
+
+def chat_queues(home: Path, environ: dict[str, str]) -> list[Path]:
+    """Each guarded project's chat queue, <state>/control-pane/chat/queue/: where the pane and its chat worker hand a turn and its reply over."""
+    return [scope.state_dir.joinpath(*CHAT_QUEUE_PARTS) for scope in guarded_scopes(home, environ)]
 
 
 def installed_releases(home: Path, environ: dict[str, str]) -> list[Path]:
@@ -370,6 +378,12 @@ def target_refusal(target: Path, payload: dict, environ: dict[str, str], memory:
     for guarded_role_file in role_files(home, environ):
         if inside(target, guarded_role_file):
             return f"{shown_with_tilde(guarded_role_file, home)} names Helm's session; only the lead writes it, outside agents."
+    for queue in chat_queues(home, environ):
+        if inside(target, queue):
+            return (
+                f"{target} is inside the chat's queue, {shown_with_tilde(queue, home)}; only the control plane and its chat worker write there, "
+                "and a reply forged there would reach the memory as the session's answer."
+            )
     if in_control_folder(target):
         return (
             f"{target} is inside a project's {CONTROL_FOLDER}/ folder (helm-kit settings and Helm's state); "
