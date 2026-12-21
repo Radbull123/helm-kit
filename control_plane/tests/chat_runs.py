@@ -193,8 +193,8 @@ def answered_with(text: str, tools: list[str] | None = None) -> list[Message]:
 
 
 class ScriptedChatClient:
-    """Stands in for ClaudeSDKClient above the SDK boundary, which test_chat_live.py crosses: one stream per turn, of the SDK's own
-    message types. One that hangs sends nothing more until it is interrupted, then ends the turn as the CLI does."""
+    """Stands in for ClaudeSDKClient above the SDK boundary, which L1 in PR 2 crosses: one stream per turn, of the SDK's own message
+    types, and the prompts it was sent. One that hangs sends nothing more until it is interrupted, then ends the turn as the CLI does."""
 
     def __init__(self, messages: list[Message], hangs: bool = False, connect_error: Exception | None = None,
                  disconnect_error: Exception | None = None) -> None:
@@ -205,6 +205,7 @@ class ScriptedChatClient:
         self.next_message = 0
         self.interrupted: asyncio.Event | None = None
         self.connected = False
+        self.prompts: list[str] = []
 
     async def connect(self) -> None:
         self.interrupted = asyncio.Event()
@@ -213,7 +214,7 @@ class ScriptedChatClient:
         self.connected = True
 
     async def query(self, prompt: str) -> None:
-        """The prompt is the worker's own text; the tests assert what the queue carried instead."""
+        self.prompts.append(prompt)
 
     async def receive_response(self) -> AsyncIterator[Message]:
         """A read after an interrupt goes on where the last one stopped, as the SDK's does; before connect it raises as the SDK does."""

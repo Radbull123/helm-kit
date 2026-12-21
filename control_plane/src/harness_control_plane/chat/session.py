@@ -11,8 +11,9 @@ from typing import Protocol
 
 from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, Message, ResultMessage, SystemMessage, TextBlock
 
+from harness_control_plane.memory.redact import scrub
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.services.chat_port import NO_ANSWER_IN_TIME, ChatOutcome, TurnInput
+from harness_control_plane.services.chat_port import DRAIN_SECONDS, NO_ANSWER_IN_TIME, ChatOutcome, TurnInput
 
 CHAT_MODEL = "claude-sonnet-5-5"
 CHAT_EFFORT = "medium"
@@ -21,7 +22,6 @@ CONFIG_DIR_VARIABLE = "CLAUDE_CONFIG_DIR"
 ROLE_TEXT = Path(__file__).with_name("prompt.md")
 INIT_SUBTYPE = "init"
 NO_CONVERSATION_YET = "(none yet)"
-DRAIN_SECONDS = 5.0
 LOGIN_FAILED = ("the chat's Claude login is missing or expired; in the project folder run "
                 'CLAUDE_CONFIG_DIR="$(pwd -P)/.harness/chat-claude" claude auth login, then send again')
 COULD_NOT_RUN = "the chat session could not run; tell Helm"
@@ -40,8 +40,8 @@ def chat_options(chat_claude_dir: Path, system_prompt: str) -> ClaudeAgentOption
 
 
 def system_prompt(entry_md: Path) -> str:
-    """The chat's role, then what Helm knows: harness/ENTRY.md, as every agent session of the project reads it."""
-    return f"{ROLE_TEXT.read_text(encoding='utf-8')}\n\n{entry_md.read_text(encoding='utf-8')}"
+    """The chat's role, then what Helm knows: harness/ENTRY.md, scrubbed like every other byte the chat sends the model."""
+    return scrub(f"{ROLE_TEXT.read_text(encoding='utf-8')}\n\n{entry_md.read_text(encoding='utf-8')}")
 
 
 class ChatClient(Protocol):
@@ -78,12 +78,16 @@ def failed(sentence: str, offered: list[str]) -> TurnEnding:
     return TurnEnding(outcome=ChatOutcome(status="failed", reason=sentence), offered_tools=offered)
 
 
-def ended(result: ResultMessage, text: str, login_failed: bool, offered: list[str]) -> TurnEnding:
-    """The login's sentence names the folder relative to the project, so no absolute path reaches memory."""
+def ended(result: ResultMessage, text: str, login_failed: bool, offered: list[str] | None) -> TurnEnding:
+    """The login's sentence names the folder relative to the project, so no absolute path reaches memory. A turn whose tools no
+    `init` listed is not answered: nothing shows the session had none."""
+    tools = offered or []
     if login_failed or result.api_error_status in LOGIN_STATUSES:
-        return failed(LOGIN_FAILED, offered)
+        return failed(LOGIN_FAILED, tools)
     if result.is_error or result.subtype != SUCCESS:
-        return failed(MODEL_ERROR, offered)
+        return failed(MODEL_ERROR, tools)
+    if offered is None:
+        return failed(COULD_NOT_RUN, tools)
     return TurnEnding(outcome=ChatOutcome(status="answered", text=text or result.result or ""), offered_tools=offered)
 
 
@@ -91,11 +95,12 @@ async def collected(client: ChatClient) -> TurnEnding:
     """The `init` check detects a tool an endpoint policy or an SDK change offered and keeps that turn's answer out of memory; it
     cannot stop a tool the CLI ran before `init` was read."""
     texts: list[str] = []
-    offered: list[str] = []
+    offered: list[str] | None = None  # until an `init` lists the session's tools
     login_failed = False
     async for message in client.receive_response():
         if isinstance(message, SystemMessage) and message.subtype == INIT_SUBTYPE:
-            offered = list(message.data.get("tools") or [])
+            listed = message.data.get("tools")
+            offered = list(listed) if isinstance(listed, list) else None
             if offered:
                 return failed(TOOLS_OFFERED, offered)
         elif isinstance(message, AssistantMessage):
@@ -103,7 +108,7 @@ async def collected(client: ChatClient) -> TurnEnding:
             texts += [block.text for block in message.content if isinstance(block, TextBlock)]
         elif isinstance(message, ResultMessage):
             return ended(message, "".join(texts), login_failed, offered)
-    return failed(COULD_NOT_RUN, offered)
+    return failed(COULD_NOT_RUN, offered or [])
 
 
 async def drained(client: ChatClient) -> None:

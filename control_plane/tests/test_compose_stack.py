@@ -48,7 +48,8 @@ PROJECT_LABEL = "com.docker.compose.project"
 class RunningStack:
     """`harness web` run by the owner in the foreground, in a session of its own, its output in a file."""
 
-    def __init__(self, folder: Path, *, chat_on: bool = False) -> None:
+    def __init__(self, folder: Path, *, chat_on: bool = False, added: dict[str, str] | None = None) -> None:
+        """`added` goes into the environment harness web is started with, as the owner's shell might hold it."""
         home = folder / "home"
         home.mkdir()
         self.project = control_plane_project(folder, isolated_git_environ(home), {**MEMORY_FILES, **OWNER_MEMORY_FILES})
@@ -62,7 +63,8 @@ class RunningStack:
         hook.chmod(EXECUTABLE_MODE)
         (self.project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")  # read by compose's env_file, never exported
         self.web_port, self.api_port = free_ports(2)
-        self.environ = {**docker_environ(isolated_git_environ(home)), "HELM_WEB_PORT": str(self.web_port), "HELM_API_PORT": str(self.api_port)}
+        self.environ = {**docker_environ(isolated_git_environ(home)), "HELM_WEB_PORT": str(self.web_port), "HELM_API_PORT": str(self.api_port),
+                        **(added or {})}
         self.log = folder / "harness-web.log"
         with self.log.open("w") as output:
             self.process = subprocess.Popen([str(self.project / "harness" / "bin" / "harness"), "web"], cwd=self.project, env=self.environ,
@@ -186,10 +188,13 @@ def test_owner_write__when_confirmed_through_the_page__then_one_commit_lands_in_
 
 CHAT_HEARTBEAT = Path(".harness") / "state" / "control-pane" / "chat" / "worker.alive"
 WORKER_START_SECONDS = 30  # the worker starts before compose, so it beats long before the stack serves
+AN_API_KEY = {"ANTHROPIC_API_KEY": "sk-ant-invented-for-the-test"}  # the worker refuses to start, and never beats, if it sees one
 
 
-def test_harness_web__when_the_chat_is_on__then_its_worker_runs_with_the_stack_and_stops_when_the_stack_stops(tmp_path):
-    stack = RunningStack(tmp_path, chat_on=True)
+def test_harness_web__when_the_chat_is_on_with_an_api_key_in_its_environment__then_its_worker_runs_without_the_key_and_stops_with_the_stack(
+    tmp_path
+):
+    stack = RunningStack(tmp_path, chat_on=True, added=AN_API_KEY)
     heartbeat = stack.project / CHAT_HEARTBEAT
     try:
         stack.start()

@@ -25,9 +25,9 @@ from control_plane.tests.owner_memory import OWNER_QUESTION
 from control_plane.tests.owner_runs import (HOLD_SECONDS, MovableClock, attempt_results, owner_key_set,  # noqa: F401 - fixtures register by being imported
                                             owner_project)
 from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
-from harness_control_plane.chat.queue import CHAT_FOLDER, QUEUE_FOLDER, REPLY_SUFFIX
+from harness_control_plane.chat.queue import CHAT_FOLDER, QUEUE_FOLDER, REPLY_SUFFIX, reply_file, turn_file, write_whole
 from harness_control_plane.chat.session import ChatClient, chat_options
-from harness_control_plane.chat.worker import WORKER_DEADLINE_SECONDS, answer
+from harness_control_plane.chat.worker import WORKER_DEADLINE_SECONDS, answer_turns
 from harness_control_plane.memory.reader import CachedIndexReader
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import AttemptLog
@@ -187,19 +187,26 @@ def test_chat_turn__when_the_worker_s_heartbeat_is_16_seconds_old__then_it_is_re
     assert (runner.calls, sorted(queue.iterdir()), memory_head(owner_project, git_environ)) == ([], [], head)
 
 
-def test_chat_worker__when_it_answers_a_turn__then_its_log_line_names_the_offered_tools_and_holds_none_of_the_turn_s_words(
+TURN_GOING_ON = TURN.model_copy(update={"conversation_text": "Only the invoices already paid go by email."})
+
+
+def test_chat_worker__when_it_answers_a_turn__then_the_turn_s_words_reach_the_session_s_prompt_and_none_reach_its_log_line(
     tmp_path, running_worker
 ):
     chat_dir = tmp_path / "state" / CHAT_FOLDER
-    running_worker(chat_dir, scripted_sdk(answered_with(ANSWER)))
+    session = ScriptedChatClient(answered_with(ANSWER))
+    running_worker(chat_dir, lambda options: session)
 
-    handed_over(chat_dir, TURN)
+    handed_over(chat_dir, TURN_GOING_ON)
 
     log = (chat_dir / "worker.log").read_text()
     line = json.loads(log.splitlines()[-1])
     assert {name: line[name] for name in ("turn_id", "status", "offered_tools", "model")} == {
         "turn_id": TURN.turn_id, "status": "answered", "offered_tools": [], "model": "claude-sonnet-5-5"}
-    assert not any(words in log for words in (QUESTION, ANSWER, OWNER_QUESTION))
+    (prompt,) = session.prompts
+    turn_words = (TURN_GOING_ON.record_text, TURN_GOING_ON.conversation_text, TURN_GOING_ON.owner_text)
+    assert ([words in prompt for words in turn_words], [words in log for words in (*turn_words, ANSWER, OWNER_QUESTION)]) == (
+        [True, True, True], [False, False, False, False, False])
 
 
 def a_turn_whose_id_is_a_path(tmp_path: Path) -> str:
@@ -274,6 +281,34 @@ def test_chat_worker__when_a_session_raises_an_error_no_ending_names__then_that_
     assert ((first.status, COULD_NOT_RUN in (first.reason or "")), (second.status, second.text)) == (("failed", True), ("answered", ANSWER))
 
 
+NO_ACCESS_MODE = 0o000
+
+
+def its_reply_cannot_be_written(chat_dir: Path) -> None:
+    """A folder where the turn's reply goes, so the worker's write of it fails once its session has answered."""
+    reply_file(chat_dir, TURN.turn_id).mkdir()
+
+
+def its_file_cannot_be_read(chat_dir: Path) -> None:
+    turn_file(chat_dir, TURN.turn_id).chmod(NO_ACCESS_MODE)
+
+
+@pytest.mark.parametrize("broken", [its_reply_cannot_be_written, its_file_cannot_be_read],
+                         ids=["its reply cannot be written", "its file cannot be read"])
+def test_chat_worker__when_a_turn_fails_outside_its_session__then_the_worker_serves_on_and_answers_the_next(
+    tmp_path, running_worker, broken: Callable[[Path], None]
+):
+    chat_dir = tmp_path / "state" / CHAT_FOLDER
+    (chat_dir / QUEUE_FOLDER).mkdir(parents=True)
+    write_whole(turn_file(chat_dir, TURN.turn_id), TURN.model_dump_json())  # sorts before NEXT_TURN, so it is taken first
+    broken(chat_dir)
+    running_worker(chat_dir, scripted_sdk(answered_with(ANSWER)))
+
+    outcome = handed_over(chat_dir, NEXT_TURN)
+
+    assert (outcome.status, outcome.text) == ("answered", ANSWER)
+
+
 class ConnectCleanupFails(ScriptedChatClient):
     """A session still connecting when the worker is stopped: its connect cleans up and fails, as the SDK's does when its own
     disconnect raises, so an Exception comes out in place of the cancellation."""
@@ -293,19 +328,23 @@ class ConnectCleanupFails(ScriptedChatClient):
 def test_chat_worker__when_it_is_stopped_while_a_session_s_connect_cleanup_fails__then_it_stops_and_answers_nothing_for_that_turn(tmp_path):
     chat_dir = tmp_path / "state" / CHAT_FOLDER
     (chat_dir / QUEUE_FOLDER).mkdir(parents=True)
+    write_whole(turn_file(chat_dir, TURN.turn_id), TURN.model_dump_json())
     client = ConnectCleanupFails()
     options = chat_options(chat_dir / "chat-claude", "the chat's role")
 
-    async def scenario() -> None:
-        answering = asyncio.create_task(answer(TURN, chat_dir, options, lambda chosen: client, WORKER_DEADLINE_SECONDS))
+    async def scenario() -> bool:
+        serving = asyncio.create_task(answer_turns(chat_dir, options, lambda chosen: client, WORKER_DEADLINE_SECONDS))
         await eventually(lambda: client.connecting, HOLD_SECONDS, "the session started to connect")
-        answering.cancel()
+        serving.cancel()
+        ended, _ = await asyncio.wait({serving}, timeout=HOLD_SECONDS)
+        serving.cancel()  # a loop that serves on past the stop is ended here, so the case fails instead of leaving it running
         with contextlib.suppress(asyncio.CancelledError, RuntimeError):
-            await answering
+            await serving
+        return serving in ended
 
-    in_own_loop(scenario())
+    stopped = in_own_loop(scenario())
 
-    assert (sorted((chat_dir / QUEUE_FOLDER).iterdir()), (chat_dir / "worker.log").exists()) == ([], False)
+    assert (stopped, sorted((chat_dir / QUEUE_FOLDER).iterdir()), (chat_dir / "worker.log").exists()) == (True, [], False)
 
 
 WORKER_TEST_DEADLINE_SECONDS = 0.2

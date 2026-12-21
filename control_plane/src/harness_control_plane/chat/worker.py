@@ -80,14 +80,21 @@ def logged(chat_dir: Path, line: TurnLogLine) -> None:
 
 
 def taken(turn_file: Path) -> TurnInput | None:
-    """A turn leaves the queue as it is read, so it is answered once; a file that is not a turn is dropped and never answered."""
+    """A turn leaves the queue as it is read, so it is answered once; a file that is not a turn, or that cannot be read, is dropped
+    and never answered."""
     try:
         text = turn_file.read_bytes()
         turn_file.unlink()
         return TurnInput.model_validate_json(text)
-    except (FileNotFoundError, ValidationError):
+    except (OSError, ValidationError):
         turn_file.unlink(missing_ok=True)
         return None
+
+
+def stopping() -> bool:
+    """An error raised while the worker stops, by the SDK's connect cleanup say, must stop it, never count as a failed turn."""
+    running = asyncio.current_task()
+    return running is not None and running.cancelling() > 0
 
 
 async def answer(turn: TurnInput, chat_dir: Path, options: ClaudeAgentOptions, client_factory: ChatClientFactory,
@@ -97,9 +104,8 @@ async def answer(turn: TurnInput, chat_dir: Path, options: ClaudeAgentOptions, c
     try:
         ending = await run_turn(client_factory, options, turn, deadline_seconds)
     except Exception:  # ClaudeSDKError, or anything else a session raises: that turn fails, and the loop goes on to the next
-        running = asyncio.current_task()
-        if running is not None and running.cancelling():
-            raise  # a cleanup error raised while the worker stops, by the SDK's connect say, must not turn the stop into a failed turn
+        if stopping():
+            raise
         ending = failed(COULD_NOT_RUN, [])
     line = TurnLogLine(at=utc_text(time.time()), turn_id=turn.turn_id, status=ending.outcome.status, offered_tools=ending.offered_tools,
                        model=options.model or CHAT_MODEL, duration_ms=round((time.monotonic() - started) * MILLISECONDS_PER_SECOND))
@@ -115,9 +121,13 @@ async def answer_turns(chat_dir: Path, options: ClaudeAgentOptions, client_facto
         if not waiting:
             await asyncio.sleep(QUEUE_POLL_SECONDS)
             continue
-        turn = await asyncio.to_thread(taken, waiting[0])
-        if turn is not None:
-            await answer(turn, chat_dir, options, client_factory, deadline_seconds)
+        try:
+            turn = await asyncio.to_thread(taken, waiting[0])
+            if turn is not None:
+                await answer(turn, chat_dir, options, client_factory, deadline_seconds)
+        except Exception:  # a queue or log the worker cannot write loses that turn alone, which the API's deadline ends
+            if stopping():
+                raise
 
 
 async def serve(chat_dir: Path, options: ClaudeAgentOptions, client_factory: ChatClientFactory = ClaudeSDKClient,

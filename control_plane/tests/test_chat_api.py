@@ -10,6 +10,7 @@ import json
 import os
 import shlex
 import shutil
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -37,6 +38,8 @@ from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, 
 from control_plane.tests.loop_runs import eventually, in_own_loop
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, VERDICT_ON
 from control_plane.tests.owner_runs import HOLD_SECONDS, MovableClock, attempt_results, owner_key_set, owner_project  # noqa: F401 - a fixture registers by being imported
+from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
+from harness_control_plane.chat.queue import CHAT_FOLDER
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.memory.reader import CachedIndexReader
 from harness_control_plane.models import FrozenModel
@@ -98,6 +101,23 @@ def test_chat_read__when_the_chat_is_on__then_it_answers_for_a_decision_or_no_re
     reply = chat_page(chat_app(owner_project, ScriptedAgent(alive=False), clock=clock), clock).read(record_id)
 
     assert (reply.status_code, reply.json()) == (200, {"chat": "on", "record_id": record_id, "worker": "missing", "conversation": None})
+
+
+@pytest.mark.parametrize(("age_seconds", "worker"), [(14, "alive"), (16, "missing")], ids=["14 s old", "16 s old"])
+def test_chat_read__when_the_worker_s_heartbeat_is_older_than_the_api_s_probe__then_it_reads_alive_up_to_15_seconds_and_missing_past_them(
+    owner_project, age_seconds, worker
+):
+    turn_on(owner_project)
+    heartbeat = owner_project.state_dir / CHAT_FOLDER / "worker.alive"
+    heartbeat.parent.mkdir(parents=True)
+    heartbeat.write_text("4242")
+    beat_at = time.time() - age_seconds
+    os.utime(heartbeat, (beat_at, beat_at))
+    clock = MovableClock()
+
+    reply = chat_page(chat_app(owner_project, HostWorkerAgent(heartbeat.parent), clock=clock), clock).read(None)
+
+    assert (reply.status_code, reply.json()["worker"]) == (200, worker)
 
 
 @pytest.fixture

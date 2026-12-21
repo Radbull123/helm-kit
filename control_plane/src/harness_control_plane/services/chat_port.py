@@ -11,6 +11,8 @@ from harness_control_plane.models import FrozenModel
 
 ChatStatus = Literal["answered", "stopped", "failed"]
 WORKER_DEADLINE_SECONDS = 120.0  # how long a turn may run in the session before it is stopped
+DRAIN_SECONDS = 5.0  # how long a stopped session's stream is read after its interrupt
+SDK_CLOSE_SECONDS = 20.0  # the Agent SDK's own bound on closing the session's CLI child
 NO_ANSWER_IN_TIME = f"the session did not answer within {int(WORKER_DEADLINE_SECONDS)} seconds; send again"
 TURN_ID_PATTERN = r"^[0-9a-f]{32}$"  # uuid4().hex: the queue names its files from it, so it can never name a path
 

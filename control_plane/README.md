@@ -203,16 +203,18 @@ offered any tool is written `failed`.
   while the chat is on.
 
 `POST /api/owner/chat/<id>/turns` passes the owner gate as every owner POST does, except that its body may be up to 16 384 bytes;
-every other owner POST keeps 8192. It takes the form fields `csrf`, `text` (1 to 2000 characters, not all blank) and, to start a
-new conversation on the record, `new=1`. It hands the turn to the session (your words, the record and the conversation so far,
-each scrubbed), renders one turn block (your words and the session's ending, scrubbed, at most 65 536 bytes), and runs
+every other owner POST keeps 8192. It takes the form fields `csrf`, `text` (1 to 2000 characters, not all blank, within the
+body's 16 384 bytes as the form urlencodes them: a character takes 6 bytes there when UTF-8 writes it in 2, as Cyrillic, and 9 when
+in 3, as Chinese, so 2000 Cyrillic characters fit and only about 1 800 Chinese ones do; past it the turn is refused 413 `too large`)
+and, to start a new conversation on the record, `new=1`. It hands the turn to the session (your words, the record and the conversation so far,
+each scrubbed, after the chat's role and `harness/ENTRY.md`, scrubbed too), renders one turn block (your words and the session's ending, scrubbed, at most 65 536 bytes), and runs
 `harness owner converse` with it. Without new=1 the turn goes on with the
 record's newest conversation as HEAD holds it, which is also what the session is given as "the conversation so far"; a record
 with none in HEAD needs new=1 (400 form without it). The pane reads HEAD with git under PATH, HOME and LANG alone, never the
 owner key.
 
 - 200: `{"turn_id", "status": "answered" | "stopped" | "failed", "reason", "commit", "conversation"}`. `reason` is the session's sentence when it
-  stopped or failed the turn. `commit` is null when a retry found the turn already written. A write that is not written is tried again under the same turn id, at most 3 attempts, 1 and 2 seconds apart; the CLI writes a turn id at most once, so a retry of a write that landed reports it written with no new commit. `conversation` is the record's newest conversation as HEAD holds it after the write, the new turn in it. A turn the worker does not answer in 125 seconds is written stopped, reason the session did not answer within 120 seconds; send again.
+  stopped or failed the turn. `commit` is null when a retry found the turn already written. A write that is not written is tried again under the same turn id, at most 3 attempts, 1 and 2 seconds apart; the CLI writes a turn id at most once, so a retry of a write that landed reports it written with no new commit. `conversation` is the record's newest conversation as HEAD holds it after the write, the new turn in it. A turn the worker does not answer in 150 seconds (its own 120, 5 to read a stopped session, 20 for the SDK to close it and 5 to hand the reply back) is written stopped, reason the session did not answer within 120 seconds; send again.
 - 409 `chat off`, with `detail`: `the chat is off; add "chat": "on" to <the resolved settings file> and start harness web again`.
   Nothing is handed on or written.
 - 409 conversation full, detail this conversation is full; start a new conversation on this record: the conversation could pass 262 144 bytes with one more block. Nothing is handed on.

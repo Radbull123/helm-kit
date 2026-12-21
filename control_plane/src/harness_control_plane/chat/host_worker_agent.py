@@ -7,11 +7,14 @@ import asyncio
 from pathlib import Path
 
 from harness_control_plane.chat.queue import HEARTBEAT_FILE, PROBE_FILE, reply_file, turn_file, write_whole
-from harness_control_plane.services.chat_port import NO_ANSWER_IN_TIME, ChatOutcome, TurnInput
+from harness_control_plane.services.chat_port import (DRAIN_SECONDS, NO_ANSWER_IN_TIME, SDK_CLOSE_SECONDS, WORKER_DEADLINE_SECONDS,
+                                                       ChatOutcome, TurnInput)
 
 REPLY_POLL_SECONDS = 0.2
 STALE_HEARTBEAT_SECONDS = 15.0
-API_DEADLINE_SECONDS = 125.0  # past the worker's 120, so the worker's own stop is the one that normally ends a turn
+HAND_BACK_SECONDS = 5.0  # the worker's log line and reply, and the API's next poll for it
+# Past the worker's longest turn, its stop included, so the worker's own ending is the one memory gets.
+API_DEADLINE_SECONDS = WORKER_DEADLINE_SECONDS + DRAIN_SECONDS + SDK_CLOSE_SECONDS + HAND_BACK_SECONDS
 
 
 class HostWorkerAgent:

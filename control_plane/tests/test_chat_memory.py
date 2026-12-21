@@ -1,5 +1,5 @@
 """A chat turn written by the real `harness owner converse`, from a project whose harness is a copy of this tree: what memory holds
-after a turn that answered, stopped, failed, was retried, or could not be written. These tests run once the harness CLI half has merged."""
+after a turn that answered, stopped, failed, was retried, or could not be written."""
 
 from __future__ import annotations
 
@@ -7,11 +7,12 @@ import asyncio
 import json
 import shlex
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import pytest
-from claude_agent_sdk import CLINotFoundError, ResultMessage, SystemMessage
+from claude_agent_sdk import AssistantMessage, CLINotFoundError, ResultMessage, SystemMessage, TextBlock
 
 from control_plane.tests.chat_runs import (ANSWER, FAIL_FIRST_COMMIT, FOLLOW_UP, INIT_ONLY, INTERRUPTED, QUESTION, SDK_SESSION, SLOW_COMMIT, CliChat, ScriptedAgent,
                                            ScriptedChatClient, ScriptedConverseRunner, answered_with, blocks_in_head, chat_page, cli_chat, conversation_files_in_head, head_text,
@@ -19,10 +20,12 @@ from control_plane.tests.chat_runs import (ANSWER, FAIL_FIRST_COMMIT, FOLLOW_UP,
 from control_plane.tests.control_plane_runs import wait_until
 from control_plane.tests.loop_runs import is_running
 from control_plane.tests.owner_memory import OWNER_QUESTION
-from control_plane.tests.owner_runs import MovableClock, attempt_lines
+from control_plane.tests.owner_runs import HOLD_SECONDS, MovableClock, attempt_lines
 from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
-from harness_control_plane.chat.queue import CHAT_FOLDER
+from harness_control_plane.chat.queue import CHAT_FOLDER, TURN_SUFFIX, reply_file, write_whole
+from harness_control_plane.chat.session import CHAT_MODEL
 from harness_control_plane.owner.runner import TIMEOUT_REASON, CliRunner
+from harness_control_plane.services.chat_port import ChatOutcome
 from harness_control_plane.services.owner_port import CliResult
 from harness_core.harness import OwnerStep, commit_stopped_text
 
@@ -185,14 +188,27 @@ STOPPED_SENTENCE = "the session did not answer within 120 seconds; send again"  
 API_TEST_DEADLINE_SECONDS = 0.3
 
 
+def answered_in_the_worker_s_place(chat_dir: Path) -> None:
+    """A reply to every turn still waiting, so a send the API never stopped ends and its case fails instead of hanging."""
+    for waiting in (chat_dir / "queue").glob(f"*{TURN_SUFFIX}"):
+        turn_id = waiting.name.removesuffix(TURN_SUFFIX)
+        write_whole(reply_file(chat_dir, turn_id), ChatOutcome(status="failed", reason="the test answered it").model_dump_json())
+
+
 def test_chat_turn__when_the_worker_never_replies__then_the_api_stops_at_its_deadline_and_writes_the_turn_stopped(cli_chat):
     chat_dir = cli_chat.locations.state_dir / CHAT_FOLDER
     (chat_dir / "queue").mkdir(parents=True)
     (chat_dir / "worker.alive").write_text("4242")  # a fresh heartbeat from a worker that never reads its queue
     clock = MovableClock()
-    agent = HostWorkerAgent(chat_dir, deadline_seconds=API_TEST_DEADLINE_SECONDS)
+    page = chat_page(cli_chat.app(HostWorkerAgent(chat_dir, deadline_seconds=API_TEST_DEADLINE_SECONDS), clock), clock)
 
-    reply = chat_page(cli_chat.app(agent, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+    with ThreadPoolExecutor(max_workers=1) as tab:
+        sending = tab.submit(page.send, OWNER_QUESTION, QUESTION, True)
+        try:
+            reply = sending.result(HOLD_SECONDS)
+        except TimeoutError:
+            answered_in_the_worker_s_place(chat_dir)
+            raise AssertionError(f"the API did not stop the turn within {HOLD_SECONDS} s") from None
 
     written = reply.json()
     assert (reply.status_code, written["status"], written["reason"], sorted((chat_dir / "queue").iterdir())) == (200, "stopped", STOPPED_SENTENCE, [])
@@ -275,12 +291,19 @@ OFFERED_ANSWER = "An answer the session must not keep."
 LOGIN_REFUSED = [SystemMessage(subtype="init", data={"tools": []}),
                  ResultMessage(subtype="success", duration_ms=1, duration_api_ms=1, is_error=True, num_turns=1, session_id=SDK_SESSION,
                                api_error_status=401)]
+LOGIN_REPORTED = [*INIT_ONLY, AssistantMessage(content=[TextBlock(text="Not logged in")], model=CHAT_MODEL, error="authentication_failed"),
+                  ResultMessage(subtype="success", duration_ms=1, duration_api_ms=1, is_error=True, num_turns=1, session_id=SDK_SESSION)]
+NO_TOOLS_LIST = [SystemMessage(subtype="init", data={}), *answered_with(OFFERED_ANSWER)[1:]]
+NO_INIT = answered_with(OFFERED_ANSWER)[1:]
 
 
 @pytest.mark.parametrize(("sdk", "says", "never"), [
     pytest.param(scripted_sdk(LOGIN_REFUSED), LOGIN_FIX, (), id="a login the API refuses"),
+    pytest.param(scripted_sdk(LOGIN_REPORTED), LOGIN_FIX, (), id="a login the session reports missing"),
     pytest.param(scripted_sdk([], connect_error=CLINotFoundError()), (COULD_NOT_RUN,), (), id="a session that cannot start"),
     pytest.param(scripted_sdk(answered_with(OFFERED_ANSWER, tools=["Bash"])), (TOOLS_OFFERED,), (OFFERED_ANSWER,), id="an init that lists a tool"),
+    pytest.param(scripted_sdk(NO_TOOLS_LIST), (COULD_NOT_RUN,), (OFFERED_ANSWER,), id="an init with no tools list"),
+    pytest.param(scripted_sdk(NO_INIT), (COULD_NOT_RUN,), (OFFERED_ANSWER,), id="no init at all"),
     pytest.param(scripted_sdk([*INIT_ONLY, INTERRUPTED]), (MODEL_ERROR,), (), id="an error result"),
 ])
 def test_chat_turn__when_the_session_ends_in_an_error__then_it_is_written_failed_with_its_sentence_and_no_absolute_path(
