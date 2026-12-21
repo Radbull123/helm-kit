@@ -20,6 +20,9 @@ export type FeatureStatus = ChangeForm['to'];
 export type StatusMove = Omit<ChangeForm, 'kind' | 'csrf'>;
 /** Every status a task may have, in the order a status control lists them. */
 export const FEATURE_STATUSES = ['pending', 'in_progress', 'blocked', 'done', 'retired'] as const satisfies readonly FeatureStatus[];
+/** Fails to compile when a status is added to FeatureStatus but not listed in FEATURE_STATUSES. */
+type MissingStatus = Exclude<FeatureStatus, (typeof FEATURE_STATUSES)[number]>;
+const ALL_STATUSES_LISTED: [MissingStatus] extends [never] ? true : never = true;
 
 // With this type openapi-fetch's default body serializer writes URLSearchParams, the form the server's strict reader takes.
 export const FORM_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded' } as const;
