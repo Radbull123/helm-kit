@@ -5,6 +5,7 @@ recorded_by: claude-code
 provenance: user-confirmed
 source: "chat 2026-03-18; `main`"
 legacy_ids: ["scheduled-export/Q-9", "notes-Q7"]
+bottom_line: Should Export now retry like a scheduled run? The team would show the error at once; the owner has answered in part.
 from: example
 to: architecture
 module: example
