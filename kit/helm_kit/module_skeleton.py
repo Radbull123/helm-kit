@@ -16,7 +16,6 @@ SCHEMA_VERSION_KEY = "schema_version"
 SCHEMA_VERSION_PATTERN = re.compile(r"[0-9]+\.[0-9]+")
 FRONT_MATTER_FENCE = "---"
 VERSION_COMMENT_MARK = " #"
-MODULE_SCHEMA_VERSION = "1.0"
 ROADMAP_INDENT = 2
 FIRST_ITERATION = {"id": "v0", "goal": "First iteration: not planned yet.", "done_when": ""}
 
@@ -125,10 +124,10 @@ def seed_schema_version(text: str) -> str | None:
     return None
 
 
-def module_files(seed: ModuleSeed, owner: str, today: date) -> dict[str, str]:
-    """Memory path → content for one module."""
+def module_files(seed: ModuleSeed, owner: str, today: date, schema_version: str) -> dict[str, str]:
+    """Memory path → content for one module; schema_version is the STANDARD version the release's seed carries."""
     roadmap = {
-        "schema_version": MODULE_SCHEMA_VERSION,
+        "schema_version": schema_version,
         "module": seed.name,
         "feature_prefix": seed.prefix,
         "summary": "",
@@ -136,7 +135,7 @@ def module_files(seed: ModuleSeed, owner: str, today: date) -> dict[str, str]:
         "features": [],
     }
     dossier = DOSSIER.format(
-        module=seed.name, schema_version=MODULE_SCHEMA_VERSION, owner=owner, day=today.isoformat()
+        module=seed.name, schema_version=schema_version, owner=owner, day=today.isoformat()
     )
     module_folder = f"{MODULES_FOLDER}/{seed.name}"
     return {

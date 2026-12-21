@@ -789,6 +789,16 @@ def test_install__when_modules_are_seeded__then_each_gets_its_files(host_project
     assert git_lines(memory, install_environ, "log", "-1", "--format=%s") == ["Add modules billing, search"]
 
 
+def test_install__when_modules_are_seeded__then_each_names_the_seed_standard_s_version(
+    host_project, released_kit, install_environ
+):
+    outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS, "--module", "billing=BIL")
+    assert outcome.exit_code == 0, outcome.text
+    module = host_project / MEMORY_FOLDER / "modules" / "billing"
+    assert 'schema_version: "3.10"' in (module / "dossier.md").read_text().splitlines()
+    assert json.loads((module / "roadmap.json").read_text())["schema_version"] == "3.10"
+
+
 @pytest.mark.parametrize(
     ("memory_files", "module_options", "expected_line"),
     [

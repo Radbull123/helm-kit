@@ -157,6 +157,7 @@ class InstallPlan(BaseModel):
 
     target: Tag
     project: ProjectParts
+    seed_version: str | None
 
 
 class UndoneRun(BaseModel):
@@ -231,7 +232,12 @@ class Installer:
         steps = [
             Step(RELEASE_LABEL, lambda: self._clone(project, target)),
             Step(PROJECT_FILE_LABEL, lambda: self._write_project_file(project)),
-            Step(MEMORY_LABEL, lambda: self._make_memory(project, modules, command.owner, memory_existed, scan_notes)),
+            Step(
+                MEMORY_LABEL,
+                lambda: self._make_memory(
+                    project, modules, command.owner, memory_existed, scan_notes, plan.seed_version
+                ),
+            ),
             Step(HOOKS_LABEL, lambda: self._wire(project)),
             Step(SKILLS_LABEL, lambda: self._register_marketplace(project)),
             Step(PACKAGES_LABEL, lambda: self._sync_packages(project)),
@@ -362,7 +368,7 @@ class Installer:
                 seed_version=seed_version,
             )
         )
-        return InstallPlan(target=target, project=project)
+        return InstallPlan(target=target, project=project, seed_version=seed_version)
 
     def _seed_version(self, target: Tag) -> str | None:
         """The STANDARD version the release's seed carries, read before any write; only `--module` needs it."""
@@ -501,12 +507,13 @@ class Installer:
         owner: str,
         memory_existed: bool,
         scan_notes: list[str],
+        seed_version: str | None,
     ) -> str:
         """One step for the three things that can be true of the memory: made, made with modules, or already there."""
         folder = project.settings.memory_dir
         if memory_existed:
             return MEMORY_KEPT.format(folder=folder)
-        project.memory.create(modules, owner, self.today())
+        project.memory.create(modules, owner, self.today(), seed_version)
         scan_notes.extend(project.commit_scan.add())
         if modules:
             return MEMORY_CREATED_WITH_MODULES.format(folder=folder, names=", ".join(module.name for module in modules))
