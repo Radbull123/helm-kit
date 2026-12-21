@@ -42,7 +42,7 @@ QUESTION_ANSWER = AnswerAction(kind="answer", question_id="Q-helm-0004", mode="a
 VERDICT = VerdictAction(kind="verdict", decision_id="D-CTO-0004", verdict="no", rec_tag="rec:ac1fee99", words="Use 9000")
 STATUS_CHANGE = StatusAction(kind="status", module="billing", feature_id="BIL-9201", to="done", from_status="in_progress")
 QUESTION_TOKENS = ["answer", "Q-helm-0004", "--mode=answer", "--rec-tag=rec:38e98268", f"--words={HOSTILE_WORDS}"]
-STATUS_TOKENS = ["status", "billing", "BIL-9201", "--to=done", "--from=in_progress"]  # contract §7.1; no --words (D-T-0219)
+STATUS_TOKENS = ["status", "billing", "BIL-9201", "--to=done", "--from=in_progress"]  # a status change carries no --words
 
 
 def contract_proof(key_text: str, timestamp: int, signed_tokens: list[str]) -> str:
