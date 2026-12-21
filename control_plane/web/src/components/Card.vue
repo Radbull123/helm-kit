@@ -42,7 +42,7 @@ const BRIEF_WHOLE_LOOK = 'm-0 whitespace-pre-wrap wrap-anywhere';
     <div v-if="card.context" class="-mt-1 text-[13px] text-muted">{{ card.context }}</div>
     <div v-if="card.chips.length > 0" :class="ROW_LOOK">
       <template v-for="(chip, position) in card.chips" :key="position">
-        <Pill v-if="chip.kind === 'pill'" :status="chip.text" />
+        <slot v-if="chip.kind === 'pill'" name="status" :status="chip.text"><Pill :status="chip.text" /></slot>
         <Label v-else :text="chip.text" :hue="chip.hue" />
       </template>
     </div>

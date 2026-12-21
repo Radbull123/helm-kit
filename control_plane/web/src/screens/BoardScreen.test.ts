@@ -1,0 +1,87 @@
+// A module's board as the owner uses it: who gets the status control and a draggable card, what a drop posts, and where the card
+// stands once its move settles.
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { afterEach, expect, test, vi } from 'vitest';
+import type { CollectionReply, MemoryReply } from '../api/resources';
+import { CSRF, heldReply, LOCKED, ok, OWNER_PLACE, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON, WRITTEN_CHANGE, type ScriptedReply } from '../owner/screenRuns';
+import { reply } from '../record/replyFixtures';
+import BoardScreen from './BoardScreen.vue';
+
+enableAutoUnmount(afterEach);
+
+const TASK_ID = 'BIL-9201';
+const TASKS_READ = 'GET /api/tasks';
+const CHANGES = 'POST /api/owner/changes';
+const MEMORY = ok({ name: 'helm-memory', modules: ['billing'], loaded_at: '2026-12-17T09:00:00Z', reload_failure: null } satisfies MemoryReply);
+const TO_DONE = { kind: 'status', module: 'billing', feature_id: TASK_ID, to: 'done', from_status: 'in_progress', csrf: CSRF };
+const STALE: ScriptedReply = { status: 409, body: { type: 'about:blank', title: 'Conflict', status: 409, reason: 'cli',
+  detail: `${TASK_ID} is blocked`, refusal: 'stale', current_status: 'blocked' } };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function tasksAt(status: string): ScriptedReply {
+  return ok({ items: [reply('task', {}, { id: TASK_ID, module: 'billing', status })] } satisfies CollectionReply);
+}
+
+async function mountBoard(session: ScriptedReply, change?: ScriptedReply) {
+  const replies: Record<string, ScriptedReply> = { 'GET /api/memory': MEMORY, [TASKS_READ]: tasksAt('in_progress'), 'GET /api/access': WRITES_ON,
+    'GET /api/owner/session': session, ...(change ? { [CHANGES]: change } : {}) };
+  const sent = scriptApi(replies);
+  const { global } = await screenSetup('/modules/billing/board', OWNER_PLACE);
+  const wrapper = mount(BoardScreen, { props: { module: 'billing' }, global, attachTo: document.body });
+  await flushPromises();
+  return { wrapper, sent, replies };
+}
+
+function columnOf(wrapper: VueWrapper): string | null | undefined {
+  return wrapper.find(`article[aria-label="${TASK_ID}"]`).element.closest('section')?.getAttribute('aria-label');
+}
+
+async function dropOn(wrapper: VueWrapper, column: string): Promise<void> {
+  await wrapper.find(`article[aria-label="${TASK_ID}"]`).trigger('dragstart');
+  await wrapper.find(`section[aria-label="${column}"]`).trigger('dragover');
+  await wrapper.find(`section[aria-label="${column}"]`).trigger('drop');
+  await flushPromises();
+}
+
+test.each<[string, ScriptedReply, number]>([
+  ['locked', LOCKED, 0],
+  ['unlocked on the owner host', UNLOCKED, 1],
+])('board__when_%s__then_only_the_unlocked_owner_gets_a_status_control_and_a_draggable_card', async (_case, session, offered) => {
+  const { wrapper } = await mountBoard(session);
+
+  expect({ controls: wrapper.findAll('button[aria-haspopup="dialog"]').length, draggable: wrapper.findAll('article[draggable="true"]').length })
+    .toEqual({ controls: offered, draggable: offered });
+});
+
+test.each<[string, string, readonly unknown[]]>([
+  ['another column', 'done', [TO_DONE]],
+  ['its own column', 'in_progress', []],
+])('board__when_a_card_is_dropped_on_%s__then_that_status_is_posted_and_the_card_stands_there_while_the_write_runs', async (_case, column, posted) => {
+  const held = heldReply(ok(WRITTEN_CHANGE));
+  const { wrapper, sent } = await mountBoard(UNLOCKED, held.reply);
+
+  await dropOn(wrapper, column);
+
+  const whileRunning = { posted: sentTo(sent, CHANGES), column: columnOf(wrapper) };
+  held.release();
+  await flushPromises();
+  expect(whileRunning).toEqual({ posted, column });
+});
+
+test.each<[string, ScriptedReply, string, string]>([
+  ['refused because the task had moved', STALE, 'blocked', 'is now blocked'],
+  ['stopped', ok({ ...WRITTEN_CHANGE, status: 'stopped' }), 'done', 'may have landed'],
+])('board__when_a_move_is_%s__then_the_card_stands_where_memory_now_holds_it_and_the_alert_says_why', async (_case, answer, memoryStatus, carries) => {
+  const held = heldReply(answer);
+  const { wrapper, replies } = await mountBoard(UNLOCKED, held.reply);
+  await dropOn(wrapper, 'done');
+
+  replies[TASKS_READ] = tasksAt(memoryStatus);  // what memory holds once the CLI has run
+  held.release();
+  await flushPromises();
+
+  expect({ column: columnOf(wrapper), said: wrapper.find('[role="alert"]').text().includes(carries) }).toEqual({ column: memoryStatus, said: true });
+});
