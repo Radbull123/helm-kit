@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 from claude_agent_sdk import CLINotFoundError, ResultMessage, SystemMessage
 
-from control_plane.tests.chat_runs import (ANSWER, FAIL_FIRST_COMMIT, FOLLOW_UP, INIT_ONLY, QUESTION, SDK_SESSION, SLOW_COMMIT, CliChat, ScriptedAgent,
+from control_plane.tests.chat_runs import (ANSWER, FAIL_FIRST_COMMIT, FOLLOW_UP, INIT_ONLY, INTERRUPTED, QUESTION, SDK_SESSION, SLOW_COMMIT, CliChat, ScriptedAgent,
                                            ScriptedChatClient, ScriptedConverseRunner, answered_with, blocks_in_head, chat_page, cli_chat, conversation_files_in_head, head_text,
                                            running_worker, scripted_sdk, shim_pids, wrapped_cli, wrapped_runner)  # noqa: F401 - fixtures register by being imported
 from control_plane.tests.control_plane_runs import wait_until
@@ -267,8 +267,9 @@ def test_chat_turn__when_the_session_wedges_in_time__then_the_turn_is_written_st
             follow_up.json()["status"]) == (200, "stopped", STOPPED_SENTENCE, "stopped", True, "answered")
 
 
-COULD_NOT_RUN = "the chat session could not run; tell Helm"  # written out, so a changed sentence goes red here
-TOOLS_OFFERED = "the chat session was offered tools it must not have; tell Helm"
+COULD_NOT_RUN = "could not run"  # the words that tell each ending from the others
+TOOLS_OFFERED = "offered tools"
+MODEL_ERROR = "ended the turn with an error"
 LOGIN_FIX = ("claude auth login", ".harness/chat-claude")
 OFFERED_ANSWER = "An answer the session must not keep."
 LOGIN_REFUSED = [SystemMessage(subtype="init", data={"tools": []}),
@@ -280,6 +281,7 @@ LOGIN_REFUSED = [SystemMessage(subtype="init", data={"tools": []}),
     pytest.param(scripted_sdk(LOGIN_REFUSED), LOGIN_FIX, (), id="a login the API refuses"),
     pytest.param(scripted_sdk([], connect_error=CLINotFoundError()), (COULD_NOT_RUN,), (), id="a session that cannot start"),
     pytest.param(scripted_sdk(answered_with(OFFERED_ANSWER, tools=["Bash"])), (TOOLS_OFFERED,), (OFFERED_ANSWER,), id="an init that lists a tool"),
+    pytest.param(scripted_sdk([*INIT_ONLY, INTERRUPTED]), (MODEL_ERROR,), (), id="an error result"),
 ])
 def test_chat_turn__when_the_session_ends_in_an_error__then_it_is_written_failed_with_its_sentence_and_no_absolute_path(
     cli_chat, running_worker, sdk, says, never

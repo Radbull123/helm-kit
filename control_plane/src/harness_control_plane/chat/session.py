@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Protocol
 
-from claude_agent_sdk import AssistantMessage, CLIConnectionError, ClaudeAgentOptions, Message, ResultMessage, SystemMessage, TextBlock
+from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, Message, ResultMessage, SystemMessage, TextBlock
 
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.chat_port import NO_ANSWER_IN_TIME, ChatOutcome, TurnInput
@@ -112,7 +112,7 @@ async def drained(client: ChatClient) -> None:
         async with asyncio.timeout(DRAIN_SECONDS):
             with contextlib.suppress(Exception):  # the SDK's control reply timeout is a plain Exception
                 await client.interrupt()
-            with contextlib.suppress(CLIConnectionError):  # a connect the deadline cancelled leaves no stream to read
+            with contextlib.suppress(Exception):  # a connect the deadline cancelled, or an error message, leaves nothing to read
                 async for _message in client.receive_response():
                     pass
 
@@ -130,4 +130,5 @@ async def run_turn(client_factory: ChatClientFactory, options: ClaudeAgentOption
             await drained(client)
             return TurnEnding(outcome=ChatOutcome(status="stopped", reason=NO_ANSWER_IN_TIME))
     finally:
-        await client.disconnect()
+        with contextlib.suppress(Exception):  # nothing a disconnect raises changes how the turn ended
+            await client.disconnect()

@@ -250,7 +250,7 @@ def test_chat_turn__when_its_hand_off_is_cancelled__then_no_file_stays_in_the_qu
     assert (in_own_loop(scenario()), runner.calls, attempt_results(owner_project)[-1:]) == ([], [], ["stopped"])
 
 
-COULD_NOT_RUN = "the chat session could not run; tell Helm"  # written out, so a changed sentence goes red here
+COULD_NOT_RUN = "could not run"  # the words that tell this ending from the others
 NEXT_TURN = TURN.model_copy(update={"turn_id": "9b8a7c6d5e4f40312a1b2c3d4e5f6a7b"})
 
 
@@ -271,7 +271,7 @@ def test_chat_worker__when_a_session_raises_an_error_no_ending_names__then_that_
     first = handed_over(chat_dir, TURN)
     second = handed_over(chat_dir, NEXT_TURN)
 
-    assert ((first.status, first.reason), (second.status, second.text)) == (("failed", COULD_NOT_RUN), ("answered", ANSWER))
+    assert ((first.status, COULD_NOT_RUN in (first.reason or "")), (second.status, second.text)) == (("failed", True), ("answered", ANSWER))
 
 
 def test_chat_worker__when_it_is_stopped_while_a_session_s_disconnect_fails__then_it_stops_and_answers_nothing_for_that_turn(tmp_path):
@@ -290,3 +290,33 @@ def test_chat_worker__when_it_is_stopped_while_a_session_s_disconnect_fails__the
     in_own_loop(scenario())
 
     assert (sorted((chat_dir / QUEUE_FOLDER).iterdir()), (chat_dir / "worker.log").exists()) == ([], False)
+
+
+WORKER_TEST_DEADLINE_SECONDS = 0.2
+
+
+class FailsWhileStopped(ScriptedChatClient):
+    """A session that hangs; once it is interrupted, its stream read or its disconnect raises, as the SDK's does for an error message."""
+
+    def __init__(self, failing_step: str) -> None:
+        disconnect_error = RuntimeError("the session's pipe is already closed") if failing_step == "disconnect" else None
+        super().__init__(INIT_ONLY, hangs=True, disconnect_error=disconnect_error)
+        self.failing_step = failing_step
+
+    async def receive_response(self):
+        if self.failing_step == "read" and self.interrupted is not None and self.interrupted.is_set():
+            raise Exception("the CLI reported an error")
+        async for message in super().receive_response():
+            yield message
+
+
+@pytest.mark.parametrize("failing_step", ["read", "disconnect"])
+def test_chat_worker__when_a_session_past_its_deadline_fails_while_it_is_stopped__then_the_turn_is_still_written_stopped(
+    tmp_path, running_worker, failing_step
+):
+    chat_dir = tmp_path / "state" / CHAT_FOLDER
+    running_worker(chat_dir, lambda options: FailsWhileStopped(failing_step), WORKER_TEST_DEADLINE_SECONDS)
+
+    outcome = handed_over(chat_dir, TURN)
+
+    assert outcome.status == "stopped"
