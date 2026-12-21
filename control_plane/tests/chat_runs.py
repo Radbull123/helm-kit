@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, Message, ResultMessage, SystemMessage, TextBlock
+from claude_agent_sdk import AssistantMessage, CLIConnectionError, ClaudeAgentOptions, Message, ResultMessage, SystemMessage, TextBlock
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
@@ -202,17 +202,21 @@ class ScriptedChatClient:
         self.connect_error = connect_error
         self.next_message = 0
         self.interrupted: asyncio.Event | None = None
+        self.connected = False
 
     async def connect(self) -> None:
         self.interrupted = asyncio.Event()
         if self.connect_error is not None:
             raise self.connect_error
+        self.connected = True
 
     async def query(self, prompt: str) -> None:
         """The prompt is the worker's own text; the tests assert what the queue carried instead."""
 
     async def receive_response(self) -> AsyncIterator[Message]:
-        """A read after an interrupt goes on where the last one stopped, as the SDK's does."""
+        """A read after an interrupt goes on where the last one stopped, as the SDK's does; before connect it raises as the SDK does."""
+        if not self.connected:
+            raise CLIConnectionError("Not connected. Call connect() first.")
         while self.next_message < len(self.messages):
             self.next_message += 1
             yield self.messages[self.next_message - 1]
@@ -222,11 +226,14 @@ class ScriptedChatClient:
             yield INTERRUPTED
 
     async def interrupt(self) -> None:
+        if not self.connected:
+            raise CLIConnectionError("Not connected. Call connect() first.")
         if self.interrupted is not None:
             self.interrupted.set()
 
     async def disconnect(self) -> None:
-        """A scripted client holds no child to stop."""
+        """A scripted client holds no child to stop, and as the SDK's does, forgets its connection."""
+        self.connected = False
 
 
 def scripted_sdk(messages: list[Message], hangs: bool = False,

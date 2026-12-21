@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Protocol
 
-from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, Message, SystemMessage, TextBlock
+from claude_agent_sdk import AssistantMessage, CLIConnectionError, ClaudeAgentOptions, Message, SystemMessage, TextBlock
 
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.chat_port import NO_ANSWER_IN_TIME, ChatOutcome, TurnInput
@@ -83,8 +83,9 @@ async def drained(client: ChatClient) -> None:
         async with asyncio.timeout(DRAIN_SECONDS):
             with contextlib.suppress(Exception):  # the SDK's control reply timeout is a plain Exception
                 await client.interrupt()
-            async for _message in client.receive_response():
-                pass
+            with contextlib.suppress(CLIConnectionError):  # a connect the deadline cancelled leaves no stream to read
+                async for _message in client.receive_response():
+                    pass
 
 
 async def run_turn(client_factory: ChatClientFactory, options: ClaudeAgentOptions, turn: TurnInput, deadline_seconds: float) -> TurnEnding:
