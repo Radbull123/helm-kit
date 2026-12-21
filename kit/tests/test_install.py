@@ -826,12 +826,16 @@ def test_install__when_a_module_seed_cannot_be_used__then_refused_before_writing
         ('# STANDARD 1\n\nschema_version: "9.9"\n', ("schema_version", "--to")),
         ('---\nschema_version: "1"\n---\n# STANDARD 1\n', ("schema_version", "--to")),
         ('---\nstatus: x\n---\nschema_version: "9.9"\n', ("schema_version", "--to")),
+        ('---\nschema_version: "1.7.3"\n---\n# STANDARD 1\n', ("schema_version", "--to")),
+        ('---\nschema_version: "1.8"\n# STANDARD 1\n', ("schema_version", "--to")),
         (None, ("has no",)),
     ],
     ids=[
         "no front matter",
         "a value off MAJOR.MINOR",
         "no schema_version before the closing fence",
+        "a value with text after MAJOR.MINOR",
+        "front matter that never closes",
         "no STANDARD.md in the release",
     ],
 )

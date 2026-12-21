@@ -352,7 +352,14 @@ class Installer:
         project = self._parts(root, settings, InstallRecord(project=root))
         refuse_if_any(
             self.preflight.check_install(
-                root, settings, project.wiring, project.memory, modules, tree, target.name, seed_version
+                root,
+                settings,
+                project.wiring,
+                project.memory,
+                modules,
+                tree=tree,
+                tag=target.name,
+                seed_version=seed_version,
             )
         )
         return InstallPlan(target=target, project=project)

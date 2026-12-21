@@ -106,14 +106,18 @@ def module_problems(seeds: Sequence[ModuleSeed]) -> list[str]:
 def seed_schema_version(text: str) -> str | None:
     """The `MAJOR.MINOR` a STANDARD's front matter gives as `schema_version`, or None when it gives none.
 
-    Only the front matter is read, and only a value that fully matches reaches a file a module is written to.
+    Only a closed front matter is read, and only a value that fully matches reaches a file a module is written to.
     """
     lines = text.splitlines()
     if not lines or lines[0].rstrip() != FRONT_MATTER_FENCE:
         return None
-    for line in lines[1:]:
-        if line.rstrip() == FRONT_MATTER_FENCE:
-            return None
+    after_opening_fence = lines[1:]
+    closing_fence = next(
+        (position for position, line in enumerate(after_opening_fence) if line.rstrip() == FRONT_MATTER_FENCE), None
+    )
+    if closing_fence is None:
+        return None
+    for line in after_opening_fence[:closing_fence]:
         key, separator, value = line.partition(":")
         if separator and key == SCHEMA_VERSION_KEY:
             version = value.split(VERSION_COMMENT_MARK)[0].strip().strip("\"'")
