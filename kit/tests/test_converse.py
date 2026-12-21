@@ -479,6 +479,32 @@ def test_converse__when_git_will_not_commit__then_it_is_refused_with_gits_reason
 SLOWER_THAN_THE_TIMEOUT_SECONDS = 5
 
 
+def test_converse__when_git_commits_and_then_times_out__then_the_turn_stays_committed_and_the_working_tree_equals_head(project, git_environ, tmp_path):
+    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3" = "commit" ] && {{ "$REAL_GIT" "$@"; sleep {SLOWER_THAN_THE_TIMEOUT_SECONDS}; exit; }}')
+    head_before = head_sha(project, git_environ)
+
+    run_converse(project, git_environ, QUESTION_ID, BLOCK, path_first=shim, command_environ=GIT_TIMEOUT_ONE_SECOND, **NEW)
+
+    memory = memory_of(project)
+    assert git_lines(memory, git_environ, "status", "--porcelain") == []  # nothing is put back over the commit that landed
+    assert head_sha(project, git_environ) != head_before
+    [conversation] = conversation_paths(project, QUESTION_ID)
+    assert git_lines(memory, git_environ, "show", "--name-only", "--format=", "HEAD") == sorted([conversation, RECORD_FILES[QUESTION_ID]])
+
+
+def test_converse__when_another_writer_edits_the_record_while_git_refuses_the_commit__then_the_edit_stays(project, git_environ, tmp_path):
+    record = memory_of(project) / RECORD_FILES[QUESTION_ID]
+    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3" = "commit" ] && {{ printf \'{HOST_EDIT}\' >> "{record}"; echo "fatal: no commit today" >&2; exit 1; }}')
+    head_before = head_sha(project, git_environ)
+
+    refused = run_converse(project, git_environ, QUESTION_ID, BLOCK, path_first=shim, **NEW)
+
+    assert (refused.result.exit_code, refused.status) == (1, "refused"), refused
+    assert record.read_text().endswith(HOST_EDIT)
+    assert conversation_paths(project, QUESTION_ID) == []  # the run's own new file is put back
+    assert head_sha(project, git_environ) == head_before
+
+
 def test_converse__when_git_times_out_reading_the_record_from_head__then_the_timeout_is_reported_and_not_called_an_edit_by_another_writer(
     project, git_environ, tmp_path
 ):

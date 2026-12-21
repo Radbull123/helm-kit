@@ -138,8 +138,9 @@ KILLED_FILE = f"conversations/{QUESTION_ID}/{KILLED_STAMP}.md"
 KILLED_LINE = f"- 2026-12-16 · {KILLED_FILE} · {TITLE}\n"
 NEWEST_FILE = f"conversations/{QUESTION_ID}/{NEWEST_STAMP}.md"
 GIT_SHIM = """#!/bin/sh
+REAL_GIT="{real_git}"
 {body}
-exec "{real_git}" "$@"
+exec "$REAL_GIT" "$@"
 """
 
 
@@ -317,7 +318,8 @@ def record_tag(project: Path, environ: Mapping[str, str], record_id: str) -> str
 
 
 def git_shim(folder: Path, environ: Mapping[str, str], body: str) -> Path:
-    """A `git` that runs the shell `body` (the arguments are in "$@") and then the real git; the folder to put first on PATH."""
+    """A `git` that runs the shell `body` (the arguments are in "$@", the real git in "$REAL_GIT") and then the real git;
+    the folder to put first on PATH."""
     folder.mkdir()
     shim = folder / "git"
     shim.write_text(GIT_SHIM.format(body=body, real_git=shutil.which("git", path=environ["PATH"])))

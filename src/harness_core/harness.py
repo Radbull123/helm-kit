@@ -5743,6 +5743,19 @@ def disk_text(path: Path) -> str | None:
     return path.read_text() if path.exists() else None
 
 
+def restore_unchanged_files(originals: dict[Path, str | None], applied: dict[Path, str | None]) -> None:
+    """Puts back each file a stopped step wrote, unless its text is no longer what the step wrote: another writer changed it since, and that change is theirs."""
+    restore_files({path: text for path, text in originals.items() if disk_text(path) == applied[path]})
+
+
+def memory_head_moved(memory: Memory, head_before: str) -> bool:
+    """Whether a commit landed since `head_before`. Git that cannot say counts as moved, so nothing is put back over a commit that may have landed."""
+    try:
+        return memory_head(memory) != head_before
+    except (GitFailure, GitNotFound):
+        return True
+
+
 def last_output_line(output: str) -> str | None:
     """The last line with text in what a git command printed, or None when it printed none."""
     return next((line for line in reversed(output.splitlines()) if line.strip()), None)
@@ -5762,12 +5775,15 @@ def commit_stopped_text(step: OwnerStep, failure: Exception) -> str:
 
 
 def write_owner_step(memory: Memory, step: OwnerStep) -> OwnerRecord:
-    """One step, one commit; a refused commit puts the files back, so a rerun finds git and disk at the last good step."""
+    """One step, one commit; a refused commit puts the files back, so a rerun finds git and disk at the last good step.
+
+    A commit that landed after all (git timed out on its way out) owns its files, and a file another writer changed since is theirs: neither is put back."""
     record_write = step.build()
     refuse_hand_edited_roadmap(memory, record_write.changes)
     originals: dict[Path, str | None] = {}
     for change in record_write.changes:
         originals.setdefault(change.path, disk_text(change.path))
+    applied = {change.path: change.text for change in record_write.changes}
     head_before = memory_head(memory)
     if step.planned_from is not None and any(disk_text(path) != text for path, text in step.planned_from.items()):
         raise OwnerStopped(f"{record_write.record_id} changed while the turn was being written; send it again")
@@ -5776,10 +5792,11 @@ def write_owner_step(memory: Memory, step: OwnerStep) -> OwnerRecord:
         commit_files([change.path for change in record_write.changes], record_write.commit.message())
         head_after = memory_head(memory)
     except (GitFailure, GitNotFound) as failure:
-        restore_files(originals)
+        if not memory_head_moved(memory, head_before):
+            restore_unchanged_files(originals, applied)
         raise OwnerStopped(commit_stopped_text(step, failure)) from None
     if head_after == head_before:
-        restore_files(originals)
+        restore_unchanged_files(originals, applied)
         raise OwnerStopped(f"the {step.label} step committed nothing")
     return OwnerRecord(step.label, record_write.record_id, head_after)
 
