@@ -40,6 +40,7 @@ CHAT_API = f"{OWNER_API}/chat"
 SETTINGS_FILE = "harness-web.json"
 READ_ON_EVERY_REQUEST = 0
 QUESTION = "Which record is this?"
+FOLLOW_UP = "And the unpaid ones?"
 ANSWER = "It is the question about sending invoices by email."
 UNKNOWN_RECORD = "Q-billing-9999"  # in the fixture range, and in no memory
 NOT_FOUND = {"type": "about:blank", "title": "Not Found", "status": 404}

@@ -20,6 +20,7 @@ from control_plane.tests.chat_runs import (
     ANSWER,
     EARLIER_CONVERSATION,
     EARLIER_STAMP,
+    FOLLOW_UP,
     NOT_FOUND,
     QUESTION,
     UNKNOWN_RECORD,
@@ -192,7 +193,6 @@ def test_chat_turn__when_its_form_holds_a_field_a_turn_does_not_take__then_it_is
     assert (reply.status_code, reply.json().get("reason"), agent.turns, runner.calls) == (400, "form", [], [])
 
 
-FOLLOW_UP = "And the unpaid ones?"
 KEY_HELD = "key-held"
 # A git first on PATH that notes each call's words, marked when the owner key reached it, then runs the real git.
 KEY_NOTING_GIT = '#!/bin/sh\necho "${{{key}:+key-held}} $*" >> {calls}\nexec {real_git} "$@"\n'

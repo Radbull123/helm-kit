@@ -5,11 +5,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from control_plane.tests.chat_runs import ANSWER, QUESTION, CliChat, ScriptedAgent, blocks_in_head, chat_page, cli_chat, head_text  # noqa: F401 - a fixture registers by being imported
+from control_plane.tests.chat_runs import ANSWER, FOLLOW_UP, QUESTION, CliChat, ScriptedAgent, blocks_in_head, chat_page, cli_chat, head_text  # noqa: F401 - a fixture registers by being imported
 from control_plane.tests.owner_memory import OWNER_QUESTION
 from control_plane.tests.owner_runs import MovableClock, attempt_lines
 
-FOLLOW_UP = "And the unpaid ones?"
 TURN_MARK = "<!-- turn "
 
 
