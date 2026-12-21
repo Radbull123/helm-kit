@@ -1,0 +1,64 @@
+// A task's status on its page, as the record page and a side panel hold it: what the owner may do there, what it posts, what it says.
+import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { afterEach, expect, test, vi } from 'vitest';
+import type { RecordSummary } from '../api/resources';
+import Pill from '../components/Pill.vue';
+import { reply } from '../record/replyFixtures';
+import type { PagePlace } from './ownerOrigin';
+import { buttonNamed, CSRF, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON, WRITTEN_CHANGE,
+  type ScriptedReply } from './screenRuns';
+import TaskStatus from './TaskStatus.vue';
+
+enableAutoUnmount(afterEach);
+
+const ACCESS_READ = 'GET /api/access';
+const SESSION_READ = 'GET /api/owner/session';
+const CHANGES = 'POST /api/owner/changes';
+const TASK = reply('task', {}, { id: 'BIL-9201', module: 'billing', status: 'in_progress' });
+const UNLOCKED_OWNER = { [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [CHANGES]: ok(WRITTEN_CHANGE) };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+async function mountStatus(task: RecordSummary, replies: Readonly<Record<string, ScriptedReply>>, place: PagePlace = OWNER_PLACE) {
+  const sent = scriptApi(replies);
+  const { global } = await screenSetup(`/tasks/${task.id}`, place);
+  const wrapper = mount(TaskStatus, { props: { task }, global, attachTo: document.body });
+  await flushPromises();
+  return { wrapper, sent };
+}
+
+async function chooseDone(wrapper: VueWrapper): Promise<void> {
+  await wrapper.find('button[aria-haspopup="dialog"]').trigger('click');
+  await buttonNamed(wrapper, 'done').trigger('click');
+  await flushPromises();
+}
+
+test('taskStatus__when_unlocked_and_a_status_is_chosen__then_one_change_is_posted_from_the_status_shown', async () => {
+  const { wrapper, sent } = await mountStatus(TASK, UNLOCKED_OWNER);
+
+  await chooseDone(wrapper);
+
+  expect(sentTo(sent, CHANGES)).toEqual([{ kind: 'status', module: 'billing', feature_id: 'BIL-9201', to: 'done', from_status: 'in_progress', csrf: CSRF }]);
+});
+
+test('taskStatus__when_a_move_is_written__then_the_live_region_names_the_old_and_the_new_status', async () => {
+  const { wrapper } = await mountStatus(TASK, UNLOCKED_OWNER);
+
+  await chooseDone(wrapper);
+
+  expect(wrapper.find('[aria-live="polite"]').text()).toContain('moved from in progress to done');
+});
+
+test.each<[string, ScriptedReply, ScriptedReply, PagePlace, string, string]>([
+  ['locked', WRITES_ON, LOCKED, OWNER_PLACE, 'in_progress', 'in progress'],
+  ['with owner writes off', WRITES_OFF, UNLOCKED, OWNER_PLACE, 'in_progress', 'in progress'],
+  ['off the owner host', WRITES_ON, UNLOCKED, LOOPBACK_PLACE, 'in_progress', 'in progress'],
+  ['unlocked on a status no change takes', WRITES_ON, UNLOCKED, OWNER_PLACE, 'archived', 'archived'],
+])('taskStatus__when_%s__then_it_shows_the_plain_status_and_no_control', async (_case, access, session, place, status, shown) => {
+  const { wrapper } = await mountStatus({ ...TASK, status }, { [ACCESS_READ]: access, [SESSION_READ]: session }, place);
+
+  expect({ controls: wrapper.findAll('button[aria-haspopup="dialog"]').length, pill: wrapper.findComponent(Pill).text() })
+    .toEqual({ controls: 0, pill: shown });
+});

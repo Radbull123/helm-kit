@@ -24,6 +24,10 @@ export const FEATURE_STATUSES = ['pending', 'in_progress', 'blocked', 'done', 'r
 type MissingStatus = Exclude<FeatureStatus, (typeof FEATURE_STATUSES)[number]>;
 const ALL_STATUSES_LISTED: [MissingStatus] extends [never] ? true : never = true;
 
+export function isFeatureStatus(status: string | null): status is FeatureStatus {
+  return (FEATURE_STATUSES as readonly (string | null)[]).includes(status);
+}
+
 // With this type openapi-fetch's default body serializer writes URLSearchParams, the form the server's strict reader takes.
 export const FORM_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded' } as const;
 /** One key for the login's state, so an unlock or a lock puts its reply where every part reads it. */
@@ -55,4 +59,8 @@ export function preview(fields: PreviewForm): Promise<ReplyResult<PreviewReply>>
 
 export function write(fields: WriteForm): Promise<ReplyResult<CliResult>> {
   return settle(api.POST('/api/owner/writes', { body: fields, headers: FORM_HEADERS }));
+}
+
+export function change(move: StatusMove, csrf: string): Promise<ReplyResult<CliResult>> {
+  return settle(api.POST('/api/owner/changes', { body: { kind: 'status', ...move, csrf }, headers: FORM_HEADERS }));
 }
