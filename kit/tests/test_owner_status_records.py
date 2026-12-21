@@ -27,7 +27,9 @@ from kit.tests.roadmap_runs import FEATURE_PREFIX, ITERATION, MODULE, roadmap_pa
 SECOND_FEATURE_ID = f"{FEATURE_PREFIX}-002"
 THIRD_FEATURE_ID = f"{FEATURE_PREFIX}-003"
 FOURTH_FEATURE_ID = f"{FEATURE_PREFIX}-004"
+FIFTH_FEATURE_ID = f"{FEATURE_PREFIX}-005"
 PANE_CHANNEL_ONLY = "Channel: control-pane"
+PANE_TAG_ONLY = "Rec-Tag: rec:none"  # what a pane write carries, but with no channel trailer
 
 
 def owner_set(project: Path, environ: Mapping[str, str], feature_id: str, to_status: str, from_status: str) -> str:
@@ -81,26 +83,27 @@ def test_digest__when_the_owner_set_a_status__then_the_owner_records_table_has_a
 def test_doctor__when_done_features_lack_review_and_evidence__then_only_those_the_owners_newest_status_move_did_not_set_done_are_problems(
     tmp_path, git_environ
 ):
-    project = status_project(tmp_path, git_environ, "in_progress", "in_progress", "in_progress", "in_progress")
+    project = status_project(tmp_path, git_environ, "in_progress", "in_progress", "in_progress", "in_progress", "in_progress")
     owner_set(project, git_environ, FEATURE_ID, "done", "in_progress")
     lead_write = run_harness(project, git_environ, ["feature", MODULE, FEATURE_ID, "--priority", "2", "--why", "The lead moves it down."])
     assert lead_write.exit_code == 0, lead_write  # a later roadmap commit that is no status move leaves the owner's close standing
     hand_status_commit(project, git_environ, SECOND_FEATURE_ID, "done", "in_progress", PANE_CHANNEL_ONLY)
     owner_set(project, git_environ, THIRD_FEATURE_ID, "done", "in_progress")
     owner_set(project, git_environ, THIRD_FEATURE_ID, "in_progress", "done")
-    hand_status_commit(project, git_environ, THIRD_FEATURE_ID, "done", "in_progress", "")
+    hand_commit(project, git_environ, THIRD_FEATURE_ID, "done", "Roadmap tidied by hand.")
     owner_set(project, git_environ, FOURTH_FEATURE_ID, "done", "in_progress")
     reopened = run_harness(project, git_environ, ["feature", MODULE, FOURTH_FEATURE_ID, "--status", "in_progress", "--why", "The lead found more to do."])
     assert reopened.exit_code == 0, reopened  # the lead's status move ends the owner's close
     hand_commit(project, git_environ, FOURTH_FEATURE_ID, "done", "Roadmap tidied by hand.")
+    hand_status_commit(project, git_environ, FIFTH_FEATURE_ID, "done", "in_progress", PANE_TAG_ONLY)
 
     checked = run_harness(project, git_environ, ["doctor"])
 
     assert "Traceback" not in checked.stderr, checked.stderr
     problems = [line for line in checked.stdout.splitlines() if line.startswith("PROBLEM ") and "is done but STANDARD §6.10 no longer holds" in line]
-    every_feature = (FEATURE_ID, SECOND_FEATURE_ID, THIRD_FEATURE_ID, FOURTH_FEATURE_ID)
+    every_feature = (FEATURE_ID, SECOND_FEATURE_ID, THIRD_FEATURE_ID, FOURTH_FEATURE_ID, FIFTH_FEATURE_ID)
     flagged = [feature_id for feature_id in every_feature if any(f"feature {feature_id} " in line for line in problems)]
-    assert flagged == [SECOND_FEATURE_ID, THIRD_FEATURE_ID, FOURTH_FEATURE_ID], problems
+    assert flagged == [SECOND_FEATURE_ID, THIRD_FEATURE_ID, FOURTH_FEATURE_ID, FIFTH_FEATURE_ID], problems
 
 
 @pytest.mark.parametrize(
