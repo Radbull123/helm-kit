@@ -123,19 +123,20 @@ def guarded_scopes(home: Path, environ: dict[str, str]) -> list[ProjectSettings]
     return list(unique_scopes.values())
 
 
-def role_files(home: Path, environ: dict[str, str]) -> list[Path]:
+def role_files(scopes: list[ProjectSettings]) -> list[Path]:
     """The project's own role file and those of the projects it guards."""
-    return [scope.helm_session_file for scope in guarded_scopes(home, environ)]
+    return [scope.helm_session_file for scope in scopes]
 
 
-def chat_queues(home: Path, environ: dict[str, str]) -> list[Path]:
-    """Each guarded project's chat queue, <state>/control-pane/chat/queue/: where the pane and its chat worker hand a turn and its reply over."""
-    return [scope.state_dir.joinpath(*CHAT_QUEUE_PARTS) for scope in guarded_scopes(home, environ)]
+def chat_queues(scopes: list[ProjectSettings]) -> list[Path]:
+    """Each guarded project's chat queue, <state>/control-pane/chat/queue/:
+    where the pane and its chat worker hand a turn and its reply over."""
+    return [scope.state_dir.joinpath(*CHAT_QUEUE_PARTS) for scope in scopes]
 
 
-def installed_releases(home: Path, environ: dict[str, str]) -> list[Path]:
+def installed_releases(scopes: list[ProjectSettings]) -> list[Path]:
     """Each guarded project's installed Helm, <project>/harness/: the release clone that project's hooks run from."""
-    return [scope.root / INSTALLED_FOLDER for scope in guarded_scopes(home, environ)]
+    return [scope.root / INSTALLED_FOLDER for scope in scopes]
 
 
 def in_control_folder(target: Path) -> bool:
@@ -375,21 +376,23 @@ def is_within(candidate: str, base: str) -> bool:
 
 
 def target_refusal(target: Path, payload: dict, environ: dict[str, str], memory: Path, home: Path) -> str | None:
-    for guarded_role_file in role_files(home, environ):
+    scopes = guarded_scopes(home, environ)
+    for guarded_role_file in role_files(scopes):
         if inside(target, guarded_role_file):
             return f"{shown_with_tilde(guarded_role_file, home)} names Helm's session; only the lead writes it, outside agents."
-    for queue in chat_queues(home, environ):
+    for queue in chat_queues(scopes):
         if inside(target, queue):
             return (
-                f"{target} is inside the chat's queue, {shown_with_tilde(queue, home)}; only the control plane and its chat worker write there, "
-                "and a reply forged there would reach the memory as the session's answer."
+                f"{target} is inside the chat's queue, {shown_with_tilde(queue, home)}; only the control plane and its "
+                "chat worker write there, outside sessions. Answer in the chat turn itself: a reply forged here would "
+                "reach the memory as the session's answer."
             )
     if in_control_folder(target):
         return (
             f"{target} is inside a project's {CONTROL_FOLDER}/ folder (helm-kit settings and Helm's state); "
             "only helm-kit and the lead write it, outside sessions."
         )
-    for release in installed_releases(home, environ):
+    for release in installed_releases(scopes):
         if inside(target, release):
             return (
                 f"{target} is inside {shown_with_tilde(release, home)}, a project's installed Helm release; only helm-kit "
