@@ -12,9 +12,9 @@ from collections.abc import Callable
 from harness_control_plane.api.owner_replies import ChatOffReply, ChatOnReply, ChatTurnReply
 from harness_control_plane.chat.transcript import (BLOCK_LIMIT_BYTES, CONVERSATION_LIMIT_BYTES, TurnRecord, newest_conversation,
                                                   render_block, title_of, turn_input)
+from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import AttemptLog, utc_text
 from harness_control_plane.owner.forms import ChatForm
-from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, HTTP_UNAVAILABLE, REFUSED_PREFIX, OwnerRefused, Refusal
 from harness_control_plane.services.chat_port import ChatAgent, Conversation
 from harness_control_plane.services.memory_port import Kind, MemoryReader, Record
@@ -33,7 +33,8 @@ TURN_RUNNING = Refusal(status_code=HTTP_CONFLICT, reason="turn running",
 NO_WORKER = Refusal(status_code=HTTP_UNAVAILABLE, reason="chat worker",
                     detail="the chat worker is not running; stop the Control Plane and start it again with harness web")
 NOT_KEPT_SENTENCE = "not written: {reason}; nothing was kept, send it again"
-# The CLI's one refusal after which the turn may have landed; the resend that settles it is not the pane's yet.
+# From the CLI's commit_stopped_text (src/harness_core/harness.py), the one refusal after which the turn may have landed;
+# the resend that settles it is not the pane's yet. A test builds the sentence from that function, so a rewording turns it red.
 MAY_BE_WRITTEN_MARK = "so the turn may be written"
 
 

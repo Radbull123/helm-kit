@@ -13,6 +13,7 @@ from control_plane.tests.chat_runs import (ANSWER, FOLLOW_UP, QUESTION, CliChat,
 from control_plane.tests.owner_memory import OWNER_QUESTION
 from control_plane.tests.owner_runs import MovableClock, attempt_lines
 from harness_control_plane.services.owner_port import CliResult
+from harness_core.harness import OwnerStep, commit_stopped_text
 
 TURN_MARK = "<!-- turn "
 
@@ -53,8 +54,8 @@ def test_chat_turn__when_it_follows_up_without_new__then_one_block_is_appended_t
 
 
 KILLED_WRITE_STAMP = "20261216T090000Z"
-HEAD_MOVED_REASON = ("the conversation commit failed: git went away; the memory's head moved, so the turn may be written; "
-                     "send the turn again, and it is reported written with no new commit if it was")
+HEAD_MOVED_REASON = commit_stopped_text(OwnerStep(label="conversation", build=lambda: None, planned_from={}),
+                                        RuntimeError("git went away"), head_moved=True)
 
 
 def the_record_moves_away(chat: CliChat) -> None:
