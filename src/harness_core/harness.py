@@ -5743,14 +5743,21 @@ def disk_text(path: Path) -> str | None:
     return path.read_text() if path.exists() else None
 
 
+def last_output_line(output: str) -> str | None:
+    """The last line with text in what a git command printed, or None when it printed none."""
+    return next((line for line in reversed(output.splitlines()) if line.strip()), None)
+
+
 def commit_stopped_text(step: OwnerStep, failure: Exception) -> str:
-    """Why a step's commit failed; a guarded write (a conversation turn) says what git said and that nothing was written."""
+    """Why a step's commit failed; a guarded write (a conversation turn) says what git said and that nothing was written.
+
+    A pre-commit hook ends with its advice, after the findings that come first, so its reason is the hook's last line."""
     if step.planned_from is None:
         return f"the {step.label} commit failed: {failure}"
     if isinstance(failure, CommitOutOfTime):
         return str(failure)
     if isinstance(failure, CommitRefused) and failure.hook_rejected:
-        return f"the memory's pre-commit check refused the commit: {failure.output.splitlines()[0] if failure.output else failure}; nothing was written"
+        return f"the memory's pre-commit check refused the commit: {last_output_line(failure.output) or failure}; nothing was written"
     return f"the {step.label} commit failed: {failure}; nothing was written"
 
 

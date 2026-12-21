@@ -433,11 +433,13 @@ def test_converse__when_a_file_changes_between_its_read_and_its_apply__then_the_
 
 
 # The lines the memory's real pre-commit hook prints when gitleaks finds a secret: its first line and its last differ.
-REJECTING_HOOK = """#!/bin/sh
-echo 'Finding:     REDACTED' >&2
+HOOK_FIRST_LINE = "Finding:     REDACTED"
+HOOK_ADVICE = "Take the secret out, stage the file again and commit; write where the secret lives (an environment variable, a vault path) instead."
+REJECTING_HOOK = f"""#!/bin/sh
+echo '{HOOK_FIRST_LINE}' >&2
 echo 'leaks found: 1' >&2
 echo 'memory: commit refused: gitleaks found a secret in the staged changes, or could not scan them.' >&2
-echo 'Take the secret out, stage the file again and commit; write where the secret lives (an environment variable, a vault path) instead.' >&2
+echo '{HOOK_ADVICE}' >&2
 exit 1
 """
 
@@ -455,7 +457,7 @@ def move_to_another_branch(project: Path, git_environ: dict[str, str]) -> None:
 @pytest.mark.parametrize(
     ("break_the_commit", "named"),
     [
-        pytest.param(reject_by_hook, ["pre-commit check refused the commit: Finding:     REDACTED; nothing was written"], id="a pre-commit hook rejects it"),
+        pytest.param(reject_by_hook, [f"pre-commit check refused the commit: {HOOK_ADVICE}; nothing was written"], id="a pre-commit hook rejects it"),
         pytest.param(move_to_another_branch, ["is on scratch, not main"], id="the memory is on another branch"),
     ],
 )
@@ -467,7 +469,7 @@ def test_converse__when_git_will_not_commit__then_it_is_refused_with_gits_reason
 
     assert (refused.result.exit_code, refused.status) == (1, "refused"), refused
     assert all(fragment in refused.reason for fragment in named) and refused.reason.endswith("nothing was written"), refused.reason
-    assert "Take the secret out" not in refused.reason, refused.reason  # git's first line, not its last advice
+    assert HOOK_FIRST_LINE not in refused.reason, refused.reason  # the hook's advice is its last line; its first is the finding
     assert str(project) not in refused.reason, refused.reason  # the pane shows the sentence to a person: no path of this machine in it
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
