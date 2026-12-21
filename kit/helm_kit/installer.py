@@ -151,7 +151,10 @@ class ProjectParts(BaseModel):
 
 
 class InstallPlan(BaseModel):
-    """An install that passed every check: the release to clone and the project to put it in."""
+    """An install that passed every check: the release to clone and the project to put it in.
+
+    It also carries the seed STANDARD's version, which only --module needs; None when no module is asked for.
+    """
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
