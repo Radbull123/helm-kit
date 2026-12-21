@@ -434,6 +434,9 @@ STATUS_REASON = "{owner}'s status change in the control plane (STANDARD section 
 STATUS_ECHO = "Recorded via control plane: {feature_id} {move}"
 STALE_STATUS = "{feature_id} is {current}, not {shown}: it changed after the page showed it; reload and choose again"
 BUSY_STATUS = "{path} changed while the status was being written; try again"
+UNCHANGED_STATUS = "{feature_id} is already {current}; nothing to change"
+UNREADABLE_ROADMAP = "{path} cannot be read: {problem}; make it readable and writable by the user the harness runs as, then send the status again"
+GIT_FAILED_STATUS = "git failed before the status was written: {failure}; nothing was written; send it again once git answers"
 # The refusal kinds a page acts on without reading the reason: the status moved, or another writer was in the file.
 STALE_REFUSAL = "stale"
 BUSY_REFUSAL = "busy"
@@ -5955,6 +5958,21 @@ def refuse_unknown_status(args: argparse.Namespace) -> None:
             raise refuse(f"{flag} {word!r} is not a feature status; use one of {', '.join(FEATURE_STATUSES)}")
 
 
+def write_status_step(memory: Memory, step: OwnerStep, roadmap_file: str, current: str) -> OwnerRecord:
+    """The status step's write, with every way it stops told as the refusal the page reads: `busy` when another writer
+    was in the roadmap (a retry may succeed), `other` for the rest, each with the status the CLI read under its lock."""
+    try:
+        return write_owner_step(memory, step)
+    except PlannedFileChanged:
+        raise StatusRefused(BUSY_STATUS.format(path=roadmap_file), BUSY_REFUSAL, current) from None
+    except OwnerStopped as failure:
+        raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, current) from None
+    except (GitFailure, GitNotFound) as failure:
+        raise StatusRefused(GIT_FAILED_STATUS.format(failure=failure), OTHER_REFUSAL, current) from None
+    except SystemExit as refusal:
+        raise StatusRefused(refusal_text(refusal), OTHER_REFUSAL, current) from None
+
+
 def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
     """The owner's status write (STANDARD §6.10): any status to any status, one commit, with no review, evidence or decision.
 
@@ -5962,8 +5980,12 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
     refuse_unknown_status(args)
     with nullcontext() if args.dry_run else memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
         module = memory.require_module(args.module)
-        planned_text = disk_text(memory.module_dir(module) / ROADMAP_FILE_NAME)  # read before it is parsed, so a change between the two reads trips the guard
-        roadmap = memory.roadmap(module)
+        roadmap_file = memory.module_dir(module) / ROADMAP_FILE_NAME
+        try:
+            planned_text = disk_text(roadmap_file)  # read before it is parsed, so a change between the two reads trips the guard
+            roadmap = memory.roadmap(module)
+        except OSError as failure:
+            raise StatusRefused(UNREADABLE_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure), OTHER_REFUSAL, "") from None
         feature = roadmap.feature(args.feature_id)
         if feature is None:
             raise refuse(f"unknown feature {args.feature_id} in modules/{module}/roadmap.json")
@@ -5971,7 +5993,7 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
         if current != args.from_status:
             raise StatusRefused(STALE_STATUS.format(feature_id=args.feature_id, current=current, shown=args.from_status), STALE_REFUSAL, current)
         if args.to_status == current:
-            raise StatusRefused(f"{args.feature_id} is already {current}; nothing to change", OTHER_REFUSAL, current)
+            raise StatusRefused(UNCHANGED_STATUS.format(feature_id=args.feature_id, current=current), OTHER_REFUSAL, current)
         move = STATUS_MOVE.format(from_status=current, to_status=args.to_status)
         feature["status"] = args.to_status
         source = f"{PANE_SOURCE_PREFIX}; {utc_now()}"
@@ -5984,16 +6006,7 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
         step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(roadmap.path)], {roadmap.path: planned_text})
         if args.dry_run:
             return OwnerResult("preview", preview=OwnerPreview(f"{args.feature_id} {move}", "", step.files, source), current_status=current)
-        try:
-            written = write_owner_step(memory, step)
-        except PlannedFileChanged:
-            raise StatusRefused(BUSY_STATUS.format(path=memory.relative(roadmap.path)), BUSY_REFUSAL, current) from None
-        except OwnerStopped as failure:
-            raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, current) from None
-        except (GitFailure, GitNotFound) as failure:
-            raise StatusRefused(f"git failed before the status was written: {failure}; nothing was written", OTHER_REFUSAL, current) from None
-        except SystemExit as refusal:
-            raise StatusRefused(refusal_text(refusal), OTHER_REFUSAL, current) from None
+        written = write_status_step(memory, step, memory.relative(roadmap.path), current)
         return OwnerResult("written", records=[written], echo=STATUS_ECHO.format(feature_id=args.feature_id, move=move), current_status=args.to_status)
 
 

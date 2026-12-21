@@ -91,16 +91,21 @@ def test_owner_status__when_from_is_not_the_status_now__then_nothing_is_written_
 FAILING_HEAD = '[ "$3 $4" = "rev-parse HEAD" ] && echo "fatal: the stand-in git cannot read HEAD" >&2 && exit 128'  # a broken memory repository
 
 
+UNREADABLE_MODE = 0o000  # a roadmap the harness's user may neither read nor write
+
+
 @pytest.mark.parametrize(
     ("feature_id", "to_status", "setup", "named", "status_now"),
     [
-        pytest.param(FEATURE_ID, "done", {"with_proof": False}, "owner proof missing", "", id="no proof, refused before the arguments are read"),
-        pytest.param("BIL-099", "done", {}, "unknown feature BIL-099", "", id="an unknown feature"),
-        pytest.param(FEATURE_ID, "in_progress", {}, "already in_progress; nothing to change", "in_progress", id="the status it already has"),
-        pytest.param(FEATURE_ID, "finished", {}, "--to 'finished' is not a feature status", "", id="a word that is no status"),
-        pytest.param(FEATURE_ID, "done", {"hand_edit": True}, "holds an uncommitted hand edit", "in_progress", id="an uncommitted hand edit in the roadmap"),
-        pytest.param(FEATURE_ID, "done", {"git_shim": FAILING_HEAD}, "git failed before the status was written", "in_progress", id="git fails before the write"),
-        pytest.param(FEATURE_ID, "done", {"git_first": ["checkout", "--quiet", "-b", "scratch"]}, "is on scratch, not main", "in_progress", id="git refuses the commit"),
+        pytest.param(FEATURE_ID, "done", {"with_proof": False}, ("owner proof missing",), "", id="no proof, refused before the arguments are read"),
+        pytest.param("BIL-099", "done", {}, ("unknown feature BIL-099",), "", id="an unknown feature"),
+        pytest.param(FEATURE_ID, "in_progress", {}, ("already in_progress; nothing to change",), "in_progress", id="the status it already has"),
+        pytest.param(FEATURE_ID, "finished", {}, ("--to 'finished' is not a feature status",), "", id="a word that is no status"),
+        pytest.param(FEATURE_ID, "done", {"from_status": "started"}, ("--from 'started' is not a feature status",), "", id="a from word that is no status"),
+        pytest.param(FEATURE_ID, "done", {"hand_edit": True}, ("holds an uncommitted hand edit",), "in_progress", id="an uncommitted hand edit in the roadmap"),
+        pytest.param(FEATURE_ID, "done", {"roadmap_mode": UNREADABLE_MODE}, (ROADMAP_FILE, "Permission denied", "readable"), "", id="a roadmap the harness cannot read"),
+        pytest.param(FEATURE_ID, "done", {"git_shim": FAILING_HEAD}, ("git failed before the status was written", "once git answers"), "in_progress", id="git fails before the write"),
+        pytest.param(FEATURE_ID, "done", {"git_first": ["checkout", "--quiet", "-b", "scratch"]}, ("is on scratch, not main",), "in_progress", id="git refuses the commit"),
     ],
 )
 def test_owner_status__when_it_is_refused_for_any_other_reason__then_it_prints_one_json_line_with_the_refusal_other_and_writes_nothing(
@@ -113,12 +118,17 @@ def test_owner_status__when_it_is_refused_for_any_other_reason__then_it_prints_o
         roadmap_path(project).write_text(roadmap_path(project).read_text().replace('"Invoices."', '"Invoices, edited by hand."'))
     path_first = git_shim(tmp_path / "shim", git_environ, setup["git_shim"]) if "git_shim" in setup else None
     tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
+    mode_before = roadmap_path(project).stat().st_mode
+    roadmap_path(project).chmod(setup.get("roadmap_mode", mode_before))
 
-    refused = run_owner_status(project, git_environ, feature_id, to_status, "in_progress", with_proof=setup.get("with_proof", True), path_first=path_first)
+    try:
+        refused = run_owner_status(project, git_environ, feature_id, to_status, setup.get("from_status", "in_progress"), with_proof=setup.get("with_proof", True), path_first=path_first)
+    finally:
+        roadmap_path(project).chmod(mode_before)
 
     assert len(refused.result.stdout.splitlines()) == 1, refused
     assert (refused.result.exit_code, refused.status, refused.answer.get("refusal"), refused.answer.get("current_status")) == (1, "refused", "other", status_now), refused
-    assert named in refused.reason, refused.reason
+    assert all(phrase in refused.reason for phrase in named), refused.reason
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
 
