@@ -121,3 +121,19 @@ def test_owner_status__when_it_is_refused_for_any_other_reason__then_it_prints_o
     assert named in refused.reason, refused.reason
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
+
+
+def test_owner_status__when_the_roadmap_changes_between_its_read_and_its_write__then_it_is_refused_as_busy_and_the_other_writers_edit_stays(tmp_path, git_environ):
+    project = status_project(tmp_path / "memory", git_environ, "in_progress")
+    roadmap, marker = roadmap_path(project), tmp_path / "edited"
+    # A second writer adds a line to the roadmap the moment the command asks git for HEAD, which is between its read and its write.
+    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3 $4" = "rev-parse HEAD" ] && [ ! -e "{marker}" ] && : > "{marker}" && echo >> "{roadmap}"')
+    roadmap_before, head_before = roadmap.read_bytes(), head_sha(project, git_environ)
+
+    refused = run_owner_status(project, git_environ, FEATURE_ID, "done", "in_progress", path_first=shim)
+
+    assert marker.exists(), "the stand-in git never saw the command ask for HEAD"
+    assert (refused.result.exit_code, refused.status, refused.answer.get("refusal"), refused.answer.get("current_status")) == (1, "refused", "busy", "in_progress"), refused
+    assert all(named in refused.reason for named in (ROADMAP_FILE, "changed while the status was being written", "try again")), refused.reason
+    assert roadmap.read_bytes() == roadmap_before + b"\n"
+    assert head_sha(project, git_environ) == head_before

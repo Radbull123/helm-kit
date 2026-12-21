@@ -433,6 +433,7 @@ STATUS_TRAILER_KEY = "Status"
 STATUS_REASON = "{owner}'s status change in the control plane (STANDARD section 6.10)."
 STATUS_ECHO = "Recorded via control plane: {feature_id} {move}"
 STALE_STATUS = "{feature_id} is {current}, not {shown}: it changed after the page showed it; reload and choose again"
+BUSY_STATUS = "{path} changed while the status was being written; try again"
 # The refusal kinds a page acts on without reading the reason: the status moved, or another writer was in the file.
 STALE_REFUSAL = "stale"
 BUSY_REFUSAL = "busy"
@@ -5486,6 +5487,10 @@ class OwnerStopped(Exception):
     """A step's commit failed; its files are restored, so git holds exactly the earlier steps."""
 
 
+class PlannedFileChanged(OwnerStopped):
+    """A guarded write found a file changed since it was planned: another writer was in it, and nothing was written."""
+
+
 @dataclass(frozen=True)
 class OwnerRequest:
     """One validated `harness owner` call."""
@@ -5815,7 +5820,7 @@ def write_owner_step(memory: Memory, step: OwnerStep) -> OwnerRecord:
     applied = {change.path: change.text for change in record_write.changes}
     head_before = memory_head(memory)
     if step.planned_from is not None and any(disk_text(path) != text for path, text in step.planned_from.items()):
-        raise OwnerStopped(f"{record_write.record_id} changed while the turn was being written; send it again")
+        raise PlannedFileChanged(f"{record_write.record_id} changed while the turn was being written; send it again")
     apply_changes(record_write.changes)
     try:
         commit_files([change.path for change in record_write.changes], record_write.commit.message())
@@ -5981,6 +5986,8 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
             return OwnerResult("preview", preview=OwnerPreview(f"{args.feature_id} {move}", "", step.files, source), current_status=current)
         try:
             written = write_owner_step(memory, step)
+        except PlannedFileChanged:
+            raise StatusRefused(BUSY_STATUS.format(path=memory.relative(roadmap.path)), BUSY_REFUSAL, current) from None
         except OwnerStopped as failure:
             raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, current) from None
         except (GitFailure, GitNotFound) as failure:
