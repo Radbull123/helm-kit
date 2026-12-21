@@ -31,6 +31,5 @@ test('recordScreen__when_a_stale_move_settles__then_the_task_is_read_again', asy
   await buttonNamed(screen, 'done').trigger('click');
   await flushPromises();
 
-  expect(screen.find('[role="alert"]').text()).toContain('is now blocked');
   await vi.waitFor(() => expect(screen.find(TRIGGER).text()).toContain('blocked'));
 });

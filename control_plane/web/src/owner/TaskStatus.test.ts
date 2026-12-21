@@ -1,7 +1,7 @@
 // A task's status on its page, as the record page and a side panel hold it: what the owner may do there, what it posts, what it says.
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
-import type { RecordSummary } from '../api/resources';
+import { type RecordSummary, waitingResource } from '../api/resources';
 import Pill from '../components/Pill.vue';
 import { reply } from '../record/replyFixtures';
 import type { PagePlace } from './ownerOrigin';
@@ -47,22 +47,31 @@ test('taskStatus__when_unlocked_and_a_status_is_chosen__then_one_change_is_poste
 });
 
 test('taskStatus__when_a_move_is_written__then_the_live_region_names_the_old_and_the_new_status', async () => {
-  const { wrapper, queryClient } = await mountStatus(TASK, UNLOCKED_OWNER);
-  const invalidated = vi.spyOn(queryClient, 'invalidateQueries');
+  const { wrapper } = await mountStatus(TASK, UNLOCKED_OWNER);
 
   await chooseDone(wrapper);
 
   expect({ polite: wrapper.find('[aria-live="polite"]').text(), alert: wrapper.find('[role="alert"]').exists() })
     .toEqual({ polite: 'BIL-9201 moved from in progress to done.', alert: false });
-  expect(invalidated).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['waiting'] }));
 });
 
-test('taskStatus__when_the_task_becomes_another_one__then_the_last_move_is_not_shown', async () => {
-  const { wrapper } = await mountStatus(TASK, { ...UNLOCKED_OWNER, [CHANGES]: BUSY });
+test('taskStatus__when_a_move_settles__then_waiting_for_you_is_read_again', async () => {
+  const { wrapper, queryClient } = await mountStatus(TASK, UNLOCKED_OWNER);
+  const waitingKey = waitingResource({}).key;
+  queryClient.setQueryData(waitingKey, { items: [] });
+
   await chooseDone(wrapper);
-  expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+
+  expect(queryClient.getQueryState(waitingKey)?.isInvalidated).toBe(true);
+});
+
+test('taskStatus__when_a_move_is_still_running_and_the_task_changes__then_its_outcome_is_not_shown_on_the_other_task', async () => {
+  const held = heldReply(BUSY);
+  const { wrapper } = await mountStatus(TASK, { ...UNLOCKED_OWNER, [CHANGES]: held.reply });
+  await chooseDone(wrapper);
 
   await wrapper.setProps({ task: { ...TASK, id: 'BIL-9202' } });
+  held.release();
   await flushPromises();
 
   expect(wrapper.find('[role="alert"]').exists()).toBe(false);

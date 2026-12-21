@@ -9,23 +9,26 @@ import { useOwnerSession } from './useOwnerSession';
 
 export const OWNER_CHANGE_KEY = ['owner-change'] as const;
 
+/** A move's outcome line, with the id of the task the move was for, so a part shows only the outcome of its own task. */
+export interface MoveNote extends MoveLine {
+  readonly featureId: string;
+}
+
 export interface StatusMoves {
   readonly running: Readonly<Ref<readonly StatusMove[]>>;
-  readonly line: Readonly<Ref<MoveLine | undefined>>;
+  readonly line: Readonly<Ref<MoveNote | undefined>>;
   readonly move: (move: StatusMove) => void;
-  /** Forgets the last outcome, for a part that now shows another task. */
-  readonly clearLine: () => void;
 }
 
 export function useStatusMoves(): StatusMoves {
   const queryClient = useQueryClient();
   const { session, ownerOrigin, noteRefusal } = useOwnerSession();
-  const line = ref<MoveLine>();
+  const line = ref<MoveNote>();
   const mutation = useMutation({
     mutationKey: OWNER_CHANGE_KEY,
     mutationFn: (move: StatusMove) => change(move, session.value?.csrf ?? ''),
     onSuccess: (outcome, move) => {
-      line.value = moveLine(move, outcome, ownerOrigin);
+      line.value = { featureId: move.feature_id, ...moveLine(move, outcome, ownerOrigin) };
       if (!outcome.ok) noteRefusal(outcome.problem);
     },
     onSettled: (_outcome, _error, move) => Promise.all([
@@ -48,6 +51,5 @@ export function useStatusMoves(): StatusMoves {
       clearLine();  // a repeated outcome must change the text, or a screen reader does not announce it again
       mutation.mutate(statusMove);
     },
-    clearLine,
   };
 }
