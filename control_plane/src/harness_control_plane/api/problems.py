@@ -47,7 +47,9 @@ class Problem(FrozenModel):
     reason: RefusalReason | None = Field(None, description="The owner check that refused the request; only an owner route sends it.",
                                          json_schema_extra=without_default)
     detail: str | None = Field(None, description="The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a "
-                                                 "chat reason; left out otherwise.", json_schema_extra=without_default)
+                                                 "chat reason, and with not written the CLI's reason in it; left out otherwise.", json_schema_extra=without_default)
+    reply: str | None = Field(None, description="The session's reply that memory did not keep; sent only with reason not written.",
+                              json_schema_extra=without_default)
 
 
 class ProblemResponse(ScrubbedJSONResponse):
@@ -55,9 +57,9 @@ class ProblemResponse(ScrubbedJSONResponse):
 
 
 def problem_response(status: int, headers: Mapping[str, str] | None = None, *, reason: RefusalReason | None = None,
-                     detail: str | None = None) -> ProblemResponse:
+                     detail: str | None = None, reply: str | None = None) -> ProblemResponse:
     """The title is the status phrase, protocol vocabulary rather than screen text; a member not given is left out of the body."""
-    body = Problem(title=HTTPStatus(status).phrase, status=status, reason=reason, detail=detail)
+    body = Problem(title=HTTPStatus(status).phrase, status=status, reason=reason, detail=detail, reply=reply)
     return ProblemResponse(body.model_dump(exclude_none=True), status_code=status, headers=headers)
 
 

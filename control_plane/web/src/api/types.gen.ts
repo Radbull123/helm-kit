@@ -905,14 +905,19 @@ export interface components {
         Problem: {
             /**
              * Detail
-             * @description The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a chat reason; left out otherwise.
+             * @description The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a chat reason, and with not written the CLI's reason in it; left out otherwise.
              */
             detail?: string | null;
             /**
              * Reason
              * @description The owner check that refused the request; only an owner route sends it.
              */
-            reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli" | "chat off" | "conversation full" | "turn running" | "chat worker") | null;
+            reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli" | "chat off" | "conversation full" | "turn running" | "chat worker" | "not written") | null;
+            /**
+             * Reply
+             * @description The session's reply that memory did not keep; sent only with reason not written.
+             */
+            reply?: string | null;
             /** Status */
             status: number;
             /** Title */
@@ -2071,6 +2076,15 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

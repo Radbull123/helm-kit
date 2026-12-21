@@ -11,7 +11,7 @@ from harness_control_plane.models import FrozenModel
 # Today's attempts-log words, so one vocabulary names a refusal in the log, on the wire and in the tests; "cli" is the wire's alone.
 RefusalReason = Literal["host", "origin", "fetch site", "rate limit", "content type", "length required", "too large", "session", "form",
                         "csrf", "confirm", "confirm spent", "malformed", "forged", "expired", "used", "login active", "cli",
-                        "chat off", "conversation full", "turn running", "chat worker"]
+                        "chat off", "conversation full", "turn running", "chat worker", "not written"]
 
 # Every status an owner check refuses with, here and nowhere else, each named from the standard library's table.
 HTTP_BAD_REQUEST = HTTPStatus.BAD_REQUEST.value
@@ -22,6 +22,7 @@ HTTP_TOO_LARGE = HTTPStatus.REQUEST_ENTITY_TOO_LARGE.value
 HTTP_UNSUPPORTED_TYPE = HTTPStatus.UNSUPPORTED_MEDIA_TYPE.value
 HTTP_TOO_MANY = HTTPStatus.TOO_MANY_REQUESTS.value
 HTTP_UNAVAILABLE = HTTPStatus.SERVICE_UNAVAILABLE.value
+HTTP_BAD_GATEWAY = HTTPStatus.BAD_GATEWAY.value
 REFUSED_PREFIX = "refused: "
 
 

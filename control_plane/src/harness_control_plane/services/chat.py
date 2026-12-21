@@ -14,10 +14,12 @@ from harness_control_plane.chat.transcript import (BLOCK_LIMIT_BYTES, CONVERSATI
                                                   render_block, title_of, turn_input)
 from harness_control_plane.owner.attempts import AttemptLog, utc_text
 from harness_control_plane.owner.forms import ChatForm
+from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, HTTP_UNAVAILABLE, REFUSED_PREFIX, OwnerRefused, Refusal
 from harness_control_plane.services.chat_port import ChatAgent, Conversation
 from harness_control_plane.services.memory_port import Kind, MemoryReader, Record
-from harness_control_plane.services.owner_port import ConverseCall, OwnerRunner
+from harness_control_plane.services.owner_actions import REASON_LIMIT
+from harness_control_plane.services.owner_port import CliResult, ConverseCall, OwnerRunner
 from harness_control_plane.settings import CHAT_OFF_SENTENCE, CHAT_ON, CHAT_ON_LINE, WebSettings, chat_switch_file, chat_switch_in
 
 CHAT_KINDS: frozenset[Kind] = frozenset({"question", "escalation", "decision"})
@@ -30,6 +32,21 @@ TURN_RUNNING = Refusal(status_code=HTTP_CONFLICT, reason="turn running",
                        detail="another turn of this chat is still running; send this one when its answer is in")
 NO_WORKER = Refusal(status_code=HTTP_UNAVAILABLE, reason="chat worker",
                     detail="the chat worker is not running; stop the Control Plane and start it again with harness web")
+NOT_KEPT_SENTENCE = "not written: {reason}; nothing was kept, send it again"
+# The CLI's one refusal after which the turn may have landed; the resend that settles it is not the pane's yet.
+MAY_BE_WRITTEN_MARK = "so the turn may be written"
+
+
+class TurnNotKept(FrozenModel):
+    """A turn memory does not hold: the sentence that says why, and the session's part, which the panel shows as not kept."""
+
+    sentence: str
+    reply: str
+
+
+def refused_without_writing(result: CliResult) -> bool:
+    """A refusal after which nothing of the turn is in memory; the one that says the turn may be written is not."""
+    return result.status == "refused" and MAY_BE_WRITTEN_MARK not in result.reason
 
 
 class ChatService:
@@ -81,7 +98,7 @@ class ChatService:
         await self.log.record(route, REFUSED_PREFIX + refusal.reason, kind=CHAT_KIND, id=record_id)
         return OwnerRefused(refusal)
 
-    async def turn(self, route: str, record_id: str, form: ChatForm) -> ChatTurnReply | None:
+    async def turn(self, route: str, record_id: str, form: ChatForm) -> ChatTurnReply | TurnNotKept | None:
         """None for a record the chat does not take; a refusal raises, its attempts line written."""
         if not await self.chat_is_on():
             raise await self.refused(route, record_id, self.off_refusal())
@@ -96,7 +113,7 @@ class ChatService:
         finally:
             self.busy = False
 
-    async def admitted(self, route: str, record: Record, form: ChatForm) -> ChatTurnReply:
+    async def admitted(self, route: str, record: Record, form: ChatForm) -> ChatTurnReply | TurnNotKept:
         conversation = await self.newest(record.id)
         if not form.new and conversation is None:
             raise await self.refused(route, record.id, NEW_NEEDED)
@@ -118,6 +135,9 @@ class ChatService:
             # the request was dropped or the API is stopping: the agent has deleted its turn file, and the turn still gets its one line
             await self.log.record(route, CANCELLED_RESULT, kind=CHAT_KIND, id=record.id)
             raise
+        if refused_without_writing(result):
+            await self.log.record(route, f"not written: {result.reason[:REASON_LIMIT]}", kind=CHAT_KIND, id=record.id)
+            return TurnNotKept(sentence=NOT_KEPT_SENTENCE.format(reason=result.reason), reply=outcome.text or outcome.reason)
         await self.log.record(route, f"{result.status}: {outcome.status}", kind=CHAT_KIND, id=record.id, commits=result.commits)
         return ChatTurnReply(turn_id=turn_id, status=outcome.status, reason=outcome.reason or None,
                              commit=result.commits[-1] if result.commits else None, conversation=await self.newest(record.id))

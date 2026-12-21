@@ -215,10 +215,11 @@ owner key.
   Nothing is handed on or written.
 - 409 conversation full, detail this conversation is full; start a new conversation on this record: the conversation could pass 262 144 bytes with one more block. Nothing is handed on.
 - 409 turn running, detail another turn of this chat is still running; send this one when its answer is in: one turn runs at a time in a pane, from its session to the end of its memory write. Nothing is written for the refused turn.
+- 502 `not written`, `detail` `not written: <the CLI's reason>; nothing was kept, send it again`, and `reply`, the session's part, which memory did not keep. Memory is unchanged. When a killed write's leftover is on disk the CLI's reason names harness doctor, which names harness converse-clear <id>; run it, then send again. A refusal that says the turn may be written (the memory's head moved while it committed) is not this: it is not reported as not written.
 - 400 `form` for a form that is not one turn, blank words included. 404 for an id that is not a question, escalation or decision
   in memory.
 - Each turn past the gate leaves one line in `attempts.jsonl`, with `kind` `chat` and `id` the record's: `written: <status>` with
-  its commits, or `refused: <reason>`.
+  its commits, `not written: <the CLI's reason>`, or `refused: <reason>`.
 
 ### The chat worker
 
