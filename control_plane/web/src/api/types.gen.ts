@@ -679,6 +679,8 @@ export interface components {
              * @description The memory commit that wrote the turn; null when a retry found it already written.
              */
             commit: string | null;
+            /** @description The record's newest conversation as memory's HEAD holds it after the write. */
+            conversation: components["schemas"]["Conversation"] | null;
             /**
              * Reason
              * @description The session's sentence when it stopped or failed the turn; null when it answered.

@@ -18,8 +18,9 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from pydantic import ConfigDict
 
-from control_plane.tests.control_plane_runs import PUBLIC_PORT, REPOSITORY_ROOT
-from control_plane.tests.owner_memory import OWNER_QUESTION
+from control_plane.tests.control_plane_runs import (MEMORY_FOLDER, PUBLIC_PORT, REPOSITORY_ROOT, TEST_OWNER_KEY, control_plane_project,
+                                                    memory_locations)
+from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION
 from control_plane.tests.owner_runs import HOLD_SECONDS, OWNER_API, OWNER_HOST, MovableClock, OwnerLogin, log_in, owner_client, post_form
 from harness_control_plane.chat.queue import QUEUE_FOLDER
 from harness_control_plane.chat.session import CHAT_MODEL, ChatClient, chat_options
@@ -28,9 +29,11 @@ from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.main import create_app
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import OwnerAction
+from harness_control_plane.owner.keys import KEY_NAME
 from harness_control_plane.services.chat_port import ChatAgent, ChatOutcome, TurnInput
 from harness_control_plane.services.owner_port import CliRecord, CliResult, ConverseCall, OwnerRunner
 from harness_control_plane.settings import WebSettings
+from helm_kit.runner import ToolRunner
 from kit.tests.helm_kit_runs import git_lines
 
 CHAT_API = f"{OWNER_API}/chat"
@@ -263,3 +266,47 @@ def running_worker() -> Iterator[Callable[..., RunningWorker]]:
     yield start
     for worker in started:
         worker.stop()
+
+
+class CliChat(FrozenModel):
+    """A project whose harness is a copy of this tree, so `harness owner converse` is the real CLI; the key in its .env, the chat on."""
+
+    project: Path
+    locations: ProjectLocations
+    environ: dict[str, str]
+
+    @property
+    def memory(self) -> Path:
+        return self.locations.memory_dir
+
+    def app(self, agent: ChatAgent, clock: Callable[[], float], runner: OwnerRunner | None = None) -> FastAPI:
+        return chat_app(self.locations, agent, runner, clock, harness_root=self.project / "harness")
+
+    def git(self, *arguments: str) -> list[str]:
+        return git_lines(self.memory, self.environ, *arguments)
+
+
+@pytest.fixture
+def cli_chat(tmp_path: Path, git_environ: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> CliChat:
+    project = control_plane_project(tmp_path, git_environ, memory_files=OWNER_MEMORY_FILES)
+    (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")  # harness owner reads the key from the project's .env
+    monkeypatch.setenv(KEY_NAME, TEST_OWNER_KEY)
+    monkeypatch.setenv("HOME", git_environ["HOME"])  # the CLI's git commits with the test's identity, never the developer's
+    locations = memory_locations(project, project / MEMORY_FOLDER)
+    turn_on(locations)
+    return CliChat(project=project, locations=locations, environ=git_environ)
+
+
+def blocks_in_head(chat: CliChat, turn_id: str) -> int:
+    """How many times HEAD's conversations hold this turn's marker."""
+    found = ToolRunner(chat.environ).run(["git", "grep", "--count", "-F", f"<!-- turn {turn_id} -->", "HEAD", "--", "conversations/"],
+                                         cwd=chat.memory)
+    return sum(int(line.rsplit(":", 1)[1]) for line in found.stdout.splitlines())
+
+
+def head_text(chat: CliChat, path: str) -> str:
+    return ToolRunner(chat.environ).run(["git", "show", f"HEAD:{path}"], cwd=chat.memory).stdout
+
+
+def conversation_files_in_head(chat: CliChat) -> list[str]:
+    return chat.git("ls-tree", "-r", "--name-only", "HEAD", "--", "conversations/")

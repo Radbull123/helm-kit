@@ -120,4 +120,4 @@ class ChatService:
             raise
         await self.log.record(route, f"{result.status}: {outcome.status}", kind=CHAT_KIND, id=record.id, commits=result.commits)
         return ChatTurnReply(turn_id=turn_id, status=outcome.status, reason=outcome.reason or None,
-                             commit=result.commits[-1] if result.commits else None)
+                             commit=result.commits[-1] if result.commits else None, conversation=await self.newest(record.id))

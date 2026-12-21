@@ -3,6 +3,8 @@ turn's tasks on, a scripted `harness owner converse`: the pane's own rules about
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -31,12 +33,18 @@ from control_plane.tests.chat_runs import (
     turn_on,
 )
 from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, PUBLIC_PORT, ROADMAP, memory_locations
+from control_plane.tests.loop_runs import eventually, in_own_loop
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, VERDICT_ON
 from control_plane.tests.owner_runs import HOLD_SECONDS, MovableClock, attempt_results, owner_key_set, owner_project  # noqa: F401 - a fixture registers by being imported
 from harness_control_plane.layout import ProjectLocations
+from harness_control_plane.memory.reader import CachedIndexReader
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.owner.attempts import AttemptLog
+from harness_control_plane.owner.forms import ChatForm
 from harness_control_plane.owner.keys import KEY_NAME
+from harness_control_plane.services.chat import ChatService
 from harness_control_plane.services.chat_port import ChatOutcome
+from harness_control_plane.settings import WebSettings
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, make_repo
 
 pytestmark = pytest.mark.usefixtures("owner_key_set")
@@ -331,3 +339,42 @@ def test_chat_turn__when_text_holds_what_the_scrubber_replaces__then_no_copy_rea
     (turn,), (sent,) = agent.turns, runner.calls
     crossed = [turn.record_text, turn.conversation_text, turn.owner_text, sent.call.title, sent.body.decode("utf-8")]
     assert (any(secret in text for text in crossed), any(label in text for text in crossed)) == (False, True)
+
+
+TURN_ROUTE = f"/api/owner/chat/{OWNER_QUESTION}/turns"
+# A git first on PATH whose reads of a tree wait while the hold file exists, then run the real git.
+HELD_LS_TREE_GIT = '#!/bin/sh\nif [ "$3" = ls-tree ]; then while [ -e {hold} ]; do sleep 0.05; done; fi\nexec {real_git} "$@"\n'
+
+
+def test_chat_turn__when_it_is_cancelled_after_its_result_is_logged__then_it_leaves_exactly_one_attempts_line(
+    owner_project, tmp_path, monkeypatch
+):
+    turn_on(owner_project)
+    hold = tmp_path / "hold-reads-of-head"
+    real_git = shutil.which("git")
+    assert real_git is not None, "git is not on this machine's PATH"
+    shim = tmp_path / "shim" / "git"
+    shim.parent.mkdir()
+    shim.write_text(HELD_LS_TREE_GIT.format(hold=shlex.quote(str(hold)), real_git=shlex.quote(real_git)))
+    shim.chmod(EXECUTABLE_MODE)
+    monkeypatch.setenv("PATH", f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
+    clock, runner = MovableClock(), ScriptedConverseRunner(held=True)
+    settings = WebSettings(project=owner_project, port=PUBLIC_PORT, refresh_seconds=0)
+    lines_before = len(attempt_results(owner_project))
+
+    async def scenario() -> None:
+        chat = ChatService(agent=ScriptedAgent(), runner=runner, reader=await CachedIndexReader.open(settings, clock),
+                           log=AttemptLog(owner_project.state_dir, clock), settings=settings, clock=clock)
+        turning = asyncio.create_task(chat.turn(TURN_ROUTE, OWNER_QUESTION, ChatForm(text=QUESTION, new=True)))
+        assert await asyncio.to_thread(runner.write_started.wait, HOLD_SECONDS)
+        hold.touch()  # the read of HEAD after the result line now waits, so the cancel lands after the line is logged
+        runner.release.set()
+        await eventually(lambda: len(attempt_results(owner_project)) > lines_before, HOLD_SECONDS, "the turn's result line")
+        turning.cancel()
+        hold.unlink()
+        with contextlib.suppress(asyncio.CancelledError):
+            await turning
+
+    in_own_loop(scenario())
+
+    assert attempt_results(owner_project)[lines_before:] == ["written: answered"]

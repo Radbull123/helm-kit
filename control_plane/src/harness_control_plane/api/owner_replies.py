@@ -72,3 +72,4 @@ class ChatTurnReply(FrozenModel):
     status: ChatStatus
     reason: str | None = Field(description="The session's sentence when it stopped or failed the turn; null when it answered.")
     commit: str | None = Field(description="The memory commit that wrote the turn; null when a retry found it already written.")
+    conversation: Conversation | None = Field(description="The record's newest conversation as memory's HEAD holds it after the write.")

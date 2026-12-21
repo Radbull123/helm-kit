@@ -209,8 +209,8 @@ record's newest conversation as HEAD holds it, which is also what the session is
 with none in HEAD needs new=1 (400 form without it). The pane reads HEAD with git under PATH, HOME and LANG alone, never the
 owner key.
 
-- 200: `{"turn_id", "status": "answered" | "stopped" | "failed", "reason", "commit"}`. `reason` is the session's sentence when it
-  stopped or failed the turn. `commit` is null when a retry found the turn already written.
+- 200: `{"turn_id", "status": "answered" | "stopped" | "failed", "reason", "commit", "conversation"}`. `reason` is the session's sentence when it
+  stopped or failed the turn. `commit` is null when a retry found the turn already written. `conversation` is the record's newest conversation as HEAD holds it after the write, the new turn in it.
 - 409 `chat off`, with `detail`: `the chat is off; add "chat": "on" to <the resolved settings file> and start harness web again`.
   Nothing is handed on or written.
 - 409 conversation full, detail this conversation is full; start a new conversation on this record: the conversation could pass 262 144 bytes with one more block. Nothing is handed on.
@@ -319,4 +319,4 @@ A session's guard hook refuses agent writes under `.harness/`, so make the setti
 **No network.** `harness web` builds before it starts, and the build may need the network.
 *What to do:* `docker compose -p <name> -f <project>/harness/control_plane/compose.yaml up`, without `--build`, starts the last images, with the `HELM_*` variables `harness web` exports set in the shell; compose names each one that is missing.
 
-**The same record id, twice in one second.** On Docker Desktop, an owner write made in the Control Plane and a host agent's harness write in the same second can take the same next record id, because the harness's file lock is not shared across Docker Desktop's VM. git's own lock files still guard each commit. Accepted by the owner (D-T-0140). It is reopened if a record id is ever found taken twice, if a second person writes the memory, or if the container comes to write more than the owner's manual answers.
+**The same record id, twice in one second.** On Docker Desktop, an owner write made in the Control Plane and a host agent's harness write in the same second can take the same next record id, because the harness's file lock is not shared across Docker Desktop's VM. git's own lock files still guard each commit. Accepted by the owner (D-T-0140), and re-ruled for the chat (D-T-0190): one commit per chat turn, appending to a conversation file only the control plane writes; the record is written only when a conversation starts. Reopened if a record or a chat turn is ever found duplicated or lost, or if a second person writes the memory.
