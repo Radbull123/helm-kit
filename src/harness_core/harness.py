@@ -5772,8 +5772,9 @@ def last_output_line(output: str) -> str | None:
     return next((line for line in reversed(output.splitlines()) if line.strip()), None)
 
 
-def commit_stopped_text(step: OwnerStep, failure: Exception) -> str:
-    """Why a step's commit failed; a guarded write (a conversation turn) says what git said and that nothing was written.
+def commit_stopped_text(step: OwnerStep, failure: Exception, head_moved: bool) -> str:
+    """Why a step's commit failed; a guarded write (a conversation turn) says what git said and that nothing was written,
+    or, when the memory's HEAD moved, that the turn may be written and a resend is the fix.
 
     A pre-commit hook ends with its advice, after the findings that come first, so its reason is the hook's last line."""
     if step.planned_from is None:
@@ -5782,6 +5783,8 @@ def commit_stopped_text(step: OwnerStep, failure: Exception) -> str:
         return str(failure)
     if isinstance(failure, CommitRefused) and failure.hook_rejected:
         return f"the memory's pre-commit check refused the commit: {last_output_line(failure.output) or failure}; nothing was written"
+    if head_moved:
+        return f"the {step.label} commit failed: {failure}; the memory's head moved, so the turn may be written; send the turn again, and it is reported written with no new commit if it was"
     return f"the {step.label} commit failed: {failure}; nothing was written"
 
 
@@ -5803,9 +5806,10 @@ def write_owner_step(memory: Memory, step: OwnerStep) -> OwnerRecord:
         commit_files([change.path for change in record_write.changes], record_write.commit.message())
         head_after = memory_head(memory)
     except (GitFailure, GitNotFound) as failure:
-        if not memory_head_moved(memory, head_before):
+        head_moved = memory_head_moved(memory, head_before)
+        if not head_moved:
             restore_unchanged_files(originals, applied)
-        raise OwnerStopped(commit_stopped_text(step, failure)) from None
+        raise OwnerStopped(commit_stopped_text(step, failure, head_moved)) from None
     if head_after == head_before:
         restore_unchanged_files(originals, applied)
         raise OwnerStopped(f"the {step.label} step committed nothing")

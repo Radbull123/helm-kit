@@ -492,13 +492,22 @@ def test_converse__when_git_commits_and_then_times_out__then_the_turn_stays_comm
     shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3" = "commit" ] && {{ "$REAL_GIT" "$@"; sleep {SLOWER_THAN_THE_TIMEOUT_SECONDS}; exit; }}')
     head_before = head_sha(project, git_environ)
 
-    run_converse(project, git_environ, QUESTION_ID, BLOCK, path_first=shim, command_environ=GIT_TIMEOUT_ONE_SECOND, **NEW)
+    stopped = run_converse(project, git_environ, QUESTION_ID, BLOCK, path_first=shim, command_environ=GIT_TIMEOUT_ONE_SECOND, **NEW)
 
+    assert (stopped.result.exit_code, stopped.status) == (1, "refused"), stopped
+    assert "timed out" in stopped.reason and "may be written" in stopped.reason and "send the turn again" in stopped.reason, stopped.reason
+    assert "nothing was written" not in stopped.reason, stopped.reason  # the commit landed: the turn is in
     memory = memory_of(project)
     assert git_lines(memory, git_environ, "status", "--porcelain") == []  # nothing is put back over the commit that landed
     assert head_sha(project, git_environ) != head_before
     [conversation] = conversation_paths(project, QUESTION_ID)
     assert git_lines(memory, git_environ, "show", "--name-only", "--format=", "HEAD") == sorted([conversation, RECORD_FILES[QUESTION_ID]])
+    commits_before_resend = memory_commit_count(project, git_environ)
+
+    resent = run_converse(project, git_environ, QUESTION_ID, BLOCK, **NEW)  # the fix the reason names
+
+    assert (resent.status, resent.answer["records"], resent.answer["commits"]) == ("written", [], []), resent
+    assert memory_commit_count(project, git_environ) == commits_before_resend
 
 
 def test_converse__when_another_writer_edits_the_record_while_git_refuses_the_commit__then_the_edit_stays(project, git_environ, tmp_path):
