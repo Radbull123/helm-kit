@@ -480,8 +480,8 @@ COMMIT_OUT_OF_TIME = "the write ran out of time before its commit; nothing was w
 INDEX_LOCKED = "the memory's git index is locked by another write; {again} in a minute"
 # Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
 DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
-PANE_COMMIT_LABEL = re.compile(r"[^:]+: (\S+) (claim|answer|verdict|decision|conversation)\b")
-PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND}
+PANE_COMMIT_LABEL = re.compile(r"[^:]+: (\S+) (claim|answer|verdict|decision|conversation|status)\b")
+PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION}
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
 CLAIM_WORDS = "claimed"
 UNKNOWN_PANE_KIND = "pane commit"
@@ -6320,12 +6320,15 @@ class PaneCommit:
 
 
 def is_pane_commit(subject: str, rec_tag: str) -> bool:
-    """A CLI subject and a valid tag. `rec:none`, the tag of a record with no tagged section, is valid for a conversation turn only:
-    an answer or a verdict refuses it, so any other subject that carries it is still flagged."""
+    """A CLI subject and a valid tag. `rec:none`, the tag of a record with no tagged section, is valid for a conversation turn and
+    for a status write (which binds no text): an answer or a verdict refuses it, so any other subject that carries it is still
+    flagged, and a status write carries no other tag."""
     label = PANE_COMMIT_LABEL.match(subject)
     if label is None:
         return False
     tag = rec_tag.strip()
+    if label.group(2) == STATUS_ACTION:
+        return tag == REC_TAG_NONE
     return bool(REC_TAG_PATTERN.fullmatch(tag)) or (tag == REC_TAG_NONE and label.group(2) == CONVERSATION_KIND)
 
 

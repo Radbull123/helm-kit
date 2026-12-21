@@ -14,6 +14,7 @@ import shutil
 import sys
 import time
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -313,6 +314,8 @@ def reply_of(finished: CommandResult) -> Converse:
 
 
 FEATURE_ID = f"{FEATURE_PREFIX}-001"
+SHORT_SHA_LENGTH = 9
+HEADING_AND_TABLE_HEAD_LINES = 3  # the "## Owner records" heading, the column names and the separator row, before the first row
 
 
 def status_project(tmp_path: Path, environ: Mapping[str, str], *statuses: str) -> Path:
@@ -389,3 +392,14 @@ def leave_killed_block(project: Path) -> None:
     """A later turn killed the same way: its block already appended to the newest conversation, uncommitted."""
     newest = memory_of(project) / NEWEST_FILE
     newest.write_text(newest.read_text() + turn_block())
+
+
+def owner_records_rows(project: Path, environ: Mapping[str, str], memory: Path | None = None) -> list[list[str]]:
+    """The cells of each row of today's digest's Owner records table, after `harness digest build`; `memory` is the folder
+    when it is not the project's own."""
+    today = datetime.now(UTC).date().isoformat()
+    built = run_harness(project, environ, ["digest", "build", "--date", today])
+    assert built.exit_code == 0, built
+    lines = ((memory or memory_of(project)) / "digest" / f"{today}.md").read_text().splitlines()
+    table = lines[lines.index("## Owner records") + HEADING_AND_TABLE_HEAD_LINES :]
+    return [[cell.strip() for cell in line.strip("|").split("|")] for line in table[: table.index("")]]
