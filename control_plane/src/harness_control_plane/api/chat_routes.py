@@ -16,7 +16,7 @@ from harness_control_plane.api.owner_routes import POST_REFUSALS, owner_reply
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES, problem_response, problem_responses
 from harness_control_plane.api.responses import OwnerJSONResponse, ScrubbedJSONResponse
 from harness_control_plane.owner.forms import chat_form
-from harness_control_plane.services.chat import ChatService, TurnNotKept
+from harness_control_plane.services.chat import ChatService, TurnMayBeWritten, TurnNotKept
 
 CHAT = "/owner/chat"
 TURN_RESPONSES = problem_responses((*POST_REFUSALS, HTTP_404_NOT_FOUND, HTTP_409_CONFLICT, HTTP_422_UNPROCESSABLE_CONTENT,
@@ -53,6 +53,8 @@ def chat_router(gates: GateDependencies) -> APIRouter:
             raise HTTPException(status_code=HTTP_404_NOT_FOUND)
         if isinstance(reply, TurnNotKept):
             return problem_response(HTTP_502_BAD_GATEWAY, reason="not written", detail=reply.sentence, reply=reply.reply)
+        if isinstance(reply, TurnMayBeWritten):
+            return problem_response(HTTP_502_BAD_GATEWAY, detail=reply.sentence)  # no reason: the front end reads a bare 502 as an unknown outcome
         return owner_reply(reply)
 
     return router

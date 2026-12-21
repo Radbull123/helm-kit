@@ -47,7 +47,8 @@ class Problem(FrozenModel):
     reason: RefusalReason | None = Field(None, description="The owner check that refused the request; only an owner route sends it.",
                                          json_schema_extra=without_default)
     detail: str | None = Field(None, description="The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a "
-                                                 "chat reason, and with not written the CLI's reason in it; left out otherwise.", json_schema_extra=without_default)
+                                                 "chat reason, with not written the CLI's reason in it, and with no reason, on a 502, the sentence that says the turn "
+                                                 "may have been written; left out otherwise.", json_schema_extra=without_default)
     reply: str | None = Field(None, description="The session's reply that memory did not keep; sent only with reason not written.",
                               json_schema_extra=without_default)
 

@@ -3,15 +3,21 @@ after a turn that answered, stopped, failed, was retried, or could not be writte
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from control_plane.tests.chat_runs import (ANSWER, FOLLOW_UP, QUESTION, CliChat, ScriptedAgent, ScriptedConverseRunner, blocks_in_head, chat_page,
-                                           cli_chat, conversation_files_in_head, head_text)  # noqa: F401 - a fixture registers by being imported
+from control_plane.tests.chat_runs import (ANSWER, FAIL_FIRST_COMMIT, FOLLOW_UP, QUESTION, SLOW_COMMIT, CliChat, ScriptedAgent, ScriptedConverseRunner,
+                                           blocks_in_head, chat_page, cli_chat, conversation_files_in_head, head_text, shim_pids, wrapped_cli,
+                                           wrapped_runner)  # noqa: F401 - a fixture registers by being imported
+from control_plane.tests.control_plane_runs import wait_until
+from control_plane.tests.loop_runs import is_running
 from control_plane.tests.owner_memory import OWNER_QUESTION
 from control_plane.tests.owner_runs import MovableClock, attempt_lines
+from harness_control_plane.owner.runner import TIMEOUT_REASON, CliRunner
 from harness_control_plane.services.owner_port import CliResult
 from harness_core.harness import OwnerStep, commit_stopped_text
 
@@ -96,12 +102,61 @@ def test_chat_turn__when_memory_cannot_take_it__then_it_is_reported_not_written_
     assert problem["detail"].startswith(line["result"])  # the attempts line carries the CLI's reason, as the reply's sentence does
 
 
-def test_chat_turn__when_the_cli_says_the_turn_may_be_written__then_it_is_not_reported_not_written(cli_chat):
+@pytest.mark.parametrize("unsettled", [
+    pytest.param(CliResult(status="refused", reason=HEAD_MOVED_REASON), id="the CLI says the turn may be written"),
+    pytest.param(CliResult(status="stopped", reason=TIMEOUT_REASON), id="the CLI was stopped before it answered"),
+])
+def test_chat_turn__when_every_attempt_leaves_it_unsettled__then_it_is_not_answered_as_written_or_as_not_written(cli_chat, unsettled):
     clock = MovableClock()
-    runner = ScriptedConverseRunner(CliResult(status="refused", reason=HEAD_MOVED_REASON))
-    page = chat_page(cli_chat.app(ScriptedAgent(), clock, runner), clock)
+    page = chat_page(cli_chat.app(ScriptedAgent(), clock, ScriptedConverseRunner(unsettled)), clock)
 
     reply = page.send(OWNER_QUESTION, QUESTION, new=True)
 
-    assert (reply.status_code, reply.json().get("reason"), attempt_lines(cli_chat.locations)[-1]["result"].startswith("not written")) == (
-        200, None, False)
+    problem = reply.json()
+    assert (reply.status_code, problem.get("reason"), unsettled.reason in problem.get("detail", ""), "may have been written" in problem.get("detail", "")) == (
+        502, None, True, True)
+    assert attempt_lines(cli_chat.locations)[-1]["result"].startswith("may be written")
+
+
+SLOW_COMMIT_SECONDS = 5
+CLI_GIT_LIMIT_SECONDS = "2"  # with the 5 s the CLI adds, 7 s fit in the runner's 10, so every commit is started and then stopped
+SHORT_RUNNER_LIMIT_SECONDS = 10.0
+
+
+def a_commit_that_fails_once(folder: Path, chat: CliChat) -> CliRunner:
+    on_commit = FAIL_FIRST_COMMIT.format(mark=shlex.quote(str(folder / "failed-once")))
+    return wrapped_runner(chat, wrapped_cli(folder, chat, on_commit=on_commit))
+
+
+def an_answer_lost_after_the_commit(folder: Path, chat: CliChat) -> CliRunner:
+    return wrapped_runner(chat, wrapped_cli(folder, chat, garble_first_answer=True))
+
+
+@pytest.mark.parametrize("failing_once", [a_commit_that_fails_once, an_answer_lost_after_the_commit],
+                         ids=["a commit that fails once", "an answer lost after its commit"])
+def test_chat_turn__when_its_write_fails_once__then_it_is_retried_under_the_same_turn_id_and_lands_once(cli_chat, tmp_path, failing_once):
+    runner = failing_once(tmp_path / "cli", cli_chat)
+    head = cli_chat.git("rev-parse", "HEAD")[0]
+    clock = MovableClock()
+
+    reply = chat_page(cli_chat.app(ScriptedAgent(), clock, runner), clock).send(OWNER_QUESTION, QUESTION, new=True)
+
+    assert (reply.status_code, blocks_in_head(cli_chat, reply.json().get("turn_id", "")), len(cli_chat.git("rev-list", f"{head}..HEAD"))) == (
+        200, 1, 1)
+    assert attempt_lines(cli_chat.locations)[-1]["result"] == "written: answered"  # the retry settled it; a lost answer is not an answered turn
+
+
+def test_chat_turn__when_every_commit_outlasts_git_s_limit__then_it_is_not_written_and_never_lands_later(cli_chat, tmp_path):
+    folder = tmp_path / "cli"
+    on_commit = SLOW_COMMIT.format(pids=shlex.quote(str(folder / "commit.pids")), seconds=SLOW_COMMIT_SECONDS)
+    runner = wrapped_runner(cli_chat, wrapped_cli(folder, cli_chat, on_commit=on_commit, added={"HARNESS_GIT_TIMEOUT_SECONDS": CLI_GIT_LIMIT_SECONDS}),
+                            SHORT_RUNNER_LIMIT_SECONDS)
+    head = cli_chat.git("rev-parse", "HEAD")
+    clock = MovableClock()
+
+    reply = chat_page(cli_chat.app(ScriptedAgent(), clock, runner), clock).send(OWNER_QUESTION, QUESTION, new=True)
+    wait_until(lambda: not any(is_running(pid) for pid in shim_pids(folder)), SLOW_COMMIT_SECONDS + SHORT_RUNNER_LIMIT_SECONDS,
+               "every git commit the CLI started gone")
+
+    assert (reply.status_code, reply.json().get("reason"), len(shim_pids(folder)) > 0) == (502, "not written", True)
+    assert (cli_chat.git("rev-parse", "HEAD"), conversation_files_in_head(cli_chat)) == (head, [])

@@ -905,7 +905,7 @@ export interface components {
         Problem: {
             /**
              * Detail
-             * @description The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a chat reason, and with not written the CLI's reason in it; left out otherwise.
+             * @description The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a chat reason, with not written the CLI's reason in it, and with no reason, on a 502, the sentence that says the turn may have been written; left out otherwise.
              */
             detail?: string | null;
             /**

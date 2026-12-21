@@ -32,10 +32,12 @@ TURN_RUNNING = Refusal(status_code=HTTP_CONFLICT, reason="turn running",
                        detail="another turn of this chat is still running; send this one when its answer is in")
 NO_WORKER = Refusal(status_code=HTTP_UNAVAILABLE, reason="chat worker",
                     detail="the chat worker is not running; stop the Control Plane and start it again with harness web")
+RETRY_PAUSES_SECONDS = (1.0, 2.0)  # one pause per retry, so a write is tried at most 3 times
 NOT_KEPT_SENTENCE = "not written: {reason}; nothing was kept, send it again"
-# From the CLI's commit_stopped_text (src/harness_core/harness.py), the one refusal after which the turn may have landed;
-# the resend that settles it is not the pane's yet. A test builds the sentence from that function, so a rewording turns it red.
+# From the CLI's commit_stopped_text (src/harness_core/harness.py), the one refusal after which the turn may have landed.
+# A test builds the sentence from that function, so a rewording turns it red.
 MAY_BE_WRITTEN_MARK = "so the turn may be written"
+MAY_BE_WRITTEN_SENTENCE = "this turn may have been written: {reason}; open this record's page to see what memory holds before you send it again"
 
 
 class TurnNotKept(FrozenModel):
@@ -43,6 +45,12 @@ class TurnNotKept(FrozenModel):
 
     sentence: str
     reply: str
+
+
+class TurnMayBeWritten(FrozenModel):
+    """A turn every attempt left unsettled: memory may or may not hold it, so only the page, read from HEAD, can say."""
+
+    sentence: str
 
 
 def refused_without_writing(result: CliResult) -> bool:
@@ -99,7 +107,7 @@ class ChatService:
         await self.log.record(route, REFUSED_PREFIX + refusal.reason, kind=CHAT_KIND, id=record_id)
         return OwnerRefused(refusal)
 
-    async def turn(self, route: str, record_id: str, form: ChatForm) -> ChatTurnReply | TurnNotKept | None:
+    async def turn(self, route: str, record_id: str, form: ChatForm) -> ChatTurnReply | TurnNotKept | TurnMayBeWritten | None:
         """None for a record the chat does not take; a refusal raises, its attempts line written."""
         if not await self.chat_is_on():
             raise await self.refused(route, record_id, self.off_refusal())
@@ -114,7 +122,17 @@ class ChatService:
         finally:
             self.busy = False
 
-    async def admitted(self, route: str, record: Record, form: ChatForm) -> ChatTurnReply | TurnNotKept:
+    async def written(self, call: ConverseCall, block: bytes) -> CliResult:
+        """Every attempt carries the same turn id and block, so the CLI writes the turn once, however many attempts reach it."""
+        result = await self.runner.run(call, dry_run=False, body=block)
+        for pause in RETRY_PAUSES_SECONDS:
+            if result.status == "written":
+                break
+            await asyncio.sleep(pause)
+            result = await self.runner.run(call, dry_run=False, body=block)
+        return result
+
+    async def admitted(self, route: str, record: Record, form: ChatForm) -> ChatTurnReply | TurnNotKept | TurnMayBeWritten:
         conversation = await self.newest(record.id)
         if not form.new and conversation is None:
             raise await self.refused(route, record.id, NEW_NEEDED)
@@ -131,7 +149,7 @@ class ChatService:
                                             outcome=outcome))
             call = ConverseCall(record_id=record.id, turn_id=turn_id, body_sha256=hashlib.sha256(block).hexdigest(), new=form.new,
                                 title=title_of(form.text) if form.new else "")
-            result = await self.runner.run(call, dry_run=False, body=block)
+            result = await self.written(call, block)
         except asyncio.CancelledError:
             # the request was dropped or the API is stopping: the agent has deleted its turn file, and the turn still gets its one line
             await self.log.record(route, CANCELLED_RESULT, kind=CHAT_KIND, id=record.id)
@@ -139,6 +157,9 @@ class ChatService:
         if refused_without_writing(result):
             await self.log.record(route, f"not written: {result.reason[:REASON_LIMIT]}", kind=CHAT_KIND, id=record.id)
             return TurnNotKept(sentence=NOT_KEPT_SENTENCE.format(reason=result.reason), reply=outcome.text or outcome.reason)
+        if result.status != "written":
+            await self.log.record(route, f"may be written: {result.reason[:REASON_LIMIT]}", kind=CHAT_KIND, id=record.id)
+            return TurnMayBeWritten(sentence=MAY_BE_WRITTEN_SENTENCE.format(reason=result.reason))
         await self.log.record(route, f"{result.status}: {outcome.status}", kind=CHAT_KIND, id=record.id, commits=result.commits)
         return ChatTurnReply(turn_id=turn_id, status=outcome.status, reason=outcome.reason or None,
                              commit=result.commits[-1] if result.commits else None, conversation=await self.newest(record.id))

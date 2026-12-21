@@ -6,6 +6,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import shlex
+import shutil
 import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
@@ -29,12 +31,13 @@ from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.main import create_app
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import OwnerAction
-from harness_control_plane.owner.keys import KEY_NAME
+from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
+from harness_control_plane.owner.runner import CLI_TIMEOUT_SECONDS, CliRunner
 from harness_control_plane.services.chat_port import ChatAgent, ChatOutcome, TurnInput
 from harness_control_plane.services.owner_port import CliRecord, CliResult, ConverseCall, OwnerRunner
 from harness_control_plane.settings import WebSettings
 from helm_kit.runner import ToolRunner
-from kit.tests.helm_kit_runs import git_lines
+from kit.tests.helm_kit_runs import EXECUTABLE_MODE, git_lines
 
 CHAT_API = f"{OWNER_API}/chat"
 SETTINGS_FILE = "harness-web.json"
@@ -311,3 +314,67 @@ def head_text(chat: CliChat, path: str) -> str:
 
 def conversation_files_in_head(chat: CliChat) -> list[str]:
     return chat.git("ls-tree", "-r", "--name-only", "HEAD", "--", "conversations/")
+
+
+# A harness.py that runs the project's real CLI: with a git shim first on its PATH, with variables added, or with its first answer
+# replaced by text that is not one, as a lost answer reads to the runner. Filled in with repr() literals.
+CLI_WRAPPER = '''import os
+import subprocess
+import sys
+from pathlib import Path
+
+environment = {{**os.environ, **{added!r}}}
+if {shim_folder!r}:
+    environment["PATH"] = {shim_folder!r} + os.pathsep + environment["PATH"]
+command = [sys.executable, "-I", {real_cli!r}, *sys.argv[1:]]
+if not {garble_first_answer!r}:
+    os.execve(sys.executable, command, environment)
+ran = subprocess.run(command, input=sys.stdin.buffer.read(), env=environment, stdout=subprocess.PIPE)
+answered_once = Path({answered_once!r})
+if answered_once.exists():
+    sys.stdout.buffer.write(ran.stdout)
+else:
+    answered_once.touch()
+    print("not an answer")
+sys.exit(ran.returncode)
+'''
+GIT_SHIM = '''#!/bin/sh
+for word in "$@"; do
+  if [ "$word" = commit ]; then
+    {on_commit}
+  fi
+done
+exec {real_git} "$@"
+'''
+FAIL_FIRST_COMMIT = 'if [ ! -e {mark} ]; then : > {mark}; echo "the shim fails this commit once" >&2; exit 1; fi'
+SLOW_COMMIT = "echo $$ >> {pids}; sleep {seconds}"
+
+
+def wrapped_cli(folder: Path, chat: CliChat, on_commit: str = "", added: dict[str, str] | None = None,
+                garble_first_answer: bool = False) -> Path:
+    folder.mkdir(parents=True)
+    shim_folder = ""
+    if on_commit:
+        shim = folder / "shim" / "git"
+        shim.parent.mkdir()
+        real_git = shutil.which("git")
+        assert real_git is not None, "git is not on this machine's PATH"
+        shim.write_text(GIT_SHIM.format(on_commit=on_commit, real_git=shlex.quote(real_git)))
+        shim.chmod(EXECUTABLE_MODE)
+        shim_folder = str(shim.parent)
+    wrapper = folder / "harness.py"
+    wrapper.write_text(CLI_WRAPPER.format(added=added or {}, shim_folder=shim_folder, garble_first_answer=garble_first_answer,
+                                          real_cli=str(chat.project / "harness" / "bin" / "harness.py"),
+                                          answered_once=str(folder / "answered-once")))
+    return wrapper
+
+
+def wrapped_runner(chat: CliChat, harness_py: Path, timeout_seconds: float = CLI_TIMEOUT_SECONDS) -> CliRunner:
+    owner_key = OwnerKey.from_text(TEST_OWNER_KEY)
+    assert owner_key is not None
+    return CliRunner(owner_key, chat.memory, harness_py=harness_py, timeout_seconds=timeout_seconds)
+
+
+def shim_pids(folder: Path) -> list[int]:
+    pids = folder / "commit.pids"
+    return [int(line) for line in pids.read_text().split()] if pids.exists() else []

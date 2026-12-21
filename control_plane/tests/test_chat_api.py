@@ -45,6 +45,7 @@ from harness_control_plane.owner.forms import ChatForm
 from harness_control_plane.owner.keys import KEY_NAME
 from harness_control_plane.services.chat import ChatService
 from harness_control_plane.services.chat_port import ChatOutcome
+from harness_control_plane.services.owner_port import CliResult
 from harness_control_plane.settings import WebSettings
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, make_repo
 
@@ -378,3 +379,17 @@ def test_chat_turn__when_it_is_cancelled_after_its_result_is_logged__then_it_lea
     in_own_loop(scenario())
 
     assert attempt_results(owner_project)[lines_before:] == ["written: answered"]
+
+
+REFUSED_WRITE = CliResult(status="refused", reason="the memory is busy with another write")
+MOST_ATTEMPTS = 3  # written out, so a changed retry count in the code goes red here
+
+
+def test_chat_turn__when_every_write_is_refused__then_it_is_tried_at_most_three_times_under_one_turn_id_and_one_block(owner_project):
+    turn_on(owner_project)
+    clock, runner = MovableClock(), ScriptedConverseRunner(answer=REFUSED_WRITE)
+
+    reply = chat_page(chat_app(owner_project, ScriptedAgent(), runner, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+
+    tried = (len(runner.calls), len({seen.call.turn_id for seen in runner.calls}), len({seen.body for seen in runner.calls}))
+    assert (reply.status_code, reply.json().get("reason"), tried) == (502, "not written", (MOST_ATTEMPTS, 1, 1))
