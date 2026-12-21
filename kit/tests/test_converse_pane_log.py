@@ -30,9 +30,13 @@ from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import run_harness
 
 SHORT_SHA_LENGTH = 9
+SUBJECT_LENGTH_LIMIT = 72  # what a commit subject keeps
 STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 CLOCK_POLL_SECONDS = 0.05
 THIRD_TURN_ID = "0b7d41a6a2c4e8f0b1d3c5e73f2a9c0e"
+HEADING_AND_TABLE_HEAD_LINES = 3  # the "## Owner records" heading, the column names and the separator row, before the first row
+# Longer than the 72 characters a commit subject keeps, with the prefix `control-pane: <id> conversation turn — ` in front of it.
+LONG_TITLE = "Which year the yearly billing count starts from, for the new plan we are about to sign"
 CONVERSATION_ROW = [QUESTION_ID, "conversation", "control-pane"]
 
 
@@ -41,11 +45,11 @@ def project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
     return conversation_project(tmp_path, git_environ)
 
 
-def write_turns(project: Path, git_environ: dict[str, str], count: int) -> None:
+def write_turns(project: Path, git_environ: dict[str, str], count: int, title: str = TITLE) -> None:
     """One conversation of `count` turns, each written by the real command."""
     turn_ids = [TURN_ID, OTHER_TURN_ID, THIRD_TURN_ID][:count]
     for number, turn_id in enumerate(turn_ids):
-        written = run_converse(project, git_environ, QUESTION_ID, turn_block(turn_id), turn_id=turn_id, **(NEW if number == 0 else {}))
+        written = run_converse(project, git_environ, QUESTION_ID, turn_block(turn_id), turn_id=turn_id, **({**NEW, "title": title} if number == 0 else {}))
         assert written.status == "written", written
 
 
@@ -62,7 +66,7 @@ def owner_records_rows(project: Path, git_environ: dict[str, str]) -> list[list[
     built = run_harness(project, git_environ, ["digest", "build", "--date", today])
     assert built.exit_code == 0, built
     lines = (memory_of(project) / "digest" / f"{today}.md").read_text().splitlines()
-    table = lines[lines.index("## Owner records") + 3 :]
+    table = lines[lines.index("## Owner records") + HEADING_AND_TABLE_HEAD_LINES :]
     return [[cell.strip() for cell in line.strip("|").split("|")] for line in table[: table.index("")]]
 
 
@@ -83,13 +87,14 @@ def test_pane_log__when_a_turn_was_written__then_the_commit_is_listed_as_a_contr
 
 
 def test_digest__when_a_conversation_has_three_turns_on_one_day__then_its_owner_records_table_has_one_row_counting_them(project, git_environ):
-    write_turns(project, git_environ, 3)
+    assert len(f"control-pane: {QUESTION_ID} conversation turn — {LONG_TITLE}") > SUBJECT_LENGTH_LIMIT  # the commit subject cuts this title
+    write_turns(project, git_environ, 3, LONG_TITLE)
     last_turn = head_sha(project, git_environ)
 
     rows = owner_records_rows(project, git_environ)
 
     conversation_rows = [row for row in rows if row[:3] == CONVERSATION_ROW]
-    assert conversation_rows == [[*CONVERSATION_ROW, f"3 turn(s): {TITLE}", last_turn[:SHORT_SHA_LENGTH]]], rows
+    assert conversation_rows == [[*CONVERSATION_ROW, f"3 turn(s): {LONG_TITLE}", last_turn[:SHORT_SHA_LENGTH]]], rows
 
 
 def test_digest__when_a_record_has_two_conversations_on_one_day__then_each_has_its_own_row(project, git_environ):
@@ -105,7 +110,7 @@ def test_digest__when_a_record_has_two_conversations_on_one_day__then_each_has_i
 
 def test_digest__when_a_lone_pane_claim_names_the_same_question__then_it_keeps_its_own_row_beside_the_conversation_row(project, git_environ):
     tag = record_tag(project, git_environ, QUESTION_ID)
-    claim = f"billing: {QUESTION_ID} claim — {TITLE}\n\nClaimed for processing.\n\nChannel: control-pane\nRec-Tag: {tag}\n"
+    claim = f"control-pane: {QUESTION_ID} claim — {TITLE}\n\nClaimed for processing.\n\nChannel: control-pane\nRec-Tag: {tag}\n"
     git_lines(memory_of(project), git_environ, "commit", "--allow-empty", "--quiet", "-m", claim)
     claim_sha = head_sha(project, git_environ)
     write_turns(project, git_environ, 1)

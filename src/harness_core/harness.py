@@ -446,7 +446,6 @@ CLEARED_FILE = "cleared {path}"
 CLEARED_LINE = "cleared the uncommitted line in {path}: {line}"
 CLEARED_SUMMARY = "cleared {count} leftover(s) under conversations/{record_id}/; nothing was committed"
 CONVERSATION_ROW_WORDS = "{turns} turn(s): {title}"
-CONVERSATION_TITLE_SEPARATOR = " — "
 CONVERSATION_ALREADY_WRITTEN = "Recorded via control plane: this turn on {record_id} was already written; nothing new was committed"
 TURN_MARKER = "<!-- turn {turn_id} -->"
 TURN_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
@@ -4961,8 +4960,7 @@ def pane_write_rows(memory: Memory, repo_root: Path, start: date, day: date, lis
     The turns of one conversation on one day, which can be dozens, are one row: its turns counted, and its last commit."""
     window = (f"--since={start.isoformat()}T00:00:00Z", f"--until={(day + timedelta(days=1)).isoformat()}T00:00:00Z", "HEAD")
     rows = []
-    turn_counts: Counter[tuple[str, str]] = Counter()
-    conversation_rows: dict[tuple[str, str], OwnerRecordRow] = {}
+    turns_by_conversation: dict[tuple[str, str], list[PaneCommit]] = {}  # (conversation file, UTC day) -> its turns, oldest first
     for commit in pane_commits(repo_root, *window):
         if commit.sha in listed_commits:
             continue
@@ -4970,19 +4968,24 @@ def pane_write_rows(memory: Memory, repo_root: Path, start: date, day: date, lis
         record_id, kind = (label.group(1), PANE_STEP_KINDS[label.group(2)]) if label else (commit.sha[:SHORT_SHA_LENGTH], UNKNOWN_PANE_KIND)
         if commit.is_pane_write and kind == CONVERSATION_KIND:
             conversation = (conversation_file_of(memory, repo_root, commit), datetime.fromisoformat(commit.committed_at).astimezone(UTC).date().isoformat())
-            turn_counts[conversation] += 1
-            title = commit.subject.partition(CONVERSATION_TITLE_SEPARATOR)[2]
-            words = owner_words_cell(CONVERSATION_ROW_WORDS.format(turns=turn_counts[conversation], title=title))
-            if conversation in conversation_rows:
-                conversation_rows[conversation].words, conversation_rows[conversation].commit = words, commit.sha[:SHORT_SHA_LENGTH]
-            else:
-                conversation_rows[conversation] = OwnerRecordRow(table_cell(record_id), kind, PANE_CHANNEL, words, commit.sha[:SHORT_SHA_LENGTH])
-                rows.append(conversation_rows[conversation])
+            turns_by_conversation.setdefault(conversation, []).append(commit)
         elif commit.is_pane_write:
             rows.append(OwnerRecordRow(table_cell(record_id), kind, PANE_CHANNEL, owner_words_cell(pane_write_words(memory, repo_root, commit, kind)), commit.sha[:SHORT_SHA_LENGTH]))
         else:
             rows.append(OwnerRecordRow(table_cell(record_id), kind, FLAGGED_OTHER_CHANNEL, owner_words_cell(commit.subject), commit.sha[:SHORT_SHA_LENGTH]))
-    return rows
+    return [*rows, *(conversation_row(memory, repo_root, conversation[0], turns) for conversation, turns in turns_by_conversation.items())]
+
+
+def conversation_row(memory: Memory, repo_root: Path, conversation_file: str, turns: list[PaneCommit]) -> OwnerRecordRow:
+    """One conversation's row for one day: its turns counted, its title as the file holds it (a commit subject cuts a long one), its last commit."""
+    last_turn = turns[-1]
+    record_id = PANE_COMMIT_LABEL.match(last_turn.subject).group(1)  # the pane wrote this subject, and the caller matched it
+    title = record_id
+    with suppress(GitFailure, ValueError):
+        committed = run_git(repo_root, "show", f"{last_turn.sha}:{conversation_file}")
+        title = str(parse_record_text(Path(conversation_file), committed).fields.get("title") or record_id)
+    words = owner_words_cell(CONVERSATION_ROW_WORDS.format(turns=len(turns), title=title))
+    return OwnerRecordRow(table_cell(record_id), CONVERSATION_KIND, PANE_CHANNEL, words, last_turn.sha[:SHORT_SHA_LENGTH])
 
 
 def conversation_file_of(memory: Memory, repo_root: Path, commit: PaneCommit) -> str:
