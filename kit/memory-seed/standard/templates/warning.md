@@ -6,6 +6,7 @@ provenance: observed
 why: EXM-005 runs reports from the queue worker; K-9010 says a run past 60 seconds is aborted and leaves no file, so a large report would fail at every retry.
 source: modules/example/domain/flow-scheduled-export-run.md#K-9010
 legacy_ids: []
+bottom_line: A report past 60 seconds is aborted and leaves no file, so a large report would fail at every retry.
 modules: [example]
 feature: EXM-005
 level: warn

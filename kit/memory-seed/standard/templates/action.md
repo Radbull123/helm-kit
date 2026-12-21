@@ -4,6 +4,7 @@ recorded_at: 2026-03-18T14:21:07Z
 recorded_by: claude-code
 provenance: observed
 legacy_ids: ["scheduled-export/A-004"]
+bottom_line: The export-queue branch was pushed and a draft pull request was requested.
 kind: github-push-and-draft-pr
 target: "the repository, the export-queue branch"
 status: requested

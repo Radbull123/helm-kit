@@ -5,6 +5,7 @@ recorded_by: claude-code
 provenance: user-confirmed
 source: chat 2026-03-18, answer to Q-12
 legacy_ids: ["scheduled-export/D-014"]
+bottom_line: A failed scheduled run retries once, then emails the creator; a manual export shows the error at once.
 question: Q-example-9001
 modules: [example]
 scope: module

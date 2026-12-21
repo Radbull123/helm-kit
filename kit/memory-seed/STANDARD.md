@@ -112,6 +112,7 @@ Every record file the CLI writes is Markdown with YAML frontmatter. The frontmat
 | `provenance` | `user-confirmed` (a person decided or confirmed it) · `observed` (read from a source) · `hypothesis` (unverified; never promoted without a new record) | yes |
 | `why` | 1–2 sentences: why this write, in what scope. Belongs to this write only | no |
 | `source` | Where it came from: chat and date, meeting timestamp, file, PR | no |
+| `bottom_line` | A short plain-language summary a person reads first: 1–3 sentences of at most 300 characters, the verdict first, readable without opening any other record (D-T-0215) | no |
 | `meeting` | The meeting the record comes from, as `<dump path>#<hh:mm:ss>`: a meeting dump folder or transcript and one timestamp. The CLI refuses any other form | no |
 | `supersedes` | Id of the record this one corrects (a decision uses a list, 6.1) | corrections only |
 | `legacy_ids` | Old ids of a migrated record, as `<task>/<old id>` plus any other old name (`["<old-task>/D-001"]`) | migrated records |
@@ -209,6 +210,7 @@ Envelope without `id` (the file name is its key). Files are never edited; a late
 - Top level: `schema_version` · `module` · `feature_prefix` · `summary` (short "Where we are" text) · `iterations[]` · `features[]`.
 - Iteration: `id` · `goal` · `done_when` (one sentence, an observable outcome) · `acceptance` (optional) · `artifact_rev` (required when `acceptance` exists) · `legacy_ids` (optional; may be a bare task name, `["<old-task>"]`).
 - Feature: `id` · `iteration` · `title` · `status` (`pending` · `in_progress` · `blocked` · `done` · `retired`) · `priority` (integer, 1 runs first) · `depends_on` (feature ids) · `parallel_with` (feature ids) · `acceptance` · `decision_refs` · `passes_review` (bool) · `artifact_rev` · `legacy_ids`.
+- A feature may carry `bottom_line`, with the meaning given in section 5 (D-T-0215).
 - Optional on a feature (absent means none; the CLI never writes an empty `labels` or a null `severity` or `brief`): `labels` (lower-case words or kebab-case words such as `control-plane`, suggested from use by `harness labels`) · `severity` (`critical` · `major` · `minor` · `trivial`: the technical impact of a defect on the system's functionality and stability, kept apart from `priority`, the business urgency) · `brief` (`modules/<m>/domain/<file>.md#<feature id>`: where the feature's brief lives, §6.9).
 - Each `acceptance` item is `"<AC-id>: <text>"`. The iteration holds the AC set its features share; a feature repeats verbatim (same id, same text) each of those ACs it delivers, and may also carry items of its own, whose ids its iteration does not hold, added under the owner's decision that names the feature (`harness feature <m> <id> --acceptance "<AC-id>: <text>" --decision <D-id>`). Every id stays unique in the module (§4).
 - `artifact_rev` is the SHA of the repo the item changes (the project's main repository for a product module, the memory repository for helm), set by the CLI when evidence is written: on every feature and iteration whose `acceptance` holds the evidence's criterion.
@@ -425,5 +427,7 @@ behind every section is one you can open.
   `conversations/<record-id>/`, written only through `harness owner converse`, and one line in the record's
   `Conversations` section (§2, §3, §5, §6.15, §7, §11, §14), helm-kit's D-T-0193 (D-T-0189 to D-T-0192). Minor bump: a new
   optional part (§12).
+- 1.8 — also the optional `bottom_line` field of the envelope (§5, §6.10), a plain-language summary a person reads
+  first, helm-kit's D-T-0215 (REL-084).
 
 Every later version is this project's own: add a line here, and name the decision that approved it.

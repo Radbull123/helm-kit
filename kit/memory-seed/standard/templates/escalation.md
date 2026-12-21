@@ -6,6 +6,7 @@ provenance: observed
 why: Q-example-9005 asks who may open an export file, which is access control, a forbidden zone, so Helm may not answer it alone.
 source: inbox/helm/processing/Q-example-9005.md
 legacy_ids: []
+bottom_line: Who may open an export file is access control, so the owner decides; the team recommends the creator only.
 question: Q-example-9005
 desk: architecture
 modules: [example]

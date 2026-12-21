@@ -5,6 +5,7 @@ recorded_by: claude-code
 provenance: user-confirmed
 source: "chat 2026-03-18; `main`"
 legacy_ids: ["scheduled-export/Q-9", "notes-Q7"]
+bottom_line: Does a manual export retry like a scheduled run? The team would reuse the scheduled rule; the owner decides.
 from: example
 to: architecture
 module: example
