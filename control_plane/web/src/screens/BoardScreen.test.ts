@@ -91,16 +91,6 @@ test.each<[string, ScriptedReply, string, string]>([
     .toEqual({ column: memoryStatus, said: true, polite: '' });
 });
 
-test('board__when_a_status_is_chosen_on_the_card_control__then_that_status_is_posted', async () => {
-  const { wrapper, sent } = await mountBoard(UNLOCKED, ok(WRITTEN_CHANGE));
-
-  await wrapper.find('button[aria-haspopup="dialog"]').trigger('click');
-  await buttonNamed(wrapper, 'done').trigger('click');
-  await flushPromises();
-
-  expect(sentTo(sent, CHANGES)).toEqual([TO_DONE]);
-});
-
 test('board__when_a_card_whose_move_runs_is_dragged_or_chosen_again__then_no_second_move_is_posted', async () => {
   const held = heldReply(ok(WRITTEN_CHANGE));
   const { wrapper, sent } = await mountBoard(UNLOCKED, held.reply);

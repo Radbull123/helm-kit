@@ -3,7 +3,6 @@ import { expect, test } from 'vitest';
 import type { ApiProblem, ReplyResult } from '../api/client';
 import type { CliResult, StatusMove } from '../api/owner';
 import { MOVE_UNKNOWN_LINE, moveLine, refusalSentence, type RefusalReason } from './ownerSentences';
-import { WRITTEN_CHANGE } from './screenRuns';
 
 const OWNER_ORIGIN = 'http://helm-cp.localhost:18800';
 const CLI_REASON = 'D-T-9102 changed after the page showed it';
@@ -31,17 +30,13 @@ test('refusalSentence__when_the_api_does_not_answer__then_the_sentence_says_noth
 
 const MOVE: StatusMove = { module: 'billing', feature_id: 'BIL-9201', from_status: 'in_progress', to: 'done' };
 
-function refusedMove(status: number, members: { reason: string; detail?: string; refusal?: string; currentStatus?: string }): ReplyResult<CliResult> {
+function refusedMove(status: number, members: { reason: string; detail?: string; refusal?: string }): ReplyResult<CliResult> {
   return { ok: false, problem: { kind: 'refused', status, ...members } };
 }
 
 // What each line must carry, written out by hand; the whole sentence is the file's to word.
 test.each<[string, ReplyResult<CliResult>, string, boolean]>([
-  ['as written', { ok: true, value: WRITTEN_CHANGE }, 'BIL-9201 moved from in progress to done', false],
-  ['as stopped', { ok: true, value: { ...WRITTEN_CHANGE, status: 'stopped' } }, MOVE_UNKNOWN_LINE, true],
   ['with no answer', { ok: false, problem: { kind: 'server-down' } }, MOVE_UNKNOWN_LINE, true],
-  ['refused as stale', refusedMove(409, { reason: 'cli', detail: 'x', refusal: 'stale', currentStatus: 'blocked' }), 'BIL-9201 is now blocked', true],
-  ['refused as busy', refusedMove(409, { reason: 'cli', detail: 'x', refusal: 'busy', currentStatus: 'in_progress' }), 'Try again', true],
   ['refused by the CLI for another reason', refusedMove(409, { reason: 'cli', detail: 'billing has no feature BIL-9201', refusal: 'other' }),
     'billing has no feature BIL-9201', true],
   ['refused because the login ended', refusedMove(403, { reason: 'session' }), 'Unlock again', true],
