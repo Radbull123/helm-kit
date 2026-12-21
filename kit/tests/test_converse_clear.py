@@ -12,6 +12,7 @@ import pytest
 
 from kit.tests.conversation_runs import (
     GIT_TIMEOUT_ONE_SECOND,
+    HOST_EDIT,
     KILLED_FILE,
     KILLED_LINE,
     LOCK_HELD_SECONDS,
@@ -38,7 +39,6 @@ from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import memory_commit_count, run_harness
 
 CLEAR_CALL = ["converse-clear", QUESTION_ID]
-HOST_EDIT = "a host edit\n"
 RECORD_FILE = RECORD_FILES[QUESTION_ID]
 NOTHING_COMMITTED = "nothing was committed"
 UNKNOWN_QUESTION_ID = "Q-billing-0099"

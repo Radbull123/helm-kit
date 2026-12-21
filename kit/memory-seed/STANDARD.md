@@ -1,7 +1,7 @@
 ---
 schema_version: "1.8"
 status: approved         # a later change goes through an RFC (section 12)
-updated: 2026-12-16
+updated: 2026-12-21
 approved_by: human:owner
 ---
 # STANDARD v1.8 — memory layout and record formats

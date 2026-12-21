@@ -17,6 +17,8 @@ from kit.tests.conversation_runs import (
     NEW,
     OTHER_TURN_ID,
     QUESTION_ID,
+    QUESTION_TEXT,
+    RECORD_FILES,
     TITLE,
     TURN_ID,
     conversation_project,
@@ -39,6 +41,8 @@ HEADING_AND_TABLE_HEAD_LINES = 3  # the "## Owner records" heading, the column n
 # Longer than the 72 characters a commit subject keeps, with the prefix `control-pane: <id> conversation turn — ` in front of it.
 LONG_TITLE = "Which year the yearly billing count starts from, for the new plan we are about to sign"
 CONVERSATION_ROW = [QUESTION_ID, "conversation", "control-pane"]
+# The question with nothing under its tagged section, so the rec tag it gives its commits is `rec:none`.
+UNTAGGED_QUESTION_TEXT = QUESTION_TEXT.replace("Count from the first invoice's year, because every later report agrees with it.\n", "")
 
 
 @pytest.fixture
@@ -131,3 +135,30 @@ def test_digest__when_a_lone_pane_claim_names_the_same_question__then_it_keeps_i
 
     assert sorted(row[1] for row in rows if row[0] == QUESTION_ID) == ["claim", "conversation"], rows
     assert [QUESTION_ID, "claim", "control-pane", "claimed", claim_sha[:SHORT_SHA_LENGTH]] in rows
+
+
+def test_pane_log__when_the_record_has_no_tagged_section__then_its_turns_are_control_pane_writes(tmp_path, git_environ):
+    project = conversation_project(tmp_path, git_environ, {RECORD_FILES[QUESTION_ID]: UNTAGGED_QUESTION_TEXT})
+    assert record_tag(project, git_environ, QUESTION_ID) == "rec:none"
+    before = head_sha(project, git_environ)
+    write_turns(project, git_environ, 2)
+
+    listed = run_harness(project, git_environ, ["pane-log", "--since", before, "--json"])
+
+    assert listed.exit_code == 0, listed
+    answer = json.loads(listed.stdout)
+    assert (len(answer["commits"]), answer["flagged"]) == (2, [])
+    conversation_rows = [row for row in owner_records_rows(project, git_environ) if row[:3] == CONVERSATION_ROW]
+    assert [row[3] for row in conversation_rows] == [f"2 turn(s): {TITLE}"], conversation_rows
+
+
+def test_pane_log__when_a_claim_carries_rec_none__then_it_is_still_flagged(project, git_environ):
+    before = head_sha(project, git_environ)
+    claim = f"control-pane: {QUESTION_ID} claim — {TITLE}\n\nClaimed for processing.\n\nChannel: control-pane\nRec-Tag: rec:none\n"
+    git_lines(memory_of(project), git_environ, "commit", "--allow-empty", "--quiet", "-m", claim)
+
+    listed = run_harness(project, git_environ, ["pane-log", "--since", before, "--json"])
+
+    assert listed.exit_code == 0, listed
+    answer = json.loads(listed.stdout)
+    assert (answer["commits"], [commit["sha"] for commit in answer["flagged"]]) == ([], [head_sha(project, git_environ)])

@@ -18,6 +18,7 @@ from kit.tests.conversation_runs import (
     ESCALATION_ID,
     FIRST_STAMP,
     GIT_TIMEOUT_ONE_SECOND,
+    HOST_EDIT,
     KILLED_FILE,
     KILLED_LINE,
     LOCK_HELD_SECONDS,
@@ -30,6 +31,7 @@ from kit.tests.conversation_runs import (
     QUESTION_TEXT,
     QUOTED_FOLDER,
     RECORD_FILES,
+    SLOWER_THAN_THE_TIMEOUT_SECONDS,
     STAMP_NAME,
     TITLE,
     TURN_ID,
@@ -56,8 +58,8 @@ from kit.tests.conversation_runs import (
     stamp_turn_id,
     turn_block,
 )
-from kit.tests.helm_kit_runs import git_lines
-from kit.tests.roadmap_runs import memory_commit_count
+from kit.tests.helm_kit_runs import EXECUTABLE_MODE, git_lines
+from kit.tests.roadmap_runs import MEMORY_FOLDER, memory_commit_count
 
 RECORD_CASES = pytest.param(QUESTION_ID, id="a question in processing"), pytest.param(ESCALATION_ID, id="an escalation"), pytest.param(DECISION_ID, id="a decision, its own section last")
 RECORD_PLACES = [
@@ -235,6 +237,17 @@ def test_converse__when_a_turn_has_no_new_flag__then_one_block_is_appended_to_th
     assert git_lines(memory, git_environ, "log", "-1", "--format=%s") == [f"control-pane: {QUESTION_ID} conversation turn — {TITLE}"]
 
 
+def test_converse__when_earlier_turns_end_their_lines_with_crlf__then_an_appended_turn_leaves_their_bytes_as_they_were(tmp_path, git_environ):
+    seeded = conversations_of(QUESTION_ID, [NEWEST_STAMP])
+    seeded[NEWEST_FILE] = seeded[NEWEST_FILE].replace("\n", "\r\n")
+    project = conversation_project(tmp_path, git_environ, seeded)
+
+    appended = run_converse(project, git_environ, QUESTION_ID, BLOCK)
+
+    assert appended.status == "written", appended
+    assert (memory_of(project) / NEWEST_FILE).read_bytes() == seeded[NEWEST_FILE].encode() + BLOCK.encode()
+
+
 def test_converse__when_the_memory_lies_in_a_folder_whose_name_git_quotes_and_splits__then_a_turn_is_appended_to_its_newest_conversation(tmp_path, git_environ):
     project, folder_environ = quoted_folder_project(tmp_path, git_environ, conversations_of(QUESTION_ID, [NEWEST_STAMP]))
     newest = memory_of(project) / QUOTED_FOLDER / NEWEST_FILE
@@ -353,7 +366,6 @@ def test_converse__when_dry_run_is_given__then_the_files_are_previewed_and_nothi
     assert head_sha(appending, git_environ) == head_before
 
 
-HOST_EDIT = "a host edit\n"
 RETITLE = "Retitled by another writer"
 
 
@@ -447,7 +459,7 @@ exit 1
 def reject_by_hook(project: Path, git_environ: dict[str, str]) -> None:
     hook = memory_of(project) / ".git" / "hooks" / "pre-commit"
     hook.write_text(REJECTING_HOOK)
-    hook.chmod(0o755)
+    hook.chmod(EXECUTABLE_MODE)
 
 
 def move_to_another_branch(project: Path, git_environ: dict[str, str]) -> None:
@@ -458,7 +470,7 @@ def move_to_another_branch(project: Path, git_environ: dict[str, str]) -> None:
     ("break_the_commit", "named"),
     [
         pytest.param(reject_by_hook, [f"pre-commit check refused the commit: {HOOK_ADVICE}; nothing was written"], id="a pre-commit hook rejects it"),
-        pytest.param(move_to_another_branch, ["is on scratch, not main"], id="the memory is on another branch"),
+        pytest.param(move_to_another_branch, [f"{MEMORY_FOLDER} is on scratch, not main"], id="the memory is on another branch"),
     ],
 )
 def test_converse__when_git_will_not_commit__then_it_is_refused_with_gits_reason_and_every_file_is_put_back(project, git_environ, break_the_commit, named):
@@ -474,9 +486,6 @@ def test_converse__when_git_will_not_commit__then_it_is_refused_with_gits_reason
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
     assert git_lines(memory_of(project), git_environ, "status", "--porcelain") == []
-
-
-SLOWER_THAN_THE_TIMEOUT_SECONDS = 5
 
 
 def test_converse__when_git_commits_and_then_times_out__then_the_turn_stays_committed_and_the_working_tree_equals_head(project, git_environ, tmp_path):
@@ -593,6 +602,14 @@ def test_converse__when_a_killed_write_left_bytes_behind__then_it_is_refused_nam
     assert head_sha(project, git_environ) == head_before
 
 
+def residual_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
+    """A project whose record's line in HEAD names a conversation file HEAD does not hold; the file is on disk, untracked, and holds `TURN_ID`."""
+    record_text = f"{QUESTION_TEXT.rstrip(chr(10))}\n\n## Conversations\n{KILLED_LINE}"
+    project = conversation_project(tmp_path, git_environ, {RECORD_FILES[QUESTION_ID]: record_text})
+    leave_killed_file(project)
+    return project
+
+
 @pytest.mark.parametrize(
     "stage_the_file",
     [pytest.param(False, id="the file is untracked"), pytest.param(True, id="the file is staged, as a run killed between git add and git commit leaves it")],
@@ -600,9 +617,7 @@ def test_converse__when_a_killed_write_left_bytes_behind__then_it_is_refused_nam
 def test_converse__when_head_names_a_file_it_does_not_hold__then_that_line_never_blocks_a_new_conversation_and_its_file_is_untouched(
     tmp_path, git_environ, stage_the_file
 ):
-    record_text = f"{QUESTION_TEXT.rstrip(chr(10))}\n\n## Conversations\n{KILLED_LINE}"
-    project = conversation_project(tmp_path, git_environ, {RECORD_FILES[QUESTION_ID]: record_text})
-    leave_killed_file(project)  # the file the committed line names, still on disk and not in HEAD
+    project = residual_project(tmp_path, git_environ)
     if stage_the_file:
         git_lines(memory_of(project), git_environ, "add", "--", KILLED_FILE)
     residual_bytes = (memory_of(project) / KILLED_FILE).read_bytes()
@@ -617,9 +632,22 @@ def test_converse__when_head_names_a_file_it_does_not_hold__then_that_line_never
     assert in_head != KILLED_FILE
 
 
+def test_converse__when_the_turn_id_is_on_disk_but_not_in_head__then_the_turn_is_written_and_not_reported_as_already_written(tmp_path, git_environ):
+    project = residual_project(tmp_path, git_environ)
+    assert TURN_ID in read_memory_file(project, KILLED_FILE) and TURN_ID in BLOCK  # the call's turn id is on disk
+    commits_before = memory_commit_count(project, git_environ)
+
+    written = run_converse(project, git_environ, QUESTION_ID, BLOCK, **NEW)
+
+    assert (written.result.exit_code, written.status) == (0, "written"), written
+    assert len(written.answer["commits"]) == 1 and memory_commit_count(project, git_environ) == commits_before + 1, written  # a turn found on disk is not a turn written
+
+
 OUT_OF_TIME = "the write ran out of time before its commit; nothing was written; send the turn again"
 GIT_TIMEOUT_TWO_SECONDS = {"HARNESS_GIT_TIMEOUT_SECONDS": "2"}  # with the 5 s margin the command needs 7 s before its deadline
 GIT_TIMEOUT_TEN_SECONDS = {"HARNESS_GIT_TIMEOUT_SECONDS": "10"}  # with the margin 15 s: a deadline 12 s ahead fits the margin alone, not the timeout
+# The edge is 7 s. A deadline 6 s ahead is one second short of it. The one that fits is 12 s ahead, not the 8 s next to the edge: a run takes up to a second
+# to reach its commit and `int` takes up to one off the deadline, so 8 s would fail on a slow machine; the refusals, which carry the safety, stay exact.
 FITS_SECONDS, TOO_SHORT_SECONDS, FITS_THE_MARGIN_ONLY_SECONDS = 12, 6, 12
 
 

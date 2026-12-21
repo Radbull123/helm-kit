@@ -21,6 +21,7 @@ from kit.tests.conversation_runs import (
     QUESTION_ID,
     QUESTION_TEXT,
     RECORD_FILES,
+    SLOWER_THAN_THE_TIMEOUT_SECONDS,
     conversation_project,
     conversation_text,
     conversations_of,
@@ -79,7 +80,7 @@ def test_doctor__when_a_record_with_a_conversation_folder_is_malformed__then_it_
     ("shim_body", "git_environment", "reason"),
     [
         pytest.param('echo "fatal: simulated failure" >&2 && exit 128', {}, "simulated failure", id="git fails"),
-        pytest.param("sleep 5", GIT_TIMEOUT_ONE_SECOND, "timed out", id="git times out"),
+        pytest.param(f"sleep {SLOWER_THAN_THE_TIMEOUT_SECONDS}", GIT_TIMEOUT_ONE_SECOND, "timed out", id="git times out"),
     ],
 )
 def test_doctor__when_git_cannot_read_one_records_conversations__then_a_later_record_is_still_checked(tmp_path, git_environ, shim_body, git_environment, reason):

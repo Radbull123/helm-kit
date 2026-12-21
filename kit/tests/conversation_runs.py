@@ -37,6 +37,8 @@ NEW = {"new": True, "title": TITLE}  # the keyword arguments that start a conver
 LOCK_FILE = ".lock"
 LOCK_HELD_SECONDS = 1.5  # well past the command's own pace to its first write, so a run that did not wait fails while the lock is still held
 GIT_TIMEOUT_ONE_SECOND = {"HARNESS_GIT_TIMEOUT_SECONDS": "1"}  # the environment of a run that must give up on a held lock within a second
+SLOWER_THAN_THE_TIMEOUT_SECONDS = 5  # how long a git stand-in sleeps to outlast `GIT_TIMEOUT_ONE_SECOND`
+HOST_EDIT = "a host edit\n"  # a line another writer adds to a file of the memory while a run is under way
 HEAD = "HEAD"
 RECORD_FILES = {
     QUESTION_ID: f"inbox/helm/processing/{QUESTION_ID}.md",
@@ -213,12 +215,19 @@ def conversation_project(tmp_path: Path, environ: Mapping[str, str], extra_files
 QUOTED_FOLDER = "équipe billing"  # git quotes a non-ASCII name in plain output, and a space splits it
 
 
-def quoted_folder_project(tmp_path: Path, environ: Mapping[str, str], extra_files: Mapping[str, str] | None = None) -> tuple[Path, dict[str, str]]:
+class QuotedFolderProject(NamedTuple):
+    """A project whose memory lies under `QUOTED_FOLDER`, and the environment that points the harness there."""
+
+    project: Path
+    environ: dict[str, str]
+
+
+def quoted_folder_project(tmp_path: Path, environ: Mapping[str, str], extra_files: Mapping[str, str] | None = None) -> QuotedFolderProject:
     """The project of `conversation_project`, its memory one folder down under `QUOTED_FOLDER` as `HARNESS_MEMORY_ROOT`
     names it; with the environment that points the harness there."""
     files = {**MEMORY_RECORDS, **(extra_files or {})}
     project = harness_project(tmp_path, environ, {f"{QUOTED_FOLDER}/{path}": text for path, text in files.items()} | {".gitignore": ".lock\n"})
-    return project, {"HARNESS_MEMORY_ROOT": str(memory_of(project) / QUOTED_FOLDER)}
+    return QuotedFolderProject(project, {"HARNESS_MEMORY_ROOT": str(memory_of(project) / QUOTED_FOLDER)})
 
 
 def record_project(tmp_path: Path, environ: Mapping[str, str], record_id: str, record_path: str) -> Path:

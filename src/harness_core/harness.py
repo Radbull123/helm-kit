@@ -754,6 +754,17 @@ def ledger_lock(folder: Path) -> Iterator[None]:
             fcntl.flock(lock_handle, fcntl.LOCK_UN)
 
 
+def read_exact_text(path: Path) -> str:
+    """The file's text with its line ends as they are; `read_text` would turn every CR and CRLF into LF, and a rewrite would then change bytes it was only meant to keep."""
+    with path.open(newline="") as handle:
+        return handle.read()
+
+
+def universal_newlines(text: str) -> str:
+    """`text` as `read_text` returns it: every CRLF and lone CR is an LF."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def replace_file_text(path: Path, text: str) -> None:
     """Replace a file in one step, so a reader never sees half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -785,7 +796,7 @@ def apply_changes(changes: list[FileChange]) -> None:
     try:
         for change in changes:
             if change.path.exists() and change.path not in replaced:
-                replaced[change.path] = change.path.read_text()
+                replaced[change.path] = read_exact_text(change.path)
             elif not change.path.exists():
                 created.append(change.path)
             if change.text is None:
@@ -5739,8 +5750,8 @@ def restore_files(originals: dict[Path, str | None]) -> None:
 
 
 def disk_text(path: Path) -> str | None:
-    """The file as it is on disk right now, or None when there is none."""
-    return path.read_text() if path.exists() else None
+    """The file as it is on disk right now, every byte of it, or None when there is none."""
+    return read_exact_text(path) if path.exists() else None
 
 
 def restore_unchanged_files(originals: dict[Path, str | None], applied: dict[Path, str | None]) -> None:
@@ -6002,8 +6013,9 @@ def conversation_folder_in_repo(memory: Memory, repo_root: Path, record_id: str)
     return conversation_folder(memory, record_id).resolve().relative_to(repo_root)
 
 
-def new_conversation_step(memory: Memory, record: RecordFile, record_text: str, request: ConverseRequest, block: str, rec_tag: str, source: str) -> OwnerStep:
-    """A conversation's first turn: its file, and its line in the record, in one commit."""
+def new_conversation_step(memory: Memory, record: RecordFile, record_on_disk: str, request: ConverseRequest, block: str, rec_tag: str, source: str) -> OwnerStep:
+    """A conversation's first turn: its file, and its line in the record, in one commit. `record_on_disk` is the record as it was read, line ends and all."""
+    record_text = universal_newlines(record_on_disk)
     moment = datetime.now(UTC)
     conversation = conversation_folder(memory, request.record_id) / f"{moment.strftime(CONVERSATION_STAMP_FORMAT)}.md"
     relative = memory.relative(conversation)
@@ -6013,13 +6025,13 @@ def new_conversation_step(memory: Memory, record: RecordFile, record_text: str, 
         FileChange(record.path, with_conversation_line(record_text, line)),
     ]
     write = RecordWrite(request.record_id, changes, conversation_commit(record, request.title, source), relative)
-    return OwnerStep(CONVERSATION_STEP, lambda: write, [relative, memory.relative(record.path)], {conversation: None, record.path: record_text})
+    return OwnerStep(CONVERSATION_STEP, lambda: write, [relative, memory.relative(record.path)], {conversation: None, record.path: record_on_disk})
 
 
 def appended_conversation_step(memory: Memory, record: RecordFile, request: ConverseRequest, block: str, source: str, conversation: Path) -> OwnerStep:
     """A later turn: one block at the end of the newest conversation. The record is never part of this write."""
     relative = memory.relative(conversation)
-    existing = conversation.read_text()
+    existing = read_exact_text(conversation)
     text = existing + ("" if existing.endswith("\n") else "\n") + block
     if len(text.encode("utf-8")) > MAX_CONVERSATION_BYTES:
         raise refuse(f"{relative} would pass {MAX_CONVERSATION_BYTES} bytes; start a new conversation with --new")
@@ -6104,7 +6116,8 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
             raise refuse(f"no record {request.record_id} in the memory; open it in the pane again")
         rec_tag = tag_of_record(record).tag
         source = f"{PANE_SOURCE_PREFIX}; {utc_now()}; {rec_tag}"
-        record_text = record.path.read_text()
+        record_on_disk = read_exact_text(record.path)
+        record_text = universal_newlines(record_on_disk)
         with owner_channel(OwnerChannel(rec_tag)), commit_deadline(request.deadline):
             files_in_head = conversation_files_in_head(memory, repo_root, request.record_id)
             if conversation_state(memory, repo_root, record, record_text, files_in_head).unfinished:
@@ -6114,7 +6127,7 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
             if request.new:
                 if record_text != committed_text(repo_root, record.path):
                     raise refuse(OTHER_WRITERS_CHANGE.format(record_id=request.record_id, again="send the turn again"))
-                step = new_conversation_step(memory, record, record_text, request, block, rec_tag, source)
+                step = new_conversation_step(memory, record, record_on_disk, request, block, rec_tag, source)
             else:
                 if not files_in_head:
                     raise refuse(f"{request.record_id} has no conversation yet; start one with --new")
@@ -6194,7 +6207,13 @@ class PaneCommit:
 
 
 def is_pane_commit(subject: str, rec_tag: str) -> bool:
-    return bool(REC_TAG_PATTERN.fullmatch(rec_tag.strip()) and PANE_COMMIT_LABEL.match(subject))
+    """A CLI subject and a valid tag. `rec:none`, the tag of a record with no tagged section, is valid for a conversation turn only:
+    an answer or a verdict refuses it, so any other subject that carries it is still flagged."""
+    label = PANE_COMMIT_LABEL.match(subject)
+    if label is None:
+        return False
+    tag = rec_tag.strip()
+    return bool(REC_TAG_PATTERN.fullmatch(tag)) or (tag == REC_TAG_NONE and label.group(2) == CONVERSATION_KIND)
 
 
 def pane_log(memory: Memory, since: str) -> list[PaneCommit]:
