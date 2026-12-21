@@ -26,7 +26,7 @@ PINS_FILE_NAME = "install-pins.json"
 DOSSIER_STUB = "# billing\n\nInvoices go out on the first working day of the month.\n"
 INVENTED_SUMMARY = "Invoice runs (BIL-001) merged; the dunning letters are in progress."
 COMMIT_REASON = "the billing dossier is reviewed and approved"
-ROADMAP_FRAGMENTS = (f"modules/{MODULE}", "standard/templates/roadmap.json")
+ROADMAP_FRAGMENTS = (f"no roadmap.json in modules/{MODULE}", "standard/templates/roadmap.json")
 FOLDER_FRAGMENTS = (f"modules/{MISSING_MODULE}", "run the migration first")
 WRITE_PINS = ("--write-pins",)
 
@@ -48,7 +48,7 @@ def source_folder(output: Path) -> Path:
     return source
 
 
-def write_pins_words(output: Path) -> list[str]:
+def write_pins_words(_output: Path) -> list[str]:
     return list(WRITE_PINS)
 
 
