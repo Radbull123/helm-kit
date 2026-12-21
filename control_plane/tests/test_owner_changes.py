@@ -48,6 +48,8 @@ def change_fields(csrf: str, **changed: str) -> dict[str, str]:
     pytest.param({}, False, 403, "session", id="no login cookie"),
     pytest.param({"to": "finished"}, True, 400, "form", id="a status the CLI does not know"),
     pytest.param({"to": "in_progress"}, True, 400, "form", id="the status the page showed"),
+    pytest.param({"feature_id": "--to=retired"}, True, 400, "form", id="a feature id the CLI would read as a flag"),
+    pytest.param({"module": "-x"}, True, 400, "form", id="a module name the CLI would read as a flag"),
     pytest.param({"words": "Shipped."}, True, 400, "form", id="a comment, which a change does not take"),
     pytest.param({"confirm": "1.2.3"}, True, 400, "form", id="a confirmation, which a change does not take"),
 ])

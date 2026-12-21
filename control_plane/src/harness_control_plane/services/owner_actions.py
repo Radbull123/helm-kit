@@ -1,6 +1,7 @@
-"""An owner preview or write, and the promises around it: a preview's confirm token is bound to the login, the action and the
-preview; a write spends its token before the CLI runs, so a double click writes once; every attempt is one log line, one a stop
-cuts short included; and memory is read again after every write the gate admitted, before either answer."""
+"""An owner preview, write or status change, and the promises around it: a preview's confirm token is bound to the login, the
+action and the preview; a write spends its token before the CLI runs, so a double click writes once; a status change takes no
+token, because the CLI's from-status check makes a second send write nothing; every attempt is one log line, one a stop cuts short
+included; and memory is read again after every write or change the gate admitted, before either answer."""
 
 import asyncio
 from collections.abc import Callable
@@ -9,7 +10,7 @@ from typing import Literal, assert_never
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.confirms import SpentConfirms
-from harness_control_plane.owner.forms import ChangeForm, CliAction, OwnerAction, OwnerForm, StatusAction
+from harness_control_plane.owner.forms import AnswerAction, ChangeForm, CliAction, OwnerAction, OwnerForm, StatusAction, VerdictAction
 from harness_control_plane.owner.refusal import CONFIRM_REFUSED, CONFIRM_SPENT, REFUSED_PREFIX, OwnerRefused
 from harness_control_plane.owner.sessions import OwnerSession
 from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, issue_confirm
@@ -23,9 +24,13 @@ STOPPED = CliResult(status="stopped")  # how a call a stop cancelled is logged: 
 
 def logged_target(action: CliAction) -> dict[str, str]:
     """What an attempt's line names of its action: the record, and the text it binds to, or for a status change the status asked."""
-    if isinstance(action, StatusAction):
-        return {"id": action.target_id, "to": action.to}
-    return {"id": action.target_id, "rec_tag": action.rec_tag}
+    match action:
+        case StatusAction():
+            return {"id": action.target_id, "to": action.to}
+        case AnswerAction() | VerdictAction():
+            return {"id": action.target_id, "rec_tag": action.rec_tag}
+        case unexpected:
+            assert_never(unexpected)  # a new kind of action names here what its log line carries
 
 
 class PreviewOutcome(FrozenModel):
