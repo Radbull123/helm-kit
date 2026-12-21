@@ -38,8 +38,9 @@ const DRAG_TYPE = 'text/plain';  // Firefox starts a drag only when some data is
 const DROP_TARGET_LOOK = 'rounded-xl outline-2 outline-dashed outline-accent';
 const MOVING_LOOK = 'opacity-50';
 const MOVE_EFFECT = 'move';  // a drop here moves the card, so the browser shows no copy cursor
-// The card whose control started a move: its control is mounted again in the column the move takes it to, and focus goes with it.
+// The card whose control started a move: its id stays armed until that move settles, so focus follows the card through each column it is mounted in.
 const controlMoveId = ref<string>();
+const columnsBox = ref<HTMLElement>();
 
 function startMove(task: RecordReply, to: FeatureStatus): boolean {
   if (!mayMove(task.id, running.value) || !isFeatureStatus(task.status) || task.status === to) return false;
@@ -80,12 +81,14 @@ function dropOn(status: FeatureStatus): void {
   if (task !== undefined) startMove(task, status);
 }
 
-// Runs after the columns are drawn, so the card's control found here is the one in its new column.
-watch(columns, () => {
-  const movedId = controlMoveId.value;
-  if (movedId === undefined) return;
-  controlMoveId.value = undefined;
-  document.querySelector<HTMLButtonElement>(`article[aria-label="${movedId}"] button[aria-haspopup="dialog"]`)?.focus();
+// Runs after the columns are drawn; focus is put on the armed card's control only when it has fallen to the page, never taken from elsewhere.
+watch([columns, running], () => {
+  const armedId = controlMoveId.value;
+  if (armedId === undefined) return;
+  if (document.activeElement === document.body) {
+    columnsBox.value?.querySelector<HTMLButtonElement>(`article[aria-label="${CSS.escape(armedId)}"] button[aria-haspopup="dialog"]`)?.focus();
+  }
+  if (mayMove(armedId, running.value)) controlMoveId.value = undefined;  // settled: the move no longer runs, after its last refocus
 }, { flush: 'post' });
 </script>
 
@@ -102,7 +105,7 @@ watch(columns, () => {
       </Toolbar>
       <p v-if="line?.alert" role="alert" class="m-0 mb-2 text-ink">{{ line.text }}</p>
       <p class="sr-only" aria-live="polite">{{ line && !line.alert ? line.text : '' }}</p>
-      <div class="flex items-start gap-[18px] overflow-x-auto pb-2">
+      <div ref="columnsBox" class="flex items-start gap-[18px] overflow-x-auto pb-2">
         <section v-for="column in columns" :key="column.status" :aria-label="column.status" class="flex flex-[0_0_310px] flex-col gap-2.5"
           :class="takesDrop(column.status) ? DROP_TARGET_LOOK : ''"
           @dragover="allowDrop($event, column.status)" @drop.prevent="dropOn(column.status)">
