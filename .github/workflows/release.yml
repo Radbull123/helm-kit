@@ -16,6 +16,12 @@ on:
 permissions:
   contents: read
 
+# The one uv both jobs use. Inside pyproject.toml's required-version (>=0.13.3,<0.14), and the uv the suite was proven
+# with on Linux. Named here so the action never chooses a uv for itself; move it, and control_plane/api.Dockerfile's uv
+# with it, whenever required-version moves.
+env:
+  PINNED_UV_VERSION: "0.13.8"
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -28,16 +34,13 @@ jobs:
       - name: Check out with every tag
         uses: actions/checkout@v4
         with:
-          # The full history and every tag, as before the split; the release job below checks out its own.
+          # Full history and every tag, kept as the single job had them; nothing here was shown to need less.
           fetch-depth: 0
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
         with:
-          # Inside pyproject.toml's required-version (>=0.13.3,<0.14), and the uv the suite was proven with on Linux.
-          # Named here so the action never chooses a uv for itself; move it, and control_plane/api.Dockerfile's uv with it,
-          # whenever required-version moves. The release job below names the same version.
-          version: "0.13.8"
+          version: ${{ env.PINNED_UV_VERSION }}
           enable-cache: true
 
       # .python-version pins the interpreter and uv honours it. default-groups leaves dev (pytest) out, so dev is named;
@@ -117,9 +120,9 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
         with:
-          # The same uv as the checks job. No cache: both jobs would share one key (OS, architecture, Python and
-          # the hash of uv.lock), so this job's smaller sync must never be the one saved for the checks job to restore.
-          version: "0.13.8"
+          # No cache: both jobs would share one key (OS, architecture, Python and the hash of uv.lock), so this job's
+          # smaller sync must never be the one saved for the checks job to restore.
+          version: ${{ env.PINNED_UV_VERSION }}
           enable-cache: false
 
       # Only the tool's own dependencies (pydantic and pydantic-settings): this is the one job holding a write token,
@@ -133,29 +136,28 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      # Tags only a commit that is still main's newest on the remote. ls-remote matches every ref whose name ENDS in
-      # refs/heads/main (a branch a/refs/heads/main sorts first), so only the line naming exactly refs/heads/main
-      # counts, and none such fails red instead of skipping green. No pipe around ls-remote itself: this step runs
-      # under `bash -e` without pipefail, so an unreadable remote must fail the command substitution, not look like
-      # "not newest".
-      #
-      # Then git, not the command's wording, says whether this run made a tag: a release tag on HEAD now that was not
-      # there before. An already-released commit leaves the output empty and the job ends green. Under uv run --no-sync
-      # the launcher starts on the interpreter the sync step made, and uv does not sync the default groups back in.
+      # Tags only a commit that is still main's newest on the remote, and pushes a tag only when this run made one.
       - name: Release
         id: release
         run: |
+          # ls-remote matches every ref whose name ENDS in refs/heads/main (a branch a/refs/heads/main sorts first),
+          # so only the line naming exactly refs/heads/main counts. No pipe around ls-remote itself: this step runs
+          # under bash -e without pipefail, so an unreadable remote fails here and does not look like "not newest".
           refs="$(git ls-remote origin refs/heads/main)"
           newest="$(printf '%s\n' "$refs" | awk '$2 == "refs/heads/main" { print $1 }')"
+          # No such line fails red; a green skip would hide a remote that has lost main.
           if [ -z "$newest" ]; then
             echo "::error::origin has no branch refs/heads/main, so this run cannot tell whether its commit is main's newest; nothing was tagged"
             exit 1
           fi
           if [ "$newest" != "$GITHUB_SHA" ]; then
-            echo "::notice::commit $GITHUB_SHA is no longer main's newest commit ($newest is), so this run tags nothing; the run for $newest releases it, if it has not already"
+            echo "::notice::commit $GITHUB_SHA is no longer main's newest commit ($newest is), so this run tags nothing; the run for $newest decides its release"
             exit 0
           fi
+          # Git, not the command's wording, says whether this run made a tag: a release tag on HEAD that was not there
+          # before. An already-released commit leaves the output empty and the job ends green.
           before="$(git tag --points-at HEAD --list 'v*')"
+          # --no-sync: the launcher starts on the interpreter the sync step made, and uv does not sync the default groups back in.
           uv run --no-sync ./helm-kit release
           after="$(git tag --points-at HEAD --list 'v*')"
           if [ -z "$before" ] && [ -n "$after" ]; then
