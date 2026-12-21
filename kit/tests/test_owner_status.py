@@ -11,6 +11,8 @@ import pytest
 
 from kit.tests.conversation_runs import (
     FEATURE_ID,
+    GIT_TIMEOUT_ONE_SECOND,
+    SLOWER_THAN_THE_TIMEOUT_SECONDS,
     git_shim,
     head_sha,
     memory_of,
@@ -104,6 +106,7 @@ UNREADABLE_MODE = 0o000  # a roadmap the harness's user may neither read nor wri
         pytest.param(FEATURE_ID, "done", {"from_status": "started"}, ("--from 'started' is not a feature status",), "", id="a from word that is no status"),
         pytest.param(FEATURE_ID, "done", {"hand_edit": True}, ("holds an uncommitted hand edit",), "in_progress", id="an uncommitted hand edit in the roadmap"),
         pytest.param(FEATURE_ID, "done", {"roadmap_mode": UNREADABLE_MODE}, (ROADMAP_FILE, "Permission denied", "readable"), "", id="a roadmap the harness cannot read"),
+        pytest.param(FEATURE_ID, "done", {"non_utf8": True}, (ROADMAP_FILE, "UTF-8", "fix it by hand"), "", id="a roadmap that is not UTF-8 text"),
         pytest.param(FEATURE_ID, "done", {"git_shim": FAILING_HEAD}, ("git failed before the status was written", "once git answers"), "in_progress", id="git fails before the write"),
         pytest.param(FEATURE_ID, "done", {"git_first": ["checkout", "--quiet", "-b", "scratch"]}, ("is on scratch, not main",), "in_progress", id="git refuses the commit"),
     ],
@@ -116,6 +119,8 @@ def test_owner_status__when_it_is_refused_for_any_other_reason__then_it_prints_o
         git_lines(memory_of(project), git_environ, *setup["git_first"])
     if setup.get("hand_edit"):  # an uncommitted edit, which a CLI write would sweep into its own commit
         roadmap_path(project).write_text(roadmap_path(project).read_text().replace('"Invoices."', '"Invoices, edited by hand."'))
+    if setup.get("non_utf8"):  # a byte no UTF-8 text holds
+        roadmap_path(project).write_bytes(roadmap_path(project).read_bytes().replace(b'"Invoices."', b'"Invoices\xff."'))
     path_first = git_shim(tmp_path / "shim", git_environ, setup["git_shim"]) if "git_shim" in setup else None
     tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
     mode_before = roadmap_path(project).stat().st_mode
@@ -147,3 +152,17 @@ def test_owner_status__when_the_roadmap_changes_between_its_read_and_its_write__
     assert all(named in refused.reason for named in (ROADMAP_FILE, "changed while the status was being written", "try again")), refused.reason
     assert roadmap.read_bytes() == roadmap_before + b"\n"
     assert head_sha(project, git_environ) == head_before
+
+
+def test_owner_status__when_git_commits_and_then_times_out__then_it_says_the_status_may_be_written_and_the_commit_stays(tmp_path, git_environ):
+    project = status_project(tmp_path / "memory", git_environ, "in_progress")
+    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3" = "commit" ] && {{ "$REAL_GIT" "$@"; sleep {SLOWER_THAN_THE_TIMEOUT_SECONDS}; exit; }}')
+    head_before = head_sha(project, git_environ)
+
+    stopped = run_owner_status(project, {**git_environ, **GIT_TIMEOUT_ONE_SECOND}, FEATURE_ID, "done", "in_progress", path_first=shim)
+
+    assert (stopped.result.exit_code, stopped.status, stopped.answer.get("refusal")) == (1, "refused", "other"), stopped
+    assert all(named in stopped.reason for named in ("timed out", "the status may be written", "reload the page")), stopped.reason
+    assert "turn" not in stopped.reason, stopped.reason  # a status has no turn to send again, and a resend of it would be refused as stale
+    assert feature_of(project, FEATURE_ID)["status"] == "done"  # the commit landed and is not put back
+    assert head_sha(project, git_environ) != head_before

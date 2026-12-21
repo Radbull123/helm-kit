@@ -436,6 +436,7 @@ STALE_STATUS = "{feature_id} is {current}, not {shown}: it changed after the pag
 BUSY_STATUS = "{path} changed while the status was being written; try again"
 UNCHANGED_STATUS = "{feature_id} is already {current}; nothing to change"
 UNREADABLE_ROADMAP = "{path} cannot be read: {problem}; make it readable and writable by the user the harness runs as, then send the status again"
+NOT_TEXT_ROADMAP = "{path} is not valid UTF-8 text ({problem}); fix it by hand first"
 GIT_FAILED_STATUS = "git failed before the status was written: {failure}; nothing was written; send it again once git answers"
 # The refusal kinds a page acts on without reading the reason: the status moved, or another writer was in the file.
 STALE_REFUSAL = "stale"
@@ -444,6 +445,11 @@ OTHER_REFUSAL = "other"
 CONVERSATIONS_FOLDER = "conversations"
 CONVERSATIONS_SECTION = "Conversations"
 CONVERSATION_STEP = "converse"
+# What a guarded step tells the caller when git was cut off after its commit may have landed: what to do, which differs by step.
+HEAD_MOVED_ADVICE = {
+    CONVERSATION_STEP: "the turn may be written; send the turn again, and it is reported written with no new commit if it was",
+    STATUS_ACTION: "the status may be written; reload the page to see the status now",
+}
 CONVERSATION_KIND = "conversation"
 CONVERSATION_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 CONVERSATION_WHY = "{owner}'s conversation about {record_id} in the control plane, written turn by turn."
@@ -5796,8 +5802,8 @@ def last_output_line(output: str) -> str | None:
 
 
 def commit_stopped_text(step: OwnerStep, failure: Exception, head_moved: bool) -> str:
-    """Why a step's commit failed; a guarded write (a conversation turn) says what git said and that nothing was written,
-    or, when the memory's HEAD moved, that the turn may be written and a resend is the fix.
+    """Why a step's commit failed; a guarded write (a conversation turn, a status) says what git said and that nothing was written,
+    or, when the memory's HEAD moved, that it may be written and what to do about it (`HEAD_MOVED_ADVICE`).
 
     A pre-commit hook ends with its advice, after the findings that come first, so its reason is the hook's last line."""
     if step.planned_from is None:
@@ -5807,7 +5813,7 @@ def commit_stopped_text(step: OwnerStep, failure: Exception, head_moved: bool) -
     if isinstance(failure, CommitRefused) and failure.hook_rejected:
         return f"the memory's pre-commit check refused the commit: {last_output_line(failure.output) or failure}; nothing was written"
     if head_moved:
-        return f"the {step.label} commit failed: {failure}; the memory's head moved, so the turn may be written; send the turn again, and it is reported written with no new commit if it was"
+        return f"the {step.label} commit failed: {failure}; the memory's head moved, so {HEAD_MOVED_ADVICE[step.label]}"
     return f"the {step.label} commit failed: {failure}; nothing was written"
 
 
@@ -5958,13 +5964,13 @@ def refuse_unknown_status(args: argparse.Namespace) -> None:
             raise refuse(f"{flag} {word!r} is not a feature status; use one of {', '.join(FEATURE_STATUSES)}")
 
 
-def write_status_step(memory: Memory, step: OwnerStep, roadmap_file: str, current: str) -> OwnerRecord:
+def write_status_step(memory: Memory, step: OwnerStep, current: str) -> OwnerRecord:
     """The status step's write, with every way it stops told as the refusal the page reads: `busy` when another writer
     was in the roadmap (a retry may succeed), `other` for the rest, each with the status the CLI read under its lock."""
     try:
         return write_owner_step(memory, step)
     except PlannedFileChanged:
-        raise StatusRefused(BUSY_STATUS.format(path=roadmap_file), BUSY_REFUSAL, current) from None
+        raise StatusRefused(BUSY_STATUS.format(path=step.files[0]), BUSY_REFUSAL, current) from None  # the status step names its one file
     except OwnerStopped as failure:
         raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, current) from None
     except (GitFailure, GitNotFound) as failure:
@@ -5984,6 +5990,8 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
         try:
             planned_text = disk_text(roadmap_file)  # read before it is parsed, so a change between the two reads trips the guard
             roadmap = memory.roadmap(module)
+        except UnicodeDecodeError as failure:  # a ValueError, not an OSError
+            raise StatusRefused(NOT_TEXT_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.reason), OTHER_REFUSAL, "") from None
         except OSError as failure:
             raise StatusRefused(UNREADABLE_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure), OTHER_REFUSAL, "") from None
         feature = roadmap.feature(args.feature_id)
@@ -6006,7 +6014,7 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
         step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(roadmap.path)], {roadmap.path: planned_text})
         if args.dry_run:
             return OwnerResult("preview", preview=OwnerPreview(f"{args.feature_id} {move}", "", step.files, source), current_status=current)
-        written = write_status_step(memory, step, memory.relative(roadmap.path), current)
+        written = write_status_step(memory, step, current)
         return OwnerResult("written", records=[written], echo=STATUS_ECHO.format(feature_id=args.feature_id, move=move), current_status=args.to_status)
 
 
