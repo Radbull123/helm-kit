@@ -429,6 +429,7 @@ CONVERSE_ACTION = "converse"
 CONVERSATIONS_FOLDER = "conversations"
 CONVERSATIONS_SECTION = "Conversations"
 CONVERSATION_STEP = "converse"
+CONVERSATION_KIND = "conversation"
 CONVERSATION_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 CONVERSATION_WHY = "{owner}'s conversation about {record_id} in the control plane, written turn by turn."
 CONVERSATION_REASON = "{owner}'s conversation turn, written through the control plane (STANDARD section 6.15)."
@@ -444,6 +445,8 @@ OTHER_WRITERS_CHANGE = "{record_id} has uncommitted changes from another harness
 CLEARED_FILE = "cleared {path}"
 CLEARED_LINE = "cleared the uncommitted line in {path}: {line}"
 CLEARED_SUMMARY = "cleared {count} leftover(s) under conversations/{record_id}/; nothing was committed"
+CONVERSATION_ROW_WORDS = "{turns} turn(s): {title}"
+CONVERSATION_TITLE_SEPARATOR = " — "
 CONVERSATION_ALREADY_WRITTEN = "Recorded via control plane: this turn on {record_id} was already written; nothing new was committed"
 TURN_MARKER = "<!-- turn {turn_id} -->"
 TURN_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
@@ -457,8 +460,8 @@ COMMIT_OUT_OF_TIME = "the write ran out of time before its commit; nothing was w
 INDEX_LOCKED = "the memory's git index is locked by another write; {again} in a minute"
 # Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
 DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
-PANE_COMMIT_LABEL = re.compile(r"[^:]+: (\S+) (claim|answer|verdict|decision)\b")
-PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision"}
+PANE_COMMIT_LABEL = re.compile(r"[^:]+: (\S+) (claim|answer|verdict|decision|conversation)\b")
+PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND}
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
 CLAIM_WORDS = "claimed"
 UNKNOWN_PANE_KIND = "pane commit"
@@ -4925,7 +4928,7 @@ def owner_record_rows(memory: Memory, day: date) -> list[OwnerRecordRow]:
             commit.sha[:SHORT_SHA_LENGTH] or EMPTY_TABLE_CELL,
         ))
     pane_rows = pane_write_rows(memory, repo_root, start, day, listed_commits) if repo_root else []
-    covered_ids.update(row.record_id for row in pane_rows if row.kind != PANE_STEP_KINDS["claim"] and row.channel == PANE_CHANNEL)
+    covered_ids.update(row.record_id for row in pane_rows if row.kind not in (PANE_STEP_KINDS["claim"], CONVERSATION_KIND) and row.channel == PANE_CHANNEL)
     return [*rows, *(row for row in pane_rows if not is_folded_claim(row, covered_ids))]
 
 
@@ -4954,19 +4957,39 @@ def partial_words(memory: Memory, repo_root: Path, commit: PaneCommit) -> str:
 
 
 def pane_write_rows(memory: Memory, repo_root: Path, start: date, day: date, listed_commits: set[str]) -> list[OwnerRecordRow]:
-    """A row for every control-plane commit in the window that wrote no owner decision or answer: partial notes, `ok` verdicts, lone claims."""
+    """A row for every control-plane commit in the window that wrote no owner decision or answer: partial notes, `ok` verdicts, lone claims.
+    The turns of one conversation on one day, which can be dozens, are one row: its turns counted, and its last commit."""
     window = (f"--since={start.isoformat()}T00:00:00Z", f"--until={(day + timedelta(days=1)).isoformat()}T00:00:00Z", "HEAD")
     rows = []
+    turn_counts: Counter[tuple[str, str]] = Counter()
+    conversation_rows: dict[tuple[str, str], OwnerRecordRow] = {}
     for commit in pane_commits(repo_root, *window):
         if commit.sha in listed_commits:
             continue
         label = PANE_COMMIT_LABEL.match(commit.subject)
         record_id, kind = (label.group(1), PANE_STEP_KINDS[label.group(2)]) if label else (commit.sha[:SHORT_SHA_LENGTH], UNKNOWN_PANE_KIND)
-        if commit.is_pane_write:
+        if commit.is_pane_write and kind == CONVERSATION_KIND:
+            conversation = (conversation_file_of(memory, repo_root, commit), datetime.fromisoformat(commit.committed_at).astimezone(UTC).date().isoformat())
+            turn_counts[conversation] += 1
+            title = commit.subject.partition(CONVERSATION_TITLE_SEPARATOR)[2]
+            words = owner_words_cell(CONVERSATION_ROW_WORDS.format(turns=turn_counts[conversation], title=title))
+            if conversation in conversation_rows:
+                conversation_rows[conversation].words, conversation_rows[conversation].commit = words, commit.sha[:SHORT_SHA_LENGTH]
+            else:
+                conversation_rows[conversation] = OwnerRecordRow(table_cell(record_id), kind, PANE_CHANNEL, words, commit.sha[:SHORT_SHA_LENGTH])
+                rows.append(conversation_rows[conversation])
+        elif commit.is_pane_write:
             rows.append(OwnerRecordRow(table_cell(record_id), kind, PANE_CHANNEL, owner_words_cell(pane_write_words(memory, repo_root, commit, kind)), commit.sha[:SHORT_SHA_LENGTH]))
         else:
             rows.append(OwnerRecordRow(table_cell(record_id), kind, FLAGGED_OTHER_CHANNEL, owner_words_cell(commit.subject), commit.sha[:SHORT_SHA_LENGTH]))
     return rows
+
+
+def conversation_file_of(memory: Memory, repo_root: Path, commit: PaneCommit) -> str:
+    """The conversation file a turn's commit wrote, which names its conversation: the commit's `Record:` trailer holds the
+    record's id, and a record can hold two conversations on one day."""
+    folder = (memory.root / CONVERSATIONS_FOLDER).resolve().relative_to(repo_root)
+    return run_git(repo_root, "diff-tree", "--no-commit-id", "--name-only", "-r", commit.sha, "--", f"{folder}/").strip() or commit.sha
 
 
 def pane_write_words(memory: Memory, repo_root: Path, commit: PaneCommit, kind: str) -> str:
