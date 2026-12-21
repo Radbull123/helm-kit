@@ -13,6 +13,11 @@ export type WriteForm = Schemas['WriteForm'];
 export type PreviewReply = Schemas['PreviewReply'];
 export type CliResult = Schemas['CliResult'];
 export type CliPreview = Schemas['CliPreview'];
+export type ChangeForm = Schemas['ChangeForm'];
+/** A task status the owner may set, as the API document states it. */
+export type FeatureStatus = ChangeForm['to'];
+/** One owner move: the change route's fields without the kind and the CSRF token. */
+export type StatusMove = Omit<ChangeForm, 'kind' | 'csrf'>;
 
 // With this type openapi-fetch's default body serializer writes URLSearchParams, the form the server's strict reader takes.
 export const FORM_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded' } as const;
