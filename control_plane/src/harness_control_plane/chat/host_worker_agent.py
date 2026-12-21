@@ -7,15 +7,17 @@ import asyncio
 from pathlib import Path
 
 from harness_control_plane.chat.queue import HEARTBEAT_FILE, PROBE_FILE, reply_file, turn_file, write_whole
-from harness_control_plane.services.chat_port import ChatOutcome, TurnInput
+from harness_control_plane.services.chat_port import NO_ANSWER_IN_TIME, ChatOutcome, TurnInput
 
 REPLY_POLL_SECONDS = 0.2
 STALE_HEARTBEAT_SECONDS = 15.0
+API_DEADLINE_SECONDS = 125.0  # past the worker's 120, so the worker's own stop is the one that normally ends a turn
 
 
 class HostWorkerAgent:
-    def __init__(self, chat_dir: Path) -> None:
+    def __init__(self, chat_dir: Path, deadline_seconds: float = API_DEADLINE_SECONDS) -> None:
         self.chat_dir = chat_dir
+        self.deadline_seconds = deadline_seconds
 
     async def alive(self) -> bool:
         return await asyncio.to_thread(self.heartbeat_is_fresh)
@@ -37,9 +39,12 @@ class HostWorkerAgent:
         reply = reply_file(self.chat_dir, turn.turn_id)
         try:
             await asyncio.to_thread(write_whole, handed, turn.model_dump_json())
-            while not reply.exists():
-                await asyncio.sleep(REPLY_POLL_SECONDS)
+            async with asyncio.timeout(self.deadline_seconds):
+                while not reply.exists():
+                    await asyncio.sleep(REPLY_POLL_SECONDS)
             return ChatOutcome.model_validate_json(await asyncio.to_thread(reply.read_bytes))
+        except TimeoutError:
+            return ChatOutcome(status="stopped", reason=NO_ANSWER_IN_TIME)
         finally:
             for written in (handed, reply):
                 written.unlink(missing_ok=True)

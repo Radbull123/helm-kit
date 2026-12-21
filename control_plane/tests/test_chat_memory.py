@@ -17,6 +17,8 @@ from control_plane.tests.control_plane_runs import wait_until
 from control_plane.tests.loop_runs import is_running
 from control_plane.tests.owner_memory import OWNER_QUESTION
 from control_plane.tests.owner_runs import MovableClock, attempt_lines
+from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
+from harness_control_plane.chat.queue import CHAT_FOLDER
 from harness_control_plane.owner.runner import TIMEOUT_REASON, CliRunner
 from harness_control_plane.services.owner_port import CliResult
 from harness_core.harness import OwnerStep, commit_stopped_text
@@ -174,3 +176,21 @@ def test_chat_turn__when_every_commit_outlasts_git_s_limit__then_it_is_not_writt
 
     assert (reply.status_code, reply.json().get("reason"), len(shim_pids(folder)) > 0) == (502, "not written", True)
     assert (cli_chat.git("rev-parse", "HEAD"), conversation_files_in_head(cli_chat)) == (head, [])
+
+
+STOPPED_SENTENCE = "the session did not answer within 120 seconds; send again"  # written out, so a changed sentence goes red here
+API_TEST_DEADLINE_SECONDS = 0.3
+
+
+def test_chat_turn__when_the_worker_never_replies__then_the_api_stops_at_its_deadline_and_writes_the_turn_stopped(cli_chat):
+    chat_dir = cli_chat.locations.state_dir / CHAT_FOLDER
+    (chat_dir / "queue").mkdir(parents=True)
+    (chat_dir / "worker.alive").write_text("4242")  # a fresh heartbeat from a worker that never reads its queue
+    clock = MovableClock()
+    agent = HostWorkerAgent(chat_dir, deadline_seconds=API_TEST_DEADLINE_SECONDS)
+
+    reply = chat_page(cli_chat.app(agent, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+
+    written = reply.json()
+    assert (reply.status_code, written["status"], written["reason"], sorted((chat_dir / "queue").iterdir())) == (200, "stopped", STOPPED_SENTENCE, [])
+    assert STOPPED_SENTENCE in head_text(cli_chat, written["conversation"]["path"])

@@ -10,6 +10,7 @@ from pydantic import Field
 from harness_control_plane.models import FrozenModel
 
 ChatStatus = Literal["answered", "stopped", "failed"]
+NO_ANSWER_IN_TIME = "the session did not answer within 120 seconds; send again"
 TURN_ID_PATTERN = r"^[0-9a-f]{32}$"  # uuid4().hex: the queue names its files from it, so it can never name a path
 
 

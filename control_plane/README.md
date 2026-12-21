@@ -210,7 +210,7 @@ with none in HEAD needs new=1 (400 form without it). The pane reads HEAD with gi
 owner key.
 
 - 200: `{"turn_id", "status": "answered" | "stopped" | "failed", "reason", "commit", "conversation"}`. `reason` is the session's sentence when it
-  stopped or failed the turn. `commit` is null when a retry found the turn already written. A write that is not written is tried again under the same turn id, at most 3 attempts, 1 and 2 seconds apart; the CLI writes a turn id at most once, so a retry of a write that landed reports it written with no new commit. `conversation` is the record's newest conversation as HEAD holds it after the write, the new turn in it.
+  stopped or failed the turn. `commit` is null when a retry found the turn already written. A write that is not written is tried again under the same turn id, at most 3 attempts, 1 and 2 seconds apart; the CLI writes a turn id at most once, so a retry of a write that landed reports it written with no new commit. `conversation` is the record's newest conversation as HEAD holds it after the write, the new turn in it. A turn the worker does not answer in 125 seconds is written stopped, reason the session did not answer within 120 seconds; send again.
 - 409 `chat off`, with `detail`: `the chat is off; add "chat": "on" to <the resolved settings file> and start harness web again`.
   Nothing is handed on or written.
 - 409 conversation full, detail this conversation is full; start a new conversation on this record: the conversation could pass 262 144 bytes with one more block. Nothing is handed on.
