@@ -5,10 +5,11 @@ Every source file must equal the frozen draft (DRAFT.sha256, whose own hash the 
 dossier.md and domain/, removes domain/migrated-knowledge.md once every claim in it sits verbatim in a topic file,
 sets the summary and the empty iteration done_when in roadmap.json, and appends the session's progress block. An
 approved proposal (--approve) also takes its approved variant: its done_when, summary and variant files. It refuses,
-and writes nothing, when the source differs from the draft, the target moved since the pins, a target path has
-uncommitted changes, a claim is unplaced or changed, a done_when already holds other text, or an iteration is
-unknown. A dry run reports the same. With --commit, under the memory repo lock, it commits exactly the paths it
-wrote, after checking they still hold what it wrote; a failed commit restores the module.
+and writes nothing, when the module or its roadmap.json is missing, the source differs from the draft, the target
+moved since the pins, a target path has uncommitted changes, a claim is unplaced or changed, a done_when already
+holds other text, or an iteration is unknown. A dry run reports the same. With --commit, under the memory repo lock,
+it commits exactly the paths it wrote, after checking they still hold what it wrote; a failed commit restores the
+module.
 
 Usage: apply_dossier.py --source <out>/modules/<m> --root <memory root> --module <m> --draft <DRAFT.sha256>
        [--expect-draft-hash <sha256>] [--dry-run] [--approve <iteration> ...] [--commit --why "<why>"]
@@ -48,11 +49,14 @@ PROGRESS_FILE_NAME = "progress.md"
 PINS_FILE_NAME = "install-pins.json"
 DRAFT_FILE_NAME = "DRAFT.sha256"
 VARIANTS_KEY = "approved_variants"
+ROADMAP_TEMPLATE = "standard/templates/roadmap.json"
 LOCK_FILE_NAME = ".lock"
 GIT_TIMEOUT_SECONDS = 60
 UNSPECIFIED_JOB = "unspecified"
 EXIT_REFUSED = 1
 EXIT_USAGE = 2
+# Refused before anything is opened for writing, the lock included: exit 2 as the kit's outcome contract means it.
+EXIT_TARGET_MISSING = 2
 
 
 @dataclass
@@ -101,6 +105,19 @@ def write_pins(source: Path, root: Path, module: str) -> Path:
     pins_path = source / PINS_FILE_NAME
     pins_path.write_text(json.dumps(pins, indent=2, ensure_ascii=False) + "\n")
     return pins_path
+
+
+def target_problems(root: Path, module: str) -> list[str]:
+    """Runs before either mode, so a module the script cannot read is refused before the lock or any write."""
+    module_dir = root / "modules" / module
+    if not module_dir.is_dir():
+        return [f"no module folder modules/{module} under {root}; run the migration first"]
+    if not (module_dir / ROADMAP_FILE_NAME).is_file():
+        return [
+            f"no {ROADMAP_FILE_NAME} in modules/{module} under {root}; "
+            f"make it from {root / ROADMAP_TEMPLATE} as STANDARD.md §6.10 says, then run this again"
+        ]
+    return []
 
 
 def drift_problems(source: Path, module_dir: Path) -> list[str]:
@@ -320,9 +337,6 @@ def apply_module(
 ) -> ApplyResult:
     module_dir = root / "modules" / module
     result = ApplyResult()
-    if not module_dir.is_dir():
-        result.problems.append(f"no module folder modules/{module} under {root}; run the migration first")
-        return result
     result.problems.extend(draft_problems(source, draft, expected_draft_hash))
     dirty = dirty_module_paths(root, module)
     result.problems.extend(f"modules/{module}/{relative} has uncommitted changes; commit or clear them first" for relative in dirty or [])
@@ -463,6 +477,11 @@ def main(argv: list[str]) -> int:
     if args.root is None or args.module is None:
         print("apply_dossier: --root and --module are required", file=sys.stderr)
         return EXIT_USAGE
+    target_refusals = target_problems(args.root, args.module)
+    for problem in target_refusals:
+        print(f"REFUSED {problem}")
+    if target_refusals:
+        return EXIT_TARGET_MISSING
     if args.write_pins:
         print(f"wrote {write_pins(args.source, args.root, args.module)}")
         return 0
