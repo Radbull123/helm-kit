@@ -4,12 +4,11 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useQueryClient } from '@tanstack/vue-query';
-import type { ApiProblem } from '../api/client';
 import { chatKey, chatResource, sendTurn, type ChatReadReply } from '../api/chat';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
 import { PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from '../owner/ownerLooks';
-import { leavesOutcomeUnknown, NO_ANSWER_LINE, refusalSentence } from '../owner/ownerSentences';
+import { failedWriteSentence, leavesOutcomeUnknown, WORDS_MAX_LENGTH } from '../owner/ownerSentences';
 import { RECORD_COLLECTIONS } from '../paths';
 import { RECORD_ROUTE } from '../routeNames';
 
@@ -22,7 +21,6 @@ const CLOSED_LOOK = 'sticky top-0 shrink-0 border-l border-line p-1';
 const TEXT_LOOK = 'whitespace-pre-wrap break-words';
 const PENDING_LINE = 'The session is answering…';
 const NOT_KEPT_LABEL = 'Not kept';
-const WORDS_MAX_LENGTH = 2000;  // owner/forms.py's MAX_WORDS, which a chat turn shares
 
 const route = useRoute();
 const { session, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
@@ -61,16 +59,12 @@ async function send(): Promise<void> {
     queryClient.setQueryData<ChatReadReply>(chatKey(id), (shown) => (shown?.chat === 'on' ? { ...shown, conversation: result.value.conversation } : shown));
     return;
   }
-  words.value = text;  // the owner's words go back where they were written, whether or not memory kept the turn
-  refusal.value = refusalSentenceFor(result.problem);
-  unkept.value = result.problem.kind === 'refused' ? result.problem.reply : undefined;  // the API sends a reply only with `not written`
+  if (leavesOutcomeUnknown(result.problem)) void queryClient.invalidateQueries({ queryKey: chatKey(id) });  // show whether the turn landed
   noteRefusal(result.problem);
-}
-
-// A turn that may have landed is never worded as a refusal: that invites a resend before the owner has looked at the record.
-function refusalSentenceFor(problem: ApiProblem): string {
-  if (!leavesOutcomeUnknown(problem)) return refusalSentence(problem, ownerOrigin);
-  return (problem.kind === 'refused' ? problem.detail : undefined) ?? NO_ANSWER_LINE;
+  if (bound.value !== id) return;  // the owner moved to another record, whose panel this refusal is not about
+  words.value = text;  // the owner's words go back where they were written, whether or not memory kept the turn
+  refusal.value = failedWriteSentence(result.problem, ownerOrigin);
+  unkept.value = result.problem.kind === 'refused' ? result.problem.reply : undefined;  // the API sends a reply only with `not written`
 }
 </script>
 
@@ -83,7 +77,7 @@ function refusalSentenceFor(problem: ApiProblem): string {
       <p v-if="sending" class="text-muted">{{ PENDING_LINE }}</p>
       <div v-if="unkept" :class="TEXT_LOOK"><strong>{{ NOT_KEPT_LABEL }}</strong>: {{ unkept }}</div>
       <p v-if="refusal" role="alert">{{ refusal }}</p>
-      <textarea v-model="words" aria-label="Your words" :maxlength="WORDS_MAX_LENGTH" :class="WORDS_BOX_LOOK" />
+      <textarea v-model="words" aria-label="Your words" :maxlength="WORDS_MAX_LENGTH" :disabled="sending" :class="WORDS_BOX_LOOK" />
       <div class="flex gap-2">
         <button type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="send">Send</button>
       </div>

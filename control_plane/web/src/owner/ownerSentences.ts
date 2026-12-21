@@ -22,6 +22,7 @@ const LOGIN_NO_ANSWER_LINE = 'The Control Plane did not answer, so nothing is kn
 export const NO_ANSWER_HEADING = 'Outcome unknown';
 export const NO_ANSWER_BOX_LABEL = 'What you sent';
 const HTTP_SERVER_ERROR_FIRST = 500;
+export const WORDS_MAX_LENGTH = 2000;  // owner/forms.py's MAX_WORDS, the limit of any words the owner sends
 
 /** A write that got no answer, or a crash no gate named, may have landed: only a refusal that names its reason proves nothing was written. */
 export function leavesOutcomeUnknown(problem: ApiProblem): boolean {
@@ -60,6 +61,12 @@ export function refusalSentence(problem: ApiProblem, ownerOrigin: string): strin
   const sentences: Readonly<Record<string, string>> = gateSentences(ownerOrigin);
   const known = Object.hasOwn(sentences, problem.reason) ? sentences[problem.reason] : undefined;
   return known ?? problemSentence(problem);
+}
+
+/** What a failed write says: the server's own sentence when the outcome is unknown, never a refusal that invites a resend. */
+export function failedWriteSentence(problem: ApiProblem, ownerOrigin: string): string {
+  if (!leavesOutcomeUnknown(problem)) return refusalSentence(problem, ownerOrigin);
+  return (problem.kind === 'refused' ? problem.detail : undefined) ?? NO_ANSWER_LINE;
 }
 
 /** An unlock or a lock has no item to look at: with no answer, the login's own state is what to read. */

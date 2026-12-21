@@ -7,7 +7,7 @@ import App from '../App.vue';
 import type { ChatReadReply, ChatTurnReply } from '../api/chat';
 import type { PagePlace } from '../owner/ownerOrigin';
 import {
-  buttonNamed, heldReply, LOCKED, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, UNLOCKED, WRITES_ON, type ScriptedReply,
+  buttonNamed, heldReply, LOCKED, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON, type ScriptedReply,
   type SentCall,
 } from '../owner/screenRuns';
 import ChatPanel from './ChatPanel.vue';
@@ -133,11 +133,48 @@ test.each<[string, ScriptedReply, string, string | null]>([
     .toEqual([says, WORDS, true]);
 });
 
-test('chatPanel__when_the_turn_may_have_been_written__then_it_says_so_in_the_servers_words_and_not_that_it_was_refused', async () => {
+test('chatPanel__when_the_turn_may_have_been_written__then_the_alert_is_the_servers_sentence', async () => {
   const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: MAY_BE_WRITTEN });
 
   await sendWords(panel);
   await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
 
   expect([panel.get('[role="alert"]').text(), panel.text().includes('Not kept')]).toEqual([MAY_BE_WRITTEN_DETAIL, false]);
+});
+
+test('chatPanel__when_the_turn_may_have_been_written__then_the_conversation_is_read_again', async () => {
+  const { sent, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: MAY_BE_WRITTEN });
+  await vi.waitFor(() => expect(panel.text()).toContain('Shall we email invoices?'));
+  const readsBefore = sentTo(sent, CHAT_READ).length;
+
+  await sendWords(panel);
+
+  await vi.waitFor(() => expect(sentTo(sent, CHAT_READ).length).toBeGreaterThan(readsBefore));
+});
+
+test('chatPanel__when_a_turn_is_in_flight__then_the_words_box_is_disabled_until_it_is_answered', async () => {
+  const held = heldReply(refusedFor(409, 'turn running', TURN_RUNNING_DETAIL));
+  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: held.reply });
+
+  await sendWords(panel);
+  await vi.waitFor(() => expect(panel.text()).toContain(PENDING));
+  const disabledWhileSending = composer(panel).disabled;
+  held.release();
+
+  await vi.waitFor(() => expect(panel.text()).not.toContain(PENDING));
+  expect([disabledWhileSending, composer(panel).disabled]).toEqual([true, false]);
+});
+
+test('chatPanel__when_the_record_changes_while_a_turn_is_in_flight__then_a_refusal_leaves_the_other_records_panel_alone', async () => {
+  const held = heldReply(refusedFor(409, 'turn running', TURN_RUNNING_DETAIL));
+  const { sent, router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: held.reply });
+  await sendWords(panel);
+  await vi.waitFor(() => expect(panel.text()).toContain(PENDING));
+
+  await router.push(`/questions/${QUESTION_Y}`);
+  await vi.waitFor(() => expect(recordIdsRead(sent)).toEqual([QUESTION_X, QUESTION_Y]));
+  held.release();
+
+  await vi.waitFor(() => expect(panel.text()).not.toContain(PENDING));
+  expect([panel.find('[role="alert"]').exists(), composer(panel).value]).toEqual([false, '']);
 });
