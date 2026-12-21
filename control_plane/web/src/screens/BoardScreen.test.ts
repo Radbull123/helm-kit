@@ -3,7 +3,8 @@
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { CollectionReply, MemoryReply } from '../api/resources';
-import { CSRF, heldReply, LOCKED, ok, OWNER_PLACE, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON, WRITTEN_CHANGE, type ScriptedReply } from '../owner/screenRuns';
+import { buttonNamed, CSRF, heldReply, LOCKED, ok, OWNER_PLACE, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON, WRITTEN_CHANGE, type ScriptedReply } from '../owner/screenRuns';
+import StatusControl from '../owner/StatusControl.vue';
 import { reply } from '../record/replyFixtures';
 import BoardScreen from './BoardScreen.vue';
 
@@ -59,7 +60,7 @@ test.each<[string, ScriptedReply, number]>([
 test.each<[string, string, readonly unknown[]]>([
   ['another column', 'done', [TO_DONE]],
   ['its own column', 'in_progress', []],
-])('board__when_a_card_is_dropped_on_%s__then_that_status_is_posted_and_the_card_stands_there_while_the_write_runs', async (_case, column, posted) => {
+])('board__when_a_card_is_dropped_on_%s__then_only_a_different_status_is_posted_and_the_card_stands_there_while_the_write_runs', async (_case, column, posted) => {
   const held = heldReply(ok(WRITTEN_CHANGE));
   const { wrapper, sent } = await mountBoard(UNLOCKED, held.reply);
 
@@ -73,7 +74,7 @@ test.each<[string, string, readonly unknown[]]>([
 
 test.each<[string, ScriptedReply, string, string]>([
   ['refused because the task had moved', STALE, 'blocked', 'is now blocked'],
-  ['stopped', ok({ ...WRITTEN_CHANGE, status: 'stopped' }), 'done', 'may have landed'],
+  ['stopped', ok({ ...WRITTEN_CHANGE, status: 'stopped' }), 'pending', 'may have landed'],
 ])('board__when_a_move_is_%s__then_the_card_stands_where_memory_now_holds_it_and_the_alert_says_why', async (_case, answer, memoryStatus, carries) => {
   const held = heldReply(answer);
   const { wrapper, replies } = await mountBoard(UNLOCKED, held.reply);
@@ -83,5 +84,44 @@ test.each<[string, ScriptedReply, string, string]>([
   held.release();
   await flushPromises();
 
-  expect({ column: columnOf(wrapper), said: wrapper.find('[role="alert"]').text().includes(carries) }).toEqual({ column: memoryStatus, said: true });
+  expect({ column: columnOf(wrapper), said: wrapper.find('[role="alert"]').text().includes(carries), polite: wrapper.find('[aria-live="polite"]').text() })
+    .toEqual({ column: memoryStatus, said: true, polite: '' });
+});
+
+test('board__when_a_status_is_chosen_on_the_card_control__then_that_status_is_posted', async () => {
+  const { wrapper, sent } = await mountBoard(UNLOCKED, ok(WRITTEN_CHANGE));
+
+  await wrapper.find('button[aria-haspopup="dialog"]').trigger('click');
+  await buttonNamed(wrapper, 'done').trigger('click');
+  await flushPromises();
+
+  expect(sentTo(sent, CHANGES)).toEqual([TO_DONE]);
+});
+
+test('board__when_a_card_whose_move_runs_is_dragged_or_chosen_again__then_no_second_move_is_posted', async () => {
+  const held = heldReply(ok(WRITTEN_CHANGE));
+  const { wrapper, sent } = await mountBoard(UNLOCKED, held.reply);
+  await dropOn(wrapper, 'done');
+
+  await dropOn(wrapper, 'blocked');
+  wrapper.findComponent(StatusControl).vm.$emit('choose', 'blocked');  // the control is aria-disabled while the move runs, so its panel cannot open
+  await flushPromises();
+  held.release();
+  await flushPromises();
+
+  expect(sentTo(sent, CHANGES)).toEqual([TO_DONE]);
+});
+
+test('board__when_locked_a_drag_that_starts_on_the_card_id_link_lights_no_column_and_fades_no_card', async () => {
+  const { wrapper } = await mountBoard(LOCKED);
+  const link = wrapper.find(`article[aria-label="${TASK_ID}"] a`);
+
+  await link.trigger('dragstart');
+  await wrapper.find('section[aria-label="done"]').trigger('dragover');
+
+  expect({
+    link: link.exists(),
+    lit: wrapper.find('section[aria-label="done"]').classes().includes('outline-dashed'),
+    faded: wrapper.find(`article[aria-label="${TASK_ID}"]`).classes().includes('opacity-50'),
+  }).toEqual({ link: true, lit: false, faded: false });
 });

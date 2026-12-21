@@ -44,6 +44,7 @@ function startMove(task: RecordReply, to: FeatureStatus): void {
 }
 
 function startDrag(event: DragEvent, task: RecordReply): void {
+  if (!canWrite.value) return;  // a link dragged on a locked board is a plain link drag, so it is left alone
   if (!mayMove(task.id, running.value)) {
     event.preventDefault();  // a card whose move runs cannot start another, even from text dragged inside it
     return;
