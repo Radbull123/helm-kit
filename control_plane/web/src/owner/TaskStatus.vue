@@ -26,7 +26,7 @@ function choose(to: FeatureStatus): void {
     <StatusControl v-if="canWrite && isFeatureStatus(task.status)" :record-id="task.id" :status="shown.status ?? ''"
       :disabled="!mayMove(task.id, running)" @choose="choose" />
     <RecordState v-else :summary="task" />
-    <span class="sr-only" aria-live="polite">{{ line?.text }}</span>
+    <span class="sr-only" aria-live="polite">{{ line && !line.alert ? line.text : '' }}</span>
     <span v-if="line?.alert" role="alert" class="text-ink">{{ line.text }}</span>
   </span>
 </template>

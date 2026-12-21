@@ -5,8 +5,8 @@ import type { RecordSummary } from '../api/resources';
 import Pill from '../components/Pill.vue';
 import { reply } from '../record/replyFixtures';
 import type { PagePlace } from './ownerOrigin';
-import { buttonNamed, CSRF, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON, WRITTEN_CHANGE,
-  type ScriptedReply } from './screenRuns';
+import { buttonNamed, CSRF, heldReply, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON,
+  WRITTEN_CHANGE, type ScriptedReply } from './screenRuns';
 import TaskStatus from './TaskStatus.vue';
 
 enableAutoUnmount(afterEach);
@@ -16,6 +16,8 @@ const SESSION_READ = 'GET /api/owner/session';
 const CHANGES = 'POST /api/owner/changes';
 const TASK = reply('task', {}, { id: 'BIL-9201', module: 'billing', status: 'in_progress' });
 const UNLOCKED_OWNER = { [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [CHANGES]: ok(WRITTEN_CHANGE) };
+const BUSY: ScriptedReply = { status: 409, body: { type: 'about:blank', title: 'Conflict', status: 409, reason: 'cli', refusal: 'busy', detail: 'x' } };
+const BUSY_WORDS = 'Try again';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -41,14 +43,41 @@ test('taskStatus__when_unlocked_and_a_status_is_chosen__then_one_change_is_poste
   await chooseDone(wrapper);
 
   expect(sentTo(sent, CHANGES)).toEqual([{ kind: 'status', module: 'billing', feature_id: 'BIL-9201', to: 'done', from_status: 'in_progress', csrf: CSRF }]);
+  expect(sent.map((call) => call.route).filter((route) => route.startsWith('POST'))).toEqual([CHANGES]);
 });
 
-test('taskStatus__when_a_move_is_written__then_the_live_region_names_the_old_and_the_new_status', async () => {
+test('taskStatus__when_a_move_is_written__then_the_live_region_names_the_old_and_the_new_status_and_no_alert_is_shown', async () => {
   const { wrapper } = await mountStatus(TASK, UNLOCKED_OWNER);
 
   await chooseDone(wrapper);
 
-  expect(wrapper.find('[aria-live="polite"]').text()).toContain('moved from in progress to done');
+  expect({ polite: wrapper.find('[aria-live="polite"]').text(), alert: wrapper.find('[role="alert"]').exists() })
+    .toEqual({ polite: 'BIL-9201 moved from in progress to done.', alert: false });
+});
+
+test('taskStatus__when_a_move_is_refused__then_its_line_goes_to_the_alert_alone', async () => {
+  const { wrapper } = await mountStatus(TASK, { ...UNLOCKED_OWNER, [CHANGES]: BUSY });
+
+  await chooseDone(wrapper);
+
+  expect(wrapper.find('[aria-live="polite"]').text()).toBe('');
+  expect(wrapper.find('[role="alert"]').text()).toContain(BUSY_WORDS);
+});
+
+test('taskStatus__when_two_moves_are_refused_busy_in_a_row__then_the_second_is_announced_once_it_settles', async () => {
+  const replies: Record<string, ScriptedReply> = { ...UNLOCKED_OWNER, [CHANGES]: BUSY };
+  const { wrapper } = await mountStatus(TASK, replies);
+  await chooseDone(wrapper);
+  const secondMove = heldReply(BUSY);
+  replies[CHANGES] = secondMove.reply;
+
+  await chooseDone(wrapper);
+  const alertWhileRunning = wrapper.find('[role="alert"]').exists();
+  secondMove.release();
+  await flushPromises();
+
+  expect(alertWhileRunning).toBe(false);
+  expect(wrapper.find('[role="alert"]').text()).toContain(BUSY_WORDS);
 });
 
 test.each<[string, ScriptedReply, ScriptedReply, PagePlace, string, string]>([

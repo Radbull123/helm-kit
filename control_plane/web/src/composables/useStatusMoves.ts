@@ -38,7 +38,9 @@ export function useStatusMoves(): StatusMoves {
     running: computed(() => running.value),
     line,
     move: (statusMove) => {
-      if (session.value?.csrf) mutation.mutate(statusMove);
+      if (!session.value?.csrf) return;
+      line.value = undefined;  // a repeated outcome must change the text, or a screen reader does not announce it again
+      mutation.mutate(statusMove);
     },
   };
 }

@@ -43,3 +43,13 @@ test('statusControl__when_escape_is_pressed__then_nothing_is_chosen_and_focus_is
   expect({ emitted: wrapper.emitted('choose'), open: wrapper.find('[role="dialog"]').exists(), onTrigger: document.activeElement === wrapper.find(TRIGGER).element })
     .toEqual({ emitted: undefined, open: false, onTrigger: true });
 });
+
+test('statusControl__when_disabled_and_its_trigger_is_clicked__then_no_panel_opens_and_the_trigger_is_aria_disabled', async () => {
+  const wrapper = mount(StatusControl, { props: { recordId: 'BIL-9201', status: 'in_progress', disabled: true }, attachTo: document.body });
+
+  await wrapper.find(TRIGGER).trigger('click');
+  await flushPromises();
+
+  expect({ open: wrapper.find('[role="dialog"]').exists(), ariaDisabled: wrapper.find(TRIGGER).attributes('aria-disabled') })
+    .toEqual({ open: false, ariaDisabled: 'true' });
+});
