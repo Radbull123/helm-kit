@@ -4451,8 +4451,20 @@ def decision_headline(decision: RecordFile) -> str:
     return title if not statement or statement == title else f"{title} — {statement}"
 
 
-def render_search(memory: Memory, words: list[str], active_only: bool, module: str | None) -> str:
-    """Every decision, qa.md block and question whose tokens hold every searched term; --active keeps active decisions (and qa blocks resting on one) and open questions."""
+SEARCH_SHARE = re.compile(r"^- \((\d+)/(\d+)\) ")
+
+
+def search_line_share(line: str) -> float:
+    """The share of the searched terms a `search --any` line holds, read from its prefix; a line without one sorts last."""
+    share = SEARCH_SHARE.match(line)
+    return int(share.group(1)) / int(share.group(2)) if share else 0.0
+
+
+def render_search(memory: Memory, words: list[str], active_only: bool, module: str | None, any_terms: bool = False) -> str:
+    """Every decision, qa.md block and question whose tokens hold every searched term; --active keeps active decisions (and qa blocks resting on one) and open questions.
+
+    With `any_terms` a record matches when it holds at least half the terms, and each section lists the closest first,
+    so a lead finds questions like its own, not only ones in the same words."""
     feature_pattern = feature_token_pattern(memory)
     ignored = [word for word in words if not search_terms(word, module or "", feature_pattern)]
     if len(ignored) == len(words):
@@ -4460,10 +4472,15 @@ def render_search(memory: Memory, words: list[str], active_only: bool, module: s
     query_text = " ".join(word for word in words if word not in ignored)
     query_by_module: dict[str, set[str]] = {}
 
-    def matches(text: str, text_module: str) -> bool:
+    def matches(text: str, text_module: str) -> str | None:
+        """None when the text does not match; else the prefix its line carries: empty, or the share of terms it holds."""
         if text_module not in query_by_module:
             query_by_module[text_module] = search_terms(query_text, text_module, feature_pattern)
-        return query_by_module[text_module] <= search_terms(text, text_module, feature_pattern)
+        query = query_by_module[text_module]
+        held = len(query & search_terms(text, text_module, feature_pattern))
+        if not any_terms:
+            return "" if held == len(query) else None
+        return f"({held}/{len(query)}) " if held and held * 2 >= len(query) else None
 
     decisions = SearchSection("Decisions")
     for decision in memory.decisions():
@@ -4472,25 +4489,28 @@ def render_search(memory: Memory, words: list[str], active_only: bool, module: s
             continue
         linked_ids = [*as_list(decision.fields.get("question")), *(linked for name in ("precedents", "supersedes", "superseded_by") for linked in as_list(decision.fields.get(name)))]
         text = "\n".join([decision_record(decision).text, *linked_ids])
-        if matches(text, modules[0] if modules else ""):
-            decisions.lines.append(f"- {decision.record_id} [{decision.fields.get('status')}, {', '.join(modules)}, {decision.fields.get('category')}] {decision_headline(decision)}")
+        if (share := matches(text, modules[0] if modules else "")) is not None:
+            decisions.lines.append(f"- {share}{decision.record_id} [{decision.fields.get('status')}, {', '.join(modules)}, {decision.fields.get('category')}] {decision_headline(decision)}")
     answered = SearchSection("qa.md")
     active_ids = {decision.record_id for decision in memory.decisions() if decision.fields.get("status") == "active"} if active_only else set()
     for qa_module in [module] if module else memory.modules():
         for record_id, block in qa_blocks(memory, qa_module):
             if active_only and qa_line(block, "Decision") not in active_ids:
                 continue
-            if matches(block, qa_module):
-                answered.lines.append(f"- qa {qa_module} {record_id} · {qa_line(block, 'Decision')} · {one_line(qa_line(block, 'Answer'))}")
+            if (share := matches(block, qa_module)) is not None:
+                answered.lines.append(f"- {share}qa {qa_module} {record_id} · {qa_line(block, 'Decision')} · {one_line(qa_line(block, 'Answer'))}")
     questions = SearchSection("Questions")
     for question in memory.questions():
         if (module and question.fields.get("from") != module) or (active_only and question.fields.get("status") not in OPEN_QUESTION_STATUSES):
             continue
-        if matches(question_text(question), question_module(question)):
-            questions.lines.append(question_heading(question))
+        if (share := matches(question_text(question), question_module(question))) is not None:
+            questions.lines.append(f"- {share}{question_heading(question).removeprefix('- ')}")
     sections = [decisions, answered, questions]
+    if any_terms:
+        for section in sections:
+            section.lines.sort(key=search_line_share, reverse=True)
     total = sum(len(section.lines) for section in sections)
-    scope = ", ".join(filter(None, ["active only" if active_only else "", f"module {module}" if module else ""]))
+    scope = ", ".join(filter(None, ["any half of the terms, closest first" if any_terms else "", "active only" if active_only else "", f"module {module}" if module else ""]))
     title = f"Search {query_text!r}" + (f" ({scope})" if scope else "")
     lines = [f"{title}: {total} match(es)" if total else f"{title}: no match."]
     if ignored:
@@ -7131,8 +7151,9 @@ def build_parser() -> argparse.ArgumentParser:
     related_cmd.add_argument("--days", type=int, help="instead of a record: check every claim, decision and evidence from the last N days (the daily sweep)")
     related_cmd.add_argument("--limit", type=int, help=f"with a record: list at most this many questions, 0 for all; default {DEFAULT_RELATED_LIMIT}")
 
-    search_cmd = commands.add_parser("search", help="find decisions, qa.md blocks and questions that hold every word or id; writes nothing")
-    search_cmd.add_argument("words", nargs="+", help="words (4 or more letters, word forms fold) and record or feature ids; every one must match")
+    search_cmd = commands.add_parser("search", help="find decisions, qa.md blocks and questions that hold every word or id (with --any, at least half of them); writes nothing")
+    search_cmd.add_argument("words", nargs="+", help="words (4 or more letters, word forms fold) and record or feature ids; every one must match, unless --any")
+    search_cmd.add_argument("--any", dest="any_terms", action="store_true", help="find similar records: those holding at least half the words or ids, each line led by the share it holds, closest first")
     search_cmd.add_argument("--active", action="store_true", help="only active decisions, qa blocks resting on one, and open or partial questions")
     search_cmd.add_argument("--module", help="only this module's decisions, qa.md and questions")
 
@@ -7314,7 +7335,7 @@ def main(argv: list[str]) -> int:
         build_claim_write = build_claim_release if args.release else build_question_claim
         print(write_record(memory, lambda: build_claim_write(memory, args.question, args)).printed)
     elif command == "search":
-        print(render_search(memory, args.words, args.active, args.module and memory.require_module(args.module)))
+        print(render_search(memory, args.words, args.active, args.module and memory.require_module(args.module), args.any_terms))
     elif command == "qa":
         module = memory.require_module(args.module)
         print(write_record(memory, lambda: build_qa_block(memory, module, args.record_id, args)).printed)
