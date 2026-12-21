@@ -177,6 +177,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make Change
+         * @description Written at once, with no preview or confirm: the gate's checks, then the form, then harness owner status once.
+         */
+        post: operations["make_change_api_owner_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/owner/lock": {
         parameters: {
             query?: never;
@@ -555,6 +575,30 @@ export interface components {
              */
             state: "unresolved";
         };
+        /** StatusForm */
+        ChangeForm: {
+            /** Csrf */
+            csrf: string;
+            /** Feature Id */
+            feature_id: string;
+            /**
+             * From Status
+             * @enum {string}
+             */
+            from_status: "pending" | "in_progress" | "blocked" | "done" | "retired";
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "status";
+            /** Module */
+            module: string;
+            /**
+             * To
+             * @enum {string}
+             */
+            to: "pending" | "in_progress" | "blocked" | "done" | "retired";
+        };
         /** ChecklistItemReply */
         ChecklistItemReply: {
             /** @description The evidence that decides the state: the latest for the item at the feature's artifact_rev, in the order harness complete reads them; null when missing. */
@@ -639,6 +683,11 @@ export interface components {
              */
             current_rec_tag: string;
             /**
+             * Current Status
+             * @default
+             */
+            current_status: string;
+            /**
              * Echo
              * @default
              */
@@ -659,6 +708,11 @@ export interface components {
              * @default []
              */
             records: components["schemas"]["CliRecord"][];
+            /**
+             * Refusal
+             * @default
+             */
+            refusal: string;
             /**
              * Released
              * @default []
@@ -753,6 +807,11 @@ export interface components {
         /** Problem */
         Problem: {
             /**
+             * Current Status
+             * @description The feature's status as the CLI read it; sent only with reason cli on a status change.
+             */
+            current_status?: string | null;
+            /**
              * Detail
              * @description The CLI's own reason, as it wrote it; sent only with reason cli.
              */
@@ -762,6 +821,11 @@ export interface components {
              * @description The owner check that refused the request; only an owner route sends it.
              */
             reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli") | null;
+            /**
+             * Refusal
+             * @description The kind of a refused status change: stale, busy, other, or empty when the CLI never answered; sent only with reason cli on a status change.
+             */
+            refusal?: string | null;
             /** Status */
             status: number;
             /** Title */
@@ -1663,6 +1727,111 @@ export interface operations {
             };
             /** @description Method Not Allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    make_change_api_owner_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["ChangeForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Length Required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

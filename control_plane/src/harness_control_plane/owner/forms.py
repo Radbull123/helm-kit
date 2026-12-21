@@ -13,6 +13,8 @@ from harness_control_plane.models import FrozenModel
 QUESTION_ID = r"^Q-[a-z0-9][a-z0-9-]*-[0-9]{4,}$"
 DECISION_ID = r"^D-(?:T|P|CTO|CEO)-[0-9]{4,}$"
 REC_TAG = r"^rec:[0-9a-f]{8}$"
+MODULE_NAME = r"^[a-z0-9][a-z0-9-]*$"
+FEATURE_ID = r"^[A-Z]{2,6}-[0-9]{3,}$"
 MAX_WORDS = 2000
 MAX_FORM_FIELDS = 12
 CSRF_FIELD = "csrf"
@@ -20,6 +22,7 @@ CONFIRM_FIELD = "confirm"
 CODE_FIELD = "code"
 TOKEN_FIELDS = frozenset({CSRF_FIELD, CONFIRM_FIELD})
 WORDLESS_CHOICES = frozenset({"approve", "ok"})
+FeatureStatus = Literal["pending", "in_progress", "blocked", "done", "retired"]  # the CLI's FEATURE_STATUSES, which it checks again
 
 WORD_CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
@@ -81,10 +84,16 @@ class VerdictAction(FrozenModel):
 
 class StatusAction(FrozenModel):
     kind: Literal["status"]
-    module: str
-    feature_id: str
-    to: str
-    from_status: str
+    module: Annotated[str, StringConstraints(pattern=MODULE_NAME)]
+    feature_id: Annotated[str, StringConstraints(pattern=FEATURE_ID)]
+    to: FeatureStatus
+    from_status: FeatureStatus
+
+    @model_validator(mode="after")
+    def moves_somewhere(self) -> Self:
+        if self.to == self.from_status:
+            raise ValueError("a status change names a status other than the one shown")
+        return self
 
     @property
     def target_id(self) -> str:
@@ -99,6 +108,10 @@ CliAction = Annotated[AnswerAction | VerdictAction | StatusAction, Field(discrim
 class OwnerForm(FrozenModel):
     action: OwnerAction
     confirm: str = ""
+
+
+class ChangeForm(FrozenModel):
+    action: StatusAction
 
 
 def form_fields(body: bytes) -> dict[str, str]:
@@ -118,6 +131,14 @@ def owner_form(fields: dict[str, str]) -> OwnerForm:
         return OwnerForm.model_validate({"action": action_fields, "confirm": fields.get(CONFIRM_FIELD, "")})
     except ValidationError as error:
         raise FormRefused("the form does not describe one owner action") from error
+
+
+def change_form(fields: dict[str, str]) -> ChangeForm:
+    """A change carries no words and no confirm token: either field is an unknown one, and refused as such."""
+    try:
+        return ChangeForm.model_validate({"action": {name: value for name, value in fields.items() if name != CSRF_FIELD}})
+    except ValidationError as error:
+        raise FormRefused("the form does not describe one status change") from error
 
 
 def unlock_code(fields: dict[str, str]) -> str:

@@ -42,6 +42,8 @@ class CliResult(CliModel):
     reason: str = ""
     rec_tag: str = ""
     current_rec_tag: str = ""
+    current_status: str = ""
+    refusal: str = ""
     preview: CliPreview | None = None
 
     def preview_digest(self) -> str:

@@ -22,6 +22,8 @@ QUERY_ROUTE_ERRORS = EVERY_ROUTE_ERRORS | {"422"}
 RECORD_ROUTE_ERRORS = QUERY_ROUTE_ERRORS | {"404"}
 UNQUERIED_PATHS = {"/api/memory", "/api/settings", "/api/access"}
 PROBLEM_CONTENT = {"application/problem+json": {"schema": {"$ref": "#/components/schemas/Problem"}}}
+# The members a problem body leaves out when it has nothing to say in them.
+OPTIONAL_PROBLEM_MEMBERS = ("reason", "detail", "refusal", "current_status")
 FORM_MEDIA_TYPE = "application/x-www-form-urlencoded"
 # What an owner POST can answer besides every route's 403, 405 and 500: its form, its length, its size, its type, its rate.
 POST_ERRORS = {"400", "411", "413", "415", "429"}
@@ -31,6 +33,7 @@ OWNER_ROUTE_ERRORS = {
     "/api/owner/lock": EVERY_ROUTE_ERRORS | POST_ERRORS,
     "/api/owner/previews": EVERY_ROUTE_ERRORS | POST_ERRORS | {"409"},
     "/api/owner/writes": EVERY_ROUTE_ERRORS | POST_ERRORS | {"409"},
+    "/api/owner/changes": EVERY_ROUTE_ERRORS | POST_ERRORS | {"409"},
     "/api/owner/targets/{record_id}": RECORD_ROUTE_ERRORS,
 }
 # The fields each owner POST's form names; a union's members each on their own.
@@ -41,6 +44,7 @@ OWNER_FORM_FIELDS = {
                             frozenset({"kind", "decision_id", "verdict", "rec_tag", "words", "csrf"})},
     "/api/owner/writes": {frozenset({"kind", "question_id", "mode", "rec_tag", "words", "csrf", "confirm"}),
                           frozenset({"kind", "decision_id", "verdict", "rec_tag", "words", "csrf", "confirm"})},
+    "/api/owner/changes": {frozenset({"kind", "module", "feature_id", "to", "from_status", "csrf"})},
 }
 
 
@@ -95,13 +99,13 @@ def test_api_document__when_dumped__then_each_owner_post_names_the_form_it_reads
     assert read == OWNER_FORM_FIELDS
 
 
-def test_api_document__when_dumped__then_a_problems_reason_and_detail_are_optional_for_the_generated_types():
+def test_api_document__when_dumped__then_every_member_a_problem_may_leave_out_is_optional_for_the_generated_types():
     problem = api_document()["components"]["schemas"]["Problem"]
 
-    # openapi-typescript marks a field with a default as always present, but the server leaves both out when it has nothing to say.
-    shapes = {name: (name in problem.get("required", []), "default" in problem["properties"][name]) for name in ("reason", "detail")}
+    # openapi-typescript marks a field with a default as always present, but the server leaves each out when it has nothing to say.
+    shapes = {name: (name in problem.get("required", []), "default" in problem["properties"][name]) for name in OPTIONAL_PROBLEM_MEMBERS}
 
-    assert shapes == {"reason": (False, False), "detail": (False, False)}
+    assert shapes == dict.fromkeys(OPTIONAL_PROBLEM_MEMBERS, (False, False))
 
 
 def test_types_command__when_run__then_it_prints_the_api_document(tmp_path: Path):

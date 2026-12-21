@@ -24,7 +24,7 @@ from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, SHOWN_TAG, VERD
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.main import create_app
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.forms import OwnerAction
+from harness_control_plane.owner.forms import CliAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.unlock import UnlockCodes
 from harness_control_plane.services.owner_port import CliPreview, CliRecord, CliResult, OwnerRunner
@@ -136,7 +136,7 @@ def with_last_character_changed(text: str) -> str:
 
 
 class RunnerCall(FrozenModel):
-    action: OwnerAction
+    action: CliAction
     dry_run: bool
 
 
@@ -162,7 +162,7 @@ class ScriptedRunner:
         if not held:
             self.release_writes.set()
 
-    async def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
+    async def run(self, action: CliAction, dry_run: bool) -> CliResult:
         self.calls.append(RunnerCall(action=action, dry_run=dry_run))
         if dry_run:
             return self.previewed

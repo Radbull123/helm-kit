@@ -47,6 +47,10 @@ class Problem(FrozenModel):
     reason: RefusalReason | None = Field(None, description="The owner check that refused the request; only an owner route sends it.",
                                          json_schema_extra=without_default)
     detail: str | None = Field(None, description="The CLI's own reason, as it wrote it; sent only with reason cli.", json_schema_extra=without_default)
+    refusal: str | None = Field(None, description="The kind of a refused status change: stale, busy, other, or empty when the CLI never "
+                                "answered; sent only with reason cli on a status change.", json_schema_extra=without_default)
+    current_status: str | None = Field(None, description="The feature's status as the CLI read it; sent only with reason cli on a status "
+                                       "change.", json_schema_extra=without_default)
 
 
 class ProblemResponse(ScrubbedJSONResponse):
@@ -54,9 +58,9 @@ class ProblemResponse(ScrubbedJSONResponse):
 
 
 def problem_response(status: int, headers: Mapping[str, str] | None = None, *, reason: RefusalReason | None = None,
-                     detail: str | None = None) -> ProblemResponse:
+                     detail: str | None = None, refusal: str | None = None, current_status: str | None = None) -> ProblemResponse:
     """The title is the status phrase, protocol vocabulary rather than screen text; a member not given is left out of the body."""
-    body = Problem(title=HTTPStatus(status).phrase, status=status, reason=reason, detail=detail)
+    body = Problem(title=HTTPStatus(status).phrase, status=status, reason=reason, detail=detail, refusal=refusal, current_status=current_status)
     return ProblemResponse(body.model_dump(exclude_none=True), status_code=status, headers=headers)
 
 
