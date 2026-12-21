@@ -118,6 +118,20 @@ def test_chat_turn__when_every_attempt_leaves_it_unsettled__then_it_is_not_answe
     assert attempt_lines(cli_chat.locations)[-1]["result"].startswith("may be written")
 
 
+def test_chat_turn__when_an_attempt_left_it_unsettled_and_a_later_one_is_refused_before_checking_head__then_it_is_still_not_reported_not_written(
+    cli_chat
+):
+    clock = MovableClock()
+    runner = ScriptedConverseRunner(CliResult(status="refused", reason=HEAD_MOVED_REASON), then=CliResult(status="refused", reason="the memory is locked"))
+    page = chat_page(cli_chat.app(ScriptedAgent(), clock, runner), clock)
+
+    reply = page.send(OWNER_QUESTION, QUESTION, new=True)
+
+    assert (reply.status_code, reply.json().get("reason"), "may have been written" in reply.json().get("detail", ""), len(runner.calls)) == (
+        502, None, True, 3)
+    assert attempt_lines(cli_chat.locations)[-1]["result"].startswith("may be written")
+
+
 SLOW_COMMIT_SECONDS = 5
 CLI_GIT_LIMIT_SECONDS = "2"  # with the 5 s the CLI adds, 7 s fit in the runner's 10, so every commit is started and then stopped
 SHORT_RUNNER_LIMIT_SECONDS = 10.0

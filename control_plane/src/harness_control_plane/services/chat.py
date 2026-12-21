@@ -58,6 +58,11 @@ def refused_without_writing(result: CliResult) -> bool:
     return result.status == "refused" and MAY_BE_WRITTEN_MARK not in result.reason
 
 
+def left_unsettled(result: CliResult) -> bool:
+    """Not written, and not a refusal that proves nothing landed: memory may or may not hold the turn."""
+    return result.status != "written" and not refused_without_writing(result)
+
+
 class ChatService:
     def __init__(self, agent: ChatAgent, runner: OwnerRunner, reader: MemoryReader, log: AttemptLog, settings: WebSettings,
                  clock: Callable[[], float]) -> None:
@@ -123,14 +128,20 @@ class ChatService:
             self.busy = False
 
     async def written(self, call: ConverseCall, block: bytes) -> CliResult:
-        """Every attempt carries the same turn id and block, so the CLI writes the turn once, however many attempts reach it."""
+        """Every attempt carries the same turn id and block, so the CLI writes the turn once, however many attempts reach it.
+        A not-written refusal that follows an unsettled attempt proves nothing about it, so the first unsettled result is the answer."""
+        unsettled: CliResult | None = None
         result = await self.runner.run(call, dry_run=False, body=block)
         for pause in RETRY_PAUSES_SECONDS:
             if result.status == "written":
-                break
+                return result
+            if unsettled is None and left_unsettled(result):
+                unsettled = result
             await asyncio.sleep(pause)
             result = await self.runner.run(call, dry_run=False, body=block)
-        return result
+        if result.status == "written" or unsettled is None:
+            return result
+        return unsettled
 
     async def admitted(self, route: str, record: Record, form: ChatForm) -> ChatTurnReply | TurnNotKept | TurnMayBeWritten:
         conversation = await self.newest(record.id)

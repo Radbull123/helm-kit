@@ -130,8 +130,10 @@ class ScriptedConverseRunner:
     """Stands in for `harness owner converse` above CliRunner: keeps each call with its block and answers as scripted. A held runner
     answers only once the test lets it go. test_chat_memory.py crosses the real CLI."""
 
-    def __init__(self, answer: CliResult = WRITTEN_TURN, held: bool = False) -> None:
+    def __init__(self, answer: CliResult = WRITTEN_TURN, held: bool = False, then: CliResult | None = None) -> None:
+        """`then`, when given, answers every call after the first."""
         self.answer = answer
+        self.then = then
         self.calls: list[SeenConverse] = []
         self.write_started = threading.Event()
         self.release = threading.Event()
@@ -141,11 +143,12 @@ class ScriptedConverseRunner:
     async def run(self, action: OwnerAction | ConverseCall, dry_run: bool, body: bytes = b"") -> CliResult:
         if not isinstance(action, ConverseCall):
             raise TypeError("the chat runs harness owner converse and nothing else")
+        answer = self.answer if self.then is None or not self.calls else self.then
         self.calls.append(SeenConverse(call=action, body=body))
         self.write_started.set()
         if not self.release.is_set() and not await asyncio.to_thread(self.release.wait, HOLD_SECONDS):
             raise TimeoutError("the test never let the held write go")
-        return self.answer
+        return answer
 
     async def finish_writes(self) -> None:
         """A scripted write leaves no child to wait for."""
