@@ -19,8 +19,8 @@ from helm_kit.install_record import InstallRecord, InstallRecordError
 from helm_kit.kit_repo import KitRepo, Tag
 from helm_kit.kit_tree import KitTree, WiringTree, checked_out_tree, checked_out_wiring
 from helm_kit.claude_settings import WINDOW_KEY, SettingsFileError
-from helm_kit.memory_seed import SEED_FOLDER, MemorySeed
-from helm_kit.module_skeleton import ModuleSeed, parse_module_option
+from helm_kit.memory_seed import SEED_FOLDER, STANDARD_FILE, MemorySeed
+from helm_kit.module_skeleton import ModuleSeed, parse_module_option, seed_schema_version
 from helm_kit.outcome import (
     Refusal,
     Refused,
@@ -329,6 +329,7 @@ class Installer:
             tree = self.kit.tree_of(target)
         except StepFailed as error:
             raise refusing(str(error)) from error
+        seed_version = self._seed_version(target) if modules else None
         profiles = [stored_profile(profile, self.home) for profile in command.profile]
         project_path = command.project if command.project is not None else Path.cwd()
         root = project_path.resolve() if project_path.is_dir() else project_path
@@ -350,9 +351,19 @@ class Installer:
             ) from error
         project = self._parts(root, settings, InstallRecord(project=root))
         refuse_if_any(
-            self.preflight.check_install(root, settings, project.wiring, project.memory, modules, tree, target.name)
+            self.preflight.check_install(
+                root, settings, project.wiring, project.memory, modules, tree, target.name, seed_version
+            )
         )
         return InstallPlan(target=target, project=project)
+
+    def _seed_version(self, target: Tag) -> str | None:
+        """The STANDARD version the release's seed carries, read before any write; only `--module` needs it."""
+        try:
+            standard = self.kit.file_of(target, f"{SEED_FOLDER}/{STANDARD_FILE}")
+        except StepFailed as error:
+            raise refusing(str(error)) from error
+        return seed_schema_version(standard)
 
     def _installed(self, project_path: Path, tools: Sequence[str]) -> ProjectParts:
         root = project_path.resolve()
