@@ -18,6 +18,8 @@ export type ChangeForm = Schemas['ChangeForm'];
 export type FeatureStatus = ChangeForm['to'];
 /** One owner move: the change route's fields without the kind and the CSRF token. */
 export type StatusMove = Omit<ChangeForm, 'kind' | 'csrf'>;
+/** Every status a task may have, in the order a status control lists them. */
+export const FEATURE_STATUSES = ['pending', 'in_progress', 'blocked', 'done', 'retired'] as const satisfies readonly FeatureStatus[];
 
 // With this type openapi-fetch's default body serializer writes URLSearchParams, the form the server's strict reader takes.
 export const FORM_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded' } as const;
