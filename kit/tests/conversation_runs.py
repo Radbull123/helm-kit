@@ -27,7 +27,6 @@ OWNER_KEY = "test-owner-key-" + "c" * 32
 QUESTION_ID = "Q-billing-0001"
 ESCALATION_ID = "E-0001"
 DECISION_ID = "D-T-0001"
-RECORD_IDS = (QUESTION_ID, ESCALATION_ID, DECISION_ID)
 TURN_ID = "3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7"
 OTHER_TURN_ID = "b81c6d2e4f9a40c3a7d5e1f20839c4b6"
 TITLE = "Year the count starts"
@@ -208,6 +207,17 @@ def conversation_project(tmp_path: Path, environ: Mapping[str, str], extra_files
     """The project of `harness_project`, its memory holding the three records and `extra_files`; the lock file is
     ignored, as in a memory the kit made."""
     return harness_project(tmp_path, environ, {**MEMORY_RECORDS, ".gitignore": ".lock\n", **(extra_files or {})})
+
+
+QUOTED_FOLDER = "équipe billing"  # git quotes a non-ASCII name in plain output, and a space splits it
+
+
+def quoted_folder_project(tmp_path: Path, environ: Mapping[str, str], extra_files: Mapping[str, str] | None = None) -> tuple[Path, dict[str, str]]:
+    """The project of `conversation_project`, its memory one folder down under `QUOTED_FOLDER` as `HARNESS_MEMORY_ROOT`
+    names it; with the environment that points the harness there."""
+    files = {**MEMORY_RECORDS, **(extra_files or {})}
+    project = harness_project(tmp_path, environ, {f"{QUOTED_FOLDER}/{path}": text for path, text in files.items()} | {".gitignore": ".lock\n"})
+    return project, {"HARNESS_MEMORY_ROOT": str(memory_of(project) / QUOTED_FOLDER)}
 
 
 def record_project(tmp_path: Path, environ: Mapping[str, str], record_id: str, record_path: str) -> Path:

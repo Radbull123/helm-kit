@@ -22,6 +22,7 @@ from kit.tests.conversation_runs import (
     conversation_project,
     head_sha,
     memory_of,
+    quoted_folder_project,
     record_tag,
     run_converse,
     turn_block,
@@ -46,7 +47,7 @@ def project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
 
 
 def write_turns(project: Path, git_environ: dict[str, str], count: int, title: str = TITLE) -> None:
-    """One conversation of `count` turns, each written by the real command."""
+    """One conversation of `count` turns, each written by the real command; `git_environ` may point the harness at another memory folder."""
     turn_ids = [TURN_ID, OTHER_TURN_ID, THIRD_TURN_ID][:count]
     for number, turn_id in enumerate(turn_ids):
         written = run_converse(project, git_environ, QUESTION_ID, turn_block(turn_id), turn_id=turn_id, **({**NEW, "title": title} if number == 0 else {}))
@@ -60,12 +61,13 @@ def wait_for_a_later_stamp() -> None:
         time.sleep(CLOCK_POLL_SECONDS)
 
 
-def owner_records_rows(project: Path, git_environ: dict[str, str]) -> list[list[str]]:
-    """The cells of each row of today's digest's Owner records table, after `harness digest build`."""
+def owner_records_rows(project: Path, git_environ: dict[str, str], memory: Path | None = None) -> list[list[str]]:
+    """The cells of each row of today's digest's Owner records table, after `harness digest build`; `memory` is the folder
+    when it is not the project's own."""
     today = datetime.now(UTC).date().isoformat()
     built = run_harness(project, git_environ, ["digest", "build", "--date", today])
     assert built.exit_code == 0, built
-    lines = (memory_of(project) / "digest" / f"{today}.md").read_text().splitlines()
+    lines = ((memory or memory_of(project)) / "digest" / f"{today}.md").read_text().splitlines()
     table = lines[lines.index("## Owner records") + HEADING_AND_TABLE_HEAD_LINES :]
     return [[cell.strip() for cell in line.strip("|").split("|")] for line in table[: table.index("")]]
 
@@ -95,6 +97,16 @@ def test_digest__when_a_conversation_has_three_turns_on_one_day__then_its_owner_
 
     conversation_rows = [row for row in rows if row[:3] == CONVERSATION_ROW]
     assert conversation_rows == [[*CONVERSATION_ROW, f"3 turn(s): {LONG_TITLE}", last_turn[:SHORT_SHA_LENGTH]]], rows
+
+
+def test_digest__when_the_memory_lies_in_a_folder_whose_name_git_quotes_and_splits__then_the_conversation_row_keeps_its_title(tmp_path, git_environ):
+    project, folder_environ = quoted_folder_project(tmp_path, git_environ)
+    environ = {**git_environ, **folder_environ}
+    write_turns(project, environ, 1)
+
+    rows = owner_records_rows(project, environ, Path(folder_environ["HARNESS_MEMORY_ROOT"]))
+
+    assert [row[3] for row in rows if row[:3] == CONVERSATION_ROW] == [f"1 turn(s): {TITLE}"], rows
 
 
 def test_digest__when_a_record_has_two_conversations_on_one_day__then_each_has_its_own_row(project, git_environ):

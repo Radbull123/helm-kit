@@ -251,7 +251,7 @@ def test_write__when_it_lands_in_an_installed_release__then_denied_naming_the_up
     assert not denied or "helm-kit upgrade" in reason
 
 
-# Red when, in a scratch copy, the `conversations` entry of `TOP_FOLDER_COMMANDS` is deleted: the 2 refused cases.
+# A write under conversations/ is refused, and a folder merely named conversations deeper in a module is not.
 @pytest.mark.parametrize(("tool", "target", "denied"), [
     ("Write", "conversations/Q-billing-0001/20261216T100000Z.md", True),
     ("Bash", "conversations/Q-billing-0001/20261216T100000Z.md", True),
@@ -265,9 +265,7 @@ def test_write__when_it_lands_under_conversations__then_denied_naming_the_comman
     assert not denied or all(named in reason for named in ("conversations/Q-billing-0001", "harness owner converse"))
 
 
-# Red when, in a scratch copy, the queue check in `target_refusal` is deleted: the 3 refused cases. The state folder is
-# outside `.harness/`, so the control-folder rule cannot answer for it. Taking guarded projects out of `chat_queues` turns the
-# `a guarded project's` case red.
+# The state folder lies outside `.harness/`, so only the queue check refuses a write there, in this project and in a guarded one.
 @pytest.mark.parametrize(("project_of", "tool", "target", "denied"), [
     ("own", "Write", "queue/3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7.reply.json", True),
     ("own", "Bash", "queue/3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7.reply.json", True),

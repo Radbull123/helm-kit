@@ -15,11 +15,11 @@ from kit.tests.conversation_runs import (
     KILLED_FILE,
     KILLED_LINE,
     LOCK_HELD_SECONDS,
-    MEMORY_RECORDS,
     NEWEST_FILE,
     NEWEST_STAMP,
     QUESTION_ID,
     QUESTION_TEXT,
+    QUOTED_FOLDER,
     RECORD_FILES,
     conversation_project,
     conversations_of,
@@ -31,17 +31,17 @@ from kit.tests.conversation_runs import (
     leave_killed_line,
     memory_of,
     memory_tree,
+    quoted_folder_project,
     read_memory_file,
 )
 from kit.tests.helm_kit_runs import git_lines
-from kit.tests.roadmap_runs import harness_project, memory_commit_count, run_harness
+from kit.tests.roadmap_runs import memory_commit_count, run_harness
 
 CLEAR_CALL = ["converse-clear", QUESTION_ID]
 HOST_EDIT = "a host edit\n"
 RECORD_FILE = RECORD_FILES[QUESTION_ID]
 NOTHING_COMMITTED = "nothing was committed"
 UNKNOWN_QUESTION_ID = "Q-billing-0099"
-QUOTED_FOLDER = "équipe billing"  # git quotes a non-ASCII name in plain output, and a space splits it
 
 
 @pytest.fixture
@@ -175,13 +175,12 @@ def test_converse_clear__when_the_record_is_not_in_the_memory__then_it_is_refuse
 
 
 def test_converse_clear__when_the_record_lies_in_a_folder_whose_name_git_quotes_and_splits__then_the_record_goes_back_to_head(tmp_path, git_environ):
-    memory_folder = f"{QUOTED_FOLDER}/"
-    project = harness_project(tmp_path, git_environ, {**{memory_folder + path: text for path, text in MEMORY_RECORDS.items()}, ".gitignore": ".lock\n"})
+    project, folder_environ = quoted_folder_project(tmp_path, git_environ)
     memory = memory_of(project) / QUOTED_FOLDER
     record = memory / RECORD_FILE
     committed_record = record.read_text()
     record.write_text(f"{committed_record.rstrip(chr(10))}\n\n## Conversations\n{KILLED_LINE}")
-    environ = {**git_environ, "HARNESS_MEMORY_ROOT": str(memory)}
+    environ = {**git_environ, **folder_environ}
 
     cleared = run_harness(project, environ, CLEAR_CALL)
 

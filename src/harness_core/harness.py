@@ -5012,7 +5012,8 @@ def conversation_file_of(memory: Memory, repo_root: Path, commit: PaneCommit) ->
     """The conversation file a turn's commit wrote, which names its conversation: the commit's `Record:` trailer holds the
     record's id, and a record can hold two conversations on one day."""
     folder = (memory.root / CONVERSATIONS_FOLDER).resolve().relative_to(repo_root)
-    return run_git(repo_root, "diff-tree", "--no-commit-id", "--name-only", "-r", commit.sha, "--", f"{folder}/").strip() or commit.sha
+    written = run_git(repo_root, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", commit.sha, "--", f"{folder}/").split("\0")[0]
+    return written or commit.sha
 
 
 def pane_write_words(memory: Memory, repo_root: Path, commit: PaneCommit, kind: str) -> str:
@@ -6005,8 +6006,8 @@ def appended_conversation_step(memory: Memory, record: RecordFile, request: Conv
 
 def conversation_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
     """The record's conversation files as `HEAD` holds them, oldest first (their names are UTC stamps)."""
-    listed = run_git(repo_root, "ls-tree", "--name-only", "HEAD", f"{conversation_folder_in_repo(memory, repo_root, record_id)}/").splitlines()
-    return sorted(conversation_folder(memory, record_id) / Path(name).name for name in listed)
+    listed = run_git(repo_root, "ls-tree", "-z", "--name-only", "HEAD", f"{conversation_folder_in_repo(memory, repo_root, record_id)}/").split("\0")
+    return sorted(conversation_folder(memory, record_id) / Path(name).name for name in listed if name)
 
 
 def committed_text(repo_root: Path, path: Path) -> str | None:

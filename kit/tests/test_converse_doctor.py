@@ -28,6 +28,7 @@ from kit.tests.conversation_runs import (
     leave_killed_file,
     leave_killed_line,
     memory_of,
+    quoted_folder_project,
 )
 from kit.tests.roadmap_runs import run_harness
 
@@ -87,7 +88,7 @@ def test_doctor__when_git_cannot_read_one_records_conversations__then_a_later_re
     later_leftover = memory_of(project) / f"conversations/{ESCALATION_ID}/{KILLED_STAMP}.md"
     later_leftover.parent.mkdir(parents=True)
     later_leftover.write_text(conversation_text(ESCALATION_ID))
-    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3" = "ls-tree" ] && [ "$6" = "conversations/{QUESTION_ID}/" ] && {{ {shim_body}; }}')
+    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3" = "ls-tree" ] && [ "$7" = "conversations/{QUESTION_ID}/" ] && {{ {shim_body}; }}')
 
     findings = conversation_findings(project, {**git_environ, **git_environment, "PATH": f"{shim}:{git_environ['PATH']}"})
 
@@ -95,6 +96,12 @@ def test_doctor__when_git_cannot_read_one_records_conversations__then_a_later_re
     for_the_question, for_the_escalation = sorted(findings, key=lambda line: QUESTION_ID not in line)
     assert for_the_question.startswith("PROBLEM ") and QUESTION_ID in for_the_question and reason in for_the_question
     assert for_the_escalation.startswith("PROBLEM ") and for_the_escalation.endswith(f"harness converse-clear {ESCALATION_ID}")
+
+
+def test_doctor__when_the_memory_lies_in_a_folder_whose_name_git_quotes_and_splits__then_a_sound_conversation_is_not_reported(tmp_path, git_environ):
+    project, folder_environ = quoted_folder_project(tmp_path, git_environ, conversations_of(QUESTION_ID, [NEWEST_STAMP]))
+
+    assert conversation_findings(project, {**git_environ, **folder_environ}) == []
 
 
 def test_doctor__when_a_killed_write_left_its_file_and_line__then_each_is_reported_with_the_command_that_clears_it(tmp_path, git_environ):

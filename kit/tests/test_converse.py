@@ -28,6 +28,7 @@ from kit.tests.conversation_runs import (
     OTHER_TURN_ID,
     QUESTION_ID,
     QUESTION_TEXT,
+    QUOTED_FOLDER,
     RECORD_FILES,
     STAMP_NAME,
     TITLE,
@@ -46,6 +47,7 @@ from kit.tests.conversation_runs import (
     leave_killed_line,
     memory_of,
     memory_tree,
+    quoted_folder_project,
     read_memory_file,
     record_project,
     record_tag,
@@ -231,6 +233,18 @@ def test_converse__when_a_turn_has_no_new_flag__then_one_block_is_appended_to_th
     memory = memory_of(project)
     assert git_lines(memory, git_environ, "show", "--name-only", "--format=", "HEAD") == [newest]
     assert git_lines(memory, git_environ, "log", "-1", "--format=%s") == [f"control-pane: {QUESTION_ID} conversation turn — {TITLE}"]
+
+
+def test_converse__when_the_memory_lies_in_a_folder_whose_name_git_quotes_and_splits__then_a_turn_is_appended_to_its_newest_conversation(tmp_path, git_environ):
+    project, folder_environ = quoted_folder_project(tmp_path, git_environ, conversations_of(QUESTION_ID, [NEWEST_STAMP]))
+    newest = memory_of(project) / QUOTED_FOLDER / NEWEST_FILE
+    newest_before = newest.read_text()
+    block = turn_block(OTHER_TURN_ID, owner_text="And the year after?")
+
+    written = run_converse(project, git_environ, QUESTION_ID, block, turn_id=OTHER_TURN_ID, command_environ=folder_environ)
+
+    assert (written.result.exit_code, written.status) == (0, "written"), written
+    assert newest.read_text() == newest_before + block
 
 
 TWO_BYTE_CHARACTER = "я"
@@ -534,6 +548,7 @@ def leave_deleted_conversation(project: Path) -> None:
         pytest.param(leave_killed_line, {RECORD_FILES[QUESTION_ID]: HEADING_WITH_TRAILING_SPACE}, NEW, id="an uncommitted line when the record's heading ends in a space"),
         pytest.param(leave_killed_block, conversations_of(QUESTION_ID, [NEWEST_STAMP]), {}, id="an uncommitted block in a tracked conversation"),
         pytest.param(leave_deleted_conversation, conversations_of(QUESTION_ID, [NEWEST_STAMP]), {}, id="a tracked conversation gone from the disk"),
+        pytest.param(leave_killed_file, conversations_of(QUESTION_ID, [NEWEST_STAMP]), {"turn_id": stamp_turn_id(NEWEST_STAMP)}, id="a turn already in HEAD, which is not reported written"),
     ],
 )
 def test_converse__when_a_killed_write_left_bytes_behind__then_it_is_refused_naming_harness_doctor_and_nothing_is_touched(
@@ -543,7 +558,7 @@ def test_converse__when_a_killed_write_left_bytes_behind__then_it_is_refused_nam
     leftover(project)
     tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
 
-    refused = run_converse(project, git_environ, QUESTION_ID, BLOCK, **call)  # the very turn the killed write held
+    refused = run_converse(project, git_environ, QUESTION_ID, turn_block(call.get("turn_id", TURN_ID)), **call)  # a turn the killed write held, or one HEAD already holds
 
     assert (refused.result.exit_code, refused.status, refused.reason) == (1, "refused", UNFINISHED_WRITE), refused
     assert memory_tree(project) == tree_before
