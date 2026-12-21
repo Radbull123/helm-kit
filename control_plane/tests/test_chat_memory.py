@@ -11,8 +11,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from claude_agent_sdk import CLINotFoundError, ResultMessage, SystemMessage
 
-from control_plane.tests.chat_runs import (ANSWER, FAIL_FIRST_COMMIT, FOLLOW_UP, INIT_ONLY, QUESTION, SLOW_COMMIT, CliChat, ScriptedAgent,
+from control_plane.tests.chat_runs import (ANSWER, FAIL_FIRST_COMMIT, FOLLOW_UP, INIT_ONLY, QUESTION, SDK_SESSION, SLOW_COMMIT, CliChat, ScriptedAgent,
                                            ScriptedChatClient, ScriptedConverseRunner, answered_with, blocks_in_head, chat_page, cli_chat, conversation_files_in_head, head_text,
                                            running_worker, scripted_sdk, shim_pids, wrapped_cli, wrapped_runner)  # noqa: F401 - fixtures register by being imported
 from control_plane.tests.control_plane_runs import wait_until
@@ -264,3 +265,35 @@ def test_chat_turn__when_the_session_wedges_in_time__then_the_turn_is_written_st
     written = reply.json()
     assert (reply.status_code, written["status"], written["reason"], line.get("status"), line.get("duration_ms", WEDGED_API_WAITS_MS) < WEDGED_API_WAITS_MS,
             follow_up.json()["status"]) == (200, "stopped", STOPPED_SENTENCE, "stopped", True, "answered")
+
+
+COULD_NOT_RUN = "the chat session could not run; tell Helm"  # written out, so a changed sentence goes red here
+TOOLS_OFFERED = "the chat session was offered tools it must not have; tell Helm"
+LOGIN_FIX = ("claude auth login", ".harness/chat-claude")
+OFFERED_ANSWER = "An answer the session must not keep."
+LOGIN_REFUSED = [SystemMessage(subtype="init", data={"tools": []}),
+                 ResultMessage(subtype="success", duration_ms=1, duration_api_ms=1, is_error=True, num_turns=1, session_id=SDK_SESSION,
+                               api_error_status=401)]
+
+
+@pytest.mark.parametrize(("sdk", "says", "never"), [
+    pytest.param(scripted_sdk(LOGIN_REFUSED), LOGIN_FIX, (), id="a login the API refuses"),
+    pytest.param(scripted_sdk([], connect_error=CLINotFoundError()), (COULD_NOT_RUN,), (), id="a session that cannot start"),
+    pytest.param(scripted_sdk(answered_with(OFFERED_ANSWER, tools=["Bash"])), (TOOLS_OFFERED,), (OFFERED_ANSWER,), id="an init that lists a tool"),
+])
+def test_chat_turn__when_the_session_ends_in_an_error__then_it_is_written_failed_with_its_sentence_and_no_absolute_path(
+    cli_chat, running_worker, sdk, says, never
+):
+    chat_dir = cli_chat.locations.state_dir / CHAT_FOLDER
+    running_worker(chat_dir, sdk)
+    wait_until((chat_dir / "worker.alive").exists, HEARTBEAT_SECONDS, "the worker's first heartbeat")
+    clock = MovableClock()
+    agent = HostWorkerAgent(chat_dir, deadline_seconds=API_WAITS_SECONDS)
+
+    reply = chat_page(cli_chat.app(agent, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+
+    written = reply.json()
+    block = head_text(cli_chat, written["conversation"]["path"])
+    assert (reply.status_code, written["status"], all(part in block for part in says), any(text in block for text in never)) == (
+        200, "failed", True, False)
+    assert str(cli_chat.project) not in block

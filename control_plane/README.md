@@ -247,6 +247,12 @@ owner key.
   while it waited for the worker, it still writes `<turn>.reply.json`, holding the session's answer; nobody reads it, and it stays in the queue until the worker next starts
   and clears the folder.
 - A turn its session does not finish in 120 seconds is interrupted and written stopped: the session did not answer within 120 seconds; send again.
+- A turn whose session ends in an error is written `failed`, with one of these sentences:
+  - a missing or expired login: `the chat's Claude login is missing or expired; in the project folder run CLAUDE_CONFIG_DIR="$(pwd -P)/.harness/chat-claude" claude auth login, then send again`;
+  - a session that cannot start, or that raises any error the others do not name: `the chat session could not run; tell Helm`. The
+    worker goes on to the next turn;
+  - a session whose `init` message lists any tool, its answer discarded: `the chat session was offered tools it must not have; tell Helm`;
+  - any other error result: `the model ended the turn with an error; send again`.
 - It logs one JSON line per turn to `<state>/control-pane/chat/worker.log`, the last 1000 kept: `at`, `turn_id`, `status`,
   `offered_tools` (the tools the session's `init` message listed), `model`, `duration_ms`. Never your words or the reply.
 

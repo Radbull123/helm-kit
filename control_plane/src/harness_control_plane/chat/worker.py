@@ -17,7 +17,7 @@ from intake.config import forbidden_credentials_present
 from pydantic import ValidationError
 
 from harness_control_plane.chat.queue import CHAT_FOLDER, HEARTBEAT_FILE, QUEUE_FOLDER, TURN_SUFFIX, reply_file, write_whole
-from harness_control_plane.chat.session import CHAT_MODEL, ChatClientFactory, chat_options, run_turn, system_prompt
+from harness_control_plane.chat.session import CHAT_MODEL, COULD_NOT_RUN, ChatClientFactory, chat_options, failed, run_turn, system_prompt
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import utc_text
@@ -95,7 +95,13 @@ async def answer(turn: TurnInput, chat_dir: Path, options: ClaudeAgentOptions, c
                  deadline_seconds: float) -> None:
     """The log line is written before the reply, so the API never reads a reply its line is missing for."""
     started = time.monotonic()
-    ending = await run_turn(client_factory, options, turn, deadline_seconds)
+    try:
+        ending = await run_turn(client_factory, options, turn, deadline_seconds)
+    except Exception:  # ClaudeSDKError, or anything else a session raises: that turn fails, and the loop goes on to the next
+        running = asyncio.current_task()
+        if running is not None and running.cancelling():
+            raise  # an error raised while the worker stops, by a disconnect say, must not turn the stop into a failed turn
+        ending = failed(COULD_NOT_RUN, [])
     line = TurnLogLine(at=utc_text(time.time()), turn_id=turn.turn_id, status=ending.outcome.status, offered_tools=ending.offered_tools,
                        model=options.model or CHAT_MODEL, duration_ms=round((time.monotonic() - started) * MILLISECONDS_PER_SECOND))
     await asyncio.to_thread(logged, chat_dir, line)

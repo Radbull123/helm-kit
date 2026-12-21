@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Protocol
 
-from claude_agent_sdk import AssistantMessage, CLIConnectionError, ClaudeAgentOptions, Message, SystemMessage, TextBlock
+from claude_agent_sdk import AssistantMessage, CLIConnectionError, ClaudeAgentOptions, Message, ResultMessage, SystemMessage, TextBlock
 
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.chat_port import NO_ANSWER_IN_TIME, ChatOutcome, TurnInput
@@ -22,6 +22,14 @@ ROLE_TEXT = Path(__file__).with_name("prompt.md")
 INIT_SUBTYPE = "init"
 NO_CONVERSATION_YET = "(none yet)"
 DRAIN_SECONDS = 5.0
+LOGIN_FAILED = ("the chat's Claude login is missing or expired; in the project folder run "
+                'CLAUDE_CONFIG_DIR="$(pwd -P)/.harness/chat-claude" claude auth login, then send again')
+COULD_NOT_RUN = "the chat session could not run; tell Helm"
+TOOLS_OFFERED = "the chat session was offered tools it must not have; tell Helm"
+MODEL_ERROR = "the model ended the turn with an error; send again"
+SUCCESS = "success"
+AUTHENTICATION_FAILED = "authentication_failed"
+LOGIN_STATUSES = frozenset({401, 403})
 
 
 def chat_options(chat_claude_dir: Path, system_prompt: str) -> ClaudeAgentOptions:
@@ -66,15 +74,36 @@ def user_message(turn: TurnInput) -> str:
             f"The owner now says:\n\n{turn.owner_text}")
 
 
+def failed(sentence: str, offered: list[str]) -> TurnEnding:
+    return TurnEnding(outcome=ChatOutcome(status="failed", reason=sentence), offered_tools=offered)
+
+
+def ended(result: ResultMessage, text: str, login_failed: bool, offered: list[str]) -> TurnEnding:
+    """The login's sentence names the folder relative to the project, so no absolute path reaches memory."""
+    if login_failed or result.api_error_status in LOGIN_STATUSES:
+        return failed(LOGIN_FAILED, offered)
+    if result.is_error or result.subtype != SUCCESS:
+        return failed(MODEL_ERROR, offered)
+    return TurnEnding(outcome=ChatOutcome(status="answered", text=text or result.result or ""), offered_tools=offered)
+
+
 async def collected(client: ChatClient) -> TurnEnding:
+    """The `init` check detects a tool an endpoint policy or an SDK change offered and keeps that turn's answer out of memory; it
+    cannot stop a tool the CLI ran before `init` was read."""
     texts: list[str] = []
     offered: list[str] = []
+    login_failed = False
     async for message in client.receive_response():
         if isinstance(message, SystemMessage) and message.subtype == INIT_SUBTYPE:
             offered = list(message.data.get("tools") or [])
+            if offered:
+                return failed(TOOLS_OFFERED, offered)
         elif isinstance(message, AssistantMessage):
+            login_failed = login_failed or message.error == AUTHENTICATION_FAILED
             texts += [block.text for block in message.content if isinstance(block, TextBlock)]
-    return TurnEnding(outcome=ChatOutcome(status="answered", text="".join(texts)), offered_tools=offered)
+        elif isinstance(message, ResultMessage):
+            return ended(message, "".join(texts), login_failed, offered)
+    return failed(COULD_NOT_RUN, offered)
 
 
 async def drained(client: ChatClient) -> None:

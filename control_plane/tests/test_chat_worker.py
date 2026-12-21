@@ -11,11 +11,13 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKError
 
-from control_plane.tests.chat_runs import (ANSWER, QUESTION, ScriptedConverseRunner, answered_with, chat_app, chat_page, memory_head,
+from control_plane.tests.chat_runs import (ANSWER, QUESTION, INIT_ONLY, ScriptedChatClient, ScriptedConverseRunner, answered_with, chat_app, chat_page, memory_head,
                                            running_worker, scripted_sdk, turn_on)  # noqa: F401 - a fixture registers by being imported
 from control_plane.tests.control_plane_runs import PUBLIC_PORT, stop_in_session, wait_until
 from control_plane.tests.loop_runs import eventually, in_own_loop
@@ -23,7 +25,9 @@ from control_plane.tests.owner_memory import OWNER_QUESTION
 from control_plane.tests.owner_runs import (HOLD_SECONDS, MovableClock, attempt_results, owner_key_set,  # noqa: F401 - fixtures register by being imported
                                             owner_project)
 from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
-from harness_control_plane.chat.queue import CHAT_FOLDER, REPLY_SUFFIX
+from harness_control_plane.chat.queue import CHAT_FOLDER, QUEUE_FOLDER, REPLY_SUFFIX
+from harness_control_plane.chat.session import ChatClient, chat_options
+from harness_control_plane.chat.worker import WORKER_DEADLINE_SECONDS, answer
 from harness_control_plane.memory.reader import CachedIndexReader
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import AttemptLog
@@ -244,3 +248,45 @@ def test_chat_turn__when_its_hand_off_is_cancelled__then_no_file_stays_in_the_qu
         return sorted(queue.iterdir())
 
     assert (in_own_loop(scenario()), runner.calls, attempt_results(owner_project)[-1:]) == ([], [], ["stopped"])
+
+
+COULD_NOT_RUN = "the chat session could not run; tell Helm"  # written out, so a changed sentence goes red here
+NEXT_TURN = TURN.model_copy(update={"turn_id": "9b8a7c6d5e4f40312a1b2c3d4e5f6a7b"})
+
+
+def raises_then_answers(error: Exception) -> Callable[[ClaudeAgentOptions], ChatClient]:
+    """The first turn's client raises at connect, as an SDK error or a bug below the SDK would; every later client answers."""
+    failing = iter([ScriptedChatClient([], connect_error=error)])
+    return lambda options: next(failing, None) or ScriptedChatClient(answered_with(ANSWER))
+
+
+@pytest.mark.parametrize("error", [ClaudeSDKError("an SDK error none of its four names"), RuntimeError("a bug below the SDK")],
+                         ids=["an SDK error", "any other error"])
+def test_chat_worker__when_a_session_raises_an_error_no_ending_names__then_that_turn_fails_and_the_next_is_answered(
+    tmp_path, running_worker, error
+):
+    chat_dir = tmp_path / "state" / CHAT_FOLDER
+    running_worker(chat_dir, raises_then_answers(error))
+
+    first = handed_over(chat_dir, TURN)
+    second = handed_over(chat_dir, NEXT_TURN)
+
+    assert ((first.status, first.reason), (second.status, second.text)) == (("failed", COULD_NOT_RUN), ("answered", ANSWER))
+
+
+def test_chat_worker__when_it_is_stopped_while_a_session_s_disconnect_fails__then_it_stops_and_answers_nothing_for_that_turn(tmp_path):
+    chat_dir = tmp_path / "state" / CHAT_FOLDER
+    (chat_dir / QUEUE_FOLDER).mkdir(parents=True)
+    client = ScriptedChatClient(INIT_ONLY, hangs=True, disconnect_error=RuntimeError("the session's pipe is already closed"))
+    options = chat_options(chat_dir / "chat-claude", "the chat's role")
+
+    async def scenario() -> None:
+        answering = asyncio.create_task(answer(TURN, chat_dir, options, lambda chosen: client, WORKER_DEADLINE_SECONDS))
+        await eventually(lambda: client.interrupted is not None, HOLD_SECONDS, "the session connected")
+        answering.cancel()
+        with contextlib.suppress(asyncio.CancelledError, RuntimeError):
+            await answering
+
+    in_own_loop(scenario())
+
+    assert (sorted((chat_dir / QUEUE_FOLDER).iterdir()), (chat_dir / "worker.log").exists()) == ([], False)

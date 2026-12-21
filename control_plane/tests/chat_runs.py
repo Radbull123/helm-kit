@@ -196,10 +196,12 @@ class ScriptedChatClient:
     """Stands in for ClaudeSDKClient above the SDK boundary, which test_chat_live.py crosses: one stream per turn, of the SDK's own
     message types. One that hangs sends nothing more until it is interrupted, then ends the turn as the CLI does."""
 
-    def __init__(self, messages: list[Message], hangs: bool = False, connect_error: Exception | None = None) -> None:
+    def __init__(self, messages: list[Message], hangs: bool = False, connect_error: Exception | None = None,
+                 disconnect_error: Exception | None = None) -> None:
         self.messages = messages
         self.hangs = hangs
         self.connect_error = connect_error
+        self.disconnect_error = disconnect_error
         self.next_message = 0
         self.interrupted: asyncio.Event | None = None
         self.connected = False
@@ -232,8 +234,11 @@ class ScriptedChatClient:
             self.interrupted.set()
 
     async def disconnect(self) -> None:
-        """A scripted client holds no child to stop, and as the SDK's does, forgets its connection."""
+        """A scripted client holds no child to stop, and as the SDK's does, forgets its connection; one given a disconnect error
+        raises it, as a CLI whose pipe already closed does."""
         self.connected = False
+        if self.disconnect_error is not None:
+            raise self.disconnect_error
 
 
 def scripted_sdk(messages: list[Message], hangs: bool = False,
