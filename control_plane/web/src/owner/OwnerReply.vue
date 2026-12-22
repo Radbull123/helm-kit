@@ -96,7 +96,9 @@ async function previewChoice(choice: ReplyChoice): Promise<void> {
     noteRefusal(result.problem);
     return;
   }
-  step.value = { name: 'confirm', fields, confirm: result.value.confirm, rows: previewRows(shown, choice, result.value.result) };
+  // A card shows only the title and the plain line, so its confirm step gives the statement itself, as read with the tag that is posted.
+  const statementRows: readonly ConfirmRow[] = props.compact ? [{ name: 'You decide on', value: shown.bound_text }] : [];
+  step.value = { name: 'confirm', fields, confirm: result.value.confirm, rows: [...statementRows, ...previewRows(shown, choice, result.value.result)] };
 }
 
 function previewApprove(): void {

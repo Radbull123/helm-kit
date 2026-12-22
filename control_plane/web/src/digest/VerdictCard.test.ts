@@ -18,11 +18,12 @@ const DAY_READ = 'GET /api/digests/{day}';
 const TARGET_READ = 'GET /api/owner/targets/{record_id}';
 const FIRST_ID = 'D-CTO-9001';
 const FIRST_LINE = 'Helm chose yearly numbers, from your rule on receipts.';
+const STATEMENT = 'Number the invoices from 1 again each January.';  // the decision's own words, which its card does not show
 const FIRST_SOURCE = 'D-CTO-9001 · answers Q-billing-9001 · from your precedent D-T-9001';
 const MARKER = '[inferred: D-T-9001]';
 const SECOND = { id: 'D-CTO-9002', title: 'Keep receipts for a year', line: 'Helm chose one year.', question: null, precedents: [], marker: null };
 const WORDS = 'Two years.';
-const TARGET = ok({ type: 'decision', id: FIRST_ID, bound_id: FIRST_ID, bound_kind: 'decision', bound_section: 'Decision', bound_text: FIRST_LINE,
+const TARGET = ok({ type: 'decision', id: FIRST_ID, bound_id: FIRST_ID, bound_kind: 'decision', bound_section: 'Decision', bound_text: STATEMENT,
   rec_tag: 'rec:dd0a9124', digest_day: DAY.day, recommends: true, verdict: true } satisfies ReplyTargetReply);
 const PREVIEWED = ok({ result: { ...WRITTEN_CHANGE, status: 'preview', preview: { statement: WORDS, answer: '', files: [], source: '' } }, confirm: 'a-confirm-token' } satisfies PreviewReply);
 
@@ -59,6 +60,17 @@ test.each<[string, Readonly<Record<string, ScriptedReply>>, string]>([
   const { cardOf } = await openDay(DAY.waiting, scripted);
 
   expect([cardOf(FIRST_ID).text(), cardOf(FIRST_ID).findAll('button').length]).toEqual([expect.stringContaining(says), 0]);
+});
+
+test.each<[string, readonly string[]]>([['✓ ok', []], ['✕ no, the answer is…', ['Preview']], ['Narrow it…', ['Preview']]])(
+  'verdictCard__when_%s_is_previewed__then_the_confirm_step_shows_the_statement_the_verdict_binds_to', async (button, preview) => {
+  const { cardOf } = await openDay(DAY.waiting);
+  await press(cardOf(FIRST_ID), button);
+  for (const box of cardOf(FIRST_ID).findAll('textarea')) await box.setValue(WORDS);  // ok opens none
+
+  await press(cardOf(FIRST_ID), ...preview);
+
+  expect(cardOf(FIRST_ID).get('dl').text()).toContain(STATEMENT);
 });
 
 test.each([['written', ok(WRITTEN_CHANGE), 'Written'], ['not answered', NO_ANSWER, 'Outcome unknown']])(
