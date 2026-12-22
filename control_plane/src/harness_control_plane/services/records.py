@@ -137,7 +137,7 @@ class RecordElsewhere(FrozenModel):
 class RecordService:
     """A record, a list of records or the memory read, each answered from one snapshot."""
 
-    def __init__(self, reader: MemoryReader, memory_name: str, checklists: ChecklistReader, threads: ThreadReader | None = None) -> None:
+    def __init__(self, reader: MemoryReader, memory_name: str, checklists: ChecklistReader, threads: ThreadReader) -> None:
         self.reader = reader
         self.memory_name = memory_name
         self.checklists = checklists
