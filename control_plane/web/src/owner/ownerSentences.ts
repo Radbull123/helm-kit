@@ -16,6 +16,8 @@ export const CODE_EXAMPLE = '7R2K-9DPA-M4QX-H1TB';
 const SPENT_CODE_LINE = 'This code was used or has expired: run harness web unlock again.';
 const RELOAD_LINE = 'The Control Plane could not read this request. Reload the page and try again.';
 const NOTHING_WRITTEN_LINE = 'Nothing was written.';
+// How the CLI's reason says its commit may have landed (git failed after the memory's head moved); such a reason is shown as it is.
+const MAY_BE_WRITTEN_MARK = 'may be written';
 export const NO_ANSWER_LINE = "The Control Plane did not answer, so nothing is known about this attempt. Open this item's page to see its state.";
 const LOGIN_NO_ANSWER_LINE = 'The Control Plane did not answer, so nothing is known about this attempt. Reload the page to see whether you are unlocked.';
 export const NO_ANSWER_HEADING = 'Outcome unknown';
@@ -54,7 +56,10 @@ function gateSentences(ownerOrigin: string): Readonly<Record<GateReason, string>
 export function refusalSentence(problem: ApiProblem, ownerOrigin: string): string {
   if (problem.kind === 'server-down') return NO_ANSWER_LINE;
   if (problem.kind !== 'refused' || problem.reason === undefined) return problemSentence(problem);
-  if (problem.reason === 'cli') return `${problem.detail ?? ''} ${NOTHING_WRITTEN_LINE}`.trim();
+  if (problem.reason === 'cli') {
+    const detail = problem.detail ?? '';
+    return detail.includes(MAY_BE_WRITTEN_MARK) ? detail : `${detail} ${NOTHING_WRITTEN_LINE}`.trim();
+  }
   const sentences: Readonly<Record<string, string>> = gateSentences(ownerOrigin);
   const known = Object.hasOwn(sentences, problem.reason) ? sentences[problem.reason] : undefined;
   return known ?? problemSentence(problem);

@@ -149,12 +149,14 @@ def memory_git(project: Path, git_environ: dict[str, str], *arguments: str) -> s
 def test_change__when_the_real_cli_writes_it__then_memory_holds_the_status_in_one_control_pane_commit(tmp_path, git_environ, monkeypatch, owner_key_set):
     project, client, clock = real_cli_client(tmp_path, git_environ, monkeypatch, "in_progress")
     login = log_in(client, clock.now)
+    head_before = memory_git(project, git_environ, "rev-parse", "HEAD").strip()
 
     reply = post_form(client, CHANGES, change_fields(login.csrf), login.headers())
 
     feature = json.loads((project / MEMORY_FOLDER / ROADMAP_FILE).read_text())["features"][0]
     message = memory_git(project, git_environ, "log", "-1", "--format=%B").splitlines()
     assert (reply.status_code, reply.json().get("status"), feature["status"]) == (200, "written", "done"), reply.text
+    assert memory_git(project, git_environ, "rev-list", "--count", f"{head_before}..HEAD").strip() == "1"
     assert message[0] == f"{MODULE}: {FEATURE} status — in_progress → done"  # contract §7.2: the subject a pane write is known by
     assert {"Channel: control-pane", "Status: in_progress → done", f"Record: {ROADMAP_FILE}#{FEATURE}"} <= set(message)
 
@@ -170,7 +172,6 @@ def test_change__when_the_feature_moved_since_the_page_loaded__then_the_real_cli
 
     assert (refused.status_code, refused.json().get("refusal"), refused.json().get("current_status")) == (409, "stale", "blocked"), refused.text
     assert memory_git(project, git_environ, "rev-parse", "HEAD") == head_before
-
 
 
 def test_change__when_the_real_cli_cannot_tell_whether_its_commit_landed__then_the_reply_names_no_status_and_says_it_may_be_written(

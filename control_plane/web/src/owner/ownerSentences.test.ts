@@ -50,3 +50,13 @@ test.each<[string, ReplyResult<CliResult>, string, boolean]>([
   const line = moveLine(MOVE, outcome, OWNER_ORIGIN);
   expect({ carried: line.text.includes(carries), alert: line.alert }).toEqual({ carried: true, alert });
 });
+
+// The real CLI's reply when git failed after its status commit may have landed, word for word.
+const STATUS_MAY_BE_WRITTEN = "the status commit failed: git commit exited with -9; the memory's head moved, so the status may be written; "
+  + 'reload the page to see the status now';
+
+test('moveLine__when_the_cli_says_the_status_may_be_written__then_its_line_never_says_nothing_was_written', () => {
+  const line = moveLine(MOVE, refusedMove(409, { reason: 'cli', detail: STATUS_MAY_BE_WRITTEN, refusal: 'other' }), OWNER_ORIGIN);
+  expect({ mayBeWritten: line.text.includes('the status may be written'), nothingWritten: line.text.includes('Nothing was written'), alert: line.alert })
+    .toEqual({ mayBeWritten: true, nothingWritten: false, alert: true });
+});
