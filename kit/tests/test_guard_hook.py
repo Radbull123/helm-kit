@@ -11,11 +11,15 @@ import shutil
 import pytest
 
 from kit.tests.hook_runs import (
+    DEFAULT_STATE_FOLDER,
+    HELM_AGENT,
     HELM_SESSION_ID,
+    LEAD_AGENT,
     MEMORY_FOLDER,
     ROLE_FILE_NAME,
     denial,
     installed_project,
+    main_agent_fields,
     project_layout,
     run_hook,
     template_entries,
@@ -23,7 +27,7 @@ from kit.tests.hook_runs import (
 )
 
 GUARD_HOOK = "memory_guard.py"
-HELM_ONLY_COMMAND = "harness decide helm --statement x"
+HELM_ONLY_COMMAND = "harness answer Q-billing-0001 --answer x"
 GUARD_MATCHER = "Write|Edit|MultiEdit|NotebookEdit|Bash"
 STATE_FOLDER = "helm-state"
 TEAM_ROLE = "team:billing"
@@ -136,6 +140,38 @@ def test_helm_only_command__when_not_run_by_helms_main_thread__then_denied_namin
     assert not denied or "harness ask" in reason
 
 
+# Red when `decide` returns to the Helm-only list (the lead's case), or a name leaves that list (its own case).
+@pytest.mark.parametrize(("command", "session_id", "agent_type", "denied"), [
+    ("harness decide billing --statement x", "s1", None, False),
+    ("harness decide billing --statement x", HELM_SESSION_ID, "helm:helm", False),
+    ("harness answer Q-billing-0001 --answer x", "s1", None, True),
+    ("harness claim Q-billing-0001", "s1", None, True),
+    ("harness escalate billing --question Q-billing-0001", "s1", None, True),
+    ("harness recategorise D-T-0001 --category process", "s1", None, True),
+    ("harness verdict D-CTO-0001 ok", "s1", None, True),
+    ("harness digest build", "s1", None, True),
+], ids=["a lead decides", "Helm decides", "answer", "claim", "escalate", "recategorise", "verdict", "digest"])
+def test_record_command__when_a_main_session_runs_it__then_a_lead_gets_decide_alone(hook_project, git_environ, command, session_id, agent_type, denied):
+    call = bash(hook_project, command, session_id=session_id)
+    if agent_type:
+        call["agent_type"] = agent_type
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
+    assert (reason is not None) is denied
+    assert not denied or "only Helm's main thread" in reason
+
+
+# Red when the `agent_id` check on `decide` is deleted: all three. Reading no substitution body turns the last one red.
+@pytest.mark.parametrize(("command", "session_id"), [
+    ("harness decide billing --statement x", "s1"),
+    ("harness decide billing --statement x", HELM_SESSION_ID),
+    ('echo "$(harness decide billing --statement x)"', "s1"),
+], ids=["a lead's sub-agent", "Helm's sub-agent", "inside a substitution"])
+def test_decide__when_a_sub_agent_runs_it__then_denied_naming_the_lead(hook_project, git_environ, command, session_id):
+    call = bash(hook_project, command, session_id=session_id, agent_id="a1")
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
+    assert reason is not None and "Report the decision to your lead" in reason
+
+
 # Red when, in a scratch copy, `harness_calls` reads only the command itself, not `nested_shell_commands`: the 10
 # refused cases not typed plainly. Reading no substitution body turns the last four of them red.
 @over_wrappers
@@ -230,16 +266,22 @@ def test_file_tool__when_its_path_holds_a_character_no_path_can_hold__then_denie
     assert reason is not None and named in reason
 
 
-# Red when, in a scratch copy, R3 is deleted: the 2 refused cases.
-@pytest.mark.parametrize(("command", "denied"), [
-    ("HARNESS_ROLE=team:ops harness status helm", True),
-    ("export HARNESS_ROLE=team:ops", True),
-    ('echo "$HARNESS_ROLE"', False),
-], ids=["assignment", "export", "reading it"])
-def test_role_variable__when_a_command_sets_it__then_denied(hook_project, git_environ, command, denied):
+# Red when, in a scratch copy, R3 is deleted: the 6 refused cases. A name that leaves the pattern turns its own
+# cases red.
+@pytest.mark.parametrize(("command", "variable"), [
+    ("HARNESS_ROLE=team:ops harness status helm", "HARNESS_ROLE"),
+    ("export HARNESS_ROLE=team:ops", "HARNESS_ROLE"),
+    ("CLAUDE_CODE_SESSION_ID=$(cat id.txt) harness decide billing --statement x", "CLAUDE_CODE_SESSION_ID"),
+    ("export CLAUDE_CODE_SESSION_ID=x", "CLAUDE_CODE_SESSION_ID"),
+    ('echo "$(CLAUDE_CODE_SESSION_ID=x harness status helm)"', "CLAUDE_CODE_SESSION_ID"),
+    ("unset CLAUDECODE", "CLAUDECODE"),
+    ('echo "$HARNESS_ROLE $CLAUDE_CODE_SESSION_ID $CLAUDECODE"', None),
+], ids=["assignment", "export", "the session id in front", "export the session id", "the session id in a substitution",
+        "unset the mark", "reading them"])
+def test_session_variable__when_a_command_sets_it__then_denied_naming_it(hook_project, git_environ, command, variable):
     reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), git_environ))
-    assert (reason is not None) is denied
-    assert not denied or "HARNESS_ROLE" in reason
+    assert (reason is not None) is (variable is not None)
+    assert variable is None or f"may not set {variable};" in reason
 
 
 # Red when, in a scratch copy, R14 is deleted: the 2 refused cases.
@@ -317,13 +359,14 @@ def test_any_call__when_the_project_settings_are_broken__then_denied_naming_the_
 
 
 # Red when, in a scratch copy, `memory_guard`'s fallback is deleted (`return fallback_helm_only_refusal(…)` becomes
-# `return None`): the 11 refused cases. The fallback reading only the command itself turns 8 of the 10 wrapped ones
-# red; the two process substitutions pin, adding no coverage, since the fallback reads every word of a segment.
+# `return None`): the 22 refused cases. The fallback reading only the command itself turns 16 of the 20 wrapped ones
+# red; the four process substitution cases pin, adding no coverage, since the fallback reads every word of a segment.
 @over_wrappers
 @pytest.mark.parametrize(("command", "denied"), [
     (HELM_ONLY_COMMAND, True),
+    ("harness decide billing --statement x", True),
     ("harness status helm", False),
-], ids=["a Helm-only command", "any other command"])
+], ids=["a Helm-only command", "decide", "any other command"])
 def test_helm_only_command__when_the_role_guard_cannot_load__then_denied_even_to_helm(hook_project, git_environ, wrapper, command, denied):
     (hook_project / "harness" / "hooks" / "role_guard.py").unlink()
     call = bash(hook_project, wrapper.format(command=command), session_id=HELM_SESSION_ID)
@@ -408,3 +451,21 @@ def test_write__when_it_lands_in_the_chat_queue__then_denied_naming_the_path(tmp
     reason = denial(run_hook(project, GUARD_HOOK, call, git_environ))
     assert (reason is not None) is denied
     assert not denied or all(named in reason for named in (path.name, "chat's queue"))
+
+
+# Red when, in a scratch copy, the sub-agent check of `decide` also reads `agent_type` (the first case), when
+# `is_helm_main_thread` also refuses a payload that holds it (the `new id recorded` case), or takes an agent's name in
+# place of the recorded id (the last case).
+@pytest.mark.parametrize(("command", "session_id", "recorded_id", "agent", "denied"), [
+    ("harness decide billing --statement x", "s1", HELM_SESSION_ID, LEAD_AGENT, False),
+    (HELM_ONLY_COMMAND, "after-clear", "after-clear", HELM_AGENT, False),
+    (HELM_ONLY_COMMAND, "after-clear", HELM_SESSION_ID, HELM_AGENT, True),
+], ids=["the lead agent runs decide", "after a clear, the new id recorded", "after a clear, the old id recorded"])
+def test_harness_call__when_a_main_session_agent_makes_it__then_it_is_judged_as_a_plain_main_thread(
+    hook_project, git_environ, command, session_id, recorded_id, agent, denied
+):
+    (hook_project / DEFAULT_STATE_FOLDER / ROLE_FILE_NAME).write_text(recorded_id + "\n")
+    call = {**bash(hook_project, command, session_id=session_id), **main_agent_fields(agent)}
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
+    assert (reason is not None) is denied
+    assert not denied or "harness ask" in reason

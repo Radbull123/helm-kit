@@ -2,7 +2,7 @@
 read a session transcript and a record file. Runs on Python 3.9+.
 
 Helm's main thread is the session whose FULL session id is the whole content of the project's <state>/helm-session-id
-(written once by the lead at install) and whose hook input carries no agent_id. A sub-agent of Helm carries an agent_id and is never Helm. A missing, unreadable or non-matching file means
+(written by the owner's `!` line at a first start and after `/clear`) and whose hook input carries no agent_id. A sub-agent of Helm carries an agent_id and is never Helm. A missing, unreadable or non-matching file means
 the session is not Helm: no ritual reminder, no PreCompact list, no Stop check (fail safe). HARNESS_ROLE plays no part.
 The role file and record files are read only when they are regular files, opened without blocking, so a FIFO or
 device planted in their place can never hang a hook.

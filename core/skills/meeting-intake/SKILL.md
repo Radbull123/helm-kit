@@ -30,7 +30,7 @@ The meeting tool's and Claude's summaries are only an index: they mis-attribute 
 
 A row for another module than the lead's (for example a row about module `search` in a `billing` run) is listed for the lead, not written, unless the runner is Helm.
 
-**`decide` rows are Helm's.** Only Helm's session runs `decide`, and Helm records a meeting row only after its ritual check: `validate`, then the words fetched from the meeting source at that time and speaker. A module lead never records one, and never retries a `decide` that the role guard refused. The lead lists each decide row for Helm with the words, the speaker and `$DUMP#<hh:mm:ss>`, and sets its `record`: `held (Helm records)` for a product decider's row (the form `validate` and `held` accept), `pending (Helm)` for any other.
+**`decide` rows are Helm's.** Only Helm records a meeting row, and only after its ritual check: `validate`, then the words fetched from the meeting source at that time and speaker. A module lead never records one, and never retries a `decide` that was refused. The lead lists each decide row for Helm with the words, the speaker and `$DUMP#<hh:mm:ss>`, and sets its `record`: `held (Helm records)` for a product decider's row (the form `validate` and `held` accept), `pending (Helm)` for any other.
 
 Questions go up the chain: a sub-agent sends them to its lead, never to the owner. Only the lead asks, and the owner sees questions only through the lead. Never message the owner or anyone else from this skill.
 
@@ -120,7 +120,7 @@ The three `decide` rows below (the owner's decision, a product decider's decisio
 - `python3 $MI held --memory $MEM $DUMP/intake-routing.json` lists every held row with its source (`$DUMP#<hh:mm:ss>`), its row key (`intake-row:$DUMP#<hash of speaker, start and quote>`) and `pending`, or `recorded <D-P id>` once a D-P decision has that source **and** carries that row key in its `why`. Two held rows with one row key fail `validate`.
 - When D-P is live, Helm re-records each `pending` row with the D-P command above, from the row's own quote, `decided_by`, `category`, source and `--meeting`, and with `--why` naming the routing-table row and its row key (`Back-fill of $DUMP/intake-routing.json <F-id>, <row key>`), so a resumed back-fill skips exactly the rows already written. Dedupe first, as for any write. Re-running `held` afterwards shows `recorded`, so a second pass writes nothing. Then set the row's `record` to the D-P id and re-run `validate`.
 
-**Provenance** (the CLI derives it from the author): The owner's decision heard in the recording is `user-confirmed`; a product decider's decision under the meeting authority rule is `user-confirmed` with `decided_by: human:<name>`; a fact heard in the call is knowledge as heard; an unchecked code claim or a speech-to-text number is a hypothesis; a lead's or agent's answer is `observed`.
+**Provenance** (the CLI derives it from the author): The owner's decision heard in the recording is `user-confirmed`; a product decider's decision under the meeting authority rule is `user-confirmed` with `decided_by: human:<name>`; a fact heard in the call is knowledge as heard; an unchecked code claim or a speech-to-text number is a hypothesis; Helm's or an agent's answer is `observed`.
 
 ## Routing table — `$DUMP/intake-routing.json`
 

@@ -8,6 +8,7 @@ read regular files only (a FIFO or device planted at principles.md, an inbox fil
 it can never hang the session start). Never blocks; input it cannot read and broken project settings are reported in a
 systemMessage the owner sees, because only the owner can fix them. After an automatic compaction the gate let through
 (source `compact`), it also tells the session, once and within compaction_state.FRESH_FOR, to continue its loop from its handoff and to keep it self-paced.
+On a resume, a /clear and a compaction without those lines, it tells a main thread other than Helm's to run team-start again if it leads a module.
 Runs on Python 3.9+.
 """
 
@@ -46,6 +47,12 @@ SUMMARY_LINE_LENGTH = 140
 OPEN_STATUSES = {"open", "partial"}
 RITUAL_SEGMENTS = {"startup": "start", "resume": "resume", "clear": "start", "compact": "compaction"}
 COMPACT_SOURCE = "compact"
+# The starts that reopen or cut a session's context. A fork is left out: it is a copy, and its original still leads.
+REMINDED_SOURCES = {"resume", "clear", COMPACT_SOURCE}
+LEAD_REMINDER = (
+    "If you lead a module, you still do: before any other work, run the helm:team-start skill for that module, "
+    "then the helm:ask-desk skill."
+)
 RESUME_MARKER = "Automatic compaction under the hand-off rule just ran; resume the loop you were in."
 # Each start skill restricts what may be read before its report, so the skill comes first and the handoff after it.
 HELM_OPENING = "Finish the start ritual's reads first."
@@ -152,9 +159,13 @@ def start_lines(payload: dict, environ: dict[str, str]) -> list[str]:
     if is_helm:
         segment = RITUAL_SEGMENTS.get(source, "start")
         lines.append(f"This is Helm's session: run the helm-ritual skill now (ritual segment: {segment}).")
-    if source == COMPACT_SOURCE and not payload.get("agent_id"):
-        lines.extend(resume_lines(session_id, environ, HELM_OPENING if is_helm else LEAD_OPENING))
-    return lines
+    is_main_thread = not payload.get("agent_id")
+    resume = []
+    if source == COMPACT_SOURCE and is_main_thread:
+        resume = resume_lines(session_id, environ, HELM_OPENING if is_helm else LEAD_OPENING)
+    if source in REMINDED_SOURCES and is_main_thread and not is_helm and not resume:
+        lines.append(LEAD_REMINDER)
+    return lines + resume
 
 
 def main() -> int:
