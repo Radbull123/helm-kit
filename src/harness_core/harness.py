@@ -3527,7 +3527,7 @@ def owners_decisions(memory: Memory, module: str, feature: dict) -> list[RecordF
 
 
 def checklist_problem(memory: Memory, roadmap: Roadmap, feature: dict, decision: RecordFile, removed_ids: list[str], items: list[str]) -> str | None:
-    """A checklist changes under the owner's decision, or Helm's that cites the owner's agreement, clear of security, money and irreversible data (STANDARD §6.10)."""
+    """A checklist changes under the owner's decision, or Helm's that names each id and cites the owner's agreement, clear of security, money and irreversible data (STANDARD §6.10)."""
     held = {item_id: item for item in as_list(feature.get("acceptance")) for item_id in acceptance_ids([item])}
     reworded_ids = [item_id for item_id in acceptance_ids(items) if item_id in held]
     changed_ids = [*removed_ids, *reworded_ids]
@@ -3549,7 +3549,7 @@ def checklist_problem(memory: Memory, roadmap: Roadmap, feature: dict, decision:
         kept_ids = [item_id for item_id in [*removed_ids, *acceptance_ids(items)] if record not in agreeing and names_roadmap_id(record, item_id)]
         if kept_ids:
             return f"{record.record_id}, {OWNER_NAME}'s decision on {owners_zone(record.fields)}, names {', '.join(kept_ids)}"
-    return scope_problem(decision, roadmap.module, [feature["id"], *changed_ids])
+    return scope_problem(decision, roadmap.module, [feature["id"], *removed_ids, *acceptance_ids(items)])
 
 
 def leads_decision_problem(decision: RecordFile) -> str | None:
@@ -7869,7 +7869,7 @@ def build_parser() -> argparse.ArgumentParser:
     feature_cmd.add_argument("--title", help="the feature title; on an existing feature it needs --decision")
     feature_cmd.add_argument("--depends-on", help="comma-separated feature ids that exist in the module, closing no cycle; on an existing feature it replaces the list (\"\" clears it) and needs --decision")
     feature_cmd.add_argument("--parallel-with", help="comma-separated feature ids that exist in the module; on an existing feature it replaces the list (\"\" clears it) and needs --decision")
-    feature_cmd.add_argument("--decision", help="on an existing feature, with --depends-on, --parallel-with, --title, --iteration, --acceptance, --remove-acceptance or --status, or alone to add the ref: the live decision that names the change: its title or Decision section holds the feature id as a whole id, in upper case, or in the slash shorthand PROJ-002/004 (STANDARD §6.10); it joins decision_refs. --status needs an active D-T decided by the owner; --acceptance and --remove-acceptance take that, or a live decision by Helm that cites the owner's agreement in --precedents")
+    feature_cmd.add_argument("--decision", help="on an existing feature, with --depends-on, --parallel-with, --title, --iteration, --acceptance, --remove-acceptance or --status, or alone to add the ref: the live decision that names the change: its title or Decision section holds the feature id as a whole id, in upper case, or in the slash shorthand PROJ-002/004 (STANDARD §6.10); it joins decision_refs. --status needs an active D-T decided by the owner; --acceptance and --remove-acceptance take that, or a live decision by Helm that names each id and cites the owner's agreement in --precedents")
     feature_cmd.add_argument("--remove-acceptance", action="append", default=[], help="repeatable: an AC id of this existing feature; needs --decision, the owner's D-T or Helm's on a feature the owner has agreed; its iteration's copy and its evidence stay")
     feature_cmd.add_argument("--acceptance", action="append", default=[], help=f"repeatable: {ACCEPTANCE_ITEM_FORM}; with --add, repeated word for word from its iteration; on an existing feature, with --decision, an item of that feature only")
     feature_cmd.add_argument("--decision-refs", help="with --add: comma-separated decision ids")
