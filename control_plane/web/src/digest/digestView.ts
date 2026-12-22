@@ -55,7 +55,13 @@ export function nextStep({ feature, title }: DigestDayView['next'][number]): str
   return title === null ? feature : `${title}${PART_SEPARATOR}${feature}`;
 }
 
-const CHANNEL_WORDS: ReadonlyMap<string, string> = new Map([['helm-chat', 'Helm chat'], ['control-pane', 'Control Plane']]);
+const CHANNEL_WORDS: ReadonlyMap<string, string> = new Map([
+  ['helm-chat', 'Helm chat'],
+  ['relayed', 'relayed from another chat'],
+  ['control-pane', 'Control Plane'],
+  ['other (flagged)', 'from elsewhere (flagged)'],
+  ['control-pane (flagged: no Channel trailer)', 'unconfirmed Control Plane (flagged)'],
+]);
 
 export function writesLine(channels: DigestDayView['write_check']['channels']): string {
   const counted = channels.map(({ channel, count }) => `${count} ${CHANNEL_WORDS.get(channel) ?? channel}`);

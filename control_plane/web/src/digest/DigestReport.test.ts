@@ -65,15 +65,21 @@ test('digestReport__when_leads_have_a_next_step_or_none__then_each_has_its_own_r
   expect(textsOf(wrapper, 'dl > dd')).toEqual(['Remind late payers · BIL-902', 'no next step recorded', 'SUP-901']);
 });
 
-test.each<[string, readonly string[], string, readonly string[]]>([
-  ['nothing', [], 'Nothing is flagged.', []],
-  ['a record of each kind and a commit', ['D-T-9002', 'Q-billing-9001', 'E-9001', 'BIL-901', 'd4e5f6a7b'],
-    'Flagged: D-T-9002, Q-billing-9001, E-9001, BIL-901, d4e5f6a7b.',
-    ['/decisions/D-T-9002', '/questions/Q-billing-9001', '/escalations/E-9001', '/tasks/BIL-901']],
-])('digestReport__when_the_write_check_flags_%s__then_it_counts_each_channel_and_links_each_record', async (_case, flagged, ending, links) => {
-  const wrapper = await mountDay({ write_check: { ...DAY.write_check, flagged: [...flagged] } });
+// Every channel name harness writes, the clean ones first as the view orders them.
+const CLEAN_CHANNELS = ['helm-chat', 'relayed', 'control-pane'];
+const EVERY_CHANNEL = [...CLEAN_CHANNELS, 'other (flagged)', 'control-pane (flagged: no Channel trailer)'];
+const CLEAN_WORDS = '1 Helm chat, 1 relayed from another chat, 1 Control Plane';
 
-  expect(textsOf(wrapper, 'p')).toContain(`Your writes in this digest: 1 Helm chat, 1 Control Plane, 2 other (flagged). ${ending}`);
+test.each<[string, readonly string[], readonly string[], string, readonly string[]]>([
+  ['nothing', CLEAN_CHANNELS, [], `${CLEAN_WORDS}. Nothing is flagged.`, []],
+  ['a record of each kind and a commit', EVERY_CHANNEL, ['D-T-9002', 'Q-billing-9001', 'E-9001', 'BIL-901', 'd4e5f6a7b'],
+    `${CLEAN_WORDS}, 1 from elsewhere (flagged), 1 unconfirmed Control Plane (flagged). Flagged: D-T-9002, Q-billing-9001, E-9001, BIL-901, d4e5f6a7b.`,
+    ['/decisions/D-T-9002', '/questions/Q-billing-9001', '/escalations/E-9001', '/tasks/BIL-901']],
+])('digestReport__when_the_write_check_flags_%s__then_it_counts_each_channel_in_words_and_links_each_record', async (_case, names, flagged, ending, links) => {
+  const channels = names.map((channel) => ({ channel, count: 1 }));
+  const wrapper = await mountDay({ write_check: { channels, flagged: [...flagged] } });
+
+  expect(textsOf(wrapper, 'p')).toContain(`Your writes in this digest: ${ending}`);
   expect(wrapper.findAll('p a').map((link) => link.attributes('href'))).toEqual(links);
 });
 
