@@ -1,10 +1,10 @@
 ---
-schema_version: "1.12"
+schema_version: "1.13"
 status: approved         # a later change goes through an RFC (section 12)
 updated: 2026-12-22
 approved_by: human:owner
 ---
-# STANDARD v1.12 — memory layout and record formats
+# STANDARD v1.13 — memory layout and record formats
 ## 1. Purpose
 - The memory is the project's memory repository, the single source of truth for every Helm and team session. This file fixes where each thing lives there and what each record looks like. Every team, Helm and every sub-agent follows it. Native agent memory may cache facts, but it is never the only place a decision lives.
 - `schema_version` is `MAJOR.MINOR` (section 12). Each dossier names the version it follows.
@@ -67,6 +67,8 @@ the project's memory repository/
 | Dossier, domain, `ext/` | The team lead, or a sub-agent inside its lead's module |
 | New features and iterations, `summary` | The team lead; Helm for delegated features |
 | Feature `status` | The team lead; Helm for delegated features; the owner, from the control plane, through `harness owner status` (§6.10) |
+| Proposed checklist item (§6.10) | Whoever asks the question, with it, through `harness ask --propose`; no decision |
+| Feature checklist: approve or reject an item, or add one | The team lead or Helm, under a decision that §6.10 allows; the owner, from the control plane, through `harness owner checklist` |
 | Feature `priority`, `labels`, `severity`, `brief`, `bottom_line` | The team lead; Helm for priorities it decides and for delegated features |
 | `passes_review` | The lead, through the CLI, from the reviewer's result |
 | Evidence, action | Whoever checks or acts, through the CLI |
@@ -215,11 +217,12 @@ Envelope without `id` (the file name is its key). Files are never edited; a late
 - Top level: `schema_version` · `module` · `feature_prefix` · `summary` (short "Where we are" text) · `iterations[]` · `features[]`.
 - Iteration: `id` · `goal` · `done_when` (one sentence, an observable outcome) · `acceptance` (optional) · `artifact_rev` (required when `acceptance` exists) · `legacy_ids` (optional; may be a bare task name, `["<old-task>"]`).
 - Feature: `id` · `iteration` · `title` · `status` (`pending` · `in_progress` · `blocked` · `done` · `retired`) · `priority` (integer, 1 runs first) · `depends_on` (feature ids) · `parallel_with` (feature ids) · `acceptance` · `decision_refs` · `passes_review` (bool) · `artifact_rev` · `legacy_ids`.
-- Optional on a feature (absent means none; the CLI never writes an empty `labels` or a null `severity`, `brief` or `bottom_line`): `labels` (lower-case words or kebab-case words such as `control-plane`, suggested from use by `harness labels`) · `severity` (`critical` · `major` · `minor` · `trivial`: the technical impact of a defect on the system's functionality and stability, kept apart from `priority`, the business urgency) · `brief` (`modules/<m>/domain/<file>.md#<feature id>`: where the feature's brief lives, §6.9) · `bottom_line` (section 5).
+- Optional on a feature (absent means none; the CLI never writes an empty `labels` or a null `severity`, `brief` or `bottom_line`): `labels` (lower-case words or kebab-case words such as `control-plane`, suggested from use by `harness labels`) · `severity` (`critical` · `major` · `minor` · `trivial`: the technical impact of a defect on the system's functionality and stability, kept apart from `priority`, the business urgency) · `brief` (`modules/<m>/domain/<file>.md#<feature id>`: where the feature's brief lives, §6.9) · `bottom_line` (section 5) · `proposed_acceptance` (items that wait for the owner's answer: a list of `{"item": "<AC-id>: <text>", "question": "<Q-id>"}`).
 - Each `acceptance` item is `"<AC-id>: <text>"`. The iteration holds the AC set its features share; a feature repeats verbatim (same id, same text) each of those ACs it delivers, and may also carry items of its own, whose ids its iteration does not hold, added under a decision that names the feature: the owner's, or a live one by Helm on a feature the owner has agreed. Helm's names each id, cites in `precedents` the active owner's decision that agreed it, and touches no security, money or irreversible data. Rewording or removing an item needs the same, and there the owner's decision names each such id too (`harness feature <m> <id> --acceptance "<AC-id>: <text>" --decision <D-id>`); an item the iteration also holds is reworded only by the owner. Every id stays unique in the module (§4).
+- An item the owner is asked about waits in `proposed_acceptance`, with the question that asks, until that question is answered. It is not on the checklist and never counts toward done. Proposing an item needs no decision. Approving, rejecting or adding one is the owner's decision: his Approve, Reject and Add on a checklist in the control plane (`harness owner checklist`) are each recorded as his decision, in the commit that changes the list.
 - `artifact_rev` is the SHA of the repo the item changes (the project's main repository for a product module, the memory repository for helm), set by the CLI when evidence is written: on every feature and iteration whose `acceptance` holds the evidence's criterion.
 - Reserved, optional (Phase 3): `initiative`, `weight` (`S`·`M`·`L`·`XL`), `window {start, end}`, `outcome`.
-- Agents add new features and iterations directly, without labels, severity, brief or bottom_line, and write `summary`. In an existing feature, `status`, `priority`, `passes_review`, `artifact_rev`, `labels`, `severity`, `brief` and `bottom_line` change only through the CLI. Any other field changes only with a decision that names the change; a lead's own decision changes only the links. `brief` and `bottom_line` change through the CLI with no decision: they are exempt from review-log rule R-3.
+- Agents add new features and iterations directly, without labels, severity, brief, bottom_line or proposed_acceptance, and write `summary`. In an existing feature, `status`, `priority`, `passes_review`, `artifact_rev`, `labels`, `severity`, `brief`, `bottom_line` and `proposed_acceptance` change only through the CLI. Any other field changes only with a decision that names the change; a lead's own decision changes only the links. `brief` and `bottom_line` change through the CLI with no decision: they are exempt from review-log rule R-3.
 - A feature is `done` with `passes_review: true` and `pass` evidence for each of its acceptance items at its `artifact_rev`, or when the owner set it `done` through `harness owner status`. That write needs no `passes_review`, no evidence and no decision. It counts while the feature is `done` and the newest status change written through the CLI is that write (a `Status: <from> → done` trailer on a commit that names the feature in its `Record` trailer, with `Channel: control-pane` and `Rec-Tag: rec:none`). Every CLI status change writes that `Status` trailer, so a later `harness feature` status change, by a lead or by Helm, ends it whatever its subject says.
 - The owner's status write (`harness owner status`) moves a feature from any status to any status. It is refused when the status the owner saw is not the status now, when the new status is the status now, or when `roadmap.json` changed between its read and its write.
 - A feature becomes `retired`, or comes back from it, only through the CLI under an active D-T decided by the owner that lists the module and names the feature (`harness feature <m> <id> --status … --decision <D-T>`), or by the owner's own status write. A retired feature is on no board and counts toward no iteration. A removed item leaves the feature only: its iteration's copy and every evidence file stay.
@@ -464,5 +467,9 @@ behind every section is one you can open.
 - 1.12 — also the owner's comment from the control plane, `harness owner comment`, and a line for every status change of
   a feature through the CLI, in the commit that makes it (§2, §3, §6.16), helm-kit's D-T-0214, D-T-0218 and D-T-0270
   (REL-085).
+- 1.13 — proposed checklist items: an optional `proposed_acceptance` on a feature, which waits for the owner's answer
+  and never counts toward done; and the owner's Approve, Reject and Add on a checklist in the control plane, each
+  recorded as the owner's decision (§3, §6.10), helm-kit's D-T-0273 and D-T-0274 (REL-090). Minor bump: an optional
+  field and a new write path (§12).
 
 Every later version is this project's own: add a line here, and name the decision that approved it.
