@@ -59,16 +59,25 @@ test.each(['/', `/questions/${QUESTION_X}`])('chatPanel__when_the_frame_draws_%s
   expect(app.findAll('aside[aria-label="Chat"]')).toHaveLength(1);
 });
 
-test('chatPanel__when_the_owner_goes_from_one_record_to_another_and_then_to_a_list__then_it_reads_each_record_and_keeps_the_last', async () => {
-  const { sent, router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER) });
+const ESCALATION_X = 'E-billing-9201';
+const ESCALATION_Y = 'E-billing-9202';
+const DECISION_X = 'D-billing-9301';
+const DECISION_Y = 'D-billing-9302';
+
+test.each<[string, string, string, string, string]>([
+  ['question', 'questions', QUESTION_X, QUESTION_Y, '/questions'],
+  ['escalation', 'escalations', ESCALATION_X, ESCALATION_Y, '/waiting'],
+  ['decision', 'decisions', DECISION_X, DECISION_Y, '/decisions'],
+])('chatPanel__when_the_owner_goes_from_one_%s_to_another_and_then_to_a_list__then_it_reads_each_record_and_keeps_the_last', async (_kind, collection, firstId, secondId, listPath) => {
+  const { sent, router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER) }, `/${collection}/${firstId}`);
   await vi.waitFor(() => expect(panel.text()).toContain(EARLIER_QUESTION));
 
-  await router.push(`/questions/${QUESTION_Y}`);
-  await vi.waitFor(() => expect(recordIdsRead(sent)).toEqual([QUESTION_X, QUESTION_Y]));
-  await router.push('/questions');
+  await router.push(`/${collection}/${secondId}`);
+  await vi.waitFor(() => expect(recordIdsRead(sent)).toEqual([firstId, secondId]));
+  await router.push(listPath);
   await flushPromises();
 
-  expect([panel.text().includes(QUESTION_Y), recordIdsRead(sent)]).toEqual([true, [QUESTION_X, QUESTION_Y]]);
+  expect([panel.text().includes(secondId), recordIdsRead(sent)]).toEqual([true, [firstId, secondId]]);
 });
 
 test.each([[1, 'true'], [2, 'false']])('chatPanel__when_toggled_%i_times_and_the_page_reloads__then_it_opens_as_it_was_left', async (clicks, expanded) => {
