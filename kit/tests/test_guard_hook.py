@@ -65,10 +65,11 @@ def write(project, path, **who):
     return tool_call(project, "Write", {"file_path": str(path), "content": "x"}, **who)
 
 
-# Red when, in a scratch copy, R5 is deleted: all 13 refused cases. Each R13 form on its own (`sed w`, `find -delete`,
+# Red when, in a scratch copy, R5 is deleted: all 14 refused cases. Each R13 form on its own (`sed w`, `find -delete`,
 # `find -exec rm`, and each of the eight names in `EXTRA_OPERAND_WRITERS`) turns exactly its own case red.
 @pytest.mark.parametrize(("tool_name", "tool_input", "denied"), [
     ("Write", {"file_path": "{project}/.harness/project.json", "content": "x"}, True),
+    ("Write", {"file_path": "{project}/.harness/state/notes.md", "content": "x"}, True),
     ("Bash", {"command": "echo x > .harness/notes"}, True),
     ("Bash", {"command": "sed -n 'w .harness/copy' README.md"}, True),
     ("Bash", {"command": "find .harness -name '*.json' -delete"}, True),
@@ -82,7 +83,7 @@ def write(project, path, **who):
     ("Bash", {"command": "rmdir .harness/state"}, True),
     ("Bash", {"command": "unlink .harness/project.json"}, True),
     ("Write", {"file_path": "{project}/notes.md", "content": "x"}, False),
-], ids=["write tool", "redirect", "sed w", "find delete", "find exec rm", "chmod", "chown", "chgrp", "chflags", "touch",
+], ids=["write tool", "beside the role file", "redirect", "sed w", "find delete", "find exec rm", "chmod", "chown", "chgrp", "chflags", "touch",
         "mkdir", "rmdir", "unlink", "outside the folder"])
 def test_write__when_it_lands_in_a_control_folder__then_denied(hook_project, git_environ, tool_name, tool_input, denied):
     filled = {key: value.replace("{project}", str(hook_project)) for key, value in tool_input.items()}
@@ -310,29 +311,27 @@ def test_question_revision__when_it_is_another_teams_question__then_denied_namin
     assert not denied or "Q-ops-0001" in reason
 
 
-# Red when, in a scratch copy, R4 is deleted: the 3 refused cases. `guarded_scopes` dropping guarded projects turns the
-# `a guarded project's` case red.
-@pytest.mark.parametrize(("target", "tool", "denied"), [
-    ("project", "Write", True),
-    ("project", "Bash", True),
-    ("other", "Write", True),
-    ("sibling", "Write", False),
-], ids=["own, write tool", "own, redirect", "a guarded project's", "a file beside it"])
-def test_role_file__when_a_session_writes_it__then_denied(tmp_path, git_environ, target, tool, denied):
-    # state_dir outside .harness/, so the control-folder rule cannot answer for R4
-    other = project_layout(tmp_path / "other", state_dir=STATE_FOLDER)
-    project = installed_project(tmp_path / "project", state_dir=STATE_FOLDER, guarded_projects=[str(other)])
-    path = {"project": project / STATE_FOLDER / ROLE_FILE_NAME, "other": other / STATE_FOLDER / ROLE_FILE_NAME,
-            "sibling": project / STATE_FOLDER / "notes.md"}[target]
+# Red when the guard refuses the Write tool on the role file, lets a shell write of it through, or loses a guarded
+# project's role file.
+@pytest.mark.parametrize(("state_dir", "target", "tool", "denied"), [
+    (DEFAULT_STATE_FOLDER, "project", "Write", False),
+    (DEFAULT_STATE_FOLDER, "project", "Bash", True),
+    (STATE_FOLDER, "project", "Bash", True),
+    (STATE_FOLDER, "other", "Bash", True),
+], ids=["write tool", "redirect", "redirect, own state folder", "redirect, a guarded project's"])
+def test_role_file__when_a_session_writes_it__then_only_a_file_tool_is_let_through(tmp_path, git_environ, state_dir, target, tool, denied):
+    other = project_layout(tmp_path / "other", state_dir=state_dir)
+    project = installed_project(tmp_path / "project", state_dir=state_dir, guarded_projects=[str(other)])
+    path = {"project": project, "other": other}[target] / state_dir / ROLE_FILE_NAME
     call = bash(project, f"echo x > {path}") if tool == "Bash" else write(project, path)
     reason = denial(run_hook(project, GUARD_HOOK, call, git_environ))
     assert (reason is not None) is denied
-    assert not denied or "Helm's session" in reason
+    assert not denied or "Use the Write tool" in reason
 
 
 # Red when, in a scratch copy, the `guarded_roots=` argument in `settings_from_file` is deleted: this case, plus the
-# guarded-project cases of the role-file and broken-settings tests. `memory_guard` ignoring other memories turns the
-# `listed` case red.
+# guarded-project cases of the role-file, broken-settings, installed-release and chat-queue tests. `memory_guard`
+# ignoring other memories turns the `listed` case red.
 @pytest.mark.parametrize("listed", [True, False], ids=["listed in guarded_projects", "not listed"])
 def test_other_memory__when_its_project_is_guarded__then_its_records_are_guarded_too(tmp_path, git_environ, listed):
     other = project_layout(tmp_path / "other")
