@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "<STANDARD.md's schema_version>",
   "module": "example",
   "feature_prefix": "EXM",
   "summary": "The scheduler core (EXM-001, EXM-003) merged in #118 at c41d92e07. The tables, the CSV writer and the queue worker are in progress. v1 waits on Q-example-9002 and Q-example-9003.",
