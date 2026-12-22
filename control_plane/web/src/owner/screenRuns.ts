@@ -30,6 +30,7 @@ export interface HeldReply {
 export interface SentCall {
   readonly route: string;
   readonly body: unknown;
+  readonly params: unknown;
 }
 
 export function ok(body: unknown): ScriptedReply {
@@ -58,9 +59,9 @@ export const UNLOCKED = ok({ state: 'unlocked', csrf: CSRF, ends_at: ENDS_AT } s
 // openapi-fetch's calls are generic over their path; the stand-in answers any path, so it is cast once, here.
 export function scriptApi(replies: Readonly<Record<string, ScriptedReply>>): SentCall[] {
   const sent: SentCall[] = [];
-  const answer = (method: string) => (path: string, init?: { readonly body?: unknown }): Promise<unknown> => {
+  const answer = (method: string) => (path: string, init?: { readonly body?: unknown; readonly params?: unknown }): Promise<unknown> => {
     const route = `${method} ${path}`;
-    sent.push({ route, body: init?.body });
+    sent.push({ route, body: init?.body, params: init?.params });
     const reply = replies[route];
     if (reply === undefined) return Promise.reject(new TypeError(`no reply scripted for ${route}`));
     const response = new Response(null, { status: reply.status });
@@ -74,6 +75,11 @@ export function scriptApi(replies: Readonly<Record<string, ScriptedReply>>): Sen
 
 export function sentTo(sent: readonly SentCall[], route: string): readonly unknown[] {
   return sent.filter((call) => call.route === route).map((call) => call.body);
+}
+
+/** The path parameters each call to the route sent, in order. */
+export function paramsSentTo(sent: readonly SentCall[], route: string): readonly unknown[] {
+  return sent.filter((call) => call.route === route).map((call) => call.params);
 }
 
 export interface ScreenSetup {

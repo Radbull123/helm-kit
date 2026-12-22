@@ -8,7 +8,7 @@ const HTTP_NOT_FOUND = 404;
 
 export type ApiProblem =
   | { readonly kind: 'not-found' }
-  | { readonly kind: 'refused'; readonly status: number; readonly reason?: string; readonly detail?: string }
+  | { readonly kind: 'refused'; readonly status: number; readonly reason?: string; readonly detail?: string; readonly reply?: string }
   | { readonly kind: 'server-down' };
 
 export type ReplyResult<Value> = { readonly ok: true; readonly value: Value } | { readonly ok: false; readonly problem: ApiProblem };
@@ -48,6 +48,7 @@ function refused(status: number, body: Readonly<Record<string, unknown>>): ApiPr
     status,
     ...(typeof body.reason === 'string' ? { reason: body.reason } : {}),
     ...(typeof body.detail === 'string' ? { detail: body.detail } : {}),
+    ...(typeof body.reply === 'string' ? { reply: body.reply } : {}),
   };
 }
 
