@@ -7099,7 +7099,7 @@ class DoctorRun:
                 for path in sorted(team_dir.glob(f"*.{kind}.md")):
                     try:
                         note = read_record(path)
-                    except (ValueError, json.JSONDecodeError) as failure:
+                    except (OSError, ValueError, json.JSONDecodeError) as failure:
                         self.problem(f"{self.memory.relative(path)}: {failure}", team_dir.name)
                         continue
                     for record_problem in record_problems(kind, note.fields):
@@ -7213,11 +7213,15 @@ class DoctorRun:
             self.problem(f"{MIGRATION_MARKER} is missing, but commit {short_sha} added it as the migration marker; restore it: git checkout {short_sha} -- {MIGRATION_MARKER}")
 
     def committed_roadmap(self, repo_root: Path, commit_sha: str, roadmap_path: Path) -> Roadmap:
-        """A revision of a shape doctor cannot read raises ValueError, so every reader skips it as it skips invalid JSON."""
+        """A revision that is not a JSON object raises ValueError, so every reader skips it as it skips invalid JSON.
+
+        A feature that is not an object is left out, so the revision still counts for the other features.
+        """
         data = json.loads(run_git(repo_root, "show", f"{commit_sha}:{roadmap_path}"))
-        if shape_problem := roadmap_shape_problem(data):
-            raise ValueError(f"{roadmap_path} at {commit_sha} {shape_problem}")
-        return Roadmap(roadmap_path, data)
+        if not isinstance(data, dict):
+            raise ValueError(f"{roadmap_path} at {commit_sha} is not a JSON object")
+        features = [feature for feature in data.get("features") or [] if isinstance(feature, dict)]
+        return Roadmap(roadmap_path, {**data, "features": features})
 
     def roadmap_in_repo(self, module: str) -> tuple[Path, Path] | None:
         """The memory repo root and the module's roadmap.json relative to it, once there is a migration commit."""
@@ -7467,7 +7471,7 @@ class DoctorRun:
         cutoff_time, cutoff_date = cutoff.strftime("%Y-%m-%dT%H:%M:%SZ"), cutoff.strftime("%Y-%m-%d")
         texts = []
         for path in (path for folder in folders if folder.is_dir() for path in sorted(folder.glob("*.md"))):
-            with suppress(ValueError, json.JSONDecodeError):
+            with suppress(OSError, ValueError, json.JSONDecodeError):
                 if str(read_record(path).fields.get("recorded_at") or "") >= cutoff_time:
                     texts.append(path.read_text())
         for module in self.memory.modules():

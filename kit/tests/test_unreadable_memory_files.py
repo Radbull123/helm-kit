@@ -129,23 +129,30 @@ def commit_roadmap_then_fix_by_hand(project: Path, environ: Mapping[str, str], c
     roadmap_path(project).write_text(fixed)
 
 
-@pytest.mark.parametrize(
-    "committed",
-    [
-        pytest.param(NOT_AN_OBJECT, id="the file"),
-        pytest.param(FEATURE_NOT_AN_OBJECT, id="a feature"),
-    ],
-)
-def test_doctor__when_a_committed_roadmap_revision_is_not_an_object__then_it_skips_it_and_runs_to_its_end(tmp_path, git_environ, committed):
+def test_doctor__when_a_committed_roadmap_revision_is_not_an_object__then_it_skips_it_and_runs_to_its_end(tmp_path, git_environ):
     # The first commit adds the migration marker; a done feature makes doctor read every roadmap revision committed since.
     migrated = roadmap_text(roadmap([feature("BIL-001", status="done")]))
     project = harness_project(tmp_path, git_environ, memory_files({ROADMAP_FILE: migrated, MIGRATION_MARKER: ""}))
-    commit_roadmap_then_fix_by_hand(project, git_environ, committed)
+    commit_roadmap_then_fix_by_hand(project, git_environ, NOT_AN_OBJECT)
 
     checked = run_harness(project, git_environ, ["doctor"])
 
     assert checked.stdout.rstrip().endswith(DOCTOR_LAST_LINE_END), checked
     assert TRACEBACK not in checked.stderr, checked.stderr
+
+
+def test_doctor__when_a_committed_revision_holds_a_feature_that_is_not_an_object__then_the_other_features_are_still_judged_by_it(
+    tmp_path, git_environ
+):
+    # BIL-001 was migrated as done and was pending in a later revision, so it is judged by the current rules.
+    migrated = roadmap_text(roadmap([feature("BIL-001", status="done")]))
+    project = harness_project(tmp_path, git_environ, memory_files({ROADMAP_FILE: migrated, MIGRATION_MARKER: ""}))
+    commit_roadmap_then_fix_by_hand(project, git_environ, roadmap_text(roadmap([feature("BIL-001"), "BIL-009"])))
+
+    checked = run_harness(project, git_environ, ["doctor"])
+
+    judged = f"PROBLEM module {MODULE}: feature BIL-001 is done but"
+    assert any(line.startswith(judged) for line in checked.stdout.splitlines()), checked.stdout
 
 
 def test_feature_write__when_the_committed_roadmap_is_not_an_object__then_it_is_refused_as_a_hand_edit_of_the_whole_file(tmp_path, git_environ):
