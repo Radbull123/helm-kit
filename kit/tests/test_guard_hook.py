@@ -423,14 +423,15 @@ def test_write__when_it_lands_in_an_installed_release__then_denied_naming_the_up
 @pytest.mark.parametrize(("tool", "target", "denied"), [
     ("Write", "conversations/Q-billing-0001/20261216T100000Z.md", True),
     ("Bash", "conversations/Q-billing-0001/20261216T100000Z.md", True),
+    ("Write", "conversations/Q-billing-0001/thread.jsonl", True),
     ("Write", "modules/billing/ext/conversations/notes.md", False),
-], ids=["write tool", "redirect", "a folder merely named conversations"])
+], ids=["write tool", "redirect", "a record's thread", "a folder merely named conversations"])
 def test_write__when_it_lands_under_conversations__then_denied_naming_the_command_that_writes_it(hook_project, git_environ, tool, target, denied):
     path = hook_project / MEMORY_FOLDER / target
     call = bash(hook_project, f"echo x > {path}") if tool == "Bash" else write(hook_project, path)
     reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
     assert (reason is not None) is denied
-    assert not denied or all(named in reason for named in ("conversations/Q-billing-0001", "harness owner converse"))
+    assert not denied or all(named in reason for named in ("conversations/Q-billing-0001", "harness thread add", "harness owner converse"))
 
 
 # The state folder lies outside `.harness/`, so only the queue check refuses a write there, in this project and in a guarded one.
