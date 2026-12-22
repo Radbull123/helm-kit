@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import type { Router } from 'vue-router';
 import type { CliResult, PreviewReply, ReplyTargetReply } from '../api/owner';
 import { problemSentence } from '../api/problems';
-import type { OwnerDecidesReply, WaitingEntry } from '../api/resources';
+import type { OwnerDecidesReply, ThreadPage, WaitingEntry } from '../api/resources';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import { WAITING_PATH } from '../paths';
 import { reply } from '../record/replyFixtures';
@@ -55,6 +55,8 @@ const TASK_READ = 'GET /api/tasks/{record_id}';
 const WAITING_READ = 'GET /api/waiting';
 const SETTINGS_READ = 'GET /api/settings';
 const DECIDES_READ = 'GET /api/waiting/decides/{record_id}';
+const THREAD_READ = 'GET /api/records/{record_id}/thread';
+const NO_THREAD = ok({ total: 0, entries: [], older: null } satisfies ThreadPage);
 const OWNER_DECIDES = ok({ decides: true } satisfies OwnerDecidesReply);
 const NOTHING_TO_DECIDE = ok({ decides: false } satisfies OwnerDecidesReply);
 const NARROW_HIDDEN = 'max-wide:hidden';
@@ -97,7 +99,7 @@ function replies(previewAnswer: ScriptedReply, writeAnswer: ScriptedReply): Reco
   return {
     [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [TARGET_READ]: TARGET, [PREVIEWS]: previewAnswer, [WRITES]: writeAnswer,
     [DECISION_READ]: ok(DECISION), [WAITING_READ]: ok({ items: WAITING_ITEMS }), [SETTINGS_READ]: SETTINGS,
-    [DECIDES_READ]: OWNER_DECIDES,
+    [DECIDES_READ]: OWNER_DECIDES, [THREAD_READ]: NO_THREAD,
   };
 }
 
@@ -341,7 +343,8 @@ test.each<[string, ScriptedReply, number]>([
 
   await flushPromises();
 
-  expect([page.findComponent(OwnerReply).text(), headings(page), page.findAll('button').length]).toEqual(['', [], 0]);
+  const part = page.findComponent(OwnerReply);
+  expect([part.text(), headings(part), part.findAll('button').length]).toEqual(['', [], 0]);
 });
 
 test('ownerReply__when_a_locked_record_page_is_given_a_record_whose_decides_read_has_not_landed__then_it_does_not_say_what_the_first_record_decided', async () => {
