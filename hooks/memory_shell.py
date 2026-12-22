@@ -9,16 +9,21 @@ A command handed to another shell is followed NESTED_COMMAND_DEPTH levels deep, 
 shell will run: the string after sh -c or bash -c (any of SHELL_PROGRAMS), eval's words, env -S's string, a
 heredoc or here-string a shell reads, a quoted string piped or process-substituted into a shell, and the body
 of a substitution the shell runs first: $(…) or `…` outside quotes or inside "…", <(…) or >(…) outside quotes.
-This is not a shell parser, and these forms are known gaps it does not follow: an unquoted pipe or process
-substitution into a shell (echo harness decide … | sh), ANSI-C quoting (sh -c $'…'), source or . of a process
-substitution or /dev/stdin, and variables other than $HOME. Three more are open: a harness call after a shell
-keyword (do, then, else, {, !); a memory write by a program after one (for … do rm …; a redirect there is
-read), which is a known, accepted limit; and a substitution in the body of a heredoc whose delimiter is unquoted,
-which is kept as data. A backtick body is read with its backslashes on: a backtick substitution nested in another
-one is not read, nor is a command that shows only once bash drops them. A substitution's own quoting is not
-followed either: inside "$(…)" a ")" that is quoted or ends a case pattern ends the body early, and an apostrophe
-in double quotes there can hide the substitutions after it. Nor is a substitution escaped inside
-sh -c "…\\"\\$(…)\\"…" read.
+
+This is not a shell parser; known, accepted gaps:
+- an unquoted pipe or process substitution into a shell (echo harness decide … | sh)
+- ANSI-C quoting (sh -c $'…')
+- source or . of a process substitution or /dev/stdin
+- variables other than $HOME
+- a harness call after a shell keyword (do, then, else, {, !)
+- a memory write by a program after a shell keyword (for … do rm …); a redirect there is read
+- a substitution in the body of a heredoc whose delimiter is unquoted, which is kept as data
+- a backtick substitution nested in another one
+- a command that shows only once bash drops the backslashes in a backtick body
+- what follows a quoted ")" or a case pattern's ")" inside "$(…)": the body ends there
+- substitutions after an apostrophe in double quotes inside "$(…)"
+- a substitution escaped inside sh -c "…\\"\\$(…)\\"…"
+- a command after a ")", or inside a "(", that a separator touches ($(date); …, (cd x); …, true;(…))
 """
 
 from __future__ import annotations
@@ -423,8 +428,9 @@ def substitution_end(text: str, mark: str, body_start: int) -> int:
 
 
 def substituted_commands(command: str) -> list[str]:
-    """The body of each outermost substitution the shell runs before the line itself. In '…', $'…', a comment or a
-    heredoc body the same characters are text; a nested $(…) is found when its outer body is read in turn."""
+    """The body of each outermost substitution the shell runs before the line itself. In '…', $'…' or a comment the
+    same characters are text, and a heredoc body is not read; a nested $(…) is found when its outer body is read in
+    turn."""
     if not SUBSTITUTION_MARK.search(command):
         return []
     text = strip_heredoc_bodies(command)
