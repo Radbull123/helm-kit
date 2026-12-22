@@ -212,3 +212,5 @@ After each PR review round — the verdict accepted by the Advance rule and its 
 3. Post it, wrapped in `harness act` like every push (`helm:harness-log`): `--kind github-comment --target "<REPO_SLUG> PR #<n> review comment r<N>"`, `requested`, then `gh pr comment <n> --repo <REPO_SLUG> --body-file <RUN_DIR>/pr/comment-r<N>.md`, then its outcome with the comment's URL as the receipt. When the outcome is unknown, read the PR's comments before posting again.
 
 A posted comment is never edited: a correction shows in the next round's comment.
+
+When the head moves after a review, a merge of the default branch included, post a short round for the new head: resume `pr-reviewer-<ID>` on the delta (its review may be one line; its `Lanes:` table keeps the scores the delta does not touch), record its gate evidence at the new head, and post it as above.
