@@ -68,7 +68,7 @@ Ask through the CLI, never by writing a file. One question per call. Each STANDA
 
 Add `--why "<1–2 sentences>"` and `--source "<session, feature, date>"`, and set `HARNESS_JOB`. A question that only the owner settles gets its marker when you ask: see the harness-log rows "A question on a subject the owner settles" and "A question's wording or state changes".
 
-For a checklist: name the feature, give each item as `AC-<id>: <text>`, say which are new, reworded or removed, and name the owner's decision that agreed the feature.
+For a checklist: name the feature, give each item as `AC-<id>: <text>`, say which are new, reworded or removed, and name the owner's decision that agreed the feature. Ask it as P0 or P1: the default that a P2 or P3 question gets changes no checklist.
 
 The CLI prints `Q-<m>-nnnn`. Check that `inbox/helm/Q-<m>-nnnn.md` exists before you go on.
 
