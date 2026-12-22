@@ -92,6 +92,21 @@ test.each([[1, 'true'], [2, 'false']])('chatPanel__when_toggled_%i_times_and_the
   expect(reloaded.get('aside > button').attributes('aria-expanded')).toBe(expanded);
 });
 
+test('chatPanel__when_the_browser_blocks_storage__then_the_panel_works_and_is_closed_until_pressed', async () => {
+  const blocked = (): never => {
+    throw new DOMException('storage is blocked', 'SecurityError');
+  };
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+  scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: LOCKED });
+
+  const panel = mount(ChatPanel, { global: (await screenSetup('/', OWNER_PLACE)).global });
+  const closedOnMount = panel.get('aside > button').attributes('aria-expanded');
+  await panel.get('aside > button').trigger('click');
+
+  expect([closedOnMount, panel.get('aside > button').attributes('aria-expanded')]).toEqual(['false', 'true']);
+});
+
 const CHAT_TURN = 'POST /api/owner/chat/{record_id}/turns';
 const WORDS = 'And the unpaid ones?';
 const ANSWER = 'Only after a reminder.';

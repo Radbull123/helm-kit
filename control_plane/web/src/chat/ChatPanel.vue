@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router';
 import { useQueryClient } from '@tanstack/vue-query';
 import { chatKey, chatResource, sendTurn, type ChatReadReply } from '../api/chat';
 import type { ApiProblem } from '../api/client';
+import { MONO_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
@@ -22,6 +23,7 @@ const CLOSED = 'closed';
 const OPEN_LOOK = 'sticky top-0 flex h-screen w-[380px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-line bg-card p-3 text-[13px] text-ink';
 const CLOSED_LOOK = 'sticky top-0 shrink-0 border-l border-line p-1';
 const TEXT_LOOK = 'whitespace-pre-wrap break-words';
+const BOUND_ID_LOOK = `${MONO_LOOK} text-muted`;
 const PENDING_LINE = 'The session is answering…';
 // The worker takes one turn at a time for the whole pane, so another record's turn also holds this record's box.
 const stillAnsweringLine = (id: string): string => `The session is still answering on ${id}; send here when its answer is in.`;
@@ -40,8 +42,23 @@ const sendingTo = ref<string>();  // the record whose turn is in flight
 const sending = computed(() => sendingTo.value !== undefined);
 const refusal = ref<string>();
 const unkept = ref<string>();
-const open = ref(localStorage.getItem(OPEN_KEY) === OPEN);
-watch(open, (isOpen) => localStorage.setItem(OPEN_KEY, isOpen ? OPEN : CLOSED));
+// A browser that blocks storage still gets a working panel: closed, and open only until the page is reloaded.
+function wasLeftOpen(): boolean {
+  try {
+    return localStorage.getItem(OPEN_KEY) === OPEN;
+  } catch {
+    return false;
+  }
+}
+function rememberOpen(isOpen: boolean): void {
+  try {
+    localStorage.setItem(OPEN_KEY, isOpen ? OPEN : CLOSED);
+  } catch {
+    // nothing to keep the choice in
+  }
+}
+const open = ref(wasLeftOpen());
+watch(open, rememberOpen);
 const bound = ref<string>();
 const sendingHere = computed(() => sending.value && sendingTo.value === bound.value);
 // What the owner pressed, what was refused and the words written all belong to one record, so none of it carries to the next.
@@ -114,7 +131,7 @@ async function send(): Promise<void> {
   <aside aria-label="Chat" :class="open ? OPEN_LOOK : CLOSED_LOOK">
     <button type="button" :class="QUIET_BUTTON_LOOK" :aria-expanded="open" @click="open = !open">{{ open ? 'Close chat' : 'Chat' }}</button>
     <template v-if="open">
-      <p v-if="bound" class="font-mono text-[12px] text-muted">{{ bound }}</p>
+      <p v-if="bound" :class="BOUND_ID_LOOK">{{ bound }}</p>
       <Note v-if="blocker">{{ blocker }}</Note>
       <template v-else-if="chat">
         <div v-if="conversationText" :class="TEXT_LOOK">{{ conversationText }}</div>
