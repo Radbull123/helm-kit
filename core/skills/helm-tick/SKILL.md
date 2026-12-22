@@ -15,7 +15,7 @@ One tick of Helm's loop: its order, the checks only a tick runs, and the helm-ri
 1. **Answered escalations:** start step 3.
 2. **Digest verdicts** the owner typed since the last digest, and the release of a held P2/P3 default: start step 4.
 3. **Echo control-plane writes** from the cursor: start step 4a.
-4. **Status:** `harness status <m> --quiet` for every module folder under `modules/`, one call each: start step 5. Never step 5a on a tick.
+4. **Status:** `harness status <m> --quiet` for every module folder under `modules/`, one call each: start step 5. Never step 5a or 6a on a tick.
 5. **Inbox:** read `inbox/helm/`, every open or partial question, oldest first: start step 6.
 6. **Fetch:** run start step 7 (fetch and parse the sources) when the oldest `Last fetch at` in `LAST-FETCH.md` is 4 hours old or more, and always on the first tick after 08:30 local time. Never start a second run while one is still running. While it runs in the background, go on with step 7 below (start step 7, sub-step 2).
 7. **Per-question ritual** (helm-ritual § Per-question ritual), one question at a time, claimed questions first, then the inbox:

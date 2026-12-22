@@ -1,6 +1,6 @@
-"""A session started with `claude --agent` on one of the plugin's two main-session agents, run on the real `claude`
-that claude-agent-sdk bundles. Nothing is paid: the recording hook refuses the prompt, the API address is a closed
-local port and the key is a dummy."""
+"""A session started with `claude --agent` on one of the plugin's two main-session agents, or on helm:researcher, run
+on the real `claude` that claude-agent-sdk bundles. Nothing is paid: the recording hook refuses the prompt, the API
+address is a closed local port and the key is a dummy."""
 
 from __future__ import annotations
 
@@ -29,6 +29,11 @@ RECORDED_EVENTS = {"SessionStart": 0, "UserPromptSubmit": REFUSE_PROMPT_EXIT}
 WITHHELD_TOOLS = {"CronCreate", "CronDelete", "CronList", "NotebookEdit"}
 NEEDED_TOOLS = {"Skill", "ScheduleWakeup", "SendMessage"}
 AGENT_SKILLS = {LEAD_AGENT: {"helm:team-start", "helm:ask-desk"}, HELM_AGENT: {"helm:helm-ritual"}}
+# Helm's research sub-agent, started here as a session, where its tool list binds the same way.
+RESEARCHER_AGENT = "helm:researcher"
+WEB_TOOLS = {"WebSearch", "WebFetch"}
+# What would let it run or write something, itself or through an agent of its own.
+RUNNING_AND_WRITING_TOOLS = {"Bash", "Write", "Edit", "NotebookEdit", "Agent", "Task"}
 
 
 class AgentSession(BaseModel):
@@ -89,3 +94,11 @@ def test_agent_session__when_it_starts__then_it_is_set_up_as_its_agent_file_says
     assert not tools & WITHHELD_TOOLS
     assert NEEDED_TOOLS <= tools
     assert AGENT_SKILLS[agent_session.agent] <= set(agent_session.init["skills"])
+
+
+# Red when a tool that runs or writes joins the researcher's list, or a web tool leaves it.
+def test_researcher__when_it_starts__then_it_holds_the_web_tools_without_a_way_to_run_or_write(tmp_path):
+    tools = set(start_session(tmp_path, RESEARCHER_AGENT).init["tools"])
+
+    assert WEB_TOOLS <= tools
+    assert not tools & RUNNING_AND_WRITING_TOOLS
