@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4.0 |
+| Version | 1.5.0 |
 | Status | installed |
 | Install path (`<project>` is the project root, the folder that holds `harness/` and `.harness/`) | `<project>/harness/core/skills/team-start/SKILL.md` (with `review-step-before-pr.md`) |
 | Owner | Helm build lead |
@@ -16,3 +16,4 @@
 | 1.2.0 | 2026-11-04 | "Attack the premise" bullet in "How a lead works", and the "two fixes failed" line points to it. |
 | 1.3.0 | 2026-11-25 | REL-038 (helm-kit's D-T-0101): new section "The lead's loop": one self-paced loop per lead session, its delays, the empty-tick count and the full stop after 3 empty ticks in a row, the one message to Helm, the wake (a woken lead also reads the row or file the message names), and one permission class for Helm and every lead. Resume mode keeps the same loop with the count at 0, and a loop stopped before the compaction stays stopped. "Pick the next feature" step 3 goes on with other work instead of waiting. The block at each stop follows helm-kit's D-T-0103. |
 | 1.4.0 | 2026-12-22 | REL-024 (helm-kit's D-T-0037, D-T-0046): new section "Plan the work as a graph": when a lead takes up an iteration or adds features, it records each real dependency and parallel pair through `harness feature … --depends-on / --parallel-with --why`: in `--add` for a new feature, and for one that exists under a live decision that names it, asked of Helm with `harness ask` when none does; never `decide`, never in `roadmap.json`. The first report, later ticks and Each tick item 2 reach it. Up to three runs work at once (a waiting run does not count), and the ready rule picks the next. |
+| 1.5.0 | 2026-12-22 | REL-104 (helm-kit's D-T-0269): when no decision names a link of an existing feature, the lead records its own (`ask-desk` 2b) and asks Helm only its exceptions (2c). |
