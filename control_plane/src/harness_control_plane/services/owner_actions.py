@@ -1,6 +1,6 @@
-"""An owner preview, write or status change, and the promises around it: a preview's confirm token is bound to the login, the
-action and the preview; a write spends its token before the CLI runs, so a double click writes once; a status change takes no
-token, because the CLI's from-status check makes a second send write nothing; every attempt is one log line, one a stop cuts short
+"""An owner preview, write or change, and the promises around it: a preview's confirm token is bound to the login, the
+action and the preview; a write spends its token before the CLI runs, so a double click writes once; a change takes no
+token, because the CLI checks it against memory, so a second send writes nothing; every attempt is one log line, one a stop cuts short
 included; and memory is read again after every write or change the gate admitted, before either answer."""
 
 import asyncio
@@ -10,7 +10,7 @@ from typing import Literal, assert_never
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.confirms import SpentConfirms
-from harness_control_plane.owner.forms import AnswerAction, ChangeForm, CliAction, OwnerAction, OwnerForm, StatusAction, VerdictAction
+from harness_control_plane.owner.forms import AnswerAction, ChangeForm, CliAction, CommentAction, OwnerAction, OwnerForm, StatusAction, VerdictAction
 from harness_control_plane.owner.refusal import CONFIRM_REFUSED, CONFIRM_SPENT, REFUSED_PREFIX, OwnerRefused
 from harness_control_plane.owner.sessions import OwnerSession
 from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, issue_confirm
@@ -23,10 +23,12 @@ STOPPED = CliResult(status="stopped")  # how a call a stop cancelled is logged: 
 
 
 def logged_target(action: CliAction) -> dict[str, str]:
-    """What an attempt's line names of its action: the record, and the text it binds to, or for a status change the status asked."""
+    """What an attempt's line names of its action: the record, and the text it binds to, or the status asked."""
     match action:
         case StatusAction():
             return {"id": action.target_id, "to": action.to}
+        case CommentAction():
+            return {"id": action.target_id}
         case AnswerAction() | VerdictAction():
             return {"id": action.target_id, "rec_tag": action.rec_tag}
         case unexpected:
@@ -50,7 +52,9 @@ class OwnerActions:
         self.spent_confirms = SpentConfirms()
 
     async def record_result(self, route: str, action: CliAction, result: CliResult) -> None:
-        outcome = f"{REFUSED_PREFIX}{result.reason[:REASON_LIMIT]}" if result.status == "refused" else result.status
+        # The CLI's reason may quote a comment, which the log never holds, so a comment keeps the refusal's kind alone.
+        refusal = (result.refusal or "not started") if isinstance(action, CommentAction) else result.reason[:REASON_LIMIT]
+        outcome = f"{REFUSED_PREFIX}{refusal}" if result.status == "refused" else result.status
         await self.log.record(route, outcome, kind=action.kind, commits=result.commits, **logged_target(action))
 
     async def run_logged(self, route: str, action: CliAction, dry_run: bool) -> CliResult:
@@ -99,6 +103,5 @@ class OwnerActions:
         return await self.run_written(route, form.action)
 
     async def change(self, route: str, form: ChangeForm) -> CliResult:
-        """No confirm token: harness owner status refuses a change whose from_status is no longer the feature's, so a second send of
-        one change writes nothing."""
+        """No confirm token: harness owner refuses a status memory has moved past and writes one turn id once, so a second send writes nothing."""
         return await self.run_written(route, form.action)
