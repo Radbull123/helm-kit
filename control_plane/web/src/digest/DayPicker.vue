@@ -11,7 +11,7 @@ const router = useRouter();
 const PICKER_LABEL = 'Digests';
 const DAY_BASE = 'mb-1 block rounded-lg px-3 py-2 text-[13px] no-underline hover:no-underline';
 const DAY_LOOK = `${DAY_BASE} hover:bg-hover`;
-const PICKED_DAY_LOOK = `${DAY_BASE} bg-raised`;
+const PICKED_DAY_LOOK = `${DAY_BASE} bg-accent-bg`;
 const SELECT_LOOK = `mb-3 w-full rounded-lg border border-line bg-card px-3 py-2 text-[13px] text-ink wide:hidden ${FOCUS_LOOK}`;
 
 function noteOf(waits: number): string {
