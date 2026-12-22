@@ -102,6 +102,7 @@ FEATURE_UPDATE = ["feature", MODULE, "BIL-001"]
 # Writes to an existing record, with no decision: the question in DOOR_FILES keeps its text and gets a bottom line.
 UPDATE_DOORS = {
     "ask <Q-id>": Door(QUESTION_REVISION, [], record_value(f"inbox/helm/processing/{CLAIMED_QUESTION}.md")),
+    "feature <id>": Door(FEATURE_UPDATE, [], lambda project: feature_of(project, "BIL-001").get("bottom_line")),
 }
 
 

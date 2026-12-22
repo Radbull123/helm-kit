@@ -157,6 +157,7 @@ def test_feature_add__when_a_label_is_to_be_removed__then_it_is_refused_and_noth
         pytest.param(["--remove-label", "csv"], id="remove label"),
         pytest.param(["--severity", "minor"], id="severity"),
         pytest.param(["--brief", "briefs.md"], id="brief"),
+        pytest.param(["--bottom-line", "Ships the export first."], id="bottom line"),
     ],
 )
 def test_feature_change__when_a_cli_only_flag_comes_with_a_decision__then_it_is_refused_and_nothing_is_written(

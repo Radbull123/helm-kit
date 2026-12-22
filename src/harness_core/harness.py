@@ -3247,9 +3247,10 @@ class FeatureChange:
     remove_labels: list[str] = field(default_factory=list)
     severity: str | None = None
     brief: str | None = None
+    bottom_line: str | None = None
 
     def names_a_change(self) -> bool:
-        return any(value is not None for value in (self.status, self.priority, self.passes_review, self.severity, self.brief)) or bool(self.add_labels or self.remove_labels)
+        return any(value is not None for value in (self.status, self.priority, self.passes_review, self.severity, self.brief, self.bottom_line)) or bool(self.add_labels or self.remove_labels)
 
 
 def stored_severity(word: str | None) -> str | None:
@@ -3301,6 +3302,8 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
         change_optional_field(feature, changes, "severity", feature.get("severity"), stored_severity(requested.severity))
     if requested.brief is not None:
         change_optional_field(feature, changes, BRIEF_FIELD, feature.get(BRIEF_FIELD), stored_brief(memory, module, feature_id, requested.brief))
+    if requested.bottom_line is not None:
+        change_optional_field(feature, changes, BOTTOM_LINE_FIELD, feature.get(BOTTOM_LINE_FIELD), requested.bottom_line)
     if not changes:
         raise refuse(f"nothing to change in {feature_id}")
     if requested.status == "done":
@@ -7799,7 +7802,7 @@ def build_parser() -> argparse.ArgumentParser:
     evidence_cmd.add_argument("--ref")
     evidence_cmd.add_argument("--feature", help="comma-separated feature ids")
 
-    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options, bottom_line_option], help="change a feature's status, priority, passes_review, labels, severity or brief in roadmap.json, or add a new feature (--add)")
+    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options, bottom_line_option], help="change a feature's status, priority, passes_review, labels, severity, brief or bottom line in roadmap.json, or add a new feature (--add)")
     feature_cmd.add_argument("module")
     feature_cmd.add_argument("feature_id", help=f"the feature; with --add, a new <PREFIX>-nnn or {NEXT_FEATURE} for the module's next one")
     feature_cmd.add_argument("--status", choices=FEATURE_STATUSES)
@@ -7931,7 +7934,7 @@ def decided_change_request(args: argparse.Namespace, cli_change: FeatureChange) 
     if cli_change.names_a_change():
         raise refuse(
             "one change at a time: --decision goes with --depends-on, --parallel-with or --title, with --iteration, --acceptance, --remove-acceptance or --status, or alone to add the decision ref; "
-            "change priority, passes_review, labels, severity or brief in a separate call"
+            "change priority, passes_review, labels, severity, brief or bottom line in a separate call"
         )
     refuse_repeated_ids("--depends-on", depends_on or [])
     refuse_repeated_ids("--parallel-with", parallel_with or [])
@@ -8082,7 +8085,7 @@ def main(argv: list[str]) -> int:
         else:
             refuse_add_only_options(args)
             cli_change = FeatureChange(
-                status=None if args.decision else args.status, priority=args.priority, passes_review=args.passes_review, add_labels=args.label, remove_labels=args.remove_label, severity=args.severity, brief=args.brief,
+                status=None if args.decision else args.status, priority=args.priority, passes_review=args.passes_review, add_labels=args.label, remove_labels=args.remove_label, severity=args.severity, brief=args.brief, bottom_line=args.bottom_line,
             )
             decided = decided_change_request(args, cli_change)
             if decided:
