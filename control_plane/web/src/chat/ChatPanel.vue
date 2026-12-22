@@ -21,6 +21,8 @@ const OPEN_LOOK = 'sticky top-0 flex h-screen w-[380px] shrink-0 flex-col gap-2 
 const CLOSED_LOOK = 'sticky top-0 shrink-0 border-l border-line p-1';
 const TEXT_LOOK = 'whitespace-pre-wrap break-words';
 const PENDING_LINE = 'The session is answering…';
+// The worker takes one turn at a time for the whole pane, so another record's turn also holds this record's box.
+const stillAnsweringLine = (id: string): string => `The session is still answering on ${id}; send here when its answer is in.`;
 const NOT_KEPT_LABEL = 'Not kept';
 const UNBOUND_LINE = 'Open a question, escalation or decision to talk about it.';
 const LOCKED_LINE = 'Unlock as the owner to talk about a record: run harness web unlock.';
@@ -105,6 +107,7 @@ async function send(): Promise<void> {
       <template v-else-if="chat">
         <div v-if="conversationText" :class="TEXT_LOOK">{{ conversationText }}</div>
         <p v-if="sendingHere" class="text-muted">{{ PENDING_LINE }}</p>
+        <p v-else-if="sendingTo" class="text-muted">{{ stillAnsweringLine(sendingTo) }}</p>
         <div v-if="unkept" :class="TEXT_LOOK"><strong>{{ NOT_KEPT_LABEL }}</strong>: {{ unkept }}</div>
         <p v-if="refusal" role="alert">{{ refusal }}</p>
         <textarea v-model="words" aria-label="Your words" :maxlength="WORDS_MAX_LENGTH" :disabled="sending" :class="WORDS_BOX_LOOK" />

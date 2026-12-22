@@ -193,7 +193,7 @@ async function openAnsweredRecordY(router: Router, panel: VueWrapper): Promise<v
   await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
 }
 
-test('chatPanel__when_a_turn_is_in_flight_and_the_owner_opens_another_record__then_its_panel_has_no_pending_line', async () => {
+test('chatPanel__when_a_turn_is_in_flight_and_the_owner_opens_another_record__then_its_panel_names_the_record_being_answered_in_place_of_a_pending_line', async () => {
   const held = heldReply(refusedFor(409, 'turn running', TURN_RUNNING_DETAIL));
   const { router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: held.reply });
   await sendWords(panel);
@@ -201,7 +201,7 @@ test('chatPanel__when_a_turn_is_in_flight_and_the_owner_opens_another_record__th
 
   await openAnsweredRecordY(router, panel);
 
-  expect(panel.text()).not.toContain(PENDING);
+  expect([panel.text().includes(PENDING), panel.text().includes(`still answering on ${QUESTION_X}`)]).toEqual([false, true]);
   held.release();
 });
 
