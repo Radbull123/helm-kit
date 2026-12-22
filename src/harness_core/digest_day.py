@@ -7,7 +7,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+# The link travels to a page, so only a whole pull request address passes. Keep pydantic's default regex
+# engine: there `$` refuses a trailing newline, which Python's `re` would let through.
+PULL_REQUEST_URL_PATTERN = r"^https://github\.com/[\w.-]+/[\w.-]+/pull/[0-9]+$"
 
 
 class _ContractShape(BaseModel):
@@ -39,7 +43,7 @@ class DigestDecision(_ContractShape):
 
 class DigestMerge(_ContractShape):
     number: int
-    url: str
+    url: str = Field(pattern=PULL_REQUEST_URL_PATTERN)
 
 
 class DigestMove(_ContractShape):
