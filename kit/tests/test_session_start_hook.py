@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from kit.tests.compaction_runs import Conversation, now, utc_text
-from kit.tests.hook_runs import HELM_SESSION_ID, MEMORY_FOLDER, give_environment, installed_project, run_hook, run_shell, template_entries
+from kit.tests.helm_kit_runs import REPOSITORY_ROOT
+from kit.tests.hook_runs import HELM_SESSION_ID, HOW_WE_WORK, MEMORY_FOLDER, give_environment, installed_project, run_hook, run_shell, template_entries
 
 SESSION_START_HOOK = "helm_session_start.py"
 QUESTION = "---\nid: Q-billing-0001\nstatus: open\n---\n# A question\n"
@@ -243,3 +244,21 @@ def test_session_start__when_the_state_record_names_a_path_that_is_no_usable_han
     context = context_of(conversation.resume())
     assert forged not in context and "/etc/hosts" not in context
     assert "continue the loop the summary names" in context
+
+
+# Red when, in a scratch copy, `how_we_work()` leaves `start_lines` (all four) or runs for one source only (the others), or sits in
+# `resume_lines` (every case; behind `take_resume` it would come once).
+@pytest.mark.parametrize("sources", [["startup"], ["resume"], ["clear"], ["compact"] * 3], ids=["startup", "resume", "clear", "three compactions in a row"])
+def test_session_start__when_a_main_session_starts__then_the_model_gets_the_shared_text(hook_project, git_environ, sources):
+    front_matter, text = (REPOSITORY_ROOT / HOW_WE_WORK / "SKILL.md").read_text().split("\n---\n", 1)
+    for source in sources:
+        context = context_of(run_hook(hook_project, SESSION_START_HOOK, start(source=source), git_environ))
+        assert text.strip() in context and front_matter not in context
+
+
+# Red when, in a scratch copy, HOW_WE_WORK_MISSING leaves the `visible` line of `main`.
+def test_session_start__when_the_shared_text_is_missing__then_the_owner_gets_the_fix_and_the_session_starts(hook_project, git_environ):
+    (hook_project / "harness" / HOW_WE_WORK / "SKILL.md").unlink()
+    outcome = run_hook(hook_project, SESSION_START_HOOK, start(), git_environ)
+    shown = outcome.output["systemMessage"]
+    assert "how-we-work/SKILL.md" in shown and "checkout -f" in shown and "sess-42" in context_of(outcome)
