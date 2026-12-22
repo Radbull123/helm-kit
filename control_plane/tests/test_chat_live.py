@@ -1,7 +1,7 @@
 """The chat end to end on the real model: a headless browser on the owner's page, the API and Vite as the containers run them, the
 worker's own loop on the developer's chat login, and the real `harness owner converse`. One Haiku turn from the plan quota; never in CI.
-It fails, never skips, without the login, naming how to make one. The session inherits this terminal's environment, which the SDK
-merges with the four variables production gives it rather than replacing it, so the green must run from a plain terminal."""
+It fails, never skips, without the login, naming how to make one. The session inherits the test process's environment, without
+CLAUDECODE, which the SDK strips, plus the one variable chat_options puts in options.env: CLAUDE_CONFIG_DIR."""
 
 from __future__ import annotations
 

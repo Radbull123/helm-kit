@@ -193,7 +193,7 @@ def answered_with(text: str, tools: list[str] | None = None) -> list[Message]:
 
 
 class ScriptedChatClient:
-    """Stands in for ClaudeSDKClient above the SDK boundary, which L1 in PR 2 crosses: one stream per turn, of the SDK's own message
+    """Stands in for ClaudeSDKClient above the SDK boundary, which test_chat_live.py crosses: one stream per turn, of the SDK's own message
     types, and the prompts it was sent. One that hangs sends nothing more until it is interrupted, then ends the turn as the CLI does."""
 
     def __init__(self, messages: list[Message], hangs: bool = False, connect_error: Exception | None = None,
