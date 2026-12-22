@@ -77,9 +77,9 @@ def fitted_short_text(lead: str, words: str, rule: ShortTextRule) -> str:
     leading whole sentences that do and ends with " …", so a reader sees something was dropped; else it cuts inside the
     first one, at a word unless that would keep nothing after the lead. It is the lead alone only when there are no words."""
     all_sentences = sentences(folded(lead + words))
-    every_sentence = " ".join(all_sentences)
-    if len(all_sentences) <= rule.max_sentences and len(every_sentence) <= rule.max_characters:
-        return every_sentence
+    whole_text = " ".join(all_sentences)
+    if len(all_sentences) <= rule.max_sentences and len(whole_text) <= rule.max_characters:
+        return whole_text
     kept_sentences: list[str] = []
     for sentence in all_sentences[: rule.max_sentences]:
         if len(" ".join([*kept_sentences, sentence, CUT_MARK])) > rule.max_characters:
@@ -88,7 +88,7 @@ def fitted_short_text(lead: str, words: str, rule: ShortTextRule) -> str:
     if kept_sentences:
         return " ".join([*kept_sentences, CUT_MARK])
     # The whole text, not the first sentence: one that leaves no room for " …" must still be cut, or it ends unmarked.
-    at_a_word = textwrap.shorten(every_sentence, rule.max_characters, placeholder=CUT_MARK)
+    at_a_word = textwrap.shorten(whole_text, rule.max_characters, placeholder=CUT_MARK)
     if len(at_a_word.removesuffix(CUT_MARK)) > len(folded(lead)):
         return at_a_word
-    return every_sentence[: rule.max_characters - len(CUT_MARK)] + CUT_MARK
+    return whole_text[: rule.max_characters - len(CUT_MARK)] + CUT_MARK
