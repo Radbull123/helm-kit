@@ -442,6 +442,7 @@ PANE_RECORDER = "control-pane"
 PANE_SOURCE_PREFIX = f"{OWNER_NAME} via control pane"
 PANE_WHY = f"{OWNER_NAME}'s own answer given in the control plane"
 PANE_CHANNEL = "control-pane"
+PANE_CURSOR_FILE_NAME = "helm-pane-cursor"  # in the state folder; helm-ritual step 4a reads it
 CHANNEL_TRAILER_KEY = "Channel"
 REC_TAG_TRAILER_KEY = "Rec-Tag"
 OWNER_COMMAND = "owner"
@@ -6968,14 +6969,32 @@ def is_pane_commit(subject: str, rec_tag: str) -> bool:
     return bool(REC_TAG_PATTERN.fullmatch(tag)) or (tag == REC_TAG_NONE and label.group(2) == CONVERSATION_KIND)
 
 
+def memory_commit(repo_root: Path, revision: str) -> str:
+    """The full sha of the commit `revision` names in the memory repo."""
+    try:
+        return run_git(repo_root, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}").strip()
+    except GitFailure:
+        raise refuse(f"unknown revision {revision!r} in the memory repo") from None
+
+
+def advance_pane_cursor(memory: Memory, echoed_to: str, read_at: str) -> str:
+    """Save how far Helm has echoed the pane's writes. Helm passes the commit and the time it noted before it read the
+    log, so a write that landed while it was echoing is listed next time."""
+    if PROJECT.state_dir is None:
+        raise refuse("this copy of the harness is in no project, so it has no state folder for Helm's cursor")
+    try:
+        datetime.strptime(read_at, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        raise refuse(f"{read_at!r} is not a UTC time like 2026-01-31T08:30:00Z; pass the time noted before the log was read") from None
+    cursor = f"{memory_commit(memory_repo_root(memory.root), echoed_to)}\n{read_at}\n"
+    replace_file_text(PROJECT.state_dir / PANE_CURSOR_FILE_NAME, cursor)
+    return cursor.rstrip()
+
+
 def pane_log(memory: Memory, since: str) -> list[PaneCommit]:
     """Commits after `since` whose trailer block (git's own parsing, so not a line in the why) names the control plane's channel `control-pane`."""
     repo_root = memory_repo_root(memory.root)
-    try:
-        run_git(repo_root, "rev-parse", "--verify", "--quiet", f"{since}^{{commit}}")
-    except GitFailure:
-        raise refuse(f"unknown revision {since!r} in the memory repo") from None
-    return pane_commits(repo_root, f"{since}..HEAD")
+    return pane_commits(repo_root, f"{memory_commit(repo_root, since)}..HEAD")
 
 
 def pane_commits(repo_root: Path, *log_arguments: str, every_channel: bool = False) -> list[PaneCommit]:
@@ -8483,8 +8502,10 @@ def build_parser() -> argparse.ArgumentParser:
     thread_show_cmd.add_argument("--page", type=int, default=1, help=f"2 for the {PAGE_SIZE} entries before the newest page, and so on")
     thread_show_cmd.add_argument("--json", action="store_true", help="print the page as one JSON object (record_id, total, entries, older)")
 
-    pane_log_cmd = commands.add_parser("pane-log", help="list the control-plane commits after a revision of the memory repo; writes nothing")
-    pane_log_cmd.add_argument("--since", required=True, help="a git revision of the memory repo; commits after it are listed")
+    pane_log_cmd = commands.add_parser("pane-log", help="list the control-plane commits after a revision of the memory repo, or save how far Helm has echoed them")
+    pane_log_action = pane_log_cmd.add_mutually_exclusive_group(required=True)
+    pane_log_action.add_argument("--since", help="a git revision of the memory repo; commits after it are listed; writes nothing")
+    pane_log_action.add_argument("--advance-cursor", nargs=2, metavar=("COMMIT", "UTC_TIME"), help="Helm's, after the echo: save the commit and UTC time noted before the log was read")
     pane_log_cmd.add_argument("--json", action="store_true")
 
     rectag_cmd = commands.add_parser("rectag", help="print the rec-tag-v1 tag of a record's own section (Q: What the team would do, E: Recommendation, D: Decision); writes nothing")
@@ -8688,7 +8709,7 @@ def main(argv: list[str]) -> int:
     elif command == THREAD_COMMAND:
         print(run_thread(memory, args))
     elif command == "pane-log":
-        print(render_pane_log(args.since, pane_log(memory, args.since), args.json))
+        print(advance_pane_cursor(memory, *args.advance_cursor) if args.advance_cursor else render_pane_log(args.since, pane_log(memory, args.since), args.json))
     elif command == "rectag":
         print(tag_of_record(tagged_record(memory, args.record)).tag)
     elif command == "doctor":
