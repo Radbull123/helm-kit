@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// The frame every screen is drawn in: the top bar, the owner's access line, what went wrong with memory's read, the screen, and the foot; and the reader that opens a record link's card.
+// The frame every screen is drawn in: the top bar, the owner's access line, what went wrong with memory's read, the screen, and the foot, with the chat on the right; and the reader that opens a record link's card.
 import { computed, provide } from 'vue';
 import { RouterView, useRoute } from 'vue-router';
 import { problemSentence } from './api/problems';
 import { memoryResource, waitingResource } from './api/resources';
 import RecordGlance from './cards/RecordGlance.vue';
+import ChatPanel from './chat/ChatPanel.vue';
 import Foot from './components/Foot.vue';
 import { HOVER_CARD_READER } from './components/hoverCardReader';
 import { PAGE_WIDTH_LOOK } from './components/looks';
@@ -28,10 +29,15 @@ provide(HOVER_CARD_READER, RecordGlance);
 </script>
 
 <template>
-  <TopBar :links="links" :current="route.meta.nav ?? ''" />
-  <OwnerAccessFrame />
-  <div v-if="sentence" :class="PAGE_WIDTH_LOOK"><Note>{{ sentence }}</Note></div>
-  <RouterView />
-  <Foot v-if="memory">{{ footLine(memory) }}</Foot>
-  <Foot v-if="note">{{ note }}</Foot>
+  <div class="flex items-start">
+    <div class="min-w-0 flex-1">
+      <TopBar :links="links" :current="route.meta.nav ?? ''" />
+      <OwnerAccessFrame />
+      <div v-if="sentence" :class="PAGE_WIDTH_LOOK"><Note>{{ sentence }}</Note></div>
+      <RouterView />
+      <Foot v-if="memory">{{ footLine(memory) }}</Foot>
+      <Foot v-if="note">{{ note }}</Foot>
+    </div>
+    <ChatPanel />
+  </div>
 </template>

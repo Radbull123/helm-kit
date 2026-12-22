@@ -1,7 +1,8 @@
-# Cuts a release on every push to main: the free tests, then `./helm-kit release`, then publishing the tag it made.
+# Cuts a release on every push to main, in two jobs: `checks` proves the commit with the front end's checks, the image
+# build and the free tests, then `release` runs `./helm-kit release` and publishes the tag it made.
 #
 # Every step that does work is a command that behaves the same on a laptop, so this file can be run locally with
-# `act` first. Publishing is in this same job because a tag pushed with the workflow's own token starts no other
+# `act` first. Publishing is in the `release` job because a tag pushed with the workflow's own token starts no other
 # workflow. Live tests never run here: they call a real model, need a credential the runner does not hold, and cost
 # money on every run.
 name: release
@@ -11,32 +12,35 @@ on:
     branches:
       - main
 
+# The job that runs third-party npm, Playwright and pytest code only reads; `release` alone is given write below.
 permissions:
-  contents: write
+  contents: read
 
-# One run at a time, so two merges cannot number their tags from the same list. A run in progress is never
-# cancelled: it may already have pushed its tag.
-concurrency:
-  group: release
-  cancel-in-progress: false
+# The one uv both jobs use. Inside pyproject.toml's required-version (>=0.13.3,<0.14), and the uv the suite was proven
+# with on Linux. Named here so the action never chooses a uv for itself; move it, and control_plane/api.Dockerfile's uv
+# with it, whenever required-version moves.
+env:
+  PINNED_UV_VERSION: "0.13.8"
 
 jobs:
-  release:
+  checks:
     runs-on: ubuntu-latest
+    # A newer push to main cancels these checks, running or waiting: their commit ships in the newer one's release.
+    # Nothing is published from here, so a cut run leaves nothing half done.
+    concurrency:
+      group: release-checks
+      cancel-in-progress: true
     steps:
       - name: Check out with every tag
         uses: actions/checkout@v4
         with:
-          # release numbers the next tag from the tags it can see; a shallow clone sees none.
+          # Full history and every tag.
           fetch-depth: 0
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
         with:
-          # Inside pyproject.toml's required-version (>=0.13.3,<0.14), and the uv the suite was proven with on Linux.
-          # Named here so the action never chooses a uv for itself; move it, and control_plane/api.Dockerfile's uv with it,
-          # whenever required-version moves.
-          version: "0.13.8"
+          version: ${{ env.PINNED_UV_VERSION }}
           enable-cache: true
 
       # .python-version pins the interpreter and uv honours it. default-groups leaves dev (pytest) out, so dev is named;
@@ -93,20 +97,56 @@ jobs:
       - name: Run the free tests
         run: uv run pytest -m "not live and not docker"
 
+  release:
+    # Needs a success() from checks: a commit whose checks failed or were cut is never tagged.
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # One tag job at a time, so two merges cannot number their tags from the same list. A job that has started is
+    # never cancelled: it may already have pushed its tag.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      # The run's own commit, taken after the previous tag job pushed its tag: release numbers the next tag from the
+      # tags it can see, and a shallow clone sees none.
+      - name: Check out with every tag
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          # No cache: both jobs would share one key (OS, architecture, Python and the hash of uv.lock), so this job's
+          # smaller sync must never be the one saved for the checks job to restore.
+          version: ${{ env.PINNED_UV_VERSION }}
+          enable-cache: false
+
+      # Only the tool's own dependencies (pydantic and pydantic-settings): this is the one job holding a write token,
+      # and it runs no test. --locked fails when uv.lock disagrees with pyproject.toml.
+      - name: Sync the tool's own dependencies
+        run: uv sync --locked --no-default-groups
+
       # An annotated tag needs a tagger; the bot's identity names no person.
       - name: Name the tagger
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      # Git, not the command's wording, says whether this run made a tag: a release tag on HEAD now that was not
-      # there before. An already-released commit leaves the output empty and the job ends green. Under uv run the
-      # launcher starts on the synced interpreter, so the runner's own Python does not matter.
+      # Tags only a commit that is still main's newest on the remote, and pushes a tag only when this run made one.
+      # The newest-main check is sourced, not run: its `exit 0` for a superseded commit must end this step.
       - name: Release
         id: release
         run: |
+          . .github/scripts/newest_main.sh
+          # Git, not the command's wording, says whether this run made a tag: a release tag on HEAD that was not there
+          # before. An already-released commit leaves the output empty and the job ends green.
           before="$(git tag --points-at HEAD --list 'v*')"
-          uv run ./helm-kit release
+          # --no-sync: the launcher starts on the interpreter the sync step made, and uv does not sync the default
+          # groups back in.
+          uv run --no-sync ./helm-kit release
           after="$(git tag --points-at HEAD --list 'v*')"
           if [ -z "$before" ] && [ -n "$after" ]; then
             echo "tag=$after" >> "$GITHUB_OUTPUT"
