@@ -100,10 +100,11 @@ async function send(): Promise<void> {
     queryClient.setQueryData<ChatReadReply>(chatKey(id), (shown) => (shown?.chat === 'on' ? { ...shown, conversation: result.value.conversation } : shown));
     return;
   }
-  if (leavesOutcomeUnknown(result.problem)) void queryClient.invalidateQueries({ queryKey: chatKey(id) });  // show whether the turn landed
+  const outcomeUnknown = leavesOutcomeUnknown(result.problem);
+  if (outcomeUnknown) void queryClient.invalidateQueries({ queryKey: chatKey(id) });  // show whether the turn landed
   noteRefusal(result.problem);
   if (bound.value !== id) return;  // the owner moved to another record, whose panel this refusal is not about
-  words.value = text;  // the owner's words go back where they were written, whether or not memory kept the turn
+  if (!outcomeUnknown) words.value = text;  // words go back unless the turn may be in memory: a second Send would write it again
   refusal.value = failedWriteSentence(result.problem, ownerOrigin);
   unkept.value = result.problem.kind === 'refused' ? result.problem.reply : undefined;  // the API sends a reply only with `not written`
 }

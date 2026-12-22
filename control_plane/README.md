@@ -163,10 +163,11 @@ A record's first turn starts its first conversation; New conversation starts ano
 Send shows The session is answering… until the turn is in memory, then the conversation as memory holds it. A refused turn
 shows a sentence that names why and puts your words back in the box; a turn memory did not take also shows the session's reply,
 marked Not kept. When the API cannot say whether memory took the turn, the panel shows its sentence telling you to open the record's
-page before sending again, not a refusal. A turn whose answer arrives after you open another record shows nothing on the panel,
-and a turn memory kept shows in its own record's conversation when you go back to it. The session takes one turn at a time, so
-while a turn runs the box, Send and New conversation are off on every record's panel, and another record's panel says which record
-the session is still answering on. A reply too long for its block is kept cut and marked `[reply cut]`.
+page before sending again, not a refusal, and leaves the box empty so one Send cannot write the turn twice. A turn whose answer
+arrives after you open another record shows nothing on the panel, and a turn memory kept shows in its own record's conversation
+when you go back to it. The session takes one turn at a time, so while a turn runs the box, Send and New conversation are off on
+every record's panel, and another record's panel says which record the session is still answering on. A reply too long for its
+block is kept cut and marked `[reply cut]`.
 
 Where the chat cannot be used the panel says why and how, and offers no box to write in. These are its sentences:
 

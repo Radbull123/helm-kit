@@ -156,6 +156,18 @@ test('chatPanel__when_the_turn_may_have_been_written__then_the_alert_is_the_serv
   expect([panel.get('[role="alert"]').text(), panel.text().includes('Not kept')]).toEqual([MAY_BE_WRITTEN_DETAIL, false]);
 });
 
+test.each<[string, ScriptedReply]>([
+  ['the server says it may have been written', MAY_BE_WRITTEN],
+  ['the server gives no answer', NO_ANSWER],
+])('chatPanel__when_the_outcome_of_a_turn_is_unknown_because_%s__then_the_words_are_not_put_back_in_the_box', async (_case, reply) => {
+  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: reply });
+
+  await sendWords(panel);
+  await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
+
+  expect(composer(panel).value).toBe('');
+});
+
 test('chatPanel__when_the_turn_may_have_been_written__then_the_conversation_is_read_again', async () => {
   const { sent, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: MAY_BE_WRITTEN });
   await vi.waitFor(() => expect(panel.text()).toContain(EARLIER_QUESTION));
