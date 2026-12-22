@@ -136,8 +136,8 @@ HARNESS_PROGRAMS = {"harness", "harness.py"}
 FALLBACK_HELM_ONLY_COMMANDS = {"decide", "recategorise", "escalate", "answer", "verdict", "claim", "digest", "owner"}
 NUL_BYTE = b"\0"
 UNRESOLVABLE_TEXT_REFUSAL = (
-    "the command holds a NUL byte or an unpaired surrogate, which no file path can hold, so it is refused before any "
-    "path in it is read; remove that character and run it again."
+    "the command or path holds a NUL byte or an unpaired surrogate, which no file path can hold, so it is refused "
+    "before any path is read; remove that character and try again."
 )
 SegmentTargets = Callable[[list[str]], list[str]]
 
