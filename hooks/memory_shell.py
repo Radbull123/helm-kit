@@ -13,7 +13,8 @@ This is not a shell parser, and these forms are known gaps it does not follow: a
 substitution into a shell (echo harness decide … | sh), ANSI-C quoting (sh -c $'…'), source or . of a process
 substitution or /dev/stdin, and variables other than $HOME. Three more are open: a harness call after a shell
 keyword (do, then, else, {, !); a memory write by a program after one (for … do rm …; a redirect there is
-read); and a substitution in the body of a heredoc whose delimiter is unquoted, which is kept as data.
+read), which the memory's own commit check is meant to close; and a substitution in the body of a heredoc whose
+delimiter is unquoted, which is kept as data.
 """
 
 from __future__ import annotations
