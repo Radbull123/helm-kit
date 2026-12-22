@@ -249,7 +249,7 @@ def stopped_by_ctrl_c(argv: list[str], project: Path, environ: dict[str, str], k
 
 
 SKIPPED_AS_ROOT = pytest.mark.skipif(
-    os.geteuid() == 0, reason="root writes a file whatever its mode, so nothing is read-only"
+    os.geteuid() == 0, reason="root writes whatever the mode, so nothing is read-only"
 )
 
 
@@ -320,6 +320,21 @@ def test_install__when_a_step_fails__then_the_project_is_as_it_was(
     assert "is as it was before the install" in outcome.text
     assert project_files(host_project) == before
     assert "helm" not in profile_marketplaces(install_environ)
+
+
+@SKIPPED_AS_ROOT
+def test_install__when_the_project_folder_cannot_be_written__then_it_says_the_folder_is_as_it_was(
+    host_project, released_kit, install_environ
+):
+    before = project_files(host_project)
+    host_project.chmod(0o555)
+    try:
+        outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
+    finally:
+        host_project.chmod(0o755)
+    assert outcome.exit_code == 1, outcome.text
+    assert outcome.text.splitlines()[-1] == f"{host_project} is as it was before the install", outcome.text
+    assert project_files(host_project) == before
 
 
 class SettingsFileBecomesAFolder(ToolRunner):

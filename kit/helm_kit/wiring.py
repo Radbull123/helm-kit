@@ -246,7 +246,9 @@ class ProjectWiring:
         # Saved right after the settings write: a rerun on the old record would remove the owner's equal copies too.
         record.keep_kit_entries(settings_hooks=None, settings_plugins=None, settings_values=None, settings_ask_rules=None)
         record.created_settings_file = False
-        record.save()
+        # An install that failed early has no record on disk, and its undo must not try to create one.
+        if record.path.is_file():
+            record.save()
         location = self._exclude_location()
         if location is not None:
             remove_block(location.exclude_file, location.project_prefix)
