@@ -186,6 +186,7 @@
     "Bash(zsh -*)",
     "Bash(eval *)",
     "Bash(env -S*)",
-    "Bash(*claude plugin*)"
+    "Bash(*claude plugin*)",
+    "Edit(//**/helm-session-id)"
   ]
 }
