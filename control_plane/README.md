@@ -161,9 +161,11 @@ The panel sits on the right of every screen; Chat opens it. It is bound to the q
 last, a list screen keeps that record, and it shows the record's newest conversation as memory's HEAD holds it.
 A record's first turn starts its first conversation; New conversation starts another, and its first line becomes the conversation's title.
 Send shows The session is answering… until the turn is in memory, then the conversation as memory holds it. A refused turn
-shows the API's sentence and puts your words back in the box; a turn memory did not take also shows the session's reply,
+shows a sentence that names why and puts your words back in the box; a turn memory did not take also shows the session's reply,
 marked Not kept. When the API cannot say whether memory took the turn, the panel shows its sentence telling you to open the record's
-page before sending again, not a refusal. A reply too long for its block is kept cut and marked `[reply cut]`.
+page before sending again, not a refusal. A turn whose answer arrives after you open another record shows nothing on the panel,
+and a turn memory kept shows in its own record's conversation when you go back to it. A reply too long for its block is kept cut
+and marked `[reply cut]`.
 
 Where the chat cannot be used the panel says why and how, and offers no box to write in. These are its sentences:
 
