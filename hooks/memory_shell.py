@@ -7,11 +7,24 @@ stays part of that word.
 
 A command handed to another shell is followed NESTED_COMMAND_DEPTH levels deep, so a guard judges what that
 shell will run: the string after sh -c or bash -c (any of SHELL_PROGRAMS), eval's words, env -S's string, a
-heredoc or here-string a shell reads, and a quoted string piped or process-substituted into a shell. This is not
-a shell parser, and six forms are known gaps it does not follow: a command in backticks, a command
-substitution inside double quotes ("$(…)"), an unquoted pipe or process substitution into a shell
-(echo harness decide … | sh), ANSI-C quoting (sh -c $'…'), source or . of a process substitution or
-/dev/stdin, and variables other than $HOME.
+heredoc or here-string a shell reads, a quoted string piped or process-substituted into a shell, and the body
+of a substitution the shell runs first: $(…) or `…` outside quotes or inside "…", <(…) or >(…) outside quotes.
+
+This is not a shell parser; known, accepted gaps:
+- an unquoted pipe or process substitution into a shell (echo harness decide … | sh)
+- ANSI-C quoting (sh -c $'…')
+- source or . of a process substitution or /dev/stdin
+- variables other than $HOME
+- a harness call after a shell keyword such as do, then, if, while, {, !
+- a memory write by a program after a shell keyword (for … do rm …); a redirect there is read
+- a relative path in a nested command after a cd on the outer line: it is read from the session's folder
+- a substitution in the body of a heredoc whose delimiter is unquoted, which is kept as data
+- a backtick substitution nested in another one
+- a command that shows only once bash drops the backslashes in a backtick body
+- what follows a quoted or commented ")", or a case pattern's ")", inside "$(…)": the body ends there
+- substitutions after an apostrophe in double quotes inside "$(…)"
+- a substitution escaped inside sh -c "…\\"\\$(…)\\"…"
+- a command after a ")", or inside a "(", that a separator touches ($(date); …, (cd x); …, true;(…))
 """
 
 from __future__ import annotations
@@ -50,11 +63,13 @@ class HeredocDelimiter:
     strips_tabs: bool
 
 
+# A dataclass, not pydantic: the guard starts on every tool call, and the hooks stay off pydantic's import for now.
 @dataclass
 class TextScan:
-    """Which characters of a command sit outside quotes and comments, and where each comment runs."""
+    """Which characters of a command sit outside quotes and comments, which inside "…", and where comments run."""
 
     unquoted: set[int] = field(default_factory=set)
+    double_quoted: set[int] = field(default_factory=set)
     comments: list[range] = field(default_factory=list)
 
 
@@ -89,6 +104,8 @@ class QuoteScanner:
                 self.open_quote = None if character == SINGLE_QUOTE else self.open_quote
             elif character == BACKSLASH:
                 self.escaped = True
+            elif self.open_quote == DOUBLE_QUOTE and character != DOUBLE_QUOTE:
+                scan.double_quoted.add(index)
             elif self.open_quote in (DOUBLE_QUOTE, ANSI_C_QUOTE):
                 closing_quote = DOUBLE_QUOTE if self.open_quote == DOUBLE_QUOTE else SINGLE_QUOTE
                 self.open_quote = None if character == closing_quote else self.open_quote
@@ -235,6 +252,14 @@ EVAL_PROGRAM = "eval"
 SPLIT_STRING_OPTIONS = {"-S", "--split-string"}
 SPLIT_STRING_PREFIX = "--split-string="
 NESTED_COMMAND_DEPTH = 3
+COMMAND_SUBSTITUTION = "$("
+PROCESS_OUTPUT = ">("
+BACKTICK = "`"
+SUBSTITUTION_MARKS = (COMMAND_SUBSTITUTION, PROCESS_INPUT, PROCESS_OUTPUT, BACKTICK)
+SUBSTITUTION_MARK = re.compile("|".join(map(re.escape, SUBSTITUTION_MARKS)))
+# Bash expands these inside "…" too; it keeps <(…) and >(…) there as text.
+QUOTED_SUBSTITUTIONS = {COMMAND_SUBSTITUTION, BACKTICK}
+PARENTHESIS_DEPTH_CHANGE = {"(": 1, ")": -1}
 
 
 def program_words(words: list[str]) -> list[str]:
@@ -386,12 +411,52 @@ def nested_commands(words: list[str]) -> list[str]:
     return nested
 
 
+def expands_at(mark: str, index: int, scan: TextScan) -> bool:
+    return index in scan.unquoted or (mark in QUOTED_SUBSTITUTIONS and index in scan.double_quoted)
+
+
+def substitution_end(text: str, mark: str, body_start: int) -> int:
+    """Where the body `mark` opens ends: the next backtick, or the ) that balances it; the end of the text if none."""
+    if mark == BACKTICK:
+        closing = text.find(BACKTICK, body_start)
+        return len(text) if closing == -1 else closing
+    depth = 1
+    for index in range(body_start, len(text)):
+        depth += PARENTHESIS_DEPTH_CHANGE.get(text[index], 0)
+        if depth == 0:
+            return index
+    return len(text)
+
+
+def substituted_commands(command: str) -> list[str]:
+    """The body of each outermost substitution the shell runs before the line itself. In '…', $'…' or a comment the
+    same characters are text, and a heredoc body is not read; a nested $(…) is found when its outer body is read in
+    turn."""
+    if not SUBSTITUTION_MARK.search(command):
+        return []
+    text = strip_heredoc_bodies(command)
+    scan = scan_text(text)
+    bodies: list[str] = []
+    read_up_to = 0
+    for found in SUBSTITUTION_MARK.finditer(text):
+        if found.start() < read_up_to or not expands_at(found.group(), found.start(), scan):
+            continue
+        body_end = substitution_end(text, found.group(), found.end())
+        bodies.append(text[found.end() : body_end])
+        read_up_to = body_end + 1
+    return bodies
+
+
 def nested_shell_commands(command: str, depth: int = 0) -> list[str]:
-    """`command` itself, then every command it hands to a shell, to NESTED_COMMAND_DEPTH levels."""
+    """`command` itself, then each command it hands to a shell or runs in a substitution, NESTED_COMMAND_DEPTH deep.
+
+    More commands mean more refusals only while nothing they reach raises: memory_guard lets a call through when it
+    crashes, which is why it refuses a NUL byte or an unpaired surrogate before any path is resolved.
+    """
     found = [command]
     if depth >= NESTED_COMMAND_DEPTH:
         return found
-    candidates = stdin_commands(command)
+    candidates = stdin_commands(command) + substituted_commands(command)
     for segment in shell_segments(command):
         candidates.extend(nested_commands(segment.words))
     for candidate in candidates:
