@@ -83,7 +83,7 @@ An outbox file arrives as `outbox/<m>/<Q-id>.answered.md` or `outbox/<m>/<old-D-
 
 | File | Do |
 |---|---|
-| `<Q-id>.answered.md` | Read it. Run `harness qa <m> <Q-id>`. Work to the decision it names. Set a feature you marked `blocked` back with `harness feature <m> <id> --status in_progress` when you resume it. Note `Questions: answered Q-…` for the next progress block (session end or loop stop) |
+| `<Q-id>.answered.md` | Read it, and how it was reached with `harness thread show <Q-id>`. Run `harness qa <m> <Q-id>`. Work to the decision it names. Set a feature you marked `blocked` back with `harness feature <m> <id> --status in_progress` when you resume it. Note `Questions: answered Q-…` for the next progress block (session end or loop stop) |
 | `<old-D-id>.corrected.md` | Read it. Run `harness qa <m> <old-D-id>`. The correction wins over the old decision, even where `decision_refs` still lists the old one |
 | `<Q-id>.escalated.md`, `.forwarded.md` | Still open. Keep it in `Blockers:` and keep working on other features |
 | A `partial` question back in `inbox/helm/` | Not settled (§10). Keep it in `Blockers:` |

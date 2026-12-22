@@ -460,6 +460,7 @@ HEAD_MOVED_ADVICE = {
 }
 THREAD_COMMAND = "thread"
 THREAD_ADD = "add"
+THREAD_SHOW = "show"
 COMMENT_RECORD_LABEL = "{record_id} comment"
 COMMENT_REASON = "A comment in the record's history; it decides nothing (STANDARD section 6.16)."
 COMMENT_ADDED = "{record_id}: comment added to its history"
@@ -6104,22 +6105,30 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
 
 # ---------------------------------------------------------------- record thread
 # What `conversations/<record id>/` holds of one record: the owner's chats, one file each, and `thread.jsonl`, its comments and
-# status lines. It says which records may have a history and builds the change that adds an entry; who commits it is the caller's.
+# status lines. It says which records may have a history, builds the change that adds an entry and reads a page of all of it; who commits is the caller's.
 
 CONVERSATION_FILE_NAME = re.compile(r"(([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z)\.md")  # a chat, named by the second it started in
+CHAT_ID_FORM = r"chat:\1"
+CHAT_START_FORM = r"\2-\3-\4T\5:\6:\7Z"
 THREAD_FILE_NAME = "thread.jsonl"
 MODULE_RECORD_ID = re.compile(r"(EV|A)-([a-z0-9][a-z0-9-]*)-[0-9]+")
 MODULE_RECORD_FOLDERS = {"EV": "evidence", "A": "actions"}
+CHAT_KIND = "chat"
 OWNER_AUTHOR = "owner"
 SESSION_AUTHOR = "session"
 ENTRY_ID_BYTES = 16
 MAX_COMMENT_CHARACTERS = 2000
+PAGE_SIZE = 20
 NO_RECORD = "no record {record_id} in the memory; a history belongs to a question, escalation, decision, feature, evidence record or action"
 UNREADABLE_RECORD = "{record_id} cannot be read ({failure}); fix it by hand first"
 EMPTY_COMMENT = "the comment is empty; give its words in --text"
 LONG_COMMENT = "the comment is {length} characters; at most {limit}: shorten it or split it into two comments"
+NO_PAGE = "{record_id}'s history has {pages} page(s); --page {number} is not one of them"
+NO_ENTRY = "no entry {before} in {record_id}'s history; read it again from its newest page"
 GIT_CANNOT_READ = "git could not read {record_id}'s history: {failure}; try again once git answers"
 UNREADABLE_THREAD = "{path} cannot be read ({problem}); make it readable, or restore the file from git history"
+DAMAGED_THREAD = "{path} holds a line that is not an entry; restore the file from git history"
+NO_HISTORY = "{record_id} has no history yet"
 
 
 class Author(TypedDict):
@@ -6137,6 +6146,21 @@ class Entry(TypedDict):
     author: Author
     entry_kind: str
     text: str
+
+
+class ShownEntry(Entry):
+    """An entry as a page gives it, with the memory path of the file that holds it."""
+
+    source: str
+
+
+class ThreadPage(TypedDict):
+    """Entries oldest first; `older` is what `before` takes for the page before this one, None on the oldest."""
+
+    record_id: str
+    total: int
+    entries: list[ShownEntry]
+    older: str | None
 
 
 class PlannedLine(NamedTuple):
@@ -6180,7 +6204,7 @@ def require_record(memory: Memory, record_id: str) -> list[str]:
             if record is not None:
                 return record_modules(record)
     for module in memory.modules():
-        if (memory.module_dir(module) / "roadmap.json").exists() and memory.roadmap(module).feature(record_id) is not None:
+        if (memory.module_dir(module) / ROADMAP_FILE_NAME).exists() and memory.roadmap(module).feature(record_id) is not None:
             return [module]
     raise refuse(NO_RECORD.format(record_id=record_id))
 
@@ -6189,7 +6213,7 @@ def thread_file(memory: Memory, record_id: str) -> Path:
     return conversation_folder(memory, record_id) / THREAD_FILE_NAME
 
 
-def files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
+def record_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
     listed = run_git(repo_root, "ls-tree", "-z", "--name-only", "HEAD", f"{conversation_folder_in_repo(memory, repo_root, record_id)}/").split("\0")
     return sorted(conversation_folder(memory, record_id) / Path(name).name for name in listed if name)
 
@@ -6218,8 +6242,78 @@ def with_entry(memory: Memory, record_id: str, entry: Entry) -> PlannedLine:
     with read_failures_refused(memory, record_id):
         on_disk = disk_text(path)
         repo_root = memory_repo_root(memory.root)
-        committed = text_in_head(repo_root, path) if path in files_in_head(memory, repo_root, record_id) else ""
+        committed = text_in_head(repo_root, path) if path in record_files_in_head(memory, repo_root, record_id) else ""
     return PlannedLine(FileChange(path, f"{committed}{json.dumps(entry, ensure_ascii=False)}\n"), on_disk)
+
+
+def entries_of(text: str, source: str) -> list[ShownEntry]:
+    """The entries of a thread's text. It is split at LF alone: `splitlines` would also break a line at U+2028, which JSON keeps as it is."""
+    try:
+        return [ShownEntry(**{name: line[name] for name in Entry.__annotations__}, source=source) for line in map(json.loads, filter(None, text.split("\n")))]
+    except (ValueError, TypeError, KeyError):
+        raise refuse(DAMAGED_THREAD.format(path=source)) from None
+
+
+def history(memory: Memory, repo_root: Path, record_id: str) -> list[ShownEntry]:
+    """Every entry `HEAD` holds, oldest first. A chat is one entry with no text yet: its title is read only for a page that shows it."""
+    files = record_files_in_head(memory, repo_root, record_id)
+    thread = thread_file(memory, record_id)
+    chats = [
+        ShownEntry(id=stamp.expand(CHAT_ID_FORM), at=stamp.expand(CHAT_START_FORM), author=Author(kind=OWNER_AUTHOR, label=OWNER_NAME), entry_kind=CHAT_KIND, text="", source=memory.relative(file))
+        for file in files if (stamp := CONVERSATION_FILE_NAME.fullmatch(file.name))
+    ]
+    thread_entries = entries_of(text_in_head(repo_root, thread), memory.relative(thread)) if thread in files else []
+    return sorted([*chats, *thread_entries], key=lambda entry: entry["at"])
+
+
+def with_title(memory: Memory, repo_root: Path, record_id: str, chat: ShownEntry) -> ShownEntry:
+    path = memory.root / chat["source"]
+    try:
+        title = parse_record_text(path, text_in_head(repo_root, path)).fields.get("title")
+    except ValueError:  # a chat nobody can parse is still one entry, under its record's name
+        title = None
+    return {**chat, "text": str(title or record_id)}
+
+
+def thread_page(memory: Memory, record_id: str, before: str | None = None, limit: int = PAGE_SIZE, number: int = 1) -> ThreadPage:
+    """The newest `limit` entries of a record's history, or those before the entry `before` names; `number` counts pages back from
+    there. The control plane calls it in process. It refuses with `SystemExit`, as every command does."""
+    require_record(memory, record_id)
+    with read_failures_refused(memory, record_id):
+        repo_root = memory_repo_root(memory.root)
+        entries = history(memory, repo_root, record_id)
+        end = len(entries) if before is None else next((index for index, entry in enumerate(entries) if entry["id"] == before), None)
+        if end is None:
+            raise refuse(NO_ENTRY.format(before=before, record_id=record_id))
+        pages = page_count(end, limit)
+        if not 1 <= number <= pages:
+            raise refuse(NO_PAGE.format(record_id=record_id, pages=pages, number=number))
+        end -= (number - 1) * limit
+        start = max(end - limit, 0)
+        shown = [with_title(memory, repo_root, record_id, entry) if entry["entry_kind"] == CHAT_KIND else entry for entry in entries[start:end]]
+    return ThreadPage(record_id=record_id, total=len(entries), entries=shown, older=shown[0]["id"] if start else None)
+
+
+def page_count(entry_count: int, limit: int) -> int:
+    """How many pages hold this many entries; no entries still make one, empty, page."""
+    return max(1, math.ceil(entry_count / limit))
+
+
+def render_entry(entry: ShownEntry) -> str:
+    """An entry's own line; a comment's words come under it, every line of them indented, so none can pass for an entry."""
+    entry_line = f"{entry['at']} · {entry['author']['label']} · {entry['entry_kind']}"
+    if entry["entry_kind"] == COMMENT_KIND:
+        return "\n".join([entry_line, *(f"    {line}" for line in entry["text"].splitlines())])
+    return f"{entry_line} · {entry['text']}" + (f" ({entry['source']})" if entry["entry_kind"] == CHAT_KIND else "")
+
+
+def render_thread(page: ThreadPage, number: int) -> str:
+    record_id, total = page["record_id"], page["total"]
+    if not total:
+        return NO_HISTORY.format(record_id=record_id)
+    heading = f"{record_id} · {total} {'entry' if total == 1 else 'entries'} · page {number} of {page_count(total, PAGE_SIZE)}, oldest first"
+    older = [f"older entries: harness thread show {record_id} --page {number + 1}"] if page["older"] else []
+    return "\n".join([heading, *map(render_entry, page["entries"]), *older])
 
 
 # ---------------------------------------------------------------- harness thread
@@ -6238,7 +6332,10 @@ def comment_step(memory: Memory, record_id: str, entry: Entry) -> OwnerStep:
 
 
 def run_thread(memory: Memory, args: argparse.Namespace) -> str:
-    """`harness thread add`, open to every session."""
+    """`harness thread add` and `harness thread show`, open to every session."""
+    if args.thread_action == THREAD_SHOW:
+        page = thread_page(memory, args.record, number=args.page)
+        return json.dumps(page, ensure_ascii=False) if args.json else render_thread(page, args.page)
     text = comment_text(args.text)
     with memory.lock():
         write_guarded_step(memory, comment_step(memory, args.record, new_entry(COMMENT_KIND, text, writing_author())))
@@ -6381,7 +6478,7 @@ def appended_conversation_step(memory: Memory, record: RecordFile, request: Conv
 
 def conversation_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
     """The record's chats as `HEAD` holds them, oldest first (their names are UTC stamps); the thread file beside them is none."""
-    return [file for file in files_in_head(memory, repo_root, record_id) if CONVERSATION_FILE_NAME.fullmatch(file.name)]
+    return [file for file in record_files_in_head(memory, repo_root, record_id) if CONVERSATION_FILE_NAME.fullmatch(file.name)]
 
 
 def committed_text(repo_root: Path, path: Path) -> str | None:
@@ -8035,6 +8132,10 @@ def build_parser() -> argparse.ArgumentParser:
     thread_add_cmd = thread_actions.add_parser(THREAD_ADD, help="add one comment to a record's history, one commit; a comment decides nothing")
     thread_add_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
     thread_add_cmd.add_argument("--text", required=True, help=f"the comment, at most {MAX_COMMENT_CHARACTERS} characters; line breaks are kept")
+    thread_show_cmd = thread_actions.add_parser(THREAD_SHOW, help=f"print a record's history, the newest {PAGE_SIZE} entries, oldest first; writes nothing")
+    thread_show_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
+    thread_show_cmd.add_argument("--page", type=int, default=1, help=f"2 for the {PAGE_SIZE} entries before the newest page, and so on")
+    thread_show_cmd.add_argument("--json", action="store_true", help="print the page as one JSON object (record_id, total, entries, older)")
 
     pane_log_cmd = commands.add_parser("pane-log", help="list the control-plane commits after a revision of the memory repo; writes nothing")
     pane_log_cmd.add_argument("--since", required=True, help="a git revision of the memory repo; commits after it are listed")

@@ -1,10 +1,13 @@
-"""`harness thread add`: any session adds a comment to a record's history, one commit each.
+"""`harness thread add` and `harness thread show`: any session adds a comment to a record's history, one commit each, and reads
+the history back with the record's chats, 20 entries at a time.
 
-Each rule is entered by the real command in its own process, over a real git memory.
+Each rule is entered by the real command in its own process, over a real git memory; the reader the control plane calls in
+its own process is entered the way the control plane enters it.
 """
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
@@ -12,10 +15,17 @@ from pathlib import Path
 
 import pytest
 
+from harness_core.harness import Memory, thread_page
 from helm_kit.runner import CommandResult
 from kit.tests.conversation_runs import (
+    FEATURE_ID,
+    FIRST_STAMP,
+    NEWEST_STAMP,
     QUESTION_ID,
+    RECORD_FILES,
     THREAD_RECORD_IDS,
+    TITLE,
+    conversations_of,
     git_shim,
     head_sha,
     memory_of,
@@ -144,3 +154,113 @@ def test_thread_add__when_two_comments_are_sent_at_once__then_both_are_kept(tmp_
 
     assert (first.result().exit_code, second.exit_code) == (0, 0), (first.result(), second)
     assert [entry["text"] for entry in thread_entries(project, QUESTION_ID)] == ["The first.", "The second."]
+
+
+def shown_page(project: Path, environ: Mapping[str, str], record_id: str, *options: str) -> dict:
+    shown = run_harness(project, environ, ["thread", "show", record_id, "--json", *options])
+    assert shown.exit_code == 0, shown
+    return json.loads(shown.stdout)
+
+
+@pytest.mark.parametrize("text", [
+    pytest.param("First line.\n\n  Third line.", id="LF line breaks"),
+    pytest.param("First line.\r\nSecond line.\rThird line.", id="CRLF and CR line breaks"),
+    pytest.param("Before\u2028after\u0085end", id="line breaks only Python counts"),
+    pytest.param(f"See:\n{thread_line(1)}2026-12-01T00:00:00Z · Anna · comment", id="lines that look like entries"),
+])
+def test_thread_show__when_a_comment_was_added__then_its_text_comes_back_exactly(project, git_environ, text):
+    assert add(project, git_environ, QUESTION_ID, text).exit_code == 0
+
+    page = shown_page(project, git_environ, QUESTION_ID)
+    printed = run_harness(project, git_environ, ["thread", "show", QUESTION_ID])
+
+    assert [entry["text"] for entry in page["entries"]] == [text]
+    entry_lines = [line for line in printed.stdout.splitlines()[1:] if not line.startswith("    ")]
+    assert len(entry_lines) == 1, printed  # every line of the words is indented, so none passes for an entry
+
+
+def test_thread_show__when_there_are_21_comments__then_page_1_is_the_newest_20_and_page_2_the_one_before_them(tmp_path, git_environ):
+    project = thread_project(tmp_path, git_environ, {THREAD: "".join(map(thread_line, range(1, 22)))})
+
+    pages = [shown_page(project, git_environ, QUESTION_ID, f"--page={number}") for number in (1, 2)]
+    printed = [run_harness(project, git_environ, ["thread", "show", QUESTION_ID, "--page", number]).stdout.splitlines() for number in ("1", "2")]
+    past_the_end = run_harness(project, git_environ, ["thread", "show", QUESTION_ID, "--page", "3"])
+
+    assert [[entry["text"] for entry in page["entries"]] for page in pages] == [[f"Comment {number}." for number in range(2, 22)], ["Comment 1."]]
+    assert [(page["record_id"], page["total"], page["older"]) for page in pages] == [(QUESTION_ID, 21, f"{2:032x}"), (QUESTION_ID, 21, None)]
+    assert printed[0][:3] == [f"{QUESTION_ID} · 21 entries · page 1 of 2, oldest first", "2026-12-01T00:02:00Z · claude-code · comment", "    Comment 2."]
+    assert printed[0][-1] == f"older entries: harness thread show {QUESTION_ID} --page 2"
+    assert printed[1][1:] == ["2026-12-01T00:01:00Z · claude-code · comment", "    Comment 1."]
+    assert (past_the_end.exit_code, "2 page(s); --page 3" in past_the_end.stderr) == (1, True), past_the_end
+
+
+def test_thread_show__when_the_record_has_no_history__then_it_says_so(project, git_environ):
+    shown = run_harness(project, git_environ, ["thread", "show", FEATURE_ID])
+
+    assert (shown.exit_code, shown.stdout) == (0, f"{FEATURE_ID} has no history yet\n"), shown
+
+
+def test_thread_show__when_the_record_has_chats__then_each_is_one_entry_at_the_time_it_started(tmp_path, git_environ):
+    between = thread_line(1, at="2026-10-15T00:00:00Z")
+    project = thread_project(tmp_path, git_environ, {**conversations_of(QUESTION_ID, [FIRST_STAMP, NEWEST_STAMP]), THREAD: between})
+
+    entries = shown_page(project, git_environ, QUESTION_ID)["entries"]
+    printed = run_harness(project, git_environ, ["thread", "show", QUESTION_ID]).stdout.splitlines()
+
+    assert [entry["entry_kind"] for entry in entries] == ["chat", "comment", "chat"]
+    first_file = f"conversations/{QUESTION_ID}/{FIRST_STAMP}.md"
+    assert entries[0] == {
+        "id": f"chat:{FIRST_STAMP}", "at": "2026-10-01T08:00:00Z", "author": {"kind": "owner", "label": "Anna"}, "entry_kind": "chat", "text": TITLE, "source": first_file,
+    }
+    assert entries[1]["source"] == THREAD
+    assert printed[1] == f"2026-10-01T08:00:00Z · Anna · chat · {TITLE} ({first_file})"
+
+
+def test_thread_page__when_older_is_followed__then_it_leads_back_to_the_first_entry(tmp_path, git_environ):
+    project = thread_project(tmp_path, git_environ, {THREAD: "".join(map(thread_line, range(1, 6)))})
+    memory, seen, before = Memory(memory_of(project)), [], None
+    while not seen or before:
+        page = thread_page(memory, QUESTION_ID, before=before, limit=2)
+        seen.append([entry["text"] for entry in page["entries"]])
+        before = page["older"]
+
+    assert seen == [["Comment 4.", "Comment 5."], ["Comment 2.", "Comment 3."], ["Comment 1."]]
+    with pytest.raises(SystemExit, match="no entry chat:20200101T000000Z in Q-billing-0001's history"):
+        thread_page(memory, QUESTION_ID, before="chat:20200101T000000Z")
+
+
+def test_thread_show__when_a_line_is_only_on_disk__then_it_is_not_shown(tmp_path, git_environ):
+    project = thread_project(tmp_path, git_environ, {THREAD: thread_line(1)})
+    leave_line(project)
+
+    assert [entry["text"] for entry in shown_page(project, git_environ, QUESTION_ID)["entries"]] == ["Comment 1."]
+
+
+def commit_bad_byte(project: Path, environ: Mapping[str, str], path: str) -> None:
+    """The file ends in a byte no UTF-8 text holds, on disk and in `HEAD`."""
+    file = memory_of(project) / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(thread_line(1).encode() + b"\xff\n")
+    git_lines(memory_of(project), environ, "add", "--", path)
+    git_lines(memory_of(project), environ, "commit", "--quiet", "-m", "a bad byte")
+
+
+FAILING_LISTING = '[ "$3" = "ls-tree" ] && echo "fatal: the stand-in git cannot read HEAD" >&2 && exit 128'
+
+
+@pytest.mark.parametrize(("files", "shim_body", "not_text", "named"), [
+    pytest.param({THREAD: thread_line(1) + "<<<<<<< HEAD\n"}, "", False, (THREAD, "a line that is not an entry", "from git history"), id="a line that is no entry"),
+    pytest.param({RECORD_FILES[QUESTION_ID]: "---\nid: Q-billing-0001\nno closing line\n"}, "", False, (QUESTION_ID, "cannot be read", "fix it by hand"), id="a malformed record"),
+    pytest.param({}, "", True, (THREAD, "cannot be read", "not UTF-8 text", "from git history"), id="a byte no text holds"),
+    pytest.param({}, FAILING_LISTING, False, ("git could not read", "the stand-in git cannot read HEAD", "try again"), id="git cannot read HEAD"),
+])
+def test_thread_show__when_the_history_cannot_be_read__then_it_is_refused_naming_the_fix(tmp_path, git_environ, files, shim_body, not_text, named):
+    project = thread_project(tmp_path / "memory", git_environ, files)
+    if not_text:
+        commit_bad_byte(project, git_environ, THREAD)
+    shim = git_shim(tmp_path / "shim", git_environ, shim_body)
+
+    refused = run_harness(project, with_path_first(git_environ, shim), ["thread", "show", QUESTION_ID])
+
+    assert (refused.exit_code, refused.stdout) == (1, ""), refused
+    assert refused.stderr.startswith("refused: ") and all(phrase in refused.stderr for phrase in named), refused.stderr
