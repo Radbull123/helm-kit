@@ -54,7 +54,7 @@ def an_install_with_codex(host_project: Path, kit: Path, environ: dict[str, str]
         "✓ release       v2026.01.01.1 cloned into harness/",
         "✓ project file  .harness/project.json: owner human:anna, profile ~/.claude-test",
         "✓ memory        helm-memory/ created",
-        "✓ hooks         1 hook group(s) and the Helm plugin in .claude/settings.local.json",
+        "✓ hooks         1 hook group(s), 2 ask rule(s) and the Helm plugin in .claude/settings.local.json",
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ packages      pane",
         "✓ codex         AGENTS.md and 0 skill link(s)",
@@ -65,7 +65,7 @@ def an_install_with_codex(host_project: Path, kit: Path, environ: dict[str, str]
 
 def an_install_with_other_inputs(host_project: Path, kit: Path, environ: dict[str, str], report: Report) -> list[str]:
     """Every input other than the first case's, and a release with another tag, so no fact can be a constant."""
-    tag_release(kit, environ, release_files(hooks=THREE_HOOK_GROUPS), NEXT_RELEASE)
+    tag_release(kit, environ, release_files(hooks=THREE_HOOK_GROUPS, ask_rules=("Bash(sh)",)), NEXT_RELEASE)
     options = ["install", "--project", str(host_project), *OTHER_INPUTS]
     assert run_helm_kit(options, environ, kit, report=report).exit_code == 0
     return [
@@ -73,7 +73,7 @@ def an_install_with_other_inputs(host_project: Path, kit: Path, environ: dict[st
         "✓ release       v2026.01.01.2 cloned into harness/",
         "✓ project file  .harness/project.json: owner human:bob, profile ~/.claude-a, ~/.claude-b",
         "✓ memory        team-mem/ created with modules billing",
-        "✓ hooks         3 hook group(s) and the Helm plugin in .claude/settings.json",
+        "✓ hooks         3 hook group(s), 1 ask rule(s) and the Helm plugin in .claude/settings.json",
         "✓ skills        use them as helm:<name>; registered in ~/.claude-a, ~/.claude-b",
         "✓ packages      pane",
         "✓ codex         AGENTS.md and 0 skill link(s)",
@@ -90,7 +90,7 @@ def an_upgrade(host_project: Path, kit: Path, environ: dict[str, str], report: R
     return [
         f"✓ tools         git, python3 {PY}, uv, jq, gitleaks",
         "✓ release       v2026.01.01.2 checked out in harness/",
-        "✓ hooks         1 hook group(s) and the Helm plugin in .claude/settings.local.json",
+        "✓ hooks         1 hook group(s), 2 ask rule(s) and the Helm plugin in .claude/settings.local.json",
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ memory        STANDARD files as in v2026.01.01.2",
         "✓ packages      pane",
@@ -110,7 +110,7 @@ def an_upgrade_from_a_release_with_problems(
     return [
         f"✓ tools         git, python3 {PY}, uv, jq, gitleaks",
         "✓ release       v2026.01.01.3 checked out in harness/",
-        "✓ hooks         1 hook group(s) and the Helm plugin in .claude/settings.local.json",
+        "✓ hooks         1 hook group(s), 2 ask rule(s) and the Helm plugin in .claude/settings.local.json",
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ memory        STANDARD files as in v2026.01.01.3",
         "✓ packages      pane",
