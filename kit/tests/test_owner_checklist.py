@@ -23,13 +23,26 @@ from kit.tests.conversation_runs import (
     memory_tree,
     owner_records_rows,
     read_memory_file,
+    record_tag,
     run_owner_call,
     run_owner_checklist,
     run_owner_status,
     shown_tag,
 )
 from kit.tests.helm_kit_runs import git_lines
-from kit.tests.roadmap_runs import MODULE, OWNER, checklist_project, decided, feature_of, memory_commit_count, proposed, ran, roadmap_path
+from kit.tests.roadmap_runs import (
+    MODULE,
+    OWNER,
+    checklist_project,
+    decided,
+    decision_file,
+    feature_of,
+    memory_commit_count,
+    proposed,
+    ran,
+    roadmap_path,
+    run_writing_nothing,
+)
 
 FEATURE_ID = "BIL-001"
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
@@ -41,6 +54,8 @@ LOCKED_ITEM, LATE_ITEM = f"AC-BIL-2: {LOCKED}", f"AC-BIL-3: {LATE}"  # the ids t
 SHELL_WORDS = '-x"; $(id) --seen=y'
 LONGEST = "я" * 2000
 REFUSING_COMMIT = '[ "$3" = "commit" ] && echo "fatal: no space left" >&2 && exit 128'
+KILLING_COMMIT = '[ "$3" = "commit" ] && kill -9 $PPID && exit 1'
+SETTLES_ONE_ITEM = "is Anna's click on one checklist item and settles that item only"
 
 
 def owner_decisions(project: Path) -> list[str]:
@@ -163,6 +178,78 @@ def test_click__when_git_refuses_its_commit__then_the_memory_is_as_it_was_and_th
     assert (memory_tree(project), head_sha(project, git_environ)) == (tree, head)
     assert run_owner_checklist(project, git_environ, "approve", LOCKED_ITEM).answer["answered"] == [QUESTION_ID]
     assert owner_decisions(project) == ["D-T-0001.md", "D-T-0002.md"]
+
+
+# Red when a click is judged over a leftover, or when only the roadmap is asked about.
+@pytest.mark.parametrize(("undo", "decisions_left"), [
+    pytest.param([], 2, id="nothing undone"),
+    pytest.param([["checkout", "HEAD", "--", ROADMAP_FILE]], 2, id="only the roadmap undone"),
+    pytest.param([["reset", "--quiet"], ["checkout", "--", "."]], 2, id="only the tracked files undone"),
+    pytest.param([["reset", "--quiet", "--hard"]], 1, id="all undone"),
+])
+def test_click__when_an_earlier_one_was_killed_before_its_commit__then_it_is_written_only_once_nothing_of_that_one_is_left(tmp_path, git_environ, undo, decisions_left):
+    project = checklist_project(tmp_path / "memory", git_environ, acceptance=[HELD])
+    proposed(project, git_environ, LOCKED, LATE)
+    run_owner_checklist(project, git_environ, "approve", LOCKED_ITEM, path_first=git_shim(tmp_path / "shim", git_environ, KILLING_COMMIT))
+    for words in undo:
+        git_lines(memory_of(project), git_environ, *words)
+    assert len(owner_decisions(project)) == decisions_left
+
+    again = run_owner_checklist(project, git_environ, "approve", LOCKED_ITEM)
+
+    is_clean = decisions_left == 1
+    assert (again.status == "written") is is_clean, again
+    assert is_clean or all(part in again.reason for part in ("uncommitted in the memory: ", "commit or undo them together", "then click again")), again
+    assert is_clean or again.answer["refusal"] == "other"
+    assert owner_decisions(project) == ["D-T-0001.md", "D-T-0002.md"]
+
+
+# Red when any uncommitted decision blocks a click.
+def test_click__when_another_sessions_decision_is_uncommitted__then_the_click_is_written_without_it(tmp_path, git_environ):
+    project = checklist_project(tmp_path, git_environ, acceptance=[HELD])
+    unfinished = memory_of(project) / "decisions" / "D-T-0002.md"
+    unfinished.write_text(decision_file("D-T-0002", MODULE, "", "Invoices are blue"))
+
+    clicked(project, git_environ, "add", LOCKED)
+
+    assert "?? decisions/D-T-0002.md" in git_lines(memory_of(project), git_environ, "status", "--porcelain")
+
+
+# Red when `owner_decision_problem` takes a click's decision, or `checklist_problem` asks it only about removed and reworded ids.
+@pytest.mark.parametrize(("clicked_first", "command", "refusal"), [
+    pytest.param("rejection", ["feature", MODULE, FEATURE_ID, "--acceptance", LATE_ITEM], SETTLES_ONE_ITEM, id="the rejected item added back"),
+    pytest.param("approval", ["feature", MODULE, FEATURE_ID, "--remove-acceptance", "AC-BIL-2"], SETTLES_ONE_ITEM, id="the approved item removed"),
+    pytest.param("approval", ["feature", MODULE, FEATURE_ID, "--acceptance", "AC-BIL-2: Weaker words"], SETTLES_ONE_ITEM, id="the approved item reworded"),
+    pytest.param("addition", ["answer", "Q-billing-0003", "--answer", "Yes.", "--answered-by", OWNER, "--approve-items=all"], SETTLES_ONE_ITEM, id="another question's item approved"),
+    pytest.param("helms", ["feature", MODULE, FEATURE_ID, "--acceptance", "AC-BIL-9: Another"], "cites no decision by which Anna agreed BIL-001", id="cited by Helm as the owner's agreement"),
+])
+def test_clicks_decision__when_it_is_given_for_another_checklist_change__then_refused_and_nothing_is_written(tmp_path, git_environ, clicked_first, command, refusal):
+    project = checklist_project(tmp_path, git_environ, acceptance=[HELD])
+    proposed(project, git_environ, LOCKED, LATE)
+    decisions = {"approval": clicked(project, git_environ, "approve", LOCKED_ITEM), "rejection": clicked(project, git_environ, "reject", LATE_ITEM)}
+    ran(project, git_environ, "claim", proposed(project, git_environ, "A third item").question_id)
+    decisions["addition"] = clicked(project, git_environ, "add", "The same as AC-BIL-4, but shorter")
+    ran(project, git_environ, "feature", MODULE, FEATURE_ID, "--decision", decisions["approval"], "--why", "it joins the feature's decisions")
+    decisions["helms"] = decided(project, git_environ, "BIL-001 takes AC-BIL-9", "helm", flags=["--precedents", decisions["approval"]])
+
+    refused = run_writing_nothing(project, git_environ, [*command, "--decision", decisions[clicked_first], "--why", "the plan moved"])
+
+    assert refused.exit_code == 1 and refusal in refused.stderr, refused
+
+
+# Red when a click is known by its title, which the words of a verdict can take word for word.
+def test_verdicts_decision__when_its_title_reads_like_a_clicks__then_it_still_removes_the_item_it_names(tmp_path, git_environ):
+    project = checklist_project(tmp_path, git_environ, acceptance=[HELD])
+    helms_own = decided(project, git_environ, "BIL-001 keeps its list", "helm")
+    ran(project, git_environ, "digest", "build")
+    verdict = run_owner_call(
+        project, git_environ, "verdict", helms_own, "--verdict=no", f"--rec-tag={record_tag(project, git_environ, helms_own)}", "--words=BIL-001: AC-BIL-1 rejected"
+    )
+    assert "# D-T-0002 · BIL-001: AC-BIL-1 rejected\n" in read_memory_file(project, "decisions/D-T-0002.md"), verdict
+
+    ran(project, git_environ, "feature", MODULE, FEATURE_ID, "--remove-acceptance", "AC-BIL-1", "--decision", "D-T-0002", "--why", "the owner said no")
+
+    assert feature_of(project, FEATURE_ID)["acceptance"] == []
 
 
 # Red when the tag is not compared, or an Approve reads the checklist too.

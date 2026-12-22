@@ -3698,6 +3698,8 @@ def owner_decision_problem(decision: RecordFile, module: str, named_ids: list[st
         return f"{decision.record_id} is not {OWNER_NAME}'s decision"
     if decision.fields.get("status") != "active":
         return f"{decision.record_id} is {decision.fields.get('status')}"
+    if is_click(decision):
+        return f"{decision.record_id} is {OWNER_NAME}'s click on one checklist item and settles that item only"
     return scope_problem(decision, module, named_ids)
 
 
@@ -3729,7 +3731,7 @@ def checklist_problem(memory: Memory, roadmap: Roadmap, feature: dict, decision:
     reworded_ids = [item_id for item_id in acceptance_ids(items) if item_id in held]
     changed_ids = [*removed_ids, *reworded_ids]
     if is_persons_decision(decision.record_id):
-        return owner_decision_problem(decision, roadmap.module, [feature["id"], *changed_ids]) if changed_ids else None
+        return owner_decision_problem(decision, roadmap.module, [feature["id"], *changed_ids]) if changed_ids or is_click(decision) else None
     agreeing = [record for record in owners_decisions(memory, roadmap.module, feature) if not owners_zone(record.fields)]
     if not {record.record_id for record in agreeing} & set(as_list(decision.fields.get("precedents"))):
         named = ", ".join(record.record_id for record in agreeing) or f"none: {feature['id']} has no active decision of {OWNER_NAME}'s in its decision_refs"
@@ -6582,6 +6584,16 @@ def owner_click(memory: Memory, shown: ShownFeature, args: argparse.Namespace) -
     return Click(held, "approved" if args.approve else "rejected", question_id, is_last=question_id is not None and proposed_items(feature, question_id) == [held])
 
 
+def refuse_unfinished_click(memory: Memory, roadmap: Roadmap) -> None:
+    """A click is judged only when the roadmap and every click's decision are committed: what a killed click left settles nothing, and with only its roadmap undone the next click would write a second decision."""
+    leftovers = uncommitted_states(memory, [roadmap.path, *(decision.path for decision in memory.decisions() if is_click(decision))])
+    if leftovers:
+        raise refuse(
+            f"uncommitted in the memory: {', '.join(map(memory.relative, leftovers))}, left by a stopped click or a hand edit; commit or undo them together with the rest a click writes, "
+            f"decisions/INDEX.md and an answered question's files (git -C {memory.root} status lists them), then click again"
+        )
+
+
 def click_results(memory: Memory, last: Click) -> str:
     """What the owner's clicks came to for the items of one question, each item by its latest click that still stands: an approved one may be rejected before the question's last item is settled."""
     outcomes: dict[str, str] = {}
@@ -6649,6 +6661,7 @@ def run_owner_checklist(memory: Memory, args: argparse.Namespace) -> OwnerResult
     """The owner's Approve, Reject or Add on a feature's checklist (STANDARD §6.10): one decision and the change, one commit."""
     with memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
         shown = shown_feature(memory, args)
+        refuse_unfinished_click(memory, shown.roadmap)
         click = owner_click(memory, shown, args)
         write = checklist_write(memory, shown, click, f"{PANE_SOURCE_PREFIX}; {utc_now()}{CLICK_SOURCE_END}")
         step = OwnerStep(CHECKLIST_ACTION, lambda: write, [memory.relative(shown.roadmap.path)], {shown.roadmap.path: shown.planned_text})
