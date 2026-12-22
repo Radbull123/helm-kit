@@ -40,7 +40,7 @@ def scrubbed_or_none(value: object) -> str | None:
 
 def quoted_text(value: str) -> str:
     """The text of a value in double quotes as a whole. The CLI writes a quoted value with json.dumps, so its escapes are read
-    back the same way; a value it did not write that way is shown as written."""
+    back the same way; a value that does not decode to text is shown as written between its quotes."""
     try:
         decoded = json.loads(value)
         decoded.encode("utf-8")  # a lone surrogate decodes, and no reply can render it
