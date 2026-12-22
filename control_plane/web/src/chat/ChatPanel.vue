@@ -1,0 +1,150 @@
+<script setup lang="ts">
+// The chat on the right of every screen. It is bound to the question, escalation or decision opened last, and shows that record's
+// newest conversation as memory's HEAD holds it.
+import { computed, inject, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { useQueryClient } from '@tanstack/vue-query';
+import { chatKey, chatResource, sendTurn, type ChatReadReply } from '../api/chat';
+import type { ApiProblem } from '../api/client';
+import { MONO_LOOK } from '../components/looks';
+import Note from '../components/Note.vue';
+import { useOwnerSession } from '../composables/useOwnerSession';
+import { useResource } from '../composables/useResource';
+import { FRAME_PROBLEM_SENTENCE, unlessFrameSays } from '../frameProblem';
+import { PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from '../owner/ownerLooks';
+import { failedWriteSentence, leavesOutcomeUnknown, readOnlyLine, refusalSentence, WORDS_MAX_LENGTH } from '../owner/ownerSentences';
+import { RECORD_COLLECTIONS } from '../paths';
+import { RECORD_ROUTE } from '../routeNames';
+
+const CHAT_COLLECTIONS: ReadonlySet<string> = new Set([RECORD_COLLECTIONS.question, RECORD_COLLECTIONS.escalation, RECORD_COLLECTIONS.decision]);
+const OPEN_KEY = 'helm-chat-open';
+const OPEN = 'open';
+const CLOSED = 'closed';
+const OPEN_LOOK = 'sticky top-0 flex h-screen w-[380px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-line bg-card p-3 text-[13px] text-ink';
+const CLOSED_LOOK = 'sticky top-0 shrink-0 border-l border-line p-1';
+const TEXT_LOOK = 'whitespace-pre-wrap break-words';
+const BOUND_ID_LOOK = `${MONO_LOOK} text-muted`;
+const PENDING_LINE = 'The session is answering…';
+// The worker takes one turn at a time for the whole pane, so another record's turn also holds this record's box.
+const stillAnsweringLine = (id: string): string => `The session is still answering on ${id}; send here when its answer is in.`;
+const NOT_KEPT_LABEL = 'Not kept';
+const UNBOUND_LINE = 'Open a question, escalation or decision to talk about it.';
+const LOCKED_LINE = 'Unlock as the owner to talk about a record: run harness web unlock.';
+const NEW_CONVERSATION_LOOK = `${QUIET_BUTTON_LOOK} aria-pressed:bg-hover aria-pressed:text-ink`;
+const WORKER_MISSING_LINE = 'The chat worker is not running; stop the Control Plane and start it again with harness web.';
+
+const route = useRoute();
+const { access, session, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
+const queryClient = useQueryClient();
+const words = ref('');
+const startNew = ref(false);
+const sendingTo = ref<string>();  // the record whose turn is in flight
+const sending = computed(() => sendingTo.value !== undefined);
+const refusal = ref<string>();
+const unkept = ref<string>();
+// A browser that blocks storage still gets a working panel: closed, and open only until the page is reloaded.
+function wasLeftOpen(): boolean {
+  try {
+    return localStorage.getItem(OPEN_KEY) === OPEN;
+  } catch {
+    return false;
+  }
+}
+function rememberOpen(isOpen: boolean): void {
+  try {
+    localStorage.setItem(OPEN_KEY, isOpen ? OPEN : CLOSED);
+  } catch {
+    // nothing to keep the choice in
+  }
+}
+const open = ref(wasLeftOpen());
+watch(open, rememberOpen);
+const bound = ref<string>();
+const sendingHere = computed(() => sending.value && sendingTo.value === bound.value);
+// What the owner pressed, what was refused and the words written all belong to one record, so none of it carries to the next.
+watch(bound, () => {
+  startNew.value = false;
+  refusal.value = undefined;
+  unkept.value = undefined;
+  words.value = '';
+});
+
+// A list screen keeps the record opened last, so the owner can look something up and go on talking about it.
+watch(() => route.params, (params) => {
+  if (route.name === RECORD_ROUTE && CHAT_COLLECTIONS.has(String(params.collection))) bound.value = String(params.id);
+}, { immediate: true });
+
+const unlocked = computed(() => onOwnerHost && session.value?.state === 'unlocked');
+const { value: chat, problem } = useResource(() => chatResource(bound.value), () => open.value && unlocked.value);
+// A read refused for an ended login makes every part read the login again, as a refused post does.
+watch(problem, (failed) => {
+  if (failed !== undefined) noteRefusal(failed);
+});
+const frameSentence = inject(FRAME_PROBLEM_SENTENCE, undefined);
+// A refused read says why in the owner's words; a server that is down, in the app's, unless the frame already says it.
+function readFailureSentence(failed: ApiProblem): string | undefined {
+  return failed.kind === 'refused' ? refusalSentence(failed, ownerOrigin) : unlessFrameSays(failed, frameSentence?.value);
+}
+const conversationText = computed(() => (chat.value?.chat === 'on' ? chat.value.conversation?.text ?? '' : ''));
+
+// The first reason the chat cannot be used, in the order the owner fixes them; none means the composer is drawn.
+const blocker = computed<string | undefined>(() => {
+  if (!onOwnerHost) return `Talking to the session works only on ${ownerOrigin}. Open the page there.`;
+  // Unlock takes the owner key, so with writes off it cannot help: the line names the .env file that holds the key instead.
+  if (!unlocked.value) return access.value?.writes === 'off' ? readOnlyLine(access.value.env_file) : LOCKED_LINE;
+  if (problem.value) return readFailureSentence(problem.value);
+  if (chat.value?.chat === 'off') return `The chat is off: add the line ${chat.value.turn_on} to ${chat.value.settings_file} and start harness web again.`;
+  if (bound.value === undefined) return UNBOUND_LINE;
+  if (chat.value?.chat === 'on' && chat.value.worker === 'missing') return WORKER_MISSING_LINE;
+  return undefined;
+});
+
+// The conversation shown after a turn is the one the API read back from memory's HEAD, never the words the panel sent.
+async function send(): Promise<void> {
+  const id = bound.value;
+  const csrf = session.value?.csrf;
+  const text = words.value;
+  if (sending.value || id === undefined || !csrf || !text.trim()) return;
+  const startsConversation = startNew.value || !(chat.value?.chat === 'on' && chat.value.conversation);
+  sendingTo.value = id;
+  refusal.value = undefined;
+  unkept.value = undefined;
+  words.value = '';
+  const result = await sendTurn(id, { csrf, text, new: startsConversation });
+  sendingTo.value = undefined;
+  if (result.ok) {
+    startNew.value = false;
+    queryClient.setQueryData<ChatReadReply>(chatKey(id), (shown) => (shown?.chat === 'on' ? { ...shown, conversation: result.value.conversation } : shown));
+    return;
+  }
+  const outcomeUnknown = leavesOutcomeUnknown(result.problem);
+  if (outcomeUnknown) void queryClient.invalidateQueries({ queryKey: chatKey(id) });  // show whether the turn landed
+  noteRefusal(result.problem);
+  if (bound.value !== id) return;  // the owner moved to another record, whose panel this refusal is not about
+  if (!outcomeUnknown) words.value = text;  // words go back unless the turn may be in memory: a second Send would write it again
+  refusal.value = failedWriteSentence(result.problem, ownerOrigin);
+  unkept.value = result.problem.kind === 'refused' ? result.problem.reply : undefined;  // the API sends a reply only with `not written`
+}
+</script>
+
+<template>
+  <aside aria-label="Chat" :class="open ? OPEN_LOOK : CLOSED_LOOK">
+    <button type="button" :class="QUIET_BUTTON_LOOK" :aria-expanded="open" @click="open = !open">{{ open ? 'Close chat' : 'Chat' }}</button>
+    <template v-if="open">
+      <p v-if="bound" :class="BOUND_ID_LOOK">{{ bound }}</p>
+      <Note v-if="blocker">{{ blocker }}</Note>
+      <template v-else-if="chat && !problem">
+        <div v-if="conversationText" :class="TEXT_LOOK">{{ conversationText }}</div>
+        <p v-if="sendingHere" class="text-muted">{{ PENDING_LINE }}</p>
+        <p v-else-if="sendingTo" class="text-muted">{{ stillAnsweringLine(sendingTo) }}</p>
+        <div v-if="unkept" :class="TEXT_LOOK"><strong>{{ NOT_KEPT_LABEL }}</strong>: {{ unkept }}</div>
+        <p v-if="refusal" role="alert">{{ refusal }}</p>
+        <textarea v-model="words" aria-label="Your words" :maxlength="WORDS_MAX_LENGTH" :disabled="sending" :class="WORDS_BOX_LOOK" />
+        <div class="flex gap-2">
+          <button type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="send">Send</button>
+          <button type="button" :class="NEW_CONVERSATION_LOOK" :aria-pressed="startNew" :disabled="sending" @click="startNew = !startNew">New conversation</button>
+        </div>
+      </template>
+    </template>
+  </aside>
+</template>

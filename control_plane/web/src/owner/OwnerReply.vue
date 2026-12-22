@@ -14,8 +14,8 @@ import { FRAME_PROBLEM_SENTENCE, unlessFrameSays } from '../frameProblem';
 import { UNLOCK_PATH, WAITING_PATH } from '../paths';
 import { OWNER_LINK_LOOK, PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from './ownerLooks';
 import {
-  ANSWER_WORDS, bindingLine, CHOICE_LABELS, CLOSED_LINES, leavesOutcomeUnknown, NO_ANSWER_BOX_LABEL, NO_ANSWER_HEADING, NO_ANSWER_LINE, NO_RECOMMENDATION_LINE,
-  readOnlyLine, refusalSentence, STOPPED_LINE, VERDICT_WORDS,
+  ANSWER_WORDS, bindingLine, CHOICE_LABELS, CLOSED_LINES, failedWriteSentence, leavesOutcomeUnknown, NO_ANSWER_BOX_LABEL, NO_ANSWER_HEADING, NO_RECOMMENDATION_LINE,
+  readOnlyLine, refusalSentence, STOPPED_LINE, VERDICT_WORDS, WORDS_MAX_LENGTH,
 } from './ownerSentences';
 import {
   actionFields, LIST_SEPARATOR, previewRows, replyOffer, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice,
@@ -28,7 +28,6 @@ type Step =
   | { readonly name: 'unknown'; readonly rows: readonly ConfirmRow[] }
   | { readonly name: 'result'; readonly result: CliResult };
 
-const WORDS_MAX_LENGTH = 2000;  // owner/forms.py's MAX_WORDS
 // A sent write's step is its outcome, and no read after it takes its place.
 const SENT_STEPS: ReadonlySet<Step['name']> = new Set<Step['name']>(['not-written', 'unknown', 'result']);
 // decidable: whether to say why there is no form while the server cannot be asked; nextLink: whether an outcome links the Waiting list.
@@ -114,7 +113,7 @@ async function writeIt(): Promise<void> {
   sending.value = false;
   if (!result.ok) {
     const unknown = leavesOutcomeUnknown(result.problem);
-    refusal.value = unknown ? NO_ANSWER_LINE : refusalSentence(result.problem, ownerOrigin);
+    refusal.value = failedWriteSentence(result.problem, ownerOrigin);
     noteRefusal(result.problem);
     step.value = { name: unknown ? 'unknown' : 'not-written', rows: current.rows };
     return;
