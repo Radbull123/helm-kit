@@ -23,7 +23,9 @@ from kit.tests.conversation_runs import (
     memory_tree,
     run_owner_status,
     status_project,
+    thread_line,
     thread_path,
+    thread_project,
 )
 from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import MODULE, feature_of, memory_commit_count, roadmap_path
@@ -170,19 +172,25 @@ def test_owner_status__when_it_is_refused_for_any_other_reason__then_it_prints_o
     assert head_sha(project, git_environ) == head_before
 
 
-def test_owner_status__when_the_roadmap_changes_between_its_read_and_its_write__then_it_is_refused_as_busy_and_the_other_writers_edit_stays(tmp_path, git_environ):
-    project = status_project(tmp_path / "memory", git_environ, "in_progress")
-    roadmap, marker = roadmap_path(project), tmp_path / "edited"
-    # A second writer adds a line to the roadmap the moment the command asks git for HEAD, which is between its read and its write.
-    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3 $4" = "rev-parse HEAD" ] && [ ! -e "{marker}" ] && : > "{marker}" && echo >> "{roadmap}"')
-    roadmap_before, head_before = roadmap.read_bytes(), head_sha(project, git_environ)
+@pytest.mark.parametrize(("edited", "added"), [
+    pytest.param(ROADMAP_FILE, "\n", id="the roadmap"),
+    pytest.param(THREAD_FILE, thread_line(2), id="the feature's thread"),
+])
+def test_owner_status__when_a_file_it_writes_changes_between_its_read_and_its_write__then_it_is_refused_as_busy_and_the_other_writers_edit_stays(tmp_path, git_environ, edited, added):
+    project = thread_project(tmp_path / "memory", git_environ, {THREAD_FILE: thread_line(1)})
+    edited_file, other_edit, marker = memory_of(project) / edited, tmp_path / "other-edit", tmp_path / "edited"
+    other_edit.write_text(added)
+    # A second writer adds a line to the file the moment the command asks git for HEAD, which is between its read and its write.
+    shim = git_shim(tmp_path / "shim", git_environ, f'[ "$3 $4" = "rev-parse HEAD" ] && [ ! -e "{marker}" ] && : > "{marker}" && cat "{other_edit}" >> "{edited_file}"')
+    text_before, head_before = edited_file.read_text(), head_sha(project, git_environ)
 
-    refused = run_owner_status(project, git_environ, FEATURE_ID, "done", "in_progress", path_first=shim)
+    refused = run_owner_status(project, git_environ, FEATURE_ID, "done", "pending", path_first=shim)
 
     assert marker.exists(), "the stand-in git never saw the command ask for HEAD"
-    assert (refused.result.exit_code, refused.status, refused.answer.get("refusal"), refused.answer.get("current_status")) == (1, "refused", "busy", "in_progress"), refused
-    assert all(named in refused.reason for named in (ROADMAP_FILE, "changed while the status was being written", "try again")), refused.reason
-    assert roadmap.read_bytes() == roadmap_before + b"\n"
+    assert (refused.result.exit_code, refused.status, refused.answer.get("refusal"), refused.answer.get("current_status")) == (1, "refused", "busy", "pending"), refused
+    assert all(named in refused.reason for named in (edited, "changed while the status was being written", "try again")), refused.reason
+    assert edited_file.read_text() == text_before + added
+    assert feature_of(project, FEATURE_ID)["status"] == "pending"
     assert head_sha(project, git_environ) == head_before
 
 
