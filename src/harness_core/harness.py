@@ -255,8 +255,6 @@ BRIEF_FIELD = "brief"
 BRIEF_HELP = "a brief in modules/<m>/domain/: <file>.md, <file>.md#<this record's id> or the full path; none clears it; needs no decision"
 BOTTOM_LINE_FIELD = "bottom_line"
 BOTTOM_LINE_HELP = f"the record's bottom line: {BOTTOM_LINE_RULE.form}; required on a new record; an update needs no decision"
-# The commands whose every write makes a new record, so each needs a bottom line.
-NEW_RECORD_COMMANDS = ("decide", "recategorise", "escalate", "act", "evidence")
 # A K-id or a range of them in a domain INDEX row: "K-nnn", "K-nnn–K-mmm", "K-nnn…K-mmm".
 CLAIM_RANGE_SEPARATOR = r"(?:–|…|—|\.\.\.|-)"
 CLAIM_SPAN = rf"K-[0-9]+(?:{CLAIM_RANGE_SEPARATOR}K-[0-9]+)?"
@@ -1839,8 +1837,6 @@ class BottomLineNeed(Enum):
 
 
 def bottom_line_need(args: argparse.Namespace) -> BottomLineNeed:
-    if args.command in NEW_RECORD_COMMANDS:
-        return BottomLineNeed.REQUIRED
     if args.command == "ask":
         return BottomLineNeed.OPTIONAL if args.question_id else BottomLineNeed.REQUIRED
     if args.command == "feature":
@@ -5300,7 +5296,7 @@ class CorrectionFields:
 
 
 def ok_takes_no(flags: list[str]) -> str:
-    """The start of both refusals of a flag on `verdict ok`, which writes no new decision: what the flags would have set has nowhere to go."""
+    """`verdict ok` writes no new decision, so a flag meant for one is refused and not silently dropped."""
     return f"`{OK_VERDICT}` writes no new decision, so it takes no {' or '.join(flags)}"
 
 
@@ -7732,7 +7728,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cmd.add_argument(
         "question_id",
         nargs="?",
-        help="an existing question of this team; with the same --question text: revise priority, category, links, tags, the recommendation or the brief; "
+        help="an existing question of this team; with the same --question text: revise priority, category, links, tags, the recommendation, the brief or the bottom line; "
         "new text or title needs --reword, an answered question --reopen",
     )
     ask_cmd.add_argument("--question", required=True)
