@@ -87,6 +87,10 @@ def test_short_text_problem__when_the_text_is_outside_the_rule__then_the_one_sen
             "Anna answered: ", "A. Monthly invoices\nB. Yes\nC. No", "Anna answered: A. Monthly invoices B. Yes C. No",
             id="a short lettered list is kept whole",
         ),
+        pytest.param(
+            "Anna answered: ", "А. Так\nБ. Ні\nВ. Щомісяця\nГ. Ні", "Anna answered: А. Так Б. Ні В. Щомісяця Г. Ні",
+            id="a short Cyrillic lettered list is kept whole",
+        ),
     ],
 )
 def test_fitted_short_text__when_the_owners_words_are_fitted_after_a_lead__then_words_beyond_the_lead_remain_and_the_rule_holds(lead, words, expected):

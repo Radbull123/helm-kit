@@ -12,9 +12,9 @@ from typing import NamedTuple
 BOTTOM_LINE_MAX_CHARACTERS = 300
 BOTTOM_LINE_MAX_SENTENCES = 3
 # A sentence ends at . ! or ?, maybe closed by quotes or brackets, before a space or the end: 1.5, v1.8 and file.md are no ends.
-# The lookbehinds keep a list marker ("1.", "A.") from being a sentence, so fitting never keeps the marker and drops its item;
+# The lookbehinds keep a list marker ("1.", "A.", Ukrainian "Б.") from being a sentence, so fitting never keeps the marker and drops its item;
 # a typed --bottom-line is counted the same way, so a sentence that ends in a lone digit or capital joins the next one.
-SENTENCE_END = re.compile(r"(?<!^\d)(?<!\s\d)(?<!^[A-Z])(?<!\s[A-Z])[.!?]+[\"'”’)\]]*(?=\s|$)")
+SENTENCE_END = re.compile(r"(?<!^\d)(?<!\s\d)(?<!^[A-ZА-ЯІЇЄҐ])(?<!\s[A-ZА-ЯІЇЄҐ])[.!?]+[\"'”’)\]]*(?=\s|$)")
 LETTER_OR_DIGIT = re.compile(r"[^\W_]")
 SENTENCE_RULE = "a sentence ends at . ! or ? before a space"
 CUT_MARK = "…"
