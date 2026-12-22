@@ -429,6 +429,7 @@ ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
 TAGGED_RECORD_ID_PATTERNS = (QUESTION_ID_PATTERN, ESCALATION_ID_PATTERN, DECISION_ID_PATTERN)  # the records a rec tag governs, in the order `find_tagged_record` looks them up
 OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"
 OWNER_PROOF_ENV = "HARNESS_OWNER_PROOF"
+OWNER_VARIABLES = (OWNER_KEY_NAME, OWNER_PROOF_ENV)
 OWNER_KEY_MIN_BYTES = 32
 CLI_PROOF_LABEL = b"helm-control-plane/cli-proof/v1"
 OWNER_PROOF_PATTERN = re.compile(r"v1\.([0-9]{1,12})\.([0-9a-f]{64})")
@@ -1004,9 +1005,12 @@ def agent_author_environment(repo_root: Path | None = None) -> dict[str, str]:
 
 
 def run_git(repo_dir: Path, *arguments: str, stdin_text: str | None = None, environment: dict[str, str] | None = None) -> str:
+    """git gets the given environment, or this process's own, without the two owner variables, which it does not use."""
     timeout_seconds = git_timeout_seconds()
+    source = os.environ if environment is None else environment
+    git_environment = {name: value for name, value in source.items() if name not in OWNER_VARIABLES}
     try:
-        process = subprocess.Popen(["git", "-C", str(repo_dir), *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, env=environment)
+        process = subprocess.Popen(["git", "-C", str(repo_dir), *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, env=git_environment)
     except FileNotFoundError:
         raise GitNotFound("git is not installed or not on PATH") from None
     try:
@@ -6296,8 +6300,8 @@ def run_owner_command(argv: list[str]) -> int:
         return print_owner_result(OwnerResult("refused", reason=PROJECT.problem, refusal=refusal_kind), as_json)
     check = OwnerProofCheck(owner_key(os.environ, WORKSPACE_ROOT / ENV_FILE_NAME), int(time.time()))
     problem = check.problem(os.environ.get(OWNER_PROOF_ENV), argv[1:])
-    for secret_name in (OWNER_KEY_NAME, OWNER_PROOF_ENV):
-        os.environ.pop(secret_name, None)
+    for owner_variable in OWNER_VARIABLES:
+        os.environ.pop(owner_variable, None)
     if problem:
         return print_owner_result(OwnerResult("refused", reason=problem, refusal=refusal_kind), as_json)
     args = build_parser().parse_args(argv)
