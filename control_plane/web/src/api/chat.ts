@@ -18,6 +18,7 @@ export function chatKey(id: string): readonly unknown[] {
 export function chatResource(id: string | undefined): Resource<ChatReadReply> {
   return {
     key: chatKey(id ?? ''),
+    dropsPreviousValue: true,
     load: (signal) => (id === undefined
       ? api.GET('/api/owner/chat', { signal })
       : api.GET('/api/owner/chat/{record_id}', { params: { path: { record_id: id } }, signal })),

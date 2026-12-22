@@ -176,7 +176,22 @@ test('chatPanel__when_the_record_changes_while_a_turn_is_in_flight__then_a_refus
   held.release();
 
   await vi.waitFor(() => expect(panel.text()).not.toContain(PENDING));
+  await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
   expect([panel.find('[role="alert"]').exists(), composer(panel).value]).toEqual([false, '']);
+});
+
+test('chatPanel__when_the_owner_opens_another_record_and_its_read_is_still_loading__then_the_old_conversation_and_composer_are_gone', async () => {
+  const { router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER) });
+  await vi.waitFor(() => expect(panel.text()).toContain('Shall we email invoices?'));
+  const held = heldReply(chatOn(null));
+  const sentAfterMove = scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [CHAT_READ]: held.reply });
+
+  await router.push(`/questions/${QUESTION_Y}`);
+  await vi.waitFor(() => expect(recordIdsRead(sentAfterMove)).toEqual([QUESTION_Y]));
+  await flushPromises();
+
+  expect([panel.text().includes('Shall we email invoices?'), panel.find('textarea').exists()]).toEqual([false, false]);
+  held.release();
 });
 
 const CHAT_SWITCH_READ = 'GET /api/owner/chat';
