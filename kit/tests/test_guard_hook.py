@@ -156,10 +156,14 @@ def test_record_command__when_a_main_session_runs_it__then_a_lead_gets_decide_al
     assert not denied or "only Helm's main thread" in reason
 
 
-# Red when the `agent_id` check on `decide` is deleted: both cases.
-@pytest.mark.parametrize("session_id", ["s1", HELM_SESSION_ID], ids=["a lead's sub-agent", "Helm's sub-agent"])
-def test_decide__when_a_sub_agent_runs_it__then_denied_naming_the_lead(hook_project, git_environ, session_id):
-    call = bash(hook_project, "harness decide billing --statement x", session_id=session_id, agent_id="a1")
+# Red when the `agent_id` check on `decide` is deleted: all three. Reading no substitution body turns the last one red.
+@pytest.mark.parametrize(("command", "session_id"), [
+    ("harness decide billing --statement x", "s1"),
+    ("harness decide billing --statement x", HELM_SESSION_ID),
+    ('echo "$(harness decide billing --statement x)"', "s1"),
+], ids=["a lead's sub-agent", "Helm's sub-agent", "inside a substitution"])
+def test_decide__when_a_sub_agent_runs_it__then_denied_naming_the_lead(hook_project, git_environ, command, session_id):
+    call = bash(hook_project, command, session_id=session_id, agent_id="a1")
     reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
     assert reason is not None and "Report the decision to your lead" in reason
 
@@ -258,16 +262,18 @@ def test_file_tool__when_its_path_holds_a_character_no_path_can_hold__then_denie
     assert reason is not None and named in reason
 
 
-# Red when, in a scratch copy, R3 is deleted: the 5 refused cases. A name that leaves the pattern turns its own
+# Red when, in a scratch copy, R3 is deleted: the 6 refused cases. A name that leaves the pattern turns its own
 # cases red.
 @pytest.mark.parametrize(("command", "variable"), [
     ("HARNESS_ROLE=team:ops harness status helm", "HARNESS_ROLE"),
     ("export HARNESS_ROLE=team:ops", "HARNESS_ROLE"),
     ("CLAUDE_CODE_SESSION_ID=$(cat id.txt) harness decide billing --statement x", "CLAUDE_CODE_SESSION_ID"),
     ("export CLAUDE_CODE_SESSION_ID=x", "CLAUDE_CODE_SESSION_ID"),
+    ('echo "$(CLAUDE_CODE_SESSION_ID=x harness status helm)"', "CLAUDE_CODE_SESSION_ID"),
     ("unset CLAUDECODE", "CLAUDECODE"),
     ('echo "$HARNESS_ROLE $CLAUDE_CODE_SESSION_ID $CLAUDECODE"', None),
-], ids=["assignment", "export", "the session id in front", "export the session id", "unset the mark", "reading them"])
+], ids=["assignment", "export", "the session id in front", "export the session id", "the session id in a substitution",
+        "unset the mark", "reading them"])
 def test_session_variable__when_a_command_sets_it__then_denied_naming_it(hook_project, git_environ, command, variable):
     reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), git_environ))
     assert (reason is not None) is (variable is not None)
