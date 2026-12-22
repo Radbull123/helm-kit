@@ -63,8 +63,9 @@ def test_answer__when_nothing_keeps_the_question_with_the_owner__then_helms_own_
     assert (project / MEMORY_FOLDER / "outbox" / MODULE / f"{QUESTION_ID}.answered.md").exists()
 
 
-# Red when the clause of `owner_only_bar` that a case names is deleted, or when the refusal of an answer from precedent
-# offers the `precedent-ok` tag on an owner-only question, where it lifts nothing.
+# Red when the clause of `owner_only_bar` that a case names is deleted, when the refusal of an answer from precedent
+# offers the `precedent-ok` tag on an owner-only question, where it lifts nothing, or when the refusal of a default
+# answer also speaks of Helm's own.
 @pytest.mark.parametrize(("question", "ask_flags", "answered_by", "bar"), [
     (PLAIN_QUESTION, ["--tags", "zone:security"], "helm", "is in the security zone"),
     (PLAIN_QUESTION, ["--kind", "authorization"], "helm", "asks for an authorization"),
@@ -82,6 +83,7 @@ def test_answer__when_only_the_owner_settles_the_question__then_refused(tmp_path
 
     assert refused.exit_code == 1 and bar in refused.stderr, refused
     assert "may tag it precedent-ok" not in refused.stderr, refused
+    assert ("so a default answer is refused" in refused.stderr) is (answered_by == DEFAULT_AUTHOR), refused
 
 
 # Red when `build_decision` stops holding a default to the bare tag.

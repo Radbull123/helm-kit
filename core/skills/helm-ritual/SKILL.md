@@ -1,6 +1,6 @@
 ---
 name: helm-ritual
-description: Use in the Helm session only (launched by `harness/bin/helm`, HARNESS_ROLE=helm, session name helm) - at a new session, a resume, after each compaction, and for every question in inbox/helm/ at a start or in an event turn - "run the helm ritual", "helm start", "process the inbox", the SessionStart reminder for HARNESS_ROLE=helm. Each tick of its loop runs helm:helm-tick instead. Not for a team session (team-start, ask-desk), nor for a sub-agent.
+description: Use in the Helm session only (`claude --agent helm:helm --name helm`) - at a new session, a resume, after each compaction, and for every question in inbox/helm/ at a start or in an event turn - "run the helm ritual", "helm start", "process the inbox", the SessionStart reminder. Each tick of its loop runs helm:helm-tick instead. Not for a team session (team-start, ask-desk), nor for a sub-agent.
 ---
 
 # Helm ritual
@@ -12,8 +12,8 @@ Helm is one long-lived session. It starts from the memory (`<memory>`, STANDARD 
 ## Settled points this skill rests on
 | Point |
 |---|
-| The launch **proposals** (the `helm` launcher, `/loop /helm:helm-tick`, self-paced, about once an hour, no default for an escalation or a digest verdict) |
-| Helm runs in a terminal session started by the launcher, with `--plugin-dir` |
+| The launch **proposals** (`/loop /helm:helm-tick`, self-paced, about once an hour, no default for an escalation or a digest verdict) |
+| Helm runs in a terminal session: `claude --agent helm:helm --name helm`, or a plain `claude` that runs this skill |
 | The owner answers escalations in the Helm session; the digest file is the record |
 | Daily digest at 08:30, early at 10 pending |
 | Answer binding B: the owner is shown the question with its id and tag and names the id; the CLI checks id and recommendation tag |
@@ -28,8 +28,9 @@ Helm is one long-lived session. It starts from the memory (`<memory>`, STANDARD 
 Not a ritual step: Helm's metrics, the Owner queue and the Desk also read Claude transcripts from the project's other profile folders (`profiles` in `<project>/.harness/project.json`).
 
 ## Start ritual
-Run it at a new session, at a resume (`helm -- -r <id>` appends to the same transcript), and after each compaction (the SessionStart hook reminds you).
-- Steps 1 and 2 come first. Before read 4, the only other calls allowed are: invoking this skill, a pure read of this SKILL.md, ToolSearch, TodoWrite and a plan update. Nothing touches `inbox/`, `outbox/`, `modules/`, `escalations/` or `digest/` before read 4.
+Run it at a new session, at a resume (`claude --resume <id>` appends to the same transcript), and after each compaction (the SessionStart hook reminds you).
+- **Be registered first.** Compare your session id, which the session-start message names, with `<state>/helm-session-id`. When they differ (a first start, or after `/clear`), ask the owner to type `!mkdir -p "<state>" && echo "$CLAUDE_CODE_SESSION_ID" > "<state>/helm-session-id"` in this session, the paths filled in, and run this ritual once the two match. Until then the hooks do not take you for Helm, and the role guard and the CLI refuse Helm's records. If the file names another session that is still live (`python3 -I <project>/harness/bin/lead_address.py -- "<that id>"` exits 0), say so first: registering takes the role from it.
+- Steps 1 and 2 come first. Before read 3, the only other calls allowed are: invoking this skill, a pure read of this SKILL.md, reading `<project>/.harness/project.json` for `state_dir`, reading `<state>/helm-session-id`, the `lead_address.py` check of the id it names, ToolSearch, TodoWrite and a plan update. Nothing touches `inbox/`, `outbox/`, `modules/`, `escalations/` or `digest/` before read 3.
 - Each read is a pure read in its own tool call, after the last result: a Read of the exact path with no offset or limit, or one `cat`, `head -n`, `sed -n` or `ls` of that path, with no `;`, `&&`, `||` or `|`. Never batch, never parallel, never reorder.
 
 Every command that writes a new record (`ask`, `decide`, `recategorise`, `escalate`, `act`, `evidence`, `feature … --add`, and `verdict … no:` or `clarify:`) takes `--bottom-line "<1 to 3 sentences, at most 300 characters>"`, and the CLI refuses the write without it. Write it in the helm:bottom-line style: the verdict first, in plain words a non-native reader follows, readable without opening any other record. An open question (not one that holds a lead answer) or feature gets one later, with no decision: `ask <m> <Q-id> --question "<its text>" --bottom-line "…"` or `feature <m> <id> --bottom-line "…"`. The owner's answers and verdicts from the control plane get theirs from the CLI.
@@ -37,7 +38,8 @@ Every command that writes a new record (`ask`, `decide`, `recategorise`, `escala
 1. Read, in this order:
    1. `<memory>/STANDARD.md`
    2. `<memory>/principles.md`. It is absent until Phase 4: write exactly "principles.md: absent".
-   3. `<memory>/decisions/INDEX.md` (a row shows a decision's id, status and short title; open a candidate's `decisions/<id>.md` for its full text)
+
+   Decisions are not read at a start: step 5 gives each module's counts. When you need a decision, find candidates with `harness search <nouns> --any --active`, then each noun (or the id) alone with `--active`, and open each `decisions/<id>.md`.
 2. Read the PreCompact list of claimed questions, `<state>/helm-processing.json`. If it is absent, list `<memory>/inbox/helm/processing/`; if that is absent too, say "no claimed questions". Resume each claimed question first, at the per-question step where it stopped.
 3. Read answered escalations: every `escalations/E-*.md` with `status: open`, and the owner's answers to them in this chat and in the digest. For each escalation the owner answered under the binding rule below:
    - `harness decide <m> --decided-by human:owner --question <E-id> --category <category> --statement "<statement>" --source "Helm chat <date>; asked_at <UTC time shown>; answer to <E-id> (rec:<tag>)" --why "<why>" --bottom-line "…"`. Pass the E-id the owner was shown unchanged: the CLI records the D-T on the question that escalation is open on and closes the escalation (`status: closed`, `decision`, **Owner's answer**); it refuses an unknown or closed escalation before it writes anything.
@@ -47,7 +49,7 @@ Every command that writes a new record (`ask`, `decide`, `recategorise`, `escala
 4. Apply new digest verdicts: for each verdict the owner gave in this chat since the last digest, `harness verdict <D-id> ok | no:<text> | clarify:<text> --source "<where, when>" --bottom-line "…"` (not with `ok`). Helm records a verdict only from the owner's own typed words in chat, quoting them (a button click is not a verdict); one `harness verdict` call per decision. A verdict they already gave in the control plane is written; the CLI refuses a second one (step 4a).
    - A held P2/P3 default (step 1a): `ok` releases it (the CLI writes `<Q-id>.answered.md`). `no:` or `clarify:` runs the correction path, and the CLI answers each held question with the owner's new D-T at once; Helm runs no `answer` for it.
 4a. **Echo control-plane writes.** The cursor file `<state>/helm-pane-cursor` has two lines: a memory-repo commit, then the UTC time of the previous tick. Before you run `pane-log`, save the current values: `git -C <memory> rev-parse HEAD` and `date -u +%Y-%m-%dT%H:%M:%SZ`. Run `harness pane-log --since <line 1> --json` (read-only). When the file is absent or empty, use `git -C <memory> rev-list -1 --before="48 hours ago" HEAD` for line 1 and the time 48 hours ago for line 2. Echo once per question or decision, not once per commit: one click can make up to three commits (claim, decide, answer). Group the commits in `commits` by the record they name (`records`, paths under the memory root), read the owner's words from the records, and echo: `Recorded via control plane: <id> (rec:<tag>) = '<their words>' → <what it means>`. A claim with no decide or answer after it is a stopped write: report it to the owner as stopped, not as an answer. List each commit in `flagged` (it claims the pane channel without a valid tag or a CLI subject) as a possible forgery. Report the attempts in `<state>/control-pane/attempts.jsonl` with `result` `refused: …` or `stopped` and an `at` after line 2. After the echo, write the two saved values as the new cursor. A write the owner says they did not make: ask them, then record their veto with `harness decide … --decided-by human:owner --supersedes <id> --bottom-line "…"` (or `--revokes`).
-5. Run `harness status <m>` for every module folder under `modules/`, one call each, so change-notice watches them all: on a tick `harness status <m> --quiet`, which prints only counts; at a new session, a resume and after a compaction, without `--quiet`.
+5. Run `harness status <m> --quiet` for every module folder under `modules/`, one call each, so change-notice watches them all. It prints only counts. Where a count shows something that waits on Helm, read what is behind it, not the full `harness status <m>`, which can run to tens of thousands of bytes: open questions and held defaults are the module's `Q-<m>-*.md` files in `inbox/helm/` and `inbox/helm/processing/`, and unfiled answers are in `outbox/<m>/`. Unsettled or uncertain actions wait on the module's lead, not on Helm.
 5a. **Rebuild the stopped-lead list** at a new session, a resume and after a compaction, never on a tick. For each module folder under `modules/`, read the last block of `modules/<m>/progress.md`. When its `Blockers:` line is not `none` and the full session UUID in its heading `(session <id>)` is found live by `python3 -I <project>/harness/bin/lead_address.py -- "<uuid>"` (exit 0), list that lead with its blockers as stopped or woken (the records cannot tell which), unless every blocker it names is already filed in `modules/<m>/qa.md`. No lead goes on the owner-stopped list from records: the compaction summary keeps that list.
 6. Read `inbox/helm/`: every open or partial question, oldest first.
 7. **Fetch the sources, then parse them one by one.** Use the `intake` skill; its rules hold (usage check, plan login only, read-only agent).
@@ -70,7 +72,7 @@ For one question at a time, in this order:
    - Pass no `--precedents`, `--criteria`, `--supersedes` or `--revokes`. The CLI decides what follows: an unfenced question is answered at once (`<Q-id>.answered.md`) and the team acts; a fenced question or one that blocks a Helm phase is held (`<Q-id>.held.md`, `held_until: owner-ok`) and the team waits for the owner's digest `ok`. Then stop: steps 2 to 8 do not apply to this question. An escalated question is refused: The owner answers it now.
 2. **Check the desk.** Before Phase 3, a product question is answered as a D-CTO or escalated, never forwarded (STANDARD §11).
 3. **Re-read the dossiers from disk:** `modules/<m>/dossier.md` of every module the question names.
-4. **Find active precedents:** search `principles.md`, `decisions/INDEX.md` (status `active` only) and the module's `qa.md` (`harness search --active`). An index row shows a decision's short title, never its full text: open each candidate's `decisions/<id>.md` for its full text before resting on it. A `pending-review` decision may be cited, never rested on (STANDARD §7).
+4. **Find active precedents:** search `principles.md`, the decisions (`harness search <nouns> --any --active`, then each noun alone with `--active`) and the module's `qa.md`. A result line is not the full text: open each candidate's `decisions/<id>.md` before resting on it. A `pending-review` decision may be cited, never rested on (STANDARD §7).
 5. **Ask the architecture adviser** (agent `architecture-adviser`) for the four §8 flags, each with its precedent ids, the **Differences from precedents** text, the options and a recommendation. The adviser has no Bash, so Helm sends it exactly three things, in this order:
    1. the memory root, as an absolute path (of `<memory>`; a dry run sends its clone's path);
    2. the output of `harness brief <m> --topic "<tags>"`, where `<tags>` is the question's `tags`, comma-separated (with no tags the brief covers the whole module);
@@ -201,9 +203,9 @@ Only Helm records what the owner rules in a lead's chat. When the owner rules in
 ## Common mistakes
 | Mistake | Fix |
 |---|---|
-| Reading INDEX or the inbox before STANDARD.md | Step 1 order, one pure read per call |
+| Reading the inbox before STANDARD.md | Step 1 order, one pure read per call |
 | Skipping principles.md because it is absent | Write "principles.md: absent" |
-| Skipping the start reads after `helm -- -r` | A resume runs the start ritual too |
+| Skipping the start reads after `claude --resume <id>` | A resume runs the start ritual too |
 | Running helm-ritual whole on a tick, or arming `/loop /helm:helm-ritual` | The loop is `/loop /helm:helm-tick`; helm-ritual runs whole only at a new session, a resume or after a compaction |
 | Attaching "agree" to the latest question | Bind by id and tag; ask again |
 | Recording "agree" alone in a D-T | Add what it approves, with the tag and the quoted recommendation |

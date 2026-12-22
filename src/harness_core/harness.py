@@ -2777,7 +2777,10 @@ def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
         refuse_invalid_inferred_answer(memory, question, args)
         refuse_inferred_owner_word(memory, question)
     elif lead_answer and not args.partial and held_reason is None:
-        refuse_owner_only_lead_answer(memory, question, for_default=is_default_author(args.answered_by))
+        if is_default_author(args.answered_by):
+            refuse_owner_only_lead_answer(memory, question, "a default answer", for_default=True)
+        else:
+            refuse_owner_only_lead_answer(memory, question)
     held_by = question.fields.get(LEAD_ANSWER_FIELD)
     if held_by and not args.partial and args.answered_by != OWNER:
         raise refuse(f"{args.question} holds the lead answer {held_by} and waits for {OWNER_NAME}; only {OWNER_NAME} settles it, so {args.answered_by}'s answer is refused (a --partial note is fine)")
