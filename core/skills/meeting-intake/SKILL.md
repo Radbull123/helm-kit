@@ -25,7 +25,7 @@ The meeting tool's and Claude's summaries are only an index: they mis-attribute 
 | `knowledge` → `learn` | writes | writes (inside the lead's module) |
 | `decision`, `change` → `decide` | **does not write** unless the runner is Helm: a module lead lists the row for Helm | **does not write**: lists the row for the lead, who lists it for Helm |
 | `decision-needed`, `question` → `ask` | writes | **does not write**: lists the row for the lead |
-| `action` → new feature in `roadmap.json` | writes directly, then `feature <m> <id> --bottom-line …` | lists the row for the lead |
+| `action` → new feature in `roadmap.json` | writes: `$H feature <m> next --add --iteration <current> --title "…" --why "…" --bottom-line "<the verdict first, 1-3 sentences>"` | lists the row for the lead |
 | `new-scope`, debt and investment facts | keeps the row (`pending (lead)`) and decides where it goes; writes no file | lists the row for the lead as a question |
 
 A row for another module than the lead's (for example a row about module `search` in a `billing` run) is listed for the lead, not written, unless the runner is Helm.
@@ -54,7 +54,7 @@ Questions go up the chain: a sub-agent sends them to its lead, never to the owne
 | `decision-needed` | A choice someone must make: a statement by a person without that authority, a zone item, a conflict, the owner's assent in their own group | `ask` (lead) / `lead` (sub-agent) | `ask <m> … --bottom-line "<the verdict first, 1-3 sentences>"` |
 | `question` | An open question nobody answered in the call | `ask` / `lead` | `ask <m> … --bottom-line "<the verdict first, 1-3 sentences>"` |
 | `change` | Alters a recorded decision, by the same authority | `decide` | `decide <m> … --supersedes <D-id> --bottom-line "<the verdict first, 1-3 sentences>"` |
-| `action` | Someone will do something | `feature` | New feature in the module's current iteration of `roadmap.json` (lead, direct write); title starts with the owner; `legacy_ids` empty; then give it its bottom line: `harness feature <m> <id> --bottom-line "<the verdict first, 1-3 sentences>"` (no decision) |
+| `action` | Someone will do something | `feature` | New feature in the module's current iteration (lead): `$H feature <m> next --add --iteration <current> --title "…" --why "…" --bottom-line "<the verdict first, 1-3 sentences>"`; title starts with the owner; no `--legacy-ids` |
 | `new-scope` | Work with no module or feature to hold it; debt and investment facts | `lead` | Not recorded: `record: pending (lead)`, listed as a question for the lead. Debt and investment facts go to the lead too. Never create a holding list or any `ext/` file from this skill |
 | `noise` | Small talk, opinions, context with no durable fact, personal content | `none` | Not recorded; `reason` says why |
 
@@ -110,7 +110,7 @@ The three `decide` rows below (the owner's decision, a product decider's decisio
 | A product decider's decision | `$H decide <m> --decided-by human:<their name> --category priority --statement "<their words>" --source "$DUMP#<hh:mm:ss>" --meeting "$DUMP#<hh:mm:ss>" [--rationale "the owner: '<assent words>'"] --why "…" --bottom-line "<the verdict first, 1-3 sentences>"` → `D-P-nnnn`. Run it **only** when this run's `dp-status` said `live`. When it said `held`, do not run it: record nothing for that row, set `record: held (D-P interface)` and hand it to the lead. Safety nets: if the CLI still refuses (`unrecognized arguments: --meeting`, or the owner refusal), hold the row the same way; if it prints any id that is not `D-P-nnnn`, stop all writes and tell the lead. **Ignore the CLI's hint**: never record it as `human:owner`, nor as the session or the lead |
 | Question | `$H ask <m> --priority P0..P3 --category <c> --kind decision --question "…" --context "<speaker>: '<quote>' [<range>]" --recommendation "…" --source "$DUMP#<hh:mm:ss>" [--tags zone:security] [--blocks <feature>] --why "…" --bottom-line "<the verdict first, 1-3 sentences>"`. The CLI assigns the id |
 | Change | `$H decide <m> … --supersedes <D-id> --bottom-line "<the verdict first, 1-3 sentences>"` |
-| Action | Lead: add a feature to `modules/<m>/roadmap.json` directly (STANDARD §6.10), status `pending`, title "<Owner>: <action> (<DUMP date> [hh:mm:ss])"; then give it its bottom line: `harness feature <m> <id> --bottom-line "<the verdict first, 1-3 sentences>"` (no decision) |
+| Action | Lead: `$H feature <m> next --add --iteration <current> --title "<Owner>: <action> (<DUMP date> [hh:mm:ss])" --why "…" --bottom-line "<the verdict first, 1-3 sentences>"`. The CLI makes it `pending` (STANDARD §6.10). This command takes no `--source` |
 | New scope, debt, investment | Nothing is written: `route: lead`, `record: pending (lead)`, and the row is a question in the report to the lead |
 
 ### Held rows (product deciders' decisions before the D-P interface is live)

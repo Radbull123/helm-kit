@@ -144,7 +144,7 @@ The branch is green and reviewed. Run the helm:code-style self-check over `git -
 
 1. `cd <WORKTREE> && <CHECK_CMD>` — quote the result. Red → dispatch `pr-fixer-r0-<ID>` with the output; never fix it yourself.
 2. Write `<RUN_DIR>/pr/body.md` in the body shape the project brief gives (else as helm:pr-description writes it). Run `<PR_BODY_LINTER> < <RUN_DIR>/pr/body.md`; fix the draft on any hit.
-3. `git -C <WORKTREE> push -u origin <branch>`. This push, the PR's creation and every later push are external actions: wrap each in `harness act <m> --kind github-edit … --status requested --bottom-line "<the verdict first, 1-3 sentences>"` and its outcome (which takes `--bottom-line` too), as `helm:harness-log` says.
+3. `git -C <WORKTREE> push -u origin <branch>`. This push, the PR's creation and every later push are external actions: wrap each in `harness act <m> --kind github-edit … --status requested --bottom-line "…"` and its outcome (which takes `--bottom-line` too), as `helm:harness-log` says.
 4. Open the pull request with the forge's tool (profile **Tools**) or `gh pr create`: repository `<REPO_SLUG>`, base the project's default branch, head `<branch>`, title in the project brief's commit-subject format with <FEATURE> = <ID>, plus the ticket where the project brief's Draft PR heading wants it, body from `<RUN_DIR>/pr/body.md`, draft. With `gh`: `gh pr create --repo <REPO_SLUG> --draft --base <default branch> --head <branch> --title … --body-file <RUN_DIR>/pr/body.md`.
 5. Where the project brief's Draft PR heading names a label this change needs, add it.
 6. `ToolSearch("subscribe_pr_activity")`; call it if present. Otherwise read `gh pr checks <n>` and `gh api /repos/<REPO_SLUG>/pulls/<n>/comments` at the start of each PR round.

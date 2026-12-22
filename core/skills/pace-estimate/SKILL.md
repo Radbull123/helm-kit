@@ -17,7 +17,7 @@ description: Estimate how long work will take from real delivery history instead
 
 ## Steps
 
-1. **Open the work.** The module's lead adds a feature (or an iteration) for the run directly to `modules/<m>/roadmap.json`, with its acceptance items (STANDARD §3, §6.10); for a feature, then give it its bottom line: `harness feature <m> <id> --bottom-line "<the verdict first, 1-3 sentences>"` (no decision). A sub-agent asks its lead to add it. Write `WORKLIST.md` with every item `PENDING` before you dispatch sub-agents.
+1. **Open the work.** The module's lead adds a feature for the run: `harness feature <m> next --add --iteration <current> --title "…" --why "…" --bottom-line "<the verdict first, 1-3 sentences>"`, with one `--acceptance "AC-…: …"` for each acceptance item. Each item repeats one of that iteration word for word: add a missing one first with `harness iteration <m> <it> --add-acceptance "AC-…: …" --why "…"` (add `--artifact-rev <sha>` when the iteration has none yet). A new iteration is written directly into `modules/<m>/roadmap.json` and committed before these commands (STANDARD §3, §6.10). A sub-agent asks its lead to add the feature. Write `WORKLIST.md` with every item `PENDING` before you dispatch sub-agents.
 
 2. **Pull the PR history.** Do not add `commits` or `files` to `gh pr list`; that breaks the GraphQL node limit.
    ```bash
