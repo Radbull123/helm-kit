@@ -5,11 +5,15 @@ Commits carry set dates, so a past day's window holds what a test puts in it and
 
 from __future__ import annotations
 
+import json
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from harness_core.digest_day import digest_waits
 from harness_core.harness import Memory
+from helm_kit.runner import CommandResult, ToolRunner
+from kit.tests.helm_kit_runs import git_lines, write_files
 from kit.tests.roadmap_runs import MEMORY_FOLDER, MODULE, harness_project
 
 
@@ -20,6 +24,32 @@ def at(environ: Mapping[str, str], moment: str) -> dict[str, str]:
 
 def dated_project(tmp_path: Path, environ: Mapping[str, str], moment: str, files: Mapping[str, str]) -> Path:
     return harness_project(tmp_path, at(environ, moment), files)
+
+
+def commit_at(project: Path, environ: Mapping[str, str], moment: str, files: Mapping[str, str]) -> None:
+    """`files` written into the memory and committed at `moment`."""
+    memory = project / MEMORY_FOLDER
+    write_files(memory, files)
+    git_lines(memory, at(environ, moment), "add", "--all")
+    git_lines(memory, at(environ, moment), "commit", "--quiet", "-m", "later")
+
+
+def memory_state(project: Path, environ: Mapping[str, str]) -> list[str]:
+    """What a read must leave as it was: the head commit and every uncommitted path."""
+    memory = project / MEMORY_FOLDER
+    return [*git_lines(memory, environ, "rev-parse", "HEAD"), *git_lines(memory, environ, "status", "--porcelain")]
+
+
+def show(project: Path, environ: Mapping[str, str], day: str, *flags: str) -> CommandResult:
+    """`digest show` needs pydantic, so unlike the other commands it is started without `-S`."""
+    command = [sys.executable, str(project / "harness/bin/harness.py"), "digest", "show", "--date", day, *flags]
+    return ToolRunner(dict(environ)).run(command, cwd=project)
+
+
+def view_of(project: Path, environ: Mapping[str, str], day: str) -> dict:
+    finished = show(project, environ, day, "--json")
+    assert finished.ok, finished.stderr
+    return json.loads(finished.stdout)
 
 
 def waits_by_day(project: Path) -> dict[str, int]:
@@ -35,6 +65,23 @@ def decision_text(
     return (
         f"---\nid: {decision_id}\nrecorded_at: {recorded_at}\n{bottom}modules: [{MODULE}]\nstatus: {status}\n---\n"
         f"# {decision_id} · {heading}\n\n## Decision\n{statement}\n"
+    )
+
+
+def action_text(
+    action_id: str, recorded_at: str, *, target: str, why: str, kind: str = "github-merge", status: str = "succeeded",
+    receipt: str = "1a2b3c4d5e",
+) -> str:
+    return (
+        f"---\nid: {action_id}\nrecorded_at: {recorded_at}\nwhy: {why}\nkind: {kind}\ntarget: {target}\nstatus: {status}\n"
+        f"receipt: {receipt}\n---\n"
+    )
+
+
+def evidence_text(evidence_id: str, recorded_at: str, criterion: str, result: str = "pass", artifact_rev: str = "abc1234") -> str:
+    return (
+        f"---\nid: {evidence_id}\nrecorded_at: {recorded_at}\ncriterion: {criterion}\nresult: {result}\n"
+        f"artifact_rev: {artifact_rev}\n---\n"
     )
 
 

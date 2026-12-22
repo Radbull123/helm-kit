@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from datetime import date
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from harness_core.harness import ISO_DATE_LENGTH
 
 
 class Status(StrEnum):
@@ -23,7 +26,8 @@ class Status(StrEnum):
 
 # The link travels to a page, so only a whole pull request address passes. Keep pydantic's default regex
 # engine: there `$` refuses a trailing newline, which Python's `re` would let through.
-PULL_REQUEST_URL_PATTERN = r"^https://github\.com/[\w.-]+/[\w.-]+/pull/[0-9]+$"
+PULL_REQUEST_URL = r"https://github\.com/[\w.-]+/[\w.-]+/pull/(?P<number>[0-9]+)"
+PULL_REQUEST_URL_PATTERN = rf"^{PULL_REQUEST_URL}$"
 
 
 class _ContractShape(BaseModel):
@@ -114,3 +118,38 @@ class DayView(_ContractShape):
 class DigestDayWaits(_ContractShape):
     day: date
     waits: int
+
+
+class Window(_ContractShape):
+    """The whole UTC days a view covers, `since` and `day` included. Records are stamped in UTC, so their days compare as text."""
+
+    since: date
+    day: date
+
+    def holds(self, recorded_at: str) -> bool:
+        return self.since.isoformat() <= recorded_at[:ISO_DATE_LENGTH] <= self.day.isoformat()
+
+    def recorded_by_its_end(self, recorded_at: str) -> bool:
+        return recorded_at[:ISO_DATE_LENGTH] <= self.day.isoformat()
+
+
+class RoadmapFeature(_ContractShape):
+    """A feature as roadmap.json held it at one commit, with the module whose evidence counts for it."""
+
+    module: str
+    entry: dict[str, Any]
+
+
+class Past(_ContractShape):
+    """The memory at a window's two ends: each feature before the window and at its end, and the decisions whose status changed."""
+
+    before: dict[str, RoadmapFeature]
+    after: dict[str, RoadmapFeature]
+    restatused: frozenset[str]
+
+
+class MergedPull(_ContractShape):
+    """One pull request merged in the window, and the features its records name."""
+
+    merge: DigestMerge
+    feature_ids: frozenset[str]
