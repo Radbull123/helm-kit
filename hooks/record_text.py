@@ -1,7 +1,7 @@
-"""Reads a record file's frontmatter exactly as the harness CLI does (harness.py parse_record_text), and also reports
+"""Reads a record file's frontmatter exactly as the harness CLI does (parse_record_text in src/harness_core/memory_repo.py), and also reports
 every key the header names more than once, so a hook never reads a record differently from the system of record.
 
-The four parsing functions are copied from harness.py; tests/test_record_text.py checks parity against the live
+The four parsing functions are copied from there; tests/test_record_text.py checks parity against the live
 CLI on the same texts. Text from git is bytes: decode it as UTF-8 and translate line ends the way Path.read_text()
 does (CRLF and lone CR become LF), because the CLI reads records with read_text(). Runs on Python 3.9+.
 """
