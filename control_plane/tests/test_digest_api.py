@@ -92,7 +92,22 @@ def test_digest_day__when_one_digest_cannot_be_read__then_only_its_own_day_is_cl
 
     assert closed.status_code == 503
     assert f"harness digest show --date {NEWER_DAY}" in closed.json()["detail"]
-    assert "harness stopped with" in caplog.text and "codec" not in caplog.text + closed.text
+    assert "harness stopped with" in caplog.text and "UTF-8" not in caplog.text + closed.text
     assert (listed.status_code, listed.json()) == (200, {"items": [{"day": NEWER_DAY, "label": "Fri 6 Nov", "waits": 0},
                                                                    {"day": OLDER_DAY, "label": "Thu 5 Nov", "waits": 1}]})
     assert (older.status_code, older.json()["counts"]["waits"]) == (200, 1)
+
+
+def test_digests__when_a_waiting_decision_record_is_damaged__then_both_digest_reads_answer_503(tmp_path, git_environ, caplog):
+    project = digest_project(tmp_path, git_environ)
+    (project / MEMORY_FOLDER / "decisions" / f"{WAITING_ID}.md").write_text("no front matter\n")
+    client = page_client(project)
+
+    with caplog.at_level(logging.WARNING):
+        listed = client.get("/api/digests")
+        day = client.get(f"/api/digests/{NEWER_DAY}")
+
+    assert (listed.status_code, day.status_code) == (503, 503)
+    assert "harness doctor" in listed.json()["detail"]
+    # The day read lists every decision, where harness refuses by SystemExit and not by an error.
+    assert "harness stopped with SystemExit" in caplog.text
