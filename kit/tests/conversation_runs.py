@@ -392,6 +392,16 @@ def run_owner_comment(
     return reply_of(finished)
 
 
+def run_owner_call(
+    project: Path, environ: Mapping[str, str], *tokens: str, dry_run: bool = False, with_proof: bool = True, path_first: Path | None = None
+) -> Converse:
+    """`harness owner <tokens>` as the pane's runner starts it: the real command, with a proof over the words it signs. A traceback fails the run."""
+    command = owner_command(project, tokens, dry_run)
+    finished = ToolRunner(with_path_first(environ, path_first)).run(command, cwd=project, extra_environ=owner_call_environ(tokens, with_proof))
+    assert "Traceback" not in finished.stderr, finished.stderr
+    return reply_of(finished)
+
+
 def conversation_paths(project: Path, record_id: str, in_head: bool = False, environ: Mapping[str, str] | None = None) -> list[str]:
     """The files under `conversations/<record id>/`, oldest name first: on disk, or as `HEAD` holds them."""
     folder = f"conversations/{record_id}/"

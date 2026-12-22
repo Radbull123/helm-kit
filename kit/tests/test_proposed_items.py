@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from kit.tests.conversation_runs import run_owner_status
+from kit.tests.conversation_runs import memory_tree, record_tag, run_owner_call, run_owner_status
 from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import (
     ITERATION,
@@ -178,3 +178,55 @@ def test_answer__when_it_leaves_an_item_unsettled_or_may_not_approve_it__then_re
     refused = run_writing_nothing(project, git_environ, answer(question_id, decision_id, *flags, author=answered_by))
 
     assert refused.exit_code == 1 and refusal in refused.stderr, refused
+
+
+P2P3_DEFAULT = "default:recommended (P2/P3 rule; not shown first)"
+FOUR_HOUR_DEFAULT = "default:recommended (no owner answer)"
+
+
+# Red when `refuse_misused_default` asks nothing about the items, or asks it only of the P2/P3 author.
+@pytest.mark.parametrize("command", [
+    pytest.param(["decide", MODULE, "--statement", "Add it.", "--decided-by", P2P3_DEFAULT, "--category", "product", "--question", QUESTION_ID, "--bottom-line", "It joins."], id="a P2/P3 default decided"),
+    pytest.param(answer(QUESTION_ID, "D-T-0001", "--approve-items=none", author=FOUR_HOUR_DEFAULT), id="a 4-hour default answered"),
+])
+def test_default__when_the_question_proposes_items__then_refused_and_nothing_is_written(tmp_path, git_environ, command):
+    project = checklist_project(tmp_path, git_environ, acceptance=[HELD])
+    ran(project, git_environ, "claim", proposed(project, git_environ, LOCKED).question_id)
+
+    refused = run_writing_nothing(project, git_environ, command)
+
+    assert refused.exit_code == 1 and "Q-billing-0002 proposes checklist items, and no default settles those; Anna or Helm answers it" in refused.stderr, refused
+
+
+# Red when `plan_owner_answer` stops asking for the items, or asks only once the write has begun.
+@pytest.mark.parametrize(("words", "dry_run"), [(["--mode=approve"], True), (["--mode=answer", "--words=Add it."], False)], ids=["approve, previewed", "own words, sent"])
+def test_owner_answer__when_the_question_proposes_items__then_refused_naming_the_page_with_the_buttons(tmp_path, git_environ, words, dry_run):
+    project = checklist_project(tmp_path, git_environ, acceptance=[HELD])
+    question_id = proposed(project, git_environ, LOCKED).question_id
+    tag, tree = record_tag(project, git_environ, question_id), memory_tree(project)
+
+    refused = run_owner_call(project, git_environ, "answer", question_id, *words, f"--rec-tag={tag}", dry_run=dry_run)
+
+    assert refused.status == "refused" and "proposes AC-BIL-2; approve or reject each on the page of BIL-001" in refused.reason, refused
+    assert memory_tree(project) == tree
+
+
+# Red when a note is refused too, or when the answer on a closed feature leaves its items waiting.
+@pytest.mark.parametrize(("words", "status", "waiting"), [
+    pytest.param(["--mode=partial", "--words=Ask me on Monday."], "pending", [LOCKED_ITEM], id="a note"),
+    pytest.param(["--mode=approve"], "retired", [], id="an answer on a retired feature"),
+])
+def test_owner_answer__when_no_button_could_settle_it_here__then_written(tmp_path, git_environ, words, status, waiting):
+    project = checklist_project(tmp_path, git_environ, acceptance=[HELD])
+    question_id = proposed(project, git_environ, LOCKED).question_id
+    if status != "pending":
+        assert run_owner_status(project, git_environ, FEATURE_ID, status, "pending").status == "written"
+    call = ["answer", question_id, *words, f"--rec-tag={record_tag(project, git_environ, question_id)}"]
+    previewed = run_owner_call(project, git_environ, *call, dry_run=True)
+
+    written = run_owner_call(project, git_environ, *call)
+
+    assert written.status == "written", written
+    held = feature_of(project, FEATURE_ID)
+    assert ([entry["item"] for entry in held.get("proposed_acceptance", [])], held["acceptance"]) == (waiting, [HELD])
+    assert (ROADMAP_FILE in previewed.answer["preview"]["files"]) is (not waiting)

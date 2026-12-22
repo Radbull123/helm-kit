@@ -1772,8 +1772,10 @@ def is_p2p3_default_author(author: str) -> bool:
     return author.strip().casefold() == P2P3_DEFAULT_AUTHOR.casefold()
 
 
-def refuse_misused_p2p3_default(memory: Memory, question: RecordFile | None, author: str) -> None:
-    """The P2/P3 default rule covers one P2/P3 question, and records it before the escalation step."""
+def refuse_misused_default(memory: Memory, question: RecordFile | None, author: str) -> None:
+    """No default settles proposed checklist items; the P2/P3 rule covers one P2/P3 question, and records it before the escalation step."""
+    if question and is_default_author(author) and waiting_items(memory, question):
+        raise refuse(f"{question.record_id} proposes checklist items, and no default settles those; {OWNER_NAME} or Helm answers it")
     if not is_p2p3_default_author(author):
         return
     if question is None:
@@ -2310,7 +2312,7 @@ def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace)
     refuse_product_override(authority, old_decisions, args.decided_by, args.statement, modules[0], category)
     refuse_agent_override(authority, old_decisions, modules[0], category)
     refuse_zone_tag(authority, comma_list(args.tags))
-    refuse_misused_p2p3_default(memory, question, args.decided_by)
+    refuse_misused_default(memory, question, args.decided_by)
     refuse_p2p3_correction(args.decided_by, old_decisions)
     held_reason = held_default_reason(memory, question, args.decided_by)
     refuse_unsafe_agent_decision(memory, authority, args, modules[0], category, held_default=held_reason is not None)
@@ -2851,7 +2853,7 @@ def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
         raise refuse(f"{args.question} is already answered")
     provenance = author_provenance(args.answered_by, args.provenance)
     refuse_unauthorised_answer(memory, question, args.answered_by, team)
-    refuse_misused_p2p3_default(memory, question, args.answered_by)
+    refuse_misused_default(memory, question, args.answered_by)
     held_reason = held_default_reason(memory, question, args.answered_by)
     inferred = is_inferred_answer(args.answered_by)
     lead_answer = not inferred and not args.answered_by.startswith(OWNER_AUTHOR_PREFIX)
@@ -3709,8 +3711,7 @@ def checklist_problem(memory: Memory, roadmap: Roadmap, feature: dict, decision:
     changed_ids = [*removed_ids, *reworded_ids]
     if is_persons_decision(decision.record_id):
         return owner_decision_problem(decision, roadmap.module, [feature["id"], *changed_ids]) if changed_ids else None
-    decisions = owners_decisions(memory, roadmap.module, feature)
-    agreeing = [record for record in decisions if not owners_zone(record.fields)]
+    agreeing = [record for record in owners_decisions(memory, roadmap.module, feature) if not owners_zone(record.fields)]
     if not {record.record_id for record in agreeing} & set(as_list(decision.fields.get("precedents"))):
         named = ", ".join(record.record_id for record in agreeing) or f"none: {feature['id']} has no active decision of {OWNER_NAME}'s in its decision_refs"
         return f"{decision.record_id} cites no decision by which {OWNER_NAME} agreed {feature['id']} in its precedents ({named})"
@@ -3721,8 +3722,9 @@ def checklist_problem(memory: Memory, roadmap: Roadmap, feature: dict, decision:
     word = FORBIDDEN_ZONE_WORDS.search(" ".join([*items, *(held[item_id] for item_id in changed_ids if item_id in held)]))
     if zone or word:
         return f"{feature['id']}'s checklist touches {zone or repr(word.group(0).lower())}, which stays {OWNER_NAME}'s"
-    for record in decisions:
-        kept_ids = [item_id for item_id in [*removed_ids, *acceptance_ids(items)] if record not in agreeing and names_roadmap_id(record, item_id)]
+    owners_zoned = [record for record in memory.decisions() if record.fields.get("decided_by") == OWNER and record.fields.get("status") == "active" and owners_zone(record.fields)]
+    for record in owners_zoned:  # not only those in decision_refs: a click or an answer that settles an item joins no list
+        kept_ids = [item_id for item_id in [*removed_ids, *acceptance_ids(items)] if not scope_problem(record, roadmap.module, [item_id])]
         if kept_ids:
             return f"{record.record_id}, {OWNER_NAME}'s decision on {owners_zone(record.fields)}, names {', '.join(kept_ids)}"
     return scope_problem(decision, roadmap.module, [feature["id"], *removed_ids, *acceptance_ids(items)])
@@ -6189,6 +6191,9 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
     echo_subject = bound.named_with(question.record_id)
     if request.choice == "partial":
         return OwnerPlan(plan_owner_partial(memory, request, question, source), "", request.words, source, echo_subject)
+    waiting = waiting_items(memory, question)
+    if waiting and waiting.feature.get("status") in OPEN_FEATURE_STATUSES:
+        raise refuse(f"{question.record_id} proposes {', '.join(acceptance_ids(waiting.items))}; approve or reject each on the page of {waiting.feature['id']}, and the last one answers the question")
     category = question.fields.get("category")
     if not category:
         raise refuse(f"{question.record_id} has no category, so {OWNER_NAME}'s D-T cannot name one; answer it in Helm's chat")
@@ -6208,20 +6213,23 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
         f"--bottom-line={bottom_line}",
     )
     first_steps = [] if resumed else [*claim_step(memory, question), OwnerStep("decide", lambda: build_decision(memory, [team], decide))]
-    plan.steps = [*first_steps, answer_step(memory, question, team, plan)]
+    plan.steps = [*first_steps, answer_step(memory, question, team, plan, waiting)]
     return plan
 
 
-def answer_step(memory: Memory, question: RecordFile, team: str, plan: OwnerPlan) -> OwnerStep:
+def answer_step(memory: Memory, question: RecordFile, team: str, plan: OwnerPlan, waiting: WaitingItems | None) -> OwnerStep:
     """The last step; it reads the D-T id from the plan, which the decide step (or a stopped earlier run) sets."""
 
     def answer_write() -> RecordWrite:
         answer = owner_arguments(
             "answer", question.record_id, f"--answer={plan.answer}", f"--answered-by={OWNER}", f"--decision={plan.decision_id}", f"--source={plan.source}", f"--why={PANE_WHY}",
+            *(["--approve-items=none"] if waiting else []),  # they still wait only on a done or retired feature, whose page has no buttons
         )
         return build_answer(memory, answer)
 
-    answered_paths = (memory.outbox_dir(team) / f"{question.record_id}.answered.md", memory.archive_dir / question.path.name, memory.processing_dir / question.path.name)
+    answered_paths = [memory.outbox_dir(team) / f"{question.record_id}.answered.md", memory.archive_dir / question.path.name, memory.processing_dir / question.path.name]
+    if waiting:
+        answered_paths.append(waiting.roadmap.path)
     return OwnerStep("answer", answer_write, [memory.relative(path) for path in answered_paths])
 
 
