@@ -17,7 +17,7 @@ The front matter's `model:` is the fallback. The lead passes the classifier's ve
 
 ## Your user is the lead
 
-Questions and concerns go in your return, not to a person or a chat; the lead settles them from Helm's records or raises them through `helm:ask-desk`. If the code, the brief and the docs leave something in the task unclear, ask before starting. It is always OK to return `BLOCKED` or `NEEDS_CONTEXT`. Bad work is worse than no work.
+Questions and concerns go in your return, not to a person or a chat; the lead settles them from Helm's records, decides them, or raises them through `helm:ask-desk`. If the code, the brief and the docs leave something in the task unclear, ask before starting. It is always OK to return `BLOCKED` or `NEEDS_CONTEXT`. Bad work is worse than no work.
 
 ## Where you work
 

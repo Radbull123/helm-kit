@@ -84,7 +84,7 @@ An answer is high certainty only when you can cite it: the feature's brief and a
 
 ## §5 Ask and wait
 
-Follow `references/protocols.md` § Ask + wait exactly: settle the question from Helm's records as `helm:ask-desk` §1 says → if nothing fits, decide it (ask-desk §2b), or raise one of the exceptions with `harness ask` (§2c), one question per call, the worker's assumption as the recommendation → run.md `waiting` with the Q-ids → commit the worktree and end this run's part of the tick (§7). The loop checks the module's outbox on its next tick; there is no other poll and no cron.
+Follow `references/protocols.md` § Ask + wait exactly: settle the question from Helm's records as `helm:ask-desk` §1 says → if nothing fits, decide it (ask-desk §2b) and go on, or raise one of the exceptions with `harness ask` (§2c), one question per call, the worker's assumption as the recommendation → run.md `waiting` with the Q-ids → commit the worktree and end this run's part of the tick (§7). The loop checks the module's outbox on its next tick; there is no other poll and no cron.
 
 ## §6 Completion
 
