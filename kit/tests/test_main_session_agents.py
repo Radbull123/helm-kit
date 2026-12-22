@@ -32,8 +32,8 @@ AGENT_SKILLS = {LEAD_AGENT: {"helm:team-start", "helm:ask-desk"}, HELM_AGENT: {"
 # Helm's research sub-agent, started here as a session, where its tool list binds the same way.
 RESEARCHER_AGENT = "helm:researcher"
 WEB_TOOLS = {"WebSearch", "WebFetch"}
-# What would let it run or write something, itself or through an agent of its own.
-RUNNING_AND_WRITING_TOOLS = {"Bash", "Write", "Edit", "NotebookEdit", "Agent", "Task"}
+# What would let it run or write something, itself, through an agent of its own or through a skill's inline `!` command.
+RUNNING_AND_WRITING_TOOLS = {"Bash", "Write", "Edit", "NotebookEdit", "Agent", "Task", "Skill"}
 
 
 class AgentSession(BaseModel):

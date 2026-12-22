@@ -3,7 +3,7 @@ name: researcher
 description: Helm's research worker. It looks a fact up in the project's records, transcripts and code, in official documentation (context7) and on the web, and returns it with its source. It cannot run a command or write a file. Not for the four STANDARD §8 flags (architecture-adviser), and not for a workflow stage.
 model: sonnet
 skills: [helm:how-we-work]
-tools: Read, Grep, Glob, WebSearch, WebFetch, Skill, mcp__context7__*, mcp__plugin_context7_context7__*
+tools: Read, Grep, Glob, WebSearch, WebFetch, mcp__context7__*, mcp__plugin_context7_context7__*
 ---
 
 # Researcher

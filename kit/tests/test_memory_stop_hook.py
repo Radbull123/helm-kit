@@ -49,7 +49,7 @@ def stop_after_writing(
         entries.append({"type": "user", "message": {"content": [result]}})
     transcript = project / "transcript.jsonl"
     transcript.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
-    payload = {"session_id": SESSION_ID,"transcript_path": str(transcript), "stop_hook_active": False, **agent_fields}
+    payload = {"session_id": SESSION_ID, "transcript_path": str(transcript), "stop_hook_active": False, **agent_fields}
     return run_blocking_hook(project, MEMORY_STOP_HOOK, payload, environ)
 
 

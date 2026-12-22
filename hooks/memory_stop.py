@@ -426,7 +426,7 @@ def missing_block_reason(missing_modules: list[str], prose_paths: list[PurePosix
         module_lines.append(f"- modules/{module}/progress.md (this session wrote {', '.join(module_files)})")
     return (
         f"memory_stop: this session wrote prose under {memory_folder_name()}/modules/ but added no progress block for it. "
-        "Append one block per module, in the STANDARD §6.11 form "
+        "Append one block per module, in the STANDARD §6.11 form, with your session id in the heading "
         f"('## YYYY-MM-DD · <session name> · <agent> (session {session_id})' and its nine lines), then stop again; "
         "the Stop hook then commits the prose. Nothing was committed.\n" + "\n".join(module_lines)
     )
