@@ -180,6 +180,21 @@ test('chatPanel__when_the_record_changes_while_a_turn_is_in_flight__then_a_refus
   expect([panel.find('[role="alert"]').exists(), composer(panel).value]).toEqual([false, '']);
 });
 
+test('chatPanel__when_a_turn_is_in_flight_and_the_owner_opens_another_record__then_its_panel_has_no_pending_line', async () => {
+  const held = heldReply(refusedFor(409, 'turn running', TURN_RUNNING_DETAIL));
+  const { router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: held.reply });
+  await sendWords(panel);
+  await vi.waitFor(() => expect(panel.text()).toContain(PENDING));
+  scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [CHAT_READ]: chatOn(null) });
+
+  await router.push(`/questions/${QUESTION_Y}`);
+  await vi.waitFor(() => expect(panel.text()).not.toContain('Shall we email invoices?'));
+  await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
+
+  expect(panel.text()).not.toContain(PENDING);
+  held.release();
+});
+
 test('chatPanel__when_the_owner_opens_another_record_and_its_read_is_still_loading__then_the_old_conversation_and_composer_are_gone', async () => {
   const { router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER) });
   await vi.waitFor(() => expect(panel.text()).toContain('Shall we email invoices?'));

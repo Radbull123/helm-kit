@@ -32,12 +32,14 @@ const { access, session, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSessi
 const queryClient = useQueryClient();
 const words = ref('');
 const startNew = ref(false);
-const sending = ref(false);
+const sendingTo = ref<string>();  // the record whose turn is in flight
+const sending = computed(() => sendingTo.value !== undefined);
 const refusal = ref<string>();
 const unkept = ref<string>();
 const open = ref(localStorage.getItem(OPEN_KEY) === OPEN);
 watch(open, (isOpen) => localStorage.setItem(OPEN_KEY, isOpen ? OPEN : CLOSED));
 const bound = ref<string>();
+const sendingHere = computed(() => sendingTo.value !== undefined && sendingTo.value === bound.value);
 // What the owner pressed, what was refused and the words written all belong to one record, so none of it carries to the next.
 watch(bound, () => {
   startNew.value = false;
@@ -74,12 +76,12 @@ async function send(): Promise<void> {
   const text = words.value;
   if (sending.value || id === undefined || !csrf || !text.trim()) return;
   const startsConversation = startNew.value || !(chat.value?.chat === 'on' && chat.value.conversation);
-  sending.value = true;
+  sendingTo.value = id;
   refusal.value = undefined;
   unkept.value = undefined;
   words.value = '';
   const result = await sendTurn(id, { csrf, text, new: startsConversation });
-  sending.value = false;
+  sendingTo.value = undefined;
   if (result.ok) {
     startNew.value = false;
     queryClient.setQueryData<ChatReadReply>(chatKey(id), (shown) => (shown?.chat === 'on' ? { ...shown, conversation: result.value.conversation } : shown));
@@ -102,7 +104,7 @@ async function send(): Promise<void> {
       <Note v-if="blocker">{{ blocker }}</Note>
       <template v-else-if="chat">
         <div v-if="conversationText" :class="TEXT_LOOK">{{ conversationText }}</div>
-        <p v-if="sending" class="text-muted">{{ PENDING_LINE }}</p>
+        <p v-if="sendingHere" class="text-muted">{{ PENDING_LINE }}</p>
         <div v-if="unkept" :class="TEXT_LOOK"><strong>{{ NOT_KEPT_LABEL }}</strong>: {{ unkept }}</div>
         <p v-if="refusal" role="alert">{{ refusal }}</p>
         <textarea v-model="words" aria-label="Your words" :maxlength="WORDS_MAX_LENGTH" :disabled="sending" :class="WORDS_BOX_LOOK" />
