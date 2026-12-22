@@ -209,7 +209,7 @@ After each PR review round — the verdict accepted by the Advance rule and its 
    ```
 
    The round number and every "(was …)" come from your last comment's hidden line: type no number. On a refusal or a lint hit, fix the file it names and print again; never edit the printed comment. After correcting a damaged hidden line in `comments.md`, print again from the `python3` command on, since the first command downloads `comments.md` again.
-3. Post it, wrapped in `harness act` like every push (`helm:harness-log`): `--kind github-comment --target "<REPO_SLUG> PR #<n> review comment r<N>"`, `requested`, then `gh pr comment <n> --repo <REPO_SLUG> --body-file <RUN_DIR>/pr/comment-r<N>.md`, then its outcome with the comment's URL as the receipt. When the outcome is unknown, read the PR's comments before posting again.
+3. Post it, wrapped in `harness act` like every push (`helm:harness-log`): `--kind github-comment --target "<REPO_SLUG> PR #<n> review comment r<N>"`, `--status requested --bottom-line "…"`, then `gh pr comment <n> --repo <REPO_SLUG> --body-file <RUN_DIR>/pr/comment-r<N>.md`, then its outcome (which takes `--bottom-line` too) with the comment's URL as the receipt. When the outcome is unknown, read the PR's comments before posting again.
 
 A posted comment is never edited: a correction shows in the next round's comment.
 
