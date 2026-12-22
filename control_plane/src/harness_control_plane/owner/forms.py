@@ -9,12 +9,13 @@ from urllib.parse import parse_qs
 from pydantic import AfterValidator, Field, StringConstraints, ValidationError, model_validator
 
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.settings import ANY_FEATURE_PREFIX
 
 QUESTION_ID = r"^Q-[a-z0-9][a-z0-9-]*-[0-9]{4,}$"
 DECISION_ID = r"^D-(?:T|P|CTO|CEO)-[0-9]{4,}$"
 REC_TAG = r"^rec:[0-9a-f]{8}$"
 MODULE_NAME = r"^[a-z0-9][a-z0-9-]*$"
-FEATURE_ID = r"^[A-Z]{2,6}-[0-9]{3,}$"
+FEATURE_ID = rf"^{ANY_FEATURE_PREFIX}-[0-9]{{3,}}$"
 MAX_WORDS = 2000
 MAX_FORM_FIELDS = 12
 CSRF_FIELD = "csrf"
