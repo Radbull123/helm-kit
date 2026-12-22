@@ -289,7 +289,7 @@ Helm answers alone only when all four hold. It writes each flag into the decisio
 
 Any flag false → escalation with options and a recommendation.
 
-- An answer from the owner's precedent (section 3) is never given for a forbidden zone (section 9), a STANDARD change, `settings.json` or `CLAUDE.md`, a live cutover, a mod or plugin install, or a matter of taste.
+- An answer from the owner's precedent (section 3) is never given for a forbidden zone (section 9), a STANDARD change, `settings.json` or `CLAUDE.md`, a live cutover, a mod or plugin install, a matter of taste, or a money question.
 - *Lead additions (not owner-approved; need the owner's OK):*
   - The label reads exactly `inferred: owner-precedent (D-T-nnnn[, D-T-mmmm])` and cites only D-Ts; any other `answered_by` that contains "inferred" or "owner-precedent" is refused.
   - The answering decision lists every cited D-T in its `precedents`, and every precedent there is an active D-T.
@@ -442,4 +442,5 @@ behind every section is one you can open.
 - 1.11 — a lead records its own decisions (§3, §11); Helm's live decision changes the checklist of a feature the
   owner has agreed (§6.10); the bare `owner-only` tag no longer bars Helm's own answer, and no default settles a money question (§8), helm-kit's D-T-0269 and
   D-T-0226. Minor bump: a new writer for an existing record (§12).
+
 Every later version is this project's own: add a line here, and name the decision that approved it.
