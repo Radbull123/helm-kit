@@ -1,5 +1,5 @@
-"""A feature's optional `labels`, `severity` and `brief` change only through the CLI, and every reader of roadmap.json keeps
-working with or without them.
+"""A feature's optional `labels`, `severity`, `brief` and `bottom_line` change only through the CLI, and every reader of
+roadmap.json keeps working with or without them.
 
 The hooks are started as Claude Code starts them, through `run_hook`.
 """
@@ -74,6 +74,16 @@ def labelled_roadmap(hook_project):
             "Write", {"content": roadmap_text(roadmap([RATED, BARE, feature("BIL-003", priority=3, brief="modules/billing/domain/briefs.md#BIL-003")]))},
             "--brief", "brief 'modules/billing/domain/briefs.md#BIL-003'",
             id="a new feature written with a brief",
+        ),
+        pytest.param(
+            "Edit", {"old_string": '"Title of BIL-002"', "new_string": '"Title of BIL-002", "bottom_line": "Exports ship first."'}, "--bottom-line",
+            "bottom_line: None \u2192 'Exports ship first.'",
+            id="a bottom line set by hand on a feature that has none",
+        ),
+        pytest.param(
+            "Write", {"content": roadmap_text(roadmap([RATED, BARE, feature("BIL-003", priority=3, bottom_line="Exports ship first.")]))},
+            "--bottom-line", "bottom_line 'Exports ship first.'",
+            id="a new feature written with a bottom line",
         ),
     ],
 )

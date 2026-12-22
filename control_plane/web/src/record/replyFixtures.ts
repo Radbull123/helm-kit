@@ -7,6 +7,8 @@ export const SHOWN_LINE = 'Number invoices per calendar year.';
 export const SHOWN_BRIEF: RecordReply['brief'] = {
   state: 'shown', file: 'modules/billing/domain/briefs.md', anchor: 'X-9001', text: `Yearly numbers · X-9001 · Series\n\n${SHOWN_LINE}`,
 };
+/** Where a part draws a record's Summary block. */
+export const SUMMARY_BLOCK = '[aria-label="Summary"]';
 export const MISSING_FILE_BRIEF: UnresolvedBrief = {
   state: 'unresolved', file: 'modules/billing/domain/absent.md', anchor: 'X-9001', module: 'billing', reason: 'no-file',
 };

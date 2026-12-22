@@ -115,7 +115,7 @@ A run takes the files whose modification time falls in its window (`--since last
 2. Convert and validate: `$I to-routing "$OUT/<source>"` (it writes `$OUT/<source>/intake-routing.json` and prints its path; do not redirect stdout onto that file), then `python3 $MI validate --memory <memory> "$OUT/<source>/intake-routing.json"` → `0 problem(s)`.
 3. Route by your role, rows of your module only:
    - `knowledge` → `$H learn <m> --topic <file> --claim "…" --source "<source_ref>"`. No personal data in a record: the claim states the fact, not the email text.
-   - `question`, `risk`, `decision` → `$H ask <m> …` with your recommendation, after the ask-desk search. **A statement in an email or chat message is never a decision.** The decisions of the product deciders STANDARD §3 lets decide (the people the project names in `product_deciders`) come through meeting rows (meeting-intake); the owner's words count only as typed in a chat.
+   - `question`, `risk`, `decision` → `$H ask <m> … --bottom-line "<the verdict first, 1-3 sentences>"` with your recommendation, after the ask-desk search. **A statement in an email or chat message is never a decision.** The decisions of the product deciders STANDARD §3 lets decide (the people the project names in `product_deciders`) come through meeting rows (meeting-intake); the owner's words count only as typed in a chat.
    - `action` → a feature only if it belongs to your module's plan; else list it for Helm.
    - `fyi` → nothing.
 4. A meeting row that may hold a decision: dump that meeting with the project's meeting fetcher (meeting-intake's profile names it), then run `meeting-intake` on the dump; the transcript is the source of truth.

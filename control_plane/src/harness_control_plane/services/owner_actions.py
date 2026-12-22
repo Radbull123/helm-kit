@@ -1,6 +1,7 @@
-"""An owner preview or write, and the promises around it: a preview's confirm token is bound to the login, the action and the
-preview; a write spends its token before the CLI runs, so a double click writes once; every attempt is one log line, one a stop
-cuts short included; and memory is read again after every write the gate admitted, before either answer."""
+"""An owner preview, write or status change, and the promises around it: a preview's confirm token is bound to the login, the
+action and the preview; a write spends its token before the CLI runs, so a double click writes once; a status change takes no
+token, because the CLI's from-status check makes a second send write nothing; every attempt is one log line, one a stop cuts short
+included; and memory is read again after every write or change the gate admitted, before either answer."""
 
 import asyncio
 from collections.abc import Callable
@@ -9,7 +10,7 @@ from typing import Literal, assert_never
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.confirms import SpentConfirms
-from harness_control_plane.owner.forms import OwnerAction, OwnerForm
+from harness_control_plane.owner.forms import AnswerAction, ChangeForm, CliAction, OwnerAction, OwnerForm, StatusAction, VerdictAction
 from harness_control_plane.owner.refusal import CONFIRM_REFUSED, CONFIRM_SPENT, REFUSED_PREFIX, OwnerRefused
 from harness_control_plane.owner.sessions import OwnerSession
 from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, issue_confirm
@@ -19,6 +20,17 @@ from harness_control_plane.services.owner_port import CliResult, OwnerRunner
 REASON_LIMIT = 200  # the log keeps the start of a CLI's refusal, never a whole paragraph of it
 ConfirmState = Literal["fresh", "invalid", "spent"]
 STOPPED = CliResult(status="stopped")  # how a call a stop cancelled is logged: its CLI may have run on, so nothing is known of it
+
+
+def logged_target(action: CliAction) -> dict[str, str]:
+    """What an attempt's line names of its action: the record, and the text it binds to, or for a status change the status asked."""
+    match action:
+        case StatusAction():
+            return {"id": action.target_id, "to": action.to}
+        case AnswerAction() | VerdictAction():
+            return {"id": action.target_id, "rec_tag": action.rec_tag}
+        case unexpected:
+            assert_never(unexpected)  # a new kind of action names here what its log line carries
 
 
 class PreviewOutcome(FrozenModel):
@@ -37,19 +49,25 @@ class OwnerActions:
         self.clock = clock
         self.spent_confirms = SpentConfirms()
 
-    async def record_result(self, route: str, form: OwnerForm, result: CliResult) -> None:
+    async def record_result(self, route: str, action: CliAction, result: CliResult) -> None:
         outcome = f"{REFUSED_PREFIX}{result.reason[:REASON_LIMIT]}" if result.status == "refused" else result.status
-        await self.log.record(route, outcome, kind=form.action.kind, id=form.action.target_id, rec_tag=form.action.rec_tag,
-                              commits=result.commits)
+        await self.log.record(route, outcome, kind=action.kind, commits=result.commits, **logged_target(action))
 
-    async def run_logged(self, route: str, form: OwnerForm, dry_run: bool) -> CliResult:
+    async def run_logged(self, route: str, action: CliAction, dry_run: bool) -> CliResult:
         try:
-            result = await self.runner.run(form.action, dry_run=dry_run)
+            result = await self.runner.run(action, dry_run=dry_run)
         except asyncio.CancelledError:
-            await self.record_result(route, form, STOPPED)  # a stop cancels once, so this await still runs
+            await self.record_result(route, action, STOPPED)  # a stop cancels once, so this await still runs
             raise
-        await self.record_result(route, form, result)
+        await self.record_result(route, action, result)
         return result
+
+    async def run_written(self, route: str, action: CliAction) -> CliResult:
+        """Memory is read again after every write the gate admitted, before either answer, so the next read shows what the CLI saw."""
+        try:
+            return await self.run_logged(route, action, dry_run=False)
+        finally:
+            await self.reader.refresh()
 
     def take_confirm(self, session: OwnerSession, action: OwnerAction, token: str) -> ConfirmState:
         """The write repeats, word for word and within 10 minutes, the action this session previewed, and its token is spent once."""
@@ -58,7 +76,7 @@ class OwnerActions:
         return "fresh" if self.spent_confirms.spend(token.rpartition(CONFIRM_SEPARATOR)[2], self.clock()) else "spent"
 
     async def preview(self, route: str, session: OwnerSession, form: OwnerForm) -> PreviewOutcome:
-        result = await self.run_logged(route, form, dry_run=True)
+        result = await self.run_logged(route, form.action, dry_run=True)
         if result.status != "preview" or result.preview is None:
             return PreviewOutcome(result=result, confirm=None)
         confirm = issue_confirm(self.confirm_key, session.session_id, form.action, result.preview_digest(), self.clock())
@@ -78,8 +96,9 @@ class OwnerActions:
                 pass
             case unexpected:
                 assert_never(unexpected)  # a state this service does not know must not reach the CLI
-        try:
-            result = await self.run_logged(route, form, dry_run=False)
-        finally:
-            await self.reader.refresh()
-        return result
+        return await self.run_written(route, form.action)
+
+    async def change(self, route: str, form: ChangeForm) -> CliResult:
+        """No confirm token: harness owner status refuses a change whose from_status is no longer the feature's, so a second send of
+        one change writes nothing."""
+        return await self.run_written(route, form.action)

@@ -14,7 +14,8 @@ role_guard (or a file it imports) cannot load, this guard still runs its own che
 Helm-only commands to everyone, and says ROLE GUARD MISSING on every call.
 
 A command handed to another shell — `sh -c "…"`, `eval`, `env -S`, a heredoc or a quoted string piped into a shell —
-is unwrapped by memory_shell.nested_shell_commands before any rule reads it, to a bounded depth. This hook
+or run in a substitution — `$(…)`, backticks, `<(…)`, `>(…)` — is unwrapped by memory_shell.nested_shell_commands,
+to a bounded depth, before any rule reads it, except the rg --pre rule, which reads the top level only. This hook
 stops a mistake, not an adversary: a generated or encoded command is still opaque to it.
 """
 
@@ -58,7 +59,7 @@ except Exception as role_guard_error:  # noqa: BLE001 - any load failure, not on
 else:
     ROLE_GUARD_FAILURE = None
 
-PROTECTED_FEATURE_FIELDS = ("status", "priority", "passes_review", "artifact_rev", "labels", "severity", "brief")
+PROTECTED_FEATURE_FIELDS = ("status", "priority", "passes_review", "artifact_rev", "labels", "severity", "brief", "bottom_line")
 FIELD_COMMANDS = {
     "status": "harness feature {module} {feature} --status …",
     "priority": "harness feature {module} {feature} --priority …",
@@ -67,10 +68,11 @@ FIELD_COMMANDS = {
     "labels": "harness feature {module} {feature} --label … / --remove-label …",
     "severity": "harness feature {module} {feature} --severity …",
     "brief": "harness feature {module} {feature} --brief …",
+    "bottom_line": "harness feature {module} {feature} --bottom-line …",
 }
 NEW_FEATURE_STATUS = "pending"
 NEW_FEATURE_COMMAND = (
-    "harness feature {module} {feature} --status … / --passes-review … / --label … / --severity … / --brief … "
+    "harness feature {module} {feature} --status … / --passes-review … / --label … / --severity … / --brief … / --bottom-line … "
     "(artifact_rev: harness evidence …)"
 )
 GIT_SHOW_TIMEOUT_SECONDS = 5
@@ -133,6 +135,11 @@ DD_OUTPUT_PREFIX = "of="
 WRITING_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 HARNESS_PROGRAMS = {"harness", "harness.py"}
 FALLBACK_HELM_ONLY_COMMANDS = {"decide", "recategorise", "escalate", "answer", "verdict", "claim", "digest", "owner"}
+NUL_BYTE = b"\0"
+UNRESOLVABLE_TEXT_REFUSAL = (
+    "the command or path holds a NUL byte or an unpaired surrogate, which no file path can hold, so it is refused "
+    "before any path is read; remove that character and try again."
+)
 SegmentTargets = Callable[[list[str]], list[str]]
 
 
@@ -333,7 +340,7 @@ def protected_field_problems(module: str, baseline: dict, proposed: dict) -> lis
 
 
 def new_feature_problems(module: str, baseline: dict, proposed: dict) -> list[str]:
-    """A feature added directly starts pending, unreviewed, without artifact_rev, labels, severity or brief; the CLI moves it on."""
+    """A feature added directly starts pending, unreviewed, without artifact_rev, labels, severity, brief or bottom_line; the CLI moves it on."""
     baseline_ids = set(features_by_id(baseline))
     problems = []
     for feature_id, feature in features_by_id(proposed).items():
@@ -348,6 +355,7 @@ def new_feature_problems(module: str, baseline: dict, proposed: dict) -> list[st
                 ("labels", not feature.get("labels")),
                 ("severity", feature.get("severity") is None),
                 ("brief", feature.get("brief") is None),
+                ("bottom_line", feature.get("bottom_line") is None),
             )
             if not is_allowed
         ]
@@ -355,7 +363,7 @@ def new_feature_problems(module: str, baseline: dict, proposed: dict) -> list[st
             command = NEW_FEATURE_COMMAND.format(module=module, feature=feature_id)
             problems.append(
                 f"new feature {feature_id} has {', '.join(wrong_fields)}; add it as status pending, "
-                f"passes_review false, no artifact_rev and no labels, severity or brief, then use {command}"
+                f"passes_review false, no artifact_rev and no labels, severity, brief or bottom line, then use {command}"
             )
     return problems
 
@@ -384,7 +392,7 @@ def roadmap_refusal(tool_name: str, tool_input: dict, target: Path, root: Path, 
         return (
             f"{relative_path}: a shell write to roadmap.json cannot be checked field by field. "
             "Add features, iterations "
-            f"and summary with Edit or Write; change status, priority, passes_review, labels, severity or brief with harness feature {module} …"
+            f"and summary with Edit or Write; change status, priority, passes_review, labels, severity, brief or bottom line with harness feature {module} …"
         )
     current_text = target.read_text() if target.is_file() else None
     if tool_name == "Write":
@@ -468,8 +476,26 @@ def respond(reason: str | None) -> None:
         print(json.dumps(response))
 
 
+def text_to_resolve(tool_name: str, tool_input: dict) -> str:
+    """The command or file path a tool call hands to path resolution."""
+    if tool_name == "Bash":
+        return str(tool_input.get("command") or "")
+    return edited_file_path(tool_input) if tool_name in WRITING_TOOLS else ""
+
+
+def no_path_can_hold(text: str) -> bool:
+    """Text no path can hold, a NUL byte or a surrogate the file system's encoding refuses: resolving a path made of
+    it raises, and main's last-resort handler would then let the whole call through."""
+    try:
+        return NUL_BYTE in os.fsencode(text)
+    except UnicodeEncodeError:
+        return True
+
+
 def guard_reason(tool_name: str, tool_input: dict, payload: dict, session_dir: str, root: Path,
                  other_memories: tuple[Path, ...] = ()) -> str | None:
+    if no_path_can_hold(text_to_resolve(tool_name, tool_input)):
+        return UNRESOLVABLE_TEXT_REFUSAL
     targets = write_targets(tool_name, tool_input, session_dir)
     for target in targets:
         for guarded_root in (root, *other_memories):

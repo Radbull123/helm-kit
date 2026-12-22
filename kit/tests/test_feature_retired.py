@@ -168,7 +168,8 @@ def test_feature_acceptance__when_a_line_is_removed_under_the_owners_decision__t
         pytest.param([*REMOVE_CALL, "AC-BIL-3", "--decision", "D-T-0006"], ["BIL-001 does not hold AC-BIL-3"], id="an iteration-only line"),
         pytest.param([*REMOVE_CALL, "AC-BIL-1", "--remove-acceptance", "AC-BIL-1", "--decision", "D-T-0006"], ["AC-BIL-1 is given twice"], id="given twice"),
         pytest.param(
-            ["feature", MODULE, "next", "--add", "--iteration", ITERATION, "--title", "Credit notes", "--why", "the next slice", "--remove-acceptance", "AC-BIL-1"],
+            ["feature", MODULE, "next", "--add", "--iteration", ITERATION, "--title", "Credit notes", "--why", "the next slice",
+             "--bottom-line", "Credit notes get their own export.", "--remove-acceptance", "AC-BIL-1"],
             ["acceptance to remove"], id="with --add",
         ),
     ],
