@@ -32,6 +32,8 @@ OWNER_ROUTE_ERRORS = {
     "/api/owner/previews": EVERY_ROUTE_ERRORS | POST_ERRORS | {"409"},
     "/api/owner/writes": EVERY_ROUTE_ERRORS | POST_ERRORS | {"409"},
     "/api/owner/targets/{record_id}": RECORD_ROUTE_ERRORS,
+    "/api/owner/chat": EVERY_ROUTE_ERRORS | {"404"},
+    "/api/owner/chat/{record_id}/turns": EVERY_ROUTE_ERRORS | POST_ERRORS | {"404", "409", "422", "502", "503"},
 }
 # The fields each owner POST's form names; a union's members each on their own.
 OWNER_FORM_FIELDS = {
@@ -41,6 +43,7 @@ OWNER_FORM_FIELDS = {
                             frozenset({"kind", "decision_id", "verdict", "rec_tag", "words", "csrf"})},
     "/api/owner/writes": {frozenset({"kind", "question_id", "mode", "rec_tag", "words", "csrf", "confirm"}),
                           frozenset({"kind", "decision_id", "verdict", "rec_tag", "words", "csrf", "confirm"})},
+    "/api/owner/chat/{record_id}/turns": {frozenset({"text", "new", "csrf"})},
 }
 
 

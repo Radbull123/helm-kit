@@ -27,7 +27,7 @@ PACKAGE_PREFIX = "harness_control_plane."
 WEB_FRAMEWORKS = ("fastapi", "starlette")
 MODEL_MODULES = ("api/queries.py", "api/replies.py", "api/owner_replies.py")
 MODEL_MODULE_NAMES = tuple(Path(module_path).with_suffix("").as_posix().replace("/", ".") for module_path in MODEL_MODULES)
-PORTS = ("services.memory_port", "services.owner_port")
+PORTS = ("services.memory_port", "services.owner_port", "services.chat_port")
 SHARED_MODULES = ("settings.py", "models.py", "layout.py", "origin.py", "offloop.py")
 
 
@@ -61,10 +61,12 @@ SERVICE_LAYER = Layer(members=("services/*", "owner/*"), excluded=("owner/runner
                       forbidden=(*WEB_FRAMEWORKS, "memory", "owner.runner", "api"), allowed=MODEL_MODULE_NAMES)
 INTERFACE_LAYER = Layer(members=("api/*", "owner/mint.py"), excluded=MODEL_MODULES, forbidden=("memory", "owner.runner"),
                         allowed=("memory.redact", "memory.rectag"))
+CHAT_LAYER = Layer(members=("chat/*",), forbidden=(*WEB_FRAMEWORKS, "api", "services", "memory", "owner.runner"),
+                   allowed=(*PORTS, "memory.created", "memory.redact"))
 COMPOSITION_ROOT = "main.py"
 ADAPTER_LAYER = Layer(members=("*",), excluded=(COMPOSITION_ROOT,), forbidden=("memory.reader", "owner.runner"))
 THREADING_LAYER = Layer(members=("*",), forbidden=("threading",))
-LAYERS = (MODEL_LAYER, DATA_LAYER, SHARED_LAYER, SERVICE_LAYER, INTERFACE_LAYER, ADAPTER_LAYER, THREADING_LAYER)
+LAYERS = (MODEL_LAYER, DATA_LAYER, SHARED_LAYER, SERVICE_LAYER, CHAT_LAYER, INTERFACE_LAYER, ADAPTER_LAYER, THREADING_LAYER)
 MIDDLEWARE_MODULE = "api/middleware.py"
 STATE_NAMES = frozenset({"state", "app"})
 ATTRIBUTE_CALLS = frozenset({"getattr", "hasattr", "setattr"})
@@ -159,6 +161,8 @@ PLANTED = [
                  id="a shared module that imports a router module"),
     pytest.param("api/planted.py", "from harness_control_plane.memory.graph import MemoryIndex\n",
                  ["api/planted.py imports memory.graph.MemoryIndex"], id="a router module that imports the index builder"),
+    pytest.param("chat/planted.py", "from harness_control_plane.memory.graph import MemoryIndex\n",
+                 ["chat/planted.py imports memory.graph.MemoryIndex"], id="a chat module that imports the index builder"),
     pytest.param("owner/planted.py", "import threading\n", ["owner/planted.py imports threading"], id="a module that imports threading"),
 ]
 

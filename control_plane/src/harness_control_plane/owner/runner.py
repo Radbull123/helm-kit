@@ -18,7 +18,7 @@ from pydantic import ConfigDict, ValidationError
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import AnswerAction, OwnerAction, VerdictAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKey
-from harness_control_plane.services.owner_port import CliResult, CliStatus
+from harness_control_plane.services.owner_port import CliResult, CliStatus, ConverseCall
 
 CLI_TIMEOUT_SECONDS = 120
 KILL_WAIT_SECONDS = 5  # after a kill, the most it waits for pipes a grandchild may still hold
@@ -33,9 +33,13 @@ TIMEOUT_REASON = "the harness CLI did not finish in time; tell Helm"
 NOT_STARTED_REASON = "the harness CLI could not start, so nothing was written; tell Helm"
 
 
-def owner_tokens(action: OwnerAction) -> list[str]:
-    """The signed argv words after `owner`: one `--name=value` word per option, words only when given."""
+def owner_tokens(action: OwnerAction | ConverseCall, deadline: int) -> list[str]:
+    """The signed argv words after `owner`: one `--name=value` word per option, words only when given. A converse call signs
+    the digest of the block it sends on stdin and the moment the runner kills it, so the CLI starts no commit it cannot finish."""
     match action:
+        case ConverseCall():
+            return ["converse", action.record_id, f"--turn-id={action.turn_id}", f"--body-sha256={action.body_sha256}",
+                    f"--deadline={deadline}", *(["--new", f"--title={action.title}"] if action.new else [])]
         case AnswerAction():
             tokens = ["answer", action.question_id, f"--mode={action.mode}", f"--rec-tag={action.rec_tag}"]
         case VerdictAction():
@@ -92,15 +96,17 @@ class CliRunner:
     def argv(self, tokens: list[str], dry_run: bool) -> list[str]:
         return [sys.executable, "-I", str(self.harness_py), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
 
-    async def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
-        tokens = owner_tokens(action)
+    async def run(self, action: OwnerAction | ConverseCall, dry_run: bool, body: bytes = b"") -> CliResult:
+        now = self.clock()
+        tokens = owner_tokens(action, deadline=int(now + self.timeout_seconds))
         try:
             process = await asyncio.create_subprocess_exec(
-                *self.argv(tokens, dry_run), env=self.environment(owner_proof(self.__cli_key, tokens, self.clock())),
-                stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                *self.argv(tokens, dry_run), env=self.environment(owner_proof(self.__cli_key, tokens, now)),
+                stdin=asyncio.subprocess.PIPE if body else asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE)
         except (ValueError, OSError):
             return CliResult(status="refused", reason=NOT_STARTED_REASON)
-        output = asyncio.ensure_future(process.communicate())
+        output = asyncio.ensure_future(process.communicate(body or None))
         if not dry_run:
             self.track(RunningWrite(process=process, output=output, deadline=asyncio.get_running_loop().time() + self.timeout_seconds))
         return await self.answer(process, output, dry_run)
