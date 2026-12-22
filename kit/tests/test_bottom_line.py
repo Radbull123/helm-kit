@@ -123,8 +123,8 @@ def door_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
     return harness_project(tmp_path, git_environ, memory_files(DOOR_FILES))
 
 
-def prepared(project: Path, environ: Mapping[str, str], door: Door) -> None:
-    for call in door.setup:
+def prepared(project: Path, environ: Mapping[str, str], setup: list[list[str]]) -> None:
+    for call in setup:
         ran = run_harness(project, environ, call)
         assert ran.exit_code == 0, ran
 
@@ -138,7 +138,7 @@ def memory_state(project: Path, environ: Mapping[str, str]) -> MemoryState:
 def test_new_record__when_written_without_a_bottom_line__then_it_is_refused_naming_the_flag_and_nothing_is_written(
     door_project, git_environ, door
 ):
-    prepared(door_project, git_environ, door)
+    prepared(door_project, git_environ, door.setup)
     before = memory_state(door_project, git_environ)
 
     refused = run_harness(door_project, git_environ, door.call)
@@ -187,7 +187,7 @@ def test_verdict_ok__when_given_a_bottom_line__then_it_is_refused_because_it_wri
 
 @pytest.mark.parametrize("door", [*CREATING_DOORS.values(), *UPDATE_DOORS.values()], ids=[*CREATING_DOORS, *UPDATE_DOORS])
 def test_bottom_line__when_a_write_is_given_one__then_its_record_holds_it_folded_to_one_line(door_project, git_environ, door):
-    prepared(door_project, git_environ, door)
+    prepared(door_project, git_environ, door.setup)
 
     written = run_harness(door_project, git_environ, [*door.call, "--bottom-line", GIVEN])
 
@@ -208,7 +208,7 @@ def test_refusal__when_it_prints_a_command_that_writes_a_record__then_the_comman
 ):
     settings = door_project / ".harness" / "project.json"
     settings.write_text(json.dumps({**json.loads(settings.read_text()), "product_deciders": DECIDERS}))
-    prepared(door_project, git_environ, Door(refused_call, setup, stored=lambda project: None))
+    prepared(door_project, git_environ, setup)
 
     refused = run_harness(door_project, git_environ, [*refused_call, "--bottom-line", OTHER])
 
