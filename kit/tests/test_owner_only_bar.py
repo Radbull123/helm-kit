@@ -15,6 +15,7 @@ PLAIN_QUESTION = "Which queue holds the invoices?"
 SUBJECT_QUESTION = "Do we change STANDARD section 8 here?"
 DEFAULT_AUTHOR = "default:recommended (no owner answer)"
 P2P3_AUTHOR = "default:recommended (P2/P3 rule; not shown first)"
+INFERRED_AUTHOR = "inferred: owner-precedent (D-T-0001)"
 SWEEP_CRITERION = "sweep: P2/P3 questions for iterations not yet started"
 
 
@@ -60,13 +61,14 @@ def test_answer__when_nothing_keeps_the_question_with_the_owner__then_helms_own_
     assert (project / MEMORY_FOLDER / "outbox" / MODULE / f"{QUESTION_ID}.answered.md").exists()
 
 
-# Red when the clause of `owner_only_bar` that a case names is deleted.
+# Red when the clause of `owner_only_bar` that a case names is deleted, or when the refusal of an answer from precedent
+# offers the `precedent-ok` tag on an owner-only question, where it lifts nothing.
 @pytest.mark.parametrize(("question", "ask_flags", "answered_by", "bar"), [
     (PLAIN_QUESTION, ["--tags", "zone:security"], "helm", "is in the security zone"),
     (PLAIN_QUESTION, ["--kind", "authorization"], "helm", "asks for an authorization"),
     (PLAIN_QUESTION, ["--tags", "taste"], "helm", "is tagged taste"),
     (SUBJECT_QUESTION, [], "helm", "names STANDARD without the precedent-ok tag"),
-    (SUBJECT_QUESTION, ["--tags", "owner-only"], "helm", "names STANDARD and is tagged owner-only"),
+    (SUBJECT_QUESTION, ["--tags", "owner-only"], INFERRED_AUTHOR, "names STANDARD and is tagged owner-only"),
     (SUBJECT_QUESTION, ["--tags", "owner-only,precedent-ok"], "helm", "names STANDARD and is tagged owner-only"),
     (PLAIN_QUESTION, ["--tags", "owner-only"], DEFAULT_AUTHOR, "is tagged owner-only"),
 ], ids=["a zone tag", "an authorization", "taste", "names STANDARD", "names STANDARD, owner-only", "names STANDARD, owner-only and precedent-ok", "a default on the bare tag"])
@@ -76,6 +78,7 @@ def test_answer__when_only_the_owner_settles_the_question__then_refused(tmp_path
     refused = answered(project, git_environ, answered_by)
 
     assert refused.exit_code == 1 and bar in refused.stderr, refused
+    assert "may tag it precedent-ok" not in refused.stderr, refused
 
 
 # Red when `build_decision` stops holding a default to the bare tag.

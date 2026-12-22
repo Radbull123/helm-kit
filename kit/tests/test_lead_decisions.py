@@ -6,6 +6,7 @@ from Helm by the session id Claude Code gives each command.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -29,6 +30,7 @@ LEAD = "Billing (lead)"
 AS_LEAD = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": LEAD_SESSION}
 AS_HELM = {"CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": HELM_SESSION}
 WITHOUT_AN_ID = {"CLAUDECODE": "1"}
+OWN_STATE_FOLDER = "helm-state"
 
 
 def standing_decision(decision_id: str, author: str, status: str) -> str:
@@ -99,11 +101,21 @@ def test_decide__when_a_lead_asks_for_what_is_not_its_own__then_refused_and_noth
     run_refused(lead_project, {**git_environ, **session}, arguments, refusal)
 
 
-# Red when a missing role file makes a session Helm's.
+# Red when the state folder is hardcoded, Helm's own id is not recognised, or a missing id file makes a session Helm's.
+# The project names its own state folder here, so the id the fixture left in the default one counts for nothing.
 def test_decide__when_helms_id_file_is_missing__then_the_owners_decision_is_refused_from_helms_session(lead_project, git_environ):
-    (lead_project / ".harness" / "state" / "helm-session-id").unlink()
+    settings_file = lead_project / ".harness" / "project.json"
+    settings_file.write_text(json.dumps({**json.loads(settings_file.read_text()), "state_dir": OWN_STATE_FOLDER}))
+    id_file = lead_project / OWN_STATE_FOLDER / "helm-session-id"
+    id_file.parent.mkdir()
+    id_file.write_text(HELM_SESSION + "\n")
+    as_helm = {**git_environ, **AS_HELM}
 
-    run_refused(lead_project, {**git_environ, **AS_HELM}, decide(OWNER), "only Helm records Anna's decision")
+    with_the_file = run_harness(lead_project, as_helm, decide(OWNER))
+    id_file.unlink()
+
+    assert with_the_file.exit_code == 0, with_the_file
+    run_refused(lead_project, as_helm, decide(OWNER), f"its id is not the one in {OWN_STATE_FOLDER}/helm-session-id")
 
 
 # Red when the lead's record loses its status, its name or the session in its source.

@@ -1641,10 +1641,11 @@ def refuse_invalid_inferred_answer(memory: Memory, question: RecordFile, args: a
         raise refuse(f"an inferred answer settles {question.record_id}, so it is never partial: pass --decision D-CTO-…")
     bar = owner_only_bar(memory, question)
     if bar:
+        # On an owner-only question the tag lifts nothing, so it is not offered there.
+        cited_only_hint = "" if OWNER_ONLY_TAG in normalised_tags(question.fields) else f"; if it only cites such a subject, the lead may tag it {PRECEDENT_OK_TAG} with a --why"
         raise refuse(
             f"{question.record_id} {bar}; an answer from {OWNER_NAME}'s precedent never settles it. "
-            f"It stays open for {OWNER_NAME}: escalate it ({escalate_hint(question.fields.get('from'), question.record_id)}); "
-            f"if it only cites such a subject, the lead may tag it {PRECEDENT_OK_TAG} with a --why"
+            f"It stays open for {OWNER_NAME}: escalate it ({escalate_hint(question.fields.get('from'), question.record_id)}){cited_only_hint}"
         )
     if not (args.differences and args.differences.strip()):
         raise refuse(f"{question.record_id}: an inferred answer needs --differences \"<what differs from the precedent>\" (\"none\" allowed): no_material_difference is declared, so the answer records it")
