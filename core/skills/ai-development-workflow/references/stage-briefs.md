@@ -183,3 +183,32 @@ Return the worker schema with the commit sha and the list of threads replied to.
 ```
 
 After the fixer returns: `cd <WORKTREE> && <CHECK_CMD>` (quote it) → `git -C <WORKTREE> push` → re-dispatch `pr-reviewer-<ID>` (`SendMessage` to continue it) → record its gate evidence at the new HEAD_SHA → repeat until `Approve.` with no `P0`/`P1`. Each push is one bot round, against the budget the project brief's Review bot heading gives, if any; the orchestrator's nine internal rounds happen before a push.
+
+## PR — review comment (orchestrator, only when the profile has a Review comment section)
+
+The repository may be public, so the comment is: no names of people, no local paths, no secrets.
+
+Add these lines to the `pr-reviewer-<ID>` brief:
+
+```
+Your return also becomes a public PR comment, which the orchestrator posts; you still post nothing. No names, local paths or secrets in what follows, and any @word in backticks.
+- In each lanes row the Quality Why cell is the sentence the comment shows: one plain sentence, then `Check: <what a person should look at>` when there is something.
+- Return `Comment findings:`, one line for each finding of this round and of every earlier round: - P<0-4> · <what breaks> · `file:line` · **open** (or **fixed** in <sha>, or **refuted**: <why>); leave out `file:line` when there is none. No line when there is no finding.
+```
+
+After each PR review round — the verdict accepted by the Advance rule and its gate evidence recorded, before the fixer is dispatched or §6 runs:
+
+1. Write the verdict's `Lanes:` table to `<RUN_DIR>/pr/lanes-r<N>.md` and its `Comment findings:` lines to `<RUN_DIR>/pr/findings-r<N>.md`, as returned. Read both for names, local paths and secrets.
+2. Print the comment and lint it. `--design` goes by the same UI-path match as the reviewer's Step 1; `--review` is `approve` for `Approve.` and `request-changes` for `Request Changes.`:
+
+   ```sh
+   gh pr view <n> --repo <REPO_SLUG> --json comments --jq '.comments[] | select(.viewerDidAuthor) | .body' > <RUN_DIR>/pr/comments.md \
+     && python3 -I <LANES_SCRIPT> [--design] --comment <RUN_DIR>/pr/findings-r<N>.md --previous <RUN_DIR>/pr/comments.md \
+          --sha <HEAD_SHA> --review <approve|request-changes> < <RUN_DIR>/pr/lanes-r<N>.md > <RUN_DIR>/pr/comment-r<N>.md \
+     && <PR_BODY_LINTER> < <RUN_DIR>/pr/comment-r<N>.md
+   ```
+
+   The round number and every "(was …)" come from your last comment's hidden line: type no number. On a refusal or a lint hit, fix the file it names and print again; never edit the printed comment. After correcting a damaged hidden line in `comments.md`, print again from the `python3` command on, since the first command downloads `comments.md` again.
+3. Post it, wrapped in `harness act` like every push (`helm:harness-log`): `--kind github-comment --target "<REPO_SLUG> PR #<n> review comment r<N>"`, `requested`, then `gh pr comment <n> --repo <REPO_SLUG> --body-file <RUN_DIR>/pr/comment-r<N>.md`, then its outcome with the comment's URL as the receipt. When the outcome is unknown, read the PR's comments before posting again.
+
+A posted comment is never edited: a correction shows in the next round's comment.
