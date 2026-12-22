@@ -228,6 +228,7 @@ def test_chat__when_the_record_has_conversations_in_head__then_the_read_shows_th
     turn_on(owner_project)
     commit_conversation(owner_project, git_environ, OWNER_QUESTION, "20261214T090000Z", "an older conversation\n")
     commit_conversation(owner_project, git_environ, OWNER_QUESTION, EARLIER_STAMP, EARLIER_CONVERSATION)
+    commit_memory_file(owner_project, git_environ, f"conversations/{OWNER_QUESTION}/thread.jsonl", "{}\n", "a comment")  # last by name, and no chat
     clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
     page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
 

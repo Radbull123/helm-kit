@@ -1,6 +1,6 @@
 ---
 name: how-we-work
-description: Five statements on how Helm, every lead and every shipped agent works. A main session and the five shipped agents already have it; do not load it there.
+description: Five statements on how Helm, every lead and every shipped agent works. A main session and the shipped worker agents already have it; do not load it there.
 ---
 
 # How we work
