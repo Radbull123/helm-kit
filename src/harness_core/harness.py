@@ -6300,8 +6300,9 @@ def page_count(entry_count: int, limit: int) -> int:
 
 
 def render_entry(entry: ShownEntry) -> str:
-    """An entry's own line; a comment's words come under it, every line of them indented, so none can pass for an entry."""
-    entry_line = f"{entry['at']} · {entry['author']['label']} · {entry['entry_kind']}"
+    """An entry's own line, the author's kind before the label, which is only a name; a comment's words come under it, every line of
+    them indented, so none can pass for an entry."""
+    entry_line = f"{entry['at']} · {entry['author']['kind']} {entry['author']['label']} · {entry['entry_kind']}"
     if entry["entry_kind"] == COMMENT_KIND:
         return "\n".join([entry_line, *(f"    {line}" for line in entry["text"].splitlines())])
     return f"{entry_line} · {entry['text']}" + (f" ({entry['source']})" if entry["entry_kind"] == CHAT_KIND else "")

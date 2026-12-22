@@ -262,7 +262,7 @@ Append-only, one block per session, or one per loop stop, ids and deltas only. E
 ### 6.16 Record thread — `conversations/<record-id>/thread.jsonl`
 - The history of one question, escalation, decision, feature, evidence record or action: one JSON object per line, oldest first. It is not a record: no id of section 4, no envelope, no `bottom_line`.
 - Entry: `id` · `at` (UTC) · `author` (`kind`: `session`; `label`) · `entry_kind`: `comment` · `text` (at most 2,000 characters).
-- The CLI sets the author. A label names the session as its environment does, and a sub-agent shows as its lead's session.
+- The CLI sets the author. A label is a name from the session's environment and proves nothing: `kind` says who wrote. A sub-agent shows as its lead's session.
 - Entries are only added; a correction is a new comment. `HEAD` holds the history: a line that is only on disk was never written.
 
 ```json
