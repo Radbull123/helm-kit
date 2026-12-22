@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Check a relayed owner quote before Helm records it (helm-ritual relay step; fallback until
-`harness decide … --relay <jsonl>:<line>`). Read-only. Installed at <project>/harness/bin/check_relay_quote.py with
+"""Check a relayed owner quote before Helm records it (helm-ritual relay step). `harness decide` calls
+`typed_line_of_session` for a lead. Read-only. Installed at <project>/harness/bin/check_relay_quote.py with
 live_guard.py beside it; Helm runs only that path, never a copy a lead names.
 
 Usage: check_relay_quote.py <transcript.jsonl> <line> "<the owner's whole typed text>" [--question <Q-id|E-id>]
@@ -20,14 +20,16 @@ ACCEPTED only when the words are the whole text the owner typed on line <line> (
     <bash-stdout>, …) and unknown ones;
   - the words equal the whole typed text after NFC and whitespace folding (no case or look-alike folding), and the typed
     text is not a reply the model offered earlier: a button message or label, a question option, or a sendPrompt(…)
-    string in any tool input (a click, not typing).
+    string in any tool input (a click, not typing);
+  - an earlier line holds a person's prompt of that session (a slash command counts): a chat's first prompt may be
+    another session's `claude "<prompt>"`, which is stored as typed.
 Binding: without --question, a line that names a question id, an escalation id or a rec tag, or holds approval-only
 words, is REFUSED (bind it, or ask the owner). --question <Q-id|E-id> needs the line to name that id and no other question
 or escalation id, with exactly one rec tag and words beyond them; the verdict then gives the statement form
 `<the owner's words> → answers <id> (rec:<tag>): <section placeholder>`, the placeholder naming the question's What the
 team would do section for a Q-id and the escalation's Recommendation section for an E-id.
 Residual risk: any session with Bash can append a forged origin-human line to its own transcript; no file check stops
-that, so Helm's echo of every record to the owner is the owner's veto.
+that, so the echo of every record to the owner, by Helm or by the lead, and the digest's row are the owner's veto.
 A peer session could otherwise launder a decision into the owner's name.
 Exit 0 ACCEPTED, 1 REFUSED, 2 usage error, 3 INVALID (the live memory repo changed or git was denied). Record only on
 exit 0; on exit 3, run it again.
@@ -292,6 +294,18 @@ def entry_problem(entry: object, line_number: int, transcript: Path) -> str | No
     return None
 
 
+def has_human_prompt(lines: list[str], session_id: str) -> bool:
+    """Whether one of the lines is a person's prompt of the session: a typed message or a slash command."""
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(entry, dict) and (entry.get("type"), entry.get("origin"), entry.get("sessionId")) == ("user", HUMAN_ORIGIN, session_id) and not entry.get("isMeta"):
+            return True
+    return False
+
+
 def check_quote(transcript: Path, line_number: int, words: str, projects_roots: list[Path], question: str | None = None) -> Verdict:
     if not normalised(words):
         return Verdict(False, "no words to check")
@@ -324,6 +338,8 @@ def check_quote(transcript: Path, line_number: int, words: str, projects_roots: 
             return Verdict(False, f"the words are only inside <{'>, <'.join(typed.wrappers)}> on line {line_number}, not typed by the owner", typed_text)
         part = "they are only a part of it" if relayed in typed_text else "the words are not found in the text the owner typed"
         return Verdict(False, f"the words are not the whole text the owner typed on line {line_number} ({part}); the whole typed text is {json.dumps(typed_text, ensure_ascii=False)}", typed_text)
+    if not has_human_prompt(earlier_lines, transcript.stem):
+        return Verdict(False, f'line {line_number} is the first prompt of its chat, which another session can have written (claude "<prompt>" is stored as typed): ask the owner to say it again', typed_text)
     facts = binding_facts(typed_text)
     found = (typed_text, facts.named, facts.rec_tags, facts.approval_only)
     if question is None:
@@ -346,6 +362,36 @@ def check_quote(transcript: Path, line_number: int, words: str, projects_roots: 
     placeholder = ESCALATION_SECTION_PLACEHOLDER if ESCALATION_ID.fullmatch(question) else QUESTION_SECTION_PLACEHOLDER
     statement = f"{typed_text} → answers {question} ({facts.rec_tags[0]}): {placeholder}"
     return Verdict(True, f"line {line_number} is the whole text the owner typed and binds to {question}", *found, statement)
+
+
+def is_typed_as(line: bytes, line_number: int, transcript: Path, words: str) -> bool:
+    """Whether the line is a message typed in this session whose whole typed text equals the words."""
+    try:
+        entry = json.loads(line)
+        if entry_problem(entry, line_number, transcript):
+            return False
+        return normalised(typed_text_of(entry["message"].get("content")).text) == normalised(words)
+    except (ValueError, Refusal):
+        return False
+
+
+def typed_line_of_session(words: str, session_id: str) -> str:
+    """`<transcript>:<line>` of the newest line where the owner typed exactly `words` in this session, once `check_quote`
+    accepts it; raises Refusal with the reason otherwise."""
+    projects_roots = default_projects_roots()
+    transcript = next((path for root in projects_roots for path in root.glob(f"*/{session_id}.jsonl")), None)
+    if transcript is None:
+        raise Refusal(f"no transcript of session {session_id} under {', '.join(str(root) for root in projects_roots)}")
+    lines = transcript.read_bytes().split(b"\n")[:-1]
+    newest_first = range(len(lines), 0, -1)
+    line_number = next((number for number in newest_first if is_typed_as(lines[number - 1], number, transcript, words)), None)
+    if line_number is None:
+        raise Refusal("no line of this chat holds those words as the whole text the owner typed")
+    verdict = check_quote(transcript, line_number, words, projects_roots)
+    if not verdict.accepted:
+        named = verdict.named_ids + verdict.rec_tags
+        raise Refusal(f"line {line_number} names {', '.join(named)}" if named else verdict.reason)
+    return f"{transcript}:{line_number}"
 
 
 def parse_arguments(argv: list[str]) -> argparse.Namespace:

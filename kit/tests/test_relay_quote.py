@@ -1,48 +1,58 @@
 """The relay check binds an owner's typed line to the escalation id he was shown under the rules a question id meets.
 
-Each test writes one transcript line as the owner's session leaves it and runs the project's installed copy of
+Each test writes the checked transcript line as the owner's session leaves it and runs the project's installed copy of
 `check_relay_quote.py` on it, with the live memory pinned to the project's own repo so the check reads a fixed state.
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
 from helm_kit.runner import CommandResult
-from kit.tests.escalation_runs import MEMORY_FOLDER, MODULE, PROFILE_FOLDER, laid_out_project, run_project_script
+from kit.tests.escalation_runs import (
+    MEMORY_FOLDER,
+    MODULE,
+    PROFILE_FOLDER,
+    laid_out_project,
+    run_project_script,
+    slash_command_entry,
+    typed_entry,
+    write_transcript,
+)
 
 RELAY_CHECK = "check_relay_quote.py"
 SESSION_ID = "3b7c1e52-9a4d-4f60-8e21-6d0c5a9f7b13"
-SESSION_FOLDER = "-tmp-project"
 REC_TAG = "rec:f8668dbe"
 OTHER_REC_TAG = "rec:0a1b2c3d"
 QUESTION_ID = f"Q-{MODULE}-0001"
 EXIT_ACCEPTED, EXIT_REFUSED = 0, 1
 
 
-def owner_line(tmp_path: Path, typed: str) -> Path:
-    """A transcript whose line 1 is `typed`, as the owner's own typed turn of that session."""
-    entry = {
-        "type": "user",
-        "sessionId": SESSION_ID,
-        "origin": {"kind": "human"},
-        "promptSource": "typed",
-        "message": {"role": "user", "content": [{"type": "text", "text": typed}]},
-    }
-    transcript = tmp_path.resolve() / PROFILE_FOLDER / "projects" / SESSION_FOLDER / f"{SESSION_ID}.jsonl"
-    transcript.parent.mkdir(parents=True)
-    transcript.write_text(json.dumps(entry) + "\n")
-    return transcript
-
-
-def check_relay(tmp_path: Path, environ: dict[str, str], typed: str, *question: str) -> CommandResult:
+def check_relay(
+    tmp_path: Path, environ: dict[str, str], typed: str, *question: str, start: tuple[dict, ...] = (slash_command_entry(SESSION_ID),)
+) -> CommandResult:
+    """The script run on the line where the owner typed `typed`, after the lines in `start`."""
     project = laid_out_project(tmp_path, environ)
-    transcript = owner_line(tmp_path, typed)
+    profile = tmp_path.resolve() / PROFILE_FOLDER
+    transcript = write_transcript(profile, SESSION_ID, [*start, typed_entry(SESSION_ID, typed)])
     live = {**environ, "HELM_LIVE_MEMORY": str(project / MEMORY_FOLDER)}
-    return run_project_script(project, live, RELAY_CHECK, [str(transcript), "1", typed, *question])
+    return run_project_script(project, live, RELAY_CHECK, [str(transcript), str(len(start) + 1), typed, *question])
+
+
+# Red when the first-prompt clause of `check_quote` is deleted.
+@pytest.mark.parametrize(("typed", "question"), [
+    ("we ship option A", ()),
+    (f"E-0001 we ship option A {REC_TAG}", ("--question", "E-0001")),
+], ids=["no question", "with a question"])
+def test_relay_check__when_the_line_is_the_chats_first_prompt__then_it_is_refused(tmp_path, git_environ, typed, question):
+    start = (typed_entry(SESSION_ID, "Start on REL.", {"kind": "peer"}),)
+
+    checked = check_relay(tmp_path, git_environ, typed, *question, start=start)
+
+    assert checked.exit_code == EXIT_REFUSED, checked
+    assert "line 2 is the first prompt of its chat" in checked.stdout, checked
 
 
 def test_relay_check__when_a_line_names_an_escalation_id_without_question__then_it_is_refused_with_the_hint_to_bind_it(

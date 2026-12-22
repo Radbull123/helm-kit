@@ -1458,15 +1458,43 @@ def lead_session() -> str | None:
     return None if session_id and session_id == helm_session_id else session_id or "unknown"
 
 
+def owner_words_decision(args: argparse.Namespace, session_id: str, stale_id_hint: str) -> argparse.Namespace:
+    """STANDARD §3: a lead records what the owner decided in its chat. The lead chooses only the module and the category;
+    the words are checked in that chat's transcript, and the rest of the record is made here."""
+    # bin/ is on the path only in a command started from bin/harness.py, and this package is imported elsewhere too.
+    from check_relay_quote import Refusal, typed_line_of_session
+
+    def not_recorded(reason: str) -> SystemExit:
+        return refuse(f"{OWNER_NAME}'s decision is not recorded: {reason}. What this command cannot record goes to Helm, with this session's transcript path and the line; {stale_id_hint}")
+
+    allowed = {"command", "modules", "statement", "decided_by", "category"}
+    added = [f"--{name.replace('_', '-')}" for name, value in vars(args).items() if name not in allowed and value not in (None, [])]
+    if added:
+        raise not_recorded(f"drop {', '.join(added)}: a lead gives only {OWNER_NAME}'s whole typed text (--statement) and --category")
+    try:
+        typed_line = typed_line_of_session(args.statement, session_id)
+    except Refusal as refusal:
+        raise not_recorded(str(refusal)) from None
+    statement = folded(args.statement)
+    made = {
+        "statement": statement,
+        "source": f"lead chat, relayed; {typed_line}",
+        "bottom_line": fitted_short_text(f"{OWNER_NAME} said: ", statement, BOTTOM_LINE_RULE),
+        "why": "The owner's own words, typed in a lead's chat.",
+    }
+    return argparse.Namespace(**{**vars(args), **made})
+
+
 def lead_decision(args: argparse.Namespace, modules: list[str], old_decisions: list[tuple[RecordFile, str]], session_id: str) -> argparse.Namespace:
-    """STANDARD §3: a lead records its own decision, inside its own task; its source names the session, since the name is the lead's own word."""
+    """STANDARD §3: a lead records its own decision, inside its own task, or what the owner decided in its chat; the source
+    of its own decision names the session, since the name is the lead's own word."""
     if len(modules) > 1 or args.scope not in (None, "module"):
         raise refuse("a lead records decisions of one module only (scope module); send Helm a choice that touches another lead")
     id_file = helm_session_file()
     shown_id_file = id_file.relative_to(WORKSPACE_ROOT) if id_file else "<state>/helm-session-id"
     stale_id_hint = f"if this is Helm's session, its id is not the one in {shown_id_file}"
     if args.decided_by == OWNER:
-        raise refuse(f"only Helm records {OWNER_NAME}'s decision; send Helm this session's transcript path and the line {OWNER_NAME} typed, or {OWNER_NAME} runs it in their own terminal; {stale_id_hint}")
+        return owner_words_decision(args, session_id, stale_id_hint)
     name = args.decided_by.removesuffix(LEAD_SUFFIX).strip()
     if name in ("", args.decided_by.strip()) or name.casefold().startswith(RESERVED_NAME_STARTS):
         raise refuse(f"a lead records under its own name, not {args.decided_by!r}: write --decided-by \"<session> (lead)\"; {stale_id_hint}")
@@ -1963,6 +1991,8 @@ def bottom_line_need(args: argparse.Namespace) -> BottomLineNeed:
         return BottomLineNeed.OPTIONAL if args.question_id else BottomLineNeed.REQUIRED
     if args.command == "feature":
         return BottomLineNeed.REQUIRED if args.add else BottomLineNeed.OPTIONAL
+    if args.command == "decide" and args.decided_by == OWNER and lead_session():
+        return BottomLineNeed.OPTIONAL
     if args.command == "verdict" and parse_verdict(args.decision, args.words).word == OK_VERDICT:
         return BottomLineNeed.NOT_TAKEN
     return BottomLineNeed.REQUIRED
