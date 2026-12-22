@@ -15,7 +15,16 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from helm_kit.claude_settings import HOOKS_KEY, KIT_VALUE_KEYS, HookEntries, JsonObject, KitHooks, KitPlugins, KitValues
+from helm_kit.claude_settings import (
+    HOOKS_KEY,
+    KIT_VALUE_KEYS,
+    HookEntries,
+    JsonObject,
+    KitAskRules,
+    KitHooks,
+    KitPlugins,
+    KitValues,
+)
 from helm_kit.plugin import ENABLED_PLUGINS_KEY, KNOWN_MARKETPLACES_KEY
 from helm_kit.project_layout import INSTALL_RECORD_PATH, LOCAL_SETTINGS_PATH, SETTINGS_PATH_BY_SCOPE
 from helm_kit.validation_reasons import KitRule, reasons_from
@@ -79,6 +88,8 @@ class InstallRecord(BaseModel):
     plugin_entries: dict[str, JsonObject] = Field(default_factory=empty_plugin_entries)
     # The top-level settings keys the kit wrote, each with its value: the auto-compact window and the precompute switch.
     settings_values: JsonObject = Field(default_factory=dict)
+    # The permission rules the kit added to `permissions.ask`; one the owner already had is not among them.
+    ask_rules: list[str] = Field(default_factory=list)
     created_settings_keys: list[str] = Field(default_factory=list)
     created_plugin_keys: list[str] = Field(default_factory=list)
     # The Claude profile folders whose marketplace cache install wrote, so the first session after it loads Helm.
@@ -150,16 +161,26 @@ class InstallRecord(BaseModel):
     def kit_values(self) -> KitValues:
         return KitValues(values=self.settings_values)
 
+    @property
+    def kit_ask_rules(self) -> KitAskRules:
+        return KitAskRules(rules=self.ask_rules, created_keys=self.created_settings_keys)
+
     def keep_kit_entries(
-        self, settings_hooks: KitHooks | None, settings_plugins: KitPlugins | None, settings_values: KitValues | None
+        self,
+        settings_hooks: KitHooks | None,
+        settings_plugins: KitPlugins | None,
+        settings_values: KitValues | None,
+        settings_ask_rules: KitAskRules | None,
     ) -> None:
         """What the kit now holds in the settings file; None for any kind means it holds none of that kind."""
         hooks = settings_hooks if settings_hooks is not None else KitHooks()
         plugins = settings_plugins if settings_plugins is not None else KitPlugins()
         values = settings_values if settings_values is not None else KitValues()
+        kit_ask_rules = settings_ask_rules if settings_ask_rules is not None else KitAskRules()
         self.settings_values = values.values
+        self.ask_rules = kit_ask_rules.rules
         self.settings_entries = {HOOKS_KEY: hooks.entries}
-        self.created_settings_keys = hooks.created_keys
+        self.created_settings_keys = [*hooks.created_keys, *kit_ask_rules.created_keys]
         self.plugin_entries = {
             KNOWN_MARKETPLACES_KEY: plugins.marketplaces,
             ENABLED_PLUGINS_KEY: plugins.plugins,

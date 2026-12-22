@@ -50,6 +50,7 @@ UNDONE_STANDARD_COMMITS = ["Update the STANDARD files", "Update the STANDARD fil
 # No front matter, so no version: installing it without --module shows that only --module needs the seed's version.
 SECOND_STANDARD = release_files(standard="# STANDARD 2\n")
 THIRD_STANDARD = release_files(standard="# STANDARD 3\n")
+OWNER_ASK_RULE = "Bash(git push *)"
 
 
 def upgrade(project: Path, environ: dict[str, str], kit: Path, *options: str) -> CommandOutcome:
@@ -194,6 +195,63 @@ def test_upgrade__when_doctor_finds_more_problems__then_it_is_undone(
     assert (project / "helm-memory" / "STANDARD.md").read_text() == SEED_STANDARD
     # The undo restores the file by a commit of its own, so the history keeps the way forward and the way back.
     assert memory_history(project, install_environ) == [*UNDONE_STANDARD_COMMITS, *history_before]
+
+
+# Red when the undo leaves a rule of the failed release, loses one of the old release's, or drops the owner's.
+def test_upgrade__when_it_is_undone__then_the_ask_list_holds_only_the_owners_rule_beside_the_old_releases(
+    installed_host_project, released_kit, install_environ
+):
+    project = installed_host_project
+    settings_file = project / ".claude" / "settings.local.json"
+    settings = json.loads(settings_file.read_text())
+    settings.setdefault("permissions", {}).setdefault("ask", []).append(OWNER_ASK_RULE)
+    settings_file.write_text(json.dumps(settings, indent=2) + "\n")
+    failing = release_files(doctor_problems=1, standard="# STANDARD 2\n", ask_rules=("Bash(zsh -*)",))
+    tag_release(released_kit, install_environ, failing, NEXT_RELEASE)
+    outcome = upgrade(project, install_environ, released_kit)
+    assert outcome.exit_code == 1, outcome.text
+    asked = json.loads(settings_file.read_text())["permissions"]["ask"]
+    # The whole list, order aside: a leftover of the failed release must show.
+    assert sorted(asked) == sorted([OWNER_ASK_RULE, "Bash(sh -*)", "Bash(eval *)"])
+    assert install_record(project)["ask_rules"] == ["Bash(sh -*)", "Bash(eval *)"]
+
+
+class FirstSettingsSaveFails(ToolRunner):
+    """From the upgrade's checkout a folder stands where the settings file's temporary copy goes, so the save of the
+    hooks step fails; the undo's checkout takes the folder away, so the undo's own save goes through."""
+
+    checkouts = 0
+
+    def __init__(self, environ: dict[str, str], project: Path) -> None:
+        super().__init__(environ)
+        self.in_the_way = project / ".claude" / "settings.local.json.helm-kit-new"
+
+    def run(self, command, *arguments, **options):
+        if "checkout" in [str(word) for word in command]:
+            self.checkouts += 1
+            if self.checkouts == 1:
+                self.in_the_way.mkdir()
+            else:
+                self.in_the_way.rmdir()
+        return super().run(command, *arguments, **options)
+
+
+# Red when the record names the new release's entries before the settings file holds them.
+def test_upgrade__when_its_first_settings_save_fails__then_a_later_uninstall_leaves_none_of_the_kits_entries(
+    installed_host_project, released_kit, install_environ
+):
+    project = installed_host_project
+    next_release = release_files(standard="# STANDARD 2\n", hooks=OTHER_HOOKS, ask_rules=("Bash(zsh -*)",))
+    tag_release(released_kit, install_environ, next_release, NEXT_RELEASE)
+    runner = FirstSettingsSaveFails(install_environ, project)
+    outcome = run_helm_kit(["upgrade", "--project", str(project)], install_environ, released_kit, runner=runner)
+    assert outcome.exit_code == 1, outcome.text
+    assert "step 'hooks' failed" in outcome.text and runner.in_the_way.name in outcome.text, outcome.text
+    uninstalled = run_helm_kit(["uninstall", "--project", str(project)], install_environ, released_kit)
+    assert uninstalled.exit_code == 0, uninstalled.text
+    settings_file = project / ".claude" / "settings.local.json"
+    # The kit created the file and the owner added nothing, so any entry of the kit's left behind keeps it there.
+    assert not settings_file.exists(), settings_file.read_text()
 
 
 class UndoCheckoutRefused(ToolRunner):

@@ -11,13 +11,13 @@ from starlette.status import HTTP_404_NOT_FOUND
 
 from harness_control_plane.api.base import API_PREFIX
 from harness_control_plane.api.dependencies import GateDependencies, Providers
-from harness_control_plane.api.owner_forms_doc import LOCK_FORM, PREVIEW_FORM, UNLOCK_FORM, WRITE_FORM, form_body
+from harness_control_plane.api.owner_forms_doc import CHANGE_FORM, LOCK_FORM, PREVIEW_FORM, UNLOCK_FORM, WRITE_FORM, form_body
 from harness_control_plane.api.owner_gate import UNLOCK_REFUSALS, OwnerGate, OwnerRequest
 from harness_control_plane.api.owner_replies import OwnerSessionReply, PreviewReply, ReplyTargetReply
 from harness_control_plane.api.problems import PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES, problem_response, problem_responses
 from harness_control_plane.api.replies import AccessReply
 from harness_control_plane.api.responses import REC_TAG_FIELD, OwnerJSONResponse, ScrubbedJSONResponse
-from harness_control_plane.owner.forms import CONFIRM_FIELD, CSRF_FIELD, owner_form, unlock_code
+from harness_control_plane.owner.forms import CONFIRM_FIELD, CSRF_FIELD, change_form, owner_form, unlock_code
 from harness_control_plane.owner.keys import ENV_FILE_NAME
 from harness_control_plane.owner.refusal import (
     HTTP_BAD_REQUEST,
@@ -65,6 +65,11 @@ def session_reply(owner_gate: OwnerGate, session: OwnerSession | None) -> OwnerS
 def cli_refusal(result: CliResult) -> Response:
     """A refusal of `harness owner`: its own reason, as it wrote it, is the detail; the screen adds that nothing was written."""
     return problem_response(HTTP_CONFLICT, reason=CLI_REFUSED, detail=result.reason)
+
+
+def change_refusal(result: CliResult) -> Response:
+    """A refused status change also names its kind and the feature's status as the CLI read it, so the page never parses the reason."""
+    return problem_response(HTTP_CONFLICT, reason=CLI_REFUSED, detail=result.reason, refusal=result.refusal, current_status=result.current_status)
 
 
 def owner_access_router(providers: Providers, gates: GateDependencies) -> APIRouter:
@@ -124,6 +129,13 @@ def owner_access_router(providers: Providers, gates: GateDependencies) -> APIRou
         form = await owner_gate.parsed(request, owner_form, owner.fields)
         result = await actions.write(request.url.path, owner.session, form)
         return cli_refusal(result) if result.status == "refused" else owner_reply(result)
+
+    @router.post(f"{OWNER}/changes", response_model=CliResult, responses=ACTION_RESPONSES, openapi_extra=form_body(CHANGE_FORM))
+    async def make_change(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, actions: OwnerActionsDep) -> Response:
+        """Written at once, with no preview or confirm: the gate's checks, then the form, then harness owner status once."""
+        form = await owner_gate.parsed(request, change_form, owner.fields)
+        result = await actions.change(request.url.path, form)
+        return change_refusal(result) if result.status == "refused" else owner_reply(result)
 
     @router.get(f"{OWNER}/targets/{{record_id}}", response_model=ReplyTargetReply, responses=RECORD_PROBLEM_RESPONSES,
                 dependencies=[Depends(gates.owner_target_gate)])

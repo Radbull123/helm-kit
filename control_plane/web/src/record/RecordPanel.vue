@@ -46,7 +46,7 @@ const sections = computed(() => {
       <h1 :class="TITLE_LOOK"><RecordText :text="shownTitle(reply)" :named="reply" :linking="linking" /></h1>
       <div :class="ROW_LOOK">
         <Pri v-if="priority" :priority="priority" />
-        <RecordState :summary="reply" />
+        <slot name="state"><RecordState :summary="reply" /></slot>
         <Label v-for="(label, position) in labelsOf(reply)" :key="position" :text="label.text" :hue="label.hue" />
         <span v-if="created">created {{ created }}</span>
       </div>
