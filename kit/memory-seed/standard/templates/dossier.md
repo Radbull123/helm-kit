@@ -1,6 +1,6 @@
 ---
 module: example
-schema_version: "1.0"
+schema_version: "<STANDARD.md's schema_version>"
 team: example
 owner: human:owner
 status: active
@@ -16,7 +16,7 @@ contracts:
 ---
 # example · dossier
 
-<!-- Template note: no ext/ file exists yet; the extensions entries show the format (`ext/rollout.md` is the file the RFC template cites). Contract paths checked on the repository's main e26f84d01. -->
+<!-- Template note: no ext/ file exists yet; the extensions entries show the format (`ext/rollout.md` is the file the RFC template cites). Contract paths checked on the repository's main e26f84d01. The schema_version is the one in STANDARD.md's front matter; helm-kit install --module writes it for a new module. -->
 
 The example module holds report schedules, their runs, and the CSV files the runs write. Today it builds the scheduled export: a creator picks a frequency and a time for a saved report, a queue worker runs it, and the creator gets an emailed link to the file. Its borders: report definitions and data sources belong to the reporting core team, and email delivery to the notifications team (D-T-9007).
 

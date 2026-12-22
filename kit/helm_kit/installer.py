@@ -19,8 +19,8 @@ from helm_kit.install_record import InstallRecord, InstallRecordError
 from helm_kit.kit_repo import KitRepo, Tag
 from helm_kit.kit_tree import KitTree, WiringTree, checked_out_tree, checked_out_wiring
 from helm_kit.claude_settings import WINDOW_KEY, SettingsFileError
-from helm_kit.memory_seed import SEED_FOLDER, MemorySeed
-from helm_kit.module_skeleton import ModuleSeed, parse_module_option
+from helm_kit.memory_seed import SEED_FOLDER, STANDARD_FILE, MemorySeed
+from helm_kit.module_skeleton import ModuleSeed, parse_module_option, seed_schema_version
 from helm_kit.outcome import (
     Refusal,
     Refused,
@@ -151,12 +151,16 @@ class ProjectParts(BaseModel):
 
 
 class InstallPlan(BaseModel):
-    """An install that passed every check: the release to clone and the project to put it in."""
+    """An install that passed every check: the release to clone and the project to put it in.
+
+    It also carries the seed STANDARD's version, which only --module needs; None when no module is asked for.
+    """
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     target: Tag
     project: ProjectParts
+    seed_version: str | None
 
 
 class UndoneRun(BaseModel):
@@ -231,7 +235,12 @@ class Installer:
         steps = [
             Step(RELEASE_LABEL, lambda: self._clone(project, target)),
             Step(PROJECT_FILE_LABEL, lambda: self._write_project_file(project)),
-            Step(MEMORY_LABEL, lambda: self._make_memory(project, modules, command.owner, memory_existed, scan_notes)),
+            Step(
+                MEMORY_LABEL,
+                lambda: self._make_memory(
+                    project, modules, command.owner, memory_existed, scan_notes, plan.seed_version
+                ),
+            ),
             Step(HOOKS_LABEL, lambda: self._wire(project)),
             Step(SKILLS_LABEL, lambda: self._register_marketplace(project)),
             Step(PACKAGES_LABEL, lambda: self._sync_packages(project)),
@@ -329,6 +338,7 @@ class Installer:
             tree = self.kit.tree_of(target)
         except StepFailed as error:
             raise refusing(str(error)) from error
+        seed_version = self._seed_version(target) if modules else None
         profiles = [stored_profile(profile, self.home) for profile in command.profile]
         project_path = command.project if command.project is not None else Path.cwd()
         root = project_path.resolve() if project_path.is_dir() else project_path
@@ -350,9 +360,26 @@ class Installer:
             ) from error
         project = self._parts(root, settings, InstallRecord(project=root))
         refuse_if_any(
-            self.preflight.check_install(root, settings, project.wiring, project.memory, modules, tree, target.name)
+            self.preflight.check_install(
+                root,
+                settings,
+                project.wiring,
+                project.memory,
+                modules,
+                tree=tree,
+                tag=target.name,
+                seed_version=seed_version,
+            )
         )
-        return InstallPlan(target=target, project=project)
+        return InstallPlan(target=target, project=project, seed_version=seed_version)
+
+    def _seed_version(self, target: Tag) -> str | None:
+        """The STANDARD version the release's seed carries, read before any write; only `--module` needs it."""
+        try:
+            standard = self.kit.file_of(target, f"{SEED_FOLDER}/{STANDARD_FILE}")
+        except StepFailed as error:
+            raise refusing(str(error)) from error
+        return seed_schema_version(standard)
 
     def _installed(self, project_path: Path, tools: Sequence[str]) -> ProjectParts:
         root = project_path.resolve()
@@ -483,12 +510,13 @@ class Installer:
         owner: str,
         memory_existed: bool,
         scan_notes: list[str],
+        seed_version: str | None,
     ) -> str:
         """One step for the three things that can be true of the memory: made, made with modules, or already there."""
         folder = project.settings.memory_dir
         if memory_existed:
             return MEMORY_KEPT.format(folder=folder)
-        project.memory.create(modules, owner, self.today())
+        project.memory.create(modules, owner, self.today(), seed_version)
         scan_notes.extend(project.commit_scan.add())
         if modules:
             return MEMORY_CREATED_WITH_MODULES.format(folder=folder, names=", ".join(module.name for module in modules))
