@@ -474,6 +474,13 @@ def respond(reason: str | None) -> None:
         print(json.dumps(response))
 
 
+def text_to_resolve(tool_name: str, tool_input: dict) -> str:
+    """The command or file path a tool call hands to path resolution."""
+    if tool_name == "Bash":
+        return str(tool_input.get("command") or "")
+    return edited_file_path(tool_input) if tool_name in WRITING_TOOLS else ""
+
+
 def no_path_can_hold(text: str) -> bool:
     """Text no path can hold, a NUL byte or a surrogate the file system's encoding refuses: resolving a path made of
     it raises, and main's last-resort handler would then let the whole call through."""
@@ -485,7 +492,7 @@ def no_path_can_hold(text: str) -> bool:
 
 def guard_reason(tool_name: str, tool_input: dict, payload: dict, session_dir: str, root: Path,
                  other_memories: tuple[Path, ...] = ()) -> str | None:
-    if tool_name == "Bash" and no_path_can_hold(str(tool_input.get("command") or "")):
+    if no_path_can_hold(text_to_resolve(tool_name, tool_input)):
         return UNRESOLVABLE_TEXT_REFUSAL
     targets = write_targets(tool_name, tool_input, session_dir)
     for target in targets:

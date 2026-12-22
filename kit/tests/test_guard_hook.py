@@ -29,6 +29,8 @@ STATE_FOLDER = "helm-state"
 TEAM_ROLE = "team:billing"
 NUL_BYTE = "\0"
 UNPAIRED_SURROGATE = "\ud800"
+# U+DC80 to U+DCFF is how Python holds a byte it could not decode, so a path can hold it, unlike U+D800.
+ESCAPED_BYTE = "\udc80"
 # Each but `typed plainly` runs `{command}` where reading the top-level words alone would miss it; the guard must judge
 # what will run. A command filled in must hold no single quote and no double quote: the wrappers quote it by hand.
 SHELL_WRAPPERS = {
@@ -193,13 +195,35 @@ def test_memory_record_write__when_handed_to_another_shell__then_denied_naming_t
 
 
 # Observed in a scratch copy: resolving a path that holds either character raised, and the guard's last-resort handler
-# then let the whole call through, a Helm-only command in it included. Red when the refusal is deleted.
-@pytest.mark.parametrize(("character", "named"), [(NUL_BYTE, "NUL byte"), (UNPAIRED_SURROGATE, "unpaired surrogate")],
-                         ids=["a NUL byte", "an unpaired surrogate"])
-def test_bash_command__when_it_holds_a_character_no_path_can_hold__then_denied_before_any_path_is_read(hook_project, git_environ, character, named):
+# then let the whole call through, a Helm-only command in it included. Red when the refusal is deleted, and the
+# `an escaped byte` case turns red when the refusal reaches the whole surrogate range.
+@pytest.mark.parametrize(("character", "named"), [
+    (NUL_BYTE, "NUL byte"),
+    (UNPAIRED_SURROGATE, "unpaired surrogate"),
+    (ESCAPED_BYTE, None),
+], ids=["a NUL byte", "an unpaired surrogate", "an escaped byte"])
+def test_bash_command__when_it_holds_a_character__then_denied_only_when_no_path_can_hold_it(hook_project, git_environ, character, named):
     environ = {**git_environ, "HARNESS_ROLE": TEAM_ROLE}
     command = f"echo x > notes{character}.md"
     reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), environ))
+    assert (reason is not None) is (named is not None)
+    assert named is None or named in reason
+
+
+# Observed in a scratch copy: a file tool's path with either character crashed the guard, which allowed the call.
+# Red when the refusal reads only a Bash command; one case per tool that carries a path.
+@pytest.mark.parametrize(("character", "named"), [(NUL_BYTE, "NUL byte"), (UNPAIRED_SURROGATE, "unpaired surrogate")],
+                         ids=["a NUL byte", "an unpaired surrogate"])
+@pytest.mark.parametrize(("tool_name", "path_key"), [
+    ("Write", "file_path"),
+    ("Edit", "file_path"),
+    ("MultiEdit", "file_path"),
+    ("NotebookEdit", "notebook_path"),
+])
+def test_file_tool__when_its_path_holds_a_character_no_path_can_hold__then_denied(hook_project, git_environ, tool_name, path_key, character, named):
+    environ = {**git_environ, "HARNESS_ROLE": TEAM_ROLE}
+    call = tool_call(hook_project, tool_name, {path_key: f"{hook_project}/notes{character}.md"})
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, environ))
     assert reason is not None and named in reason
 
 
