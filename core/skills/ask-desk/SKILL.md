@@ -46,7 +46,7 @@ Is it a critical pivot (it changes acceptance or scope the owner agreed), securi
 - If two active decisions disagree, that is a question (go to 2c) and both go under Already checked.
 
 ## 2b. Decide
-Pick the option your research supports best and that improves the project. Record it with `harness learn <m> --topic <topic> --claim "Decided by lead: <the choice>, like <D-…, Q-…>" --source "<session, feature, date>"`, and write the same line where the question came up (the plan, the PR text), so Helm and the owner can see and undo it. When research ran out, say so in the claim. When the choice touches another module, send that module's lead one message naming it. Run no `harness ask`.
+Record the choice with `harness learn <m> --topic <topic> --claim "Decided by lead: <the choice>, like <D-…, Q-…>" --source "<session, feature, date>"`, and write the same line where the question came up (the plan, the PR text), so Helm and the owner can see and undo it. When research ran out, say so in the claim. When the choice touches another module, send that module's lead one message naming it. Run no `harness ask`.
 
 ## 2c. An exception: ask Helm
 Ask through the CLI, never by writing a file. One question per call. Each STANDARD §6.2 field and body section has one flag:
