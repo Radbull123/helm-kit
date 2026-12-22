@@ -15,6 +15,7 @@ export type ApiProblem =
       readonly detail?: string;
       readonly refusal?: string;
       readonly currentStatus?: string;
+      readonly reply?: string;
     }
   | { readonly kind: 'server-down' };
 
@@ -58,6 +59,7 @@ function refused(status: number, body: Readonly<Record<string, unknown>>): ApiPr
     ...(typeof body.detail === 'string' ? { detail: body.detail } : {}),
     ...(typeof body.refusal === 'string' ? { refusal: body.refusal } : {}),
     ...(typeof body.current_status === 'string' ? { currentStatus: body.current_status } : {}),
+    ...(typeof body.reply === 'string' ? { reply: body.reply } : {}),
   };
 }
 

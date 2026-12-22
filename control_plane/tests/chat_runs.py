@@ -193,7 +193,7 @@ def answered_with(text: str, tools: list[str] | None = None) -> list[Message]:
 
 
 class ScriptedChatClient:
-    """Stands in for ClaudeSDKClient above the SDK boundary, which L1 in PR 2 crosses: one stream per turn, of the SDK's own message
+    """Stands in for ClaudeSDKClient above the SDK boundary, which test_chat_live.py crosses: one stream per turn, of the SDK's own message
     types, and the prompts it was sent. One that hangs sends nothing more until it is interrupted, then ends the turn as the CLI does."""
 
     def __init__(self, messages: list[Message], hangs: bool = False, connect_error: Exception | None = None,
@@ -251,12 +251,13 @@ def scripted_sdk(messages: list[Message], hangs: bool = False,
 class RunningWorker:
     """The worker's `serve`, its heartbeat and its turn loop, on an event loop in a thread of its own, over the real queue folder."""
 
-    def __init__(self, chat_dir: Path, client_factory: Callable[[ClaudeAgentOptions], ChatClient], deadline_seconds: float) -> None:
+    def __init__(self, chat_dir: Path, client_factory: Callable[[ClaudeAgentOptions], ChatClient], deadline_seconds: float,
+                 options: ClaudeAgentOptions | None = None) -> None:
         (chat_dir / QUEUE_FOLDER).mkdir(parents=True, exist_ok=True)
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
         self.thread.start()
-        options = chat_options(chat_dir / "chat-claude", "the chat's role")
+        options = options if options is not None else chat_options(chat_dir / "chat-claude", "the chat's role")
         asyncio.run_coroutine_threadsafe(serve(chat_dir, options, client_factory, deadline_seconds), self.loop)
 
     async def cancelled(self) -> None:
@@ -279,8 +280,8 @@ def running_worker() -> Iterator[Callable[..., RunningWorker]]:
     started: list[RunningWorker] = []
 
     def start(chat_dir: Path, client_factory: Callable[[ClaudeAgentOptions], ChatClient],
-              deadline_seconds: float = WORKER_DEADLINE_SECONDS) -> RunningWorker:
-        started.append(RunningWorker(chat_dir, client_factory, deadline_seconds))
+              deadline_seconds: float = WORKER_DEADLINE_SECONDS, options: ClaudeAgentOptions | None = None) -> RunningWorker:
+        started.append(RunningWorker(chat_dir, client_factory, deadline_seconds, options=options))
         return started[-1]
 
     yield start

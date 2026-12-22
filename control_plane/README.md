@@ -157,6 +157,26 @@ The chat is a Claude session that works like a lightweight lead for the question
 what Helm knows (`harness/ENTRY.md`), has no tool of any kind, and writes nothing itself: each turn, yours and the session's, is
 written into that record's newest conversation in memory by `harness owner converse`, one commit per turn.
 
+The panel sits on the right of every screen; Chat opens it. It is bound to the question, escalation or decision you opened
+last, a list screen keeps that record, and it shows the record's newest conversation as memory's HEAD holds it.
+A record's first turn starts its first conversation; New conversation starts another, and its first line becomes the conversation's title.
+Send shows The session is answering… until the turn is in memory, then the conversation as memory holds it. A refused turn
+shows a sentence that names why and puts your words back in the box; a turn memory did not take also shows the session's reply,
+marked Not kept. When the API cannot say whether memory took the turn, the panel shows its sentence telling you to open the record's
+page before sending again, not a refusal, and leaves the box empty so one Send cannot write the turn twice. A turn whose answer
+arrives after you open another record shows nothing on the panel, and a turn memory kept shows in its own record's conversation
+when you go back to it. The session takes one turn at a time, so while a turn runs the box, Send and New conversation are off on
+every record's panel, and another record's panel says which record the session is still answering on. A reply too long for its
+block is kept cut and marked `[reply cut]`.
+
+Where the chat cannot be used the panel says why and how, and offers no box to write in. These are its sentences:
+
+- `Talking to the session works only on http://helm-cp.localhost:<port>. Open the page there.`
+- `Unlock as the owner to talk about a record: run harness web unlock.` With the owner writes off it says `Read-only. Answering here is off: ...` and names the `.env` file instead, because unlock needs that key.
+- `Open a question, escalation or decision to talk about it.`
+- `The chat is off: add the line "chat": "on" to <the resolved settings file> and start harness web again.` It shows whether or not a record is open.
+- `The chat worker is not running; stop the Control Plane and start it again with harness web.`
+
 ### Off until you turn it on
 
 The chat is off until the settings file harness web makes in the project's state folder, `.harness/state/harness-web.json`,
