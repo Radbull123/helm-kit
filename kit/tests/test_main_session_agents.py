@@ -87,7 +87,8 @@ def test_agent_session__when_it_starts__then_hooks_see_a_main_thread_named_for_t
         assert about_agents == main_agent_fields(agent_session.agent), event
 
 
-# Red when an agent file loses its `model` line or its withheld tools, or names a skill the plugin does not ship.
+# Red when an agent file loses its `model` line or its withheld tools. The last assertion checks that the plugin still
+# ships those skills.
 def test_agent_session__when_it_starts__then_it_is_set_up_as_its_agent_file_says(agent_session):
     assert agent_session.init["model"].startswith("claude-opus")
     tools = set(agent_session.init["tools"])
