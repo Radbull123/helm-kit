@@ -99,6 +99,10 @@ CREATING_DOORS = {
 }
 QUESTION_REVISION = ["ask", MODULE, CLAIMED_QUESTION, "--question", TITLE]
 FEATURE_UPDATE = ["feature", MODULE, "BIL-001"]
+# Writes to an existing record, with no decision: the question in DOOR_FILES keeps its text and gets a bottom line.
+UPDATE_DOORS = {
+    "ask <Q-id>": Door(QUESTION_REVISION, [], record_value(f"inbox/helm/processing/{CLAIMED_QUESTION}.md")),
+}
 
 
 @pytest.fixture
@@ -168,7 +172,7 @@ def test_verdict_ok__when_given_a_bottom_line__then_it_is_refused_because_it_wri
     assert memory_state(door_project, git_environ) == before
 
 
-@pytest.mark.parametrize("door", CREATING_DOORS.values(), ids=CREATING_DOORS.keys())
+@pytest.mark.parametrize("door", [*CREATING_DOORS.values(), *UPDATE_DOORS.values()], ids=[*CREATING_DOORS, *UPDATE_DOORS])
 def test_bottom_line__when_a_write_is_given_one__then_its_record_holds_it_folded_to_one_line(door_project, git_environ, door):
     prepared(door_project, git_environ, door)
 
@@ -176,3 +180,16 @@ def test_bottom_line__when_a_write_is_given_one__then_its_record_holds_it_folded
 
     assert written.exit_code == 0, written
     assert door.stored(door_project) == FOLDED
+
+
+def test_open_question__when_claimed_and_then_answered_in_part__then_it_keeps_its_bottom_line(door_project, git_environ):
+    calls = [
+        [*CREATING_DOORS["ask"].call, "--bottom-line", GIVEN],
+        ["claim", f"Q-{MODULE}-0003", "--why", "Helm takes it"],
+        ["answer", f"Q-{MODULE}-0003", "--answer", "Monthly, for now.", "--answered-by", OWNER, "--partial", "--why", "part of it is settled"],
+    ]
+    for call in calls:
+        ran = run_harness(door_project, git_environ, call)
+        assert ran.exit_code == 0, ran
+
+    assert front_matter_value(door_project / MEMORY_FOLDER / f"inbox/helm/Q-{MODULE}-0003.md", "bottom_line") == FOLDED

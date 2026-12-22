@@ -2517,6 +2517,8 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
     fields.update({flag: getattr(args, flag) for flag in QUESTION_METADATA_FLAGS if getattr(args, flag)})
     if args.brief is not None:
         set_optional(fields, BRIEF_FIELD, stored_brief(memory, module, question_id, args.brief))
+    if args.bottom_line is not None:
+        fields[BOTTOM_LINE_FIELD] = args.bottom_line
     if args.tags is not None:
         if PRECEDENT_OK_TAG not in normalised_tags(question.fields):
             refuse_precedent_ok_without_why(comma_list(args.tags), args.why)
