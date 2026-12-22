@@ -78,7 +78,7 @@ MEMORY_CREATED = "{folder}/ created"
 MEMORY_CREATED_WITH_MODULES = "{folder}/ created with modules {names}"
 MEMORY_KEPT = "{folder}/ kept as it was"
 STANDARD_AS_RELEASE = "STANDARD files as in {tag}"
-HOOKS_WRITTEN = "{groups} hook group(s) and the Helm plugin in {settings}"
+HOOKS_WRITTEN = "{groups} hook group(s), {rules} ask rule(s) and the Helm plugin in {settings}"
 AUTO_COMPACT_ON = (
     "; auto-compact is on: a session compacts itself at {point:,} tokens (window {window:,}) once its handoff exists, "
     "and at {ceiling:,} without one; precomputed summaries are off; to turn it off {off_switch} and run helm-kit upgrade"
@@ -584,7 +584,9 @@ class Installer:
         had_unit = bool(project.record.settings_values)
         project.wiring.reconcile(tree, project.record)
         hook_groups = sum(len(groups) for groups in project.record.kit_hooks.entries.values())
-        line = HOOKS_WRITTEN.format(groups=hook_groups, settings=project.record.settings_file)
+        line = HOOKS_WRITTEN.format(
+            groups=hook_groups, rules=len(project.record.ask_rules), settings=project.record.settings_file
+        )
         window = project.record.settings_values.get(WINDOW_KEY)
         if window is None:
             return line + AUTO_COMPACT_OFF if had_unit else line

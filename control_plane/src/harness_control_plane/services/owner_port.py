@@ -9,7 +9,7 @@ from typing import Literal, Protocol, runtime_checkable
 from pydantic import BaseModel, ConfigDict
 
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.forms import OwnerAction
+from harness_control_plane.owner.forms import CliAction
 
 CliStatus = Literal["written", "refused", "stopped", "preview"]
 
@@ -43,6 +43,8 @@ class CliResult(CliModel):
     reason: str = ""
     rec_tag: str = ""
     current_rec_tag: str = ""
+    current_status: str = ""
+    refusal: str = ""
     preview: CliPreview | None = None
 
     def preview_digest(self) -> str:
@@ -62,6 +64,6 @@ class ConverseCall(FrozenModel):
 
 @runtime_checkable
 class OwnerRunner(Protocol):
-    async def run(self, action: OwnerAction | ConverseCall, dry_run: bool, body: bytes = b"") -> CliResult: ...
+    async def run(self, action: CliAction | ConverseCall, dry_run: bool, body: bytes = b"") -> CliResult: ...
 
     async def finish_writes(self) -> None: ...  # returns once no write child it started still runs

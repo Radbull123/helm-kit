@@ -17,7 +17,8 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, AnswerNote, BriefPointer, Kind, Record, Section
 
 FRONT_MATTER_FENCE = "---"
-TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids", "labels", "severity")
+TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids", "labels", "severity",
+             "bottom_line")
 RECORD_SOURCE_KINDS = ("question", "decision", "escalation", "evidence", "action")
 FRONT_LINE = re.compile(r"^([a-z_]+):\s*(.*)$")
 STATEMENT_SECTION = OWN_SECTION_OF_KIND["decision"]
@@ -37,11 +38,24 @@ def scrubbed_or_none(value: object) -> str | None:
     return None if value is None else scrub(str(value))
 
 
+def quoted_text(value: str) -> str:
+    """The text of a value in double quotes as a whole. The CLI writes a quoted value with json.dumps, so its escapes are read
+    back the same way; a value that does not decode to text is shown as written between its quotes."""
+    try:
+        decoded = json.loads(value)
+        decoded.encode("utf-8")  # a lone surrogate decodes, and no reply can render it
+    except ValueError:  # bad JSON and text UTF-8 cannot encode both raise one
+        return value[1:-1]
+    return decoded
+
+
 def parse_value(raw: str) -> Any:
     value = raw.strip()
     if value.startswith("[") and value.endswith("]"):
         return [part.strip().strip("\"'") for part in value[1:-1].split(",") if part.strip()]
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+    if len(value) >= 2 and value[0] == value[-1] == '"':
+        return quoted_text(value)
+    if len(value) >= 2 and value[0] == value[-1] == "'":
         return value[1:-1]
     return None if value in ("null", "") else value
 
