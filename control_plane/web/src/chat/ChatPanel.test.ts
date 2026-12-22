@@ -17,7 +17,8 @@ const ACCESS_READ = 'GET /api/access';
 const SESSION_READ = 'GET /api/owner/session';
 const QUESTION_X = 'Q-billing-9101';
 const QUESTION_Y = 'Q-billing-9102';
-const EARLIER = '<!-- turn 8c1d4e2f6a0b4c3d9e7f1a2b3c4d5e6f -->\n**Owner** · 2026-12-15T09:00:00Z\n\nShall we email invoices?\n\n';
+const EARLIER_QUESTION = 'Shall we email invoices?';
+const EARLIER = `<!-- turn 8c1d4e2f6a0b4c3d9e7f1a2b3c4d5e6f -->\n**Owner** · 2026-12-15T09:00:00Z\n\n${EARLIER_QUESTION}\n\n`;
 
 function chatOn(text: string | null, worker: 'alive' | 'missing' = 'alive'): ScriptedReply {
   const conversation = text === null ? null : { path: `conversations/${QUESTION_X}/20261215T090000Z.md`, text, size_bytes: text.length };
@@ -59,7 +60,7 @@ test.each(['/', `/questions/${QUESTION_X}`])('chatPanel__when_the_frame_draws_%s
 
 test('chatPanel__when_the_owner_goes_from_one_record_to_another_and_then_to_a_list__then_it_reads_each_record_and_keeps_the_last', async () => {
   const { sent, router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER) });
-  await vi.waitFor(() => expect(panel.text()).toContain('Shall we email invoices?'));
+  await vi.waitFor(() => expect(panel.text()).toContain(EARLIER_QUESTION));
 
   await router.push(`/questions/${QUESTION_Y}`);
   await vi.waitFor(() => expect(recordIdsRead(sent)).toEqual([QUESTION_X, QUESTION_Y]));
@@ -103,7 +104,7 @@ function composer(panel: VueWrapper): HTMLTextAreaElement {
 }
 
 async function sendWords(panel: VueWrapper): Promise<void> {
-  await vi.waitFor(() => expect(panel.text()).toContain('Shall we email invoices?'));
+  await vi.waitFor(() => expect(panel.text()).toContain(EARLIER_QUESTION));
   await panel.get('textarea').setValue(WORDS);
   await buttonNamed(panel, 'Send').trigger('click');
 }
@@ -144,7 +145,7 @@ test('chatPanel__when_the_turn_may_have_been_written__then_the_alert_is_the_serv
 
 test('chatPanel__when_the_turn_may_have_been_written__then_the_conversation_is_read_again', async () => {
   const { sent, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: MAY_BE_WRITTEN });
-  await vi.waitFor(() => expect(panel.text()).toContain('Shall we email invoices?'));
+  await vi.waitFor(() => expect(panel.text()).toContain(EARLIER_QUESTION));
   const readsBefore = sentTo(sent, CHAT_READ).length;
 
   await sendWords(panel);
@@ -184,16 +185,21 @@ test('chatPanel__when_the_record_changes_while_a_turn_is_in_flight__then_a_refus
   expect([panel.find('[role="alert"]').exists(), composer(panel).value]).toEqual([false, '']);
 });
 
+/** Opens record Y, whose read answers with no conversation, and waits until its panel is drawn in place of X's. */
+async function openAnsweredRecordY(router: Router, panel: VueWrapper): Promise<void> {
+  scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [CHAT_READ]: chatOn(null) });
+  await router.push(`/questions/${QUESTION_Y}`);
+  await vi.waitFor(() => expect(panel.text()).not.toContain(EARLIER_QUESTION));
+  await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
+}
+
 test('chatPanel__when_a_turn_is_in_flight_and_the_owner_opens_another_record__then_its_panel_has_no_pending_line', async () => {
   const held = heldReply(refusedFor(409, 'turn running', TURN_RUNNING_DETAIL));
   const { router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: held.reply });
   await sendWords(panel);
   await vi.waitFor(() => expect(panel.text()).toContain(PENDING));
-  scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [CHAT_READ]: chatOn(null) });
 
-  await router.push(`/questions/${QUESTION_Y}`);
-  await vi.waitFor(() => expect(panel.text()).not.toContain('Shall we email invoices?'));
-  await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
+  await openAnsweredRecordY(router, panel);
 
   expect(panel.text()).not.toContain(PENDING);
   held.release();
@@ -201,7 +207,7 @@ test('chatPanel__when_a_turn_is_in_flight_and_the_owner_opens_another_record__th
 
 test('chatPanel__when_the_owner_opens_another_record_and_its_read_is_still_loading__then_the_old_conversation_and_composer_are_gone', async () => {
   const { router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER) });
-  await vi.waitFor(() => expect(panel.text()).toContain('Shall we email invoices?'));
+  await vi.waitFor(() => expect(panel.text()).toContain(EARLIER_QUESTION));
   const held = heldReply(chatOn(null));
   const sentAfterMove = scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [CHAT_READ]: held.reply });
 
@@ -209,7 +215,7 @@ test('chatPanel__when_the_owner_opens_another_record_and_its_read_is_still_loadi
   await vi.waitFor(() => expect(recordIdsRead(sentAfterMove)).toEqual([QUESTION_Y]));
   await flushPromises();
 
-  expect([panel.text().includes('Shall we email invoices?'), panel.find('textarea').exists()]).toEqual([false, false]);
+  expect([panel.text().includes(EARLIER_QUESTION), panel.find('textarea').exists()]).toEqual([false, false]);
   held.release();
 });
 
@@ -217,11 +223,8 @@ test('chatPanel__when_a_refusal_landed_and_the_owner_opens_another_record__then_
   const { router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: NOT_WRITTEN });
   await sendWords(panel);
   await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
-  scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [CHAT_READ]: chatOn(null) });
 
-  await router.push(`/questions/${QUESTION_Y}`);
-  await vi.waitFor(() => expect(panel.text()).not.toContain('Shall we email invoices?'));
-  await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
+  await openAnsweredRecordY(router, panel);
 
   expect([panel.find('[role="alert"]').exists(), panel.text().includes('Not kept'), composer(panel).value]).toEqual([false, false, '']);
 });

@@ -39,7 +39,7 @@ const unkept = ref<string>();
 const open = ref(localStorage.getItem(OPEN_KEY) === OPEN);
 watch(open, (isOpen) => localStorage.setItem(OPEN_KEY, isOpen ? OPEN : CLOSED));
 const bound = ref<string>();
-const sendingHere = computed(() => sendingTo.value !== undefined && sendingTo.value === bound.value);
+const sendingHere = computed(() => sending.value && sendingTo.value === bound.value);
 // What the owner pressed, what was refused and the words written all belong to one record, so none of it carries to the next.
 watch(bound, () => {
   startNew.value = false;
