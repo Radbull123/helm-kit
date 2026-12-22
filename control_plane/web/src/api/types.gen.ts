@@ -965,7 +965,7 @@ export interface components {
             created_source: "recorded_at" | "git" | "evidence" | "none";
             /**
              * Fields
-             * @description Every front-matter field as written, provenance included, scrubbed.
+             * @description Every front-matter field as written, provenance included, scrubbed; a double-quoted value with its JSON escapes decoded.
              */
             fields: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -1018,7 +1018,7 @@ export interface components {
             created_source: "recorded_at" | "git" | "evidence" | "none";
             /**
              * Fields
-             * @description Every front-matter field as written, provenance included, scrubbed.
+             * @description Every front-matter field as written, provenance included, scrubbed; a double-quoted value with its JSON escapes decoded.
              */
             fields: {
                 [key: string]: components["schemas"]["JsonValue"];

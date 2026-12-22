@@ -42,6 +42,7 @@ def test_reply__when_memory_holds_a_secret__then_no_reply_that_reaches_the_brows
     assert [field for field, value in planted_in_row.items() if PLACEHOLDER not in value] == []
     signing = next(item for item in replies["/api/questions"].json()["items"] if item["id"] == "Q-billing-9003")
     assert (signing["brief"]["state"], PLACEHOLDER in signing["brief"]["text"]) == ("shown", True)  # planting 29
+    assert replies["/api/escalations/E-9001"].json()["fields"]["bottom_line"] == "Ask [email] first."  # planting 31
 
 
 def test_correction__when_the_decision_it_replaces_is_scrubbed__then_the_answer_still_names_it_as_replaced(scrub_project):
