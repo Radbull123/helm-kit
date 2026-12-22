@@ -127,22 +127,42 @@ export interface MoveLine {
 }
 
 const MOVE_UNKNOWN_LINE = 'The Control Plane did not finish, so this move may have landed. Reload the page to see its status now.';
-// What the CLI answers when roadmap.json changed between its read and its write.
+// What the CLI answers when the file it writes changed between its read and its write.
 const BUSY_LINE = `Memory was being written at the same moment. ${NOTHING_WRITTEN_LINE} Try again.`;
 
-/** The first rule that matches decides: written, then outcome unknown, then the CLI's refusal kind, then the refusal's own sentence. */
+export type WriteOutcome = 'written' | 'unknown' | 'stale' | 'busy' | 'refused';
+
+/** What became of a write with no preview: the first rule that matches decides, and the CLI's reason is read only for "may be written". */
+export function writeOutcome(reply: ReplyResult<CliResult>): WriteOutcome {
+  if (reply.ok) return reply.value.status === 'written' ? 'written' : 'unknown';
+  const { problem } = reply;
+  if (leavesOutcomeUnknown(problem) || (problem.kind === 'refused' && problem.detail?.includes(MAY_BE_WRITTEN_MARK))) return 'unknown';
+  return problem.kind === 'refused' && (problem.refusal === 'stale' || problem.refusal === 'busy') ? problem.refusal : 'refused';
+}
+
 export function moveLine(move: StatusMove, outcome: ReplyResult<CliResult>, ownerOrigin: string): MoveLine {
-  if (outcome.ok && outcome.value.status === 'written') {
+  const became = writeOutcome(outcome);
+  if (became === 'written') {
     return { text: `${move.feature_id} moved from ${statusWords(move.from_status)} to ${statusWords(move.to)}.`, alert: false };
   }
   if (outcome.ok || leavesOutcomeUnknown(outcome.problem)) return { text: MOVE_UNKNOWN_LINE, alert: true };
   const problem = outcome.problem;
   if (problem.kind === 'refused') {
-    if (problem.refusal === 'stale') {
+    if (became === 'stale') {
       const now = statusWords(problem.currentStatus ?? '');
       return { text: `${move.feature_id} is now ${now}: someone moved it after this page loaded. ${NOTHING_WRITTEN_LINE}`, alert: true };
     }
-    if (problem.refusal === 'busy') return { text: BUSY_LINE, alert: true };
+    if (became === 'busy') return { text: BUSY_LINE, alert: true };
   }
   return { text: refusalSentence(problem, ownerOrigin), alert: true };
+}
+
+export const TOO_LONG_LINE = 'This text is too long to send. Shorten it; nothing is cut for you.';
+
+/** The one line a comment leaves, whatever became of it. */
+export function commentLine(reply: ReplyResult<CliResult>, ownerOrigin: string): string {
+  const outcome = writeOutcome(reply);
+  if (outcome === 'written') return 'Your comment is written.';
+  if (reply.ok || outcome === 'unknown') return 'This comment may have been written: look for it above. Sending it again unchanged does not write it twice.';
+  return outcome === 'busy' ? BUSY_LINE : refusalSentence(reply.problem, ownerOrigin);
 }

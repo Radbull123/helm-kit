@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import type { ApiProblem, ReplyResult } from '../api/client';
 import type { CliResult, StatusMove } from '../api/owner';
-import { moveLine, refusalSentence, type RefusalReason } from './ownerSentences';
+import { commentLine, moveLine, refusalSentence, type RefusalReason } from './ownerSentences';
 
 const OWNER_ORIGIN = 'http://helm-cp.localhost:18800';
 const CLI_REASON = 'D-T-9102 changed after the page showed it';
@@ -59,4 +59,23 @@ test('moveLine__when_the_cli_says_the_status_may_be_written__then_its_line_never
   const line = moveLine(MOVE, refusedMove(409, { reason: 'cli', detail: STATUS_MAY_BE_WRITTEN, refusal: 'other' }), OWNER_ORIGIN);
   expect({ mayBeWritten: line.text.includes('the status may be written'), nothingWritten: line.text.includes('Nothing was written'), alert: line.alert })
     .toEqual({ mayBeWritten: true, nothingWritten: false, alert: true });
+});
+
+function answered(status: CliResult['status']): ReplyResult<CliResult> {
+  return { ok: true, value: { status, records: [], commits: [], released: [], answered: [], echo: '', reason: '', rec_tag: '', current_rec_tag: '',
+    current_status: '', refusal: '', preview: null } };
+}
+
+// Each line's own words, and whether it says that nothing was written: only a refusal may say so.
+test.each<[string, ReplyResult<CliResult>, string, boolean]>([
+  ['written', answered('written'), 'is written.', false],
+  ['stopped half-way', answered('stopped'), 'may have been written', false],
+  ['with no answer', { ok: false, problem: { kind: 'server-down' } }, 'may have been written', false],
+  ['refused as busy', refusedMove(409, { reason: 'cli', refusal: 'busy', detail: 'x' }), 'Try again', true],
+  ['refused for another reason', refusedMove(409, { reason: 'cli', refusal: 'other', detail: 'no record BIL-9201' }), 'no record BIL-9201', true],
+  ['refused, though its commit may have landed', refusedMove(409, { reason: 'cli', refusal: 'other', detail: 'git exited with -9; the comment may be written' }),
+    'may have been written', false],
+])('commentLine__when_a_comment_settles_%s__then_its_line_says_what_happened_to_it', (_case, outcome, carries, nothingWritten) => {
+  const line = commentLine(outcome, OWNER_ORIGIN);
+  expect({ carried: line.includes(carries), nothingWritten: line.includes('Nothing was written.') }).toEqual({ carried: true, nothingWritten });
 });
