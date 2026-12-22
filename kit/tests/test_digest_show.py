@@ -127,13 +127,17 @@ def test_digest_show__when_a_decision_is_listed_again_or_settled__then_it_does_n
         "decisions/D-CTO-0001.md": decision_text("D-CTO-0001", RECORDED),
         "decisions/D-CTO-0002.md": decision_text("D-CTO-0002", RECORDED, status="active"),
         "decisions/D-CTO-0003.md": decision_text("D-CTO-0003", RECORDED),
-        PREVIOUS_DIGEST: digest_text(PREVIOUS_DAY, decisions=[decision_row("D-CTO-0001"), decision_row("D-CTO-0002"), decision_row("D-CTO-0003")]),
+        "decisions/D-CTO-0004.md": decision_text("D-CTO-0004", RECORDED),
+        PREVIOUS_DIGEST: digest_text(PREVIOUS_DAY, decisions=[
+            decision_row("D-CTO-0004"), decision_row("D-CTO-0001"), decision_row("D-CTO-0002"), decision_row("D-CTO-0003"),
+        ]),
         DIGEST: digest_text(DAY, decisions=[decision_row("D-CTO-0001")]),
     })
     view = view_of(project, git_environ, PREVIOUS_DAY)
     waiting = view["waiting"]
-    assert [(row["id"], row["question"], row["precedents"]) for row in waiting] == [("D-CTO-0003", None, [])]
-    assert view["counts"]["waits"] == waits_by_day(project)[PREVIOUS_DAY] == 1
+    # The file's own order, which here is not the order of the ids.
+    assert [(row["id"], row["question"], row["precedents"]) for row in waiting] == [("D-CTO-0004", None, []), ("D-CTO-0003", None, [])]
+    assert view["counts"]["waits"] == waits_by_day(project)[PREVIOUS_DAY] == 2
 
 
 def test_digest_show__when_helms_answer_cell_has_a_marker__then_only_the_inferred_one_travels(tmp_path, git_environ):
