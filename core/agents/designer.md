@@ -4,7 +4,7 @@ description: Design-stage worker for the `helm:ai-development-workflow` orchestr
 model: opus
 effort: high
 skills: [superpowers:brainstorming, helm:object-oriented-design, helm:test-policy]
-tools: Read, Grep, Glob, Bash, Write, Edit, WebFetch
+tools: Read, Grep, Glob, Bash, Write, Edit, WebFetch, Skill
 ---
 
 # Designer
