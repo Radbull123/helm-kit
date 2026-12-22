@@ -79,6 +79,7 @@ PLANTED_ITEM = f"AC-billing-9001-{SECRET}"  # an acceptance id, the criterion it
 PLANTED_REV = f"rev-{SECRET}"
 SCRUB_ROADMAP = {"module": SECRET, "features": [{"id": "BIL-901", "title": f"Send the invoice to {SECRET}", "status": SECRET,
                                                  "priority": NUMBER_SECRET,  # 1 roadmap module, 2 title, 3 status, 21 a number
+                                                 "bottom_line": f"Send it to {SECRET}.",  # 30 a feature's bottom line
                                                  "acceptance": [f"{PLANTED_ITEM}: Each invoice names a contact"],  # 26 item id and text
                                                  "artifact_rev": PLANTED_REV}]}  # 27 the head revision
 REPLACED_DECISION = f"D-T-9002 {SECRET}"  # the decision a correction replaces, shown as the answer's replaced one

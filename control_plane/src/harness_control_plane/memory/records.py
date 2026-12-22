@@ -17,7 +17,8 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.memory_port import OWN_SECTION_OF_KIND, AnswerNote, BriefPointer, Kind, Record, Section
 
 FRONT_MATTER_FENCE = "---"
-TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids", "labels", "severity")
+TASK_KEYS = ("iteration", "priority", "depends_on", "decision_refs", "passes_review", "acceptance", "legacy_ids", "labels", "severity",
+             "bottom_line")
 RECORD_SOURCE_KINDS = ("question", "decision", "escalation", "evidence", "action")
 FRONT_LINE = re.compile(r"^([a-z_]+):\s*(.*)$")
 STATEMENT_SECTION = OWN_SECTION_OF_KIND["decision"]
