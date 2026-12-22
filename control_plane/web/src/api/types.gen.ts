@@ -920,6 +920,68 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** DayView */
+        DayView: {
+            counts: components["schemas"]["DigestCounts"];
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Decisions */
+            decisions: components["schemas"]["DigestDecision"][];
+            /** Details */
+            details: components["schemas"]["DigestOwnerRecord"][];
+            moves: components["schemas"]["DigestMoves"];
+            /** Next */
+            next: components["schemas"]["DigestLeadNext"][];
+            /**
+             * Since
+             * Format: date
+             */
+            since: string;
+            /** Summary */
+            summary: string | null;
+            /** Title */
+            title: string;
+            /** Waiting */
+            waiting: components["schemas"]["DigestWaitingDecision"][];
+            write_check: components["schemas"]["DigestWriteCheck"];
+        };
+        /** DigestChannelCount */
+        DigestChannelCount: {
+            /** Channel */
+            channel: string;
+            /** Count */
+            count: number;
+        };
+        /** DigestCounts */
+        DigestCounts: {
+            /** Decisions */
+            decisions: number;
+            /** Merges */
+            merges: number;
+            /** Open Escalations */
+            open_escalations: number;
+            /** Waits */
+            waits: number;
+        };
+        /** DigestDecision */
+        DigestDecision: {
+            /** Id */
+            id: string;
+            /** Line */
+            line: string;
+        };
+        /** DigestLeadNext */
+        DigestLeadNext: {
+            /** Feature */
+            feature: string | null;
+            /** Lead */
+            lead: string;
+            /** Title */
+            title: string | null;
+        };
         /** DigestListed */
         DigestListed: {
             /** Day */
@@ -928,6 +990,72 @@ export interface components {
             label: string;
             /** Waits */
             waits: number;
+        };
+        /** DigestMerge */
+        DigestMerge: {
+            /** Number */
+            number: number;
+            /** Url */
+            url: string;
+        };
+        /** DigestMove */
+        DigestMove: {
+            /** From Status */
+            from_status: string;
+            /** Id */
+            id: string;
+            /** Merges */
+            merges: components["schemas"]["DigestMerge"][];
+            /** Next */
+            next: string | null;
+            /** Title */
+            title: string;
+            /** To Status */
+            to_status: string;
+        };
+        /** DigestMoves */
+        DigestMoves: {
+            /** Done */
+            done: components["schemas"]["DigestMove"][];
+            /** New And Retired */
+            new_and_retired: components["schemas"]["DigestMove"][];
+            /** Started */
+            started: components["schemas"]["DigestMove"][];
+        };
+        /** DigestOwnerRecord */
+        DigestOwnerRecord: {
+            /** Channel */
+            channel: string;
+            /** Commit */
+            commit: string;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Words */
+            words: string;
+        };
+        /** DigestWaitingDecision */
+        DigestWaitingDecision: {
+            /** Id */
+            id: string;
+            /** Line */
+            line: string;
+            /** Marker */
+            marker: string | null;
+            /** Precedents */
+            precedents: string[];
+            /** Question */
+            question: string | null;
+            /** Title */
+            title: string | null;
+        };
+        /** DigestWriteCheck */
+        DigestWriteCheck: {
+            /** Channels */
+            channels: components["schemas"]["DigestChannelCount"][];
+            /** Flagged */
+            flagged: string[];
         };
         /** DigestsReply */
         DigestsReply: {
@@ -1738,7 +1866,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["DayView"];
                 };
             };
             /** @description Forbidden */
