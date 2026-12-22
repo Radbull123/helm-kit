@@ -105,7 +105,7 @@ No profile lowers these. The lead merges only when every one holds, and checks e
 - the lanes script's result on the final review's scores at the PR's head is `approve`. Just before merging, the lead runs `<LANES_SCRIPT>` (`references/stage-briefs.md` § PR — reviewer) itself on the reviewer's `Lanes:` table from that commit's review, passing `--design` by the same match of the PR's file list against the **Review lanes** UI paths as the reviewer's Step 1, and reads the script's own output: a copied `Score:` line is not trusted. A Merge section's mean is compared against that output;
 - `harness complete <m> <ID>` passes and the feature is `done`;
 - the forge reports the PR mergeable and every required check passed;
-- the merge is wrapped in `harness act … --bottom-line "…"` with kind `github-pr`, like every push, and its receipt is the merge commit.
+- the merge is wrapped in `harness act … --bottom-line "…"` with kind `github-merge` and the PR's URL as its target. The outcome's `--why` names the feature, and its receipt is the merge commit's short sha alone (the first 10 characters).
 
 One condition fails: do not merge, print which one, and leave the PR ready for the human.
 </floor>
