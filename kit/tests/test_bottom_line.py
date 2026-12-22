@@ -99,6 +99,17 @@ CREATING_DOORS = {
     ),
 }
 QUESTION_REVISION = ["ask", MODULE, CLAIMED_QUESTION, "--question", TITLE]
+LEAD = "billing-lead"
+DECIDERS = ["human:bea", "human:cy"]
+# Refused calls, each given a bottom line, whose refusal prints commands that write a record; `printed` names them in order.
+LEAD_SUPERSEDES_THE_OWNER = ["decide", MODULE, "--decided-by", LEAD, "--category", "domain", "--supersedes", "D-T-0001", "--statement", OTHER]
+P2_QUESTION = ["ask", MODULE, "--question", "Which day?", "--priority", "P2", "--category", "domain", "--bottom-line", OTHER]
+DEFAULT_BEFORE_THE_SWEEP = [
+    "decide", MODULE, "--decided-by", "default:recommended (P2/P3 rule; not shown first)", "--provenance", "observed", "--category", "domain",
+    "--question", f"Q-{MODULE}-0003", "--statement", OTHER,
+]
+FIRST_PRODUCT_CALL = ["decide", MODULE, "--decided-by", DECIDERS[0], "--category", "priority", "--statement", OTHER, "--bottom-line", OTHER]
+SECOND_DECIDER_SUPERSEDES = ["decide", MODULE, "--decided-by", DECIDERS[1], "--category", "priority", "--supersedes", "D-P-0001", "--statement", OTHER]
 FEATURE_UPDATE = ["feature", MODULE, "BIL-001"]
 # Writes to an existing record, with no decision: the question in DOOR_FILES keeps its text and gets a bottom line.
 UPDATE_DOORS = {
@@ -182,6 +193,28 @@ def test_bottom_line__when_a_write_is_given_one__then_its_record_holds_it_folded
 
     assert written.exit_code == 0, written
     assert door.stored(door_project) == FOLDED
+
+
+@pytest.mark.parametrize(
+    ("setup", "refused_call", "printed"),
+    [
+        pytest.param([], LEAD_SUPERSEDES_THE_OWNER, ["escalate", "ask"], id="an agent against the owner's decision"),
+        pytest.param([P2_QUESTION], DEFAULT_BEFORE_THE_SWEEP, ["evidence"], id="a P2 default before the sweep"),
+        pytest.param([FIRST_PRODUCT_CALL], SECOND_DECIDER_SUPERSEDES, ["ask"], id="one product decider against another"),
+    ],
+)
+def test_refusal__when_it_prints_a_command_that_writes_a_record__then_the_command_names_the_bottom_line(
+    door_project, git_environ, setup, refused_call, printed
+):
+    settings = door_project / ".harness" / "project.json"
+    settings.write_text(json.dumps({**json.loads(settings.read_text()), "product_deciders": DECIDERS}))
+    prepared(door_project, git_environ, Door(refused_call, setup, stored=lambda project: None))
+
+    refused = run_harness(door_project, git_environ, [*refused_call, "--bottom-line", OTHER])
+
+    commands = refused.stderr.split("harness ")[1:]
+    assert [command.split()[0] for command in commands] == printed, refused.stderr
+    assert all("--bottom-line …" in command for command in commands), refused.stderr
 
 
 def test_open_question__when_claimed_and_then_answered_in_part__then_it_keeps_its_bottom_line(door_project, git_environ):

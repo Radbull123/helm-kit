@@ -1377,13 +1377,13 @@ def decision_authority(decided_by: str, category: str | None, module: str) -> De
 
 
 def ask_hint(module: str, category: str) -> str:
-    """A `harness ask` command that runs as printed once the question text replaces the ellipsis."""
-    return f"harness ask {module} --question … --category {category} --priority P1"
+    """A `harness ask` command that runs as printed once the question text and the --bottom-line replace the ellipses."""
+    return f"harness ask {module} --question … --category {category} --priority P1 --bottom-line …"
 
 
 def escalate_hint(module: str, question_id: str | None, reason: str = "…") -> str:
-    """A `harness escalate` command that runs as printed once the title and recommendation replace the ellipses."""
-    return f"harness escalate {module} --question {question_id or '<Q-…>'} --reason {reason} --title … --recommendation …"
+    """A `harness escalate` command that runs as printed once the title, recommendation and --bottom-line replace the ellipses."""
+    return f"harness escalate {module} --question {question_id or '<Q-…>'} --reason {reason} --title … --recommendation … --bottom-line …"
 
 
 def with_article(word: str) -> str:
@@ -1657,7 +1657,7 @@ def refuse_without_sweep(memory: Memory, question: RecordFile) -> None:
     if not swept:
         raise refuse(
             f"module {team} has no pass evidence for the sweep, so a P2/P3 default is refused; record it first: "
-            f'harness evidence {team} --criterion "{SWEEP_CRITERION}" --checker … --artifact-rev … --result pass --ref …'
+            f'harness evidence {team} --criterion "{SWEEP_CRITERION}" --checker … --artifact-rev … --result pass --ref … --bottom-line …'
         )
 
 
@@ -1767,7 +1767,7 @@ def refuse_product_override(authority: DecisionAuthority, old_decisions: list[tu
             raise refuse(
                 f"{old.record_id} is {old_by}'s decision ({one_line(old.section('Decision'))}); {decided_by} never supersedes or revokes it: "
                 f"a conflict between product deciders goes to {OWNER_NAME}. Ask them: harness ask {module} "
-                f"--question \"{old.record_id} ({old_by}) or {decided_by}: {one_line(statement)}?\" --category {old_category or 'priority'} --priority P1"
+                f"--question \"{old.record_id} ({old_by}) or {decided_by}: {one_line(statement)}?\" --category {old_category or 'priority'} --priority P1 --bottom-line …"
             )
         if not old.record_id.startswith(f"{PRODUCT_PREFIX}-") and old_category not in PRODUCT_CATEGORIES:
             raise refuse(
