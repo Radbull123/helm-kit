@@ -55,7 +55,7 @@ class HarnessDigests:
 
     def listed_days(self) -> list[DigestListed]:
         with self.reading("harness cannot read the digests; run harness doctor to see why") as memory:
-            # Imported inside the read, here and below: harness_core reads the project file on import, so importing the app must not.
+            # Imported inside the read, here and below: it loads harness.py, which reads the project file, so importing the app must not.
             from harness_core.digest_day import digest_waits
 
             entries = list(digest_waits(memory))
