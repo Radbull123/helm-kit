@@ -141,6 +141,8 @@ def test_board__when_the_unlocked_owner_moves_a_card_by_drag_then_by_keyboard__t
     control = page.get_by_role("button", name=f"Change status of {BILLING_FEATURE}")
     page.goto(f"{origin}/modules/billing/board")
     expect(control).to_be_visible(timeout=PAGE_MS)  # a card takes a drag only once the page has read the login
+    # The pane is on loopback, so a move must go on while the browser reports offline: main.ts has to pass the query defaults for that.
+    page.evaluate("window.dispatchEvent(new Event('offline'))")
     page.get_by_role("article", name=BILLING_FEATURE).drag_to(done_column)
     expect(announced).to_contain_text(f"{BILLING_FEATURE} moved from in progress to done", timeout=PAGE_MS)
     page.reload()
