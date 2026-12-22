@@ -23,9 +23,9 @@ Rules (STANDARD §11; the Bash reading is best effort, as in memory_guard):
 This is a guardrail against agent mistakes, not a security boundary. Runs on Python 3.9+.
 
 A command handed to another shell — `sh -c "…"`, `eval`, `env -S`, a heredoc or a quoted string piped into a shell —
-or run in a substitution — `$(…)`, backticks, `<(…)`, `>(…)` — is unwrapped by memory_shell.nested_shell_commands
-before any rule reads it, to a bounded depth. This hook stops a mistake, not an adversary: a generated or encoded
-command is still opaque to it.
+or run in a substitution — `$(…)`, backticks, `<(…)`, `>(…)` — is unwrapped by memory_shell.nested_shell_commands,
+to a bounded depth, before any rule reads it, except the rg --pre rule, which reads the top level only. This hook
+stops a mistake, not an adversary: a generated or encoded command is still opaque to it.
 """
 
 from __future__ import annotations

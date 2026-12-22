@@ -15,12 +15,13 @@ This is not a shell parser; known, accepted gaps:
 - ANSI-C quoting (sh -c $'…')
 - source or . of a process substitution or /dev/stdin
 - variables other than $HOME
-- a harness call after a shell keyword (do, then, else, {, !)
+- a harness call after a shell keyword such as do, then, if, while, {, !
 - a memory write by a program after a shell keyword (for … do rm …); a redirect there is read
+- a relative path in a nested command after a cd on the outer line: it is read from the session's folder
 - a substitution in the body of a heredoc whose delimiter is unquoted, which is kept as data
 - a backtick substitution nested in another one
 - a command that shows only once bash drops the backslashes in a backtick body
-- what follows a quoted ")" or a case pattern's ")" inside "$(…)": the body ends there
+- what follows a quoted or commented ")", or a case pattern's ")", inside "$(…)": the body ends there
 - substitutions after an apostrophe in double quotes inside "$(…)"
 - a substitution escaped inside sh -c "…\\"\\$(…)\\"…"
 - a command after a ")", or inside a "(", that a separator touches ($(date); …, (cd x); …, true;(…))
