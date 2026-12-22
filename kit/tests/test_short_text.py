@@ -21,6 +21,8 @@ from harness_core.short_text import BOTTOM_LINE_RULE, fitted_short_text, short_t
         pytest.param("Ships 1.5. Then v1.8. Then D-T-0215.md lands.", True, id="dots inside words are no ends"),
         pytest.param('He said "stop." Then left.', True, id="an end inside closing quotes"),
         pytest.param("Рахунки йдуть щомісяця, а не щотижня.", True, id="another script"),
+        pytest.param("1. Ship it. B. Test it. Then tag it.", True, id="list markers at the start and inside end no sentence"),
+        pytest.param("A. Ship it. 2. Test it. Then tag it.", True, id="a capital and a digit marker the other way round"),
         pytest.param(None, False, id="absent where none is required"),
     ],
 )
@@ -66,6 +68,18 @@ def test_short_text_problem__when_the_text_is_outside_the_rule__then_the_one_sen
         pytest.param(
             "Anna answered: ", "x" * 400, "Anna answered: " + "x" * 284 + "…",
             id="a single 400-character word is cut inside it, never down to the lead",
+        ),
+        pytest.param(
+            "Anna answered: ", "1. " + " ".join(["ledger"] * 60) + ".", "Anna answered: 1. " + " ".join(["ledger"] * 40) + "…",
+            id="a list marker before a long item is no sentence of its own",
+        ),
+        pytest.param(
+            "Anna answered: ", "1. Monthly invoices\n2. Yes\n3. No", "Anna answered: 1. Monthly invoices 2. Yes 3. No",
+            id="a short numbered list is kept whole",
+        ),
+        pytest.param(
+            "Anna answered: ", "A. Monthly invoices\nB. Yes\nC. No", "Anna answered: A. Monthly invoices B. Yes C. No",
+            id="a short lettered list is kept whole",
         ),
     ],
 )
