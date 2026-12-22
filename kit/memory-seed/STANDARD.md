@@ -1,10 +1,10 @@
 ---
-schema_version: "1.8"
+schema_version: "1.9"
 status: approved         # a later change goes through an RFC (section 12)
 updated: 2026-12-21
 approved_by: human:owner
 ---
-# STANDARD v1.8 — memory layout and record formats
+# STANDARD v1.9 — memory layout and record formats
 ## 1. Purpose
 - The memory is the project's memory repository, the single source of truth for every Helm and team session. This file fixes where each thing lives there and what each record looks like. Every team, Helm and every sub-agent follows it. Native agent memory may cache facts, but it is never the only place a decision lives.
 - `schema_version` is `MAJOR.MINOR` (section 12). Each dossier names the version it follows.
@@ -62,7 +62,8 @@ the project's memory repository/
 | Progress block | The team lead |
 | Dossier, domain, `ext/` | The team lead, or a sub-agent inside its lead's module |
 | New features and iterations, `summary` | The team lead; Helm for delegated features |
-| Feature `status`, `priority`, `labels`, `severity`, `brief` | The team lead; Helm for priorities it decides and for delegated features |
+| Feature `status` | The team lead; Helm for delegated features; the owner, from the control plane, through `harness owner status` (§6.10) |
+| Feature `priority`, `labels`, `severity`, `brief` | The team lead; Helm for priorities it decides and for delegated features |
 | `passes_review` | The lead, through the CLI, from the reviewer's result |
 | Evidence, action | Whoever checks or acts, through the CLI |
 | `artifact_rev` | The CLI, when evidence is written |
@@ -215,9 +216,10 @@ Envelope without `id` (the file name is its key). Files are never edited; a late
 - `artifact_rev` is the SHA of the repo the item changes (the project's main repository for a product module, the memory repository for helm), set by the CLI when evidence is written: on every feature and iteration whose `acceptance` holds the evidence's criterion.
 - Reserved, optional (Phase 3): `initiative`, `weight` (`S`·`M`·`L`·`XL`), `window {start, end}`, `outcome`.
 - Agents add new features and iterations directly, without labels, severity or brief, and write `summary`. In an existing feature, `status`, `priority`, `passes_review`, `artifact_rev`, `labels`, `severity` and `brief` change only through the CLI. Any other field changes only with a decision that names the change. `brief` changes through the CLI with no decision: it is exempt from review-log rule R-3.
-- A feature is `done` only with `passes_review: true` and `pass` evidence for each of its acceptance items at its `artifact_rev`.
-- A feature becomes `retired`, or comes back from it, and an item of a feature's own `acceptance` is removed, only through the CLI under an active D-T decided by the owner that lists the module and names the feature and each removed id (`harness feature <m> <id> --status … --decision <D-T>`, `--remove-acceptance <AC-id> --decision <D-T>`). A retired feature is on no board and counts toward no iteration. A removed item leaves the feature only: its iteration's copy and every evidence file stay.
-- An iteration has no status field. It is done when every feature in it that is not `retired` is done and each item in its own `acceptance` has `pass` evidence at the iteration's `artifact_rev`.
+- A feature is `done` with `passes_review: true` and `pass` evidence for each of its acceptance items at its `artifact_rev`, or when the owner set it `done` through `harness owner status`. That write needs no `passes_review`, no evidence and no decision. It counts while the feature is `done` and the newest status change written through the CLI is that write (a `Status: <from> → done` trailer on a commit that names the feature in its `Record` trailer, with `Channel: control-pane` and `Rec-Tag: rec:none`). Every CLI status change writes that `Status` trailer, so a later `harness feature` status change, by a lead or by Helm, ends it whatever its subject says.
+- The owner's status write (`harness owner status`) moves a feature from any status to any status. It is refused when the status the owner saw is not the status now, when the new status is the status now, or when `roadmap.json` changed between its read and its write.
+- A feature becomes `retired`, or comes back from it, and an item of a feature's own `acceptance` is removed, only through the CLI under an active D-T decided by the owner that lists the module and names the feature and each removed id (`harness feature <m> <id> --status … --decision <D-T>`, `--remove-acceptance <AC-id> --decision <D-T>`), or, for the status, by the owner's own status write. A retired feature is on no board and counts toward no iteration. A removed item leaves the feature only: its iteration's copy and every evidence file stay.
+- An iteration has no status field. It is done when every feature in it that is not `retired` is done (either way above) and each item in its own `acceptance` has `pass` evidence at the iteration's `artifact_rev`; a feature the owner set done does not count as evidence for those items.
 
 ### 6.11 Progress block — `modules/<m>/progress.md` · template `standard/templates/progress.md`
 Append-only, one block per session, or one per loop stop, ids and deltas only. Every line is present; an empty one says `none`. Entries on one line are separated by `; `, ids inside one entry by `, `.
@@ -266,7 +268,7 @@ Append-only, one block per session, or one per loop stop, ids and deltas only. E
 | Question | `open` → `partial` → `answered` | `inbox/helm/` → `processing/` (claimed) → `archive/` once answered |
 | Escalation | `open` → `closed` | Closed by the owner's D-T |
 | Warning | `open` → `closed` | Closed after review; a rejected one by a `risk-accepted` D-T |
-| Feature | `pending` · `in_progress` · `blocked` · `done` · `retired` | Through the CLI; into or out of `retired` only under the owner's D-T (§6.10) |
+| Feature | `pending` · `in_progress` · `blocked` · `done` · `retired` | Through the CLI; into or out of `retired` only under the owner's D-T or by the owner's own status write (§6.10) |
 | Action | `requested` → `succeeded` · `failed` · `uncertain` | New record with `outcome_of` |
 | RFC | `draft` → `proposed` → `evaluating` → `accepted` / `rejected` | Through the CLI after `draft` |
 
@@ -428,5 +430,10 @@ behind every section is one you can open.
   optional part (§12).
 - 1.8 — also the optional `bottom_line` field of the envelope (§5, §6.10), a plain-language summary a person reads
   first, helm-kit's D-T-0215 (REL-084).
+- 1.9 — the owner's status write: the owner moves a feature from any status to any status in the control plane
+  through `harness owner status`, with no review, evidence or decision, refused when the status the owner saw is
+  no longer the feature's or `roadmap.json` changed under it; a feature the owner set done this way counts as done
+  until a lead's later status change (§3, §6.10, §7), helm-kit's D-T-0212, D-T-0218 and D-T-0219. Minor bump: a new
+  write path for an existing field (§12).
 
 Every later version is this project's own: add a line here, and name the decision that approved it.

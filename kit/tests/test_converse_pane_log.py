@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -19,11 +18,13 @@ from kit.tests.conversation_runs import (
     QUESTION_ID,
     QUESTION_TEXT,
     RECORD_FILES,
+    SHORT_SHA_LENGTH,
     TITLE,
     TURN_ID,
     conversation_project,
     head_sha,
     memory_of,
+    owner_records_rows,
     quoted_folder_project,
     record_tag,
     run_converse,
@@ -32,12 +33,10 @@ from kit.tests.conversation_runs import (
 from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import run_harness
 
-SHORT_SHA_LENGTH = 9
 SUBJECT_LENGTH_LIMIT = 72  # what a commit subject keeps
 STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 CLOCK_POLL_SECONDS = 0.05
 THIRD_TURN_ID = "0b7d41a6a2c4e8f0b1d3c5e73f2a9c0e"
-HEADING_AND_TABLE_HEAD_LINES = 3  # the "## Owner records" heading, the column names and the separator row, before the first row
 # Longer than the 72 characters a commit subject keeps, with the prefix `control-pane: <id> conversation turn — ` in front of it.
 LONG_TITLE = "Which year the yearly billing count starts from, for the new plan we are about to sign"
 CONVERSATION_ROW = [QUESTION_ID, "conversation", "control-pane"]
@@ -63,17 +62,6 @@ def wait_for_a_later_stamp() -> None:
     started = time.strftime(STAMP_FORMAT, time.gmtime())
     while time.strftime(STAMP_FORMAT, time.gmtime()) == started:
         time.sleep(CLOCK_POLL_SECONDS)
-
-
-def owner_records_rows(project: Path, git_environ: dict[str, str], memory: Path | None = None) -> list[list[str]]:
-    """The cells of each row of today's digest's Owner records table, after `harness digest build`; `memory` is the folder
-    when it is not the project's own."""
-    today = datetime.now(UTC).date().isoformat()
-    built = run_harness(project, git_environ, ["digest", "build", "--date", today])
-    assert built.exit_code == 0, built
-    lines = ((memory or memory_of(project)) / "digest" / f"{today}.md").read_text().splitlines()
-    table = lines[lines.index("## Owner records") + HEADING_AND_TABLE_HEAD_LINES :]
-    return [[cell.strip() for cell in line.strip("|").split("|")] for line in table[: table.index("")]]
 
 
 def test_pane_log__when_a_turn_was_written__then_the_commit_is_listed_as_a_control_pane_write_not_a_flagged_one(project, git_environ):
