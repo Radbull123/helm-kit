@@ -55,6 +55,7 @@ def test_short_text_problem__when_the_text_is_outside_the_rule__then_the_one_sen
     ("lead", "words", "expected"),
     [
         pytest.param("Anna answered: ", "Start at 2019.", "Anna answered: Start at 2019.", id="short text kept whole"),
+        pytest.param("Anna answered: ", "Yes. :)", "Anna answered: Yes. :)", id="a piece with no letter or digit is kept"),
         pytest.param("", "One. Two. Three. Four. Five.", "One. Two. Three. …", id="five sentences keep three and are marked as cut"),
         pytest.param("", "First. Second. " + "x" * 290 + ". Fourth.", "First. Second. …", id="the third crosses 300"),
         pytest.param(

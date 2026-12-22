@@ -11,13 +11,14 @@ from typing import NamedTuple
 
 BOTTOM_LINE_MAX_CHARACTERS = 300
 BOTTOM_LINE_MAX_SENTENCES = 3
-# A sentence ends at . ! or ?, maybe closed by quotes or brackets, before a space or the end: 1.5, v1.8 and file.md are no ends.
-# The lookbehinds keep a list marker ("1.", "A.", Ukrainian "Б.") from being a sentence, so fitting never keeps the marker and drops its item;
-# a typed --bottom-line is counted the same way, so a sentence that ends in a lone digit or capital joins the next one.
-SENTENCE_END = re.compile(r"(?<!^\d)(?<!\s\d)(?<!^[A-ZА-ЯІЇЄҐ])(?<!\s[A-ZА-ЯІЇЄҐ])[.!?]+[\"'”’)\]]*(?=\s|$)")
+# A sentence ends at . ! or ?, maybe closed by quotes or brackets, before a space or the end (not inside 1.5 or file.md).
+# A lone digit or capital before the mark is a list marker ("1.", "Б."), not an end, in a typed --bottom-line too.
+SENTENCE_END = re.compile(r"(?<!^[\dA-ZА-ЯІЇЄҐ])(?<!\s[\dA-ZА-ЯІЇЄҐ])[.!?]+[\"'”’)\]]*(?=\s|$)")
 LETTER_OR_DIGIT = re.compile(r"[^\W_]")
 SENTENCE_RULE = "a sentence ends at . ! or ? before a space"
 CUT_MARK = "…"
+END_MARKS = (".", "!", "?")
+CLOSING_MARKS = "\"'”’)]"
 
 
 class ShortTextRule(NamedTuple):
@@ -53,6 +54,11 @@ def sentences(text: str) -> list[str]:
     return [piece.strip() for piece in pieces if LETTER_OR_DIGIT.search(piece)]
 
 
+def with_sentence_end(text: str) -> str:
+    """The text with a full stop when it has no end mark, so what is written after it does not run into it."""
+    return text if text.rstrip(CLOSING_MARKS).endswith(END_MARKS) else f"{text}."
+
+
 def short_text_problem(text: str | None, rule: ShortTextRule, required: bool) -> str | None:
     """The refusal sentence for a text outside the rule, naming the first fault; None when it fits or may be absent."""
     if text is None:
@@ -76,8 +82,8 @@ def fitted_short_text(lead: str, words: str, rule: ShortTextRule) -> str:
     """A text that fits the rule by construction, for a writer who gave none. When it does not fit whole, it keeps the
     leading whole sentences that do and ends with " …", so a reader sees something was dropped; else it cuts inside the
     first one, at a word unless that would keep nothing after the lead. It is the lead alone only when there are no words."""
-    all_sentences = sentences(folded(lead + words))
-    whole_text = " ".join(all_sentences)
+    whole_text = folded(lead + words)
+    all_sentences = sentences(whole_text)
     if len(all_sentences) <= rule.max_sentences and len(whole_text) <= rule.max_characters:
         return whole_text
     kept_sentences: list[str] = []

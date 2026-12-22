@@ -14,7 +14,7 @@ from typing import NamedTuple
 import pytest
 
 from helm_kit.runner import ToolRunner
-from kit.tests.conversation_runs import DECISION_TEXT, QUESTION_TEXT, TITLE, owner_call_environ, owner_command, record_tag, reply_of
+from kit.tests.conversation_runs import DECISION_TEXT, ESCALATION_ID, ESCALATION_TEXT, QUESTION_TEXT, TITLE, owner_call_environ, owner_command, record_tag, reply_of
 from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import ITERATION, MEMORY_FOLDER, MODULE, OWNER, feature_of, harness_project, memory_files, run_harness
 
@@ -210,6 +210,18 @@ def owner_memory(would_do: str) -> dict[str, str]:
     return memory_files({**DOOR_FILES, f"inbox/helm/{OWNER_QUESTION}.md": question})
 
 
+ESCALATION_OPTIONS = "## Options\n- A: Count from the first invoice that was sent\n- B: Count from the year the ledger opened\n\n"
+ESCALATION_FILE = f"escalations/{ESCALATION_ID}.md"
+
+
+def escalated_memory(advises: str) -> dict[str, str]:
+    """The owner memory with its question claimed and escalated: the open escalation offers its own options and recommends `advises`."""
+    files = owner_memory(WOULD_DO)
+    files[f"inbox/helm/processing/{OWNER_QUESTION}.md"] = files.pop(f"inbox/helm/{OWNER_QUESTION}.md")
+    escalation = ESCALATION_TEXT.replace("## Recommendation", ESCALATION_OPTIONS + "## Recommendation").replace(WOULD_DO, advises)
+    return {**files, ESCALATION_FILE: escalation}
+
+
 def run_owner(project: Path, environ: Mapping[str, str], tokens: list[str]) -> dict:
     """`harness owner` as the control plane starts it, through conversation_runs' own command line and signed environment."""
     replied = reply_of(ToolRunner(dict(environ)).run(owner_command(project, tokens, dry_run=False), cwd=project, extra_environ=owner_call_environ(tokens)))
@@ -218,43 +230,59 @@ def run_owner(project: Path, environ: Mapping[str, str], tokens: list[str]) -> d
 
 
 @pytest.mark.parametrize(
-    ("choice", "would_do", "expected"),
+    ("choice", "files", "expected"),
     [
-        pytest.param(["answer", OWNER_QUESTION, "--mode=approve"], WOULD_DO, f"{OWNER_NAME} approved: {WOULD_DO}", id="approve"),
+        pytest.param(["answer", OWNER_QUESTION, "--mode=approve"], owner_memory(WOULD_DO), f"{OWNER_NAME} approved: {WOULD_DO}", id="approve"),
         pytest.param(
-            ["answer", OWNER_QUESTION, "--mode=approve"], BOLD_WOULD_DO,
-            f"{OWNER_NAME} approved option B: Count from the account's opening year. It matches the ledger.", id="approve a bold-labelled option",
+            ["answer", OWNER_QUESTION, "--mode=approve"], owner_memory(BOLD_WOULD_DO),
+            f"{OWNER_NAME} approved option B: Count from the account's opening year. Count from the account's opening year. It matches the ledger.",
+            id="approve a bold-labelled option",
         ),
         pytest.param(
-            ["answer", OWNER_QUESTION, "--mode=approve"], "A.", f"{OWNER_NAME} approved option A: Count from the first invoice's year.",
+            ["answer", OWNER_QUESTION, "--mode=approve"], owner_memory("A."), f"{OWNER_NAME} approved option A: Count from the first invoice's year.",
             id="approve a recommendation that is only a letter",
         ),
         pytest.param(
-            ["answer", OWNER_QUESTION, "--mode=answer", "--words=A"], WOULD_DO, f"{OWNER_NAME} chose option A: Count from the first invoice's year.",
+            ["answer", OWNER_QUESTION, "--mode=approve"], owner_memory("A, as the later reports do."),
+            f"{OWNER_NAME} approved option A: Count from the first invoice's year. as the later reports do.",
+            id="approve a letter followed by a comma",
+        ),
+        pytest.param(
+            ["answer", OWNER_QUESTION, "--mode=approve"], escalated_memory("A: it is the smallest change."),
+            f"{OWNER_NAME} approved option A: Count from the first invoice that was sent. it is the smallest change.",
+            id="approve an escalation's option that the recommendation only gives a reason for",
+        ),
+        pytest.param(
+            ["answer", OWNER_QUESTION, "--mode=approve"], owner_memory("U.S. invoices set the first year."),
+            f"{OWNER_NAME} approved: U.S. invoices set the first year.", id="approve prose that opens like a label",
+        ),
+        pytest.param(
+            ["answer", OWNER_QUESTION, "--mode=answer", "--words=A"], owner_memory(WOULD_DO), f"{OWNER_NAME} chose option A: Count from the first invoice's year.",
             id="one option letter",
         ),
         pytest.param(
-            ["answer", OWNER_QUESTION, "--mode=answer", "--words=Start at 2019, the year the ledger opened."], WOULD_DO,
+            ["answer", OWNER_QUESTION, "--mode=answer", "--words=Start at 2019, the year the ledger opened."], owner_memory(WOULD_DO),
             f"{OWNER_NAME} answered: Start at 2019, the year the ledger opened.", id="own words",
         ),
         pytest.param(
-            ["verdict", PENDING_DECISION, "--verdict=no", "--words=Keep the count at the ledger's first year."], WOULD_DO,
+            ["verdict", PENDING_DECISION, "--verdict=no", "--words=Keep the count at the ledger's first year."], owner_memory(WOULD_DO),
             f"{OWNER_NAME} said no: Keep the count at the ledger's first year.", id="verdict no",
         ),
         pytest.param(
-            ["verdict", PENDING_DECISION, "--verdict=clarify", "--words=Count only invoices that were sent."], WOULD_DO,
+            ["verdict", PENDING_DECISION, "--verdict=clarify", "--words=Count only invoices that were sent."], owner_memory(WOULD_DO),
             f"{OWNER_NAME} narrowed it: Count only invoices that were sent.", id="verdict clarify",
         ),
     ],
 )
 def test_owner_decision__when_written_from_the_control_plane__then_its_bottom_line_is_made_from_the_owners_choice(
-    tmp_path, git_environ, choice, would_do, expected
+    tmp_path, git_environ, choice, files, expected
 ):
-    project = harness_project(tmp_path, git_environ, owner_memory(would_do))
+    project = harness_project(tmp_path, git_environ, files)
     if choice[0] == "verdict":
         built = run_harness(project, git_environ, ["digest", "build"])
         assert built.exit_code == 0, built
-    tagged = [*choice[:3], f"--rec-tag={record_tag(project, git_environ, choice[1])}", *choice[3:]]
+    bound_id = ESCALATION_ID if ESCALATION_FILE in files else choice[1]  # an escalated question is signed with its escalation's tag
+    tagged = [*choice[:3], f"--rec-tag={record_tag(project, git_environ, bound_id)}", *choice[3:]]
 
     written = run_owner(project, git_environ, tagged)
 

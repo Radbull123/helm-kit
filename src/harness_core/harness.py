@@ -27,7 +27,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import NamedTuple
 
-from harness_core.short_text import BOTTOM_LINE_RULE, fitted_short_text, folded, short_text_problem
+from harness_core.short_text import BOTTOM_LINE_RULE, fitted_short_text, folded, short_text_problem, with_sentence_end
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = HARNESS_ROOT.parent
@@ -403,7 +403,7 @@ DECISION_TAG_SECTION = "Decision"
 OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
 BOLD_MARKER = "**"
 OPTION_BULLET = re.compile(r"^- (?:\*\*)?([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
-OPTION_LABEL = re.compile(r"([A-Z])[.:][ \t]*")  # the label form OPTION_BULLET reads, at the start of an unmarked option
+OPTION_LABEL = re.compile(r"([A-Z])[.:,](?=\s|$)[ \t]*")  # an option's letter opening a text: "A: ...", never "U.S." or "E.g."
 APPROVED_LEAD = "{owner} approved: "
 APPROVED_OPTION_LEAD = "{owner} approved option {letter}: "
 CHOSEN_OPTION_LEAD = "{owner} chose option {letter}: "
@@ -5748,7 +5748,7 @@ def lettered_options(record: RecordFile) -> dict[str, str]:
     if section_name is None:
         return {}
     section = HTML_COMMENT.sub("", record.section(section_name))  # a commented-out option is no option
-    return {bullet.group(1): option_text(bullet) for bullet in OPTION_BULLET.finditer(section)}
+    return {bullet.group(1): unmarked_option(bullet.group(0)) for bullet in OPTION_BULLET.finditer(section)}
 
 
 class LabelledOption(NamedTuple):
@@ -5766,30 +5766,25 @@ def unmarked_option(text: str) -> str:
     return one_line(unmarked)
 
 
-def option_text(bullet: re.Match[str]) -> str:
-    """One option as a decision carries it: on one line, without its bullet or the bold around its label."""
-    return unmarked_option(bullet.group(0))
-
-
 def labelled_option(text: str) -> LabelledOption:
     unmarked = unmarked_option(text)
     label = OPTION_LABEL.match(unmarked)
     return LabelledOption(label.group(1), unmarked[label.end():]) if label else LabelledOption(None, unmarked)
 
 
-def owner_bottom_line(request: OwnerRequest, approved_section: str = "", option: str = "") -> str:
+NO_OPTION = LabelledOption(None, "")
+
+
+def owner_bottom_line(request: OwnerRequest, chosen: LabelledOption = NO_OPTION) -> str:
     """The pane sends no bottom line, so the owner's D-T gets one made from what he chose: his choice is the verdict.
-    The label goes into the lead, so fitting never leaves a bare "chose A." behind."""
+    `chosen` is what he approved or picked by letter; the letter goes into the lead, so fitting never leaves a bare "chose A." behind."""
     if request.choice == "approve":
-        chosen = labelled_option(approved_section)
-        lead = APPROVED_OPTION_LEAD if chosen.letter else APPROVED_LEAD
-    elif option:
-        chosen = labelled_option(option)
-        lead = CHOSEN_OPTION_LEAD
+        lead, words = APPROVED_OPTION_LEAD if chosen.letter else APPROVED_LEAD, chosen.words
+    elif chosen.letter:
+        lead, words = CHOSEN_OPTION_LEAD, chosen.words
     else:
-        chosen = LabelledOption(None, request.words)
-        lead = OWN_WORDS_LEADS[request.choice]
-    return fitted_short_text(lead.format(owner=OWNER_NAME, letter=chosen.letter), chosen.words, BOTTOM_LINE_RULE)
+        lead, words = OWN_WORDS_LEADS[request.choice], request.words
+    return fitted_short_text(lead.format(owner=OWNER_NAME, letter=chosen.letter), words, BOTTOM_LINE_RULE)
 
 
 def chosen_option(memory: Memory, request: OwnerRequest, question_id: str, bound: GoverningTag) -> str:
@@ -5804,12 +5799,15 @@ def chosen_option(memory: Memory, request: OwnerRequest, question_id: str, bound
     raise refuse(f"the letter {request.words} names no option of {bound.named_with(question_id)}; {offered}")
 
 
-def approved_text(memory: Memory, bound: GoverningTag) -> str:
-    """What `approve` approved: the recommendation, or, when it only names an option by its letter, that option's own text."""
-    recommended = labelled_option(bound.section)
-    if recommended.letter and not recommended.words:
-        return lettered_options(tagged_record(memory, bound.bound_id)).get(recommended.letter, bound.section)
-    return bound.section
+def approved_choice(memory: Memory, bound: GoverningTag) -> LabelledOption:
+    """What `approve` approved. A recommendation that opens with an option's letter often gives only a reason, so that
+    option's own text goes before it; any other opening names no option, and the recommendation stands whole."""
+    recommendation = labelled_option(bound.section)
+    options = lettered_options(tagged_record(memory, bound.bound_id))
+    if recommendation.letter not in options:
+        return LabelledOption(None, unmarked_option(bound.section))
+    option_words = labelled_option(options[recommendation.letter]).words
+    return LabelledOption(recommendation.letter, f"{with_sentence_end(option_words)} {recommendation.words}")
 
 
 def owner_statement(request: OwnerRequest, question_id: str, bound: GoverningTag, option: str = "") -> str:
@@ -5873,7 +5871,8 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
         if held_statement not in {one_line(statement), one_line(owner_statement(request, question.record_id, bound))}:
             raise refuse(f"{resumed.record_id} was written from the control plane for {question.record_id} with other words; tell Helm before answering again")
         statement = held_statement  # the stopped run's statement, as its D-T holds it on one line
-    bottom_line = owner_bottom_line(request, approved_text(memory, bound), option)
+    chosen = approved_choice(memory, bound) if request.choice == "approve" else labelled_option(option)
+    bottom_line = owner_bottom_line(request, chosen)
     plan = OwnerPlan([], statement, request.words or OK_VERDICT, source, echo_subject, decision_id=resumed.record_id if resumed else None)
     decide = owner_arguments(
         "decide", team, f"--statement={statement}", f"--decided-by={OWNER}", f"--category={category}", f"--question={question.record_id}",
