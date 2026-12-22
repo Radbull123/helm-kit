@@ -15,6 +15,9 @@ export type UnresolvedBrief = Schemas['BriefUnresolvedReply'];
 export type MemoryReply = Schemas['MemoryReply'];
 export type SettingsReply = Schemas['SettingsReply'];
 export type OwnerDecidesReply = Schemas['OwnerDecidesReply'];
+export type DigestsReply = Schemas['DigestsReply'];
+export type DigestListed = Schemas['DigestListed'];
+export type DigestDayView = Schemas['DayView'];
 export type RecordKind = RecordRef['kind'];
 // The server's RecordSummary is a base class, which the document does not name; a related row and a record both are one.
 export type RecordSummary = Omit<RecordReply, 'sections' | 'answer' | 'related' | 'mentions' | 'acceptance_mentions' | 'prs' | 'checklist' | 'brief'>;
@@ -107,5 +110,17 @@ export function ownerDecidesResource(id: string): Resource<OwnerDecidesReply> {
   return {
     key: ['owner-decides', id], dropsPreviousValue: true,
     load: (signal) => api.GET('/api/waiting/decides/{record_id}', { params: { path: { record_id: id } }, signal }),
+  };
+}
+
+export function digestsResource(): Resource<DigestsReply> {
+  return { key: ['digests'], load: (signal) => api.GET('/api/digests', { signal }) };
+}
+
+/** One day's view; while another day loads, the last one is not shown under its address. */
+export function digestDayResource(day: string): Resource<DigestDayView> {
+  return {
+    key: ['digest', day], dropsPreviousValue: true,
+    load: (signal) => api.GET('/api/digests/{day}', { params: { path: { day } }, signal }),
   };
 }
