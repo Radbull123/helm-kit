@@ -20,7 +20,7 @@ One tick of Helm's loop: its order, the checks only a tick runs, and the helm-ri
 6. **Fetch:** run start step 7 (fetch and parse the sources) when the oldest `Last fetch at` in `LAST-FETCH.md` is 4 hours old or more, and always on the first tick after 08:30 local time. Never start a second run while one is still running. While it runs in the background, go on with step 7 below (start step 7, sub-step 2).
 7. **Per-question ritual** (helm-ritual § Per-question ritual), one question at a time, claimed questions first, then the inbox:
    - claim: step 1;
-   - P2/P3 default before everything else, only in a module with the sweep marker: step 1a, then stop; steps 2 to 8 do not apply;
+   - P2/P3 default before everything else, only in a module with the sweep marker and never on money: step 1a, then stop; steps 2 to 8 do not apply;
    - check the desk: step 2;
    - re-read the dossiers from disk: step 3;
    - active precedents: step 4;
