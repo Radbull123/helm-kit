@@ -23,11 +23,13 @@ from kit.tests.conversation_runs import (
     memory_tree,
     run_owner_status,
     status_project,
+    thread_path,
 )
 from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import MODULE, feature_of, memory_commit_count, roadmap_path
 
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
+THREAD_FILE = thread_path(FEATURE_ID)
 
 
 @pytest.mark.parametrize(
@@ -52,7 +54,7 @@ def test_owner_status__when_the_owner_moves_a_feature_from_its_status__then_one_
     assert feature_of(project, FEATURE_ID) == {**feature_before, "status": to_status}
     assert memory_commit_count(project, git_environ) == commits_before + 1
     memory = memory_of(project)
-    assert git_lines(memory, git_environ, "show", "--name-only", "--format=", "HEAD") == [ROADMAP_FILE]
+    assert git_lines(memory, git_environ, "show", "--name-only", "--format=", "HEAD") == [THREAD_FILE, ROADMAP_FILE]
     message = git_lines(memory, git_environ, "log", "-1", "--format=%B")
     assert message[0] == f"{MODULE}: {FEATURE_ID} status — {from_status} → {to_status}"
     assert {"Channel: control-pane", "Rec-Tag: rec:none", f"Status: {from_status} → {to_status}", f"Record: {ROADMAP_FILE}#{FEATURE_ID}"} <= set(message), message
@@ -66,7 +68,7 @@ def test_owner_status__when_it_is_a_dry_run__then_it_previews_the_move_and_write
 
     assert (previewed.result.exit_code, previewed.status, previewed.answer.get("current_status")) == (0, "preview", "in_progress"), previewed
     shown = {name: value for name, value in previewed.answer["preview"].items() if name != "source"}
-    assert shown == {"statement": f"{FEATURE_ID} in_progress → done", "answer": "", "files": [ROADMAP_FILE]}
+    assert shown == {"statement": f"{FEATURE_ID} in_progress → done", "answer": "", "files": [ROADMAP_FILE, THREAD_FILE]}
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
 
@@ -134,7 +136,7 @@ UNREADABLE_MODE = 0o000  # a roadmap the harness's user may neither read nor wri
         pytest.param(FEATURE_ID, "in_progress", {}, ("already in_progress; nothing to change",), "in_progress", id="the status it already has"),
         pytest.param(FEATURE_ID, "finished", {}, ("--to 'finished' is not a feature status",), "", id="a word that is no status"),
         pytest.param(FEATURE_ID, "done", {"from_status": "started"}, ("--from 'started' is not a feature status",), "", id="a from word that is no status"),
-        pytest.param(FEATURE_ID, "done", {"hand_edit": True}, ("holds an uncommitted hand edit",), "in_progress", id="an uncommitted hand edit in the roadmap"),
+        pytest.param(FEATURE_ID, "done", {"hand_edit": True}, ("holds an uncommitted hand edit", "thread.jsonl", "commit both files together"), "in_progress", id="an uncommitted hand edit in the roadmap"),
         pytest.param(FEATURE_ID, "done", {"roadmap_mode": UNREADABLE_MODE}, (ROADMAP_FILE, "Permission denied", "readable"), "", id="a roadmap the harness cannot read"),
         pytest.param(FEATURE_ID, "done", {"non_utf8": True}, (ROADMAP_FILE, "UTF-8", "fix it by hand"), "", id="a roadmap that is not UTF-8 text"),
         pytest.param(FEATURE_ID, "done", {"git_shim": FAILING_HEAD}, ("git failed before the status was written", "once git answers"), "in_progress", id="git fails before the write"),

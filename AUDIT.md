@@ -33,7 +33,7 @@ The CLI and intake find `<project>` from the place of their own files. No enviro
 | Answers and corrections for a team | `<memory>/outbox/<module>/` | The CLI |
 | Escalations | `<memory>/escalations/` | The CLI |
 | Daily digests and their verdicts | `<memory>/digest/` | The CLI |
-| Conversations of the owner's chat, one file each, and `thread.jsonl`, the record's comments | `<memory>/conversations/<record-id>/` | The CLI: a chat for the control plane, through `harness owner converse`; a comment for any session, through `harness thread add`, or for the owner, through `harness owner comment`. A guard refuses an agent's direct write. |
+| Conversations of the owner's chat, one file each, and `thread.jsonl`, the record's comments | `<memory>/conversations/<record-id>/` | The CLI: a chat for the control plane, through `harness owner converse`; a comment for any session, through `harness thread add`, or for the owner, through `harness owner comment`; a status line with each status change. A guard refuses an agent's direct write. |
 | Module plan | `<memory>/modules/<module>/roadmap.json` | The CLI. A guard refuses a direct write to the fields that the CLI owns. `harness/core/skills/dossier-init/scripts/apply_dossier.py` sets its summary and `done_when`. |
 | Evidence records | `<memory>/modules/<module>/evidence/EV-<module>-nnnn.md` | The CLI |
 | Action records | `<memory>/modules/<module>/actions/A-<module>-nnnn.md` | The CLI |

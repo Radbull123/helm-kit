@@ -36,6 +36,7 @@ from kit.tests.roadmap_runs import MODULE, memory_commit_count, run_harness
 COMMENT = "Start with the command line half.\nThe page can wait."
 OWNER = {"kind": "owner", "label": "Anna"}
 THREAD = thread_path(QUESTION_ID)
+ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
 
 
 @pytest.fixture
@@ -99,6 +100,21 @@ def test_owner_comment__when_another_writer_is_in_the_thread__then_it_is_refused
     assert refused.reason == f"{THREAD} changed while the comment was being written; try again"
     assert thread.read_text() == thread_line(1) + thread_line(2)
     assert head_sha(project, git_environ) == head_before
+
+
+def test_owner_comment__when_a_roadmap_cannot_be_read__then_it_is_refused_as_other_naming_the_file(project, git_environ):
+    roadmap_file = memory_of(project) / ROADMAP_FILE
+    tree_before, head_before, mode_before = memory_tree(project), head_sha(project, git_environ), roadmap_file.stat().st_mode
+    roadmap_file.chmod(0)
+
+    try:
+        refused = run_owner_comment(project, git_environ, FEATURE_ID, COMMENT)
+    finally:
+        roadmap_file.chmod(mode_before)
+
+    assert (refused.result.exit_code, refused.status, refused.answer.get("refusal")) == (1, "refused", "other"), refused
+    assert all(named in refused.reason for named in (ROADMAP_FILE, "cannot be read", "Permission denied")), refused.reason
+    assert (memory_tree(project), head_sha(project, git_environ)) == (tree_before, head_before)
 
 
 def test_owner_comment__when_git_commits_and_then_times_out__then_it_says_the_comment_may_be_written_and_the_commit_stays(tmp_path, git_environ):

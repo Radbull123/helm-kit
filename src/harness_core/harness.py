@@ -886,7 +886,8 @@ def apply_changes(changes: list[FileChange]) -> None:
         for path in reversed(created):
             path.unlink(missing_ok=True)
         for path, text in replaced.items():
-            replace_file_text(path, text)
+            if disk_text(path) != text:  # a file whose own write failed still holds its text, and its folder may take no write
+                replace_file_text(path, text)
         if isinstance(failure, Exception):
             raise refuse(f"{failure}; the write was rolled back and nothing was changed") from None
         raise
@@ -1984,7 +1985,8 @@ def refuse_hand_edited_roadmap(memory: Memory, changes: list[FileChange]) -> Non
         relative = memory.relative(change.path)
         raise refuse(
             f"{relative} holds an uncommitted hand edit ({', '.join(roadmap_changes_by_hand(memory, change.path))}); a CLI write commits the whole file, so the edit would land "
-            f"in this record's commit. Commit it with its own why (git -C {memory.root} commit -m … -- {relative}) or undo it, then run the command again"
+            f"in this record's commit. Commit it with its own why (git -C {memory.root} commit -m … -- {relative}) or undo it, then run the command again; a feature's new "
+            "status is committed with its line: git add conversations/<feature id>/thread.jsonl and commit both files together"
         )
 
 
@@ -3264,6 +3266,15 @@ def status_trailers(from_status: str, to_status: str | None) -> list[str]:
     return [f"{STATUS_TRAILER_KEY}: {STATUS_MOVE.format(from_status=from_status, to_status=to_status)}"]
 
 
+def status_history(memory: Memory, feature_id: str, from_status: str, to_status: str | None) -> list[PlannedLine]:
+    """The line a status move adds to the feature's history, none when it does not move; it goes into the commit that moves the
+    status, so a move whose line cannot be written is refused with it."""
+    if to_status is None or to_status == from_status:
+        return []
+    move = STATUS_MOVE.format(from_status=from_status, to_status=to_status)
+    return [with_entry(memory, feature_id, new_entry(STATUS_KIND, move, writing_author()))]
+
+
 def refuse_unless_done(memory: Memory, module: str, feature: dict) -> None:
     report = feature_report(feature, memory.module_records(module, "evidence"))
     if not report.complete:
@@ -3302,7 +3313,8 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
         owner=module, record_label=f"{feature_id} feature", summary=summary, record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
         author=default_author(), attribution="", reason=reason_text(why), extra_trailers=status_trailers(status_before, requested.status),
     )
-    return RecordWrite(feature_id, [FileChange(roadmap.path, roadmap.text())], commit, f"{feature_id}: {summary}")
+    changes_with_history = [FileChange(roadmap.path, roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, requested.status))]
+    return RecordWrite(feature_id, changes_with_history, commit, f"{feature_id}: {summary}")
 
 
 @dataclass
@@ -3675,13 +3687,15 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
         summary_parts.append(f"decision_refs +{decision.record_id}")
         changed["decision_refs"] = [*as_list(feature.get("decision_refs")), decision.record_id]
     summary = ", ".join(summary_parts)
-    status_trailer = status_trailers(str(feature.get("status")), changed.get("status"))
+    status_before = str(feature.get("status"))
+    status_trailer = status_trailers(status_before, changed.get("status"))
     feature.update(changed)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=summary, record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
         author=default_author(), attribution="", reason=reason, extra_trailers=[f"Decision: {decision.record_id}", *status_trailer, *released_trailers],
     )
-    return RecordWrite(feature_id, [FileChange(roadmap.path, roadmap.text())], commit, f"{feature_id}: {summary}")
+    changes = [FileChange(roadmap.path, roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, changed.get("status")))]
+    return RecordWrite(feature_id, changes, commit, f"{feature_id}: {summary}")
 
 
 @dataclass
@@ -6099,8 +6113,10 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
             modules=[module], author=PANE_RECORDER, attribution=attribution_text(DEFAULT_PROVENANCE), reason=STATUS_REASON.format(owner=OWNER_NAME), source=source,
             extra_trailers=status_trailers(current, args.to_status),
         )
-        write = RecordWrite(args.feature_id, [FileChange(roadmap.path, roadmap.text())], commit, move)
-        step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(roadmap.path)], {roadmap.path: planned_text})
+        [line] = status_history(memory, args.feature_id, current, args.to_status)
+        changes = [FileChange(roadmap.path, roadmap.text()), line.change]
+        write = RecordWrite(args.feature_id, changes, commit, move)
+        step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(change.path) for change in changes], {roadmap.path: planned_text, line.change.path: line.on_disk})
         if args.dry_run:
             return OwnerResult("preview", preview=OwnerPreview(f"{args.feature_id} {move}", "", step.files, source), current_status=current)
         written = write_guarded_step(memory, step, current)
@@ -6108,7 +6124,7 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
 
 
 # ---------------------------------------------------------------- record thread
-# What `conversations/<record id>/` holds of one record: the owner's chats, one file each, and `thread.jsonl`, its comments.
+# What `conversations/<record id>/` holds of one record: the owner's chats, one file each, and `thread.jsonl`, its comments and a feature's status changes.
 # It says which records may have a history, builds the change that adds an entry and reads a page of all of it; who commits is the caller's.
 
 CONVERSATION_FILE_NAME = re.compile(r"(([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z)\.md")  # a chat, named by the second it started in
@@ -6118,6 +6134,7 @@ THREAD_FILE_NAME = "thread.jsonl"
 MODULE_RECORD_ID = re.compile(r"(EV|A)-([a-z0-9][a-z0-9-]*)-[0-9]+")
 MODULE_RECORD_FOLDERS = {"EV": "evidence", "A": "actions"}
 CHAT_KIND = "chat"
+STATUS_KIND = "status"
 OWNER_AUTHOR = "owner"
 SESSION_AUTHOR = "session"
 ENTRY_ID_BYTES = 16
@@ -6125,6 +6142,7 @@ MAX_COMMENT_CHARACTERS = 2000
 PAGE_SIZE = 20
 NO_RECORD = "no record {record_id} in the memory; a history belongs to a question, escalation, decision, feature, evidence record or action"
 UNREADABLE_RECORD = "{record_id} cannot be read ({failure}); fix it by hand first"
+UNREADABLE_HISTORY_ROADMAP = "{path} cannot be read ({problem}); make it readable by the user the harness runs as"
 EMPTY_COMMENT = "the comment is empty; give its words in --text"
 LONG_COMMENT = "the comment is {length} characters; at most {limit}: shorten it or split it into two comments"
 NO_PAGE = "{record_id}'s history has {pages} page(s); --page {number} is not one of them"
@@ -6208,8 +6226,12 @@ def require_record(memory: Memory, record_id: str) -> list[str]:
             if record is not None:
                 return record_modules(record)
     for module in memory.modules():
-        if (memory.module_dir(module) / ROADMAP_FILE_NAME).exists() and memory.roadmap(module).feature(record_id) is not None:
-            return [module]
+        roadmap_file = memory.module_dir(module) / ROADMAP_FILE_NAME
+        try:
+            if roadmap_file.exists() and memory.roadmap(module).feature(record_id) is not None:
+                return [module]
+        except OSError as failure:
+            raise refuse(UNREADABLE_HISTORY_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure)) from None
     raise refuse(NO_RECORD.format(record_id=record_id))
 
 
@@ -8160,7 +8182,7 @@ def build_parser() -> argparse.ArgumentParser:
     converse_clear_cmd = commands.add_parser(CLEAR_COMMAND, help="clear what a killed owner converse left of a conversation write in the working tree of the memory, as harness doctor names it; commits nothing")
     converse_clear_cmd.add_argument("record", help="the Q-<team>-nnnn, E-nnnn or D-… whose conversation write was killed")
 
-    thread_cmd = commands.add_parser(THREAD_COMMAND, help="a record's history: its comments and the owner's chats with it")
+    thread_cmd = commands.add_parser(THREAD_COMMAND, help="a record's history: its comments, a feature's status changes and the owner's chats with it")
     thread_actions = thread_cmd.add_subparsers(dest="thread_action", required=True)
     thread_add_cmd = thread_actions.add_parser(THREAD_ADD, help="add one comment to a record's history, one commit; a comment decides nothing")
     thread_add_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")

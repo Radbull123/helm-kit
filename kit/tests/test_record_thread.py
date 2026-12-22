@@ -1,5 +1,5 @@
 """`harness thread add` and `harness thread show`: any session adds a comment to a record's history, one commit each, and reads
-the history back with the record's chats, 20 entries at a time.
+the history back with the record's chats, 20 entries at a time; and the line every status change adds to its feature's history.
 
 Each rule is entered by the real command in its own process, over a real git memory; the reader the control plane calls in
 its own process is entered the way the control plane enters it.
@@ -18,6 +18,7 @@ import pytest
 from harness_core.harness import Memory, thread_page
 from helm_kit.runner import CommandResult
 from kit.tests.conversation_runs import (
+    DECISION_ID,
     FEATURE_ID,
     FIRST_STAMP,
     NEWEST_STAMP,
@@ -30,6 +31,7 @@ from kit.tests.conversation_runs import (
     head_sha,
     memory_of,
     memory_tree,
+    run_owner_status,
     thread_entries,
     thread_line,
     thread_path,
@@ -37,7 +39,7 @@ from kit.tests.conversation_runs import (
     with_path_first,
 )
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, git_lines
-from kit.tests.roadmap_runs import MODULE, memory_commit_count, run_harness
+from kit.tests.roadmap_runs import MODULE, decision_file, feature_of, memory_commit_count, run_harness
 
 COMMENT = "Count from the first invoice."
 COMMENT_LIMIT = 2000
@@ -284,3 +286,74 @@ def test_thread_show__when_the_history_cannot_be_read__then_it_is_refused_naming
 
     assert (refused.exit_code, refused.stdout) == (1, ""), refused
     assert refused.stderr.startswith("refused: ") and all(phrase in refused.stderr for phrase in named), refused.stderr
+
+
+SESSION = {"kind": "session", "label": "claude-code"}
+OWNER = {"kind": "owner", "label": "Anna"}
+FEATURE_THREAD = {thread_path(FEATURE_ID): thread_line(1)}
+ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
+DECISION_NAMING_THE_FEATURE = {f"decisions/{DECISION_ID}.md": decision_file(DECISION_ID, MODULE, "", f"{FEATURE_ID} is paused")}
+READ_ONLY_FOLDER = 0o555
+
+
+def owner_moves(project: Path, environ: Mapping[str, str]) -> CommandResult:
+    return run_owner_status(project, environ, FEATURE_ID, "blocked", "pending").result
+
+
+def lead_moves(project: Path, environ: Mapping[str, str]) -> CommandResult:
+    return run_harness(project, environ, ["feature", MODULE, FEATURE_ID, "--status", "blocked", "--why", "It waits."])
+
+
+def lead_moves_under_a_decision(project: Path, environ: Mapping[str, str]) -> CommandResult:
+    return run_harness(project, environ, ["feature", MODULE, FEATURE_ID, "--status", "blocked", "--decision", DECISION_ID, "--why", "It waits."])
+
+
+@pytest.mark.parametrize(("move", "author"), [
+    pytest.param(lead_moves, SESSION, id="by a lead"),
+    pytest.param(lead_moves_under_a_decision, SESSION, id="by a lead, under a decision"),
+    pytest.param(owner_moves, OWNER, id="by the owner"),
+])
+def test_status_change__when_a_feature_moves__then_the_same_commit_adds_its_line_to_the_feature_s_history(tmp_path, git_environ, move, author):
+    project = thread_project(tmp_path, git_environ, {**DECISION_NAMING_THE_FEATURE, **FEATURE_THREAD})
+    commits_before = memory_commit_count(project, git_environ)
+
+    moved = move(project, git_environ)
+
+    assert moved.exit_code == 0, moved
+    assert memory_commit_count(project, git_environ) == commits_before + 1
+    assert git_lines(memory_of(project), git_environ, "show", "--name-only", "--format=", "HEAD") == [thread_path(FEATURE_ID), ROADMAP_FILE]
+    [_, line] = thread_entries(project, FEATURE_ID)
+    assert (line["entry_kind"], line["text"], line["author"]) == ("status", "pending → blocked", author)
+
+
+def test_feature__when_its_status_does_not_move__then_no_line_is_added(project, git_environ):
+    changed = run_harness(project, git_environ, ["feature", MODULE, FEATURE_ID, "--status", "pending", "--priority", "3", "--why", "It is less urgent."])
+
+    assert changed.exit_code == 0, changed
+    assert git_lines(memory_of(project), git_environ, "show", "--name-only", "--format=", "HEAD") == [ROADMAP_FILE]
+
+
+@pytest.mark.parametrize("move", [pytest.param(lead_moves, id="by a lead"), pytest.param(owner_moves, id="by the owner")])
+@pytest.mark.parametrize(("folder_mode", "shim_body", "not_text", "named"), [
+    pytest.param(READ_ONLY_FOLDER, "", False, "Permission denied", id="the history's folder cannot be written"),
+    pytest.param(None, FAILING_LISTING, False, "git could not read BIL-001's history", id="git cannot say what HEAD holds"),
+    pytest.param(None, "", True, f"{thread_path(FEATURE_ID)} cannot be read (not UTF-8 text", id="the history holds a byte no text holds"),
+])
+def test_status_change__when_its_line_cannot_be_written__then_the_status_does_not_move(tmp_path, git_environ, move, folder_mode, shim_body, not_text, named):
+    project = thread_project(tmp_path / "memory", git_environ, FEATURE_THREAD)
+    if not_text:
+        commit_bad_byte(project, git_environ, thread_path(FEATURE_ID))
+    environ = with_path_first(git_environ, git_shim(tmp_path / "shim", git_environ, shim_body))
+    folder = (memory_of(project) / thread_path(FEATURE_ID)).parent
+    head_before, mode_before = head_sha(project, git_environ), folder.stat().st_mode
+    folder.chmod(folder_mode or mode_before)
+
+    try:
+        refused = move(project, environ)
+    finally:
+        folder.chmod(mode_before)
+
+    output = refused.stdout + refused.stderr
+    assert (refused.exit_code, named in output, "Traceback" in output) == (1, True, False), refused
+    assert feature_of(project, FEATURE_ID)["status"] == "pending"
+    assert (git_lines(memory_of(project), git_environ, "status", "--porcelain"), head_sha(project, git_environ)) == ([], head_before)
