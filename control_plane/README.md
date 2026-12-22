@@ -164,6 +164,14 @@ shows the API's sentence and puts your words back in the box; a turn memory did 
 marked Not kept. When the API cannot say whether memory took the turn, the panel shows its sentence telling you to open the record's
 page before sending again, not a refusal. A reply too long for its block is kept cut and marked `[reply cut]`.
 
+Where the chat cannot be used the panel says why and how, and offers no box to write in. These are its sentences:
+
+- `Talking to the session works only on http://helm-cp.localhost:<port>. Open the page there.`
+- `Unlock as the owner to talk about a record: run harness web unlock.`
+- `Open a question, escalation or decision to talk about it.`
+- `The chat is off: add the line "chat": "on" to <the resolved settings file> and start harness web again.` It shows whether or not a record is open.
+- `The chat worker is not running; stop the Control Plane and start it again with harness web.`
+
 ### Off until you turn it on
 
 The chat is off until the settings file harness web makes in the project's state folder, `.harness/state/harness-web.json`,

@@ -14,8 +14,14 @@ export function chatKey(id: string): readonly unknown[] {
   return ['chat', id];
 }
 
-export function chatResource(id: string): Resource<ChatReadReply> {
-  return { key: chatKey(id), load: (signal) => api.GET('/api/owner/chat/{record_id}', { params: { path: { record_id: id } }, signal }) };
+/** With no record bound the bare read still says whether the chat is on, and, while it is off, how to turn it on. */
+export function chatResource(id: string | undefined): Resource<ChatReadReply> {
+  return {
+    key: chatKey(id ?? ''),
+    load: (signal) => (id === undefined
+      ? api.GET('/api/owner/chat', { signal })
+      : api.GET('/api/owner/chat/{record_id}', { params: { path: { record_id: id } }, signal })),
+  };
 }
 
 export function sendTurn(id: string, fields: ChatTurnForm): Promise<ReplyResult<ChatTurnReply>> {

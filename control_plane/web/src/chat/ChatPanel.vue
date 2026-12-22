@@ -5,10 +5,11 @@ import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useQueryClient } from '@tanstack/vue-query';
 import { chatKey, chatResource, sendTurn, type ChatReadReply } from '../api/chat';
+import Note from '../components/Note.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
 import { PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from '../owner/ownerLooks';
-import { failedWriteSentence, leavesOutcomeUnknown, WORDS_MAX_LENGTH } from '../owner/ownerSentences';
+import { failedWriteSentence, leavesOutcomeUnknown, refusalSentence, WORDS_MAX_LENGTH } from '../owner/ownerSentences';
 import { RECORD_COLLECTIONS } from '../paths';
 import { RECORD_ROUTE } from '../routeNames';
 
@@ -21,6 +22,9 @@ const CLOSED_LOOK = 'sticky top-0 shrink-0 border-l border-line p-1';
 const TEXT_LOOK = 'whitespace-pre-wrap break-words';
 const PENDING_LINE = 'The session is answering…';
 const NOT_KEPT_LABEL = 'Not kept';
+const UNBOUND_LINE = 'Open a question, escalation or decision to talk about it.';
+const LOCKED_LINE = 'Unlock as the owner to talk about a record: run harness web unlock.';
+const WORKER_MISSING_LINE = 'The chat worker is not running; stop the Control Plane and start it again with harness web.';
 
 const route = useRoute();
 const { session, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
@@ -39,8 +43,19 @@ watch(() => route.params, (params) => {
 }, { immediate: true });
 
 const unlocked = computed(() => onOwnerHost && session.value?.state === 'unlocked');
-const { value: chat } = useResource(() => chatResource(bound.value ?? ''), () => open.value && unlocked.value && bound.value !== undefined);
+const { value: chat, problem } = useResource(() => chatResource(bound.value), () => open.value && unlocked.value);
 const conversationText = computed(() => (chat.value?.chat === 'on' ? chat.value.conversation?.text ?? '' : ''));
+
+// The first reason the chat cannot be used, in the order the owner fixes them; none means the composer is drawn.
+const blocker = computed<string | undefined>(() => {
+  if (!onOwnerHost) return `Talking to the session works only on ${ownerOrigin}. Open the page there.`;
+  if (!unlocked.value) return LOCKED_LINE;
+  if (problem.value) return refusalSentence(problem.value, ownerOrigin);
+  if (chat.value?.chat === 'off') return `The chat is off: add the line ${chat.value.turn_on} to ${chat.value.settings_file} and start harness web again.`;
+  if (bound.value === undefined) return UNBOUND_LINE;
+  if (chat.value?.chat === 'on' && chat.value.worker === 'missing') return WORKER_MISSING_LINE;
+  return undefined;
+});
 
 // The conversation shown after a turn is the one the API read back from memory's HEAD, never the words the panel sent.
 async function send(): Promise<void> {
@@ -73,14 +88,17 @@ async function send(): Promise<void> {
     <button type="button" :class="QUIET_BUTTON_LOOK" :aria-expanded="open" @click="open = !open">{{ open ? 'Close chat' : 'Chat' }}</button>
     <template v-if="open">
       <p v-if="bound" class="font-mono text-[12px] text-muted">{{ bound }}</p>
-      <div v-if="conversationText" :class="TEXT_LOOK">{{ conversationText }}</div>
-      <p v-if="sending" class="text-muted">{{ PENDING_LINE }}</p>
-      <div v-if="unkept" :class="TEXT_LOOK"><strong>{{ NOT_KEPT_LABEL }}</strong>: {{ unkept }}</div>
-      <p v-if="refusal" role="alert">{{ refusal }}</p>
-      <textarea v-model="words" aria-label="Your words" :maxlength="WORDS_MAX_LENGTH" :disabled="sending" :class="WORDS_BOX_LOOK" />
-      <div class="flex gap-2">
-        <button type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="send">Send</button>
-      </div>
+      <Note v-if="blocker">{{ blocker }}</Note>
+      <template v-else>
+        <div v-if="conversationText" :class="TEXT_LOOK">{{ conversationText }}</div>
+        <p v-if="sending" class="text-muted">{{ PENDING_LINE }}</p>
+        <div v-if="unkept" :class="TEXT_LOOK"><strong>{{ NOT_KEPT_LABEL }}</strong>: {{ unkept }}</div>
+        <p v-if="refusal" role="alert">{{ refusal }}</p>
+        <textarea v-model="words" aria-label="Your words" :maxlength="WORDS_MAX_LENGTH" :disabled="sending" :class="WORDS_BOX_LOOK" />
+        <div class="flex gap-2">
+          <button type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="send">Send</button>
+        </div>
+      </template>
     </template>
   </aside>
 </template>
