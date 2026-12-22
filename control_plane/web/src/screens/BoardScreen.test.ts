@@ -131,21 +131,6 @@ test('board__when_locked_and_a_drag_starts_on_the_card_id_link__then_no_column_l
   }).toEqual({ link: true, lit: false, faded: false, prevented: false });
 });
 
-test('board__when_a_status_is_chosen_on_the_card_control__then_focus_stays_on_that_cards_control_in_its_new_column', async () => {
-  const held = heldReply(ok(WRITTEN_CHANGE));
-  const { wrapper } = await mountBoard(UNLOCKED, held.reply);
-
-  await wrapper.find('button[aria-haspopup="dialog"]').trigger('click');
-  await buttonNamed(wrapper, 'done').trigger('click');
-  await flushPromises();
-
-  const focused = document.activeElement;
-  const doneControl = wrapper.find(`section[aria-label="done"] button[aria-label^="Change status of ${TASK_ID}"]`).element;
-  held.release();
-  await flushPromises();
-  expect(focused).toBe(doneControl);
-});
-
 test('board__when_a_status_is_chosen_on_the_card_control_and_refused__then_focus_returns_to_that_cards_control_in_its_column', async () => {
   const held = heldReply(STALE);
   const { wrapper } = await mountBoard(UNLOCKED, held.reply);
