@@ -105,7 +105,11 @@ MEMORY_FOLDER_NAME = PROJECT.memory_folder
 # The hooks read the same variables in the same order, so one variable points both at a dry-run clone.
 MEMORY_DIR_ENV = MEMORY_ROOT_ENV
 MEMORY_ENV_NAMES = (MEMORY_ROOT_ENV, PROJECT.memory_env_fallback) if PROJECT.memory_env_fallback else (MEMORY_ROOT_ENV,)
-STANDARD_VERSION = "1.0"
+# The STANDARD version whose migration retired the old forms; the version a memory follows now is Memory.standard_label's.
+MIGRATION_STANDARD_VERSION = "1.0"
+STANDARD_FILE_NAME = "STANDARD.md"
+STANDARD_VERSION_TEXT = re.compile(r"[0-9]+\.[0-9]+")
+UNKNOWN_STANDARD_LABEL = f"STANDARD version unknown: no schema_version MAJOR.MINOR could be read from {MEMORY_FOLDER_NAME}/{STANDARD_FILE_NAME}"
 LOCK_FILE_NAME = ".lock"
 # The migration commit adds this empty file; doctor compares roadmap items with that commit.
 MIGRATION_MARKER = "archive/.migrated"
@@ -1145,6 +1149,15 @@ class Memory:
 
     def relative(self, path: Path) -> str:
         return str(path.relative_to(self.root))
+
+    def standard_label(self) -> str:
+        """The version this memory's own STANDARD.md names; a view says it is unknown rather than fail or guess."""
+        try:
+            version = read_record(self.root / STANDARD_FILE_NAME).fields.get("schema_version")
+        except (OSError, ValueError):
+            return UNKNOWN_STANDARD_LABEL
+        is_version = isinstance(version, str) and STANDARD_VERSION_TEXT.fullmatch(version)
+        return f"STANDARD v{version}" if is_version else UNKNOWN_STANDARD_LABEL
 
     def lock(self) -> AbstractContextManager[None]:
         return ledger_lock(self.root)
@@ -3914,7 +3927,7 @@ def refuse_uncommitted_prose(memory: Memory, paths: list[Path], states: dict[Pat
 
 def build_claim(memory: Memory, module: str, args: argparse.Namespace) -> RecordWrite:
     if not args.topic:
-        raise refuse(f"claims live in topic files since STANDARD v{STANDARD_VERSION}. Use: harness learn {module} --topic <file> --claim … --source …")
+        raise refuse(f"claims live in topic files since STANDARD v{MIGRATION_STANDARD_VERSION}. Use: harness learn {module} --topic <file> --claim … --source …")
     domain = memory.module_dir(module) / "domain"
     if Path(args.topic).name != args.topic or args.topic == "INDEX.md":
         raise refuse(f"--topic must name a topic file inside modules/{module}/domain/, not {args.topic!r}")
@@ -4113,7 +4126,7 @@ def render_status(memory: Memory, module: str, reminder: str | None = None) -> s
         f"# Module: {module}",
         "",
         *([reminder, ""] if reminder else []),
-        f"Generated {utc_now()} from {MEMORY_FOLDER_NAME}/modules/{module}/. STANDARD v{STANDARD_VERSION}.",
+        f"Generated {utc_now()} from {MEMORY_FOLDER_NAME}/modules/{module}/. {memory.standard_label()}.",
         "",
         "## Where we are",
         "",
@@ -7693,20 +7706,20 @@ def refuse_old_answer_form(memory: Memory, first: str, second: str | None) -> No
     legacy_key = f"{first}/{second}" if second else None
     new_id = next((question.record_id for question in memory.questions() if legacy_key and legacy_key in as_list(question.fields.get("legacy_ids"))), None)
     found = f" ({legacy_key} is now {new_id})" if new_id else " (the old id is in the question's legacy_ids)"
-    raise refuse(f"{first!r} is not a question id; questions have team ids since STANDARD v{STANDARD_VERSION}{found}. {hint}")
+    raise refuse(f"{first!r} is not a question id; questions have team ids since STANDARD v{MIGRATION_STANDARD_VERSION}{found}. {hint}")
 
 
 def refuse_step(memory: Memory, task_name: str, step_id: str) -> None:
     home = memory.legacy_home(task_name)
     feature_id = memory.legacy_feature(home.module, f"{task_name}/{step_id}") if home else None
     if home and feature_id:
-        raise refuse(f"steps became features in v{STANDARD_VERSION}: {task_name}/{step_id} is {feature_id}. Use: harness feature {home.module} {feature_id} --status …")
-    raise refuse(f"steps became features in modules/<module>/roadmap.json in v{STANDARD_VERSION}. Use: harness feature <module> <feature-id> --status …")
+        raise refuse(f"steps became features in v{MIGRATION_STANDARD_VERSION}: {task_name}/{step_id} is {feature_id}. Use: harness feature {home.module} {feature_id} --status …")
+    raise refuse(f"steps became features in modules/<module>/roadmap.json in v{MIGRATION_STANDARD_VERSION}. Use: harness feature <module> <feature-id> --status …")
 
 
 def refuse_task_command() -> None:
     raise refuse(
-        f"tasks are gone since STANDARD v{STANDARD_VERSION}: an iteration lives in modules/<module>/roadmap.json; add a new iteration or feature directly (STANDARD §3), "
+        f"tasks are gone since STANDARD v{MIGRATION_STANDARD_VERSION}: an iteration lives in modules/<module>/roadmap.json; add a new iteration or feature directly (STANDARD §3), "
         "and harness evidence sets artifact_rev"
     )
 
@@ -7721,7 +7734,7 @@ def parse_bool(raw_value: str) -> bool:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="harness", description=f"Shared agent harness for the {WORKSPACE_ROOT.name} workspace (STANDARD v{STANDARD_VERSION} records in {MEMORY_FOLDER_NAME})")
+    parser = argparse.ArgumentParser(prog="harness", description=f"Shared agent harness for the {WORKSPACE_ROOT.name} workspace (records in {MEMORY_FOLDER_NAME}; {Memory.current().standard_label()})")
     commands = parser.add_subparsers(dest="command", required=True)
     why_option = argparse.ArgumentParser(add_help=False)
     why_option.add_argument("--why", help="1-2 sentences: why this record, and in what scope; stored as `why` and used as the memory commit message body")
@@ -7894,7 +7907,7 @@ def build_parser() -> argparse.ArgumentParser:
     brief_cmd.add_argument("--topic", help="comma-separated words; only matching records are included")
 
     for retired in ("step", "task"):
-        retired_cmd = commands.add_parser(retired, help=f"retired in v{STANDARD_VERSION}; prints the new command")
+        retired_cmd = commands.add_parser(retired, help=f"retired in v{MIGRATION_STANDARD_VERSION}; prints the new command")
         retired_cmd.add_argument("rest", nargs=argparse.REMAINDER)
 
     related_cmd = commands.add_parser("related-questions", help="list open questions a claim, decision or evidence may answer, or sweep the last N days; writes nothing")
