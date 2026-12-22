@@ -392,6 +392,7 @@ DECISIONS_SECTION = "Decisions pending review"
 ESCALATIONS_SECTION = "Open escalations"
 WARNINGS_SECTION = "Open warnings"
 CONFIRMED_SECTION = "Confirmed unchanged"
+SUMMARY_SECTION = "Summary"
 DECISION_COLUMNS = ("Decision", "Module", "Question", "Helm answer", "Precedent", "Verdict")
 ESCALATION_COLUMNS = ("Escalation", "Module", "Question", "Reason", "Waiting teams")
 WARNING_COLUMNS = ("Warning", "Module", "Feature", "Level")
@@ -1965,6 +1966,8 @@ def bottom_line_need(args: argparse.Namespace) -> BottomLineNeed:
         return BottomLineNeed.REQUIRED if args.add else BottomLineNeed.OPTIONAL
     if args.command == "verdict" and parse_verdict(args.decision, args.words).word == OK_VERDICT:
         return BottomLineNeed.NOT_TAKEN
+    if args.command == "digest":
+        return BottomLineNeed.OPTIONAL
     return BottomLineNeed.REQUIRED
 
 
@@ -4974,6 +4977,7 @@ class Digest:
     escalations: list[DigestEscalationRow]
     malformed: list[MalformedRow] = field(default_factory=list)
     owner_records: list[OwnerRecordRow] = field(default_factory=list)
+    summary: str | None = None
 
 
 @dataclass
@@ -5053,7 +5057,8 @@ def parse_digest(day: date, text: str) -> Digest:
     decisions = [DigestDecisionRow(*row) for row in decision_table.rows]
     escalations = [DigestEscalationRow(*row) for row in escalation_table.rows]
     owner_records = [OwnerRecordRow(*row) for row in digest_table(text, OWNER_RECORDS_SECTION, len(OWNER_RECORD_COLUMNS)).rows]
-    return Digest(day, decisions, escalations, [*decision_table.malformed, *escalation_table.malformed], owner_records)
+    malformed = [*decision_table.malformed, *escalation_table.malformed]
+    return Digest(day, decisions, escalations, malformed, owner_records, section_text(text, SUMMARY_SECTION) or None)
 
 
 def iso_day(text: str) -> date | None:
@@ -5085,8 +5090,11 @@ def markdown_table(columns: tuple[str, ...], rows: list[tuple[str, ...]]) -> lis
 
 
 def render_digest(digest: Digest, confirmed_lines: list[str]) -> str:
+    # A day with no Summary gets no section, so its file keeps the bytes it had.
+    summary_lines = [f"## {SUMMARY_SECTION}", digest.summary, ""] if digest.summary else []
     lines = [
         f"# Digest · {digest.day.isoformat()}", "", DIGEST_INTRO, "",
+        *summary_lines,
         f"## {DECISIONS_SECTION}", *markdown_table(DECISION_COLUMNS, [row.cells() for row in digest.decisions]), "",
         f"## {ESCALATIONS_SECTION}", *markdown_table(ESCALATION_COLUMNS, [row.cells() for row in digest.escalations]), "",
         f"## {OWNER_RECORDS_SECTION}", *markdown_table(OWNER_RECORD_COLUMNS, [row.cells() for row in digest.owner_records]), "",
@@ -5359,7 +5367,8 @@ def build_digest(memory: Memory, day: date, args: argparse.Namespace) -> RecordW
             f"{relative} has a malformed table row ({existing.malformed[0].description()}); a rebuild would drop it. "
             f"Run harness doctor, restore the row from git (git -C {memory.root} log -p -- {relative}), then build again"
         )
-    digest = Digest(day, merged_decision_rows(memory, existing), open_escalation_rows(memory), owner_records=owner_record_rows(memory, day))
+    summary = args.bottom_line or (existing.summary if existing else None)
+    digest = Digest(day, merged_decision_rows(memory, existing), open_escalation_rows(memory), owner_records=owner_record_rows(memory, day), summary=summary)
     pending_count = sum(not row.verdict for row in digest.decisions)
     commit = CommitDetails(
         owner=HELM_MODULE, record_label=f"digest {day.isoformat()}", summary=f"{pending_count} pending, {len(digest.escalations)} open escalations", record_path=relative,
@@ -5586,6 +5595,22 @@ def build_verdict(memory: Memory, decision_id: str, words: list[str], args: argp
     record_write.changes.append(FileChange(path, render_digest(digest, confirmed_unchanged_lines(memory, digest))))
     record_write.commit.extra_trailers.append(f"Verdict: {decision_id} {verdict.word} ({memory.relative(path)})")
     return record_write
+
+
+def run_digest_show(memory: Memory, args: argparse.Namespace) -> str:
+    """The view as the Control Plane reads it, or, without --json, the lines a person reads first. Writes nothing."""
+    # The view's models need pydantic, which the CLI starts without, so it is imported only here.
+    from harness_core.digest_day import digest_day_view
+
+    day = digest_day(args.date)
+    try:
+        view = digest_day_view(memory, day)
+    except (GitFailure, GitNotFound, OSError, ValueError) as failure:
+        raise refuse(f"the digest of {day} cannot be shown ({one_line(str(failure))}); try again, and run harness doctor if it stays") from None
+    if args.json:
+        return json.dumps(view.model_dump(mode="json"), ensure_ascii=False)
+    waiting = [f"waits for you: {decision.id} · {decision.line}" for decision in view.waiting]
+    return "\n".join(filter(None, [view.title, view.summary, *waiting]))
 
 
 # ---------------------------------------------------------------- recommendation tags (rec-tag-v1)
@@ -8400,6 +8425,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--date",
         help="the digest day, YYYY-MM-DD, today or earlier; default today (local date). A rebuild of a past day refreshes it to the current records and keeps its verdicts",
     )
+    digest_build_cmd.add_argument("--bottom-line", help=f"the day's Summary, {BOTTOM_LINE_RULE.form}; a rebuild without it keeps the one the file holds")
+    digest_show_cmd = digest_actions.add_parser("show", help="print one day's digest as the Control Plane shows it; writes nothing")
+    digest_show_cmd.add_argument("--date", help="the digest day, YYYY-MM-DD, today or earlier; default today (local date)")
+    digest_show_cmd.add_argument("--json", action="store_true", help="print the whole day view as one JSON object")
 
     verdict_cmd = commands.add_parser("verdict", parents=[why_option, bottom_line_option], help="write the owner's verdict on a pending-review decision into its digest row and apply it (STANDARD §7)")
     verdict_cmd.add_argument("decision", help="the pending-review D-… a digest lists with an empty Verdict cell")
@@ -8645,6 +8674,8 @@ def main(argv: list[str]) -> int:
         print(write_record(memory, lambda: build_claim(memory, module, args)).printed)
     elif command == "related-questions":
         print(run_related_questions(memory, args))
+    elif command == "digest" and args.digest_action == "show":
+        print(run_digest_show(memory, args))
     elif command == "digest":
         day = digest_day(args.date)
         print(write_record(memory, lambda: build_digest(memory, day, args)).printed)
