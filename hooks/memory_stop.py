@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Stop hook: prose this session wrote under the memory's modules/<m>/ needs a new progress block (STANDARD 6.11).
 
-With the block in place it commits only the prose files this session wrote, found from the Write, Edit,
-MultiEdit and NotebookEdit calls in the session transcript and its sub-agent transcripts. The repo's
+A block is this session's when its heading holds the session's full id, whatever tool wrote it, or when a Write or
+Edit call of the session holds that heading. With the block in place it commits each such module's progress.md and the
+prose files this session wrote, found from the Write, Edit, MultiEdit and NotebookEdit calls in the session transcript
+and its sub-agent transcripts. The repo's
 pre-commit hook (gitleaks) runs as usual. It blocks a stop at most once per stop chain: when
 stop_hook_active is set, a problem goes out as a systemMessage and never blocks again.
 Sub-agents: <session>/subagents/agent-*.meta.json gains "finished": true when a sub-agent ends. This is
@@ -282,17 +284,21 @@ def text_at_session_start(root: Path, relative_path: PurePosixPath, started_at: 
         return ""
 
 
-def has_new_progress_block(root: Path, module: str, activity: SessionActivity) -> bool:
-    """A header this session wrote that occurs more often now than when the session started (same-day repeats count)."""
+def has_new_progress_block(root: Path, module: str, activity: SessionActivity, session_id: str) -> bool:
+    """A header of this session's that occurs more often now than when the session started (same-day repeats count).
+
+    It is this session's when it holds the session id, which is all a shell's write leaves, or when a Write or Edit call
+    of the session holds it, since not every header names the id.
+    """
     relative_path = PurePosixPath(MODULES_FOLDER, module, PROGRESS_FILE_NAME)
     progress_path = root / relative_path
     if not progress_path.is_file():
         return False
     session_text = "\n".join(activity.written_texts.get(progress_path, []))
-    written_headers = set(PROGRESS_HEADER.findall(session_text))
     start_counts = Counter(PROGRESS_HEADER.findall(text_at_session_start(root, relative_path, activity.started_at)))
     current_counts = Counter(PROGRESS_HEADER.findall(progress_path.read_text()))
-    return any(current_counts[header] > start_counts[header] for header in written_headers)
+    own_headers = {header for header in current_counts if session_id in header} | set(PROGRESS_HEADER.findall(session_text))
+    return any(current_counts[header] > start_counts[header] for header in own_headers)
 
 
 def session_prose_paths(root: Path, activity: SessionActivity) -> list[PurePosixPath]:
@@ -412,7 +418,7 @@ def memory_folder_name() -> str:
         return "the project memory"
 
 
-def missing_block_reason(missing_modules: list[str], prose_paths: list[PurePosixPath]) -> str:
+def missing_block_reason(missing_modules: list[str], prose_paths: list[PurePosixPath], session_id: str) -> str:
     located_files = [located for located in map(module_file, prose_paths) if located]
     module_lines = []
     for module in missing_modules:
@@ -420,8 +426,8 @@ def missing_block_reason(missing_modules: list[str], prose_paths: list[PurePosix
         module_lines.append(f"- modules/{module}/progress.md (this session wrote {', '.join(module_files)})")
     return (
         f"memory_stop: this session wrote prose under {memory_folder_name()}/modules/ but added no progress block for it. "
-        "Append one block per module with Edit, in the STANDARD §6.11 form "
-        "('## YYYY-MM-DD · <session name> · <agent>' and its nine lines), then stop again; "
+        "Append one block per module, in the STANDARD §6.11 form "
+        f"('## YYYY-MM-DD · <session name> · <agent> (session {session_id})' and its nine lines), then stop again; "
         "the Stop hook then commits the prose. Nothing was committed.\n" + "\n".join(module_lines)
     )
 
@@ -463,13 +469,14 @@ def main() -> None:
         allow_finish(notices)
 
     modules = modules_needing_block(prose_paths)
-    missing_modules = [module for module in modules if not has_new_progress_block(root, module, activity)]
+    missing_modules = [module for module in modules if not has_new_progress_block(root, module, activity, session_id)]
     if missing_modules:
-        refuse_stop(missing_block_reason(missing_modules, prose_paths), stop_hook_active, notices)
+        refuse_stop(missing_block_reason(missing_modules, prose_paths, session_id), stop_hook_active, notices)
 
     job = os.environ.get("HARNESS_JOB") or activity.job or UNSPECIFIED_JOB
+    block_paths = [PurePosixPath(MODULES_FOLDER, module, PROGRESS_FILE_NAME) for module in modules]
     try:
-        commit_prose(root, prose_paths, commit_message_builder(session_id, modules, job))
+        commit_prose(root, sorted({*prose_paths, *block_paths}), commit_message_builder(session_id, modules, job))
     except (CommitFailure, subprocess.TimeoutExpired) as failure:
         refuse_stop(
             f"memory_stop: could not commit this session's prose in {root}: {failure}", stop_hook_active, notices
