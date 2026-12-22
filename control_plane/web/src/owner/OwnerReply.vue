@@ -196,5 +196,6 @@ function backToCompose(): void {
     </template>
   </template>
   <Note v-else-if="readRefusal">{{ readRefusal }}</Note>
+  <Note v-else-if="compact && targetProblem?.kind === 'not-found'">This decision no longer waits for your verdict. Nothing was written from this card.</Note>
   <Note v-else-if="readProblem">{{ readProblem }}</Note>
 </template>
