@@ -47,7 +47,8 @@ RECORD_MEMORY_FILES = {
         {"question": "Q-billing-9001", "decision": "D-T-9001", "answered_by": "human:owner", "answered_at": "2026-03-02T10:00:00Z"},
         LONG_TEXT + "\n"),
     "decisions/D-T-9001.md": record_text(
-        {"id": "D-T-9001", "recorded_by": "claude-code", "source": "chat 2026-03-02", "question": "Q-billing-9001",
+        {"id": "D-T-9001", "recorded_by": "claude-code", "source": "chat 2026-03-02",
+         "bottom_line": '"Invoices carry a yearly number, starting at 1 each January."', "question": "Q-billing-9001",
          "modules": "[billing]", "category": "domain", "desk": "owner", "decided_by": "human:owner", "status": "active",
          "precedents": "[]", "tags": "[numbering]", "recorded_at": "2026-03-02T10:15:00Z"},
         "# D-T-9001 · Invoices are numbered per year\n\nRecorded from the billing review.\n\n## Decision\n"

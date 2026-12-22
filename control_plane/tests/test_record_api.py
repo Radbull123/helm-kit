@@ -21,7 +21,8 @@ TASK_FIELDS = {"iteration": "I1", "priority": 2, "depends_on": [], "decision_ref
 QUESTION_FIELDS = {"id": "Q-billing-9001", "status": "answered", "module": "billing", "priority": "P1", "blocking": "true",
                    "feature": "BIL-901", "tags": ["numbering", "invoices"], "recorded_at": "2026-03-01T09:00:00Z",
                    "recorded_by": "claude-code", "source": "chat 2026-03-01", "place": "archive"}
-DECISION_FIELDS = {"id": "D-T-9001", "recorded_by": "claude-code", "source": "chat 2026-03-02", "question": "Q-billing-9001",
+DECISION_FIELDS = {"id": "D-T-9001", "recorded_by": "claude-code", "source": "chat 2026-03-02",
+                   "bottom_line": "Invoices carry a yearly number, starting at 1 each January.", "question": "Q-billing-9001",
                    "modules": ["billing"], "category": "domain", "desk": "owner", "decided_by": "human:owner",
                    "status": "active", "precedents": [], "tags": ["numbering"], "recorded_at": "2026-03-02T10:15:00Z"}
 ESCALATION_FIELDS = {"id": "E-9001", "status": "open", "question": "Q-billing-9001", "module": "billing",

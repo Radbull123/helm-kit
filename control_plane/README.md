@@ -77,6 +77,8 @@ The app also draws home at `/`, a module's board at `/modules/<module>/board`, t
 
 Pointing at a record id the app links, or reaching it with the keyboard, opens after a short pause one small card with the record's kind, id, title and its whole description, in a card no wider than 360 px and no taller than 24 rem that scrolls its text when it is longer; an acceptance id another task holds links to that task, and its card shows the item and the task. The card stays while the pointer is on the link or on the card, closes when the pointer leaves both or on Esc, and only one is open at a time. Ids inside a card are plain links, and its Open ↗ shows the record's page in a new tab. A card reads only that record's `GET /api/{collection}/{id}` and changes nothing; the design book's ids open none. A requested action that another action settles shows that action's status and `settled by <id>`, on its badge and on its card.
 
+A record's bottom line shows in a block labelled Summary, directly under its title, wherever the record is drawn; a record without one, or with a blank one, shows no block.
+
 A task's or a question's brief shows in a block labelled Brief. On its record page, wherever that page's record is drawn (Waiting for you and the Reply screen included), the block comes after the record's own sections, apart from a question's Context section. Its hover card shows it whole, and a task's board card shows its first four lines. A pointer the pane cannot resolve shows, in that block, a note naming the file, the anchor and the fix.
 
 ## Reading records over the API
