@@ -199,6 +199,7 @@ Only Helm records what the owner rules in a lead's chat. When the owner rules in
 - Hand off before the context is too big: at 600K context tokens, finish the current task, write or update the handoff with Write or Edit at the handoff path Helm's handoff hook checks (`<project>/tmp/<ticket|slug>/HANDOFF-<slug>-<YYYY-MM-DD>.md` by default) (full session id in its first line) and tell the owner; at 800K, update it and hand off at once. A Stop hook enforces this.
 - Helm leads no module, so it writes no progress block. Put the decisions, escalations, defaults and status changes of this session, each with its id, in your last status message to the owner. Then run `harness doctor`; it must report 0 problems.
   > *Profile section **Module** replaces this, and adds to start step 7, when the project's memory holds a module that Helm leads itself.*
+- When `harness doctor` lists open records with no bottom line, each module's lead gives its own once (`ask <m> <Q-id> --question "<its text>" --bottom-line …`, `feature <m> <id> --bottom-line …`), and Helm gives the helm module's; held questions and open escalations clear when the owner settles them.
 
 ## Common mistakes
 | Mistake | Fix |

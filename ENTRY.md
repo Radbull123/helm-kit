@@ -27,7 +27,7 @@ Paths: `<project>` is the project root, the folder that holds `harness/` and `.h
 ## Before you work on a module
 
 1. Use the `team-start` skill for module `<m>`. It reads, in order: dossier → last progress block → `roadmap.json` → outbox → baseline check (STANDARD §11).
-2. `harness status <m>` prints the module view. `harness brief <m> --topic <word,word>` prints a context brief for a sub-agent.
+2. `harness status <m>` prints the module view. `harness brief <m> --topic <word,word>` prints a context brief for a sub-agent, with each open question's bottom line under it.
 3. No `modules/<m>/dossier.md` (the `team-start` fallback): run `harness status <name>` with the name you were given; a name that is no module is refused, and the refusal lists the modules. If no module holds the work, ask your lead.
 
 ## While you work (`<project>/harness/bin/harness …`)
@@ -75,5 +75,6 @@ Provenance is honest: `user-confirmed` (a person decided), `observed` (read from
 - A lead whose loop stops on its empty ticks appends its block then (`team-start`, "The lead's loop").
 - `harness complete <m> <iteration or feature>` decides whether the item is done. It needs `pass` evidence for each acceptance item at the current `artifact_rev`. An unavailable check is `inconclusive`, never `pass`.
 - `harness doctor` must report 0 problems.
+- If `harness doctor` warns that open records have no bottom line, give each of your module's open questions and features its bottom line once, with no decision: `harness ask <m> <Q-id> --question "<its text>" --bottom-line "…"` or `harness feature <m> <id> --bottom-line "…"`. A held question and an open escalation clear when the owner settles them. Closed records are left as they are.
 
 Native agent memory may cache facts. It must never be the only place a decision lives.
