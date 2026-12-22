@@ -224,6 +224,33 @@ def test_uninstall__when_a_folder_of_harness_cannot_be_removed__then_it_stops_sa
     assert (installed_host_project / ".harness" / "install.json").is_file()
 
 
+# Red when uninstall takes entries out of the settings file and leaves the record on disk still listing them.
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes a file whatever its mode, so nothing is read-only")
+def test_uninstall__when_run_again_after_a_later_step_failed__then_the_owners_copies_of_the_kits_entries_stay(
+    installed_host_project, released_kit, install_environ
+):
+    settings_file = installed_host_project / ".claude" / "settings.local.json"
+    settings = json.loads(settings_file.read_text())
+    # The owner asks about one of the kit's rules, and runs one of its hook groups, on their own account too.
+    owners_rule, owners_group = "Bash(eval *)", settings["hooks"]["SessionStart"][0]
+    settings["permissions"]["ask"].append(owners_rule)
+    settings["hooks"]["SessionStart"].append(owners_group)
+    settings_file.write_text(json.dumps(settings, indent=2) + "\n")
+    marketplaces_file = Path(install_environ["HOME"]) / ".claude-test" / "plugins" / "known_marketplaces.json"
+    uninstall_command = ["uninstall", "--project", str(installed_host_project)]
+    marketplaces_file.chmod(0o444)
+    try:
+        first_run = run_helm_kit(uninstall_command, install_environ, released_kit)
+    finally:
+        marketplaces_file.chmod(0o644)
+    assert first_run.exit_code == 1 and str(marketplaces_file) in first_run.text, first_run.text
+    second_run = run_helm_kit(uninstall_command, install_environ, released_kit)
+    assert second_run.exit_code == 0, second_run.text
+    # A file the kit created is removed once it is empty, so no file means the owner's entries went too.
+    settings_left = json.loads(settings_file.read_text()) if settings_file.is_file() else {}
+    assert settings_left == {"hooks": {"SessionStart": [owners_group]}, "permissions": {"ask": [owners_rule]}}
+
+
 def no_memory(project: Path, environ: dict[str, str]) -> None:
     pass
 

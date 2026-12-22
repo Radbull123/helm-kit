@@ -353,7 +353,7 @@ The same three commands, with your clone as the project: `helm-kit install --pro
 
 ## Upgrade, rollback, uninstall, status
 
-Each of these needs `--project <path>`. It is never taken from the current folder. An empty `--project ""` is refused the same way. `./helm-kit` in the clone runs each of them the same way. To bring a project a newer release, run `git pull` in the clone, then `helm-kit upgrade --project <path>`. Before `helm-kit upgrade` to a release that runs the Control Plane in Docker, update the kit clone first (`git -C <kit clone> pull`): an older helm-kit requires `control_plane/src/harness_control_plane/serve_check.py` in every release, so it refuses that release with "release <tag> has no …serve_check.py" and does not say why.
+Each of these needs `--project <path>`. It is never taken from the current folder. An empty `--project ""` is refused the same way. `./helm-kit` in the clone runs each of them the same way. To bring a project a newer release, run `git pull` in the clone, then `helm-kit upgrade --project <path>`. Before `helm-kit upgrade` to a release that runs the Control Plane in Docker or that wires ask rules, update the kit clone first (`git -C <kit clone> pull`). An older helm-kit requires `control_plane/src/harness_control_plane/serve_check.py` in every release, so it refuses a Docker release with "release <tag> has no …serve_check.py"; and it does not know the ask rules, so it refuses a release that wires them with `release <tag>: kit/wiring.template.json must be one object with "hooks"…`. Neither line says to pull.
 
 | Command | Use it when |
 |---|---|
