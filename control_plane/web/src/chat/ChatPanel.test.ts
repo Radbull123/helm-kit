@@ -164,7 +164,7 @@ test('chatPanel__when_the_turn_may_have_been_written__then_the_conversation_is_r
 });
 
 function inputsDisabled(panel: VueWrapper): boolean[] {
-  return [composer(panel).disabled, buttonNamed(panel, 'New conversation').element.disabled];
+  return [composer(panel).disabled, buttonNamed(panel, 'Send').element.disabled, buttonNamed(panel, 'New conversation').element.disabled];
 }
 
 test('chatPanel__when_a_turn_is_in_flight__then_the_panel_takes_no_input_until_it_is_answered', async () => {
@@ -177,7 +177,7 @@ test('chatPanel__when_a_turn_is_in_flight__then_the_panel_takes_no_input_until_i
   held.release();
 
   await vi.waitFor(() => expect(panel.text()).not.toContain(PENDING));
-  expect([disabledWhileSending, inputsDisabled(panel)]).toEqual([[true, true], [false, false]]);
+  expect([disabledWhileSending, inputsDisabled(panel)]).toEqual([[true, true, true], [false, false, false]]);
 });
 
 test('chatPanel__when_the_record_changes_while_a_turn_is_in_flight__then_a_refusal_leaves_the_other_records_panel_alone', async () => {
