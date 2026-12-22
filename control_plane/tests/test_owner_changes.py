@@ -157,7 +157,7 @@ def test_change__when_the_real_cli_writes_it__then_memory_holds_the_status_in_on
     message = memory_git(project, git_environ, "log", "-1", "--format=%B").splitlines()
     assert (reply.status_code, reply.json().get("status"), feature["status"]) == (200, "written", "done"), reply.text
     assert memory_git(project, git_environ, "rev-list", "--count", f"{head_before}..HEAD").strip() == "1"
-    assert message[0] == f"{MODULE}: {FEATURE} status — in_progress → done"  # contract §7.2: the subject a pane write is known by
+    assert message[0] == f"{MODULE}: {FEATURE} status — in_progress → done"  # CONTRACT.md's Owner status write row: the subject a pane write is known by
     assert {"Channel: control-pane", "Status: in_progress → done", f"Record: {ROADMAP_FILE}#{FEATURE}"} <= set(message)
 
 
