@@ -133,6 +133,11 @@ DD_OUTPUT_PREFIX = "of="
 WRITING_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 HARNESS_PROGRAMS = {"harness", "harness.py"}
 FALLBACK_HELM_ONLY_COMMANDS = {"decide", "recategorise", "escalate", "answer", "verdict", "claim", "digest", "owner"}
+NUL_BYTE = b"\0"
+UNRESOLVABLE_TEXT_REFUSAL = (
+    "the command holds a NUL byte or an unpaired surrogate, which no file path can hold, so it is refused before any "
+    "path in it is read; remove that character and run it again."
+)
 SegmentTargets = Callable[[list[str]], list[str]]
 
 
@@ -468,8 +473,19 @@ def respond(reason: str | None) -> None:
         print(json.dumps(response))
 
 
+def no_path_can_hold(text: str) -> bool:
+    """Text no path can hold, a NUL byte or a surrogate the file system's encoding refuses: resolving a path made of
+    it raises, and main's last-resort handler would then let the whole call through."""
+    try:
+        return NUL_BYTE in os.fsencode(text)
+    except UnicodeEncodeError:
+        return True
+
+
 def guard_reason(tool_name: str, tool_input: dict, payload: dict, session_dir: str, root: Path,
                  other_memories: tuple[Path, ...] = ()) -> str | None:
+    if tool_name == "Bash" and no_path_can_hold(str(tool_input.get("command") or "")):
+        return UNRESOLVABLE_TEXT_REFUSAL
     targets = write_targets(tool_name, tool_input, session_dir)
     for target in targets:
         for guarded_root in (root, *other_memories):

@@ -27,6 +27,8 @@ HELM_ONLY_COMMAND = "harness decide helm --statement x"
 GUARD_MATCHER = "Write|Edit|MultiEdit|NotebookEdit|Bash"
 STATE_FOLDER = "helm-state"
 TEAM_ROLE = "team:billing"
+NUL_BYTE = "\0"
+UNPAIRED_SURROGATE = "\ud800"
 # Each but `typed plainly` hands `{command}` to another shell; the guard must judge what that shell will run.
 # A command filled in must hold no single quote: the wrappers quote it by hand.
 SHELL_WRAPPERS = {
@@ -167,6 +169,17 @@ def test_memory_record_write__when_handed_to_another_shell__then_denied_naming_t
     reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command, session_id=HELM_SESSION_ID), git_environ))
     assert (reason is not None) is (named_command is not None)
     assert named_command is None or named_command in reason
+
+
+# Observed in a scratch copy: resolving a path that holds either character raised, and the guard's last-resort handler
+# then let the whole call through, a Helm-only command in it included. Red when the refusal is deleted.
+@pytest.mark.parametrize(("character", "named"), [(NUL_BYTE, "NUL byte"), (UNPAIRED_SURROGATE, "unpaired surrogate")],
+                         ids=["a NUL byte", "an unpaired surrogate"])
+def test_bash_command__when_it_holds_a_character_no_path_can_hold__then_denied_before_any_path_is_read(hook_project, git_environ, character, named):
+    environ = {**git_environ, "HARNESS_ROLE": TEAM_ROLE}
+    command = f"echo x > notes{character}.md"
+    reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), environ))
+    assert reason is not None and named in reason
 
 
 # Red when, in a scratch copy, R3 is deleted: the 2 refused cases.
