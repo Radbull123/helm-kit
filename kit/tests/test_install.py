@@ -120,6 +120,7 @@ OWNER_SETTINGS = {
 }
 OWNER_NOTES = {"notes.md": "mine\n"}
 MODULE_FILES = ["domain/INDEX.md", "dossier.md", "progress.md", "qa.md", "roadmap.json"]
+SEED_STANDARD_PATH = "kit/memory-seed/STANDARD.md"
 SECRET_SCAN_MARKER = "# helm-kit: memory secret scan"
 # One case: the folder that must stay as it was, the options after `install`, and the whole text expected.
 RefusedCase = tuple[Path, list[str], str]
@@ -788,6 +789,16 @@ def test_install__when_modules_are_seeded__then_each_gets_its_files(host_project
     assert git_lines(memory, install_environ, "log", "-1", "--format=%s") == ["Add modules billing, search"]
 
 
+def test_install__when_modules_are_seeded__then_each_names_the_seed_standard_s_version(
+    host_project, released_kit, install_environ
+):
+    outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS, "--module", "billing=BIL")
+    assert outcome.exit_code == 0, outcome.text
+    module = host_project / MEMORY_FOLDER / "modules" / "billing"
+    assert 'schema_version: "3.10"' in (module / "dossier.md").read_text().splitlines()
+    assert json.loads((module / "roadmap.json").read_text())["schema_version"] == "3.10"
+
+
 @pytest.mark.parametrize(
     ("memory_files", "module_options", "expected_line"),
     [
@@ -816,6 +827,43 @@ def test_install__when_a_module_seed_cannot_be_used__then_refused_before_writing
     outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS, *module_options)
     assert outcome.exit_code == 2
     assert outcome.text == "refused:\n- " + expected_line.replace("{memory}", str(memory))
+    assert project_files(host_project) == before
+
+
+@pytest.mark.parametrize(
+    ("standard", "must_carry"),
+    [
+        ('# STANDARD 1\n\nschema_version: "9.9"\n', ("schema_version", "--to")),
+        ('---\nschema_version: "1"\n---\n# STANDARD 1\n', ("schema_version", "--to")),
+        ('---\nstatus: x\n---\nschema_version: "9.9"\n', ("schema_version", "--to")),
+        ('---\nschema_version: "1.7.3"\n---\n# STANDARD 1\n', ("schema_version", "--to")),
+        ('---\nschema_version: "1.8"\n# STANDARD 1\n', ("schema_version", "--to")),
+        (None, ("has no",)),
+    ],
+    ids=[
+        "no front matter",
+        "a value off MAJOR.MINOR",
+        "no schema_version before the closing fence",
+        "a value with text after MAJOR.MINOR",
+        "front matter that never closes",
+        "no STANDARD.md in the release",
+    ],
+)
+def test_install__when_the_seed_standard_gives_no_version__then_modules_are_refused_before_writing(
+    host_project, released_kit, install_environ, standard, must_carry
+):
+    files = release_files()
+    if standard is None:
+        del files[SEED_STANDARD_PATH]
+        (released_kit / SEED_STANDARD_PATH).unlink()
+    else:
+        files[SEED_STANDARD_PATH] = standard
+    tag_release(released_kit, install_environ, files, NEXT_RELEASE)
+    before = project_files(host_project)
+    outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS, "--module", "billing=BIL")
+    header, *reason_lines = outcome.text.splitlines()
+    assert (outcome.exit_code, header, len(reason_lines)) == (2, "refused:", 1)
+    assert [phrase for phrase in (SEED_STANDARD_PATH, *must_carry) if phrase not in reason_lines[0]] == []
     assert project_files(host_project) == before
 
 

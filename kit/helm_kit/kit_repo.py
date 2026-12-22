@@ -102,13 +102,13 @@ class KitRepo:
     def tree_of(self, tag: Tag) -> KitTree:
         """The tag's tree read from the object store, so nothing is written before the checks pass."""
         return read_release(
-            lambda path: self._file_of(tag, path),
+            lambda path: self.file_of(tag, path),
             lambda path: self._require_file(tag, path),
             lambda path: self._has_file(tag, path),
             f"release {tag.name}",
         )
 
-    def _file_of(self, tag: Tag, path: str) -> str:
+    def file_of(self, tag: Tag, path: str) -> str:
         """A blob read, because `git show` succeeds on a folder: a folder where a file belongs is no file."""
         shown = git(self.runner, self.root, "cat-file", "blob", f"{tag.commit}:{path}")
         if not shown.ok:
@@ -121,6 +121,6 @@ class KitRepo:
         return kind.stdout.strip() == "blob"
 
     def _require_file(self, tag: Tag, path: str) -> None:
-        """The same rule as `_file_of`, without decoding the file."""
+        """The same rule as `file_of`, without decoding the file."""
         if not self._has_file(tag, path):
             raise StepFailed(f"release {tag.name} has no {path}")

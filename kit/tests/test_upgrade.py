@@ -23,6 +23,7 @@ from kit.tests.helm_kit_runs import (
     INSTALL_OPTIONS,
     NEXT_RELEASE,
     RELEASE_PYPROJECT,
+    SEED_STANDARD,
     THIRD_RELEASE,
     WORKSPACE_TABLE,
     CommandOutcome,
@@ -46,6 +47,7 @@ WEB = Path("harness") / "control_plane" / "web"
 OTHER_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start-two"}]}]}
 # The two commits an upgrade leaves in the memory when it is undone after its STANDARD update, newest first.
 UNDONE_STANDARD_COMMITS = ["Update the STANDARD files", "Update the STANDARD files"]
+# No front matter, so no version: installing it without --module shows that only --module needs the seed's version.
 SECOND_STANDARD = release_files(standard="# STANDARD 2\n")
 THIRD_STANDARD = release_files(standard="# STANDARD 3\n")
 
@@ -189,7 +191,7 @@ def test_upgrade__when_doctor_finds_more_problems__then_it_is_undone(
     assert harness_head(project, install_environ) == first
     assert (project / ".harness" / "install.json").read_bytes() == record_before
     assert (project / ".claude" / "settings.local.json").read_bytes() == settings_before
-    assert (project / "helm-memory" / "STANDARD.md").read_text() == "# STANDARD 1\n"
+    assert (project / "helm-memory" / "STANDARD.md").read_text() == SEED_STANDARD
     # The undo restores the file by a commit of its own, so the history keeps the way forward and the way back.
     assert memory_history(project, install_environ) == [*UNDONE_STANDARD_COMMITS, *history_before]
 
@@ -457,7 +459,7 @@ def test_upgrade__when_interrupted_during_a_step__then_what_it_wrote_is_undone_a
     assert harness_head(project, install_environ) == first
     assert (project / ".harness" / "install.json").read_bytes() == record_before
     assert (project / ".claude" / "settings.local.json").read_bytes() == settings_before
-    assert (project / "helm-memory" / "STANDARD.md").read_text() == "# STANDARD 1\n"
+    assert (project / "helm-memory" / "STANDARD.md").read_text() == SEED_STANDARD
     # What the interrupt does not undo: the memory's history keeps the way forward and the way back.
     assert memory_history(project, install_environ) == [*UNDONE_STANDARD_COMMITS, *history_before]
 
