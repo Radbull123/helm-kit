@@ -214,9 +214,12 @@ def test_chat_turn__when_its_form_holds_a_field_a_turn_does_not_take__then_it_is
     assert (reply.status_code, reply.json().get("reason"), agent.turns, runner.calls) == (400, "form", [], [])
 
 
-KEY_HELD = "key-held"
-# A git first on PATH that notes each call's words, marked when the owner key reached it, then runs the real git.
-KEY_NOTING_GIT = '#!/bin/sh\necho "${{{key}:+key-held}} $*" >> {calls}\nexec {real_git} "$@"\n'
+# A git first on PATH that notes each command, marks the server's variables it got and a missing HOME, then runs the real git.
+NOTING_GIT = """#!/bin/sh
+[ -n "$HOME" ] || no_home=" no-home"
+echo "$3${{{key}:+ key}}${{SOME_SERVER_VARIABLE:+ variable}}$no_home" >> {calls}
+exec {real_git} "$@"
+"""
 
 
 def test_chat__when_the_record_has_conversations_in_head__then_the_read_shows_the_newest_and_the_next_turn_carries_it(
@@ -251,26 +254,29 @@ def test_chat__when_a_conversation_file_is_on_disk_but_not_in_head__then_it_is_n
     assert (shown, continued.status_code, continued.json().get("reason"), agent.turns, runner.calls) == (None, 400, "form", [], [])
 
 
-def test_chat_read__when_the_api_s_process_holds_the_owner_key__then_its_git_reads_of_head_run_without_it(
+def test_memory_reads__when_the_server_holds_variables_of_its_own__then_the_git_that_reads_the_memory_gets_none_of_them(
     owner_project, git_environ, tmp_path, monkeypatch
 ):
     turn_on(owner_project)
+    commit_memory_file(owner_project, git_environ, f"modules/{ROADMAP['module']}/roadmap.json", json.dumps(ROADMAP), "a task")
     commit_conversation(owner_project, git_environ, OWNER_QUESTION, EARLIER_STAMP, EARLIER_CONVERSATION)
     calls = tmp_path / "git-calls"
     real_git = shutil.which("git")
     assert real_git is not None, "git is not on this machine's PATH"
     shim = tmp_path / "shim" / "git"
     shim.parent.mkdir()
-    shim.write_text(KEY_NOTING_GIT.format(key=KEY_NAME, calls=shlex.quote(str(calls)), real_git=shlex.quote(real_git)))
+    shim.write_text(NOTING_GIT.format(key=KEY_NAME, calls=shlex.quote(str(calls)), real_git=shlex.quote(real_git)))
     shim.chmod(EXECUTABLE_MODE)
     monkeypatch.setenv("PATH", f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("SOME_SERVER_VARIABLE", "from the server's environment")
     clock = MovableClock()
 
-    shown = chat_page(chat_app(owner_project, ScriptedAgent(), clock=clock), clock).read(OWNER_QUESTION).json()["conversation"] or {}
+    page = chat_page(chat_app(owner_project, ScriptedAgent(), clock=clock), clock)
+    task, conversation = page.client.get(f"/api/tasks/{A_FEATURE}").json(), page.read(OWNER_QUESTION).json()["conversation"]
 
-    chat_reads = [line for line in calls.read_text().splitlines() if "conversations/" in line] if calls.exists() else []
-    assert (shown.get("path"), bool(chat_reads), [line for line in chat_reads if line.startswith(KEY_HELD)]) == (
-        f"conversations/{OWNER_QUESTION}/{EARLIER_STAMP}.md", True, [])
+    noted = calls.read_text().splitlines() if calls.exists() else []
+    assert (task["created_source"], conversation["text"]) == ("git", EARLIER_CONVERSATION)
+    assert (bool(noted), [call for call in noted if " " in call]) == (True, [])
 
 
 CONVERSATION_LIMIT, BLOCK_LIMIT = 262_144, 65_536  # written out, so a changed constant in the code goes red here
