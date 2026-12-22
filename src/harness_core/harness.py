@@ -485,7 +485,6 @@ COMMENT_REASON = "A comment in the record's history; it decides nothing (STANDAR
 COMMENT_ADDED = "{record_id}: comment added to its history"
 ROLE_ENV = "HARNESS_ROLE"
 TEAM_ROLE_PREFIX = "team:"
-HELM_SESSION_FILE_NAME = "helm-session-id"
 SHORT_SESSION_ID_LENGTH = 8
 CONVERSATION_KIND = "conversation"
 CONVERSATION_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
@@ -551,10 +550,11 @@ def default_author() -> str:
 
 def is_helm_session(session_id: str) -> bool:
     """Whether this is the session whose full id the project's role file holds, the rule the hooks know Helm by."""
-    if not session_id or PROJECT.state_dir is None:
+    id_file = helm_session_file() if session_id else None
+    if id_file is None:
         return False
     try:
-        return (PROJECT.state_dir / HELM_SESSION_FILE_NAME).read_text().strip() == session_id
+        return id_file.read_text().strip() == session_id
     except (OSError, ValueError):
         return False
 
