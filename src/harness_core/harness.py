@@ -6104,8 +6104,8 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
 
 
 # ---------------------------------------------------------------- record thread
-# What `conversations/<record id>/` holds of one record: the owner's chats, one file each, and `thread.jsonl`, its comments and
-# status lines. It says which records may have a history, builds the change that adds an entry and reads a page of all of it; who commits is the caller's.
+# What `conversations/<record id>/` holds of one record: the owner's chats, one file each, and `thread.jsonl`, its comments.
+# It says which records may have a history, builds the change that adds an entry and reads a page of all of it; who commits is the caller's.
 
 CONVERSATION_FILE_NAME = re.compile(r"(([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z)\.md")  # a chat, named by the second it started in
 CHAT_ID_FORM = r"chat:\1"
@@ -6199,7 +6199,7 @@ def require_record(memory: Memory, record_id: str) -> list[str]:
         if id_pattern.fullmatch(record_id):
             try:
                 record = find(record_id)
-            except ValueError as failure:
+            except (OSError, ValueError) as failure:
                 raise refuse(UNREADABLE_RECORD.format(record_id=record_id, failure=failure)) from None
             if record is not None:
                 return record_modules(record)
@@ -8127,7 +8127,7 @@ def build_parser() -> argparse.ArgumentParser:
     converse_clear_cmd = commands.add_parser(CLEAR_COMMAND, help="clear what a killed owner converse left of a conversation write in the working tree of the memory, as harness doctor names it; commits nothing")
     converse_clear_cmd.add_argument("record", help="the Q-<team>-nnnn, E-nnnn or D-… whose conversation write was killed")
 
-    thread_cmd = commands.add_parser(THREAD_COMMAND, help="a record's history: its comments, its feature's status changes and the owner's chats with it")
+    thread_cmd = commands.add_parser(THREAD_COMMAND, help="a record's history: its comments and the owner's chats with it")
     thread_actions = thread_cmd.add_subparsers(dest="thread_action", required=True)
     thread_add_cmd = thread_actions.add_parser(THREAD_ADD, help="add one comment to a record's history, one commit; a comment decides nothing")
     thread_add_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")

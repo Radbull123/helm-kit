@@ -248,16 +248,25 @@ def commit_bad_byte(project: Path, environ: Mapping[str, str], path: str) -> Non
 FAILING_LISTING = '[ "$3" = "ls-tree" ] && echo "fatal: the stand-in git cannot read HEAD" >&2 && exit 128'
 
 
-@pytest.mark.parametrize(("files", "shim_body", "not_text", "named"), [
-    pytest.param({THREAD: thread_line(1) + "<<<<<<< HEAD\n"}, "", False, (THREAD, "a line that is not an entry", "from git history"), id="a line that is no entry"),
-    pytest.param({RECORD_FILES[QUESTION_ID]: "---\nid: Q-billing-0001\nno closing line\n"}, "", False, (QUESTION_ID, "cannot be read", "fix it by hand"), id="a malformed record"),
-    pytest.param({}, "", True, (THREAD, "cannot be read", "not UTF-8 text", "from git history"), id="a byte no text holds"),
-    pytest.param({}, FAILING_LISTING, False, ("git could not read", "the stand-in git cannot read HEAD", "try again"), id="git cannot read HEAD"),
+def bad_byte_in_the_thread(project: Path, environ: Mapping[str, str]) -> None:
+    commit_bad_byte(project, environ, THREAD)
+
+
+def record_nobody_may_read(project: Path, environ: Mapping[str, str]) -> None:
+    (memory_of(project) / RECORD_FILES[QUESTION_ID]).chmod(0)
+
+
+@pytest.mark.parametrize(("files", "shim_body", "damage", "named"), [
+    pytest.param({THREAD: thread_line(1) + "<<<<<<< HEAD\n"}, "", None, (THREAD, "a line that is not an entry", "from git history"), id="a line that is no entry"),
+    pytest.param({RECORD_FILES[QUESTION_ID]: "---\nid: Q-billing-0001\nno closing line\n"}, "", None, (QUESTION_ID, "cannot be read", "fix it by hand"), id="a malformed record"),
+    pytest.param({}, "", record_nobody_may_read, (QUESTION_ID, f"{QUESTION_ID}.md", "cannot be read", "Permission denied"), id="a record nobody may read"),
+    pytest.param({}, "", bad_byte_in_the_thread, (THREAD, "cannot be read", "not UTF-8 text", "from git history"), id="a byte no text holds"),
+    pytest.param({}, FAILING_LISTING, None, ("git could not read", "the stand-in git cannot read HEAD", "try again"), id="git cannot read HEAD"),
 ])
-def test_thread_show__when_the_history_cannot_be_read__then_it_is_refused_naming_the_fix(tmp_path, git_environ, files, shim_body, not_text, named):
+def test_thread_show__when_the_history_cannot_be_read__then_it_is_refused_naming_the_fix(tmp_path, git_environ, files, shim_body, damage, named):
     project = thread_project(tmp_path / "memory", git_environ, files)
-    if not_text:
-        commit_bad_byte(project, git_environ, THREAD)
+    if damage:
+        damage(project, git_environ)
     shim = git_shim(tmp_path / "shim", git_environ, shim_body)
 
     refused = run_harness(project, with_path_first(git_environ, shim), ["thread", "show", QUESTION_ID])
