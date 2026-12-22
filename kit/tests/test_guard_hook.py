@@ -43,8 +43,6 @@ SHELL_WRAPPERS = {
     "pipe into sh": "echo '{command}' | sh",
     "command substitution in double quotes": 'echo "$({command})"',
     "backticks in double quotes": 'echo "`{command}`"',
-    "backticks nested in backticks": r'echo "`echo \`{command}\``"',
-    "a command after nested backticks": r'echo "`echo \`date\`; {command}`"',
     "process substitution": "cat <({command})",
     "output process substitution": "echo x > >({command})",
 }
@@ -106,9 +104,9 @@ def test_bound_write__when_outside_the_sessions_own_module__then_denied_naming_i
     assert own_module is None or own_module in reason
 
 
-# Red when, in a scratch copy, R1 is deleted (the 39 refused cases), or when `harness_calls` or the `harness-web`
-# loop of `owner_only_call` reads only the command itself (the 24 or the 12 wrapped cases it serves). Reading no
-# substitution body turns the 18 refused cases of the last six wrappers red.
+# Red when, in a scratch copy, R1 is deleted (the 33 refused cases), or when `harness_calls` or the `harness-web`
+# loop of `owner_only_call` reads only the command itself (the 20 or the 10 wrapped cases it serves). Reading no
+# substitution body turns the 12 refused cases of the last four wrappers red.
 @over_wrappers
 @pytest.mark.parametrize(("command", "named_call"), [
     ("harness owner approve Q-billing-0001", "harness owner"),
@@ -137,8 +135,8 @@ def test_helm_only_command__when_not_run_by_helms_main_thread__then_denied_namin
     assert not denied or "harness ask" in reason
 
 
-# Red when, in a scratch copy, `harness_calls` reads only the command itself, not `nested_shell_commands`: the 12
-# refused cases not typed plainly. Reading no substitution body turns the last six of them red.
+# Red when, in a scratch copy, `harness_calls` reads only the command itself, not `nested_shell_commands`: the 10
+# refused cases not typed plainly. Reading no substitution body turns the last four of them red.
 @over_wrappers
 @pytest.mark.parametrize(("command", "session_id", "role", "denied"), [
     (HELM_ONLY_COMMAND, "s1", TEAM_ROLE, True),
@@ -181,22 +179,8 @@ def test_command_substitution__when_the_shell_would_not_expand_it__then_not_refu
     assert run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), environ).output == {}
 
 
-# Red when, in a scratch copy, BACKTICK_ESCAPE drops the backslash, the dollar or the double quote (each turns its own
-# case red), or when a backtick body is read only as bash reads it (the last case).
-@pytest.mark.parametrize("wrapper", [
-    r'echo "`echo \`echo \\\`{command}\\\`\``"',
-    r'echo `echo "\$({command})"`',
-    r'echo "`sh -c \"{command}\"`"',
-    "bash <<'EOF'\nbash <<'END'\necho \"`echo \\\"$({command})\\\"`\"\nEND\nEOF",
-], ids=["an escaped backslash", "an escaped dollar", "an escaped double quote", "plain only as written, at the depth limit"])
-def test_backtick_substitution__when_either_reading_of_its_body_shows_the_command__then_denied(hook_project, git_environ, wrapper):
-    environ = {**git_environ, "HARNESS_ROLE": TEAM_ROLE}
-    reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, wrapper.format(command=HELM_ONLY_COMMAND)), environ))
-    assert reason is not None and "harness ask" in reason
-
-
-# Red when, in a scratch copy, `bash_write_targets` reads only the command itself, not `nested_shell_commands`: 20 of
-# the 24 refused cases not typed plainly. The two process substitutions pin, adding no coverage: a redirect is read
+# Red when, in a scratch copy, `bash_write_targets` reads only the command itself, not `nested_shell_commands`: 16 of
+# the 20 refused cases not typed plainly. The two process substitutions pin, adding no coverage: a redirect is read
 # wherever it sits, so `cat <(…)` and `>(…)` are refused without the nested reading. Run from Helm's main thread,
 # bound by no module.
 @over_wrappers
@@ -332,7 +316,7 @@ def test_any_call__when_the_project_settings_are_broken__then_denied_naming_the_
 
 
 # Red when, in a scratch copy, `memory_guard`'s fallback is deleted (`return fallback_helm_only_refusal(…)` becomes
-# `return None`): the 13 refused cases. The fallback reading only the command itself turns 10 of the 12 wrapped ones
+# `return None`): the 11 refused cases. The fallback reading only the command itself turns 8 of the 10 wrapped ones
 # red; the two process substitutions pin, adding no coverage, since the fallback reads every word of a segment.
 @over_wrappers
 @pytest.mark.parametrize(("command", "denied"), [

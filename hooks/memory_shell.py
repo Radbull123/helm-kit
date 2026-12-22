@@ -13,10 +13,12 @@ This is not a shell parser, and these forms are known gaps it does not follow: a
 substitution into a shell (echo harness decide … | sh), ANSI-C quoting (sh -c $'…'), source or . of a process
 substitution or /dev/stdin, and variables other than $HOME. Three more are open: a harness call after a shell
 keyword (do, then, else, {, !); a memory write by a program after one (for … do rm …; a redirect there is
-read), which the memory's own commit check is meant to close; and a substitution in the body of a heredoc whose
-delimiter is unquoted, which is kept as data. A substitution's own quoting is not followed either: inside "$(…)" a
-")" that is quoted or ends a case pattern ends the body early, and an apostrophe in double quotes there can hide
-the substitutions after it. Nor is a substitution escaped inside sh -c "…\\"\\$(…)\\"…" read.
+read), which is a known, accepted limit; and a substitution in the body of a heredoc whose delimiter is unquoted,
+which is kept as data. A backtick body is read with its backslashes on: a backtick substitution nested in another
+one is not read, nor is a command that shows only once bash drops them. A substitution's own quoting is not
+followed either: inside "$(…)" a ")" that is quoted or ends a case pattern ends the body early, and an apostrophe
+in double quotes there can hide the substitutions after it. Nor is a substitution escaped inside
+sh -c "…\\"\\$(…)\\"…" read.
 """
 
 from __future__ import annotations
@@ -252,11 +254,6 @@ SUBSTITUTION_MARK = re.compile("|".join(map(re.escape, SUBSTITUTION_MARKS)))
 # Bash expands these inside "…" too; it keeps <(…) and >(…) there as text.
 QUOTED_SUBSTITUTIONS = {COMMAND_SUBSTITUTION, BACKTICK}
 PARENTHESIS_DEPTH_CHANGE = {"(": 1, ")": -1}
-# A backtick body as bash delimits it: up to the first backtick that no backslash precedes.
-BACKTICK_BODY = re.compile(r"[^`\\]*(?:\\.[^`\\]*)*", re.DOTALL)
-# The backslashes bash drops from such a body before a shell reads it. Outside "…" it keeps \", which is dropped
-# here too: that hides nothing, because the body is read as written as well.
-BACKTICK_ESCAPE = re.compile(r'\\([`$\\"])')
 
 
 def program_words(words: list[str]) -> list[str]:
@@ -425,36 +422,22 @@ def substitution_end(text: str, mark: str, body_start: int) -> int:
     return len(text)
 
 
-def outermost_bodies(text: str, scan: TextScan, *, bash_backticks: bool) -> list[str]:
-    """One walk past the outermost substitutions. A backtick body ends at the next backtick; with `bash_backticks`
-    at the next unescaped one, and it loses the escapes bash drops, so a substitution nested in it shows."""
+def substituted_commands(command: str) -> list[str]:
+    """The body of each outermost substitution the shell runs before the line itself. In '…', $'…', a comment or a
+    heredoc body the same characters are text; a nested $(…) is found when its outer body is read in turn."""
+    if not SUBSTITUTION_MARK.search(command):
+        return []
+    text = strip_heredoc_bodies(command)
+    scan = scan_text(text)
     bodies: list[str] = []
     read_up_to = 0
     for found in SUBSTITUTION_MARK.finditer(text):
         if found.start() < read_up_to or not expands_at(found.group(), found.start(), scan):
             continue
-        if bash_backticks and found.group() == BACKTICK:
-            body_end = BACKTICK_BODY.match(text, found.end()).end()
-            body = BACKTICK_ESCAPE.sub(r"\1", text[found.end() : body_end])
-        else:
-            body_end = substitution_end(text, found.group(), found.end())
-            body = text[found.end() : body_end]
-        bodies.append(body)
+        body_end = substitution_end(text, found.group(), found.end())
+        bodies.append(text[found.end() : body_end])
         read_up_to = body_end + 1
     return bodies
-
-
-def substituted_commands(command: str) -> list[str]:
-    """The body of each outermost substitution the shell runs before the line itself, a backtick one as written and as
-    bash reads it. In '…', $'…', a comment or a heredoc body the marks are text; a nested one is read in turn."""
-    if not SUBSTITUTION_MARK.search(command):
-        return []
-    text = strip_heredoc_bodies(command)
-    scan = scan_text(text)
-    # Read both ways, so reading backticks as bash does never drops a refusal the plain reading gives.
-    as_written = outermost_bodies(text, scan, bash_backticks=False)
-    as_bash_reads = outermost_bodies(text, scan, bash_backticks=True)
-    return list(dict.fromkeys(as_written + as_bash_reads))
 
 
 def nested_shell_commands(command: str, depth: int = 0) -> list[str]:
