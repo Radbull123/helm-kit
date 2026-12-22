@@ -84,9 +84,21 @@ When the session start context says "Automatic compaction under the hand-off rul
 - A correction wins. Work to the new decision, even when `decision_refs` still lists the old one. Do not edit `decision_refs` by hand: list it under To record.
 - Each new `answered` or `corrected` file gets its `qa.md` block through the CLI, never by hand: `harness qa <m> <Q-id or old D-id>`.
 - A feature status change (`pending → in_progress`, `→ blocked`) goes through the CLI only: `harness feature <m> <id> --status <status>`. Never edit it in `roadmap.json`.
-- Then start the next feature under the naming convention.
+- Then run Plan the work as a graph below when it applies, apply the ready rule again, and start the next feature under the naming convention.
 - Every command that writes a new record (`ask`, `decide`, `recategorise`, `escalate`, `act`, `evidence`, `feature … --add`, and `verdict … no:` or `clarify:`) takes `--bottom-line "<1 to 3 sentences, at most 300 characters>"`, and the CLI refuses the write without it. Write it in the helm:bottom-line style: the verdict first, in plain words a non-native reader follows, readable without opening any other record. An open question (not one that holds a lead answer) or feature gets one later, with no decision: `ask <m> <Q-id> --question "<its text>" --bottom-line "…"` or `feature <m> <id> --bottom-line "…"`. The owner's answers and verdicts from the control plane get theirs from the CLI.
 - Questions go up the chain (§11). A worker reports its question to its lead and writes no question file. A team lead follows the `ask-desk` skill: it researches first, decides by default and records the choice, and asks Helm with `harness ask <m> … --bottom-line "…"` only a critical pivot, security or irreversible data, or an authorization. A top-level session with no lead asks the owner.
+
+## Plan the work as a graph
+Run this on a live run, before you start a feature of the iteration it concerns: when read 3's current iteration has no feature `in_progress` or `done` yet (you are taking it up), and whenever you add features. The graph says what may run together; the three runs of The lead's loop say how much of it does.
+
+- For each open feature, ask what it cannot start without: another feature's code, schema or result. Only that is an edge. Shared files, a shared reviewer or a preferred order are not; `priority` orders those.
+- Two features you checked and found independent, though they look related (same files, same goal), are a parallel pair: name it once, on the feature you add, else on the later one in `roadmap.json`. Features with no edge already run together; record nothing for them.
+- Links read 3 already shows stand. Record only what is missing, through the CLI, never in `roadmap.json`:
+  - A feature you add carries its links: `harness feature <m> next --add --iteration <it> --title "…" --depends-on <ids> --parallel-with <ids> --why "<what it waits for, or why the pair is independent>"`.
+  - An existing feature's links change only under a live decision that names it. Cite one if it exists and covers the link (`harness search <id> --module <m>`). If none does, ask Helm (`ask-desk` 2c: a link is an exception, because the CLI takes it only under a decision), one question for the pass, naming every feature whose links change: `harness ask <m> --question "…" --priority P2 --category process --would-do "<each edge, its feature ids and reason>" [--blocks <the features that would wait>]`. Once a decision names the feature: `harness feature <m> <id> --depends-on <ids> --parallel-with <ids> --decision <D-id> --why "<the reason>"`. Pass only the flag that changes; a list you pass replaces the old one, so give it whole.
+- Never run `harness decide`: only Helm writes decisions.
+- Work that waits on another module is no edge here (the CLI knows only this module's ids): it is an external wait, named under `Blockers:` or asked through `ask-desk`.
+- A refusal (an unknown or repeated id, a cycle, a feature parallel with itself) means the graph is wrong: fix the graph, never the file.
 
 ## How a lead works
 These hold for every lead, in every module, for the whole session. Nobody has to remind you.
@@ -107,13 +119,13 @@ These hold for every lead, in every module, for the whole session. Nobody has to
 These hold for every lead, for the whole session.
 
 - **One loop per lead session.** Run all your module work under one self-paced loop, whatever feature its prompt names. Never start a second `/loop` while one runs in this session.
-  - With a feature run to start or resume: `/loop /helm:ai-development-workflow <feature>`. With none: `/loop /helm:team-start <m>`; its first tick is the start (the five reads and the report); each later tick reads 3 and 4 and applies the ready rule, then runs Each tick below.
-  - Several feature runs may be in flight in one loop. Each keeps its own `run.md`, and the workflow names each worker `<stage>-<ID>`, so a `SendMessage` reaches only its own run's worker.
+  - With a feature run to start or resume: `/loop /helm:ai-development-workflow <feature>`. With none: `/loop /helm:team-start <m>`; its first tick is the start (the five reads and the report); each later tick reads 3 and 4, runs Plan the work as a graph when it applies, applies the ready rule, then runs Each tick below.
+  - Up to three feature runs work at once; a `waiting` run stays in flight and does not count. When one finishes or waits, the ready rule picks the next. Each keeps its own `run.md`, and the workflow names each worker `<stage>-<ID>`, so a `SendMessage` reaches only its own run's worker.
   - A **tick** is any turn of the loop: a scheduled wakeup, or a message.
 - **Permission class.** Helm and every lead run in the same permission class: all prompting (default, `acceptEdits`, auto, `dontAsk`), or all bypassing. Otherwise each sets `crossSessionInbound: accept` in its own settings. With no value set, Claude Code holds a message from the other class until the owner approves it, and Helm's wake would not start your loop without owner action. The kit writes no such setting; it is the owner's choice.
 - **Each tick.** Look at `outbox/<m>/` first (`ask-desk` §4). Then work the first unblocked item in scope, in this order:
   1. a feature run in flight that is not `waiting`;
-  2. another ready feature, by the ready rule (its own run);
+  2. another ready feature, by the ready rule after Plan the work as a graph when it applies (its own run), while fewer than three runs are working;
   3. review, fixes, tests, docs, evidence and `qa` blocks still owed;
   4. a progress block still owed (one the last loop stop or session end did not write);
   5. research for an upcoming feature;
