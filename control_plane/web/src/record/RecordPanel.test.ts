@@ -54,19 +54,21 @@ test.each<[string, RecordReply, readonly string[] | null, string | null]>([
     .toEqual([named === null ? [] : [[]], context]);
 });
 
-const BOTTOM_LINE = 'Number invoices per year; the count restarts each January.';
+const NAMED_DECISION = { kind: 'decision', id: 'D-billing-9105' } as const;
+const BOTTOM_LINE = `Number invoices per year, as ${NAMED_DECISION.id} says; the count restarts each January.`;
 
 test('recordPanel__when_the_record_has_a_bottom_line__then_it_shows_once_in_a_summary_block_right_under_the_title', async () => {
   const router = createAppRouter(createMemoryHistory());
   await router.push('/');
   // An escalation, whose rail lists every field it does not hide.
-  const record = reply('escalation', { bottom_line: BOTTOM_LINE });
+  const record = reply('escalation', { bottom_line: BOTTOM_LINE }, { mentions: [NAMED_DECISION] });
 
   const wrapper = mount(RecordPanel, { props: { reply: record, linking: NO_PR_LINKS }, global: { plugins: [router] } });
   const underTitle = wrapper.get('h1').element.nextElementSibling;
+  const linked = wrapper.findAll(`${SUMMARY_BLOCK} a`).map((link) => link.attributes('href'));
 
-  expect([underTitle?.matches(SUMMARY_BLOCK), underTitle?.textContent, wrapper.text().split(BOTTOM_LINE).length - 1])
-    .toEqual([true, `Summary${BOTTOM_LINE}`, 1]);
+  expect([underTitle?.matches(SUMMARY_BLOCK), underTitle?.textContent, wrapper.text().split(BOTTOM_LINE).length - 1, linked])
+    .toEqual([true, `Summary${BOTTOM_LINE}`, 1, ['/decisions/D-billing-9105']]);
 });
 
 test.each<[string, RecordReply]>([

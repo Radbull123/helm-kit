@@ -19,7 +19,7 @@ export const KIND_LABELS = {
 } as const satisfies Record<RecordKind, string>;
 // The folder a question sits in, in the words main's pages used.
 const PLACE_LABELS: Readonly<Record<string, string>> = { inbox: 'open', processing: 'claimed by Helm', archive: 'closed' };
-export const BOTTOM_LINE_FIELD = 'bottom_line';
+const BOTTOM_LINE_FIELD = 'bottom_line';
 export const SUMMARY_LABEL = 'Summary';
 // What the generic rail leaves out: ids, provenance, the time "Recorded" shows, the status the record's pill already shows as the server decides it,
 // and the bottom line the Summary block shows.
