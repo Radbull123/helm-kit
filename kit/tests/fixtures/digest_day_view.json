@@ -1,0 +1,22 @@
+{
+  "day": "2026-11-06", "since": "2026-11-06",
+  "title": "Friday 6 November: 2 decisions, one waits for your ok",
+  "summary": "Invoices now go out by email. One naming rule waits for you.",
+  "counts": {"waits": 1, "decisions": 2, "open_escalations": 0, "merges": 1},
+  "waiting": [{"id": "D-CTO-9001", "title": "Number invoices per year", "line": "Helm chose yearly numbers, from your rule on receipts.",
+               "question": "Q-billing-9001", "precedents": ["D-T-9001"], "marker": "[inferred: D-T-9001]"}],
+  "decisions": [{"id": "D-CTO-9001", "line": "Helm chose yearly numbers, from your rule on receipts."},
+                {"id": "D-T-9002", "line": "Send invoices by email."}],
+  "moves": {
+    "done": [{"id": "BIL-901", "title": "Send invoices by email", "from_status": "in_progress", "to_status": "done",
+              "merges": [{"number": 12, "url": "https://github.com/example/billing/pull/12"}], "next": "BIL-902 can start"}],
+    "started": [],
+    "new_and_retired": [{"id": "BIL-903", "title": "Archive old invoices", "from_status": "new", "to_status": "pending", "merges": [], "next": null}]},
+  "next": [{"lead": "Billing", "feature": "BIL-902", "title": "Remind late payers"}],
+  "write_check": {"channels": [{"channel": "helm-chat", "count": 1}, {"channel": "control-pane", "count": 1}, {"channel": "other (flagged)", "count": 2}],
+                  "flagged": ["D-T-9002", "E-9001"]},
+  "details": [{"id": "D-T-9003", "kind": "decision", "channel": "helm-chat", "words": "Keep the old layout.", "commit": "a1b2c3d4e"},
+              {"id": "D-T-9002", "kind": "decision", "channel": "other (flagged)", "words": "Send invoices by email.", "commit": "b2c3d4e5f"},
+              {"id": "Q-billing-9001", "kind": "conversation", "channel": "control-pane", "words": "3 turn(s)", "commit": "c3d4e5f6a"},
+              {"id": "E-9001", "kind": "conversation", "channel": "other (flagged)", "words": "", "commit": "d4e5f6a7b"}]
+}
