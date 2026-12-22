@@ -38,8 +38,13 @@ const unkept = ref<string>();
 const open = ref(localStorage.getItem(OPEN_KEY) === OPEN);
 watch(open, (isOpen) => localStorage.setItem(OPEN_KEY, isOpen ? OPEN : CLOSED));
 const bound = ref<string>();
-// A conversation is started for the record the owner is on: a press for one record does not carry to the next.
-watch(bound, () => { startNew.value = false; });
+// What the owner pressed, what was refused and the words written all belong to one record, so none of it carries to the next.
+watch(bound, () => {
+  startNew.value = false;
+  refusal.value = undefined;
+  unkept.value = undefined;
+  words.value = '';
+});
 
 // A list screen keeps the record opened last, so the owner can look something up and go on talking about it.
 watch(() => route.params, (params) => {

@@ -194,6 +194,19 @@ test('chatPanel__when_the_owner_opens_another_record_and_its_read_is_still_loadi
   held.release();
 });
 
+test('chatPanel__when_a_refusal_landed_and_the_owner_opens_another_record__then_its_panel_has_no_alert_no_unkept_reply_and_an_empty_box', async () => {
+  const { router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: NOT_WRITTEN });
+  await sendWords(panel);
+  await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
+  scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [CHAT_READ]: chatOn(null) });
+
+  await router.push(`/questions/${QUESTION_Y}`);
+  await vi.waitFor(() => expect(panel.text()).not.toContain('Shall we email invoices?'));
+  await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
+
+  expect([panel.find('[role="alert"]').exists(), panel.text().includes('Not kept'), composer(panel).value]).toEqual([false, false, '']);
+});
+
 const CHAT_SWITCH_READ = 'GET /api/owner/chat';
 const RECORD_PATH = `/questions/${QUESTION_X}`;
 const SETTINGS_FILE = '/home/owner/project/.harness/state/harness-web.json';
