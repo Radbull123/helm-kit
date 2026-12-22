@@ -33,7 +33,7 @@ const problemLine = computed(() => (problem.value?.kind === 'server-down'
         <span v-if="entry.entry_kind !== 'comment'">{{ entry.entry_kind }}</span>
         <span>{{ readTime(entry.at) }}</span>
       </div>
-      <p class="mt-1 whitespace-pre-wrap wrap-anywhere">{{ entry.text }}</p>
+      <p class="mt-1 max-w-[76ch] whitespace-pre-wrap wrap-anywhere">{{ entry.text }}</p>
     </article>
   </section>
 </template>
