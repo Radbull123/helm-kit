@@ -3,7 +3,8 @@ import { enableAutoUnmount, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ThreadEntry, ThreadPage } from '../api/resources';
 import Page from '../components/Page.vue';
-import { buttonNamed, LOCKED, ok, OWNER_PLACE, paramsSentTo, screenSetup, scriptApi, WRITES_ON, type ScriptedReply } from '../owner/screenRuns';
+import { readTime } from '../frame';
+import { buttonNamed, LOCKED, NO_ANSWER, ok, OWNER_PLACE, paramsSentTo, screenSetup, scriptApi, WRITES_ON, type ScriptedReply } from '../owner/screenRuns';
 import { reply } from '../record/replyFixtures';
 import RecordScreen from '../screens/RecordScreen.vue';
 
@@ -14,11 +15,13 @@ const THREAD_READ = 'GET /api/records/{record_id}/thread';
 const BLOCK = 'section[aria-label="Comments"]';
 const UNREAD = 'The comments could not be read. Reload the page to try again.';
 const NONE_YET = 'No comments yet.';
+const SERVER_DOWN_WORDS = 'server is not answering';
+const WRITTEN_AT = '2026-12-21T10:14:26Z';
 const CRASHED: ScriptedReply = { status: 500, body: { type: 'about:blank', title: 'Internal Server Error', status: 500 } };
 
 function notes(first: number, last: number): ThreadEntry[] {
   return Array.from({ length: last - first + 1 }, (_, index) => ({
-    id: `e${first + index}`, at: '2026-12-21T10:14:26Z', author: { kind: 'owner' as const, label: 'Anna' }, entry_kind: 'comment',
+    id: `e${first + index}`, at: WRITTEN_AT, author: { kind: 'owner' as const, label: 'Anna' }, entry_kind: 'comment',
     text: `Note ${first + index}`,
   }));
 }
@@ -27,7 +30,8 @@ const textsOf = (first: number, last: number): string[] => notes(first, last).ma
 const shownTexts = (screen: VueWrapper): string[] => screen.findAll(`${BLOCK} article p`).map((text) => text.text());
 
 const SESSION_ENTRY: ThreadEntry = { ...notes(4, 4)[0]!, author: { kind: 'session', label: 'claude-code · 0a1b2c3d' } };
-const NEWEST = ok({ total: 23, entries: [SESSION_ENTRY, ...notes(5, 23)], older: 'e4' } satisfies ThreadPage);
+const STATUS_ENTRY: ThreadEntry = { ...notes(5, 5)[0]!, entry_kind: 'status' };
+const NEWEST = ok({ total: 23, entries: [SESSION_ENTRY, STATUS_ENTRY, ...notes(6, 23)], older: 'e4' } satisfies ThreadPage);
 const OLDER = ok({ total: 23, entries: notes(1, 3), older: null } satisfies ThreadPage);
 const EMPTY = ok({ total: 0, entries: [], older: null } satisfies ThreadPage);
 
@@ -65,10 +69,16 @@ test('recordComments__when_older_is_pressed__then_the_entries_before_join_above_
     .toEqual([[{ path, query: {} }, { path, query: { before: 'e4' } }], 0]);
 });
 
-test('recordComments__when_a_session_wrote_an_entry__then_it_carries_the_word_session', async () => {
+test('recordComments__when_entries_are_shown__then_only_a_session_s_head_says_session', async () => {
   const { screen } = await opened(pageReplies(NEWEST));
+  await vi.waitFor(() => buttonNamed(screen, 'Older'));
 
-  await vi.waitFor(() => expect(screen.get(`${BLOCK} article`).text()).toContain('session'));
+  const articles = screen.findAll(`${BLOCK} article`).slice(0, 2);  // the session's, then an owner's status entry
+
+  const heads = articles.map((article) => article.findAll('span').map((part) => part.text()));
+  const shownAt = readTime(WRITTEN_AT);  // the reader's own time zone; the format has its own tests
+  expect(heads).toEqual([['claude-code · 0a1b2c3d', 'session', shownAt], ['Anna', 'status', shownAt]]);
+  expect(articles[1]!.text()).not.toContain('session');
 });
 
 test('recordComments__when_a_record_page_is_drawn__then_the_block_is_its_last_element', async () => {
@@ -87,6 +97,10 @@ test('recordComments__when_a_thread_read_fails__then_the_block_says_it_could_not
   replies[THREAD_READ] = EMPTY;  // the sentence a failed read must not say, seen where it is true
   await queryClient.invalidateQueries();
   await vi.waitFor(() => expect(screen.get(BLOCK).text()).toContain(NONE_YET));
+  replies[THREAD_READ] = NO_ANSWER;
+  await queryClient.invalidateQueries();
+  await vi.waitFor(() => expect(screen.get(BLOCK).text()).toContain(SERVER_DOWN_WORDS));
+  expect(screen.get(BLOCK).text()).not.toContain(NONE_YET);
   replies[THREAD_READ] = NEWEST;
   await queryClient.invalidateQueries();
   await vi.waitFor(() => buttonNamed(screen, 'Older'));
