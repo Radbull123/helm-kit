@@ -202,11 +202,12 @@ OWNER_QUESTION = f"Q-{MODULE}-0001"
 WOULD_DO = "Count from the first invoice's year, because every later report agrees with it."  # QUESTION_TEXT's recommendation
 BOLD_WOULD_DO = "- **B. Count from the account's opening year.** It matches the ledger."
 OPTIONS = "## Options the team sees\n- A. Count from the first invoice's year.\n- B. Count from the account's opening year.\n\n"
+UNSPACED_OPTIONS = "## Options the team sees\n- A.Count from 2019.\n- **B.**Count from 2020.\n\n"
 
 
-def owner_memory(would_do: str) -> dict[str, str]:
+def owner_memory(would_do: str, options: str = OPTIONS) -> dict[str, str]:
     """The door memory, its Q-billing-0001 an open question offering options A and B and recommending `would_do`."""
-    question = QUESTION_WITH_TAGS.replace("## What the team would do", OPTIONS + "## What the team would do").replace(WOULD_DO, would_do)
+    question = QUESTION_WITH_TAGS.replace("## What the team would do", options + "## What the team would do").replace(WOULD_DO, would_do)
     return memory_files({**DOOR_FILES, f"inbox/helm/{OWNER_QUESTION}.md": question})
 
 
@@ -259,6 +260,18 @@ def run_owner(project: Path, environ: Mapping[str, str], tokens: list[str]) -> d
         pytest.param(
             ["answer", OWNER_QUESTION, "--mode=answer", "--words=A"], owner_memory(WOULD_DO), f"{OWNER_NAME} chose option A: Count from the first invoice's year.",
             id="one option letter",
+        ),
+        pytest.param(
+            ["answer", OWNER_QUESTION, "--mode=answer", "--words=A"], owner_memory(WOULD_DO, UNSPACED_OPTIONS), f"{OWNER_NAME} chose option A: Count from 2019.",
+            id="one option letter written with no space after its label",
+        ),
+        pytest.param(
+            ["answer", OWNER_QUESTION, "--mode=answer", "--words=B"], owner_memory(WOULD_DO, UNSPACED_OPTIONS), f"{OWNER_NAME} chose option B: Count from 2020.",
+            id="one bold option letter with no space after its label",
+        ),
+        pytest.param(
+            ["answer", OWNER_QUESTION, "--mode=approve"], owner_memory("C: it is the smallest change."),
+            f"{OWNER_NAME} approved: C: it is the smallest change.", id="approve a letter the question does not offer",
         ),
         pytest.param(
             ["answer", OWNER_QUESTION, "--mode=answer", "--words=Start at 2019, the year the ledger opened."], owner_memory(WOULD_DO),

@@ -18,7 +18,6 @@ LETTER_OR_DIGIT = re.compile(r"[^\W_]")
 SENTENCE_RULE = "a sentence ends at . ! or ? before a space"
 CUT_MARK = "…"
 END_MARKS = (".", "!", "?")
-CLOSING_MARKS = "\"'”’)]"
 
 
 class ShortTextRule(NamedTuple):
@@ -56,7 +55,7 @@ def sentences(text: str) -> list[str]:
 
 def with_sentence_end(text: str) -> str:
     """The text with a full stop when it has no end mark, so what is written after it does not run into it."""
-    return text if text.rstrip(CLOSING_MARKS).endswith(END_MARKS) else f"{text}."
+    return text if text.endswith(END_MARKS) else f"{text}."
 
 
 def short_text_problem(text: str | None, rule: ShortTextRule, required: bool) -> str | None:

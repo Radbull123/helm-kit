@@ -403,7 +403,7 @@ DECISION_TAG_SECTION = "Decision"
 OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
 BOLD_MARKER = "**"
 OPTION_BULLET = re.compile(r"^- (?:\*\*)?([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
-OPTION_LABEL = re.compile(r"([A-Z])[.:,](?=\s|$)[ \t]*")  # an option's letter opening a text: "A: ...", never "U.S." or "E.g."
+OPTION_LABEL = re.compile(r"([A-Z])[.:,](?!\w\.)[ \t]*")  # an option's letter opening a text: "A: ..." or "A.Count", never "U.S." or "E.g."
 APPROVED_LEAD = "{owner} approved: "
 APPROVED_OPTION_LEAD = "{owner} approved option {letter}: "
 CHOSEN_OPTION_LEAD = "{owner} chose option {letter}: "
