@@ -463,6 +463,8 @@ THREAD_ADD = "add"
 THREAD_SHOW = "show"
 COMMENT_RECORD_LABEL = "{record_id} comment"
 COMMENT_REASON = "A comment in the record's history; it decides nothing (STANDARD section 6.16)."
+OWNER_COMMENT_ECHO = "Recorded via control plane: comment on {record_id}"
+OWNER_COMMENT_ALREADY_WRITTEN = "Recorded via control plane: this comment on {record_id} was already written; nothing new was committed"
 COMMENT_ADDED = "{record_id}: comment added to its history"
 ROLE_ENV = "HARNESS_ROLE"
 TEAM_ROLE_PREFIX = "team:"
@@ -499,7 +501,7 @@ COMMIT_OUT_OF_TIME = "the write ran out of time before its commit; nothing was w
 INDEX_LOCKED = "the memory's git index is locked by another write; {again} in a minute"
 # Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
 DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
-PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION}
+PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION, COMMENT_KIND: COMMENT_KIND}
 PANE_COMMIT_LABEL = re.compile(rf"[^:]+: (\S+) ({'|'.join(PANE_STEP_KINDS)})\b")
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
 CLAIM_WORDS = "claimed"
@@ -5057,7 +5059,7 @@ def owner_record_rows(memory: Memory, day: date) -> list[OwnerRecordRow]:
             commit.sha[:SHORT_SHA_LENGTH] or EMPTY_TABLE_CELL,
         ))
     pane_rows = pane_write_rows(memory, repo_root, start, day, listed_commits) if repo_root else []
-    covered_ids.update(row.record_id for row in pane_rows if row.kind not in (PANE_STEP_KINDS["claim"], CONVERSATION_KIND) and row.channel == PANE_CHANNEL)
+    covered_ids.update(row.record_id for row in pane_rows if row.kind not in (PANE_STEP_KINDS["claim"], CONVERSATION_KIND, COMMENT_KIND) and row.channel == PANE_CHANNEL)
     return [*rows, *(row for row in pane_rows if not is_folded_claim(row, covered_ids))]
 
 
@@ -5087,7 +5089,7 @@ def partial_words(memory: Memory, repo_root: Path, commit: PaneCommit) -> str:
 
 def pane_write_rows(memory: Memory, repo_root: Path, start: date, day: date, listed_commits: set[str]) -> list[OwnerRecordRow]:
     """A row for every control-plane commit in the window that wrote no owner decision or answer: partial notes, `ok` verdicts, lone claims,
-    status writes.
+    status writes and comments.
     The turns of one conversation on one day, which can be dozens, are one row: its turns counted, and its last commit."""
     window = (f"--since={start.isoformat()}T00:00:00Z", f"--until={(day + timedelta(days=1)).isoformat()}T00:00:00Z", "HEAD")
     rows = []
@@ -6004,7 +6006,7 @@ def print_owner_result(result: OwnerResult, as_json: bool) -> int:
 def run_owner_command(argv: list[str]) -> int:
     """The proof is checked before the arguments are parsed and before any record is read."""
     as_json = "--json" in argv[1:]
-    refusal_kind = OTHER_REFUSAL if argv[1:2] == [STATUS_ACTION] else ""  # answer, verdict and converse carry no kind
+    refusal_kind = OTHER_REFUSAL if argv[1:2] in ([STATUS_ACTION], [COMMENT_KIND]) else ""  # answer, verdict and converse carry no kind
     if PROJECT.problem:
         return print_owner_result(OwnerResult("refused", reason=PROJECT.problem, refusal=refusal_kind), as_json)
     check = OwnerProofCheck(owner_key(os.environ, WORKSPACE_ROOT / ENV_FILE_NAME), int(time.time()))
@@ -6020,6 +6022,8 @@ def run_owner_command(argv: list[str]) -> int:
             return print_owner_result(run_converse(Memory.current(), converse, read_turn_block(converse)), as_json)
         if args.owner_action == STATUS_ACTION:
             return print_owner_result(run_owner_status(Memory.current(), args), as_json)
+        if args.owner_action == COMMENT_KIND:
+            return print_owner_result(run_owner_comment(Memory.current(), args), as_json)
         request = owner_request(args)
         return print_owner_result(run_owner(Memory.current(), request), as_json)
     except SystemExit as refusal:
@@ -6266,6 +6270,12 @@ def history(memory: Memory, repo_root: Path, record_id: str) -> list[ShownEntry]
     return sorted([*chats, *thread_entries], key=lambda entry: entry["at"])
 
 
+def entry_is_in_head(memory: Memory, record_id: str, entry_id: str) -> bool:
+    """Only `HEAD` counts: an entry on disk and not committed was never written."""
+    with read_failures_refused(memory, record_id):
+        return any(entry["id"] == entry_id for entry in history(memory, memory_repo_root(memory.root), record_id))
+
+
 def with_title(memory: Memory, repo_root: Path, record_id: str, chat: ShownEntry) -> ShownEntry:
     path = memory.root / chat["source"]
     try:
@@ -6319,13 +6329,13 @@ def render_thread(page: ThreadPage, number: int) -> str:
 # ---------------------------------------------------------------- harness thread
 
 
-def comment_step(memory: Memory, record_id: str, entry: Entry) -> OwnerStep:
+def comment_step(memory: Memory, record_id: str, entry: Entry, source: str | None = None) -> OwnerStep:
     """The one commit of a comment, planned from the thread as the disk held it."""
     modules = require_record(memory, record_id)
     line = with_entry(memory, record_id, entry)
     commit = CommitDetails(
         owner=modules[0], record_label=COMMENT_RECORD_LABEL.format(record_id=record_id), summary=entry["text"], record_path=record_id, modules=modules,
-        author=default_author(), attribution="", reason=COMMENT_REASON,
+        author=default_author(), attribution="", reason=COMMENT_REASON, source=source,
     )
     write = RecordWrite(record_id, [line.change], commit, COMMENT_ADDED.format(record_id=record_id))
     return OwnerStep(COMMENT_KIND, lambda: write, [memory.relative(line.change.path)], {line.change.path: line.on_disk})
@@ -6340,6 +6350,18 @@ def run_thread(memory: Memory, args: argparse.Namespace) -> str:
     with memory.lock():
         write_guarded_step(memory, comment_step(memory, args.record, new_entry(COMMENT_KIND, text, writing_author())))
     return COMMENT_ADDED.format(record_id=args.record)
+
+
+def run_owner_comment(memory: Memory, args: argparse.Namespace) -> OwnerResult:
+    """The owner's comment from the control plane: `harness thread add` inside the owner channel, written once for one turn id."""
+    refuse_unfit_turn_id(args.turn_id)
+    text = comment_text(args.text)
+    with memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
+        entry = new_entry(COMMENT_KIND, text, writing_author(), args.turn_id)
+        step = comment_step(memory, args.record, entry, f"{PANE_SOURCE_PREFIX}; {utc_now()}")  # refuses an unknown id before any path is made of it
+        if entry_is_in_head(memory, args.record, args.turn_id):
+            return OwnerResult("written", echo=OWNER_COMMENT_ALREADY_WRITTEN.format(record_id=args.record))
+        return OwnerResult("written", records=[write_guarded_step(memory, step)], echo=OWNER_COMMENT_ECHO.format(record_id=args.record))
 
 
 # ---------------------------------------------------------------- harness owner converse
@@ -6372,12 +6394,16 @@ def refuse_unfit_title(new: bool, title: str | None) -> None:
         raise refuse(f"--title is {len(title)} characters; at most {MAX_CONVERSATION_TITLE}")
 
 
+def refuse_unfit_turn_id(turn_id: str) -> None:
+    if not TURN_ID_PATTERN.fullmatch(turn_id):
+        raise refuse(f"--turn-id {turn_id!r} is not 32 lowercase hex characters")
+
+
 def converse_request(args: argparse.Namespace) -> ConverseRequest:
     """Everything that needs neither the record nor stdin: the id form, the hex forms, the deadline and the title rules."""
     if not any(id_pattern.fullmatch(args.record) for id_pattern in TAGGED_RECORD_ID_PATTERNS):
         raise refuse(f"owner converse takes a Q-<team>-nnnn, E-nnnn or D-… id, not {args.record!r}")
-    if not TURN_ID_PATTERN.fullmatch(args.turn_id):
-        raise refuse(f"--turn-id {args.turn_id!r} is not 32 lowercase hex characters")
+    refuse_unfit_turn_id(args.turn_id)
     if not BODY_DIGEST_PATTERN.fullmatch(args.body_sha256):
         raise refuse(f"--body-sha256 {args.body_sha256!r} is not 64 lowercase hex characters")
     if not DEADLINE_PATTERN.fullmatch(args.deadline):
@@ -6647,13 +6673,13 @@ class PaneCommit:
 
 def is_pane_commit(subject: str, rec_tag: str) -> bool:
     """A CLI subject and a valid tag. `rec:none`, the tag of a record with no tagged section, is valid for a conversation turn and
-    for a status write (which binds no text): an answer or a verdict refuses it, so any other subject that carries it is still
-    flagged, and a status write carries no other tag."""
+    for a status write or a comment (which bind no text): an answer or a verdict refuses it, so any other subject that carries it
+    is still flagged, and a status write or a comment carries no other tag."""
     label = PANE_COMMIT_LABEL.match(subject)
     if label is None:
         return False
     tag = rec_tag.strip()
-    if label.group(2) == STATUS_ACTION:
+    if label.group(2) in (STATUS_ACTION, COMMENT_KIND):
         return tag == REC_TAG_NONE
     return bool(REC_TAG_PATTERN.fullmatch(tag)) or (tag == REC_TAG_NONE and label.group(2) == CONVERSATION_KIND)
 
@@ -8097,11 +8123,12 @@ def build_parser() -> argparse.ArgumentParser:
     verdict_cmd.add_argument("--category", choices=CATEGORIES, help="no or clarify on a decision without a category only: the new D-T's category")
     verdict_cmd.add_argument("--revisit-when", help="no or clarify on a risk-accepted decision without revisit_when only: the new D-T's revisit_when")
 
-    owner_cmd = commands.add_parser("owner", help="the owner's own answer, verdict, chat turn or status change from the control plane; refused without HARNESS_OWNER_PROOF made with the key")
+    owner_cmd = commands.add_parser("owner", help="the owner's own answer, verdict, chat turn, status change or comment from the control plane; refused without HARNESS_OWNER_PROOF made with the key")
     owner_actions = owner_cmd.add_subparsers(dest="owner_action", required=True)
-    owner_flags = argparse.ArgumentParser(add_help=False)
+    owner_json = argparse.ArgumentParser(add_help=False)
+    owner_json.add_argument("--json", action="store_true", help="print one JSON object (status, records, commits, released, answered, echo, reason, preview, current_status, refusal)")
+    owner_flags = argparse.ArgumentParser(add_help=False, parents=[owner_json])  # a parent is copied when its child is made: fill it first
     owner_flags.add_argument("--dry-run", action="store_true", help="check everything and print what would be written; writes nothing")
-    owner_flags.add_argument("--json", action="store_true", help="print one JSON object (status, records, commits, released, answered, echo, reason, preview, current_status, refusal)")
     owner_options = argparse.ArgumentParser(add_help=False, parents=[owner_flags])
     owner_options.add_argument("--rec-tag", required=True, help="the rec:<8 hex> tag the page showed; refused when the bound text changed since")
     owner_options.add_argument("--words", default="", help=f"the owner's own words, at most {MAX_OWNER_WORDS} characters; none for approve and ok")
@@ -8123,6 +8150,11 @@ def build_parser() -> argparse.ArgumentParser:
     owner_status_cmd.add_argument("feature_id", help="the feature the page showed")
     owner_status_cmd.add_argument("--to", dest="to_status", required=True, help=f"the new status: {', '.join(FEATURE_STATUSES)}")
     owner_status_cmd.add_argument("--from", dest="from_status", required=True, help="the status the page showed; refused when the feature's status is no longer this one")
+
+    owner_comment_cmd = owner_actions.add_parser(COMMENT_KIND, parents=[owner_json], help="add the owner's comment to a record's history, one commit; it decides nothing")
+    owner_comment_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
+    owner_comment_cmd.add_argument("--turn-id", required=True, help="32 lowercase hex characters, the entry's id; one already in the history in HEAD is reported written, with no new commit")
+    owner_comment_cmd.add_argument("--text", required=True, help=f"the owner's own words, at most {MAX_COMMENT_CHARACTERS} characters; line breaks are kept")
 
     converse_clear_cmd = commands.add_parser(CLEAR_COMMAND, help="clear what a killed owner converse left of a conversation write in the working tree of the memory, as harness doctor names it; commits nothing")
     converse_clear_cmd.add_argument("record", help="the Q-<team>-nnnn, E-nnnn or D-… whose conversation write was killed")
