@@ -42,9 +42,9 @@ def folded(text: str) -> str:
 def sentences(text: str) -> list[str]:
     """The sentences of a folded text; a piece with no letter or digit is no sentence."""
     pieces, start = [], 0
-    for end in SENTENCE_END.finditer(text):
-        pieces.append(text[start:end.end()])
-        start = end.end()
+    for sentence_end in SENTENCE_END.finditer(text):
+        pieces.append(text[start:sentence_end.end()])
+        start = sentence_end.end()
     pieces.append(text[start:])
     return [piece.strip() for piece in pieces if LETTER_OR_DIGIT.search(piece)]
 
@@ -54,15 +54,15 @@ def short_text_problem(text: str | None, rule: ShortTextRule, required: bool) ->
     if text is None:
         return f"{rule.flag} is missing, and this command writes a new record; give {rule.form}" if required else None
     measured = folded(text)
-    count = len(sentences(measured))
+    sentence_count = len(sentences(measured))
     if not measured:
         fault = "is empty"
-    elif not count:
+    elif not sentence_count:
         fault = "has no words"
     elif len(measured) > rule.max_characters:
         fault = f"is {len(measured)} characters"
-    elif count > rule.max_sentences:
-        fault = f"has {count} sentences ({SENTENCE_RULE})"
+    elif sentence_count > rule.max_sentences:
+        fault = f"has {sentence_count} sentences ({SENTENCE_RULE})"
     else:
         return None
     return f"{rule.flag} {fault}; give {rule.form}"

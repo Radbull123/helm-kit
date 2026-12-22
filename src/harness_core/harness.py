@@ -254,7 +254,7 @@ BRIEF_POINTER_PATTERN = re.compile(r"modules/([^/#]+)/domain/([^/#]+\.md)#([^#]+
 BRIEF_FIELD = "brief"
 BRIEF_HELP = "a brief in modules/<m>/domain/: <file>.md, <file>.md#<this record's id> or the full path; none clears it; needs no decision"
 BOTTOM_LINE_FIELD = "bottom_line"
-BOTTOM_LINE_HELP = f"the record's bottom line: {BOTTOM_LINE_RULE.form}; required on a new record, needs no decision"
+BOTTOM_LINE_HELP = f"the record's bottom line: {BOTTOM_LINE_RULE.form}; required on a new record; an update needs no decision"
 # The commands whose every write makes a new record, so each needs a bottom line.
 NEW_RECORD_COMMANDS = ("decide", "recategorise", "escalate", "act", "evidence")
 # A K-id or a range of them in a domain INDEX row: "K-nnn", "K-nnn–K-mmm", "K-nnn…K-mmm".
@@ -385,7 +385,6 @@ EMPTY_TABLE_CELL = "none"
 GATED_DECISION_PREFIX = "D-CTO-"
 PERCENT_SCALE = 100
 OK_VERDICT = "ok"
-OK_TAKES_NO_BOTTOM_LINE = f"`{OK_VERDICT}` writes no new decision, so it takes no --bottom-line; drop it"
 NO_VERDICTS = "no verdicts"
 VERDICT_FORMS = "ok, no: <correct answer> or clarify: <the narrower rule>"
 VERDICT_CELL_PATTERN = re.compile(r"ok|(?:no|clarify): \S.*")
@@ -1846,19 +1845,19 @@ def bottom_line_need(args: argparse.Namespace) -> BottomLineNeed:
         return BottomLineNeed.OPTIONAL if args.question_id else BottomLineNeed.REQUIRED
     if args.command == "feature":
         return BottomLineNeed.REQUIRED if args.add else BottomLineNeed.OPTIONAL
-    if parse_verdict(args.decision, args.words).word == OK_VERDICT:
+    if args.command == "verdict" and parse_verdict(args.decision, args.words).word == OK_VERDICT:
         return BottomLineNeed.NOT_TAKEN
     return BottomLineNeed.REQUIRED
 
 
-def refuse_unfit_bottom_line(args: argparse.Namespace) -> None:
+def refuse_or_fold_bottom_line(args: argparse.Namespace) -> None:
     """Checked once, before the memory is locked or read, so no record is written without a bottom line that fits; the folded text is what every builder stores."""
     if not hasattr(args, BOTTOM_LINE_FIELD):
         return
     need = bottom_line_need(args)
     if need is BottomLineNeed.NOT_TAKEN:
         if args.bottom_line is not None:
-            raise refuse(OK_TAKES_NO_BOTTOM_LINE)
+            raise refuse(f"{ok_takes_no(['--bottom-line'])}; drop it")
         return
     problem = short_text_problem(args.bottom_line, BOTTOM_LINE_RULE, required=need is BottomLineNeed.REQUIRED)
     if problem:
@@ -2178,7 +2177,7 @@ def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace)
         refuse_outside_product_scope(memory, question, args.decided_by, modules[0])
     scope = args.scope or ("cross-module" if len(modules) > 1 else "module")
     decision_id = memory.next_id(authority.prefix, [memory.decisions_dir])
-    fields = envelope(decision_id, provenance, args.why, args.source, args.meeting, args.bottom_line)
+    fields = envelope(decision_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     fields.update({
         "question": args.question,
         "modules": modules,
@@ -2329,7 +2328,7 @@ def build_recategorisation(memory: Memory, args: argparse.Namespace) -> RecordWr
     approval = memory.decision(approval_ids[0]) if approval_ids else None
     provenance = (approval.fields.get("provenance") if approval else old_fields.get("provenance")) or DEFAULT_PROVENANCE
     decision_id = memory.next_id(authority.prefix, [memory.decisions_dir])
-    fields = envelope(decision_id, provenance, args.why, old_fields.get("source"), old_fields.get("meeting"), args.bottom_line)
+    fields = envelope(decision_id, provenance, args.why, old_fields.get("source"), old_fields.get("meeting"), bottom_line=args.bottom_line)
     fields.update({key: old_fields.get(key) for key in RECORD_SCHEMAS["decision"].fields})
     fields.update({"category": args.category, "status": authority.status, "supersedes": [old.record_id], "superseded_by": []})
     if approval_ids:
@@ -2426,7 +2425,7 @@ def build_question(memory: Memory, module: str, args: argparse.Namespace) -> Rec
     links = feature_links(memory, module, args.blocks, args.feature)
     question_id = memory.next_id(f"Q-{module}", memory.question_dirs)
     provenance = author_provenance(default_author(), args.provenance)
-    fields = envelope(question_id, provenance, args.why, args.source, args.meeting, args.bottom_line)
+    fields = envelope(question_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     fields.update({
         "from": module,
         "to": args.to or QUESTION_DEFAULTS["to"],
@@ -2860,7 +2859,7 @@ def build_escalation(memory: Memory, modules: list[str], args: argparse.Namespac
     require_claimed(memory, question)
     escalation_id = memory.next_id("E", [memory.escalations_dir])
     provenance = author_provenance(default_author(), args.provenance)
-    fields = envelope(escalation_id, provenance, args.why, args.source, args.meeting, args.bottom_line)
+    fields = envelope(escalation_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     fields.update({"question": args.question, "desk": args.desk, "modules": modules, "blocking": comma_list(args.blocking) or modules, "reason": args.reason, "status": "open", "decision": None})
     refuse_invalid("escalation", fields, f"escalations/{escalation_id}.md")
     sections = [
@@ -2907,7 +2906,7 @@ def build_action(memory: Memory, module: str, args: argparse.Namespace) -> Recor
     actions_dir = memory.module_dir(module) / "actions"
     action_id = memory.next_id(f"A-{module}", [actions_dir])
     provenance = args.provenance or DEFAULT_PROVENANCE
-    fields = envelope(action_id, provenance, args.why, args.source, args.meeting, args.bottom_line)
+    fields = envelope(action_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     if args.id:
         previous_path = actions_dir / f"{args.id}.md"
         if not previous_path.exists():
@@ -2942,7 +2941,7 @@ def build_evidence(memory: Memory, module: str, args: argparse.Namespace) -> Rec
     evidence_dir = memory.module_dir(module) / "evidence"
     evidence_id = memory.next_id(f"EV-{module}", [evidence_dir])
     provenance = args.provenance or DEFAULT_PROVENANCE
-    fields = envelope(evidence_id, provenance, args.why, args.source, args.meeting, args.bottom_line)
+    fields = envelope(evidence_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     fields.update({
         "criterion": args.criterion,
         "feature": feature_value(feature_ids),
@@ -5297,9 +5296,14 @@ class CorrectionFields:
     revisit_when: str | None
 
 
+def ok_takes_no(flags: list[str]) -> str:
+    """The start of both refusals of a flag on `verdict ok`, which writes no new decision: what the flags would have set has nowhere to go."""
+    return f"`{OK_VERDICT}` writes no new decision, so it takes no {' or '.join(flags)}"
+
+
 def refuse_flags_on_ok(decision_id: str, args: argparse.Namespace) -> None:
     if args.category or args.revisit_when:
-        raise refuse(f"`{OK_VERDICT}` writes no new decision, so it takes no --category or --revisit-when; a category changes only with harness recategorise {decision_id} --category <c>")
+        raise refuse(f"{ok_takes_no(['--category', '--revisit-when'])}; a category changes only with harness recategorise {decision_id} --category <c>")
 
 
 def corrected_category(old: RecordFile, form: str, args: argparse.Namespace) -> str:
@@ -7866,7 +7870,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     verdict_cmd = commands.add_parser("verdict", parents=[why_option, bottom_line_option], help="write the owner's verdict on a pending-review decision into its digest row and apply it (STANDARD §7)")
     verdict_cmd.add_argument("decision", help="the pending-review D-… a digest lists with an empty Verdict cell")
-    verdict_cmd.add_argument("words", nargs="+", metavar="verdict", help=f"{VERDICT_FORMS}; the text of no or clarify becomes the owner's new D-T")
+    verdict_cmd.add_argument("words", nargs="+", metavar="verdict", help=f"{VERDICT_FORMS}; the text of no or clarify becomes the owner's new D-T, and --bottom-line is required for it; ok writes no new decision and refuses --bottom-line")
     verdict_cmd.add_argument("--source", required=True, help="where the owner gave the verdict: chat and date; it reaches the new D-T and the commit")
     verdict_cmd.add_argument("--category", choices=CATEGORIES, help="no or clarify on a decision without a category only: the new D-T's category")
     verdict_cmd.add_argument("--revisit-when", help="no or clarify on a risk-accepted decision without revisit_when only: the new D-T's revisit_when")
@@ -8021,7 +8025,7 @@ def main(argv: list[str]) -> int:
     if command in NO_ENVELOPE_COMMANDS and args.meeting is not None:
         raise refuse(f"{command} writes no record envelope, so it takes no --meeting (STANDARD §5); name the meeting in --source or --why instead")
     require_meeting(getattr(args, "meeting", None))
-    refuse_unfit_bottom_line(args)
+    refuse_or_fold_bottom_line(args)
     if command == "step":
         refuse_step(memory, *[*args.rest, "", ""][:2])
     elif command == "task":
