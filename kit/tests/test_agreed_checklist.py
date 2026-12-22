@@ -111,11 +111,12 @@ def test_checklist__when_helms_decision_cites_the_owners_agreement__then_it_chan
     ("BIL-001", "D-CTO-0001", ["--acceptance", "AC-BIL-8: A key is kept."], "names AC-BIL-8"),
     ("BIL-001", "D-CTO-0001", ["--acceptance", "AC-BIL-4: A new line."], f"iteration {ITERATION} holds AC-BIL-4 too"),
     ("BIL-001", "D-CTO-0006", ["--remove-acceptance", "AC-BIL-1"], "D-CTO-0006 does not name AC-BIL-1"),
+    ("BIL-001", "D-CTO-0001", ["--acceptance", "AC-BIL-77: Never seen by Helm."], "D-CTO-0001 does not name AC-BIL-77"),
     ("BIL-001", "D-CTO-0001", ["--status", "retired"], "D-CTO-0001 is not Anna's decision"),
 ], ids=[
     "a lead's decision", "cites another decision", "no decision of the owner's", "only a go on money", "Helm's own on security",
     "a zone word in a new item", "a zone word in a removed item", "an item a security decision names",
-    "an item the iteration shares", "an id not named", "a retirement",
+    "an item the iteration shares", "a removed id not named", "an added id not named", "a retirement",
 ])
 def test_checklist__when_the_change_is_the_owners__then_refused_and_nothing_is_written(
     agreed_project, git_environ, feature_id, decision_id, flags, refusal

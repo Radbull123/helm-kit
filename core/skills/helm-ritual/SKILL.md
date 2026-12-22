@@ -78,7 +78,7 @@ For one question at a time, in this order:
    The adviser writes nothing; Helm writes the record.
 6. **All four flags true, and Helm's confidence is high:** `decide` first, then `answer`:
    - `harness decide <m> --decided-by helm --provenance observed --category <c> --question <Q-id> --precedents <D-id> --criteria precedent_same_scope=true,no_material_difference=true,outside_forbidden_zones=true,precedent_active=true --rationale "<rationale>" --differences "<differences>" --statement "<statement>" --why "<why>"`
-     For a checklist, the statement names the feature and each reworded or removed id, and `--precedents` holds the owner's D-T that agreed it.
+     For a checklist, the statement names the feature and each id, and `--precedents` holds the owner's D-T that agreed it.
    - `harness answer <Q-id> --decision <D-CTO id> --answer "<statement>" --answered-by helm --why "<why>"`
    - When the precedent is the owner's own active D-T, use the inferred form from ENTRY.md instead: `--answered-by "inferred: owner-precedent (D-T-nnnn)"` and `--differences "…"`.
    - All four flags true but confidence less than high: do not decide; ask the owner directly (next section).

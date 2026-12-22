@@ -31,8 +31,12 @@ HELM_ONLY_COMMAND = "harness answer Q-billing-0001 --answer x"
 GUARD_MATCHER = "Write|Edit|MultiEdit|NotebookEdit|Bash"
 STATE_FOLDER = "helm-state"
 TEAM_ROLE = "team:billing"
-# Each but `typed plainly` hands `{command}` to another shell; the guard must judge what that shell will run.
-# A command filled in must hold no single quote: the wrappers quote it by hand.
+NUL_BYTE = "\0"
+UNPAIRED_SURROGATE = "\ud800"
+# U+DC80 to U+DCFF is how Python holds a byte it could not decode, so a path can hold it, unlike U+D800.
+ESCAPED_BYTE = "\udc80"
+# Each but `typed plainly` runs `{command}` where reading the top-level words alone would miss it; the guard must judge
+# what will run. A command filled in must hold no single quote and no double quote: the wrappers quote it by hand.
 SHELL_WRAPPERS = {
     "typed plainly": "{command}",
     "sh -c": "sh -c '{command}'",
@@ -41,6 +45,11 @@ SHELL_WRAPPERS = {
     "env -S": "env -S '{command}'",
     "heredoc": "bash <<EOF\n{command}\nEOF",
     "pipe into sh": "echo '{command}' | sh",
+    # Each substitution on a line is read, and a body ends at its own ")", not at the first one.
+    "command substitution in double quotes": 'echo "$(date)" "$(echo $(date) && {command})"',
+    "backticks in double quotes": 'echo "`{command}`"',
+    "process substitution": "cat <({command})",
+    "output process substitution": "echo x > >({command})",
 }
 # Innermost first. `eval` sits third, the last level the guard still reads, so an eval is shown to count as a level
 # just as a shell does; the fourth goes one level past the guard's depth limit of three.
@@ -100,8 +109,9 @@ def test_bound_write__when_outside_the_sessions_own_module__then_denied_naming_i
     assert own_module is None or own_module in reason
 
 
-# Red when, in a scratch copy, R1 is deleted (the 21 refused cases), or when `harness_calls` or the `harness-web`
-# loop of `owner_only_call` reads only the command itself (the 12 or the 6 wrapped cases it serves).
+# Red when, in a scratch copy, R1 is deleted (the 33 refused cases), or when `harness_calls` or the `harness-web`
+# loop of `owner_only_call` reads only the command itself (the 20 or the 10 wrapped cases it serves). Reading no
+# substitution body turns the 12 refused cases of the last four wrappers red.
 @over_wrappers
 @pytest.mark.parametrize(("command", "named_call"), [
     ("harness owner approve Q-billing-0001", "harness owner"),
@@ -150,16 +160,20 @@ def test_record_command__when_a_main_session_runs_it__then_a_lead_gets_decide_al
     assert not denied or "only Helm's main thread" in reason
 
 
-# Red when the `agent_id` check on `decide` is deleted: both cases.
-@pytest.mark.parametrize("session_id", ["s1", HELM_SESSION_ID], ids=["a lead's sub-agent", "Helm's sub-agent"])
-def test_decide__when_a_sub_agent_runs_it__then_denied_naming_the_lead(hook_project, git_environ, session_id):
-    call = bash(hook_project, "harness decide billing --statement x", session_id=session_id, agent_id="a1")
+# Red when the `agent_id` check on `decide` is deleted: all three. Reading no substitution body turns the last one red.
+@pytest.mark.parametrize(("command", "session_id"), [
+    ("harness decide billing --statement x", "s1"),
+    ("harness decide billing --statement x", HELM_SESSION_ID),
+    ('echo "$(harness decide billing --statement x)"', "s1"),
+], ids=["a lead's sub-agent", "Helm's sub-agent", "inside a substitution"])
+def test_decide__when_a_sub_agent_runs_it__then_denied_naming_the_lead(hook_project, git_environ, command, session_id):
+    call = bash(hook_project, command, session_id=session_id, agent_id="a1")
     reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
     assert reason is not None and "Report the decision to your lead" in reason
 
 
-# Red when, in a scratch copy, `harness_calls` reads only the command itself, not `nested_shell_commands`: the 6
-# refused cases not typed plainly.
+# Red when, in a scratch copy, `harness_calls` reads only the command itself, not `nested_shell_commands`: the 10
+# refused cases not typed plainly. Reading no substitution body turns the last four of them red.
 @over_wrappers
 @pytest.mark.parametrize(("command", "session_id", "role", "denied"), [
     (HELM_ONLY_COMMAND, "s1", TEAM_ROLE, True),
@@ -186,8 +200,26 @@ def test_helm_only_command__when_nested_to_the_depth_limit__then_seen_to_three_l
     assert not denied or "harness ask" in reason
 
 
-# Red when, in a scratch copy, `bash_write_targets` reads only the command itself, not `nested_shell_commands`: the 12
-# refused cases not typed plainly. Run from Helm's main thread, which no module boundary binds.
+# Red when, in a scratch copy, the substitution reading ignores quotes: the first five cases. Reading <(…) inside "…"
+# turns the `process substitution in double quotes` case red, and keeping heredoc bodies turns the last case red.
+@pytest.mark.parametrize("command", [
+    f"echo '$({HELM_ONLY_COMMAND})'",
+    f'echo "\\$({HELM_ONLY_COMMAND})"',
+    f"echo '`{HELM_ONLY_COMMAND}`'",
+    f'echo "<({HELM_ONLY_COMMAND})"',
+    f"""git commit -m 'fix: echo "$({HELM_ONLY_COMMAND})" is refused'""",
+    f"git commit -m \"$(cat <<'EOF'\nfix: `{HELM_ONLY_COMMAND}` is refused\nEOF\n)\"",
+], ids=["in single quotes", "an escaped dollar", "backticks in single quotes", "process substitution in double quotes",
+        "a commit message quoting it", "a commit message from a quoted heredoc"])
+def test_command_substitution__when_the_shell_would_not_expand_it__then_not_refused(hook_project, git_environ, command):
+    environ = {**git_environ, "HARNESS_ROLE": TEAM_ROLE}
+    assert run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), environ).output == {}
+
+
+# Red when, in a scratch copy, `bash_write_targets` reads only the command itself, not `nested_shell_commands`: 16 of
+# the 20 refused cases not typed plainly. The two process substitutions pin, adding no coverage: a redirect is read
+# wherever it sits, so `cat <(…)` and `>(…)` are refused without the nested reading. Run from Helm's main thread,
+# bound by no module.
 @over_wrappers
 @pytest.mark.parametrize(("record", "named_command"), [
     ("modules/billing/qa.md", "harness qa"),
@@ -201,16 +233,51 @@ def test_memory_record_write__when_handed_to_another_shell__then_denied_naming_t
     assert named_command is None or named_command in reason
 
 
-# Red when, in a scratch copy, R3 is deleted: the 5 refused cases. A name that leaves the pattern turns its own
+# Observed in a scratch copy: resolving a path that holds either character raised, and the guard's last-resort handler
+# then let the whole call through, a Helm-only command in it included. Red when the refusal is deleted, and the
+# `an escaped byte` case turns red when the refusal reaches the whole surrogate range.
+@pytest.mark.parametrize(("character", "named"), [
+    (NUL_BYTE, "NUL byte"),
+    (UNPAIRED_SURROGATE, "unpaired surrogate"),
+    (ESCAPED_BYTE, None),
+], ids=["a NUL byte", "an unpaired surrogate", "an escaped byte"])
+def test_bash_command__when_it_holds_a_character__then_denied_only_when_no_path_can_hold_it(hook_project, git_environ, character, named):
+    environ = {**git_environ, "HARNESS_ROLE": TEAM_ROLE}
+    command = f"echo x > notes{character}.md"
+    reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), environ))
+    assert (reason is not None) is (named is not None)
+    assert named is None or named in reason
+
+
+# Observed in a scratch copy: a file tool's path with either character crashed the guard, which allowed the call.
+# Red when the refusal reads only a Bash command; one case per tool that carries a path.
+@pytest.mark.parametrize(("character", "named"), [(NUL_BYTE, "NUL byte"), (UNPAIRED_SURROGATE, "unpaired surrogate")],
+                         ids=["a NUL byte", "an unpaired surrogate"])
+@pytest.mark.parametrize(("tool_name", "path_key"), [
+    ("Write", "file_path"),
+    ("Edit", "file_path"),
+    ("MultiEdit", "file_path"),
+    ("NotebookEdit", "notebook_path"),
+])
+def test_file_tool__when_its_path_holds_a_character_no_path_can_hold__then_denied(hook_project, git_environ, tool_name, path_key, character, named):
+    environ = {**git_environ, "HARNESS_ROLE": TEAM_ROLE}
+    call = tool_call(hook_project, tool_name, {path_key: f"{hook_project}/notes{character}.md"})
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, environ))
+    assert reason is not None and named in reason
+
+
+# Red when, in a scratch copy, R3 is deleted: the 6 refused cases. A name that leaves the pattern turns its own
 # cases red.
 @pytest.mark.parametrize(("command", "variable"), [
     ("HARNESS_ROLE=team:ops harness status helm", "HARNESS_ROLE"),
     ("export HARNESS_ROLE=team:ops", "HARNESS_ROLE"),
     ("CLAUDE_CODE_SESSION_ID=$(cat id.txt) harness decide billing --statement x", "CLAUDE_CODE_SESSION_ID"),
     ("export CLAUDE_CODE_SESSION_ID=x", "CLAUDE_CODE_SESSION_ID"),
+    ('echo "$(CLAUDE_CODE_SESSION_ID=x harness status helm)"', "CLAUDE_CODE_SESSION_ID"),
     ("unset CLAUDECODE", "CLAUDECODE"),
     ('echo "$HARNESS_ROLE $CLAUDE_CODE_SESSION_ID $CLAUDECODE"', None),
-], ids=["assignment", "export", "the session id in front", "export the session id", "unset the mark", "reading them"])
+], ids=["assignment", "export", "the session id in front", "export the session id", "the session id in a substitution",
+        "unset the mark", "reading them"])
 def test_session_variable__when_a_command_sets_it__then_denied_naming_it(hook_project, git_environ, command, variable):
     reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), git_environ))
     assert (reason is not None) is (variable is not None)
@@ -292,7 +359,8 @@ def test_any_call__when_the_project_settings_are_broken__then_denied_naming_the_
 
 
 # Red when, in a scratch copy, `memory_guard`'s fallback is deleted (`return fallback_helm_only_refusal(…)` becomes
-# `return None`): the 14 refused cases. The fallback reading only the command itself turns the 12 wrapped ones red.
+# `return None`): the 22 refused cases. The fallback reading only the command itself turns 16 of the 20 wrapped ones
+# red; the four process substitution cases pin, adding no coverage, since the fallback reads every word of a segment.
 @over_wrappers
 @pytest.mark.parametrize(("command", "denied"), [
     (HELM_ONLY_COMMAND, True),
