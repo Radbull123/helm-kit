@@ -9,7 +9,7 @@ import Note from '../components/Note.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
 import { PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from '../owner/ownerLooks';
-import { failedWriteSentence, leavesOutcomeUnknown, refusalSentence, WORDS_MAX_LENGTH } from '../owner/ownerSentences';
+import { failedWriteSentence, leavesOutcomeUnknown, readOnlyLine, refusalSentence, WORDS_MAX_LENGTH } from '../owner/ownerSentences';
 import { RECORD_COLLECTIONS } from '../paths';
 import { RECORD_ROUTE } from '../routeNames';
 
@@ -27,7 +27,7 @@ const LOCKED_LINE = 'Unlock as the owner to talk about a record: run harness web
 const WORKER_MISSING_LINE = 'The chat worker is not running; stop the Control Plane and start it again with harness web.';
 
 const route = useRoute();
-const { session, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
+const { access, session, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
 const queryClient = useQueryClient();
 const words = ref('');
 const sending = ref(false);
@@ -49,7 +49,8 @@ const conversationText = computed(() => (chat.value?.chat === 'on' ? chat.value.
 // The first reason the chat cannot be used, in the order the owner fixes them; none means the composer is drawn.
 const blocker = computed<string | undefined>(() => {
   if (!onOwnerHost) return `Talking to the session works only on ${ownerOrigin}. Open the page there.`;
-  if (!unlocked.value) return LOCKED_LINE;
+  // Unlock takes the owner key, so with writes off it cannot help: the line names the .env file that holds the key instead.
+  if (!unlocked.value) return access.value?.writes === 'off' ? readOnlyLine(access.value.env_file) : LOCKED_LINE;
   if (problem.value) return refusalSentence(problem.value, ownerOrigin);
   if (chat.value?.chat === 'off') return `The chat is off: add the line ${chat.value.turn_on} to ${chat.value.settings_file} and start harness web again.`;
   if (bound.value === undefined) return UNBOUND_LINE;
@@ -89,7 +90,7 @@ async function send(): Promise<void> {
     <template v-if="open">
       <p v-if="bound" class="font-mono text-[12px] text-muted">{{ bound }}</p>
       <Note v-if="blocker">{{ blocker }}</Note>
-      <template v-else>
+      <template v-else-if="chat">
         <div v-if="conversationText" :class="TEXT_LOOK">{{ conversationText }}</div>
         <p v-if="sending" class="text-muted">{{ PENDING_LINE }}</p>
         <div v-if="unkept" :class="TEXT_LOOK"><strong>{{ NOT_KEPT_LABEL }}</strong>: {{ unkept }}</div>

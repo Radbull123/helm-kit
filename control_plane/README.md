@@ -167,7 +167,7 @@ page before sending again, not a refusal. A reply too long for its block is kept
 Where the chat cannot be used the panel says why and how, and offers no box to write in. These are its sentences:
 
 - `Talking to the session works only on http://helm-cp.localhost:<port>. Open the page there.`
-- `Unlock as the owner to talk about a record: run harness web unlock.`
+- `Unlock as the owner to talk about a record: run harness web unlock.` With the owner writes off it says `Read-only. Answering here is off: ...` and names the `.env` file instead, because unlock needs that key.
 - `Open a question, escalation or decision to talk about it.`
 - `The chat is off: add the line "chat": "on" to <the resolved settings file> and start harness web again.` It shows whether or not a record is open.
 - `The chat worker is not running; stop the Control Plane and start it again with harness web.`

@@ -7,7 +7,7 @@ import App from '../App.vue';
 import type { ChatReadReply, ChatTurnReply } from '../api/chat';
 import type { PagePlace } from '../owner/ownerOrigin';
 import {
-  buttonNamed, heldReply, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON, type ScriptedReply,
+  buttonNamed, heldReply, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON, type ScriptedReply,
   type SentCall,
 } from '../owner/screenRuns';
 import ChatPanel from './ChatPanel.vue';
@@ -185,19 +185,33 @@ const SETTINGS_FILE = '/home/owner/project/.harness/state/harness-web.json';
 const CHAT_OFF = ok({ chat: 'off', turn_on: '"chat": "on"', settings_file: SETTINGS_FILE } satisfies ChatReadReply);
 const OFF_LINE_PARTS = ['"chat": "on"', SETTINGS_FILE, 'start harness web again'];
 
+const UNBOUND_ON = ok({ chat: 'on', record_id: null, worker: 'alive', conversation: null } satisfies ChatReadReply);
+const WRITES_OFF_PARTS = ['Read-only. Answering here is off', '~/project/.env'];
+
 test.each<[string, PagePlace, ScriptedReply, string, Readonly<Record<string, ScriptedReply>>, readonly string[]]>([
   ['the page is off the owner host', LOOPBACK_PLACE, UNLOCKED, RECORD_PATH, {}, ['http://helm-cp.localhost:18800', 'Open the page there']],
   ['no login is active', OWNER_PLACE, LOCKED, RECORD_PATH, {}, ['harness web unlock']],
+  ['the owner writes are off', OWNER_PLACE, LOCKED, RECORD_PATH, { [ACCESS_READ]: WRITES_OFF }, WRITES_OFF_PARTS],
   ['the worker is missing', OWNER_PLACE, UNLOCKED, RECORD_PATH, { [CHAT_READ]: chatOn(EARLIER, 'missing') }, ['start it again with harness web']],
   ['the chat is off and a record is open', OWNER_PLACE, UNLOCKED, RECORD_PATH, { [CHAT_READ]: CHAT_OFF }, OFF_LINE_PARTS],
   ['the chat is off and no record is open', OWNER_PLACE, UNLOCKED, '/', { [CHAT_SWITCH_READ]: CHAT_OFF }, OFF_LINE_PARTS],
-])('chatPanel__when_%s__then_it_says_why_and_how_and_offers_no_composer', async (_case, place, session, path, chatReplies, says) => {
-  scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: session, ...chatReplies });
-  const { global } = await screenSetup(path, place);
-  const panel = mount(ChatPanel, { global });
-  await buttonNamed(panel, 'Chat').trigger('click');
+  ['no record is open and the chat is on', OWNER_PLACE, UNLOCKED, '/', { [CHAT_SWITCH_READ]: UNBOUND_ON }, ['Open a question, escalation or decision to talk about it.']],
+])('chatPanel__when_%s__then_it_says_why_and_how_and_offers_no_composer', async (_case, place, session, path, replies, says) => {
+  const { panel } = await openPanel(place, { [SESSION_READ]: session, ...replies }, path);
 
   await vi.waitFor(() => expect(says.every((part) => panel.text().includes(part))).toBe(true));
 
   expect(panel.find('textarea').exists()).toBe(false);
+});
+
+test('chatPanel__when_the_chat_read_is_still_loading__then_no_composer_is_drawn_until_it_answers', async () => {
+  const held = heldReply(chatOn(EARLIER));
+  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: held.reply });
+  await flushPromises();
+  const composerWhileLoading = panel.find('textarea').exists();
+
+  held.release();
+
+  await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
+  expect(composerWhileLoading).toBe(false);
 });
