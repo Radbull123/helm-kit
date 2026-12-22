@@ -14,7 +14,8 @@ role_guard (or a file it imports) cannot load, this guard still runs its own che
 Helm-only commands to everyone, and says ROLE GUARD MISSING on every call.
 
 A command handed to another shell — `sh -c "…"`, `eval`, `env -S`, a heredoc or a quoted string piped into a shell —
-is unwrapped by memory_shell.nested_shell_commands before any rule reads it, to a bounded depth. This hook
+or run in a substitution — `$(…)`, backticks, `<(…)`, `>(…)` — is unwrapped by memory_shell.nested_shell_commands,
+to a bounded depth, before any rule reads it, except the rg --pre rule, which reads the top level only. This hook
 stops a mistake, not an adversary: a generated or encoded command is still opaque to it.
 """
 
@@ -134,6 +135,11 @@ DD_OUTPUT_PREFIX = "of="
 WRITING_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 HARNESS_PROGRAMS = {"harness", "harness.py"}
 FALLBACK_HELM_ONLY_COMMANDS = {"decide", "recategorise", "escalate", "answer", "verdict", "claim", "digest", "owner"}
+NUL_BYTE = b"\0"
+UNRESOLVABLE_TEXT_REFUSAL = (
+    "the command or path holds a NUL byte or an unpaired surrogate, which no file path can hold, so it is refused "
+    "before any path is read; remove that character and try again."
+)
 SegmentTargets = Callable[[list[str]], list[str]]
 
 
@@ -470,8 +476,26 @@ def respond(reason: str | None) -> None:
         print(json.dumps(response))
 
 
+def text_to_resolve(tool_name: str, tool_input: dict) -> str:
+    """The command or file path a tool call hands to path resolution."""
+    if tool_name == "Bash":
+        return str(tool_input.get("command") or "")
+    return edited_file_path(tool_input) if tool_name in WRITING_TOOLS else ""
+
+
+def no_path_can_hold(text: str) -> bool:
+    """Text no path can hold, a NUL byte or a surrogate the file system's encoding refuses: resolving a path made of
+    it raises, and main's last-resort handler would then let the whole call through."""
+    try:
+        return NUL_BYTE in os.fsencode(text)
+    except UnicodeEncodeError:
+        return True
+
+
 def guard_reason(tool_name: str, tool_input: dict, payload: dict, session_dir: str, root: Path,
                  other_memories: tuple[Path, ...] = ()) -> str | None:
+    if no_path_can_hold(text_to_resolve(tool_name, tool_input)):
+        return UNRESOLVABLE_TEXT_REFUSAL
     targets = write_targets(tool_name, tool_input, session_dir)
     for target in targets:
         for guarded_root in (root, *other_memories):

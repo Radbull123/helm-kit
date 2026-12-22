@@ -1,4 +1,4 @@
-"""The shape of every /api reply: the record as its file writes it, but for the state the server decides from other records (`status`, `settled_by`, a task's `checklist`), and nothing a screen would only show."""
+"""The shape of every /api reply: the record as its file writes it (a double-quoted front-matter value with its JSON escapes decoded), but for the state the server decides from other records (`status`, `settled_by`, a task's `checklist`), and nothing a screen would only show."""
 
 from __future__ import annotations
 
@@ -39,7 +39,8 @@ class RecordSummary(RecordRef):
     created_source: CreatedSource
     settled_by: RecordRef | None = Field(description="The action whose outcome_of names this requested action; its status is this record's "
                                                      "status. Null when none does.")
-    fields: dict[str, JsonValue] = Field(description="Every front-matter field as written, provenance included, scrubbed.")
+    fields: dict[str, JsonValue] = Field(description="Every front-matter field as written, provenance included, scrubbed; "
+                                                     "a double-quoted value with its JSON escapes decoded.")
 
 
 class RelatedRecord(RecordSummary):
