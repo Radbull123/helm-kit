@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import type { Router } from 'vue-router';
 import App from '../App.vue';
 import type { ChatReadReply, ChatTurnReply } from '../api/chat';
+import type { components } from '../api/types.gen';
 import type { PagePlace } from '../owner/ownerOrigin';
 import {
   buttonNamed, CSRF, heldReply, LOCKED, LOOPBACK_PLACE, NO_ANSWER, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON,
@@ -102,11 +103,13 @@ const WRITTEN = {
 const TURN_RUNNING_DETAIL = 'another turn of this chat is still running; send this one when its answer is in';
 const NOT_WRITTEN_DETAIL = 'not written: no record Q-billing-9101 in the memory; nothing was kept, send it again';
 const NOT_WRITTEN: ScriptedReply = {
-  status: 502, body: { type: 'about:blank', title: 'Bad Gateway', status: 502, reason: 'not written', detail: NOT_WRITTEN_DETAIL, reply: ANSWER },
+  status: 502,
+  body: { type: 'about:blank', title: 'Bad Gateway', status: 502, reason: 'not written', detail: NOT_WRITTEN_DETAIL, reply: ANSWER } satisfies components['schemas']['Problem'],
 };
 const MAY_BE_WRITTEN_DETAIL = "this turn may have been written: memory did not answer; open this record's page to see what memory holds before you send it again";
 const MAY_BE_WRITTEN: ScriptedReply = {
-  status: 502, body: { type: 'about:blank', title: 'Bad Gateway', status: 502, detail: MAY_BE_WRITTEN_DETAIL },
+  status: 502,
+  body: { type: 'about:blank', title: 'Bad Gateway', status: 502, detail: MAY_BE_WRITTEN_DETAIL } satisfies components['schemas']['Problem'],
 };
 
 function composer(panel: VueWrapper): HTMLTextAreaElement {
