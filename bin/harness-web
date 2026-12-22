@@ -28,9 +28,21 @@ export HELM_PROJECT HELM_MEMORY HELM_STATE HELM_USER HELM_WEB_PORT HELM_API_PORT
 # A compose project of this project's own, so no other project's harness web replaces its containers.
 slug="$(printf '%s' "${HELM_PROJECT##*/}" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9' '-')"
 name="helm-cp-$slug-$(printf '%s' "$HELM_PROJECT" | cksum | cut -d ' ' -f 1)"
-compose() { exec docker compose --project-name "$name" --file "$HELM_PROJECT/harness/control_plane/compose.yaml" "$@"; }
+compose() { docker compose --project-name "$name" --file "$HELM_PROJECT/harness/control_plane/compose.yaml" "$@"; }
 case "$*" in
   '') mkdir -p "$HELM_STATE"   # the owner's, made before compose mounts it; an argument refused below writes nothing
+      # The chat's own Claude folder: host-only, since compose mounts nothing of .harness/ but project.json and the state folder.
+      chat="$HELM_PROJECT/.harness/chat-claude"
+      mkdir -p "$chat/work"
+      chmod 700 "$chat"
+      # Only these four variables reach the worker: no key, token or cloud flag can take the owner's login's place.
+      env -i PATH="$PATH" HOME="$HOME" LANG="${LANG:-C.UTF-8}" CLAUDE_CONFIG_DIR="$chat" \
+        "$python" -I -m harness_control_plane.chat.worker "$HELM_STATE" "$chat" &
+      worker=$!
+      # A worker that already exited (the chat off) may have left its pid to another of the owner's processes.
+      trap 'ps -p "$worker" -o command= | grep -q harness_control_plane.chat.worker && kill "$worker" 2>/dev/null || true' EXIT
+      trap 'exit 130' INT
+      trap 'exit 143' TERM
       echo "Control Plane: http://127.0.0.1:$HELM_WEB_PORT/"
       echo "Owner: http://helm-cp.localhost:$HELM_WEB_PORT/ (unlock with harness web unlock)"
       compose up --build --abort-on-container-exit ;;

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -15,9 +16,11 @@ ADDED_FEATURE_ID = re.compile(r'"id":\s*"([A-Z]+-\d+)"')
 UTC_TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 
 
-def run_git(memory: Path, timeout_seconds: float, *arguments: str) -> str | None:
+def run_git(memory: Path, timeout_seconds: float, *arguments: str, environ: Mapping[str, str] | None = None) -> str | None:
+    """None keeps the process's own environment, as every caller before the chat had it."""
     try:
-        done = subprocess.run(["git", "-C", str(memory), *arguments], capture_output=True, text=True, timeout=timeout_seconds, check=True)
+        done = subprocess.run(["git", "-C", str(memory), *arguments], capture_output=True, text=True, timeout=timeout_seconds, check=True,
+                              env=environ)
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout

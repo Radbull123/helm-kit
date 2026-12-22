@@ -24,7 +24,7 @@ async def invalid_request(request: Request, error: RequestValidationError) -> Re
 async def owner_refused(request: Request, error: OwnerRefused) -> Response:
     """The problem names the check that refused."""
     refusal = error.refusal
-    return problem_response(refusal.status_code, reason=refusal.reason)
+    return problem_response(refusal.status_code, reason=refusal.reason, detail=refusal.detail)
 
 
 def server_error(request: Request, error: Exception) -> Response:

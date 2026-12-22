@@ -20,6 +20,8 @@ from harness_control_plane.api.middleware import HostGate, PathNormaliser
 from harness_control_plane.api.owner_gate import OwnerGate
 from harness_control_plane.api.problems import api_openapi
 from harness_control_plane.api.routers import api_routers
+from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
+from harness_control_plane.chat.queue import CHAT_FOLDER
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.memory.checklist import HarnessChecklists
 from harness_control_plane.memory.reader import CachedIndexReader
@@ -30,6 +32,8 @@ from harness_control_plane.owner.keys import OwnerKey, OwnerKeySettings
 from harness_control_plane.owner.runner import CliRunner
 from harness_control_plane.owner.sessions import SessionStore
 from harness_control_plane.owner.unlock import UnlockCodes
+from harness_control_plane.services.chat import ChatService
+from harness_control_plane.services.chat_port import ChatAgent
 from harness_control_plane.services.owner_actions import OwnerActions
 from harness_control_plane.services.owner_port import OwnerRunner
 from harness_control_plane.services.records import RecordService
@@ -68,6 +72,7 @@ class LaunchParts(FrozenModel):
     owner_gate: OwnerGate | None
     runner: OwnerRunner | None
     owner_actions: OwnerActions | None
+    chat: ChatService | None
 
 
 class LaunchSlot:
@@ -105,11 +110,13 @@ def read_launch_inputs(settings: WebSettings | None, layout: HarnessLayout | Non
                         checklists=HarnessChecklists.load(chosen.memory_root))
 
 
-def assemble_launch(inputs: LaunchInputs, reader: CachedIndexReader, runner: OwnerRunner | None, clock: Callable[[], float]) -> LaunchParts:
+def assemble_launch(inputs: LaunchInputs, reader: CachedIndexReader, runner: OwnerRunner | None, clock: Callable[[], float],
+                    chat_agent: ChatAgent | None) -> LaunchParts:
     """Fresh launch keys each start: a restart ends the login and every CSRF and confirm token."""
     settings, owner_key = inputs.settings, inputs.owner_key
     owner_gate: OwnerGate | None = None
     owner_actions: OwnerActions | None = None
+    chat: ChatService | None = None
     chosen_runner = runner
     if owner_key is None:
         logger.warning(WRITES_OFF_LINE)
@@ -120,9 +127,11 @@ def assemble_launch(inputs: LaunchInputs, reader: CachedIndexReader, runner: Own
                                codes=UnlockCodes(owner_key), log=log, clock=clock, origin=inputs.origin)
         chosen_runner = runner if runner is not None else CliRunner(owner_key, settings.memory_root, harness_py=inputs.layout.harness_py)
         owner_actions = OwnerActions(runner=chosen_runner, reader=reader, confirm_key=launch_keys.confirm, log=log, clock=clock)
+        agent = chat_agent if chat_agent is not None else HostWorkerAgent(settings.project.state_dir / CHAT_FOLDER)
+        chat = ChatService(agent=agent, runner=chosen_runner, reader=reader, log=log, settings=settings, clock=clock)
     return LaunchParts(settings=settings, origin=inputs.origin, reader=reader,
                        records=RecordService(reader, settings.memory_root.name, inputs.checklists), waiting=WaitingService(reader),
-                       owner_gate=owner_gate, runner=chosen_runner, owner_actions=owner_actions)
+                       owner_gate=owner_gate, runner=chosen_runner, owner_actions=owner_actions, chat=chat)
 
 
 def providers_over(slot: LaunchSlot) -> Providers:
@@ -142,11 +151,14 @@ def providers_over(slot: LaunchSlot) -> Providers:
     async def owner_actions() -> OwnerActions | None:
         return slot.require().owner_actions
 
-    return Providers(settings=settings, records=records, waiting=waiting, owner_gate=owner_gate, owner_actions=owner_actions)
+    async def chat() -> ChatService | None:
+        return slot.require().chat
+
+    return Providers(settings=settings, records=records, waiting=waiting, owner_gate=owner_gate, owner_actions=owner_actions, chat=chat)
 
 
 def create_app(settings: WebSettings | None = None, *, layout: HarnessLayout | None = None, runner: OwnerRunner | None = None,
-               clock: Callable[[], float] = time.time, slot: LaunchSlot | None = None) -> FastAPI:
+               clock: Callable[[], float] = time.time, slot: LaunchSlot | None = None, chat_agent: ChatAgent | None = None) -> FastAPI:
     """One app. Production passes nothing; a test passes its settings, layout, runner, clock or slot."""
     launch_slot = slot if slot is not None else LaunchSlot()
 
@@ -155,7 +167,7 @@ def create_app(settings: WebSettings | None = None, *, layout: HarnessLayout | N
         """A start that raises here is refused by uvicorn before it accepts a connection."""
         inputs = await asyncio.to_thread(read_launch_inputs, settings, layout)
         reader = await CachedIndexReader.open(inputs.settings, clock)
-        parts = assemble_launch(inputs, reader, runner, clock)
+        parts = assemble_launch(inputs, reader, runner, clock, chat_agent)
         launch_slot.fill(parts)  # before `try`, so a refused second start cannot empty the running launch's slot
         reload_task: asyncio.Task[None] | None = None
         try:

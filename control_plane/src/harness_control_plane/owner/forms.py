@@ -110,3 +110,23 @@ def unlock_code(fields: dict[str, str]) -> str:
     if set(fields) != {CODE_FIELD}:
         raise FormRefused("the unlock form holds exactly one field, code")
     return fields[CODE_FIELD]
+
+
+class ChatForm(FrozenModel):
+    """One chat turn as the owner sends it: his words, and whether they start a new conversation on the record."""
+
+    text: Words
+    new: bool = False
+
+    @model_validator(mode="after")
+    def words_are_given(self) -> Self:
+        if not self.text.strip():
+            raise ValueError("a chat turn needs words")
+        return self
+
+
+def chat_form(fields: dict[str, str]) -> ChatForm:
+    try:
+        return ChatForm.model_validate({name: value for name, value in fields.items() if name != CSRF_FIELD})
+    except ValidationError as error:
+        raise FormRefused("the form does not describe one chat turn") from error
