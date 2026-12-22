@@ -5,6 +5,7 @@ opaque UTF-8; its shape is the RFC's."""
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 from harness_control_plane.memory.created import run_git
@@ -19,6 +20,7 @@ REPLY_CUT_MARK = "[reply cut]"
 TITLE_MAX_CHARACTERS = 120
 ANSWERED = "answered"
 CONVERSATIONS_FOLDER = "conversations"
+CONVERSATION_FILE_NAME = re.compile(r"[0-9]{8}T[0-9]{6}Z\.md")  # the folder also holds the record's thread, which is no conversation
 GIT_ENVIRONMENT_NAMES = ("PATH", "HOME", "LANG")
 
 
@@ -77,6 +79,6 @@ def newest_conversation(memory_root: Path, record_id: str, timeout_seconds: floa
     neither shown nor appended to, and its name, a UTC stamp, orders the files."""
     environ = git_environment()
     listed = run_git(memory_root, timeout_seconds, "ls-tree", "--name-only", "HEAD", f"{CONVERSATIONS_FOLDER}/{record_id}/", environ=environ)
-    paths = sorted(listed.splitlines()) if listed else []
+    paths = sorted(path for path in (listed or "").splitlines() if CONVERSATION_FILE_NAME.fullmatch(Path(path).name))
     text = run_git(memory_root, timeout_seconds, "show", f"HEAD:{paths[-1]}", environ=environ) if paths else None
     return None if text is None else Conversation(path=paths[-1], text=text, size_bytes=len(text.encode("utf-8")))

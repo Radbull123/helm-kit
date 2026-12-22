@@ -6064,6 +6064,20 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
         return OwnerResult("written", records=[written], echo=STATUS_ECHO.format(feature_id=args.feature_id, move=move), current_status=args.to_status)
 
 
+# ---------------------------------------------------------------- record thread
+# What `conversations/<record id>/` holds of one record: the owner's chats, one file each, and `thread.jsonl`, its comments and
+# status lines.
+
+CONVERSATION_FILE_NAME = re.compile(r"(([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z)\.md")  # a chat, named by the second it started in
+THREAD_FILE_NAME = "thread.jsonl"
+MODULE_RECORD_ID = re.compile(r"(EV|A)-([a-z0-9][a-z0-9-]*)-[0-9]+")
+
+
+def files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
+    listed = run_git(repo_root, "ls-tree", "-z", "--name-only", "HEAD", f"{conversation_folder_in_repo(memory, repo_root, record_id)}/").split("\0")
+    return sorted(conversation_folder(memory, record_id) / Path(name).name for name in listed if name)
+
+
 # ---------------------------------------------------------------- harness owner converse
 
 
@@ -6200,9 +6214,8 @@ def appended_conversation_step(memory: Memory, record: RecordFile, request: Conv
 
 
 def conversation_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
-    """The record's conversation files as `HEAD` holds them, oldest first (their names are UTC stamps)."""
-    listed = run_git(repo_root, "ls-tree", "-z", "--name-only", "HEAD", f"{conversation_folder_in_repo(memory, repo_root, record_id)}/").split("\0")
-    return sorted(conversation_folder(memory, record_id) / Path(name).name for name in listed if name)
+    """The record's chats as `HEAD` holds them, oldest first (their names are UTC stamps); the thread file beside them is none."""
+    return [file for file in files_in_head(memory, repo_root, record_id) if CONVERSATION_FILE_NAME.fullmatch(file.name)]
 
 
 def committed_text(repo_root: Path, path: Path) -> str | None:
@@ -6220,7 +6233,7 @@ class ConversationState:
     """What a record's conversations hold that `HEAD` does not: the leftover of a write killed before its commit; and what `HEAD`
     names that it does not hold, a residual, which never blocks a turn."""
 
-    files: list[Path]  # every path git status lists under conversations/<id>/, except a residual's file
+    files: list[Path]  # every path git status lists under conversations/<id>/, except a residual's file and the thread's, which its next write rebuilds
     own_lines: dict[str, str]  # the file each names -> lines of the record's Conversations section, uncommitted, naming a file HEAD does not hold
     residuals: list[str]  # files a line already in HEAD names and HEAD does not hold
 
@@ -6247,7 +6260,8 @@ def conversation_state(memory: Memory, repo_root: Path, record: RecordFile, reco
     folder = conversation_folder(memory, record_id)
     in_repo = conversation_folder_in_repo(memory, repo_root, record_id)
     changed = (folder / Path(path).relative_to(in_repo) for path in uncommitted_paths(repo_root, str(in_repo), every_untracked_file=True))
-    return ConversationState([file for file in changed if memory.relative(file) not in residuals], own_lines, residuals)
+    leftovers = [file for file in changed if memory.relative(file) not in residuals and THREAD_FILE_NAME not in file.name]
+    return ConversationState(leftovers, own_lines, residuals)
 
 
 def turn_is_in_head(memory: Memory, repo_root: Path, record_id: str, turn_id: str) -> bool:
@@ -7214,16 +7228,20 @@ class DoctorRun:
                         f"from the last {STALE_IN_PROGRESS_DAYS} days names it; move it on, or set it blocked or pending"
                     )
 
-    def check_conversations(self, records: list[RecordFile]) -> None:
-        """A conversation folder belongs to a record; a killed write's leftover names the command that clears it; a line of the
+    def check_conversations(self, records: list[RecordFile], modules: list[str]) -> None:
+        """A conversation folder belongs to a record, of any kind that has a history; a killed write's leftover names the command that clears it; a line of the
         record that names a file HEAD does not hold is a warning, not a problem: install needs no problem, and slice 1 has no
         repair for it."""
         root = self.memory.root / CONVERSATIONS_FOLDER
         folders = sorted(path.name for path in root.iterdir() if path.is_dir()) if root.is_dir() else []
-        record_folders = [*self.memory.question_dirs, self.memory.escalations_dir, self.memory.decisions_dir]
+        module_folders = [self.memory.module_dir(module) / kind for module in modules for kind in ("evidence", "actions")]
+        record_folders = [*self.memory.question_dirs, self.memory.escalations_dir, self.memory.decisions_dir, *module_folders]
         record_ids = {path.stem for folder in record_folders if folder.is_dir() for path in folder.glob("*.md")}  # by file name, unparsed: an unreadable record is reported by load, and is still in the memory
+        roadmaps = [self.roadmap_or_none(module) for module in modules if (self.memory.module_dir(module) / ROADMAP_FILE_NAME).exists()]
+        record_ids.update(str(feature.get("id")) for roadmap in roadmaps if roadmap for feature in roadmap.features)
         for record_id in folders:
-            if record_id not in record_ids:
+            may_be_a_feature = None in roadmaps and not any(id_pattern.fullmatch(record_id) for id_pattern in (*TAGGED_RECORD_ID_PATTERNS, MODULE_RECORD_ID))
+            if record_id not in record_ids and not may_be_a_feature:  # a roadmap nobody can read may hold this very feature
                 self.problem(f"{CONVERSATIONS_FOLDER}/{record_id}/ holds conversations of {record_id}, which is not in the memory; restore the record from git history, or move the folder out of the memory")
         try:
             repo_root = memory_repo_root(self.memory.root)
@@ -7271,7 +7289,7 @@ class DoctorRun:
         self.check_inferred_answers()
         self.check_digests()
         self.check_text_history()
-        self.check_conversations([*questions, *escalations, *self.decisions])
+        self.check_conversations([*questions, *escalations, *self.decisions], modules)
 
 
 def git_config_value(repo_root: Path, key: str) -> str | None:
