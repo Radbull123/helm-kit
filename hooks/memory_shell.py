@@ -250,6 +250,11 @@ SUBSTITUTION_MARK = re.compile("|".join(map(re.escape, SUBSTITUTION_MARKS)))
 # Bash expands these inside "…" too; it keeps <(…) and >(…) there as text.
 QUOTED_SUBSTITUTIONS = {COMMAND_SUBSTITUTION, BACKTICK}
 PARENTHESIS_DEPTH_CHANGE = {"(": 1, ")": -1}
+# A backtick body as bash delimits it: up to the first backtick that no backslash precedes.
+BACKTICK_BODY = re.compile(r"[^`\\]*(?:\\.[^`\\]*)*", re.DOTALL)
+# The backslashes bash drops from such a body before a shell reads it. Outside "…" it keeps \", which is dropped
+# here too: that hides nothing, because the body is read as written as well.
+BACKTICK_ESCAPE = re.compile(r'\\([`$\\"])')
 
 
 def program_words(words: list[str]) -> list[str]:
@@ -418,22 +423,36 @@ def substitution_end(text: str, mark: str, body_start: int) -> int:
     return len(text)
 
 
-def substituted_commands(command: str) -> list[str]:
-    """The body of each outermost substitution the shell runs before the line itself. In '…', $'…', a comment or a
-    heredoc body the same characters are text; a nested one is found when its outer body is read in turn."""
-    if not SUBSTITUTION_MARK.search(command):
-        return []
-    text = strip_heredoc_bodies(command)
-    scan = scan_text(text)
+def outermost_bodies(text: str, scan: TextScan, *, bash_backticks: bool) -> list[str]:
+    """One walk past the outermost substitutions. A backtick body ends at the next backtick; with `bash_backticks`
+    at the next unescaped one, and it loses the escapes bash drops, so a substitution nested in it shows."""
     bodies: list[str] = []
     read_up_to = 0
     for found in SUBSTITUTION_MARK.finditer(text):
         if found.start() < read_up_to or not expands_at(found.group(), found.start(), scan):
             continue
-        body_end = substitution_end(text, found.group(), found.end())
-        bodies.append(text[found.end() : body_end])
+        if bash_backticks and found.group() == BACKTICK:
+            body_end = BACKTICK_BODY.match(text, found.end()).end()
+            body = BACKTICK_ESCAPE.sub(r"\1", text[found.end() : body_end])
+        else:
+            body_end = substitution_end(text, found.group(), found.end())
+            body = text[found.end() : body_end]
+        bodies.append(body)
         read_up_to = body_end + 1
     return bodies
+
+
+def substituted_commands(command: str) -> list[str]:
+    """The body of each outermost substitution the shell runs before the line itself, a backtick one as written and as
+    bash reads it. In '…', $'…', a comment or a heredoc body the marks are text; a nested one is read in turn."""
+    if not SUBSTITUTION_MARK.search(command):
+        return []
+    text = strip_heredoc_bodies(command)
+    scan = scan_text(text)
+    # Read both ways, so reading backticks as bash does never drops a refusal the plain reading gives.
+    as_written = outermost_bodies(text, scan, bash_backticks=False)
+    as_bash_reads = outermost_bodies(text, scan, bash_backticks=True)
+    return list(dict.fromkeys(as_written + as_bash_reads))
 
 
 def nested_shell_commands(command: str, depth: int = 0) -> list[str]:
