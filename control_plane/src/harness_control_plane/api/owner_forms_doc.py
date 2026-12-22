@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from pydantic import ConfigDict, Field, TypeAdapter
 
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.forms import AnswerAction, ChatForm, VerdictAction
+from harness_control_plane.owner.forms import AnswerAction, ChatForm, StatusAction, VerdictAction
 from harness_control_plane.owner.transport import FORM_TYPE
 
 SCHEMA_REF = "#/components/schemas/{model}"
@@ -16,6 +16,7 @@ LOCK_FORM = "LockForm"
 UNLOCK_FORM = "UnlockForm"
 PREVIEW_FORM = "PreviewForm"
 WRITE_FORM = "WriteForm"
+CHANGE_FORM = "ChangeForm"
 CHAT_FORM = "ChatTurnForm"
 
 
@@ -58,6 +59,10 @@ class WriteVerdictForm(VerdictForm):
 WriteForm = Annotated[WriteAnswerForm | WriteVerdictForm, Field(discriminator="kind")]
 
 
+class StatusForm(StatusAction):
+    csrf: str
+
+
 class ChatTurnForm(ChatForm):
     csrf: str
 
@@ -68,6 +73,7 @@ FORM_ADAPTERS: dict[str, TypeAdapter[Any]] = {
     LOCK_FORM: TypeAdapter(LockForm),
     PREVIEW_FORM: TypeAdapter(PreviewForm),
     WRITE_FORM: TypeAdapter(WriteForm),
+    CHANGE_FORM: TypeAdapter(StatusForm),
     CHAT_FORM: TypeAdapter(ChatTurnForm),
 }
 

@@ -35,10 +35,9 @@ const props = withDefaults(defineProps<{ id: string; decidable: boolean; nextLin
 // sent: a write is about to be posted, so the page keeps this record shown whatever its next reads say.
 const emit = defineEmits<{ sent: [] }>();
 const route = useRoute();
-const { access, session, problem: ownerReadFailure, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
+const { access, session, problem: ownerReadFailure, onOwnerHost, ownerOrigin, noteRefusal, canWrite } = useOwnerSession();
 // The server is asked only on the owner host, with writes on and a live login; otherwise the state's one line stands.
-const canAct = computed(() => onOwnerHost && access.value?.writes === 'on' && session.value?.state === 'unlocked');
-const { value: target, problem: targetProblem } = useResource(() => ownerTargetResource(props.id), canAct);
+const { value: target, problem: targetProblem } = useResource(() => ownerTargetResource(props.id), canWrite);
 const offer = computed(() => (target.value ? replyOffer(target.value) : undefined));
 const replyWords = computed(() => (target.value?.verdict ? VERDICT_WORDS : ANSWER_WORDS));
 const ownAddress = computed(() => `${ownerOrigin}${route.fullPath}`);
@@ -58,12 +57,12 @@ watch(targetProblem, (problem) => {
 });
 // A confirm and its token end with the access it was made under, so access coming back shows a new compose step; a preview
 // answered after the access ended is dropped as it arrives.
-watch([canAct, () => step.value.name], ([can, stepName]) => {
+watch([canWrite, () => step.value.name], ([can, stepName]) => {
   if (!can && stepName === 'confirm') backToCompose();
 });
 const sent = computed(() => SENT_STEPS.has(step.value.name));
 // The server's target read decides whether there is a form: a refusal or a 404 leaves none; a server that is down, the last one read.
-const offered = computed(() => canAct.value && target.value !== undefined
+const offered = computed(() => canWrite.value && target.value !== undefined
   && (targetProblem.value === undefined || targetProblem.value.kind === 'server-down'));
 const heading = computed(() => {
   switch (step.value.name) {
@@ -177,7 +176,7 @@ function backToCompose(): void {
       <p class="m-0 mt-1 text-[12px] text-faint">{{ bindingLine(target) }}</p>
     </template>
   </template>
-  <template v-else-if="!canAct">
+  <template v-else-if="!canWrite">
     <template v-if="decidable">
       <Note v-if="access?.writes === 'off'">{{ readOnlyLine(access.env_file) }}</Note>
       <Note v-else-if="access && !onOwnerHost">

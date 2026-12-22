@@ -25,7 +25,7 @@ from control_plane.tests.record_memory import RECORD_MEMORY_FILES
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.main import LAUNCH_RUNNING, LaunchSlot, create_app
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.forms import OwnerAction, OwnerForm, VerdictAction
+from harness_control_plane.owner.forms import CliAction, OwnerForm, VerdictAction
 from harness_control_plane.owner.sessions import OwnerSession
 from harness_control_plane.owner.tokens import issue_confirm
 from harness_control_plane.services.owner_actions import OwnerActions
@@ -251,7 +251,7 @@ class UnansweredRunner:
     def __init__(self) -> None:
         self.called = asyncio.Event()
 
-    async def run(self, action: OwnerAction, dry_run: bool) -> CliResult:
+    async def run(self, action: CliAction, dry_run: bool) -> CliResult:
         self.called.set()
         await asyncio.Event().wait()
         raise AssertionError("an unanswered call ended without a stop")
