@@ -317,6 +317,23 @@ test('chatPanel__when_the_frame_already_says_the_server_is_not_answering__then_t
   expect(app.get('aside[aria-label="Chat"]').text()).toBe('Close chat');
 });
 
+test('chatPanel__when_a_send_gets_no_answer_and_the_read_after_it_fails_while_the_frame_says_so__then_no_box_is_drawn_over_the_old_conversation', async () => {
+  const replies = { [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, 'GET /api/memory': NO_ANSWER };
+  scriptApi({ ...replies, [CHAT_READ]: chatOn(EARLIER) });
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const app = mount(App, { global });
+  await buttonNamed(app, 'Chat').trigger('click');
+  await vi.waitFor(() => expect(app.text()).toContain(EARLIER_QUESTION));
+  const sent = scriptApi({ ...replies, [CHAT_READ]: NO_ANSWER, [CHAT_TURN]: NO_ANSWER });
+
+  await app.get('aside textarea').setValue(WORDS);
+  await buttonNamed(app, 'Send').trigger('click');
+  await vi.waitFor(() => expect(sentTo(sent, CHAT_READ)).toHaveLength(3));  // the re-read and its two retries
+  await flushPromises();
+
+  expect(app.get('aside[aria-label="Chat"]').find('textarea').exists()).toBe(false);
+});
+
 test('chatPanel__when_the_chat_read_is_still_loading__then_no_composer_is_drawn_until_it_answers', async () => {
   const held = heldReply(chatOn(EARLIER));
   const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: held.reply });

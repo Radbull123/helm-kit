@@ -133,7 +133,7 @@ async function send(): Promise<void> {
     <template v-if="open">
       <p v-if="bound" :class="BOUND_ID_LOOK">{{ bound }}</p>
       <Note v-if="blocker">{{ blocker }}</Note>
-      <template v-else-if="chat">
+      <template v-else-if="chat && !problem">
         <div v-if="conversationText" :class="TEXT_LOOK">{{ conversationText }}</div>
         <p v-if="sendingHere" class="text-muted">{{ PENDING_LINE }}</p>
         <p v-else-if="sendingTo" class="text-muted">{{ stillAnsweringLine(sendingTo) }}</p>
