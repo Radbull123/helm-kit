@@ -166,3 +166,13 @@ def test_verdict_ok__when_given_a_bottom_line__then_it_is_refused_because_it_wri
     assert refused.exit_code == 1, refused
     assert "`ok` writes no new decision" in refused.stderr and "--bottom-line" in refused.stderr, refused.stderr
     assert memory_state(door_project, git_environ) == before
+
+
+@pytest.mark.parametrize("door", CREATING_DOORS.values(), ids=CREATING_DOORS.keys())
+def test_bottom_line__when_a_write_is_given_one__then_its_record_holds_it_folded_to_one_line(door_project, git_environ, door):
+    prepared(door_project, git_environ, door)
+
+    written = run_harness(door_project, git_environ, [*door.call, "--bottom-line", GIVEN])
+
+    assert written.exit_code == 0, written
+    assert door.stored(door_project) == FOLDED

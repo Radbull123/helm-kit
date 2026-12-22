@@ -104,7 +104,7 @@ def test_feature_add__when_a_brief_is_given__then_the_new_feature_holds_the_poin
     added = run_harness(project, git_environ, [*ADD_NEXT_CALL, "--brief", given])
 
     assert (added.exit_code, added.stdout.strip()) == (0, "BIL-003"), added
-    assert feature_of(project, "BIL-003") == feature("BIL-003", priority=3, title="Export credit notes", **optional_fields)
+    assert feature_of(project, "BIL-003") == feature("BIL-003", priority=3, title="Export credit notes", bottom_line=ADDED_BOTTOM_LINE, **optional_fields)
 
 
 def brief_lines(question: Path) -> list[str]:

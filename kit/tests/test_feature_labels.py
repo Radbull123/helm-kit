@@ -140,7 +140,7 @@ def test_feature_add__when_the_flags_set_labels_and_severity__then_the_new_featu
     added = run_harness(project, git_environ, [*ADD_NEXT_CALL, *flags])
 
     assert (added.exit_code, added.stdout.strip()) == (0, "BIL-003"), added
-    assert feature_of(project, "BIL-003") == feature("BIL-003", priority=3, title="Export credit notes", **optional_fields)
+    assert feature_of(project, "BIL-003") == feature("BIL-003", priority=3, title="Export credit notes", bottom_line=ADDED_BOTTOM_LINE, **optional_fields)
 
 
 def test_feature_add__when_a_label_is_to_be_removed__then_it_is_refused_and_nothing_is_written(project, git_environ):

@@ -1297,8 +1297,10 @@ REQUIRED_VALUES = {
 }
 
 
-def envelope(record_id: str | None, provenance: str, why: str | None = None, source: str | None = None, meeting: str | None = None) -> dict:
-    """The §5 envelope a new record starts with; why, source and meeting only when given."""
+def envelope(
+    record_id: str | None, provenance: str, why: str | None = None, source: str | None = None, meeting: str | None = None, bottom_line: str | None = None,
+) -> dict:
+    """The §5 envelope a new record starts with; why, source, meeting and bottom_line only when given."""
     fields: dict = {"id": record_id} if record_id else {}
     fields.update({"recorded_at": utc_now(), "recorded_by": default_author(), "provenance": provenance})
     if why and why.strip():
@@ -1308,6 +1310,8 @@ def envelope(record_id: str | None, provenance: str, why: str | None = None, sou
     if meeting:
         fields["meeting"] = meeting
     fields["legacy_ids"] = []
+    if bottom_line:
+        fields[BOTTOM_LINE_FIELD] = bottom_line
     return fields
 
 
@@ -2174,7 +2178,7 @@ def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace)
         refuse_outside_product_scope(memory, question, args.decided_by, modules[0])
     scope = args.scope or ("cross-module" if len(modules) > 1 else "module")
     decision_id = memory.next_id(authority.prefix, [memory.decisions_dir])
-    fields = envelope(decision_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(decision_id, provenance, args.why, args.source, args.meeting, args.bottom_line)
     fields.update({
         "question": args.question,
         "modules": modules,
@@ -2325,7 +2329,7 @@ def build_recategorisation(memory: Memory, args: argparse.Namespace) -> RecordWr
     approval = memory.decision(approval_ids[0]) if approval_ids else None
     provenance = (approval.fields.get("provenance") if approval else old_fields.get("provenance")) or DEFAULT_PROVENANCE
     decision_id = memory.next_id(authority.prefix, [memory.decisions_dir])
-    fields = envelope(decision_id, provenance, args.why, old_fields.get("source"), old_fields.get("meeting"))
+    fields = envelope(decision_id, provenance, args.why, old_fields.get("source"), old_fields.get("meeting"), args.bottom_line)
     fields.update({key: old_fields.get(key) for key in RECORD_SCHEMAS["decision"].fields})
     fields.update({"category": args.category, "status": authority.status, "supersedes": [old.record_id], "superseded_by": []})
     if approval_ids:
@@ -2422,7 +2426,7 @@ def build_question(memory: Memory, module: str, args: argparse.Namespace) -> Rec
     links = feature_links(memory, module, args.blocks, args.feature)
     question_id = memory.next_id(f"Q-{module}", memory.question_dirs)
     provenance = author_provenance(default_author(), args.provenance)
-    fields = envelope(question_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(question_id, provenance, args.why, args.source, args.meeting, args.bottom_line)
     fields.update({
         "from": module,
         "to": args.to or QUESTION_DEFAULTS["to"],
@@ -2854,7 +2858,7 @@ def build_escalation(memory: Memory, modules: list[str], args: argparse.Namespac
     require_claimed(memory, question)
     escalation_id = memory.next_id("E", [memory.escalations_dir])
     provenance = author_provenance(default_author(), args.provenance)
-    fields = envelope(escalation_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(escalation_id, provenance, args.why, args.source, args.meeting, args.bottom_line)
     fields.update({"question": args.question, "desk": args.desk, "modules": modules, "blocking": comma_list(args.blocking) or modules, "reason": args.reason, "status": "open", "decision": None})
     refuse_invalid("escalation", fields, f"escalations/{escalation_id}.md")
     sections = [
@@ -2901,7 +2905,7 @@ def build_action(memory: Memory, module: str, args: argparse.Namespace) -> Recor
     actions_dir = memory.module_dir(module) / "actions"
     action_id = memory.next_id(f"A-{module}", [actions_dir])
     provenance = args.provenance or DEFAULT_PROVENANCE
-    fields = envelope(action_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(action_id, provenance, args.why, args.source, args.meeting, args.bottom_line)
     if args.id:
         previous_path = actions_dir / f"{args.id}.md"
         if not previous_path.exists():
@@ -2936,7 +2940,7 @@ def build_evidence(memory: Memory, module: str, args: argparse.Namespace) -> Rec
     evidence_dir = memory.module_dir(module) / "evidence"
     evidence_id = memory.next_id(f"EV-{module}", [evidence_dir])
     provenance = args.provenance or DEFAULT_PROVENANCE
-    fields = envelope(evidence_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(evidence_id, provenance, args.why, args.source, args.meeting, args.bottom_line)
     fields.update({
         "criterion": args.criterion,
         "feature": feature_value(feature_ids),
@@ -3323,6 +3327,7 @@ class NewFeature:
     labels: list[str] = field(default_factory=list)
     severity: str | None = None
     brief: str | None = None
+    bottom_line: str | None = None
 
 
 def acceptance_item_id(item: str) -> str:
@@ -3444,6 +3449,7 @@ def build_feature_addition(memory: Memory, module: str, requested_id: str, new: 
     set_optional(feature, "labels", new.labels)
     set_optional(feature, "severity", stored_severity(new.severity))
     set_optional(feature, BRIEF_FIELD, stored_brief(memory, module, feature_id, new.brief) if new.brief is not None else None)
+    set_optional(feature, BOTTOM_LINE_FIELD, new.bottom_line)
     roadmap.data.setdefault("features", []).append(feature)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=f"add: {title}", record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
@@ -5337,6 +5343,7 @@ def correction_arguments(old: RecordFile, verdict: Verdict, digest_file: str, ar
         "--tags": ",".join(zone_tags),
         "--revisit-when": corrected.revisit_when,
         "--why": args.why,
+        "--bottom-line": args.bottom_line,
     }
     decide_argv = [
         "decide", ",".join(fields.get("modules") or [HELM_MODULE]), f"--statement={verdict.text}", f"--decided-by={OWNER}", f"--category={corrected.category}",
@@ -7947,6 +7954,7 @@ def new_feature_request(args: argparse.Namespace) -> NewFeature:
     return NewFeature(
         iteration=args.iteration, title=args.title, priority=args.priority, depends_on=depends_on, parallel_with=parallel_with, acceptance=args.acceptance,
         decision_refs=comma_list(args.decision_refs), legacy_ids=comma_list(args.legacy_ids), labels=args.label, severity=args.severity, brief=args.brief,
+        bottom_line=args.bottom_line,
     )
 
 
