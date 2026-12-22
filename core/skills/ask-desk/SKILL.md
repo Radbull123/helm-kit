@@ -50,6 +50,8 @@ Is it one of these: facts still missing after research, a checklist or another c
 ## 2b. Decide
 Record the choice with `harness decide <m> --decided-by "<session> (lead)" --category <c> --title "…" --statement "<the choice>" --rationale "<what it rests on: D-…, Q-…, sources>" --why "…" --bottom-line "…"`, and cite its id where the question came up, so Helm and the owner can see and undo it. Run no `harness ask`.
 
+The owner decided it in this chat? That is their decision, not yours: harness-log's row "The owner decides something in your chat" says how to record it and what goes to Helm.
+
 ## 2c. An exception: ask Helm
 Ask through the CLI, never by writing a file. One question per call. Each STANDARD §6.2 field and body section has one flag:
 
