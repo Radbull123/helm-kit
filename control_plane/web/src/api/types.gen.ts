@@ -432,6 +432,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/records/{record_id}/thread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thread
+         * @description A record's newest history entries, or those before `before`.
+         */
+        get: operations["thread_api_records__record_id__thread_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings": {
         parameters: {
             query?: never;
@@ -1188,6 +1208,40 @@ export interface components {
             pr_repo_name: string;
             /** Pr Url Base */
             pr_url_base: string | null;
+        };
+        /** ThreadAuthor */
+        ThreadAuthor: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "owner" | "session";
+            /** Label */
+            label: string;
+        };
+        /** ThreadEntry */
+        ThreadEntry: {
+            /** At */
+            at: string;
+            author: components["schemas"]["ThreadAuthor"];
+            /** Entry Kind */
+            entry_kind: string;
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+        };
+        /**
+         * ThreadPage
+         * @description One page of a record's history, oldest first; `older` is the cursor to the page before, or None.
+         */
+        ThreadPage: {
+            /** Entries */
+            entries: components["schemas"]["ThreadEntry"][];
+            /** Older */
+            older: string | null;
+            /** Total */
+            total: number;
         };
         /** UnlockForm */
         UnlockForm: {
@@ -2971,6 +3025,75 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    thread_api_records__record_id__thread_get: {
+        parameters: {
+            query?: {
+                before?: string | null;
+            };
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadPage"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

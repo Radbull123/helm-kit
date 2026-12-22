@@ -85,6 +85,12 @@ class TaskRecordQuery(FrozenModel):
     checklist: bool = Field(False, description="Work out the task's checklist by the rule harness complete uses.")
 
 
+class ThreadQuery(FrozenModel):
+    """A record's history: only the cursor to the entries before one; the page's size is the pane's own."""
+
+    before: FilterText | None = None
+
+
 class RecordQuery(FrozenModel):
     id: FilterValues = []
     q: Words | None = None
