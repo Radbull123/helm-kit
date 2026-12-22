@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One record in the design book's look, laid out as main's record page was: its title, its bottom line when it has one, its text, then its facts in a rail beside it, or under it when stacked.
+// One record in the design book's look: its title, its bottom line when it has one, its text, then its facts in a rail beside it, or under it when stacked.
 import { computed } from 'vue';
 import type { RecordReply } from '../api/resources';
 import Box from '../components/Box.vue';
