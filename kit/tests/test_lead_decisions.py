@@ -145,12 +145,13 @@ def test_decide__when_a_lead_records_its_own_decision__then_it_waits_for_the_own
     assert "status: pending-review" in replacement, replacement
 
 
-TYPED = "We keep one queue.\nThe old `drain` job goes."
-ON_ONE_LINE = "We keep one queue. The old `drain` job goes."
+TYPED = "We keep one queue.\nThe old `drain` job goes. Retries stay. Alerts go to the on-call person."
+ON_ONE_LINE = "We keep one queue. The old `drain` job goes. Retries stay. Alerts go to the on-call person."
+CUT_BOTTOM_LINE = "Anna said: We keep one queue. The old `drain` job goes. Retries stay. …"
 
 
-# Red when the owner's line breaks are kept, the source loses `relayed`, an older line with the same words is named, or
-# the record has no `why`.
+# Red when the owner's line breaks are kept, the source loses `relayed`, an older line with the same words is named, the
+# bottom line is not cut to its limit, or the record has no `why`.
 def test_decide__when_the_owner_typed_the_words_in_the_leads_chat__then_they_stand_as_the_owners_decision(
     lead_project, git_environ, tmp_path
 ):
@@ -166,7 +167,7 @@ def test_decide__when_the_owner_typed_the_words_in_the_leads_chat__then_they_sta
     record = (lead_project / MEMORY_FOLDER / "decisions" / f"{decision_id}.md").read_text()
     assert decision_id.startswith("D-T-") and "status: active" in record, record
     assert f"# {decision_id} · {ON_ONE_LINE}\n" in record and f"## Decision\n{ON_ONE_LINE}\n" in record, record
-    assert f'bottom_line: "Anna said: {ON_ONE_LINE}"' in record, record
+    assert f'bottom_line: "{CUT_BOTTOM_LINE}"' in record, record
     assert f'source: "lead chat, relayed; {transcript}:3"' in record, record
     digest = next((lead_project / MEMORY_FOLDER / "digest").glob("*.md")).read_text()
     assert any(decision_id in row and "relayed" in row for row in digest.splitlines()), digest
