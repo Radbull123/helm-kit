@@ -4,7 +4,7 @@ description: Stage reviewer for the `helm:ai-development-workflow` orchestrator.
 model: opus
 effort: high
 skills: [helm:fable-mode, helm:bottom-line, helm:code-style, helm:refactor-with-guru, helm:test-policy]
-tools: Read, Grep, Glob, Bash, Agent, WebFetch
+tools: Read, Grep, Glob, Bash, Agent, WebFetch, Skill
 ---
 
 # Reviewer
