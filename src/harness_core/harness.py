@@ -287,6 +287,9 @@ TRAILING_NUMBER_PATTERN = re.compile(r"([0-9]+)$")
 ACCEPTANCE_ID_PATTERN = re.compile(r"([^\s:]+):")
 ACCEPTANCE_ITEM_PATTERN = re.compile(r"(AC-[^\s:]+): \S.*")
 ACCEPTANCE_ITEM_FORM = '"AC-<id>: <text>"'
+PROPOSED_FIELD = "proposed_acceptance"
+# One line of 1 to 2,000 characters whose first is not white space; the control plane checks the same rule.
+ITEM_TEXT_PATTERN = re.compile(r"(?=\S)[^\x00-\x1f\x7f\x85\u2028\u2029]{1,2000}")
 NEXT_FEATURE = "next"
 NEW_FEATURE_STATUS = "pending"
 FEATURE_NUMBER_WIDTH = 3
@@ -784,6 +787,19 @@ def acceptance_ids(acceptance: list[str] | None) -> list[str]:
     return [match.group(1) for item in acceptance or [] if (match := ACCEPTANCE_ID_PATTERN.match(item))]
 
 
+class ProposedItem(TypedDict):
+    """A checklist item that waits for the owner's answer, and the question that asks."""
+
+    item: str
+    question: str
+
+
+def proposed_items(feature: dict, question_id: str | None = None) -> list[str]:
+    """The items that wait on a feature: all of them, or those one question proposes."""
+    entries: list[ProposedItem] = feature.get(PROPOSED_FIELD) or []
+    return [entry["item"] for entry in entries if question_id in (None, entry["question"])]
+
+
 @dataclass
 class Roadmap:
     path: Path
@@ -821,6 +837,10 @@ class Roadmap:
     def item(self, kind: str, item_id: str) -> dict | None:
         """A feature or an iteration by id; kind is "feature" or "iteration"."""
         return self.feature(item_id) if kind == "feature" else self.iteration(item_id)
+
+    def checklist_ids(self) -> set[str]:
+        """Every checklist id the module holds, a waiting item's too: an id is unique in the module (STANDARD §4)."""
+        return {item_id for holder in [*self.iterations, *self.features] for item_id in acceptance_ids([*as_list(holder.get("acceptance")), *proposed_items(holder)])}
 
     def text(self) -> str:
         return format_json(self.data) + "\n"
@@ -2570,12 +2590,30 @@ def build_question(memory: Memory, module: str, args: argparse.Namespace) -> Rec
         set_optional(fields, BRIEF_FIELD, stored_brief(memory, module, question_id, args.brief))
     refuse_invalid("question", fields, f"inbox/helm/{question_id}.md")
     body = question_body(question_id, args.title or one_line(args.question), args.question, args)
+    changes = [FileChange(memory.inbox_dir / f"{question_id}.md", render_record(fields, body), new_record=True)]
+    items: list[str] = []
+    if args.propose:
+        roadmap, _, items = propose_items(memory, module, question_id, args)
+        changes.append(FileChange(roadmap.path, roadmap.text()))
     commit = CommitDetails(
         owner=module, record_label=f"{question_id} question", summary=args.question, record_path=f"inbox/helm/{question_id}.md", modules=[module],
         author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why), scope=question_scope(fields), source=args.source,
         meeting=args.meeting,
     )
-    return RecordWrite(question_id, [FileChange(memory.inbox_dir / f"{question_id}.md", render_record(fields, body), new_record=True)], commit, question_id)
+    return RecordWrite(question_id, changes, commit, "\n".join([question_id, *items]))
+
+
+def propose_items(memory: Memory, module: str, question_id: str, args: argparse.Namespace) -> WaitingItems:
+    """The items a new question proposes, put on the one feature --feature names, to wait there for the answer."""
+    roadmap = memory.roadmap(module)
+    feature = roadmap.feature(args.feature or "")
+    if feature is None:
+        raise refuse("--propose needs --feature with one feature id: the feature whose checklist the items would join")
+    if args.category == RISK_ACCEPTED_CATEGORY:
+        raise refuse(f"a {RISK_ACCEPTED_CATEGORY} question takes no --propose: its decision needs a revisit date, which a click cannot give; ask it without --propose")
+    items = new_items(memory, roadmap, feature, args.propose)
+    feature[PROPOSED_FIELD] = [*(feature.get(PROPOSED_FIELD) or []), *(ProposedItem(item=item, question=question_id) for item in items)]
+    return WaitingItems(roadmap, feature, items)
 
 
 def question_team(question_id: object) -> str | None:
@@ -2622,6 +2660,8 @@ def revised_body(question_id: str, body: str, args: argparse.Namespace) -> str:
 
 def build_question_revision(memory: Memory, module: str, question_id: str, args: argparse.Namespace) -> RecordWrite:
     """A caller-named question id: only a deliberate --reword of its text, or a --reopen of an answered one."""
+    if args.propose:
+        raise refuse("--propose goes with a new question; ask a new one for these items")
     question = memory.question(question_id)
     if question is None or question.fields.get("from") != module:
         if not (args.reword or args.reopen):
@@ -2835,6 +2875,8 @@ def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
     )
     fields = revised_fields(question.fields, provenance, args.why, None, args.meeting)
     if args.partial:
+        if args.approve_items is not None:
+            raise refuse("a --partial note settles nothing, so it takes no --approve-items")
         require_claimed(memory, question)
         fields["status"] = "partial"
         partial_line = f"- {now[:10]} · {args.answered_by} · {one_line(args.answer)}"
@@ -2867,7 +2909,7 @@ def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
     fields["status"] = "answered"
     for hold_field in (LEAD_ANSWER_FIELD, HELD_UNTIL_FIELD):
         fields.pop(hold_field, None)
-    archive_changes = [FileChange(archived_path, render_record(fields, question.body), new_record=True), FileChange(question.path, None)]
+    archive_changes = [FileChange(archived_path, render_record(fields, question.body), new_record=True), FileChange(question.path, None), *answered_items(memory, question, decision, args.approve_items)]
     if earlier_note:
         earlier_decision = earlier_note.fields.get("decision")
         if earlier_decision not in (decision.fields.get("supersedes") or []):
@@ -3744,9 +3786,84 @@ def release_items(iteration: dict, released_ids: list[str]) -> str:
     return f"{iteration['id']} acceptance {', '.join(f'-{item_id}' for item_id in released_ids)}"
 
 
+def refuse_closed_checklist(feature: dict) -> None:
+    if feature.get("status") not in OPEN_FEATURE_STATUSES:
+        raise refuse(f"{feature['id']} is {feature.get('status')}, so its checklist takes no change")
+
+
+def new_items(memory: Memory, roadmap: Roadmap, feature: dict, texts: list[str]) -> list[str]:
+    """Each text as an item with an id the CLI gives: one past the highest number the module's roadmap, evidence and decisions name, so no new item inherits another's evidence."""
+    refuse_closed_checklist(feature)
+    prefix = str(roadmap.data.get("feature_prefix") or "")
+    if not prefix:
+        raise refuse(f"modules/{roadmap.module}/roadmap.json has no feature_prefix; add it by hand first (STANDARD §6.10)")
+    named = re.compile(rf"(?<![A-Za-z0-9-])AC-{re.escape(prefix)}-([0-9]+(?:/[0-9]+)*)")  # "AC-<x>-5/6" names both, as names_roadmap_id reads it
+    criteria = [str(record.fields.get("criterion")) for record in memory.module_records(roadmap.module, "evidence")]
+    history = "\n".join([roadmap.text(), *criteria, *(decision.body for decision in memory.decisions())])
+    numbers = [int(number) for run in named.findall(history) for number in run.split("/")]
+    items: list[str] = []
+    for text in texts:
+        if not ITEM_TEXT_PATTERN.fullmatch(text):
+            raise refuse(f"an item's text is one line of 1 to 2000 characters, with no tab or control character and no space in front; this one has {len(text)}")
+        holder = next((held for held in [*as_list(feature.get("acceptance")), *proposed_items(feature), *items] if held.partition(": ")[2] == text), None)
+        if holder:
+            raise refuse(f"{feature['id']} already holds this text as {holder.partition(':')[0]}")
+        numbers.append(next_record_number(numbers))
+        items.append(f"AC-{prefix}-{numbers[-1]}: {text}")
+    return items
+
+
+def settle_items(feature: dict, settled: list[str], approved: list[str]) -> None:
+    """Items leave the waiting list; the approved ones join the feature's own acceptance, word for word."""
+    set_optional(feature, PROPOSED_FIELD, [entry for entry in feature.get(PROPOSED_FIELD) or [] if entry["item"] not in settled])
+    feature["acceptance"] = [*as_list(feature.get("acceptance")), *approved]
+
+
+class WaitingItems(NamedTuple):
+    """The items one question proposes, on the feature that holds them."""
+
+    roadmap: Roadmap
+    feature: dict
+    items: list[str]
+
+
+def waiting_items(memory: Memory, question: RecordFile) -> WaitingItems | None:
+    module = str(question.fields.get("from"))
+    if not (memory.module_dir(module) / ROADMAP_FILE_NAME).exists():
+        return None
+    roadmap = memory.roadmap(module)
+    return next((WaitingItems(roadmap, feature, items) for feature in roadmap.features if (items := proposed_items(feature, question.record_id))), None)
+
+
+def answered_items(memory: Memory, question: RecordFile, decision: RecordFile, choice: str | None) -> list[FileChange]:
+    """What an answer does to the items its question proposes: those --approve-items names join the checklist, the rest leave the list."""
+    waiting = waiting_items(memory, question)
+    if waiting is None:
+        if choice is not None:
+            raise refuse(f"{question.record_id} proposes no checklist items; drop --approve-items")
+        return []
+    roadmap, feature, items = waiting
+    offered, chosen = acceptance_ids(items), comma_list(choice)
+    if not chosen:
+        raise refuse(f"{question.record_id} proposes {', '.join(offered)} for {feature['id']}'s checklist; say which the answer approves: --approve-items=<ids>, all or none (the rest leave the list)")
+    approved_ids = {"all": offered, "none": []}.get(",".join(chosen), chosen)
+    unknown = [item_id for item_id in approved_ids if item_id not in offered]
+    if unknown:
+        raise refuse(f"--approve-items names {', '.join(unknown)}, which {question.record_id} does not propose; it proposes {', '.join(offered)}")
+    approved = [item for item in items if set(acceptance_ids([item])) & set(approved_ids)]
+    if approved:
+        refuse_closed_checklist(feature)
+        named_ids = [feature["id"], *approved_ids]
+        problem = scope_problem(decision, roadmap.module, named_ids) or leads_decision_problem(decision) or checklist_problem(memory, roadmap, feature, decision, [], approved)
+        if problem:
+            raise refuse(f"{problem}: to approve {', '.join(approved_ids)}, {checklist_rule(named_ids)}")
+    settle_items(feature, items, approved)
+    return [FileChange(roadmap.path, roadmap.text())]
+
+
 def feature_only_acceptance(memory: Memory, roadmap: Roadmap, feature: dict, items: list[str]) -> list[str]:
     """Items of this feature alone, not in its iteration's list; an id is unique in the module and has no evidence at the feature's artifact_rev yet."""
-    used = {item_id for item in [*roadmap.iterations, *roadmap.features] for item_id in acceptance_ids(item.get("acceptance"))}
+    used = roadmap.checklist_ids()
     item_ids = [acceptance_item_id(item) for item in items]
     refuse_repeated_ids("--acceptance", item_ids)
     evidenced = {str(record.fields.get("criterion")) for record in memory.module_records(roadmap.module, "evidence") if record.fields.get("artifact_rev") == feature.get("artifact_rev")}
@@ -3943,7 +4060,7 @@ def build_acceptance_change(memory: Memory, module: str, iteration_id: str, requ
         raise refuse(f"iteration {iteration_id} already has artifact_rev {iteration['artifact_rev']}; evidence moves it (STANDARD §6.10)")
     artifact_rev = iteration.get("artifact_rev") or requested.artifact_rev
     counting = {str(record.fields.get("criterion")) for record in evidence if artifact_rev and record.fields.get("artifact_rev") == artifact_rev}
-    used = {item_id for item in [*roadmap.iterations, *roadmap.features] for item_id in acceptance_ids(item.get("acceptance"))}
+    used = roadmap.checklist_ids()
     added_ids: list[str] = []
     for item in requested.added:
         item_id = acceptance_item_id(item)
@@ -8327,6 +8444,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cmd.add_argument("--option", action="append", default=[], help="repeatable: an option the team sees, with pros and cons")
     ask_cmd.add_argument("--would-do", "--recommendation", dest="would_do", help="what the team would do, and why")
     ask_cmd.add_argument("--checked", action="append", default=[], help="repeatable: a decision or principle already read")
+    ask_cmd.add_argument("--propose", action="append", default=[], help="repeatable, with a new question and one --feature: one line of text for that feature's checklist; the CLI gives the item its id, and it waits there for the answer")
     ask_cmd.add_argument("--reword", action="store_true", help="with a question id: change that question's text (stores reworded_from)")
     ask_cmd.add_argument("--reopen", action="store_true", help="with a question id: reopen an answered question (stores reopened_from)")
     ask_cmd.add_argument("--brief", help=BRIEF_HELP)
@@ -8339,6 +8457,7 @@ def build_parser() -> argparse.ArgumentParser:
     answer_cmd.add_argument("--answered-by", required=True)
     answer_cmd.add_argument("--decision", help="the D-… the answer rests on")
     answer_cmd.add_argument("--partial", action="store_true", help="a partial answer: the question goes back to inbox/helm/ (an escalated one stays in processing/)")
+    answer_cmd.add_argument("--approve-items", help="required when the question proposes checklist items: the AC ids the answer approves, comma-separated, or all or none; the rest leave the list")
     answer_cmd.add_argument("--differences", help="required with an inferred answer: what differs from the precedent, or none (no_material_difference)")
 
     claim_cmd = commands.add_parser("claim", parents=[why_option], help="move a question from inbox/helm/ to inbox/helm/processing/ before answering it; a second claim is refused")
@@ -8649,7 +8768,7 @@ def main(argv: list[str]) -> int:
     elif command == "ask":
         module = memory.require_module(args.module)
         build = (lambda: build_question_revision(memory, module, args.question_id, args)) if args.question_id else (lambda: build_question(memory, module, args))
-        print(write_record(memory, build).printed)
+        print(write_record(memory, build, module if args.propose else None).printed)
     elif command == "answer":
         if not QUESTION_ID_PATTERN.fullmatch(args.question) or args.legacy_question:
             refuse_old_answer_form(memory, args.question, args.legacy_question)

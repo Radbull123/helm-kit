@@ -1,4 +1,4 @@
-"""A feature's optional `labels`, `severity`, `brief` and `bottom_line` change only through the CLI, and every reader of
+"""A feature's optional `labels`, `severity`, `brief`, `bottom_line` and `proposed_acceptance` change only through the CLI, and every reader of
 roadmap.json keeps working with or without them.
 
 The hooks are started as Claude Code starts them, through `run_hook`.
@@ -6,6 +6,7 @@ The hooks are started as Claude Code starts them, through `run_hook`.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -22,6 +23,7 @@ RENDER_SCRIPT = REPOSITORY_ROOT / "bin" / "render_roadmap.py"
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
 RATED = feature("BIL-001", labels=["ui"], severity="minor", brief="modules/billing/domain/briefs.md#BIL-001")
 BARE = feature("BIL-002", priority=2)
+WAITING = [{"item": "AC-BIL-1: A paid invoice is locked", "question": "Q-billing-0001"}]
 
 
 @pytest.fixture
@@ -84,6 +86,16 @@ def labelled_roadmap(hook_project):
             "Write", {"content": roadmap_text(roadmap([RATED, BARE, feature("BIL-003", priority=3, bottom_line="Exports ship first.")]))},
             "--bottom-line", "bottom_line 'Exports ship first.'",
             id="a new feature written with a bottom line",
+        ),
+        pytest.param(
+            "Edit", {"old_string": '"Title of BIL-002"', "new_string": f'"Title of BIL-002", "proposed_acceptance": {json.dumps(WAITING)}'}, "--propose",
+            f"proposed_acceptance: None \u2192 {WAITING}",
+            id="a waiting checklist item set by hand",
+        ),
+        pytest.param(
+            "Write", {"content": roadmap_text(roadmap([RATED, BARE, feature("BIL-003", priority=3, proposed_acceptance=WAITING)]))}, "harness ask",
+            f"proposed_acceptance {WAITING}",
+            id="a new feature written with a waiting checklist item",
         ),
     ],
 )

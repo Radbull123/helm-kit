@@ -59,7 +59,7 @@ except Exception as role_guard_error:  # noqa: BLE001 - any load failure, not on
 else:
     ROLE_GUARD_FAILURE = None
 
-PROTECTED_FEATURE_FIELDS = ("status", "priority", "passes_review", "artifact_rev", "labels", "severity", "brief", "bottom_line")
+PROTECTED_FEATURE_FIELDS = ("status", "priority", "passes_review", "artifact_rev", "labels", "severity", "brief", "bottom_line", "proposed_acceptance")
 FIELD_COMMANDS = {
     "status": "harness feature {module} {feature} --status …",
     "priority": "harness feature {module} {feature} --priority …",
@@ -69,11 +69,12 @@ FIELD_COMMANDS = {
     "severity": "harness feature {module} {feature} --severity …",
     "brief": "harness feature {module} {feature} --brief …",
     "bottom_line": "harness feature {module} {feature} --bottom-line …",
+    "proposed_acceptance": "harness ask {module} --feature {feature} --propose=… to propose an item, or harness answer --approve-items=… to settle it",
 }
 NEW_FEATURE_STATUS = "pending"
 NEW_FEATURE_COMMAND = (
     "harness feature {module} {feature} --status … / --passes-review … / --label … / --severity … / --brief … / --bottom-line … "
-    "(artifact_rev: harness evidence …)"
+    "(artifact_rev: harness evidence …; proposed_acceptance: harness ask … --propose=…)"
 )
 GIT_SHOW_TIMEOUT_SECONDS = 5
 
@@ -340,7 +341,7 @@ def protected_field_problems(module: str, baseline: dict, proposed: dict) -> lis
 
 
 def new_feature_problems(module: str, baseline: dict, proposed: dict) -> list[str]:
-    """A feature added directly starts pending, unreviewed, without artifact_rev, labels, severity, brief or bottom_line; the CLI moves it on."""
+    """A feature added directly starts pending, unreviewed, without artifact_rev, labels, severity, brief, bottom_line or proposed_acceptance; the CLI moves it on."""
     baseline_ids = set(features_by_id(baseline))
     problems = []
     for feature_id, feature in features_by_id(proposed).items():
@@ -356,6 +357,7 @@ def new_feature_problems(module: str, baseline: dict, proposed: dict) -> list[st
                 ("severity", feature.get("severity") is None),
                 ("brief", feature.get("brief") is None),
                 ("bottom_line", feature.get("bottom_line") is None),
+                ("proposed_acceptance", not feature.get("proposed_acceptance")),
             )
             if not is_allowed
         ]
@@ -363,7 +365,7 @@ def new_feature_problems(module: str, baseline: dict, proposed: dict) -> list[st
             command = NEW_FEATURE_COMMAND.format(module=module, feature=feature_id)
             problems.append(
                 f"new feature {feature_id} has {', '.join(wrong_fields)}; add it as status pending, "
-                f"passes_review false, no artifact_rev and no labels, severity, brief or bottom line, then use {command}"
+                f"passes_review false, no artifact_rev and no labels, severity, brief, bottom line or proposed_acceptance, then use {command}"
             )
     return problems
 
