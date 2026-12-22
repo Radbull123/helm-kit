@@ -23,6 +23,7 @@ from kit.tests.hook_runs import (
 
 SESSION_START_HOOK = "helm_session_start.py"
 QUESTION = "---\nid: Q-billing-0001\nstatus: open\n---\n# A question\n"
+REMINDER_OPENING = "If you lead a module, you still do"
 
 
 def start(session_id="sess-42", **more):
@@ -210,7 +211,7 @@ def test_session_start__when_an_automatic_compaction_ran__then_helm_resumes_its_
     conversation = Conversation(installed_project(tmp_path / "project"), git_environ, session_id=session_id)
     path = let_through_with_a_handoff(conversation)
     context = context_of(conversation.resume())
-    assert lead not in context
+    assert lead not in context and REMINDER_OPENING not in context
     assert 0 <= context.index(ritual) < context.index(path)
     assert "without asking the owner" in context
 
@@ -288,3 +289,25 @@ def test_session_start__when_the_shared_text_is_missing__then_the_owner_gets_the
 def test_session_start__when_helm_runs_as_the_helm_agent__then_it_is_told_to_run_the_ritual(hook_project, git_environ, source):
     payload = start(HELM_SESSION_ID, cwd=str(hook_project), source=source, **main_agent_fields(HELM_AGENT))
     assert "helm-ritual" in context_of(run_hook(hook_project, SESSION_START_HOOK, payload, git_environ))
+
+
+# Red when, in a scratch copy, `REMINDED_SOURCES` is empty (the 4 told cases) or also holds `startup` or `fork`, when
+# the reminder ignores `agent_id` or `is_helm` (the last two cases), or takes `agent_type` for a sub-agent mark (the
+# `lead agent` case).
+@pytest.mark.parametrize(("source", "session_id", "fields", "told"), [
+    ("resume", "sess-lead", {}, True),
+    ("clear", "sess-lead", {}, True),
+    ("compact", "sess-lead", {}, True),
+    ("clear", "sess-lead", main_agent_fields(LEAD_AGENT), True),
+    ("startup", "sess-lead", {}, False),
+    ("fork", "sess-lead", {}, False),
+    ("resume", "sess-lead", {"agent_id": "a1"}, False),
+    ("resume", HELM_SESSION_ID, {}, False),
+], ids=["resume", "clear", "a compaction with no resume lines", "clear, the lead agent", "startup", "fork", "a sub-agent", "Helm"])
+def test_session_start__when_a_main_thread_other_than_helm_is_reopened_or_cut__then_it_is_told_to_run_team_start(
+    hook_project, git_environ, source, session_id, fields, told
+):
+    payload = start(session_id, cwd=str(hook_project), source=source, **fields)
+    context = context_of(run_hook(hook_project, SESSION_START_HOOK, payload, git_environ))
+    assert (REMINDER_OPENING in context) is told
+    assert not told or ("helm:team-start" in context and "helm:ask-desk" in context)
