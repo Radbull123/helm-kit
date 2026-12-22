@@ -349,7 +349,7 @@ In that session, type this once:
 !mkdir -p ".harness/state" && echo "$CLAUDE_CODE_SESSION_ID" > ".harness/state/helm-session-id"
 ```
 
-Until you do, the hooks do not take the session for Helm, and the role guard and the CLI refuse Helm's records. If `.harness/project.json` names a `state_dir`, use that folder in both places. `/clear` gives the session a new id: after it, type the line again, then `/helm:helm-ritual`. `--resume` and a compaction keep the id.
+Then type `/helm:helm-ritual`. Until the line is typed, the hooks do not take the session for Helm, and the role guard and the CLI refuse Helm's records. If `.harness/project.json` names a `state_dir`, use that folder in both places. `/clear` gives the session a new id: after it, type the line again, then `/helm:helm-ritual`. `--resume` and a compaction keep the id.
 
 Start a module lead with the line install printed plus `--agent helm:lead`, and name the module in your first message. Each of the two agents pins the model `opus` (`--model` overrides it for one session), withholds `CronCreate`, `CronDelete`, `CronList` and `NotebookEdit`, and replaces Claude Code's default system prompt with a short text on its role, which points at its skill. Your `CLAUDE.md` and your MCP servers still load. A plain `claude` session that runs the skill still works, as Helm or as a lead.
 

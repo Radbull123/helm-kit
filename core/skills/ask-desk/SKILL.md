@@ -16,7 +16,7 @@ Deciding is the lead's normal path; a question to Helm is the exception (STANDAR
 - The question in one sentence, and the feature it holds up.
 
 ## 1. Find what is like it
-Look for questions like yours, not only the same one. Run `harness search <nouns> --any`: it lists the decisions, `qa.md` blocks and questions of every module that hold at least half the nouns (the value, the table, the rule, the feature id), closest first. Then search each noun alone with `--active --module <m>`, and read the escalations the owner answered and the module's last progress blocks and handoffs. When a fact is missing, look it up (context7, the official docs, the sources earlier research used) and record it with `harness learn` before you go on.
+Look for questions like yours, not only the same one. Run `harness search <nouns> --any`: it lists the decisions, `qa.md` blocks and questions of every module that hold at least half the nouns (the value, the table, the rule, the feature id), closest first. Then search each noun alone with `--active`, and read the escalations the owner answered and the module's last progress blocks and handoffs. When a fact is missing, look it up (context7, the official docs, the sources earlier research used) and record it with `harness learn` before you go on.
 
 These three are where a fitting decision lives; read them in this order.
 
