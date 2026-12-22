@@ -290,6 +290,8 @@ ACCEPTANCE_ITEM_FORM = '"AC-<id>: <text>"'
 PROPOSED_FIELD = "proposed_acceptance"
 # One line of 1 to 2,000 characters whose first is not white space; the control plane checks the same rule.
 ITEM_TEXT_PATTERN = re.compile(r"(?=\S)[^\x00-\x1f\x7f\x85\u2028\u2029]{1,2000}")
+CLICKED_ITEM_ID = re.compile(r"AC-[A-Za-z0-9._-]+")
+ITEM_TAG_PATTERN = re.compile(r"t[0-9a-f]{8}")
 NEXT_FEATURE = "next"
 NEW_FEATURE_STATUS = "pending"
 FEATURE_NUMBER_WIDTH = 3
@@ -469,7 +471,7 @@ OWNER_DONE_NOTE = "done by the owner's status write in the control plane, in pla
 STALE_STATUS = "{feature_id} is {current}, not {shown}: it changed after the page showed it; reload and choose again"
 BUSY_WRITE = "{paths} changed while the {label} was being written; try again"
 UNCHANGED_STATUS = "{feature_id} is already {current}; nothing to change"
-UNREADABLE_ROADMAP = "{path} cannot be read: {problem}; make it readable and writable by the user the harness runs as, then send the status again"
+UNREADABLE_ROADMAP = "{path} cannot be read: {problem}; make it readable and writable by the user the harness runs as, then send it again"
 NOT_TEXT_ROADMAP = "{path} is not valid UTF-8 text ({problem}); fix it by hand first"
 GIT_FAILED_WRITE = "git failed before the {label} was written: {failure}; nothing was written; send it again once git answers"
 # The refusal kinds a page acts on without reading the reason: the status moved, or another writer was in the file.
@@ -480,12 +482,16 @@ CONVERSATIONS_FOLDER = "conversations"
 CONVERSATIONS_SECTION = "Conversations"
 CONVERSATION_STEP = "converse"
 COMMENT_KIND = "comment"
+CHECKLIST_ACTION = "checklist"
+CLICK_SOURCE_END = "; checklist click"  # ends the source of a click's decision and of no other pane write, whose source ends in its rec tag
+CLICK_TITLE = re.compile(r"\S+: (AC-\S+) (approved|rejected)(?: \((Q-\S+)\))?")  # as `checklist_write` words it
 # What a guarded step tells the caller when git was cut off after its commit may have landed: what to do, which differs by step.
 # A step with no entry of its own is told what a conversation turn is.
 TURN_HEAD_MOVED_ADVICE = "the turn may be written; send the turn again, and it is reported written with no new commit if it was"
 HEAD_MOVED_ADVICE = {
     CONVERSATION_STEP: TURN_HEAD_MOVED_ADVICE,
     STATUS_ACTION: "the status may be written; reload the page to see the status now",
+    CHECKLIST_ACTION: "the change may be written; reload the page to see the checklist now",
     COMMENT_KIND: "the comment may be written; read the record's history before you send it again",
 }
 THREAD_COMMAND = "thread"
@@ -529,7 +535,7 @@ COMMIT_OUT_OF_TIME = "the write ran out of time before its commit; nothing was w
 INDEX_LOCKED = "the memory's git index is locked by another write; {again} in a minute"
 # Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
 DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
-PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION, COMMENT_KIND: COMMENT_KIND}
+PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION, COMMENT_KIND: COMMENT_KIND, CHECKLIST_ACTION: CHECKLIST_ACTION}
 PANE_COMMIT_LABEL = re.compile(rf"[^:]+: (\S+) ({'|'.join(PANE_STEP_KINDS)})\b")
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
 CLAIM_WORDS = "claimed"
@@ -798,6 +804,12 @@ def proposed_items(feature: dict, question_id: str | None = None) -> list[str]:
     """The items that wait on a feature: all of them, or those one question proposes."""
     entries: list[ProposedItem] = feature.get(PROPOSED_FIELD) or []
     return [entry["item"] for entry in entries if question_id in (None, entry["question"])]
+
+
+def item_tag(item: str) -> str:
+    """The tag of one raw checklist item, id included: "t" and 8 lower-case hex digits. Every character counts, and a lone
+    surrogate, which a JSON escape can hold, is hashed and not an error."""
+    return "t" + hashlib.sha256(item.encode("utf-8", "surrogatepass")).hexdigest()[:REC_TAG_HEX_LENGTH]
 
 
 @dataclass
@@ -1262,7 +1274,7 @@ class Memory:
         """One unreadable record file names itself in a refusal, instead of ending every listing command in a traceback."""
         try:
             return read_record(path)
-        except ValueError as failure:
+        except (ValueError, OSError) as failure:
             raise refuse(f"{self.relative(path)} cannot be read ({failure}); fix it by hand first") from None
 
     def next_id(self, prefix: str, folders: list[Path], width: int = RECORD_NUMBER_WIDTH) -> str:
@@ -1287,7 +1299,7 @@ class Memory:
         for folder in self.question_dirs:
             path = folder / f"{question_id}.md"
             if path.exists():
-                return read_record(path)
+                return self.record(path)
         return None
 
     def escalation(self, escalation_id: str) -> RecordFile | None:
@@ -2725,9 +2737,9 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
     return RecordWrite(question_id, changes, commit, question_id)
 
 
-def require_answering_decision(memory: Memory, decision_id: str, team: str) -> RecordFile:
+def require_answering_decision(decision: RecordFile, team: str) -> RecordFile:
     """An answer rests on a live decision that names the asking team's module."""
-    decision = memory.require_decision(decision_id)
+    decision_id = decision.record_id
     if decision.fields.get("status") not in LIVE_DECISION_STATUSES:
         raise refuse(f"{decision_id} is {decision.fields.get('status')}; answer with a pending-review or active decision")
     if team not in (decision.fields.get("modules") or []):
@@ -2846,8 +2858,9 @@ def held_answer_write(memory: Memory, question: RecordFile, decision: RecordFile
     return RecordWrite(question.record_id, changes, commit, f"{question.record_id}: held until {OWNER_NAME}'s ok")
 
 
-def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
-    question = memory.require_question(args.question)
+def build_answer(memory: Memory, args: argparse.Namespace, claimed: RecordFile | None = None, decided: RecordFile | None = None) -> RecordWrite:
+    """`claimed` and `decided` are the question and the decision of a click's one write, not on disk yet: both meet every check a read one meets, and that write settles the item itself."""
+    question = claimed or memory.require_question(args.question)
     team = question.fields.get("from")
     if question.fields.get("status") == "answered":
         raise refuse(f"{args.question} is already answered")
@@ -2888,7 +2901,7 @@ def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
         return RecordWrite(args.question, changes, commit, f"{args.question}: partial")
     if not args.decision:
         raise refuse("an answer needs --decision D-… (STANDARD §6.3), or --partial")
-    decision = require_answering_decision(memory, args.decision, team)
+    decision = require_answering_decision(decided or memory.require_decision(args.decision), team)
     require_claimed(memory, question)
     if held_reason:
         require_held_default_decision(memory, decision, question)
@@ -2911,7 +2924,8 @@ def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
     fields["status"] = "answered"
     for hold_field in (LEAD_ANSWER_FIELD, HELD_UNTIL_FIELD):
         fields.pop(hold_field, None)
-    archive_changes = [FileChange(archived_path, render_record(fields, question.body), new_record=True), FileChange(question.path, None), *answered_items(memory, question, decision, args.approve_items)]
+    item_changes = [] if decided else answered_items(memory, question, decision, args.approve_items)
+    archive_changes = [FileChange(archived_path, render_record(fields, question.body), new_record=True), FileChange(question.path, None), *item_changes]
     if earlier_note:
         earlier_decision = earlier_note.fields.get("decision")
         if earlier_decision not in (decision.fields.get("supersedes") or []):
@@ -3673,6 +3687,11 @@ def names_roadmap_id(decision: RecordFile, roadmap_id: str) -> bool:
     return roadmap_id in named_ids
 
 
+def is_click(decision: RecordFile) -> bool:
+    """Whether the owner's click on one checklist item wrote this decision: no typed text reaches the source of a pane write, so nothing else ends this way."""
+    return decision.fields.get("recorded_by") == PANE_RECORDER and str(decision.fields.get("source") or "").endswith(CLICK_SOURCE_END)
+
+
 def owner_decision_problem(decision: RecordFile, module: str, named_ids: list[str]) -> str | None:
     """Only an active D-T by the owner for this module that names every id changes what counts toward done (STANDARD §6.10); None when this one does."""
     if not decision.record_id.startswith(f"{OWNER_PREFIX}-") or decision.fields.get("decided_by") != OWNER:
@@ -4390,7 +4409,7 @@ def lead_settled_helm_phase_answers(memory: Memory) -> list[tuple[RecordFile, Re
     outbox = memory.outbox_dir(HELM_MODULE)
     settled = []
     for path in sorted(outbox.glob("*.answered.md")) if outbox.is_dir() else []:
-        with suppress(ValueError, json.JSONDecodeError):
+        with suppress(ValueError, json.JSONDecodeError, SystemExit):  # SystemExit: a question file `Memory.question` refuses
             note = read_record(path)
             answered_by = str(note.fields.get("answered_by") or "")
             if answered_by.startswith(OWNER_AUTHOR_PREFIX) or is_inferred_answer(answered_by) or is_default_author(answered_by):
@@ -6407,7 +6426,7 @@ def print_owner_result(result: OwnerResult, as_json: bool) -> int:
 def run_owner_command(argv: list[str]) -> int:
     """The proof is checked before the arguments are parsed and before any record is read."""
     as_json = "--json" in argv[1:]
-    refusal_kind = OTHER_REFUSAL if argv[1:2] in ([STATUS_ACTION], [COMMENT_KIND]) else ""  # answer, verdict and converse carry no kind
+    refusal_kind = OTHER_REFUSAL if argv[1:2] in ([STATUS_ACTION], [COMMENT_KIND], [CHECKLIST_ACTION]) else ""  # answer, verdict and converse carry no kind
     if PROJECT.problem:
         return print_owner_result(OwnerResult("refused", reason=PROJECT.problem, refusal=refusal_kind), as_json)
     check = OwnerProofCheck(owner_key(os.environ, WORKSPACE_ROOT / ENV_FILE_NAME), int(time.time()))
@@ -6425,6 +6444,8 @@ def run_owner_command(argv: list[str]) -> int:
             return print_owner_result(run_owner_status(Memory.current(), args), as_json)
         if args.owner_action == COMMENT_KIND:
             return print_owner_result(run_owner_comment(Memory.current(), args), as_json)
+        if args.owner_action == CHECKLIST_ACTION:
+            return print_owner_result(run_owner_checklist(Memory.current(), args), as_json)
         request = owner_request(args)
         return print_owner_result(run_owner(Memory.current(), request), as_json)
     except SystemExit as refusal:
@@ -6437,12 +6458,13 @@ def run_owner_command(argv: list[str]) -> int:
 
 
 class GuardedWriteRefused(SystemExit):
-    """A status or a comment refused with the kind the page chooses its sentence by, and the status the CLI read under its lock."""
+    """A status, a comment or a checklist click refused with the kind the page chooses its sentence by, and the status or the item's tag the CLI read under its lock."""
 
-    def __init__(self, reason: str, kind: str, current_status: str) -> None:
+    def __init__(self, reason: str, kind: str, current_status: str = "", current_tag: str = "") -> None:
         super().__init__(f"{REFUSED_PREFIX}{reason}")
         self.refusal_kind = kind
         self.current_status = current_status
+        self.current_tag = current_tag
 
 
 def refuse_unknown_status(args: argparse.Namespace) -> None:
@@ -6453,7 +6475,7 @@ def refuse_unknown_status(args: argparse.Namespace) -> None:
 
 
 def write_guarded_step(memory: Memory, step: OwnerStep, current_status: str = "") -> OwnerRecord:
-    """The write of a status or a comment, with every way it stops told as one refusal: `busy` when another writer was in a file
+    """The write of a status, a comment or a checklist click, with every way it stops told as one refusal: `busy` when another writer was in a file
     it planned (a retry may succeed), `other` for the rest, each with the status the CLI read under its lock, when it read one."""
     try:
         return write_owner_step(memory, step)
@@ -6469,24 +6491,38 @@ def write_guarded_step(memory: Memory, step: OwnerStep, current_status: str = ""
         raise GuardedWriteRefused(refusal_text(refusal), OTHER_REFUSAL, current_status) from None
 
 
+class ShownFeature(NamedTuple):
+    """The feature an owner's write names, and its roadmap's text as it was read, which the guarded write compares."""
+
+    module: str
+    roadmap: Roadmap
+    feature: dict
+    planned_text: str | None
+
+
+def shown_feature(memory: Memory, args: argparse.Namespace) -> ShownFeature:
+    module = memory.require_module(args.module)
+    roadmap_file = memory.module_dir(module) / ROADMAP_FILE_NAME
+    try:
+        planned_text = disk_text(roadmap_file)  # read before it is parsed, so a change between the two reads trips the guard
+        roadmap = memory.roadmap(module)
+    except UnicodeDecodeError as failure:  # a ValueError, not an OSError
+        raise GuardedWriteRefused(NOT_TEXT_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.reason), OTHER_REFUSAL) from None
+    except OSError as failure:
+        raise GuardedWriteRefused(UNREADABLE_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure), OTHER_REFUSAL) from None
+    feature = roadmap.feature(args.feature_id)
+    if feature is None:
+        raise refuse(f"unknown feature {args.feature_id} in modules/{module}/roadmap.json")
+    return ShownFeature(module, roadmap, feature, planned_text)
+
+
 def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
     """The owner's status write (STANDARD §6.10): any status to any status, one commit, with no review, evidence or decision.
 
     A preview takes no lock, as `run_owner`'s: it writes nothing."""
     refuse_unknown_status(args)
     with nullcontext() if args.dry_run else memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
-        module = memory.require_module(args.module)
-        roadmap_file = memory.module_dir(module) / ROADMAP_FILE_NAME
-        try:
-            planned_text = disk_text(roadmap_file)  # read before it is parsed, so a change between the two reads trips the guard
-            roadmap = memory.roadmap(module)
-        except UnicodeDecodeError as failure:  # a ValueError, not an OSError
-            raise GuardedWriteRefused(NOT_TEXT_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.reason), OTHER_REFUSAL, "") from None
-        except OSError as failure:
-            raise GuardedWriteRefused(UNREADABLE_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure), OTHER_REFUSAL, "") from None
-        feature = roadmap.feature(args.feature_id)
-        if feature is None:
-            raise refuse(f"unknown feature {args.feature_id} in modules/{module}/roadmap.json")
+        module, roadmap, feature, planned_text = shown_feature(memory, args)
         current = str(feature.get("status"))
         if current != args.from_status:
             raise GuardedWriteRefused(STALE_STATUS.format(feature_id=args.feature_id, current=current, shown=args.from_status), STALE_REFUSAL, current)
@@ -6508,6 +6544,117 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
             return OwnerResult("preview", preview=OwnerPreview(f"{args.feature_id} {move}", "", step.files, source), current_status=current)
         written = write_guarded_step(memory, step, current)
         return OwnerResult("written", records=[written], echo=STATUS_ECHO.format(feature_id=args.feature_id, move=move), current_status=args.to_status)
+
+
+# ---------------------------------------------------------------- harness owner checklist
+
+
+class Click(NamedTuple):
+    """One click on a checklist: the item, what the owner did with it, the question that proposed it, and whether no other item of that question waits."""
+
+    item: str
+    outcome: str
+    question_id: str | None = None
+    is_last: bool = False
+
+    @property
+    def item_id(self) -> str:
+        return acceptance_ids([self.item])[0]
+
+
+def owner_click(memory: Memory, shown: ShownFeature, args: argparse.Namespace) -> Click:
+    """The click the words ask for, judged against the item as the memory holds it now."""
+    feature = shown.feature
+    refuse_closed_checklist(feature)
+    if args.add is not None:
+        return Click(new_items(memory, shown.roadmap, feature, [args.add])[0], "added")
+    clicked_id = args.approve or args.reject or ""
+    if not CLICKED_ITEM_ID.fullmatch(clicked_id) or not ITEM_TAG_PATTERN.fullmatch(args.seen or ""):
+        raise refuse(f"--approve and --reject take an AC-<id>, and --seen the t<8 hex> tag the page showed, not {clicked_id!r} and {args.seen!r}")
+    asking = {entry["item"]: entry["question"] for entry in feature.get(PROPOSED_FIELD) or []}
+    listed = [*asking, *(as_list(feature.get("acceptance")) if args.reject else [])]
+    held = next((item for item in listed if acceptance_ids([item]) == [clicked_id]), None)
+    if held is None:
+        raise GuardedWriteRefused(f"{clicked_id} was settled after the page showed it; reload the page", STALE_REFUSAL)
+    if item_tag(held) != args.seen:
+        raise GuardedWriteRefused(f"{clicked_id} changed after the page showed it; reload the page", STALE_REFUSAL, current_tag=item_tag(held))
+    question_id = asking.get(held)
+    return Click(held, "approved" if args.approve else "rejected", question_id, is_last=question_id is not None and proposed_items(feature, question_id) == [held])
+
+
+def click_results(memory: Memory, last: Click) -> str:
+    """What the owner's clicks came to for the items of one question, each item by its latest click that still stands: an approved one may be rejected before the question's last item is settled."""
+    outcomes: dict[str, str] = {}
+    for decision in memory.decisions():
+        if is_click(decision) and decision.fields.get("status") == "active" and (title := CLICK_TITLE.fullmatch(body_title(decision.body))):
+            item_id, outcome, question_id = title.groups()
+            if question_id == last.question_id or item_id in outcomes:
+                outcomes[item_id] = outcome
+    outcomes[last.item_id] = last.outcome
+    listed = {word: [item_id for item_id, outcome in outcomes.items() if outcome == word] for word in ("approved", "rejected")}
+    return "; ".join(f"{word}: {', '.join(item_ids)}" for word, item_ids in listed.items() if item_ids)
+
+
+def checklist_write(memory: Memory, shown: ShownFeature, click: Click, source: str) -> RecordWrite:
+    """The click's one commit: the feature's change, the owner's decision and, on a question's last item, the answer."""
+    module, roadmap, feature, _ = shown
+    feature_id, text = feature["id"], click.item.partition(": ")[2]
+    title = f"{feature_id}: {click.item_id} {click.outcome}"
+    statement = f"{click.outcome} → {click.item_id} {'leaves' if click.outcome == 'rejected' else 'joins'} {feature_id}'s checklist"
+    category, zone_tags, answer, last_flags = "product", [], "", []
+    question = require_open_question(memory, click.question_id) if click.question_id else None
+    if question:
+        category = question.fields.get("category")
+        if category == RISK_ACCEPTED_CATEGORY:  # a revision made it so after its items were proposed
+            raise refuse(f"{click.question_id} is {RISK_ACCEPTED_CATEGORY} now, and its decision needs a revisit date, which a click cannot give; answer it in Helm's chat")
+        zone_tags = [tag for tag in normalised_tag_list(question.fields.get("tags")) if tag.startswith(ZONE_TAG_PREFIX)]
+        title += f" ({click.question_id})"
+        statement += f"; {click.question_id} proposed it"
+    if click.is_last:
+        answer = click_results(memory, click)
+        statement += f" and is now answered: {answer}"
+        last_flags = [f"--question={click.question_id}"]  # an owner's decision on a question closes its escalation, so an earlier click names it only in its text
+    if click.outcome == "added":
+        statement += f": {text}"
+    bottom_line = fitted_short_text(f"{OWNER_NAME} {click.outcome} this on {feature_id}'s checklist: ", text, BOTTOM_LINE_RULE)
+    write = build_decision(memory, [module], owner_arguments(
+        "decide", module, f"--title={title}", f"--statement={statement}", f"--decided-by={OWNER}", f"--category={category}", f"--tags={','.join(zone_tags)}",
+        f"--context=The item: {click.item}", f"--source={source}", f"--why={PANE_WHY}",
+        f"--bottom-line={bottom_line}", *last_flags,
+    ))
+    if click.is_last:
+        write.changes.extend(last_click_answer(memory, question, write, answer, source))
+    feature["acceptance"] = [item for item in as_list(feature.get("acceptance")) if item != click.item]
+    settle_items(feature, [click.item], [] if click.outcome == "rejected" else [click.item])
+    write.changes.insert(0, FileChange(roadmap.path, roadmap.text()))  # first, so a write killed part-way shows as an uncommitted roadmap
+    write.commit.record_label = f"{feature_id} {CHECKLIST_ACTION}"
+    write.commit.summary = f"{click.item_id} {click.outcome}, {write.record_id}"
+    return write
+
+
+def last_click_answer(memory: Memory, question: RecordFile, decision_write: RecordWrite, answer: str, source: str) -> list[FileChange]:
+    """The claim, when nobody made it, and the answer `harness answer` writes, on the question and the decision of this same write."""
+    claim: list[FileChange] = []
+    if question.path.parent == memory.inbox_dir:
+        claim = build_question_claim(memory, question.record_id, owner_arguments("claim", question.record_id)).changes
+        question = parse_record_text(claim[0].path, claim[0].text)
+    decision_file = decision_write.changes[0]
+    arguments = owner_arguments(
+        "answer", question.record_id, f"--answer={answer}", f"--answered-by={OWNER}", f"--decision={decision_write.record_id}", f"--source={source}", f"--why={PANE_WHY}",
+    )
+    return [*claim, *build_answer(memory, arguments, question, parse_record_text(decision_file.path, decision_file.text)).changes]
+
+
+def run_owner_checklist(memory: Memory, args: argparse.Namespace) -> OwnerResult:
+    """The owner's Approve, Reject or Add on a feature's checklist (STANDARD §6.10): one decision and the change, one commit."""
+    with memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
+        shown = shown_feature(memory, args)
+        click = owner_click(memory, shown, args)
+        write = checklist_write(memory, shown, click, f"{PANE_SOURCE_PREFIX}; {utc_now()}{CLICK_SOURCE_END}")
+        step = OwnerStep(CHECKLIST_ACTION, lambda: write, [memory.relative(shown.roadmap.path)], {shown.roadmap.path: shown.planned_text})
+        written = write_guarded_step(memory, step)
+        echo = f"Recorded via control plane: {click.item_id} of {args.feature_id} {click.outcome} by {written.record_id}"
+        return OwnerResult("written", records=[written], answered=[click.question_id] if click.is_last else [], echo=echo)
 
 
 # ---------------------------------------------------------------- record thread
@@ -7083,13 +7230,13 @@ class PaneCommit:
 
 def is_pane_commit(subject: str, rec_tag: str) -> bool:
     """A CLI subject and a valid tag. `rec:none`, the tag of a record with no tagged section, is valid for a conversation turn and
-    for a status write or a comment (which bind no text): an answer or a verdict refuses it, so any other subject that carries it
-    is still flagged, and a status write or a comment carries no other tag."""
+    for a status write, a comment or a checklist click (which bind no text): an answer or a verdict refuses it, so any other subject
+    that carries it is still flagged, and those three carry no other tag."""
     label = PANE_COMMIT_LABEL.match(subject)
     if label is None:
         return False
     tag = rec_tag.strip()
-    if label.group(2) in (STATUS_ACTION, COMMENT_KIND):
+    if label.group(2) in (STATUS_ACTION, COMMENT_KIND, CHECKLIST_ACTION):
         return tag == REC_TAG_NONE
     return bool(REC_TAG_PATTERN.fullmatch(tag)) or (tag == REC_TAG_NONE and label.group(2) == CONVERSATION_KIND)
 
@@ -8610,6 +8757,15 @@ def build_parser() -> argparse.ArgumentParser:
     owner_status_cmd.add_argument("feature_id", help="the feature the page showed")
     owner_status_cmd.add_argument("--to", dest="to_status", required=True, help=f"the new status: {', '.join(FEATURE_STATUSES)}")
     owner_status_cmd.add_argument("--from", dest="from_status", required=True, help="the status the page showed; refused when the feature's status is no longer this one")
+
+    owner_checklist_cmd = owner_actions.add_parser(CHECKLIST_ACTION, parents=[owner_json], help="the owner approves or rejects one item of a feature's checklist, or adds one: one decision and the change, one commit")
+    owner_checklist_cmd.add_argument("module")
+    owner_checklist_cmd.add_argument("feature_id", help="the feature the page showed")
+    checklist_click = owner_checklist_cmd.add_mutually_exclusive_group(required=True)
+    checklist_click.add_argument("--approve", help="the AC id of an item that waits for the owner")
+    checklist_click.add_argument("--reject", help="the AC id of an item that waits, or of one on the checklist")
+    checklist_click.add_argument("--add", help="the text of a new item, one line; the CLI gives its id")
+    owner_checklist_cmd.add_argument("--seen", help="with --approve or --reject: the t<8 hex> tag the page showed; refused when the item changed since")
 
     owner_comment_cmd = owner_actions.add_parser(COMMENT_KIND, parents=[owner_json], help="add the owner's comment to a record's history, one commit; it decides nothing")
     owner_comment_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")

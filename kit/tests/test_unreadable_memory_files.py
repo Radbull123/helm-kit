@@ -14,7 +14,7 @@ import pytest
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import (
-    MEMORY_FOLDER, MODULE, OWNER, HarnessRun, feature, harness_project, memory_files, roadmap, roadmap_path, roadmap_text, run_harness,
+    MEMORY_FOLDER, MODULE, OWNER, HarnessRun, feature, harness_project, memory_files, ran, roadmap, roadmap_path, roadmap_text, run_harness,
     run_writing_nothing,
 )
 
@@ -117,3 +117,15 @@ def test_feature_write__when_the_committed_roadmap_is_not_an_object__then_it_is_
     assert (refused.exit_code, refused.stdout) == (1, ""), refused
     assert all(named in refused.stderr for named in (ROADMAP_FILE, "(the whole file)")), refused.stderr
     assert TRACEBACK not in refused.stderr, refused.stderr
+
+
+# Red when a question that `Memory.question` refuses stops the list of Helm's settled phase answers, which the digest reads.
+def test_digest_build__when_the_archived_question_of_a_settled_answer_cannot_be_read__then_the_day_is_still_built(tmp_path, git_environ):
+    project = harness_project(tmp_path, git_environ, memory_files({
+        "outbox/helm/Q-helm-0001.answered.md": "---\nquestion: Q-helm-0001\ndecision: D-T-0001\nanswered_by: helm\n---\nYes.\n",
+        "inbox/helm/archive/Q-helm-0001.md": UNCLOSED_FRONT_MATTER.decode(),
+    }))
+
+    ran(project, git_environ, "digest", "build")
+
+    assert len(list((project / MEMORY_FOLDER / "digest").glob("*.md"))) == 1
