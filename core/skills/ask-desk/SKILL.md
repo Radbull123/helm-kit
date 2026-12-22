@@ -23,7 +23,7 @@ These three are where a fitting decision lives; read them in this order.
 | # | Read (under `<root>`) | Take from it |
 |---|---|---|
 | 1 | `principles.md` | A principle that settles it. The file is absent until Phase 4; then write `principles.md: absent (Phase 4)` under Already checked |
-| 2 | `harness search <nouns> --any`, then each noun alone with `--active` | Candidate decisions of every module, `global` ones included. Never read `decisions/INDEX.md` whole. Only an `active` decision can fit. Open each candidate's `decisions/<id>.md` for its full text, confirm its `status` and read its **Decision** section. Follow a `superseded` row's `superseded_by` to the newest decision and judge that one. A `revoked` decision has no successor and does not fit |
+| 2 | `harness search <nouns> --any`, then each noun alone with `--active` | Candidate decisions of every module, `global` ones included. Never read `decisions/INDEX.md` whole. Only an `active` decision can fit. Open each candidate's `decisions/<id>.md` for its full text, confirm its `status` and read its **Decision** section. Follow a `superseded` decision's `superseded_by` to the newest decision and judge that one. A `revoked` decision has no successor and does not fit |
 | 3 | `modules/<m>/qa.md` | Earlier answers to the same or a close question. Each block names its decision; check that decision as in read 2 |
 
 Also list `inbox/helm/` and `inbox/helm/processing/`. If an open question of the module already asks the same thing, do not ask again. Add your new facts with `harness ask <m> <Q-id> --question "<its exact text>" --reword --context "…" [--checked …]`, or wait on it (step 3).
@@ -99,7 +99,7 @@ The `qa.md` block is always written by the CLI, never by hand (STANDARD §6.4). 
 | Searching only for the same words | `harness search <nouns> --any`, then each noun alone |
 | Asking Helm what is not one of the exceptions | Decide (2b) and record it with `harness decide` |
 | Asking because a fact is missing | Research it (step 1), then decide (2b); ask Helm (2c) only when it is still missing, and say where you looked |
-| Citing a superseded or revoked decision because its row matched | Open the file; follow `superseded_by`; cite only `active` |
+| Citing a superseded or revoked decision because the search found it | Open the file; follow `superseded_by`; cite only `active` |
 | Treating a `pending-review` D-CTO as the fit for a new question | Cite it as context; ask (§7) |
 | Asking the same question twice | Look at `inbox/helm/` first; reword or reopen the open one |
 | Judging fits while an outbox answer is unfiled | `harness qa` on it first |
