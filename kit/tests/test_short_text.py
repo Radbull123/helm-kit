@@ -55,8 +55,14 @@ def test_short_text_problem__when_the_text_is_outside_the_rule__then_the_one_sen
     ("lead", "words", "expected"),
     [
         pytest.param("Anna answered: ", "Start at 2019.", "Anna answered: Start at 2019.", id="short text kept whole"),
-        pytest.param("", "One. Two. Three. Four. Five.", "One. Two. Three.", id="five sentences keep three"),
-        pytest.param("", "First. Second. " + "x" * 290 + ". Fourth.", "First. Second.", id="the third crosses 300"),
+        pytest.param("", "One. Two. Three. Four. Five.", "One. Two. Three. …", id="five sentences keep three and are marked as cut"),
+        pytest.param("", "First. Second. " + "x" * 290 + ". Fourth.", "First. Second. …", id="the third crosses 300"),
+        pytest.param(
+            "Anna answered: ", "No. Only if " + " ".join(["ledger"] * 60) + ".", "Anna answered: No. …",
+            id="a dropped condition is marked",
+        ),
+        pytest.param("", "x" * 297 + ". No.", "x" * 297 + ". …", id="the mark still fits at exactly 300"),
+        pytest.param("", "x" * 298 + ". No.", "x" * 298 + ".…", id="no room for a spaced mark after the first sentence"),
         pytest.param(
             "Anna answered: ", " ".join(["ledger"] * 300) + ".", "Anna answered: " + " ".join(["ledger"] * 40) + "…",
             id="one 2000-character sentence is cut at a word",

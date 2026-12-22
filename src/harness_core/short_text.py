@@ -73,18 +73,22 @@ def short_text_problem(text: str | None, rule: ShortTextRule, required: bool) ->
 
 
 def fitted_short_text(lead: str, words: str, rule: ShortTextRule) -> str:
-    """A text that fits the rule by construction, for a writer who gave none: as many leading whole sentences as fit,
-    else the first one cut at a word with an ellipsis, else, when that would keep nothing after the lead, cut inside it.
-    It is the lead alone only when there are no words."""
+    """A text that fits the rule by construction, for a writer who gave none. When it does not fit whole, it keeps the
+    leading whole sentences that do and ends with " …", so a reader sees something was dropped; else it cuts inside the
+    first one, at a word unless that would keep nothing after the lead. It is the lead alone only when there are no words."""
     all_sentences = sentences(folded(lead + words))
+    every_sentence = " ".join(all_sentences)
+    if len(all_sentences) <= rule.max_sentences and len(every_sentence) <= rule.max_characters:
+        return every_sentence
     kept_sentences: list[str] = []
-    for sentence in all_sentences:
-        if len(kept_sentences) == rule.max_sentences or len(" ".join([*kept_sentences, sentence])) > rule.max_characters:
+    for sentence in all_sentences[: rule.max_sentences]:
+        if len(" ".join([*kept_sentences, sentence, CUT_MARK])) > rule.max_characters:
             break
         kept_sentences.append(sentence)
     if kept_sentences:
-        return " ".join(kept_sentences)
-    at_a_word = textwrap.shorten(all_sentences[0], rule.max_characters, placeholder=CUT_MARK)
+        return " ".join([*kept_sentences, CUT_MARK])
+    # The whole text, not the first sentence: one that leaves no room for " …" must still be cut, or it ends unmarked.
+    at_a_word = textwrap.shorten(every_sentence, rule.max_characters, placeholder=CUT_MARK)
     if len(at_a_word.removesuffix(CUT_MARK)) > len(folded(lead)):
         return at_a_word
-    return all_sentences[0][: rule.max_characters - len(CUT_MARK)] + CUT_MARK
+    return every_sentence[: rule.max_characters - len(CUT_MARK)] + CUT_MARK
