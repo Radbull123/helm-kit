@@ -12,7 +12,17 @@ from typing import NamedTuple
 import pytest
 
 from kit.tests.compaction_runs import FORCED_LOG, GATE_HOOK, SESSION_ID, STATE_FOLDER, Conversation
-from kit.tests.hook_runs import HookRun, give_environment, hook_file_of, installed_project, run_blocking_hook, run_shell, template_entries
+from kit.tests.hook_runs import (
+    LEAD_AGENT,
+    HookRun,
+    give_environment,
+    hook_file_of,
+    installed_project,
+    main_agent_fields,
+    run_blocking_hook,
+    run_shell,
+    template_entries,
+)
 
 HANDOFF_RULE_FRAGMENTS = ("HANDOFF-<slug>-<YYYY-MM-DD>.md", "full id")
 SECOND = timedelta(seconds=1)
@@ -36,6 +46,11 @@ def manual_compaction_at_630k(c: Conversation) -> Scenario:
 def sub_agent_compaction_at_630k(c: Conversation) -> Scenario:
     c.context(630_000, 30)
     return c.compact(agent_id="agent-1"), Expected(0, None)
+
+
+def lead_agent_compaction_at_630k_with_no_handoff(c: Conversation) -> Scenario:
+    c.context(630_000, 30)
+    return c.compact(**main_agent_fields(LEAD_AGENT)), Expected(2, None)
 
 
 def one_token_under_the_soft_limit(c: Conversation) -> Scenario:
@@ -161,6 +176,7 @@ def a_blocked_compaction_is_retried_and_allowed_at_the_ceiling(c: Conversation) 
 SCENARIOS = [
     manual_compaction_at_630k,
     sub_agent_compaction_at_630k,
+    lead_agent_compaction_at_630k_with_no_handoff,
     one_token_under_the_soft_limit,
     at_the_lower_edge_of_the_near_limit_band,
     one_token_under_the_near_limit_band,

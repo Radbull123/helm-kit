@@ -9,6 +9,8 @@ A team session for module `<m>` starts from the memory, not from its own memory,
 
 **Not for:** a run driven by an issue-tracker ticket (use the project's ticket workflow).
 
+**Starting the session.** Start a lead from the project folder with `claude --agent helm:lead`; `claude --resume <id>` keeps the agent. A plain `claude` session that loads this skill leads in the same way.
+
 ## Inputs
 - `<m>`: the module named in the request (for example `billing`).
 - `<root>`: the memory root. Default: the project's memory folder (`harness status` prints its name); a brief may name another (a fixture, a dry-run clone).

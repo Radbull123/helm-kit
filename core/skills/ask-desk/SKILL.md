@@ -16,14 +16,14 @@ Deciding is the lead's normal path; a question to Helm is the exception (STANDAR
 - The question in one sentence, and the feature it holds up.
 
 ## 1. Find what is like it
-Look for questions like yours, not only the same one. Run `harness search <nouns> --any`: it lists the decisions, `qa.md` blocks and questions of every module that hold at least half the nouns (the value, the table, the rule, the feature id), closest first. Then search each noun alone with `--active --module <m>`, and read the escalations the owner answered and the module's last progress blocks and handoffs. When a fact is missing, look it up (context7, the official docs, the sources earlier research used) and record it with `harness learn` before you go on.
+Look for questions like yours, not only the same one. Run `harness search <nouns> --any`: it lists the decisions, `qa.md` blocks and questions of every module that hold at least half the nouns (the value, the table, the rule, the feature id), closest first. Then search each noun alone with `--active`, and read the escalations the owner answered and the module's last progress blocks and handoffs. When a fact is missing, look it up (context7, the official docs, the sources earlier research used) and record it with `harness learn` before you go on.
 
 These three are where a fitting decision lives; read them in this order.
 
 | # | Read (under `<root>`) | Take from it |
 |---|---|---|
 | 1 | `principles.md` | A principle that settles it. The file is absent until Phase 4; then write `principles.md: absent (Phase 4)` under Already checked |
-| 2 | `decisions/INDEX.md`, every row | Candidate decisions: a row shows a decision's id, status and short title, never its full text, so a decision whose title lacks your nouns is found by `harness search <nouns> --active --module <m>`. Only an `active` decision can fit. Open each candidate's `decisions/<id>.md` for its full text, confirm its `status` and read its **Decision** section. Follow a `superseded` row's `superseded_by` to the newest decision and judge that one. A `revoked` decision has no successor and does not fit |
+| 2 | `harness search <nouns> --any`, then each noun alone with `--active` | Candidate decisions of every module, `global` ones included. Never read `decisions/INDEX.md` whole. Only an `active` decision can fit. Open each candidate's `decisions/<id>.md` for its full text, confirm its `status` and read its **Decision** section. Follow a `superseded` decision's `superseded_by` to the newest decision and judge that one. A `revoked` decision has no successor and does not fit |
 | 3 | `modules/<m>/qa.md` | Earlier answers to the same or a close question. Each block names its decision; check that decision as in read 2 |
 
 Every command that writes a new record (`ask`, `decide`, `recategorise`, `escalate`, `act`, `evidence`, `feature … --add`, and `verdict … no:` or `clarify:`) takes `--bottom-line "<1 to 3 sentences, at most 300 characters>"`, and the CLI refuses the write without it. Write it in the helm:bottom-line style: the verdict first, in plain words a non-native reader follows, readable without opening any other record. An open question (not one that holds a lead answer) or feature gets one later, with no decision: `ask <m> <Q-id> --question "<its text>" --bottom-line "…"` or `feature <m> <id> --bottom-line "…"`. The owner's answers and verdicts from the control plane get theirs from the CLI.
@@ -99,11 +99,11 @@ When you discussed your question with the owner yourself, add their words and th
 ## Common mistakes
 | Mistake | Fix |
 |---|---|
-| Asking before reading `decisions/INDEX.md` and `qa.md` | Step 1 first, every time |
+| Asking before searching the decisions and `qa.md` | Step 1 first, every time |
 | Searching only for the same words | `harness search <nouns> --any`, then each noun alone |
 | Asking Helm what is not one of the exceptions | Decide (2b) and record it with `harness decide` |
 | Asking because a fact is missing | Research it (step 1), then decide (2b); ask Helm (2c) only when it is still missing, and say where you looked |
-| Citing a superseded or revoked decision because its row matched | Open the file; follow `superseded_by`; cite only `active` |
+| Citing a superseded or revoked decision because the search found it | Open the file; follow `superseded_by`; cite only `active` |
 | Treating a `pending-review` D-CTO as the fit for a new question | Cite it as context; ask (§7) |
 | Asking the same question twice | Look at `inbox/helm/` first; reword or reopen the open one |
 | Judging fits while an outbox answer is unfiled | `harness qa` on it first |
