@@ -152,17 +152,21 @@ test('chatPanel__when_the_turn_may_have_been_written__then_the_conversation_is_r
   await vi.waitFor(() => expect(sentTo(sent, CHAT_READ).length).toBeGreaterThan(readsBefore));
 });
 
-test('chatPanel__when_a_turn_is_in_flight__then_the_words_box_is_disabled_until_it_is_answered', async () => {
+function inputsDisabled(panel: VueWrapper): boolean[] {
+  return [composer(panel).disabled, buttonNamed(panel, 'New conversation').element.disabled];
+}
+
+test('chatPanel__when_a_turn_is_in_flight__then_the_panel_takes_no_input_until_it_is_answered', async () => {
   const held = heldReply(refusedFor(409, 'turn running', TURN_RUNNING_DETAIL));
   const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: held.reply });
 
   await sendWords(panel);
   await vi.waitFor(() => expect(panel.text()).toContain(PENDING));
-  const disabledWhileSending = composer(panel).disabled;
+  const disabledWhileSending = inputsDisabled(panel);
   held.release();
 
   await vi.waitFor(() => expect(panel.text()).not.toContain(PENDING));
-  expect([disabledWhileSending, composer(panel).disabled]).toEqual([true, false]);
+  expect([disabledWhileSending, inputsDisabled(panel)]).toEqual([[true, true], [false, false]]);
 });
 
 test('chatPanel__when_the_record_changes_while_a_turn_is_in_flight__then_a_refusal_leaves_the_other_records_panel_alone', async () => {
@@ -306,15 +310,4 @@ test('chatPanel__when_New_conversation_is_pressed_and_a_turn_is_kept__then_the_n
   await vi.waitFor(() => expect(sentTo(sent, CHAT_TURN)).toHaveLength(2));
 
   expect(sentTo(sent, CHAT_TURN).map((turn) => (turn as { new: boolean }).new)).toEqual([true, false]);
-});
-
-test('chatPanel__when_a_turn_is_in_flight__then_the_New_conversation_button_is_disabled', async () => {
-  const held = heldReply(refusedFor(409, 'turn running', TURN_RUNNING_DETAIL));
-  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: held.reply });
-
-  await sendWords(panel);
-  await vi.waitFor(() => expect(panel.text()).toContain(PENDING));
-
-  expect(buttonNamed(panel, 'New conversation').attributes('disabled')).toBeDefined();
-  held.release();
 });
