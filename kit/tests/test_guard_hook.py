@@ -41,7 +41,8 @@ SHELL_WRAPPERS = {
     "env -S": "env -S '{command}'",
     "heredoc": "bash <<EOF\n{command}\nEOF",
     "pipe into sh": "echo '{command}' | sh",
-    "command substitution in double quotes": 'echo "$({command})"',
+    # Each substitution on a line is read, and a body ends at its own ")", not at the first one.
+    "command substitution in double quotes": 'echo "$(date)" "$(echo $(date) && {command})"',
     "backticks in double quotes": 'echo "`{command}`"',
     "process substitution": "cat <({command})",
     "output process substitution": "echo x > >({command})",
