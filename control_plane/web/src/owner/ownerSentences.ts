@@ -9,9 +9,10 @@ import type { ClosedReason, ReplyChoice } from './replyOffer';
 /** The checks an owner route names when it refuses, as the generated document states them. */
 export type RefusalReason = NonNullable<components['schemas']['Problem']['reason']>;
 /** The chat's refusals carry their own sentence in `detail`, which the chat panel shows; no owner screen writes one for them. */
-type ChatReason = 'chat off' | 'chat worker' | 'turn running' | 'conversation full' | 'not written';
+const CHAT_REASONS = ['chat off', 'chat worker', 'turn running', 'conversation full', 'not written'] as const;
+type ChatReason = (typeof CHAT_REASONS)[number];
 type GateReason = Exclude<RefusalReason, 'cli' | ChatReason>;
-const CHAT_REASONS: ReadonlySet<string> = new Set<ChatReason>(['chat off', 'chat worker', 'turn running', 'conversation full', 'not written']);
+const CHAT_REASON_SET: ReadonlySet<string> = new Set(CHAT_REASONS);
 
 export const CODE_EXAMPLE = '7R2K-9DPA-M4QX-H1TB';
 const SPENT_CODE_LINE = 'This code was used or has expired: run harness web unlock again.';
@@ -57,7 +58,7 @@ export function refusalSentence(problem: ApiProblem, ownerOrigin: string): strin
   if (problem.kind === 'server-down') return NO_ANSWER_LINE;
   if (problem.kind !== 'refused' || problem.reason === undefined) return problemSentence(problem);
   if (problem.reason === 'cli') return `${problem.detail ?? ''} ${NOTHING_WRITTEN_LINE}`.trim();
-  if (CHAT_REASONS.has(problem.reason)) return problem.detail ?? problemSentence(problem);
+  if (CHAT_REASON_SET.has(problem.reason)) return problem.detail ?? problemSentence(problem);
   const sentences: Readonly<Record<string, string>> = gateSentences(ownerOrigin);
   const known = Object.hasOwn(sentences, problem.reason) ? sentences[problem.reason] : undefined;
   return known ?? problemSentence(problem);
