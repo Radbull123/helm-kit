@@ -24,6 +24,7 @@ const PENDING_LINE = 'The session is answering…';
 const NOT_KEPT_LABEL = 'Not kept';
 const UNBOUND_LINE = 'Open a question, escalation or decision to talk about it.';
 const LOCKED_LINE = 'Unlock as the owner to talk about a record: run harness web unlock.';
+const NEW_CONVERSATION_LOOK = `${QUIET_BUTTON_LOOK} aria-pressed:bg-hover aria-pressed:text-ink`;
 const WORKER_MISSING_LINE = 'The chat worker is not running; stop the Control Plane and start it again with harness web.';
 
 const route = useRoute();
@@ -37,6 +38,8 @@ const unkept = ref<string>();
 const open = ref(localStorage.getItem(OPEN_KEY) === OPEN);
 watch(open, (isOpen) => localStorage.setItem(OPEN_KEY, isOpen ? OPEN : CLOSED));
 const bound = ref<string>();
+// A conversation is started for the record the owner is on: a press for one record does not carry to the next.
+watch(bound, () => { startNew.value = false; });
 
 // A list screen keeps the record opened last, so the owner can look something up and go on talking about it.
 watch(() => route.params, (params) => {
@@ -100,7 +103,7 @@ async function send(): Promise<void> {
         <textarea v-model="words" aria-label="Your words" :maxlength="WORDS_MAX_LENGTH" :disabled="sending" :class="WORDS_BOX_LOOK" />
         <div class="flex gap-2">
           <button type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="send">Send</button>
-          <button type="button" :class="QUIET_BUTTON_LOOK" :aria-pressed="startNew" @click="startNew = !startNew">New conversation</button>
+          <button type="button" :class="NEW_CONVERSATION_LOOK" :aria-pressed="startNew" :disabled="sending" @click="startNew = !startNew">New conversation</button>
         </div>
       </template>
     </template>

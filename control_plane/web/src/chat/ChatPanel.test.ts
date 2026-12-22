@@ -220,7 +220,7 @@ test.each<[string, string | null, boolean, boolean]>([
   ['the record has no conversation', null, false, true],
   ['the owner pressed New conversation', EARLIER, true, true],
   ['a conversation goes on', EARLIER, false, false],
-])('chatPanel__when_%s__then_the_turn_starts_a_new_conversation_only_then', async (_case, conversation, pressNew, startsNew) => {
+])('chatPanel__when_%s__then_the_turn_says_whether_it_starts_a_new_conversation', async (_case, conversation, pressNew, startsNew) => {
   const { sent, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(conversation), [CHAT_TURN]: ok(WRITTEN) });
   await vi.waitFor(() => expect(recordIdsRead(sent)).toEqual([QUESTION_X]));
   await flushPromises();
@@ -231,4 +231,47 @@ test.each<[string, string | null, boolean, boolean]>([
   await vi.waitFor(() => expect(sentTo(sent, CHAT_TURN)).toHaveLength(1));
 
   expect(sentTo(sent, CHAT_TURN)).toEqual([{ csrf: CSRF, text: WORDS, new: startsNew }]);
+});
+
+test('chatPanel__when_New_conversation_is_pressed_and_the_owner_moves_to_another_record__then_the_next_turn_does_not_start_one', async () => {
+  const { sent, router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: ok(WRITTEN) });
+  await vi.waitFor(() => expect(recordIdsRead(sent)).toEqual([QUESTION_X]));
+  await flushPromises();
+  await buttonNamed(panel, 'New conversation').trigger('click');
+
+  await router.push(`/questions/${QUESTION_Y}`);
+  await vi.waitFor(() => expect(recordIdsRead(sent)).toEqual([QUESTION_X, QUESTION_Y]));
+  await flushPromises();
+  await panel.get('textarea').setValue(WORDS);
+  await buttonNamed(panel, 'Send').trigger('click');
+  await vi.waitFor(() => expect(sentTo(sent, CHAT_TURN)).toHaveLength(1));
+
+  expect(sentTo(sent, CHAT_TURN)).toEqual([{ csrf: CSRF, text: WORDS, new: false }]);
+});
+
+test('chatPanel__when_New_conversation_is_pressed_and_a_turn_is_kept__then_the_next_turn_goes_on_the_conversation', async () => {
+  const { sent, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: ok(WRITTEN) });
+  await vi.waitFor(() => expect(recordIdsRead(sent)).toEqual([QUESTION_X]));
+  await flushPromises();
+  await buttonNamed(panel, 'New conversation').trigger('click');
+
+  await panel.get('textarea').setValue(WORDS);
+  await buttonNamed(panel, 'Send').trigger('click');
+  await vi.waitFor(() => expect(panel.text()).toContain(ANSWER));
+  await panel.get('textarea').setValue(WORDS);
+  await buttonNamed(panel, 'Send').trigger('click');
+  await vi.waitFor(() => expect(sentTo(sent, CHAT_TURN)).toHaveLength(2));
+
+  expect(sentTo(sent, CHAT_TURN).map((turn) => (turn as { new: boolean }).new)).toEqual([true, false]);
+});
+
+test('chatPanel__when_a_turn_is_in_flight__then_the_New_conversation_button_is_disabled', async () => {
+  const held = heldReply(refusedFor(409, 'turn running', TURN_RUNNING_DETAIL));
+  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: held.reply });
+
+  await sendWords(panel);
+  await vi.waitFor(() => expect(panel.text()).toContain(PENDING));
+
+  expect(buttonNamed(panel, 'New conversation').attributes('disabled')).toBeDefined();
+  held.release();
 });
