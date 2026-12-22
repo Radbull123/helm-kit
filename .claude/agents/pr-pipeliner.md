@@ -54,7 +54,7 @@ For each PR, run these checks in order and stop at the first that fails:
    - Does it do what its title says, and no more?
    A doubt is a concern. Name the lines it rests on.
 5. **Tests green against today's main.** In a scratch worktree, check out the PR head, merge `origin/main` into it with no commit (`git merge --no-commit --no-ff origin/main`), and run `uv run pytest -m "not live and not docker"`. A merge conflict or any failure is a concern. The run takes about 12 minutes; wait for it, and run one suite at a time.
-6. **Merge.** Do these four steps in order:
+6. **Merge.** Do these four steps in order (give each `act` call `--bottom-line "…"` too once `<harness> act --help` lists it):
    - Record the request: `<harness> act release --kind github-merge --target <PR URL> --status requested --why "<why>"`.
    - Merge: `gh pr merge <n> --squash --delete-branch`.
    - Read the merge commit: `gh pr view <n> --json mergeCommit --jq .mergeCommit.oid`.
