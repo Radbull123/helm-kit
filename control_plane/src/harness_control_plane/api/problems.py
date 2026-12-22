@@ -1,5 +1,6 @@
 """The one error body, RFC 9457 with about:blank: every refusal reads the same, and the document names one error schema. The front
-end writes the sentence for each reason, except where `detail` carries the server's own: the CLI's reason, and the chat's refusals."""
+end writes the sentence for each reason, except where `detail` carries the server's own: the CLI's reason, the chat's refusals,
+and a digest harness cannot read."""
 
 from __future__ import annotations
 

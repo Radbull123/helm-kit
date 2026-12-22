@@ -39,8 +39,9 @@ test.each<[string, string, string]>([
   const { wrapper, sent } = await mountDigest(address);
 
   const current = wrapper.findAll('[aria-current="page"]').map((link) => link.attributes('href'));
+  const chosen = wrapper.get('select').element.value;
 
-  expect({ read: paramsSentTo(sent, DAY_READ), current }).toEqual({ read: [{ path: { day } }], current: [`/digest/${day}`] });
+  expect({ read: paramsSentTo(sent, DAY_READ), current, chosen }).toEqual({ read: [{ path: { day } }], current: [`/digest/${day}`], chosen: day });
 });
 
 test('digestScreen__when_one_day_waits_and_one_is_settled__then_each_says_so_in_its_own_colour', async () => {
@@ -72,6 +73,7 @@ test('digestScreen__when_the_address_names_a_day_with_no_digest__then_it_says_so
   await vi.waitFor(() => expect(wrapper.findAll('nav a').map((link) => link.attributes('href')))
     .toEqual([`/digest/${DAY.day}`, `/digest/${OLDER_DAY}`]));
   expect(wrapper.findAll('[aria-current="page"]')).toHaveLength(0);
+  expect([...wrapper.get('select').element.selectedOptions].map((option) => option.text)).toEqual(['Pick a day']);
 });
 
 test('digestScreen__when_a_day_that_is_not_found_follows_one_that_showed__then_the_earlier_head_is_gone', async () => {

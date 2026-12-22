@@ -30,7 +30,7 @@ async def owner_refused(request: Request, error: OwnerRefused) -> Response:
 
 async def digest_unreadable(request: Request, error: DigestUnreadable) -> Response:
     """The problem's detail names the command that shows why."""
-    return problem_response(HTTP_503_SERVICE_UNAVAILABLE, detail=error.detail)
+    return problem_response(HTTP_503_SERVICE_UNAVAILABLE, detail=str(error))
 
 
 def server_error(request: Request, error: Exception) -> Response:

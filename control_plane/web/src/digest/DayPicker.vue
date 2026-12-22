@@ -18,10 +18,6 @@ function noteOf(waits: number): string {
   return waits > 0 ? `${waits} waits for you` : 'all settled';
 }
 
-function noteLook(waits: number): string {
-  return waits > 0 ? 'text-s-amber' : 'text-muted';
-}
-
 function openChosen(event: Event): void {
   void router.push(digestDayPath((event.target as HTMLSelectElement).value));
 }
@@ -34,10 +30,11 @@ function openChosen(event: Event): void {
       <TextLink v-for="item in days" :key="item.day" :to="digestDayPath(item.day)" :look="item.day === current ? PICKED_DAY_LOOK : DAY_LOOK"
         :aria-current="item.day === current ? 'page' : undefined">
         <span class="block font-semibold text-strong">{{ item.label }}</span>
-        <span class="block text-[12px]" :class="noteLook(item.waits)">{{ noteOf(item.waits) }}</span>
+        <span class="block text-[12px]" :class="item.waits > 0 ? 'text-s-amber' : 'text-muted'">{{ noteOf(item.waits) }}</span>
       </TextLink>
     </nav>
-    <select :aria-label="PICKER_LABEL" :value="current" :class="SELECT_LOOK" @change="openChosen">
+    <select v-if="days.length > 0" :aria-label="PICKER_LABEL" :value="current" :class="SELECT_LOOK" @change="openChosen">
+      <option v-if="!days.some((item) => item.day === current)" :value="current" disabled>Pick a day</option>
       <option v-for="item in days" :key="item.day" :value="item.day">{{ item.label }} · {{ noteOf(item.waits) }}</option>
     </select>
   </div>

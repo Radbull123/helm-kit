@@ -15,19 +15,13 @@ class DigestListed(FrozenModel):
 
 
 class DigestUnreadable(Exception):
-    """harness could not read what was asked; `detail` is the sentence the screen shows."""
-
-    def __init__(self, detail: str) -> None:
-        super().__init__(detail)
-        self.detail = detail
+    """harness could not read what was asked; its message is the sentence the screen shows."""
 
 
 @runtime_checkable
 class DigestReader(Protocol):
     async def days(self) -> list[DigestListed]:
         """Every digest day, newest first; DigestUnreadable when they cannot be read."""
-        ...
 
     async def day(self, raw_day: str) -> dict[str, Any] | None:
         """The day's view as JSON, None when `raw_day` names no digest day; DigestUnreadable when it cannot be read."""
-        ...
