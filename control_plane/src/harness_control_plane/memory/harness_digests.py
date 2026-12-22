@@ -1,5 +1,5 @@
-"""A digest day is harness_core's own view of it, so this module only asks for it, one read at a time, and names the days of the
-list. No digest rule is kept here."""
+"""A digest day is harness_core's own view of it, so this module only asks for it and names the days of the list. No digest rule is
+kept here."""
 
 from __future__ import annotations
 
@@ -9,14 +9,11 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
-from functools import partial
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
 
-from harness_control_plane.memory.checklist import same
 from harness_control_plane.memory.digests import digest_files
-from harness_control_plane.offloop import run_locked
 from harness_control_plane.services.digest_port import DigestListed, DigestUnreadable
 
 if TYPE_CHECKING:
@@ -29,19 +26,18 @@ logger = logging.getLogger(__name__)
 
 
 class HarnessDigests:
-    """Answers DigestReader by asking harness_core, one read at a time."""
+    """Answers DigestReader by asking harness_core, each read in its own worker thread, so none waits for another."""
 
     def __init__(self, rule: ModuleType, memory_root: Path, clock: Callable[[], float] = time.time) -> None:
         self.rule = rule
         self.memory_root = memory_root
         self.clock = clock
-        self.lock = asyncio.Lock()
 
     async def days(self) -> list[DigestListed]:
-        return await run_locked(self.lock, self.listed_days, same)
+        return await asyncio.to_thread(self.listed_days)
 
     async def day(self, raw_day: str) -> dict[str, Any] | None:
-        return await run_locked(self.lock, partial(self.held_day, raw_day), same)
+        return await asyncio.to_thread(self.held_day, raw_day)
 
     @contextmanager
     def reading(self, unreadable: str) -> Iterator[Memory]:

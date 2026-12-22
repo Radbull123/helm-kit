@@ -23,8 +23,8 @@ afterEach(() => {
 });
 
 // Waits for what the day's read puts on screen: the day's head, or the sentence of its refusal.
-async function mountDigest(address: string, dayReply: ScriptedReply = ok(DAY), awaited: string = DAY.title) {
-  const replies: Record<string, ScriptedReply> = { 'GET /api/digests': ok(DAYS), [DAY_READ]: dayReply };
+async function mountDigest(address: string, dayReply: ScriptedReply = ok(DAY), awaited: string = DAY.title, listReply = ok(DAYS)) {
+  const replies: Record<string, ScriptedReply> = { 'GET /api/digests': listReply, [DAY_READ]: dayReply };
   const sent = scriptApi(replies);
   const { global } = await screenSetup(address, OWNER_PLACE);
   const wrapper = mount(DigestScreen, { global });
@@ -87,4 +87,21 @@ test('digestScreen__when_a_day_that_is_not_found_follows_one_that_showed__then_t
   held.release();
   await vi.waitFor(() => expect(wrapper.text()).toContain(NOT_FOUND_SENTENCE));
   expect(wrapper.find('h1').exists()).toBe(false);
+});
+
+test('digestScreen__when_the_list_cannot_be_read__then_its_sentence_stands_beside_the_day_the_address_names', async () => {
+  const detail = 'harness cannot read the digests; run harness doctor to see why';
+  const refused = { status: 503, body: { type: 'about:blank', title: 'Service Unavailable', status: 503, detail } };
+
+  const { wrapper } = await mountDigest(`/digest/${DAY.day}`, ok(DAY), detail, refused);
+
+  await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe(DAY.title));
+});
+
+test('digestScreen__when_there_is_no_digest__then_it_says_how_one_is_written', async () => {
+  const said = 'No digest yet. Helm writes one with harness digest build.';
+
+  const { wrapper } = await mountDigest('/digest', ok(DAY), said, ok({ items: [] }));
+
+  expect(wrapper.text()).toContain(said);
 });
