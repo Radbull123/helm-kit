@@ -27,7 +27,7 @@ Paths: `<project>` is the project root, the folder that holds `harness/` and `.h
 ## Before you work on a module
 
 1. Use the `team-start` skill for module `<m>`. It reads, in order: dossier → last progress block → `roadmap.json` → outbox → baseline check (STANDARD §11).
-2. `harness status <m>` prints the module view. `harness brief <m> --topic <word,word>` prints a context brief for a sub-agent.
+2. `harness status <m>` prints the module view. `harness brief <m> --topic <word,word>` prints a context brief for a sub-agent, with each open question's bottom line under it.
 3. No `modules/<m>/dossier.md` (the `team-start` fallback): run `harness status <name>` with the name you were given; a name that is no module is refused, and the refusal lists the modules. If no module holds the work, ask your lead.
 
 ## While you work (`<project>/harness/bin/harness …`)

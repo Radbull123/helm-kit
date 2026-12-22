@@ -255,6 +255,7 @@ BRIEF_POINTER_PATTERN = re.compile(r"modules/([^/#]+)/domain/([^/#]+\.md)#([^#]+
 BRIEF_FIELD = "brief"
 BRIEF_HELP = "a brief in modules/<m>/domain/: <file>.md, <file>.md#<this record's id> or the full path; none clears it; needs no decision"
 BOTTOM_LINE_FIELD = "bottom_line"
+BRIEF_BOTTOM_LINE_PREFIX = "  Bottom line: "
 BOTTOM_LINE_HELP = f"the record's bottom line: {BOTTOM_LINE_RULE.form}; required on a new record; an update needs no decision"
 # A K-id or a range of them in a domain INDEX row: "K-nnn", "K-nnn–K-mmm", "K-nnn…K-mmm".
 CLAIM_RANGE_SEPARATOR = r"(?:–|…|—|\.\.\.|-)"
@@ -4206,6 +4207,20 @@ def matches_topic(text: str, topic_words: list[str]) -> bool:
     return not topic_words or any(word in lowered for word in topic_words)
 
 
+def has_bottom_line(value: object) -> bool:
+    """Only non-blank text counts: an older record has no key, and a hand edit may leave anything."""
+    return isinstance(value, str) and bool(value.strip())
+
+
+def open_question_lines(question: RecordFile) -> list[str]:
+    """A question's line in a brief, and its bottom line under it, so a sub-agent knows what it says without opening it."""
+    lines = [f"- {question.record_id} [{question.fields.get('priority')}]: {one_line(question.section('Question'))}"]
+    bottom_line = question.fields.get(BOTTOM_LINE_FIELD)
+    if has_bottom_line(bottom_line):
+        lines.append(f"{BRIEF_BOTTOM_LINE_PREFIX}{one_line(bottom_line)}")
+    return lines
+
+
 def render_brief(memory: Memory, module: str, topic_words: list[str]) -> str:
     """Context for a sub-agent: the module's decisions, claims and open questions that mention the topic."""
     roadmap = memory.roadmap(module)
@@ -4232,7 +4247,7 @@ def render_brief(memory: Memory, module: str, topic_words: list[str]) -> str:
         "",
         f"## Open questions matching the topic ({len(questions)})",
         "",
-        *[f"- {question.record_id} [{question.fields.get('priority')}]: {one_line(question.section('Question'))}" for question in questions],
+        *[line for question in questions for line in open_question_lines(question)],
         "",
     ]
     return "\n".join(lines)
