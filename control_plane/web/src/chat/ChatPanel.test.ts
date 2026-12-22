@@ -275,6 +275,7 @@ const SETTINGS_FILE = '/home/owner/project/.harness/state/harness-web.json';
 const CHAT_OFF = ok({ chat: 'off', turn_on: '"chat": "on"', settings_file: SETTINGS_FILE } satisfies ChatReadReply);
 const OFF_LINE_PARTS = ['"chat": "on"', SETTINGS_FILE, 'start harness web again'];
 
+const LOGIN_ENDED = refusedFor(403, 'session');
 const SERVER_NOT_ANSWERING = "The Control Plane's server is not answering";
 const UNBOUND_ON = ok({ chat: 'on', record_id: null, worker: 'alive', conversation: null } satisfies ChatReadReply);
 const WRITES_OFF_PARTS = ['Read-only. Answering here is off', '~/project/.env'];
@@ -287,7 +288,7 @@ test.each<[string, PagePlace, ScriptedReply, string, Readonly<Record<string, Scr
   ['the chat is off and a record is open', OWNER_PLACE, UNLOCKED, RECORD_PATH, { [CHAT_READ]: CHAT_OFF }, OFF_LINE_PARTS],
   ['the chat is off and no record is open', OWNER_PLACE, UNLOCKED, '/', { [CHAT_SWITCH_READ]: CHAT_OFF }, OFF_LINE_PARTS],
   ['no record is open and the chat is on', OWNER_PLACE, UNLOCKED, '/', { [CHAT_SWITCH_READ]: UNBOUND_ON }, ['Open a question, escalation or decision to talk about it.']],
-  ['the chat read is refused because the login ended', OWNER_PLACE, UNLOCKED, RECORD_PATH, { [CHAT_READ]: refusedFor(403, 'session') }, ['owner login has ended']],
+  ['the chat read is refused because the login ended', OWNER_PLACE, UNLOCKED, RECORD_PATH, { [CHAT_READ]: LOGIN_ENDED }, ['owner login has ended']],
   ['the chat read gets no answer', OWNER_PLACE, UNLOCKED, RECORD_PATH, { [CHAT_READ]: NO_ANSWER }, [SERVER_NOT_ANSWERING]],
 ])('chatPanel__when_%s__then_it_says_why_and_how_and_offers_no_composer', async (_case, place, session, path, replies, says) => {
   const { panel } = await openPanel(place, { [SESSION_READ]: session, ...replies }, path);
@@ -298,7 +299,7 @@ test.each<[string, PagePlace, ScriptedReply, string, Readonly<Record<string, Scr
 });
 
 test('chatPanel__when_the_chat_read_is_refused_because_the_login_ended__then_the_login_is_read_again', async () => {
-  const { sent } = await openPanel(OWNER_PLACE, { [CHAT_READ]: refusedFor(403, 'session') });
+  const { sent } = await openPanel(OWNER_PLACE, { [CHAT_READ]: LOGIN_ENDED });
   await vi.waitFor(() => expect(sentTo(sent, CHAT_READ)).toHaveLength(1));
 
   await vi.waitFor(() => expect(sentTo(sent, SESSION_READ).length).toBeGreaterThan(1));
