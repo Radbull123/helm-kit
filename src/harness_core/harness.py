@@ -22,8 +22,11 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext, supp
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
+from enum import Enum
 from functools import cached_property
 from pathlib import Path
+
+from harness_core.short_text import BOTTOM_LINE_RULE, folded, short_text_problem
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = HARNESS_ROOT.parent
@@ -250,6 +253,10 @@ LINE_BREAK_PATTERN = re.compile(r"\r\n|\r|\n")
 BRIEF_POINTER_PATTERN = re.compile(r"modules/([^/#]+)/domain/([^/#]+\.md)#([^#]+)")
 BRIEF_FIELD = "brief"
 BRIEF_HELP = "a brief in modules/<m>/domain/: <file>.md, <file>.md#<this record's id> or the full path; none clears it; needs no decision"
+BOTTOM_LINE_FIELD = "bottom_line"
+BOTTOM_LINE_HELP = f"the record's bottom line: {BOTTOM_LINE_RULE.form}; required on a new record, needs no decision"
+# The commands whose every write makes a new record, so each needs a bottom line.
+NEW_RECORD_COMMANDS = ("decide", "recategorise", "escalate", "act", "evidence")
 # A K-id or a range of them in a domain INDEX row: "K-nnn", "K-nnn–K-mmm", "K-nnn…K-mmm".
 CLAIM_RANGE_SEPARATOR = r"(?:–|…|—|\.\.\.|-)"
 CLAIM_SPAN = rf"K-[0-9]+(?:{CLAIM_RANGE_SEPARATOR}K-[0-9]+)?"
@@ -378,6 +385,7 @@ EMPTY_TABLE_CELL = "none"
 GATED_DECISION_PREFIX = "D-CTO-"
 PERCENT_SCALE = 100
 OK_VERDICT = "ok"
+OK_TAKES_NO_BOTTOM_LINE = f"`{OK_VERDICT}` writes no new decision, so it takes no --bottom-line; drop it"
 NO_VERDICTS = "no verdicts"
 VERDICT_FORMS = "ok, no: <correct answer> or clarify: <the narrower rule>"
 VERDICT_CELL_PATTERN = re.compile(r"ok|(?:no|clarify): \S.*")
@@ -1817,6 +1825,42 @@ def require_meeting(meeting: str | None) -> None:
     problem = meeting_problem(meeting)
     if problem:
         raise refuse(f"--{problem}, for example <meeting dump>/transcript.md#00:47:18")
+
+
+class BottomLineNeed(Enum):
+    """Whether a write must, may or must not carry --bottom-line: a new record must, an update may, a write that keeps none must not."""
+
+    REQUIRED = "required"
+    OPTIONAL = "optional"
+    NOT_TAKEN = "not taken"
+
+
+def bottom_line_need(args: argparse.Namespace) -> BottomLineNeed:
+    if args.command in NEW_RECORD_COMMANDS:
+        return BottomLineNeed.REQUIRED
+    if args.command == "ask":
+        return BottomLineNeed.OPTIONAL if args.question_id else BottomLineNeed.REQUIRED
+    if args.command == "feature":
+        return BottomLineNeed.REQUIRED if args.add else BottomLineNeed.OPTIONAL
+    if parse_verdict(args.decision, args.words).word == OK_VERDICT:
+        return BottomLineNeed.NOT_TAKEN
+    return BottomLineNeed.REQUIRED
+
+
+def refuse_unfit_bottom_line(args: argparse.Namespace) -> None:
+    """Checked once, before the memory is locked or read, so no record is written without a bottom line that fits; the folded text is what every builder stores."""
+    if not hasattr(args, BOTTOM_LINE_FIELD):
+        return
+    need = bottom_line_need(args)
+    if need is BottomLineNeed.NOT_TAKEN:
+        if args.bottom_line is not None:
+            raise refuse(OK_TAKES_NO_BOTTOM_LINE)
+        return
+    problem = short_text_problem(args.bottom_line, BOTTOM_LINE_RULE, required=need is BottomLineNeed.REQUIRED)
+    if problem:
+        raise refuse(problem)
+    if args.bottom_line is not None:
+        args.bottom_line = folded(args.bottom_line)
 
 
 def author_provenance(author: str, requested: str | None) -> str:
@@ -7623,6 +7667,8 @@ def build_parser() -> argparse.ArgumentParser:
     record_options.add_argument("--source", help="where it came from: chat and date, meeting timestamp, file, PR")
     record_options.add_argument("--provenance", choices=PROVENANCES)
     record_options.add_argument("--meeting", help=f"optional: the meeting moment this record comes from, {MEETING_FORMAT}")
+    bottom_line_option = argparse.ArgumentParser(add_help=False)
+    bottom_line_option.add_argument("--bottom-line", help=BOTTOM_LINE_HELP)
 
     status_cmd = commands.add_parser("status", help="print a module's view: roadmap, open questions, outbox, decisions, actions")
     status_cmd.add_argument("module")
@@ -7637,7 +7683,7 @@ def build_parser() -> argparse.ArgumentParser:
     handoff_cmd = commands.add_parser("handoff", help="print the module view and the progress-block reminder; writes nothing")
     handoff_cmd.add_argument("module")
 
-    decide_cmd = commands.add_parser("decide", parents=[record_options], help="write decisions/D-….md and its INDEX row")
+    decide_cmd = commands.add_parser("decide", parents=[record_options, bottom_line_option], help="write decisions/D-….md and its INDEX row")
     decide_cmd.add_argument("modules", help="module, or comma-separated modules")
     decide_cmd.add_argument("--statement", required=True, help="the Decision section, 1-2 sentences")
     decide_cmd.add_argument("--decided-by", required=True, help=DECIDED_BY_HELP)
@@ -7656,7 +7702,7 @@ def build_parser() -> argparse.ArgumentParser:
     decide_cmd.add_argument("--revokes", help="comma-separated decision ids this one revokes")
     decide_cmd.add_argument("--revisit-when", help="required with --category risk-accepted")
 
-    recategorise_cmd = commands.add_parser("recategorise", parents=[why_option], help="set a decision's category: a new decision by the same author, same text, superseding the old one")
+    recategorise_cmd = commands.add_parser("recategorise", parents=[why_option, bottom_line_option], help="set a decision's category: a new decision by the same author, same text, superseding the old one")
     recategorise_cmd.add_argument("decision", help="the D-… whose category changes")
     recategorise_cmd.add_argument("--category", required=True, help=f"the new category: one of {', '.join(CATEGORIES)}")
     recategorise_cmd.add_argument(
@@ -7665,7 +7711,7 @@ def build_parser() -> argparse.ArgumentParser:
         "for a D-P, comma-separated, both that D-T and the person's own D-P so tagged",
     )
 
-    ask_cmd = commands.add_parser("ask", parents=[record_options], help="write inbox/helm/Q-<team>-nnnn.md; the CLI assigns the id")
+    ask_cmd = commands.add_parser("ask", parents=[record_options, bottom_line_option], help="write inbox/helm/Q-<team>-nnnn.md; the CLI assigns the id")
     ask_cmd.add_argument("module")
     ask_cmd.add_argument(
         "question_id",
@@ -7712,7 +7758,7 @@ def build_parser() -> argparse.ArgumentParser:
     qa_cmd.add_argument("module")
     qa_cmd.add_argument("record_id", help="Q-… for an answered file, the old D-… for a corrected one")
 
-    escalate_cmd = commands.add_parser("escalate", parents=[record_options], help="write escalations/E-nnnn.md and the team's escalated note")
+    escalate_cmd = commands.add_parser("escalate", parents=[record_options, bottom_line_option], help="write escalations/E-nnnn.md and the team's escalated note")
     escalate_cmd.add_argument("modules")
     escalate_cmd.add_argument("--question", required=True)
     escalate_cmd.add_argument("--reason", required=True, help="forbidden-zone:<slug>, criterion:<flag> or adviser-conflict")
@@ -7723,7 +7769,7 @@ def build_parser() -> argparse.ArgumentParser:
     escalate_cmd.add_argument("--desk", choices=("architecture", "product"), default="architecture")
     escalate_cmd.add_argument("--blocking", help="comma-separated waiting teams; default the modules")
 
-    act_cmd = commands.add_parser("act", parents=[record_options], help="write modules/<m>/actions/A-….md; an outcome is a new record with outcome_of")
+    act_cmd = commands.add_parser("act", parents=[record_options, bottom_line_option], help="write modules/<m>/actions/A-….md; an outcome is a new record with outcome_of")
     act_cmd.add_argument("module")
     act_cmd.add_argument("--id", help="the action this record is the outcome of")
     act_cmd.add_argument("--kind")
@@ -7731,7 +7777,7 @@ def build_parser() -> argparse.ArgumentParser:
     act_cmd.add_argument("--status", choices=ACTION_STATUSES, required=True)
     act_cmd.add_argument("--receipt")
 
-    evidence_cmd = commands.add_parser("evidence", parents=[record_options], help="write modules/<m>/evidence/EV-….md and set artifact_rev on matching items")
+    evidence_cmd = commands.add_parser("evidence", parents=[record_options, bottom_line_option], help="write modules/<m>/evidence/EV-….md and set artifact_rev on matching items")
     evidence_cmd.add_argument("module")
     evidence_cmd.add_argument("--criterion", required=True)
     evidence_cmd.add_argument("--checker", required=True)
@@ -7740,7 +7786,7 @@ def build_parser() -> argparse.ArgumentParser:
     evidence_cmd.add_argument("--ref")
     evidence_cmd.add_argument("--feature", help="comma-separated feature ids")
 
-    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options], help="change a feature's status, priority, passes_review, labels, severity or brief in roadmap.json, or add a new feature (--add)")
+    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options, bottom_line_option], help="change a feature's status, priority, passes_review, labels, severity or brief in roadmap.json, or add a new feature (--add)")
     feature_cmd.add_argument("module")
     feature_cmd.add_argument("feature_id", help=f"the feature; with --add, a new <PREFIX>-nnn or {NEXT_FEATURE} for the module's next one")
     feature_cmd.add_argument("--status", choices=FEATURE_STATUSES)
@@ -7809,7 +7855,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="the digest day, YYYY-MM-DD, today or earlier; default today (local date). A rebuild of a past day refreshes it to the current records and keeps its verdicts",
     )
 
-    verdict_cmd = commands.add_parser("verdict", parents=[why_option], help="write the owner's verdict on a pending-review decision into its digest row and apply it (STANDARD §7)")
+    verdict_cmd = commands.add_parser("verdict", parents=[why_option, bottom_line_option], help="write the owner's verdict on a pending-review decision into its digest row and apply it (STANDARD §7)")
     verdict_cmd.add_argument("decision", help="the pending-review D-… a digest lists with an empty Verdict cell")
     verdict_cmd.add_argument("words", nargs="+", metavar="verdict", help=f"{VERDICT_FORMS}; the text of no or clarify becomes the owner's new D-T")
     verdict_cmd.add_argument("--source", required=True, help="where the owner gave the verdict: chat and date; it reaches the new D-T and the commit")
@@ -7965,6 +8011,7 @@ def main(argv: list[str]) -> int:
     if command in NO_ENVELOPE_COMMANDS and args.meeting is not None:
         raise refuse(f"{command} writes no record envelope, so it takes no --meeting (STANDARD §5); name the meeting in --source or --why instead")
     require_meeting(getattr(args, "meeting", None))
+    refuse_unfit_bottom_line(args)
     if command == "step":
         refuse_step(memory, *[*args.rest, "", ""][:2])
     elif command == "task":

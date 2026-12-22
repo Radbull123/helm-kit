@@ -15,7 +15,11 @@ from kit.tests.roadmap_runs import (
 )
 
 FEATURE_CALL = ["feature", MODULE, "BIL-001"]
-ADD_NEXT_CALL = ["feature", MODULE, "next", "--add", "--iteration", ITERATION, "--title", "Export credit notes", "--why", "the next slice"]
+ADDED_BOTTOM_LINE = "Credit notes get their own export."
+ADD_NEXT_CALL = [
+    "feature", MODULE, "next", "--add", "--iteration", ITERATION, "--title", "Export credit notes", "--why", "the next slice",
+    "--bottom-line", ADDED_BOTTOM_LINE,
+]
 
 
 @pytest.fixture

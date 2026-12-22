@@ -37,7 +37,7 @@ NEW_TITLE = "Credit notes keep their whole title"
 NEW_STATEMENT = "Credit notes show their whole title."
 DECIDE_SUPERSEDING = [
     "decide", MODULE, "--decided-by", OWNER, "--category", "domain", "--title", NEW_TITLE, "--statement", NEW_STATEMENT,
-    "--supersedes", "D-T-0001", "--why", "the owner reworded the rule",
+    "--supersedes", "D-T-0001", "--why", "the owner reworded the rule", "--bottom-line", "Credit notes show their whole title.",
 ]
 INDEX_HEADER = (
     "# Decisions index\n\n"

@@ -25,7 +25,7 @@ UNCLOSED_FRONT_MATTER = b"---\nid: Q-billing-0009\nstatus: open\n# Q-billing-000
 UNCLOSED_QUOTED_VALUE = b'---\nid: D-T-0009\nstatus: "active\n---\n# D-T-0009 \xc2\xb7 Invoices are monthly\n'
 DECIDE_CALL = [
     "decide", MODULE, "--decided-by", OWNER, "--category", "product", "--statement", "Invoices are sent monthly.",
-    "--source", "Helm chat", "--why", "the owner decided it",
+    "--source", "Helm chat", "--why", "the owner decided it", "--bottom-line", "Invoices are sent monthly.",
 ]
 TRACEBACK = "Traceback"
 NOT_AN_OBJECT = "[]\n"
