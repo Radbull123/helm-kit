@@ -30,9 +30,9 @@ const { rows, facets, problem } = useCountedList((query) => collectionResource('
 // A module memory does not list has no board, as the old page's 404 said; decided once memory has answered.
 const notFound = computed(() => memory.value !== undefined && !memory.value.modules.includes(props.module));
 const { canWrite } = useOwnerSession();
-const { running, line, move } = useStatusMoves();
+const { running, lines, move } = useStatusMoves();
 // The board's route is reused when only the module changes, so a move's outcome shows here only for the module it was for.
-const shownLine = computed(() => (line.value?.module === props.module ? line.value : undefined));
+const shownLines = computed(() => [...lines.values()].filter((note) => note.module === props.module));
 const columns = computed(() => columnsOf(placedTasks(rows.value ?? [], running.value), chosen.value.retired));
 const toolbar = computed(() => boardToolbar(props.module, chosen.value, facets.value.iteration, facets.value.label));
 const dragged = ref<RecordReply>();
@@ -95,8 +95,10 @@ watch([columns, running], () => {
           <Tool v-for="(chip, position) in row.chips" :key="position" :text="chip.text" :to="chip.href" :active="chip.active" :count="chip.count" />
         </ToolRow>
       </Toolbar>
-      <p v-if="shownLine?.alert" role="alert" class="m-0 mb-2 text-ink">{{ shownLine.text }}</p>
-      <p class="sr-only" aria-live="polite">{{ shownLine && !shownLine.alert ? shownLine.text : '' }}</p>
+      <p v-for="note in shownLines.filter(({ alert }) => alert)" :key="note.featureId" role="alert" class="m-0 mb-2 text-ink">{{ note.text }}</p>
+      <div class="sr-only" aria-live="polite">
+        <p v-for="note in shownLines.filter(({ alert }) => !alert)" :key="note.featureId">{{ note.text }}</p>
+      </div>
       <div ref="columnsBox" class="flex items-start gap-[18px] overflow-x-auto pb-2">
         <section v-for="column in columns" :key="column.status" :aria-label="column.status" class="flex flex-[0_0_310px] flex-col gap-2.5"
           :class="takesDrop(column.status) ? DROP_TARGET_LOOK : ''"

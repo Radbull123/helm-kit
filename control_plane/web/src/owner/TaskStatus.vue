@@ -12,10 +12,10 @@ import StatusControl from './StatusControl.vue';
 
 const props = defineProps<{ task: RecordSummary }>();
 const { canWrite } = useOwnerSession();
-const { running, line, move } = useStatusMoves();
+const { running, lines, move } = useStatusMoves();
 const shown = computed(() => placedTasks([props.task], running.value)[0] ?? props.task);
 // A move's outcome belongs to the task it was for: another task on this part shows none of it.
-const shownLine = computed(() => (line.value?.featureId === props.task.id ? line.value : undefined));
+const shownLine = computed(() => lines.get(props.task.id));
 
 function choose(to: FeatureStatus): void {
   const from = props.task.status;

@@ -1,5 +1,6 @@
 // A module's board as the owner uses it: who gets the status control and a draggable card, what a drop posts, and where the card
 // stands once its move settles.
+import { onlineManager } from '@tanstack/vue-query';
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { CollectionReply, MemoryReply } from '../api/resources';
@@ -11,6 +12,7 @@ import BoardScreen from './BoardScreen.vue';
 enableAutoUnmount(afterEach);
 
 const TASK_ID = 'BIL-9201';
+const OTHER_TASK_ID = 'BIL-9202';
 const TASKS_READ = 'GET /api/tasks';
 const CHANGES = 'POST /api/owner/changes';
 const MEMORY = ok({ name: 'helm-memory', modules: ['billing', 'invoicing'], loaded_at: '2026-12-17T09:00:00Z', reload_failure: null } satisfies MemoryReply);
@@ -23,14 +25,19 @@ const BUSY: ScriptedReply = { status: 409, body: { type: 'about:blank', title: '
 
 afterEach(() => {
   vi.restoreAllMocks();
+  onlineManager.setOnline(true);
 });
 
-function tasksAt(status: string): ScriptedReply {
-  return ok({ items: [reply('task', {}, { id: TASK_ID, module: 'billing', status })] } satisfies CollectionReply);
+function tasksReply(ids: readonly string[], status: string): ScriptedReply {
+  return ok({ items: ids.map((id) => reply('task', {}, { id, module: 'billing', status })) } satisfies CollectionReply);
 }
 
-async function mountBoard(session: ScriptedReply, change?: ScriptedReply) {
-  const replies: Record<string, ScriptedReply> = { 'GET /api/memory': MEMORY, [TASKS_READ]: tasksAt('in_progress'), 'GET /api/access': WRITES_ON,
+function tasksAt(status: string): ScriptedReply {
+  return tasksReply([TASK_ID], status);
+}
+
+async function mountBoard(session: ScriptedReply, change?: ScriptedReply, tasks = tasksAt('in_progress')) {
+  const replies: Record<string, ScriptedReply> = { 'GET /api/memory': MEMORY, [TASKS_READ]: tasks, 'GET /api/access': WRITES_ON,
     'GET /api/owner/session': session, ...(change ? { [CHANGES]: change } : {}) };
   const sent = scriptApi(replies);
   const { global } = await screenSetup('/modules/billing/board', OWNER_PLACE);
@@ -39,12 +46,16 @@ async function mountBoard(session: ScriptedReply, change?: ScriptedReply) {
   return { wrapper, sent, replies };
 }
 
-function columnOf(wrapper: VueWrapper): string | null | undefined {
-  return wrapper.find(`article[aria-label="${TASK_ID}"]`).element.closest('section')?.getAttribute('aria-label');
+function cardOf(wrapper: VueWrapper, taskId: string) {
+  return wrapper.find(`article[aria-label="${taskId}"]`);
 }
 
-async function dropOn(wrapper: VueWrapper, column: string): Promise<void> {
-  await wrapper.find(`article[aria-label="${TASK_ID}"]`).trigger('dragstart');
+function columnOf(wrapper: VueWrapper): string | null | undefined {
+  return cardOf(wrapper, TASK_ID).element.closest('section')?.getAttribute('aria-label');
+}
+
+async function dropOn(wrapper: VueWrapper, column: string, taskId = TASK_ID): Promise<void> {
+  await cardOf(wrapper, taskId).trigger('dragstart');
   await wrapper.find(`section[aria-label="${column}"]`).trigger('dragover');
   await wrapper.find(`section[aria-label="${column}"]`).trigger('drop');
   await flushPromises();
@@ -69,10 +80,10 @@ test.each<[string, string, readonly unknown[]]>([
 
   await dropOn(wrapper, column);
 
-  const whileRunning = { posted: sentTo(sent, CHANGES), column: columnOf(wrapper) };
+  const whileRunning = { posted: sentTo(sent, CHANGES), column: columnOf(wrapper), faded: cardOf(wrapper, TASK_ID).classes().includes('opacity-50') };
   held.release();
   await flushPromises();
-  expect(whileRunning).toEqual({ posted, column });
+  expect(whileRunning).toEqual({ posted, column, faded: posted.length > 0 });
 });
 
 test.each<[string, ScriptedReply, string, string]>([
@@ -89,6 +100,32 @@ test.each<[string, ScriptedReply, string, string]>([
 
   expect({ column: columnOf(wrapper), said: wrapper.find('[role="alert"]').text().includes(carries), polite: wrapper.find('[aria-live="polite"]').text() })
     .toEqual({ column: memoryStatus, said: true, polite: '' });
+});
+
+test('board__when_the_browser_reports_offline__then_a_drop_is_posted_at_once_and_the_card_stands_where_memory_holds_it', async () => {
+  const { wrapper, sent, replies } = await mountBoard(UNLOCKED, STALE);
+  replies[TASKS_READ] = tasksAt('blocked');
+  window.dispatchEvent(new Event('offline'));
+
+  await dropOn(wrapper, 'done');
+
+  expect({ posted: sentTo(sent, CHANGES), column: columnOf(wrapper) }).toEqual({ posted: [TO_DONE], column: 'blocked' });
+});
+
+test('board__when_another_card_moves_after_a_refusal__then_the_refusal_stays_shown_and_its_card_may_move_again', async () => {
+  const { wrapper, replies } = await mountBoard(UNLOCKED, STALE, tasksReply([TASK_ID, OTHER_TASK_ID], 'in_progress'));
+  await dropOn(wrapper, 'done');
+  const otherMove = heldReply(ok(WRITTEN_CHANGE));
+  replies[CHANGES] = otherMove.reply;
+
+  await dropOn(wrapper, 'done', OTHER_TASK_ID);
+  const refusedCardDraggable = cardOf(wrapper, TASK_ID).attributes('draggable');
+  otherMove.release();
+  await flushPromises();
+
+  expect({ refusedCardDraggable, alerts: wrapper.findAll('[role="alert"]').map((alert) => alert.text().includes(`${TASK_ID} is now blocked`)),
+    announced: wrapper.find('[aria-live="polite"]').text() })
+    .toEqual({ refusedCardDraggable: 'true', alerts: [true], announced: `${OTHER_TASK_ID} moved from in progress to done.` });
 });
 
 test('board__when_a_status_is_chosen_on_the_card_control__then_that_status_is_posted', async () => {

@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import type { ApiProblem, ReplyResult } from '../api/client';
 import type { CliResult, StatusMove } from '../api/owner';
-import { MOVE_UNKNOWN_LINE, moveLine, refusalSentence, type RefusalReason } from './ownerSentences';
+import { moveLine, refusalSentence, type RefusalReason } from './ownerSentences';
 
 const OWNER_ORIGIN = 'http://helm-cp.localhost:18800';
 const CLI_REASON = 'D-T-9102 changed after the page showed it';
@@ -42,7 +42,7 @@ function refusedMove(status: number, members: { reason: string; detail?: string;
 
 // What each line must carry, written out by hand; the whole sentence is the file's to word.
 test.each<[string, ReplyResult<CliResult>, string, boolean]>([
-  ['with no answer', { ok: false, problem: { kind: 'server-down' } }, MOVE_UNKNOWN_LINE, true],
+  ['with no answer', { ok: false, problem: { kind: 'server-down' } }, 'may have landed. Reload the page', true],
   ['refused by the CLI for another reason', refusedMove(409, { reason: 'cli', detail: 'billing has no feature BIL-9201', refusal: 'other' }),
     'billing has no feature BIL-9201', true],
   ['refused because the login ended', refusedMove(403, { reason: 'session' }), 'Unlock again', true],

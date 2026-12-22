@@ -36,12 +36,15 @@ test('statusControl__when_opened__then_the_current_status_is_not_offered', async
 });
 
 test('statusControl__when_escape_is_pressed__then_nothing_is_chosen_and_focus_is_back_on_its_trigger', async () => {
-  const wrapper = await openedControl('in_progress');
+  for (const focused of [STATUS_BUTTONS, TRIGGER]) {
+    const wrapper = await openedControl('in_progress');
+    wrapper.find<HTMLButtonElement>(focused).element.focus();
 
-  await wrapper.find(STATUS_BUTTONS).trigger('keydown', { key: 'Escape' });
+    await wrapper.find(focused).trigger('keydown', { key: 'Escape' });
 
-  expect({ emitted: wrapper.emitted('choose'), open: wrapper.find('[role="dialog"]').exists(), onTrigger: document.activeElement === wrapper.find(TRIGGER).element })
-    .toEqual({ emitted: undefined, open: false, onTrigger: true });
+    expect({ focused, emitted: wrapper.emitted('choose'), open: wrapper.find('[role="dialog"]').exists(), onTrigger: document.activeElement === wrapper.find(TRIGGER).element })
+      .toEqual({ focused, emitted: undefined, open: false, onTrigger: true });
+  }
 });
 
 test('statusControl__when_disabled_and_its_trigger_is_clicked__then_no_panel_opens_and_the_trigger_is_aria_disabled', async () => {

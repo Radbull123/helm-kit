@@ -116,7 +116,7 @@ export interface MoveLine {
   readonly alert: boolean;
 }
 
-export const MOVE_UNKNOWN_LINE = 'The Control Plane did not finish, so this move may have landed. The page now shows what memory holds.';
+const MOVE_UNKNOWN_LINE = 'The Control Plane did not finish, so this move may have landed. Reload the page to see its status now.';
 // What the CLI answers when roadmap.json changed between its read and its write.
 const BUSY_LINE = `Memory was being written at the same moment. ${NOTHING_WRITTEN_LINE} Try again.`;
 

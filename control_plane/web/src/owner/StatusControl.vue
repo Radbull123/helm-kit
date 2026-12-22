@@ -41,10 +41,10 @@ function choose(to: FeatureStatus): void {
 </script>
 
 <template>
-  <span class="inline-flex">
+  <span class="inline-flex" @keydown.esc="closeToTrigger">
     <button ref="trigger" type="button" aria-haspopup="dialog" :aria-expanded="open" :aria-disabled="disabled" :class="TRIGGER_LOOK"
       :aria-label="`Change status of ${recordId}, now ${statusWords(status)}`" @click="toggle"><Pill :status="status" /><span aria-hidden="true">▾</span></button>
-    <div v-if="open" ref="panel" role="dialog" :aria-label="`Move ${recordId}`" :class="PANEL_LOOK" :style="floatingStyles" @keydown.esc="closeToTrigger">
+    <div v-if="open" ref="panel" role="dialog" :aria-label="`Move ${recordId}`" :class="PANEL_LOOK" :style="floatingStyles">
       <button v-for="choice in FEATURE_STATUSES" :key="choice" type="button" :class="`${QUIET_BUTTON_LOOK} text-left disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent`" :disabled="choice === status"
         @click="choose(choice)">{{ statusWords(choice) }}{{ choice === status ? ' (now)' : '' }}</button>
     </div>

@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import { createMemoryHistory, type Router } from 'vue-router';
 import { api } from '../api/client';
 import type { AccessReply, CliResult, OwnerSessionReply } from '../api/owner';
+import { QUERY_DEFAULTS } from '../queryDefaults';
 import { createAppRouter } from '../router';
 import { PAGE_PLACE, type PagePlace } from './ownerOrigin';
 
@@ -88,7 +89,8 @@ export interface ScreenSetup {
 export async function screenSetup(path: string, place: PagePlace): Promise<ScreenSetup> {
   const router = createAppRouter(createMemoryHistory());
   await router.push(path);
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });  // a read that gives up does so at once
+  // The app's own defaults, but a read that gives up does so at once.
+  const queryClient = new QueryClient({ defaultOptions: { ...QUERY_DEFAULTS, queries: { ...QUERY_DEFAULTS.queries, retryDelay: 0 } } });
   return { router, queryClient, global: { plugins: [router, [VueQueryPlugin, { queryClient }]], provide: { [PAGE_PLACE as symbol]: place } } };
 }
 
