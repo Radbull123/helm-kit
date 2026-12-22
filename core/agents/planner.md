@@ -4,7 +4,7 @@ description: Plan-stage worker for the `helm:ai-development-workflow` orchestrat
 model: opus
 effort: high
 skills: [superpowers:writing-plans, superpowers:test-driven-development, helm:test-policy, helm:code-style]
-tools: Read, Grep, Glob, Bash, Write, Edit
+tools: Read, Grep, Glob, Bash, Write, Edit, Skill
 ---
 
 # Planner
