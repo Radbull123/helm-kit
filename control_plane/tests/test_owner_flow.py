@@ -33,7 +33,7 @@ from control_plane.tests.owner_memory import (
 )
 from harness_control_plane.owner.keys import MIN_KEY_BYTES, OwnerKey
 from harness_control_plane.owner.unlock import UnlockCodes
-from helm_kit.runner import ToolRunner
+from helm_kit.runner import CommandResult, ToolRunner
 
 pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
 
@@ -66,23 +66,27 @@ def memory_subjects(project: Path, git_environ: dict[str, str]) -> list[str]:
     return ToolRunner(git_environ).run(["git", "-C", str(project / MEMORY_FOLDER), "log", "--format=%s"]).stdout.splitlines()
 
 
+def unlock_in_browser(page: Page, origin: str, unlocked: CommandResult) -> None:
+    """Types the code `harness web unlock` printed at the owner host's unlock screen, and waits until the login holds."""
+    code = UNLOCK_CODE.search(unlocked.stdout)
+    assert code is not None, unlocked
+    page.goto(f"{origin}/unlock")
+    page.get_by_label("Code").fill(code.group(1))
+    page.get_by_role("button", name="Unlock").click()
+    expect(page.locator("#app")).to_contain_text("You are logged in as the owner until", timeout=PAGE_MS)
+
+
 def test_owner__when_unlocked_in_a_browser__then_a_reply_confirmed_on_a_record_page_and_one_on_a_waiting_item_are_written_through_the_real_cli(
     tmp_path, git_environ, owner_environ, start_control_plane, page: Page
 ):
     project = control_plane_project(tmp_path, git_environ, memory_files=REPLY_MEMORY_FILES)
     web = start_control_plane(project, owner_environ)
     origin = owner_origin(web)
-    unlocked = run_unlock(project, owner_environ, web.web_port)
-    code = UNLOCK_CODE.search(unlocked.stdout)
-    assert code is not None, unlocked
-    subjects_before = memory_subjects(project, git_environ)
     app = page.locator("#app")
     written_heading = page.get_by_role("heading", name="Written", exact=True)
 
-    page.goto(f"{origin}/unlock")
-    page.get_by_label("Code").fill(code.group(1))
-    page.get_by_role("button", name="Unlock").click()
-    expect(app).to_contain_text("You are logged in as the owner until", timeout=PAGE_MS)
+    unlock_in_browser(page, origin, run_unlock(project, owner_environ, web.web_port))
+    subjects_before = memory_subjects(project, git_environ)
     page.goto(f"{origin}/decisions/{VERDICT_ON}")
     page.get_by_role("button", name="Confirm", exact=True).click()
     page.get_by_role("button", name="Write it").click()
@@ -116,3 +120,37 @@ def test_owner_screens__when_the_api_refuses_a_code__then_the_unlock_screen_says
     page.get_by_role("button", name="Unlock").click()
 
     expect(page.get_by_role("alert")).to_contain_text("harness web unlock", timeout=PAGE_MS)
+
+
+def test_board__when_the_unlocked_owner_moves_a_card_by_drag_then_by_keyboard__then_the_real_cli_writes_each_status_and_the_board_shows_and_announces_it(
+    tmp_path, git_environ, owner_environ, start_control_plane, page: Page
+):
+    project = control_plane_project(tmp_path, git_environ, memory_files=REPLY_MEMORY_FILES)
+    web = start_control_plane(project, owner_environ)
+    origin = owner_origin(web)
+    unlock_in_browser(page, origin, run_unlock(project, owner_environ, web.web_port))
+    done_column = page.get_by_role("region", name="done", exact=True)
+    in_progress_column = page.get_by_role("region", name="in_progress", exact=True)
+    announced = page.locator("[aria-live=polite]")
+    roadmap = project / MEMORY_FOLDER / "modules" / "billing" / "roadmap.json"
+
+    page.goto(f"{origin}/modules/billing/board")
+    page.get_by_role("article", name=BILLING_FEATURE).drag_to(done_column)
+    expect(announced).to_contain_text(f"{BILLING_FEATURE} moved from in progress to done", timeout=PAGE_MS)
+    page.reload()
+    expect(done_column.get_by_role("article", name=BILLING_FEATURE)).to_be_visible(timeout=PAGE_MS)
+    assert [feature["status"] for feature in json.loads(roadmap.read_text())["features"]] == ["done"]
+
+    # Back from the card's control by keyboard alone: once the move is written, focus is on that control again.
+    control = page.get_by_role("button", name=f"Change status of {BILLING_FEATURE}")
+    control.focus()
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("button", name="pending", exact=True)).to_be_focused(timeout=PAGE_MS)
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("button", name="in progress", exact=True)).to_be_focused(timeout=PAGE_MS)
+    page.keyboard.press("Enter")
+    expect(announced).to_contain_text(f"{BILLING_FEATURE} moved from done to in progress", timeout=PAGE_MS)
+
+    expect(in_progress_column.get_by_role("article", name=BILLING_FEATURE)).to_be_visible(timeout=PAGE_MS)
+    expect(control).to_be_focused(timeout=PAGE_MS)
+    assert [feature["status"] for feature in json.loads(roadmap.read_text())["features"]] == ["in_progress"]
