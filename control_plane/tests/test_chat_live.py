@@ -1,16 +1,18 @@
 """The chat end to end on the real model: a headless browser on the owner's page, the API and Vite as the containers run them, the
 worker's own loop on the developer's chat login, and the real `harness owner converse`. One Haiku turn from the plan quota; never in CI.
-It fails, never skips, without the login, naming how to make one."""
+It fails, never skips, without the login, naming how to make one. The session inherits this terminal's environment, which the SDK
+merges with the four variables production gives it rather than replacing it, so the green must run from a plain terminal."""
 
 from __future__ import annotations
 
 import dataclasses
 import json
 import os
+from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import ClaudeSDKClient
+from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient, Message, SystemMessage
 from playwright.sync_api import Page, expect
 
 from control_plane.tests.chat_runs import running_worker, turn_on  # noqa: F401 - a fixture registers by being imported
@@ -18,10 +20,12 @@ from control_plane.tests.control_plane_runs import (LOOPBACK, MEMORY_FOLDER, PAG
                                                    memory_locations, run_unlock, wait_until)
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION
 from control_plane.tests.test_owner_flow import owner_origin
-from harness_control_plane.chat.queue import CHAT_FOLDER
-from harness_control_plane.chat.session import chat_options, system_prompt
-from harness_control_plane.chat.worker import ENTRY_FILE, start_refusal
+from harness_control_plane.chat.host_worker_agent import API_DEADLINE_SECONDS
+from harness_control_plane.chat.queue import CHAT_FOLDER, HEARTBEAT_FILE
+from harness_control_plane.chat.session import INIT_SUBTYPE, WORK_FOLDER, chat_options, system_prompt
+from harness_control_plane.chat.worker import ENTRY_FILE, LOG_FILE, start_refusal
 from harness_control_plane.layout import HarnessLayout
+from harness_control_plane.owner.runner import CLI_TIMEOUT_SECONDS
 from helm_kit.runner import ToolRunner
 from kit.classifier.call import CLASSIFIER_MODEL
 
@@ -30,11 +34,39 @@ pytestmark = [pytest.mark.live, pytest.mark.e2e, pytest.mark.front_end]
 LIVE_LOGIN_VARIABLE = "HELM_CHAT_LIVE_CLAUDE_DIR"
 LIVE_LOGIN_MISSING = ("set HELM_CHAT_LIVE_CLAUDE_DIR to a Claude config folder you logged in to once with "
                       'CLAUDE_CONFIG_DIR="<that folder>" claude auth login; the chat runs on a login only, never an API key')
-PAGE_MS = PAGE_SECONDS * 1000
-TURN_MS = 130 * 1000  # the worker's 120 s and the write
+MILLISECONDS_PER_SECOND = 1000
+PAGE_MS = PAGE_SECONDS * MILLISECONDS_PER_SECOND
+# The worker's deadline on the turn, then the converse write the owner's turn waits for after it.
+TURN_MS = (API_DEADLINE_SECONDS + CLI_TIMEOUT_SECONDS) * MILLISECONDS_PER_SECOND
 HEARTBEAT_SECONDS = 6
 RELOAD_SECONDS = 10  # the API's 2 s re-read of memory, with room for a slow machine
 WHICH_RECORD = "Which record is this? Answer with its id only."
+
+
+class InitRecorder:
+    """Wraps the real client and keeps each `init` message the worker's loop reads, as the SDK delivered it; nothing else changes."""
+
+    def __init__(self, client: ClaudeSDKClient, inits: list[dict[str, object]]) -> None:
+        self.client = client
+        self.inits = inits
+
+    async def connect(self) -> None:
+        await self.client.connect()
+
+    async def query(self, prompt: str) -> None:
+        await self.client.query(prompt)
+
+    async def receive_response(self) -> AsyncIterator[Message]:
+        async for message in self.client.receive_response():
+            if isinstance(message, SystemMessage) and message.subtype == INIT_SUBTYPE:
+                self.inits.append(message.data)
+            yield message
+
+    async def interrupt(self) -> None:
+        await self.client.interrupt()
+
+    async def disconnect(self) -> None:
+        await self.client.disconnect()
 
 
 def test_chat_panel__when_the_owner_asks__then_the_real_session_answers_with_no_tool_and_the_turn_is_in_the_record_history(
@@ -50,9 +82,12 @@ def test_chat_panel__when_the_owner_asks__then_the_real_session_answers_with_no_
     locations = memory_locations(project, project / MEMORY_FOLDER)
     turn_on(locations)
     chat_dir = locations.state_dir / CHAT_FOLDER
-    options = chat_options(Path(live_login), system_prompt(HarnessLayout.of_this_copy().root / ENTRY_FILE))
-    running_worker(chat_dir, ClaudeSDKClient, options=dataclasses.replace(options, model=CLASSIFIER_MODEL))
-    wait_until((chat_dir / "worker.alive").exists, HEARTBEAT_SECONDS, "the worker's first heartbeat")
+    (Path(live_login) / WORK_FOLDER).mkdir(exist_ok=True)  # the session's working folder; harness web makes it the same way
+    options: ClaudeAgentOptions = chat_options(Path(live_login), system_prompt(HarnessLayout.of_this_copy().root / ENTRY_FILE))
+    inits: list[dict[str, object]] = []
+    running_worker(chat_dir, lambda chosen: InitRecorder(ClaudeSDKClient(chosen), inits),
+                   options=dataclasses.replace(options, model=CLASSIFIER_MODEL))
+    wait_until((chat_dir / HEARTBEAT_FILE).exists, HEARTBEAT_SECONDS, "the worker's first heartbeat")
     web = start_control_plane(project, owner_environ)
     origin = owner_origin(web)
     code = UNLOCK_CODE.search(run_unlock(project, owner_environ, web.web_port).stdout)
@@ -74,11 +109,14 @@ def test_chat_panel__when_the_owner_asks__then_the_real_session_answers_with_no_
                                   f"conversations/{OWNER_QUESTION}/"]).stdout.split()
     text = memory.run(["git", "-C", str(locations.memory_dir), "show", f"HEAD:{conversation}"]).stdout
     session_part = text.split("**Session**", 1)[1]
-    line = json.loads((chat_dir / "worker.log").read_text().splitlines()[-1])
+    line = json.loads((chat_dir / LOG_FILE).read_text().splitlines()[-1])
     assert WHICH_RECORD in text
     assert "· answered" in session_part
     assert OWNER_QUESTION in session_part
     assert (line["status"], line["offered_tools"]) == ("answered", [])
+    assert len(inits) == 1, "the worker's loop read no init message for the turn"
+    assert inits[0]["tools"] == []
+    assert inits[0]["mcp_servers"] == []
     wait_until(lambda: b"Conversations" in fetch(web.web_port, f"/api/questions/{OWNER_QUESTION}", f"{LOOPBACK}:{web.web_port}").body,
                RELOAD_SECONDS, "the record's Conversations line served")
     page.reload()
