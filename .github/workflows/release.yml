@@ -16,7 +16,7 @@ on:
 permissions:
   contents: read
 
-# The one uv both jobs use. Inside pyproject.toml's required-version (>=0.13.3,<0.14), and the uv the suite was proven
+# The one uv both jobs use. Inside pyproject.toml's required-version (>=0.13.3,<0.15), and the uv the suite was proven
 # with on Linux. Named here so the action never chooses a uv for itself; move it, and control_plane/api.Dockerfile's uv
 # with it, whenever required-version moves.
 env:
