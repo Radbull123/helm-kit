@@ -13,7 +13,8 @@ from typing import NamedTuple
 
 import pytest
 
-from kit.tests.conversation_runs import DECISION_TEXT, QUESTION_TEXT, TITLE
+from helm_kit.runner import ToolRunner
+from kit.tests.conversation_runs import DECISION_TEXT, QUESTION_TEXT, TITLE, owner_call_environ, owner_command, record_tag, reply_of
 from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import ITERATION, MEMORY_FOLDER, MODULE, OWNER, feature_of, harness_project, memory_files, run_harness
 
@@ -194,3 +195,64 @@ def test_open_question__when_claimed_and_then_answered_in_part__then_it_keeps_it
         assert ran.exit_code == 0, ran
 
     assert front_matter_value(door_project / MEMORY_FOLDER / f"inbox/helm/Q-{MODULE}-0003.md", "bottom_line") == FOLDED
+
+
+OWNER_NAME = "Anna"  # how the CLI names OWNER (human:anna) in text, written by hand
+OWNER_QUESTION = f"Q-{MODULE}-0001"
+WOULD_DO = "Count from the first invoice's year, because every later report agrees with it."  # QUESTION_TEXT's recommendation
+BOLD_WOULD_DO = "- **B. Count from the account's opening year.** It matches the ledger."
+OPTIONS = "## Options the team sees\n- A. Count from the first invoice's year.\n- B. Count from the account's opening year.\n\n"
+
+
+def owner_memory(would_do: str) -> dict[str, str]:
+    """The door memory, its Q-billing-0001 an open question offering options A and B and recommending `would_do`."""
+    question = QUESTION_WITH_TAGS.replace("## What the team would do", OPTIONS + "## What the team would do").replace(WOULD_DO, would_do)
+    return memory_files({**DOOR_FILES, f"inbox/helm/{OWNER_QUESTION}.md": question})
+
+
+def run_owner(project: Path, environ: Mapping[str, str], tokens: list[str]) -> dict:
+    """`harness owner` as the control plane starts it, through conversation_runs' own command line and signed environment."""
+    replied = reply_of(ToolRunner(dict(environ)).run(owner_command(project, tokens, dry_run=False), cwd=project, extra_environ=owner_call_environ(tokens)))
+    assert (replied.result.exit_code, replied.answer.get("status")) == (0, "written"), replied.result
+    return replied.answer
+
+
+@pytest.mark.parametrize(
+    ("choice", "would_do", "expected"),
+    [
+        pytest.param(["answer", OWNER_QUESTION, "--mode=approve"], WOULD_DO, f"{OWNER_NAME} approved: {WOULD_DO}", id="approve"),
+        pytest.param(
+            ["answer", OWNER_QUESTION, "--mode=approve"], BOLD_WOULD_DO,
+            f"{OWNER_NAME} approved option B: Count from the account's opening year. It matches the ledger.", id="approve a bold-labelled option",
+        ),
+        pytest.param(
+            ["answer", OWNER_QUESTION, "--mode=answer", "--words=A"], WOULD_DO, f"{OWNER_NAME} chose option A: Count from the first invoice's year.",
+            id="one option letter",
+        ),
+        pytest.param(
+            ["answer", OWNER_QUESTION, "--mode=answer", "--words=Start at 2019, the year the ledger opened."], WOULD_DO,
+            f"{OWNER_NAME} answered: Start at 2019, the year the ledger opened.", id="own words",
+        ),
+        pytest.param(
+            ["verdict", PENDING_DECISION, "--verdict=no", "--words=Keep the count at the ledger's first year."], WOULD_DO,
+            f"{OWNER_NAME} said no: Keep the count at the ledger's first year.", id="verdict no",
+        ),
+        pytest.param(
+            ["verdict", PENDING_DECISION, "--verdict=clarify", "--words=Count only invoices that were sent."], WOULD_DO,
+            f"{OWNER_NAME} narrowed it: Count only invoices that were sent.", id="verdict clarify",
+        ),
+    ],
+)
+def test_owner_decision__when_written_from_the_control_plane__then_its_bottom_line_is_made_from_the_owners_choice(
+    tmp_path, git_environ, choice, would_do, expected
+):
+    project = harness_project(tmp_path, git_environ, owner_memory(would_do))
+    if choice[0] == "verdict":
+        built = run_harness(project, git_environ, ["digest", "build"])
+        assert built.exit_code == 0, built
+    tagged = [*choice[:3], f"--rec-tag={record_tag(project, git_environ, choice[1])}", *choice[3:]]
+
+    written = run_owner(project, git_environ, tagged)
+
+    decision_id = next(record["id"] for record in written["records"] if record["step"] in ("decide", "verdict"))
+    assert front_matter_value(project / MEMORY_FOLDER / "decisions" / f"{decision_id}.md", "bottom_line") == expected

@@ -25,8 +25,9 @@ from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from functools import cached_property
 from pathlib import Path
+from typing import NamedTuple
 
-from harness_core.short_text import BOTTOM_LINE_RULE, folded, short_text_problem
+from harness_core.short_text import BOTTOM_LINE_RULE, fitted_short_text, folded, short_text_problem
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = HARNESS_ROOT.parent
@@ -402,6 +403,12 @@ DECISION_TAG_SECTION = "Decision"
 OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
 BOLD_MARKER = "**"
 OPTION_BULLET = re.compile(r"^- (?:\*\*)?([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
+OPTION_LABEL = re.compile(r"([A-Z])[.:][ \t]*")  # the label form OPTION_BULLET reads, at the start of an unmarked option
+APPROVED_LEAD = "{owner} approved: "
+APPROVED_OPTION_LEAD = "{owner} approved option {letter}: "
+CHOSEN_OPTION_LEAD = "{owner} chose option {letter}: "
+# The lead of a bottom line made from the owner's own words, by his choice; none ends in a full stop, so his words stay in the first sentence.
+OWN_WORDS_LEADS = {"answer": "{owner} answered: ", "no": "{owner} said no: ", "clarify": "{owner} narrowed it: "}
 ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
 TAGGED_RECORD_ID_PATTERNS = (QUESTION_ID_PATTERN, ESCALATION_ID_PATTERN, DECISION_ID_PATTERN)  # the records a rec tag governs, in the order `find_tagged_record` looks them up
 OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"
@@ -5744,12 +5751,45 @@ def lettered_options(record: RecordFile) -> dict[str, str]:
     return {bullet.group(1): option_text(bullet) for bullet in OPTION_BULLET.finditer(section)}
 
 
+class LabelledOption(NamedTuple):
+    """A choice's option letter, when it starts with one, and its own words."""
+
+    letter: str | None
+    words: str
+
+
+def unmarked_option(text: str) -> str:
+    """An option on one line, without its bullet or the bold around its label, as a decision carries it."""
+    unmarked = text.strip().removeprefix("- ")
+    if unmarked.startswith(BOLD_MARKER):
+        unmarked = unmarked.removeprefix(BOLD_MARKER).replace(BOLD_MARKER, "", 1)
+    return one_line(unmarked)
+
+
 def option_text(bullet: re.Match[str]) -> str:
     """One option as a decision carries it: on one line, without its bullet or the bold around its label."""
-    text = bullet.group(0).removeprefix("- ")
-    if text.startswith(BOLD_MARKER):
-        text = text.removeprefix(BOLD_MARKER).replace(BOLD_MARKER, "", 1)
-    return one_line(text)
+    return unmarked_option(bullet.group(0))
+
+
+def labelled_option(text: str) -> LabelledOption:
+    unmarked = unmarked_option(text)
+    label = OPTION_LABEL.match(unmarked)
+    return LabelledOption(label.group(1), unmarked[label.end():]) if label else LabelledOption(None, unmarked)
+
+
+def owner_bottom_line(request: OwnerRequest, approved_section: str = "", option: str = "") -> str:
+    """The pane sends no bottom line, so the owner's D-T gets one made from what he chose: his choice is the verdict.
+    The label goes into the lead, so fitting never leaves a bare "chose A." behind."""
+    if request.choice == "approve":
+        chosen = labelled_option(approved_section)
+        lead = APPROVED_OPTION_LEAD if chosen.letter else APPROVED_LEAD
+    elif option:
+        chosen = labelled_option(option)
+        lead = CHOSEN_OPTION_LEAD
+    else:
+        chosen = LabelledOption(None, request.words)
+        lead = OWN_WORDS_LEADS[request.choice]
+    return fitted_short_text(lead.format(owner=OWNER_NAME, letter=chosen.letter), chosen.words, BOTTOM_LINE_RULE)
 
 
 def chosen_option(memory: Memory, request: OwnerRequest, question_id: str, bound: GoverningTag) -> str:
@@ -5825,10 +5865,12 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
         if held_statement not in {one_line(statement), one_line(owner_statement(request, question.record_id, bound))}:
             raise refuse(f"{resumed.record_id} was written from the control plane for {question.record_id} with other words; tell Helm before answering again")
         statement = held_statement  # the stopped run's statement, as its D-T holds it on one line
+    bottom_line = owner_bottom_line(request, bound.section, option)
     plan = OwnerPlan([], statement, request.words or OK_VERDICT, source, echo_subject, decision_id=resumed.record_id if resumed else None)
     decide = owner_arguments(
         "decide", team, f"--statement={statement}", f"--decided-by={OWNER}", f"--category={category}", f"--question={question.record_id}",
         f"--context={OWNER_NAME}'s own answer in the control plane on {bound.bound_id} ({request.rec_tag}).", f"--source={source}", f"--why={PANE_WHY}",
+        f"--bottom-line={bottom_line}",
     )
     first_steps = [] if resumed else [*claim_step(memory, question), OwnerStep("decide", lambda: build_decision(memory, [team], decide))]
     plan.steps = [*first_steps, answer_step(memory, question, team, plan)]
@@ -5856,7 +5898,8 @@ def plan_owner_verdict(memory: Memory, request: OwnerRequest, source: str) -> Ow
     if request.choice != OK_VERDICT and not decision.fields.get("category"):
         raise refuse(f"{request.record_id} has no category; give this verdict in Helm's chat; it needs a category")
     verdict_words = OK_VERDICT if request.choice == OK_VERDICT else f"{request.choice}: {request.words}"
-    verdict = owner_arguments("verdict", request.record_id, verdict_words, f"--source={source}", f"--why={PANE_WHY}")
+    bottom_line_flags = [] if request.choice == OK_VERDICT else [f"--bottom-line={owner_bottom_line(request)}"]  # `ok` writes no D-T
+    verdict = owner_arguments("verdict", request.record_id, verdict_words, f"--source={source}", f"--why={PANE_WHY}", *bottom_line_flags)
     held_ids = [question.record_id for question in held_defaults(memory, request.record_id)]
     plan = OwnerPlan([OwnerStep("verdict", lambda: build_verdict(memory, request.record_id, verdict.words, verdict))], verdict_words if request.choice == OK_VERDICT else request.words, "", source, request.record_id)
     if request.choice == OK_VERDICT:
