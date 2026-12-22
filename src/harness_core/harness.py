@@ -1921,6 +1921,8 @@ def bottom_line_need(args: argparse.Namespace) -> BottomLineNeed:
         return BottomLineNeed.REQUIRED if args.add else BottomLineNeed.OPTIONAL
     if args.command == "verdict" and parse_verdict(args.decision, args.words).word == OK_VERDICT:
         return BottomLineNeed.NOT_TAKEN
+    if args.command == "digest":
+        return BottomLineNeed.OPTIONAL
     return BottomLineNeed.REQUIRED
 
 
@@ -5026,8 +5028,11 @@ def markdown_table(columns: tuple[str, ...], rows: list[tuple[str, ...]]) -> lis
 
 
 def render_digest(digest: Digest, confirmed_lines: list[str]) -> str:
+    # A day with no Summary gets no section, so its file keeps the bytes it had.
+    summary_lines = [f"## {SUMMARY_SECTION}", digest.summary, ""] if digest.summary else []
     lines = [
         f"# Digest · {digest.day.isoformat()}", "", DIGEST_INTRO, "",
+        *summary_lines,
         f"## {DECISIONS_SECTION}", *markdown_table(DECISION_COLUMNS, [row.cells() for row in digest.decisions]), "",
         f"## {ESCALATIONS_SECTION}", *markdown_table(ESCALATION_COLUMNS, [row.cells() for row in digest.escalations]), "",
         f"## {OWNER_RECORDS_SECTION}", *markdown_table(OWNER_RECORD_COLUMNS, [row.cells() for row in digest.owner_records]), "",
@@ -5300,7 +5305,8 @@ def build_digest(memory: Memory, day: date, args: argparse.Namespace) -> RecordW
             f"{relative} has a malformed table row ({existing.malformed[0].description()}); a rebuild would drop it. "
             f"Run harness doctor, restore the row from git (git -C {memory.root} log -p -- {relative}), then build again"
         )
-    digest = Digest(day, merged_decision_rows(memory, existing), open_escalation_rows(memory), owner_records=owner_record_rows(memory, day))
+    summary = args.bottom_line or (existing.summary if existing else None)
+    digest = Digest(day, merged_decision_rows(memory, existing), open_escalation_rows(memory), owner_records=owner_record_rows(memory, day), summary=summary)
     pending_count = sum(not row.verdict for row in digest.decisions)
     commit = CommitDetails(
         owner=HELM_MODULE, record_label=f"digest {day.isoformat()}", summary=f"{pending_count} pending, {len(digest.escalations)} open escalations", record_path=relative,
@@ -8068,6 +8074,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--date",
         help="the digest day, YYYY-MM-DD, today or earlier; default today (local date). A rebuild of a past day refreshes it to the current records and keeps its verdicts",
     )
+    digest_build_cmd.add_argument("--bottom-line", help=f"the day's Summary, {BOTTOM_LINE_RULE.form}; a rebuild without it keeps the one the file holds")
     digest_show_cmd = digest_actions.add_parser("show", help="print one day's digest as the Control Plane shows it; writes nothing")
     digest_show_cmd.add_argument("--date", help="the digest day, YYYY-MM-DD, today or earlier; default today (local date)")
     digest_show_cmd.add_argument("--json", action="store_true", help="print the whole day view as one JSON object")
