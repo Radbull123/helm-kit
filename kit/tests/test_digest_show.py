@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 from collections.abc import Mapping
 from pathlib import Path
 
+import pytest
+
+from kit.tests.conversation_runs import GIT_TIMEOUT_ONE_SECOND, SLOWER_THAN_THE_TIMEOUT_SECONDS, git_shim
 from kit.tests.digest_runs import (
     action_text,
     commit_at,
@@ -19,7 +24,7 @@ from kit.tests.digest_runs import (
     view_of,
     waits_by_day,
 )
-from kit.tests.roadmap_runs import MODULE, OTHER_MODULE, feature, roadmap, roadmap_text
+from kit.tests.roadmap_runs import MEMORY_FOLDER, MODULE, OTHER_MODULE, feature, roadmap, roadmap_text
 
 EXAMPLE_FILE = Path(__file__).parent / "fixtures" / "digest_day_view.json"
 DAY = "2026-11-06"
@@ -363,3 +368,42 @@ def test_digest_show__when_the_file_lists_owner_records__then_details_show_them_
     assert [row["words"] for row in view["details"]] == ["Keep a | b.", "2 turn(s)", ""]
     assert "Secret title" not in finished.stdout
     assert view["counts"]["open_escalations"] == 2
+
+
+def refusal_line(project: Path, environ: Mapping[str, str]) -> str:
+    finished = show(project, environ, DAY, "--json")
+    assert finished.exit_code == 1, finished
+    assert len(finished.stderr.splitlines()) == 1, finished.stderr
+    line = finished.stderr.strip()
+    assert line.startswith(f"refused: the digest of {DAY} cannot be shown ("), line
+    assert line.endswith("); try again, and run harness doctor if it stays"), line
+    return line
+
+
+def test_digest_show__when_the_days_file_is_not_utf_8__then_it_is_refused_naming_the_file_and_other_days_open(tmp_path, git_environ):
+    project = dated_project(tmp_path, git_environ, BEFORE, {ROADMAP: roadmap_of(), PREVIOUS_DIGEST: digest_text(PREVIOUS_DAY)})
+    (project / MEMORY_FOLDER / DIGEST).write_bytes(digest_text(DAY).encode() + b"\xff")
+    assert f"(digest/{DAY}.md is not UTF-8 text)" in refusal_line(project, git_environ)
+    assert view_of(project, git_environ, PREVIOUS_DAY)["day"] == PREVIOUS_DAY
+
+
+def without_a_repository(tmp_path: Path, project: Path, environ: Mapping[str, str]) -> Mapping[str, str]:
+    shutil.rmtree(project / MEMORY_FOLDER / ".git")
+    return environ
+
+
+def with_a_slow_git(tmp_path: Path, project: Path, environ: Mapping[str, str]) -> Mapping[str, str]:
+    slow_git = git_shim(tmp_path / "slow-git", environ, f'case "$*" in *rev-list*) sleep {SLOWER_THAN_THE_TIMEOUT_SECONDS} ;; esac')
+    return {**environ, **GIT_TIMEOUT_ONE_SECOND, "PATH": os.pathsep.join([str(slow_git), environ["PATH"]])}
+
+
+@pytest.mark.parametrize(
+    ("break_git", "reason"),
+    [
+        pytest.param(without_a_repository, "is not in a git repository", id="no-repository"),
+        pytest.param(with_a_slow_git, "git rev-list timed out after 1s", id="past-its-time-limit"),
+    ],
+)
+def test_digest_show__when_git_cannot_answer__then_it_is_refused_in_one_line_with_the_reason(tmp_path, git_environ, break_git, reason):
+    project = dated_project(tmp_path, git_environ, BEFORE, {ROADMAP: roadmap_of(), DIGEST: digest_text(DAY)})
+    assert reason in refusal_line(project, break_git(tmp_path, project, git_environ))

@@ -5534,7 +5534,11 @@ def run_digest_show(memory: Memory, args: argparse.Namespace) -> str:
     # The view's models need pydantic, which the CLI starts without, so it is imported only here.
     from harness_core.digest_day import digest_day_view
 
-    view = digest_day_view(memory, digest_day(args.date))
+    day = digest_day(args.date)
+    try:
+        view = digest_day_view(memory, day)
+    except (GitFailure, GitNotFound, OSError, ValueError) as failure:
+        raise refuse(f"the digest of {day} cannot be shown ({one_line(str(failure))}); try again, and run harness doctor if it stays") from None
     if args.json:
         return json.dumps(view.model_dump(mode="json"), ensure_ascii=False)
     waiting = [f"waits for you: {decision.id} · {decision.line}" for decision in view.waiting]
