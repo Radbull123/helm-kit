@@ -384,14 +384,11 @@ def test_write__when_it_lands_in_the_chat_queue__then_denied_naming_the_path(tmp
     assert not denied or all(named in reason for named in (path.name, "chat's queue"))
 
 
-LEAD_DECIDES = "harness decide billing --statement x"
-
-
 # Red when, in a scratch copy, the sub-agent check of `decide` also reads `agent_type` (the first case), when
 # `is_helm_main_thread` also refuses a payload that holds it (the `new id recorded` case), or takes an agent's name in
 # place of the recorded id (the last case).
 @pytest.mark.parametrize(("command", "session_id", "recorded_id", "agent", "denied"), [
-    (LEAD_DECIDES, "s1", HELM_SESSION_ID, LEAD_AGENT, False),
+    ("harness decide billing --statement x", "s1", HELM_SESSION_ID, LEAD_AGENT, False),
     (HELM_ONLY_COMMAND, "after-clear", "after-clear", HELM_AGENT, False),
     (HELM_ONLY_COMMAND, "after-clear", HELM_SESSION_ID, HELM_AGENT, True),
 ], ids=["the lead agent runs decide", "after a clear, the new id recorded", "after a clear, the old id recorded"])

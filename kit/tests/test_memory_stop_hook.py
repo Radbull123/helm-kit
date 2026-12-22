@@ -54,7 +54,7 @@ def test_stop__when_module_prose_has_no_progress_block__then_the_session_is_not_
 
 # Red when a new block is not counted, or when a payload that holds `agent_type` ends the check before the commit.
 @over_agents
-def test_stop__when_module_prose_has_a_new_progress_block__then_the_session_finishes_and_the_prose_is_committed(
+def test_stop__when_module_prose_has_a_new_progress_block__then_the_prose_is_committed(
     hook_project, git_environ, agent_fields
 ):
     stopped = stop_after_writing(hook_project, git_environ, agent_fields, {NOTE_PATH: NOTE, PROGRESS_PATH: PROGRESS_BLOCK})
