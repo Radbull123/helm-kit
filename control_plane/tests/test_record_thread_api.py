@@ -46,7 +46,7 @@ def test_record_thread__when_memory_does_not_hold_the_record__then_the_reply_is_
     unknown = client.get("/api/records/BIL-999/thread")
     held = client.get("/api/records/BIL-001/thread")  # the control: a path with no route is a 404 too
 
-    assert [unknown.status_code, held.status_code == HTTPStatus.NOT_FOUND] == [404, False]
+    assert [unknown.status_code, held.status_code] == [404, 200]
 
 
 def test_record_thread__when_it_holds_23_entries__then_older_leads_from_the_newest_20_to_the_rest(

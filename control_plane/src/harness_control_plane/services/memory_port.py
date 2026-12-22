@@ -1,4 +1,6 @@
-"""What the services may know of memory: the shapes of a record, of the index and of a checklist row, their vocabulary, the reader they ask for a snapshot and the checklist reader they ask for a feature's rows and the thread reader they ask for a record's history. The parser, the index builder and the adapters stay in memory/."""
+"""What the services may know of memory: the shapes of a record, of the index, of a checklist row and of a history page, and
+their vocabulary. They ask one reader for a snapshot, one for a feature's checklist rows and one for a record's history.
+The parser, the index builder and the adapters stay in memory/."""
 
 from __future__ import annotations
 
