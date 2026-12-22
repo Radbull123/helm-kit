@@ -27,11 +27,15 @@ DEFAULT_INDENT = "  "
 FIRST_INDENTED_LINE = re.compile(r"^([ \t]+)\S", re.MULTILINE)
 HOOKS_KEY = "hooks"
 # The two settings keys of the auto-compact unit: where Claude Code compacts, and the switch that keeps a precomputed
-# summary from carrying a compaction past the gate. They are the only top-level keys besides the hooks and the plugin
-# entries that the kit writes, so they are the only ones a record may ask it to remove.
+# summary from carrying a compaction past the gate. Besides the hooks, the plugin entries and `permissions.ask`, these
+# are the only keys the kit writes, so they are the only ones a record's `settings_values` may ask it to remove.
 WINDOW_KEY = "autoCompactWindow"
 PRECOMPUTE_KEY = "precomputeCompactionEnabled"
 KIT_VALUE_KEYS = (WINDOW_KEY, PRECOMPUTE_KEY)
+# Where Claude Code reads the rules under which a command waits for the user: `permissions.ask`.
+PERMISSIONS_KEY = "permissions"
+ASK_KEY = "ask"
+CREATED_ASK_KEY = f"{PERMISSIONS_KEY}/{ASK_KEY}"
 TEMPORARY_SUFFIX = ".helm-kit-new"
 
 
@@ -70,6 +74,15 @@ class KitValues(BaseModel):
     values: JsonObject = Field(default_factory=dict)
 
 
+class KitAskRules(BaseModel):
+    """What the kit put into `permissions.ask`, and the keys that were not there before it came."""
+
+    model_config = ConfigDict(frozen=True)
+
+    rules: list[str] = Field(default_factory=list)
+    created_keys: list[str] = Field(default_factory=list)
+
+
 class ClaudeSettings(BaseModel):
     """The file as loaded: mutable, because the kit adds and removes its entries in place and then saves."""
 
@@ -98,6 +111,9 @@ class ClaudeSettings(BaseModel):
         for plugin_key in (KNOWN_MARKETPLACES_KEY, ENABLED_PLUGINS_KEY):
             if not isinstance(document.get(plugin_key, {}), dict):
                 raise SettingsFileError(f"{path}: {plugin_key} must be an object")
+        permissions = document.get(PERMISSIONS_KEY, {})
+        if not isinstance(permissions, dict) or not isinstance(permissions.get(ASK_KEY, []), list):
+            raise SettingsFileError(f"{path}: {PERMISSIONS_KEY} must be an object, and its {ASK_KEY} a list")
         indented_line = FIRST_INDENTED_LINE.search(text)
         indent = indented_line.group(1) if indented_line else DEFAULT_INDENT
         return cls(path=path, document=document, indent=indent, existed=True)
@@ -183,6 +199,34 @@ class ClaudeSettings(BaseModel):
         for key, value in kit_values.values.items():
             if key in self.document and self.document[key] == value:
                 del self.document[key]
+
+    def add_ask_rules(self, rules: list[str]) -> KitAskRules:
+        """Appends the rules the file does not ask about yet; one the owner wrote stays theirs and is not recorded."""
+        if not rules:
+            return KitAskRules()
+        created_keys = []
+        if PERMISSIONS_KEY not in self.document:
+            self.document[PERMISSIONS_KEY] = {}
+            created_keys.append(PERMISSIONS_KEY)
+        permissions = self.document[PERMISSIONS_KEY]
+        if ASK_KEY not in permissions:
+            permissions[ASK_KEY] = []
+            created_keys.append(CREATED_ASK_KEY)
+        added = [rule for rule in rules if rule not in permissions[ASK_KEY]]
+        permissions[ASK_KEY].extend(added)
+        return KitAskRules(rules=added, created_keys=created_keys)
+
+    def remove_ask_rules(self, kit_ask_rules: KitAskRules) -> None:
+        """Removes one copy of each recorded rule; a key goes only when the kit created it and it is empty again."""
+        permissions = self.document.get(PERMISSIONS_KEY, {})
+        standing_rules = permissions.get(ASK_KEY, [])
+        for rule in kit_ask_rules.rules:
+            if rule in standing_rules:
+                standing_rules.remove(rule)
+        if CREATED_ASK_KEY in kit_ask_rules.created_keys and permissions.get(ASK_KEY) == []:
+            del permissions[ASK_KEY]
+        if PERMISSIONS_KEY in kit_ask_rules.created_keys and self.document.get(PERMISSIONS_KEY) == {}:
+            del self.document[PERMISSIONS_KEY]
 
     def save(self) -> None:
         """Replaces the file in one step and keeps its mode, because it can hold the user's tokens."""
