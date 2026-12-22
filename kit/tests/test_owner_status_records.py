@@ -16,6 +16,7 @@ import pytest
 from kit.tests.conversation_runs import (
     FEATURE_ID,
     SHORT_SHA_LENGTH,
+    conversation_project,
     git_shim,
     head_sha,
     memory_of,
@@ -25,7 +26,7 @@ from kit.tests.conversation_runs import (
     with_path_first,
 )
 from kit.tests.helm_kit_runs import git_lines
-from kit.tests.roadmap_runs import FEATURE_PREFIX, ITERATION, MODULE, roadmap_path, roadmap_text, run_harness
+from kit.tests.roadmap_runs import FEATURE_PREFIX, ITERATION, MODULE, feature, roadmap, roadmap_path, roadmap_text, run_harness
 
 SECOND_FEATURE_ID = f"{FEATURE_PREFIX}-002"
 THIRD_FEATURE_ID = f"{FEATURE_PREFIX}-003"
@@ -34,6 +35,8 @@ FIFTH_FEATURE_ID = f"{FEATURE_PREFIX}-005"
 PANE_CHANNEL_ONLY = "Channel: control-pane"
 # a git that cannot read the roadmap's history: only `git log … -- roadmap.json` fails, every other call is the real git
 FAILING_ROADMAP_LOG = 'for last; do :; done; [ "$3" = log ] && [ "$last" = roadmap.json ] && echo "fatal: the stand-in git cannot read the history" >&2 && exit 128'
+LONG_PREFIX = "BILLING-INVOICE-DISPATCH-QUEUE"  # 30 characters, so ids built on it are long enough for a commit subject to be cut at 72
+CUT_SUBJECT_END = "…"
 PANE_TAG_ONLY = "Rec-Tag: rec:none"  # what a pane write carries, but with no channel trailer
 
 
@@ -55,8 +58,10 @@ def hand_commit(project: Path, environ: Mapping[str, str], feature_id: str, to_s
 
 
 def hand_status_commit(project: Path, environ: Mapping[str, str], feature_id: str, to_status: str, from_status: str, trailers: str) -> str:
-    """A hand commit under the owner write's subject, with `trailers` imitating a pane write's: the channel, the tag, both or neither."""
-    return hand_commit(project, environ, feature_id, to_status, f"{MODULE}: {feature_id} status — {from_status} → {to_status}\n\nSet by hand.\n\n{trailers}\n")
+    """A hand commit under the owner write's subject and with its `Status` and `Record` trailers, and with `trailers` imitating the
+    rest of a pane write's: the channel, the tag, both or neither."""
+    own_trailers = [f"Status: {from_status} → {to_status}", f"Record: modules/{MODULE}/roadmap.json#{feature_id}", *filter(None, [trailers])]
+    return hand_commit(project, environ, feature_id, to_status, f"{MODULE}: {feature_id} status — {from_status} → {to_status}\n\nSet by hand.\n\n" + "\n".join(own_trailers) + "\n")
 
 
 def test_pane_log__when_the_owner_set_a_status_and_hand_commits_claim_the_channel__then_only_the_owner_write_is_listed_and_the_hand_commits_are_flagged(
@@ -144,3 +149,25 @@ def test_doctor__when_git_cannot_read_the_roadmaps_history__then_the_owner_done_
 
     assert "Traceback" not in checked.stderr, checked.stderr
     assert f"feature {FEATURE_ID} is done but STANDARD §6.10 no longer holds" in checked.stdout, checked.stdout
+
+
+def test_doctor__when_a_long_feature_id_cuts_the_commit_subjects__then_the_owners_close_still_counts_and_a_leads_later_status_move_still_ends_it(
+    tmp_path, git_environ
+):
+    owner_cut_id = f"{LONG_PREFIX}-00001"  # the owner's own subject, from in_progress, is cut at 72 characters
+    lead_cut_id = f"{LONG_PREFIX}-0000002"  # the owner's subject, from pending, fits; a lead's `feature` subject loses the end of its status move
+    features = [feature(owner_cut_id, status="in_progress"), feature(lead_cut_id, status="pending")]
+    project = conversation_project(tmp_path, git_environ, {f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap(features, feature_prefix=LONG_PREFIX))})
+    owner_close = owner_set(project, git_environ, owner_cut_id, "done", "in_progress")
+    assert git_lines(memory_of(project), git_environ, "show", "-s", "--format=%s", owner_close)[0].endswith(CUT_SUBJECT_END)
+    owner_set(project, git_environ, lead_cut_id, "done", "pending")
+    reopened = run_harness(project, git_environ, ["feature", MODULE, lead_cut_id, "--status", "in_progress", "--why", "The lead found more to do."])
+    assert reopened.exit_code == 0, reopened
+    assert git_lines(memory_of(project), git_environ, "log", "-1", "--format=%s")[0].endswith(CUT_SUBJECT_END)
+    hand_commit(project, git_environ, lead_cut_id, "done", "Roadmap tidied by hand.")
+
+    checked = run_harness(project, git_environ, ["doctor"])
+
+    assert "Traceback" not in checked.stderr, checked.stderr
+    problems = [line for line in checked.stdout.splitlines() if line.startswith("PROBLEM ") and "is done but STANDARD §6.10 no longer holds" in line]
+    assert [owner_cut_id in line for line in problems] == [False] and lead_cut_id in problems[0], problems

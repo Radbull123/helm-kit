@@ -433,8 +433,7 @@ STATUS_MOVE = "{from_status} → {to_status}"
 STATUS_TRAILER_KEY = "Status"
 STATUS_REASON = "{owner}'s status change in the control plane (STANDARD section 6.10)."
 STATUS_ECHO = "Recorded via control plane: {feature_id} {move}"
-OWNER_DONE_SUBJECT_END = " → done"  # how the subject of an owner status write that set a feature done ends
-LEAD_STATUS_SUBJECT = re.compile(r"[^:]+: (\S+) feature — (?:.*, )?status \S+ → ")  # a lead's harness feature commit that moved the status
+DONE_MOVE_END = " → done"  # how the Status trailer of a commit that set a feature done ends
 OWNER_DONE_NOTE = "done by the owner's status write in the control plane, in place of review and evidence"
 STALE_STATUS = "{feature_id} is {current}, not {shown}: it changed after the page showed it; reload and choose again"
 BUSY_STATUS = "{path} changed while the status was being written; try again"
@@ -489,7 +488,7 @@ PANE_COMMIT_LABEL = re.compile(rf"[^:]+: (\S+) ({'|'.join(PANE_STEP_KINDS)})\b")
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
 CLAIM_WORDS = "claimed"
 UNKNOWN_PANE_KIND = "pane commit"
-PANE_LOG_FIELDS = ("sha", "committed_at", "subject", "channel", "rec_tag", "records")
+PANE_LOG_FIELDS = ("sha", "committed_at", "subject", "channel", "rec_tag", "records", "status_move")
 OWNER_RECORDS_SECTION = "Owner records"
 OWNER_RECORD_COLUMNS = ("Owner record", "Kind", "Channel", "Words", "Commit")
 OWNER_WORDS_CELL_LENGTH = 120
@@ -2977,14 +2976,12 @@ def on_board(feature: dict) -> bool:
 
 def owner_set_done(roadmap: Roadmap, feature_id: str) -> bool:
     """Whether the newest commit that moved this feature's status, the lead's or the owner's, is the owner's write that set it
-    done; one git call per roadmap, made only for a done feature that lacks review or evidence."""
+    done; it reads the `Status` trailer every CLI status change writes, not the subject, which the CLI cuts at 72 characters.
+    One git call per roadmap, made only for a done feature that lacks review or evidence."""
+    record = f"modules/{roadmap.module}/roadmap.json#{feature_id}"
     for commit in reversed(roadmap.commits_touching):
-        label = PANE_COMMIT_LABEL.match(commit.subject)
-        if label and label.groups() == (feature_id, STATUS_ACTION):
-            return commit.is_pane_write and commit.subject.endswith(OWNER_DONE_SUBJECT_END)
-        lead_move = LEAD_STATUS_SUBJECT.match(commit.subject)
-        if lead_move and lead_move.group(1) == feature_id:
-            return False
+        if commit.status_move and record in commit.records:
+            return commit.is_pane_write and commit.status_move.endswith(DONE_MOVE_END)
     return False
 
 
@@ -3216,6 +3213,14 @@ def change_optional_field(feature: dict, changes: list[str], name: str, current:
         set_optional(feature, name, new)
 
 
+def status_trailers(from_status: str, to_status: str | None) -> list[str]:
+    """The `Status` trailer of a commit that moves a feature's status, none when it does not: every CLI path writes it, so a
+    status move is read from the trailer and not from a subject the CLI may cut."""
+    if to_status is None or to_status == from_status:
+        return []
+    return [f"{STATUS_TRAILER_KEY}: {STATUS_MOVE.format(from_status=from_status, to_status=to_status)}"]
+
+
 def refuse_unless_done(memory: Memory, module: str, feature: dict) -> None:
     report = feature_report(feature, memory.module_records(module, "evidence"))
     if not report.complete:
@@ -3232,6 +3237,7 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
     if requested.status not in (None, feature.get("status")) and RETIRED_STATUS in (requested.status, feature.get("status")):
         raise refuse(f"a feature enters or leaves {RETIRED_STATUS} only under the owner's decision: add --decision <D-T> --why … and {owner_rule([feature_id])}")
     changes: list[str] = []
+    status_before = str(feature.get("status"))
     for field_name in ("status", "priority", "passes_review"):
         new_value = getattr(requested, field_name)
         if new_value is not None and new_value != feature.get(field_name):
@@ -3251,7 +3257,7 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
     summary = ", ".join(changes)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=summary, record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
-        author=default_author(), attribution="", reason=reason_text(why),
+        author=default_author(), attribution="", reason=reason_text(why), extra_trailers=status_trailers(status_before, requested.status),
     )
     return RecordWrite(feature_id, [FileChange(roadmap.path, roadmap.text())], commit, f"{feature_id}: {summary}")
 
@@ -3626,10 +3632,11 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
         summary_parts.append(f"decision_refs +{decision.record_id}")
         changed["decision_refs"] = [*as_list(feature.get("decision_refs")), decision.record_id]
     summary = ", ".join(summary_parts)
+    status_trailer = status_trailers(str(feature.get("status")), changed.get("status"))
     feature.update(changed)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=summary, record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
-        author=default_author(), attribution="", reason=reason, extra_trailers=[f"Decision: {decision.record_id}", *released_trailers],
+        author=default_author(), attribution="", reason=reason, extra_trailers=[f"Decision: {decision.record_id}", *status_trailer, *released_trailers],
     )
     return RecordWrite(feature_id, [FileChange(roadmap.path, roadmap.text())], commit, f"{feature_id}: {summary}")
 
@@ -6045,7 +6052,7 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
         commit = CommitDetails(
             owner=module, record_label=STATUS_RECORD_LABEL.format(feature_id=args.feature_id), summary=move, record_path=f"modules/{module}/roadmap.json#{args.feature_id}",
             modules=[module], author=PANE_RECORDER, attribution=attribution_text(DEFAULT_PROVENANCE), reason=STATUS_REASON.format(owner=OWNER_NAME), source=source,
-            extra_trailers=[f"{STATUS_TRAILER_KEY}: {move}"],
+            extra_trailers=status_trailers(current, args.to_status),
         )
         write = RecordWrite(args.feature_id, [FileChange(roadmap.path, roadmap.text())], commit, move)
         step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(roadmap.path)], {roadmap.path: planned_text})
@@ -6352,6 +6359,7 @@ class PaneCommit:
     rec_tag: str
     records: list[str]
     names_pane_channel: bool
+    status_move: str  # the `Status` trailer, `<from> → <to>`, of a commit that moved a feature's status; empty for any other
 
     @property
     def is_pane_write(self) -> bool:
@@ -6384,7 +6392,7 @@ def pane_log(memory: Memory, since: str) -> list[PaneCommit]:
 def pane_commits(repo_root: Path, *log_arguments: str, every_channel: bool = False) -> list[PaneCommit]:
     """The commits `git log` selects with these arguments, oldest first, whose trailer block names the control plane's channel `control-pane`;
     with `every_channel`, every commit it selects, each saying whether it names that channel."""
-    trailer_fields = TRAILER_FIELD_SEPARATOR.join(f"%(trailers:key={key},valueonly,separator=%x2C)" for key in (CHANNEL_TRAILER_KEY, REC_TAG_TRAILER_KEY, RECORD_TRAILER_KEY))
+    trailer_fields = TRAILER_FIELD_SEPARATOR.join(f"%(trailers:key={key},valueonly,separator=%x2C)" for key in (CHANNEL_TRAILER_KEY, REC_TAG_TRAILER_KEY, RECORD_TRAILER_KEY, STATUS_TRAILER_KEY))
     log_format = TRAILER_FIELD_SEPARATOR.join(("%H", "%cI", "%s", trailer_fields)) + LOG_RECORD_SEPARATOR
     output = run_git(repo_root, "log", "--reverse", f"--format={log_format}", *log_arguments)
     commits = []
@@ -6392,10 +6400,10 @@ def pane_commits(repo_root: Path, *log_arguments: str, every_channel: bool = Fal
         cells = entry.strip("\n").split(TRAILER_FIELD_SEPARATOR)
         if len(cells) != len(PANE_LOG_FIELDS):
             continue
-        sha, committed_at, subject, channel, tag, records = cells
+        sha, committed_at, subject, channel, tag, records, status_move = cells
         names_pane_channel = PANE_CHANNEL in comma_list(channel)
         if every_channel or names_pane_channel:
-            commits.append(PaneCommit(sha, committed_at, subject, tag.strip(), comma_list(records), names_pane_channel))
+            commits.append(PaneCommit(sha, committed_at, subject, tag.strip(), comma_list(records), names_pane_channel, status_move.strip()))
     return commits
 
 
