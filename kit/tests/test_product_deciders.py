@@ -22,7 +22,7 @@ MODULE = "billing"
 MEETING_INTAKE = "core/skills/meeting-intake/scripts/meeting_intake.py"
 DECIDE = [
     "decide", MODULE, "--decided-by", DECIDER, "--category", "priority", "--statement", "Exports ship before reports.",
-    "--source", "meeting 2026-01-15", "--why", "the product call settled it",
+    "--source", "meeting 2026-01-15", "--why", "the product call settled it", "--bottom-line", "Exports ship before reports.",
 ]
 
 

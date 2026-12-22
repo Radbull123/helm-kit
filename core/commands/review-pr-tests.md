@@ -254,7 +254,7 @@ Feature: <feature-id> (module <module>) · reviewed at <headRefOid> · <pr_url>
 | <AC-id: text> | pass / fail / inconclusive | <test path and name, or why none> |
 ```
 
-Each row is one `harness evidence <module> --feature <feature-id> --criterion "<AC-id>: covered by a test that can fail" --checker "review-pr-tests" --artifact-rev <headRefOid> --result <result> --ref <pr_url>`. `pass` needs a named test that crosses the right boundary and fails if the behavior breaks (test-policy §4). `fail` needs a P0 or P1 finding against the item. An item no test touches, or one the PR leaves to a later change, is `inconclusive`, never `pass`. Status of the feature is not in the block: setting it is the lead's.
+Each row is one `harness evidence <module> --feature <feature-id> --criterion "<AC-id>: covered by a test that can fail" --checker "review-pr-tests" --artifact-rev <headRefOid> --result <result> --ref <pr_url> --bottom-line "<the verdict first, 1-3 sentences>"`. `pass` needs a named test that crosses the right boundary and fails if the behavior breaks (test-policy §4). `fail` needs a P0 or P1 finding against the item. An item no test touches, or one the PR leaves to a later change, is `inconclusive`, never `pass`. Status of the feature is not in the block: setting it is the lead's.
 
 ### Step 9: Post as a pending GitHub review
 

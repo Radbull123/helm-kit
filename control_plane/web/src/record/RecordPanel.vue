@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// One record in the design book's look, laid out as main's record page was: its text, then its facts in a rail beside it, or under it when stacked.
+// One record in the design book's look: its title, its bottom line when it has one, its text, then its facts in a rail beside it, or under it when stacked.
 import { computed } from 'vue';
 import type { RecordReply } from '../api/resources';
 import Box from '../components/Box.vue';
@@ -14,7 +14,7 @@ import Sections from '../components/Sections.vue';
 import SortHeader from '../components/SortHeader.vue';
 import RecordChecklist from './RecordChecklist.vue';
 import { BRIEF_LABEL, briefText } from './briefOf';
-import { answerLine, factsOf, kindLabel, priorityOf, textSectionsOf } from './recordFacts';
+import { answerLine, bottomLineOf, factsOf, kindLabel, priorityOf, SUMMARY_LABEL, textSectionsOf } from './recordFacts';
 import { createdDay, labelsOf } from './recordLabels';
 import type { PrLinking } from './recordParts';
 import RecordState from './RecordState.vue';
@@ -29,6 +29,7 @@ const PR_SEPARATOR = ' ';
 // Page's h1 and h2 looks set the title's and the headings' size, weight and colour, as main's `.page h1` did; the title adds what Page's lacks.
 const TITLE_LOOK = 'text-balance leading-[1.3]';
 const priority = computed(() => priorityOf(props.reply));
+const bottomLine = computed(() => bottomLineOf(props.reply));
 const created = computed(() => createdDay(props.reply.created_at));
 // Display context, apart from the record's own sections: no owner reply binds to it.
 const brief = computed(() => briefText(props.reply));
@@ -44,6 +45,10 @@ const sections = computed(() => {
     <div>
       <div :class="ROW_LOOK"><span :class="MONO_LOOK">{{ reply.id }}</span><span>{{ kindLabel(reply.kind) }} · {{ reply.module }}</span></div>
       <h1 :class="TITLE_LOOK"><RecordText :text="shownTitle(reply)" :named="reply" :linking="linking" /></h1>
+      <Box v-if="bottomLine" class="mb-3" role="region" :aria-label="SUMMARY_LABEL">
+        <template #label>{{ SUMMARY_LABEL }}</template>
+        <RecordText :text="bottomLine" :named="reply" :linking="linking" />
+      </Box>
       <div :class="ROW_LOOK">
         <Pri v-if="priority" :priority="priority" />
         <slot name="state"><RecordState :summary="reply" /></slot>
