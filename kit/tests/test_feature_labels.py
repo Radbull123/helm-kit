@@ -15,7 +15,11 @@ from kit.tests.roadmap_runs import (
 )
 
 FEATURE_CALL = ["feature", MODULE, "BIL-001"]
-ADD_NEXT_CALL = ["feature", MODULE, "next", "--add", "--iteration", ITERATION, "--title", "Export credit notes", "--why", "the next slice"]
+ADDED_BOTTOM_LINE = "Credit notes get their own export."
+ADD_NEXT_CALL = [
+    "feature", MODULE, "next", "--add", "--iteration", ITERATION, "--title", "Export credit notes", "--why", "the next slice",
+    "--bottom-line", ADDED_BOTTOM_LINE,
+]
 
 
 @pytest.fixture
@@ -136,7 +140,7 @@ def test_feature_add__when_the_flags_set_labels_and_severity__then_the_new_featu
     added = run_harness(project, git_environ, [*ADD_NEXT_CALL, *flags])
 
     assert (added.exit_code, added.stdout.strip()) == (0, "BIL-003"), added
-    assert feature_of(project, "BIL-003") == feature("BIL-003", priority=3, title="Export credit notes", **optional_fields)
+    assert feature_of(project, "BIL-003") == feature("BIL-003", priority=3, title="Export credit notes", bottom_line=ADDED_BOTTOM_LINE, **optional_fields)
 
 
 def test_feature_add__when_a_label_is_to_be_removed__then_it_is_refused_and_nothing_is_written(project, git_environ):
@@ -153,6 +157,7 @@ def test_feature_add__when_a_label_is_to_be_removed__then_it_is_refused_and_noth
         pytest.param(["--remove-label", "csv"], id="remove label"),
         pytest.param(["--severity", "minor"], id="severity"),
         pytest.param(["--brief", "briefs.md"], id="brief"),
+        pytest.param(["--bottom-line", "Ships the export first."], id="bottom line"),
     ],
 )
 def test_feature_change__when_a_cli_only_flag_comes_with_a_decision__then_it_is_refused_and_nothing_is_written(

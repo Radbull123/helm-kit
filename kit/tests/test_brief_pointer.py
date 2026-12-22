@@ -17,9 +17,13 @@ from kit.tests.roadmap_runs import (
 )
 
 FEATURE_CALL = ["feature", MODULE, "BIL-001"]
-ADD_NEXT_CALL = ["feature", MODULE, "next", "--add", "--iteration", ITERATION, "--title", "Export credit notes", "--why", "the next slice"]
+ADDED_BOTTOM_LINE = "Credit notes get their own export."
+ADD_NEXT_CALL = [
+    "feature", MODULE, "next", "--add", "--iteration", ITERATION, "--title", "Export credit notes", "--why", "the next slice",
+    "--bottom-line", ADDED_BOTTOM_LINE,
+]
 QUESTION = "Which day does the first invoice go out?"
-ASK_CALL = ["ask", MODULE, "--question", QUESTION, "--priority", "P2", "--category", "domain"]
+ASK_CALL = ["ask", MODULE, "--question", QUESTION, "--priority", "P2", "--category", "domain", "--bottom-line", "The team needs the first invoice day."]
 BRIEF_FILES = {
     f"modules/{MODULE}/domain/briefs.md": '# Briefs\n\n## <a id="BIL-001"></a>Brief · Send the first invoice\nIt goes out on the first working day.\n',
     f"modules/{MODULE}/domain/other.md": "# Other notes\n",
@@ -100,7 +104,7 @@ def test_feature_add__when_a_brief_is_given__then_the_new_feature_holds_the_poin
     added = run_harness(project, git_environ, [*ADD_NEXT_CALL, "--brief", given])
 
     assert (added.exit_code, added.stdout.strip()) == (0, "BIL-003"), added
-    assert feature_of(project, "BIL-003") == feature("BIL-003", priority=3, title="Export credit notes", **optional_fields)
+    assert feature_of(project, "BIL-003") == feature("BIL-003", priority=3, title="Export credit notes", bottom_line=ADDED_BOTTOM_LINE, **optional_fields)
 
 
 def brief_lines(question: Path) -> list[str]:
