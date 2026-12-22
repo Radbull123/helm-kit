@@ -1,5 +1,6 @@
 // The owner's calls: the access read and the owner-session read as resources, and the owner POSTs, each a urlencoded form sent
 // same-origin and settled to one reply or one problem.
+import { WORDS_MAX_LENGTH } from '../owner/ownerSentences';
 import { api, settle, type ReplyResult } from './client';
 import type { Resource } from './resources';
 import type { components } from './types.gen';
@@ -17,6 +18,8 @@ export type CliPreview = Schemas['CliPreview'];
 export type FeatureStatus = Schemas['StatusForm']['to'];
 /** One owner move: the change route's fields without the kind and the CSRF token. */
 export type StatusMove = Omit<Schemas['StatusForm'], 'kind' | 'csrf'>;
+/** One comment of the owner's: the change route's fields without the CSRF token. */
+export type OwnerComment = Omit<Schemas['CommentForm'], 'csrf'>;
 /** Every status a task may have, in the order a status control lists them. */
 export const FEATURE_STATUSES = ['pending', 'in_progress', 'blocked', 'done', 'retired'] as const satisfies readonly FeatureStatus[];
 /** Fails to compile when a status is added to FeatureStatus but not listed in FEATURE_STATUSES. */
@@ -29,6 +32,8 @@ export function isFeatureStatus(status: string | null): status is FeatureStatus 
 
 // With this type openapi-fetch's default body serializer writes URLSearchParams, the form the server's strict reader takes.
 export const FORM_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded' } as const;
+const FORM_MAX_BYTES = 8192;  // owner/transport.py's MAX_BODY_BYTES, the limit of a preview, a write and a change
+const TURN_ID_BYTES = 16;
 /** One key for the login's state, so an unlock or a lock puts its reply where every part reads it. */
 export const OWNER_SESSION_KEY = ['owner-session'] as const;
 
@@ -62,4 +67,18 @@ export function write(fields: WriteForm): Promise<ReplyResult<CliResult>> {
 
 export function change(move: StatusMove, csrf: string): Promise<ReplyResult<CliResult>> {
   return settle(api.POST('/api/owner/changes', { body: { kind: 'status', ...move, csrf }, headers: FORM_HEADERS }));
+}
+
+/** The id harness keeps a comment under. getRandomValues, unlike randomUUID, needs no https. */
+export function newTurnId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(TURN_ID_BYTES)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export function comment(words: OwnerComment, csrf: string): Promise<ReplyResult<CliResult>> {
+  return settle(api.POST('/api/owner/changes', { body: { ...words, csrf }, headers: FORM_HEADERS }));
+}
+
+/** Whether the server takes this form: its words in characters, as Python counts them, and the whole form in the bytes it is sent as. */
+export function formFits(form: Readonly<Record<string, string>>, words: string): boolean {
+  return [...words].length <= WORDS_MAX_LENGTH && new URLSearchParams(form).toString().length <= FORM_MAX_BYTES;
 }
