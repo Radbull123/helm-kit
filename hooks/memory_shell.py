@@ -14,7 +14,9 @@ substitution into a shell (echo harness decide … | sh), ANSI-C quoting (sh -c 
 substitution or /dev/stdin, and variables other than $HOME. Three more are open: a harness call after a shell
 keyword (do, then, else, {, !); a memory write by a program after one (for … do rm …; a redirect there is
 read), which the memory's own commit check is meant to close; and a substitution in the body of a heredoc whose
-delimiter is unquoted, which is kept as data.
+delimiter is unquoted, which is kept as data. A substitution's own quoting is not followed either: inside "$(…)" a
+")" that is quoted or ends a case pattern ends the body early, and an apostrophe in double quotes there can hide
+the substitutions after it. Nor is a substitution escaped inside sh -c "…\\"\\$(…)\\"…" read.
 """
 
 from __future__ import annotations
@@ -459,7 +461,7 @@ def nested_shell_commands(command: str, depth: int = 0) -> list[str]:
     """`command` itself, then each command it hands to a shell or runs in a substitution, NESTED_COMMAND_DEPTH deep.
 
     More commands mean more refusals only while nothing they reach raises: memory_guard lets a call through when it
-    crashes, which is why it refuses a NUL byte before any path is resolved.
+    crashes, which is why it refuses a NUL byte or an unpaired surrogate before any path is resolved.
     """
     found = [command]
     if depth >= NESTED_COMMAND_DEPTH:
