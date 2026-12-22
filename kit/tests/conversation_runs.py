@@ -3,6 +3,9 @@ Control Plane starts it: the real command in its own process, a proof made with 
 turn block on stdin.
 
 The block goes in through a shell redirect, not `ToolRunner`'s text input, so a test can send bytes that are not UTF-8.
+
+It also holds the project and runner of `harness owner status`, and the reader of the digest's owner-records table, which
+the tests of both owner verbs share.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ import shutil
 import sys
 import time
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -21,7 +25,7 @@ from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import owner_proof
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, FOLDER_MARK, git_lines, project_files
-from kit.tests.roadmap_runs import MEMORY_FOLDER, harness_project, run_harness
+from kit.tests.roadmap_runs import FEATURE_PREFIX, MEMORY_FOLDER, MODULE, feature, harness_project, roadmap, roadmap_text, run_harness
 
 OWNER_KEY = "test-owner-key-" + "c" * 32
 QUESTION_ID = "Q-billing-0001"
@@ -147,7 +151,7 @@ exec "$REAL_GIT" "$@"
 
 
 class Converse(NamedTuple):
-    """What one converse run printed: the process result, and its last line read as the JSON the pane reads."""
+    """What one `harness owner` run printed: the process result, and its last line read as the JSON the pane reads."""
 
     result: CommandResult
     answer: dict
@@ -282,22 +286,61 @@ def run_converse(
     is for a run whose point is a failure the command does not turn into a refusal."""
     when = int(time.time()) + DEADLINE_SECONDS if deadline is None else deadline
     argv_tokens = converse_tokens(record_id, turn_id, digest_of(block) if body_sha256 is None else body_sha256, when, new, title)
-    cli_key = OwnerKey.from_text(OWNER_KEY).derive(CLI_PROOF_LABEL)
-    proof = owner_proof(cli_key, list(argv_tokens if signed is None else signed), time.time() - proof_age_seconds)
     stdin_path = project.parent / STDIN_FILE
     stdin_path.write_bytes(block.encode() if isinstance(block, str) else block)
-    base = {**environ, **(command_environ or {})}
-    if path_first is not None:
-        base["PATH"] = f"{path_first}:{base['PATH']}"
-    command = [
-        "sh", "-c", 'exec "$@" < "$0"', str(stdin_path),
-        sys.executable, "-S", str(project / "harness" / "bin" / "harness.py"), "owner", *argv_tokens, "--json", *(["--dry-run"] if dry_run else []),
-    ]
-    finished = ToolRunner(base).run(
-        command, cwd=project, extra_environ={KEY_NAME: OWNER_KEY, **({"HARNESS_OWNER_PROOF": proof} if with_proof else {}), "HARNESS_JOB": "control-pane"}
-    )
+    base = with_path_first({**environ, **(command_environ or {})}, path_first)
+    command = ["sh", "-c", 'exec "$@" < "$0"', str(stdin_path), *owner_command(project, argv_tokens, dry_run)]
+    finished = ToolRunner(base).run(command, cwd=project, extra_environ=owner_call_environ(argv_tokens if signed is None else signed, with_proof, proof_age_seconds))
     assert allow_traceback or "Traceback" not in finished.stderr, finished.stderr
+    return reply_of(finished)
+
+
+def owner_command(project: Path, tokens: Sequence[str], dry_run: bool) -> list[str]:
+    """The real `harness owner <tokens> --json` command line: this test's own interpreter (`sys.executable -S`) on the project's `harness/bin/harness.py`."""
+    return [sys.executable, "-S", str(project / "harness" / "bin" / "harness.py"), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
+
+
+def with_path_first(environ: Mapping[str, str], path_first: Path | None) -> dict[str, str]:
+    """The environment with `path_first`, when there is one, ahead of the rest of PATH, for a git stand-in."""
+    return {**environ, **({"PATH": f"{path_first}:{environ['PATH']}"} if path_first is not None else {})}
+
+
+def owner_call_environ(signed: Sequence[str], with_proof: bool = True, proof_age_seconds: float = 0.0) -> dict[str, str]:
+    """The key, the proof over the signed words and the job, as the Control Plane's runner gives them to one owner call."""
+    cli_key = OwnerKey.from_text(OWNER_KEY).derive(CLI_PROOF_LABEL)
+    proof = owner_proof(cli_key, list(signed), time.time() - proof_age_seconds)
+    return {KEY_NAME: OWNER_KEY, **({"HARNESS_OWNER_PROOF": proof} if with_proof else {}), "HARNESS_JOB": "control-pane"}
+
+
+def reply_of(finished: CommandResult) -> Converse:
     return Converse(finished, json.loads(finished.stdout.splitlines()[-1]) if finished.stdout.strip() else {})
+
+
+FEATURE_ID = f"{FEATURE_PREFIX}-001"
+SHORT_SHA_LENGTH = 9
+HEADING_AND_TABLE_HEAD_LINES = 3  # the "## Owner records" heading, the column names and the separator row, before the first row
+
+
+def status_project(tmp_path: Path, environ: Mapping[str, str], *statuses: str) -> Path:
+    """The project of `conversation_project`, its billing roadmap holding one feature in iteration I1 per status given:
+    BIL-001 in the first, BIL-002 in the second, and so on."""
+    features = [feature(f"{FEATURE_PREFIX}-{number:03d}", status=status) for number, status in enumerate(statuses, start=1)]
+    return conversation_project(tmp_path, environ, {f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap(features))})
+
+
+def run_owner_status(
+    project: Path, environ: Mapping[str, str], feature_id: str, to_status: str, from_status: str, *,
+    dry_run: bool = False, with_proof: bool = True, path_first: Path | None = None, signed_to_status: str | None = None,
+) -> Converse:
+    """`harness owner status` as the pane's runner starts it: the real command in its own process, with a proof over the
+    words it signs, in the order the Control Plane signs them. `path_first` puts a folder before the rest of PATH, for a
+    git stand-in; `signed_to_status` signs a different `--to` than the one sent. A traceback fails the run."""
+    tokens = ["status", MODULE, feature_id, f"--to={to_status}", f"--from={from_status}"]
+    signed = [f"--to={signed_to_status}" if word.startswith("--to=") and signed_to_status else word for word in tokens]
+    command = owner_command(project, tokens, dry_run)
+    finished = ToolRunner(with_path_first(environ, path_first)).run(command, cwd=project, extra_environ=owner_call_environ(signed, with_proof))
+    assert "Traceback" not in finished.stderr, finished.stderr
+    return reply_of(finished)
 
 
 def conversation_paths(project: Path, record_id: str, in_head: bool = False, environ: Mapping[str, str] | None = None) -> list[str]:
@@ -353,3 +396,14 @@ def leave_killed_block(project: Path) -> None:
     """A later turn killed the same way: its block already appended to the newest conversation, uncommitted."""
     newest = memory_of(project) / NEWEST_FILE
     newest.write_text(newest.read_text() + turn_block())
+
+
+def owner_records_rows(project: Path, environ: Mapping[str, str], memory: Path | None = None) -> list[list[str]]:
+    """The cells of each row of today's digest's Owner records table, after `harness digest build`; `memory` is the folder
+    when it is not the project's own."""
+    today = datetime.now(UTC).date().isoformat()
+    built = run_harness(project, environ, ["digest", "build", "--date", today])
+    assert built.exit_code == 0, built
+    lines = ((memory or memory_of(project)) / "digest" / f"{today}.md").read_text().splitlines()
+    table = lines[lines.index("## Owner records") + HEADING_AND_TABLE_HEAD_LINES :]
+    return [[cell.strip() for cell in line.strip("|").split("|")] for line in table[: table.index("")]]

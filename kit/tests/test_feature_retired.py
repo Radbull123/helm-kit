@@ -78,6 +78,7 @@ def test_feature_status__when_moved_across_retired_under_the_owners_decision__th
     assert moved.exit_code == 0, moved
     assert json.loads(roadmap_path(project).read_text()) == roadmap([feature("BIL-001", status=after, decision_refs=[decision]), REVIEWED])
     assert memory_commit_count(project, git_environ) == commits_before + 1
+    assert f"Status: {before} → {after}" in git_lines(project / MEMORY_FOLDER, git_environ, "log", "-1", "--format=%B")  # how a status move is read whatever the subject says
 
 
 @pytest.mark.parametrize(
