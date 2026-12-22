@@ -1,5 +1,5 @@
-# Cuts a release on every push to main, in two jobs: `checks` proves the commit with the free tests, then `release` runs
-# `./helm-kit release` and publishes the tag it made.
+# Cuts a release on every push to main, in two jobs: `checks` proves the commit with the front end's checks, the image
+# build and the free tests, then `release` runs `./helm-kit release` and publishes the tag it made.
 #
 # Every step that does work is a command that behaves the same on a laptop, so this file can be run locally with
 # `act` first. Publishing is in the `release` job because a tag pushed with the workflow's own token starts no other
@@ -34,7 +34,7 @@ jobs:
       - name: Check out with every tag
         uses: actions/checkout@v4
         with:
-          # Full history and every tag, kept as the single job had them; nothing here was shown to need less.
+          # Full history and every tag.
           fetch-depth: 0
 
       - name: Set up uv
@@ -104,8 +104,7 @@ jobs:
     permissions:
       contents: write
     # One tag job at a time, so two merges cannot number their tags from the same list. A job that has started is
-    # never cancelled: it may already have pushed its tag. The group keeps the name the whole workflow held before, so
-    # a run of the older file still in flight when this one merges is waited for too.
+    # never cancelled: it may already have pushed its tag.
     concurrency:
       group: release
       cancel-in-progress: false
@@ -137,27 +136,16 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       # Tags only a commit that is still main's newest on the remote, and pushes a tag only when this run made one.
+      # The newest-main check is sourced, not run: its `exit 0` for a superseded commit must end this step.
       - name: Release
         id: release
         run: |
-          # ls-remote matches every ref whose name ENDS in refs/heads/main (a branch a/refs/heads/main sorts first),
-          # so only the line naming exactly refs/heads/main counts. No pipe around ls-remote itself: this step runs
-          # under bash -e without pipefail, so an unreadable remote fails here and does not look like "not newest".
-          refs="$(git ls-remote origin refs/heads/main)"
-          newest="$(printf '%s\n' "$refs" | awk '$2 == "refs/heads/main" { print $1 }')"
-          # No such line fails red; a green skip would hide a remote that has lost main.
-          if [ -z "$newest" ]; then
-            echo "::error::origin has no branch refs/heads/main, so this run cannot tell whether its commit is main's newest; nothing was tagged"
-            exit 1
-          fi
-          if [ "$newest" != "$GITHUB_SHA" ]; then
-            echo "::notice::commit $GITHUB_SHA is no longer main's newest commit ($newest is), so this run tags nothing; the run for $newest decides its release"
-            exit 0
-          fi
+          . .github/scripts/newest_main.sh
           # Git, not the command's wording, says whether this run made a tag: a release tag on HEAD that was not there
           # before. An already-released commit leaves the output empty and the job ends green.
           before="$(git tag --points-at HEAD --list 'v*')"
-          # --no-sync: the launcher starts on the interpreter the sync step made, and uv does not sync the default groups back in.
+          # --no-sync: the launcher starts on the interpreter the sync step made, and uv does not sync the default
+          # groups back in.
           uv run --no-sync ./helm-kit release
           after="$(git tag --points-at HEAD --list 'v*')"
           if [ -z "$before" ] && [ -n "$after" ]; then
