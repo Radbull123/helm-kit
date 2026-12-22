@@ -17,7 +17,7 @@ description: Estimate how long work will take from real delivery history instead
 
 ## Steps
 
-1. **Open the work.** The module's lead adds a feature (or an iteration) for the run directly to `modules/<m>/roadmap.json`, with its acceptance items (STANDARD §3, §6.10). A sub-agent asks its lead to add it. Write `WORKLIST.md` with every item `PENDING` before you dispatch sub-agents.
+1. **Open the work.** The module's lead adds a feature (or an iteration) for the run directly to `modules/<m>/roadmap.json`, with its acceptance items (STANDARD §3, §6.10); for a feature, then give it its bottom line: `harness feature <m> <id> --bottom-line "<the verdict first, 1-3 sentences>"` (no decision). A sub-agent asks its lead to add it. Write `WORKLIST.md` with every item `PENDING` before you dispatch sub-agents.
 
 2. **Pull the PR history.** Do not add `commits` or `files` to `gh pr list`; that breaks the GraphQL node limit.
    ```bash
@@ -61,7 +61,7 @@ description: Estimate how long work will take from real delivery history instead
 
 7. **Record.**
    - Write `INDEX.md` (topic → evidence files).
-   - Record `harness evidence <m> --criterion <AC-id> …` per criterion. Estimates are `inconclusive` until a person reviews them.
+   - Record `harness evidence <m> --criterion <AC-id> … --bottom-line "<the verdict first, 1-3 sentences>"` per criterion. Estimates are `inconclusive` until a person reviews them.
    - Record `harness learn <m> --topic <file.md>` for each durable pace fact, with source and SHA. Estimates themselves are not claims: they stay in `estimates/` until a person reviews them.
 
 ## Rules

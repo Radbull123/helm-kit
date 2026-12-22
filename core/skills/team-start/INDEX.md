@@ -6,7 +6,7 @@
 | Status | installed |
 | Install path (`<project>` is the project root, the folder that holds `harness/` and `.harness/`) | `<project>/harness/core/skills/team-start/SKILL.md` (with `review-step-before-pr.md`) |
 | Owner | Helm build lead |
-| Sources | STANDARD v1.9 §11 · `harness/ENTRY.md` ("Before you work on a module") |
+| Sources | STANDARD v1.10 §11 · `harness/ENTRY.md` ("Before you work on a module") |
 
 ## Change log
 | Version | Date | Change |

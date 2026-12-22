@@ -17,7 +17,7 @@ Every lead runs this step **on its own, without being asked**, before it creates
    - the return shape below.
 4. **Judge each finding** against the code and memory: accept, refute with evidence, or move to known issues if rare. A finding with no evidence is an `uncertainty` at most.
 5. **The developer fixes** the accepted findings, test-first. The lead never edits code, merges included.
-6. **Record** `harness evidence <module> --criterion "review before PR" --checker <reviewer> --artifact-rev <head SHA> --result pass|fail --ref <findings file>`.
+6. **Record** `harness evidence <module> --criterion "review before PR" --checker <reviewer> --artifact-rev <head SHA> --result pass|fail --ref <findings file> --bottom-line "<the verdict first, 1-3 sentences>"`.
 7. Only then: create the PR (or mark it ready).
 
 ## Return shape the reviewer must use

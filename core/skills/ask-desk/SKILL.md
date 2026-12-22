@@ -26,7 +26,9 @@ These three are where a fitting decision lives; read them in this order.
 | 2 | `decisions/INDEX.md`, every row | Candidate decisions: a row shows a decision's id, status and short title, never its full text, so a decision whose title lacks your nouns is found by `harness search <nouns> --active --module <m>`. Only an `active` decision can fit. Open each candidate's `decisions/<id>.md` for its full text, confirm its `status` and read its **Decision** section. Follow a `superseded` row's `superseded_by` to the newest decision and judge that one. A `revoked` decision has no successor and does not fit |
 | 3 | `modules/<m>/qa.md` | Earlier answers to the same or a close question. Each block names its decision; check that decision as in read 2 |
 
-Also list `inbox/helm/` and `inbox/helm/processing/`. If an open question of the module already asks the same thing, do not ask again. Add your new facts with `harness ask <m> <Q-id> --question "<its exact text>" --reword --context "…" [--checked …]`, or wait on it (step 3).
+Every command that writes a new record (`ask`, `decide`, `recategorise`, `escalate`, `act`, `evidence`, `feature … --add`, and `verdict … no:` or `clarify:`) takes `--bottom-line "<1 to 3 sentences, at most 300 characters>"`, and the CLI refuses the write without it. Write it in the helm:bottom-line style: the verdict first, in plain words a non-native reader follows, readable without opening any other record. An open question or feature gets one later, with no decision: `ask <m> <Q-id> --question "<its text>" --bottom-line "…"` or `feature <m> <id> --bottom-line "…"`. The owner's answers and verdicts from the control plane get theirs from the CLI.
+
+Also list `inbox/helm/` and `inbox/helm/processing/`. If an open question of the module already asks the same thing, do not ask again. Add your new facts with `harness ask <m> <Q-id> --question "<its exact text>" --reword --context "…" [--checked …] --bottom-line "<the verdict first, 1-3 sentences>"`, or wait on it (step 3).
 
 Also list `outbox/<m>/`. An `answered` or `corrected` file with no `## <key> ·` block in `qa.md` is unfiled: read it and run `harness qa <m> <Q-id or old D-id>` before you judge any fit; then judge the decision it names.
 
@@ -35,7 +37,7 @@ Also list `outbox/<m>/`. An `answered` or `corrected` file with no `## <key> ·`
 - its scope covers the question: the same module, a `cross-module` decision that names the module, or a `global` one;
 - its **Decision** text answers this question, and nothing in your case could change that answer (STANDARD §8, `no_material_difference`).
 
-A `pending-review` decision is context, never the fit (STANDARD §7). One exception: when `qa.md` shows that this same question was already answered by a `pending-review` D-CTO, the answer stands inside the module (§10). Cite it as `Answered by D-CTO-… (pending-review, Q-…)` and do not ask a new question. If your case differs materially, reopen that question instead: `harness ask <m> <Q-id> --question "<its exact text>" --reopen`.
+A `pending-review` decision is context, never the fit (STANDARD §7). One exception: when `qa.md` shows that this same question was already answered by a `pending-review` D-CTO, the answer stands inside the module (§10). Cite it as `Answered by D-CTO-… (pending-review, Q-…)` and do not ask a new question. If your case differs materially, reopen that question instead: `harness ask <m> <Q-id> --question "<its exact text>" --reopen --bottom-line "<the verdict first, 1-3 sentences>"`.
 
 ## 2. Decide, unless it is an exception
 Is it a critical pivot (it changes acceptance or scope the owner agreed), security or irreversible data (STANDARD §9), or an authorization? Yes: ask Helm (2c). No: an active decision that fits is cited (2a); otherwise you decide (2b).
@@ -66,7 +68,7 @@ Ask through the CLI, never by writing a file. One question per call. Each STANDA
 | **What the team would do** | `--recommendation "<the pick and why>"` |
 | **Already checked** | `--checked "<id or file: what it says>"`: one per record you read in step 1, with superseded ones and `principles.md: absent (Phase 4)` |
 
-Add `--why "<1–2 sentences>"` and `--source "<session, feature, date>"`, and set `HARNESS_JOB`. A question that only the owner settles gets its marker when you ask: see the harness-log rows "A question only the owner may settle" and "A question's wording or state changes".
+Add `--bottom-line "<the verdict first, 1-3 sentences>"`, `--why "<1–2 sentences>"` and `--source "<session, feature, date>"`, and set `HARNESS_JOB`. A question that only the owner settles gets its marker when you ask: see the harness-log rows "A question only the owner may settle" and "A question's wording or state changes".
 
 The CLI prints `Q-<m>-nnnn`. Check that `inbox/helm/Q-<m>-nnnn.md` exists before you go on.
 
