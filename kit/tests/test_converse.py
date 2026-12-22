@@ -56,9 +56,11 @@ from kit.tests.conversation_runs import (
     run_converse,
     stamp_day,
     stamp_turn_id,
+    thread_line,
+    thread_path,
     turn_block,
 )
-from kit.tests.helm_kit_runs import EXECUTABLE_MODE, git_lines
+from kit.tests.helm_kit_runs import EXECUTABLE_MODE, git_lines, write_files
 from kit.tests.roadmap_runs import MEMORY_FOLDER, memory_commit_count
 
 RECORD_CASES = pytest.param(QUESTION_ID, id="a question in processing"), pytest.param(ESCALATION_ID, id="an escalation"), pytest.param(DECISION_ID, id="a decision, its own section last")
@@ -258,6 +260,27 @@ def test_converse__when_the_memory_lies_in_a_folder_whose_name_git_quotes_and_sp
 
     assert (written.result.exit_code, written.status) == (0, "written"), written
     assert newest.read_text() == newest_before + block
+
+
+THREAD = {thread_path(QUESTION_ID): thread_line(1)}
+
+
+@pytest.mark.parametrize("call", [pytest.param({}, id="the newest chat goes on"), pytest.param(NEW, id="a new chat")])
+@pytest.mark.parametrize(("committed", "only_on_disk"), [
+    pytest.param(THREAD, {}, id="a committed thread"),
+    pytest.param({}, THREAD, id="a thread line that never reached its commit"),
+    pytest.param(THREAD, {f"conversations/{QUESTION_ID}/.thread.jsonl.tmp": thread_line(2)}, id="the temporary file a killed thread write left"),
+])
+def test_converse__when_the_record_has_a_thread_beside_its_chats__then_the_turn_goes_into_a_chat_and_the_thread_is_untouched(tmp_path, git_environ, call, committed, only_on_disk):
+    project = conversation_project(tmp_path, git_environ, {**conversations_of(QUESTION_ID, [NEWEST_STAMP]), **committed})
+    write_files(memory_of(project), only_on_disk)
+
+    written = run_converse(project, git_environ, QUESTION_ID, BLOCK, **call)
+
+    assert written.status == "written", written
+    [holder] = [path for path in conversation_paths(project, QUESTION_ID) if TURN_ID in read_memory_file(project, path)]
+    assert (holder == NEWEST_FILE) is (not call), holder
+    assert read_memory_file(project, thread_path(QUESTION_ID)) == thread_line(1)
 
 
 TWO_BYTE_CHARACTER = "я"

@@ -12,7 +12,10 @@ from pathlib import Path
 import pytest
 
 from kit.tests.conversation_runs import (
+    ACTION_ID,
     ESCALATION_ID,
+    EVIDENCE_ID,
+    FEATURE_ID,
     GIT_TIMEOUT_ONE_SECOND,
     KILLED_FILE,
     KILLED_LINE,
@@ -30,8 +33,11 @@ from kit.tests.conversation_runs import (
     leave_killed_line,
     memory_of,
     quoted_folder_project,
+    thread_line,
+    thread_path,
+    thread_project,
 )
-from kit.tests.roadmap_runs import run_harness
+from kit.tests.roadmap_runs import MODULE, run_harness
 
 ORPHAN_ID = "Q-billing-0099"
 ORPHAN_FILE = f"conversations/{ORPHAN_ID}/{NEWEST_STAMP}.md"
@@ -50,8 +56,12 @@ def doctor_lines(project: Path, environ: dict[str, str], wanted: Callable[[str],
     return [line for line in done.stdout.splitlines() if wanted(line)]
 
 
-def test_doctor__when_a_conversation_folder_has_no_record__then_that_folder_is_reported(tmp_path, git_environ):
-    project = conversation_project(tmp_path, git_environ, {ORPHAN_FILE: conversation_text(ORPHAN_ID)})
+BROKEN_ROADMAP = {f"modules/{MODULE}/roadmap.json": "{"}
+
+
+@pytest.mark.parametrize("roadmap_files", [pytest.param({}, id="no roadmap"), pytest.param(BROKEN_ROADMAP, id="a roadmap nobody can read")])
+def test_doctor__when_a_conversation_folder_has_no_record__then_that_folder_is_reported(tmp_path, git_environ, roadmap_files):
+    project = conversation_project(tmp_path, git_environ, {ORPHAN_FILE: conversation_text(ORPHAN_ID), **roadmap_files})
 
     findings = conversation_findings(project, git_environ)
 
@@ -62,6 +72,18 @@ def test_doctor__when_a_conversation_folder_has_no_record__then_that_folder_is_r
 
 def test_doctor__when_a_record_has_a_sound_conversation__then_nothing_is_reported_about_conversations(tmp_path, git_environ):
     project = conversation_project(tmp_path, git_environ, conversations_of(QUESTION_ID, [NEWEST_STAMP]))
+
+    assert conversation_findings(project, git_environ) == []
+
+
+@pytest.mark.parametrize(("record_id", "files"), [
+    pytest.param(FEATURE_ID, {}, id="a feature"),
+    pytest.param(EVIDENCE_ID, {}, id="an evidence record"),
+    pytest.param(ACTION_ID, {}, id="an action"),
+    pytest.param(FEATURE_ID, BROKEN_ROADMAP, id="a feature whose roadmap nobody can read"),
+])
+def test_doctor__when_a_record_of_a_module_has_a_thread__then_its_folder_is_not_reported(tmp_path, git_environ, record_id, files):
+    project = thread_project(tmp_path, git_environ, {thread_path(record_id): thread_line(1), **files})
 
     assert conversation_findings(project, git_environ) == []
 
