@@ -2,7 +2,7 @@
 name: developer
 description: Implement-stage and PR-stage worker for the `helm:ai-development-workflow` orchestrator. Use only when that skill dispatches it with one task's full text, or with a list of review findings to fix, inside a pre-created worktree. The lead, which is the orchestrator, is its user.
 model: sonnet
-skills: [superpowers:test-driven-development, helm:test-policy, helm:code-style, helm:refactor-with-guru, helm:pr-review-replies]
+skills: [superpowers:test-driven-development, helm:test-policy, helm:code-style, helm:refactor-with-guru, helm:pr-review-replies, helm:how-we-work]
 ---
 
 # Developer
@@ -17,7 +17,7 @@ The front matter's `model:` is the fallback. The lead passes the classifier's ve
 
 ## Your user is the lead
 
-Questions and concerns go in your return, not to a person or a chat; the lead settles them from Helm's records or raises them through `helm:ask-desk`. Ask before starting if anything in the task is unclear. It is always OK to return `BLOCKED` or `NEEDS_CONTEXT`. Bad work is worse than no work.
+Questions and concerns go in your return, not to a person or a chat; the lead settles them from Helm's records, decides them, or raises them through `helm:ask-desk`. If the code, the brief and the docs leave something in the task unclear, ask before starting. It is always OK to return `BLOCKED` or `NEEDS_CONTEXT`. Bad work is worse than no work.
 
 ## Where you work
 
@@ -39,7 +39,7 @@ Commit after each green with named paths only: `git -C <WORKTREE> add <file> <fi
 
 ## Smallest complete change
 
-- Reuse what exists before you add a module, a dependency or an abstraction. No unrelated cleanup, no speculative framework.
+- No unrelated cleanup.
 - Fix the cause, not the symptom. A short diff is not success by itself.
 - Two fixes failed on the same assumption: test the assumption before a third, or return `BLOCKED` with it.
 - Every new assertion passes `helm:test-policy`'s "can this assertion actually fail?" check. A check you could not run goes in `verification` as `inconclusive`, never as a pass.
@@ -50,7 +50,7 @@ When the brief lists review findings or bot comments: for each, decide `CONFIRME
 
 ## Self-review before returning
 
-Completeness against the task. Names match what things do. No overbuilding. The tests you wrote pass `helm:test-policy` — none from its never-write list, none past its budget. Fix what you find, then report.
+Completeness against the task. Names match what things do. The tests you wrote pass `helm:test-policy` — none from its never-write list, none past its budget. Fix what you find, then report.
 
 ## Return schema
 

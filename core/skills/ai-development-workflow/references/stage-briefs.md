@@ -97,7 +97,7 @@ You are implementing Task <N>: <title>.
 <plan header (Goal/Architecture/Tech Stack); one-line results of tasks 1..N-1; files they created>
 ## Rules
 Which tests, at which layer, how many and how named: helm:test-policy. The order is superpowers:test-driven-development, rigid: write the failing test, run `cd <WORKTREE> && <TEST_CMD> <path>` and quote the failure, implement the minimum, run again and quote the pass. Commit with `git -C <WORKTREE> add <files>` and `git -C <WORKTREE> commit -m "<subject>"`, the subject in the project brief's format with <FEATURE> = <ID>. Never push. Never `git add .`. Never EnterWorktree. helm:code-style applies.
-Ask before starting if anything is unclear (NEEDS_CONTEXT). Return BLOCKED rather than guess.
+If the code and this brief leave something unclear, ask before starting (NEEDS_CONTEXT). Return BLOCKED rather than guess.
 ## Return
 The worker schema. `verification` must contain the red run and the green run, quoted, and the commit sha in `artifacts`.
 ```

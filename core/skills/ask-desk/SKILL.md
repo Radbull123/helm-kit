@@ -5,7 +5,7 @@ description: Use when a team lead on a module in the project's memory needs an a
 
 # Ask desk
 
-**You decide.** Research first: how close questions, escalations and research were settled, and what trusted sources say (context7, official docs, the sources earlier research relied on). Pick what improves the project, record the choice and what it rests on so Helm and the owner can see and undo it, and go on; when research runs out, take the best-supported option and say so. Bring Helm only a critical pivot (it changes acceptance or scope the owner agreed), security or irreversible data, or an authorization, with your research and your recommendation; tell the other lead when your choice touches its module.
+**You decide.** Research first: how close questions, escalations and research were settled, and what trusted sources say (context7, official docs, the sources earlier research relied on). Pick what improves the project, record the choice and what it rests on so Helm and the owner can see and undo it, and go on. Bring Helm only a critical pivot (it changes acceptance or scope the owner agreed), security or irreversible data, or an authorization, with your research and your recommendation; tell the other lead when your choice touches its module.
 
 Deciding is the lead's normal path; a question to Helm is the exception (STANDARD §11 still holds: an active decision that fits is cited, not asked again). This skill is the lead's path from "I need an answer" to "I am working again". The session start is `team-start`; the commands and their limits are in `harness-log`. This skill does not repeat them.
 
@@ -46,7 +46,7 @@ Is it a critical pivot (it changes acceptance or scope the owner agreed), securi
 - If two active decisions disagree, that is a question (go to 2c) and both go under Already checked.
 
 ## 2b. Decide
-Pick the option your research supports best and that improves the project. Record it with `harness learn <m> --topic <topic> --claim "Decided by lead: <the choice>, like <D-…, Q-…>" --source "<session, feature, date>"`, and write the same line where the question came up (the plan, the PR text), so Helm and the owner can see and undo it. When research ran out, say so in the claim. When the choice touches another module, send that module's lead one message naming it. Run no `harness ask`.
+Record the choice with `harness learn <m> --topic <topic> --claim "Decided by lead: <the choice>, like <D-…, Q-…>" --source "<session, feature, date>"`, and write the same line where the question came up (the plan, the PR text), so Helm and the owner can see and undo it. When research ran out, say so in the claim. When the choice touches another module, send that module's lead one message naming it. Run no `harness ask`.
 
 ## 2c. An exception: ask Helm
 Ask through the CLI, never by writing a file. One question per call. Each STANDARD §6.2 field and body section has one flag:
@@ -98,7 +98,7 @@ When you discussed your question with the owner yourself, add their words and th
 | Asking before reading `decisions/INDEX.md` and `qa.md` | Step 1 first, every time |
 | Searching only for the same words | `harness search <nouns> --any`, then each noun alone |
 | Asking Helm what is not one of the exceptions | Decide (2b) and write `Decided by lead:` |
-| Asking because a fact is missing | Research it (step 1); when research runs out, decide on the best-supported option and say so |
+| Asking because a fact is missing | Research it (step 1), then decide (step 2b) |
 | Citing a superseded or revoked decision because its row matched | Open the file; follow `superseded_by`; cite only `active` |
 | Treating a `pending-review` D-CTO as the fit for a new question | Cite it as context; ask (§7) |
 | Asking the same question twice | Look at `inbox/helm/` first; reword or reopen the open one |
