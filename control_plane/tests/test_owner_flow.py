@@ -138,7 +138,9 @@ def test_board__when_the_unlocked_owner_moves_a_card_by_drag_then_by_keyboard__t
     in_progress_column = page.get_by_role("region", name="in_progress", exact=True)
     announced = page.locator("[aria-live=polite]")
 
+    control = page.get_by_role("button", name=f"Change status of {BILLING_FEATURE}")
     page.goto(f"{origin}/modules/billing/board")
+    expect(control).to_be_visible(timeout=PAGE_MS)  # a card takes a drag only once the page has read the login
     page.get_by_role("article", name=BILLING_FEATURE).drag_to(done_column)
     expect(announced).to_contain_text(f"{BILLING_FEATURE} moved from in progress to done", timeout=PAGE_MS)
     page.reload()
@@ -146,7 +148,6 @@ def test_board__when_the_unlocked_owner_moves_a_card_by_drag_then_by_keyboard__t
     assert billing_statuses(project) == ["done"]
 
     # Back from the card's control by keyboard alone: once the move is written, focus is on that control again.
-    control = page.get_by_role("button", name=f"Change status of {BILLING_FEATURE}")
     control.focus()
     page.keyboard.press("Enter")
     expect(page.get_by_role("button", name="pending", exact=True)).to_be_focused(timeout=PAGE_MS)

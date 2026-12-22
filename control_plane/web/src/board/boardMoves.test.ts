@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import type { StatusMove } from '../api/owner';
 import type { RecordReply } from '../api/resources';
 import { reply } from '../record/replyFixtures';
-import { mayMove, placedTasks } from './boardMoves';
+import { placedTasks } from './boardMoves';
 
 const PENDING_TASK = reply('task', {}, { id: 'BIL-9201', status: 'pending' });
 const BLOCKED_TASK = reply('task', {}, { id: 'BIL-9202', status: 'blocked' });
@@ -18,10 +18,4 @@ test.each<[string, readonly RecordReply[], readonly StatusMove[], readonly (stri
   ['only the second of two pending cards moves', [PENDING_TASK, SECOND_PENDING_TASK], [SECOND_PENDING_TO_DONE], ['pending', 'done']],
 ])('placedTasks__when_%s__then_each_card_shows_where_its_running_move_asks_else_where_memory_holds_it', (_case, tasks, running, statuses) => {
   expect(placedTasks(tasks, running).map((task) => task.status)).toEqual(statuses);
-});
-
-test.each<[string, readonly StatusMove[], boolean]>([
-  ['only another card moves', [SECOND_TO_RETIRED], true],
-])('mayMove__when_%s__then_the_card_may_start_a_move_only_while_none_of_its_own_runs', (_case, running, allowed) => {
-  expect(mayMove('BIL-9201', running)).toBe(allowed);
 });

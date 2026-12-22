@@ -59,13 +59,14 @@ def status_project(tmp_path, git_environ) -> ProjectLocations:
     return memory_locations(workspace, make_repo(workspace / MEMORY_FOLDER, git_environ, STATUS_MEMORY_FILES))
 
 
-def change_fields(csrf: str, **changed: str) -> dict[str, str]:
+def change_fields(csrf: str, /, **changed: str) -> dict[str, str]:
     """What the page posts to move the task from in_progress, the status it showed, to done."""
     return {"kind": "status", "module": MODULE, "feature_id": FEATURE, "to": "done", "from_status": "in_progress", "csrf": csrf, **changed}
 
 
 @pytest.mark.parametrize(("changed", "with_login", "status", "reason"), [
     pytest.param({}, False, 403, "session", id="no login cookie"),
+    pytest.param({"csrf": "0" * 64}, True, 403, "csrf", id="a CSRF token that is not this login's"),
     pytest.param({"to": "finished"}, True, 400, "form", id="a status the CLI does not know"),
     pytest.param({"to": "in_progress"}, True, 400, "form", id="the status the page showed"),
     pytest.param({"feature_id": "--to=retired"}, True, 400, "form", id="a feature id the CLI would read as a flag"),

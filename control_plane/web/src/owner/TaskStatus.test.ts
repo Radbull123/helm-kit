@@ -5,8 +5,9 @@ import { type RecordSummary, waitingResource } from '../api/resources';
 import Pill from '../components/Pill.vue';
 import { reply } from '../record/replyFixtures';
 import type { PagePlace } from './ownerOrigin';
-import { buttonNamed, CSRF, heldReply, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON,
+import { buttonNamed, CSRF, heldReply, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON,
   WRITTEN_CHANGE, type ScriptedReply } from './screenRuns';
+import StatusControl from './StatusControl.vue';
 import TaskStatus from './TaskStatus.vue';
 
 enableAutoUnmount(afterEach);
@@ -100,6 +101,31 @@ test('taskStatus__when_two_moves_are_refused_busy_in_a_row__then_the_second_is_a
 
   expect(alertWhileRunning).toBe(false);
   expect(wrapper.find('[role="alert"]').text()).toContain(BUSY_WORDS);
+});
+
+test('taskStatus__when_a_status_is_chosen_while_a_move_runs__then_no_second_move_is_posted', async () => {
+  const held = heldReply(ok(WRITTEN_CHANGE));
+  const { wrapper, sent } = await mountStatus(TASK, { ...UNLOCKED_OWNER, [CHANGES]: held.reply });
+  await chooseDone(wrapper);
+
+  await wrapper.find('button[aria-haspopup="dialog"]').trigger('click');
+  const panelOpened = wrapper.find('[role="dialog"]').exists();
+  wrapper.findComponent(StatusControl).vm.$emit('choose', 'blocked');  // the panel cannot open while the move runs
+  await flushPromises();
+  held.release();
+  await flushPromises();
+
+  expect({ panelOpened, moves: sentTo(sent, CHANGES).length }).toEqual({ panelOpened: false, moves: 1 });
+});
+
+test('taskStatus__when_a_move_is_refused_because_the_login_ended__then_no_control_is_left', async () => {
+  const replies: Record<string, ScriptedReply> = { ...UNLOCKED_OWNER, [CHANGES]: refusedFor(403, 'session') };
+  const { wrapper } = await mountStatus(TASK, replies);
+  replies[SESSION_READ] = LOCKED;
+
+  await chooseDone(wrapper);
+
+  expect(wrapper.find('button[aria-haspopup="dialog"]').exists()).toBe(false);
 });
 
 test.each<[string, ScriptedReply, ScriptedReply, PagePlace, string, string]>([
