@@ -85,7 +85,7 @@ When the session start context says "Automatic compaction under the hand-off rul
 - Each new `answered` or `corrected` file gets its `qa.md` block through the CLI, never by hand: `harness qa <m> <Q-id or old D-id>`.
 - A feature status change (`pending → in_progress`, `→ blocked`) goes through the CLI only: `harness feature <m> <id> --status <status>`. Never edit it in `roadmap.json`.
 - Then run Plan the work as a graph below when it applies, apply the ready rule again, and start the next feature under the naming convention.
-- Questions go up the chain (§11). A worker reports its question to its lead and writes no question file. A team lead follows the `ask-desk` skill and asks Helm with `harness ask <m> …` only a critical pivot, security or irreversible data, or an authorization. A top-level session with no lead asks the owner.
+- Questions go up the chain (§11). A worker reports its question to its lead and writes no question file. A team lead follows the `ask-desk` skill and asks Helm with `harness ask <m> …` only its exceptions (2c). A top-level session with no lead asks the owner.
 
 ## Plan the work as a graph
 Run this on a live run, before you start a feature of the iteration it concerns: when read 3's current iteration has no feature `in_progress` or `done` yet (you are taking it up), and whenever you add features. The graph says what may run together; the three runs of The lead's loop say how much of it does.
@@ -94,8 +94,7 @@ Run this on a live run, before you start a feature of the iteration it concerns:
 - Two features you checked and found independent, though they look related (same files, same goal), are a parallel pair: name it once, on the feature you add, else on the later one in `roadmap.json`. Features with no edge already run together; record nothing for them.
 - Links read 3 already shows stand. Record only what is missing, through the CLI, never in `roadmap.json`:
   - A feature you add carries its links: `harness feature <m> next --add --iteration <it> --title "…" --depends-on <ids> --parallel-with <ids> --why "<what it waits for, or why the pair is independent>"`.
-  - An existing feature's links change only under a live decision that names it. Cite one if it exists and covers the link (`harness search <id> --module <m>`). If none does, ask Helm (`ask-desk` 2c: a link is an exception, because the CLI takes it only under a decision), one question for the pass, naming every feature whose links change: `harness ask <m> --question "…" --priority P2 --category process --would-do "<each edge, its feature ids and reason>" [--blocks <the features that would wait>]`. Once a decision names the feature: `harness feature <m> <id> --depends-on <ids> --parallel-with <ids> --decision <D-id> --why "<the reason>"`. Pass only the flag that changes; a list you pass replaces the old one, so give it whole.
-- Never run `harness decide`: only Helm writes decisions.
+  - An existing feature's links change only under a live decision that names it. Cite one if it exists and covers the link (`harness search <id> --module <m>`). If none does, record your own (`ask-desk` 2b), one decision for the pass, naming every feature whose links change. Then: `harness feature <m> <id> --depends-on <ids> --parallel-with <ids> --decision <D-id> --why "<the reason>"`. Pass only the flag that changes; a list you pass replaces the old one, so give it whole.
 - Work that waits on another module is no edge here (the CLI knows only this module's ids): it is an external wait, named under `Blockers:` or asked through `ask-desk`.
 - A refusal (an unknown or repeated id, a cycle, a feature parallel with itself) means the graph is wrong: fix the graph, never the file.
 

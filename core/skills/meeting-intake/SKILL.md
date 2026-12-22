@@ -30,7 +30,7 @@ The meeting tool's and Claude's summaries are only an index: they mis-attribute 
 
 A row for another module than the lead's (for example a row about module `search` in a `billing` run) is listed for the lead, not written, unless the runner is Helm.
 
-**`decide` rows are Helm's.** Only Helm's session runs `decide`, and Helm records a meeting row only after its ritual check: `validate`, then the words fetched from the meeting source at that time and speaker. A module lead never records one, and never retries a `decide` that the role guard refused. The lead lists each decide row for Helm with the words, the speaker and `$DUMP#<hh:mm:ss>`, and sets its `record`: `held (Helm records)` for a product decider's row (the form `validate` and `held` accept), `pending (Helm)` for any other.
+**`decide` rows are Helm's.** Only Helm records a meeting row, and only after its ritual check: `validate`, then the words fetched from the meeting source at that time and speaker. A module lead never records one, and never retries a `decide` that was refused. The lead lists each decide row for Helm with the words, the speaker and `$DUMP#<hh:mm:ss>`, and sets its `record`: `held (Helm records)` for a product decider's row (the form `validate` and `held` accept), `pending (Helm)` for any other.
 
 Questions go up the chain: a sub-agent sends them to its lead, never to the owner. Only the lead asks, and the owner sees questions only through the lead. Never message the owner or anyone else from this skill.
 

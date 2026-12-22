@@ -38,7 +38,7 @@ all of them write records in <memory>/ through the harness CLI; hooks guard the 
 
 ### What it is not
 
-- Not a code generator: leads and their sub-agents write the code; Helm decides and records.
+- Not a code generator: leads and their sub-agents write the code; leads and Helm decide and record, each at its own level.
 - Not a replacement for the owner: anything in an owner-only area waits for the owner's word, and every agent decision stays `pending-review` until the owner's ok in the digest.
 - Not a hosted service: all state is plain Markdown and JSON in a local git repo that refuses pushes, and the control plane is a page on `127.0.0.1`.
 
