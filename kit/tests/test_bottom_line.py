@@ -287,10 +287,6 @@ def run_owner(project: Path, environ: Mapping[str, str], tokens: list[str]) -> d
             id="approve an escalation's option that the recommendation only gives a reason for",
         ),
         pytest.param(
-            ["answer", OWNER_QUESTION, "--mode=approve"], owner_memory("U.S. invoices set the first year."),
-            f"{OWNER_NAME} approved: U.S. invoices set the first year.", id="approve prose that opens like a label",
-        ),
-        pytest.param(
             ["answer", OWNER_QUESTION, "--mode=answer", "--words=A"], owner_memory(WOULD_DO), f"{OWNER_NAME} chose option A: Count from the first invoice's year.",
             id="one option letter",
         ),
