@@ -1492,13 +1492,15 @@ def owner_only_subject(question: RecordFile) -> str | None:
 
 
 def owner_only_bar(memory: Memory, question: RecordFile, for_default: bool = False) -> str | None:
-    """The learning rule, part 3, failing closed: why only the owner may settle this question, or None; the bare owner-only tag bars a default only."""
+    """The learning rule, part 3, failing closed: why only the owner may settle this question, or None; the bare owner-only tag and category money bar a default only."""
     zone = zone_of(question.fields)
     if zone:
         return f"is in the {zone} zone"
     tags = normalised_tags(question.fields)
     if for_default and OWNER_ONLY_TAG in tags:
         return f"is tagged {OWNER_ONLY_TAG} (a STANDARD, settings.json or CLAUDE.md change, or a live cutover)"
+    if for_default and question.fields.get("category") == "money":
+        return "is a money question (category: money)"
     if question.fields.get("kind") == AUTHORIZATION_KIND:
         return f"asks for an authorization (kind: {AUTHORIZATION_KIND})"
     if TASTE_TAG in tags:
@@ -1660,7 +1662,7 @@ def is_default_author(author: str) -> bool:
 
 
 def refuse_owner_only_lead_answer(memory: Memory, question: RecordFile, refused_write: str = "Helm's own or a default answer", for_default: bool = False) -> None:
-    """Helm's own answer meets the same part 3 limits as an inferred one, a default the bare owner-only tag too; a default decision meets them at decide."""
+    """Helm's own answer meets the same part 3 limits as an inferred one, a default the bare owner-only tag and money too; a default decision meets them at decide."""
     bar = owner_only_bar(memory, question, for_default)
     if bar:
         raise refuse(

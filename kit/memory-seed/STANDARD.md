@@ -298,10 +298,10 @@ Any flag false → escalation with options and a recommendation.
   - The answer records `differences`: what differs from the precedent, or `none`.
   - The tag `taste` and `kind: authorization` are hard limits. The tag `owner-only` marks a subject of part 3 and holds a default; alone it does not bar Helm's own answer. On a question tagged `owner-only`, `precedent-ok` does not help: one that names a subject of the next line stays the owner's.
   - The CLI also refuses such an answer when the question's title, text, context or options name STANDARD, settings.json, CLAUDE.md, a cutover, a mod install, a plugin install or a forbidden-zone word, unless the lead tagged it `precedent-ok` with a why, which the veto list shows.
-  - Helm's own answer meets the same limits as an answer from precedent; a default meets them and the `owner-only` tag.
+  - Helm's own answer meets the same limits as an answer from precedent; a default meets them, the `owner-only` tag and category `money`.
   - A veto is the owner's own decision that supersedes or revokes the answering decision, and the CLI then reopens the question, recording the earlier answer in `reopened_from`.
 - P2/P3 default: a P2/P3 question gets the asking lead's recommendation at once as a `pending-review` default D-CTO, before the escalation step and whatever the four flags say. Its author reads `default:recommended`. P0/P1 keep the rules above.
-  - Outside the limits above, the team acts on it at once. Inside them (section 9, STANDARD, `settings.json`, `CLAUDE.md`, taste, authorization, `owner-only`) it is held: the question stays `partial` in `processing/` with `lead_answer` and `held_until: owner-ok`, the team gets `<Q-id>.held.md` and does not act on it. The owner's digest `ok` releases it as `<Q-id>.answered.md`; `no` and `clarify` follow the correction path.
+  - Outside the limits above, the team acts on it at once. Inside them (section 9, money, STANDARD, `settings.json`, `CLAUDE.md`, taste, authorization, `owner-only`) it is held: the question stays `partial` in `processing/` with `lead_answer` and `held_until: owner-ok`, the team gets `<Q-id>.held.md` and does not act on it. The owner's digest `ok` releases it as `<Q-id>.answered.md`; `no` and `clarify` follow the correction path.
   - *Lead additions (not owner-approved; need the owner's OK):*
  - The CLI refuses this default without `pass` evidence ` sweep: P2/P3 questions for iterations not yet started` in the team's module, on a P0/P1 question, on a question already escalated, and with `--supersedes` or `--revokes` (a `corrected` file would reach the teams before the owner's ok).
  - The answer rests on the question's own D-CTO: decided for that question by that author.
@@ -314,7 +314,7 @@ Any flag false → escalation with options and a recommendation.
 2. **Irreversible data actions** (slug `irreversible-data`): for example deletion, or a migration of production data.
 
 - A question touches a zone when its `category` is `security`, or a tag is `zone:security` or `zone:irreversible-data`. The escalation reason is `forbidden-zone:<slug>`.
-- Everything else, including cross-module contracts and priority conflicts, Helm may decide when section 8 holds. A decision on money is the owner's (§11).
+- Everything else, including cross-module contracts and priority conflicts, Helm may decide when section 8 holds. A decision on money is the owner's (§11), so no default settles it (§8).
 - A P2/P3 question in a zone still gets the P2/P3 default of section 8, held until the owner's digest `ok`.
 - A change to this STANDARD needs the owner's approval for now. The owner may delegate that to Helm later.
 
@@ -437,7 +437,7 @@ behind every section is one you can open.
   until a lead's later status change (§3, §6.10, §7), helm-kit's D-T-0212, D-T-0218 and D-T-0219. Minor bump: a new
   write path for an existing field (§12).
 - 1.10 — a lead records its own decisions (§3, §11); Helm's live decision changes the checklist of a feature the
-  owner has agreed (§6.10); the bare `owner-only` tag no longer bars Helm's own answer (§8), helm-kit's D-T-0269 and
+  owner has agreed (§6.10); the bare `owner-only` tag no longer bars Helm's own answer, and no default settles a money question (§8), helm-kit's D-T-0269 and
   D-T-0226. Minor bump: a new writer for an existing record (§12).
 
 Every later version is this project's own: add a line here, and name the decision that approved it.

@@ -71,7 +71,8 @@ def test_answer__when_nothing_keeps_the_question_with_the_owner__then_helms_own_
     (SUBJECT_QUESTION, ["--tags", "owner-only"], INFERRED_AUTHOR, "names STANDARD and is tagged owner-only"),
     (SUBJECT_QUESTION, ["--tags", "owner-only,precedent-ok"], "helm", "names STANDARD and is tagged owner-only"),
     (PLAIN_QUESTION, ["--tags", "owner-only"], DEFAULT_AUTHOR, "is tagged owner-only"),
-], ids=["a zone tag", "an authorization", "taste", "names STANDARD", "names STANDARD, owner-only", "names STANDARD, owner-only and precedent-ok", "a default on the bare tag"])
+    (PLAIN_QUESTION, ["--category", "money"], DEFAULT_AUTHOR, "is a money question"),
+], ids=["a zone tag", "an authorization", "taste", "names STANDARD", "names STANDARD, owner-only", "names STANDARD, owner-only and precedent-ok", "a default on the bare tag", "a default on money"])
 def test_answer__when_only_the_owner_settles_the_question__then_refused(tmp_path, git_environ, question, ask_flags, answered_by, bar):
     project = claimed_project(tmp_path, git_environ, question, ask_flags)
 
