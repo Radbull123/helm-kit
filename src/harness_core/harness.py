@@ -5804,6 +5804,14 @@ def chosen_option(memory: Memory, request: OwnerRequest, question_id: str, bound
     raise refuse(f"the letter {request.words} names no option of {bound.named_with(question_id)}; {offered}")
 
 
+def approved_text(memory: Memory, bound: GoverningTag) -> str:
+    """What `approve` approved: the recommendation, or, when it only names an option by its letter, that option's own text."""
+    recommended = labelled_option(bound.section)
+    if recommended.letter and not recommended.words:
+        return lettered_options(tagged_record(memory, bound.bound_id)).get(recommended.letter, bound.section)
+    return bound.section
+
+
 def owner_statement(request: OwnerRequest, question_id: str, bound: GoverningTag, option: str = "") -> str:
     named = bound.named_with(question_id)
     if request.choice == "approve":
@@ -5865,7 +5873,7 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
         if held_statement not in {one_line(statement), one_line(owner_statement(request, question.record_id, bound))}:
             raise refuse(f"{resumed.record_id} was written from the control plane for {question.record_id} with other words; tell Helm before answering again")
         statement = held_statement  # the stopped run's statement, as its D-T holds it on one line
-    bottom_line = owner_bottom_line(request, bound.section, option)
+    bottom_line = owner_bottom_line(request, approved_text(memory, bound), option)
     plan = OwnerPlan([], statement, request.words or OK_VERDICT, source, echo_subject, decision_id=resumed.record_id if resumed else None)
     decide = owner_arguments(
         "decide", team, f"--statement={statement}", f"--decided-by={OWNER}", f"--category={category}", f"--question={question.record_id}",

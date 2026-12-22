@@ -226,6 +226,10 @@ def run_owner(project: Path, environ: Mapping[str, str], tokens: list[str]) -> d
             f"{OWNER_NAME} approved option B: Count from the account's opening year. It matches the ledger.", id="approve a bold-labelled option",
         ),
         pytest.param(
+            ["answer", OWNER_QUESTION, "--mode=approve"], "A.", f"{OWNER_NAME} approved option A: Count from the first invoice's year.",
+            id="approve a recommendation that is only a letter",
+        ),
+        pytest.param(
             ["answer", OWNER_QUESTION, "--mode=answer", "--words=A"], WOULD_DO, f"{OWNER_NAME} chose option A: Count from the first invoice's year.",
             id="one option letter",
         ),
