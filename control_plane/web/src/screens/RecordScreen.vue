@@ -10,6 +10,7 @@ import ScreenProblem from '../components/ScreenProblem.vue';
 import TextLink from '../components/TextLink.vue';
 import { useResource } from '../composables/useResource';
 import OwnerReply from '../owner/OwnerReply.vue';
+import TaskStatus from '../owner/TaskStatus.vue';
 import { WAITING_PATH } from '../paths';
 import { replacementPath } from '../record/addressFix';
 import RecordPanel from '../record/RecordPanel.vue';
@@ -44,6 +45,7 @@ watch(replacement, (path) => {
     <Page v-if="reply && replacement === null">
       <div :class="ROW_LOOK"><TextLink :to="WAITING_PATH" :look="BACK_LOOK">← Waiting for you</TextLink></div>
       <RecordPanel :reply="reply" :linking="linking">
+        <template v-if="reply.kind === 'task'" #state><TaskStatus :task="reply" /></template>
         <OwnerReply v-if="reply.id === id" :key="reply.id" :id="reply.id" :decidable="decidable" />
       </RecordPanel>
     </Page>

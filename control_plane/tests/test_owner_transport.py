@@ -17,6 +17,7 @@ from httpx2 import Response
 from control_plane.tests.control_plane_runs import OTHER_PORT, PUBLIC_PORT
 from control_plane.tests.owner_memory import OWNER_QUESTION
 from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers by being imported
+    CHANGES,
     LOCK,
     OWNER_POST_HEADERS,
     PREVIEWS,
@@ -37,8 +38,8 @@ pytestmark = pytest.mark.usefixtures("owner_key_set")
 
 CHAT_TURNS = f"/api/owner/chat/{OWNER_QUESTION}/turns"
 CHAT_BODY_LIMIT = 16_384  # the chat route's own limit, written out so a changed constant in the code goes red here
-OWNER_POSTS = [UNLOCK, LOCK, PREVIEWS, WRITES, CHAT_TURNS]  # every owner POST; each later task adds its route here, so every header case runs on it
-SESSION_FIRST_POSTS = [LOCK, PREVIEWS, WRITES, CHAT_TURNS]  # the owner POSTs that check a login before reading a body
+OWNER_POSTS = [UNLOCK, LOCK, PREVIEWS, WRITES, CHAT_TURNS, CHANGES]  # every owner POST; each later task adds its route here, so every header case runs on it
+SESSION_FIRST_POSTS = [LOCK, PREVIEWS, WRITES, CHAT_TURNS, CHANGES]  # the owner POSTs that check a login before reading a body
 PROBE_FORM = b"csrf=any"
 PADDING_FIELD = b"&pad="
 # The transport limits, written out so a changed constant in the code goes red here.

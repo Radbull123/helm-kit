@@ -42,7 +42,7 @@ const FORM_PROPS = { id: DECISION_ID, decidable: true };
 
 function cliResult(fields: Partial<CliResult>): CliResult {
   return { status: 'written', records: [], commits: [], released: [], answered: [], echo: '', reason: '', rec_tag: SHOWN_TAG,
-    current_rec_tag: '', preview: null, ...fields };
+    current_rec_tag: '', current_status: '', refusal: '', preview: null, ...fields };
 }
 
 const PREVIEWED = ok({ result: cliResult({ status: 'preview', preview: { statement: STATEMENT, answer: '', files: [`decisions/${DECISION_ID}.md`],

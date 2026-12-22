@@ -6,7 +6,7 @@ argument-hint: "<feature id>"
 
 # ai-development-workflow
 
-The lead's own session is the **orchestrator**. Four stages — design, plan, implement, PR — are each done by a subagent and gated by a separate reviewer subagent that loops until it approves. Nobody is pinged: a question the lead cannot settle from Helm's records goes up through `helm:ask-desk` and the run waits (§5). Gate verdicts become evidence on the feature, and the feature's status is set through `harness` (`helm:harness-log`).
+The lead's own session is the **orchestrator**. Four stages — design, plan, implement, PR — are each done by a subagent and gated by a separate reviewer subagent that loops until it approves. Nobody is pinged: a question Helm's records do not settle goes through `helm:ask-desk`: the lead decides it, or asks Helm one of the exceptions and the run waits (§5). Gate verdicts become evidence on the feature, and the feature's status is set through `harness` (`helm:harness-log`).
 
 It does not know your project — your profile (§9) supplies its values, its tracker and forge tools, how a new worktree is prepared, and the project brief every worker reads. Which tests a change needs is not decided here either: that is `helm:test-policy`'s, with its own profile.
 
@@ -80,11 +80,11 @@ For PR, hold every fix until the round's verdict, then one batched push; where t
 
 > ***No profile overrides this section.*** An answer without a source is a guess sent on as fact, and the human never learns it was asked.
 
-An answer is high certainty only when you can cite it: the feature's brief and acceptance, and the ticket it names with its comments; a doc anchor in the run brief; the project's agent instructions (`AGENTS.md`, `CLAUDE.md`); a Helm record found as `helm:ask-desk` §1 searches — a principle, an `active` decision, a `qa.md` answer — or a claim in the module's dossier and domain files; an answer read from the module's outbox. A worker assumption marked `confidence: high` that contradicts none of these is accepted and logged. Everything else is a question raised through `helm:ask-desk` (§5). Write every answer's citation in run.md's answers list before relaying it. If you cannot cite, you do not have it. A decision the lead takes inside the run is recorded the way `helm:harness-log` allows a lead; one it gives the lead no row for is a question.
+An answer is high certainty only when you can cite it: the feature's brief and acceptance, and the ticket it names with its comments; a doc anchor in the run brief; the project's agent instructions (`AGENTS.md`, `CLAUDE.md`); a Helm record found as `helm:ask-desk` §1 searches — a principle, an `active` decision, a `qa.md` answer — or a claim in the module's dossier and domain files; an answer read from the module's outbox. A worker assumption marked `confidence: high` that contradicts none of these is accepted and logged. Everything else goes through `helm:ask-desk`: the lead decides and records it as `helm:ask-desk` §2b says, or asks Helm one of the exceptions (§5). Write every answer's citation in run.md's answers list before relaying it. If you cannot cite, you do not have it. A decision the lead takes inside the run is recorded the way `helm:harness-log` allows a lead; one it gives the lead no row for is a question.
 
 ## §5 Ask and wait
 
-Follow `references/protocols.md` § Ask + wait exactly: settle the question from Helm's records as `helm:ask-desk` §1 says → if nothing fits, raise it with `harness ask` as ask-desk §2b says, one question per call, the worker's assumption as the recommendation → run.md `waiting` with the Q-ids → commit the worktree and end this run's part of the tick (§7). The loop checks the module's outbox on its next tick; there is no other poll and no cron.
+Follow `references/protocols.md` § Ask + wait exactly: settle the question from Helm's records as `helm:ask-desk` §1 says → if nothing fits, decide it (ask-desk §2b) and go on, or raise one of the exceptions with `harness ask` (§2c), one question per call, the worker's assumption as the recommendation → run.md `waiting` with the Q-ids → commit the worktree and end this run's part of the tick (§7). The loop checks the module's outbox on its next tick; there is no other poll and no cron.
 
 ## §6 Completion
 

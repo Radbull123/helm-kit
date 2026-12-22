@@ -22,6 +22,7 @@ from kit.tests.helm_kit_runs import (
     CommandOutcome,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
+    InterruptedAt,
     NEXT_RELEASE,
     RELEASE_PYPROJECT,
     REPOSITORY_ROOT,
@@ -87,9 +88,15 @@ INSTALL_RECORD = r"""{
     }
   },
   "settings_values": {},
+  "ask_rules": [
+    "Bash(sh -*)",
+    "Bash(eval *)"
+  ],
   "created_settings_keys": [
     "hooks",
-    "hooks/SessionStart"
+    "hooks/SessionStart",
+    "permissions",
+    "permissions/ask"
   ],
   "created_plugin_keys": [
     "extraKnownMarketplaces",
@@ -113,7 +120,8 @@ INSTALL_RECORD = r"""{
 }
 """
 OWNER_SETTINGS = {
-    "permissions": {"allow": ["Bash(ls)"]},
+    # The first ask rule equals one the test release wires: it was the owner's first and stays theirs.
+    "permissions": {"allow": ["Bash(ls)"], "ask": ["Bash(eval *)", "Bash(git push *)"]},
     "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]},
     # The kit enables superpowers too; the owner's own entry under that name is theirs and must survive.
     "enabledPlugins": {"other@market": True, "superpowers@anthropic-plugin-directory": False},
@@ -122,6 +130,10 @@ OWNER_NOTES = {"notes.md": "mine\n"}
 MODULE_FILES = ["domain/INDEX.md", "dossier.md", "progress.md", "qa.md", "roadmap.json"]
 SEED_STANDARD_PATH = "kit/memory-seed/STANDARD.md"
 SECRET_SCAN_MARKER = "# helm-kit: memory secret scan"
+TEMPLATE_REFUSAL = (
+    'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list of objects, and '
+    'optionally "auto_compact": an object holding "hooks": event → list of objects, and "ask_rules": a list of text'
+)
 # One case: the folder that must stay as it was, the options after `install`, and the whole text expected.
 RefusedCase = tuple[Path, list[str], str]
 
@@ -213,6 +225,69 @@ def test_uninstall__when_a_folder_of_harness_cannot_be_removed__then_it_stops_sa
     assert (installed_host_project / ".harness" / "install.json").is_file()
 
 
+def run_with_read_only(read_only_file: Path, argv: list[str], environ: dict[str, str], kit: Path) -> CommandOutcome:
+    read_only_file.chmod(0o444)
+    try:
+        return run_helm_kit(argv, environ, kit)
+    finally:
+        read_only_file.chmod(0o644)
+
+
+def stopped_at_the_profile(argv: list[str], project: Path, environ: dict[str, str], kit: Path) -> CommandOutcome:
+    marketplaces_file = Path(environ["HOME"]) / ".claude-test" / "plugins" / "known_marketplaces.json"
+    return run_with_read_only(marketplaces_file, argv, environ, kit)
+
+
+def stopped_at_the_exclude_file(argv: list[str], project: Path, environ: dict[str, str], kit: Path) -> CommandOutcome:
+    return run_with_read_only(project / ".git" / "info" / "exclude", argv, environ, kit)
+
+
+def stopped_by_ctrl_c(argv: list[str], project: Path, environ: dict[str, str], kit: Path) -> CommandOutcome:
+    """The third `rev-parse --show-toplevel` of an uninstall is its first git call after the settings write."""
+    runner = InterruptedAt(environ, ("rev-parse", "--show-toplevel"), occurrence=3)
+    return run_helm_kit(argv, environ, kit, runner=runner)
+
+
+SKIPPED_AS_ROOT = pytest.mark.skipif(
+    os.geteuid() == 0, reason="root writes whatever the mode, so nothing is read-only"
+)
+
+
+# Red when the record on disk still lists entries that the stopped run already took out of the settings file.
+@pytest.mark.parametrize(
+    ("stopped_run", "named_in_the_outcome"),
+    [
+        pytest.param(stopped_at_the_profile, "known_marketplaces.json", marks=SKIPPED_AS_ROOT),
+        pytest.param(stopped_at_the_exclude_file, "info/exclude", marks=SKIPPED_AS_ROOT),
+        pytest.param(stopped_by_ctrl_c, "was cancelled part-way"),
+    ],
+    ids=["a later step fails", "the exclude file cannot be written", "Ctrl-C after the settings write"],
+)
+def test_uninstall__when_run_again_after_stopping_part_way__then_the_owners_copies_of_the_kits_entries_stay(
+    installed_host_project, released_kit, install_environ, stopped_run, named_in_the_outcome
+):
+    settings_file = installed_host_project / ".claude" / "settings.local.json"
+    settings = json.loads(settings_file.read_text())
+    # The owner asks about one of the kit's rules, and runs one of its hook groups, on their own account too.
+    owners_rule, owners_group = "Bash(eval *)", settings["hooks"]["SessionStart"][0]
+    settings["permissions"]["ask"].append(owners_rule)
+    settings["hooks"]["SessionStart"].append(owners_group)
+    settings_file.write_text(json.dumps(settings, indent=2) + "\n")
+    owners_only = {"hooks": {"SessionStart": [owners_group]}, "permissions": {"ask": [owners_rule]}}
+
+    def settings_left() -> object:
+        # A file the kit created is removed once it is empty, so no file means the owner's entries went too.
+        return json.loads(settings_file.read_text()) if settings_file.is_file() else {}
+
+    uninstall_command = ["uninstall", "--project", str(installed_host_project)]
+    first_run = stopped_run(uninstall_command, installed_host_project, install_environ, released_kit)
+    assert first_run.exit_code == 1 and named_in_the_outcome in first_run.text, first_run.text
+    assert settings_left() == owners_only  # the kit's entries are out, so the run did get past its settings write
+    second_run = run_helm_kit(uninstall_command, install_environ, released_kit)
+    assert second_run.exit_code == 0, second_run.text
+    assert settings_left() == owners_only
+
+
 def no_memory(project: Path, environ: dict[str, str]) -> None:
     pass
 
@@ -245,6 +320,21 @@ def test_install__when_a_step_fails__then_the_project_is_as_it_was(
     assert "is as it was before the install" in outcome.text
     assert project_files(host_project) == before
     assert "helm" not in profile_marketplaces(install_environ)
+
+
+@SKIPPED_AS_ROOT
+def test_install__when_the_project_folder_cannot_be_written__then_it_says_the_folder_is_as_it_was(
+    host_project, released_kit, install_environ
+):
+    before = project_files(host_project)
+    host_project.chmod(0o555)
+    try:
+        outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
+    finally:
+        host_project.chmod(0o755)
+    assert outcome.exit_code == 1, outcome.text
+    assert outcome.text.splitlines()[-1] == f"{host_project} is as it was before the install", outcome.text
+    assert project_files(host_project) == before
 
 
 class SettingsFileBecomesAFolder(ToolRunner):
@@ -700,18 +790,9 @@ def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_i
             (),
             "release v2026.01.01.2: .claude-plugin/plugin.json names the plugin None, not 'helm'",
         ),
-        (
-            {"kit/wiring.template.json": '{"hooks": {}, "extra": 1}\n'},
-            (),
-            'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list of objects, and '
-            'optionally "auto_compact": an object holding "hooks": event → list of objects',
-        ),
-        (
-            {"kit/wiring.template.json": '{"hooks": {"Stop": ["not a hook group"]}}\n'},
-            (),
-            'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list of objects, and '
-            'optionally "auto_compact": an object holding "hooks": event → list of objects',
-        ),
+        ({"kit/wiring.template.json": '{"hooks": {}, "extra": 1}\n'}, (), TEMPLATE_REFUSAL),
+        ({"kit/wiring.template.json": '{"hooks": {"Stop": ["not a hook group"]}}\n'}, (), TEMPLATE_REFUSAL),
+        ({"kit/wiring.template.json": '{"hooks": {}, "ask_rules": "Bash(sh)"}\n'}, (), TEMPLATE_REFUSAL),
         (
             {"kit/wiring.template.json": "{not json\n"},
             (),
@@ -749,6 +830,7 @@ def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_i
         "the manifest is not an object",
         "the template holds another key",
         "a hook group of the template is not an object",
+        "the ask rules are not a list",
         "the template is not JSON",
         "no pyproject.toml",
         "no group list",
