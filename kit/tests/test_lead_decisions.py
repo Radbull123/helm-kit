@@ -57,7 +57,7 @@ def lead_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
 def decide(author: str, *extra: str, modules: str = MODULE, category: str = "process") -> list[str]:
     return [
         "decide", modules, "--decided-by", author, "--category", category, "--statement", "We keep one queue.",
-        "--why", "one reader is enough", *extra,
+        "--why", "one reader is enough", "--bottom-line", "We keep one queue.", *extra,
     ]
 
 

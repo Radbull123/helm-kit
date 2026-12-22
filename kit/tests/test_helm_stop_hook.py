@@ -26,7 +26,7 @@ STOP_HOOK = "helm_stop.py"
 BLOCK_EXIT = 2
 FIRST_QUESTION = f"Q-{MODULE}-0001"
 SECOND_QUESTION = f"Q-{MODULE}-0002"
-ASK_FLAGS = ["--priority", "P1", "--category", "product", "--why", "the team cannot pick"]
+ASK_FLAGS = ["--priority", "P1", "--category", "product", "--why", "the team cannot pick", "--bottom-line", "The team cannot pick a format."]
 
 
 class Correction(NamedTuple):
@@ -57,7 +57,7 @@ class HelmSession:
     def decide(self, question_id: str, *correction: str) -> str:
         arguments = [
             "decide", MODULE, "--decided-by", OWNER, "--category", "product", "--question", question_id,
-            "--statement", "CSV ships first.", "--why", "the owner answered", *correction,
+            "--statement", "CSV ships first.", "--why", "the owner answered", "--bottom-line", "CSV ships first.", *correction,
         ]
         printed = self.harness(*arguments)
         call_id = f"call-{len(self.entries)}"

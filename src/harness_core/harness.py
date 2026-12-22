@@ -22,8 +22,12 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext, supp
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
+from enum import Enum
 from functools import cached_property
 from pathlib import Path
+from typing import NamedTuple
+
+from harness_core.short_text import BOTTOM_LINE_RULE, fitted_short_text, folded, short_text_problem, with_sentence_end
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = HARNESS_ROOT.parent
@@ -101,7 +105,11 @@ MEMORY_FOLDER_NAME = PROJECT.memory_folder
 # The hooks read the same variables in the same order, so one variable points both at a dry-run clone.
 MEMORY_DIR_ENV = MEMORY_ROOT_ENV
 MEMORY_ENV_NAMES = (MEMORY_ROOT_ENV, PROJECT.memory_env_fallback) if PROJECT.memory_env_fallback else (MEMORY_ROOT_ENV,)
-STANDARD_VERSION = "1.0"
+# The STANDARD version whose migration retired the old forms; the version a memory follows now is Memory.standard_label's.
+MIGRATION_STANDARD_VERSION = "1.0"
+STANDARD_FILE_NAME = "STANDARD.md"
+STANDARD_VERSION_TEXT = re.compile(r"[0-9]+\.[0-9]+")
+UNKNOWN_STANDARD_LABEL = f"STANDARD version unknown: no schema_version MAJOR.MINOR could be read from {MEMORY_FOLDER_NAME}/{STANDARD_FILE_NAME}"
 LOCK_FILE_NAME = ".lock"
 # The migration commit adds this empty file; doctor compares roadmap items with that commit.
 MIGRATION_MARKER = "archive/.migrated"
@@ -254,6 +262,8 @@ LINE_BREAK_PATTERN = re.compile(r"\r\n|\r|\n")
 BRIEF_POINTER_PATTERN = re.compile(r"modules/([^/#]+)/domain/([^/#]+\.md)#([^#]+)")
 BRIEF_FIELD = "brief"
 BRIEF_HELP = "a brief in modules/<m>/domain/: <file>.md, <file>.md#<this record's id> or the full path; none clears it; needs no decision"
+BOTTOM_LINE_FIELD = "bottom_line"
+BOTTOM_LINE_HELP = f"the record's bottom line: {BOTTOM_LINE_RULE.form}; required on a new record; an update needs no decision"
 # A K-id or a range of them in a domain INDEX row: "K-nnn", "K-nnn–K-mmm", "K-nnn…K-mmm".
 CLAIM_RANGE_SEPARATOR = r"(?:–|…|—|\.\.\.|-)"
 CLAIM_SPAN = rf"K-[0-9]+(?:{CLAIM_RANGE_SEPARATOR}K-[0-9]+)?"
@@ -401,6 +411,12 @@ DECISION_TAG_SECTION = "Decision"
 OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
 BOLD_MARKER = "**"
 OPTION_BULLET = re.compile(r"^- (?:\*\*)?([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
+OPTION_LABEL = re.compile(r"([A-Z])(?:[.:]|,(?=\s|$))[ \t]*")  # an option's letter opening a text: "A: ..." or "A.Count", never "A,B"
+APPROVED_LEAD = "{owner} approved: "
+APPROVED_OPTION_LEAD = "{owner} approved option {letter}: "
+CHOSEN_OPTION_LEAD = "{owner} chose option {letter}: "
+# The lead of a bottom line made from the owner's own words, by his choice; none ends in a full stop, so his words stay in the first sentence.
+OWN_WORDS_LEADS = {"answer": "{owner} answered: ", "no": "{owner} said no: ", "clarify": "{owner} narrowed it: "}
 ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
 TAGGED_RECORD_ID_PATTERNS = (QUESTION_ID_PATTERN, ESCALATION_ID_PATTERN, DECISION_ID_PATTERN)  # the records a rec tag governs, in the order `find_tagged_record` looks them up
 OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"
@@ -1139,6 +1155,15 @@ class Memory:
     def relative(self, path: Path) -> str:
         return str(path.relative_to(self.root))
 
+    def standard_label(self) -> str:
+        """The version this memory's own STANDARD.md names; a view says it is unknown rather than fail or guess."""
+        try:
+            version = read_record(self.root / STANDARD_FILE_NAME).fields.get("schema_version")
+        except (OSError, ValueError):
+            return UNKNOWN_STANDARD_LABEL
+        is_version = isinstance(version, str) and STANDARD_VERSION_TEXT.fullmatch(version)
+        return f"STANDARD v{version}" if is_version else UNKNOWN_STANDARD_LABEL
+
     def lock(self) -> AbstractContextManager[None]:
         return ledger_lock(self.root)
 
@@ -1294,8 +1319,10 @@ REQUIRED_VALUES = {
 }
 
 
-def envelope(record_id: str | None, provenance: str, why: str | None = None, source: str | None = None, meeting: str | None = None) -> dict:
-    """The §5 envelope a new record starts with; why, source and meeting only when given."""
+def envelope(
+    record_id: str | None, provenance: str, why: str | None = None, source: str | None = None, meeting: str | None = None, bottom_line: str | None = None,
+) -> dict:
+    """The §5 envelope a new record starts with; why, source, meeting and bottom_line only when given."""
     fields: dict = {"id": record_id} if record_id else {}
     fields.update({"recorded_at": utc_now(), "recorded_by": default_author(), "provenance": provenance})
     if why and why.strip():
@@ -1305,6 +1332,8 @@ def envelope(record_id: str | None, provenance: str, why: str | None = None, sou
     if meeting:
         fields["meeting"] = meeting
     fields["legacy_ids"] = []
+    if bottom_line:
+        fields[BOTTOM_LINE_FIELD] = bottom_line
     return fields
 
 
@@ -1409,13 +1438,13 @@ def lead_decision(args: argparse.Namespace, modules: list[str], old_decisions: l
 
 
 def ask_hint(module: str, category: str) -> str:
-    """A `harness ask` command that runs as printed once the question text replaces the ellipsis."""
-    return f"harness ask {module} --question … --category {category} --priority P1"
+    """A `harness ask` command that runs as printed once the question text and the --bottom-line replace the ellipses."""
+    return f"harness ask {module} --question … --category {category} --priority P1 --bottom-line …"
 
 
 def escalate_hint(module: str, question_id: str | None, reason: str = "…") -> str:
-    """A `harness escalate` command that runs as printed once the title and recommendation replace the ellipses."""
-    return f"harness escalate {module} --question {question_id or '<Q-…>'} --reason {reason} --title … --recommendation …"
+    """A `harness escalate` command that runs as printed once the title, recommendation and --bottom-line replace the ellipses."""
+    return f"harness escalate {module} --question {question_id or '<Q-…>'} --reason {reason} --title … --recommendation … --bottom-line …"
 
 
 def with_article(word: str) -> str:
@@ -1493,13 +1522,15 @@ def owner_only_subject(question: RecordFile) -> str | None:
 
 
 def owner_only_bar(memory: Memory, question: RecordFile, for_default: bool = False) -> str | None:
-    """The learning rule, part 3, failing closed: why only the owner may settle this question, or None; the bare owner-only tag bars a default only."""
+    """The learning rule, part 3, failing closed: why only the owner may settle this question, or None; the bare owner-only tag and category money bar a default only."""
     zone = zone_of(question.fields)
     if zone:
         return f"is in the {zone} zone"
     tags = normalised_tags(question.fields)
     if for_default and OWNER_ONLY_TAG in tags:
         return f"is tagged {OWNER_ONLY_TAG} (a STANDARD, settings.json or CLAUDE.md change, or a live cutover)"
+    if for_default and question.fields.get("category") == "money":
+        return "is a money question (category: money)"
     if question.fields.get("kind") == AUTHORIZATION_KIND:
         return f"asks for an authorization (kind: {AUTHORIZATION_KIND})"
     if TASTE_TAG in tags:
@@ -1661,7 +1692,7 @@ def is_default_author(author: str) -> bool:
 
 
 def refuse_owner_only_lead_answer(memory: Memory, question: RecordFile, refused_write: str = "Helm's own or a default answer", for_default: bool = False) -> None:
-    """Helm's own answer meets the same part 3 limits as an inferred one, a default the bare owner-only tag too; a default decision meets them at decide."""
+    """Helm's own answer meets the same part 3 limits as an inferred one, a default the bare owner-only tag and money too; a default decision meets them at decide."""
     bar = owner_only_bar(memory, question, for_default)
     if bar:
         raise refuse(
@@ -1697,7 +1728,7 @@ def refuse_without_sweep(memory: Memory, question: RecordFile) -> None:
     if not swept:
         raise refuse(
             f"module {team} has no pass evidence for the sweep, so a P2/P3 default is refused; record it first: "
-            f'harness evidence {team} --criterion "{SWEEP_CRITERION}" --checker … --artifact-rev … --result pass --ref …'
+            f'harness evidence {team} --criterion "{SWEEP_CRITERION}" --checker … --artifact-rev … --result pass --ref … --bottom-line …'
         )
 
 
@@ -1807,7 +1838,7 @@ def refuse_product_override(authority: DecisionAuthority, old_decisions: list[tu
             raise refuse(
                 f"{old.record_id} is {old_by}'s decision ({one_line(old.section('Decision'))}); {decided_by} never supersedes or revokes it: "
                 f"a conflict between product deciders goes to {OWNER_NAME}. Ask them: harness ask {module} "
-                f"--question \"{old.record_id} ({old_by}) or {decided_by}: {one_line(statement)}?\" --category {old_category or 'priority'} --priority P1"
+                f"--question \"{old.record_id} ({old_by}) or {decided_by}: {one_line(statement)}?\" --category {old_category or 'priority'} --priority P1 --bottom-line …"
             )
         if not old.record_id.startswith(f"{PRODUCT_PREFIX}-") and old_category not in PRODUCT_CATEGORIES:
             raise refuse(
@@ -1873,6 +1904,40 @@ def require_meeting(meeting: str | None) -> None:
     problem = meeting_problem(meeting)
     if problem:
         raise refuse(f"--{problem}, for example <meeting dump>/transcript.md#00:47:18")
+
+
+class BottomLineNeed(Enum):
+    """Whether a write must, may or must not carry --bottom-line: a new record must, an update may, a write that keeps none must not."""
+
+    REQUIRED = "required"
+    OPTIONAL = "optional"
+    NOT_TAKEN = "not taken"
+
+
+def bottom_line_need(args: argparse.Namespace) -> BottomLineNeed:
+    if args.command == "ask":
+        return BottomLineNeed.OPTIONAL if args.question_id else BottomLineNeed.REQUIRED
+    if args.command == "feature":
+        return BottomLineNeed.REQUIRED if args.add else BottomLineNeed.OPTIONAL
+    if args.command == "verdict" and parse_verdict(args.decision, args.words).word == OK_VERDICT:
+        return BottomLineNeed.NOT_TAKEN
+    return BottomLineNeed.REQUIRED
+
+
+def refuse_or_fold_bottom_line(args: argparse.Namespace) -> None:
+    """Checked once, before the memory is locked or read, so no record is written without a bottom line that fits; the folded text is what every builder stores."""
+    if not hasattr(args, BOTTOM_LINE_FIELD):
+        return
+    need = bottom_line_need(args)
+    if need is BottomLineNeed.NOT_TAKEN:
+        if args.bottom_line is not None:
+            raise refuse(f"{ok_takes_no(['--bottom-line'])}; drop it")
+        return
+    problem = short_text_problem(args.bottom_line, BOTTOM_LINE_RULE, required=need is BottomLineNeed.REQUIRED)
+    if problem:
+        raise refuse(problem)
+    if args.bottom_line is not None:
+        args.bottom_line = folded(args.bottom_line)
 
 
 def author_provenance(author: str, requested: str | None) -> str:
@@ -2189,7 +2254,7 @@ def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace)
         refuse_outside_product_scope(memory, question, args.decided_by, modules[0])
     scope = args.scope or ("cross-module" if len(modules) > 1 else "module")
     decision_id = memory.next_id(authority.prefix, [memory.decisions_dir])
-    fields = envelope(decision_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(decision_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     fields.update({
         "question": args.question,
         "modules": modules,
@@ -2340,7 +2405,7 @@ def build_recategorisation(memory: Memory, args: argparse.Namespace) -> RecordWr
     approval = memory.decision(approval_ids[0]) if approval_ids else None
     provenance = (approval.fields.get("provenance") if approval else old_fields.get("provenance")) or DEFAULT_PROVENANCE
     decision_id = memory.next_id(authority.prefix, [memory.decisions_dir])
-    fields = envelope(decision_id, provenance, args.why, old_fields.get("source"), old_fields.get("meeting"))
+    fields = envelope(decision_id, provenance, args.why, old_fields.get("source"), old_fields.get("meeting"), bottom_line=args.bottom_line)
     fields.update({key: old_fields.get(key) for key in RECORD_SCHEMAS["decision"].fields})
     fields.update({"category": args.category, "status": authority.status, "supersedes": [old.record_id], "superseded_by": []})
     if approval_ids:
@@ -2437,7 +2502,7 @@ def build_question(memory: Memory, module: str, args: argparse.Namespace) -> Rec
     links = feature_links(memory, module, args.blocks, args.feature)
     question_id = memory.next_id(f"Q-{module}", memory.question_dirs)
     provenance = author_provenance(default_author(), args.provenance)
-    fields = envelope(question_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(question_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     fields.update({
         "from": module,
         "to": args.to or QUESTION_DEFAULTS["to"],
@@ -2528,6 +2593,8 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
     fields.update({flag: getattr(args, flag) for flag in QUESTION_METADATA_FLAGS if getattr(args, flag)})
     if args.brief is not None:
         set_optional(fields, BRIEF_FIELD, stored_brief(memory, module, question_id, args.brief))
+    if args.bottom_line is not None:
+        fields[BOTTOM_LINE_FIELD] = args.bottom_line
     if args.tags is not None:
         if PRECEDENT_OK_TAG not in normalised_tags(question.fields):
             refuse_precedent_ok_without_why(comma_list(args.tags), args.why)
@@ -2704,7 +2771,10 @@ def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
         refuse_invalid_inferred_answer(memory, question, args)
         refuse_inferred_owner_word(memory, question)
     elif lead_answer and not args.partial and held_reason is None:
-        refuse_owner_only_lead_answer(memory, question, for_default=is_default_author(args.answered_by))
+        if is_default_author(args.answered_by):
+            refuse_owner_only_lead_answer(memory, question, "a default answer", for_default=True)
+        else:
+            refuse_owner_only_lead_answer(memory, question)
     held_by = question.fields.get(LEAD_ANSWER_FIELD)
     if held_by and not args.partial and args.answered_by != OWNER:
         raise refuse(f"{args.question} holds the lead answer {held_by} and waits for {OWNER_NAME}; only {OWNER_NAME} settles it, so {args.answered_by}'s answer is refused (a --partial note is fine)")
@@ -2869,7 +2939,7 @@ def build_escalation(memory: Memory, modules: list[str], args: argparse.Namespac
     require_claimed(memory, question)
     escalation_id = memory.next_id("E", [memory.escalations_dir])
     provenance = author_provenance(default_author(), args.provenance)
-    fields = envelope(escalation_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(escalation_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     fields.update({"question": args.question, "desk": args.desk, "modules": modules, "blocking": comma_list(args.blocking) or modules, "reason": args.reason, "status": "open", "decision": None})
     refuse_invalid("escalation", fields, f"escalations/{escalation_id}.md")
     sections = [
@@ -2916,7 +2986,7 @@ def build_action(memory: Memory, module: str, args: argparse.Namespace) -> Recor
     actions_dir = memory.module_dir(module) / "actions"
     action_id = memory.next_id(f"A-{module}", [actions_dir])
     provenance = args.provenance or DEFAULT_PROVENANCE
-    fields = envelope(action_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(action_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     if args.id:
         previous_path = actions_dir / f"{args.id}.md"
         if not previous_path.exists():
@@ -2951,7 +3021,7 @@ def build_evidence(memory: Memory, module: str, args: argparse.Namespace) -> Rec
     evidence_dir = memory.module_dir(module) / "evidence"
     evidence_id = memory.next_id(f"EV-{module}", [evidence_dir])
     provenance = args.provenance or DEFAULT_PROVENANCE
-    fields = envelope(evidence_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(evidence_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     fields.update({
         "criterion": args.criterion,
         "feature": feature_value(feature_ids),
@@ -3257,9 +3327,10 @@ class FeatureChange:
     remove_labels: list[str] = field(default_factory=list)
     severity: str | None = None
     brief: str | None = None
+    bottom_line: str | None = None
 
     def names_a_change(self) -> bool:
-        return any(value is not None for value in (self.status, self.priority, self.passes_review, self.severity, self.brief)) or bool(self.add_labels or self.remove_labels)
+        return any(value is not None for value in (self.status, self.priority, self.passes_review, self.severity, self.brief, self.bottom_line)) or bool(self.add_labels or self.remove_labels)
 
 
 def stored_severity(word: str | None) -> str | None:
@@ -3311,6 +3382,8 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
         change_optional_field(feature, changes, "severity", feature.get("severity"), stored_severity(requested.severity))
     if requested.brief is not None:
         change_optional_field(feature, changes, BRIEF_FIELD, feature.get(BRIEF_FIELD), stored_brief(memory, module, feature_id, requested.brief))
+    if requested.bottom_line is not None:
+        change_optional_field(feature, changes, BOTTOM_LINE_FIELD, feature.get(BOTTOM_LINE_FIELD), requested.bottom_line)
     if not changes:
         raise refuse(f"nothing to change in {feature_id}")
     if requested.status == "done":
@@ -3338,6 +3411,7 @@ class NewFeature:
     labels: list[str] = field(default_factory=list)
     severity: str | None = None
     brief: str | None = None
+    bottom_line: str | None = None
 
 
 def acceptance_item_id(item: str) -> str:
@@ -3459,6 +3533,7 @@ def build_feature_addition(memory: Memory, module: str, requested_id: str, new: 
     set_optional(feature, "labels", new.labels)
     set_optional(feature, "severity", stored_severity(new.severity))
     set_optional(feature, BRIEF_FIELD, stored_brief(memory, module, feature_id, new.brief) if new.brief is not None else None)
+    set_optional(feature, BOTTOM_LINE_FIELD, new.bottom_line)
     roadmap.data.setdefault("features", []).append(feature)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=f"add: {title}", record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
@@ -3976,7 +4051,7 @@ def refuse_uncommitted_prose(memory: Memory, paths: list[Path], states: dict[Pat
 
 def build_claim(memory: Memory, module: str, args: argparse.Namespace) -> RecordWrite:
     if not args.topic:
-        raise refuse(f"claims live in topic files since STANDARD v{STANDARD_VERSION}. Use: harness learn {module} --topic <file> --claim … --source …")
+        raise refuse(f"claims live in topic files since STANDARD v{MIGRATION_STANDARD_VERSION}. Use: harness learn {module} --topic <file> --claim … --source …")
     domain = memory.module_dir(module) / "domain"
     if Path(args.topic).name != args.topic or args.topic == "INDEX.md":
         raise refuse(f"--topic must name a topic file inside modules/{module}/domain/, not {args.topic!r}")
@@ -4175,7 +4250,7 @@ def render_status(memory: Memory, module: str, reminder: str | None = None) -> s
         f"# Module: {module}",
         "",
         *([reminder, ""] if reminder else []),
-        f"Generated {utc_now()} from {MEMORY_FOLDER_NAME}/modules/{module}/. STANDARD v{STANDARD_VERSION}.",
+        f"Generated {utc_now()} from {MEMORY_FOLDER_NAME}/modules/{module}/. {memory.standard_label()}.",
         "",
         "## Where we are",
         "",
@@ -5364,9 +5439,14 @@ class CorrectionFields:
     revisit_when: str | None
 
 
+def ok_takes_no(flags: list[str]) -> str:
+    """`verdict ok` writes no new decision, so a flag meant for one is refused and not silently dropped."""
+    return f"`{OK_VERDICT}` writes no new decision, so it takes no {' or '.join(flags)}"
+
+
 def refuse_flags_on_ok(decision_id: str, args: argparse.Namespace) -> None:
     if args.category or args.revisit_when:
-        raise refuse(f"`{OK_VERDICT}` writes no new decision, so it takes no --category or --revisit-when; a category changes only with harness recategorise {decision_id} --category <c>")
+        raise refuse(f"{ok_takes_no(['--category', '--revisit-when'])}; a category changes only with harness recategorise {decision_id} --category <c>")
 
 
 def corrected_category(old: RecordFile, form: str, args: argparse.Namespace) -> str:
@@ -5412,6 +5492,7 @@ def correction_arguments(old: RecordFile, verdict: Verdict, digest_file: str, ar
         "--tags": ",".join(zone_tags),
         "--revisit-when": corrected.revisit_when,
         "--why": args.why,
+        "--bottom-line": args.bottom_line,
     }
     decide_argv = [
         "decide", ",".join(fields.get("modules") or [HELM_MODULE]), f"--statement={verdict.text}", f"--decided-by={OWNER}", f"--category={corrected.category}",
@@ -5804,15 +5885,43 @@ def lettered_options(record: RecordFile) -> dict[str, str]:
     if section_name is None:
         return {}
     section = HTML_COMMENT.sub("", record.section(section_name))  # a commented-out option is no option
-    return {bullet.group(1): option_text(bullet) for bullet in OPTION_BULLET.finditer(section)}
+    return {bullet.group(1): unmarked_option(bullet.group(0)) for bullet in OPTION_BULLET.finditer(section)}
 
 
-def option_text(bullet: re.Match[str]) -> str:
-    """One option as a decision carries it: on one line, without its bullet or the bold around its label."""
-    text = bullet.group(0).removeprefix("- ")
-    if text.startswith(BOLD_MARKER):
-        text = text.removeprefix(BOLD_MARKER).replace(BOLD_MARKER, "", 1)
-    return one_line(text)
+class LabelledOption(NamedTuple):
+    """A choice's option letter, when it starts with one, and its own words."""
+
+    letter: str | None
+    words: str
+
+
+def unmarked_option(text: str) -> str:
+    """An option on one line, without its bullet or the bold around its label, as a decision carries it."""
+    unmarked = text.strip().removeprefix("- ")
+    if unmarked.startswith(BOLD_MARKER):
+        unmarked = unmarked.removeprefix(BOLD_MARKER).replace(BOLD_MARKER, "", 1)
+    return one_line(unmarked)
+
+
+def labelled_option(text: str) -> LabelledOption:
+    unmarked = unmarked_option(text)
+    label = OPTION_LABEL.match(unmarked)
+    return LabelledOption(label.group(1), unmarked[label.end():]) if label else LabelledOption(None, unmarked)
+
+
+NO_OPTION = LabelledOption(None, "")
+
+
+def owner_bottom_line(request: OwnerRequest, chosen: LabelledOption = NO_OPTION) -> str:
+    """The pane sends no bottom line, so the owner's D-T gets one made from what he chose: his choice is the verdict.
+    `chosen` is what he approved or picked by letter; the letter goes into the lead, so fitting never leaves a bare "chose A." behind."""
+    if request.choice == "approve":
+        lead, words = APPROVED_OPTION_LEAD if chosen.letter else APPROVED_LEAD, chosen.words
+    elif chosen.letter:
+        lead, words = CHOSEN_OPTION_LEAD, chosen.words
+    else:
+        lead, words = OWN_WORDS_LEADS[request.choice], request.words
+    return fitted_short_text(lead.format(owner=OWNER_NAME, letter=chosen.letter), words, BOTTOM_LINE_RULE)
 
 
 def chosen_option(memory: Memory, request: OwnerRequest, question_id: str, bound: GoverningTag) -> str:
@@ -5825,6 +5934,17 @@ def chosen_option(memory: Memory, request: OwnerRequest, question_id: str, bound
         return options[option_key]
     offered = f"it offers {', '.join(options)}: answer with one of those letters, or in words" if options else "it offers no lettered option: answer in words"
     raise refuse(f"the letter {request.words} names no option of {bound.named_with(question_id)}; {offered}")
+
+
+def approved_choice(memory: Memory, bound: GoverningTag) -> LabelledOption:
+    """What `approve` approved. A recommendation that opens with an option's letter often gives only a reason, so that
+    option's own text goes before it; any other opening names no option, and the recommendation stands whole."""
+    recommendation = labelled_option(bound.section)
+    options = lettered_options(tagged_record(memory, bound.bound_id))
+    if recommendation.letter not in options:
+        return LabelledOption(None, unmarked_option(bound.section))
+    option_words = labelled_option(options[recommendation.letter]).words
+    return LabelledOption(recommendation.letter, f"{with_sentence_end(option_words)} {recommendation.words}")
 
 
 def owner_statement(request: OwnerRequest, question_id: str, bound: GoverningTag, option: str = "") -> str:
@@ -5888,10 +6008,13 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
         if held_statement not in {one_line(statement), one_line(owner_statement(request, question.record_id, bound))}:
             raise refuse(f"{resumed.record_id} was written from the control plane for {question.record_id} with other words; tell Helm before answering again")
         statement = held_statement  # the stopped run's statement, as its D-T holds it on one line
+    chosen = approved_choice(memory, bound) if request.choice == "approve" else labelled_option(option)
+    bottom_line = owner_bottom_line(request, chosen)
     plan = OwnerPlan([], statement, request.words or OK_VERDICT, source, echo_subject, decision_id=resumed.record_id if resumed else None)
     decide = owner_arguments(
         "decide", team, f"--statement={statement}", f"--decided-by={OWNER}", f"--category={category}", f"--question={question.record_id}",
         f"--context={OWNER_NAME}'s own answer in the control plane on {bound.bound_id} ({request.rec_tag}).", f"--source={source}", f"--why={PANE_WHY}",
+        f"--bottom-line={bottom_line}",
     )
     first_steps = [] if resumed else [*claim_step(memory, question), OwnerStep("decide", lambda: build_decision(memory, [team], decide))]
     plan.steps = [*first_steps, answer_step(memory, question, team, plan)]
@@ -5919,7 +6042,8 @@ def plan_owner_verdict(memory: Memory, request: OwnerRequest, source: str) -> Ow
     if request.choice != OK_VERDICT and not decision.fields.get("category"):
         raise refuse(f"{request.record_id} has no category; give this verdict in Helm's chat; it needs a category")
     verdict_words = OK_VERDICT if request.choice == OK_VERDICT else f"{request.choice}: {request.words}"
-    verdict = owner_arguments("verdict", request.record_id, verdict_words, f"--source={source}", f"--why={PANE_WHY}")
+    bottom_line_flags = [] if request.choice == OK_VERDICT else [f"--bottom-line={owner_bottom_line(request)}"]  # `ok` writes no D-T
+    verdict = owner_arguments("verdict", request.record_id, verdict_words, f"--source={source}", f"--why={PANE_WHY}", *bottom_line_flags)
     held_ids = [question.record_id for question in held_defaults(memory, request.record_id)]
     plan = OwnerPlan([OwnerStep("verdict", lambda: build_verdict(memory, request.record_id, verdict.words, verdict))], verdict_words if request.choice == OK_VERDICT else request.words, "", source, request.record_id)
     if request.choice == OK_VERDICT:
@@ -7724,20 +7848,20 @@ def refuse_old_answer_form(memory: Memory, first: str, second: str | None) -> No
     legacy_key = f"{first}/{second}" if second else None
     new_id = next((question.record_id for question in memory.questions() if legacy_key and legacy_key in as_list(question.fields.get("legacy_ids"))), None)
     found = f" ({legacy_key} is now {new_id})" if new_id else " (the old id is in the question's legacy_ids)"
-    raise refuse(f"{first!r} is not a question id; questions have team ids since STANDARD v{STANDARD_VERSION}{found}. {hint}")
+    raise refuse(f"{first!r} is not a question id; questions have team ids since STANDARD v{MIGRATION_STANDARD_VERSION}{found}. {hint}")
 
 
 def refuse_step(memory: Memory, task_name: str, step_id: str) -> None:
     home = memory.legacy_home(task_name)
     feature_id = memory.legacy_feature(home.module, f"{task_name}/{step_id}") if home else None
     if home and feature_id:
-        raise refuse(f"steps became features in v{STANDARD_VERSION}: {task_name}/{step_id} is {feature_id}. Use: harness feature {home.module} {feature_id} --status …")
-    raise refuse(f"steps became features in modules/<module>/roadmap.json in v{STANDARD_VERSION}. Use: harness feature <module> <feature-id> --status …")
+        raise refuse(f"steps became features in v{MIGRATION_STANDARD_VERSION}: {task_name}/{step_id} is {feature_id}. Use: harness feature {home.module} {feature_id} --status …")
+    raise refuse(f"steps became features in modules/<module>/roadmap.json in v{MIGRATION_STANDARD_VERSION}. Use: harness feature <module> <feature-id> --status …")
 
 
 def refuse_task_command() -> None:
     raise refuse(
-        f"tasks are gone since STANDARD v{STANDARD_VERSION}: an iteration lives in modules/<module>/roadmap.json; add a new iteration or feature directly (STANDARD §3), "
+        f"tasks are gone since STANDARD v{MIGRATION_STANDARD_VERSION}: an iteration lives in modules/<module>/roadmap.json; add a new iteration or feature directly (STANDARD §3), "
         "and harness evidence sets artifact_rev"
     )
 
@@ -7752,7 +7876,7 @@ def parse_bool(raw_value: str) -> bool:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="harness", description=f"Shared agent harness for the {WORKSPACE_ROOT.name} workspace (STANDARD v{STANDARD_VERSION} records in {MEMORY_FOLDER_NAME})")
+    parser = argparse.ArgumentParser(prog="harness", description=f"Shared agent harness for the {WORKSPACE_ROOT.name} workspace (records in {MEMORY_FOLDER_NAME}; {Memory.current().standard_label()})")
     commands = parser.add_subparsers(dest="command", required=True)
     why_option = argparse.ArgumentParser(add_help=False)
     why_option.add_argument("--why", help="1-2 sentences: why this record, and in what scope; stored as `why` and used as the memory commit message body")
@@ -7760,6 +7884,8 @@ def build_parser() -> argparse.ArgumentParser:
     record_options.add_argument("--source", help="where it came from: chat and date, meeting timestamp, file, PR")
     record_options.add_argument("--provenance", choices=PROVENANCES)
     record_options.add_argument("--meeting", help=f"optional: the meeting moment this record comes from, {MEETING_FORMAT}")
+    bottom_line_option = argparse.ArgumentParser(add_help=False)
+    bottom_line_option.add_argument("--bottom-line", help=BOTTOM_LINE_HELP)
 
     status_cmd = commands.add_parser("status", help="print a module's view: roadmap, open questions, outbox, decisions, actions")
     status_cmd.add_argument("module")
@@ -7774,7 +7900,7 @@ def build_parser() -> argparse.ArgumentParser:
     handoff_cmd = commands.add_parser("handoff", help="print the module view and the progress-block reminder; writes nothing")
     handoff_cmd.add_argument("module")
 
-    decide_cmd = commands.add_parser("decide", parents=[record_options], help="write decisions/D-….md and its INDEX row")
+    decide_cmd = commands.add_parser("decide", parents=[record_options, bottom_line_option], help="write decisions/D-….md and its INDEX row")
     decide_cmd.add_argument("modules", help="module, or comma-separated modules")
     decide_cmd.add_argument("--statement", required=True, help="the Decision section, 1-2 sentences")
     decide_cmd.add_argument("--decided-by", required=True, help=DECIDED_BY_HELP)
@@ -7793,7 +7919,7 @@ def build_parser() -> argparse.ArgumentParser:
     decide_cmd.add_argument("--revokes", help="comma-separated decision ids this one revokes")
     decide_cmd.add_argument("--revisit-when", help="required with --category risk-accepted")
 
-    recategorise_cmd = commands.add_parser("recategorise", parents=[why_option], help="set a decision's category: a new decision by the same author, same text, superseding the old one")
+    recategorise_cmd = commands.add_parser("recategorise", parents=[why_option, bottom_line_option], help="set a decision's category: a new decision by the same author, same text, superseding the old one")
     recategorise_cmd.add_argument("decision", help="the D-… whose category changes")
     recategorise_cmd.add_argument("--category", required=True, help=f"the new category: one of {', '.join(CATEGORIES)}")
     recategorise_cmd.add_argument(
@@ -7802,12 +7928,12 @@ def build_parser() -> argparse.ArgumentParser:
         "for a D-P, comma-separated, both that D-T and the person's own D-P so tagged",
     )
 
-    ask_cmd = commands.add_parser("ask", parents=[record_options], help="write inbox/helm/Q-<team>-nnnn.md; the CLI assigns the id")
+    ask_cmd = commands.add_parser("ask", parents=[record_options, bottom_line_option], help="write inbox/helm/Q-<team>-nnnn.md; the CLI assigns the id")
     ask_cmd.add_argument("module")
     ask_cmd.add_argument(
         "question_id",
         nargs="?",
-        help="an existing question of this team; with the same --question text: revise priority, category, links, tags, the recommendation or the brief; "
+        help="an existing question of this team; with the same --question text: revise priority, category, links, tags, the recommendation, the brief or the bottom line; "
         "new text or title needs --reword, an answered question --reopen",
     )
     ask_cmd.add_argument("--question", required=True)
@@ -7849,7 +7975,7 @@ def build_parser() -> argparse.ArgumentParser:
     qa_cmd.add_argument("module")
     qa_cmd.add_argument("record_id", help="Q-… for an answered file, the old D-… for a corrected one")
 
-    escalate_cmd = commands.add_parser("escalate", parents=[record_options], help="write escalations/E-nnnn.md and the team's escalated note")
+    escalate_cmd = commands.add_parser("escalate", parents=[record_options, bottom_line_option], help="write escalations/E-nnnn.md and the team's escalated note")
     escalate_cmd.add_argument("modules")
     escalate_cmd.add_argument("--question", required=True)
     escalate_cmd.add_argument("--reason", required=True, help="forbidden-zone:<slug>, criterion:<flag> or adviser-conflict")
@@ -7860,7 +7986,7 @@ def build_parser() -> argparse.ArgumentParser:
     escalate_cmd.add_argument("--desk", choices=("architecture", "product"), default="architecture")
     escalate_cmd.add_argument("--blocking", help="comma-separated waiting teams; default the modules")
 
-    act_cmd = commands.add_parser("act", parents=[record_options], help="write modules/<m>/actions/A-….md; an outcome is a new record with outcome_of")
+    act_cmd = commands.add_parser("act", parents=[record_options, bottom_line_option], help="write modules/<m>/actions/A-….md; an outcome is a new record with outcome_of")
     act_cmd.add_argument("module")
     act_cmd.add_argument("--id", help="the action this record is the outcome of")
     act_cmd.add_argument("--kind")
@@ -7868,7 +7994,7 @@ def build_parser() -> argparse.ArgumentParser:
     act_cmd.add_argument("--status", choices=ACTION_STATUSES, required=True)
     act_cmd.add_argument("--receipt")
 
-    evidence_cmd = commands.add_parser("evidence", parents=[record_options], help="write modules/<m>/evidence/EV-….md and set artifact_rev on matching items")
+    evidence_cmd = commands.add_parser("evidence", parents=[record_options, bottom_line_option], help="write modules/<m>/evidence/EV-….md and set artifact_rev on matching items")
     evidence_cmd.add_argument("module")
     evidence_cmd.add_argument("--criterion", required=True)
     evidence_cmd.add_argument("--checker", required=True)
@@ -7877,7 +8003,7 @@ def build_parser() -> argparse.ArgumentParser:
     evidence_cmd.add_argument("--ref")
     evidence_cmd.add_argument("--feature", help="comma-separated feature ids")
 
-    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options], help="change a feature's status, priority, passes_review, labels, severity or brief in roadmap.json, or add a new feature (--add)")
+    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options, bottom_line_option], help="change a feature's status, priority, passes_review, labels, severity, brief or bottom line in roadmap.json, or add a new feature (--add)")
     feature_cmd.add_argument("module")
     feature_cmd.add_argument("feature_id", help=f"the feature; with --add, a new <PREFIX>-nnn or {NEXT_FEATURE} for the module's next one")
     feature_cmd.add_argument("--status", choices=FEATURE_STATUSES)
@@ -7923,7 +8049,7 @@ def build_parser() -> argparse.ArgumentParser:
     brief_cmd.add_argument("--topic", help="comma-separated words; only matching records are included")
 
     for retired in ("step", "task"):
-        retired_cmd = commands.add_parser(retired, help=f"retired in v{STANDARD_VERSION}; prints the new command")
+        retired_cmd = commands.add_parser(retired, help=f"retired in v{MIGRATION_STANDARD_VERSION}; prints the new command")
         retired_cmd.add_argument("rest", nargs=argparse.REMAINDER)
 
     related_cmd = commands.add_parser("related-questions", help="list open questions a claim, decision or evidence may answer, or sweep the last N days; writes nothing")
@@ -7946,9 +8072,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="the digest day, YYYY-MM-DD, today or earlier; default today (local date). A rebuild of a past day refreshes it to the current records and keeps its verdicts",
     )
 
-    verdict_cmd = commands.add_parser("verdict", parents=[why_option], help="write the owner's verdict on a pending-review decision into its digest row and apply it (STANDARD §7)")
+    verdict_cmd = commands.add_parser("verdict", parents=[why_option, bottom_line_option], help="write the owner's verdict on a pending-review decision into its digest row and apply it (STANDARD §7)")
     verdict_cmd.add_argument("decision", help="the pending-review D-… a digest lists with an empty Verdict cell")
-    verdict_cmd.add_argument("words", nargs="+", metavar="verdict", help=f"{VERDICT_FORMS}; the text of no or clarify becomes the owner's new D-T")
+    verdict_cmd.add_argument("words", nargs="+", metavar="verdict", help=f"{VERDICT_FORMS}; the text of no or clarify becomes the owner's new D-T, and --bottom-line is required for it; ok writes no new decision and refuses --bottom-line")
     verdict_cmd.add_argument("--source", required=True, help="where the owner gave the verdict: chat and date; it reaches the new D-T and the commit")
     verdict_cmd.add_argument("--category", choices=CATEGORIES, help="no or clarify on a decision without a category only: the new D-T's category")
     verdict_cmd.add_argument("--revisit-when", help="no or clarify on a risk-accepted decision without revisit_when only: the new D-T's revisit_when")
@@ -8011,7 +8137,7 @@ def decided_change_request(args: argparse.Namespace, cli_change: FeatureChange) 
     if cli_change.names_a_change():
         raise refuse(
             "one change at a time: --decision goes with --depends-on, --parallel-with or --title, with --iteration, --acceptance, --remove-acceptance or --status, or alone to add the decision ref; "
-            "change priority, passes_review, labels, severity or brief in a separate call"
+            "change priority, passes_review, labels, severity, brief or bottom line in a separate call"
         )
     refuse_repeated_ids("--depends-on", depends_on or [])
     refuse_repeated_ids("--parallel-with", parallel_with or [])
@@ -8040,6 +8166,7 @@ def new_feature_request(args: argparse.Namespace) -> NewFeature:
     return NewFeature(
         iteration=args.iteration, title=args.title, priority=args.priority, depends_on=depends_on, parallel_with=parallel_with, acceptance=args.acceptance,
         decision_refs=comma_list(args.decision_refs), legacy_ids=comma_list(args.legacy_ids), labels=args.label, severity=args.severity, brief=args.brief,
+        bottom_line=args.bottom_line,
     )
 
 
@@ -8104,6 +8231,7 @@ def main(argv: list[str]) -> int:
     if command in NO_ENVELOPE_COMMANDS and args.meeting is not None:
         raise refuse(f"{command} writes no record envelope, so it takes no --meeting (STANDARD §5); name the meeting in --source or --why instead")
     require_meeting(getattr(args, "meeting", None))
+    refuse_or_fold_bottom_line(args)
     if command == "step":
         refuse_step(memory, *[*args.rest, "", ""][:2])
     elif command == "task":
@@ -8160,7 +8288,7 @@ def main(argv: list[str]) -> int:
         else:
             refuse_add_only_options(args)
             cli_change = FeatureChange(
-                status=None if args.decision else args.status, priority=args.priority, passes_review=args.passes_review, add_labels=args.label, remove_labels=args.remove_label, severity=args.severity, brief=args.brief,
+                status=None if args.decision else args.status, priority=args.priority, passes_review=args.passes_review, add_labels=args.label, remove_labels=args.remove_label, severity=args.severity, brief=args.brief, bottom_line=args.bottom_line,
             )
             decided = decided_change_request(args, cli_change)
             if decided:

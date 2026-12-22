@@ -22,7 +22,7 @@ The reader by default: a technical lead who reads documentation rather than code
 7. **The decision.** Give a short options table (option / what happens / risk), a recommendation, and one direct question.
 8. Define every term the first time it appears ("stale = the cached copy is older than its source").
 
-**Output:** the explanation in chat. If the task reuses it, also put it in the task's doc and record it with `harness evidence`, citing the SHA as `--artifact-rev`.
+**Output:** the explanation in chat. If the task reuses it, also put it in the task's doc and record it with `harness evidence … --bottom-line "<the verdict first, 1-3 sentences>"`, citing the SHA as `--artifact-rev`.
 
 **Done when** the reader can answer the closing question without asking what a term means.
 

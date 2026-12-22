@@ -330,8 +330,8 @@ def test_role_file__when_a_session_writes_it__then_only_a_file_tool_is_let_throu
 
 
 # Red when, in a scratch copy, the `guarded_roots=` argument in `settings_from_file` is deleted: this case, plus the
-# guarded-project cases of the role-file and broken-settings tests. `memory_guard` ignoring other memories turns the
-# `listed` case red.
+# guarded-project cases of the role-file, broken-settings, installed-release and chat-queue tests. `memory_guard`
+# ignoring other memories turns the `listed` case red.
 @pytest.mark.parametrize("listed", [True, False], ids=["listed in guarded_projects", "not listed"])
 def test_other_memory__when_its_project_is_guarded__then_its_records_are_guarded_too(tmp_path, git_environ, listed):
     other = project_layout(tmp_path / "other")
