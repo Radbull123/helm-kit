@@ -30,6 +30,7 @@ const route = useRoute();
 const { access, session, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
 const queryClient = useQueryClient();
 const words = ref('');
+const startNew = ref(false);
 const sending = ref(false);
 const refusal = ref<string>();
 const unkept = ref<string>();
@@ -64,7 +65,7 @@ async function send(): Promise<void> {
   const csrf = session.value?.csrf;
   const text = words.value;
   if (sending.value || id === undefined || !csrf || !text.trim()) return;
-  const startsConversation = !(chat.value?.chat === 'on' && chat.value.conversation);
+  const startsConversation = startNew.value || !(chat.value?.chat === 'on' && chat.value.conversation);
   sending.value = true;
   refusal.value = undefined;
   unkept.value = undefined;
@@ -72,6 +73,7 @@ async function send(): Promise<void> {
   const result = await sendTurn(id, { csrf, text, new: startsConversation });
   sending.value = false;
   if (result.ok) {
+    startNew.value = false;
     queryClient.setQueryData<ChatReadReply>(chatKey(id), (shown) => (shown?.chat === 'on' ? { ...shown, conversation: result.value.conversation } : shown));
     return;
   }
@@ -98,6 +100,7 @@ async function send(): Promise<void> {
         <textarea v-model="words" aria-label="Your words" :maxlength="WORDS_MAX_LENGTH" :disabled="sending" :class="WORDS_BOX_LOOK" />
         <div class="flex gap-2">
           <button type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="send">Send</button>
+          <button type="button" :class="QUIET_BUTTON_LOOK" :aria-pressed="startNew" @click="startNew = !startNew">New conversation</button>
         </div>
       </template>
     </template>

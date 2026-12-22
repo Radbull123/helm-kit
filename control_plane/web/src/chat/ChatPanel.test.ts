@@ -7,7 +7,7 @@ import App from '../App.vue';
 import type { ChatReadReply, ChatTurnReply } from '../api/chat';
 import type { PagePlace } from '../owner/ownerOrigin';
 import {
-  buttonNamed, heldReply, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON, type ScriptedReply,
+  buttonNamed, CSRF, heldReply, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON, type ScriptedReply,
   type SentCall,
 } from '../owner/screenRuns';
 import ChatPanel from './ChatPanel.vue';
@@ -214,4 +214,21 @@ test('chatPanel__when_the_chat_read_is_still_loading__then_no_composer_is_drawn_
 
   await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
   expect(composerWhileLoading).toBe(false);
+});
+
+test.each<[string, string | null, boolean, boolean]>([
+  ['the record has no conversation', null, false, true],
+  ['the owner pressed New conversation', EARLIER, true, true],
+  ['a conversation goes on', EARLIER, false, false],
+])('chatPanel__when_%s__then_the_turn_starts_a_new_conversation_only_then', async (_case, conversation, pressNew, startsNew) => {
+  const { sent, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(conversation), [CHAT_TURN]: ok(WRITTEN) });
+  await vi.waitFor(() => expect(recordIdsRead(sent)).toEqual([QUESTION_X]));
+  await flushPromises();
+
+  if (pressNew) await buttonNamed(panel, 'New conversation').trigger('click');
+  await panel.get('textarea').setValue(WORDS);
+  await buttonNamed(panel, 'Send').trigger('click');
+  await vi.waitFor(() => expect(sentTo(sent, CHAT_TURN)).toHaveLength(1));
+
+  expect(sentTo(sent, CHAT_TURN)).toEqual([{ csrf: CSRF, text: WORDS, new: startsNew }]);
 });

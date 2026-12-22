@@ -159,6 +159,7 @@ written into that record's newest conversation in memory by `harness owner conve
 
 The panel sits on the right of every screen; Chat opens it. It is bound to the question, escalation or decision you opened
 last, a list screen keeps that record, and it shows the record's newest conversation as memory's HEAD holds it.
+A record's first turn starts its first conversation; New conversation starts another, and its first line becomes the conversation's title.
 Send shows The session is answering… until the turn is in memory, then the conversation as memory holds it. A refused turn
 shows the API's sentence and puts your words back in the box; a turn memory did not take also shows the session's reply,
 marked Not kept. When the API cannot say whether memory took the turn, the panel shows its sentence telling you to open the record's
