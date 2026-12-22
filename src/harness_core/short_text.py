@@ -6,6 +6,7 @@ is one ShortTextRule value: the functions take their limits from it. Standard li
 from __future__ import annotations
 
 import re
+import textwrap
 from typing import NamedTuple
 
 BOTTOM_LINE_MAX_CHARACTERS = 300
@@ -14,6 +15,7 @@ BOTTOM_LINE_MAX_SENTENCES = 3
 SENTENCE_END = re.compile(r"[.!?]+[\"'”’)\]]*(?=\s|$)")
 LETTER_OR_DIGIT = re.compile(r"[^\W_]")
 SENTENCE_RULE = "a sentence ends at . ! or ? before a space"
+CUT_MARK = "…"
 
 
 class ShortTextRule(NamedTuple):
@@ -66,3 +68,21 @@ def short_text_problem(text: str | None, rule: ShortTextRule, required: bool) ->
     else:
         return None
     return f"{rule.flag} {fault}; give {rule.form}"
+
+
+def fitted_short_text(lead: str, words: str, rule: ShortTextRule) -> str:
+    """A text that fits the rule by construction, for a writer who gave none: as many leading whole sentences as fit,
+    else the first one cut at a word with an ellipsis, else, when that would keep nothing after the lead, cut inside it.
+    It is the lead alone only when there are no words."""
+    whole = sentences(folded(lead + words))
+    kept: list[str] = []
+    for sentence in whole:
+        if len(kept) == rule.max_sentences or len(" ".join([*kept, sentence])) > rule.max_characters:
+            break
+        kept.append(sentence)
+    if kept:
+        return " ".join(kept)
+    at_a_word = textwrap.shorten(whole[0], rule.max_characters, placeholder=CUT_MARK)
+    if len(at_a_word.removesuffix(CUT_MARK)) > len(folded(lead)):
+        return at_a_word
+    return whole[0][: rule.max_characters - len(CUT_MARK)] + CUT_MARK

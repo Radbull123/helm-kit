@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from harness_core.short_text import BOTTOM_LINE_RULE, short_text_problem
+from harness_core.short_text import BOTTOM_LINE_RULE, fitted_short_text, short_text_problem
 
 
 @pytest.mark.parametrize(
@@ -47,3 +47,30 @@ def test_short_text_problem__when_the_text_is_outside_the_rule__then_the_one_sen
     problem = short_text_problem(text, BOTTOM_LINE_RULE, required=True)
 
     assert problem is not None and all(part in problem for part in named), problem
+
+
+@pytest.mark.parametrize(
+    ("lead", "words", "expected"),
+    [
+        pytest.param("Anna answered: ", "Start at 2019.", "Anna answered: Start at 2019.", id="short text kept whole"),
+        pytest.param("", "One. Two. Three. Four. Five.", "One. Two. Three.", id="five sentences keep three"),
+        pytest.param("", "First. Second. " + "x" * 290 + ". Fourth.", "First. Second.", id="the third crosses 300"),
+        pytest.param(
+            "Anna answered: ", " ".join(["ledger"] * 300) + ".", "Anna answered: " + " ".join(["ledger"] * 40) + "…",
+            id="one 2000-character sentence is cut at a word",
+        ),
+        pytest.param(
+            "Anna chose option A: ", " ".join(["ledger"] * 46), "Anna chose option A: " + " ".join(["ledger"] * 39) + "…",
+            id="a 321-character option keeps its own words after the lead",
+        ),
+        pytest.param(
+            "Anna answered: ", "x" * 400, "Anna answered: " + "x" * 284 + "…",
+            id="a single 400-character word is cut inside it, never down to the lead",
+        ),
+    ],
+)
+def test_fitted_short_text__when_the_owners_words_are_fitted_after_a_lead__then_words_beyond_the_lead_remain_and_the_rule_holds(lead, words, expected):
+    fitted = fitted_short_text(lead, words, BOTTOM_LINE_RULE)
+
+    assert fitted == expected
+    assert short_text_problem(fitted, BOTTOM_LINE_RULE, required=True) is None
