@@ -7,7 +7,19 @@ import pytest
 
 from kit.tests.compaction_runs import Conversation, now, utc_text
 from kit.tests.helm_kit_runs import REPOSITORY_ROOT
-from kit.tests.hook_runs import HELM_SESSION_ID, HOW_WE_WORK, MEMORY_FOLDER, give_environment, installed_project, run_hook, run_shell, template_entries
+from kit.tests.hook_runs import (
+    HELM_AGENT,
+    HELM_SESSION_ID,
+    HOW_WE_WORK,
+    LEAD_AGENT,
+    MEMORY_FOLDER,
+    give_environment,
+    installed_project,
+    main_agent_fields,
+    run_hook,
+    run_shell,
+    template_entries,
+)
 
 SESSION_START_HOOK = "helm_session_start.py"
 QUESTION = "---\nid: Q-billing-0001\nstatus: open\n---\n# A question\n"
@@ -139,6 +151,12 @@ def a_start_with_no_compaction_before(c: Conversation) -> bool:
     return RESUME_BLOCK in context_of(c.resume())
 
 
+def the_first_start_after_a_compaction_of_a_lead_agent(c: Conversation) -> bool:
+    path = let_through_with_a_handoff(c)
+    context = context_of(c.resume(**main_agent_fields(LEAD_AGENT)))
+    return RESUME_BLOCK in context and path in context
+
+
 def a_start_of_another_session(c: Conversation) -> bool:
     let_through_with_a_handoff(c)
     return RESUME_BLOCK in context_of(c.resume(session_id="another-session"))
@@ -162,6 +180,7 @@ def a_start_of_a_sub_agent(c: Conversation) -> bool:
 
 RESUME_SCENARIOS = [
     (the_first_start_after_a_compaction, True),
+    (the_first_start_after_a_compaction_of_a_lead_agent, True),
     (the_second_start_after_a_compaction, False),
     (a_start_with_no_compaction_before, False),
     (a_start_of_another_session, False),
@@ -262,3 +281,10 @@ def test_session_start__when_the_shared_text_is_missing__then_the_owner_gets_the
     outcome = run_hook(hook_project, SESSION_START_HOOK, start(), git_environ)
     shown = outcome.output["systemMessage"]
     assert "how-we-work/SKILL.md" in shown and "checkout -f" in shown and "sess-42" in context_of(outcome)
+
+
+# Red when, in a scratch copy, `is_helm_main_thread` also refuses a payload that holds `agent_type`: all 4 cases.
+@pytest.mark.parametrize("source", ["startup", "resume", "clear", "compact"])
+def test_session_start__when_helm_runs_as_the_helm_agent__then_it_is_told_to_run_the_ritual(hook_project, git_environ, source):
+    payload = start(HELM_SESSION_ID, cwd=str(hook_project), source=source, **main_agent_fields(HELM_AGENT))
+    assert "helm-ritual" in context_of(run_hook(hook_project, SESSION_START_HOOK, payload, git_environ))

@@ -8,6 +8,8 @@
     "./core/agents/architecture-adviser.md",
     "./core/agents/designer.md",
     "./core/agents/developer.md",
+    "./core/agents/helm.md",
+    "./core/agents/lead.md",
     "./core/agents/planner.md",
     "./core/agents/reviewer.md"
   ]

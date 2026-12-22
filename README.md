@@ -337,7 +337,23 @@ harness status billing   # a module, if you seeded one with --module billing=BIL
 
 Install already ran `harness doctor` and stopped on any problem, so this is a check that the project still reads the same.
 
-Then start Helm (the harness's lead agent session) with the line install printed. Start the Control Plane with `harness web`: from anywhere inside the project when the kit's commands are installed (see "The `harness` command"), else `harness/bin/harness web` from the project folder. It needs Docker, runs the Control Plane in Docker compose in the foreground, and prints `Control Plane: http://127.0.0.1:<port>/`. The page's port is `HELM_WEB_PORT` and the API's `HELM_API_PORT`, 18766 and 18767 when they are unset, both published on 127.0.0.1 only. It reads this project's memory and settings from the project itself. Without an owner key in the project's `.env` it is read-only. How to add the key and unlock owner writes (`harness/bin/harness web unlock`, in a second terminal) is in `harness/control_plane/README.md`. `harness/.env.example` lists every environment variable the harness reads.
+Then start Helm, the session that coordinates the module leads, with the line install printed plus `--agent helm:helm --name helm`:
+
+```sh
+cd /Users/you/work/shop && CLAUDE_CONFIG_DIR=~/.claude claude --agent helm:helm --name helm
+```
+
+In that session, type this once:
+
+```sh
+!mkdir -p ".harness/state" && echo "$CLAUDE_CODE_SESSION_ID" > ".harness/state/helm-session-id"
+```
+
+Until you do, the hooks do not take the session for Helm, and the role guard and the CLI refuse Helm's records. If `.harness/project.json` names a `state_dir`, use that folder in both places. `/clear` gives the session a new id: after it, type the line again, then `/helm:helm-ritual`. `--resume` and a compaction keep the id.
+
+Start a module lead with the line install printed plus `--agent helm:lead`, and name the module in your first message. Each of the two agents pins the model `opus` (`--model` overrides it for one session), withholds `CronCreate`, `CronDelete`, `CronList` and `NotebookEdit`, and replaces Claude Code's default system prompt with a short text on its role, which points at its skill. Your `CLAUDE.md` and your MCP servers still load. A plain `claude` session that runs the skill still works, as Helm or as a lead.
+
+Start the Control Plane with `harness web`: from anywhere inside the project when the kit's commands are installed (see "The `harness` command"), else `harness/bin/harness web` from the project folder. It needs Docker, runs the Control Plane in Docker compose in the foreground, and prints `Control Plane: http://127.0.0.1:<port>/`. The page's port is `HELM_WEB_PORT` and the API's `HELM_API_PORT`, 18766 and 18767 when they are unset, both published on 127.0.0.1 only. It reads this project's memory and settings from the project itself. Without an owner key in the project's `.env` it is read-only. How to add the key and unlock owner writes (`harness/bin/harness web unlock`, in a second terminal) is in `harness/control_plane/README.md`. `harness/.env.example` lists every environment variable the harness reads.
 
 ### The `harness` command
 
@@ -647,6 +663,7 @@ The owner writes in the control plane only with the key `HELM_CONTROL_PLANE_ENCR
 | `<project>/harness/hooks/block_env_access.py` is missing | Every Read, Write and Edit is blocked: `BLOCKED: security hook file missing: <file>. Read, Write and Edit stay blocked until it is fixed.` `harness doctor` also reports it as a problem. |
 | `<project>/harness/hooks/helm_session_start.py` is missing | On every session start: `SESSION START FAILED: hook file missing: <file>. This session has no Helm start context (session id, principles, open questions, the helm-ritual reminder). Fix the cause, then start the session again.` |
 | `<project>/harness/core/skills/how-we-work/SKILL.md` is missing or unreadable | Session start shows `HOW WE WORK MISSING: <file> cannot be read; restore it with: git -C <project>/harness checkout -f`. The rest of the start context still arrives. |
+| `claude --agent helm:lead` or `--agent helm:helm` while the project's release ships no such agent | Claude Code exits 1: `--agent 'helm:lead' not found. Available agents: …`. Fix: `helm-kit upgrade`, or start plain `claude`, which works as before. |
 | Another hook file is missing: `memory_guard.py`, `change_notice.py`, `memory_frontmatter.py`, `related_questions.py`, `memory_stop.py`, `helm_stop.py`, `handoff_stop.py`, `helm_precompact.py` or `handoff_snapshot.py` | Once per session for each file: `WARNING: hook file missing, check skipped: <file>. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.` That check does not run. |
 | `<project>/harness/.venv/bin/python` is missing, a dangling link or a folder | See the `Later:` rows of the Python table above: the guard and the env-file blocker block, session start says so, and every other hook warns once per session that its check was skipped. `helm-kit upgrade` rebuilds `harness/.venv`. |
 | An agent session writes inside `<project>/harness/`, the installed release, with a file tool or a write form of Bash that the guard parses | Denied: `memory_guard: <file> is inside <project>/harness, a project's installed Helm release; only helm-kit writes it, outside sessions. Change it in the helm-kit repository and bring it here with helm-kit upgrade.` A project under your home folder is shown with `~`, as in `~/work/app/harness`. |

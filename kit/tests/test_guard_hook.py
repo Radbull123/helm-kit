@@ -11,11 +11,15 @@ import shutil
 import pytest
 
 from kit.tests.hook_runs import (
+    DEFAULT_STATE_FOLDER,
+    HELM_AGENT,
     HELM_SESSION_ID,
+    LEAD_AGENT,
     MEMORY_FOLDER,
     ROLE_FILE_NAME,
     denial,
     installed_project,
+    main_agent_fields,
     project_layout,
     run_hook,
     template_entries,
@@ -378,3 +382,24 @@ def test_write__when_it_lands_in_the_chat_queue__then_denied_naming_the_path(tmp
     reason = denial(run_hook(project, GUARD_HOOK, call, git_environ))
     assert (reason is not None) is denied
     assert not denied or all(named in reason for named in (path.name, "chat's queue"))
+
+
+LEAD_DECIDES = "harness decide billing --statement x"
+
+
+# Red when, in a scratch copy, the sub-agent check of `decide` also reads `agent_type` (the first case), when
+# `is_helm_main_thread` also refuses a payload that holds it (the `new id recorded` case), or takes an agent's name in
+# place of the recorded id (the last case).
+@pytest.mark.parametrize(("command", "session_id", "recorded_id", "agent", "denied"), [
+    (LEAD_DECIDES, "s1", HELM_SESSION_ID, LEAD_AGENT, False),
+    (HELM_ONLY_COMMAND, "after-clear", "after-clear", HELM_AGENT, False),
+    (HELM_ONLY_COMMAND, "after-clear", HELM_SESSION_ID, HELM_AGENT, True),
+], ids=["the lead agent runs decide", "after a clear, the new id recorded", "after a clear, the old id recorded"])
+def test_harness_call__when_a_main_session_agent_makes_it__then_it_is_judged_as_a_plain_main_thread(
+    hook_project, git_environ, command, session_id, recorded_id, agent, denied
+):
+    (hook_project / DEFAULT_STATE_FOLDER / ROLE_FILE_NAME).write_text(recorded_id + "\n")
+    call = {**bash(hook_project, command, session_id=session_id), **main_agent_fields(agent)}
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
+    assert (reason is not None) is denied
+    assert not denied or "harness ask" in reason

@@ -11,7 +11,15 @@ from typing import NamedTuple
 import pytest
 
 from kit.tests.escalation_runs import MODULE, OWNER, laid_out_project, run_project_script
-from kit.tests.hook_runs import DEFAULT_STATE_FOLDER, HELM_SESSION_ID, ROLE_FILE_NAME, HookRun, run_blocking_hook
+from kit.tests.hook_runs import (
+    DEFAULT_STATE_FOLDER,
+    HELM_AGENT,
+    HELM_SESSION_ID,
+    ROLE_FILE_NAME,
+    HookRun,
+    main_agent_fields,
+    run_blocking_hook,
+)
 
 HARNESS = "harness.py"
 STOP_HOOK = "helm_stop.py"
@@ -60,10 +68,10 @@ class HelmSession:
         self.entries.append({"type": "user", "message": {"content": [result]}})
         return printed.strip()
 
-    def stop(self) -> HookRun:
+    def stop(self, **fields: str) -> HookRun:
         transcript = self.project / "transcript.jsonl"
         transcript.write_text("".join(json.dumps(entry) + "\n" for entry in self.entries))
-        payload = {"session_id": HELM_SESSION_ID, "transcript_path": str(transcript), "stop_hook_active": False}
+        payload = {"session_id": HELM_SESSION_ID, "transcript_path": str(transcript), "stop_hook_active": False, **fields}
         return run_blocking_hook(self.project, STOP_HOOK, payload, self.environ)
 
 
@@ -88,16 +96,18 @@ def test_stop__when_a_decision_written_this_session_was_then_corrected__then_no_
     assert stopped == HookRun(0, "", ""), stopped
 
 
-# Red when any corrected note in the outbox excuses every decision, or when the check asks for nothing.
+# Red when any corrected note in the outbox excuses every decision, when the check asks for nothing, or when it takes
+# a payload that holds `agent_type` for a sub-agent's (the `Helm agent` case).
+@pytest.mark.parametrize("agent_fields", [{}, main_agent_fields(HELM_AGENT)], ids=["plain Helm", "Helm agent"])
 def test_stop__when_an_active_decision_answering_a_question_has_no_note__then_the_stop_is_blocked_naming_it(
-    tmp_path, git_environ
+    tmp_path, git_environ, agent_fields
 ):
     session = HelmSession(tmp_path, git_environ)
     correction = corrected_decision(session, "--supersedes")
     session.ask("Which export format ships second?")
     unanswered = session.decide(SECOND_QUESTION)
 
-    stopped = session.stop()
+    stopped = session.stop(**agent_fields)
 
     assert stopped.exit_code == BLOCK_EXIT, stopped
     assert f"harness answer {SECOND_QUESTION} --decision {unanswered}" in stopped.errors, stopped
