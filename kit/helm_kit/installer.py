@@ -304,8 +304,6 @@ class Installer:
             memory_line += "; its exclude line is gone, so it now shows in the host repo's git status"
         try:
             project.wiring.remove_all(project.record)
-            # Saved at once: a run after a later failure would otherwise remove the owner's equal copies too.
-            project.record.save()
             project.profile_marketplaces.forget(project.record.profile_folders)
             shutil.rmtree(project.clone.path)
             shutil.rmtree(project.root / CONTROL_FOLDER)

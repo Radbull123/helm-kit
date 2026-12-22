@@ -22,6 +22,7 @@ from kit.tests.helm_kit_runs import (
     CommandOutcome,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
+    InterruptedAt,
     NEXT_RELEASE,
     RELEASE_PYPROJECT,
     REPOSITORY_ROOT,
@@ -224,10 +225,46 @@ def test_uninstall__when_a_folder_of_harness_cannot_be_removed__then_it_stops_sa
     assert (installed_host_project / ".harness" / "install.json").is_file()
 
 
-# Red when uninstall takes entries out of the settings file and leaves the record on disk still listing them.
-@pytest.mark.skipif(os.geteuid() == 0, reason="root writes a file whatever its mode, so nothing is read-only")
-def test_uninstall__when_run_again_after_a_later_step_failed__then_the_owners_copies_of_the_kits_entries_stay(
-    installed_host_project, released_kit, install_environ
+def run_with_read_only(read_only_file: Path, argv: list[str], environ: dict[str, str], kit: Path) -> CommandOutcome:
+    read_only_file.chmod(0o444)
+    try:
+        return run_helm_kit(argv, environ, kit)
+    finally:
+        read_only_file.chmod(0o644)
+
+
+def stopped_at_the_profile(argv: list[str], project: Path, environ: dict[str, str], kit: Path) -> CommandOutcome:
+    marketplaces_file = Path(environ["HOME"]) / ".claude-test" / "plugins" / "known_marketplaces.json"
+    return run_with_read_only(marketplaces_file, argv, environ, kit)
+
+
+def stopped_at_the_exclude_file(argv: list[str], project: Path, environ: dict[str, str], kit: Path) -> CommandOutcome:
+    return run_with_read_only(project / ".git" / "info" / "exclude", argv, environ, kit)
+
+
+def stopped_by_ctrl_c(argv: list[str], project: Path, environ: dict[str, str], kit: Path) -> CommandOutcome:
+    """The third `rev-parse --show-toplevel` of an uninstall is its first git call after the settings write."""
+    runner = InterruptedAt(environ, ("rev-parse", "--show-toplevel"), occurrence=3)
+    return run_helm_kit(argv, environ, kit, runner=runner)
+
+
+SKIPPED_AS_ROOT = pytest.mark.skipif(
+    os.geteuid() == 0, reason="root writes a file whatever its mode, so nothing is read-only"
+)
+
+
+# Red when the record on disk still lists entries that the stopped run already took out of the settings file.
+@pytest.mark.parametrize(
+    ("stopped_run", "named_in_the_outcome"),
+    [
+        pytest.param(stopped_at_the_profile, "known_marketplaces.json", marks=SKIPPED_AS_ROOT),
+        pytest.param(stopped_at_the_exclude_file, "info/exclude", marks=SKIPPED_AS_ROOT),
+        pytest.param(stopped_by_ctrl_c, "was cancelled part-way"),
+    ],
+    ids=["a later step fails", "the exclude file cannot be written", "Ctrl-C after the settings write"],
+)
+def test_uninstall__when_run_again_after_stopping_part_way__then_the_owners_copies_of_the_kits_entries_stay(
+    installed_host_project, released_kit, install_environ, stopped_run, named_in_the_outcome
 ):
     settings_file = installed_host_project / ".claude" / "settings.local.json"
     settings = json.loads(settings_file.read_text())
@@ -236,19 +273,19 @@ def test_uninstall__when_run_again_after_a_later_step_failed__then_the_owners_co
     settings["permissions"]["ask"].append(owners_rule)
     settings["hooks"]["SessionStart"].append(owners_group)
     settings_file.write_text(json.dumps(settings, indent=2) + "\n")
-    marketplaces_file = Path(install_environ["HOME"]) / ".claude-test" / "plugins" / "known_marketplaces.json"
+    owners_only = {"hooks": {"SessionStart": [owners_group]}, "permissions": {"ask": [owners_rule]}}
+
+    def settings_left() -> object:
+        # A file the kit created is removed once it is empty, so no file means the owner's entries went too.
+        return json.loads(settings_file.read_text()) if settings_file.is_file() else {}
+
     uninstall_command = ["uninstall", "--project", str(installed_host_project)]
-    marketplaces_file.chmod(0o444)
-    try:
-        first_run = run_helm_kit(uninstall_command, install_environ, released_kit)
-    finally:
-        marketplaces_file.chmod(0o644)
-    assert first_run.exit_code == 1 and str(marketplaces_file) in first_run.text, first_run.text
+    first_run = stopped_run(uninstall_command, installed_host_project, install_environ, released_kit)
+    assert first_run.exit_code == 1 and named_in_the_outcome in first_run.text, first_run.text
+    assert settings_left() == owners_only  # the kit's entries are out, so the run did get past its settings write
     second_run = run_helm_kit(uninstall_command, install_environ, released_kit)
     assert second_run.exit_code == 0, second_run.text
-    # A file the kit created is removed once it is empty, so no file means the owner's entries went too.
-    settings_left = json.loads(settings_file.read_text()) if settings_file.is_file() else {}
-    assert settings_left == {"hooks": {"SessionStart": [owners_group]}, "permissions": {"ask": [owners_rule]}}
+    assert settings_left() == owners_only
 
 
 def no_memory(project: Path, environ: dict[str, str]) -> None:
