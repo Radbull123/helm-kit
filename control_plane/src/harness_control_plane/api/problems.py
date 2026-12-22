@@ -48,7 +48,8 @@ class Problem(FrozenModel):
                                          json_schema_extra=without_default)
     detail: str | None = Field(None, description="The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a "
                                                  "chat reason, with not written the CLI's reason in it, and with no reason, on a 502, the sentence that says the turn "
-                                                 "may have been written; left out otherwise.", json_schema_extra=without_default)
+                                                 "may have been written, or, on a digest read's 503, the command that shows why; left out "
+                                                 "otherwise.", json_schema_extra=without_default)
     reply: str | None = Field(None, description="The session's reply that memory did not keep; sent only with reason not written.",
                               json_schema_extra=without_default)
     refusal: str | None = Field(None, description="The kind of a refused status change: stale, busy, other, or empty when the CLI could "
