@@ -24,6 +24,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from functools import cached_property
 from pathlib import Path
+from typing import NamedTuple, TypedDict
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = HARNESS_ROOT.parent
@@ -436,11 +437,11 @@ STATUS_ECHO = "Recorded via control plane: {feature_id} {move}"
 DONE_MOVE_END = " → done"  # how the Status trailer of a commit that set a feature done ends
 OWNER_DONE_NOTE = "done by the owner's status write in the control plane, in place of review and evidence"
 STALE_STATUS = "{feature_id} is {current}, not {shown}: it changed after the page showed it; reload and choose again"
-BUSY_STATUS = "{path} changed while the status was being written; try again"
+BUSY_WRITE = "{paths} changed while the {label} was being written; try again"
 UNCHANGED_STATUS = "{feature_id} is already {current}; nothing to change"
 UNREADABLE_ROADMAP = "{path} cannot be read: {problem}; make it readable and writable by the user the harness runs as, then send the status again"
 NOT_TEXT_ROADMAP = "{path} is not valid UTF-8 text ({problem}); fix it by hand first"
-GIT_FAILED_STATUS = "git failed before the status was written: {failure}; nothing was written; send it again once git answers"
+GIT_FAILED_WRITE = "git failed before the {label} was written: {failure}; nothing was written; send it again once git answers"
 # The refusal kinds a page acts on without reading the reason: the status moved, or another writer was in the file.
 STALE_REFUSAL = "stale"
 BUSY_REFUSAL = "busy"
@@ -448,13 +449,25 @@ OTHER_REFUSAL = "other"
 CONVERSATIONS_FOLDER = "conversations"
 CONVERSATIONS_SECTION = "Conversations"
 CONVERSATION_STEP = "converse"
+COMMENT_KIND = "comment"
 # What a guarded step tells the caller when git was cut off after its commit may have landed: what to do, which differs by step.
 # A step with no entry of its own is told what a conversation turn is.
 TURN_HEAD_MOVED_ADVICE = "the turn may be written; send the turn again, and it is reported written with no new commit if it was"
 HEAD_MOVED_ADVICE = {
     CONVERSATION_STEP: TURN_HEAD_MOVED_ADVICE,
     STATUS_ACTION: "the status may be written; reload the page to see the status now",
+    COMMENT_KIND: "the comment may be written; read the record's history before you send it again",
 }
+THREAD_COMMAND = "thread"
+THREAD_ADD = "add"
+COMMENT_RECORD_LABEL = "{record_id} comment"
+COMMENT_REASON = "A comment in the record's history; it decides nothing (STANDARD section 6.16)."
+COMMENT_ADDED = "{record_id}: comment added to its history"
+ROLE_ENV = "HARNESS_ROLE"
+TEAM_ROLE_PREFIX = "team:"
+SESSION_ID_ENV = "CLAUDE_CODE_SESSION_ID"
+HELM_SESSION_FILE_NAME = "helm-session-id"
+SHORT_SESSION_ID_LENGTH = 8
 CONVERSATION_KIND = "conversation"
 CONVERSATION_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 CONVERSATION_WHY = "{owner}'s conversation about {record_id} in the control plane, written turn by turn."
@@ -515,6 +528,31 @@ def default_author() -> str:
     if OWNER_CHANNEL.get() is not None:
         return PANE_RECORDER
     return os.environ.get("HARNESS_AGENT", "claude-code")
+
+
+def is_helm_session(session_id: str) -> bool:
+    """Whether this is the session whose full id the project's role file holds, the rule the hooks know Helm by."""
+    if not session_id or PROJECT.state_dir is None:
+        return False
+    try:
+        return (PROJECT.state_dir / HELM_SESSION_FILE_NAME).read_text().strip() == session_id
+    except (OSError, ValueError):
+        return False
+
+
+def writing_author() -> Author:
+    """Who a history entry says wrote it: the owner only inside the owner channel, whose proof was checked; any other call is a
+    session, named by its role and the start of its session id."""
+    if OWNER_CHANNEL.get() is not None:
+        return Author(kind=OWNER_AUTHOR, label=OWNER_NAME)
+    session_id, role = os.environ.get(SESSION_ID_ENV, ""), os.environ.get(ROLE_ENV, "")
+    if is_helm_session(session_id):
+        session_name = HELM_MODULE
+    elif role.startswith(TEAM_ROLE_PREFIX):
+        session_name = role.removeprefix(TEAM_ROLE_PREFIX)
+    else:
+        session_name = default_author()
+    return Author(kind=SESSION_AUTHOR, label=one_line(f"{session_name} · {session_id[:SHORT_SESSION_ID_LENGTH]}" if session_id else session_name))
 
 
 def comma_list(raw: str | None) -> list[str]:
@@ -5992,8 +6030,8 @@ def run_owner_command(argv: list[str]) -> int:
 # ---------------------------------------------------------------- harness owner status
 
 
-class StatusRefused(SystemExit):
-    """A status write refused with the kind the page chooses its sentence by, and the status the CLI read under its lock."""
+class GuardedWriteRefused(SystemExit):
+    """A status or a comment refused with the kind the page chooses its sentence by, and the status the CLI read under its lock."""
 
     def __init__(self, reason: str, kind: str, current_status: str) -> None:
         super().__init__(f"{REFUSED_PREFIX}{reason}")
@@ -6008,21 +6046,21 @@ def refuse_unknown_status(args: argparse.Namespace) -> None:
             raise refuse(f"{flag} {word!r} is not a feature status; use one of {', '.join(FEATURE_STATUSES)}")
 
 
-def write_status_step(memory: Memory, step: OwnerStep, current: str) -> OwnerRecord:
-    """The status step's write, with every way it stops told as the refusal the page reads: `busy` when another writer
-    was in the roadmap (a retry may succeed), `other` for the rest, each with the status the CLI read under its lock."""
+def write_guarded_step(memory: Memory, step: OwnerStep, current_status: str = "") -> OwnerRecord:
+    """The write of a status or a comment, with every way it stops told as one refusal: `busy` when another writer was in a file
+    it planned (a retry may succeed), `other` for the rest, each with the status the CLI read under its lock, when it read one."""
     try:
         return write_owner_step(memory, step)
     except PlannedFileChanged:
-        raise StatusRefused(BUSY_STATUS.format(path=step.files[0]), BUSY_REFUSAL, current) from None  # the status step names its one file
+        raise GuardedWriteRefused(BUSY_WRITE.format(paths=", ".join(step.files or []), label=step.label), BUSY_REFUSAL, current_status) from None
     except CommitMayHaveLanded as failure:
-        raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, "") from None  # the status read before the write may be stale now
+        raise GuardedWriteRefused(refusal_text(failure), OTHER_REFUSAL, "") from None  # the status read before the write may be stale now
     except OwnerStopped as failure:
-        raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, current) from None
+        raise GuardedWriteRefused(refusal_text(failure), OTHER_REFUSAL, current_status) from None
     except (GitFailure, GitNotFound) as failure:
-        raise StatusRefused(GIT_FAILED_STATUS.format(failure=failure), OTHER_REFUSAL, current) from None
+        raise GuardedWriteRefused(GIT_FAILED_WRITE.format(label=step.label, failure=failure), OTHER_REFUSAL, current_status) from None
     except SystemExit as refusal:
-        raise StatusRefused(refusal_text(refusal), OTHER_REFUSAL, current) from None
+        raise GuardedWriteRefused(refusal_text(refusal), OTHER_REFUSAL, current_status) from None
 
 
 def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
@@ -6037,17 +6075,17 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
             planned_text = disk_text(roadmap_file)  # read before it is parsed, so a change between the two reads trips the guard
             roadmap = memory.roadmap(module)
         except UnicodeDecodeError as failure:  # a ValueError, not an OSError
-            raise StatusRefused(NOT_TEXT_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.reason), OTHER_REFUSAL, "") from None
+            raise GuardedWriteRefused(NOT_TEXT_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.reason), OTHER_REFUSAL, "") from None
         except OSError as failure:
-            raise StatusRefused(UNREADABLE_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure), OTHER_REFUSAL, "") from None
+            raise GuardedWriteRefused(UNREADABLE_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure), OTHER_REFUSAL, "") from None
         feature = roadmap.feature(args.feature_id)
         if feature is None:
             raise refuse(f"unknown feature {args.feature_id} in modules/{module}/roadmap.json")
         current = str(feature.get("status"))
         if current != args.from_status:
-            raise StatusRefused(STALE_STATUS.format(feature_id=args.feature_id, current=current, shown=args.from_status), STALE_REFUSAL, current)
+            raise GuardedWriteRefused(STALE_STATUS.format(feature_id=args.feature_id, current=current, shown=args.from_status), STALE_REFUSAL, current)
         if args.to_status == current:
-            raise StatusRefused(UNCHANGED_STATUS.format(feature_id=args.feature_id, current=current), OTHER_REFUSAL, current)
+            raise GuardedWriteRefused(UNCHANGED_STATUS.format(feature_id=args.feature_id, current=current), OTHER_REFUSAL, current)
         move = STATUS_MOVE.format(from_status=current, to_status=args.to_status)
         feature["status"] = args.to_status
         source = f"{PANE_SOURCE_PREFIX}; {utc_now()}"
@@ -6060,22 +6098,151 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
         step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(roadmap.path)], {roadmap.path: planned_text})
         if args.dry_run:
             return OwnerResult("preview", preview=OwnerPreview(f"{args.feature_id} {move}", "", step.files, source), current_status=current)
-        written = write_status_step(memory, step, current)
+        written = write_guarded_step(memory, step, current)
         return OwnerResult("written", records=[written], echo=STATUS_ECHO.format(feature_id=args.feature_id, move=move), current_status=args.to_status)
 
 
 # ---------------------------------------------------------------- record thread
 # What `conversations/<record id>/` holds of one record: the owner's chats, one file each, and `thread.jsonl`, its comments and
-# status lines.
+# status lines. It says which records may have a history and builds the change that adds an entry; who commits it is the caller's.
 
 CONVERSATION_FILE_NAME = re.compile(r"(([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z)\.md")  # a chat, named by the second it started in
 THREAD_FILE_NAME = "thread.jsonl"
 MODULE_RECORD_ID = re.compile(r"(EV|A)-([a-z0-9][a-z0-9-]*)-[0-9]+")
+MODULE_RECORD_FOLDERS = {"EV": "evidence", "A": "actions"}
+OWNER_AUTHOR = "owner"
+SESSION_AUTHOR = "session"
+ENTRY_ID_BYTES = 16
+MAX_COMMENT_CHARACTERS = 2000
+NO_RECORD = "no record {record_id} in the memory; a history belongs to a question, escalation, decision, feature, evidence record or action"
+UNREADABLE_RECORD = "{record_id} cannot be read ({failure}); fix it by hand first"
+EMPTY_COMMENT = "the comment is empty; give its words in --text"
+LONG_COMMENT = "the comment is {length} characters; at most {limit}: shorten it or split it into two comments"
+GIT_CANNOT_READ = "git could not read {record_id}'s history: {failure}; try again once git answers"
+UNREADABLE_THREAD = "{path} cannot be read ({problem}); make it readable, or restore the file from git history"
+
+
+class Author(TypedDict):
+    """`kind` alone tells the owner from a session; `label` is only the name a reader sees."""
+
+    kind: str
+    label: str
+
+
+class Entry(TypedDict):
+    """One line of a thread file."""
+
+    id: str
+    at: str
+    author: Author
+    entry_kind: str
+    text: str
+
+
+class PlannedLine(NamedTuple):
+    """The change that adds a line, and the thread as the disk held it before `HEAD` was read: a guarded write plans from it."""
+
+    change: FileChange
+    on_disk: str | None
+
+
+def new_entry(entry_kind: str, text: str, author: Author, entry_id: str | None = None) -> Entry:
+    return Entry(id=entry_id or os.urandom(ENTRY_ID_BYTES).hex(), at=utc_now(), author=author, entry_kind=entry_kind, text=text)
+
+
+def comment_text(words: str) -> str:
+    """The words as they are kept: only the blank space around them is dropped."""
+    text = words.strip()
+    if not text:
+        raise refuse(EMPTY_COMMENT)
+    if len(text) > MAX_COMMENT_CHARACTERS:
+        raise refuse(LONG_COMMENT.format(length=len(text), limit=MAX_COMMENT_CHARACTERS))
+    return text
+
+
+def record_modules(record: RecordFile) -> list[str]:
+    """The modules a question, escalation or decision belongs to: a question names its own in `from`."""
+    return as_list(record.fields.get("modules")) or [str(record.fields.get("from") or HELM_MODULE)]
+
+
+def require_record(memory: Memory, record_id: str) -> list[str]:
+    """The modules of a record that may have a history, or a refusal. Its id is matched before any path is made of it."""
+    if match := MODULE_RECORD_ID.fullmatch(record_id):
+        prefix, module = match.groups()
+        if (memory.module_dir(module) / MODULE_RECORD_FOLDERS[prefix] / f"{record_id}.md").is_file():
+            return [module]
+    for id_pattern, find in ((QUESTION_ID_PATTERN, memory.question), (ESCALATION_ID_PATTERN, memory.escalation), (DECISION_ID_PATTERN, memory.decision)):
+        if id_pattern.fullmatch(record_id):
+            try:
+                record = find(record_id)
+            except ValueError as failure:
+                raise refuse(UNREADABLE_RECORD.format(record_id=record_id, failure=failure)) from None
+            if record is not None:
+                return record_modules(record)
+    for module in memory.modules():
+        if (memory.module_dir(module) / "roadmap.json").exists() and memory.roadmap(module).feature(record_id) is not None:
+            return [module]
+    raise refuse(NO_RECORD.format(record_id=record_id))
+
+
+def thread_file(memory: Memory, record_id: str) -> Path:
+    return conversation_folder(memory, record_id) / THREAD_FILE_NAME
 
 
 def files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
     listed = run_git(repo_root, "ls-tree", "-z", "--name-only", "HEAD", f"{conversation_folder_in_repo(memory, repo_root, record_id)}/").split("\0")
     return sorted(conversation_folder(memory, record_id) / Path(name).name for name in listed if name)
+
+
+@contextmanager
+def read_failures_refused(memory: Memory, record_id: str) -> Iterator[None]:
+    """Every way a read of the history fails, on disk or in `HEAD`, told as a refusal and never as a traceback."""
+    try:
+        yield
+    except (GitFailure, GitNotFound) as failure:
+        raise refuse(GIT_CANNOT_READ.format(record_id=record_id, failure=failure)) from None
+    except (OSError, UnicodeDecodeError) as failure:
+        problem = f"not UTF-8 text, {failure.reason}" if isinstance(failure, UnicodeDecodeError) else failure.strerror or failure
+        raise refuse(UNREADABLE_THREAD.format(path=memory.relative(thread_file(memory, record_id)), problem=problem)) from None
+
+
+def text_in_head(repo_root: Path, path: Path) -> str:
+    return run_git(repo_root, "show", f"HEAD:{path.resolve().relative_to(repo_root)}")
+
+
+def with_entry(memory: Memory, record_id: str, entry: Entry) -> PlannedLine:
+    """The thread as `HEAD` holds it plus one line: a line only the disk holds never reached its commit, and is dropped. The caller
+    holds the memory lock, so no other CLI write lands between this read and its own. The disk is read first, so a writer that does
+    not share the lock and lands between the two reads trips the guarded write, and its line is not written over."""
+    path = thread_file(memory, record_id)
+    with read_failures_refused(memory, record_id):
+        on_disk = disk_text(path)
+        repo_root = memory_repo_root(memory.root)
+        committed = text_in_head(repo_root, path) if path in files_in_head(memory, repo_root, record_id) else ""
+    return PlannedLine(FileChange(path, f"{committed}{json.dumps(entry, ensure_ascii=False)}\n"), on_disk)
+
+
+# ---------------------------------------------------------------- harness thread
+
+
+def comment_step(memory: Memory, record_id: str, entry: Entry) -> OwnerStep:
+    """The one commit of a comment, planned from the thread as the disk held it."""
+    modules = require_record(memory, record_id)
+    line = with_entry(memory, record_id, entry)
+    commit = CommitDetails(
+        owner=modules[0], record_label=COMMENT_RECORD_LABEL.format(record_id=record_id), summary=entry["text"], record_path=record_id, modules=modules,
+        author=default_author(), attribution="", reason=COMMENT_REASON,
+    )
+    write = RecordWrite(record_id, [line.change], commit, COMMENT_ADDED.format(record_id=record_id))
+    return OwnerStep(COMMENT_KIND, lambda: write, [memory.relative(line.change.path)], {line.change.path: line.on_disk})
+
+
+def run_thread(memory: Memory, args: argparse.Namespace) -> str:
+    """`harness thread add`, open to every session."""
+    text = comment_text(args.text)
+    with memory.lock():
+        write_guarded_step(memory, comment_step(memory, args.record, new_entry(COMMENT_KIND, text, writing_author())))
+    return COMMENT_ADDED.format(record_id=args.record)
 
 
 # ---------------------------------------------------------------- harness owner converse
@@ -6169,9 +6336,8 @@ def wait_for_index_lock(repo_root: Path, again: str) -> None:
 
 def conversation_commit(record: RecordFile, title: str, source: str) -> CommitDetails:
     """The commit of one turn: `control-pane: <id> conversation turn — <title>`, the pane's trailers from the channel and `Record: <id>`."""
-    modules = as_list(record.fields.get("modules")) or [str(record.fields.get("from") or HELM_MODULE)]
     return CommitDetails(
-        owner=PANE_RECORDER, record_label=CONVERSATION_RECORD_LABEL.format(record_id=record.record_id), summary=title, record_path=record.record_id, modules=modules,
+        owner=PANE_RECORDER, record_label=CONVERSATION_RECORD_LABEL.format(record_id=record.record_id), summary=title, record_path=record.record_id, modules=record_modules(record),
         author=PANE_RECORDER, attribution=attribution_text(DEFAULT_PROVENANCE), reason=reason_text(None, CONVERSATION_REASON.format(owner=OWNER_NAME)), source=source,
     )
 
@@ -7864,6 +8030,12 @@ def build_parser() -> argparse.ArgumentParser:
     converse_clear_cmd = commands.add_parser(CLEAR_COMMAND, help="clear what a killed owner converse left of a conversation write in the working tree of the memory, as harness doctor names it; commits nothing")
     converse_clear_cmd.add_argument("record", help="the Q-<team>-nnnn, E-nnnn or D-… whose conversation write was killed")
 
+    thread_cmd = commands.add_parser(THREAD_COMMAND, help="a record's history: its comments, its feature's status changes and the owner's chats with it")
+    thread_actions = thread_cmd.add_subparsers(dest="thread_action", required=True)
+    thread_add_cmd = thread_actions.add_parser(THREAD_ADD, help="add one comment to a record's history, one commit; a comment decides nothing")
+    thread_add_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
+    thread_add_cmd.add_argument("--text", required=True, help=f"the comment, at most {MAX_COMMENT_CHARACTERS} characters; line breaks are kept")
+
     pane_log_cmd = commands.add_parser("pane-log", help="list the control-plane commits after a revision of the memory repo; writes nothing")
     pane_log_cmd.add_argument("--since", required=True, help="a git revision of the memory repo; commits after it are listed")
     pane_log_cmd.add_argument("--json", action="store_true")
@@ -8064,6 +8236,8 @@ def main(argv: list[str]) -> int:
         print(write_record(memory, lambda: build_verdict(memory, args.decision, args.words, args)).printed)
     elif command == CLEAR_COMMAND:
         return run_converse_clear(memory, args.record)
+    elif command == THREAD_COMMAND:
+        print(run_thread(memory, args))
     elif command == "pane-log":
         print(render_pane_log(args.since, pane_log(memory, args.since), args.json))
     elif command == "rectag":
