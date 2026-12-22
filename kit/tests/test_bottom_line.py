@@ -274,6 +274,10 @@ def run_owner(project: Path, environ: Mapping[str, str], tokens: list[str]) -> d
             f"{OWNER_NAME} approved: C: it is the smallest change.", id="approve a letter the question does not offer",
         ),
         pytest.param(
+            ["answer", OWNER_QUESTION, "--mode=approve"], owner_memory("A,B: do both."), f"{OWNER_NAME} approved: A,B: do both.",
+            id="approve two letters joined by a comma",
+        ),
+        pytest.param(
             ["answer", OWNER_QUESTION, "--mode=answer", "--words=Start at 2019, the year the ledger opened."], owner_memory(WOULD_DO),
             f"{OWNER_NAME} answered: Start at 2019, the year the ledger opened.", id="own words",
         ),
