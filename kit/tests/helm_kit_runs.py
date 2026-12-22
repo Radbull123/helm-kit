@@ -66,6 +66,8 @@ RELEASE_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "ech
 GATE_COMMAND = 'python3 "$CLAUDE_PROJECT_DIR"/harness/hooks/compaction_gate.py'
 GATE_GROUP = {"matcher": "auto", "hooks": [{"type": "command", "command": GATE_COMMAND}]}
 AUTO_COMPACT_UNIT = {"hooks": {"PreCompact": [GATE_GROUP]}}
+# What a test release asks about: two of the shipped rules, so every install, upgrade and uninstall test carries some.
+ASK_RULES = ("Bash(sh -*)", "Bash(eval *)")
 TEMPLATE_INDENT = 2
 PLUGIN_MANIFEST = '{"name": "helm"}\n'
 HARNESS_COMMAND = "bin/harness"
@@ -277,11 +279,17 @@ def release_files(
     standard: str = SEED_STANDARD,
     hooks: Mapping[str, list[object]] = RELEASE_HOOKS,
     auto_compact: Mapping[str, object] | None = None,
+    ask_rules: Sequence[str] = ASK_RULES,
 ) -> dict[str, str]:
     """The files a release needs for install to take it: the plugin's two manifests, the wiring template, a memory seed,
     the harness command, and a Python project with no dependency, so uv locks and syncs it offline.
-    `auto_compact` is the template's auto-compact unit, for a release that ships the gate."""
-    template = {"hooks": hooks, **({} if auto_compact is None else {"auto_compact": auto_compact})}
+    `auto_compact` is the template's auto-compact unit, for a release that ships the gate; empty `ask_rules` makes a
+    release that wires none."""
+    template = {
+        "hooks": hooks,
+        **({} if auto_compact is None else {"auto_compact": auto_compact}),
+        **({"ask_rules": list(ask_rules)} if ask_rules else {}),
+    }
     return {
         ".claude-plugin/plugin.json": PLUGIN_MANIFEST,
         ".claude-plugin/marketplace.json": PLUGIN_MANIFEST,

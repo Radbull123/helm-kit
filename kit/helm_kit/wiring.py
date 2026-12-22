@@ -92,8 +92,9 @@ def _runs_gate(group: object) -> bool:
 
 
 class DesiredWiring(BaseModel):
-    """What one release wants in the project's settings file: the hook entries, the plugin entries and the top-level
-    values. The auto-compact unit is in both the hook entries and the values, or in neither."""
+    """What one release wants in the project's settings file: the hook entries, the plugin entries, the top-level
+    values and the permission ask rules. The auto-compact unit is in both the hook entries and the values, or in
+    neither."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -101,6 +102,7 @@ class DesiredWiring(BaseModel):
     marketplaces: JsonObject
     plugins: JsonObject
     values: JsonObject
+    ask_rules: list[str]
 
 
 @dataclass(frozen=True)
@@ -139,6 +141,7 @@ class ProjectWiring:
             marketplaces={MARKETPLACE_NAME: marketplace_entry()},
             plugins={plugin_id: True for plugin_id in PLUGIN_IDS},
             values=values,
+            ask_rules=[*tree.wiring_template.ask_rules],
         )
 
     def is_applied(self, tree: WiringTree, record: InstallRecord) -> bool:
@@ -235,6 +238,7 @@ class ProjectWiring:
             settings.remove_hooks(record.kit_hooks)
             settings.remove_plugins(record.kit_plugins)
             settings.remove_values(record.kit_values)
+            settings.remove_ask_rules(record.kit_ask_rules)
             if record.created_settings_file and not settings.document:
                 self.settings_path.unlink()
             else:
@@ -247,7 +251,7 @@ class ProjectWiring:
             if created_folder.is_dir() and not os.listdir(created_folder):
                 created_folder.rmdir()
         record.codex_paths, record.exclude_lines, record.created_folders = [], [], []
-        record.keep_kit_entries(settings_hooks=None, settings_plugins=None, settings_values=None)
+        record.keep_kit_entries(settings_hooks=None, settings_plugins=None, settings_values=None, settings_ask_rules=None)
         record.created_settings_file = False
 
     def settings_bytes(self) -> bytes | None:
@@ -401,15 +405,22 @@ class ProjectWiring:
         settings.remove_hooks(record.kit_hooks)
         settings.remove_plugins(record.kit_plugins)
         settings.remove_values(record.kit_values)
+        settings.remove_ask_rules(record.kit_ask_rules)
         self.make_folder(self.settings_path.parent, record)
-        record.keep_kit_entries(
-            settings_hooks=settings.add_hooks(desired.hook_entries),
-            settings_plugins=settings.add_plugins(desired.marketplaces, desired.plugins),
-            settings_values=settings.add_values(desired.values),
-        )
+        added_hooks = settings.add_hooks(desired.hook_entries)
+        added_plugins = settings.add_plugins(desired.marketplaces, desired.plugins)
+        added_values = settings.add_values(desired.values)
+        added_ask_rules = settings.add_ask_rules(desired.ask_rules)
         record.created_settings_file = record.created_settings_file or not settings.existed
         record.settings_file = self.settings_file
         settings.save()
+        # Only after the save: a record ahead of the file would forget entries the file still holds.
+        record.keep_kit_entries(
+            settings_hooks=added_hooks,
+            settings_plugins=added_plugins,
+            settings_values=added_values,
+            settings_ask_rules=added_ask_rules,
+        )
 
     def _remove_codex_path(self, recorded_path: str) -> None:
         """The Codex skill links, and the AGENTS.md file the harness generated for this project."""

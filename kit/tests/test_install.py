@@ -87,9 +87,15 @@ INSTALL_RECORD = r"""{
     }
   },
   "settings_values": {},
+  "ask_rules": [
+    "Bash(sh -*)",
+    "Bash(eval *)"
+  ],
   "created_settings_keys": [
     "hooks",
-    "hooks/SessionStart"
+    "hooks/SessionStart",
+    "permissions",
+    "permissions/ask"
   ],
   "created_plugin_keys": [
     "extraKnownMarketplaces",
@@ -113,7 +119,8 @@ INSTALL_RECORD = r"""{
 }
 """
 OWNER_SETTINGS = {
-    "permissions": {"allow": ["Bash(ls)"]},
+    # The first ask rule equals one the test release wires: it was the owner's first and stays theirs.
+    "permissions": {"allow": ["Bash(ls)"], "ask": ["Bash(eval *)", "Bash(git push *)"]},
     "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]},
     # The kit enables superpowers too; the owner's own entry under that name is theirs and must survive.
     "enabledPlugins": {"other@market": True, "superpowers@anthropic-plugin-directory": False},
@@ -122,6 +129,10 @@ OWNER_NOTES = {"notes.md": "mine\n"}
 MODULE_FILES = ["domain/INDEX.md", "dossier.md", "progress.md", "qa.md", "roadmap.json"]
 SEED_STANDARD_PATH = "kit/memory-seed/STANDARD.md"
 SECRET_SCAN_MARKER = "# helm-kit: memory secret scan"
+TEMPLATE_REFUSAL = (
+    'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list of objects, and '
+    'optionally "auto_compact": an object holding "hooks": event → list of objects, and "ask_rules": a list of text'
+)
 # One case: the folder that must stay as it was, the options after `install`, and the whole text expected.
 RefusedCase = tuple[Path, list[str], str]
 
@@ -700,18 +711,9 @@ def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_i
             (),
             "release v2026.01.01.2: .claude-plugin/plugin.json names the plugin None, not 'helm'",
         ),
-        (
-            {"kit/wiring.template.json": '{"hooks": {}, "extra": 1}\n'},
-            (),
-            'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list of objects, and '
-            'optionally "auto_compact": an object holding "hooks": event → list of objects',
-        ),
-        (
-            {"kit/wiring.template.json": '{"hooks": {"Stop": ["not a hook group"]}}\n'},
-            (),
-            'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list of objects, and '
-            'optionally "auto_compact": an object holding "hooks": event → list of objects',
-        ),
+        ({"kit/wiring.template.json": '{"hooks": {}, "extra": 1}\n'}, (), TEMPLATE_REFUSAL),
+        ({"kit/wiring.template.json": '{"hooks": {"Stop": ["not a hook group"]}}\n'}, (), TEMPLATE_REFUSAL),
+        ({"kit/wiring.template.json": '{"hooks": {}, "ask_rules": "Bash(sh)"}\n'}, (), TEMPLATE_REFUSAL),
         (
             {"kit/wiring.template.json": "{not json\n"},
             (),
@@ -749,6 +751,7 @@ def test_install__when_a_typed_compaction_point_is_not_a_whole_number__then_it_i
         "the manifest is not an object",
         "the template holds another key",
         "a hook group of the template is not an object",
+        "the ask rules are not a list",
         "the template is not JSON",
         "no pyproject.toml",
         "no group list",

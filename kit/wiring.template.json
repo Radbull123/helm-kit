@@ -176,5 +176,16 @@
         }
       ]
     }
-  }
+  },
+  "ask_rules": [
+    "Bash(sh)",
+    "Bash(sh -*)",
+    "Bash(bash)",
+    "Bash(bash -*)",
+    "Bash(zsh)",
+    "Bash(zsh -*)",
+    "Bash(eval *)",
+    "Bash(env -S*)",
+    "Bash(*claude plugin*)"
+  ]
 }
