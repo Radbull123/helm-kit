@@ -19,8 +19,12 @@ export const KIND_LABELS = {
 } as const satisfies Record<RecordKind, string>;
 // The folder a question sits in, in the words main's pages used.
 const PLACE_LABELS: Readonly<Record<string, string>> = { inbox: 'open', processing: 'claimed by Helm', archive: 'closed' };
-// What the generic rail leaves out: ids, provenance, the time "Recorded" shows, and the status the record's pill already shows as the server decides it.
-const HIDDEN_FIELDS: ReadonlySet<string> = new Set(['id', 'legacy_ids', 'provenance', 'recorded_at', 'source', 'recorded_by', 'status']);
+const BOTTOM_LINE_FIELD = 'bottom_line';
+export const SUMMARY_LABEL = 'Summary';
+// What the generic rail leaves out: ids, provenance, the time "Recorded" shows, the status the record's pill already shows as the server decides it,
+// and the bottom line the Summary block shows.
+const HIDDEN_FIELDS: ReadonlySet<string> = new Set(['id', 'legacy_ids', 'provenance', 'recorded_at', 'source', 'recorded_by', 'status',
+  BOTTOM_LINE_FIELD]);
 const PRIORITY_FIELD = 'priority';
 const LIST_SEPARATOR = ', ';
 const ANSWER_SEPARATOR = ' · ';
@@ -68,6 +72,11 @@ export function factsOf(reply: RecordReply): readonly FactRow[] {
 
 export function priorityOf(summary: RecordSummary): string | null {
   return textOf(summary.fields[PRIORITY_FIELD]) || null;
+}
+
+/** The record's own verdict, for the Summary block; '' when it writes none or only blank space. */
+export function bottomLineOf(summary: RecordSummary): string {
+  return textOf(summary.fields[BOTTOM_LINE_FIELD]).trim();
 }
 
 export function kindLabel(kind: RecordKind): string {

@@ -20,10 +20,11 @@ RECOMMENDATION = "Ship option A: it keeps both checks."
 # sha256 of RECOMMENDATION, first 8 hex, computed outside the harness: printf '%s' '<text>' | shasum -a 256
 RECOMMENDATION_TAG = "rec:f8668dbe"
 ESCALATION_SETUP = [
-    ["ask", MODULE, "--question", "Which export format ships first?", "--priority", "P1", "--category", "product", "--why", "the team cannot pick a format"],
+    ["ask", MODULE, "--question", "Which export format ships first?", "--priority", "P1", "--category", "product", "--why", "the team cannot pick a format",
+     "--bottom-line", "The team cannot pick an export format."],
     ["claim", QUESTION_ID, "--why", "Helm takes it to the owner"],
     ["escalate", MODULE, "--question", QUESTION_ID, "--reason", "adviser-conflict", "--title", "Export format order",
-     "--recommendation", RECOMMENDATION, "--why", "the advisers disagree"],
+     "--recommendation", RECOMMENDATION, "--why", "the advisers disagree", "--bottom-line", "The advisers disagree, so the owner picks the export order."],
 ]
 STATEMENT = "CSV ships first, PDF after."
 
@@ -40,6 +41,7 @@ def decide_on(question: str) -> list[str]:
     return [
         "decide", MODULE, "--decided-by", OWNER, "--category", "product", "--question", question, "--statement", STATEMENT,
         "--source", f"Helm chat; answer to {ESCALATION_ID} ({RECOMMENDATION_TAG})", "--why", "the owner answered the escalation",
+        "--bottom-line", "The owner chose to ship CSV before PDF.",
     ]
 
 

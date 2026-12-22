@@ -27,18 +27,20 @@ def ran_all(project: Path, environ: dict[str, str], *calls: list[str]) -> Path:
 
 
 def asked_project(tmp_path: Path, environ: dict[str, str], question: str, ask_flags: list[str], priority: str = "P1") -> Path:
-    ask = ["ask", MODULE, "--question", question, "--priority", priority, "--category", "process", "--recommendation", "One queue.", "--why", "the slice needs it"]
+    ask = ["ask", MODULE, "--question", question, "--priority", priority, "--category", "process", "--recommendation", "One queue.", "--why", "the slice needs it",
+           "--bottom-line", "The team asks which way to go."]
     return ran_all(laid_out_project(tmp_path, environ), environ, [*ask, *ask_flags])
 
 
 def claimed_project(tmp_path: Path, environ: dict[str, str], question: str, ask_flags: list[str]) -> Path:
     """One claimed question, and a decision of Helm's own to answer it with."""
-    decide = ["decide", MODULE, "--decided-by", "helm", "--category", "process", "--statement", "One queue.", "--why", "one reader"]
+    decide = ["decide", MODULE, "--decided-by", "helm", "--category", "process", "--statement", "One queue.", "--why", "one reader", "--bottom-line", "We keep one queue."]
     return ran_all(asked_project(tmp_path, environ, question, ask_flags), environ, decide, ["claim", QUESTION_ID])
 
 
 def default_decision(author: str) -> list[str]:
-    return ["decide", MODULE, "--decided-by", author, "--category", "process", "--question", QUESTION_ID, "--statement", "One queue.", "--why", "the recommendation"]
+    return ["decide", MODULE, "--decided-by", author, "--category", "process", "--question", QUESTION_ID, "--statement", "One queue.", "--why", "the recommendation",
+            "--bottom-line", "We keep one queue."]
 
 
 def answered(project: Path, environ: dict[str, str], answered_by: str) -> CommandResult:
@@ -71,7 +73,8 @@ def test_answer__when_nothing_keeps_the_question_with_the_owner__then_helms_own_
     (SUBJECT_QUESTION, ["--tags", "owner-only"], INFERRED_AUTHOR, "names STANDARD and is tagged owner-only"),
     (SUBJECT_QUESTION, ["--tags", "owner-only,precedent-ok"], "helm", "names STANDARD and is tagged owner-only"),
     (PLAIN_QUESTION, ["--tags", "owner-only"], DEFAULT_AUTHOR, "is tagged owner-only"),
-], ids=["a zone tag", "an authorization", "taste", "names STANDARD", "names STANDARD, owner-only", "names STANDARD, owner-only and precedent-ok", "a default on the bare tag"])
+    (PLAIN_QUESTION, ["--category", "money"], DEFAULT_AUTHOR, "is a money question"),
+], ids=["a zone tag", "an authorization", "taste", "names STANDARD", "names STANDARD, owner-only", "names STANDARD, owner-only and precedent-ok", "a default on the bare tag", "a default on money"])
 def test_answer__when_only_the_owner_settles_the_question__then_refused(tmp_path, git_environ, question, ask_flags, answered_by, bar):
     project = claimed_project(tmp_path, git_environ, question, ask_flags)
 
@@ -94,7 +97,7 @@ def test_decide__when_a_default_answers_a_question_with_the_bare_tag__then_refus
 # Red when `held_default_reason` stops holding a P2/P3 default to the bare tag.
 def test_answer__when_a_p2_default_meets_the_bare_tag__then_it_is_held_for_the_owner(tmp_path, git_environ):
     project = asked_project(tmp_path, git_environ, PLAIN_QUESTION, ["--tags", "owner-only"], priority="P2")
-    sweep = ["evidence", MODULE, "--criterion", SWEEP_CRITERION, "--checker", "helm", "--artifact-rev", "abc1234", "--result", "pass", "--ref", "sweep.md", "--why", "swept"]
+    sweep = ["evidence", MODULE, "--criterion", SWEEP_CRITERION, "--checker", "helm", "--artifact-rev", "abc1234", "--result", "pass", "--ref", "sweep.md", "--why", "swept", "--bottom-line", "The questions are swept."]
     ran_all(project, git_environ, sweep, default_decision(P2P3_AUTHOR), ["claim", QUESTION_ID])
 
     held = answered(project, git_environ, P2P3_AUTHOR)
@@ -109,7 +112,7 @@ def test_answer__when_the_question_is_escalated__then_refused(tmp_path, git_envi
     project = claimed_project(tmp_path, git_environ, PLAIN_QUESTION, [])
     escalate = [
         "escalate", MODULE, "--question", QUESTION_ID, "--reason", "adviser-conflict", "--title", "One queue or two",
-        "--recommendation", "One queue.", "--why", "the advisers disagree",
+        "--recommendation", "One queue.", "--why", "the advisers disagree", "--bottom-line", "The advisers disagree on the queue.",
     ]
     ran = run_project_script(project, git_environ, HARNESS, escalate)
     assert ran.exit_code == 0, ran

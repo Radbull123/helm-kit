@@ -1,10 +1,10 @@
 ---
-schema_version: "1.10"
+schema_version: "1.11"
 status: approved         # a later change goes through an RFC (section 12)
 updated: 2026-12-22
 approved_by: human:owner
 ---
-# STANDARD v1.10 — memory layout and record formats
+# STANDARD v1.11 — memory layout and record formats
 ## 1. Purpose
 - The memory is the project's memory repository, the single source of truth for every Helm and team session. This file fixes where each thing lives there and what each record looks like. Every team, Helm and every sub-agent follows it. Native agent memory may cache facts, but it is never the only place a decision lives.
 - `schema_version` is `MAJOR.MINOR` (section 12). Each dossier names the version it follows.
@@ -64,7 +64,7 @@ the project's memory repository/
 | Dossier, domain, `ext/` | The team lead, or a sub-agent inside its lead's module |
 | New features and iterations, `summary` | The team lead; Helm for delegated features |
 | Feature `status` | The team lead; Helm for delegated features; the owner, from the control plane, through `harness owner status` (§6.10) |
-| Feature `priority`, `labels`, `severity`, `brief` | The team lead; Helm for priorities it decides and for delegated features |
+| Feature `priority`, `labels`, `severity`, `brief`, `bottom_line` | The team lead; Helm for priorities it decides and for delegated features |
 | `passes_review` | The lead, through the CLI, from the reviewer's result |
 | Evidence, action | Whoever checks or acts, through the CLI |
 | `artifact_rev` | The CLI, when evidence is written |
@@ -212,11 +212,11 @@ Envelope without `id` (the file name is its key). Files are never edited; a late
 - Top level: `schema_version` · `module` · `feature_prefix` · `summary` (short "Where we are" text) · `iterations[]` · `features[]`.
 - Iteration: `id` · `goal` · `done_when` (one sentence, an observable outcome) · `acceptance` (optional) · `artifact_rev` (required when `acceptance` exists) · `legacy_ids` (optional; may be a bare task name, `["<old-task>"]`).
 - Feature: `id` · `iteration` · `title` · `status` (`pending` · `in_progress` · `blocked` · `done` · `retired`) · `priority` (integer, 1 runs first) · `depends_on` (feature ids) · `parallel_with` (feature ids) · `acceptance` · `decision_refs` · `passes_review` (bool) · `artifact_rev` · `legacy_ids`.
-- Optional on a feature (absent means none; the CLI never writes an empty `labels` or a null `severity` or `brief`): `labels` (lower-case words or kebab-case words such as `control-plane`, suggested from use by `harness labels`) · `severity` (`critical` · `major` · `minor` · `trivial`: the technical impact of a defect on the system's functionality and stability, kept apart from `priority`, the business urgency) · `brief` (`modules/<m>/domain/<file>.md#<feature id>`: where the feature's brief lives, §6.9) · `bottom_line` (section 5).
+- Optional on a feature (absent means none; the CLI never writes an empty `labels` or a null `severity`, `brief` or `bottom_line`): `labels` (lower-case words or kebab-case words such as `control-plane`, suggested from use by `harness labels`) · `severity` (`critical` · `major` · `minor` · `trivial`: the technical impact of a defect on the system's functionality and stability, kept apart from `priority`, the business urgency) · `brief` (`modules/<m>/domain/<file>.md#<feature id>`: where the feature's brief lives, §6.9) · `bottom_line` (section 5).
 - Each `acceptance` item is `"<AC-id>: <text>"`. The iteration holds the AC set its features share; a feature repeats verbatim (same id, same text) each of those ACs it delivers, and may also carry items of its own, whose ids its iteration does not hold, added under a decision that names the feature: the owner's, or a live one by Helm on a feature the owner has agreed. Helm's names each id, cites in `precedents` the active owner's decision that agreed it, and touches no security, money or irreversible data. Rewording or removing an item needs the same, and there the owner's decision names each such id too (`harness feature <m> <id> --acceptance "<AC-id>: <text>" --decision <D-id>`); an item the iteration also holds is reworded only by the owner. Every id stays unique in the module (§4).
 - `artifact_rev` is the SHA of the repo the item changes (the project's main repository for a product module, the memory repository for helm), set by the CLI when evidence is written: on every feature and iteration whose `acceptance` holds the evidence's criterion.
 - Reserved, optional (Phase 3): `initiative`, `weight` (`S`·`M`·`L`·`XL`), `window {start, end}`, `outcome`.
-- Agents add new features and iterations directly, without labels, severity or brief, and write `summary`. In an existing feature, `status`, `priority`, `passes_review`, `artifact_rev`, `labels`, `severity` and `brief` change only through the CLI. Any other field changes only with a decision that names the change; a lead's own decision changes only the links. `brief` changes through the CLI with no decision: it is exempt from review-log rule R-3.
+- Agents add new features and iterations directly, without labels, severity, brief or bottom_line, and write `summary`. In an existing feature, `status`, `priority`, `passes_review`, `artifact_rev`, `labels`, `severity`, `brief` and `bottom_line` change only through the CLI. Any other field changes only with a decision that names the change; a lead's own decision changes only the links. `brief` and `bottom_line` change through the CLI with no decision: they are exempt from review-log rule R-3.
 - A feature is `done` with `passes_review: true` and `pass` evidence for each of its acceptance items at its `artifact_rev`, or when the owner set it `done` through `harness owner status`. That write needs no `passes_review`, no evidence and no decision. It counts while the feature is `done` and the newest status change written through the CLI is that write (a `Status: <from> → done` trailer on a commit that names the feature in its `Record` trailer, with `Channel: control-pane` and `Rec-Tag: rec:none`). Every CLI status change writes that `Status` trailer, so a later `harness feature` status change, by a lead or by Helm, ends it whatever its subject says.
 - The owner's status write (`harness owner status`) moves a feature from any status to any status. It is refused when the status the owner saw is not the status now, when the new status is the status now, or when `roadmap.json` changed between its read and its write.
 - A feature becomes `retired`, or comes back from it, only through the CLI under an active D-T decided by the owner that lists the module and names the feature (`harness feature <m> <id> --status … --decision <D-T>`), or by the owner's own status write. A retired feature is on no board and counts toward no iteration. A removed item leaves the feature only: its iteration's copy and every evidence file stay.
@@ -298,10 +298,10 @@ Any flag false → escalation with options and a recommendation.
   - The answer records `differences`: what differs from the precedent, or `none`.
   - The tag `taste` and `kind: authorization` are hard limits. The tag `owner-only` marks a subject of part 3 and holds a default; alone it does not bar Helm's own answer. On a question tagged `owner-only`, `precedent-ok` does not help: one that names a subject of the next line stays the owner's.
   - The CLI also refuses such an answer when the question's title, text, context or options name STANDARD, settings.json, CLAUDE.md, a cutover, a mod install, a plugin install or a forbidden-zone word, unless the lead tagged it `precedent-ok` with a why, which the veto list shows.
-  - Helm's own answer meets the same limits as an answer from precedent; a default meets them and the `owner-only` tag.
+  - Helm's own answer meets the same limits as an answer from precedent; a default meets them, the `owner-only` tag and category `money`.
   - A veto is the owner's own decision that supersedes or revokes the answering decision, and the CLI then reopens the question, recording the earlier answer in `reopened_from`.
 - P2/P3 default: a P2/P3 question gets the asking lead's recommendation at once as a `pending-review` default D-CTO, before the escalation step and whatever the four flags say. Its author reads `default:recommended`. P0/P1 keep the rules above.
-  - Outside the limits above, the team acts on it at once. Inside them (section 9, STANDARD, `settings.json`, `CLAUDE.md`, taste, authorization, `owner-only`) it is held: the question stays `partial` in `processing/` with `lead_answer` and `held_until: owner-ok`, the team gets `<Q-id>.held.md` and does not act on it. The owner's digest `ok` releases it as `<Q-id>.answered.md`; `no` and `clarify` follow the correction path.
+  - Outside the limits above, the team acts on it at once. Inside them (section 9, money, STANDARD, `settings.json`, `CLAUDE.md`, taste, authorization, `owner-only`) it is held: the question stays `partial` in `processing/` with `lead_answer` and `held_until: owner-ok`, the team gets `<Q-id>.held.md` and does not act on it. The owner's digest `ok` releases it as `<Q-id>.answered.md`; `no` and `clarify` follow the correction path.
   - *Lead additions (not owner-approved; need the owner's OK):*
  - The CLI refuses this default without `pass` evidence ` sweep: P2/P3 questions for iterations not yet started` in the team's module, on a P0/P1 question, on a question already escalated, and with `--supersedes` or `--revokes` (a `corrected` file would reach the teams before the owner's ok).
  - The answer rests on the question's own D-CTO: decided for that question by that author.
@@ -314,7 +314,7 @@ Any flag false → escalation with options and a recommendation.
 2. **Irreversible data actions** (slug `irreversible-data`): for example deletion, or a migration of production data.
 
 - A question touches a zone when its `category` is `security`, or a tag is `zone:security` or `zone:irreversible-data`. The escalation reason is `forbidden-zone:<slug>`.
-- Everything else, including cross-module contracts and priority conflicts, Helm may decide when section 8 holds. A decision on money is the owner's (§11).
+- Everything else, including cross-module contracts and priority conflicts, Helm may decide when section 8 holds. A decision on money is the owner's (§11), so no default settles it (§8).
 - A P2/P3 question in a zone still gets the P2/P3 default of section 8, held until the owner's digest `ok`.
 - A change to this STANDARD needs the owner's approval for now. The owner may delegate that to Helm later.
 
@@ -436,8 +436,10 @@ behind every section is one you can open.
   no longer the feature's or `roadmap.json` changed under it; a feature the owner set done this way counts as done
   until a lead's later status change (§3, §6.10, §7), helm-kit's D-T-0212, D-T-0218 and D-T-0219. Minor bump: a new
   write path for an existing field (§12).
-- 1.10 — a lead records its own decisions (§3, §11); Helm's live decision changes the checklist of a feature the
-  owner has agreed (§6.10); the bare `owner-only` tag no longer bars Helm's own answer (§8), helm-kit's D-T-0269 and
+- 1.10 — a feature's `bottom_line` changes only through the CLI and with no decision, as `brief` does, and an agent
+  adds a new feature without one (§3, §6.10), helm-kit's D-T-0254 (REL-084). Minor bump: a rule for an existing
+  optional field (§12).
+- 1.11 — a lead records its own decisions (§3, §11); Helm's live decision changes the checklist of a feature the
+  owner has agreed (§6.10); the bare `owner-only` tag no longer bars Helm's own answer, and no default settles a money question (§8), helm-kit's D-T-0269 and
   D-T-0226. Minor bump: a new writer for an existing record (§12).
-
 Every later version is this project's own: add a line here, and name the decision that approved it.

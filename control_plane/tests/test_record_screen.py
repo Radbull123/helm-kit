@@ -29,6 +29,7 @@ def test_record_screen__when_opened_at_a_record_s_address__then_vue_draws_it_fro
     page.goto(f"{origin}/decisions/D-T-9001")
     expect(page.locator("h1")).to_have_text("Invoices are numbered per year", timeout=WAIT_MS)
     expect(app).to_contain_text("Number invoices per calendar year, as #12 does.")
+    expect(page.get_by_role("region", name="Summary")).to_contain_text("Invoices carry a yearly number, starting at 1 each January.")
     expect(app).to_contain_text("Decision · billing")
     expect(page.locator("dt", has_text="Decided by")).to_be_visible()
     expect(page.locator(f'a[href="{PR_BASE}12"]').first).to_have_text("#12")

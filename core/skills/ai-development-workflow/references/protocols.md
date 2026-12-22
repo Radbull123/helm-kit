@@ -83,7 +83,8 @@ Every verdict of a stage's gate — `design-reviewer-<ID>`, `plan-reviewer-<ID>`
 
 ```sh
 harness evidence <m> --feature <ID> --criterion "<item>" --checker "<reviewer name> round <n>" \
-  --artifact-rev <sha> --result pass|fail --ref "<artifact path | PR link>" --why "<stage> gate of <ID>"
+  --artifact-rev <sha> --result pass|fail --ref "<artifact path | PR link>" --why "<stage> gate of <ID>" \
+  --bottom-line "…"
 ```
 
 | Reviewer | `--criterion` | `--artifact-rev` |
@@ -114,7 +115,7 @@ An answer is high certainty only when you can cite its source: the feature's bri
 ## Ask + wait
 
 1. **Settle it from the records first**, as `helm:ask-desk` §1 says: `principles.md`, the decisions `harness search` finds (open each candidate's `decisions/<id>.md`), `modules/<m>/qa.md`, the open questions in `inbox/helm/`, any unfiled answer in `outbox/<m>/`. A fitting `active` decision → write `Answered by D-…: <its Decision section in one line, from decisions/<id>.md>` in run.md's answers list, `SendMessage` the worker, and go on. No `harness ask`.
-2. **Nothing fits: decide it** and record it as `helm:ask-desk` §2b says, `SendMessage` the worker, and go on. **One of its exceptions: raise it**, one `harness ask <m> …` per question, with the fields §2c lists: `--blocks <ID>` when the worker cannot go on without it, else `--feature <ID>`; the worker's `assumption` as `--recommendation`; at least two `--option`s; one `--checked` per record read in step 1. A question only the owner settles gets its marker (`helm:harness-log`). Check that `inbox/helm/Q-<m>-nnnn.md` exists.
+2. **Nothing fits: decide it** and record it as `helm:ask-desk` §2b says, `SendMessage` the worker, and go on. **One of its exceptions: raise it**, one `harness ask <m> … --bottom-line "…"` per question, with the fields §2c lists: `--blocks <ID>` when the worker cannot go on without it, else `--feature <ID>`; the worker's `assumption` as `--recommendation`; at least two `--option`s; one `--checked` per record read in step 1. A question only the owner settles gets its marker (`helm:harness-log`). Check that `inbox/helm/Q-<m>-nnnn.md` exists.
 3. A question that blocks the feature → `harness feature <m> <ID> --status blocked` (ask-desk §3).
 4. run.md: stage `waiting`; `waiting: {stage, worker name, Q-ids, since}`.
 5. Commit the worktree first — a wait never starts with an uncommitted worktree (or, where the project names a gate hook, one that breaks what it requires) — then print the Q-ids and their questions in the terminal and end this run's part of the tick (SKILL.md §7). No poll, no cron.

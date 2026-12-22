@@ -47,7 +47,8 @@ RECORD_MEMORY_FILES = {
         {"question": "Q-billing-9001", "decision": "D-T-9001", "answered_by": "human:owner", "answered_at": "2026-03-02T10:00:00Z"},
         LONG_TEXT + "\n"),
     "decisions/D-T-9001.md": record_text(
-        {"id": "D-T-9001", "recorded_by": "claude-code", "source": "chat 2026-03-02", "question": "Q-billing-9001",
+        {"id": "D-T-9001", "recorded_by": "claude-code", "source": "chat 2026-03-02",
+         "bottom_line": '"Invoices carry a yearly number, starting at 1 each January."', "question": "Q-billing-9001",
          "modules": "[billing]", "category": "domain", "desk": "owner", "decided_by": "human:owner", "status": "active",
          "precedents": "[]", "tags": "[numbering]", "recorded_at": "2026-03-02T10:15:00Z"},
         "# D-T-9001 · Invoices are numbered per year\n\nRecorded from the billing review.\n\n## Decision\n"
@@ -79,6 +80,7 @@ PLANTED_ITEM = f"AC-billing-9001-{SECRET}"  # an acceptance id, the criterion it
 PLANTED_REV = f"rev-{SECRET}"
 SCRUB_ROADMAP = {"module": SECRET, "features": [{"id": "BIL-901", "title": f"Send the invoice to {SECRET}", "status": SECRET,
                                                  "priority": NUMBER_SECRET,  # 1 roadmap module, 2 title, 3 status, 21 a number
+                                                 "bottom_line": f"Send it to {SECRET}.",  # 30 a feature's bottom line
                                                  "acceptance": [f"{PLANTED_ITEM}: Each invoice names a contact"],  # 26 item id and text
                                                  "artifact_rev": PLANTED_REV}]}  # 27 the head revision
 REPLACED_DECISION = f"D-T-9002 {SECRET}"  # the decision a correction replaces, shown as the answer's replaced one
@@ -115,6 +117,7 @@ SCRUB_MEMORY_FILES = {
         "recorded_at": "2026-03-02T10:15:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-02"},
         f"# D-T-9001 · Invoices name {SECRET}\n\n## Decision\nName {SECRET} on each invoice.\n"),  # 15 section text, 22 heading title
     "escalations/E-9001.md": record_text({"id": "E-9001", "status": SECRET,  # 16 status
+        "bottom_line": r'"Ask leak.9001\u0040example.invalid first."',  # 31 a secret written with an escape
         "recorded_at": "2026-03-01T12:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-01"},
         "# E-9001 · Which contact?\n\n## Options\nA or B.\n"),
     f"modules/{MODULE}/evidence/EV-billing-9001.md": record_text({"id": "EV-billing-9001", "feature": "BIL-901",

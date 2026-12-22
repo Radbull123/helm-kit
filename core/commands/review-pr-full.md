@@ -184,7 +184,7 @@ Feature: <feature-id> (module <module>) · reviewed at <HEAD_SHA> · <pr_url>
 | <AC-id: text> | pass / fail / inconclusive | <file:line you read, or why it is not shown> |
 ```
 
-The command never runs `harness` itself: the lead turns each row into `harness evidence <module> --feature <feature-id> --criterion "<AC-id>" --checker "review-pr-full" --artifact-rev <HEAD_SHA> --result <result> --ref <pr_url>`. `pass` needs both passes to show the item and you to have read the code or test at `$HEAD_SHA` (Step 3). `fail` needs a blocker or major finding you verified against it. Everything else is `inconclusive`. The block says nothing about the feature's status: setting it is the lead's, through `harness`. Leave the block out when no feature was found.
+The command never runs `harness` itself: the lead turns each row into `harness evidence <module> --feature <feature-id> --criterion "<AC-id>" --checker "review-pr-full" --artifact-rev <HEAD_SHA> --result <result> --ref <pr_url> --bottom-line "<the verdict first, 1-3 sentences>"`. `pass` needs both passes to show the item and you to have read the code or test at `$HEAD_SHA` (Step 3). `fail` needs a blocker or major finding you verified against it. Everything else is `inconclusive`. The block says nothing about the feature's status: setting it is the lead's, through `harness`. Leave the block out when no feature was found.
 
 Write findings in the project's writing style, with bold **Risk:** / **Fix:** labels.
 
