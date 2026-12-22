@@ -13,11 +13,10 @@ export type WriteForm = Schemas['WriteForm'];
 export type PreviewReply = Schemas['PreviewReply'];
 export type CliResult = Schemas['CliResult'];
 export type CliPreview = Schemas['CliPreview'];
-export type ChangeForm = Schemas['ChangeForm'];
 /** A task status the owner may set, as the API document states it. */
-export type FeatureStatus = ChangeForm['to'];
+export type FeatureStatus = Schemas['StatusForm']['to'];
 /** One owner move: the change route's fields without the kind and the CSRF token. */
-export type StatusMove = Omit<ChangeForm, 'kind' | 'csrf'>;
+export type StatusMove = Omit<Schemas['StatusForm'], 'kind' | 'csrf'>;
 /** Every status a task may have, in the order a status control lists them. */
 export const FEATURE_STATUSES = ['pending', 'in_progress', 'blocked', 'done', 'retired'] as const satisfies readonly FeatureStatus[];
 /** Fails to compile when a status is added to FeatureStatus but not listed in FEATURE_STATUSES. */

@@ -68,7 +68,7 @@ def cli_refusal(result: CliResult) -> Response:
 
 
 def change_refusal(result: CliResult) -> Response:
-    """A refused status change also names its kind and the feature's status as the CLI read it, so the page never parses the reason."""
+    """A refused change also names its kind and, for a status change, the feature's status as the CLI read it, so the page never parses the reason."""
     return problem_response(HTTP_CONFLICT, reason=CLI_REFUSED, detail=result.reason, refusal=result.refusal, current_status=result.current_status)
 
 
@@ -132,7 +132,7 @@ def owner_access_router(providers: Providers, gates: GateDependencies) -> APIRou
 
     @router.post(f"{OWNER}/changes", response_model=CliResult, responses=ACTION_RESPONSES, openapi_extra=form_body(CHANGE_FORM))
     async def make_change(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, actions: OwnerActionsDep) -> Response:
-        """Written at once, with no preview or confirm: the gate's checks, then the form, then harness owner status once."""
+        """Written at once, with no preview or confirm: the gate's checks, then the form, then harness owner once."""
         form = await owner_gate.parsed(request, change_form, owner.fields)
         result = await actions.change(request.url.path, form)
         return change_refusal(result) if result.status == "refused" else owner_reply(result)

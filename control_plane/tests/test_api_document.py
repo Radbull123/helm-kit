@@ -48,7 +48,8 @@ OWNER_FORM_FIELDS = {
                             frozenset({"kind", "decision_id", "verdict", "rec_tag", "words", "csrf"})},
     "/api/owner/writes": {frozenset({"kind", "question_id", "mode", "rec_tag", "words", "csrf", "confirm"}),
                           frozenset({"kind", "decision_id", "verdict", "rec_tag", "words", "csrf", "confirm"})},
-    "/api/owner/changes": {frozenset({"kind", "module", "feature_id", "to", "from_status", "csrf"})},
+    "/api/owner/changes": {frozenset({"kind", "module", "feature_id", "to", "from_status", "csrf"}),
+                           frozenset({"kind", "record_id", "turn_id", "text", "csrf"})},
     "/api/owner/chat/{record_id}/turns": {frozenset({"text", "new", "csrf"})},
 }
 
