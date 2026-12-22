@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // The chat on the right of every screen. It is bound to the question, escalation or decision opened last, and shows that record's
 // newest conversation as memory's HEAD holds it.
-import { computed, ref, watch } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useQueryClient } from '@tanstack/vue-query';
 import { chatKey, chatResource, sendTurn, type ChatReadReply } from '../api/chat';
+import type { ApiProblem } from '../api/client';
 import Note from '../components/Note.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
+import { FRAME_PROBLEM_SENTENCE, unlessFrameSays } from '../frameProblem';
 import { PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from '../owner/ownerLooks';
 import { failedWriteSentence, leavesOutcomeUnknown, readOnlyLine, refusalSentence, WORDS_MAX_LENGTH } from '../owner/ownerSentences';
 import { RECORD_COLLECTIONS } from '../paths';
@@ -57,6 +59,15 @@ watch(() => route.params, (params) => {
 
 const unlocked = computed(() => onOwnerHost && session.value?.state === 'unlocked');
 const { value: chat, problem } = useResource(() => chatResource(bound.value), () => open.value && unlocked.value);
+// A read refused for an ended login makes every part read the login again, as a refused post does.
+watch(problem, (failed) => {
+  if (failed !== undefined) noteRefusal(failed);
+});
+const frameSentence = inject(FRAME_PROBLEM_SENTENCE, undefined);
+// A refused read says why in the owner's words; a server that is down, in the app's, unless the frame already says it.
+function readFailureSentence(failed: ApiProblem): string | undefined {
+  return failed.kind === 'refused' ? refusalSentence(failed, ownerOrigin) : unlessFrameSays(failed, frameSentence?.value);
+}
 const conversationText = computed(() => (chat.value?.chat === 'on' ? chat.value.conversation?.text ?? '' : ''));
 
 // The first reason the chat cannot be used, in the order the owner fixes them; none means the composer is drawn.
@@ -64,7 +75,7 @@ const blocker = computed<string | undefined>(() => {
   if (!onOwnerHost) return `Talking to the session works only on ${ownerOrigin}. Open the page there.`;
   // Unlock takes the owner key, so with writes off it cannot help: the line names the .env file that holds the key instead.
   if (!unlocked.value) return access.value?.writes === 'off' ? readOnlyLine(access.value.env_file) : LOCKED_LINE;
-  if (problem.value) return refusalSentence(problem.value, ownerOrigin);
+  if (problem.value) return readFailureSentence(problem.value);
   if (chat.value?.chat === 'off') return `The chat is off: add the line ${chat.value.turn_on} to ${chat.value.settings_file} and start harness web again.`;
   if (bound.value === undefined) return UNBOUND_LINE;
   if (chat.value?.chat === 'on' && chat.value.worker === 'missing') return WORKER_MISSING_LINE;

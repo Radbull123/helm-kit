@@ -7,7 +7,8 @@ import App from '../App.vue';
 import type { ChatReadReply, ChatTurnReply } from '../api/chat';
 import type { PagePlace } from '../owner/ownerOrigin';
 import {
-  buttonNamed, CSRF, heldReply, LOCKED, LOOPBACK_PLACE, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON, type ScriptedReply,
+  buttonNamed, CSRF, heldReply, LOCKED, LOOPBACK_PLACE, NO_ANSWER, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_OFF, WRITES_ON,
+  type ScriptedReply,
   type SentCall,
 } from '../owner/screenRuns';
 import ChatPanel from './ChatPanel.vue';
@@ -235,6 +236,7 @@ const SETTINGS_FILE = '/home/owner/project/.harness/state/harness-web.json';
 const CHAT_OFF = ok({ chat: 'off', turn_on: '"chat": "on"', settings_file: SETTINGS_FILE } satisfies ChatReadReply);
 const OFF_LINE_PARTS = ['"chat": "on"', SETTINGS_FILE, 'start harness web again'];
 
+const SERVER_NOT_ANSWERING = "The Control Plane's server is not answering";
 const UNBOUND_ON = ok({ chat: 'on', record_id: null, worker: 'alive', conversation: null } satisfies ChatReadReply);
 const WRITES_OFF_PARTS = ['Read-only. Answering here is off', '~/project/.env'];
 
@@ -246,12 +248,33 @@ test.each<[string, PagePlace, ScriptedReply, string, Readonly<Record<string, Scr
   ['the chat is off and a record is open', OWNER_PLACE, UNLOCKED, RECORD_PATH, { [CHAT_READ]: CHAT_OFF }, OFF_LINE_PARTS],
   ['the chat is off and no record is open', OWNER_PLACE, UNLOCKED, '/', { [CHAT_SWITCH_READ]: CHAT_OFF }, OFF_LINE_PARTS],
   ['no record is open and the chat is on', OWNER_PLACE, UNLOCKED, '/', { [CHAT_SWITCH_READ]: UNBOUND_ON }, ['Open a question, escalation or decision to talk about it.']],
+  ['the chat read is refused because the login ended', OWNER_PLACE, UNLOCKED, RECORD_PATH, { [CHAT_READ]: refusedFor(403, 'session') }, ['owner login has ended']],
+  ['the chat read gets no answer', OWNER_PLACE, UNLOCKED, RECORD_PATH, { [CHAT_READ]: NO_ANSWER }, [SERVER_NOT_ANSWERING]],
 ])('chatPanel__when_%s__then_it_says_why_and_how_and_offers_no_composer', async (_case, place, session, path, replies, says) => {
   const { panel } = await openPanel(place, { [SESSION_READ]: session, ...replies }, path);
 
   await vi.waitFor(() => expect(says.every((part) => panel.text().includes(part))).toBe(true));
 
   expect(panel.find('textarea').exists()).toBe(false);
+});
+
+test('chatPanel__when_the_chat_read_is_refused_because_the_login_ended__then_the_login_is_read_again', async () => {
+  const { sent } = await openPanel(OWNER_PLACE, { [CHAT_READ]: refusedFor(403, 'session') });
+  await vi.waitFor(() => expect(sentTo(sent, CHAT_READ)).toHaveLength(1));
+
+  await vi.waitFor(() => expect(sentTo(sent, SESSION_READ).length).toBeGreaterThan(1));
+});
+
+test('chatPanel__when_the_frame_already_says_the_server_is_not_answering__then_the_panel_does_not_say_it_again', async () => {
+  const sent = scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, 'GET /api/memory': NO_ANSWER, [CHAT_SWITCH_READ]: NO_ANSWER });
+  const { global } = await screenSetup('/', OWNER_PLACE);
+  const app = mount(App, { global });
+  await buttonNamed(app, 'Chat').trigger('click');
+  await vi.waitFor(() => expect(app.text()).toContain(SERVER_NOT_ANSWERING));
+  await vi.waitFor(() => expect(sentTo(sent, CHAT_SWITCH_READ)).toHaveLength(3));  // the read and its two retries
+  await flushPromises();
+
+  expect(app.get('aside[aria-label="Chat"]').text()).toBe('Close chat');
 });
 
 test('chatPanel__when_the_chat_read_is_still_loading__then_no_composer_is_drawn_until_it_answers', async () => {
