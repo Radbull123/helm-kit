@@ -132,6 +132,7 @@ DESKS = ("owner", "architecture", "product")
 DECISION_STATUSES = ("pending-review", "active", "superseded", "revoked")
 LIVE_DECISION_STATUSES = ("pending-review", "active")
 ESCALATION_STATUSES = ("open", "closed")
+OPEN_ESCALATION_STATUS = "open"
 CORRECTION_CHANGES = ("superseded", "revoked")
 CRITERIA_FLAGS = ("precedent_same_scope", "no_material_difference", "outside_forbidden_zones", "precedent_active")
 FORBIDDEN_ZONES = ("security", "irreversible-data")
@@ -257,6 +258,11 @@ BRIEF_HELP = "a brief in modules/<m>/domain/: <file>.md, <file>.md#<this record'
 BOTTOM_LINE_FIELD = "bottom_line"
 BRIEF_BOTTOM_LINE_PREFIX = "  Bottom line: "
 BOTTOM_LINE_HELP = f"the record's bottom line: {BOTTOM_LINE_RULE.form}; required on a new record; an update needs no decision"
+# Doctor's warnings for open records without one; each names how its records get it.
+NO_BOTTOM_LINE_ASKED = 'open questions with no bottom line: {ids}; give each one with harness ask {module} <Q-id> --question "<its text>" --bottom-line "…"'
+NO_BOTTOM_LINE_HELD = "held questions with no bottom line: {ids}; a held question takes no revision until {owner}'s verdict, so this clears when the verdict settles it"
+NO_BOTTOM_LINE_FEATURES = 'features neither done nor retired with no bottom line: {ids}; give each one with harness feature {module} <id> --bottom-line "…"'
+NO_BOTTOM_LINE_ESCALATIONS = "open escalations with no bottom line: {ids}; an escalation gets one when it is written, so this clears when {owner}'s decision closes it"
 # A K-id or a range of them in a domain INDEX row: "K-nnn", "K-nnn–K-mmm", "K-nnn…K-mmm".
 CLAIM_RANGE_SEPARATOR = r"(?:–|…|—|\.\.\.|-)"
 CLAIM_SPAN = rf"K-[0-9]+(?:{CLAIM_RANGE_SEPARATOR}K-[0-9]+)?"
@@ -7367,6 +7373,33 @@ class DoctorRun:
         for path in state.residuals:
             self.report.warnings.append(f"{record.record_id}'s Conversations line names {path}, which is not in the memory; it is not repaired in slice 1, and a turn found lost reopens D-T-0190")
 
+    def check_bottom_lines(self, questions: list[RecordFile], escalations: list[RecordFile], modules: list[str]) -> None:
+        """Every open record gets its bottom line once: a missing one is a warning, never a problem, so an upgrade's doctor gate still passes."""
+        lacking_questions = [
+            question for question in questions
+            if question.fields.get("status") in OPEN_QUESTION_STATUSES and not has_bottom_line(question.fields.get(BOTTOM_LINE_FIELD))
+        ]
+        for team in sorted({str(question.fields.get("from")) for question in lacking_questions}):
+            team_questions = [question for question in lacking_questions if str(question.fields.get("from")) == team]
+            self.warn_missing(team, NO_BOTTOM_LINE_ASKED, [question.record_id for question in team_questions if not question.fields.get(LEAD_ANSWER_FIELD)])
+            self.warn_missing(team, NO_BOTTOM_LINE_HELD, [question.record_id for question in team_questions if question.fields.get(LEAD_ANSWER_FIELD)])
+        for module in modules:
+            roadmap = self.roadmap_or_none(module)
+            features = [feature for feature in (roadmap.features if roadmap else []) if isinstance(feature, dict)]
+            self.warn_missing(module, NO_BOTTOM_LINE_FEATURES, [
+                str(feature.get("id")) for feature in features
+                if feature.get("status") in OPEN_FEATURE_STATUSES and not has_bottom_line(feature.get(BOTTOM_LINE_FIELD))
+            ])
+        self.warn_missing(None, NO_BOTTOM_LINE_ESCALATIONS, [
+            escalation.record_id for escalation in escalations
+            if escalation.fields.get("status") == OPEN_ESCALATION_STATUS and not has_bottom_line(escalation.fields.get(BOTTOM_LINE_FIELD))
+        ])
+
+    def warn_missing(self, module: str | None, template: str, record_ids: list[str]) -> None:
+        if record_ids:
+            line = template.format(ids=", ".join(sorted(record_ids, key=record_number)), module=module, owner=OWNER_NAME)
+            self.report.warnings.append(f"module {module}: {line}" if module else line)
+
     def run(self) -> None:
         modules = self.memory.modules()
         decision_ids = self.check_decisions()
@@ -7393,6 +7426,7 @@ class DoctorRun:
         self.check_digests()
         self.check_text_history()
         self.check_conversations([*questions, *escalations, *self.decisions])
+        self.check_bottom_lines(questions, escalations, modules)
 
 
 def git_config_value(repo_root: Path, key: str) -> str | None:
