@@ -5,8 +5,8 @@ turn block on stdin.
 The block goes in through a shell redirect, not `ToolRunner`'s text input, so a test can send bytes that are not UTF-8.
 
 It also holds the project and runner of `harness owner status`, the project and the file of a record's history, the runner
-of `harness owner comment`, and the
-reader of the digest's owner-records table, which the tests of the owner verbs and of `harness thread` share.
+of `harness owner comment`, and the reader of the digest's owner-records table, which the tests of the owner verbs and of
+`harness thread` share.
 """
 
 from __future__ import annotations

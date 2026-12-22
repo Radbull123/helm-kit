@@ -58,6 +58,7 @@ def test_owner_comment__when_the_owner_comments__then_one_control_plane_commit_a
     message = git_lines(memory_of(project), git_environ, "log", "-1", "--format=%B")
     assert message[0].startswith(f"{MODULE}: {record_id} comment — Start with the command line")
     assert {"Channel: control-pane", "Rec-Tag: rec:none", f"Record: {record_id}"} <= set(message), message
+    assert any(line.startswith("Source: Anna via control pane; ") for line in message), message
     [entry] = thread_entries(project, record_id)
     assert (entry["id"], entry["author"], entry["entry_kind"], entry["text"]) == (TURN_ID, OWNER, "comment", COMMENT)
 
