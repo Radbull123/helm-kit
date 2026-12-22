@@ -54,15 +54,20 @@ export function settingsResource(): Resource<SettingsReply> {
   return { key: ['settings'], load: (signal) => api.GET('/api/settings', { signal }) };
 }
 
+/** The key of one record's read; every read of that record starts with it, so a write can read them all again by prefix. */
+export function recordKey(collection: RecordCollection, id: string): readonly ['record', RecordCollection, string] {
+  return ['record', collection, id];
+}
+
 export function recordResource(collection: RecordCollection, id: string): Resource<RecordReply> {
   const path: RecordApiPath = `/api/${collection}/{record_id}`;
-  return { key: ['record', collection, id], load: (signal) => api.GET(path, { params: { path: { record_id: id } }, signal }) };
+  return { key: recordKey(collection, id), load: (signal) => api.GET(path, { params: { path: { record_id: id } }, signal }) };
 }
 
 /** The record page's read: a task's own page alone asks for its checklist, so a hover card or a list never pays for it. */
 export function recordPageResource(collection: RecordCollection, id: string): Resource<RecordReply> {
   if (collection !== 'tasks') return recordResource(collection, id);
-  return { key: ['record', collection, id, 'checklist'],
+  return { key: [...recordKey(collection, id), 'checklist'],
     load: (signal) => api.GET('/api/tasks/{record_id}', { params: { path: { record_id: id }, query: { checklist: true } }, signal }) };
 }
 
@@ -77,17 +82,25 @@ const LIST_LOADERS: ListLoaders = {
   decisions: (query, signal) => api.GET('/api/decisions', { params: { query }, signal }),
 };
 
+/** The key prefix of every list of one collection, whatever its query. */
+export function collectionKey(collection: ListedCollection): readonly ['collection', ListedCollection] {
+  return ['collection', collection];
+}
+
 export function collectionResource<Collection extends ListedCollection>(collection: Collection, query: ListQueries[Collection]): Resource<CollectionReply> {
   const load = LIST_LOADERS[collection];
-  return { key: ['collection', collection, query], load: (signal) => load(query, signal) };
+  return { key: [...collectionKey(collection), query], load: (signal) => load(query, signal) };
 }
 
 export function recordsResource(query: RecordListQuery): Resource<CollectionReply> {
   return { key: ['records', query], load: (signal) => api.GET('/api/records', { params: { query }, signal }) };
 }
 
+/** The key prefix of every Waiting for you read, whatever its query: the top bar's count and the Waiting screen. */
+export const WAITING_KEY = ['waiting'] as const;
+
 export function waitingResource(query: WaitingListQuery): Resource<WaitingReply> {
-  return { key: ['waiting', query], load: (signal) => api.GET('/api/waiting', { params: { query }, signal }) };
+  return { key: [...WAITING_KEY, query], load: (signal) => api.GET('/api/waiting', { params: { query }, signal }) };
 }
 
 export function ownerDecidesResource(id: string): Resource<OwnerDecidesReply> {

@@ -15,6 +15,8 @@ export interface OwnerSessionState {
   readonly session: ComputedRef<OwnerSessionReply | undefined>;
   readonly problem: ComputedRef<ApiProblem | undefined>;
   readonly onOwnerHost: boolean;
+  /** On the owner host, with owner writes on and a live login: the only state in which a page offers a write. */
+  readonly canWrite: ComputedRef<boolean>;
   readonly ownerOrigin: string;
   readonly adopt: (reply: OwnerSessionReply) => void;
   /** A refusal that says the login or its token is gone makes every part read the login again. */
@@ -33,6 +35,7 @@ export function useOwnerSession(): OwnerSessionState {
     session,
     problem: computed(() => accessProblem.value ?? sessionProblem.value),
     onOwnerHost,
+    canWrite: computed(() => onOwnerHost && access.value?.writes === 'on' && session.value?.state === 'unlocked'),
     ownerOrigin: ownerOrigin(place),
     adopt: (reply) => {
       queryClient.setQueryData(OWNER_SESSION_KEY, reply);

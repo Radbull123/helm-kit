@@ -5,7 +5,8 @@ import type { DOMWrapper, GlobalMountOptions, VueWrapper } from '@vue/test-utils
 import { vi } from 'vitest';
 import { createMemoryHistory, type Router } from 'vue-router';
 import { api } from '../api/client';
-import type { AccessReply, OwnerSessionReply } from '../api/owner';
+import type { AccessReply, CliResult, OwnerSessionReply } from '../api/owner';
+import { QUERY_DEFAULTS } from '../queryDefaults';
 import { createAppRouter } from '../router';
 import { PAGE_PLACE, type PagePlace } from './ownerOrigin';
 
@@ -50,6 +51,9 @@ export function refusedFor(status: number, reason: string, detail?: string): Scr
 }
 
 export const NOT_FOUND: ScriptedReply = { status: 404, body: { type: 'about:blank', title: 'Not Found', status: 404 } };
+/** A status change harness owner wrote, as the change route answers it. */
+export const WRITTEN_CHANGE: CliResult = { status: 'written', records: [], commits: ['c0ffee2'], released: [], answered: [], echo: '', reason: '',
+  rec_tag: '', current_rec_tag: '', current_status: 'done', refusal: '', preview: null };
 export const NO_ANSWER: ScriptedReply = { status: 502, body: '<html>Bad Gateway</html>' };  // a proxy's page: the API did not answer
 export const WRITES_ON = ok({ writes: 'on', env_file: null } satisfies AccessReply);
 export const WRITES_OFF = ok({ writes: 'off', env_file: '~/project/.env' } satisfies AccessReply);
@@ -91,7 +95,8 @@ export interface ScreenSetup {
 export async function screenSetup(path: string, place: PagePlace): Promise<ScreenSetup> {
   const router = createAppRouter(createMemoryHistory());
   await router.push(path);
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });  // a read that gives up does so at once
+  // The app's own defaults, but a read that gives up does so at once.
+  const queryClient = new QueryClient({ defaultOptions: { ...QUERY_DEFAULTS, queries: { ...QUERY_DEFAULTS.queries, retryDelay: 0 } } });
   return { router, queryClient, global: { plugins: [router, [VueQueryPlugin, { queryClient }]], provide: { [PAGE_PLACE as symbol]: place } } };
 }
 

@@ -16,7 +16,7 @@ from pathlib import Path
 from pydantic import ConfigDict, ValidationError
 
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.forms import AnswerAction, OwnerAction, VerdictAction
+from harness_control_plane.owner.forms import AnswerAction, CliAction, StatusAction, VerdictAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKey
 from harness_control_plane.services.owner_port import CliResult, CliStatus, ConverseCall
 
@@ -33,10 +33,12 @@ TIMEOUT_REASON = "the harness CLI did not finish in time; tell Helm"
 NOT_STARTED_REASON = "the harness CLI could not start, so nothing was written; tell Helm"
 
 
-def owner_tokens(action: OwnerAction | ConverseCall, deadline: int) -> list[str]:
+def owner_tokens(action: CliAction | ConverseCall, deadline: int) -> list[str]:
     """The signed argv words after `owner`: one `--name=value` word per option, words only when given. A converse call signs
     the digest of the block it sends on stdin and the moment the runner kills it, so the CLI starts no commit it cannot finish."""
     match action:
+        case StatusAction():
+            return ["status", action.module, action.feature_id, f"--to={action.to}", f"--from={action.from_status}"]
         case ConverseCall():
             return ["converse", action.record_id, f"--turn-id={action.turn_id}", f"--body-sha256={action.body_sha256}",
                     f"--deadline={deadline}", *(["--new", f"--title={action.title}"] if action.new else [])]
@@ -96,7 +98,7 @@ class CliRunner:
     def argv(self, tokens: list[str], dry_run: bool) -> list[str]:
         return [sys.executable, "-I", str(self.harness_py), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
 
-    async def run(self, action: OwnerAction | ConverseCall, dry_run: bool, body: bytes = b"") -> CliResult:
+    async def run(self, action: CliAction | ConverseCall, dry_run: bool, body: bytes = b"") -> CliResult:
         now = self.clock()
         tokens = owner_tokens(action, deadline=int(now + self.timeout_seconds))
         try:
