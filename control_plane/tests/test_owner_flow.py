@@ -66,6 +66,11 @@ def memory_subjects(project: Path, git_environ: dict[str, str]) -> list[str]:
     return ToolRunner(git_environ).run(["git", "-C", str(project / MEMORY_FOLDER), "log", "--format=%s"]).stdout.splitlines()
 
 
+def billing_statuses(project: Path) -> list[str]:
+    """The status of each billing feature, as memory's roadmap holds it now."""
+    return [feature["status"] for feature in json.loads((project / MEMORY_FOLDER / "modules" / "billing" / "roadmap.json").read_text())["features"]]
+
+
 def unlock_in_browser(page: Page, origin: str, unlocked: CommandResult) -> None:
     """Types the code `harness web unlock` printed at the owner host's unlock screen, and waits until the login holds."""
     code = UNLOCK_CODE.search(unlocked.stdout)
@@ -132,14 +137,13 @@ def test_board__when_the_unlocked_owner_moves_a_card_by_drag_then_by_keyboard__t
     done_column = page.get_by_role("region", name="done", exact=True)
     in_progress_column = page.get_by_role("region", name="in_progress", exact=True)
     announced = page.locator("[aria-live=polite]")
-    roadmap = project / MEMORY_FOLDER / "modules" / "billing" / "roadmap.json"
 
     page.goto(f"{origin}/modules/billing/board")
     page.get_by_role("article", name=BILLING_FEATURE).drag_to(done_column)
     expect(announced).to_contain_text(f"{BILLING_FEATURE} moved from in progress to done", timeout=PAGE_MS)
     page.reload()
     expect(done_column.get_by_role("article", name=BILLING_FEATURE)).to_be_visible(timeout=PAGE_MS)
-    assert [feature["status"] for feature in json.loads(roadmap.read_text())["features"]] == ["done"]
+    assert billing_statuses(project) == ["done"]
 
     # Back from the card's control by keyboard alone: once the move is written, focus is on that control again.
     control = page.get_by_role("button", name=f"Change status of {BILLING_FEATURE}")
@@ -153,4 +157,4 @@ def test_board__when_the_unlocked_owner_moves_a_card_by_drag_then_by_keyboard__t
 
     expect(in_progress_column.get_by_role("article", name=BILLING_FEATURE)).to_be_visible(timeout=PAGE_MS)
     expect(control).to_be_focused(timeout=PAGE_MS)
-    assert [feature["status"] for feature in json.loads(roadmap.read_text())["features"]] == ["in_progress"]
+    assert billing_statuses(project) == ["in_progress"]

@@ -49,6 +49,9 @@ STALE_REASON = f"{FEATURE} is blocked, not in_progress: it changed after the pag
 WRITTEN = CliResult(status="written", commits=["c0ffee2"], current_status="done")
 STALE = CliResult(status="refused", refusal="stale", reason=STALE_REASON, current_status="blocked")
 STOPPED = CliResult(status="stopped", reason=TIMEOUT_REASON)
+# A post-commit hook that kills the git that ran it: the commit has landed, and git still exits as failed.
+KILL_GIT_AFTER_ITS_COMMIT = '#!/bin/sh\nkill -KILL "$PPID"\n'
+EXECUTABLE_MODE = 0o755
 
 
 @pytest.fixture
@@ -168,10 +171,6 @@ def test_change__when_the_feature_moved_since_the_page_loaded__then_the_real_cli
     assert (refused.status_code, refused.json().get("refusal"), refused.json().get("current_status")) == (409, "stale", "blocked"), refused.text
     assert memory_git(project, git_environ, "rev-parse", "HEAD") == head_before
 
-
-# A post-commit hook that kills the git that ran it: the commit has landed, and git still exits as failed.
-KILL_GIT_AFTER_ITS_COMMIT = '#!/bin/sh\nkill -KILL "$PPID"\n'
-EXECUTABLE_MODE = 0o755
 
 
 def test_change__when_the_real_cli_cannot_tell_whether_its_commit_landed__then_the_reply_names_no_status_and_says_it_may_be_written(
