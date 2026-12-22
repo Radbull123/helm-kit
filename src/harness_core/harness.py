@@ -449,8 +449,10 @@ CONVERSATIONS_FOLDER = "conversations"
 CONVERSATIONS_SECTION = "Conversations"
 CONVERSATION_STEP = "converse"
 # What a guarded step tells the caller when git was cut off after its commit may have landed: what to do, which differs by step.
+# A step with no entry of its own is told what a conversation turn is.
+TURN_HEAD_MOVED_ADVICE = "the turn may be written; send the turn again, and it is reported written with no new commit if it was"
 HEAD_MOVED_ADVICE = {
-    CONVERSATION_STEP: "the turn may be written; send the turn again, and it is reported written with no new commit if it was",
+    CONVERSATION_STEP: TURN_HEAD_MOVED_ADVICE,
     STATUS_ACTION: "the status may be written; reload the page to see the status now",
 }
 CONVERSATION_KIND = "conversation"
@@ -5855,7 +5857,7 @@ def commit_stopped_text(step: OwnerStep, failure: Exception, head_moved: bool) -
     if isinstance(failure, CommitRefused) and failure.hook_rejected:
         return f"the memory's pre-commit check refused the commit: {last_output_line(failure.output) or failure}; nothing was written"
     if head_moved:
-        return f"the {step.label} commit failed: {failure}; the memory's head moved, so {HEAD_MOVED_ADVICE[step.label]}"
+        return f"the {step.label} commit failed: {failure}; the memory's head moved, so {HEAD_MOVED_ADVICE.get(step.label, TURN_HEAD_MOVED_ADVICE)}"
     return f"the {step.label} commit failed: {failure}; nothing was written"
 
 
