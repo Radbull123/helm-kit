@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 import pytest
 
@@ -179,3 +180,156 @@ def test_lanes_fold__when_the_qualities_are_folded__then_the_mean_is_the_exact_m
     lines = assert_folded(fold(table, *options), APPROVE, [])
 
     assert f"mean quality: {mean}" in lines, lines
+
+
+HEAD_SHA = "1a2b3c4d5e" * 4
+FIRST_ROUND_TABLE = HEADER + (
+    "| goal | 5 | every item is met | 2 | a miss shows at once |\n"
+    "| architecture | 5 | one function and no new module | 2 | small |\n"
+    "| correctness | 4 | odd input is refused. Check: the refusal text. | 3 | seen in review |\n"
+    "| conventions | 4 | names follow the house style | 1 | none |\n"
+    "| tests | 5 | each rule fails on the old code. | 1 | none |\n"
+)
+FIRST_FINDING = "- P3 · the help text names the wrong file · `tool/report.py:12` · **open**\n"
+FIRST_ROUND_COMMENT = f"""### AI review · round 1 · Approve · **4.60/5**
+
+| Lane | Quality | Risk |
+|---|---|---|
+| goal | 5/5 clean | 2/5 loud |
+| architecture | 5/5 clean | 2/5 loud |
+| correctness | 4/5 nits | 3/5 visible |
+| conventions | 4/5 nits | 1/5 none |
+| tests | 5/5 clean | 1/5 none |
+
+**Composite risk: 3/5**: a person is called at 5/5.
+
+- ✅ **goal**: every item is met. _Nothing to check._
+- ✅ **architecture**: one function and no new module. _Nothing to check._
+- ✅ **correctness**: odd input is refused. **Check:** the refusal text.
+- ✅ **conventions**: names follow the house style. _Nothing to check._
+- ✅ **tests**: each rule fails on the old code. _Nothing to check._
+
+**Findings**
+{FIRST_FINDING}
+Reviewed at {HEAD_SHA}.
+<!-- helm-review {{"round":1,"sha":"{HEAD_SHA}","verdict":"approve","mean":4.6,"risk":3,"lanes":{{"goal":[5,2],"architecture":[5,2],"correctness":[4,3],"conventions":[4,1],"tests":[5,1]}}}} -->
+"""
+OLDER_HIDDEN_LINE = '<!-- helm-review {"round":7,"sha":"old","verdict":"approve","mean":1.0,"risk":1,"lanes":{}} -->'
+LATER_ROUND_TABLE = HEADER + (
+    "| goal | 5 | every item is still met | 2 | loud |\n"
+    "| architecture | 5 | unchanged | 2 | loud |\n"
+    "| correctness | 5 | the refusal now names the fix | 3 | visible |\n"
+    "| conventions | 4 | one long line is left | 1 | none |\n"
+    "| tests | 3 | the empty input has no test. Check: an empty file by hand. | 4 | quiet |\n"
+)
+LATER_FINDINGS = (
+    "- P3 · the help text names the wrong file · `tool/report.py:12` · **fixed** in 9f8e7d6\n\n"
+    "- P2 · no test runs the empty input · `tool/tests/test_report.py` · **open**: the next round adds it\n"
+)
+LATER_ROUND_COMMENT = f"""### AI review · round 2 · Approve · **4.40/5** (was 4.60)
+
+| Lane | Quality | Risk |
+|---|---|---|
+| goal | 5/5 clean | 2/5 loud |
+| architecture | 5/5 clean | 2/5 loud |
+| correctness | 5/5 clean _(was 4)_ | 3/5 visible |
+| conventions | 4/5 nits | 1/5 none |
+| tests | 3/5 fixes _(was 5)_ | 4/5 quiet |
+
+**Composite risk: 4/5**: a person is called at 5/5.
+
+- ✅ **goal**: every item is still met. _Nothing to check._
+- ✅ **architecture**: unchanged. _Nothing to check._
+- ✅ **correctness**: the refusal now names the fix. _Nothing to check._
+- ✅ **conventions**: one long line is left. _Nothing to check._
+- 🟡 **tests**: the empty input has no test. **Check:** an empty file by hand.
+
+**Findings**
+- P3 · the help text names the wrong file · `tool/report.py:12` · **fixed** in 9f8e7d6
+- P2 · no test runs the empty input · `tool/tests/test_report.py` · **open**: the next round adds it
+
+Reviewed at {HEAD_SHA}.
+<!-- helm-review {{"round":2,"sha":"{HEAD_SHA}","verdict":"approve","mean":4.4,"risk":4,"lanes":{{"goal":[5,2],"architecture":[5,2],"correctness":[5,3],"conventions":[4,1],"tests":[3,4]}}}} -->
+"""
+
+
+def print_comment(
+    folder: Path, table: str, findings: str, earlier_comments: str, review: str = "approve", sha: str = HEAD_SHA
+) -> CommandResult:
+    """The comment the script prints for a round, its two files written as the lead writes them."""
+    findings_file, comments_file = folder / "findings.md", folder / "comments.md"
+    findings_file.write_text(findings, encoding="utf-8")
+    comments_file.write_text(earlier_comments, encoding="utf-8")
+    options = ["--comment", str(findings_file), "--previous", str(comments_file), "--sha", sha, "--review", review]
+    return fold(table, *options)
+
+
+def test_comment__when_no_earlier_comment_carries_a_hidden_line__then_the_first_round_is_printed_uncompared(tmp_path):
+    printed = print_comment(tmp_path, FIRST_ROUND_TABLE, FIRST_FINDING, "Ready for a look.\n")
+
+    assert (printed.exit_code, printed.stdout) == (0, FIRST_ROUND_COMMENT), printed
+
+
+def test_comment__when_earlier_comments_carry_hidden_lines__then_the_round_is_compared_with_the_last_one(tmp_path):
+    earlier_comments = f"{OLDER_HIDDEN_LINE}\n{FIRST_ROUND_COMMENT}".replace("\n", "\r\n")
+
+    printed = print_comment(tmp_path, LATER_ROUND_TABLE, LATER_FINDINGS, earlier_comments)
+
+    assert (printed.exit_code, printed.stdout) == (0, LATER_ROUND_COMMENT), printed
+
+
+@pytest.mark.parametrize(
+    ("table", "script_verdict"),
+    [(lanes_table(), APPROVE), (lanes_table(goal=("4", "5")), PERSON)],
+    ids=["over approve", "over a person must look"],
+)
+def test_comment__when_the_review_is_stricter_than_the_script__then_one_line_under_the_heading_says_so(
+    tmp_path, table, script_verdict
+):
+    findings = "- P1 · the empty input crashes · `tool/report.py:40` · **open**\n"
+
+    printed = print_comment(tmp_path, table, findings, "", review="request-changes")
+
+    lines = printed.stdout.splitlines()
+    assert lines[0].startswith("### AI review · round 1 · Request changes · "), printed
+    assert lines[2] == f"The lanes script says {script_verdict}; a finding forces request changes.", printed
+    assert '"verdict":"request-changes"' in lines[-1], printed
+
+
+@pytest.mark.parametrize(
+    ("changed", "named"),
+    [
+        ({"findings": "- P2 · the empty input crashes · `tool/report.py:40`\n"}, "line 1 of"),
+        ({"earlier_comments": '<!-- helm-review {"round":1, -->\n'}, "helm-review line"),
+        ({"table": FIRST_ROUND_TABLE.replace(HEADER_ROW, SWAPPED_HEADER)}, "header row"),
+        ({"sha": "1a2b3c4"}, "full 40-character"),
+        ({"table": FIRST_ROUND_TABLE + "| goal | 2 | again | 2 | loud |\n"}, "scored 2 times"),
+    ],
+    ids=["finding without an outcome", "damaged hidden line", "swapped header", "short sha", "lane scored twice"],
+)
+def test_comment__when_an_input_cannot_be_copied_faithfully__then_nothing_is_printed_and_the_fix_is_named(
+    tmp_path, changed, named
+):
+    inputs = {"table": FIRST_ROUND_TABLE, "findings": FIRST_FINDING, "earlier_comments": ""} | changed
+
+    printed = print_comment(tmp_path, **inputs)
+
+    assert (printed.exit_code, printed.stdout) == (2, ""), printed
+    assert named in printed.stderr, printed
+
+
+def test_comment__when_the_script_is_stricter_than_the_review__then_the_heading_takes_the_scripts_verdict(tmp_path):
+    printed = print_comment(tmp_path, lanes_table(correctness=("2", "2")), "", "")
+
+    lines = printed.stdout.splitlines()
+    assert lines[0].startswith("### AI review · round 1 · Request changes · "), printed
+    assert lines[2] == "| Lane | Quality | Risk |", printed
+    assert any(line.startswith("- ❌ **correctness**: ") for line in lines), printed
+    assert lines[lines.index("**Findings**") + 1] == "- none", printed
+
+
+def test_comment__when_the_composite_risk_passes_the_scale__then_only_the_visible_line_is_capped(tmp_path):
+    printed = print_comment(tmp_path, lanes_table(goal=("4", "5"), tests=("4", "5")), "", "")
+
+    assert "**Composite risk: 5/5**: a person is called at 5/5." in printed.stdout.splitlines(), printed
+    assert '"risk":6' in printed.stdout, printed

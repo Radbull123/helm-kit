@@ -76,6 +76,18 @@ For Implement, invoke `superpowers:subagent-driven-development` with the Skill t
 
 For PR, hold every fix until the round's verdict, then one batched push; where the profile's **Project brief** gives a review-bot round budget (heading **Review bot**), each push spends one round of it. The PR stays a draft until §6 marks it ready.
 
+<overridable section="Review comment">
+<default>
+Off. The lead posts nothing on the PR about a review round.
+</default>
+<override>
+The profile's **Review comment** section turns it on: after each PR review round the lead posts that round as one new PR comment, as `references/stage-briefs.md` § PR — review comment says.
+</override>
+<floor>
+No profile lowers these: the reviewer posts nothing; a posted comment is never edited; a comment carries no names, local paths or secrets.
+</floor>
+</overridable>
+
 ## §4 Certainty
 
 > ***No profile overrides this section.*** An answer without a source is a guess sent on as fact, and the human never learns it was asked.
@@ -105,7 +117,7 @@ No profile lowers these. The lead merges only when every one holds, and checks e
 - the lanes script's result on the final review's scores at the PR's head is `approve`. Just before merging, the lead runs `<LANES_SCRIPT>` (`references/stage-briefs.md` § PR — reviewer) itself on the reviewer's `Lanes:` table from that commit's review, passing `--design` by the same match of the PR's file list against the **Review lanes** UI paths as the reviewer's Step 1, and reads the script's own output: a copied `Score:` line is not trusted. A Merge section's mean is compared against that output;
 - `harness complete <m> <ID>` passes and the feature is `done`;
 - the forge reports the PR mergeable and every required check passed;
-- the merge is wrapped in `harness act … --bottom-line "…"` with kind `github-merge` and the PR's URL as its target. The outcome's `--why` names the feature, and its receipt is the merge commit's short sha alone (the first 10 characters).
+- the merge is wrapped in `harness act … --bottom-line "…"` with kind `github-merge` and the PR's URL as its target. The outcome's `--why` holds the feature's id, and its receipt is the merge commit's short sha alone (the first 10 characters).
 
 One condition fails: do not merge, print which one, and leave the PR ready for the human.
 </floor>
@@ -156,6 +168,7 @@ The other sections the profile may carry, each marked where it applies:
 | **Standing checks** | adds to the checks `helm:review-pr-full` runs on every pull request | that command, Appendix B |
 | **Stack conventions** | adds where each stack keeps its shared code to `helm:review-pr-ticket`'s caller and reuse search; it cannot narrow either search | that command, item 5 and Step 4b |
 | **Merge** | replaces the default of §6's Merge block: when the lead merges its own PR, and how; it adds conditions to the block's floor and never lowers it | §6, `<overridable section="Merge">` |
+| **Review comment** | turns on the default-off step that posts each PR review round as a comment on the PR | §3, `<overridable section="Review comment">` |
 
 **Where a project's own rules go.** Each is written under a heading of the **Project brief** section, because the orchestrator pastes that brief into every worker and reviewer prompt, and the review commands read it from the profile. Naming the heading is how a skill or command points at one:
 
