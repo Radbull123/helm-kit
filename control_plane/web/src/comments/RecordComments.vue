@@ -6,7 +6,7 @@ import { comment, formFits, newTurnId, type OwnerComment } from '../api/owner';
 import { threadKey, type RecordReply } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS, HEADING_COUNT_LOOK, ROW_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
-import { useOwnerSession } from '../composables/useOwnerSession';
+import { saysLoginGone, useOwnerSession } from '../composables/useOwnerSession';
 import { useThread } from '../composables/useThread';
 import { readTime } from '../frame';
 import { FRAME_PROBLEM_SENTENCE, unlessFrameSays } from '../frameProblem';
@@ -49,9 +49,12 @@ const { mutate: send, isPending: sending, data: outcome } = useMutation({
   },
   onSettled: () => queryClient.invalidateQueries({ queryKey: threadKey(collection, props.record.id) }),
 });
+// Unlocking or reloading, which the refusal's own sentence asks for, is no longer needed, and a reload would drop the words.
+const loginRenewed = computed(() => canWrite.value && outcome.value?.ok === false && saysLoginGone(outcome.value.problem));
 const line = computed(() => [
   tooLong.value ? TOO_LONG_LINE : '',
-  outcome.value ? commentLine(outcome.value, ownerOrigin) : '',
+  loginRenewed.value ? 'Nothing was written. Your login is live again: press Write comment to send these words.'
+    : outcome.value ? commentLine(outcome.value, ownerOrigin) : '',
   typed.value && !canWrite.value ? 'Unlock in another tab; leaving this page drops these words.' : '',
 ].filter(Boolean).join(' '));
 </script>

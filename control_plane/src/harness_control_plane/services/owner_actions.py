@@ -18,6 +18,7 @@ from harness_control_plane.services.memory_port import MemoryReader
 from harness_control_plane.services.owner_port import CliResult, OwnerRunner
 
 REASON_LIMIT = 200  # the log keeps the start of a CLI's refusal, never a whole paragraph of it
+MAY_BE_WRITTEN = "may be written"  # how the CLI's reason says its commit may have landed; the page reads the same words
 ConfirmState = Literal["fresh", "invalid", "spent"]
 STOPPED = CliResult(status="stopped")  # how a call a stop cancelled is logged: its CLI may have run on, so nothing is known of it
 
@@ -33,6 +34,13 @@ def logged_target(action: CliAction) -> dict[str, str]:
             return {"id": action.target_id, "rec_tag": action.rec_tag}
         case unexpected:
             assert_never(unexpected)  # a new kind of action names here what its log line carries
+
+
+def logged_refusal(action: CliAction, result: CliResult) -> str:
+    """The CLI's reason may quote a comment, which the log never holds, so a comment's line says only what kind of refusal it was."""
+    if not isinstance(action, CommentAction):
+        return result.reason[:REASON_LIMIT]
+    return MAY_BE_WRITTEN if MAY_BE_WRITTEN in result.reason else result.refusal or "not started"
 
 
 class PreviewOutcome(FrozenModel):
@@ -52,9 +60,7 @@ class OwnerActions:
         self.spent_confirms = SpentConfirms()
 
     async def record_result(self, route: str, action: CliAction, result: CliResult) -> None:
-        # The CLI's reason may quote a comment, which the log never holds, so a comment keeps the refusal's kind alone.
-        refusal = (result.refusal or "not started") if isinstance(action, CommentAction) else result.reason[:REASON_LIMIT]
-        outcome = f"{REFUSED_PREFIX}{refusal}" if result.status == "refused" else result.status
+        outcome = f"{REFUSED_PREFIX}{logged_refusal(action, result)}" if result.status == "refused" else result.status
         await self.log.record(route, outcome, kind=action.kind, commits=result.commits, **logged_target(action))
 
     async def run_logged(self, route: str, action: CliAction, dry_run: bool) -> CliResult:

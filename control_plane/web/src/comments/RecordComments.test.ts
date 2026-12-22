@@ -204,6 +204,16 @@ test('recordComments__when_the_login_ends_on_a_comment__then_its_words_stay_and_
     screen.get<HTMLTextAreaElement>(FIELD).element.value, buttonNamed(screen, 'Write comment').attributes('disabled')]).toEqual([true, true, WORDS, '']));
 });
 
+test.each(['csrf', 'session'])('recordComments__when_a_comment_is_refused_for_%s_and_the_login_is_live__then_its_words_stay_and_the_page_says_to_send_them', async (reason) => {
+  const { screen, field, press } = await openedUnlocked(refusedFor(403, reason));
+  await field.setValue(WORDS);
+
+  await press();
+
+  await vi.waitFor(() => expect([shownLine(screen).includes('press Write comment'), /Reload|Unlock/.test(shownLine(screen)), field.element.value,
+    buttonNamed(screen, 'Write comment').attributes('disabled')]).toEqual([true, false, WORDS, undefined]));
+});
+
 test('recordComments__when_words_grow_too_long_after_a_send__then_the_page_still_says_what_became_of_it', async () => {
   const { screen, field, press } = await openedUnlocked(STOPPED);
   await field.setValue(WORDS);

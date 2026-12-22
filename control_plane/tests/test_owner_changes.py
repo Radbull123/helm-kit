@@ -32,6 +32,7 @@ from harness_control_plane.owner.keys import KEY_NAME
 from harness_control_plane.owner.runner import NOT_STARTED_REASON, TIMEOUT_REASON
 from harness_control_plane.services.owner_port import CliResult
 from harness_control_plane.settings import WebSettings
+from harness_core.harness import OwnerStep, commit_stopped_text
 from helm_kit.runner import ToolRunner
 from kit.tests.helm_kit_runs import make_repo
 
@@ -51,6 +52,10 @@ STOPPED = CliResult(status="stopped", reason=TIMEOUT_REASON)
 COMMENT = "Start with the command line half.\nThe page can wait."
 COMMENTED = CliResult(status="written", commits=["c0ffee3"])
 REFUSED_QUOTING = CliResult(status="refused", refusal="other", reason=f"the memory's pre-commit check refused the commit: {COMMENT}")
+# The CLI's own sentence for a commit that may have landed, over a git failure that quotes the comment.
+HEAD_MOVED_REASON = commit_stopped_text(OwnerStep(label="comment", build=lambda: None, planned_from={}), Exception(f"git commit exited with -9: {COMMENT}"),
+                                        head_moved=True)
+MAY_BE_WRITTEN = CliResult(status="refused", refusal="other", reason=HEAD_MOVED_REASON)
 NOT_STARTED = CliResult(status="refused", reason=NOT_STARTED_REASON)
 STATUS_FIELDS = {"kind": "status", "module": MODULE, "feature_id": FEATURE, "to": "done", "from_status": "in_progress"}
 COMMENT_FIELDS = {"kind": "comment", "record_id": FEATURE, "turn_id": "3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7", "text": COMMENT}
@@ -104,6 +109,7 @@ def test_change__when_the_gate_or_the_form_refuses_it__then_the_cli_never_runs_a
     pytest.param({}, STALE, {"result": f"refused: {STALE_REASON}", "kind": "status", "to": "done"}, id="a move the CLI refused"),
     pytest.param({"kind": "comment"}, COMMENTED, {"result": "written", "kind": "comment", "commits": ["c0ffee3"]}, id="a written comment"),
     pytest.param({"kind": "comment"}, REFUSED_QUOTING, {"result": "refused: other", "kind": "comment"}, id="a comment, refused with a reason that quotes it"),
+    pytest.param({"kind": "comment"}, MAY_BE_WRITTEN, {"result": "refused: may be written", "kind": "comment"}, id="a comment whose commit may have landed"),
     pytest.param({"kind": "comment"}, NOT_STARTED, {"result": "refused: not started", "kind": "comment"}, id="a comment, its CLI not started"),
 ])
 def test_change__when_the_gate_admits_it__then_one_log_line_names_what_was_asked_and_the_commits_and_never_a_comment_s_words(
