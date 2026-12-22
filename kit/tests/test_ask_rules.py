@@ -37,6 +37,7 @@ SHIPPED_RULES = [
     "Bash(eval *)",
     "Bash(env -S*)",
     "Bash(*claude plugin*)",
+    "Edit(//**/helm-session-id)",
 ]
 # The next release drops one shipped rule and adds one, so a list left as it was would show.
 NEXT_RULES = [*(rule for rule in SHIPPED_RULES if rule != "Bash(zsh -*)"), "Bash(dash -*)"]
@@ -64,7 +65,8 @@ COMMAND_CASES = [
 # Red when a shipped rule is narrowed or mistyped.
 def test_shipped_ask_rules__when_read_against_the_forms_the_owner_named__then_only_commands_handed_over_as_text_are_covered():
     """The rule text the kit ships against the forms the owner named. It says nothing about what Claude Code does."""
-    patterns = [rule.removeprefix("Bash(").removesuffix(")") for rule in release_wiring_template().ask_rules]
+    ask_rules = release_wiring_template().ask_rules
+    patterns = [rule.removeprefix("Bash(").removesuffix(")") for rule in ask_rules if rule.startswith("Bash(")]
     covered = {command: any(fnmatchcase(part, pattern) for pattern in patterns) for command, part, _ in COMMAND_CASES}
     assert covered == {command: expected for command, _, expected in COMMAND_CASES}
 

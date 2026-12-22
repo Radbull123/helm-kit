@@ -7,9 +7,11 @@ Rules (STANDARD §11; the Bash reading is best effort, as in memory_guard):
   is the session whose full id is in the project's <state>/helm-session-id, with no agent_id (helm_common). Others
   are told to use `harness ask`. Applies to new-layout memory only (archive/.migrated), where the roles exist.
 - `harness decide` runs in any main session, never in a sub-agent; what a lead may record is the CLI's to refuse.
-- Nobody sets HARNESS_ROLE, CLAUDE_CODE_SESSION_ID or CLAUDECODE in a Bash command, and nobody writes Helm's role
-  file: this project's, that of every project its settings list in guarded_projects, or that of the workspace these
-  hooks belong to.
+- Nobody sets HARNESS_ROLE, CLAUDE_CODE_SESSION_ID or CLAUDECODE in a Bash command.
+- Helm's role file (this project's, that of every project its settings list in guarded_projects, and that of the
+  workspace these hooks belong to) is for the file tools: the wired ask rule puts their write to the owner, and this
+  guard refuses the shell writes it can read. A target behind a variable, or a program that opens the file itself,
+  passes both.
 - Nobody writes the chat's queue, <state>/control-pane/chat/queue/, of this project or of a project it guards: the pane and its
   chat worker hand turns and replies over there, and a forged reply would reach the memory as the session's answer.
 - Nobody writes inside a project's installed Helm, <project>/harness/ (the same projects): it is a release,
@@ -383,11 +385,18 @@ def is_within(candidate: str, base: str) -> bool:
     return candidate == base or candidate.startswith(base.rstrip(os.sep) + os.sep)
 
 
-def target_refusal(target: Path, payload: dict, environ: dict[str, str], memory: Path, home: Path) -> str | None:
+def target_refusal(target: Path, payload: dict, environ: dict[str, str], memory: Path, home: Path, *,
+                   through_shell: bool) -> str | None:
     scopes = guarded_scopes(home, environ)
     for guarded_role_file in role_files(scopes):
         if inside(target, guarded_role_file):
-            return f"{shown_with_tilde(guarded_role_file, home)} names Helm's session; only the lead writes it, outside agents."
+            if not through_shell:
+                return None  # before the .harness/ folder rule below, which would refuse the same file
+            return (
+                f"{shown_with_tilde(guarded_role_file, home)} names Helm's session, and the guard refuses a shell write "
+                "of it: the rule that asks the owner sees only the file tools. Use the Write tool; the owner approves "
+                "the prompt."
+            )
     for queue in chat_queues(scopes):
         if inside(target, queue):
             return (
@@ -428,7 +437,7 @@ def refusal(tool_name: str, tool_input: dict, payload: dict, targets: list[Path]
         if shell_problem:
             return shell_problem
     for target in targets:
-        problem = target_refusal(target, payload, environ, memory, home)
+        problem = target_refusal(target, payload, environ, memory, home, through_shell=tool_name == "Bash")
         if problem:
             return problem
     return None
