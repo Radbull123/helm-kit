@@ -1,5 +1,5 @@
-// What the owner screens say when the API refuses: one sentence per refusal reason, each naming what to do next, written here and
-// not by the server; the unlock sentences are the ones the old server unlock page wrote.
+// What the owner screens say when the API refuses: one sentence per reason, naming what to do next, written here; the CLI's reason
+// and the chat's refusals come from the server in `detail`. The unlock sentences are the ones the old server unlock page wrote.
 import type { ApiProblem, ReplyResult } from '../api/client';
 import type { CliResult, ReplyTargetReply, StatusMove } from '../api/owner';
 import { problemSentence } from '../api/problems';
@@ -8,7 +8,9 @@ import type { ClosedReason, ReplyChoice } from './replyOffer';
 
 /** The checks an owner route names when it refuses, as the generated document states them. */
 export type RefusalReason = NonNullable<components['schemas']['Problem']['reason']>;
-type GateReason = Exclude<RefusalReason, 'cli'>;
+/** The chat's refusals carry their own sentence in `detail`, which the chat panel shows; no owner screen writes one for them. */
+type ChatReason = 'chat off' | 'chat worker' | 'turn running' | 'conversation full' | 'not written';
+type GateReason = Exclude<RefusalReason, 'cli' | ChatReason>;
 
 export const CODE_EXAMPLE = '7R2K-9DPA-M4QX-H1TB';
 const SPENT_CODE_LINE = 'This code was used or has expired: run harness web unlock again.';

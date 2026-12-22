@@ -12,7 +12,10 @@ MODULE_NAME = re.compile(r"[a-z][a-z0-9-]*")
 FEATURE_PREFIX = re.compile(r"[A-Z][A-Z0-9]*")
 MODULE_OPTION_SEPARATOR = "="
 MODULES_FOLDER = "modules"
-MODULE_SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION_KEY = "schema_version"
+SCHEMA_VERSION_PATTERN = re.compile(r"[0-9]+\.[0-9]+")
+FRONT_MATTER_FENCE = "---"
+VERSION_COMMENT_MARK = " #"
 ROADMAP_INDENT = 2
 FIRST_ITERATION = {"id": "v0", "goal": "First iteration: not planned yet.", "done_when": ""}
 
@@ -99,10 +102,32 @@ def module_problems(seeds: Sequence[ModuleSeed]) -> list[str]:
     return problems
 
 
-def module_files(seed: ModuleSeed, owner: str, today: date) -> dict[str, str]:
-    """Memory path → content for one module."""
+def seed_schema_version(text: str) -> str | None:
+    """The `MAJOR.MINOR` a STANDARD's front matter gives as `schema_version`, or None when it gives none.
+
+    Only a closed front matter is read, and only a value that fully matches reaches a file a module is written to.
+    """
+    lines = text.splitlines()
+    if not lines or lines[0].rstrip() != FRONT_MATTER_FENCE:
+        return None
+    after_opening_fence = lines[1:]
+    closing_fence_index = next(
+        (position for position, line in enumerate(after_opening_fence) if line.rstrip() == FRONT_MATTER_FENCE), None
+    )
+    if closing_fence_index is None:
+        return None
+    for line in after_opening_fence[:closing_fence_index]:
+        key, separator, value = line.partition(":")
+        if separator and key == SCHEMA_VERSION_KEY:
+            version = value.split(VERSION_COMMENT_MARK)[0].strip().strip("\"'")
+            return version if SCHEMA_VERSION_PATTERN.fullmatch(version) else None
+    return None
+
+
+def module_files(seed: ModuleSeed, owner: str, today: date, schema_version: str) -> dict[str, str]:
+    """Memory path → content for one module; schema_version is the STANDARD version the release's seed carries."""
     roadmap = {
-        "schema_version": MODULE_SCHEMA_VERSION,
+        "schema_version": schema_version,
         "module": seed.name,
         "feature_prefix": seed.prefix,
         "summary": "",
@@ -110,7 +135,7 @@ def module_files(seed: ModuleSeed, owner: str, today: date) -> dict[str, str]:
         "features": [],
     }
     dossier = DOSSIER.format(
-        module=seed.name, schema_version=MODULE_SCHEMA_VERSION, owner=owner, day=today.isoformat()
+        module=seed.name, schema_version=schema_version, owner=owner, day=today.isoformat()
     )
     module_folder = f"{MODULES_FOLDER}/{seed.name}"
     return {

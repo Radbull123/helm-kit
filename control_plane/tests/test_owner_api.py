@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from pydantic import BaseModel, ConfigDict
 
+from control_plane.tests.chat_runs import CHAT_API, ScriptedAgent, chat_app, turn_on
 from control_plane.tests.control_plane_runs import NEVER_DUE_SECONDS, PUBLIC_PORT, TEST_OWNER_KEY
 from control_plane.tests.owner_memory import (
     ANSWERED_QUESTION,
@@ -112,6 +113,8 @@ OWNER_SURFACE = [
     pytest.param("POST", UNLOCK, id="unlock"),
     pytest.param("GET", SESSION, id="the session read"),
     pytest.param("GET", f"{TARGETS}/{VERDICT_ON}", id="the target read"),
+    pytest.param("GET", f"{OWNER_API}/chat/{VERDICT_ON}", id="the chat read"),
+    pytest.param("GET", f"{OWNER_API}/chat", id="the bare chat read"),
 ]
 # Every owner read asked the wrong way, and the check that refuses it.
 READ_REFUSALS = [
@@ -119,6 +122,10 @@ READ_REFUSALS = [
     pytest.param(SESSION, {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the session read from another site"),
     pytest.param(f"{TARGETS}/{VERDICT_ON}", {"Host": LOOPBACK_HOST}, "host", id="the target read on another host"),
     pytest.param(f"{TARGETS}/{VERDICT_ON}", {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the target read from another site"),
+    pytest.param(f"{OWNER_API}/chat/{VERDICT_ON}", {"Host": LOOPBACK_HOST}, "host", id="the chat read on another host"),
+    pytest.param(f"{OWNER_API}/chat/{VERDICT_ON}", {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the chat read from another site"),
+    pytest.param(f"{OWNER_API}/chat", {"Host": LOOPBACK_HOST}, "host", id="the bare chat read on another host"),
+    pytest.param(f"{OWNER_API}/chat", {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the bare chat read from another site"),
 ]
 
 
@@ -810,13 +817,23 @@ def a_cookie_after_a_lock(client: TestClient, login: OwnerLogin) -> dict[str, st
     return login.headers()
 
 
+# The reads that answer only a live login, the screen's unlocked owner.
+LIVE_LOGIN_READS = [
+    pytest.param(f"{TARGETS}/{VERDICT_ON}", id="the target read"),
+    pytest.param(f"{CHAT_API}/{VERDICT_ON}", id="the chat read"),
+    pytest.param(CHAT_API, id="the bare chat read"),
+]
+
+
+@pytest.mark.parametrize("path", LIVE_LOGIN_READS)
 @pytest.mark.parametrize("sent", [no_cookie, a_cookie_after_a_lock], ids=["no cookie", "the cookie after a lock"])
-def test_owner_target__when_no_live_login_asks__then_it_is_refused_for_the_session(owner_project, owner_key_set, sent):
-    client = owner_client(owner_app(owner_project))
+def test_owner_target__when_no_live_login_asks__then_it_is_refused_for_the_session(owner_project, owner_key_set, sent, path):
+    turn_on(owner_project)  # so a chat read the gate let through would answer the chat, not a missing service
+    client = owner_client(chat_app(owner_project, ScriptedAgent()))
     headers = sent(client, log_in(client, time.time()))
     lines_before = len(attempt_results(owner_project))
 
-    refused = client.get(f"{TARGETS}/{VERDICT_ON}", headers=headers)
+    refused = client.get(path, headers=headers)
 
     assert (refused.status_code, refused.json().get("reason")) == (403, "session")
     assert attempt_results(owner_project)[lines_before:] == ["refused: session"]

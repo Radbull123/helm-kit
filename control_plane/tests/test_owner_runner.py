@@ -25,7 +25,7 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import AnswerAction, StatusAction, VerdictAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import KILL_WAIT_SECONDS, CliRunner
-from harness_control_plane.services.owner_port import CliResult, CliStatus
+from harness_control_plane.services.owner_port import CliResult, CliStatus, ConverseCall
 
 STUB_CLI = Path(__file__).with_name("stub_cli.py")
 # A shell would run, split or expand each of these; the CLI must get them as one word, as typed.
@@ -43,6 +43,12 @@ VERDICT = VerdictAction(kind="verdict", decision_id="D-CTO-0004", verdict="no", 
 STATUS_CHANGE = StatusAction(kind="status", module="billing", feature_id="BIL-9201", to="done", from_status="in_progress")
 QUESTION_TOKENS = ["answer", "Q-helm-0004", "--mode=answer", "--rec-tag=rec:38e98268", f"--words={HOSTILE_WORDS}"]
 STATUS_TOKENS = ["status", "billing", "BIL-9201", "--to=done", "--from=in_progress"]  # a status change carries no --words
+TURN_ID = "3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7"
+TURN_BLOCK = f"<!-- turn {TURN_ID} -->\n**Owner** · 2026-12-16T10:02:11Z\n\nСкільки рахунків чекають?\n\n".encode()
+TURN_DIGEST = hashlib.sha256(TURN_BLOCK).hexdigest()
+CONVERSE = ConverseCall(record_id="Q-billing-9101", turn_id=TURN_ID, body_sha256=TURN_DIGEST, new=True, title="How many invoices wait?")
+FOLLOW_UP_CONVERSE = ConverseCall(record_id="Q-billing-9101", turn_id=TURN_ID, body_sha256=TURN_DIGEST, new=False)
+RUNNER_LIMIT_SECONDS = 120  # the runner's limit, written out so a changed constant in the code goes red here
 
 
 def contract_proof(key_text: str, timestamp: int, signed_tokens: list[str]) -> str:
@@ -121,6 +127,23 @@ def test_cli_runner__when_it_signs_a_call__then_the_proof_is_the_one_the_cli_con
     (call,) = stub_cli.calls()
     signed_tokens = ["verdict", "D-CTO-0004", "--verdict=no", "--rec-tag=rec:ac1fee99", "--words=Use 9000"]
     assert call["env"]["HARNESS_OWNER_PROOF"] == contract_proof(TEST_OWNER_KEY, NOW, signed_tokens)
+
+
+@pytest.mark.parametrize(("converse", "conversation_words"), [
+    pytest.param(CONVERSE, ["--new", "--title=How many invoices wait?"], id="a turn that starts a conversation"),
+    pytest.param(FOLLOW_UP_CONVERSE, [], id="a follow-up, with neither --new nor --title"),
+])
+def test_cli_runner__when_it_runs_a_converse_call__then_it_signs_the_digest_and_its_kill_time_and_sends_the_block_on_stdin(
+    stub_cli, converse, conversation_words
+):
+    in_own_loop(stub_cli.runner().run(converse, dry_run=False, body=TURN_BLOCK))
+
+    (call,) = stub_cli.calls()
+    signed_tokens = ["converse", "Q-billing-9101", f"--turn-id={TURN_ID}", f"--body-sha256={TURN_DIGEST}",
+                     f"--deadline={NOW + RUNNER_LIMIT_SECONDS}", *conversation_words]
+    assert call["orig_argv"] == [sys.executable, "-I", str(stub_cli.harness_py), "owner", *signed_tokens, "--json"]
+    assert call["env"]["HARNESS_OWNER_PROOF"] == contract_proof(TEST_OWNER_KEY, NOW, signed_tokens)
+    assert call["stdin"] == TURN_BLOCK.decode("utf-8")
 
 
 def no_python_on_this_machine(stub_cli: StubCli, monkeypatch: pytest.MonkeyPatch) -> AnswerAction:

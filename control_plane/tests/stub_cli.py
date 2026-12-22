@@ -22,10 +22,15 @@ def stdin_is_null() -> bool:
     return stat.S_ISCHR(opened_as.st_mode) and opened_as.st_rdev == os.stat(os.devnull).st_rdev
 
 
+def stdin_text() -> str:
+    """What the runner sent on stdin, read whole; nothing when stdin is the null device."""
+    return "" if stdin_is_null() else sys.stdin.buffer.read().decode("utf-8")
+
+
 def main() -> int:
     with CALLS_FILE.open("a", encoding="utf-8") as calls:
         calls.write(json.dumps({"orig_argv": sys.orig_argv, "env": dict(os.environ), "isolated": sys.flags.isolated,
-                                "stdin_is_null": stdin_is_null()}) + "\n")
+                                "stdin_is_null": stdin_is_null(), "stdin": stdin_text()}) + "\n")
     tokens = sys.argv[2:]
     words, rec_tag = option_value(tokens, "--words"), option_value(tokens, "--rec-tag")
     if DRY_RUN in tokens:

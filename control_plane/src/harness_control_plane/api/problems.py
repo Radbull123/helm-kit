@@ -1,5 +1,5 @@
-"""The one error body, RFC 9457 with about:blank: every refusal reads the same, the front end writes its own
-sentence, and the document names one error schema."""
+"""The one error body, RFC 9457 with about:blank: every refusal reads the same, and the document names one error schema. The front
+end writes the sentence for each reason, except where `detail` carries the server's own: the CLI's reason, and the chat's refusals."""
 
 from __future__ import annotations
 
@@ -46,7 +46,11 @@ class Problem(FrozenModel):
     status: int
     reason: RefusalReason | None = Field(None, description="The owner check that refused the request; only an owner route sends it.",
                                          json_schema_extra=without_default)
-    detail: str | None = Field(None, description="The CLI's own reason, as it wrote it; sent only with reason cli.", json_schema_extra=without_default)
+    detail: str | None = Field(None, description="The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a "
+                                                 "chat reason, with not written the CLI's reason in it, and with no reason, on a 502, the sentence that says the turn "
+                                                 "may have been written; left out otherwise.", json_schema_extra=without_default)
+    reply: str | None = Field(None, description="The session's reply that memory did not keep; sent only with reason not written.",
+                              json_schema_extra=without_default)
     refusal: str | None = Field(None, description="The kind of a refused status change: stale, busy, other, or empty when the CLI never "
                                 "answered; sent only with reason cli on a status change.", json_schema_extra=without_default)
     current_status: str | None = Field(None, description="The feature's status as the CLI read it; sent only with reason cli on a status "
@@ -58,9 +62,11 @@ class ProblemResponse(ScrubbedJSONResponse):
 
 
 def problem_response(status: int, headers: Mapping[str, str] | None = None, *, reason: RefusalReason | None = None,
-                     detail: str | None = None, refusal: str | None = None, current_status: str | None = None) -> ProblemResponse:
+                     detail: str | None = None, reply: str | None = None, refusal: str | None = None,
+                     current_status: str | None = None) -> ProblemResponse:
     """The title is the status phrase, protocol vocabulary rather than screen text; a member not given is left out of the body."""
-    body = Problem(title=HTTPStatus(status).phrase, status=status, reason=reason, detail=detail, refusal=refusal, current_status=current_status)
+    body = Problem(title=HTTPStatus(status).phrase, status=status, reason=reason, detail=detail, reply=reply, refusal=refusal,
+                   current_status=current_status)
     return ProblemResponse(body.model_dump(exclude_none=True), status_code=status, headers=headers)
 
 

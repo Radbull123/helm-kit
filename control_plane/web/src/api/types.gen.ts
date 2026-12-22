@@ -197,6 +197,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Switch
+         * @description With no record bound: whether the chat is on, and while it is off, how to turn it on.
+         */
+        get: operations["read_switch_api_owner_chat_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/chat/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Conversation
+         * @description The record's newest conversation as memory's HEAD holds it, or, while the chat is off, how to turn it on.
+         */
+        get: operations["read_conversation_api_owner_chat__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/owner/chat/{record_id}/turns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Turn
+         * @description One turn, handed to the chat's session, then written into the record's newest conversation in memory; a refusal writes nothing.
+         */
+        post: operations["send_turn_api_owner_chat__record_id__turns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/owner/lock": {
         parameters: {
             query?: never;
@@ -599,6 +659,85 @@ export interface components {
              */
             to: "pending" | "in_progress" | "blocked" | "done" | "retired";
         };
+        /**
+         * ChatOffReply
+         * @description The chat is off: the line that turns it on and the file it goes in; nothing else was read.
+         */
+        ChatOffReply: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            chat: "off";
+            /**
+             * Settings File
+             * @description The resolved path of the settings file harness web reads.
+             */
+            settings_file: string;
+            /**
+             * Turn On
+             * @description The exact line to add to the settings file: "chat": "on".
+             */
+            turn_on: string;
+        };
+        /** ChatOnReply */
+        ChatOnReply: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            chat: "on";
+            /** @description The record's newest conversation as memory's HEAD holds it; null when it has none. */
+            conversation: components["schemas"]["Conversation"] | null;
+            /**
+             * Record Id
+             * @description The record the read is for; null on the bare read, which the panel makes before one is bound.
+             */
+            record_id: string | null;
+            /**
+             * Worker
+             * @description Whether the chat worker harness web starts beat its heartbeat in the last 15 seconds.
+             * @enum {string}
+             */
+            worker: "alive" | "missing";
+        };
+        /** ChatTurnForm */
+        ChatTurnForm: {
+            /** Csrf */
+            csrf: string;
+            /**
+             * New
+             * @default false
+             */
+            new: boolean;
+            /** Text */
+            text: string;
+        };
+        /**
+         * ChatTurnReply
+         * @description A turn memory now holds: its id, how the session ended it, the commit that wrote it, and the conversation as it stands after.
+         */
+        ChatTurnReply: {
+            /**
+             * Commit
+             * @description The memory commit that wrote the turn; null when a retry found it already written.
+             */
+            commit: string | null;
+            /** @description The record's newest conversation as memory's HEAD holds it after the write. */
+            conversation: components["schemas"]["Conversation"] | null;
+            /**
+             * Reason
+             * @description The session's sentence when it stopped or failed the turn; null when it answered.
+             */
+            reason: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "answered" | "stopped" | "failed";
+            /** Turn Id */
+            turn_id: string;
+        };
         /** ChecklistItemReply */
         ChecklistItemReply: {
             /** @description The evidence that decides the state: the latest for the item at the feature's artifact_rev, in the order harness complete reads them; null when missing. */
@@ -729,6 +868,18 @@ export interface components {
             /** Items */
             items: components["schemas"]["RecordReply"][];
         };
+        /**
+         * Conversation
+         * @description A record's newest conversation as memory's HEAD holds it.
+         */
+        Conversation: {
+            /** Path */
+            path: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Text */
+            text: string;
+        };
         /** EvidenceRunReply */
         EvidenceRunReply: {
             /**
@@ -813,19 +964,24 @@ export interface components {
             current_status?: string | null;
             /**
              * Detail
-             * @description The CLI's own reason, as it wrote it; sent only with reason cli.
+             * @description The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a chat reason, with not written the CLI's reason in it, and with no reason, on a 502, the sentence that says the turn may have been written; left out otherwise.
              */
             detail?: string | null;
             /**
              * Reason
              * @description The owner check that refused the request; only an owner route sends it.
              */
-            reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli") | null;
+            reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli" | "chat off" | "conversation full" | "turn running" | "chat worker" | "not written") | null;
             /**
              * Refusal
              * @description The kind of a refused status change: stale, busy, other, or empty when the CLI never answered; sent only with reason cli on a status change.
              */
             refusal?: string | null;
+            /**
+             * Reply
+             * @description The session's reply that memory did not keep; sent only with reason not written.
+             */
+            reply?: string | null;
             /** Status */
             status: number;
             /** Title */
@@ -1841,6 +1997,272 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_switch_api_owner_chat_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatOnReply"] | components["schemas"]["ChatOffReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    read_conversation_api_owner_chat__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatOnReply"] | components["schemas"]["ChatOffReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    send_turn_api_owner_chat__record_id__turns_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["ChatTurnForm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatTurnReply"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Length Required */
+            411: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

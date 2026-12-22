@@ -8,6 +8,8 @@ Rules (STANDARD §11; the Bash reading is best effort, as in memory_guard):
   are told to use `harness ask`. Applies to new-layout memory only (archive/.migrated), where the roles exist.
 - Nobody sets HARNESS_ROLE in a Bash command, and nobody writes Helm's role file: this project's, that of every
   project its settings list in guarded_projects, or that of the workspace these hooks belong to.
+- Nobody writes the chat's queue, <state>/control-pane/chat/queue/, of this project or of a project it guards: the pane and its
+  chat worker hand turns and replies over there, and a forged reply would reach the memory as the session's answer.
 - Nobody writes inside a project's installed Helm, <project>/harness/ (the same projects): it is a release,
   changed in the helm-kit repository and brought here with helm-kit upgrade.
 - A team session (HARNESS_ROLE=team:<m>, set where the session starts) and its sub-agents write only inside
@@ -20,7 +22,7 @@ Rules (STANDARD §11; the Bash reading is best effort, as in memory_guard):
   `find -exec rm` delete under their start folders (and in any `.harness/` folder they name), and `rg --pre` is refused.
 This is a guardrail against agent mistakes, not a security boundary. Runs on Python 3.9+.
 
-A command handed to another shell — `sh -c "…"`, `eval`, `env -S`, a heredoc or a pipe into a shell —
+A command handed to another shell — `sh -c "…"`, `eval`, `env -S`, a heredoc or a quoted string piped into a shell —
 is unwrapped by memory_shell.nested_shell_commands before any rule reads it, to a bounded depth. This hook
 stops a mistake, not an adversary: a generated or encoded command is still opaque to it.
 """
@@ -36,13 +38,9 @@ from helm_common import is_helm_main_thread
 from memory_paths import is_new_layout, relative_to_memory
 from memory_shell import (
     END_OF_OPTIONS,
-    ENV_ASSIGNMENT,
-    NESTED_COMMAND_DEPTH,
-    nested_commands,
     nested_shell_commands,
     program_words,
     shell_segments,
-    stdin_commands,
 )
 from project_settings import (
     CONTROL_FOLDER,
@@ -54,6 +52,7 @@ from project_settings import (
     shown_with_tilde,
 )
 
+CHAT_QUEUE_PARTS = ("control-pane", "chat", "queue")
 HELM_ONLY_COMMANDS = {"decide", "recategorise", "escalate", "answer", "verdict", "claim", "digest"}
 HARNESS_PROGRAMS = {"harness", "harness.py"}
 WEB_LAUNCHER_PROGRAMS = {"harness-web"}
@@ -120,14 +119,20 @@ def guarded_scopes(home: Path, environ: dict[str, str]) -> list[ProjectSettings]
     return list(unique_scopes.values())
 
 
-def role_files(home: Path, environ: dict[str, str]) -> list[Path]:
+def role_files(scopes: list[ProjectSettings]) -> list[Path]:
     """The project's own role file and those of the projects it guards."""
-    return [scope.helm_session_file for scope in guarded_scopes(home, environ)]
+    return [scope.helm_session_file for scope in scopes]
 
 
-def installed_releases(home: Path, environ: dict[str, str]) -> list[Path]:
+def chat_queues(scopes: list[ProjectSettings]) -> list[Path]:
+    """Each guarded project's chat queue, <state>/control-pane/chat/queue/:
+    where the pane and its chat worker hand a turn and its reply over."""
+    return [scope.state_dir.joinpath(*CHAT_QUEUE_PARTS) for scope in scopes]
+
+
+def installed_releases(scopes: list[ProjectSettings]) -> list[Path]:
     """Each guarded project's installed Helm, <project>/harness/: the release clone that project's hooks run from."""
-    return [scope.root / INSTALLED_FOLDER for scope in guarded_scopes(home, environ)]
+    return [scope.root / INSTALLED_FOLDER for scope in scopes]
 
 
 def in_control_folder(target: Path) -> bool:
@@ -367,15 +372,23 @@ def is_within(candidate: str, base: str) -> bool:
 
 
 def target_refusal(target: Path, payload: dict, environ: dict[str, str], memory: Path, home: Path) -> str | None:
-    for guarded_role_file in role_files(home, environ):
+    scopes = guarded_scopes(home, environ)
+    for guarded_role_file in role_files(scopes):
         if inside(target, guarded_role_file):
             return f"{shown_with_tilde(guarded_role_file, home)} names Helm's session; only the lead writes it, outside agents."
+    for queue in chat_queues(scopes):
+        if inside(target, queue):
+            return (
+                f"{target} is inside the chat's queue, {shown_with_tilde(queue, home)}; only the control plane and its "
+                "chat worker write there, outside sessions. Answer in the chat turn itself: a reply forged here would "
+                "reach the memory as the session's answer."
+            )
     if in_control_folder(target):
         return (
             f"{target} is inside a project's {CONTROL_FOLDER}/ folder (helm-kit settings and Helm's state); "
             "only helm-kit and the lead write it, outside sessions."
         )
-    for release in installed_releases(home, environ):
+    for release in installed_releases(scopes):
         if inside(target, release):
             return (
                 f"{target} is inside {shown_with_tilde(release, home)}, a project's installed Helm release; only helm-kit "

@@ -6,7 +6,7 @@
 | Status | sandbox draft (helm iteration `routines`); not installed |
 | Install path (`<project>` is the project root, the folder that holds `harness/` and `.harness/`) | `<project>/harness/core/skills/intake/SKILL.md`, code under `<project>/harness/core/skills/intake/` |
 | Owner | intake-agent builder lead (helm) |
-| Sources | STANDARD v1.7 §3, §11 |
+| Sources | STANDARD v1.9 §3, §11 |
 | Linked from | none yet (Helm adds it to the helm-ritual and team-start pointers at install) |
 
 ## Change log

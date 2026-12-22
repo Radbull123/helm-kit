@@ -22,6 +22,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext, supp
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
+from functools import cached_property
 from pathlib import Path
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
@@ -397,6 +398,7 @@ OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
 BOLD_MARKER = "**"
 OPTION_BULLET = re.compile(r"^- (?:\*\*)?([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
 ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
+TAGGED_RECORD_ID_PATTERNS = (QUESTION_ID_PATTERN, ESCALATION_ID_PATTERN, DECISION_ID_PATTERN)  # the records a rec tag governs, in the order `find_tagged_record` looks them up
 OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"
 OWNER_PROOF_ENV = "HARNESS_OWNER_PROOF"
 OWNER_KEY_MIN_BYTES = 32
@@ -424,12 +426,71 @@ OWNER_EXIT_CODES = {"written": 0, "preview": 0, "refused": 1, "stopped": COMMIT_
 TRAILER_FIELD_SEPARATOR = "\x1f"
 REFUSED_PREFIX = "refused: "
 RECORD_TRAILER_KEY = "Record"
-PANE_COMMIT_LABEL = re.compile(r"[^:]+: (\S+) (claim|answer|verdict|decision)\b")
-PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision"}
+CONVERSE_ACTION = "converse"
+STATUS_ACTION = "status"
+STATUS_RECORD_LABEL = "{feature_id} status"
+STATUS_MOVE = "{from_status} → {to_status}"
+STATUS_TRAILER_KEY = "Status"
+STATUS_REASON = "{owner}'s status change in the control plane (STANDARD section 6.10)."
+STATUS_ECHO = "Recorded via control plane: {feature_id} {move}"
+DONE_MOVE_END = " → done"  # how the Status trailer of a commit that set a feature done ends
+OWNER_DONE_NOTE = "done by the owner's status write in the control plane, in place of review and evidence"
+STALE_STATUS = "{feature_id} is {current}, not {shown}: it changed after the page showed it; reload and choose again"
+BUSY_STATUS = "{path} changed while the status was being written; try again"
+UNCHANGED_STATUS = "{feature_id} is already {current}; nothing to change"
+UNREADABLE_ROADMAP = "{path} cannot be read: {problem}; make it readable and writable by the user the harness runs as, then send the status again"
+NOT_TEXT_ROADMAP = "{path} is not valid UTF-8 text ({problem}); fix it by hand first"
+GIT_FAILED_STATUS = "git failed before the status was written: {failure}; nothing was written; send it again once git answers"
+# The refusal kinds a page acts on without reading the reason: the status moved, or another writer was in the file.
+STALE_REFUSAL = "stale"
+BUSY_REFUSAL = "busy"
+OTHER_REFUSAL = "other"
+CONVERSATIONS_FOLDER = "conversations"
+CONVERSATIONS_SECTION = "Conversations"
+CONVERSATION_STEP = "converse"
+# What a guarded step tells the caller when git was cut off after its commit may have landed: what to do, which differs by step.
+# A step with no entry of its own is told what a conversation turn is.
+TURN_HEAD_MOVED_ADVICE = "the turn may be written; send the turn again, and it is reported written with no new commit if it was"
+HEAD_MOVED_ADVICE = {
+    CONVERSATION_STEP: TURN_HEAD_MOVED_ADVICE,
+    STATUS_ACTION: "the status may be written; reload the page to see the status now",
+}
+CONVERSATION_KIND = "conversation"
+CONVERSATION_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
+CONVERSATION_WHY = "{owner}'s conversation about {record_id} in the control plane, written turn by turn."
+CONVERSATION_REASON = "{owner}'s conversation turn, written through the control plane (STANDARD section 6.15)."
+CONVERSATION_RECORD_LABEL = "{record_id} conversation turn"
+CONVERSATION_PREVIEW = "conversation turn on {record_id}"
+CONVERSATION_ECHO = "Recorded via control plane: conversation turn on {record_id} ({rec_tag}) in {path}"
+CONVERSATION_LINE = "- {day} · {path} · {title}"
+CONVERSATION_LINE_PATTERN = re.compile(rf"^- \S+ · ({CONVERSATIONS_FOLDER}/\S+\.md) · ")  # one line, in the shape CONVERSATION_LINE writes it
+UNFINISHED_WRITE = "conversations/{record_id} holds an unfinished write; run harness doctor and the command it names, then send the turn again"
+CLEAR_COMMAND = "converse-clear"
+NOTHING_TO_CLEAR = "nothing to clear for {record_id}"
+OTHER_WRITERS_CHANGE = "{record_id} has uncommitted changes from another harness write; wait for it to commit, then {again}"
+CLEARED_FILE = "cleared {path}"
+CLEARED_LINE = "cleared the uncommitted line in {path}: {line}"
+CLEARED_SUMMARY = "cleared {count} leftover(s) under conversations/{record_id}/; nothing was committed"
+CONVERSATION_ROW_WORDS = "{turns} turn(s): {title}"
+CONVERSATION_ALREADY_WRITTEN = "Recorded via control plane: this turn on {record_id} was already written; nothing new was committed"
+TURN_MARKER = "<!-- turn {turn_id} -->"
+TURN_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
+BODY_DIGEST_PATTERN = re.compile(r"[0-9a-f]{64}")
+MAX_TURN_BYTES = 65536
+MAX_CONVERSATION_BYTES = 262144
+MAX_CONVERSATION_TITLE = 120
+INDEX_LOCK_POLL_SECONDS = 0.1
+COMMIT_DEADLINE_MARGIN_SECONDS = 5
+COMMIT_OUT_OF_TIME = "the write ran out of time before its commit; nothing was written; send the turn again"
+INDEX_LOCKED = "the memory's git index is locked by another write; {again} in a minute"
+# Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
+DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
+PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION}
+PANE_COMMIT_LABEL = re.compile(rf"[^:]+: (\S+) ({'|'.join(PANE_STEP_KINDS)})\b")
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
 CLAIM_WORDS = "claimed"
 UNKNOWN_PANE_KIND = "pane commit"
-PANE_LOG_FIELDS = ("sha", "committed_at", "subject", "channel", "rec_tag", "records")
+PANE_LOG_FIELDS = ("sha", "committed_at", "subject", "channel", "rec_tag", "records", "status_move")
 OWNER_RECORDS_SECTION = "Owner records"
 OWNER_RECORD_COLUMNS = ("Owner record", "Kind", "Channel", "Words", "Commit")
 OWNER_WORDS_CELL_LENGTH = 120
@@ -661,6 +722,14 @@ class Roadmap:
     path: Path
     data: dict
 
+    @cached_property
+    def commits_touching(self) -> list[PaneCommit]:
+        """`git log` of this file, oldest first and from every channel, read once per roadmap; empty when git cannot say."""
+        try:
+            return pane_commits(self.path.parent, "--", self.path.name, every_channel=True)
+        except (GitFailure, GitNotFound):
+            return []
+
     @property
     def module(self) -> str:
         return self.path.parent.name
@@ -719,6 +788,17 @@ def ledger_lock(folder: Path) -> Iterator[None]:
             fcntl.flock(lock_handle, fcntl.LOCK_UN)
 
 
+def read_exact_text(path: Path) -> str:
+    """The file's text with its line ends as they are; `read_text` would turn every CR and CRLF into LF, and a rewrite would then change bytes it was only meant to keep."""
+    with path.open(newline="") as handle:
+        return handle.read()
+
+
+def universal_newlines(text: str) -> str:
+    """`text` as `read_text` returns it: every CRLF and lone CR is an LF."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def replace_file_text(path: Path, text: str) -> None:
     """Replace a file in one step, so a reader never sees half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -750,7 +830,7 @@ def apply_changes(changes: list[FileChange]) -> None:
     try:
         for change in changes:
             if change.path.exists() and change.path not in replaced:
-                replaced[change.path] = change.path.read_text()
+                replaced[change.path] = read_exact_text(change.path)
             elif not change.path.exists():
                 created.append(change.path)
             if change.text is None:
@@ -785,14 +865,18 @@ class GitFailure(Exception):
 class CommitRefused(GitFailure):
     """git refused the commit itself (a pre-commit hook, a missing identity); the record is on disk and untracked."""
 
-    def __init__(self, message: str, *, hook_rejected: bool, hook_rule_ids: list[str]) -> None:
-        super().__init__(message)
+    def __init__(self, message: str, *, hook_rejected: bool, hook_rule_ids: list[str], output: str = "") -> None:
+        super().__init__(message, output)
         self.hook_rejected = hook_rejected
         self.hook_rule_ids = hook_rule_ids
 
 
 class GitTimeout(GitFailure):
     pass
+
+
+class CommitOutOfTime(GitTimeout):
+    """A commit that could end after the caller's deadline is never started: the caller would answer, and the commit land after it."""
 
 
 class GitNotFound(Exception):
@@ -804,6 +888,26 @@ def git_timeout_seconds() -> float:
         return float(os.environ.get(GIT_TIMEOUT_ENV) or GIT_TIMEOUT_SECONDS)
     except ValueError:
         return GIT_TIMEOUT_SECONDS
+
+
+COMMIT_DEADLINE: ContextVar[int | None] = ContextVar("commit_deadline", default=None)
+
+
+@contextmanager
+def commit_deadline(deadline: int) -> Iterator[None]:
+    """While set, `commit_files` starts no `git commit` that git's own timeout and a margin would carry past this unix second."""
+    token = COMMIT_DEADLINE.set(deadline)
+    try:
+        yield
+    finally:
+        COMMIT_DEADLINE.reset(token)
+
+
+def refuse_commit_past_deadline() -> None:
+    """Refuses a commit that git's own timeout and the margin could carry past the signed deadline, so a turn the pane has given up on is never written."""
+    deadline = COMMIT_DEADLINE.get()
+    if deadline is not None and time.time() + git_timeout_seconds() + COMMIT_DEADLINE_MARGIN_SECONDS > deadline:
+        raise CommitOutOfTime(COMMIT_OUT_OF_TIME)
 
 
 def stop_process_group(process: subprocess.Popen[str]) -> None:
@@ -906,7 +1010,7 @@ def commit_files(written_paths: list[Path], message: str) -> None:
     repo_root = memory_repo_root(anchor.parent)
     branch = current_branch(repo_root)
     if branch != MEMORY_BRANCH:
-        raise GitFailure(f"{repo_root} is on {branch or 'a detached HEAD'}, not {MEMORY_BRANCH}")
+        raise GitFailure(f"{repo_root.name} is on {branch or 'a detached HEAD'}, not {MEMORY_BRANCH}")
     relative_paths = [str(path.resolve().relative_to(repo_root)) for path in written_paths]
     with ledger_lock(repo_root):
         relative_paths = stageable_paths(repo_root, relative_paths)
@@ -916,7 +1020,9 @@ def commit_files(written_paths: list[Path], message: str) -> None:
         if not run_git(repo_root, "diff", "--cached", "--name-only", "--", *relative_paths).strip():
             return
         try:
-            run_git(repo_root, "commit", "--quiet", "--file=-", "--", *relative_paths, stdin_text=message, environment=agent_author_environment(repo_root))
+            author_environment = agent_author_environment(repo_root)  # its git config calls take time, so they run before the deadline check
+            refuse_commit_past_deadline()
+            run_git(repo_root, "commit", "--quiet", "--file=-", "--", *relative_paths, stdin_text=message, environment=author_environment)
         except GitFailure as failure:
             if isinstance(failure, GitTimeout):
                 unstage(repo_root, relative_paths)
@@ -928,7 +1034,7 @@ def commit_files(written_paths: list[Path], message: str) -> None:
                 reason = f"{failure}; the commit hook rejected it; the record may contain a secret: {existing_paths_text(written_paths)}"
             else:
                 reason = str(failure)
-            raise CommitRefused(reason, hook_rejected=hook_rejected, hook_rule_ids=rule_ids) from None
+            raise CommitRefused(reason, hook_rejected=hook_rejected, hook_rule_ids=rule_ids, output=failure.output) from None
 
 
 def commit_refused_message(record_label: str, written_paths: list[Path], failure: CommitRefused) -> str:
@@ -2870,11 +2976,27 @@ def on_board(feature: dict) -> bool:
     return feature.get("status") != RETIRED_STATUS
 
 
+def owner_set_done(roadmap: Roadmap, feature_id: str) -> bool:
+    """Whether the newest commit that moved this feature's status, the lead's or the owner's, is the owner's write that set it
+    done; it reads the `Status` trailer every CLI status change writes, not the subject, which the CLI cuts at 72 characters.
+    One git call per roadmap, made only for a done feature that lacks review or evidence."""
+    record = f"modules/{roadmap.module}/roadmap.json#{feature_id}"
+    for commit in reversed(roadmap.commits_touching):
+        if commit.status_move and record in commit.records:
+            return commit.is_pane_write and commit.status_move.endswith(DONE_MOVE_END)
+    return False
+
+
+def feature_done(roadmap: Roadmap, feature: dict, evidence: list[RecordFile]) -> bool:
+    """Done either way STANDARD §6.10 allows: with review and evidence, or set done by the owner's status write."""
+    return feature.get("status") == "done" and (feature_report(feature, evidence).complete or owner_set_done(roadmap, str(feature.get("id"))))
+
+
 def iteration_report(roadmap: Roadmap, iteration: dict, evidence: list[RecordFile]) -> CompletionReport:
     report = criteria_report(acceptance_ids(iteration.get("acceptance")), iteration.get("artifact_rev"), evidence)
     features = [feature for feature in roadmap.features if feature.get("iteration") == iteration.get("id")]
     for feature in filter(on_board, features):
-        if feature.get("status") != "done" or not feature_report(feature, evidence).complete:
+        if not feature_done(roadmap, feature, evidence):
             report.features_not_done.append(feature["id"])
     report.not_started = not features and not iteration.get("acceptance")
     return report
@@ -3093,6 +3215,14 @@ def change_optional_field(feature: dict, changes: list[str], name: str, current:
         set_optional(feature, name, new)
 
 
+def status_trailers(from_status: str, to_status: str | None) -> list[str]:
+    """The `Status` trailer of a commit that moves a feature's status, none when it does not: every CLI path writes it, so a
+    status move is read from the trailer and not from a subject the CLI may cut."""
+    if to_status is None or to_status == from_status:
+        return []
+    return [f"{STATUS_TRAILER_KEY}: {STATUS_MOVE.format(from_status=from_status, to_status=to_status)}"]
+
+
 def refuse_unless_done(memory: Memory, module: str, feature: dict) -> None:
     report = feature_report(feature, memory.module_records(module, "evidence"))
     if not report.complete:
@@ -3109,6 +3239,7 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
     if requested.status not in (None, feature.get("status")) and RETIRED_STATUS in (requested.status, feature.get("status")):
         raise refuse(f"a feature enters or leaves {RETIRED_STATUS} only under the owner's decision: add --decision <D-T> --why … and {owner_rule([feature_id])}")
     changes: list[str] = []
+    status_before = str(feature.get("status"))
     for field_name in ("status", "priority", "passes_review"):
         new_value = getattr(requested, field_name)
         if new_value is not None and new_value != feature.get(field_name):
@@ -3128,7 +3259,7 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
     summary = ", ".join(changes)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=summary, record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
-        author=default_author(), attribution="", reason=reason_text(why),
+        author=default_author(), attribution="", reason=reason_text(why), extra_trailers=status_trailers(status_before, requested.status),
     )
     return RecordWrite(feature_id, [FileChange(roadmap.path, roadmap.text())], commit, f"{feature_id}: {summary}")
 
@@ -3503,10 +3634,11 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
         summary_parts.append(f"decision_refs +{decision.record_id}")
         changed["decision_refs"] = [*as_list(feature.get("decision_refs")), decision.record_id]
     summary = ", ".join(summary_parts)
+    status_trailer = status_trailers(str(feature.get("status")), changed.get("status"))
     feature.update(changed)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=summary, record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
-        author=default_author(), attribution="", reason=reason, extra_trailers=[f"Decision: {decision.record_id}", *released_trailers],
+        author=default_author(), attribution="", reason=reason, extra_trailers=[f"Decision: {decision.record_id}", *status_trailer, *released_trailers],
     )
     return RecordWrite(feature_id, [FileChange(roadmap.path, roadmap.text())], commit, f"{feature_id}: {summary}")
 
@@ -4865,7 +4997,7 @@ def owner_records_in(memory: Memory) -> list[OwnerWrittenRecord]:
 
 
 def owner_record_rows(memory: Memory, day: date) -> list[OwnerRecordRow]:
-    """Every record written as the owner since the last digest, oldest first, with its channel."""
+    """Every record written as the owner since the last digest, with its channel: one row per record, then one per conversation per day, which come last."""
     start = owner_window_start(memory, day)
     try:
         repo_root: Path | None = memory_repo_root(memory.root)
@@ -4886,7 +5018,7 @@ def owner_record_rows(memory: Memory, day: date) -> list[OwnerRecordRow]:
             commit.sha[:SHORT_SHA_LENGTH] or EMPTY_TABLE_CELL,
         ))
     pane_rows = pane_write_rows(memory, repo_root, start, day, listed_commits) if repo_root else []
-    covered_ids.update(row.record_id for row in pane_rows if row.kind != PANE_STEP_KINDS["claim"] and row.channel == PANE_CHANNEL)
+    covered_ids.update(row.record_id for row in pane_rows if row.kind not in (PANE_STEP_KINDS["claim"], CONVERSATION_KIND) and row.channel == PANE_CHANNEL)
     return [*rows, *(row for row in pane_rows if not is_folded_claim(row, covered_ids))]
 
 
@@ -4915,19 +5047,45 @@ def partial_words(memory: Memory, repo_root: Path, commit: PaneCommit) -> str:
 
 
 def pane_write_rows(memory: Memory, repo_root: Path, start: date, day: date, listed_commits: set[str]) -> list[OwnerRecordRow]:
-    """A row for every control-plane commit in the window that wrote no owner decision or answer: partial notes, `ok` verdicts, lone claims."""
+    """A row for every control-plane commit in the window that wrote no owner decision or answer: partial notes, `ok` verdicts, lone claims,
+    status writes.
+    The turns of one conversation on one day, which can be dozens, are one row: its turns counted, and its last commit."""
     window = (f"--since={start.isoformat()}T00:00:00Z", f"--until={(day + timedelta(days=1)).isoformat()}T00:00:00Z", "HEAD")
     rows = []
+    turns_by_conversation: dict[tuple[str, str], list[PaneCommit]] = {}  # (conversation file, UTC day) -> its turns, oldest first
     for commit in pane_commits(repo_root, *window):
         if commit.sha in listed_commits:
             continue
         label = PANE_COMMIT_LABEL.match(commit.subject)
         record_id, kind = (label.group(1), PANE_STEP_KINDS[label.group(2)]) if label else (commit.sha[:SHORT_SHA_LENGTH], UNKNOWN_PANE_KIND)
-        if commit.is_pane_write:
+        if commit.is_pane_write and kind == CONVERSATION_KIND:
+            conversation = (conversation_file_of(memory, repo_root, commit), datetime.fromisoformat(commit.committed_at).astimezone(UTC).date().isoformat())
+            turns_by_conversation.setdefault(conversation, []).append(commit)
+        elif commit.is_pane_write:
             rows.append(OwnerRecordRow(table_cell(record_id), kind, PANE_CHANNEL, owner_words_cell(pane_write_words(memory, repo_root, commit, kind)), commit.sha[:SHORT_SHA_LENGTH]))
         else:
             rows.append(OwnerRecordRow(table_cell(record_id), kind, FLAGGED_OTHER_CHANNEL, owner_words_cell(commit.subject), commit.sha[:SHORT_SHA_LENGTH]))
-    return rows
+    return [*rows, *(conversation_row(repo_root, conversation[0], turns) for conversation, turns in turns_by_conversation.items())]
+
+
+def conversation_row(repo_root: Path, conversation_file: str, turns: list[PaneCommit]) -> OwnerRecordRow:
+    """One conversation's row for one day: its turns counted, its title as the file holds it (a commit subject cuts a long one), its last commit."""
+    last_turn = turns[-1]
+    record_id = PANE_COMMIT_LABEL.match(last_turn.subject).group(1)  # the pane wrote this subject, and the caller matched it
+    title = record_id
+    with suppress(GitFailure, ValueError):
+        committed = run_git(repo_root, "show", f"{last_turn.sha}:{conversation_file}")
+        title = str(parse_record_text(Path(conversation_file), committed).fields.get("title") or record_id)
+    words = owner_words_cell(CONVERSATION_ROW_WORDS.format(turns=len(turns), title=title))
+    return OwnerRecordRow(table_cell(record_id), CONVERSATION_KIND, PANE_CHANNEL, words, last_turn.sha[:SHORT_SHA_LENGTH])
+
+
+def conversation_file_of(memory: Memory, repo_root: Path, commit: PaneCommit) -> str:
+    """The conversation file a turn's commit wrote, which names its conversation: the commit's `Record:` trailer holds the
+    record's id, and a record can hold two conversations on one day."""
+    folder = (memory.root / CONVERSATIONS_FOLDER).resolve().relative_to(repo_root)
+    written = run_git(repo_root, "diff-tree", "--no-commit-id", "--name-only", "-r", "-z", commit.sha, "--", f"{folder}/").split("\0")[0]
+    return written or commit.sha
 
 
 def pane_write_words(memory: Memory, repo_root: Path, commit: PaneCommit, kind: str) -> str:
@@ -5246,15 +5404,18 @@ def governing_tag(memory: Memory, record: RecordFile) -> GoverningTag:
     return tag_of_record(record)
 
 
+def find_tagged_record(memory: Memory, record_id: str) -> RecordFile | None:
+    """A question (wherever it sits), escalation or decision by its exact id, or None."""
+    finders = (memory.question, memory.escalation, memory.decision)
+    for id_pattern, find in zip(TAGGED_RECORD_ID_PATTERNS, finders, strict=True):
+        if id_pattern.fullmatch(record_id):
+            return find(record_id)
+    return None
+
+
 def tagged_record(memory: Memory, record_id: str) -> RecordFile:
     """A question, escalation or decision by its exact id."""
-    record: RecordFile | None = None
-    if QUESTION_ID_PATTERN.fullmatch(record_id):
-        record = memory.question(record_id)
-    elif ESCALATION_ID_PATTERN.fullmatch(record_id):
-        record = memory.escalation(record_id)
-    elif DECISION_ID_PATTERN.fullmatch(record_id):
-        record = memory.decision(record_id)
+    record = find_tagged_record(memory, record_id)
     if record is None:
         raise refuse(f"unknown record {record_id!r}; rectag takes an existing Q-…, E-… or D-… id")
     return record
@@ -5372,7 +5533,15 @@ class TagChanged(SystemExit):
 
 
 class OwnerStopped(Exception):
-    """A step's commit failed; its files are restored, so git holds exactly the earlier steps."""
+    """A step's commit failed; its files are restored, so git holds exactly the earlier steps (`CommitMayHaveLanded` is the exception)."""
+
+
+class CommitMayHaveLanded(OwnerStopped):
+    """A step's commit failed after the memory's HEAD moved, so the write may stand and its files are kept."""
+
+
+class PlannedFileChanged(OwnerStopped):
+    """A guarded write found a file changed since it was planned: another writer was in it, and nothing was written."""
 
 
 @dataclass(frozen=True)
@@ -5394,6 +5563,7 @@ class OwnerStep:
     label: str
     build: Callable[[], RecordWrite]
     files: list[str] | None = None
+    planned_from: dict[Path, str | None] | None = None  # a guarded write: the text each file had when it was planned, None for a file not there yet
 
 
 @dataclass(frozen=True)
@@ -5438,6 +5608,8 @@ class OwnerResult:
     reason: str = ""
     current_rec_tag: str = ""
     preview: OwnerPreview | None = None
+    current_status: str = ""
+    refusal: str = ""
 
     @property
     def exit_code(self) -> int:
@@ -5454,6 +5626,8 @@ class OwnerResult:
             "reason": self.reason,
             "rec_tag": self.rec_tag,
             "current_rec_tag": self.current_rec_tag,
+            "current_status": self.current_status,
+            "refusal": self.refusal,
             "preview": None if self.preview is None else {"statement": self.preview.statement, "answer": self.preview.answer, "files": self.preview.files, "source": self.preview.source},
         }, ensure_ascii=False)
 
@@ -5648,23 +5822,69 @@ def restore_files(originals: dict[Path, str | None]) -> None:
             replace_file_text(path, text)
 
 
+def disk_text(path: Path) -> str | None:
+    """The file as it is on disk right now, every byte of it, or None when there is none."""
+    return read_exact_text(path) if path.exists() else None
+
+
+def restore_unchanged_files(originals: dict[Path, str | None], applied: dict[Path, str | None]) -> None:
+    """Puts back each file a stopped step wrote, unless its text is no longer what the step wrote: another writer changed it since, and that change is theirs."""
+    restore_files({path: text for path, text in originals.items() if disk_text(path) == applied[path]})
+
+
+def memory_head_moved(memory: Memory, head_before: str) -> bool:
+    """Whether a commit landed since `head_before`. Git that cannot say counts as moved, so nothing is put back over a commit that may have landed."""
+    try:
+        return memory_head(memory) != head_before
+    except (GitFailure, GitNotFound):
+        return True
+
+
+def last_output_line(output: str) -> str | None:
+    """The last line with text in what a git command printed, or None when it printed none."""
+    return next((line for line in reversed(output.splitlines()) if line.strip()), None)
+
+
+def commit_stopped_text(step: OwnerStep, failure: Exception, head_moved: bool) -> str:
+    """Why a step's commit failed; a guarded write (a conversation turn, a status) says what git said and that nothing was written,
+    or, when the memory's HEAD moved, that it may be written and what to do about it (`HEAD_MOVED_ADVICE`).
+
+    A pre-commit hook ends with its advice, after the findings that come first, so its reason is the hook's last line."""
+    if step.planned_from is None:
+        return f"the {step.label} commit failed: {failure}"
+    if isinstance(failure, CommitOutOfTime):
+        return str(failure)
+    if isinstance(failure, CommitRefused) and failure.hook_rejected:
+        return f"the memory's pre-commit check refused the commit: {last_output_line(failure.output) or failure}; nothing was written"
+    if head_moved:
+        return f"the {step.label} commit failed: {failure}; the memory's head moved, so {HEAD_MOVED_ADVICE.get(step.label, TURN_HEAD_MOVED_ADVICE)}"
+    return f"the {step.label} commit failed: {failure}; nothing was written"
+
+
 def write_owner_step(memory: Memory, step: OwnerStep) -> OwnerRecord:
-    """One step, one commit; a refused commit puts the files back, so a rerun finds git and disk at the last good step."""
+    """One step, one commit; a refused commit puts the files back, so a rerun finds git and disk at the last good step.
+
+    A commit that landed after all (git timed out on its way out) owns its files, and a file another writer changed since is theirs: neither is put back."""
     record_write = step.build()
     refuse_hand_edited_roadmap(memory, record_write.changes)
     originals: dict[Path, str | None] = {}
     for change in record_write.changes:
-        originals.setdefault(change.path, change.path.read_text() if change.path.exists() else None)
+        originals.setdefault(change.path, disk_text(change.path))
+    applied = {change.path: change.text for change in record_write.changes}
     head_before = memory_head(memory)
+    if step.planned_from is not None and any(disk_text(path) != text for path, text in step.planned_from.items()):
+        raise PlannedFileChanged(f"{record_write.record_id} changed while the turn was being written; send it again")
     apply_changes(record_write.changes)
     try:
         commit_files([change.path for change in record_write.changes], record_write.commit.message())
         head_after = memory_head(memory)
     except (GitFailure, GitNotFound) as failure:
-        restore_files(originals)
-        raise OwnerStopped(f"the {step.label} commit failed: {failure}") from None
+        head_moved = memory_head_moved(memory, head_before)
+        if not head_moved:
+            restore_unchanged_files(originals, applied)
+        raise (CommitMayHaveLanded if head_moved else OwnerStopped)(commit_stopped_text(step, failure, head_moved)) from None
     if head_after == head_before:
-        restore_files(originals)
+        restore_unchanged_files(originals, applied)
         raise OwnerStopped(f"the {step.label} step committed nothing")
     return OwnerRecord(step.label, record_write.record_id, head_after)
 
@@ -5722,8 +5942,12 @@ def run_owner(memory: Memory, request: OwnerRequest) -> OwnerResult:
         return result
 
 
-def refused_owner_result(refusal: SystemExit, rec_tag: str = "") -> OwnerResult:
-    return OwnerResult("refused", rec_tag, reason=refusal_text(refusal), current_rec_tag=getattr(refusal, "current_tag", ""))
+def refused_owner_result(refusal: SystemExit, rec_tag: str = "", refusal_kind: str = "") -> OwnerResult:
+    """A refusal as the page reads it; a status write's own kind and status, when it named them, win over `refusal_kind`."""
+    return OwnerResult(
+        "refused", rec_tag, reason=refusal_text(refusal), current_rec_tag=getattr(refusal, "current_tag", ""),
+        current_status=getattr(refusal, "current_status", ""), refusal=getattr(refusal, "refusal_kind", refusal_kind),
+    )
 
 
 def print_owner_result(result: OwnerResult, as_json: bool) -> int:
@@ -5741,22 +5965,386 @@ def print_owner_result(result: OwnerResult, as_json: bool) -> int:
 def run_owner_command(argv: list[str]) -> int:
     """The proof is checked before the arguments are parsed and before any record is read."""
     as_json = "--json" in argv[1:]
+    refusal_kind = OTHER_REFUSAL if argv[1:2] == [STATUS_ACTION] else ""  # answer, verdict and converse carry no kind
     if PROJECT.problem:
-        return print_owner_result(OwnerResult("refused", reason=PROJECT.problem), as_json)
+        return print_owner_result(OwnerResult("refused", reason=PROJECT.problem, refusal=refusal_kind), as_json)
     check = OwnerProofCheck(owner_key(os.environ, WORKSPACE_ROOT / ENV_FILE_NAME), int(time.time()))
     problem = check.problem(os.environ.get(OWNER_PROOF_ENV), argv[1:])
     for secret_name in (OWNER_KEY_NAME, OWNER_PROOF_ENV):
         os.environ.pop(secret_name, None)
     if problem:
-        return print_owner_result(OwnerResult("refused", reason=problem), as_json)
+        return print_owner_result(OwnerResult("refused", reason=problem, refusal=refusal_kind), as_json)
     args = build_parser().parse_args(argv)
     try:
+        if args.owner_action == CONVERSE_ACTION:
+            converse = converse_request(args)
+            return print_owner_result(run_converse(Memory.current(), converse, read_turn_block(converse)), as_json)
+        if args.owner_action == STATUS_ACTION:
+            return print_owner_result(run_owner_status(Memory.current(), args), as_json)
         request = owner_request(args)
         return print_owner_result(run_owner(Memory.current(), request), as_json)
     except SystemExit as refusal:
         if not isinstance(refusal.code, str):
             raise
-        return print_owner_result(refused_owner_result(refusal, args.rec_tag), as_json)
+        return print_owner_result(refused_owner_result(refusal, getattr(args, "rec_tag", ""), refusal_kind), as_json)
+
+
+# ---------------------------------------------------------------- harness owner status
+
+
+class StatusRefused(SystemExit):
+    """A status write refused with the kind the page chooses its sentence by, and the status the CLI read under its lock."""
+
+    def __init__(self, reason: str, kind: str, current_status: str) -> None:
+        super().__init__(f"{REFUSED_PREFIX}{reason}")
+        self.refusal_kind = kind
+        self.current_status = current_status
+
+
+def refuse_unknown_status(args: argparse.Namespace) -> None:
+    """Both status words are checked before any record is read."""
+    for flag, word in (("--to", args.to_status), ("--from", args.from_status)):
+        if word not in FEATURE_STATUSES:
+            raise refuse(f"{flag} {word!r} is not a feature status; use one of {', '.join(FEATURE_STATUSES)}")
+
+
+def write_status_step(memory: Memory, step: OwnerStep, current: str) -> OwnerRecord:
+    """The status step's write, with every way it stops told as the refusal the page reads: `busy` when another writer
+    was in the roadmap (a retry may succeed), `other` for the rest, each with the status the CLI read under its lock."""
+    try:
+        return write_owner_step(memory, step)
+    except PlannedFileChanged:
+        raise StatusRefused(BUSY_STATUS.format(path=step.files[0]), BUSY_REFUSAL, current) from None  # the status step names its one file
+    except CommitMayHaveLanded as failure:
+        raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, "") from None  # the status read before the write may be stale now
+    except OwnerStopped as failure:
+        raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, current) from None
+    except (GitFailure, GitNotFound) as failure:
+        raise StatusRefused(GIT_FAILED_STATUS.format(failure=failure), OTHER_REFUSAL, current) from None
+    except SystemExit as refusal:
+        raise StatusRefused(refusal_text(refusal), OTHER_REFUSAL, current) from None
+
+
+def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
+    """The owner's status write (STANDARD §6.10): any status to any status, one commit, with no review, evidence or decision.
+
+    A preview takes no lock, as `run_owner`'s: it writes nothing."""
+    refuse_unknown_status(args)
+    with nullcontext() if args.dry_run else memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
+        module = memory.require_module(args.module)
+        roadmap_file = memory.module_dir(module) / ROADMAP_FILE_NAME
+        try:
+            planned_text = disk_text(roadmap_file)  # read before it is parsed, so a change between the two reads trips the guard
+            roadmap = memory.roadmap(module)
+        except UnicodeDecodeError as failure:  # a ValueError, not an OSError
+            raise StatusRefused(NOT_TEXT_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.reason), OTHER_REFUSAL, "") from None
+        except OSError as failure:
+            raise StatusRefused(UNREADABLE_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure), OTHER_REFUSAL, "") from None
+        feature = roadmap.feature(args.feature_id)
+        if feature is None:
+            raise refuse(f"unknown feature {args.feature_id} in modules/{module}/roadmap.json")
+        current = str(feature.get("status"))
+        if current != args.from_status:
+            raise StatusRefused(STALE_STATUS.format(feature_id=args.feature_id, current=current, shown=args.from_status), STALE_REFUSAL, current)
+        if args.to_status == current:
+            raise StatusRefused(UNCHANGED_STATUS.format(feature_id=args.feature_id, current=current), OTHER_REFUSAL, current)
+        move = STATUS_MOVE.format(from_status=current, to_status=args.to_status)
+        feature["status"] = args.to_status
+        source = f"{PANE_SOURCE_PREFIX}; {utc_now()}"
+        commit = CommitDetails(
+            owner=module, record_label=STATUS_RECORD_LABEL.format(feature_id=args.feature_id), summary=move, record_path=f"modules/{module}/roadmap.json#{args.feature_id}",
+            modules=[module], author=PANE_RECORDER, attribution=attribution_text(DEFAULT_PROVENANCE), reason=STATUS_REASON.format(owner=OWNER_NAME), source=source,
+            extra_trailers=status_trailers(current, args.to_status),
+        )
+        write = RecordWrite(args.feature_id, [FileChange(roadmap.path, roadmap.text())], commit, move)
+        step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(roadmap.path)], {roadmap.path: planned_text})
+        if args.dry_run:
+            return OwnerResult("preview", preview=OwnerPreview(f"{args.feature_id} {move}", "", step.files, source), current_status=current)
+        written = write_status_step(memory, step, current)
+        return OwnerResult("written", records=[written], echo=STATUS_ECHO.format(feature_id=args.feature_id, move=move), current_status=args.to_status)
+
+
+# ---------------------------------------------------------------- harness owner converse
+
+
+@dataclass(frozen=True)
+class ConverseRequest:
+    """One `harness owner converse` call as its command line states it; the turn block itself comes on stdin."""
+
+    record_id: str
+    turn_id: str
+    body_sha256: str
+    deadline: int
+    new: bool
+    title: str
+    dry_run: bool
+
+
+def refuse_unfit_title(new: bool, title: str | None) -> None:
+    """A title lands in the front matter, the record's line and the commit subject: one non-blank line of bounded length, and only a new conversation has one."""
+    if title is not None and not new:
+        raise refuse("--title goes with --new only")
+    if not new:
+        return
+    if title is None or not title.strip():
+        raise refuse(f"--new needs --title=<one line, at most {MAX_CONVERSATION_TITLE} characters>")
+    if title.splitlines() != [title]:
+        raise refuse("--title is one line; drop the line break")
+    if len(title) > MAX_CONVERSATION_TITLE:
+        raise refuse(f"--title is {len(title)} characters; at most {MAX_CONVERSATION_TITLE}")
+
+
+def converse_request(args: argparse.Namespace) -> ConverseRequest:
+    """Everything that needs neither the record nor stdin: the id form, the hex forms, the deadline and the title rules."""
+    if not any(id_pattern.fullmatch(args.record) for id_pattern in TAGGED_RECORD_ID_PATTERNS):
+        raise refuse(f"owner converse takes a Q-<team>-nnnn, E-nnnn or D-… id, not {args.record!r}")
+    if not TURN_ID_PATTERN.fullmatch(args.turn_id):
+        raise refuse(f"--turn-id {args.turn_id!r} is not 32 lowercase hex characters")
+    if not BODY_DIGEST_PATTERN.fullmatch(args.body_sha256):
+        raise refuse(f"--body-sha256 {args.body_sha256!r} is not 64 lowercase hex characters")
+    if not DEADLINE_PATTERN.fullmatch(args.deadline):
+        raise refuse(f"--deadline {args.deadline!r} is not a unix time in seconds")
+    refuse_unfit_title(args.new, args.title)
+    return ConverseRequest(args.record, args.turn_id, args.body_sha256, int(args.deadline), args.new, args.title or "", args.dry_run)
+
+
+def read_turn_block(request: ConverseRequest) -> str:
+    """The turn block on stdin, which is data and never an instruction: read only after the proof, and kept only when its
+    size, its encoding, its signed digest and its turn id are as the call says."""
+    block_bytes = sys.stdin.buffer.read()
+    if not block_bytes:
+        raise refuse("the turn on stdin is empty; the pane sends one turn block")
+    if len(block_bytes) > MAX_TURN_BYTES:
+        raise refuse(f"the turn on stdin is {len(block_bytes)} bytes; at most {MAX_TURN_BYTES}")
+    try:
+        block = block_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        raise refuse("the turn on stdin is not UTF-8 text; the pane sends UTF-8") from None
+    if hashlib.sha256(block_bytes).hexdigest() != request.body_sha256:
+        raise refuse("the turn on stdin does not match --body-sha256; the pane sends the block it signed")
+    if not block.startswith(TURN_MARKER.format(turn_id=request.turn_id)):
+        raise refuse("the turn on stdin does not start with its turn id; the pane sends the block it rendered")
+    return block
+
+
+def with_conversation_line(text: str, line: str) -> str:
+    """`text` with `line` ending its `## Conversations` section, which is made at the end of the body when it has none.
+
+    No other section's text changes, so the rec tag of the section the owner decides on is the same afterwards."""
+    return replace_section(text, CONVERSATIONS_SECTION, f"{section_text(text, CONVERSATIONS_SECTION)}\n{line}".strip())
+
+
+def new_conversation_text(request: ConverseRequest, rec_tag: str, source: str, block: str) -> str:
+    """The file a new conversation starts as: the envelope without an id, the record it is about, and its first turn."""
+    why = CONVERSATION_WHY.format(owner=OWNER_NAME, record_id=request.record_id)
+    fields = {**envelope(None, DEFAULT_PROVENANCE, why, source), "record": request.record_id, "about_rec_tag": rec_tag, "title": request.title}
+    return render_record(fields, f"# {request.record_id} · {request.title}\n\n{block}")
+
+
+def wait_for_index_lock(repo_root: Path, again: str) -> None:
+    """A held index lock means a git process is still finishing in the memory: wait for it, up to the git timeout, before reading the tree.
+
+    git is asked once where the lock is and the file is then looked at, so no process starts per poll and a git that is slow to answer is never read as a lock that cleared."""
+    lock_path = index_lock_path(repo_root)
+    give_up_at = time.monotonic() + git_timeout_seconds()
+    while lock_path.exists():
+        if time.monotonic() >= give_up_at:
+            raise refuse(INDEX_LOCKED.format(again=again))
+        time.sleep(INDEX_LOCK_POLL_SECONDS)
+
+
+def conversation_commit(record: RecordFile, title: str, source: str) -> CommitDetails:
+    """The commit of one turn: `control-pane: <id> conversation turn — <title>`, the pane's trailers from the channel and `Record: <id>`."""
+    modules = as_list(record.fields.get("modules")) or [str(record.fields.get("from") or HELM_MODULE)]
+    return CommitDetails(
+        owner=PANE_RECORDER, record_label=CONVERSATION_RECORD_LABEL.format(record_id=record.record_id), summary=title, record_path=record.record_id, modules=modules,
+        author=PANE_RECORDER, attribution=attribution_text(DEFAULT_PROVENANCE), reason=reason_text(None, CONVERSATION_REASON.format(owner=OWNER_NAME)), source=source,
+    )
+
+
+def conversation_folder(memory: Memory, record_id: str) -> Path:
+    """Where a record's conversation files are on disk."""
+    return memory.root / CONVERSATIONS_FOLDER / record_id
+
+
+def conversation_folder_in_repo(memory: Memory, repo_root: Path, record_id: str) -> Path:
+    """The same folder as git names it, relative to the repo root: what `HEAD` and `git status` are asked about."""
+    return conversation_folder(memory, record_id).resolve().relative_to(repo_root)
+
+
+def new_conversation_step(memory: Memory, record: RecordFile, record_on_disk: str, request: ConverseRequest, block: str, rec_tag: str, source: str) -> OwnerStep:
+    """A conversation's first turn: its file, and its line in the record, in one commit. `record_on_disk` is the record as it was read, line ends and all."""
+    record_text = universal_newlines(record_on_disk)
+    moment = datetime.now(UTC)
+    conversation = conversation_folder(memory, request.record_id) / f"{moment.strftime(CONVERSATION_STAMP_FORMAT)}.md"
+    relative = memory.relative(conversation)
+    line = CONVERSATION_LINE.format(day=moment.date().isoformat(), path=relative, title=request.title)
+    changes = [
+        FileChange(conversation, new_conversation_text(request, rec_tag, source, block), new_record=True),
+        FileChange(record.path, with_conversation_line(record_text, line)),
+    ]
+    write = RecordWrite(request.record_id, changes, conversation_commit(record, request.title, source), relative)
+    return OwnerStep(CONVERSATION_STEP, lambda: write, [relative, memory.relative(record.path)], {conversation: None, record.path: record_on_disk})
+
+
+def appended_conversation_step(memory: Memory, record: RecordFile, request: ConverseRequest, block: str, source: str, conversation: Path) -> OwnerStep:
+    """A later turn: one block at the end of the newest conversation. The record is never part of this write."""
+    relative = memory.relative(conversation)
+    existing = read_exact_text(conversation)
+    text = existing + ("" if existing.endswith("\n") else "\n") + block
+    if len(text.encode("utf-8")) > MAX_CONVERSATION_BYTES:
+        raise refuse(f"{relative} would pass {MAX_CONVERSATION_BYTES} bytes; start a new conversation with --new")
+    title = str(memory.record(conversation).fields.get("title") or request.record_id)
+    write = RecordWrite(request.record_id, [FileChange(conversation, text)], conversation_commit(record, title, source), relative)
+    return OwnerStep(CONVERSATION_STEP, lambda: write, [relative], {conversation: existing})
+
+
+def conversation_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
+    """The record's conversation files as `HEAD` holds them, oldest first (their names are UTC stamps)."""
+    listed = run_git(repo_root, "ls-tree", "-z", "--name-only", "HEAD", f"{conversation_folder_in_repo(memory, repo_root, record_id)}/").split("\0")
+    return sorted(conversation_folder(memory, record_id) / Path(name).name for name in listed if name)
+
+
+def committed_text(repo_root: Path, path: Path) -> str | None:
+    """`path` as `HEAD` holds it, or None when `HEAD` has no such file."""
+    try:
+        return run_git(repo_root, "show", f"HEAD:{path.resolve().relative_to(repo_root)}")
+    except GitTimeout:
+        raise
+    except GitFailure:
+        return None
+
+
+@dataclass(frozen=True)
+class ConversationState:
+    """What a record's conversations hold that `HEAD` does not: the leftover of a write killed before its commit; and what `HEAD`
+    names that it does not hold, a residual, which never blocks a turn."""
+
+    files: list[Path]  # every path git status lists under conversations/<id>/, except a residual's file
+    own_lines: dict[str, str]  # the file each names -> lines of the record's Conversations section, uncommitted, naming a file HEAD does not hold
+    residuals: list[str]  # files a line already in HEAD names and HEAD does not hold
+
+    @property
+    def unfinished(self) -> bool:
+        return bool(self.files or self.own_lines)
+
+
+def conversation_lines(text: str, record_id: str) -> dict[str, str]:
+    """The record's Conversations lines that name one of its conversation files, each under the path it names. The section is found
+    as `with_conversation_line` finds it, so a heading the writer does not take for the section is not read as one here either."""
+    prefix = f"{CONVERSATIONS_FOLDER}/{record_id}/"
+    named = (CONVERSATION_LINE_PATTERN.match(line) for line in section_text(text, CONVERSATIONS_SECTION).splitlines())
+    return {found.group(1): found.string for found in named if found and found.group(1).startswith(prefix)}
+
+
+def conversation_state(memory: Memory, repo_root: Path, record: RecordFile, record_text: str, files_in_head: list[Path]) -> ConversationState:
+    """The one reading of a record's conversations against `HEAD`, so converse, converse-clear and doctor agree on what is a leftover."""
+    record_id = record.record_id
+    held = {memory.relative(file) for file in files_in_head}
+    committed = conversation_lines(committed_text(repo_root, record.path) or "", record_id)
+    own_lines = {path: line for path, line in conversation_lines(record_text, record_id).items() if line not in committed.values() and path not in held}
+    residuals = sorted(path for path in committed if path not in held)
+    folder = conversation_folder(memory, record_id)
+    in_repo = conversation_folder_in_repo(memory, repo_root, record_id)
+    changed = (folder / Path(path).relative_to(in_repo) for path in uncommitted_paths(repo_root, str(in_repo), every_untracked_file=True))
+    return ConversationState([file for file in changed if memory.relative(file) not in residuals], own_lines, residuals)
+
+
+def turn_is_in_head(memory: Memory, repo_root: Path, record_id: str, turn_id: str) -> bool:
+    """Only `HEAD` counts: a turn on disk and not committed is a leftover, never a turn written. `git grep -q` exits 1 and prints
+    nothing for no match; anything it prints is an error."""
+    folder = conversation_folder_in_repo(memory, repo_root, record_id)
+    try:
+        run_git(repo_root, "grep", "-F", "-q", "-e", TURN_MARKER.format(turn_id=turn_id), "HEAD", "--", f"{folder}/")
+    except GitTimeout:
+        raise
+    except GitFailure as failure:
+        if failure.output:
+            raise
+        return False
+    return True
+
+
+def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerResult:
+    """Every check, then the one write of the turn, under the memory lock; a preview takes none, as `run_owner`'s."""
+    with nullcontext() if request.dry_run else memory.lock():
+        repo_root = memory_repo_root(memory.root)
+        wait_for_index_lock(repo_root, "send the turn again")
+        record = find_tagged_record(memory, request.record_id)
+        if record is None:
+            raise refuse(f"no record {request.record_id} in the memory; open it in the pane again")
+        rec_tag = tag_of_record(record).tag
+        source = f"{PANE_SOURCE_PREFIX}; {utc_now()}; {rec_tag}"
+        record_on_disk = read_exact_text(record.path)
+        record_text = universal_newlines(record_on_disk)
+        with owner_channel(OwnerChannel(rec_tag)), commit_deadline(request.deadline):
+            files_in_head = conversation_files_in_head(memory, repo_root, request.record_id)
+            if conversation_state(memory, repo_root, record, record_text, files_in_head).unfinished:
+                raise refuse(UNFINISHED_WRITE.format(record_id=request.record_id))
+            if turn_is_in_head(memory, repo_root, request.record_id, request.turn_id):
+                return OwnerResult("written", rec_tag, echo=CONVERSATION_ALREADY_WRITTEN.format(record_id=request.record_id))
+            if request.new:
+                if record_text != committed_text(repo_root, record.path):
+                    raise refuse(OTHER_WRITERS_CHANGE.format(record_id=request.record_id, again="send the turn again"))
+                step = new_conversation_step(memory, record, record_on_disk, request, block, rec_tag, source)
+            else:
+                if not files_in_head:
+                    raise refuse(f"{request.record_id} has no conversation yet; start one with --new")
+                step = appended_conversation_step(memory, record, request, block, source, files_in_head[-1])
+            assert step.files is not None  # both conversation steps name their files
+            if request.dry_run:
+                return OwnerResult("preview", rec_tag, preview=OwnerPreview(CONVERSATION_PREVIEW.format(record_id=request.record_id), answer="", files=step.files, source=source))
+            try:
+                written = write_owner_step(memory, step)
+            except (OwnerStopped, SystemExit) as failure:
+                raise refuse(refusal_text(failure)) from None
+            return OwnerResult("written", rec_tag, records=[written], echo=CONVERSATION_ECHO.format(record_id=request.record_id, rec_tag=rec_tag, path=step.files[0]))
+
+
+def record_with_lines(committed: str | None, lines: list[str]) -> str | None:
+    """What the record would read like with only these Conversations lines added to what `HEAD` holds."""
+    text = committed
+    for line in lines:
+        text = None if text is None else with_conversation_line(text, line)
+    return text
+
+
+def run_converse_clear(memory: Memory, record_id: str) -> int:
+    """Takes a killed write's bytes out of the working tree and commits nothing: a file `HEAD` never held is removed, a file it
+    holds goes back to it, and the record goes back to `HEAD` only when a killed run's own line is its one difference, as the
+    command found it a moment before."""
+    again = f"run harness {CLEAR_COMMAND} {record_id} again"
+    with memory.lock():
+        repo_root = memory_repo_root(memory.root)
+        wait_for_index_lock(repo_root, again)
+        record = find_tagged_record(memory, record_id)
+        if record is None:
+            raise refuse(f"no record {record_id} in the memory; use the id harness doctor names")
+        record_text = record.path.read_text()
+        state = conversation_state(memory, repo_root, record, record_text, conversation_files_in_head(memory, repo_root, record_id))
+        if not state.unfinished:
+            print(NOTHING_TO_CLEAR.format(record_id=record_id))
+            return 0
+        committed = committed_text(repo_root, record.path)
+        if record_text not in (committed, record_with_lines(committed, list(state.own_lines.values()))):
+            raise refuse(OTHER_WRITERS_CHANGE.format(record_id=record_id, again=again))
+        leftovers = {file: str(file.resolve().relative_to(repo_root)) for file in state.files}
+        paths = [*leftovers.values(), *([str(record.path.resolve().relative_to(repo_root))] if record_text != committed else [])]
+        in_head = set(run_git(repo_root, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", *paths).split("\0")) - {""}
+        if record.path.read_text() != record_text:  # the last look, with no git call between it and the first discard
+            raise refuse(f"{record_id} changed while its leftovers were being cleared; {again}")
+        if in_head:
+            run_git(repo_root, "checkout", "--quiet", "HEAD", "--", *sorted(in_head))
+        run_git(repo_root, "reset", "--quiet", "--", *paths)  # what a write killed after its git add left staged
+        for file, path in leftovers.items():
+            if path not in in_head:  # a file HEAD holds was put back above, and must stay
+                file.unlink(missing_ok=True)
+        for file in state.files:
+            print(CLEARED_FILE.format(path=memory.relative(file)))
+        for line in state.own_lines.values():
+            print(CLEARED_LINE.format(path=memory.relative(record.path), line=line))
+        print(CLEARED_SUMMARY.format(count=len(state.files) + len(state.own_lines), record_id=record_id))
+        return 0
 
 
 # ---------------------------------------------------------------- harness pane-log
@@ -5764,21 +6352,33 @@ def run_owner_command(argv: list[str]) -> int:
 
 @dataclass(frozen=True)
 class PaneCommit:
-    """A commit whose trailer block names the control plane's channel `control-pane`; a real pane write also has a valid tag and a CLI subject."""
+    """A commit `git log` selected, and whether its trailer block names the control plane's channel `control-pane`; a real pane write
+    names it and also has a valid tag and a CLI subject."""
 
     sha: str
     committed_at: str
     subject: str
     rec_tag: str
     records: list[str]
+    names_pane_channel: bool
+    status_move: str  # the `Status` trailer, `<from> → <to>`, of a commit that moved a feature's status; empty for any other
 
     @property
     def is_pane_write(self) -> bool:
-        return is_pane_commit(self.subject, self.rec_tag)
+        return self.names_pane_channel and is_pane_commit(self.subject, self.rec_tag)
 
 
 def is_pane_commit(subject: str, rec_tag: str) -> bool:
-    return bool(REC_TAG_PATTERN.fullmatch(rec_tag.strip()) and PANE_COMMIT_LABEL.match(subject))
+    """A CLI subject and a valid tag. `rec:none`, the tag of a record with no tagged section, is valid for a conversation turn and
+    for a status write (which binds no text): an answer or a verdict refuses it, so any other subject that carries it is still
+    flagged, and a status write carries no other tag."""
+    label = PANE_COMMIT_LABEL.match(subject)
+    if label is None:
+        return False
+    tag = rec_tag.strip()
+    if label.group(2) == STATUS_ACTION:
+        return tag == REC_TAG_NONE
+    return bool(REC_TAG_PATTERN.fullmatch(tag)) or (tag == REC_TAG_NONE and label.group(2) == CONVERSATION_KIND)
 
 
 def pane_log(memory: Memory, since: str) -> list[PaneCommit]:
@@ -5791,9 +6391,10 @@ def pane_log(memory: Memory, since: str) -> list[PaneCommit]:
     return pane_commits(repo_root, f"{since}..HEAD")
 
 
-def pane_commits(repo_root: Path, *log_arguments: str) -> list[PaneCommit]:
-    """The commits `git log` selects with these arguments, oldest first, whose trailer block names the control plane's channel `control-pane`."""
-    trailer_fields = TRAILER_FIELD_SEPARATOR.join(f"%(trailers:key={key},valueonly,separator=%x2C)" for key in (CHANNEL_TRAILER_KEY, REC_TAG_TRAILER_KEY, RECORD_TRAILER_KEY))
+def pane_commits(repo_root: Path, *log_arguments: str, every_channel: bool = False) -> list[PaneCommit]:
+    """The commits `git log` selects with these arguments, oldest first, whose trailer block names the control plane's channel `control-pane`;
+    with `every_channel`, every commit it selects, each saying whether it names that channel."""
+    trailer_fields = TRAILER_FIELD_SEPARATOR.join(f"%(trailers:key={key},valueonly,separator=%x2C)" for key in (CHANNEL_TRAILER_KEY, REC_TAG_TRAILER_KEY, RECORD_TRAILER_KEY, STATUS_TRAILER_KEY))
     log_format = TRAILER_FIELD_SEPARATOR.join(("%H", "%cI", "%s", trailer_fields)) + LOG_RECORD_SEPARATOR
     output = run_git(repo_root, "log", "--reverse", f"--format={log_format}", *log_arguments)
     commits = []
@@ -5801,9 +6402,10 @@ def pane_commits(repo_root: Path, *log_arguments: str) -> list[PaneCommit]:
         cells = entry.strip("\n").split(TRAILER_FIELD_SEPARATOR)
         if len(cells) != len(PANE_LOG_FIELDS):
             continue
-        sha, committed_at, subject, channel, tag, records = cells
-        if PANE_CHANNEL in comma_list(channel):
-            commits.append(PaneCommit(sha, committed_at, subject, tag.strip(), comma_list(records)))
+        sha, committed_at, subject, channel, tag, records, status_move = cells
+        names_pane_channel = PANE_CHANNEL in comma_list(channel)
+        if every_channel or names_pane_channel:
+            commits.append(PaneCommit(sha, committed_at, subject, tag.strip(), comma_list(records), names_pane_channel, status_move.strip()))
     return commits
 
 
@@ -6371,14 +6973,15 @@ class DoctorRun:
         """A feature marked done whose evidence or review no longer holds is a problem (STANDARD §6.10)."""
         roadmap = self.roadmap_or_none(module)
         correctors = self.all_correctors()
+        evidence = self.module_evidence.get(module, [])
         for feature in roadmap.features if roadmap else []:
-            if feature.get("status") == "done":
-                report = feature_report(feature, self.module_evidence.get(module, []))
+            if feature.get("status") == "done" and not feature_done(roadmap, feature, evidence):
+                report = feature_report(feature, evidence)
                 migrated_step = self.pre_standard_source(module, feature, "feature")
-                if not report.complete and migrated_step and not feature.get("acceptance"):
+                if migrated_step and not feature.get("acceptance"):
                     note = f"feature {feature.get('id')} is pre-standard (migrated from {migrated_step} as done, before reviews were recorded): {'; '.join(report.problems())}"
                     self.report.notes.append(f"module {module}: {note}")
-                elif not report.complete:
+                else:
                     message = f"feature {feature.get('id')} is done but STANDARD §6.10 no longer holds: {'; '.join(report.problems())}"
                     self.report_finding(CorrectableFinding(message, correctors.get(str(feature.get("id")), [])), module)
 
@@ -6611,6 +7214,38 @@ class DoctorRun:
                         f"from the last {STALE_IN_PROGRESS_DAYS} days names it; move it on, or set it blocked or pending"
                     )
 
+    def check_conversations(self, records: list[RecordFile]) -> None:
+        """A conversation folder belongs to a record; a killed write's leftover names the command that clears it; a line of the
+        record that names a file HEAD does not hold is a warning, not a problem: install needs no problem, and slice 1 has no
+        repair for it."""
+        root = self.memory.root / CONVERSATIONS_FOLDER
+        folders = sorted(path.name for path in root.iterdir() if path.is_dir()) if root.is_dir() else []
+        record_folders = [*self.memory.question_dirs, self.memory.escalations_dir, self.memory.decisions_dir]
+        record_ids = {path.stem for folder in record_folders if folder.is_dir() for path in folder.glob("*.md")}  # by file name, unparsed: an unreadable record is reported by load, and is still in the memory
+        for record_id in folders:
+            if record_id not in record_ids:
+                self.problem(f"{CONVERSATIONS_FOLDER}/{record_id}/ holds conversations of {record_id}, which is not in the memory; restore the record from git history, or move the folder out of the memory")
+        try:
+            repo_root = memory_repo_root(self.memory.root)
+        except (GitFailure, GitNotFound):
+            return  # the memory repo's own findings say so
+        for record in records:
+            if record.record_id in folders or record.section(CONVERSATIONS_SECTION).strip():
+                try:
+                    self.check_conversation_state(repo_root, record)
+                except GitFailure as failure:  # a timeout too: nothing above doctor catches it, and the later records still need checking
+                    self.problem(f"git could not read the conversations of {record.record_id}: {failure}; run harness doctor again once git answers, so a leftover is not missed")
+
+    def check_conversation_state(self, repo_root: Path, record: RecordFile) -> None:
+        state = conversation_state(self.memory, repo_root, record, record.path.read_text(), conversation_files_in_head(self.memory, repo_root, record.record_id))
+        clear = f"run harness {CLEAR_COMMAND} {record.record_id}"
+        for file in state.files:
+            self.problem(f"{self.memory.relative(file)} is left from a killed conversation write; {clear}")
+        for named in state.own_lines:
+            self.problem(f"{self.memory.relative(record.path)} holds the uncommitted line of a killed conversation write, which names {named}; {clear}")
+        for path in state.residuals:
+            self.report.warnings.append(f"{record.record_id}'s Conversations line names {path}, which is not in the memory; it is not repaired in slice 1, and a turn found lost reopens D-T-0190")
+
     def run(self) -> None:
         modules = self.memory.modules()
         decision_ids = self.check_decisions()
@@ -6636,6 +7271,7 @@ class DoctorRun:
         self.check_inferred_answers()
         self.check_digests()
         self.check_text_history()
+        self.check_conversations([*questions, *escalations, *self.decisions])
 
 
 def git_config_value(repo_root: Path, key: str) -> str | None:
@@ -6647,8 +7283,11 @@ def git_config_value(repo_root: Path, key: str) -> str | None:
         return None
 
 
-def uncommitted_paths(repo_root: Path) -> list[str]:
-    entries = iter(run_git(repo_root, "status", "--porcelain", "-z").split("\0"))
+def uncommitted_paths(repo_root: Path, pathspec: str | None = None, *, every_untracked_file: bool = False) -> list[str]:
+    """What `git status` lists, relative to the repo root: everything, or what lies under `pathspec`. An untracked folder is listed
+    as the folder, or with `every_untracked_file` as each file in it."""
+    options = ["--untracked-files=all"] if every_untracked_file else []
+    entries = iter(run_git(repo_root, "status", "--porcelain", "-z", *options, *(["--", pathspec] if pathspec else [])).split("\0"))
     paths: list[str] = []
     for entry in entries:
         if not entry:
@@ -6669,10 +7308,15 @@ def commits_without_reason(repo_root: Path) -> int:
     return sum(1 for body in bodies if body.strip().split("\n\n")[0].strip() == NO_REASON)
 
 
+def index_lock_path(repo_root: Path) -> Path:
+    """Where git keeps this repo's index lock; git names it, because a worktree or a GIT_DIR moves it."""
+    lock_path = Path(run_git(repo_root, "rev-parse", "--git-path", "index.lock").strip())
+    return lock_path if lock_path.is_absolute() else repo_root / lock_path
+
+
 def stale_index_lock(repo_root: Path) -> Path | None:
     with suppress(GitFailure, GitNotFound):
-        lock_path = Path(run_git(repo_root, "rev-parse", "--git-path", "index.lock").strip())
-        lock_path = lock_path if lock_path.is_absolute() else repo_root / lock_path
+        lock_path = index_lock_path(repo_root)
         return lock_path if lock_path.exists() else None
     return None
 
@@ -7172,19 +7816,35 @@ def build_parser() -> argparse.ArgumentParser:
     verdict_cmd.add_argument("--category", choices=CATEGORIES, help="no or clarify on a decision without a category only: the new D-T's category")
     verdict_cmd.add_argument("--revisit-when", help="no or clarify on a risk-accepted decision without revisit_when only: the new D-T's revisit_when")
 
-    owner_cmd = commands.add_parser("owner", help="the owner's own answer or verdict from the control plane; refused without HARNESS_OWNER_PROOF made with the key")
+    owner_cmd = commands.add_parser("owner", help="the owner's own answer, verdict, chat turn or status change from the control plane; refused without HARNESS_OWNER_PROOF made with the key")
     owner_actions = owner_cmd.add_subparsers(dest="owner_action", required=True)
-    owner_options = argparse.ArgumentParser(add_help=False)
+    owner_flags = argparse.ArgumentParser(add_help=False)
+    owner_flags.add_argument("--dry-run", action="store_true", help="check everything and print what would be written; writes nothing")
+    owner_flags.add_argument("--json", action="store_true", help="print one JSON object (status, records, commits, released, answered, echo, reason, preview, current_status, refusal)")
+    owner_options = argparse.ArgumentParser(add_help=False, parents=[owner_flags])
     owner_options.add_argument("--rec-tag", required=True, help="the rec:<8 hex> tag the page showed; refused when the bound text changed since")
     owner_options.add_argument("--words", default="", help=f"the owner's own words, at most {MAX_OWNER_WORDS} characters; none for approve and ok")
-    owner_options.add_argument("--dry-run", action="store_true", help="check everything and print what would be written; writes nothing")
-    owner_options.add_argument("--json", action="store_true", help="print one JSON object (status, records, commits, released, answered, echo, reason, preview)")
     owner_answer_cmd = owner_actions.add_parser("answer", parents=[owner_options], help="answer one question as the owner: claim, decide and answer under one lock")
     owner_answer_cmd.add_argument("question", help="the Q-<team>-nnnn the page showed")
     owner_answer_cmd.add_argument("--mode", required=True, choices=OWNER_ANSWER_MODES, help="approve the recommendation, answer in the owner's own words, or add a partial note")
     owner_verdict_cmd = owner_actions.add_parser("verdict", parents=[owner_options], help="the owner's digest verdict on one pending-review decision")
     owner_verdict_cmd.add_argument("decision", help="the pending-review D-… the page showed")
     owner_verdict_cmd.add_argument("--verdict", required=True, choices=OWNER_VERDICTS, help="ok, or no / clarify with --words")
+    owner_converse_cmd = owner_actions.add_parser(CONVERSE_ACTION, parents=[owner_flags], help="write one turn of the owner's chat into a record's conversation, one commit; the turn block comes on stdin")
+    owner_converse_cmd.add_argument("record", help="the Q-<team>-nnnn, E-nnnn or D-… the chat is bound to")
+    owner_converse_cmd.add_argument("--turn-id", required=True, help="32 lowercase hex characters; a turn id already in the record's conversations in HEAD is reported written, with no new commit")
+    owner_converse_cmd.add_argument("--body-sha256", required=True, help="64 lowercase hex characters: the sha256 of the turn block on stdin, which the proof signs")
+    owner_converse_cmd.add_argument("--deadline", required=True, help="the unix second the caller will kill this call; no commit is started that could end after it")
+    owner_converse_cmd.add_argument("--new", action="store_true", help="start a new conversation: a new file, and one line in the record's Conversations section")
+    owner_converse_cmd.add_argument("--title", help="with --new: the conversation's title, one line of at most 120 characters")
+    owner_status_cmd = owner_actions.add_parser(STATUS_ACTION, parents=[owner_flags], help="move one feature to any status as the owner, one commit, with no review, evidence or decision")
+    owner_status_cmd.add_argument("module")
+    owner_status_cmd.add_argument("feature_id", help="the feature the page showed")
+    owner_status_cmd.add_argument("--to", dest="to_status", required=True, help=f"the new status: {', '.join(FEATURE_STATUSES)}")
+    owner_status_cmd.add_argument("--from", dest="from_status", required=True, help="the status the page showed; refused when the feature's status is no longer this one")
+
+    converse_clear_cmd = commands.add_parser(CLEAR_COMMAND, help="clear what a killed owner converse left of a conversation write in the working tree of the memory, as harness doctor names it; commits nothing")
+    converse_clear_cmd.add_argument("record", help="the Q-<team>-nnnn, E-nnnn or D-… whose conversation write was killed")
 
     pane_log_cmd = commands.add_parser("pane-log", help="list the control-plane commits after a revision of the memory repo; writes nothing")
     pane_log_cmd.add_argument("--since", required=True, help="a git revision of the memory repo; commits after it are listed")
@@ -7260,6 +7920,9 @@ def run_complete(memory: Memory, module: str, item_id: str | None) -> int:
         raise refuse(f"{item_id} is retired, so it counts toward nothing and has nothing to complete; bring it back with harness feature {module} {item_id} --status <status> --decision <D-T> --why …")
     elif feature is not None:
         report = feature_report(feature, evidence)
+        if not report.complete and feature_done(roadmap, feature, evidence):
+            print(f"status: done\n{OWNER_DONE_NOTE}")
+            return 0
         print(f"passed: {report.passed}\nmissing: {report.missing}\nfailing: {report.failing}\npasses_review: {yaml_value(not report.review_missing)}\nstatus: {feature.get('status')}")
     else:
         raise refuse(f"unknown iteration or feature {item_id} in modules/{module}/roadmap.json")
@@ -7381,6 +8044,8 @@ def main(argv: list[str]) -> int:
         print(write_record(memory, lambda: build_digest(memory, day, args)).printed)
     elif command == "verdict":
         print(write_record(memory, lambda: build_verdict(memory, args.decision, args.words, args)).printed)
+    elif command == CLEAR_COMMAND:
+        return run_converse_clear(memory, args.record)
     elif command == "pane-log":
         print(render_pane_log(args.since, pane_log(memory, args.since), args.json))
     elif command == "rectag":

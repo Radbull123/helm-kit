@@ -59,6 +59,8 @@ Control Plane: http://127.0.0.1:<port>/
 Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
 ```
 
+Beside the two containers it starts the chat worker on this machine (see "Chat"); while the chat is off, the worker prints its off line and exits, and nothing else changes.
+
 - The port is the front end's, 18766 unless `HELM_WEB_PORT` names another; the API's is 18767 unless `HELM_API_PORT` does: `HELM_WEB_PORT=19000 HELM_API_PORT=19001 harness/bin/harness web`. Both are published on 127.0.0.1 only.
 - The page is served by Vite in the front end's container; Vite hands `/api`, and nothing else, to the API's container.
 - `harness web` takes no option. Any argument is refused before anything starts or is written, exit 2: `harness web: <args> is not an option; harness web and harness web unlock take none (HELM_WEB_PORT and HELM_API_PORT choose the ports)`.
@@ -110,7 +112,7 @@ Every error the API answers is its HTTP status with one body, sent as `applicati
 - 422 for a parameter the route does not take, or a value outside what it allows;
 - 500 when anything fails while answering; nothing of the error reaches the reply, and the API's terminal keeps it.
 
-The owner's routes are under `/api/owner` and answer only on `http://helm-cp.localhost:<port>`: `POST unlock`, `GET session`, `GET targets/{id}`, `POST previews`, `POST writes`, `POST changes` and `POST lock`. Each POST takes an `application/x-www-form-urlencoded` body, the form the API document names, and every POST is checked at the route, in this order: host, origin, `Sec-Fetch-Site`, rate (20 owner POSTs a minute), content type, length (8192 bytes at most), then, except on unlock, the login, then the body, the CSRF token (every POST but unlock) and, on a write, the one-time confirmation its preview gave, which is spent before `harness owner` runs. `POST changes` takes no confirmation: it runs `harness owner status` once, which refuses a change whose `from_status` is no longer the task's status. The two reads check the host, then `Sec-Fetch-Site`, then, for `targets`, the login. A refused call is the problem body with a `reason`, the check's own word, such as `csrf` or `confirm spent`; a refusal of `harness owner` is a 409 with `reason` `cli` and the CLI's own reason in `detail`, and, on `changes`, `refusal` (`stale`, `busy`, `other`, or empty when the CLI never answered) and `current_status`, the task's status as the CLI read it. Without a key, `lock`, `previews`, `writes` and `changes` answer 405 and `unlock`, `session` and `targets` 404.
+The owner's routes are under `/api/owner` and answer only on `http://helm-cp.localhost:<port>`: `POST unlock`, `GET session`, `GET targets/{id}`, `POST previews`, `POST writes`, `POST changes` and `POST lock`. Each POST takes an `application/x-www-form-urlencoded` body, the form the API document names, and every POST is checked at the route, in this order: host, origin, `Sec-Fetch-Site`, rate (20 owner POSTs a minute), content type, length (8192 bytes at most), then, except on unlock, the login, then the body, the CSRF token (every POST but unlock) and, on a write, the one-time confirmation its preview gave, which is spent before `harness owner` runs. `POST changes` takes no confirmation: it runs `harness owner status` once, which refuses a change whose `from_status` is no longer the task's status. The two reads check the host, then `Sec-Fetch-Site`, then, for `targets`, the login. A refused call is the problem body with a `reason`, the check's own word, such as `csrf` or `confirm spent`; a refusal of `harness owner` is a 409 with `reason` `cli` and the CLI's own reason in `detail`, and, on `changes`, `refusal` (`stale`, `busy`, `other`, or empty when the CLI never answered) and `current_status`, the task's status as the CLI read it. Without a key, `lock`, `previews`, `writes`, `changes` and the chat's `turns` answer 405 and `unlock`, `session` and `targets` 404.
 
 Three replies under `/api` come from Vite, not the API, so none of them is a problem body:
 
@@ -148,6 +150,115 @@ An answer or a Waiting-page verdict is a preview first. You confirm it within 10
 
 - **Lock:** press Lock in the line under the top bar, on any screen opened at `http://helm-cp.localhost:<port>`; the Unlock screen then says the login has ended. The login ends; the pane keeps running for reading.
 - **Stop:** press Ctrl-C in the terminal that runs `harness web`. Compose stops both containers. A stop ends the login. The next start needs a new code.
+
+## Chat
+
+The chat is a Claude session that works like a lightweight lead for the question, escalation or decision you have open. It knows
+what Helm knows (`harness/ENTRY.md`), has no tool of any kind, and writes nothing itself: each turn, yours and the session's, is
+written into that record's newest conversation in memory by `harness owner converse`, one commit per turn.
+
+### Off until you turn it on
+
+The chat is off until the settings file harness web makes in the project's state folder, `.harness/state/harness-web.json`,
+holds this line, and you start harness web again:
+
+    "chat": "on"
+
+The API and the chat worker read the switch from that file alone. `HARNESS_WEB_SETTINGS_FILE` may move the pane's other settings
+to another file; a `"chat"` line there does not turn the chat on.
+
+A `HARNESS_WEB_CHAT` variable does not turn it on either: the chat worker on the host never sees the pane's variables.
+
+The `"chat"` setting takes `"on"` or `"off"` and nothing else: a malformed one (`"chat": "On"`, or `HARNESS_WEB_CHAT=yes`) stops the pane at launch.
+
+### The login, once
+
+The chat runs on the project owner's own claude.ai login and never on an API key, as intake does. The Agent SDK's terms say:
+"Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products". So the chat stays off
+until you, the project's owner, turn it on for your own login, and it uses your plan's quota.
+
+`harness web` makes `<project>/.harness/chat-claude/` (mode 0700, with an empty `work/` in it): the chat's own Claude config folder,
+on this machine only, since compose mounts nothing of `.harness/` but `project.json` and the state folder. Log in to it once, in the
+project folder:
+
+    CLAUDE_CONFIG_DIR="$(pwd -P)/.harness/chat-claude" claude auth login
+
+Until you do, every turn is written `failed` with that command. `helm-kit uninstall` leaves the folder, because it holds your login;
+delete it yourself if you like. The session runs `claude-sonnet-5-5` at effort `medium`, with no tool, no MCP server and no
+settings, so none of your own plugins, hooks or `CLAUDE.md` reach it. Endpoint-managed policy still loads; a turn whose session is
+offered any tool is written `failed`.
+
+### The chat's API
+
+`GET /api/owner/chat/<id>`, for the unlocked owner on `helm-cp.localhost:<port>`, as the target read is asked, and
+`GET /api/owner/chat`, the same read with no record bound, which the panel asks before you open one:
+
+- While the chat is off: `{"chat": "off", "turn_on": "\"chat\": \"on\"", "settings_file": "<the resolved settings file>"}`, read
+  from nothing else.
+- While it is on: `{"chat": "on", "record_id", "worker": "alive" | "missing", "conversation": {"path", "text", "size_bytes"} | null}`.
+  `conversation` is the record's newest file under `conversations/<id>/` as memory's `HEAD` holds it, so a file a killed write
+  left uncommitted is never shown. `worker` is `missing` when the worker's heartbeat is more than 15 seconds older than the API's
+  own probe.
+- 404 for an id that is not a question, escalation or decision in memory. The bare read answers `record_id` and `conversation` null
+  while the chat is on.
+
+`POST /api/owner/chat/<id>/turns` passes the owner gate as every owner POST does, except that its body may be up to 16 384 bytes;
+every other owner POST keeps 8192. It takes the form fields `csrf`, `text` (1 to 2000 characters, not all blank, within the
+body's 16 384 bytes as the form urlencodes them: a character takes 6 bytes there when UTF-8 writes it in 2, as Cyrillic, and 9 when
+in 3, as Chinese, so 2000 Cyrillic characters fit and only about 1 800 Chinese ones do; past it the turn is refused 413 `too large`)
+and, to start a new conversation on the record, `new=1`. It hands the turn to the session (your words, the record and the conversation so far,
+each scrubbed, after the chat's role and `harness/ENTRY.md`, scrubbed too), renders one turn block (your words and the session's ending, scrubbed, at most 65 536 bytes), and runs
+`harness owner converse` with it. Without new=1 the turn goes on with the
+record's newest conversation as HEAD holds it, which is also what the session is given as "the conversation so far"; a record
+with none in HEAD needs new=1 (400 form without it). The pane reads HEAD with git under PATH, HOME and LANG alone, never the
+owner key.
+
+- 200: `{"turn_id", "status": "answered" | "stopped" | "failed", "reason", "commit", "conversation"}`. `reason` is the session's sentence when it
+  stopped or failed the turn. `commit` is null when a retry found the turn already written. A write that is not written is tried again under the same turn id, at most 3 attempts, 1 and 2 seconds apart; the CLI writes a turn id at most once, so a retry of a write that landed reports it written with no new commit. `conversation` is the record's newest conversation as HEAD holds it after the write, the new turn in it. A turn the worker does not answer in 150 seconds (its own 120, 5 to read a stopped session, 20 for the SDK to close it and 5 to hand the reply back) is written stopped, reason the session did not answer within 120 seconds; send again.
+- 409 `chat off`, with `detail`: `the chat is off; add "chat": "on" to <the resolved settings file> and start harness web again`.
+  Nothing is handed on or written.
+- 409 conversation full, detail this conversation is full; start a new conversation on this record: the conversation could pass 262 144 bytes with one more block. Nothing is handed on.
+- 409 turn running, detail another turn of this chat is still running; send this one when its answer is in: one turn runs at a time in a pane, from its session to the end of its memory write. Nothing is written for the refused turn.
+- 502 `not written`, `detail` `not written: <the CLI's reason>; nothing was kept, send it again`, and `reply`, the session's part, which memory did not keep. Memory is unchanged. When a killed write's leftover is on disk the CLI's reason names harness doctor, which names harness converse-clear <id>; run it, then send again. A refusal that says the turn may be written (the memory's head moved while it committed) is not this: it is not reported as not written.
+- 502 with no `reason`, `detail` `this turn may have been written: <the CLI's reason>; open this record's page to see what memory holds before you send it again`: an attempt was refused with that sentence, or the CLI was stopped or gave no readable answer, and no later attempt wrote it, so memory may or may not hold the turn. There is no `reply`; the record's page shows what HEAD holds.
+- 400 `form` for a form that is not one turn, blank words included. 404 for an id that is not a question, escalation or decision
+  in memory.
+- Each turn the chat takes (every one but a 404) leaves one line in `attempts.jsonl`, with `kind` `chat` and `id` the record's: `written: <status>` with
+  its commits, `not written: <the CLI's reason>`, `may be written: <the CLI's reason>`, or `refused: <reason>`.
+
+### The chat worker
+
+`harness web` starts the chat worker on your machine beside the two containers. Its sentences, on harness web's terminal:
+
+- The chat is off: `the chat is off; add "chat": "on" to <state>/harness-web.json and start harness web again`. Exit 0; the stack
+  starts as usual.
+- `harness web` starts the worker under `env -i` with `PATH`, `HOME`, `LANG` and `CLAUDE_CONFIG_DIR` only, so none of intake's
+  credential variables reaches it: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`,
+  `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` and `ANTHROPIC_PROFILE`. Started another way with one of them set, the worker
+  refuses itself, exit 2: `the chat worker refuses to start: <VARIABLE> is set; the chat runs on the Claude login only, so unset it
+  and start harness web again`.
+- An Anthropic profile, exit 2: `the chat worker refuses to start: <home>/.config/anthropic/active_config holds an Anthropic profile,
+  which would outrank the chat's Claude login; remove it or log it out with ant auth logout` (or a file under `configs/`).
+- Running, it writes `<state>/control-pane/chat/worker.alive`, holding its process id, every 5 seconds.
+- The API hands it each turn through `<state>/control-pane/chat/queue/`: `<turn>.turn.json` from the API, `<turn>.reply.json` from
+  the worker, both deleted when the turn ends; the worker clears the folder when it starts and drops a file that is not a turn.
+  Before each turn the API stamps `<state>/control-pane/chat/probe` and counts the worker alive while `worker.alive` is no more
+  than 15 seconds older; otherwise the turn gets 503 `chat worker`, `detail`
+  `the chat worker is not running; stop the Control Plane and start it again with harness web`, and nothing is handed on or written.
+  A turn whose request is dropped, or whose API stops, while it waits for the worker leaves no turn file in the queue and writes
+  nothing. One dropped during the memory write may still land, because `harness owner converse` runs on: reload the record to see
+  before you send it again. Either way its line in `attempts.jsonl` reads `stopped`. If the worker had already taken a turn dropped
+  while it waited for the worker, it still writes `<turn>.reply.json`, holding the session's answer; nobody reads it, and it stays in the queue until the worker next starts
+  and clears the folder.
+- A turn its session does not finish in 120 seconds is interrupted and written stopped: the session did not answer within 120 seconds; send again.
+- A turn whose session ends in an error is written `failed`, with one of these sentences:
+  - a missing or expired login: `the chat's Claude login is missing or expired; in the project folder run CLAUDE_CONFIG_DIR="$(pwd -P)/.harness/chat-claude" claude auth login, then send again`;
+  - a session that cannot start, or that raises any error the others do not name: `the chat session could not run; tell Helm`. The
+    worker goes on to the next turn;
+  - a session whose `init` message lists any tool, its answer discarded: `the chat session was offered tools it must not have; tell Helm`;
+  - any other error result: `the model ended the turn with an error; send again`.
+- It logs one JSON line per turn to `<state>/control-pane/chat/worker.log`, the last 1000 kept: `at`, `turn_id`, `status`,
+  `offered_tools` (the tools the session's `init` message listed), `model`, `duration_ms`. Never your words or the reply.
 
 ## Several panes, one per project
 
@@ -221,6 +332,6 @@ A session's guard hook refuses agent writes under `.harness/`, so make the setti
 **No network.** `harness web` builds before it starts, and the build may need the network.
 *What to do:* `docker compose -p <name> -f <project>/harness/control_plane/compose.yaml up`, without `--build`, starts the last images, with the `HELM_*` variables `harness web` exports set in the shell; compose names each one that is missing.
 
-**The same record id, twice in one second.** On Docker Desktop, an owner write made in the Control Plane and a host agent's harness write in the same second can take the same next record id, because the harness's file lock is not shared across Docker Desktop's VM. git's own lock files still guard each commit. Accepted by the owner (D-T-0140). It is reopened if a record id is ever found taken twice, if a roadmap write is ever found lost, or if a second person writes the memory.
+**The same record id, twice in one second.** On Docker Desktop, an owner write made in the Control Plane and a host agent's harness write in the same second can take the same next record id, because the harness's file lock is not shared across Docker Desktop's VM. git's own lock files still guard each commit. Accepted by the owner (D-T-0140), and re-ruled for the chat (D-T-0190): one commit per chat turn, appending to a conversation file only the control plane writes; the record is written only when a conversation starts. Reopened if a record or a chat turn is ever found duplicated or lost, if a roadmap write is ever found lost, or if a second person writes the memory.
 
 **A lead's roadmap write at the same moment as a status change.** On Docker Desktop, the owner's status change rewrites the module's `roadmap.json` inside the api container, whose file lock is not the host's. `harness owner status` compares the file's bytes just before it replaces it and refuses the change when they changed, and the page says to try again; a lead's write to the same roadmap can still be lost in the moment between that check and the rename. Accepted by the owner (D-T-0216).
