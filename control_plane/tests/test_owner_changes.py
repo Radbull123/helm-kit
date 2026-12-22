@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from control_plane.tests.control_plane_runs import MEMORY_FOLDER, NEVER_DUE_SECONDS, PUBLIC_PORT, TEST_OWNER_KEY, control_plane_project, memory_locations
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES
 from control_plane.tests.owner_runs import (
-    OWNER_API,
+    CHANGES,
     READ_ON_EVERY_REQUEST,
     MovableClock,
     ScriptedRunner,
@@ -35,7 +35,6 @@ from harness_control_plane.settings import WebSettings
 from helm_kit.runner import ToolRunner
 from kit.tests.helm_kit_runs import make_repo
 
-CHANGES = f"{OWNER_API}/changes"
 MODULE, FEATURE = "billing", "BIL-9201"  # in 9000-9999, the range the CLI keeps for fixtures
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
 

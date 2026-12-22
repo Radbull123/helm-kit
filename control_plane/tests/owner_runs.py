@@ -41,6 +41,7 @@ OWNER_POST_HEADERS = {"Host": OWNER_HOST, "Origin": OWNER_ORIGIN, "Content-Type"
 READ_ON_EVERY_REQUEST = 0
 OWNER_API = "/api/owner"
 UNLOCK, LOCK, PREVIEWS, WRITES = f"{OWNER_API}/unlock", f"{OWNER_API}/lock", f"{OWNER_API}/previews", f"{OWNER_API}/writes"
+CHANGES = f"{OWNER_API}/changes"
 SESSION, TARGETS, ACCESS = f"{OWNER_API}/session", f"{OWNER_API}/targets", "/api/access"
 HOLD_SECONDS = 10  # the most a held write waits to be let go; past it the write raises, so the test fails
 
