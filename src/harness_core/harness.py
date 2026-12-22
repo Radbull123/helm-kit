@@ -167,6 +167,10 @@ DECIDED_BY_HELP = f"{OWNER} makes a D-T; " + (
     if PRODUCT_DECIDERS else "no D-P is possible until product_deciders in .harness/project.json names someone; "
 ) + "a session a D-CTO"
 DEFAULT_PROVENANCE = "observed"
+SESSION_ID_ENV = "CLAUDE_CODE_SESSION_ID"
+CLAUDE_SESSION_MARK = "CLAUDECODE"
+LEAD_SUFFIX = " (lead)"
+RESERVED_NAME_STARTS = ("helm", "default")
 OWNER_DESK = "owner"
 PRODUCT_DESK = "product"
 OWNER_PREFIX = "D-T"
@@ -1389,6 +1393,49 @@ def decision_authority(decided_by: str, category: str | None, module: str) -> De
     return AGENT_AUTHORITY
 
 
+def helm_session_file() -> Path | None:
+    """The file that holds Helm's session id, in this project's state folder; None outside a project."""
+    if not PROJECT.state_dir:
+        return None
+    return PROJECT.state_dir / load_hook_module(SETTINGS_MODULE_FILE, SETTINGS_MODULE_NAME).HELM_SESSION_FILE_NAME
+
+
+def lead_session() -> str | None:
+    """The id of the Claude session that runs this command when it is not Helm's; None for Helm and outside a Claude session."""
+    session_id = os.environ.get(SESSION_ID_ENV, "")
+    if not (session_id or os.environ.get(CLAUDE_SESSION_MARK)):
+        return None
+    helm_session_id = ""
+    id_file = helm_session_file()
+    if id_file:
+        with suppress(OSError, UnicodeDecodeError):
+            helm_session_id = id_file.read_text(encoding="utf-8").strip()
+    return None if session_id and session_id == helm_session_id else session_id or "unknown"
+
+
+def lead_decision(args: argparse.Namespace, modules: list[str], old_decisions: list[tuple[RecordFile, str]], session_id: str) -> argparse.Namespace:
+    """STANDARD §3: a lead records its own decision, inside its own task; its source names the session, since the name is the lead's own word."""
+    if len(modules) > 1 or args.scope not in (None, "module"):
+        raise refuse("a lead records decisions of one module only (scope module); send Helm a choice that touches another lead")
+    id_file = helm_session_file()
+    shown_id_file = id_file.relative_to(WORKSPACE_ROOT) if id_file else "<state>/helm-session-id"
+    stale_id_hint = f"if this is Helm's session, its id is not the one in {shown_id_file}"
+    if args.decided_by == OWNER:
+        raise refuse(f"only Helm records {OWNER_NAME}'s decision; send Helm this session's transcript path and the line {OWNER_NAME} typed, or {OWNER_NAME} runs it in their own terminal; {stale_id_hint}")
+    name = args.decided_by.removesuffix(LEAD_SUFFIX).strip()
+    if name in ("", args.decided_by.strip()) or name.casefold().startswith(RESERVED_NAME_STARTS):
+        raise refuse(f"a lead records under its own name, not {args.decided_by!r}: write --decided-by \"<session> (lead)\"; {stale_id_hint}")
+    if args.question:
+        raise refuse(f"only Helm answers a question, so a lead's decide takes no --question; send Helm the answer to {args.question}")
+    zone = owners_zone({"category": args.category, "tags": comma_list(args.tags)})
+    if zone:
+        raise refuse(f"a decision on {zone} is {OWNER_NAME}'s, not a lead's (STANDARD §9, §11); ask Helm: {ask_hint(modules[0], args.category)}")
+    for old, _ in old_decisions:
+        if (old.fields.get("decided_by"), old.fields.get("status")) != (args.decided_by, "pending-review"):
+            raise refuse(f"{old.record_id} is {old.fields.get('decided_by')}'s decision, {old.fields.get('status')}; a lead replaces only its own that still waits in the digest. Ask Helm: {ask_hint(modules[0], args.category)}")
+    return argparse.Namespace(**{**vars(args), "source": "; ".join(filter(None, (args.source, f"session {session_id}")))})
+
+
 def ask_hint(module: str, category: str) -> str:
     """A `harness ask` command that runs as printed once the question text and the --bottom-line replace the ellipses."""
     return f"harness ask {module} --question … --category {category} --priority P1 --bottom-line …"
@@ -1409,6 +1456,11 @@ def zone_of(fields: dict) -> str | None:
         return "security"
     tags = [str(tag).strip().casefold() for tag in as_list(fields.get("tags"))]
     return next((tag[len(ZONE_TAG_PREFIX):] for tag in tags if tag.startswith(ZONE_TAG_PREFIX)), None)
+
+
+def owners_zone(fields: dict) -> str | None:
+    """What keeps a decision or a checklist with the owner: a forbidden zone, or money."""
+    return zone_of(fields) or ("money" if fields.get("category") == "money" else None)
 
 
 def is_escalated(memory: Memory, question: RecordFile) -> bool:
@@ -1468,14 +1520,16 @@ def owner_only_subject(question: RecordFile) -> str | None:
     return subject or (f"the forbidden-zone word {zone_word.group(0).lower()!r}" if zone_word else None)
 
 
-def owner_only_bar(memory: Memory, question: RecordFile) -> str | None:
-    """The learning rule, part 3, failing closed: why only the owner may settle this question, or None."""
+def owner_only_bar(memory: Memory, question: RecordFile, for_default: bool = False) -> str | None:
+    """The learning rule, part 3, failing closed: why only the owner may settle this question, or None; the bare owner-only tag and category money bar a default only."""
     zone = zone_of(question.fields)
     if zone:
         return f"is in the {zone} zone"
     tags = normalised_tags(question.fields)
-    if OWNER_ONLY_TAG in tags:
+    if for_default and OWNER_ONLY_TAG in tags:
         return f"is tagged {OWNER_ONLY_TAG} (a STANDARD, settings.json or CLAUDE.md change, or a live cutover)"
+    if for_default and question.fields.get("category") == "money":
+        return "is a money question (category: money)"
     if question.fields.get("kind") == AUTHORIZATION_KIND:
         return f"asks for an authorization (kind: {AUTHORIZATION_KIND})"
     if TASTE_TAG in tags:
@@ -1483,6 +1537,8 @@ def owner_only_bar(memory: Memory, question: RecordFile) -> str | None:
     if is_escalated(memory, question):
         return f"is escalated to {OWNER_NAME}"
     subject = owner_only_subject(question)
+    if subject and OWNER_ONLY_TAG in tags:
+        return f"names {subject} and is tagged {OWNER_ONLY_TAG}"
     if subject and PRECEDENT_OK_TAG not in tags:
         return f"names {subject} without the {PRECEDENT_OK_TAG} tag"
     return None
@@ -1616,10 +1672,11 @@ def refuse_invalid_inferred_answer(memory: Memory, question: RecordFile, args: a
         raise refuse(f"an inferred answer settles {question.record_id}, so it is never partial: pass --decision D-CTO-…")
     bar = owner_only_bar(memory, question)
     if bar:
+        # On an owner-only question the tag lifts nothing, so it is not offered there.
+        cited_only_hint = "" if OWNER_ONLY_TAG in normalised_tags(question.fields) else f"; if it only cites such a subject, the lead may tag it {PRECEDENT_OK_TAG} with a --why"
         raise refuse(
             f"{question.record_id} {bar}; an answer from {OWNER_NAME}'s precedent never settles it. "
-            f"It stays open for {OWNER_NAME}: escalate it ({escalate_hint(question.fields.get('from'), question.record_id)}); "
-            f"if it only cites such a subject, the lead may tag it {PRECEDENT_OK_TAG} with a --why"
+            f"It stays open for {OWNER_NAME}: escalate it ({escalate_hint(question.fields.get('from'), question.record_id)}){cited_only_hint}"
         )
     if not (args.differences and args.differences.strip()):
         raise refuse(f"{question.record_id}: an inferred answer needs --differences \"<what differs from the precedent>\" (\"none\" allowed): no_material_difference is declared, so the answer records it")
@@ -1633,9 +1690,9 @@ def is_default_author(author: str) -> bool:
     return author.strip().casefold().startswith(DEFAULT_AUTHOR_PREFIX)
 
 
-def refuse_owner_only_lead_answer(memory: Memory, question: RecordFile, refused_write: str = "a lead or default answer") -> None:
-    """A lead's or a default answer meets the same part 3 limits as an inferred one; a default decision meets them at decide."""
-    bar = owner_only_bar(memory, question)
+def refuse_owner_only_lead_answer(memory: Memory, question: RecordFile, refused_write: str = "Helm's own or a default answer", for_default: bool = False) -> None:
+    """Helm's own answer meets the same part 3 limits as an inferred one, a default the bare owner-only tag and money too; a default decision meets them at decide."""
+    bar = owner_only_bar(memory, question, for_default)
     if bar:
         raise refuse(
             f"{question.record_id} {bar}; only {OWNER_NAME} settles it, so {refused_write} is refused. "
@@ -1679,8 +1736,8 @@ def held_default_reason(memory: Memory, question: RecordFile | None, author: str
     if question is None or not is_p2p3_default_author(author) or question.fields.get("priority") not in P2P3_PRIORITIES or is_escalated(memory, question):
         return None
     if blocks_helm_phase(memory, question):
-        return owner_only_bar(memory, question) or HELM_PHASE_HOLD_REASON
-    return owner_only_bar(memory, question)
+        return owner_only_bar(memory, question, for_default=True) or HELM_PHASE_HOLD_REASON
+    return owner_only_bar(memory, question, for_default=True)
 
 
 def refuse_p2p3_correction(author: str, old_decisions: list[tuple[RecordFile, str]]) -> None:
@@ -2177,6 +2234,9 @@ def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace)
         memory.require_decision(precedent_id)
     provenance = author_provenance(args.decided_by, args.provenance)
     category = require_category(args.category, "decision")
+    session_id = lead_session()
+    if session_id:
+        args = lead_decision(args, modules, old_decisions, session_id)
     authority = decision_authority(args.decided_by, category, modules[0])
     refuse_product_override(authority, old_decisions, args.decided_by, args.statement, modules[0], category)
     refuse_agent_override(authority, old_decisions, modules[0], category)
@@ -2188,7 +2248,7 @@ def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace)
     if question and is_p2p3_default_author(args.decided_by):
         refuse_without_sweep(memory, question)
     if question and is_default_author(args.decided_by) and held_reason is None:
-        refuse_owner_only_lead_answer(memory, question, "a default decision")
+        refuse_owner_only_lead_answer(memory, question, "a default decision", for_default=True)
     if question and authority is PRODUCT_AUTHORITY:
         refuse_outside_product_scope(memory, question, args.decided_by, modules[0])
     scope = args.scope or ("cross-module" if len(modules) > 1 else "module")
@@ -2710,7 +2770,7 @@ def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
         refuse_invalid_inferred_answer(memory, question, args)
         refuse_inferred_owner_word(memory, question)
     elif lead_answer and not args.partial and held_reason is None:
-        refuse_owner_only_lead_answer(memory, question)
+        refuse_owner_only_lead_answer(memory, question, for_default=is_default_author(args.answered_by))
     held_by = question.fields.get(LEAD_ANSWER_FIELD)
     if held_by and not args.partial and args.answered_by != OWNER:
         raise refuse(f"{args.question} holds the lead answer {held_by} and waits for {OWNER_NAME}; only {OWNER_NAME} settles it, so {args.answered_by}'s answer is refused (a --partial note is fine)")
@@ -3513,10 +3573,66 @@ def owner_decision_problem(decision: RecordFile, module: str, named_ids: list[st
         return f"{decision.record_id} is not {OWNER_NAME}'s decision"
     if decision.fields.get("status") != "active":
         return f"{decision.record_id} is {decision.fields.get('status')}"
+    return scope_problem(decision, module, named_ids)
+
+
+def scope_problem(decision: RecordFile, module: str, named_ids: list[str]) -> str | None:
     if module not in as_list(decision.fields.get("modules")):
         return f"{decision.record_id} is not a decision of module {module}"
     unnamed = [roadmap_id for roadmap_id in named_ids if not names_roadmap_id(decision, roadmap_id)]
     return f"{decision.record_id} does not name {', '.join(unnamed)}" if unnamed else None
+
+
+def owners_decisions(memory: Memory, module: str, feature: dict) -> list[RecordFile]:
+    """The owner's active decisions of this module that the feature's decision_refs lead to: a superseded one stands for the owner's decision that replaced it."""
+    found: dict[str, RecordFile] = {}
+    waiting = list(as_list(feature.get("decision_refs")))
+    while waiting:
+        decision = memory.decision(waiting.pop())
+        if decision is None or decision.fields.get("decided_by") != OWNER:
+            continue
+        if not owner_decision_problem(decision, module, []):
+            found[decision.record_id] = decision
+        elif decision.fields.get("status") == "superseded":
+            waiting.extend(as_list(decision.fields.get("superseded_by")))
+    return list(found.values())
+
+
+def checklist_problem(memory: Memory, roadmap: Roadmap, feature: dict, decision: RecordFile, removed_ids: list[str], items: list[str]) -> str | None:
+    """A checklist changes under the owner's decision, or Helm's that names each id and cites the owner's agreement, clear of security, money and irreversible data (STANDARD §6.10)."""
+    held = {item_id: item for item in as_list(feature.get("acceptance")) for item_id in acceptance_ids([item])}
+    reworded_ids = [item_id for item_id in acceptance_ids(items) if item_id in held]
+    changed_ids = [*removed_ids, *reworded_ids]
+    if is_persons_decision(decision.record_id):
+        return owner_decision_problem(decision, roadmap.module, [feature["id"], *changed_ids]) if changed_ids else None
+    decisions = owners_decisions(memory, roadmap.module, feature)
+    agreeing = [record for record in decisions if not owners_zone(record.fields)]
+    if not {record.record_id for record in agreeing} & set(as_list(decision.fields.get("precedents"))):
+        named = ", ".join(record.record_id for record in agreeing) or f"none: {feature['id']} has no active decision of {OWNER_NAME}'s in its decision_refs"
+        return f"{decision.record_id} cites no decision by which {OWNER_NAME} agreed {feature['id']} in its precedents ({named})"
+    shared_ids = [item_id for item_id in acceptance_ids((roadmap.iteration(str(feature.get("iteration"))) or {}).get("acceptance")) if item_id in reworded_ids]
+    if shared_ids:
+        return f"iteration {feature.get('iteration')} holds {', '.join(shared_ids)} too, so a new wording changes what its other features share"
+    zone = owners_zone(decision.fields)
+    word = FORBIDDEN_ZONE_WORDS.search(" ".join([*items, *(held[item_id] for item_id in changed_ids if item_id in held)]))
+    if zone or word:
+        return f"{feature['id']}'s checklist touches {zone or repr(word.group(0).lower())}, which stays {OWNER_NAME}'s"
+    for record in decisions:
+        kept_ids = [item_id for item_id in [*removed_ids, *acceptance_ids(items)] if record not in agreeing and names_roadmap_id(record, item_id)]
+        if kept_ids:
+            return f"{record.record_id}, {OWNER_NAME}'s decision on {owners_zone(record.fields)}, names {', '.join(kept_ids)}"
+    return scope_problem(decision, roadmap.module, [feature["id"], *removed_ids, *acceptance_ids(items)])
+
+
+def leads_decision_problem(decision: RecordFile) -> str | None:
+    """A lead's decision changes only a feature's links; what the owner agreed changes with Helm's decision or a person's."""
+    if is_persons_decision(decision.record_id) or decision.fields.get("decided_by") == HELM_MODULE:
+        return None
+    return f"{decision.record_id} is {decision.fields.get('decided_by')}'s decision, not Helm's or {OWNER_NAME}'s"
+
+
+def checklist_rule(named_ids: list[str]) -> str:
+    return f"{owner_rule(named_ids)}, or, on a feature {OWNER_NAME} has agreed, a live decision by Helm that holds the same ids and cites {OWNER_NAME}'s decision in --precedents"
 
 
 def owner_rule(named_ids: list[str]) -> str:
@@ -3592,12 +3708,8 @@ def with_replacements(items: list[str], replacements: dict[str, str]) -> list[st
     return [next((replacements[item_id] for item_id in acceptance_ids([item]) if item_id in replacements), item) for item in items]
 
 
-def refuse_unsafe_replacements(memory: Memory, roadmap: Roadmap, feature: dict, decision: RecordFile, replacements: dict[str, str]) -> None:
-    """A held item's text changes under the same id only under the owner's decision naming it, with no evidence at any rev and no other holder but the feature's iteration."""
-    replaced_ids = list(replacements)
-    problem = owner_decision_problem(decision, roadmap.module, replaced_ids)
-    if problem:
-        raise refuse(f"{problem}: to replace the text of {', '.join(replaced_ids)} under the same id, {owner_rule(replaced_ids)}")
+def refuse_unsafe_replacements(memory: Memory, roadmap: Roadmap, feature: dict, replacements: dict[str, str]) -> None:
+    """A held item's text changes under the same id only with no evidence at any rev and no other holder but the feature's iteration; who may change it is checklist_problem's."""
     evidenced = {str(record.fields.get("criterion")) for record in memory.module_records(roadmap.module, "evidence")}
     own_iteration = roadmap.iteration(str(feature.get("iteration")))
     held_items = as_list(feature.get("acceptance"))
@@ -3611,9 +3723,9 @@ def refuse_unsafe_replacements(memory: Memory, roadmap: Roadmap, feature: dict, 
             raise refuse(f"{', '.join(other_holders)} also repeat {item_id}; one decision replaces the text of one feature's item and its iteration's copy (STANDARD §6.10)")
 
 
-def replace_held_items(memory: Memory, roadmap: Roadmap, feature: dict, decision: RecordFile, replacements: dict[str, str]) -> AcceptanceEdit:
+def replace_held_items(memory: Memory, roadmap: Roadmap, feature: dict, replacements: dict[str, str]) -> AcceptanceEdit:
     """Replaces the held items' text in the feature and, where it holds them, in the feature's iteration."""
-    refuse_unsafe_replacements(memory, roadmap, feature, decision, replacements)
+    refuse_unsafe_replacements(memory, roadmap, feature, replacements)
     replaced_ids = list(replacements)
     own_iteration = roadmap.iteration(str(feature.get("iteration")))
     summary_parts = [f"acceptance {', '.join(f'~{item_id}' for item_id in replaced_ids)}"]
@@ -3624,13 +3736,13 @@ def replace_held_items(memory: Memory, roadmap: Roadmap, feature: dict, decision
     return AcceptanceEdit(with_replacements(as_list(feature.get("acceptance")), replacements), summary_parts)
 
 
-def decided_acceptance(memory: Memory, roadmap: Roadmap, feature: dict, decision: RecordFile, items: list[str]) -> AcceptanceEdit:
+def decided_acceptance(memory: Memory, roadmap: Roadmap, feature: dict, items: list[str]) -> AcceptanceEdit:
     """--acceptance on an existing feature: an id it holds has its text replaced; any other id is added as an item of this feature alone."""
     refuse_repeated_ids("--acceptance", [acceptance_item_id(item) for item in items])
     held_ids = acceptance_ids(feature.get("acceptance"))
     replacements = {acceptance_item_id(item): item for item in items if acceptance_item_id(item) in held_ids}
     added = [item for item in items if acceptance_item_id(item) not in held_ids]
-    edit = replace_held_items(memory, roadmap, feature, decision, replacements) if replacements else AcceptanceEdit(as_list(feature.get("acceptance")), [])
+    edit = replace_held_items(memory, roadmap, feature, replacements) if replacements else AcceptanceEdit(as_list(feature.get("acceptance")), [])
     if added:
         feature_with_edit = {**feature, "acceptance": edit.acceptance}
         edit = AcceptanceEdit(feature_only_acceptance(memory, roadmap, feature_with_edit, added), [f"acceptance {', '.join(f'+{item_id}' for item_id in acceptance_ids(added))}", *edit.summary_parts])
@@ -3638,11 +3750,11 @@ def decided_acceptance(memory: Memory, roadmap: Roadmap, feature: dict, decision
 
 
 def build_decided_change(memory: Memory, module: str, feature_id: str, requested: DecidedChange, why: str | None) -> RecordWrite:
-    """An existing feature's links and title change only with a live decision that names the change; its status and a removed line need the owner's, since both change what done asks (STANDARD §6.10)."""
+    """An existing feature changes only with a live decision that names it: any for its links, Helm's or a person's for its title and iteration, one that passes checklist_problem for its checklist, the owner's for its status (STANDARD §6.10)."""
     reason = require_reason(why, "a decided change to a feature")
     owner_named_ids = [feature_id, *requested.removed_acceptance]
     if requested.removed_acceptance and not requested.decision_id:
-        raise refuse(f"removing {', '.join(requested.removed_acceptance)} from {feature_id}'s acceptance needs the owner's decision: add --decision <D-T> and {owner_rule(owner_named_ids)}")
+        raise refuse(f"removing {', '.join(requested.removed_acceptance)} from {feature_id}'s acceptance needs a decision: add --decision <D-id> and {checklist_rule(owner_named_ids)}")
     if not requested.decision_id:
         raise refuse("an existing feature's depends_on, parallel_with, title, iteration or own acceptance changes only with a decision that names the change: pass --decision <D-id> (STANDARD §6.10)")
     if requested.title is not None and not requested.title.strip():
@@ -3659,10 +3771,18 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
             f"{decision.record_id} does not name {feature_id}: a change to {feature_id} needs a live decision whose title or Decision section contains the id {feature_id} "
             "as a whole id, in upper case (STANDARD §6.10)"
         )
-    if requested.status is not None or requested.removed_acceptance:
+    if requested.status is not None:
         problem = owner_decision_problem(decision, module, owner_named_ids)
         if problem:
-            raise refuse(f"{problem}: to change {feature_id}'s status or remove its acceptance under --decision, {owner_rule(owner_named_ids)}")
+            raise refuse(f"{problem}: to change {feature_id}'s status under --decision, {owner_rule(owner_named_ids)}")
+    if requested.title is not None or requested.iteration is not None or requested.acceptance or requested.removed_acceptance:
+        problem = leads_decision_problem(decision)
+        if problem:
+            raise refuse(f"{problem}: a lead's decision changes only the links of {feature_id}; ask Helm for its title, iteration or checklist (STANDARD §6.10)")
+    if requested.acceptance or requested.removed_acceptance:
+        problem = checklist_problem(memory, roadmap, feature, decision, requested.removed_acceptance, requested.acceptance)
+        if problem:
+            raise refuse(f"{problem}: to change {feature_id}'s checklist, {checklist_rule([*owner_named_ids, *acceptance_ids(requested.acceptance)])}")
     move = moved_iteration(roadmap, feature, requested.iteration, decision) if requested.iteration is not None else None
     new_values = {
         "depends_on": requested.depends_on,
@@ -3675,7 +3795,7 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
     changed = {name: value for name, value in new_values.items() if value is not None and value != (feature.get(name) if name in scalar_fields else as_list(feature.get(name)))}
     summary_parts = [f"{name} {yaml_value(feature.get(name) if name in scalar_fields else as_list(feature.get(name)))} → {yaml_value(value)}" for name, value in changed.items()]
     if requested.acceptance:
-        acceptance_edit = decided_acceptance(memory, roadmap, feature, decision, requested.acceptance)
+        acceptance_edit = decided_acceptance(memory, roadmap, feature, requested.acceptance)
         changed["acceptance"] = acceptance_edit.acceptance
         summary_parts.extend(acceptance_edit.summary_parts)
     if requested.removed_acceptance:
@@ -7800,7 +7920,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cmd.add_argument("--to", choices=QUESTION_DESTINATIONS, help="default architecture")
     ask_cmd.add_argument("--kind", choices=QUESTION_KINDS, help=f"default decision; {AUTHORIZATION_KIND} (permission for an external action, a live cutover) is never answered from the owner's precedent")
     ask_cmd.add_argument("--scope", help=f"one of {', '.join(SCOPES)}; default module")
-    ask_cmd.add_argument("--tags", help=f"comma-separated; zone:<slug> marks a forbidden zone; {OWNER_ONLY_TAG} (a STANDARD, settings.json or CLAUDE.md change, a live cutover) and {TASTE_TAG} keep the question for the owner; {PRECEDENT_OK_TAG} (with --why) marks a question that only cites such a subject")
+    ask_cmd.add_argument("--tags", help=f"comma-separated; zone:<slug> marks a forbidden zone; {OWNER_ONLY_TAG} (a STANDARD, settings.json or CLAUDE.md change, a live cutover) marks a subject the owner settles and holds a default; {TASTE_TAG} keeps the question for the owner; {PRECEDENT_OK_TAG} (with --why) marks a question that only cites such a subject")
     ask_cmd.add_argument("--title")
     ask_cmd.add_argument("--blocks", help="comma-separated features or iterations this question blocks (blocking: true)")
     ask_cmd.add_argument("--feature", help="comma-separated related features or iterations it does not block")
@@ -7872,8 +7992,8 @@ def build_parser() -> argparse.ArgumentParser:
     feature_cmd.add_argument("--title", help="the feature title; on an existing feature it needs --decision")
     feature_cmd.add_argument("--depends-on", help="comma-separated feature ids that exist in the module, closing no cycle; on an existing feature it replaces the list (\"\" clears it) and needs --decision")
     feature_cmd.add_argument("--parallel-with", help="comma-separated feature ids that exist in the module; on an existing feature it replaces the list (\"\" clears it) and needs --decision")
-    feature_cmd.add_argument("--decision", help="on an existing feature, with --depends-on, --parallel-with, --title, --iteration, --acceptance, --remove-acceptance or --status (needs an active D-T decided by the owner), or alone to add the ref: the live decision that names the change: its title or Decision section holds the feature id as a whole id, in upper case, or in the slash shorthand PROJ-002/004 (STANDARD §6.10); it joins decision_refs")
-    feature_cmd.add_argument("--remove-acceptance", action="append", default=[], help="repeatable: an AC id of this existing feature; needs --decision; its iteration's copy and its evidence stay")
+    feature_cmd.add_argument("--decision", help="on an existing feature, with --depends-on, --parallel-with, --title, --iteration, --acceptance, --remove-acceptance or --status, or alone to add the ref: the live decision that names the change: its title or Decision section holds the feature id as a whole id, in upper case, or in the slash shorthand PROJ-002/004 (STANDARD §6.10); it joins decision_refs. --status needs an active D-T decided by the owner; --acceptance and --remove-acceptance take that, or a live decision by Helm that names each id and cites the owner's agreement in --precedents")
+    feature_cmd.add_argument("--remove-acceptance", action="append", default=[], help="repeatable: an AC id of this existing feature; needs --decision, the owner's D-T or Helm's on a feature the owner has agreed; its iteration's copy and its evidence stay")
     feature_cmd.add_argument("--acceptance", action="append", default=[], help=f"repeatable: {ACCEPTANCE_ITEM_FORM}; with --add, repeated word for word from its iteration; on an existing feature, with --decision, an item of that feature only")
     feature_cmd.add_argument("--decision-refs", help="with --add: comma-separated decision ids")
     feature_cmd.add_argument("--legacy-ids", help="with --add: comma-separated other names, for example the plan name <plan>/<step>")
