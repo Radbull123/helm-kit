@@ -74,15 +74,15 @@ def fitted_short_text(lead: str, words: str, rule: ShortTextRule) -> str:
     """A text that fits the rule by construction, for a writer who gave none: as many leading whole sentences as fit,
     else the first one cut at a word with an ellipsis, else, when that would keep nothing after the lead, cut inside it.
     It is the lead alone only when there are no words."""
-    whole = sentences(folded(lead + words))
-    kept: list[str] = []
-    for sentence in whole:
-        if len(kept) == rule.max_sentences or len(" ".join([*kept, sentence])) > rule.max_characters:
+    all_sentences = sentences(folded(lead + words))
+    kept_sentences: list[str] = []
+    for sentence in all_sentences:
+        if len(kept_sentences) == rule.max_sentences or len(" ".join([*kept_sentences, sentence])) > rule.max_characters:
             break
-        kept.append(sentence)
-    if kept:
-        return " ".join(kept)
-    at_a_word = textwrap.shorten(whole[0], rule.max_characters, placeholder=CUT_MARK)
+        kept_sentences.append(sentence)
+    if kept_sentences:
+        return " ".join(kept_sentences)
+    at_a_word = textwrap.shorten(all_sentences[0], rule.max_characters, placeholder=CUT_MARK)
     if len(at_a_word.removesuffix(CUT_MARK)) > len(folded(lead)):
         return at_a_word
-    return whole[0][: rule.max_characters - len(CUT_MARK)] + CUT_MARK
+    return all_sentences[0][: rule.max_characters - len(CUT_MARK)] + CUT_MARK
