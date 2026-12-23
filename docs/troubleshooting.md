@@ -168,7 +168,7 @@ Known limits. The scan stops a secret written by accident, not one written on pu
 
 ### The connectors that intake needs
 
-Intake runs on the interactive Claude login of the profile. It reads the sources the project declares in the intake skill's `profile.md` (`core/skills/intake/examples/profile.example.md` holds blocks to copy); none is built in, and a run with no source configured exits 2 before any work. A source of kind `mcp` reads through one connector of that login, and the `server` attribute of its `<source>` element must name that connector exactly, as the login lists it, for example `claude.ai Gmail`. A source of kind `local` reads a folder and needs no connector.
+Intake runs on the interactive Claude login of the project's first Claude profile. It reads the sources the project declares in the intake skill's `profile.md` (`core/skills/intake/examples/profile.example.md` holds blocks to copy); none is built in, and a run with no source configured exits 2 before any work. A source of kind `mcp` reads through one connector of that login, and the `server` attribute of its `<source>` element must name that connector exactly, as the login lists it, for example `claude.ai Gmail`. A source of kind `local` reads a folder and needs no connector.
 
 | Case | What you see |
 |---|---|

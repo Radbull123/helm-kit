@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from collections.abc import AsyncIterable, AsyncIterator
 from datetime import date
 from pathlib import Path
@@ -61,9 +62,11 @@ class ScriptedClient:
         self.prompts: list[str] = []
         self.marked: list[bool] = []  # whether each prompt is to be taken as written
         self.options: ClaudeAgentOptions | None = None
+        self.profiles: list[str | None] = []  # the CLAUDE_CONFIG_DIR each session would inherit
 
     def __call__(self, options: ClaudeAgentOptions) -> ScriptedClient:
         self.options = options
+        self.profiles.append(os.environ.get("CLAUDE_CONFIG_DIR"))
         return self
 
     async def connect(self) -> None: ...
