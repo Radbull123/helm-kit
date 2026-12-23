@@ -94,9 +94,11 @@ def test_agent_session__when_it_starts__then_it_is_set_up_as_its_agent_file_says
     assert AGENT_SKILLS[agent_session.agent] <= set(agent_session.init["skills"])
 
 
-# Red when a tool that runs or writes joins the researcher's list, or a web tool leaves it.
-def test_researcher__when_it_starts__then_it_holds_the_web_tools_without_a_way_to_run_or_write(tmp_path):
-    tools = set(start_session(tmp_path, RESEARCHER_AGENT).init["tools"])
+# Red when the agent file's `model` line is not opus, a tool that runs or writes joins its list, or a web tool leaves it.
+def test_researcher__when_it_starts__then_it_is_set_up_as_its_agent_file_says(tmp_path):
+    init = start_session(tmp_path, RESEARCHER_AGENT).init
+    tools = set(init["tools"])
 
+    assert init["model"].startswith("claude-opus")
     assert WEB_TOOLS <= tools
     assert not tools & RUNNING_AND_WRITING_TOOLS
