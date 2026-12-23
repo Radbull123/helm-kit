@@ -29,7 +29,8 @@ from harness_core.digest.rules import (
     waits_on,
     write_check,
 )
-from harness_core.harness import Memory, feature_token_pattern
+from harness_core.harness import feature_token_pattern
+from harness_core.memory.repository import Memory
 
 __all__ = ["DayView", "DigestDayWaits", "digest_day_view", "digest_waits"]
 
