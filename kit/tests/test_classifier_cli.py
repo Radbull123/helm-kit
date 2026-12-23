@@ -133,6 +133,9 @@ def test_classifier__when_the_caller_is_on_another_profile__then_every_model_cal
     tmp_path, monkeypatch, profiles, expected
 ):
     home, project = tmp_path / "home", tmp_path / "shop"
+    # A login is filed under the profile's path as written, so a folder that is a link must be passed on unresolved.
+    (home / "kept-elsewhere").mkdir(parents=True)
+    (home / ".claude-work").symlink_to(home / "kept-elsewhere")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude-caller"))
     if profiles:
