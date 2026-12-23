@@ -17,7 +17,7 @@ from harness_control_plane.owner.attempts import AttemptLog, utc_text
 from harness_control_plane.owner.forms import ChatForm
 from harness_control_plane.owner.refusal import HTTP_CONFLICT, HTTP_UNAVAILABLE, REFUSED_PREFIX, OwnerRefused, Refusal
 from harness_control_plane.owner.sessions import OwnerSession
-from harness_control_plane.services.chat_port import ChatAgent, Conversation
+from harness_control_plane.services.chat_port import ChatAgent, ChatOutcome, Conversation, TurnInput
 from harness_control_plane.services.memory_port import Kind, MemoryReader, Record
 from harness_control_plane.services.owner_actions import REASON_LIMIT
 from harness_control_plane.services.owner_port import CliResult, ConverseCall, OwnerRunner
@@ -27,6 +27,9 @@ CHAT_KINDS: frozenset[Kind] = frozenset({"question", "escalation", "decision"})
 CHAT_KIND = "chat"
 CANCELLED_RESULT = "stopped"
 NOT_OPEN = Refusal(status_code=HTTP_CONFLICT, reason="chat not open", detail="the chat is not open; press Start to open one")
+# What the record says of a turn the owner ended; the worker words its own stop.
+ENDED_BY_FINISH = "Finish was pressed before the session answered; this question has no answer"
+ENDED_BY_LOCK = "the Control Plane was locked before the session answered; this question has no answer"
 CONVERSATION_FULL = Refusal(status_code=HTTP_CONFLICT, reason="conversation full",
                             detail="this conversation is full; press Finish, then Start to open a new one")
 TURN_RUNNING = Refusal(status_code=HTTP_CONFLICT, reason="turn running",
@@ -84,6 +87,8 @@ class ChatService:
         self.clock = clock
         self.opened: OpenChat | None = None
         self.turns = asyncio.Lock()  # one turn at a time, from its session to the end of its memory write
+        self.turn_limit: asyncio.Timeout | None = None  # around the running session; Finish and Lock make it due
+        self.ended_by = ENDED_BY_FINISH
 
     async def chat_record(self, record_id: str) -> Record | None:
         found = (await self.reader.current()).records.get(record_id)
@@ -125,12 +130,29 @@ class ChatService:
                 await self.log.record(route, "started", kind=CHAT_KIND, id=record_id)
         return await self.shown(record_id, login)
 
+    def close(self, ended_by: str) -> None:
+        """Nothing is awaited: the chat takes no turn from here on, and a running session is told to stop."""
+        self.opened = None
+        if self.turn_limit is not None:
+            self.turn_limit.reschedule(asyncio.get_running_loop().time())
+            self.turn_limit, self.ended_by = None, ended_by
+
     async def finish(self, route: str, record_id: str, login: OwnerSession) -> ChatReadReply | None:
         if self.opened is not None and self.opened.record_id == record_id:
-            self.opened = None  # before any await, so the chat takes no turn from here on
+            self.close(ENDED_BY_FINISH)
             await self.log.record(route, "finished", kind=CHAT_KIND, id=record_id)
-        async with self.turns:  # the last turn is in memory before the conversation is shown
+        async with self.turns:  # the ended turn is in memory before the conversation is shown
             return await self.shown(record_id, login)
+
+    async def until_ended(self, turn: TurnInput) -> ChatOutcome:
+        """The session's ending, or, when Finish or Lock comes first, the turn ended there: leaving the agent's call is what stops its session."""
+        try:
+            async with asyncio.timeout(None) as self.turn_limit:
+                return await self.agent.run(turn)
+        except TimeoutError:
+            return ChatOutcome(status="stopped", reason=self.ended_by)
+        finally:
+            self.turn_limit = None
 
     async def refused(self, route: str, record_id: str, refusal: Refusal) -> OwnerRefused:
         """A refusal past the gate leaves its attempts line too, so the log holds every turn the owner asked for."""
@@ -179,7 +201,7 @@ class ChatService:
         try:
             turn_id = uuid.uuid4().hex
             asked_at = utc_text(self.clock())
-            outcome = await self.agent.run(turn_input(turn_id, record, "" if new else conversation.text, form.text))
+            outcome = await self.until_ended(turn_input(turn_id, record, "" if new else conversation.text, form.text))
             block = render_block(TurnRecord(turn_id=turn_id, owner_text=form.text, asked_at=asked_at, ended_at=utc_text(self.clock()),
                                             outcome=outcome))
             call = ConverseCall(record_id=record.id, turn_id=turn_id, body_sha256=hashlib.sha256(block).hexdigest(), new=new,

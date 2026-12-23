@@ -15,13 +15,13 @@ from unittest.mock import ANY
 import pytest
 from claude_agent_sdk import AssistantMessage, CLINotFoundError, ResultMessage, SystemMessage, TextBlock
 
-from control_plane.tests.chat_runs import (ANSWER, EARLIER_CONVERSATION, EARLIER_STAMP, FAIL_FIRST_COMMIT, FOLLOW_UP, INIT_ONLY, INTERRUPTED, QUESTION, SDK_SESSION, SLOW_COMMIT, CliChat, ScriptedAgent,
+from control_plane.tests.chat_runs import (ANSWER, EARLIER_CONVERSATION, EARLIER_STAMP, FAIL_FIRST_COMMIT, FOLLOW_UP, INIT_ONLY, INTERRUPTED, QUESTION, SDK_SESSION, SLOW_COMMIT, ChatPage, CliChat, ScriptedAgent,
                                            ScriptedChatClient, ScriptedConverseRunner, answered_with, blocks_in_head, chat_page, cli_chat, commit_conversation, conversation_files_in_head, head_text,
                                            running_worker, scripted_sdk, shim_pids, wrapped_cli, wrapped_runner)  # noqa: F401 - fixtures register by being imported
 from control_plane.tests.control_plane_runs import wait_until
 from control_plane.tests.loop_runs import is_running
 from control_plane.tests.owner_memory import OWNER_QUESTION
-from control_plane.tests.owner_runs import HOLD_SECONDS, MovableClock, attempt_lines
+from control_plane.tests.owner_runs import HOLD_SECONDS, LOCK, MovableClock, attempt_lines, post_form
 from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
 from harness_control_plane.chat.queue import CHAT_FOLDER, TURN_SUFFIX, reply_file, write_whole
 from harness_control_plane.chat.session import CHAT_MODEL
@@ -238,6 +238,8 @@ API_WAITS_MS = API_WAITS_SECONDS * 1000
 WEDGED_API_WAITS_SECONDS = 10.0  # past the worker's deadline plus its DRAIN_SECONDS of 5 s
 WEDGED_API_WAITS_MS = WEDGED_API_WAITS_SECONDS * 1000
 HEARTBEAT_SECONDS = 6.0
+INTERRUPTED_WITHIN_SECONDS = 2.0  # the worker looks every 0.25 s; far under its HOLD_SECONDS deadline
+WRITTEN_WITHIN_SECONDS = 60.0  # the real CLI's commit, slow on a loaded machine; only the interrupt has to be quick
 
 
 class WedgedClient(ScriptedChatClient):
@@ -298,6 +300,40 @@ def test_chat_turn__when_the_session_wedges_in_time__then_the_turn_is_written_st
     written = reply.json()
     assert (reply.status_code, written["status"], written["reason"], line.get("status"), line.get("duration_ms", WEDGED_API_WAITS_MS) < WEDGED_API_WAITS_MS,
             follow_up.json()["status"]) == (200, "stopped", STOPPED_SENTENCE, "stopped", True, "answered")
+
+
+FINISH_SENTENCE = "Finish was pressed before the session answered; this question has no answer"  # both as the record and the README say them
+LOCK_SENTENCE = "the Control Plane was locked before the session answered; this question has no answer"
+
+
+def presses_finish(page: ChatPage) -> None:
+    page.press("finish")
+
+
+def presses_lock(page: ChatPage) -> None:
+    post_form(page.client, LOCK, {"csrf": page.login.csrf}, page.login.headers())
+
+
+@pytest.mark.parametrize(("ends", "sentence"), [(presses_finish, FINISH_SENTENCE), (presses_lock, LOCK_SENTENCE)], ids=["Finish", "Lock"])
+def test_chat_turn__when_the_owner_ends_the_chat_while_it_runs__then_its_session_is_interrupted_and_memory_holds_it_stopped_naming_who_ended_it(
+    cli_chat, running_worker, ends, sentence
+):
+    chat_dir = cli_chat.locations.state_dir / CHAT_FOLDER
+    session = ScriptedChatClient(INIT_ONLY, hangs=True)
+    running_worker(chat_dir, lambda options: session, HOLD_SECONDS)  # so a session nobody ends fails the case and does not hang it
+    wait_until((chat_dir / "worker.alive").exists, HEARTBEAT_SECONDS, "the worker's first heartbeat")
+    clock = MovableClock()
+    page = chat_page(cli_chat.app(HostWorkerAgent(chat_dir), clock), clock)
+
+    with ThreadPoolExecutor(max_workers=1) as tab:
+        sending = tab.submit(page.send, OWNER_QUESTION, QUESTION)
+        wait_until(lambda: bool(session.prompts), HOLD_SECONDS, "the session asked")
+        ends(page)
+        wait_until(session.interrupted.is_set, INTERRUPTED_WITHIN_SECONDS, "the session interrupted")
+        written = sending.result(WRITTEN_WITHIN_SECONDS).json()
+
+    assert (written["status"], written["reason"]) == ("stopped", sentence)
+    assert f"· stopped\n\n{sentence}" in head_text(cli_chat, written["conversation"]["path"])
 
 
 COULD_NOT_RUN = "could not run"  # the words that tell each ending from the others

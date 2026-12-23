@@ -30,6 +30,7 @@ from harness_control_plane.owner.refusal import (
     RefusalReason,
 )
 from harness_control_plane.owner.sessions import LOGIN_MAX_SECONDS, OwnerSession
+from harness_control_plane.services.chat import ENDED_BY_LOCK, ChatService
 from harness_control_plane.services.owner_actions import OwnerActions
 from harness_control_plane.services.owner_port import CliResult
 from harness_control_plane.services.waiting import WaitingService
@@ -78,6 +79,7 @@ def owner_access_router(providers: Providers, gates: GateDependencies) -> APIRou
     OwnerGateDep = Annotated[OwnerGate, Depends(gates.require_owner_gate)]
     OwnerReadDep = Annotated[OwnerGate, Depends(gates.owner_read_gate)]
     OwnerActionsDep = Annotated[OwnerActions, Depends(gates.owner_actions)]
+    ChatDep = Annotated[ChatService, Depends(gates.chat_service)]
     WaitingDep = Annotated[WaitingService, Depends(providers.waiting)]
     LaunchGate = Annotated[OwnerGate | None, Depends(providers.owner_gate)]
     SettingsDep = Annotated[WebSettings, Depends(providers.settings)]
@@ -106,8 +108,9 @@ def owner_access_router(providers: Providers, gates: GateDependencies) -> APIRou
         return reply
 
     @router.post(f"{OWNER}/lock", response_model=OwnerSessionReply, responses=LOCK_RESPONSES, openapi_extra=form_body(LOCK_FORM))
-    async def end_login(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep) -> Response:
-        """Ends this login and clears its cookie."""
+    async def end_login(request: Request, owner: OwnerRequestDep, owner_gate: OwnerGateDep, chat: ChatDep) -> Response:
+        """Ends this login, and the chat it opened, and clears its cookie."""
+        chat.close(ENDED_BY_LOCK)
         await owner_gate.log_out(request, owner.session)
         reply = owner_reply(LOCKED, CSRF_ONLY)
         owner_gate.clear_login_cookie(reply)

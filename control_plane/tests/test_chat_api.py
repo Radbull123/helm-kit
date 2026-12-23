@@ -36,7 +36,7 @@ from control_plane.tests.chat_runs import (
     memory_head,
     turn_on,
 )
-from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, PUBLIC_PORT, ROADMAP, memory_locations
+from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, PUBLIC_PORT, ROADMAP, memory_locations, wait_until
 from control_plane.tests.loop_runs import eventually, in_own_loop
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, VERDICT_ON
 from control_plane.tests.owner_runs import HOLD_SECONDS, MovableClock, attempt_results, log_in, owner_key_set, owner_project  # noqa: F401 - a fixture registers by being imported
@@ -356,6 +356,67 @@ def test_chat_turn__when_another_turn_s_session_or_write_still_runs__then_it_is_
         [QUESTION], [first_reply.json()["turn_id"]], ["refused: turn running", "written: answered"])
 
 
+def test_chat_finish__when_the_session_has_answered_and_its_turn_is_being_written__then_the_answer_is_kept_and_finish_waits_for_it(owner_project):
+    turn_on(owner_project)
+    clock, runner = MovableClock(), ScriptedConverseRunner(held=True)
+    page = chat_page(chat_app(owner_project, ScriptedAgent(), runner, clock), clock)
+
+    with ThreadPoolExecutor(max_workers=2) as tabs:
+        sending = tabs.submit(page.send, OWNER_QUESTION, QUESTION)
+        assert runner.write_started.wait(HOLD_SECONDS)
+        finishing = tabs.submit(page.press, "finish")
+        wait_until(lambda: attempt_results(owner_project)[-1] == "finished", HOLD_SECONDS, "Finish taken")
+        answered_before_the_write = finishing.done()
+        runner.release.set()
+        turn, finish = sending.result(HOLD_SECONDS).json(), finishing.result(HOLD_SECONDS).json()
+
+    assert (answered_before_the_write, turn["status"], finish["open"]) == (False, "answered", False)
+    assert attempt_results(owner_project)[-3:] == ["started", "finished", "written: answered"]
+
+
+# A git first on PATH whose reads of a tree wait while the hold file exists, and say so in a file beside it, then run the real git.
+HELD_LS_TREE_GIT = '#!/bin/sh\nif [ "$3" = ls-tree ]; then while [ -e {hold} ]; do : > {held}; sleep 0.05; done; fi\nexec {real_git} "$@"\n'
+
+
+class HeldReads(FrozenModel):
+    """The two files the held git and its test pass between them."""
+
+    hold: Path
+    held: Path
+
+
+@pytest.fixture
+def held_reads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> HeldReads:
+    """Reads of HEAD go through the held git; they wait once the test makes the hold file."""
+    reads = HeldReads(hold=tmp_path / "hold-reads-of-head", held=tmp_path / "a-read-of-head-waits")
+    real_git = shutil.which("git")
+    assert real_git is not None, "git is not on this machine's PATH"
+    shim = tmp_path / "shim" / "git"
+    shim.parent.mkdir()
+    shim.write_text(HELD_LS_TREE_GIT.format(hold=shlex.quote(str(reads.hold)), held=shlex.quote(str(reads.held)), real_git=shlex.quote(real_git)))
+    shim.chmod(EXECUTABLE_MODE)
+    monkeypatch.setenv("PATH", f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
+    return reads
+
+
+def test_chat_turn__when_finish_comes_while_its_conversation_is_read__then_it_is_refused_and_reaches_no_session(owner_project, held_reads):
+    clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
+    page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
+    held_reads.hold.touch()
+
+    with ThreadPoolExecutor(max_workers=2) as tabs:
+        try:
+            sending = tabs.submit(page.send, OWNER_QUESTION, QUESTION)
+            wait_until(held_reads.held.exists, HOLD_SECONDS, "the turn reading its conversation")
+            finishing = tabs.submit(page.press, "finish")
+            wait_until(lambda: attempt_results(owner_project)[-1] == "finished", HOLD_SECONDS, "Finish taken")
+        finally:
+            held_reads.hold.unlink()
+        turn, finish = sending.result(HOLD_SECONDS), finishing.result(HOLD_SECONDS)
+
+    assert (turn.status_code, turn.json().get("reason"), agent.turns, runner.calls, finish.json()["open"]) == (409, "chat not open", [], [], False)
+
+
 EMAIL = "mira.example@example.test"  # invented
 TOKEN = "sk-a1b2c3d4e5f6g7h8"  # a key's shape, invented
 PHONE = "+380 44 123 4567"  # invented
@@ -402,22 +463,10 @@ def test_chat_turn__when_text_holds_what_the_scrubber_replaces__then_no_copy_rea
 
 CHAT_ROUTE = f"/api/owner/chat/{OWNER_QUESTION}"
 A_LOGIN = OwnerSession(session_id="invented-login", created=0.0)
-# A git first on PATH whose reads of a tree wait while the hold file exists, then run the real git.
-HELD_LS_TREE_GIT = '#!/bin/sh\nif [ "$3" = ls-tree ]; then while [ -e {hold} ]; do sleep 0.05; done; fi\nexec {real_git} "$@"\n'
 
 
-def test_chat_turn__when_it_is_cancelled_after_its_result_is_logged__then_it_leaves_exactly_one_attempts_line(
-    owner_project, tmp_path, monkeypatch
-):
+def test_chat_turn__when_it_is_cancelled_after_its_result_is_logged__then_it_leaves_exactly_one_attempts_line(owner_project, held_reads):
     turn_on(owner_project)
-    hold = tmp_path / "hold-reads-of-head"
-    real_git = shutil.which("git")
-    assert real_git is not None, "git is not on this machine's PATH"
-    shim = tmp_path / "shim" / "git"
-    shim.parent.mkdir()
-    shim.write_text(HELD_LS_TREE_GIT.format(hold=shlex.quote(str(hold)), real_git=shlex.quote(real_git)))
-    shim.chmod(EXECUTABLE_MODE)
-    monkeypatch.setenv("PATH", f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
     clock, runner = MovableClock(), ScriptedConverseRunner(held=True)
     settings = WebSettings(project=owner_project, port=PUBLIC_PORT, refresh_seconds=0)
     lines_before = len(attempt_results(owner_project))
@@ -428,11 +477,11 @@ def test_chat_turn__when_it_is_cancelled_after_its_result_is_logged__then_it_lea
         await chat.start(f"{CHAT_ROUTE}/start", OWNER_QUESTION, A_LOGIN)
         turning = asyncio.create_task(chat.turn(f"{CHAT_ROUTE}/turns", OWNER_QUESTION, ChatForm(text=QUESTION), A_LOGIN))
         assert await asyncio.to_thread(runner.write_started.wait, HOLD_SECONDS)
-        hold.touch()  # the read of HEAD after the result line now waits, so the cancel lands after the line is logged
+        held_reads.hold.touch()  # the read of HEAD after the result line now waits, so the cancel lands after the line is logged
         runner.release.set()
         await eventually(lambda: len(attempt_results(owner_project)) > lines_before + 1, HOLD_SECONDS, "the turn's result line")
         turning.cancel()
-        hold.unlink()
+        held_reads.hold.unlink()
         with contextlib.suppress(asyncio.CancelledError):
             await turning
 
