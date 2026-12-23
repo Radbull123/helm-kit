@@ -228,7 +228,8 @@ CYRILLIC_TURN = urlencode({"csrf": "c" * 64, "text": "ж" * 2000}).encode()  # t
     pytest.param(CHAT_TURNS, a_body_of(CHAT_BODY_LIMIT + 1), Answered(status=413, reason="too large"), id="the chat route a byte past it"),
     pytest.param(CHAT_TURNS, CYRILLIC_TURN, PAST_THE_TRANSPORT, id="2000 Cyrillic characters to the chat route"),
     # Unlock has no login to check first, so it asks for the transport check in a line of its own.
-    pytest.param(UNLOCK, PAST_THE_LIMIT, Answered(status=413, reason="too large"), id="the unlock route a byte past 8192"),
+    *(pytest.param(path, PAST_THE_LIMIT, Answered(status=413, reason="too large"), id=f"{path} a byte past 8192")
+      for path in (UNLOCK, PREVIEWS, WRITES, CHANGES)),
 ])
 def test_owner_post__when_its_body_nears_a_limit__then_only_the_chat_route_takes_up_to_16_kib(owner_project, path, body, expected):
     assert answered(post_with(owner_client(owner_app(owner_project)), path, {}, body)) == expected

@@ -149,9 +149,11 @@ def test_owner_answer__when_the_words_are_one_option_letter__then_the_decision_t
 @pytest.mark.parametrize(("question_id", "rec_tag", "words", "carried"), [
     (LETTERED, LETTERED_TAG, "D", ["D", LETTERED, "offers A, B, C:"]),
     (UNLETTERED, UNLETTERED_TAG, "A", ["A", UNLETTERED, "no lettered option"]),
+    (ESCALATED, ESCALATION_TAG, "D", ["D", f"{ESCALATION} / {ESCALATED}", "offers A, B:"]),
     (LETTERED, LETTERED_TAG, "\u0412", ["\u0412", LETTERED, "offers A, B, C:"]),
     (CROSSED, LETTERED_TAG, "C", ["C", CROSSED, "offers A, B:"]),
-], ids=["a letter past the options", "options with no letter", "a Cyrillic letter that looks like B", "an option inside a comment"])
+], ids=["a letter past the options", "options with no letter", "an escalated question", "a Cyrillic letter that looks like B",
+        "an option inside a comment"])
 def test_owner_answer__when_the_letter_names_no_option__then_it_is_refused_naming_the_offered_letters_and_nothing_is_written(
     letter_project, git_environ, question_id, rec_tag, words, carried
 ):
@@ -160,6 +162,21 @@ def test_owner_answer__when_the_letter_names_no_option__then_it_is_refused_namin
 
     result = in_own_loop(cli_runner(letter_project).run(letter_answer(question_id, rec_tag, words), dry_run=False))
 
+    assert result.status == "refused"
+    assert [part for part in carried if part not in result.reason] == [], result.reason
+    assert git_lines(memory, git_environ, "rev-parse", "HEAD") == head_before
+    assert git_lines(memory, git_environ, "status", "--porcelain") == []
+
+
+def test_owner_answer__when_the_text_changed_after_the_page_showed_it__then_it_is_refused_naming_the_current_tag_and_nothing_is_written(
+    letter_project, git_environ
+):
+    memory = letter_project / MEMORY_FOLDER
+    head_before = git_lines(memory, git_environ, "rev-parse", "HEAD")
+
+    result = in_own_loop(cli_runner(letter_project).run(letter_answer(LETTERED, "rec:00000000", "B"), dry_run=False))
+
+    carried = [f"{LETTERED} changed after the page showed it", LETTERED_TAG]
     assert result.status == "refused"
     assert [part for part in carried if part not in result.reason] == [], result.reason
     assert git_lines(memory, git_environ, "rev-parse", "HEAD") == head_before

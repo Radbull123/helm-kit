@@ -35,6 +35,8 @@ from control_plane.tests.owner_memory import (
     HELD_QUESTION,
     HELD_TAG,
     HELD_TEXT,
+    NO_RECOMMENDATION_QUESTION,
+    NO_RECOMMENDATION_TAG,
     OUTSIDE_TAG,
     OUTSIDE_TEXT,
     OUTSIDE_WAITING,
@@ -156,6 +158,10 @@ def code_older_than_it_lives(client: TestClient, clock: MovableClock) -> dict[st
     return {"code": code}
 
 
+def code_made_before_this_launch(client: TestClient, clock: MovableClock) -> dict[str, str]:
+    return {"code": fresh_code(clock.now - 60)}  # still inside its five minutes, but made before the server started
+
+
 def code_used_before(client: TestClient, clock: MovableClock) -> dict[str, str]:
     code = fresh_code(clock.now)
     assert unlock(client, code).status_code == 200
@@ -177,6 +183,7 @@ def a_code_and_another_field(client: TestClient, clock: MovableClock) -> dict[st
     pytest.param(code_made_with_another_key, 403, "forged", id="made with another key"),
     pytest.param(text_that_is_no_code, 400, "malformed", id="not a code"),
     pytest.param(code_older_than_it_lives, 403, "expired", id="older than five minutes"),
+    pytest.param(code_made_before_this_launch, 403, "expired", id="made before this launch"),
     pytest.param(code_used_before, 403, "used", id="used before"),
     pytest.param(code_while_a_login_is_active, 409, "login active", id="a login is active"),
     pytest.param(a_code_and_another_field, 400, "form", id="a field besides the code"),
@@ -337,6 +344,7 @@ BROKEN_FORMS = [
     pytest.param(VALID_VERDICT.replace("kind=verdict", "kind=delete"), id="an unknown kind"),
     pytest.param(VALID_VERDICT.replace("D-T-9102", "D-X-9102"), id="a decision id of the wrong form"),
     pytest.param(ANSWER_BASE.replace("Q-billing-9101", "Q-billing-910") + "&mode=approve", id="a question number of three digits"),
+    pytest.param(VALID_VERDICT.replace("D-T-9102", "D-CEO-910"), id="a decision number of three digits"),
     pytest.param(ANSWER_BASE + "&mode=maybe&words=Yes", id="an unknown mode"),
     pytest.param(VALID_VERDICT.replace("rec%3Add0a9124", "rec%3AXYZ"), id="a tag of the wrong form"),
     pytest.param(VALID_VERDICT.replace("&rec_tag=rec%3Add0a9124", ""), id="no tag"),
@@ -753,6 +761,10 @@ def action_of(target: dict[str, object], csrf: str) -> dict[str, str]:
     pytest.param(HELD_QUESTION, {"type": "held-default", "id": HELD_QUESTION, "bound_id": HELD_DECISION, "bound_kind": "decision",
                                  "bound_section": DECISION_SECTION, "bound_text": HELD_TEXT, "rec_tag": HELD_TAG, "digest_day": None,
                                  "recommends": True, "verdict": True}, id="a held default, bound to the decision held for the owner"),
+    pytest.param(NO_RECOMMENDATION_QUESTION, {"type": "owner-question", "id": NO_RECOMMENDATION_QUESTION, "bound_id": NO_RECOMMENDATION_QUESTION,
+                                              "bound_kind": "question", "bound_section": QUESTION_SECTION, "bound_text": "",  # a bare "none" is left out of what a reply carries
+                                              "rec_tag": NO_RECOMMENDATION_TAG, "digest_day": None, "recommends": False, "verdict": False},
+                 id="an owner question whose recommendation is none"),
     pytest.param(DOTTED_NONE_QUESTION, {"type": "owner-question", "id": DOTTED_NONE_QUESTION, "bound_id": DOTTED_NONE_QUESTION,
                                         "bound_kind": "question", "bound_section": QUESTION_SECTION, "bound_text": DOTTED_NONE_TEXT,
                                         "rec_tag": DOTTED_NONE_TAG, "digest_day": None, "recommends": False, "verdict": False},
