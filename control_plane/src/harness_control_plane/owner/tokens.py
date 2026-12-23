@@ -36,6 +36,11 @@ def issue_confirm(confirm_key: bytes, session_id: str, action: OwnerAction, prev
     return CONFIRM_SEPARATOR.join((str(issued), preview_digest, confirm_mac(confirm_key, session_id, action, preview_digest, issued)))
 
 
+def shown_sha256(token: str) -> str:
+    """The digest of the preview a valid confirm token was issued for; the write sends it to the CLI, which compares."""
+    return token.split(CONFIRM_SEPARATOR)[1]
+
+
 def confirm_is_valid(confirm_key: bytes, session_id: str, action: OwnerAction, token: str, now: float) -> bool:
     """The same session, the same action word for word, a preview digest the MAC covers, and under 10 minutes old."""
     parts = token.split(CONFIRM_SEPARATOR)

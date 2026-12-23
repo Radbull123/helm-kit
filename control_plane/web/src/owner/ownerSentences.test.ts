@@ -43,9 +43,6 @@ test.each<[string, string, string]>([
   ['says that nothing was written', 'git failed before the verdict was written: git exited with 128; nothing was written; send it again once git answers',
     'git failed before the verdict was written: git exited with 128; nothing was written; send it again once git answers.'],
   ['says that the command did not finish in time', 'the harness CLI did not finish in time; tell Helm', 'the harness CLI did not finish in time; tell Helm.'],
-  ['says that the text changed', 'D-T-9102 changed after the page showed it: you saw rec:dd0a9124; it is now rec:51ab66d6. Reload and read it again',
-    'The text you reply to changed after this page was opened, so nothing was written. '
-    + 'Send your reply again: you see the new text before anything is recorded.'],
 ])('refusalSentence__when_the_cli_s_reason_%s__then_the_page_says_once_and_truly_what_became_of_the_reply', (_case, reason, sentence) => {
   expect(refusalSentence({ kind: 'refused', status: 409, reason: 'cli', detail: reason }, OWNER_ORIGIN)).toBe(sentence);
 });

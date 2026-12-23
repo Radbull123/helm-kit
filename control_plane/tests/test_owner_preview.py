@@ -58,8 +58,7 @@ def test_owner_preview__when_run_on_an_unseeded_memory__then_git_status_and_head
     assert (result.status, memory_state(owner_runner.memory_root, git_environ)) == ("preview", before)
 
 
-def test_owner_preview__when_the_text_changed_after_the_page_showed_it__then_the_refusal_has_the_words_the_page_knows_it_by(owner_runner):
+def test_owner_preview__when_the_text_changed_after_the_page_showed_it__then_the_refusal_is_of_the_kind_the_page_knows_it_by(owner_runner):
     refused = in_own_loop(owner_runner.run(STALE, dry_run=True))
 
-    # TEXT_CHANGED_MARK in web/src/owner/ownerSentences.ts is a part of this sentence: when the CLI's words change, change the mark and its tests too.
-    assert refused.reason == f"{VERDICT_ON} changed after the page showed it: you saw {UNKNOWN_TAG}; it is now {SHOWN_TAG}. Reload and read it again"
+    assert (refused.status, refused.refusal, refused.current_rec_tag) == ("refused", "stale", SHOWN_TAG)

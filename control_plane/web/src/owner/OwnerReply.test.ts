@@ -24,10 +24,11 @@ const RECORD_PATH = `/decisions/${DECISION_ID}`;
 const SHOWN_TAG = 'rec:dd0a9124';
 const WORDS = 'Archive them after two years.';
 const CYRILLIC_WORDS = 'а'.repeat(1400);  // well inside 2000 characters, and 8,400 bytes once urlencoded (%D0%B0 each)
-// The CLI's own words for a changed text; test_owner_preview.py holds the real CLI to them.
-const CHANGED = 'D-T-9102 changed after the page showed it: you saw rec:dd0a9124; it is now rec:51ab66d6. Reload and read it again';
+// The CLI's own words for changed words; the page goes by the refusal's kind, which test_owner_answer.py holds the real CLI to.
+const CHANGED = 'D-T-9102 changed after the page showed it, so what would be written is not what you saw; preview it again';
 const CHANGED_SAID = 'The text you reply to changed after this page was opened, so nothing was written. '
   + 'Send your reply again: you see the new text before anything is recorded.';
+const TEXT_CHANGED = refusedFor(409, 'cli', CHANGED, 'stale');
 const NEW_TEXT = 'Archive after two years.';
 const STATEMENT = 'Archive paid invoices after a year.';
 const CONFIRM = `1796374800.${'a'.repeat(64)}.${'b'.repeat(64)}`;
@@ -47,7 +48,7 @@ function cliResult(fields: Partial<CliResult>): CliResult {
     current_rec_tag: '', current_status: '', refusal: '', preview: null, ...fields };
 }
 
-const PREVIEWED = ok({ result: cliResult({ status: 'preview', preview: { statement: STATEMENT, answer: '', files: [`decisions/${DECISION_ID}.md`],
+const PREVIEWED = ok({ result: cliResult({ status: 'preview', preview: { statement: STATEMENT, answer: '', bottom_line: '', files: [`decisions/${DECISION_ID}.md`],
   source: `the owner via control plane; ${SHOWN_TAG}` } }), confirm: CONFIRM } satisfies PreviewReply);
 const WRITTEN = ok(cliResult({ commits: ['c0ffee1'], records: [{ step: 'verdict', id: DECISION_ID, commit: 'c0ffee1' }],
   echo: `Recorded via control plane: ${DECISION_ID} = 'ok'` }));
@@ -160,7 +161,7 @@ afterEach(() => {
 });
 
 test.each<[string, string, ScriptedReply, string]>([
-  ['a refusal of harness owner', WORDS, refusedFor(409, 'cli', CHANGED), CHANGED_SAID],
+  ['a refusal of harness owner', WORDS, TEXT_CHANGED, CHANGED_SAID],
   ['words past the size an owner body may have', CYRILLIC_WORDS, refusedFor(413, 'too large'), 'Shorten your words'],
 ])('ownerReply__when_the_preview_is_refused_for_%s__then_the_compose_step_says_why', async (_case, typed, answer, says) => {
   const sent = scriptApi(replies(answer, WRITTEN));
@@ -218,7 +219,7 @@ const CODES = ['rec:', 'the owner via control plane', '.md', 'c0ffee1'];
 
 // The sentence of each outcome is replyOutcome's own table; here, one case per way the form goes on. role: how the sentence is announced.
 test.each<[string, ScriptedReply, string, string, string, string, readonly string[], readonly string[]]>([
-  ['refused', refusedFor(409, 'cli', CHANGED), CHANGED_SAID, 'Not written', 'alert', SHOWN_TAG, ['Preview again'], []],
+  ['refused', TEXT_CHANGED, CHANGED_SAID, 'Not written', 'alert', SHOWN_TAG, ['Preview again'], []],
   ['written', WRITTEN, 'the decision is now in force', 'Recorded', 'status', `verdict ${DECISION_ID} c0ffee1`, [], [RECORD_PATH]],
   ['stopped after its claim', ok(cliResult({ status: 'stopped', records: [{ step: 'claim', id: QUESTION_ID, commit: 'c0ffee1' }], reason: 'the second commit failed' })),
     'is not recorded', 'Not finished', 'alert', 'the second commit failed', ['Preview again'], []],
@@ -439,7 +440,7 @@ test.each<[string, Door, ScriptedReply, string, string, readonly string[]]>([
 
 // Refused because memory holds another text than the page: the reason stays, and the record around the form is the one memory holds.
 test('ownerReply__when_harness_owner_refuses_a_preview_because_the_text_changed__then_the_record_above_the_form_shows_the_new_text', async () => {
-  const scripted = replies(refusedFor(409, 'cli', CHANGED), WRITTEN);
+  const scripted = replies(TEXT_CHANGED, WRITTEN);
   scriptApi(scripted);
   const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
   const page = RECORD_DOOR.open(global);
@@ -538,8 +539,8 @@ test.each<[string, readonly string[]]>([
 
 test.each<[string, ScriptedReply, ScriptedReply, readonly string[], string, readonly string[], readonly string[]]>([
   ['written', PREVIEWED, WRITTEN, ['Record it'], 'Recorded', [], ['sent', 'settled']],
-  ['refused at its preview', refusedFor(409, 'cli', CHANGED), WRITTEN, [], CHANGED_SAID, ['✓ ok', NO, NARROW, 'Preview'], ['sent']],
-  ['refused at its write', PREVIEWED, refusedFor(409, 'cli', CHANGED), ['Record it'], 'Not written', ['Preview again'], ['sent']],
+  ['refused at its preview', TEXT_CHANGED, WRITTEN, [], CHANGED_SAID, ['✓ ok', NO, NARROW, 'Preview'], ['sent']],
+  ['refused at its write', PREVIEWED, TEXT_CHANGED, ['Record it'], 'Not written', ['Preview again'], ['sent']],
   ['given no answer', PREVIEWED, NO_ANSWER, ['Record it'], 'Outcome unknown', [], ['sent', 'settled']],
 ])('ownerReply__when_a_compact_verdict_is_%s__then_the_form_and_its_page_are_told_so', async (_case, previewed, answer, writes, says, buttonsLeft, told) => {
   const { form } = await openCompactForm(previewed, answer);
@@ -553,8 +554,8 @@ test.each<[string, ScriptedReply, ScriptedReply, readonly string[], string, read
 });
 
 test.each<[string, ScriptedReply, ScriptedReply, readonly string[], readonly string[]]>([
-  ['its preview', refusedFor(409, 'cli', CHANGED), WRITTEN, ['Preview'], ['Preview']],
-  ['its write', PREVIEWED, refusedFor(409, 'cli', CHANGED), ['Preview', 'Record it'], ['Preview again', NO, 'Preview']],
+  ['its preview', TEXT_CHANGED, WRITTEN, ['Preview'], ['Preview']],
+  ['its write', PREVIEWED, TEXT_CHANGED, ['Preview', 'Record it'], ['Preview again', NO, 'Preview']],
 ])('ownerReply__when_%s_is_refused_because_the_text_changed__then_the_next_preview_binds_to_the_new_text_with_the_same_words', async (_case, previewed, answer, refused, again) => {
   const { form, sent, scripted } = await openCompactForm(previewed, answer);
   await press(form, NO);

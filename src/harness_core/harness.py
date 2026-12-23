@@ -429,6 +429,7 @@ GIT_FAILED_WRITE = "git failed before the {label} was written: {failure}; nothin
 STALE_REFUSAL = "stale"
 BUSY_REFUSAL = "busy"
 OTHER_REFUSAL = "other"
+SHOWN_SHA256_FLAG = "--shown-sha256"
 CONVERSATIONS_FOLDER = "conversations"
 CONVERSATIONS_SECTION = "Conversations"
 CONVERSATION_STEP = "converse"
@@ -5120,6 +5121,7 @@ class TagChanged(SystemExit):
     def __init__(self, bound: GoverningTag, seen_tag: str) -> None:
         super().__init__(f"refused: {bound.bound_id} changed after the page showed it: you saw {seen_tag}; it is now {bound.tag}. Reload and read it again")
         self.current_tag = bound.tag
+        self.refusal_kind = STALE_REFUSAL
 
 
 class OwnerStopped(Exception):
@@ -5144,6 +5146,7 @@ class OwnerRequest:
     rec_tag: str
     words: str
     dry_run: bool
+    shown_sha256: str
 
 
 @dataclass(frozen=True)
@@ -5169,6 +5172,7 @@ class OwnerPreview:
     answer: str
     files: list[str]
     source: str
+    bottom_line: str = ""  # of the decision the write makes; "" when it makes none
 
 
 @dataclass
@@ -5180,6 +5184,7 @@ class OwnerPlan:
     answer: str
     source: str
     echo_subject: str
+    bottom_line: str = ""
     decision_id: str | None = None
     released: list[str] = field(default_factory=list)
     answered: list[str] = field(default_factory=list)
@@ -5218,7 +5223,7 @@ class OwnerResult:
             "current_rec_tag": self.current_rec_tag,
             "current_status": self.current_status,
             "refusal": self.refusal,
-            "preview": None if self.preview is None else {"statement": self.preview.statement, "answer": self.preview.answer, "files": self.preview.files, "source": self.preview.source},
+            "preview": None if self.preview is None else {"statement": self.preview.statement, "answer": self.preview.answer, "bottom_line": self.preview.bottom_line, "files": self.preview.files, "source": self.preview.source},
         }, ensure_ascii=False)
 
 
@@ -5239,12 +5244,20 @@ def owner_request(args: argparse.Namespace) -> OwnerRequest:
         raise refuse(f"{choice} needs words: --words=<{OWNER_NAME}'s text>")
     if len(words) > MAX_OWNER_WORDS:
         raise refuse(f"the words are {len(words)} characters; at most {MAX_OWNER_WORDS}")
-    return OwnerRequest(kind, record_id, choice, args.rec_tag, words, args.dry_run)
+    if not args.dry_run and not args.shown_sha256:
+        raise refuse(f"a write needs {SHOWN_SHA256_FLAG}, the sha256 of the preview {OWNER_NAME} saw; a page that sends none is older than this harness: restart the control plane")
+    return OwnerRequest(kind, record_id, choice, args.rec_tag, words, args.dry_run, args.shown_sha256)
 
 
 def owner_arguments(*argv: str) -> argparse.Namespace:
     """An existing command's arguments, parsed by its own parser, so every guard of that command still runs."""
     return build_parser().parse_args(list(argv))
+
+
+def refuse_unshown_write(record_id: str, shown_sha256: str, **to_write: str | list[str]) -> None:
+    """What is written is what the preview showed: `to_write` holds the reply's own fields, and a page hashes the ones it was given the same way."""
+    if hashlib.sha256(json.dumps(to_write, sort_keys=True, separators=(",", ":")).encode()).hexdigest() != shown_sha256:
+        raise GuardedWriteRefused(f"{record_id} changed after the page showed it, so what would be written is not what you saw; preview it again", STALE_REFUSAL)
 
 
 def refuse_changed_tag(bound: GoverningTag, seen_tag: str) -> None:
@@ -5402,8 +5415,8 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
             raise refuse(f"{resumed.record_id} was written from the control plane for {question.record_id} with other words; tell Helm before answering again")
         statement = held_statement  # the stopped run's statement, as its D-T holds it on one line
     chosen = approved_choice(memory, bound) if request.choice == "approve" else labelled_option(option)
-    bottom_line = owner_bottom_line(request, chosen)
-    plan = OwnerPlan([], statement, request.words or OK_VERDICT, source, echo_subject, decision_id=resumed.record_id if resumed else None)
+    bottom_line = str(resumed.fields.get(BOTTOM_LINE_FIELD) or "") if resumed else owner_bottom_line(request, chosen)
+    plan = OwnerPlan([], statement, request.words or OK_VERDICT, source, echo_subject, bottom_line, decision_id=resumed.record_id if resumed else None)
     decide = owner_arguments(
         "decide", team, f"--statement={statement}", f"--decided-by={OWNER}", f"--category={category}", f"--question={question.record_id}",
         f"--context={OWNER_NAME}'s own answer in the control plane on {bound.bound_id} ({request.rec_tag}).", f"--source={source}", f"--why={PANE_WHY}",
@@ -5438,10 +5451,11 @@ def plan_owner_verdict(memory: Memory, request: OwnerRequest, source: str) -> Ow
     if request.choice != OK_VERDICT and not decision.fields.get("category"):
         raise refuse(f"{request.record_id} has no category; give this verdict in Helm's chat; it needs a category")
     verdict_words = OK_VERDICT if request.choice == OK_VERDICT else f"{request.choice}: {request.words}"
-    bottom_line_flags = [] if request.choice == OK_VERDICT else [f"--bottom-line={owner_bottom_line(request)}"]  # `ok` writes no D-T
+    bottom_line = "" if request.choice == OK_VERDICT else owner_bottom_line(request)  # `ok` writes no D-T
+    bottom_line_flags = [f"--bottom-line={bottom_line}"] if bottom_line else []
     verdict = owner_arguments("verdict", request.record_id, verdict_words, f"--source={source}", f"--why={PANE_WHY}", *bottom_line_flags)
-    held_ids = [question.record_id for question in held_defaults(memory, request.record_id)]
-    plan = OwnerPlan([OwnerStep("verdict", lambda: build_verdict(memory, request.record_id, verdict.words, verdict))], verdict_words if request.choice == OK_VERDICT else request.words, "", source, request.record_id)
+    held_ids = sorted(question.record_id for question in held_defaults(memory, request.record_id))  # by id, so equal replies hash alike
+    plan = OwnerPlan([OwnerStep("verdict", lambda: build_verdict(memory, request.record_id, verdict.words, verdict))], verdict_words if request.choice == OK_VERDICT else request.words, "", source, request.record_id, bottom_line)
     if request.choice == OK_VERDICT:
         plan.released = held_ids
     else:
@@ -5528,7 +5542,7 @@ def owner_preview(memory: Memory, plan: OwnerPlan) -> OwnerPreview:
     for step in plan.steps:
         step_files = step.files if step.files is not None else [memory.relative(change.path) for change in step.build().changes]
         files.extend(path for path in step_files if path not in files)
-    return OwnerPreview(plan.statement, plan.answer, files, plan.source)
+    return OwnerPreview(plan.statement, plan.answer, files, plan.source, plan.bottom_line)
 
 
 def owner_echo(request: OwnerRequest, plan: OwnerPlan, records: list[OwnerRecord]) -> str:
@@ -5561,6 +5575,9 @@ def run_owner(memory: Memory, request: OwnerRequest) -> OwnerResult:
         if request.dry_run:
             result.preview = owner_preview(memory, plan)
             return result
+        refuse_unshown_write(
+            request.record_id, request.shown_sha256, statement=plan.statement, answer=plan.answer, bottom_line=plan.bottom_line, released=plan.released, answered=plan.answered,
+        )
         for step in plan.steps:
             try:
                 written = write_owner_step(memory, step)
@@ -5599,7 +5616,7 @@ def print_owner_result(result: OwnerResult, as_json: bool) -> int:
 def run_owner_command(argv: list[str]) -> int:
     """The proof is checked before the arguments are parsed and before any record is read."""
     as_json = "--json" in argv[1:]
-    refusal_kind = OTHER_REFUSAL if argv[1:2] in ([STATUS_ACTION], [COMMENT_KIND], [CHECKLIST_ACTION]) else ""  # answer, verdict and converse carry no kind
+    refusal_kind = OTHER_REFUSAL if argv[1:2] in ([STATUS_ACTION], [COMMENT_KIND], [CHECKLIST_ACTION]) else ""  # converse carries no kind; an answer or a verdict only `stale`
     if PROJECT.problem:
         return print_owner_result(OwnerResult("refused", reason=PROJECT.problem, refusal=refusal_kind), as_json)
     check = OwnerProofCheck(owner_key(os.environ, WORKSPACE_ROOT / ENV_FILE_NAME), int(time.time()))
@@ -5631,7 +5648,7 @@ def run_owner_command(argv: list[str]) -> int:
 
 
 class GuardedWriteRefused(SystemExit):
-    """A status, a comment or a checklist click refused with the kind the page chooses its sentence by, and the status or the item's tag the CLI read under its lock."""
+    """A status, a comment, a checklist click, an answer or a verdict refused with the kind the page chooses its sentence by, and the status or the item's tag the CLI read under its lock."""
 
     def __init__(self, reason: str, kind: str, current_status: str = "", current_tag: str = "") -> None:
         super().__init__(f"{REFUSED_PREFIX}{reason}")
@@ -7870,6 +7887,7 @@ def build_parser() -> argparse.ArgumentParser:
     owner_flags.add_argument("--dry-run", action="store_true", help="check everything and print what would be written; writes nothing")
     owner_options = argparse.ArgumentParser(add_help=False, parents=[owner_flags])
     owner_options.add_argument("--rec-tag", required=True, help="the rec:<8 hex> tag the page showed; refused when the bound text changed since")
+    owner_options.add_argument(SHOWN_SHA256_FLAG, default="", help="for a write: the sha256 of the preview's answer, answered, bottom_line, released and statement, as sorted compact JSON; refused when they changed since")
     owner_options.add_argument("--words", default="", help=f"the owner's own words, at most {MAX_OWNER_WORDS} characters; none for approve and ok")
     owner_answer_cmd = owner_actions.add_parser("answer", parents=[owner_options], help="answer one question as the owner: claim, decide and answer under one lock")
     owner_answer_cmd.add_argument("question", help="the Q-<team>-nnnn the page showed")

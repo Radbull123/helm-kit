@@ -279,7 +279,7 @@ OWNER_WORDS = "Keep the invoices for two years."
 CHANGED_TAG = "rec:51ab66d6"
 # What the CLI answers when the bound text changed after the screen showed it (src/harness_core/harness.py's
 # changed-tag refusal).
-CHANGED = CliResult(status="refused", rec_tag=SHOWN_TAG, current_rec_tag=CHANGED_TAG,
+CHANGED = CliResult(status="refused", refusal="stale", rec_tag=SHOWN_TAG, current_rec_tag=CHANGED_TAG,
                     reason=f"{VERDICT_ON} changed after the page showed it: you saw {SHOWN_TAG}; it is now {CHANGED_TAG}. Reload and read it again")
 WITH_AN_EMAIL = CliResult(status="refused", reason="the CLI could not reach billing.lead@example.invalid; tell Helm")
 WITH_AN_EMAIL_SHOWN = "the CLI could not reach [email]; tell Helm"  # the same reason as the scrub leaves it, written out by hand
@@ -402,20 +402,23 @@ def test_owner_form__when_the_words_are_what_a_textarea_sends__then_they_reach_t
 
 
 CLI_REFUSALS = [
-    pytest.param({"previewed": CHANGED}, a_preview, CHANGED.reason, id="changed text on a preview"),
-    pytest.param({"previewed": WITH_AN_EMAIL}, a_preview, WITH_AN_EMAIL_SHOWN, id="a reason holding an e-mail address"),
-    pytest.param({"written": CHANGED}, a_write, CHANGED.reason, id="changed text on a write"),
+    pytest.param({"previewed": CHANGED}, a_preview, CHANGED.reason, "stale", id="changed text on a preview"),
+    pytest.param({"previewed": WITH_AN_EMAIL}, a_preview, WITH_AN_EMAIL_SHOWN, "", id="a reason holding an e-mail address"),
+    pytest.param({"written": CHANGED}, a_write, CHANGED.reason, "stale", id="changed text on a write"),
 ]
 
 
-@pytest.mark.parametrize(("scripted", "attempt", "detail"), CLI_REFUSALS)
-def test_owner_call__when_the_cli_refuses__then_it_is_a_conflict_carrying_the_cli_s_reason(owner_project, owner_key_set, scripted, attempt, detail):
+@pytest.mark.parametrize(("scripted", "attempt", "detail", "refusal"), CLI_REFUSALS)
+def test_owner_call__when_the_cli_refuses__then_it_is_a_conflict_carrying_the_cli_s_reason_and_its_kind(
+    owner_project, owner_key_set, scripted, attempt, detail, refusal
+):
     client = owner_client(owner_app(owner_project, runner=ScriptedRunner(**scripted)))
     send = attempt(client, log_in(client, time.time()))
 
     refused = send()
 
-    assert (refused.status_code, refused.json()) == (409, {"type": "about:blank", "title": "Conflict", "status": 409, "reason": "cli", "detail": detail})
+    assert (refused.status_code, refused.json()) == (
+        409, {"type": "about:blank", "title": "Conflict", "status": 409, "reason": "cli", "detail": detail, "refusal": refusal})
 
 
 def preview_without_a_cookie(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:

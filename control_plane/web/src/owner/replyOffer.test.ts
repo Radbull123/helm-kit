@@ -44,17 +44,20 @@ test.each<[ReplyChoice, ReplyTargetReply, ActionFields]>([
   expect(actionFields(shown, choice, WORDS)).toStrictEqual(fields);
 });
 
-function previewed(statement: string, rest: Partial<CliResult> = {}): CliResult {
+function previewed(statement: string, rest: Partial<CliResult> = {}, bottomLine = ''): CliResult {
   return { status: 'preview', records: [], commits: [], released: [], answered: [], echo: '', reason: '', rec_tag: '', current_rec_tag: '', current_status: '',
-    refusal: '', preview: { statement, answer: '', files: ['decisions/D-T-9110.md'], source: `the owner via control plane; ${QUESTION_TAG}` }, ...rest };
+    refusal: '', preview: { statement, answer: '', bottom_line: bottomLine, files: ['decisions/D-T-9110.md'], source: `the owner via control plane; ${QUESTION_TAG}` }, ...rest };
 }
 
 const ASKED = ['You decide on', 'Send them by email.'];
+const OPTION_B = 'The owner approved option B: Send them by email.';
 const HELD = ['You decide on', 'Archive after a year.'];
 const ANSWERS_IT = `→ answers Q-billing-9101 (${QUESTION_TAG})`;
 
 test.each<[string, ReplyTargetReply, ReplyChoice, string, CliResult, readonly (readonly string[])[]]>([
   ['approves', OWNER_QUESTION, 'approve', '', previewed(`ok ${ANSWERS_IT}: Send them by email.`), [ASKED, ['Your answer', 'Yes, as the team recommends']]],
+  ['approves an option by its letter', OWNER_QUESTION, 'approve', '', previewed(`ok ${ANSWERS_IT}: Send them by email.`, { answered: ['Q-billing-9105'] }, OPTION_B),
+    [ASKED, ['Your answer', 'Yes, as the team recommends'], ['In short', OPTION_B], ['Answers', 'Q-billing-9105']]],
   ['answers in words', OWNER_QUESTION, 'answer', WORDS, previewed(`${WORDS} ${ANSWERS_IT}`), [ASKED, ['Your answer', WORDS]]],
   ['answers with an option\'s letter', OWNER_QUESTION, 'answer', 'B', previewed(`B ${ANSWERS_IT}: B. Send them by post.`), [ASKED, ['Your answer', 'B. Send them by post.']]],
   ['answers where the team recommends nothing', target({ recommends: false }), 'answer', WORDS, previewed(`${WORDS} ${ANSWERS_IT}`), [['Your answer', WORDS]]],

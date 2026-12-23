@@ -27,7 +27,7 @@ const WORDLESS_CHOICES: readonly ReplyChoice[] = ['approve', 'ok'];  // owner/fo
 const VERDICT_OWN: readonly [VerdictChoice, VerdictChoice] = ['no', 'clarify'];
 const ANSWER_OWN: readonly [AnswerChoice, AnswerChoice] = ['answer', 'partial'];
 const LIST_SEPARATOR = ', ';
-const NOTHING_SAID: CliPreview = { statement: '', answer: '', files: [], source: '' };
+const NOTHING_SAID: CliPreview = { statement: '', answer: '', bottom_line: '', files: [], source: '' };
 // The type names the old Waiting page used: the words are the screen's, the types the API's.
 const TYPE_LABELS: Readonly<Record<ReplyTargetReply['type'], string>> = {
   escalation: 'Escalation', 'held-default': 'Held default', 'lead-answer': 'Lead answer', 'owner-question': 'Owner question',
@@ -74,6 +74,7 @@ export function shownRows(target: ReplyTargetReply, choice: ReplyChoice, words: 
   return withValue([
     { name: 'You decide on', value: target.recommends ? target.bound_text : '' },
     { name: ANSWER_ROW_NAMES[choice], value: WORDLESS_ANSWERS[choice] ?? option ?? words },
+    { name: 'In short', value: result.preview?.bottom_line ?? '' },
     { name: 'Releases', value: result.released.join(LIST_SEPARATOR) },
     { name: 'Answers', value: result.answered.join(LIST_SEPARATOR) },
   ]);

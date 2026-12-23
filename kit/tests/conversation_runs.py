@@ -401,6 +401,22 @@ def run_owner_call(
     return reply_of(finished)
 
 
+def run_owner_answer(project: Path, environ: Mapping[str, str], *tokens: str, path_first: Path | None = None) -> Converse:
+    """An answer or a verdict as the page sends one: previewed, then written with the digest of what that preview showed."""
+    previewed = run_owner_call(project, environ, *tokens, dry_run=True)
+    return run_owner_call(project, environ, *tokens, shown_flag(previewed), path_first=path_first)
+
+
+def shown_flag(previewed: Converse) -> str:
+    """The digest the page sends back, worked out here so a test does not use the code that is under test."""
+    preview = previewed.answer.get("preview") or {}
+    shown = {
+        "answer": preview.get("answer", ""), "answered": previewed.answer.get("answered", []), "bottom_line": preview.get("bottom_line", ""),
+        "released": previewed.answer.get("released", []), "statement": preview.get("statement", ""),
+    }
+    return f"--shown-sha256={hashlib.sha256(json.dumps(shown, separators=(',', ':')).encode()).hexdigest()}"
+
+
 def shown_tag(item: str) -> str:
     """The tag the page sends for an item it showed, worked out here so a test does not use the code that is under test."""
     return "t" + hashlib.sha256(item.encode()).hexdigest()[:8]

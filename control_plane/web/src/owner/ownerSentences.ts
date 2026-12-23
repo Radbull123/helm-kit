@@ -22,9 +22,7 @@ const NOTHING_WRITTEN_LINE = 'Nothing was written.';
 const MAY_BE_WRITTEN_MARK = 'may be written';
 // Reasons that already say what became of the write, or that nobody can know it: the page adds no claim of its own to them.
 const SAYS_WHAT_BECAME = [MAY_BE_WRITTEN_MARK, 'nothing was written', 'nothing is known', 'did not finish in time'];
-// How the CLI says that the text the owner replies to is not the one his page showed. Its own words name two tags and ask for a reload,
-// which would drop what he typed.
-const TEXT_CHANGED_MARK = 'changed after the page showed it: you saw';
+// Said when the CLI refuses a reply as stale: its own words name tags, or ask for a reload, which would drop what the owner typed.
 const TEXT_CHANGED_LINE = 'The text you reply to changed after this page was opened, so nothing was written. '
   + 'Send your reply again: you see the new text before anything is recorded.';
 export const NO_ANSWER_LINE = "The Control Plane did not answer, so nothing is known about this attempt. Open this item's page to see its state.";
@@ -65,7 +63,6 @@ function gateSentences(ownerOrigin: string): Readonly<Record<GateReason, string>
 }
 
 function cliSentence(reason: string): string {
-  if (reason.includes(TEXT_CHANGED_MARK)) return TEXT_CHANGED_LINE;
   const sentence = reason === '' || /[.!?]$/.test(reason) ? reason : `${reason}.`;
   return SAYS_WHAT_BECAME.some((mark) => reason.includes(mark)) ? sentence : `${sentence} ${NOTHING_WRITTEN_LINE}`.trim();
 }
@@ -74,7 +71,7 @@ function cliSentence(reason: string): string {
 export function refusalSentence(problem: ApiProblem, ownerOrigin: string): string {
   if (problem.kind === 'server-down') return NO_ANSWER_LINE;
   if (problem.kind !== 'refused' || problem.reason === undefined) return problemSentence(problem);
-  if (problem.reason === 'cli') return cliSentence(problem.detail ?? '');
+  if (problem.reason === 'cli') return problem.refusal === 'stale' ? TEXT_CHANGED_LINE : cliSentence(problem.detail ?? '');
   if (CHAT_REASON_SET.has(problem.reason)) return problem.detail ?? problemSentence(problem);
   const sentences: Readonly<Record<string, string>> = gateSentences(ownerOrigin);
   const known = Object.hasOwn(sentences, problem.reason) ? sentences[problem.reason] : undefined;

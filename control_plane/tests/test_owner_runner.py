@@ -21,6 +21,7 @@ import pytest
 from control_plane.tests.control_plane_runs import CLI_PROOF_CONTRACT_LABEL, MEMORY_FOLDER, TEST_OWNER_KEY, control_plane_project
 from control_plane.tests.loop_runs import SlowCli, eventually, in_own_loop, is_running
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, SHOWN_TAG, VERDICT_ON
+from control_plane.tests.owner_runs import run_as_shown
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.forms import AnswerAction, CommentAction, StatusAction, VerdictAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
@@ -216,7 +217,7 @@ def test_cli_runner__when_the_real_cli_rejects_a_decision_with_hostile_words__th
     asked = VerdictAction(kind="verdict", decision_id=VERDICT_ON, verdict="no", rec_tag=UNKNOWN_TAG, words=REAL_CLI_WORDS)
     preview = in_own_loop(runner.run(asked, dry_run=True))  # the CLI refuses the stale tag and names the tag the bound text has now
 
-    result = in_own_loop(runner.run(asked.model_copy(update={"rec_tag": preview.current_rec_tag}), dry_run=False))
+    result = run_as_shown(runner, asked.model_copy(update={"rec_tag": preview.current_rec_tag}))
 
     assert (preview.status, preview.current_rec_tag) == ("refused", SHOWN_TAG)
 

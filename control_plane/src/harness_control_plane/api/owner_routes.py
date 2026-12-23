@@ -63,12 +63,12 @@ def session_reply(owner_gate: OwnerGate, session: OwnerSession | None) -> OwnerS
 
 
 def cli_refusal(result: CliResult) -> Response:
-    """A refusal of `harness owner`: its own reason, as it wrote it, is the detail; the screen decides what to add to it, or to say in its place."""
-    return problem_response(HTTP_CONFLICT, reason=CLI_REFUSED, detail=result.reason)
+    """A refusal of `harness owner`: its own reason, as it wrote it, is the detail, and its kind tells the screen what to add to it, or to say in its place."""
+    return problem_response(HTTP_CONFLICT, reason=CLI_REFUSED, detail=result.reason, refusal=result.refusal)
 
 
 def change_refusal(result: CliResult) -> Response:
-    """A refused change also names its kind and, for a status change, the feature's status as the CLI read it, so the page never parses the reason."""
+    """A refused change also names, for a status change, the feature's status as the CLI read it, so the page never parses the reason."""
     return problem_response(HTTP_CONFLICT, reason=CLI_REFUSED, detail=result.reason, refusal=result.refusal, current_status=result.current_status)
 
 
