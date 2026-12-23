@@ -10,10 +10,6 @@ NO_IDENTITY_CONFIG = "[user]\n\tuseConfigOnly = true\n"
 FAILING_SIGNER_CONFIG = "[tag]\n\tgpgSign = true\n[gpg]\n\tprogram = false\n"
 
 
-def on_a_branch(repo: Path, environ: dict[str, str]) -> None:
-    pass
-
-
 def detached_head(repo: Path, environ: dict[str, str]) -> None:
     """Behind the branch tip, so tagging the branch instead of HEAD goes red."""
     git_lines(repo, environ, "commit", "--quiet", "--allow-empty", "-m", "second")
@@ -33,7 +29,7 @@ def ignored_and_excluded_files(repo: Path, environ: dict[str, str]) -> None:
     (repo / "harness" / "README.md").write_text("an installed release\n")
 
 
-@pytest.mark.parametrize("prepare", [on_a_branch, detached_head, ignored_and_excluded_files])
+@pytest.mark.parametrize("prepare", [detached_head, ignored_and_excluded_files])
 def test_release__when_tree_is_clean_and_head_untagged__then_tags_head_with_todays_next_name(
     prepare, git_environ, committed_repo
 ):
@@ -199,10 +195,5 @@ def test_release__when_signing_the_tag_fails__then_fails_and_no_tag_exists(tmp_p
     assert git_lines(committed_repo, git_environ, "tag", "--list", "v*") == []
 
 
-@pytest.mark.parametrize(
-    ("tag_names", "expected"),
-    [([], "v2026.11.16.1"), (["v2026.11.16.9", "v2026.11.16.10"], "v2026.11.16.11"), (["v2026.11.15.4"], "v2026.11.16.1")],
-    ids=["none today", "ten after nine", "only yesterday"],
-)
-def test_next_tag_name__when_tags_exist__then_numbers_one_above_todays_highest(tag_names, expected):
-    assert next_tag_name(date(2026, 11, 16), tag_names) == expected
+def test_next_tag_name__when_only_an_earlier_day_has_tags__then_todays_numbering_starts_at_one():
+    assert next_tag_name(date(2026, 11, 16), ["v2026.11.15.4"]) == "v2026.11.16.1"

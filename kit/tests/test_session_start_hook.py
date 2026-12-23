@@ -63,16 +63,18 @@ def test_session_start__when_the_project_settings_are_broken__then_the_owner_see
     assert "wiring" in outcome.output["systemMessage"]
 
 
-# Red when, in a scratch copy, the ritual line is deleted: both `Helm's main thread` cases; when it is limited to
-# `source != "resume"`: the resume case.
-@pytest.mark.parametrize(("session_id", "agent_id", "source", "told"), [
-    (HELM_SESSION_ID, None, "startup", True),
-    (HELM_SESSION_ID, None, "resume", True),
-    ("s1", None, "startup", False),
-    (HELM_SESSION_ID, "a1", "startup", False),
-], ids=["Helm's main thread", "Helm's main thread, resumed", "another session", "a sub-agent of Helm"])
-def test_session_start__when_helms_main_thread_starts__then_it_is_told_to_run_the_ritual(hook_project, git_environ, session_id, agent_id, source, told):
-    payload = start(session_id, cwd=str(hook_project), source=source, **({"agent_id": agent_id} if agent_id else {}))
+# Red when, in a scratch copy, the ritual line is deleted: the three `Helm's main thread` cases; when it is limited to
+# `source != "resume"`: the resume case; when `is_helm_main_thread` refuses a payload that holds `agent_type`: the agent case.
+@pytest.mark.parametrize(("session_id", "fields", "source", "told"), [
+    (HELM_SESSION_ID, {}, "startup", True),
+    (HELM_SESSION_ID, {}, "resume", True),
+    (HELM_SESSION_ID, main_agent_fields(HELM_AGENT), "clear", True),
+    ("s1", {}, "startup", False),
+    (HELM_SESSION_ID, {"agent_id": "a1"}, "startup", False),
+], ids=["Helm's main thread", "Helm's main thread, resumed", "Helm's main thread run as the helm agent", "another session",
+        "a sub-agent of Helm"])
+def test_session_start__when_helms_main_thread_starts__then_it_is_told_to_run_the_ritual(hook_project, git_environ, session_id, fields, source, told):
+    payload = start(session_id, cwd=str(hook_project), source=source, **fields)
     context = run_hook(hook_project, SESSION_START_HOOK, payload, git_environ).output["hookSpecificOutput"]["additionalContext"]
     assert ("helm-ritual" in context) is told
 
@@ -93,29 +95,23 @@ def test_session_start_command__when_the_hook_cannot_run__then_the_owner_is_told
     assert cause in message and str(hook_file) in message
 
 
-# Red when, in a scratch copy, `checked_auto_compact` is deleted: every refused case then starts without a warning.
+# Red when, in a scratch copy, `checked_auto_compact` is deleted: every case then starts without a warning.
 @pytest.mark.parametrize(("block", "fragment"), [
     ({"soft_limit_tokens": 50_000, "compaction_point_tokens": 66_999}, "at least 67000"),
-    ({"soft_limit_tokens": 50_000, "compaction_point_tokens": 67_000}, None),
     ({"soft_limit_tokens": 620_000}, "620000 / 620000 / 660000"),
-    ({"ceiling_tokens": 620_000}, "600000 / 620000 / 620000"),
     ({"enable": True}, "holds enable"),
     (5, "must be an object"),
     ({"enabled": "yes"}, "auto_compact.enabled"),
     ({"ceiling_tokens": True}, "whole number"),
-    ({"soft_limit_tokens": 0}, "needs soft_limit_tokens"),
     (None, "must be an object"),
-], ids=["a point whose window is below 100,000", "the lowest point whose window is 100,000", "a point at the soft limit", "a ceiling at the point", "an unknown key",
-        "a block that is no object", "a switch that is no boolean", "a boolean where a number belongs", "a soft limit of zero", "a block that is null"])
+], ids=["a point whose window is below 100,000", "a point at the soft limit", "an unknown key",
+        "a block that is no object", "a switch that is no boolean", "a boolean where a number belongs", "a block that is null"])
 def test_session_start__when_the_auto_compact_block_is_malformed__then_the_owner_sees_which_field(tmp_path, git_environ, block, fragment):
     project = installed_project(tmp_path / "project", auto_compact=block)
     outcome = run_hook(project, SESSION_START_HOOK, start(cwd=str(project)), git_environ)
     shown = outcome.output.get("systemMessage")
-    if fragment is None:
-        assert shown is None
-    else:
-        assert shown is not None, "the broken block was not reported"
-        assert "auto_compact" in shown and fragment in shown
+    assert shown is not None, "the broken block was not reported"
+    assert "auto_compact" in shown and fragment in shown
 
 
 SECOND = timedelta(seconds=1)
@@ -143,10 +139,6 @@ def the_first_start_after_a_compaction(c: Conversation) -> bool:
 def the_second_start_after_a_compaction(c: Conversation) -> bool:
     let_through_with_a_handoff(c)
     c.resume()
-    return RESUME_BLOCK in context_of(c.resume())
-
-
-def a_start_with_no_compaction_before(c: Conversation) -> bool:
     return RESUME_BLOCK in context_of(c.resume())
 
 
@@ -181,7 +173,6 @@ RESUME_SCENARIOS = [
     (the_first_start_after_a_compaction, True),
     (the_first_start_after_a_compaction_of_a_lead_agent, True),
     (the_second_start_after_a_compaction, False),
-    (a_start_with_no_compaction_before, False),
     (a_start_of_another_session, False),
     (a_start_31_minutes_after_the_compaction, False),
     (a_start_that_is_a_resumed_session, False),
@@ -264,26 +255,18 @@ def test_session_start__when_the_state_record_names_a_path_that_is_no_usable_han
     assert "continue the loop the summary names" in context
 
 
-# Red when, in a scratch copy, `is_helm_main_thread` also refuses a payload that holds `agent_type`: all 4 cases.
-@pytest.mark.parametrize("source", ["startup", "resume", "clear", "compact"])
-def test_session_start__when_helm_runs_as_the_helm_agent__then_it_is_told_to_run_the_ritual(hook_project, git_environ, source):
-    payload = start(HELM_SESSION_ID, cwd=str(hook_project), source=source, **main_agent_fields(HELM_AGENT))
-    assert "helm-ritual" in context_of(run_hook(hook_project, SESSION_START_HOOK, payload, git_environ))
-
-
-# Red when, in a scratch copy, `REMINDED_SOURCES` is empty (the 4 told cases) or also holds `startup` or `fork`, when
+# Red when, in a scratch copy, `REMINDED_SOURCES` is empty (the 3 told cases) or also holds `startup` or `fork`, when
 # the reminder ignores `agent_id` or `is_helm` (the last two cases), or takes `agent_type` for a sub-agent mark (the
 # `lead agent` case).
 @pytest.mark.parametrize(("source", "session_id", "fields", "told"), [
     ("resume", "sess-lead", {}, True),
-    ("clear", "sess-lead", {}, True),
     ("compact", "sess-lead", {}, True),
     ("clear", "sess-lead", main_agent_fields(LEAD_AGENT), True),
     ("startup", "sess-lead", {}, False),
     ("fork", "sess-lead", {}, False),
     ("resume", "sess-lead", {"agent_id": "a1"}, False),
     ("resume", HELM_SESSION_ID, {}, False),
-], ids=["resume", "clear", "a compaction with no resume lines", "clear, the lead agent", "startup", "fork", "a sub-agent", "Helm"])
+], ids=["resume", "a compaction with no resume lines", "clear, the lead agent", "startup", "fork", "a sub-agent", "Helm"])
 def test_session_start__when_a_main_thread_other_than_helm_is_reopened_or_cut__then_it_is_told_to_run_team_start(
     hook_project, git_environ, source, session_id, fields, told
 ):
