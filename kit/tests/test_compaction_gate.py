@@ -122,6 +122,15 @@ def first_cycles_handoff_in_the_second_cycle(c: Conversation) -> Scenario:
     return c.compact(), Expected(2, None)
 
 
+def same_file_edited_after_the_second_crossing(c: Conversation) -> Scenario:
+    first = c.context(630_000, 50)
+    c.handoff(first + 5 * SECOND)
+    c.context(30_000, 40)
+    second = c.context(640_000, 30)
+    c.handoff(second + SECOND)
+    return c.compact(), Expected(0, "handoff")
+
+
 def one_token_under_the_ceiling(c: Conversation) -> Scenario:
     c.context(659_999, 30)
     return c.compact(), Expected(2, None)
@@ -174,6 +183,7 @@ SCENARIOS = [
     handoff_that_names_the_session_only_after_its_first_line,
     a_transcript_whose_last_line_is_cut_off,
     first_cycles_handoff_in_the_second_cycle,
+    same_file_edited_after_the_second_crossing,
     one_token_under_the_ceiling,
     at_the_ceiling,
     a_counting_handoff_at_the_ceiling,

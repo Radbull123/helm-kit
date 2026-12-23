@@ -351,11 +351,7 @@ def edit_the_gate_group(project: Path, **changes: object) -> None:
 def whose_gate_timeout_the_owner_edited(project, kit, environ) -> Applied:
     installed_with_the_default_point(project, kit, environ)
     edit_the_gate_group(project, timeout=60)
-    applied = apply_the_project_file(project, kit, environ)
-    # The refusal names the gate file and where the written group is, so the owner can put it back.
-    for fragment in ("harness/hooks/compaction_gate.py", ".harness/install.json", "harness/kit/wiring.template.json"):
-        assert fragment in applied.outcome.text, applied.outcome.text
-    return applied
+    return apply_the_project_file(project, kit, environ)
 
 
 def whose_gate_command_the_owner_edited(project, kit, environ) -> Applied:
@@ -390,6 +386,8 @@ def edited_gate_unit() -> UnitState:
     return written_unit(DEFAULT_WINDOW)._replace(gate_wired=False)
 
 
+# What the refusal of an edited gate group names, so the owner can put it back: the gate, and where the written group is.
+EDITED_GATE_NAMES = ("harness/hooks/compaction_gate.py", ".harness/install.json", "harness/kit/wiring.template.json")
 APPLY_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], Applied], int, str, UnitState, bool]] = [
     (switched_off, 0, "auto-compact off", NO_UNIT, False),
     (switched_on_again, 0, "auto-compact on", written_unit(DEFAULT_WINDOW), False),
@@ -419,6 +417,8 @@ def test_upgrade__when_the_release_is_the_installed_one__then_the_project_file_s
     applied = scenario(host_project, released_kit, install_environ)
     assert applied.outcome.exit_code == exit_code, applied.outcome.text
     assert said in applied.outcome.text
+    if said == "is not the group the kit wrote":
+        assert [name for name in EDITED_GATE_NAMES if name not in applied.outcome.text] == [], applied.outcome.text
     if said == "is already at":  # a run that applied nothing does not say the project file was applied
         assert ".harness/project.json applied" not in applied.outcome.text
     assert (applied.state, applied.files_kept) == (state, files_kept)

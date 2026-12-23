@@ -68,7 +68,7 @@ def test_session_start__when_the_project_settings_are_broken__then_the_owner_see
 @pytest.mark.parametrize(("session_id", "fields", "source", "told"), [
     (HELM_SESSION_ID, {}, "startup", True),
     (HELM_SESSION_ID, {}, "resume", True),
-    (HELM_SESSION_ID, main_agent_fields(HELM_AGENT), "clear", True),
+    (HELM_SESSION_ID, main_agent_fields(HELM_AGENT), "startup", True),
     ("s1", {}, "startup", False),
     (HELM_SESSION_ID, {"agent_id": "a1"}, "startup", False),
 ], ids=["Helm's main thread", "Helm's main thread, resumed", "Helm's main thread run as the helm agent", "another session",

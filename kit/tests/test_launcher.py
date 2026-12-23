@@ -176,7 +176,7 @@ def test_launcher__when_its_environment_is_an_older_python__then_todays_version_
     assert ran.stdout == ""
 
 
-def environment_python_starts_another_python(tmp_path: Path, clone: Path) -> tuple[Path | str, dict[str, str]]:
+def environment_python_starts_another_python(tmp_path: Path, clone: Path) -> str:
     """No marker from outside: the launcher's own marker has to be what stops the second restart."""
     (clone / ENVIRONMENT / "bin").mkdir(parents=True)
     (clone / ENVIRONMENT / "pyvenv.cfg").write_text(CURRENT_VERSION_FILE)
@@ -191,14 +191,14 @@ def environment_python_starts_another_python(tmp_path: Path, clone: Path) -> tup
         )
     )
     wrapper.chmod(EXECUTABLE_MODE)
-    return sys.executable, {}
+    return sys.executable
 
 
 def test_launcher__when_it_was_already_restarted__then_it_refuses_instead_of_restarting_again(tmp_path):
     clone = make_clone(tmp_path)
-    python, extra = environment_python_starts_another_python(tmp_path, clone)
+    python = environment_python_starts_another_python(tmp_path, clone)
 
-    ran = start(tmp_path, clone, python, **extra)
+    ran = start(tmp_path, clone, python)
 
     assert ran.exit_code == EXIT_REFUSED
     assert ran.stdout == ""

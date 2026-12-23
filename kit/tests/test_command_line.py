@@ -1,21 +1,29 @@
-"""What `complete` makes of the flags `parse` read: a list option's empty entries and the owner's one spelling."""
+"""The command line's seam: what `parse` learns from the flags, and what `complete` then makes of them.
+
+`parse` calls pydantic-settings' command-line source directly, which the library documents for another use. What it
+returns is observed behaviour, so this file is where an upgrade of the library shows up first.
+"""
 
 from __future__ import annotations
 
 import pytest
 from pydantic import ValidationError
 
-from helm_kit.command_line import complete, parse
+from helm_kit.command_line import GivenFlags, complete, parse
 from helm_kit.commands import CommandLine
+
+
+def test_parse__when_one_option_is_given__then_only_it_is_answered():
+    assert parse(["install", "--owner", "human:a"]) == GivenFlags(command="install", given={"owner": "human:a"})
 
 
 @pytest.mark.parametrize(
     ("options", "profile", "module"),
     [
-        (["--profile", "~/p", "--module", "a=B,,c=D"], ["~/p"], ["a=B", "c=D"]),
+        (["--profile", "~/a,,~/b,", "--module", "a=B,,c=D"], ["~/a", "~/b"], ["a=B", "c=D"]),
         (["--profile", ""], ["~/.claude"], []),
     ],
-    ids=["an empty entry between two modules", "an empty profile alone, so the default is taken"],
+    ids=["empty entries among two profiles and two modules", "an empty profile alone, so the default is taken"],
 )
 def test_complete__when_a_list_option_has_an_empty_entry__then_only_the_real_entries_are_kept(
     options, profile, module
