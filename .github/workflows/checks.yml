@@ -1,0 +1,133 @@
+# The checks a commit must pass, held in one place and started in two ways: release.yml calls them on the commit pushed
+# to main, and the pipeliner starts them on a PR's head merged with main before it merges the PR. Nothing is published
+# from here.
+name: checks
+
+# The pipeliner compares this title with the PR's present head and main's newest commit, so the shas stand whole.
+run-name: "PR #${{ inputs.pr }} ${{ inputs.head }} on main ${{ inputs.main }}"
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: The PR's number
+        required: true
+      head:
+        description: The PR's present head, the whole sha
+        required: true
+      main:
+        description: The commit of main to merge it with, the whole sha
+        required: true
+
+# This file runs a PR's code, so it can only read, and it names no secret.
+permissions:
+  contents: read
+
+# A run started by hand runs on main's ref, so a cache saved here would be restored by later runs on main. GitHub
+# enforces this for the whole job, the PR's own code included.
+cache-mode: none
+
+# A new run for a PR cancels that PR's older one. A release's call names no PR and gets a group of its own, so it
+# cancels nothing; release.yml's own group decides what cancels it.
+concurrency:
+  group: pr-checks-${{ inputs.pr || github.run_id }}
+  cancel-in-progress: true
+
+# release.yml names the same uv for its `release` job, because a called workflow does not get its caller's env; the
+# comment there says what else moves with it.
+env:
+  PINNED_UV_VERSION: "0.13.8"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    # About ten minutes when nothing hangs.
+    timeout-minutes: 30
+    steps:
+      - name: Check out with every tag
+        uses: actions/checkout@v4
+        with:
+          # Full history and every tag.
+          fetch-depth: 0
+          # No step here pushes, and the PR's code must not find a token in .git/config.
+          persist-credentials: false
+
+      # Every refusal stands before any code of the PR can run. The merge is committed, on this runner only, because a
+      # test installs from HEAD. The inputs come through env, so none of them can become part of the script.
+      - name: Merge the PR's head with main
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.head }}
+          MAIN_SHA: ${{ inputs.main }}
+        run: |
+          refuse() { echo "::error::$1"; exit 1; }
+          [[ "$PR" =~ ^[0-9]+$ ]] || refuse "pr must be a PR's number"
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || refuse "head must be a whole sha, 40 lowercase hex"
+          [[ "$MAIN_SHA" =~ ^[0-9a-f]{40}$ ]] || refuse "main must be a whole sha, 40 lowercase hex"
+          git fetch --no-tags origin "refs/pull/$PR/head"
+          [ "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA" ] || refuse "$HEAD_SHA is not the present head of PR #$PR"
+          git merge-base --is-ancestor "$MAIN_SHA" origin/main || refuse "$MAIN_SHA is not on main"
+          git checkout --detach "$HEAD_SHA"
+          git -c user.name=ci -c user.email=ci@example.invalid merge --no-edit "$MAIN_SHA"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: ${{ env.PINNED_UV_VERSION }}
+          enable-cache: false
+
+      # .python-version pins the interpreter and uv honours it. default-groups leaves dev (pytest) out, so dev is named;
+      # media (speech-to-text) is needed by no test and stays out. --locked fails when uv.lock disagrees with
+      # pyproject.toml.
+      - name: Sync the default groups and dev
+        run: uv sync --locked --group dev
+
+      # The e2e test's browser, of the version uv.lock pins; --with-deps installs its system libraries on ubuntu. It runs headless.
+      - name: Install the Playwright browser
+        run: uv run playwright install --with-deps chromium
+
+      # The front end's tests run real npm and real Vite; Node 22 is inside the engines.
+      # jsdom 30.1.3 needs ^22.22.2; setup-node matches both its cache and its download against this range, so the
+      # job gets a Node 22 at or above 22.22.2 or fails here. control_plane/web/Dockerfile's node tag stays inside this
+      # range; whoever moves one moves the other.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ">=22.22.2 <23"
+
+      # Dev included: the suite's front_end tests need the packages a developer has. No install script runs.
+      - name: Install the front end's packages
+        working-directory: control_plane/web
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # A types file the back end no longer produces fails here, before `./helm-kit release` can ship it.
+      - name: Regenerate the API types and require no change
+        working-directory: control_plane/web
+        run: uv run --locked npm run types && git diff --exit-code -- src/api/types.gen.ts
+
+      # A type error in the front end fails here, before `./helm-kit release`.
+      - name: Type-check the front end
+        working-directory: control_plane/web
+        run: npm run typecheck
+
+      # A lint error (raw HTML in a template among them) fails here, before `./helm-kit release`.
+      - name: Lint the front end
+        working-directory: control_plane/web
+        run: npm run lint
+
+      # A failing Vitest test fails here, before `./helm-kit release`; front_end and e2e run in the pytest step below.
+      - name: Run the front end's unit tests
+        working-directory: control_plane/web
+        run: npm test
+
+      # Both images build before anything can be released; nothing starts.
+      - name: Build the Control Plane's images
+        run: |
+          HELM_PROJECT=/unused HELM_MEMORY=/unused/memory HELM_STATE=/unused/state HELM_USER="$(id -u):$(id -g)" \
+            HELM_WEB_PORT=18766 HELM_API_PORT=18767 HELM_GIT_NAME=ci HELM_GIT_EMAIL=ci@example.invalid \
+            docker compose --project-name helm-cp-ci --file control_plane/compose.yaml build
+
+      - name: Run the free tests
+        run: uv run pytest -m "not live and not docker"
