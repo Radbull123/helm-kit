@@ -531,19 +531,27 @@ test.each([[NO, 'no'], [NARROW, 'clarify']])('ownerReply__when_the_words_for_%s_
   expect(sentTo(sent, PREVIEWS)).toEqual([{ kind: 'verdict', decision_id: DECISION_ID, verdict, rec_tag: SHOWN_TAG, words: WORDS, csrf: CSRF }]);
 });
 
-test.each<[string, readonly string[]]>([
-  ['its button is pressed again', [NO]],
-  ['the owner steps back from the confirm', ['Preview', 'Back']],
-])('ownerReply__when_the_compact_words_box_closes_because_%s__then_it_opens_again_with_the_same_words', async (_case, closing) => {
+test('ownerReply__when_the_compact_words_box_is_closed_by_its_button__then_it_opens_again_with_the_same_words', async () => {
   const { form } = await openCompactForm();
   await press(form, NO);
   await form.get('textarea').setValue(WORDS);
 
-  await press(form, ...closing);
+  await press(form, NO);
   expect(form.find('textarea').exists()).toBe(false);
   await press(form, NARROW);
 
   expect(form.get('textarea').element.value).toBe(WORDS);
+});
+
+test('ownerReply__when_the_owner_steps_back_from_a_compact_confirm__then_the_box_he_typed_in_stands_open_with_his_words', async () => {
+  const { form } = await openCompactForm();
+  await press(form, NARROW);
+  await form.get('textarea').setValue(WORDS);
+
+  await press(form, 'Preview', 'Back');
+
+  expect([form.find('[aria-expanded="true"]').exists() && form.get('[aria-expanded="true"]').text(), form.findAll('textarea').map((box) => box.element.value)])
+    .toEqual([NARROW, [WORDS]]);
 });
 
 test.each<[string, ScriptedReply, ScriptedReply, readonly string[], string, readonly string[], readonly string[]]>([
@@ -564,7 +572,7 @@ test.each<[string, ScriptedReply, ScriptedReply, readonly string[], string, read
 
 test.each<[string, ScriptedReply, ScriptedReply, readonly string[], readonly string[]]>([
   ['its preview', TEXT_CHANGED, WRITTEN, ['Preview'], ['Preview']],
-  ['its write', PREVIEWED, TEXT_CHANGED, ['Preview', 'Record it'], ['Preview again', NO, 'Preview']],
+  ['its write', PREVIEWED, TEXT_CHANGED, ['Preview', 'Record it'], ['Preview again', 'Preview']],
 ])('ownerReply__when_%s_is_refused_because_the_text_changed__then_the_next_preview_binds_to_the_new_text_with_the_same_words', async (_case, previewed, answer, refused, again) => {
   const { form, sent, scripted } = await openCompactForm(previewed, answer);
   await press(form, NO);
@@ -618,6 +626,7 @@ test('ownerReply__when_the_owner_answers_in_his_own_words__then_the_box_opens_on
   const leftOpen = form.find('textarea').exists();
   await press(form, OWN_WORDS);
 
+  expect(form.text()).not.toContain('What you typed');
   expect([openedByItself, leftOpen, form.get('textarea').element.value]).toEqual([false, false, WORDS]);
 });
 

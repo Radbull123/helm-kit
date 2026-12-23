@@ -24,7 +24,7 @@ import {
   ANSWER_WORDS, CHOICE_LABELS, CLOSED_LINES, isCliRefusal, OWN_WORDS_BUTTON, OWN_WORDS_LABEL, readOnlyLine, refusalSentence, replyOutcome, VERDICT_WORDS, type ReplyOutcome,
 } from './ownerSentences';
 import {
-  actionFields, previewRows, replyOffer, resultRows, shownRows, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice,
+  actionFields, previewRows, replyOffer, resultRows, shownRows, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice, type VerdictChoice,
 } from './replyOffer';
 import VerdictButtons from './VerdictButtons.vue';
 
@@ -68,6 +68,7 @@ const ownerReadProblem = computed(() => unlessFrameSays(ownerReadFailure.value, 
 const step = ref<Step>({ name: 'compose' });
 const ownWords = ref('');
 const writing = ref(false);
+const openedVerdict = ref<VerdictChoice>();  // the digest card's open words box
 const refusal = ref<string>();
 const sending = ref(false);
 // A target read refused for an ended login makes every part read the login again, as a refused post does.
@@ -203,7 +204,7 @@ function backToCompose(): void {
     </template>
     <Note v-else-if="offer && !offer.open">{{ CLOSED_LINES[offer.reason] }}</Note>
     <template v-else-if="compact && offer?.open">
-      <VerdictButtons v-model="ownWords" :sending="sending" @choose="previewChoice" />
+      <VerdictButtons v-model="ownWords" v-model:opened="openedVerdict" :sending="sending" @choose="previewChoice" />
       <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
     </template>
     <template v-else-if="target && offer?.open">
