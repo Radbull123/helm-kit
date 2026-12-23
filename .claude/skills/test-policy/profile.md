@@ -75,5 +75,5 @@ carve-out and this paragraph says which.
 
 ## Exemplar
 
-`kit/tests/test_resolve.py` — pure decision paths no live case can reach, one behaviour per test, the
-whole value compared rather than one field.
+`kit/tests/test_classifier_cli.py` — it enters by the command, only the model call is scripted, one
+behaviour per test, and the whole answer is compared rather than one field.
