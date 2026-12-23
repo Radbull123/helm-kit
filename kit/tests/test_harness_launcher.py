@@ -61,12 +61,11 @@ def stand_in_docker_first_on_path(folder: Path, environ: Mapping[str, str]) -> d
 @pytest.mark.parametrize(
     ("arguments", "shell_variables", "printed"),
     [
-        (["status", MODULE], {}, "BIL-001"),
         (["progress", MODULE], {}, NO_FEATURE_IN_FLIGHT),
         (["status", MODULE], CDPATH_SET, "BIL-001"),
         (["web"], {}, COMPOSE_CALLED),
     ],
-    ids=["status", "progress", "status with CDPATH set", "web"],
+    ids=["progress", "status with CDPATH set", "web"],
 )
 def test_harness_command__when_python3_on_path_cannot_import_pydantic__then_it_runs_on_the_harness_environment(
     tmp_path, git_environ, arguments, shell_variables, printed

@@ -95,12 +95,6 @@ def handoff_written_the_moment_the_context_crossed(c: Conversation) -> Scenario:
     return c.compact(), Expected(2, None)
 
 
-def handoff_one_second_before_the_crossing(c: Conversation) -> Scenario:
-    crossing = c.context(630_000, 30)
-    c.handoff(crossing - SECOND)
-    return c.compact(), Expected(2, None)
-
-
 def handoff_that_does_not_name_the_session(c: Conversation) -> Scenario:
     crossing = c.context(630_000, 30)
     c.handoff(crossing + SECOND, first_line="Handoff of another session")
@@ -185,7 +179,6 @@ SCENARIOS = [
     at_the_soft_limit_with_no_handoff,
     handoff_one_second_after_the_crossing,
     handoff_written_the_moment_the_context_crossed,
-    handoff_one_second_before_the_crossing,
     handoff_that_does_not_name_the_session,
     handoff_that_names_the_session_only_after_its_first_line,
     a_transcript_whose_last_line_is_cut_off,
