@@ -71,7 +71,7 @@ The paths inside `<project>`:
 | `<project>/.harness/install.json` | The list of what the kit wrote. Upgrade and uninstall use it. |
 | `<project>/.claude/settings.local.json` or `.claude/settings.json` | The one file `--scope` chose: the Helm plugin's marketplace and `enabledPlugins` entries, the guard hooks as commands naming `harness/hooks/*.py`, and the permission `ask` rules in `permissions.ask`. A release that ships the auto-compact unit also writes two top-level keys, `autoCompactWindow` and `precomputeCompactionEnabled`, and the PreCompact gate hook; the kit never writes through a value it did not write. |
 | `<project>/.claude/settings.local.json` | The kit's hook entries, added to the entries that were there. |
-| `<project>/.claude/rules/helm-kit.md` | Helm's rules, a copy of the release's `core/rules/helm-kit.md`. Claude Code loads it by itself into every session started in the project and its sub-agents, except the built-in Explore, Plan and `web-fetch`. Your own files in that folder are never touched. |
+| `<project>/.claude/rules/helm-kit.md` | Helm's rules, a copy of the release's `core/rules/helm-kit.md`. Claude Code loads it by itself into every session started in the project and its sub-agents, except the built-in Explore, Plan and `web-fetch`, and a session opened inside a git worktree. Your own files in that folder are never touched. |
 | `.git/info/exclude` of the host repo | One marked block that hides the paths above. |
 | `<project>/AGENTS.md`, `<project>/.agents/skills/` | Only with `--codex`. |
 

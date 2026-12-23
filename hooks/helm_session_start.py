@@ -1,12 +1,12 @@
 """SessionStart hook, every session and every start source (startup, resume, clear, compact).
 
 Tells the model, in the hook's additionalContext: the session's full id and start source (the Desk and the
-progress-block headings need the full id), a short summary of
-principles.md or "none yet", the open questions in inbox/helm/, and, for Helm's main thread only (its full session
-id in the project's <state>/helm-session-id, no agent_id), a reminder to run the helm-ritual skill. The summaries
-read regular files only (a FIFO or device planted at principles.md, an inbox file or the role file is skipped, so
-it can never hang the session start). Never blocks; input it cannot read and broken project settings are reported in a
-systemMessage the owner sees, because only the owner can fix them. After an automatic compaction the gate let through
+progress-block headings need the full id), a short summary of principles.md or "none yet", the open questions in
+inbox/helm/, and, for Helm's main thread only (its full session id in the project's <state>/helm-session-id, no
+agent_id), a reminder to run the helm-ritual skill. The summaries read regular files only (a FIFO or device planted at
+principles.md, an inbox file or the role file is skipped, so it can never hang the session start). Never blocks; input
+it cannot read and broken project settings are reported in a systemMessage the owner sees, because only the owner can
+fix them. After an automatic compaction the gate let through
 (source `compact`), it also tells the session, once and within compaction_state.FRESH_FOR, to continue its loop from its handoff and to keep it self-paced.
 On a resume, a /clear and a compaction without those lines, it tells a main thread other than Helm's to run team-start again if it leads a module.
 Runs on Python 3.9+.

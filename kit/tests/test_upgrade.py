@@ -474,13 +474,17 @@ def test_status__when_a_project_is_installed__then_it_names_its_release_profile_
     assert f"previous: {FIRST_RELEASE} ({first})" in after
 
 
+# Red when a release that ships no rules file is taken for not applied, and so is wired again at every upgrade.
+@pytest.mark.parametrize("rules", [RULES_TEXT, None], ids=["a release with rules", "a release with none"])
 def test_upgrade__when_the_project_is_already_at_the_newest_release__then_nothing_changes_and_it_says_so(
-    installed_host_project, released_kit, install_environ
+    tmp_path, host_project, install_environ, rules
 ):
-    project = installed_host_project
-    first = commit_of(released_kit, install_environ, FIRST_RELEASE)
+    project, kit = host_project, tmp_path / "one-release-kit"
+    first = tag_release(kit, install_environ, release_files(rules=rules), FIRST_RELEASE)
+    installed = install(project, install_environ, kit, *INSTALL_OPTIONS)
+    assert installed.exit_code == 0, installed.text
     before = project_files(project)
-    outcome = upgrade(project, install_environ, released_kit)
+    outcome = upgrade(project, install_environ, kit)
     assert (outcome.exit_code, outcome.text) == (0, f"{project} is already at {FIRST_RELEASE} ({first})")
     assert project_files(project) == before
 
