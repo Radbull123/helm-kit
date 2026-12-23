@@ -34,7 +34,7 @@ The CLI and intake find `<project>` from the place of their own files. No enviro
 | Escalations | `<memory>/escalations/` | The CLI |
 | Daily digests and their verdicts | `<memory>/digest/` | The CLI |
 | Conversations of the owner's chat, one file each, and `thread.jsonl`, the record's comments | `<memory>/conversations/<record-id>/` | The CLI: a chat for the control plane, through `harness owner converse`; a comment for any session, through `harness thread add`, or for the owner, through `harness owner comment`; a status line with each status change. A guard refuses an agent's direct write. |
-| Module plan | `<memory>/modules/<module>/roadmap.json` | The CLI. A guard refuses a direct write to the fields that the CLI owns. `harness/core/skills/dossier-init/scripts/apply_dossier.py` sets its summary and `done_when`. |
+| Module plan | `<memory>/modules/<module>/roadmap.json` | The CLI. The owner's Approve, Reject and Add on a feature's checklist come from the control plane, through `harness owner checklist`. A guard refuses a direct write to the fields that the CLI owns. `harness/core/skills/dossier-init/scripts/apply_dossier.py` sets its summary and `done_when`. |
 | Evidence records | `<memory>/modules/<module>/evidence/EV-<module>-nnnn.md` | The CLI |
 | Action records | `<memory>/modules/<module>/actions/A-<module>-nnnn.md` | The CLI |
 | Answered-question log | `<memory>/modules/<module>/qa.md` | The CLI |
