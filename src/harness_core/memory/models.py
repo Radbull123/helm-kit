@@ -9,12 +9,13 @@ from pathlib import Path
 from harness_core.memory.frontmatter import render_record, section_text
 
 COMMENT_KIND = "comment"
+CHECKLIST_ACTION = "checklist"
 REC_TAG_NONE = "rec:none"
 REC_TAG_HEX_LENGTH = 8
 REC_TAG_PATTERN = re.compile(rf"rec:[0-9a-f]{{{REC_TAG_HEX_LENGTH}}}")
 STATUS_ACTION = "status"
 CONVERSATION_KIND = "conversation"
-PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION, COMMENT_KIND: COMMENT_KIND}
+PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION, COMMENT_KIND: COMMENT_KIND, CHECKLIST_ACTION: CHECKLIST_ACTION}
 PANE_COMMIT_LABEL = re.compile(rf"[^:]+: (\S+) ({'|'.join(PANE_STEP_KINDS)})\b")
 
 
@@ -74,13 +75,13 @@ class PaneCommit:
 
 def is_pane_commit(subject: str, rec_tag: str) -> bool:
     """A CLI subject and a valid tag. `rec:none`, the tag of a record with no tagged section, is valid for a conversation turn and
-    for a status write or a comment (which bind no text): an answer or a verdict refuses it, so any other subject that carries it
-    is still flagged, and a status write or a comment carries no other tag."""
+    for a status write, a comment or a checklist click (which bind no text): an answer or a verdict refuses it, so any other subject
+    that carries it is still flagged, and those three carry no other tag."""
     label = PANE_COMMIT_LABEL.match(subject)
     if label is None:
         return False
     tag = rec_tag.strip()
-    if label.group(2) in (STATUS_ACTION, COMMENT_KIND):
+    if label.group(2) in (STATUS_ACTION, COMMENT_KIND, CHECKLIST_ACTION):
         return tag == REC_TAG_NONE
     return bool(REC_TAG_PATTERN.fullmatch(tag)) or (tag == REC_TAG_NONE and label.group(2) == CONVERSATION_KIND)
 

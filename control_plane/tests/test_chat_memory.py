@@ -10,6 +10,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from unittest.mock import ANY
 
 import pytest
 from claude_agent_sdk import AssistantMessage, CLINotFoundError, ResultMessage, SystemMessage, TextBlock
@@ -29,7 +30,7 @@ from harness_control_plane.services.chat_port import ChatOutcome
 from harness_control_plane.services.owner_port import CliResult
 from harness_core.harness import OwnerStep, commit_stopped_text
 
-TURN_MARK = "<!-- turn "
+FIRST_TURN = [{"author": "owner", "text": QUESTION}, {"author": "session", "text": ANSWER}]
 
 
 def landed_once(chat: CliChat, head: str, written: dict[str, Any]) -> None:
@@ -42,15 +43,15 @@ def landed_once(chat: CliChat, head: str, written: dict[str, Any]) -> None:
         new_commits, new_commits, 1)
 
 
-def test_chat_turn__when_answered__then_memory_gains_one_block_in_one_commit_and_the_reply_shows_it_as_head_holds_it(cli_chat):
+def test_chat_turn__when_answered__then_memory_gains_one_block_in_one_commit_and_the_reply_carries_it_as_messages(cli_chat):
     head = cli_chat.git("rev-parse", "HEAD")[0]
     clock = MovableClock()
 
     reply = chat_page(cli_chat.app(ScriptedAgent(), clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
 
     landed_once(cli_chat, head, reply.json())
-    shown = reply.json()["conversation"]
-    assert (reply.status_code, shown["text"], ANSWER in shown["text"]) == (200, head_text(cli_chat, shown["path"]), True)
+    assert (reply.status_code, reply.json()["conversation"]) == (
+        200, {"path": ANY, "size_bytes": ANY, "messages": FIRST_TURN})  # and no other field, the raw text least of all
 
 
 def test_chat_turn__when_it_follows_up_without_new__then_one_block_is_appended_to_the_same_file_and_the_record_is_untouched(cli_chat):
@@ -64,7 +65,7 @@ def test_chat_turn__when_it_follows_up_without_new__then_one_block_is_appended_t
     landed_once(cli_chat, head, reply.json())
     shown = reply.json()["conversation"]
     assert (shown["path"], cli_chat.git("diff", "--name-only", head, "HEAD")) == (first["conversation"]["path"], [shown["path"]])
-    assert (shown["text"].count(TURN_MARK), FOLLOW_UP in shown["text"], shown["text"]) == (2, True, head_text(cli_chat, shown["path"]))
+    assert shown["messages"] == [*FIRST_TURN, {"author": "owner", "text": FOLLOW_UP}, {"author": "session", "text": ANSWER}]
 
 
 KILLED_WRITE_STAMP = "20261216T090000Z"
@@ -286,7 +287,8 @@ def test_chat_turn__when_the_session_wedges_in_time__then_the_turn_is_written_st
 COULD_NOT_RUN = "could not run"  # the words that tell each ending from the others
 TOOLS_OFFERED = "offered tools"
 MODEL_ERROR = "ended the turn with an error"
-LOGIN_FIX = ("claude auth login", ".harness/chat-claude")
+DEFAULT_LOGIN = ("the profile ~/.claude is", "run env -u CLAUDE_CONFIG_DIR claude auth login, then")
+OTHER_LOGIN = ("the profile ~/.claude-work is", "run CLAUDE_CONFIG_DIR=~/.claude-work claude auth login, then")
 OFFERED_ANSWER = "An answer the session must not keep."
 LOGIN_REFUSED = [SystemMessage(subtype="init", data={"tools": []}),
                  ResultMessage(subtype="success", duration_ms=1, duration_api_ms=1, is_error=True, num_turns=1, session_id=SDK_SESSION,
@@ -297,9 +299,34 @@ NO_TOOLS_LIST = [SystemMessage(subtype="init", data={}), *answered_with(OFFERED_
 NO_INIT = answered_with(OFFERED_ANSWER)[1:]
 
 
+@pytest.fixture
+def profile_folder(request, cli_chat, monkeypatch) -> None:
+    """The variable as harness web hands it to the worker: left out for the default profile, else the profile's folder."""
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    if request.param is not None:
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(Path.home() / request.param))
+
+
+@pytest.mark.parametrize(("sdk", "profile_folder", "says"), [
+    pytest.param(scripted_sdk(LOGIN_REFUSED), None, DEFAULT_LOGIN, id="a login the API refuses, on the default profile"),
+    pytest.param(scripted_sdk(LOGIN_REPORTED), ".claude-work", OTHER_LOGIN, id="a login the session reports missing, on another"),
+], indirect=["profile_folder"])
+@pytest.mark.usefixtures("profile_folder")
+def test_chat_turn__when_the_login_fails__then_it_is_written_failed_naming_the_profile_and_its_login_command_and_no_home_path(
+    cli_chat, running_worker, sdk, says
+):
+    chat_dir = cli_chat.locations.state_dir / CHAT_FOLDER
+    running_worker(chat_dir, sdk)
+    wait_until((chat_dir / "worker.alive").exists, HEARTBEAT_SECONDS, "the worker's first heartbeat")
+    clock = MovableClock()
+
+    reply = chat_page(cli_chat.app(HostWorkerAgent(chat_dir, deadline_seconds=API_WAITS_SECONDS), clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+
+    block = head_text(cli_chat, reply.json()["conversation"]["path"])
+    assert (reply.json()["status"], [part in block for part in says], str(Path.home()) in block) == ("failed", [True, True], False)
+
+
 @pytest.mark.parametrize(("sdk", "says", "never"), [
-    pytest.param(scripted_sdk(LOGIN_REFUSED), LOGIN_FIX, (), id="a login the API refuses"),
-    pytest.param(scripted_sdk(LOGIN_REPORTED), LOGIN_FIX, (), id="a login the session reports missing"),
     pytest.param(scripted_sdk([], connect_error=CLINotFoundError()), (COULD_NOT_RUN,), (), id="a session that cannot start"),
     pytest.param(scripted_sdk(answered_with(OFFERED_ANSWER, tools=["Bash"])), (TOOLS_OFFERED,), (OFFERED_ANSWER,), id="an init that lists a tool"),
     pytest.param(scripted_sdk(NO_TOOLS_LIST), (COULD_NOT_RUN,), (OFFERED_ANSWER,), id="an init with no tools list"),

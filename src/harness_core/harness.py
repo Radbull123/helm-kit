@@ -56,6 +56,7 @@ from harness_core.memory.git import (
     uncommitted_paths,
 )
 from harness_core.memory.models import (
+    CHECKLIST_ACTION,
     COMMENT_KIND,
     CONVERSATION_KIND,
     PANE_COMMIT_LABEL,
@@ -79,8 +80,10 @@ from harness_core.memory.repository import (
     DECISION_PREFIX_ORDER,
     ESCALATION_ID_PATTERN,
     FIXTURE_NUMBERS,
+    PROPOSED_FIELD,
     RECORD_NUMBER_WIDTH,
     Memory,
+    ProposedItem,
     Roadmap,
     acceptance_ids,
     apply_changes,
@@ -92,6 +95,7 @@ from harness_core.memory.repository import (
     ledger_lock,
     next_record_number,
     parse_record_text,
+    proposed_items,
     read_exact_text,
     read_record,
     record_number,
@@ -284,6 +288,10 @@ SHORTEST_LISTED_CLAIM_RANGE = 3
 DOMAIN_INDEX_HOLDS_CELL = 2
 ACCEPTANCE_ITEM_PATTERN = re.compile(r"(AC-[^\s:]+): \S.*")
 ACCEPTANCE_ITEM_FORM = '"AC-<id>: <text>"'
+# One line of 1 to 2,000 characters whose first is not white space; the control plane checks the same rule.
+ITEM_TEXT_PATTERN = re.compile(r"(?=\S)[^\x00-\x1f\x7f\x85\u2028\u2029]{1,2000}")
+CLICKED_ITEM_ID = re.compile(r"AC-[A-Za-z0-9._-]+")
+ITEM_TAG_PATTERN = re.compile(r"t[0-9a-f]{8}")
 NEXT_FEATURE = "next"
 NEW_FEATURE_STATUS = "pending"
 FEATURE_NUMBER_WIDTH = 3
@@ -423,7 +431,7 @@ OWNER_DONE_NOTE = "done by the owner's status write in the control plane, in pla
 STALE_STATUS = "{feature_id} is {current}, not {shown}: it changed after the page showed it; reload and choose again"
 BUSY_WRITE = "{paths} changed while the {label} was being written; try again"
 UNCHANGED_STATUS = "{feature_id} is already {current}; nothing to change"
-UNREADABLE_ROADMAP = "{path} cannot be read: {problem}; make it readable and writable by the user the harness runs as, then send the status again"
+UNREADABLE_ROADMAP = "{path} cannot be read: {problem}; make it readable and writable by the user the harness runs as, then send it again"
 NOT_TEXT_ROADMAP = "{path} is not valid UTF-8 text ({problem}); fix it by hand first"
 GIT_FAILED_WRITE = "git failed before the {label} was written: {failure}; nothing was written; send it again once git answers"
 # The refusal kinds a page acts on without reading the reason: the status moved, or another writer was in the file.
@@ -433,12 +441,15 @@ OTHER_REFUSAL = "other"
 CONVERSATIONS_FOLDER = "conversations"
 CONVERSATIONS_SECTION = "Conversations"
 CONVERSATION_STEP = "converse"
+CLICK_SOURCE_END = "; checklist click"  # ends the source of a click's decision and of no other pane write, whose source ends in its rec tag
+CLICK_TITLE = re.compile(r"\S+: (AC-\S+) (approved|rejected)(?: \((Q-\S+)\))?")  # as `checklist_write` words it
 # What a guarded step tells the caller when git was cut off after its commit may have landed: what to do, which differs by step.
 # A step with no entry of its own is told what a conversation turn is.
 TURN_HEAD_MOVED_ADVICE = "the turn may be written; send the turn again, and it is reported written with no new commit if it was"
 HEAD_MOVED_ADVICE = {
     CONVERSATION_STEP: TURN_HEAD_MOVED_ADVICE,
     STATUS_ACTION: "the status may be written; reload the page to see the status now",
+    CHECKLIST_ACTION: "the change may be written; reload the page to see the checklist now",
     COMMENT_KIND: "the comment may be written; read the record's history before you send it again",
 }
 THREAD_COMMAND = "thread"
@@ -528,6 +539,15 @@ def writing_author() -> Author:
     else:
         session_name = default_author()
     return Author(kind=SESSION_AUTHOR, label=one_line(f"{session_name} · {session_id[:SHORT_SESSION_ID_LENGTH]}" if session_id else session_name))
+
+
+# ---------------------------------------------------------------- roadmap.json
+
+
+def item_tag(item: str) -> str:
+    """The tag of one raw checklist item, id included: "t" and 8 lower-case hex digits. Every character counts, and a lone
+    surrogate, which a JSON escape can hold, is hashed and not an error."""
+    return "t" + hashlib.sha256(item.encode("utf-8", "surrogatepass")).hexdigest()[:REC_TAG_HEX_LENGTH]
 
 
 # ---------------------------------------------------------------- record schemas
@@ -951,8 +971,10 @@ def is_p2p3_default_author(author: str) -> bool:
     return author.strip().casefold() == P2P3_DEFAULT_AUTHOR.casefold()
 
 
-def refuse_misused_p2p3_default(memory: Memory, question: RecordFile | None, author: str) -> None:
-    """The P2/P3 default rule covers one P2/P3 question, and records it before the escalation step."""
+def refuse_misused_default(memory: Memory, question: RecordFile | None, author: str) -> None:
+    """No default settles proposed checklist items; the P2/P3 rule covers one P2/P3 question, and records it before the escalation step."""
+    if question and is_default_author(author) and waiting_items(memory, question):
+        raise refuse(f"{question.record_id} proposes checklist items, and no default settles those; {OWNER_NAME} or Helm answers it")
     if not is_p2p3_default_author(author):
         return
     if question is None:
@@ -1493,7 +1515,7 @@ def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace)
     refuse_product_override(authority, old_decisions, args.decided_by, args.statement, modules[0], category)
     refuse_agent_override(authority, old_decisions, modules[0], category)
     refuse_zone_tag(authority, comma_list(args.tags))
-    refuse_misused_p2p3_default(memory, question, args.decided_by)
+    refuse_misused_default(memory, question, args.decided_by)
     refuse_p2p3_correction(args.decided_by, old_decisions)
     held_reason = held_default_reason(memory, question, args.decided_by)
     refuse_unsafe_agent_decision(memory, authority, args, modules[0], category, held_default=held_reason is not None)
@@ -1767,12 +1789,30 @@ def build_question(memory: Memory, module: str, args: argparse.Namespace) -> Rec
         set_optional(fields, BRIEF_FIELD, stored_brief(memory, module, question_id, args.brief))
     refuse_invalid("question", fields, f"inbox/helm/{question_id}.md")
     body = question_body(question_id, args.title or one_line(args.question), args.question, args)
+    changes = [FileChange(memory.inbox_dir / f"{question_id}.md", render_record(fields, body), new_record=True)]
+    items: list[str] = []
+    if args.propose:
+        roadmap, _, items = propose_items(memory, module, question_id, args)
+        changes.append(FileChange(roadmap.path, roadmap.text()))
     commit = CommitDetails(
         owner=module, record_label=f"{question_id} question", summary=args.question, record_path=f"inbox/helm/{question_id}.md", modules=[module],
         author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why), scope=question_scope(fields), source=args.source,
         meeting=args.meeting,
     )
-    return RecordWrite(question_id, [FileChange(memory.inbox_dir / f"{question_id}.md", render_record(fields, body), new_record=True)], commit, question_id)
+    return RecordWrite(question_id, changes, commit, "\n".join([question_id, *items]))
+
+
+def propose_items(memory: Memory, module: str, question_id: str, args: argparse.Namespace) -> WaitingItems:
+    """The items a new question proposes, put on the one feature --feature names, to wait there for the answer."""
+    roadmap = memory.roadmap(module)
+    feature = roadmap.feature(args.feature or "")
+    if feature is None:
+        raise refuse("--propose needs --feature with one feature id: the feature whose checklist the items would join")
+    if args.category == RISK_ACCEPTED_CATEGORY or args.kind == AUTHORIZATION_KIND:
+        raise refuse(f"a {RISK_ACCEPTED_CATEGORY} or {AUTHORIZATION_KIND} question takes no --propose: a click on an item cannot settle it; ask it without --propose")
+    items = new_items(memory, roadmap, feature, args.propose)
+    feature[PROPOSED_FIELD] = [*(feature.get(PROPOSED_FIELD) or []), *(ProposedItem(item=item, question=question_id) for item in items)]
+    return WaitingItems(roadmap, feature, items)
 
 
 def question_team(question_id: object) -> str | None:
@@ -1819,6 +1859,8 @@ def revised_body(question_id: str, body: str, args: argparse.Namespace) -> str:
 
 def build_question_revision(memory: Memory, module: str, question_id: str, args: argparse.Namespace) -> RecordWrite:
     """A caller-named question id: only a deliberate --reword of its text, or a --reopen of an answered one."""
+    if args.propose:
+        raise refuse("--propose goes with a new question; ask a new one for these items")
     question = memory.question(question_id)
     if question is None or question.fields.get("from") != module:
         if not (args.reword or args.reopen):
@@ -1880,9 +1922,9 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
     return RecordWrite(question_id, changes, commit, question_id)
 
 
-def require_answering_decision(memory: Memory, decision_id: str, team: str) -> RecordFile:
+def require_answering_decision(decision: RecordFile, team: str) -> RecordFile:
     """An answer rests on a live decision that names the asking team's module."""
-    decision = memory.require_decision(decision_id)
+    decision_id = decision.record_id
     if decision.fields.get("status") not in LIVE_DECISION_STATUSES:
         raise refuse(f"{decision_id} is {decision.fields.get('status')}; answer with a pending-review or active decision")
     if team not in (decision.fields.get("modules") or []):
@@ -2001,14 +2043,15 @@ def held_answer_write(memory: Memory, question: RecordFile, decision: RecordFile
     return RecordWrite(question.record_id, changes, commit, f"{question.record_id}: held until {OWNER_NAME}'s ok")
 
 
-def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
-    question = memory.require_question(args.question)
+def build_answer(memory: Memory, args: argparse.Namespace, claimed: RecordFile | None = None, decided: RecordFile | None = None) -> RecordWrite:
+    """`claimed` and `decided` are the question and the decision of a click's one write, not on disk yet: both meet every check a read one meets, and that write settles the item itself."""
+    question = claimed or memory.require_question(args.question)
     team = question.fields.get("from")
     if question.fields.get("status") == "answered":
         raise refuse(f"{args.question} is already answered")
     provenance = author_provenance(args.answered_by, args.provenance)
     refuse_unauthorised_answer(memory, question, args.answered_by, team)
-    refuse_misused_p2p3_default(memory, question, args.answered_by)
+    refuse_misused_default(memory, question, args.answered_by)
     held_reason = held_default_reason(memory, question, args.answered_by)
     inferred = is_inferred_answer(args.answered_by)
     lead_answer = not inferred and not args.answered_by.startswith(OWNER_AUTHOR_PREFIX)
@@ -2032,6 +2075,8 @@ def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
     )
     fields = revised_fields(question.fields, provenance, args.why, None, args.meeting)
     if args.partial:
+        if args.approve_items is not None:
+            raise refuse("a --partial note settles nothing, so it takes no --approve-items")
         require_claimed(memory, question)
         fields["status"] = "partial"
         partial_line = f"- {now[:10]} · {args.answered_by} · {one_line(args.answer)}"
@@ -2041,7 +2086,7 @@ def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
         return RecordWrite(args.question, changes, commit, f"{args.question}: partial")
     if not args.decision:
         raise refuse("an answer needs --decision D-… (STANDARD §6.3), or --partial")
-    decision = require_answering_decision(memory, args.decision, team)
+    decision = require_answering_decision(decided or memory.require_decision(args.decision), team)
     require_claimed(memory, question)
     if held_reason:
         require_held_default_decision(memory, decision, question)
@@ -2064,7 +2109,8 @@ def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
     fields["status"] = "answered"
     for hold_field in (LEAD_ANSWER_FIELD, HELD_UNTIL_FIELD):
         fields.pop(hold_field, None)
-    archive_changes = [FileChange(archived_path, render_record(fields, question.body), new_record=True), FileChange(question.path, None)]
+    item_changes = [] if decided else answered_items(memory, question, decision, args.approve_items)
+    archive_changes = [FileChange(archived_path, render_record(fields, question.body), new_record=True), FileChange(question.path, None), *item_changes]
     if earlier_note:
         earlier_decision = earlier_note.fields.get("decision")
         if earlier_decision not in (decision.fields.get("supersedes") or []):
@@ -2826,12 +2872,19 @@ def names_roadmap_id(decision: RecordFile, roadmap_id: str) -> bool:
     return roadmap_id in named_ids
 
 
+def is_click(decision: RecordFile) -> bool:
+    """Whether the owner's click on one checklist item wrote this decision: no typed text reaches the source of a pane write, so nothing else ends this way."""
+    return decision.fields.get("recorded_by") == PANE_RECORDER and str(decision.fields.get("source") or "").endswith(CLICK_SOURCE_END)
+
+
 def owner_decision_problem(decision: RecordFile, module: str, named_ids: list[str]) -> str | None:
     """Only an active D-T by the owner for this module that names every id changes what counts toward done (STANDARD §6.10); None when this one does."""
     if not decision.record_id.startswith(f"{OWNER_PREFIX}-") or decision.fields.get("decided_by") != OWNER:
         return f"{decision.record_id} is not {OWNER_NAME}'s decision"
     if decision.fields.get("status") != "active":
         return f"{decision.record_id} is {decision.fields.get('status')}"
+    if is_click(decision):
+        return f"{decision.record_id} is {OWNER_NAME}'s click on one checklist item and settles that item only"
     return scope_problem(decision, module, named_ids)
 
 
@@ -2863,9 +2916,8 @@ def checklist_problem(memory: Memory, roadmap: Roadmap, feature: dict, decision:
     reworded_ids = [item_id for item_id in acceptance_ids(items) if item_id in held]
     changed_ids = [*removed_ids, *reworded_ids]
     if is_persons_decision(decision.record_id):
-        return owner_decision_problem(decision, roadmap.module, [feature["id"], *changed_ids]) if changed_ids else None
-    decisions = owners_decisions(memory, roadmap.module, feature)
-    agreeing = [record for record in decisions if not owners_zone(record.fields)]
+        return owner_decision_problem(decision, roadmap.module, [feature["id"], *changed_ids]) if changed_ids or is_click(decision) else None
+    agreeing = [record for record in owners_decisions(memory, roadmap.module, feature) if not owners_zone(record.fields)]
     if not {record.record_id for record in agreeing} & set(as_list(decision.fields.get("precedents"))):
         named = ", ".join(record.record_id for record in agreeing) or f"none: {feature['id']} has no active decision of {OWNER_NAME}'s in its decision_refs"
         return f"{decision.record_id} cites no decision by which {OWNER_NAME} agreed {feature['id']} in its precedents ({named})"
@@ -2876,8 +2928,9 @@ def checklist_problem(memory: Memory, roadmap: Roadmap, feature: dict, decision:
     word = FORBIDDEN_ZONE_WORDS.search(" ".join([*items, *(held[item_id] for item_id in changed_ids if item_id in held)]))
     if zone or word:
         return f"{feature['id']}'s checklist touches {zone or repr(word.group(0).lower())}, which stays {OWNER_NAME}'s"
-    for record in decisions:
-        kept_ids = [item_id for item_id in [*removed_ids, *acceptance_ids(items)] if record not in agreeing and names_roadmap_id(record, item_id)]
+    owners_zoned = [record for record in memory.decisions() if record.fields.get("decided_by") == OWNER and record.fields.get("status") == "active" and owners_zone(record.fields)]
+    for record in owners_zoned:  # not only those in decision_refs: a click or an answer that settles an item joins no list
+        kept_ids = [item_id for item_id in [*removed_ids, *acceptance_ids(items)] if not scope_problem(record, roadmap.module, [item_id])]
         if kept_ids:
             return f"{record.record_id}, {OWNER_NAME}'s decision on {owners_zone(record.fields)}, names {', '.join(kept_ids)}"
     return scope_problem(decision, roadmap.module, [feature["id"], *removed_ids, *acceptance_ids(items)])
@@ -2941,9 +2994,87 @@ def release_items(iteration: dict, released_ids: list[str]) -> str:
     return f"{iteration['id']} acceptance {', '.join(f'-{item_id}' for item_id in released_ids)}"
 
 
+def refuse_closed_checklist(feature: dict) -> None:
+    if feature.get("status") not in OPEN_FEATURE_STATUSES:
+        raise refuse(f"{feature['id']} is {feature.get('status')}, so its checklist takes no change")
+
+
+def new_items(memory: Memory, roadmap: Roadmap, feature: dict, texts: list[str]) -> list[str]:
+    """Each text as an item with an id the CLI gives: one past the highest number the module's roadmap, evidence and decisions name, so no new item inherits another's evidence."""
+    refuse_closed_checklist(feature)
+    prefix = str(roadmap.data.get("feature_prefix") or "")
+    if not prefix:
+        raise refuse(f"modules/{roadmap.module}/roadmap.json has no feature_prefix; add it by hand first (STANDARD §6.10)")
+    named = re.compile(rf"(?<![A-Za-z0-9-])AC-{re.escape(prefix)}-([0-9]+(?:/[0-9]+)*)")  # "AC-<x>-5/6" names both, as names_roadmap_id reads it
+    criteria = [str(record.fields.get("criterion")) for record in memory.module_records(roadmap.module, "evidence")]
+    history = "\n".join([roadmap.text(), *criteria, *(decision.body for decision in memory.decisions())])
+    numbers = [int(number) for run in named.findall(history) for number in run.split("/")]
+    items: list[str] = []
+    for text in texts:
+        if not ITEM_TEXT_PATTERN.fullmatch(text):
+            raise refuse(f"an item's text is one line of 1 to 2000 characters, with no tab or control character and no space in front; this one has {len(text)}")
+        holder = next((held for held in [*as_list(feature.get("acceptance")), *proposed_items(feature), *items] if held.partition(": ")[2] == text), None)
+        if holder:
+            raise refuse(f"{feature['id']} already holds this text as {holder.partition(':')[0]}")
+        numbers.append(next_record_number(numbers))
+        items.append(f"AC-{prefix}-{numbers[-1]}: {text}")
+    return items
+
+
+def settle_items(feature: dict, settled: list[str], approved: list[str]) -> None:
+    """Items leave the waiting list; the approved ones join the feature's own acceptance, word for word."""
+    set_optional(feature, PROPOSED_FIELD, [entry for entry in feature.get(PROPOSED_FIELD) or [] if entry["item"] not in settled])
+    feature["acceptance"] = [*as_list(feature.get("acceptance")), *approved]
+
+
+class WaitingItems(NamedTuple):
+    """The items one question proposes, on the feature that holds them."""
+
+    roadmap: Roadmap
+    feature: dict
+    items: list[str]
+
+
+def waiting_items(memory: Memory, question: RecordFile) -> WaitingItems | None:
+    module = str(question.fields.get("from"))
+    if not (memory.module_dir(module) / ROADMAP_FILE_NAME).exists():
+        return None
+    roadmap = memory.roadmap(module)
+    return next((WaitingItems(roadmap, feature, items) for feature in roadmap.features if (items := proposed_items(feature, question.record_id))), None)
+
+
+def answered_items(memory: Memory, question: RecordFile, decision: RecordFile, choice: str | None) -> list[FileChange]:
+    """What an answer does to the items its question proposes: those --approve-items names join the checklist, the rest leave the list."""
+    waiting = waiting_items(memory, question)
+    if waiting is None:
+        if choice is not None:
+            raise refuse(f"{question.record_id} proposes no checklist items; drop --approve-items")
+        return []
+    roadmap, feature, items = waiting
+    offered, chosen = acceptance_ids(items), comma_list(choice)
+    if not chosen:
+        raise refuse(f"{question.record_id} proposes {', '.join(offered)} for {feature['id']}'s checklist; say which the answer approves: --approve-items=<ids>, all or none (the rest leave the list)")
+    approved_ids = {"all": offered, "none": []}.get(",".join(chosen), chosen)
+    unknown = [item_id for item_id in approved_ids if item_id not in offered]
+    if unknown:
+        raise refuse(f"--approve-items names {', '.join(unknown)}, which {question.record_id} does not propose; it proposes {', '.join(offered)}")
+    approved = [item for item in items if set(acceptance_ids([item])) & set(approved_ids)]
+    problem = leads_decision_problem(decision)  # asked for `none` too: an item that waits for the owner is not a lead's to drop
+    if problem:
+        raise refuse(f"{problem}: a lead's own decision neither approves nor drops proposed items; to withdraw a proposal, ask Helm")
+    if approved:
+        refuse_closed_checklist(feature)
+        named_ids = [feature["id"], *approved_ids]
+        problem = scope_problem(decision, roadmap.module, named_ids) or checklist_problem(memory, roadmap, feature, decision, [], approved)
+        if problem:
+            raise refuse(f"{problem}: to approve {', '.join(approved_ids)}, {checklist_rule(named_ids)}")
+    settle_items(feature, items, approved)
+    return [FileChange(roadmap.path, roadmap.text())]
+
+
 def feature_only_acceptance(memory: Memory, roadmap: Roadmap, feature: dict, items: list[str]) -> list[str]:
     """Items of this feature alone, not in its iteration's list; an id is unique in the module and has no evidence at the feature's artifact_rev yet."""
-    used = {item_id for item in [*roadmap.iterations, *roadmap.features] for item_id in acceptance_ids(item.get("acceptance"))}
+    used = roadmap.checklist_ids()
     item_ids = [acceptance_item_id(item) for item in items]
     refuse_repeated_ids("--acceptance", item_ids)
     evidenced = {str(record.fields.get("criterion")) for record in memory.module_records(roadmap.module, "evidence") if record.fields.get("artifact_rev") == feature.get("artifact_rev")}
@@ -3140,7 +3271,7 @@ def build_acceptance_change(memory: Memory, module: str, iteration_id: str, requ
         raise refuse(f"iteration {iteration_id} already has artifact_rev {iteration['artifact_rev']}; evidence moves it (STANDARD §6.10)")
     artifact_rev = iteration.get("artifact_rev") or requested.artifact_rev
     counting = {str(record.fields.get("criterion")) for record in evidence if artifact_rev and record.fields.get("artifact_rev") == artifact_rev}
-    used = {item_id for item in [*roadmap.iterations, *roadmap.features] for item_id in acceptance_ids(item.get("acceptance"))}
+    used = roadmap.checklist_ids()
     added_ids: list[str] = []
     for item in requested.added:
         item_id = acceptance_item_id(item)
@@ -3463,7 +3594,9 @@ def lead_settled_helm_phase_answers(memory: Memory) -> list[tuple[RecordFile, Re
             if answered_by.startswith(OWNER_AUTHOR_PREFIX) or is_inferred_answer(answered_by) or is_default_author(answered_by):
                 continue
             decision = memory.decision(str(note.fields.get("decision")))
-            question = memory.question(str(note.fields.get("question")))
+            question = None
+            with suppress(SystemExit):  # only a question file `Memory.question` refuses: a broken roadmap still stops the command
+                question = memory.question(str(note.fields.get("question")))
             if decision and question and question.fields.get("status") == "answered" and decision.fields.get("status") == "pending-review" and blocks_helm_phase(memory, question):
                 settled.append((note, decision))
     return settled
@@ -5278,6 +5411,9 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
     echo_subject = bound.named_with(question.record_id)
     if request.choice == "partial":
         return OwnerPlan(plan_owner_partial(memory, request, question, source), "", request.words, source, echo_subject)
+    waiting = waiting_items(memory, question)
+    if waiting and waiting.feature.get("status") in OPEN_FEATURE_STATUSES:
+        raise refuse(f"{question.record_id} proposes {', '.join(acceptance_ids(waiting.items))}; approve or reject each on the page of {waiting.feature['id']}, and the last one answers the question")
     category = question.fields.get("category")
     if not category:
         raise refuse(f"{question.record_id} has no category, so {OWNER_NAME}'s D-T cannot name one; answer it in Helm's chat")
@@ -5297,20 +5433,23 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
         f"--bottom-line={bottom_line}",
     )
     first_steps = [] if resumed else [*claim_step(memory, question), OwnerStep("decide", lambda: build_decision(memory, [team], decide))]
-    plan.steps = [*first_steps, answer_step(memory, question, team, plan)]
+    plan.steps = [*first_steps, answer_step(memory, question, team, plan, waiting)]
     return plan
 
 
-def answer_step(memory: Memory, question: RecordFile, team: str, plan: OwnerPlan) -> OwnerStep:
+def answer_step(memory: Memory, question: RecordFile, team: str, plan: OwnerPlan, waiting: WaitingItems | None) -> OwnerStep:
     """The last step; it reads the D-T id from the plan, which the decide step (or a stopped earlier run) sets."""
 
     def answer_write() -> RecordWrite:
         answer = owner_arguments(
             "answer", question.record_id, f"--answer={plan.answer}", f"--answered-by={OWNER}", f"--decision={plan.decision_id}", f"--source={plan.source}", f"--why={PANE_WHY}",
+            *(["--approve-items=none"] if waiting else []),  # they still wait only on a done or retired feature, whose page has no buttons
         )
         return build_answer(memory, answer)
 
-    answered_paths = (memory.outbox_dir(team) / f"{question.record_id}.answered.md", memory.archive_dir / question.path.name, memory.processing_dir / question.path.name)
+    answered_paths = [memory.outbox_dir(team) / f"{question.record_id}.answered.md", memory.archive_dir / question.path.name, memory.processing_dir / question.path.name]
+    if waiting:
+        answered_paths.append(waiting.roadmap.path)
     return OwnerStep("answer", answer_write, [memory.relative(path) for path in answered_paths])
 
 
@@ -5483,7 +5622,7 @@ def print_owner_result(result: OwnerResult, as_json: bool) -> int:
 def run_owner_command(argv: list[str]) -> int:
     """The proof is checked before the arguments are parsed and before any record is read."""
     as_json = "--json" in argv[1:]
-    refusal_kind = OTHER_REFUSAL if argv[1:2] in ([STATUS_ACTION], [COMMENT_KIND]) else ""  # answer, verdict and converse carry no kind
+    refusal_kind = OTHER_REFUSAL if argv[1:2] in ([STATUS_ACTION], [COMMENT_KIND], [CHECKLIST_ACTION]) else ""  # answer, verdict and converse carry no kind
     if PROJECT.problem:
         return print_owner_result(OwnerResult("refused", reason=PROJECT.problem, refusal=refusal_kind), as_json)
     check = OwnerProofCheck(owner_key(os.environ, WORKSPACE_ROOT / ENV_FILE_NAME), int(time.time()))
@@ -5501,6 +5640,8 @@ def run_owner_command(argv: list[str]) -> int:
             return print_owner_result(run_owner_status(Memory.current(), args), as_json)
         if args.owner_action == COMMENT_KIND:
             return print_owner_result(run_owner_comment(Memory.current(), args), as_json)
+        if args.owner_action == CHECKLIST_ACTION:
+            return print_owner_result(run_owner_checklist(Memory.current(), args), as_json)
         request = owner_request(args)
         return print_owner_result(run_owner(Memory.current(), request), as_json)
     except SystemExit as refusal:
@@ -5513,12 +5654,13 @@ def run_owner_command(argv: list[str]) -> int:
 
 
 class GuardedWriteRefused(SystemExit):
-    """A status or a comment refused with the kind the page chooses its sentence by, and the status the CLI read under its lock."""
+    """A status, a comment or a checklist click refused with the kind the page chooses its sentence by, and the status or the item's tag the CLI read under its lock."""
 
-    def __init__(self, reason: str, kind: str, current_status: str) -> None:
+    def __init__(self, reason: str, kind: str, current_status: str = "", current_tag: str = "") -> None:
         super().__init__(f"{REFUSED_PREFIX}{reason}")
         self.refusal_kind = kind
         self.current_status = current_status
+        self.current_tag = current_tag
 
 
 def refuse_unknown_status(args: argparse.Namespace) -> None:
@@ -5529,7 +5671,7 @@ def refuse_unknown_status(args: argparse.Namespace) -> None:
 
 
 def write_guarded_step(memory: Memory, step: OwnerStep, current_status: str = "") -> OwnerRecord:
-    """The write of a status or a comment, with every way it stops told as one refusal: `busy` when another writer was in a file
+    """The write of a status, a comment or a checklist click, with every way it stops told as one refusal: `busy` when another writer was in a file
     it planned (a retry may succeed), `other` for the rest, each with the status the CLI read under its lock, when it read one."""
     try:
         return write_owner_step(memory, step)
@@ -5545,24 +5687,38 @@ def write_guarded_step(memory: Memory, step: OwnerStep, current_status: str = ""
         raise GuardedWriteRefused(refusal_text(refusal), OTHER_REFUSAL, current_status) from None
 
 
+class ShownFeature(NamedTuple):
+    """The feature an owner's write names, and its roadmap's text as it was read, which the guarded write compares."""
+
+    module: str
+    roadmap: Roadmap
+    feature: dict
+    planned_text: str | None
+
+
+def shown_feature(memory: Memory, args: argparse.Namespace) -> ShownFeature:
+    module = memory.require_module(args.module)
+    roadmap_file = memory.module_dir(module) / ROADMAP_FILE_NAME
+    try:
+        planned_text = disk_text(roadmap_file)  # read before it is parsed, so a change between the two reads trips the guard
+        roadmap = memory.roadmap(module)
+    except UnicodeDecodeError as failure:  # a ValueError, not an OSError
+        raise GuardedWriteRefused(NOT_TEXT_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.reason), OTHER_REFUSAL) from None
+    except OSError as failure:
+        raise GuardedWriteRefused(UNREADABLE_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure), OTHER_REFUSAL) from None
+    feature = roadmap.feature(args.feature_id)
+    if feature is None:
+        raise refuse(f"unknown feature {args.feature_id} in modules/{module}/roadmap.json")
+    return ShownFeature(module, roadmap, feature, planned_text)
+
+
 def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
     """The owner's status write (STANDARD §6.10): any status to any status, one commit, with no review, evidence or decision.
 
     A preview takes no lock, as `run_owner`'s: it writes nothing."""
     refuse_unknown_status(args)
     with nullcontext() if args.dry_run else memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
-        module = memory.require_module(args.module)
-        roadmap_file = memory.module_dir(module) / ROADMAP_FILE_NAME
-        try:
-            planned_text = disk_text(roadmap_file)  # read before it is parsed, so a change between the two reads trips the guard
-            roadmap = memory.roadmap(module)
-        except UnicodeDecodeError as failure:  # a ValueError, not an OSError
-            raise GuardedWriteRefused(NOT_TEXT_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.reason), OTHER_REFUSAL, "") from None
-        except OSError as failure:
-            raise GuardedWriteRefused(UNREADABLE_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure), OTHER_REFUSAL, "") from None
-        feature = roadmap.feature(args.feature_id)
-        if feature is None:
-            raise refuse(f"unknown feature {args.feature_id} in modules/{module}/roadmap.json")
+        module, roadmap, feature, planned_text = shown_feature(memory, args)
         current = str(feature.get("status"))
         if current != args.from_status:
             raise GuardedWriteRefused(STALE_STATUS.format(feature_id=args.feature_id, current=current, shown=args.from_status), STALE_REFUSAL, current)
@@ -5584,6 +5740,128 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
             return OwnerResult("preview", preview=OwnerPreview(f"{args.feature_id} {move}", "", step.files, source), current_status=current)
         written = write_guarded_step(memory, step, current)
         return OwnerResult("written", records=[written], echo=STATUS_ECHO.format(feature_id=args.feature_id, move=move), current_status=args.to_status)
+
+
+# ---------------------------------------------------------------- harness owner checklist
+
+
+class Click(NamedTuple):
+    """One click on a checklist: the item, what the owner did with it, the question that proposed it, and whether no other item of that question waits."""
+
+    item: str
+    outcome: str
+    question_id: str | None = None
+    is_last: bool = False
+
+    @property
+    def item_id(self) -> str:
+        return acceptance_ids([self.item])[0]
+
+
+def owner_click(memory: Memory, shown: ShownFeature, args: argparse.Namespace) -> Click:
+    """The click the words ask for, judged against the item as the memory holds it now."""
+    feature = shown.feature
+    refuse_closed_checklist(feature)
+    if args.add is not None:
+        return Click(new_items(memory, shown.roadmap, feature, [args.add])[0], "added")
+    clicked_id = args.approve or args.reject or ""
+    if not CLICKED_ITEM_ID.fullmatch(clicked_id) or not ITEM_TAG_PATTERN.fullmatch(args.seen or ""):
+        raise refuse(f"--approve and --reject take an AC-<id>, and --seen the t<8 hex> tag the page showed, not {clicked_id!r} and {args.seen!r}")
+    asking = {entry["item"]: entry["question"] for entry in feature.get(PROPOSED_FIELD) or []}
+    listed = [*asking, *(as_list(feature.get("acceptance")) if args.reject else [])]
+    held = next((item for item in listed if acceptance_ids([item]) == [clicked_id]), None)
+    if held is None:
+        raise GuardedWriteRefused(f"{clicked_id} was settled after the page showed it; reload the page", STALE_REFUSAL)
+    if item_tag(held) != args.seen:
+        raise GuardedWriteRefused(f"{clicked_id} changed after the page showed it; reload the page", STALE_REFUSAL, current_tag=item_tag(held))
+    question_id = asking.get(held)
+    return Click(held, "approved" if args.approve else "rejected", question_id, is_last=question_id is not None and proposed_items(feature, question_id) == [held])
+
+
+def refuse_unfinished_click(memory: Memory, roadmap: Roadmap) -> None:
+    """A click is judged only when the roadmap and every click's decision are committed: what a killed click left settles nothing, and with only its roadmap undone the next click would write a second decision."""
+    leftovers = uncommitted_states(memory, [roadmap.path, *(decision.path for decision in memory.decisions() if is_click(decision))])
+    if leftovers:
+        raise refuse(
+            f"uncommitted in the memory: {', '.join(map(memory.relative, leftovers))}, left by a stopped click or a hand edit; commit or undo them together with the rest a click writes, "
+            f"decisions/INDEX.md and an answered question's files (git -C {memory.root} status lists them), then click again"
+        )
+
+
+def click_results(memory: Memory, last: Click) -> str:
+    """What the owner's clicks came to for the items of one question, each item by its latest click that still stands: an approved one may be rejected before the question's last item is settled."""
+    outcomes: dict[str, str] = {}
+    for decision in memory.decisions():
+        if is_click(decision) and decision.fields.get("status") == "active" and (title := CLICK_TITLE.fullmatch(body_title(decision.body))):
+            item_id, outcome, question_id = title.groups()
+            if question_id == last.question_id or item_id in outcomes:
+                outcomes[item_id] = outcome
+    outcomes[last.item_id] = last.outcome
+    listed = {word: [item_id for item_id, outcome in outcomes.items() if outcome == word] for word in ("approved", "rejected")}
+    return "; ".join(f"{word}: {', '.join(item_ids)}" for word, item_ids in listed.items() if item_ids)
+
+
+def checklist_write(memory: Memory, shown: ShownFeature, click: Click, source: str) -> RecordWrite:
+    """The click's one commit: the feature's change, the owner's decision and, on a question's last item, the answer."""
+    module, roadmap, feature, _ = shown
+    feature_id, text = feature["id"], click.item.partition(": ")[2]
+    title = f"{feature_id}: {click.item_id} {click.outcome}"
+    statement = f"{click.outcome} → {click.item_id} {'leaves' if click.outcome == 'rejected' else 'joins'} {feature_id}'s checklist"
+    category, zone_tags, answer, last_flags = "product", [], "", []
+    question = require_open_question(memory, click.question_id) if click.question_id else None
+    if question:
+        category = question.fields.get("category")
+        if category == RISK_ACCEPTED_CATEGORY:  # a revision made it so after its items were proposed
+            raise refuse(f"{click.question_id} is {RISK_ACCEPTED_CATEGORY} now, and its decision needs a revisit date, which a click cannot give; answer it in Helm's chat")
+        zone_tags = [tag for tag in normalised_tag_list(question.fields.get("tags")) if tag.startswith(ZONE_TAG_PREFIX)]
+        title += f" ({click.question_id})"
+        statement += f"; {click.question_id} proposed it"
+    if click.is_last:
+        answer = click_results(memory, click)
+        statement += f" and is now answered: {answer}"
+        last_flags = [f"--question={click.question_id}"]  # an owner's decision on a question closes its escalation, so an earlier click names it only in its text
+    if click.outcome == "added":
+        statement += f": {text}"
+    bottom_line = fitted_short_text(f"{OWNER_NAME} {click.outcome} this on {feature_id}'s checklist: ", text, BOTTOM_LINE_RULE)
+    write = build_decision(memory, [module], owner_arguments(
+        "decide", module, f"--title={title}", f"--statement={statement}", f"--decided-by={OWNER}", f"--category={category}", f"--tags={','.join(zone_tags)}",
+        f"--context=The item: {click.item}", f"--source={source}", f"--why={PANE_WHY}",
+        f"--bottom-line={bottom_line}", *last_flags,
+    ))
+    if click.is_last:
+        write.changes.extend(last_click_answer(memory, question, write, answer, source))
+    feature["acceptance"] = [item for item in as_list(feature.get("acceptance")) if item != click.item]
+    settle_items(feature, [click.item], [] if click.outcome == "rejected" else [click.item])
+    write.changes.insert(0, FileChange(roadmap.path, roadmap.text()))  # first, so a write killed part-way shows as an uncommitted roadmap
+    write.commit.record_label = f"{feature_id} {CHECKLIST_ACTION}"
+    write.commit.summary = f"{click.item_id} {click.outcome}, {write.record_id}"
+    return write
+
+
+def last_click_answer(memory: Memory, question: RecordFile, decision_write: RecordWrite, answer: str, source: str) -> list[FileChange]:
+    """The claim, when nobody made it, and the answer `harness answer` writes, on the question and the decision of this same write."""
+    claim: list[FileChange] = []
+    if question.path.parent == memory.inbox_dir:
+        claim = build_question_claim(memory, question.record_id, owner_arguments("claim", question.record_id)).changes
+        question = parse_record_text(claim[0].path, claim[0].text)
+    decision_file = decision_write.changes[0]
+    arguments = owner_arguments(
+        "answer", question.record_id, f"--answer={answer}", f"--answered-by={OWNER}", f"--decision={decision_write.record_id}", f"--source={source}", f"--why={PANE_WHY}",
+    )
+    return [*claim, *build_answer(memory, arguments, question, parse_record_text(decision_file.path, decision_file.text)).changes]
+
+
+def run_owner_checklist(memory: Memory, args: argparse.Namespace) -> OwnerResult:
+    """The owner's Approve, Reject or Add on a feature's checklist (STANDARD §6.10): one decision and the change, one commit."""
+    with memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
+        shown = shown_feature(memory, args)
+        refuse_unfinished_click(memory, shown.roadmap)
+        click = owner_click(memory, shown, args)
+        write = checklist_write(memory, shown, click, f"{PANE_SOURCE_PREFIX}; {utc_now()}{CLICK_SOURCE_END}")
+        step = OwnerStep(CHECKLIST_ACTION, lambda: write, [memory.relative(shown.roadmap.path)], {shown.roadmap.path: shown.planned_text})
+        written = write_guarded_step(memory, step)
+        echo = f"Recorded via control plane: {click.item_id} of {args.feature_id} {click.outcome} by {written.record_id}"
+        return OwnerResult("written", records=[written], answered=[click.question_id] if click.is_last else [], echo=echo)
 
 
 # ---------------------------------------------------------------- record thread
@@ -7471,6 +7749,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cmd.add_argument("--option", action="append", default=[], help="repeatable: an option the team sees, with pros and cons")
     ask_cmd.add_argument("--would-do", "--recommendation", dest="would_do", help="what the team would do, and why")
     ask_cmd.add_argument("--checked", action="append", default=[], help="repeatable: a decision or principle already read")
+    ask_cmd.add_argument("--propose", action="append", default=[], help="repeatable, with a new question and one --feature: one line of text for that feature's checklist; the CLI gives the item its id, and it waits there for the answer")
     ask_cmd.add_argument("--reword", action="store_true", help="with a question id: change that question's text (stores reworded_from)")
     ask_cmd.add_argument("--reopen", action="store_true", help="with a question id: reopen an answered question (stores reopened_from)")
     ask_cmd.add_argument("--brief", help=BRIEF_HELP)
@@ -7483,6 +7762,7 @@ def build_parser() -> argparse.ArgumentParser:
     answer_cmd.add_argument("--answered-by", required=True)
     answer_cmd.add_argument("--decision", help="the D-… the answer rests on")
     answer_cmd.add_argument("--partial", action="store_true", help="a partial answer: the question goes back to inbox/helm/ (an escalated one stays in processing/)")
+    answer_cmd.add_argument("--approve-items", help="required when the question proposes checklist items: the AC ids the answer approves, comma-separated, or all or none; the rest leave the list")
     answer_cmd.add_argument("--differences", help="required with an inferred answer: what differs from the precedent, or none (no_material_difference)")
 
     claim_cmd = commands.add_parser("claim", parents=[why_option], help="move a question from inbox/helm/ to inbox/helm/processing/ before answering it; a second claim is refused")
@@ -7631,6 +7911,15 @@ def build_parser() -> argparse.ArgumentParser:
     owner_status_cmd.add_argument("feature_id", help="the feature the page showed")
     owner_status_cmd.add_argument("--to", dest="to_status", required=True, help=f"the new status: {', '.join(FEATURE_STATUSES)}")
     owner_status_cmd.add_argument("--from", dest="from_status", required=True, help="the status the page showed; refused when the feature's status is no longer this one")
+
+    owner_checklist_cmd = owner_actions.add_parser(CHECKLIST_ACTION, parents=[owner_json], help="the owner approves or rejects one item of a feature's checklist, or adds one: one decision and the change, one commit")
+    owner_checklist_cmd.add_argument("module")
+    owner_checklist_cmd.add_argument("feature_id", help="the feature the page showed")
+    checklist_click = owner_checklist_cmd.add_mutually_exclusive_group(required=True)
+    checklist_click.add_argument("--approve", help="the AC id of an item that waits for the owner")
+    checklist_click.add_argument("--reject", help="the AC id of an item that waits, or of one on the checklist")
+    checklist_click.add_argument("--add", help="the text of a new item, one line; the CLI gives its id")
+    owner_checklist_cmd.add_argument("--seen", help="with --approve or --reject: the t<8 hex> tag the page showed; refused when the item changed since")
 
     owner_comment_cmd = owner_actions.add_parser(COMMENT_KIND, parents=[owner_json], help="add the owner's comment to a record's history, one commit; it decides nothing")
     owner_comment_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
@@ -7797,7 +8086,7 @@ def main(argv: list[str]) -> int:
     elif command == "ask":
         module = memory.require_module(args.module)
         build = (lambda: build_question_revision(memory, module, args.question_id, args)) if args.question_id else (lambda: build_question(memory, module, args))
-        print(write_record(memory, build).printed)
+        print(write_record(memory, build, module if args.propose else None).printed)
     elif command == "answer":
         if not QUESTION_ID_PATTERN.fullmatch(args.question) or args.legacy_question:
             refuse_old_answer_form(memory, args.question, args.legacy_question)

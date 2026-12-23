@@ -6,6 +6,7 @@ import type { components } from './types.gen';
 
 type Schemas = components['schemas'];
 export type ChatReadReply = Schemas['ChatOnReply'] | Schemas['ChatOffReply'];
+export type ChatMessage = Schemas['ChatMessage'];
 export type ChatTurnReply = Schemas['ChatTurnReply'];
 export type ChatTurnForm = Schemas['ChatTurnForm'];
 

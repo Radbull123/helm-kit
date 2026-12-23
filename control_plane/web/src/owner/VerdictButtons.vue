@@ -2,8 +2,8 @@
 // The three verdicts of one digest card. ok goes to its preview at once; no and narrow first open one box for the owner's words,
 // which the form around keeps.
 import { shallowRef } from 'vue';
+import { WORDS_MAX_LENGTH } from '../api/owner';
 import { PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from './ownerLooks';
-import { WORDS_MAX_LENGTH } from './ownerSentences';
 import type { VerdictChoice } from './replyOffer';
 
 defineProps<{ sending: boolean }>();

@@ -15,6 +15,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
+from typing import TypedDict
 
 from harness_core.memory.frontmatter import parse_frontmatter
 from harness_core.memory.git import (
@@ -41,7 +42,7 @@ from harness_core.memory.models import (
     RecordFile,
 )
 from harness_core.project import MEMORY_ENV_NAMES, MEMORY_FOLDER_NAME, WORKSPACE_ROOT
-from harness_core.text import refuse
+from harness_core.text import as_list, refuse
 
 STANDARD_FILE_NAME = "STANDARD.md"
 STANDARD_VERSION_TEXT = re.compile(r"[0-9]+\.[0-9]+")
@@ -56,6 +57,7 @@ ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
 FIXTURE_NUMBERS = range(9000, 10000)
 TRAILING_NUMBER_PATTERN = re.compile(r"([0-9]+)$")
 ACCEPTANCE_ID_PATTERN = re.compile(r"([^\s:]+):")
+PROPOSED_FIELD = "proposed_acceptance"
 INLINE_LIST_MAX_WIDTH = 100
 MEMORY_BRANCH = "main"
 HOOK_RULE_ID = re.compile(r"RuleID:\s+(\S+)")
@@ -268,6 +270,19 @@ def acceptance_ids(acceptance: list[str] | None) -> list[str]:
     return [match.group(1) for item in acceptance or [] if (match := ACCEPTANCE_ID_PATTERN.match(item))]
 
 
+class ProposedItem(TypedDict):
+    """A checklist item that waits for the owner's answer, and the question that asks."""
+
+    item: str
+    question: str
+
+
+def proposed_items(feature: dict, question_id: str | None = None) -> list[str]:
+    """The items that wait on a feature: all of them, or those one question proposes."""
+    entries: list[ProposedItem] = feature.get(PROPOSED_FIELD) or []
+    return [entry["item"] for entry in entries if question_id in (None, entry["question"])]
+
+
 @dataclass
 class Roadmap:
     path: Path
@@ -305,6 +320,10 @@ class Roadmap:
     def item(self, kind: str, item_id: str) -> dict | None:
         """A feature or an iteration by id; kind is "feature" or "iteration"."""
         return self.feature(item_id) if kind == "feature" else self.iteration(item_id)
+
+    def checklist_ids(self) -> set[str]:
+        """Every checklist id the module holds, a waiting item's too: an id is unique in the module (STANDARD §4)."""
+        return {item_id for holder in [*self.iterations, *self.features] for item_id in acceptance_ids([*as_list(holder.get("acceptance")), *proposed_items(holder)])}
 
     def text(self) -> str:
         return format_json(self.data) + "\n"
@@ -405,7 +424,7 @@ class Memory:
         """One unreadable record file names itself in a refusal, instead of ending every listing command in a traceback."""
         try:
             return read_record(path)
-        except ValueError as failure:
+        except (ValueError, OSError) as failure:
             raise refuse(f"{self.relative(path)} cannot be read ({failure}); fix it by hand first") from None
 
     def next_id(self, prefix: str, folders: list[Path], width: int = RECORD_NUMBER_WIDTH) -> str:
@@ -430,7 +449,7 @@ class Memory:
         for folder in self.question_dirs:
             path = folder / f"{question_id}.md"
             if path.exists():
-                return read_record(path)
+                return self.record(path)
         return None
 
     def escalation(self, escalation_id: str) -> RecordFile | None:

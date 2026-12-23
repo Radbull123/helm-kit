@@ -1,13 +1,16 @@
-"""The chat's session on the project owner's own Claude login: options that hold it to no tool, no MCP server, no settings and a
-config folder of its own, and the one turn it runs through the Agent SDK."""
+"""The chat's session on the login of the project's first Claude profile: options that let none of that profile's hooks, plugins, MCP
+servers, instructions or memory in and leave no transcript in it, and the one turn it runs through the Agent SDK."""
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
+import os
+import shlex
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, Message, ResultMessage, SystemMessage, TextBlock
 
@@ -17,13 +20,16 @@ from harness_control_plane.services.chat_port import DRAIN_SECONDS, NO_ANSWER_IN
 
 CHAT_MODEL = "claude-sonnet-5-5"
 CHAT_EFFORT = "medium"
-WORK_FOLDER = "work"
 CONFIG_DIR_VARIABLE = "CLAUDE_CONFIG_DIR"
 ROLE_TEXT = Path(__file__).with_name("prompt.md")
 INIT_SUBTYPE = "init"
 NO_CONVERSATION_YET = "(none yet)"
-LOGIN_FAILED = ("the chat's Claude login is missing or expired; in the project folder run "
-                'CLAUDE_CONFIG_DIR="$(pwd -P)/.harness/chat-claude" claude auth login, then send again')
+DEFAULT_PROFILE = "~/.claude"
+LOGIN_FAILED = "the Claude login of the profile {profile} is missing or expired; in a terminal run {command}, then send again"
+SESSION_SETTINGS = {"crossSessionInbound": "refuse"}  # else the owner's other sessions can write into a turn
+# No transcript, because the relay check reads the profile's for the owner's typed words. Safe mode, because setting_sources=[]
+# still lets the profile's memory in, and the env map of its .claude.json can undo the setting that stops it.
+SESSION_FLAGS = {"no-session-persistence": None, "safe-mode": None}
 COULD_NOT_RUN = "the chat session could not run; tell Helm"
 TOOLS_OFFERED = "the chat session was offered tools it must not have; tell Helm"
 MODEL_ERROR = "the model ended the turn with an error; send again"
@@ -32,11 +38,24 @@ AUTHENTICATION_FAILED = "authentication_failed"
 LOGIN_STATUSES = frozenset({401, 403})
 
 
-def chat_options(chat_claude_dir: Path, system_prompt: str) -> ClaudeAgentOptions:
-    """Endpoint-managed policy still loads whatever these say; a turn whose `init` lists a tool is failed when it is read."""
+def chat_options(work_folder: Path, system_prompt: str) -> ClaudeAgentOptions:
+    """Endpoint-managed policy still loads whatever these say; a turn whose `init` lists a tool is failed when it is read. The
+    profile is not named here: the session inherits CLAUDE_CONFIG_DIR, set or absent, from the worker."""
     return ClaudeAgentOptions(model=CHAT_MODEL, effort=CHAT_EFFORT, tools=[], mcp_servers={}, strict_mcp_config=True,
-                              setting_sources=[], permission_mode="dontAsk", system_prompt=system_prompt,
-                              env={CONFIG_DIR_VARIABLE: str(chat_claude_dir)}, cwd=str(chat_claude_dir / WORK_FOLDER))
+                              setting_sources=[], settings=json.dumps(SESSION_SETTINGS), extra_args=SESSION_FLAGS,
+                              permission_mode="dontAsk", system_prompt=system_prompt, cwd=str(work_folder))
+
+
+def login_sentence() -> str:
+    """Names the profile the session inherited and the command that logs in to it from any terminal; ~ keeps the home folder's
+    path out of memory."""
+    folder = os.environ.get(CONFIG_DIR_VARIABLE)
+    if not folder:
+        return LOGIN_FAILED.format(profile=DEFAULT_PROFILE, command=f"env -u {CONFIG_DIR_VARIABLE} claude auth login")
+    home = Path.home()
+    in_home = Path(folder).is_relative_to(home)
+    profile = f"~/{shlex.quote(str(Path(folder).relative_to(home)))}" if in_home else shlex.quote(folder)
+    return LOGIN_FAILED.format(profile=profile, command=f"{CONFIG_DIR_VARIABLE}={profile} claude auth login")
 
 
 def system_prompt(entry_md: Path) -> str:
@@ -48,6 +67,8 @@ class ChatClient(Protocol):
     """The part of ClaudeSDKClient one turn uses."""
 
     async def connect(self) -> None: ...
+
+    async def get_server_info(self) -> dict[str, Any] | None: ...
 
     async def query(self, prompt: str) -> None: ...
 
@@ -86,11 +107,10 @@ def failed(sentence: str, offered: list[str]) -> TurnEnding:
 
 
 def ended(result: ResultMessage, text: str, login_failed: bool, offered: list[str] | None) -> TurnEnding:
-    """The login's sentence names the folder relative to the project, so no absolute path reaches memory. A turn whose tools no
-    `init` listed is not answered: nothing shows the session had none."""
+    """A turn whose tools no `init` listed is not answered: nothing shows the session had none."""
     tools = offered or []
     if login_failed or result.api_error_status in LOGIN_STATUSES:
-        return failed(LOGIN_FAILED, tools)
+        return failed(login_sentence(), tools)
     if result.is_error or result.subtype != SUCCESS:
         return failed(MODEL_ERROR, tools)
     if offered is None:
@@ -129,6 +149,13 @@ async def drained(client: ChatClient) -> None:
                     pass
 
 
+async def has_login(client: ChatClient) -> bool:
+    """Read before the prompt is sent: the CLI names a subscription only when the turn would run on the Claude login, and not on a
+    key, a token or a cloud account the profile holds."""
+    account = (await client.get_server_info() or {}).get("account") or {}
+    return bool(account.get("subscriptionType"))
+
+
 async def run_turn(client_factory: ChatClientFactory, options: ClaudeAgentOptions, turn: TurnInput, deadline_seconds: float) -> TurnEnding:
     """A fresh client per turn and no session resumed, so the session can never hold a turn memory does not. The deadline covers connect too."""
     client = client_factory(options)
@@ -136,6 +163,8 @@ async def run_turn(client_factory: ChatClientFactory, options: ClaudeAgentOption
         try:
             async with asyncio.timeout(deadline_seconds):
                 await client.connect()
+                if not await has_login(client):
+                    return failed(login_sentence(), [])
                 await client.query(user_message(turn))
                 return await collected(client)
         except TimeoutError:

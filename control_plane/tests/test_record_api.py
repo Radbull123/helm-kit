@@ -10,9 +10,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import MEMORY_FOLDER, api_client, memory_locations
-from control_plane.tests.record_memory import (LONG_GOAL, LONG_TEXT, LONG_TITLE, MODULE, RECORD_MEMORY_FILES, ROADMAP, TASK_CREATED_AT,
-                                               UNTITLED_STATEMENT, record_text)
-from kit.tests.helm_kit_runs import make_repo
+from control_plane.tests.record_memory import (COMMITTED_AT, FIXED_DATE_ENVIRON, LONG_GOAL, LONG_TEXT, LONG_TITLE, MODULE,
+                                               RECORD_MEMORY_FILES, ROADMAP, UNTITLED_STATEMENT, record_text)
+from kit.tests.helm_kit_runs import git_lines, make_repo, write_files
 
 TASK_FIELDS = {"iteration": "I1", "priority": 2, "depends_on": [], "decision_refs": ["D-T-9001"], "passes_review": False,
                "acceptance": ["Every invoice carries a yearly number"], "legacy_ids": [], "labels": None, "severity": None,
@@ -43,8 +43,9 @@ def summary(record_id, kind, title, status, recorded_at, fields, created_at=None
             "settled_by": None}
 
 
-TASK = summary("BIL-901", "task", LONG_TITLE, "in_progress", None, TASK_FIELDS, TASK_CREATED_AT, "git")
-QUESTION = summary("Q-billing-9001", "question", "How are invoices numbered?", "answered", "2026-03-01T09:00:00Z", QUESTION_FIELDS)
+TASK = summary("BIL-901", "task", LONG_TITLE, "in_progress", None, TASK_FIELDS, COMMITTED_AT, "git")
+QUESTION = summary("Q-billing-9001", "question", "How are invoices numbered?", "answered", "2026-03-01T09:00:00Z", QUESTION_FIELDS,
+                   COMMITTED_AT, "git")
 DECISION = summary("D-T-9001", "decision", "Invoices are numbered per year", "active", "2026-03-02T10:15:00Z", DECISION_FIELDS,
                    statement="Number invoices per calendar year, as #12 does.")
 UNTITLED_DECISION = summary("D-T-9002", "decision", None, "pending-review", "2026-03-05T09:00:00Z", UNTITLED_DECISION_FIELDS,
@@ -333,3 +334,49 @@ def test_action_reply__when_no_other_action_settles_it__then_it_and_its_task_row
     own = client.get(f"/api/actions/{action_id}")
     expected = {"status": status, "settled_by": None}
     assert (own.status_code, state_of(own.json()), state_of(task_row(client, action_id))) == (200, expected, expected)
+
+
+DATED_QUESTION = "Q-billing-9301"
+DATED_PATH = f"/api/questions/{DATED_QUESTION}"
+# Each later commit of the question: its day, the folder its file is in from then on, and its status.
+LATER_COMMITS = [("2026-02-03", "", "open"), ("2026-02-04", "processing/", "open"), ("2026-02-05", "archive/", "answered")]
+
+
+def dated_question(status: str, recorded_at: str) -> str:
+    return record_text({"id": DATED_QUESTION, "status": status, "module": MODULE, "recorded_at": recorded_at},
+                       f"# {DATED_QUESTION} · Who signs the invoices?\n\n## Question\nWho signs?\n")
+
+
+def created_of(client: TestClient) -> tuple[str, str]:
+    reply = client.get(DATED_PATH).json()
+    return reply["created_at"], reply["created_source"]
+
+
+def test_question_reply__when_later_commits_revise_and_move_it__then_created_at_stays_the_date_of_its_first_commit(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    asked = {"STANDARD.md": "# STANDARD\n", f"inbox/helm/{DATED_QUESTION}.md": dated_question("open", "2026-02-01T07:00:00Z")}
+    memory = make_repo(tmp_path / "project" / MEMORY_FOLDER, {**git_environ, **FIXED_DATE_ENVIRON}, asked)
+    locations = memory_locations(tmp_path / "project", memory)
+    open_page = api_client(locations)
+    created = [created_of(open_page)]
+
+    held = memory / "inbox" / "helm" / f"{DATED_QUESTION}.md"
+    for day, folder, status in LATER_COMMITS:
+        held.unlink()
+        held = memory / "inbox" / "helm" / folder / f"{DATED_QUESTION}.md"
+        held.parent.mkdir(exist_ok=True)
+        held.write_text(dated_question(status, f"{day}T09:00:00Z"))
+        moment = {"GIT_AUTHOR_DATE": f"{day}T09:00:00Z", "GIT_COMMITTER_DATE": f"{day}T09:00:00Z"}
+        git_lines(memory, git_environ, "add", "--all")
+        git_lines(memory, {**git_environ, **moment}, "commit", "--quiet", "-m", f"{day} {status}")
+    created += [created_of(open_page), created_of(api_client(locations))]  # only the new commits read, then the whole history
+
+    assert created == [(COMMITTED_AT, "git")] * 3
+
+
+def test_question_reply__when_no_commit_holds_it_yet__then_created_at_is_its_recorded_at(tmp_path: Path, git_environ: dict[str, str]):
+    memory = make_repo(tmp_path / "project" / MEMORY_FOLDER, git_environ, {"STANDARD.md": "# STANDARD\n"})
+    write_files(memory, {f"inbox/helm/{DATED_QUESTION}.md": dated_question("open", "2026-02-01T07:00:00Z")})
+
+    assert created_of(api_client(memory_locations(tmp_path / "project", memory))) == ("2026-02-01T07:00:00Z", "recorded_at")
