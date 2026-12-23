@@ -72,8 +72,8 @@ const CLEAN_WORDS = '1 Helm chat, 1 relayed from another chat, 1 Control Plane';
 
 test.each<[string, readonly string[], readonly string[], string, readonly string[]]>([
   ['nothing', CLEAN_CHANNELS, [], `${CLEAN_WORDS}. Nothing is flagged.`, []],
-  ['a record of each kind and a commit', EVERY_CHANNEL, ['D-T-9002', 'Q-billing-9001', 'E-9001', 'BIL-901', 'd4e5f6a7b'],
-    `${CLEAN_WORDS}, 1 from elsewhere (flagged), 1 unconfirmed Control Plane (flagged). Flagged: D-T-9002, Q-billing-9001, E-9001, BIL-901, d4e5f6a7b.`,
+  ['a record of each kind and a commit', [...EVERY_CHANNEL, 'carrier-pigeon'], ['D-T-9002', 'Q-billing-9001', 'E-9001', 'BIL-901', 'd4e5f6a7b'],
+    `${CLEAN_WORDS}, 1 from elsewhere (flagged), 1 unconfirmed Control Plane (flagged), 1 carrier-pigeon. Flagged: D-T-9002, Q-billing-9001, E-9001, BIL-901, d4e5f6a7b.`,
     ['/decisions/D-T-9002', '/questions/Q-billing-9001', '/escalations/E-9001', '/tasks/BIL-901']],
 ])('digestReport__when_the_write_check_flags_%s__then_it_counts_each_channel_in_words_and_links_each_record', async (_case, names, flagged, ending, links) => {
   const channels = names.map((channel) => ({ channel, count: 1 }));
