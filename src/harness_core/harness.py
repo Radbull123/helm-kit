@@ -2623,8 +2623,8 @@ def propose_items(memory: Memory, module: str, question_id: str, args: argparse.
     feature = roadmap.feature(args.feature or "")
     if feature is None:
         raise refuse("--propose needs --feature with one feature id: the feature whose checklist the items would join")
-    if args.category == RISK_ACCEPTED_CATEGORY:
-        raise refuse(f"a {RISK_ACCEPTED_CATEGORY} question takes no --propose: its decision needs a revisit date, which a click cannot give; ask it without --propose")
+    if args.category == RISK_ACCEPTED_CATEGORY or args.kind == AUTHORIZATION_KIND:
+        raise refuse(f"a {RISK_ACCEPTED_CATEGORY} or {AUTHORIZATION_KIND} question takes no --propose: a click on an item cannot settle it; ask it without --propose")
     items = new_items(memory, roadmap, feature, args.propose)
     feature[PROPOSED_FIELD] = [*(feature.get(PROPOSED_FIELD) or []), *(ProposedItem(item=item, question=question_id) for item in items)]
     return WaitingItems(roadmap, feature, items)

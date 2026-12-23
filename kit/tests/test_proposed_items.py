@@ -74,7 +74,8 @@ def test_ask__when_it_proposes_items__then_one_commit_holds_the_question_and_eac
     pytest.param({}, ["--feature", "BIL-001,BIL-002"], "--propose needs --feature with one feature id", id="two features"),
     pytest.param({}, ["Q-billing-0001", "--feature", FEATURE_ID], "--propose goes with a new question", id="an existing question"),
     pytest.param({}, ["--feature", FEATURE_ID, f"--propose={LOCKED}"], "BIL-001 already holds this text as AC-BIL-2", id="one text twice"),
-    pytest.param({}, ["--feature", FEATURE_ID, "--category", "risk-accepted"], "a risk-accepted question takes no --propose", id="a question a click cannot settle"),
+    pytest.param({}, ["--feature", FEATURE_ID, "--category", "risk-accepted"], "a risk-accepted or authorization question takes no --propose", id="a question a click cannot settle"),
+    pytest.param({}, ["--feature", FEATURE_ID, "--kind", "authorization"], "a risk-accepted or authorization question takes no --propose", id="a request for authorization"),
 ])
 def test_ask__when_an_item_could_not_wait_or_be_settled__then_refused_and_nothing_is_written(tmp_path, git_environ, setup, flags, refusal):
     project = checklist_project(tmp_path, git_environ, acceptance=[HELD], **setup)
