@@ -60,6 +60,13 @@ def test_relay_check__when_the_line_is_the_chats_first_prompt__then_it_is_refuse
     assert "line 2 is the first prompt of its chat" in checked.stdout, checked
 
 
+def test_relay_check__when_a_line_only_approves_without_question__then_it_is_refused(tmp_path, git_environ):
+    checked = check_relay(tmp_path, git_environ, "ok, go ahead")
+
+    assert checked.exit_code == EXIT_REFUSED, checked
+    assert "line 2 is approval-only with no question" in checked.stdout, checked
+
+
 def test_relay_check__when_a_line_names_an_escalation_id_without_question__then_it_is_refused_with_the_hint_to_bind_it(
     tmp_path, git_environ
 ):
