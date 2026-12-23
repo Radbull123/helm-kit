@@ -14,6 +14,8 @@ from typing import TextIO
 
 from claude_agent_sdk import query
 
+from hooks.project_settings import ProjectSettingsError
+
 from . import classify
 from .call import RESEARCH_MAX_TURNS, AnswerRefused, Ask
 from .schema import INPUT_FIELDS, InputRefused, read_task
@@ -44,7 +46,7 @@ def main(argv: Sequence[str], stdin: TextIO, stdout: TextIO, stderr: TextIO, ask
         if not isinstance(raw, dict):
             raise InputRefused(NOT_AN_OBJECT)
         classification = classify(read_task(raw), root, ask)
-    except InputRefused as refusal:
+    except (InputRefused, ProjectSettingsError) as refusal:
         print(refusal, file=stderr)
         return EXIT_REFUSED
     except AnswerRefused as failure:

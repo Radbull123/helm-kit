@@ -8,6 +8,7 @@ real one, and the caller would route work on it. The one exception is a search c
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
@@ -27,6 +28,8 @@ BASE = "base.md"
 RESEARCH_MAX_TURNS = 15
 # Read-only on purpose: research proves what exists, so it never needs to change or run anything to do it.
 RESEARCH_TOOLS = ["Grep", "Glob", "Read"]
+# `setting_sources=[]` leaves the profile's auto memory of the project in every prompt; this setting takes it out.
+NO_AUTO_MEMORY = json.dumps({"autoMemoryEnabled": False})
 BRIEF = "The work:\n{task}\n\nWhat would make the work accepted:\n{acceptance}"
 NO_VERDICT = "{model} gave no usable {what} ({reason}); classify it again, and pick the model by hand if it keeps happening."
 # What the SDK reports as a result's `subtype` when a call stops at `max_turns`; it exports no constant for it.
@@ -68,6 +71,8 @@ async def consult[Answer: BaseModel](
         setting_sources=[],  # no project settings, hooks or CLAUDE.md from whatever repository this runs in
         skills=[],  # `None` is not "off": the CLI's own defaults would still list skills, and a listing is context
         strict_mcp_config=True,  # and no server from a project .mcp.json, user settings or a plugin either
+        settings=NO_AUTO_MEMORY,
+        extra_args={"no-session-persistence": None},  # nothing resumes a call, so its transcript is not kept
     )
     what = shape.__name__.lower()
     result: ResultMessage | None = None
