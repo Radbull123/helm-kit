@@ -22,9 +22,9 @@ from helm_kit.report import Report
 from helm_kit.runner import CommandResult, Runner, ToolRunner, git_output
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-# What a test copies of this repository to make a project's `harness/` that runs: the harness command's launcher and
-# scripts, the hooks, and the `harness_core` package the command's entry point imports.
-HARNESS_FOLDERS = ("bin", "hooks", "src")
+# What a test copies of this repository to make a `harness/` that runs: the launcher and scripts, the hooks,
+# `harness_core`, which the command imports, and `helm_kit`, which the hooks' settings reader imports.
+HARNESS_FOLDERS = ("bin", "hooks", "src", "kit/helm_kit")
 # This checkout's own front-end packages, which a developer and CI install with `npm ci --ignore-scripts`.
 FRONT_END_PACKAGES = REPOSITORY_ROOT / "control_plane" / "web" / "node_modules"
 FRONT_END_MARKER = "front_end"
@@ -64,6 +64,14 @@ RULES_FILE = Path(".claude", "rules", "helm-kit.md")
 RULES_TEXT = "# Rules\n\nThe test release's one rule.\n"
 CHANGED_RULES_TEXT = "# Rules\n\nThe next release's rule.\n"
 INSTALL_OPTIONS = ("--profile", "~/.claude-test", "--owner", "human:anna", "--scope", "local")
+# The refusals of the two inputs install cannot default, written out by hand.
+OWNER_NEEDED = "helm-kit install needs --owner human:<name>: the person who owns the project's decisions"
+NO_SCOPE = (
+    "helm-kit install needs --scope local|project: which settings file registers the Helm plugin. --scope local "
+    "writes .claude/settings.local.json, this machine only; git does not track the file. --scope project writes "
+    ".claude/settings.json, committed with the project, so everyone who clones it gets Helm. install asks when it "
+    "has a terminal, and this run has none, so it stopped before writing anything"
+)
 # The empty Stop event is there so the install record shows that an event with no groups reaches nothing.
 RELEASE_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start"}]}], "Stop": []}
 # What a release that ships the auto-compact gate adds to its template: the one PreCompact group the unit wires.

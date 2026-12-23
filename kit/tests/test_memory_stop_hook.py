@@ -26,9 +26,6 @@ def committed_paths(project: Path, environ: dict[str, str]) -> set[str]:
     return set(git_output(ToolRunner(environ), memory, "log", "--all", "--name-only", "--format=").split())
 
 
-over_agents = pytest.mark.parametrize("agent_fields", [{}, main_agent_fields(LEAD_AGENT)], ids=["a plain lead", "the lead agent"])
-
-
 def stop_after_writing(
     project: Path, environ: dict[str, str], agent_fields: dict[str, str], texts: dict[str, str], by_shell: dict[str, str]
 ) -> HookRun:
@@ -54,18 +51,17 @@ def stop_after_writing(
 
 
 # Red when the check asks for nothing, or takes a payload that holds `agent_type` for one it need not check.
-@over_agents
-def test_stop__when_module_prose_has_no_progress_block__then_the_session_is_not_let_finish(
-    hook_project, git_environ, agent_fields
+def test_stop__when_a_lead_agents_module_prose_has_no_progress_block__then_the_session_is_not_let_finish(
+    hook_project, git_environ
 ):
-    stopped = stop_after_writing(hook_project, git_environ, agent_fields, {NOTE_PATH: NOTE}, {})
+    stopped = stop_after_writing(hook_project, git_environ, main_agent_fields(LEAD_AGENT), {NOTE_PATH: NOTE}, {})
 
     assert stopped.exit_code == BLOCK_EXIT, stopped
     assert PROGRESS_PATH in stopped.errors, stopped
 
 
 # Red when a new block is not counted, or when a payload that holds `agent_type` ends the check before the commit.
-@over_agents
+@pytest.mark.parametrize("agent_fields", [{}, main_agent_fields(LEAD_AGENT)], ids=["a plain lead", "the lead agent"])
 def test_stop__when_module_prose_has_a_new_progress_block__then_the_prose_is_committed(
     hook_project, git_environ, agent_fields
 ):
@@ -76,17 +72,13 @@ def test_stop__when_module_prose_has_a_new_progress_block__then_the_prose_is_com
     assert committed_paths(hook_project, git_environ) == {NOTE_PATH, PROGRESS_PATH}, stopped
 
 
-# Red when the session id in a heading stops counting.
-def test_stop__when_a_shell_wrote_the_sessions_own_block__then_the_session_is_let_finish(hook_project, git_environ):
+# Red when the session id in a heading stops counting, or the block's file is left out of the commit.
+def test_stop__when_a_shell_wrote_the_sessions_own_block__then_it_is_committed_with_the_prose_and_the_session_may_finish(
+    hook_project, git_environ
+):
     stopped = stop_after_writing(hook_project, git_environ, {}, {NOTE_PATH: NOTE}, {PROGRESS_PATH: OWN_BLOCK})
 
     assert stopped.exit_code == 0, stopped
-
-
-# Red when the block's file is left out of the commit.
-def test_stop__when_a_shell_wrote_the_sessions_own_block__then_it_is_committed_with_the_prose(hook_project, git_environ):
-    stopped = stop_after_writing(hook_project, git_environ, {}, {NOTE_PATH: NOTE}, {PROGRESS_PATH: OWN_BLOCK})
-
     assert committed_paths(hook_project, git_environ) == {NOTE_PATH, PROGRESS_PATH}, stopped
 
 

@@ -21,26 +21,10 @@ MODULES_FOLDER = "modules"
 DOMAIN_FOLDER = "domain"
 POINTER = re.compile(r"modules/(?P<module>[^/]+)/domain/(?P<name>[^/]+\.md)#(?P<anchor>[^#]+)")
 
-# A CommonMark ATX heading line; group 1's length is its level.
-HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]|$)")
-FENCE_OPEN = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 ANCHOR_TAG = re.compile(r'<a id="([^"]+)"></a>')
 # An ATX heading's optional closing run of #s. One blank before it, not a run: a run backtracks quadratically on a long
 # blank line, and the title's strip() removes the rest.
 CLOSING_SEQUENCE = re.compile(r"(?:^|[ \t])#+[ \t]*$")
-BACKTICK = "`"
-# The only line endings CommonMark knows; str.splitlines() also splits on a form feed and other characters.
-LINE_ENDING = re.compile(r"\r\n|\r|\n")
-
-
-def fence_closer(line: str) -> re.Pattern[str] | None:
-    """The line that closes the fenced block this line opens, or None when it opens none; a backtick run whose info string
-    holds a backtick opens none, as CommonMark reads it."""
-    opened = FENCE_OPEN.match(line)
-    if opened is None or (opened.group(1)[0] == BACKTICK and BACKTICK in opened.group(2)):
-        return None
-    run = opened.group(1)
-    return re.compile(rf" {{0,3}}{re.escape(run[0])}{{{len(run)},}}[ \t]*")
 
 
 class HeadingBrief(BaseModel):
@@ -58,18 +42,14 @@ def finished_text(lines: list[str]) -> str:
 def sections_of(text: str) -> dict[str, str]:
     """Each anchor a heading line outside a fenced block holds, and its brief: that heading without its marks and anchors,
     then every line up to the next such heading of the same or a higher level, or the end of the file; the first wins."""
+    from harness_core.markdown import heading_levels, split_lines  # not at the top: a launch without harness_core says so itself
+
     claimed: set[str] = set()
     every_brief: list[HeadingBrief] = []
     open_briefs: list[HeadingBrief] = []
-    closer: re.Pattern[str] | None = None
-    for line in LINE_ENDING.split(text):
-        if closer is not None:
-            if closer.fullmatch(line):
-                closer = None
-        elif (opened := fence_closer(line)) is not None:
-            closer = opened
-        elif (heading := HEADING.match(line)) is not None:
-            level = len(heading.group(1))
+    lines = split_lines(text)
+    for line, level in zip(lines, heading_levels(lines)):
+        if level:
             open_briefs = [brief for brief in open_briefs if brief.level < level]
             for brief in open_briefs:
                 brief.lines.append(line)
@@ -77,7 +57,7 @@ def sections_of(text: str) -> dict[str, str]:
             if new_anchors:
                 claimed.update(new_anchors)
                 # The closing #s go first, so a # the anchor stood against stays in the title as CommonMark keeps it.
-                title = ANCHOR_TAG.sub("", CLOSING_SEQUENCE.sub("", line[heading.end():])).strip()
+                title = ANCHOR_TAG.sub("", CLOSING_SEQUENCE.sub("", line.lstrip(" ").lstrip("#"))).strip()
                 brief = HeadingBrief(level=level, anchors=new_anchors, lines=[title])
                 every_brief.append(brief)
                 open_briefs.append(brief)

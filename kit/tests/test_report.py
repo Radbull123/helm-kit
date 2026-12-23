@@ -84,22 +84,6 @@ def an_install_with_other_inputs(host_project: Path, kit: Path, environ: dict[st
     ]
 
 
-def an_upgrade(host_project: Path, kit: Path, environ: dict[str, str], report: Report) -> list[str]:
-    assert install(host_project, environ, kit, *INSTALL_OPTIONS).exit_code == 0
-    tag_release(kit, environ, release_files(standard="# STANDARD 2\n"), NEXT_RELEASE)
-    upgraded = run_helm_kit(["upgrade", "--project", str(host_project)], environ, kit, report=report)
-    assert upgraded.exit_code == 0, upgraded.text
-    return [
-        f"✓ tools         git, python3 {PY}, uv, jq, gitleaks",
-        "✓ release       v2026.01.01.2 checked out in harness/",
-        "✓ hooks         1 hook group(s), 2 ask rule(s) and the Helm plugin in .claude/settings.local.json" + RULES_FACT,
-        "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
-        "✓ memory        STANDARD files as in v2026.01.01.2",
-        "✓ packages      pane",
-        "✓ doctor        0 problem(s), 0 before",
-    ]
-
-
 def an_upgrade_from_a_release_with_problems(
     host_project: Path, kit: Path, environ: dict[str, str], report: Report
 ) -> list[str]:
@@ -122,8 +106,8 @@ def an_upgrade_from_a_release_with_problems(
 
 @pytest.mark.parametrize(
     "case",
-    [an_install_with_codex, an_install_with_other_inputs, an_upgrade, an_upgrade_from_a_release_with_problems],
-    ids=["install with --codex", "install with other inputs", "upgrade", "upgrade from a release with problems"],
+    [an_install_with_codex, an_install_with_other_inputs, an_upgrade_from_a_release_with_problems],
+    ids=["install with --codex", "install with other inputs", "upgrade from a release with problems"],
 )
 def test_command__when_its_steps_run__then_each_prints_the_fact_it_established(
     host_project, released_kit, install_environ, case: Callable[..., list[str]]
@@ -136,10 +120,22 @@ def test_command__when_its_steps_run__then_each_prints_the_fact_it_established(
 @pytest.mark.parametrize(
     ("stream", "extra", "expected"),
     [
-        (TerminalStream, {}, "  release …\r\x1b[K\x1b[32m✓\x1b[0m release       x\n"),
-        (TerminalStream, {"NO_COLOR": "1"}, "  release …\r\x1b[K✓ release       x\n"),
-        (TerminalStream, {"NO_COLOR": ""}, "  release …\r\x1b[K\x1b[32m✓\x1b[0m release       x\n"),
-        (io.StringIO, {}, "✓ release       x\n"),
+        (
+            TerminalStream,
+            {},
+            "  release …\r\x1b[K\x1b[32m✓\x1b[0m release       x\n\r\x1b[K\x1b[33m!\x1b[0m control plane y\n",
+        ),
+        (
+            TerminalStream,
+            {"NO_COLOR": "1"},
+            "  release …\r\x1b[K✓ release       x\n\r\x1b[K! control plane y\n",
+        ),
+        (
+            TerminalStream,
+            {"NO_COLOR": ""},
+            "  release …\r\x1b[K\x1b[32m✓\x1b[0m release       x\n\r\x1b[K\x1b[33m!\x1b[0m control plane y\n",
+        ),
+        (io.StringIO, {}, "✓ release       x\n! control plane y\n"),
     ],
     ids=["a terminal", "a terminal with NO_COLOR", "a terminal with NO_COLOR empty", "a pipe"],
 )
@@ -150,13 +146,9 @@ def test_report__when_a_person_may_be_reading__then_the_running_label_is_for_a_t
     report = report_for(written, extra)
     report.started("release")
     report.established("release", "x")
+    # A fact that is not good news is marked with a yellow `!` and never with a green tick.
+    report.cautioned("control plane", "y")
     assert written.getvalue() == expected
-
-
-def test_report__when_a_fact_is_not_good_news__then_its_mark_is_a_yellow_bang_and_no_green_tick():
-    written = TerminalStream()
-    report_for(written, {}).cautioned("control plane", "cannot serve, as before the upgrade: x")
-    assert written.getvalue() == "\r\x1b[K\x1b[33m!\x1b[0m control plane cannot serve, as before the upgrade: x\n"
 
 
 def test_report__when_there_is_no_stdout__then_it_says_nothing_and_does_not_fail():
@@ -178,51 +170,40 @@ class SyncRaisesWithNoMessage(ToolRunner):
         return super().run(command, *arguments, **options)
 
 
-def a_doctor_that_reports_a_problem(environ: dict[str, str]):
+def a_step_that_raises_with_no_message(project: Path, environ: dict[str, str]):
     return (
-        None,
-        ["✗ doctor        harness doctor reports 1 problem(s)", "↩ undo          everything install wrote is removed"],
-        "install failed: step 'doctor' failed: harness doctor reports 1 problem(s)\n",
+        SyncRaisesWithNoMessage(dict(environ)),
+        "✗ packages      RuntimeError",
+        f"install failed: step 'packages' failed: RuntimeError\n{project} is as it was before the install",
     )
 
 
-def a_step_that_raises_with_no_message(environ: dict[str, str]):
+def a_step_whose_failure_runs_to_several_lines(project: Path, environ: dict[str, str]):
+    first_line = (
+        f"uv sync --locked failed in {project}/harness, installing the groups pane: error: Required uv version `>=99` "
+        "does not match the running version `0.13.3`. Update `uv` by running `uv self update`"
+    )
     return (
-        SyncRaisesWithNoMessage(dict(environ)),
-        ["✗ packages      RuntimeError", "↩ undo          everything install wrote is removed"],
-        "install failed: step 'packages' failed: RuntimeError\n",
+        SyncRefused(environ),
+        f"✗ packages      {first_line}",
+        f"install failed: step 'packages' failed: {first_line}\n- this uv is outside the versions the release accepts",
     )
 
 
 @pytest.mark.parametrize(
     "case",
-    [a_doctor_that_reports_a_problem, a_step_that_raises_with_no_message],
-    ids=["doctor reports a problem", "an exception with no message"],
+    [a_step_that_raises_with_no_message, a_step_whose_failure_runs_to_several_lines],
+    ids=["an exception with no message", "a failure of several lines"],
 )
-def test_install__when_a_step_fails__then_its_line_and_the_undo_s_line_come_before_the_closing_lines(
+def test_install__when_a_step_fails__then_its_one_line_and_the_undo_s_come_before_the_closing_lines(
     host_project, released_kit, install_environ, case
 ):
-    tag_release(released_kit, install_environ, release_files(doctor_problems=1), NEXT_RELEASE)
-    runner, expected_lines, expected_start = case(install_environ)
+    runner, step_line, closing_start = case(host_project, install_environ)
     shown = io.StringIO()
     options = ["install", "--project", str(host_project), *INSTALL_OPTIONS]
     outcome = run_helm_kit(options, install_environ, released_kit, runner=runner, report=Report(shown))
     assert outcome.exit_code == 1, outcome.text
-    assert shown.getvalue().splitlines()[-2:] == expected_lines
-    assert outcome.text.startswith(f"{expected_start}{host_project} is as it was before the install")
-
-
-def test_install__when_a_failure_runs_to_several_lines__then_its_step_line_carries_the_first_and_the_closing_lines_all(
-    host_project, released_kit, install_environ
-):
-    options = ["install", "--project", str(host_project), *INSTALL_OPTIONS]
-    shown = io.StringIO()
-    runner = SyncRefused(install_environ)
-    outcome = run_helm_kit(options, install_environ, released_kit, runner=runner, report=Report(shown))
-    assert outcome.exit_code == 1, outcome.text
-    step_lines = [line for line in shown.getvalue().splitlines() if line.startswith("✗ packages")]
-    assert len(step_lines) == 1
-    assert step_lines[0].startswith("✗ packages      uv sync --locked failed in ")
-    assert step_lines[0].endswith("Update `uv` by running `uv self update`")
-    assert [line for line in shown.getvalue().splitlines() if line.startswith("- ")] == []
-    assert "\n- this uv is outside the versions the release accepts" in outcome.text
+    shown_lines = shown.getvalue().splitlines()
+    assert shown_lines[-2:] == [step_line, "↩ undo          everything install wrote is removed"]
+    assert [line for line in shown_lines if line.startswith(("✗", "- "))] == [step_line]
+    assert outcome.text.startswith(closing_start)

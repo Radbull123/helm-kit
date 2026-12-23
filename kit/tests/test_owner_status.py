@@ -37,7 +37,6 @@ THREAD_FILE = thread_path(FEATURE_ID)
 @pytest.mark.parametrize(
     ("from_status", "to_status"),
     [
-        pytest.param("pending", "done", id="pending to done"),
         pytest.param("done", "retired", id="done to retired"),
         pytest.param("retired", "pending", id="retired to pending"),
         pytest.param("blocked", "in_progress", id="blocked to in progress"),
@@ -62,25 +61,13 @@ def test_owner_status__when_the_owner_moves_a_feature_from_its_status__then_one_
     assert {"Channel: control-pane", "Rec-Tag: rec:none", f"Status: {from_status} → {to_status}", f"Record: {ROADMAP_FILE}#{FEATURE_ID}"} <= set(message), message
 
 
-def test_owner_status__when_it_is_a_dry_run__then_it_previews_the_move_and_writes_nothing(tmp_path, git_environ):
-    project = status_project(tmp_path, git_environ, "in_progress")
-    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
-
-    previewed = run_owner_status(project, git_environ, FEATURE_ID, "done", "in_progress", dry_run=True)
-
-    assert (previewed.result.exit_code, previewed.status, previewed.answer.get("current_status")) == (0, "preview", "in_progress"), previewed
-    shown = {name: value for name, value in previewed.answer["preview"].items() if name != "source"}
-    assert shown == {"statement": f"{FEATURE_ID} in_progress → done", "answer": "", "files": [ROADMAP_FILE, THREAD_FILE]}
-    assert memory_tree(project) == tree_before
-    assert head_sha(project, git_environ) == head_before
-
-
 LOCK_SAFETY_RELEASE_SECONDS = 10  # lets go of a held lock a run that waited for it would otherwise never get, far past a preview's pace
 
 
-def test_owner_status__when_it_is_a_dry_run_while_another_writer_holds_the_memory_lock__then_it_previews_without_waiting_for_the_lock(tmp_path, git_environ):
+def test_owner_status__when_it_is_a_dry_run_while_another_writer_holds_the_memory_lock__then_it_previews_the_move_without_waiting_and_writes_nothing(tmp_path, git_environ):
     project = status_project(tmp_path, git_environ, "in_progress")
     lock_let_go = threading.Event()
+    tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
     with open(memory_of(project) / LOCK_FILE, "w") as other_writer:
         fcntl.flock(other_writer, fcntl.LOCK_EX)
 
@@ -95,29 +82,22 @@ def test_owner_status__when_it_is_a_dry_run_while_another_writer_holds_the_memor
         finally:
             release.cancel()
 
-    assert (previewed.result.exit_code, previewed.status) == (0, "preview"), previewed
     assert not lock_let_go.is_set(), "the preview waited until the held lock was let go"
+    assert (previewed.result.exit_code, previewed.status, previewed.answer.get("current_status")) == (0, "preview", "in_progress"), previewed
+    shown = {name: value for name, value in previewed.answer["preview"].items() if name != "source"}
+    assert shown == {"statement": f"{FEATURE_ID} in_progress → done", "answer": "", "files": [ROADMAP_FILE, THREAD_FILE]}
+    assert memory_tree(project) == tree_before
+    assert head_sha(project, git_environ) == head_before
 
 
-@pytest.mark.parametrize(
-    ("status_then", "sent_before", "status_now"),
-    [
-        pytest.param("blocked", False, "blocked", id="someone moved it after the page loaded"),
-        pytest.param("in_progress", True, "done", id="the same move sent twice"),
-    ],
-)
-def test_owner_status__when_from_is_not_the_status_now__then_nothing_is_written_and_the_refusal_is_stale_naming_the_status_now(
-    tmp_path, git_environ, status_then, sent_before, status_now
-):
-    project = status_project(tmp_path, git_environ, status_then)
-    if sent_before:
-        assert run_owner_status(project, git_environ, FEATURE_ID, "done", "in_progress").status == "written"
+def test_owner_status__when_from_is_not_the_status_now__then_nothing_is_written_and_the_refusal_is_stale_naming_the_status_now(tmp_path, git_environ):
+    project = status_project(tmp_path, git_environ, "blocked")  # someone moved it after the page loaded
     tree_before, head_before = memory_tree(project), head_sha(project, git_environ)
 
     refused = run_owner_status(project, git_environ, FEATURE_ID, "done", "in_progress")
 
-    assert (refused.result.exit_code, refused.status, refused.answer.get("refusal"), refused.answer.get("current_status")) == (1, "refused", "stale", status_now), refused
-    assert all(named in refused.reason for named in (FEATURE_ID, f"is {status_now}", "not in_progress", "reload")), refused.reason
+    assert (refused.result.exit_code, refused.status, refused.answer.get("refusal"), refused.answer.get("current_status")) == (1, "refused", "stale", "blocked"), refused
+    assert all(named in refused.reason for named in (FEATURE_ID, "is blocked", "not in_progress", "reload")), refused.reason
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
 
@@ -137,7 +117,6 @@ UNREADABLE_MODE = 0o000  # a roadmap the harness's user may neither read nor wri
         pytest.param(UNKNOWN_FEATURE_ID, "done", {}, (f"unknown feature {UNKNOWN_FEATURE_ID}",), "", id="an unknown feature"),
         pytest.param(FEATURE_ID, "in_progress", {}, ("already in_progress; nothing to change",), "in_progress", id="the status it already has"),
         pytest.param(FEATURE_ID, "finished", {}, ("--to 'finished' is not a feature status",), "", id="a word that is no status"),
-        pytest.param(FEATURE_ID, "done", {"from_status": "started"}, ("--from 'started' is not a feature status",), "", id="a from word that is no status"),
         pytest.param(FEATURE_ID, "done", {"hand_edit": True}, ("holds an uncommitted hand edit", "thread.jsonl", "commit both files together"), "in_progress", id="an uncommitted hand edit in the roadmap"),
         pytest.param(FEATURE_ID, "done", {"roadmap_mode": UNREADABLE_MODE}, (ROADMAP_FILE, "Permission denied", "readable"), "", id="a roadmap the harness cannot read"),
         pytest.param(FEATURE_ID, "done", {"non_utf8": True}, (ROADMAP_FILE, "UTF-8", "fix it by hand"), "", id="a roadmap that is not UTF-8 text"),

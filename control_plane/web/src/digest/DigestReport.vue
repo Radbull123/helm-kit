@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import type { DigestDayView } from '../api/resources';
 import DataTable from '../components/DataTable.vue';
 import Facts from '../components/Facts.vue';
-import { CELL_LOOKS, FOCUS_LOOK, HEADING_COUNT_LOOK, MONO_LOOK } from '../components/looks';
+import { CELL_LOOKS, FOCUS_LOOK, HEADING_COUNT_LOOK, MONO_LOOK, STACKED_WHEN_NARROW_LOOK } from '../components/looks';
 import RecordLink from '../components/RecordLink.vue';
 import SortHeader from '../components/SortHeader.vue';
 import { doneRow, flaggedTarget, foldedRows, movedHeading, movedRow, nextStep, writesLine } from './digestView';
@@ -34,7 +34,7 @@ const ID_CELL_LOOK = [CELL_LOOKS.id, MONO_LOOK];
 
   <h2>Next</h2>
   <p v-if="leads.length === 0" class="text-muted">none</p>
-  <Facts v-else :rows="leads" class="max-wide:grid-cols-1 max-wide:gap-y-0.5 max-wide:[&>dt~dt]:mt-2"><template #value="{ row }">{{ nextStep(row.step) }}</template></Facts>
+  <Facts v-else :rows="leads" :class="STACKED_WHEN_NARROW_LOOK"><template #value="{ row }">{{ nextStep(row.step) }}</template></Facts>
 
   <h2>Write check</h2>
   <p class="max-w-[76ch] wrap-anywhere">

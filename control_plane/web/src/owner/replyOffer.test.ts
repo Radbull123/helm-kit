@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, test } from 'vitest';
-import type { ReplyTargetReply } from '../api/owner';
-import { actionFields, replyOffer, type ActionFields, type ReplyChoice, type ReplyOffer } from './replyOffer';
+import type { CliResult, ReplyTargetReply } from '../api/owner';
+import { actionFields, replyOffer, shownRows, type ActionFields, type ReplyChoice, type ReplyOffer } from './replyOffer';
 
 const WORDS = 'Send them by post.';
 const QUESTION_TAG = 'rec:4e9a21ef';
@@ -42,4 +42,26 @@ test.each<[ReplyChoice, ReplyTargetReply, ActionFields]>([
   ['clarify', HELD_DEFAULT, { kind: 'verdict', decision_id: 'D-T-9105', verdict: 'clarify', rec_tag: HELD_TAG, words: WORDS }],
 ])('actionFields__when_the_owner_chooses_%s__then_it_posts_exactly_the_server_s_fields', (choice, shown, fields) => {
   expect(actionFields(shown, choice, WORDS)).toStrictEqual(fields);
+});
+
+function previewed(statement: string, rest: Partial<CliResult> = {}): CliResult {
+  return { status: 'preview', records: [], commits: [], released: [], answered: [], echo: '', reason: '', rec_tag: '', current_rec_tag: '', current_status: '',
+    refusal: '', preview: { statement, answer: '', files: ['decisions/D-T-9110.md'], source: `the owner via control plane; ${QUESTION_TAG}` }, ...rest };
+}
+
+const ASKED = ['You decide on', 'Send them by email.'];
+const HELD = ['You decide on', 'Archive after a year.'];
+const ANSWERS_IT = `→ answers Q-billing-9101 (${QUESTION_TAG})`;
+
+test.each<[string, ReplyTargetReply, ReplyChoice, string, CliResult, readonly (readonly string[])[]]>([
+  ['approves', OWNER_QUESTION, 'approve', '', previewed(`ok ${ANSWERS_IT}: Send them by email.`), [ASKED, ['Your answer', 'Yes, as the team recommends']]],
+  ['answers in words', OWNER_QUESTION, 'answer', WORDS, previewed(`${WORDS} ${ANSWERS_IT}`), [ASKED, ['Your answer', WORDS]]],
+  ['answers with an option\'s letter', OWNER_QUESTION, 'answer', 'B', previewed(`B ${ANSWERS_IT}: B. Send them by post.`), [ASKED, ['Your answer', 'B. Send them by post.']]],
+  ['answers where the team recommends nothing', target({ recommends: false }), 'answer', WORDS, previewed(`${WORDS} ${ANSWERS_IT}`), [['Your answer', WORDS]]],
+  ['leaves a note', OWNER_QUESTION, 'partial', WORDS, previewed(''), [ASKED, ['Your note; the question stays open', WORDS]]],
+  ['agrees to a held default', HELD_DEFAULT, 'ok', '', previewed('ok', { released: ['Q-billing-9105'] }), [HELD, ['Your verdict', 'Yes, as it stands'], ['Releases', 'Q-billing-9105']]],
+  ['rejects', HELD_DEFAULT, 'no', WORDS, previewed(WORDS, { answered: ['Q-billing-9105'] }), [HELD, ['Your words replace it', WORDS], ['Answers', 'Q-billing-9105']]],
+  ['narrows', HELD_DEFAULT, 'clarify', WORDS, previewed(WORDS), [HELD, ['Your narrower rule replaces it', WORDS]]],
+])('shownRows__when_the_owner_%s__then_the_rows_in_sight_say_what_he_decides_on_and_what_he_says', (_case, shown, choice, words, result, rows) => {
+  expect(shownRows(shown, choice, words, result).map(({ name, value }) => [name, value])).toEqual(rows);
 });

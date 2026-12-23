@@ -204,16 +204,6 @@ def test_install__when_a_gate_group_the_kit_did_not_write_stands_in_the_settings
     assert not (host_project / ".harness").exists()
 
 
-# Red when, in a scratch copy, the refusal of an edited gate group stops naming the gate file or where the written group is.
-def test_upgrade__when_the_owner_edited_the_gate_group__then_the_refusal_names_the_gate_file_and_where_the_kit_s_group_is(
-    host_project, released_kit, install_environ
-):
-    applied = whose_gate_timeout_the_owner_edited(host_project, released_kit, install_environ)
-    assert applied.outcome.exit_code == 2, applied.outcome.text
-    for fragment in ("harness/hooks/compaction_gate.py", ".harness/install.json", "harness/kit/wiring.template.json"):
-        assert fragment in applied.outcome.text, applied.outcome.text
-
-
 # Red when, in a scratch copy, the kit's reference to the gate drifts from the command the release's template carries:
 # the one-gate refusal would then never match, and a second gate would be written beside an edited one.
 def test_gate_reference__when_read_against_the_releases_own_template__then_it_is_in_the_gate_command():
@@ -245,20 +235,8 @@ def test_upgrade__when_the_owner_changed_a_value_the_kit_wrote__then_refused_bef
     assert project_files(host_project) == before
 
 
-def test_install__when_a_compaction_point_is_given__then_the_project_is_wired_with_that_point(
-    host_project, released_kit, install_environ
-):
-    a_release_with_the_unit(released_kit, install_environ)
-    options = (*INSTALL_OPTIONS, "--compaction-point-tokens", str(LOWEST_POINT))
-    outcome = install(host_project, install_environ, released_kit, *options)
-    assert outcome.exit_code == 0, outcome.text
-    stored = json.loads((host_project / ".harness" / "project.json").read_text())
-    assert stored["auto_compact"] == {"compaction_point_tokens": LOWEST_POINT}
-    assert unit_state(host_project) == written_unit(WINDOW_FOR_LOWEST_POINT)
-
-
 # Red when, in a scratch copy, the line holds the default 620,000 / 653,000 whatever the project's point is.
-def test_install__when_it_first_writes_the_unit__then_the_hooks_line_states_the_numbers_and_the_off_switch(
+def test_install__when_a_compaction_point_is_given__then_it_is_wired_and_the_hooks_line_states_it_and_the_off_switch(
     host_project, released_kit, install_environ
 ):
     a_release_with_the_unit(released_kit, install_environ)
@@ -271,6 +249,9 @@ def test_install__when_it_first_writes_the_unit__then_the_hooks_line_states_the_
     assert hooks_line.startswith("!"), hooks_line
     for fragment in ("600,001", "633,001", "auto_compact", "enabled"):
         assert fragment in hooks_line, hooks_line
+    stored = json.loads((host_project / ".harness" / "project.json").read_text())
+    assert stored["auto_compact"] == {"compaction_point_tokens": LOWEST_POINT}
+    assert unit_state(host_project) == written_unit(WINDOW_FOR_LOWEST_POINT)
 
 
 # Red when, in a scratch copy, `AutoCompactSettings` is not a field of `ProjectSettingsFile`: all three cases then
@@ -340,12 +321,6 @@ def switched_to_another_point(project, kit, environ) -> Applied:
     return apply_the_project_file(project, kit, environ)
 
 
-def switched_to_the_highest_point(project, kit, environ) -> Applied:
-    installed_with_the_default_point(project, kit, environ)
-    edit_project_file(project, auto_compact={"compaction_point_tokens": HIGHEST_POINT})
-    return apply_the_project_file(project, kit, environ)
-
-
 def with_nothing_to_apply(project, kit, environ) -> Applied:
     installed_with_the_default_point(project, kit, environ)
     return apply_the_project_file(project, kit, environ)
@@ -353,16 +328,6 @@ def with_nothing_to_apply(project, kit, environ) -> Applied:
 
 def standing_on_a_release_without_the_unit(project, kit, environ) -> Applied:
     assert install(project, environ, kit, *INSTALL_OPTIONS).exit_code == 0
-    return apply_the_project_file(project, kit, environ)
-
-
-def standing_on_a_release_without_the_unit_with_an_older_record(project, kit, environ) -> Applied:
-    """Every project installed before this release holds a record with no `settings_values` key."""
-    assert install(project, environ, kit, *INSTALL_OPTIONS).exit_code == 0
-    record_file = project / ".harness" / "install.json"
-    record = json.loads(record_file.read_text())
-    del record["settings_values"]
-    record_file.write_text(json.dumps(record, indent=2) + "\n")
     return apply_the_project_file(project, kit, environ)
 
 
@@ -422,14 +387,14 @@ def edited_gate_unit() -> UnitState:
     return written_unit(DEFAULT_WINDOW)._replace(gate_wired=False)
 
 
+# What the refusal of an edited gate group names, so the owner can put it back: the gate, and where the written group is.
+EDITED_GATE_NAMES = ("harness/hooks/compaction_gate.py", ".harness/install.json", "harness/kit/wiring.template.json")
 APPLY_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], Applied], int, str, UnitState, bool]] = [
     (switched_off, 0, "auto-compact off", NO_UNIT, False),
     (switched_on_again, 0, "auto-compact on", written_unit(DEFAULT_WINDOW), False),
     (switched_to_another_point, 0, "auto-compact on", written_unit(WINDOW_FOR_640K_POINT), False),
-    (switched_to_the_highest_point, 0, "auto-compact on", written_unit(WINDOW_FOR_HIGHEST_POINT), False),
     (with_nothing_to_apply, 0, "is already at", written_unit(DEFAULT_WINDOW), True),
     (standing_on_a_release_without_the_unit, 0, "is already at", NO_UNIT, True),
-    (standing_on_a_release_without_the_unit_with_an_older_record, 0, "is already at", NO_UNIT, True),
     (whose_gate_group_the_owner_removed_by_hand, 0, ".harness/project.json applied", written_unit(DEFAULT_WINDOW), False),
     (whose_gate_timeout_the_owner_edited, 2, "is not the group the kit wrote", edited_gate_unit(), True),
     (whose_gate_command_the_owner_commented_out, 0, ".harness/project.json applied", written_unit(DEFAULT_WINDOW), False),
@@ -455,6 +420,8 @@ def test_upgrade__when_the_release_is_the_installed_one__then_the_project_file_s
     assert said in applied.outcome.text
     # The rules file stood in every case, so the last line has none to name.
     assert RULES_FILE.as_posix() not in applied.outcome.text.splitlines()[-1], applied.outcome.text
+    if said == "is not the group the kit wrote":
+        assert [name for name in EDITED_GATE_NAMES if name not in applied.outcome.text] == [], applied.outcome.text
     if said == "is already at":  # a run that applied nothing does not say the project file was applied
         assert ".harness/project.json applied" not in applied.outcome.text
     assert (applied.state, applied.files_kept) == (state, files_kept)

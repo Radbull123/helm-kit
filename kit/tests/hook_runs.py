@@ -16,6 +16,7 @@ from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, REPOSITORY_ROOT, copy_harness
 
 HOOKS_SOURCE = REPOSITORY_ROOT / "hooks"
+KIT_PACKAGE_SOURCE = REPOSITORY_ROOT / "kit" / "helm_kit"
 # Not the default `helm-memory`: a hook that ignored the project's `memory_dir` would then watch an empty folder.
 MEMORY_FOLDER = "records"
 HELM_SESSION_ID = "helm-main"
@@ -73,7 +74,9 @@ def project_layout(folder: Path, **project_file: object) -> Path:
 def installed_project(folder: Path, **project_file: object) -> Path:
     """A project with the hooks installed. The hooks are copied because they find their workspace two folders above
     their own file: run in place, they would read whatever `.harness/` lies above this repository."""
-    shutil.copytree(HOOKS_SOURCE, folder / "harness" / "hooks", ignore=shutil.ignore_patterns("__pycache__"))
+    for source in (HOOKS_SOURCE, KIT_PACKAGE_SOURCE):  # the hooks' settings reader imports the kit's package
+        copied = folder / "harness" / source.relative_to(REPOSITORY_ROOT)
+        shutil.copytree(source, copied, ignore=shutil.ignore_patterns("__pycache__"))
     return project_layout(folder, **project_file)
 
 

@@ -28,6 +28,7 @@ export const PILL_LOOKS: Readonly<Record<string, string>> = {
   fail: 'bg-s-red text-on-solid',
   done: 'bg-t-green text-s-green before:bg-current',
   active: 'bg-t-green text-s-green before:bg-current',
+  approved: 'bg-t-green text-s-green before:bg-current',
   answered: 'bg-t-green text-s-green before:bg-current',
   pass: 'bg-t-green text-s-green',
   succeeded: 'bg-t-green text-s-green',
@@ -35,6 +36,7 @@ export const PILL_LOOKS: Readonly<Record<string, string>> = {
   'pending-review': 'bg-s-purple text-on-solid',
   partial: 'bg-t-amber text-s-amber',
   requested: 'bg-t-amber text-s-amber',
+  'waiting for you': 'bg-t-amber text-s-amber',
   superseded: 'bg-raised text-faint line-through',
   revoked: 'bg-raised text-faint line-through',
   retired: 'bg-raised text-faint line-through',
@@ -70,6 +72,8 @@ export const CELL_LOOKS = { id: 'whitespace-nowrap', num: 'whitespace-nowrap tex
 export const BOX_LOOK = 'mt-3 rounded-xl border border-line bg-card';
 /** A count beside a heading. */
 export const HEADING_COUNT_LOOK = 'ml-1.5 font-normal text-muted';
+// Facts whose names are long sentences: in a narrow window each name stands over its value, which the name would otherwise squeeze.
+export const STACKED_WHEN_NARROW_LOOK = 'max-wide:grid-cols-1 max-wide:gap-y-0.5 max-wide:[&>dt~dt]:mt-2';
 /** A record's section heading (`.sec h3`). */
 export const SECTION_HEADING_LOOK = 'mt-5 mb-[5px] text-[11px] font-semibold uppercase tracking-[.06em] text-faint';
 
