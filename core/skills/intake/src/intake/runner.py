@@ -104,7 +104,7 @@ class SessionClient(Protocol):
     async def get_mcp_status(self) -> Any: ...
     async def toggle_mcp_server(self, server_name: str, enabled: bool) -> None: ...
     async def get_context_usage(self) -> Any: ...
-    async def query(self, prompt: str) -> None: ...
+    async def query(self, prompt: str | AsyncIterator[dict[str, Any]]) -> None: ...
     def receive_response(self) -> AsyncIterator[Message]: ...
 
 
@@ -187,6 +187,11 @@ def context_tokens_of(usage: dict[str, Any] | None) -> int | None:
     if not usage:
         return None
     return sum(int(usage.get(key) or 0) for key in USAGE_CONTEXT_KEYS)
+
+
+async def plain_text_message(prompt: str) -> AsyncIterator[dict[str, Any]]:
+    """A prompt holds text nobody typed here, so Claude Code takes it as plain text."""
+    yield {"type": "user", "message": {"role": "user", "content": prompt}, "parent_tool_use_id": None, "client_composed": True}
 
 
 def build_options(
@@ -455,7 +460,8 @@ class IntakeSession:
         outcome = ExchangeOutcome()
         text_parts: list[str] = []
         api_turn_keys: set[str] = set()
-        await client.query(prompt)
+        # /compact has to run as a command, so it alone goes unmarked, and every word of it is the script's own.
+        await client.query(prompt if kind == COMPACT_COMMAND else plain_text_message(prompt))
         async for message in client.receive_response():
             if isinstance(message, AssistantMessage):
                 # One API round trip streams one AssistantMessage per block, all with the same message_id.
@@ -718,7 +724,7 @@ class IntakeSession:
         checkpoint_number = len(self.log["checkpoints"]) + 1
         context_before = self.state.context_tokens
         checkpoint_path = await self.obtain_valid_checkpoint(client, checkpoint_number)
-        compact_prompt = compact_command(str(checkpoint_path), self.state.cursor)
+        compact_prompt = compact_command(str(checkpoint_path))
         compact_outcome = await self.exchange(client, compact_prompt, COMPACT_COMMAND, None)
         self.log["compactions"].append(
             {
