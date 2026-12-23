@@ -162,6 +162,7 @@ def test_answer__when_another_questions_item_waits_too__then_that_item_stays(tmp
     pytest.param("pending", True, "BIL-001 takes it", ["--approve-items=all"], OWNER, "D-T-0002 does not name AC-BIL-2", id="a decision without the item's id"),
     pytest.param("pending", True, "BIL-001 takes AC-BIL-2", ["--approve-items=all"], "helm", "in its decision_refs", id="Helm on a feature the owner never agreed"),
     pytest.param("pending", True, "BIL-001 takes AC-BIL-2", ["--approve-items=all"], "Billing (lead)", "is Billing (lead)'s decision, not Helm's", id="a lead's decision"),
+    pytest.param("pending", True, "BIL-001 takes AC-BIL-2", ["--approve-items=none"], "Billing (lead)", "to withdraw a proposal, ask Helm", id="a lead's decision that drops the items"),
     pytest.param("pending", True, "BIL-001 takes AC-BIL-2", ["--approve-items=all", "--partial"], OWNER, "a --partial note settles nothing", id="a partial note"),
     pytest.param("retired", True, "BIL-001 takes AC-BIL-2", ["--approve-items=all"], OWNER, "BIL-001 is retired, so its checklist takes no change", id="a retired feature"),
 ])

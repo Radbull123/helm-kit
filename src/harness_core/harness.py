@@ -3874,10 +3874,13 @@ def answered_items(memory: Memory, question: RecordFile, decision: RecordFile, c
     if unknown:
         raise refuse(f"--approve-items names {', '.join(unknown)}, which {question.record_id} does not propose; it proposes {', '.join(offered)}")
     approved = [item for item in items if set(acceptance_ids([item])) & set(approved_ids)]
+    problem = leads_decision_problem(decision)  # asked for `none` too: an item that waits for the owner is not a lead's to drop
+    if problem:
+        raise refuse(f"{problem}: a lead's own decision neither approves nor drops proposed items; to withdraw a proposal, ask Helm")
     if approved:
         refuse_closed_checklist(feature)
         named_ids = [feature["id"], *approved_ids]
-        problem = scope_problem(decision, roadmap.module, named_ids) or leads_decision_problem(decision) or checklist_problem(memory, roadmap, feature, decision, [], approved)
+        problem = scope_problem(decision, roadmap.module, named_ids) or checklist_problem(memory, roadmap, feature, decision, [], approved)
         if problem:
             raise refuse(f"{problem}: to approve {', '.join(approved_ids)}, {checklist_rule(named_ids)}")
     settle_items(feature, items, approved)
