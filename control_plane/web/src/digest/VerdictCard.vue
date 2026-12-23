@@ -8,7 +8,7 @@ import { CARD_LOOK, CARD_TITLE_LOOK, MONO_LOOK, ROW_LOOK } from '../components/l
 import OwnerReply from '../owner/OwnerReply.vue';
 
 const props = defineProps<{ decision: DigestDayView['waiting'][number] }>();
-// settled: a sent verdict was written, or got no answer; a refused one is not.
+// settled: a sent verdict was written, or may have been; a refused one was not.
 const emit = defineEmits<{ sent: []; settled: [] }>();
 const title = computed(() => props.decision.title ?? props.decision.line);
 const source = computed(() => {

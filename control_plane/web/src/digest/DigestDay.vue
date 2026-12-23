@@ -16,7 +16,7 @@ const TILES = [
   { label: 'PRs merged', count: 'merges' },
 ] as const;
 const queryClient = useQueryClient();
-// A sent verdict keeps its card until it is written or unanswered, so a refusal is not lost with a decision settled elsewhere.
+// A sent verdict keeps its card until it is written or may have been, so a refusal is not lost with a decision settled elsewhere.
 const sentOnes = shallowReactive(new Map<string, DigestDayView['waiting'][number]>());
 const cards = computed(() => [...props.view.waiting, ...[...sentOnes.values()].filter(({ id }) => !props.view.waiting.some((decision) => decision.id === id))]);
 

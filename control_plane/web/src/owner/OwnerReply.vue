@@ -35,7 +35,7 @@ const SENT_STEPS: ReadonlySet<Step['name']> = new Set<Step['name']>(['not-writte
 // compact: a digest card's form, with the three verdict buttons in place of the compose boxes and their heading.
 const props = withDefaults(defineProps<{ id: string; decidable: boolean; nextLink?: boolean; compact?: boolean }>(), { nextLink: true });
 // sent: a write is about to be posted, so the page keeps this record shown whatever its next reads say; written: all of it landed;
-// unanswered: it may have landed.
+// unanswered: it may have landed, in part or whole.
 const emit = defineEmits<{ sent: []; written: []; unanswered: [] }>();
 const route = useRoute();
 const { access, session, problem: ownerReadFailure, onOwnerHost, ownerOrigin, noteRefusal, canWrite } = useOwnerSession();
@@ -93,7 +93,7 @@ async function previewChoice(choice: ReplyChoice): Promise<void> {
   sending.value = false;
   if (!result.ok) {
     refusal.value = refusalSentence(result.problem, ownerOrigin);
-    noteRefusal(result.problem);
+    noteRefusal(result.problem, ownerTargetResource(props.id).key);
     return;
   }
   // A card shows only the title and the plain line, so its confirm step gives the statement itself, as read with the tag that is posted.
@@ -118,13 +118,14 @@ async function writeIt(): Promise<void> {
   if (!result.ok) {
     const unknown = leavesOutcomeUnknown(result.problem);
     refusal.value = failedWriteSentence(result.problem, ownerOrigin);
-    noteRefusal(result.problem);
+    noteRefusal(result.problem, ownerTargetResource(props.id).key);
     step.value = { name: unknown ? 'unknown' : 'not-written', rows: current.rows };
     if (unknown) emit('unanswered');
     return;
   }
   step.value = { name: 'result', result: result.value };
   if (result.value.status === 'written') emit('written');
+  else emit('unanswered');
 }
 
 function backToCompose(): void {
@@ -199,5 +200,6 @@ function backToCompose(): void {
   </template>
   <Note v-else-if="readRefusal">{{ readRefusal }}</Note>
   <Note v-else-if="compact && targetProblem?.kind === 'not-found'">This decision no longer waits for your verdict. Nothing was written from this card.</Note>
+  <Note v-else-if="refusal">{{ refusal }}</Note>
   <Note v-else-if="readProblem">{{ readProblem }}</Note>
 </template>

@@ -475,11 +475,12 @@ const NO = '✕ no, the answer is…';
 const NARROW = 'Narrow it…';
 
 async function openCompactForm(previewAnswer: ScriptedReply = PREVIEWED, writeAnswer: ScriptedReply = WRITTEN) {
-  const sent = scriptApi(replies(previewAnswer, writeAnswer));
+  const scripted = replies(previewAnswer, writeAnswer);
+  const sent = scriptApi(scripted);
   const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
   const form = mount(OwnerReply, { props: { ...FORM_PROPS, compact: true }, global });
   await vi.waitFor(() => buttonNamed(form, NO));
-  return { form, sent };
+  return { form, sent, scripted };
 }
 
 test.each([[NO, 'no'], [NARROW, 'clarify']])('ownerReply__when_the_words_for_%s_are_blank__then_nothing_is_previewed_until_some_are_typed', async (button, verdict) => {
@@ -512,7 +513,7 @@ test.each<[string, readonly string[]]>([
 test.each<[string, ScriptedReply, ScriptedReply, readonly string[], string, readonly string[], readonly string[]]>([
   ['written', PREVIEWED, WRITTEN, ['Write it'], 'Helm will post', [], ['written']],
   ['refused at its preview', refusedFor(409, 'cli', CHANGED), WRITTEN, [], `${CHANGED} Nothing was written.`, ['✓ ok', NO, NARROW, 'Preview'], []],
-  ['stopped part-way', PREVIEWED, ok(cliResult({ status: 'stopped' })), ['Write it'], 'Stopped part-way', [], []],
+  ['stopped part-way', PREVIEWED, ok(cliResult({ status: 'stopped' })), ['Write it'], 'Stopped part-way', [], ['unanswered']],
   ['given no answer', PREVIEWED, NO_ANSWER, ['Write it'], NO_ANSWER_HEADING, [], ['unanswered']],
 ])('ownerReply__when_a_compact_verdict_is_%s__then_the_form_and_its_page_are_told_so', async (_case, previewed, answer, writes, says, buttonsLeft, told) => {
   const { form } = await openCompactForm(previewed, answer);
@@ -523,4 +524,32 @@ test.each<[string, ScriptedReply, ScriptedReply, readonly string[], string, read
 
   expect(form.text()).toContain(says);
   expect([form.findAll('button').map((button) => button.text()), ['written', 'unanswered'].filter((name) => form.emitted(name))]).toEqual([buttonsLeft, told]);
+});
+
+test.each<[string, ScriptedReply, ScriptedReply, readonly string[], readonly string[]]>([
+  ['its preview', refusedFor(409, 'cli', CHANGED), WRITTEN, ['Preview'], ['Preview']],
+  ['its write', PREVIEWED, refusedFor(409, 'cli', CHANGED), ['Preview', 'Write it'], ['Preview again', NO, 'Preview']],
+])('ownerReply__when_%s_is_refused_because_the_text_changed__then_the_next_preview_binds_to_the_new_text_with_the_same_words', async (_case, previewed, answer, refused, again) => {
+  const { form, sent, scripted } = await openCompactForm(previewed, answer);
+  await press(form, NO);
+  await form.get('textarea').setValue(WORDS);
+  scripted[TARGET_READ] = ok({ ...(TARGET.body as ReplyTargetReply), rec_tag: 'rec:98fc9c07' });
+
+  await press(form, ...refused, ...again);
+
+  expect(sentTo(sent, PREVIEWS)).toMatchObject([{ rec_tag: SHOWN_TAG }, { rec_tag: 'rec:98fc9c07', words: WORDS }]);
+});
+
+test('ownerReply__when_a_preview_is_refused_and_the_record_takes_no_reply_any_more__then_the_reason_stays_without_the_form', async () => {
+  const scripted = replies(refusedFor(409, 'cli', CHANGED), WRITTEN);
+  scriptApi(scripted);
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const form = mount(OwnerReply, { props: FORM_PROPS, global });
+  await vi.waitFor(() => buttonNamed(form, 'Confirm'));
+  scripted[TARGET_READ] = NOT_FOUND;
+
+  await press(form, 'Confirm');
+
+  await vi.waitFor(() => expect(form.findAll('button')).toHaveLength(0));
+  expect(form.text()).toBe(`${CHANGED} Nothing was written.`);
 });
