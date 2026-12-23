@@ -159,6 +159,7 @@ def test_chat_start__when_a_chat_is_already_open__then_it_changes_nothing_and_an
 
     assert (reply["open"], reply["record_id"], reply["conversation"]["messages"], attempt_results(owner_project).count("started")) == (
         True, OWNER_QUESTION, EARLIER_MESSAGES, 1)
+    assert page.press("finish", VERDICT_ON).json()["open"], "Finish sent for another record ended the open chat"
 
 
 def never_started(page: ChatPage, agent: ScriptedAgent, clock: MovableClock) -> ChatPage:
