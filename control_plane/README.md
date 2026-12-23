@@ -205,22 +205,37 @@ A `HARNESS_WEB_CHAT` variable does not turn it on either: the chat worker on the
 
 The `"chat"` setting takes `"on"` or `"off"` and nothing else: a malformed one (`"chat": "On"`, or `HARNESS_WEB_CHAT=yes`) stops the pane at launch.
 
-### The login, once
+### The login
 
 The chat runs on the project owner's own claude.ai login and never on an API key, as intake does. The Agent SDK's terms say:
 "Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products". So the chat stays off
 until you, the project's owner, turn it on for your own login, and it uses your plan's quota.
 
-`harness web` makes `<project>/.harness/chat-claude/` (mode 0700, with an empty `work/` in it): the chat's own Claude config folder,
-on this machine only, since compose mounts nothing of `.harness/` but `project.json` and the state folder. Log in to it once, in the
-project folder:
+The chat has no login of its own. It uses the login of the project's first Claude profile, the first of `profiles` in
+`.harness/project.json`. If you are logged in there, there is nothing to do. When that login is missing or expired, every turn is
+written `failed` with the command to run, in any terminal:
 
-    CLAUDE_CONFIG_DIR="$(pwd -P)/.harness/chat-claude" claude auth login
+    env -u CLAUDE_CONFIG_DIR claude auth login
 
-Until you do, every turn is written `failed` with that command. `helm-kit uninstall` leaves the folder, because it holds your login;
-delete it yourself if you like. The session runs `claude-sonnet-5-5` at effort `medium`, with no tool, no MCP server and no
-settings, so none of your own plugins, hooks or `CLAUDE.md` reach it. Endpoint-managed policy still loads; a turn whose session is
-offered any tool is written `failed`.
+That is the command for `~/.claude`. For any other profile it names the folder, for example:
+
+    CLAUDE_CONFIG_DIR=~/.claude-work claude auth login
+
+For `~/.claude` the variable is left out, not set to that folder: on macOS Claude Code keeps a login made with the variable set
+under another name.
+
+The session takes the login of that profile; no hook, plugin, MCP server, `CLAUDE.md` or memory reaches it, and it can call no tool.
+A file you name in your message with `@` and its path is still read, and its text goes to the model; a relative path starts at
+`<state>/control-pane/chat`. A profile that holds only an API key counts as not logged in. The `env` map of the profile's
+`.claude.json` (`~/.claude.json` for the profile `~/.claude`) still applies, an API address included. If you are logged in and every
+turn still fails with the login command, remove the API key, token or cloud account from that `env` map. The session leaves no
+transcript. While a turn runs, the profile lists it as a live session, `chat-` and two characters, and it refuses messages from your
+other sessions. It runs `claude-sonnet-5-5` at effort `medium`. Endpoint-managed policy still loads; a turn whose session is offered
+any tool is written `failed`.
+
+A `.harness/chat-claude/` folder is left from a release that gave the chat its own login. Nothing uses it, and helm-kit never deletes
+it, because it holds a login. To remove it, run `CLAUDE_CONFIG_DIR="$(pwd -P)/.harness/chat-claude" claude auth logout` in the project
+folder, then delete the folder.
 
 ### The chat's API
 
@@ -243,7 +258,7 @@ body's 16 384 bytes as the form urlencodes them: a character takes 6 bytes there
 in 3, as Chinese, so 2000 Cyrillic characters fit and only about 1 800 Chinese ones do; past it the turn is refused 413 `too large`)
 and, to start a new conversation on the record, `new=1`. It hands the turn to the session (your words, the record and the conversation so far,
 each scrubbed, after the chat's role and `harness/ENTRY.md`, scrubbed too). A file or folder your own words name with `@` is opened by the
-session and sent too, not scrubbed. Start its path at `/` or `~/`: a short path is looked up from the chat's own empty folder.
+session and sent too, not scrubbed. Start its path at `/` or `~/`: a short path is looked up from the chat's own folder, `<state>/control-pane/chat`.
 The API then renders one turn block (your words and the session's ending, scrubbed, at most 65 536 bytes), and runs
 `harness owner converse` with it. Without new=1 the turn goes on with the
 record's newest conversation as HEAD holds it, which is also what the session is given as "the conversation so far"; a record
@@ -269,10 +284,10 @@ owner key.
 
 - The chat is off: `the chat is off; add "chat": "on" to <state>/harness-web.json and start harness web again`. Exit 0; the stack
   starts as usual.
-- `harness web` starts the worker under `env -i` with `PATH`, `HOME`, `LANG` and `CLAUDE_CONFIG_DIR` only, so none of intake's
-  credential variables reaches it: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`,
-  `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` and `ANTHROPIC_PROFILE`. Started another way with one of them set, the worker
-  refuses itself, exit 2: `the chat worker refuses to start: <VARIABLE> is set; the chat runs on the Claude login only, so unset it
+- `harness web` starts the worker under `env -i` with `PATH`, `HOME` and `LANG`, and with `CLAUDE_CONFIG_DIR` when the first profile is
+  not `~/.claude`, so none of intake's credential variables reaches it: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
+  `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` and `ANTHROPIC_PROFILE`.
+  Started another way with one of them set, the worker refuses itself, exit 2: `the chat worker refuses to start: <VARIABLE> is set; the chat runs on the Claude login only, so unset it
   and start harness web again`.
 - An Anthropic profile, exit 2: `the chat worker refuses to start: <home>/.config/anthropic/active_config holds an Anthropic profile,
   which would outrank the chat's Claude login; remove it or log it out with ant auth logout` (or a file under `configs/`).
@@ -289,7 +304,8 @@ owner key.
   and clears the folder.
 - A turn its session does not finish in 120 seconds is interrupted and written stopped: the session did not answer within 120 seconds; send again.
 - A turn whose session ends in an error is written `failed`, with one of these sentences:
-  - a missing or expired login: `the chat's Claude login is missing or expired; in the project folder run CLAUDE_CONFIG_DIR="$(pwd -P)/.harness/chat-claude" claude auth login, then send again`;
+  - a missing or expired login: `the Claude login of the profile ~/.claude is missing or expired; in a terminal run env -u CLAUDE_CONFIG_DIR claude auth login, then send again`,
+    or, for another profile, `the Claude login of the profile ~/.claude-work is missing or expired; in a terminal run CLAUDE_CONFIG_DIR=~/.claude-work claude auth login, then send again`;
   - a session that cannot start, or that raises any error the others do not name: `the chat session could not run; tell Helm`. The
     worker goes on to the next turn;
   - a session whose `init` message lists any tool, its answer discarded: `the chat session was offered tools it must not have; tell Helm`;

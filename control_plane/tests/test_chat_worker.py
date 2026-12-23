@@ -1,4 +1,4 @@
-"""The chat worker harness web starts, `python -I -m harness_control_plane.chat.worker <state> <chat folder>`: as a process, it
+"""The chat worker harness web starts, `python -I -m harness_control_plane.chat.worker <state>`: as a process, it
 starts only on the owner's Claude login and only while the chat is on; on an event loop of the test, the queue it serves."""
 
 from __future__ import annotations
@@ -45,25 +45,25 @@ HEARTBEAT = Path("control-pane") / "chat" / "worker.alive"
 
 
 class WorkerPlace(FrozenModel):
-    """A home of the worker's own, the project's state folder and the chat's Claude folder, each in the test's folder."""
+    """A home of the worker's own, the project's state folder and its Claude profile, each in the test's folder."""
 
     home: Path
     state: Path
-    chat_claude: Path
+    profile: Path
 
     def heartbeat(self) -> Path:
         return self.state / HEARTBEAT
 
     def environ(self, added: dict[str, str]) -> dict[str, str]:
         """What harness web's `env -i` passes, and what a case adds to it."""
-        return {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C.UTF-8", "CLAUDE_CONFIG_DIR": str(self.chat_claude), **added}
+        return {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C.UTF-8", "CLAUDE_CONFIG_DIR": str(self.profile), **added}
 
 
 @pytest.fixture
 def place(tmp_path: Path) -> WorkerPlace:
     found = WorkerPlace(home=tmp_path / "home", state=tmp_path / "project" / ".harness" / "state",
-                        chat_claude=tmp_path / "project" / ".harness" / "chat-claude")
-    for folder in (found.home, found.state, found.chat_claude):
+                        profile=tmp_path / "home" / ".claude-work")
+    for folder in (found.state, found.profile):
         folder.mkdir(parents=True)
     return found
 
@@ -79,7 +79,7 @@ class Finished(FrozenModel):
 
 
 def worker_command(place: WorkerPlace) -> list[str]:
-    return [*WORKER, str(place.state), str(place.chat_claude)]
+    return [*WORKER, str(place.state)]
 
 
 def run_worker(place: WorkerPlace, added: dict[str, str]) -> Finished:
@@ -330,7 +330,7 @@ def test_chat_worker__when_it_is_stopped_while_a_session_s_connect_cleanup_fails
     (chat_dir / QUEUE_FOLDER).mkdir(parents=True)
     write_whole(turn_file(chat_dir, TURN.turn_id), TURN.model_dump_json())
     client = ConnectCleanupFails()
-    options = chat_options(chat_dir / "chat-claude", "the chat's role")
+    options = chat_options(chat_dir, "the chat's role")
 
     async def scenario() -> bool:
         serving = asyncio.create_task(answer_turns(chat_dir, options, lambda chosen: client, WORKER_DEADLINE_SECONDS))
