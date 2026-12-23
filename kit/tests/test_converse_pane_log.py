@@ -38,6 +38,7 @@ SUBJECT_LENGTH_LIMIT = 72  # what a commit subject keeps
 STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 CLOCK_POLL_SECONDS = 0.05
 THIRD_TURN_ID = "0b7d41a6a2c4e8f0b1d3c5e73f2a9c0e"
+FOURTH_TURN_ID = "5c1e93d07ab24f68b0d2e4a69f3b7c1d"
 # Longer than the 72 characters a commit subject keeps, with the prefix `control-pane: <id> conversation turn — ` in front of it.
 LONG_TITLE = "Which year the yearly billing count starts from, for the new plan we are about to sign"
 CONVERSATION_ROW = [QUESTION_ID, "conversation", "control-pane"]
@@ -81,15 +82,22 @@ def test_pane_log__when_a_turn_was_written__then_the_commit_is_listed_as_a_contr
     assert commit["records"] == [QUESTION_ID]
 
 
-def test_digest__when_a_conversation_has_three_turns_on_one_day__then_its_owner_records_table_has_one_row_counting_them(project, git_environ):
+def test_digest__when_a_conversation_has_three_turns_on_one_day_and_another_starts__then_each_has_one_row_counting_its_turns(project, git_environ):
     assert len(f"control-pane: {QUESTION_ID} conversation turn — {LONG_TITLE}") > SUBJECT_LENGTH_LIMIT  # the commit subject cuts this title
     write_turns(project, git_environ, 3, LONG_TITLE)
     last_turn = head_sha(project, git_environ)
+    wait_for_a_later_stamp()  # the second conversation's file must not take the first one's name
+    second = run_converse(project, git_environ, QUESTION_ID, turn_block(FOURTH_TURN_ID), turn_id=FOURTH_TURN_ID, **NEW)
+    assert second.status == "written", second
+    second_chat = head_sha(project, git_environ)
 
     rows = owner_records_rows(project, git_environ)
 
     conversation_rows = [row for row in rows if row[:3] == CONVERSATION_ROW]
-    assert conversation_rows == [[*CONVERSATION_ROW, f"3 turn(s): {LONG_TITLE}", last_turn[:SHORT_SHA_LENGTH]]], rows
+    assert conversation_rows == [
+        [*CONVERSATION_ROW, f"3 turn(s): {LONG_TITLE}", last_turn[:SHORT_SHA_LENGTH]],
+        [*CONVERSATION_ROW, f"1 turn(s): {TITLE}", second_chat[:SHORT_SHA_LENGTH]],
+    ], rows
 
 
 def test_digest__when_the_memory_lies_in_a_folder_whose_name_git_quotes_and_splits__then_the_conversation_row_keeps_its_title(tmp_path, git_environ):
@@ -100,17 +108,6 @@ def test_digest__when_the_memory_lies_in_a_folder_whose_name_git_quotes_and_spli
     rows = owner_records_rows(project, environ, Path(folder_environ["HARNESS_MEMORY_ROOT"]))
 
     assert [row[3] for row in rows if row[:3] == CONVERSATION_ROW] == [f"1 turn(s): {TITLE}"], rows
-
-
-def test_digest__when_a_record_has_two_conversations_on_one_day__then_each_has_its_own_row(project, git_environ):
-    write_turns(project, git_environ, 1)
-    wait_for_a_later_stamp()  # the second conversation's file must not take the first one's name
-    second = run_converse(project, git_environ, QUESTION_ID, turn_block(OTHER_TURN_ID), turn_id=OTHER_TURN_ID, **NEW)
-    assert second.status == "written", second
-
-    rows = owner_records_rows(project, git_environ)
-
-    assert [row[3] for row in rows if row[:3] == CONVERSATION_ROW] == [f"1 turn(s): {TITLE}"] * 2, rows
 
 
 @pytest.mark.parametrize("kind", ["conversation", "comment"])

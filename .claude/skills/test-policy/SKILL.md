@@ -119,6 +119,12 @@ kind is implementation wearing a case's clothes, and it rots the moment a branch
 cost out loud rather than pretending it away — a partition is a claim that those inputs are alike, so
 on the day that stops being true, nothing here will notice.
 
+**A shared function gets its full table once**, where the function itself is entered, **and one case
+per caller** that proves the caller uses it; the table repeated at each caller is surplus.
+
+The only test or case that would catch the loss of a protection (access, the owner's rights, data
+loss) is never surplus, whatever class it is in.
+
 ---
 
 ## 3. What never to write

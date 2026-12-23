@@ -30,7 +30,7 @@ Each brief names the skill the worker had to run and the artifacts that prove it
 ## Severity
 
 - `P0` wrong or unsafe: <SENSITIVE_AREAS>, data loss.
-- `P1` does not meet the spec or plan; behaviour with no test, or a test `helm:test-policy` forbids or that cannot fail; the required skill's artifacts missing.
+- `P1` does not meet the spec or plan; behaviour with no test, or a test `helm:test-policy` forbids or that cannot fail; a case of an equivalence class already covered, or a shared function's whole table repeated at each caller, unless it alone guards a protection (`helm:test-policy` §2); the required skill's artifacts missing.
 - `P2` should fix: design smell, missing boundary case, style rule the linter cannot check.
 - `P3` nit. `P4` taste.
 

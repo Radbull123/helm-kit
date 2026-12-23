@@ -1,12 +1,11 @@
-"""One place states what a short human-facing text may be, so a record's bottom line (and later its short title) is
-refused by one sentence wherever it is given, and the rule can be checked without starting the CLI. Each kind of text
-is one ShortTextRule value: the functions take their limits from it. Standard library only: the harness runs under
-`python -S`."""
+"""Small text helpers, the one refusal form, and what a short text a person reads first may be, such as a record's bottom line. Every
+area writes with them, so its messages, tables and refusals look the same."""
 
 from __future__ import annotations
 
 import re
 import textwrap
+from datetime import UTC, datetime
 from typing import NamedTuple
 
 BOTTOM_LINE_MAX_CHARACTERS = 300
@@ -36,6 +35,37 @@ BOTTOM_LINE_RULE = ShortTextRule(
     f"1 to {BOTTOM_LINE_MAX_SENTENCES} sentences of at most {BOTTOM_LINE_MAX_CHARACTERS} characters that a person reads first: "
     "the verdict first, in plain words, readable without any other record (STANDARD §5)",
 )
+
+
+def utc_now() -> str:
+    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def comma_list(raw: str | None) -> list[str]:
+    return [item.strip() for item in raw.split(",") if item.strip()] if raw else []
+
+
+def as_list(value: object) -> list[str]:
+    if value in (None, ""):
+        return []
+    return [str(item) for item in value] if isinstance(value, list) else [str(value)]
+
+
+def one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def table_row(*cells: object) -> str:
+    return "| " + " | ".join(str(cell) for cell in cells) + " |"
+
+
+def table_cell(text: str) -> str:
+    """Keep a markdown table row on one line and its columns intact."""
+    return one_line(text).replace("|", "\\|")
+
+
+def refuse(message: str) -> SystemExit:
+    return SystemExit(f"refused: {message}")
 
 
 def folded(text: str) -> str:

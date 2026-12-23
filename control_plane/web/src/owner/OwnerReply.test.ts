@@ -381,7 +381,7 @@ test.each<[string, readonly ScriptedReply[], string, readonly string[]]>([
   }
 
   await vi.waitFor(() => expect(page.text()).toContain(says));
-  expect([page.findAll('button').map((button) => button.text()), sentTo(sent, WRITES)]).toEqual([buttonsLeft, []]);
+  expect([page.findComponent(OwnerReply).findAll('button').map((button) => button.text()), sentTo(sent, WRITES)]).toEqual([buttonsLeft, []]);
 });
 
 test('ownerReply__when_owner_access_ends_while_a_preview_is_in_flight_and_comes_back__then_no_write_it_is_left_from_that_preview', async () => {
@@ -402,7 +402,7 @@ test('ownerReply__when_owner_access_ends_while_a_preview_is_in_flight_and_comes_
   await flushPromises();
 
   await vi.waitFor(() => expect(page.text()).toContain('This decision waits for your approval'));
-  expect([page.findAll('button').map((button) => button.text()), sentTo(sent, PREVIEWS).length, sentTo(sent, WRITES)])
+  expect([page.findComponent(OwnerReply).findAll('button').map((button) => button.text()), sentTo(sent, PREVIEWS).length, sentTo(sent, WRITES)])
     .toEqual([['Confirm', 'Reject with these words', 'Ask to clarify'], 1, []]);
 });
 
