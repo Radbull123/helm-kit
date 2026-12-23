@@ -26,8 +26,8 @@ const WORDS = 'Archive them after two years.';
 const CYRILLIC_WORDS = 'а'.repeat(1400);  // well inside 2000 characters, and 8,400 bytes once urlencoded (%D0%B0 each)
 // The CLI's own words for changed words; the page goes by the refusal's kind, which test_owner_answer.py holds the real CLI to.
 const CHANGED = 'D-T-9102 changed after the page showed it, so what would be written is not what you saw; preview it again';
-const CHANGED_SAID = 'The text you reply to changed after this page was opened, so nothing was written. '
-  + 'Send your reply again: you see the new text before anything is recorded.';
+const CHANGED_SAID = 'What your reply would record changed after you saw it, so nothing was written. '
+  + 'Send it again: you see what it records now before anything is written.';
 const TEXT_CHANGED = refusedFor(409, 'cli', CHANGED, 'stale');
 const NEW_TEXT = 'Archive after two years.';
 const STATEMENT = 'Archive paid invoices after a year.';

@@ -110,6 +110,7 @@ const NEW_DECISION = 'D-T-9110';
 // The real CLI's reason when git was cut off at the decision, after the claim.
 const DECISION_MAY_BE_WRITTEN = "the decide commit failed: git commit timed out after 30s; the memory's head moved, so it may be written; "
   + 'read the record before you send anything again; committed: c0ffee1';
+const ANSWER_MAY_BE_WRITTEN = DECISION_MAY_BE_WRITTEN.replace('the decide commit', 'the answer commit');
 
 function reply(status: CliResult['status'], ...steps: readonly string[]): ReplyResult<CliResult> {
   return stoppedReply(status, '', ...steps);
@@ -128,11 +129,13 @@ test.each<[string, ReplyChoice, ReplyResult<CliResult>, ReplyOutcome['heading'],
   ['an ok was written', 'ok', reply('written', 'verdict'), 'Recorded', 'now in force', NEW_DECISION, false],
   ['a no was written', 'no', reply('written', 'verdict'), 'Recorded', 'the old one is revoked', NEW_DECISION, false],
   ['a narrower rule was written', 'clarify', reply('written', 'verdict'), 'Recorded', 'it replaces the old one', NEW_DECISION, false],
-  ['an answer stopped after its decision', 'answer', reply('stopped', 'claim', 'decide'), 'Not finished', 'Do not answer it again', NEW_DECISION, false],
+  ['an answer stopped after its decision', 'answer', reply('stopped', 'claim', 'decide'), 'Not finished', 'Send the same answer again to finish', NEW_DECISION, true],
   ['an answer stopped after its claim', 'answer', reply('stopped', 'claim'), 'Not finished', 'is not recorded', undefined, true],
   ['an answer stopped after its claim, though its decision may have landed', 'answer', stoppedReply('stopped', DECISION_MAY_BE_WRITTEN, 'claim'),
-    'Outcome unknown', 'do not answer it again', undefined, false],
-  ['the CLI gave no readable result', 'ok', reply('stopped'), 'Outcome unknown', 'it is not known whether this was recorded', undefined, false],
+    'Outcome unknown', 'If your reply is not there', undefined, false],
+  ['an answer stopped after its decision, though its last step may have landed', 'answer', stoppedReply('stopped', ANSWER_MAY_BE_WRITTEN, 'claim', 'decide'),
+    'Outcome unknown', 'Your answer is saved as a decision', NEW_DECISION, true],
+  ['the CLI gave no readable result', 'ok', reply('stopped'), 'Outcome unknown', 'It is not known whether this was recorded', undefined, false],
   ['the server crashed', 'ok', { ok: false, problem: { kind: 'refused', status: 500 } }, 'Outcome unknown', 'nothing is known', undefined, false],
   ['the CLI refused, though its commit may have landed', 'ok', refusedMove(409, { reason: 'cli', detail: 'git exited with -9; the verdict may be written' }),
     'Outcome unknown', 'the verdict may be written', undefined, false],

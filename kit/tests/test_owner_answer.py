@@ -210,5 +210,6 @@ def test_owner_answer__when_a_write_does_not_say_what_the_owner_saw__then_refuse
 
     refused = run_owner_call(project, git_environ, *LETTER_B, f"--rec-tag={record_tag(project, git_environ, QUESTION_ID)}")
 
-    assert refused.status == "refused" and "--shown-sha256" in refused.reason, refused
+    assert refused.status == "refused", refused
+    assert all(named in refused.reason for named in ("nothing was written", "harness/bin/harness web")), refused.reason
     assert head_sha(project, git_environ) == head_before

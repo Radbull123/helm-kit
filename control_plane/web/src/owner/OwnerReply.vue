@@ -39,7 +39,7 @@ type Step =
 // compact: a digest card's form, with the three verdict buttons in place of the compose boxes and their heading.
 const props = withDefaults(defineProps<{ id: string; decidable: boolean; nextLink?: boolean; compact?: boolean }>(), { nextLink: true });
 // sent: the form is about to hold what became of a reply, so the page keeps this record shown whatever its next reads say; settled: the
-// write landed, or may have, in part or whole.
+// write landed, or may have, and the form offers nothing more to send.
 const emit = defineEmits<{ sent: []; settled: [] }>();
 const route = useRoute();
 const queryClient = useQueryClient();
