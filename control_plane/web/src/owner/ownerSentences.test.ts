@@ -24,7 +24,7 @@ test.each<[string, string]>([
   ['forged', 'used or has expired'],
   ['login active', 'Lock it first'],
   ['cli', `${CLI_REASON}. Nothing was written.`],
-  ['chat off', CLI_REASON],  // a chat refusal is the server's own sentence, as sent
+  ['chat not open', CLI_REASON],  // a chat refusal is the server's own sentence, as sent
   ['a reason this screen does not know', 'The Control Plane refused this request (403).'],
 ])('refusalSentence__when_the_api_refuses_for_%s__then_the_sentence_names_the_next_step', (reason, words) => {
   const problem: ApiProblem = { kind: 'refused', status: 403, reason, detail: CLI_REASON };
