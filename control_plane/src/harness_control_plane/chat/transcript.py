@@ -1,6 +1,6 @@
-"""The pane's side of a conversation's text: one turn block as memory keeps it, scrubbed before anything is cut, and the title a new
-conversation takes from the owner's first words, and the newest conversation as memory's HEAD holds it. The CLI treats a block as
-opaque UTF-8; its shape is the RFC's."""
+"""The pane's side of a conversation's text: one turn block as memory keeps it, scrubbed before anything is cut, the title a new
+conversation takes from the owner's first words, and the newest conversation as memory's HEAD holds it, read back as messages. The
+CLI treats a block as opaque UTF-8; its shape is the RFC's."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 from harness_control_plane.memory.created import run_git
 from harness_control_plane.memory.redact import scrub
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.services.chat_port import ChatOutcome, Conversation, TurnInput
+from harness_control_plane.services.chat_port import ChatMessage, ChatOutcome, Conversation, TurnInput
 from harness_control_plane.services.memory_port import Record
 
 BLOCK_LIMIT_BYTES = 65_536
@@ -20,6 +20,9 @@ TITLE_MAX_CHARACTERS = 120
 ANSWERED = "answered"
 CONVERSATIONS_FOLDER = "conversations"
 CONVERSATION_FILE_NAME = re.compile(r"[0-9]{8}T[0-9]{6}Z\.md")  # the folder also holds the record's thread, which is no conversation
+# The line that opens each side's part in block_text, with the turn's mark above it; a file written by hand has no mark and no ending.
+PART_HEAD = re.compile(r"^(?:<!-- turn .* -->\n)?\*\*(Owner|Session)\*\* · \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ(?: · [a-z]+)?\n\n",
+                       re.MULTILINE)
 
 
 class TurnRecord(FrozenModel):
@@ -67,10 +70,16 @@ def turn_input(turn_id: str, record: Record, conversation_text: str, owner_text:
                      owner_text=scrub(owner_text))
 
 
+def messages_of(text: str) -> list[ChatMessage]:
+    """Each side's words in order. What stands above the first part is the file's own front matter and title, so it is dropped."""
+    _file_head, *parts = PART_HEAD.split(text)  # then, for each part, its author and its words
+    return [ChatMessage(author=author.lower(), text=words.strip()) for author, words in zip(parts[::2], parts[1::2], strict=True)]
+
+
 def newest_conversation(memory_root: Path, record_id: str, timeout_seconds: float) -> Conversation | None:
     """The record's newest conversation file as HEAD holds it, never the working tree's: a file a killed write left uncommitted is
     neither shown nor appended to, and its name, a UTC stamp, orders the files."""
     listed = run_git(memory_root, timeout_seconds, "ls-tree", "--name-only", "HEAD", f"{CONVERSATIONS_FOLDER}/{record_id}/")
     paths = sorted(path for path in (listed or "").splitlines() if CONVERSATION_FILE_NAME.fullmatch(Path(path).name))
     text = run_git(memory_root, timeout_seconds, "show", f"HEAD:{paths[-1]}") if paths else None
-    return None if text is None else Conversation(path=paths[-1], text=text, size_bytes=len(text.encode("utf-8")))
+    return None if text is None else Conversation(path=paths[-1], text=text, size_bytes=len(text.encode("utf-8")), messages=messages_of(text))

@@ -228,7 +228,7 @@ export interface paths {
         put?: never;
         /**
          * Make Change
-         * @description Written at once, with no preview or confirm: the gate's checks, then the form, then harness owner status once.
+         * @description Written at once, with no preview or confirm: the gate's checks, then the form, then harness owner once.
          */
         post: operations["make_change_api_owner_changes_post"];
         delete?: never;
@@ -695,29 +695,19 @@ export interface components {
              */
             state: "unresolved";
         };
-        /** StatusForm */
-        ChangeForm: {
-            /** Csrf */
-            csrf: string;
-            /** Feature Id */
-            feature_id: string;
+        ChangeForm: components["schemas"]["StatusForm"] | components["schemas"]["CommentForm"];
+        /**
+         * ChatMessage
+         * @description What one side said in one turn, without the file's marks.
+         */
+        ChatMessage: {
             /**
-             * From Status
+             * Author
              * @enum {string}
              */
-            from_status: "pending" | "in_progress" | "blocked" | "done" | "retired";
-            /**
-             * Kind
-             * @constant
-             */
-            kind: "status";
-            /** Module */
-            module: string;
-            /**
-             * To
-             * @enum {string}
-             */
-            to: "pending" | "in_progress" | "blocked" | "done" | "retired";
+            author: "owner" | "session";
+            /** Text */
+            text: string;
         };
         /**
          * ChatOffReply
@@ -928,17 +918,33 @@ export interface components {
             /** Items */
             items: components["schemas"]["RecordReply"][];
         };
+        /** CommentForm */
+        CommentForm: {
+            /** Csrf */
+            csrf: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "comment";
+            /** Record Id */
+            record_id: string;
+            /** Text */
+            text: string;
+            /** Turn Id */
+            turn_id: string;
+        };
         /**
          * Conversation
          * @description A record's newest conversation as memory's HEAD holds it.
          */
         Conversation: {
+            /** Messages */
+            messages: components["schemas"]["ChatMessage"][];
             /** Path */
             path: string;
             /** Size Bytes */
             size_bytes: number;
-            /** Text */
-            text: string;
         };
         /** DayView */
         DayView: {
@@ -1164,7 +1170,7 @@ export interface components {
         Problem: {
             /**
              * Current Status
-             * @description The feature's status as the CLI read it; sent only with reason cli on a status change.
+             * @description The feature's status as the CLI read it; sent only with reason cli on a change.
              */
             current_status?: string | null;
             /**
@@ -1179,7 +1185,7 @@ export interface components {
             reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli" | "chat off" | "conversation full" | "turn running" | "chat worker" | "not written") | null;
             /**
              * Refusal
-             * @description The kind of a refused status change: stale, busy, other, or empty when the CLI could not start; sent only with reason cli on a status change.
+             * @description The kind of a refused change: stale, busy, other, or empty when the CLI could not start; sent only with reason cli on a change.
              */
             refusal?: string | null;
             /**
@@ -1393,6 +1399,30 @@ export interface components {
             pr_repo_name: string;
             /** Pr Url Base */
             pr_url_base: string | null;
+        };
+        /** StatusForm */
+        StatusForm: {
+            /** Csrf */
+            csrf: string;
+            /** Feature Id */
+            feature_id: string;
+            /**
+             * From Status
+             * @enum {string}
+             */
+            from_status: "pending" | "in_progress" | "blocked" | "done" | "retired";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "status";
+            /** Module */
+            module: string;
+            /**
+             * To
+             * @enum {string}
+             */
+            to: "pending" | "in_progress" | "blocked" | "done" | "retired";
         };
         /** ThreadAuthor */
         ThreadAuthor: {

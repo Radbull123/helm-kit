@@ -3,7 +3,7 @@
 // write, then the outcome. The confirm token lives only in this form's state, so leaving the page drops it.
 import { computed, inject, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { ownerTargetResource, preview, write, type CliResult } from '../api/owner';
+import { ownerTargetResource, preview, WORDS_MAX_LENGTH, write, type CliResult } from '../api/owner';
 import Box from '../components/Box.vue';
 import Facts from '../components/Facts.vue';
 import Note from '../components/Note.vue';
@@ -15,7 +15,7 @@ import { UNLOCK_PATH, WAITING_PATH } from '../paths';
 import { OWNER_LINK_LOOK, PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from './ownerLooks';
 import {
   ANSWER_WORDS, bindingLine, CHOICE_LABELS, CLOSED_LINES, failedWriteSentence, leavesOutcomeUnknown, NO_ANSWER_BOX_LABEL, NO_ANSWER_HEADING, NO_RECOMMENDATION_LINE,
-  readOnlyLine, refusalSentence, STOPPED_LINE, VERDICT_WORDS, WORDS_MAX_LENGTH,
+  readOnlyLine, refusalSentence, STOPPED_LINE, VERDICT_WORDS,
 } from './ownerSentences';
 import {
   actionFields, LIST_SEPARATOR, previewRows, replyOffer, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice,

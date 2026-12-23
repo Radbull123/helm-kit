@@ -85,6 +85,7 @@ from intake.prompts import (
     summary_prompt,
     system_prompt,
 )
+from intake.workspace import PROFILES
 
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 90.0
 CONNECT_POLL_SECONDS = 2.0
@@ -93,6 +94,8 @@ MAX_TURNS_RESULT = "error_max_turns"
 CONNECTED_STATUS = "connected"
 INIT_SUBTYPE = "init"
 COMPACT_BOUNDARY_SUBTYPE = "compact_boundary"
+# `setting_sources=[]` leaves the profile's auto memory in every prompt; this setting takes it out.
+NO_AUTO_MEMORY = json.dumps({"autoMemoryEnabled": False})
 USAGE_CONTEXT_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 CONTINUABLE_RESULTS = frozenset({SUCCESS_RESULT, MAX_TURNS_RESULT})
 LOCAL_ORIGIN_TOOL = "local"
@@ -210,6 +213,7 @@ def build_options(
         max_turns=MAX_TURNS_PER_MESSAGE,
         cwd=str(settings.source_dir),
         setting_sources=[],
+        settings=NO_AUTO_MEMORY,
         env=child_env,
         hooks=hooks,
     )
@@ -290,6 +294,8 @@ class IntakeSession:
         (self.source_dir / "raw").mkdir(parents=True, exist_ok=True)
         try:
             self.copy_local_files()
+            if project := PROFILES.project_settings(Path.home()):  # without a project file, the caller's profile stays
+                project.use_first_profile(Path.home())
             statuses = await self.await_source_server()
             other_servers = sorted(name for name in statuses if name != self.profile.server_name)
             self.log["servers_denied_by_glob"] = other_servers

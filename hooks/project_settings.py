@@ -27,6 +27,7 @@ from helm_kit.auto_compact import checked_auto_compact as checked_auto_compact_b
 
 PROJECT_DIR_ENV = "CLAUDE_PROJECT_DIR"
 MEMORY_ENV = "HARNESS_MEMORY_ROOT"
+PROFILE_ENV = "CLAUDE_CONFIG_DIR"
 CONTROL_FOLDER = ".harness"
 PROJECT_FILE_NAME = "project.json"
 STATE_FOLDER = "state"
@@ -114,6 +115,20 @@ class ProjectSettings:
     @property
     def helm_session_file(self) -> Path:
         return self.state_dir / HELM_SESSION_FILE_NAME
+
+    def first_profile_folder(self, home_dir: Path) -> Path | None:
+        """The folder CLAUDE_CONFIG_DIR must name for the project's first profile. None for the default folder: on macOS
+        Claude Code finds a plain `claude` login only while the variable is not set."""
+        first_profile = self.profile_dirs[0]
+        return None if first_profile == home_dir / DEFAULT_PROFILE_FOLDERS[0] else first_profile
+
+    def use_first_profile(self, home_dir: Path) -> None:
+        """Puts this process, and every agent it starts, on the project's first profile."""
+        folder = self.first_profile_folder(home_dir)
+        if folder is None:
+            os.environ.pop(PROFILE_ENV, None)
+        else:
+            os.environ[PROFILE_ENV] = str(folder)
 
 
 def load_project_settings(environ: dict[str, str] | None = None, home: Path | None = None) -> ProjectSettings:

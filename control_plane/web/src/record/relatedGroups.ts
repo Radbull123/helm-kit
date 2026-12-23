@@ -23,7 +23,7 @@ function compareText(first: string, second: string): number {
 }
 
 function newestFirst(first: RelatedRecord, second: RelatedRecord): number {
-  return compareText(second.recorded_at ?? '', first.recorded_at ?? '') || compareText(second.id, first.id);
+  return compareText(second.created_at ?? '', first.created_at ?? '') || compareText(second.id, first.id);
 }
 
 export function groupsOf(related: readonly RelatedRecord[]): readonly RelatedGroup[] {
