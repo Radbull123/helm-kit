@@ -48,16 +48,12 @@ PROJECT_LABEL = "com.docker.compose.project"
 class RunningStack:
     """`harness web` run by the owner in the foreground, in a session of its own, its output in a file."""
 
-    def __init__(self, folder: Path, *, chat_on: bool = False, added: dict[str, str] | None = None) -> None:
+    def __init__(self, folder: Path, added: dict[str, str] | None = None) -> None:
         """`added` goes into the environment harness web is started with, as the owner's shell might hold it."""
         home = folder / "home"
         home.mkdir()
         self.project = control_plane_project(folder, isolated_git_environ(home), {**MEMORY_FILES, **OWNER_MEMORY_FILES})
         give_environment(self.project)  # harness web reads the project file on harness/.venv's python
-        if chat_on:  # the settings file harness web reads, holding the line that turns the chat on
-            settings_file = self.project / ".harness" / "state" / "harness-web.json"
-            settings_file.parent.mkdir(parents=True)
-            settings_file.write_text('{"chat": "on"}\n')
         hook = self.project / MEMORY_FOLDER / ".git" / "hooks" / "pre-commit"
         shutil.copy2(PRE_COMMIT_HOOK, hook)  # so gitleaks really runs on the owner's commit
         hook.chmod(EXECUTABLE_MODE)
@@ -178,10 +174,10 @@ WORKER_START_SECONDS = 30  # the worker starts before compose, so it beats long 
 AN_API_KEY = {"ANTHROPIC_API_KEY": "sk-ant-invented-for-the-test"}  # the worker refuses to start, and never beats, if it sees one
 
 
-def test_harness_web__when_the_chat_is_on_with_an_api_key_in_its_environment__then_its_worker_runs_without_the_key_and_stops_with_the_stack(
+def test_harness_web__when_started_with_an_api_key_in_its_environment__then_its_worker_runs_without_the_key_and_stops_with_the_stack(
     tmp_path
 ):
-    stack = RunningStack(tmp_path, chat_on=True, added=AN_API_KEY)
+    stack = RunningStack(tmp_path, added=AN_API_KEY)
     heartbeat = stack.project / CHAT_HEARTBEAT
     try:
         stack.start()
