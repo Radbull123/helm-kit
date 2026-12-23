@@ -13,7 +13,7 @@ from typing import NamedTuple
 
 from helm_kit.kit_tree import WIRING_TEMPLATE_PATH, WiringTemplate, parse_wiring_template
 from helm_kit.runner import CommandResult, ToolRunner
-from kit.tests.helm_kit_runs import EXECUTABLE_MODE, REPOSITORY_ROOT, copy_harness
+from kit.tests.helm_kit_runs import EXECUTABLE_MODE, REPOSITORY_ROOT, RUNS_SUITE_PYTHON, copy_harness
 
 HOOKS_SOURCE = REPOSITORY_ROOT / "hooks"
 KIT_PACKAGE_SOURCE = REPOSITORY_ROOT / "kit" / "helm_kit"
@@ -25,9 +25,6 @@ TEAM_MODULES = ("billing", "ops")
 LEAD_AGENT = "helm:lead"
 HELM_AGENT = "helm:helm"
 ENVIRONMENT_PYTHON_PARTS = ("harness", ".venv", "bin", "python")
-# What uv leaves as `harness/.venv/bin/python`, seen from outside: something that starts and runs the suite's
-# interpreter.
-RUNS_SUITE_PYTHON = f'#!/bin/sh\nexec "{sys.executable}" "$@"\n'
 EXITS_ONE = "#!/bin/sh\nexit 1\n"
 HOOK_FILE_IN_COMMAND = re.compile(r"(harness/(?:hooks|bin)/(\w+\.py))")
 ROLE_FILE_NAME = "helm-session-id"
