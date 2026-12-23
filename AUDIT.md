@@ -98,7 +98,7 @@ Claude Code keeps a transcript file for each session under `<profile>/projects/`
 | `harness/hooks/handoff_snapshot.py` | Before a compaction and at session end | The record ids in the last 200 entries and the last 10 write targets | `<state>/handoff-snapshots/<session id>.md` |
 | `harness/hooks/helm_stop.py` | When the lead session (Helm) stops | The decision ids that the session's CLI calls printed | Nothing |
 | `harness/hooks/helm_precompact.py` | Before a compaction of the lead session | The question ids that the lead session showed the owner, with their times | `<state>/helm-processing.json` |
-| `harness/bin/check_relay_quote.py` | When the lead session runs it | One line of a transcript: the text the owner typed | Nothing |
+| `harness/bin/check_relay_quote.py` | When the lead session (Helm) runs it, and when a team lead runs `harness decide` for the owner | One session's whole transcript: the file Helm names, or the team lead's own. It uses the text the owner typed on one line | Nothing |
 | `harness/bin/check_read_order.py` | When a person or a session runs it | The order of the tool calls | Nothing |
 | `harness/bin/extract_metrics.py` | When a person runs it | Timing of sessions | Week files `<state>/metrics/<week>.json` (the default of `--out`). They hold ids, counts and timestamps only. |
 
