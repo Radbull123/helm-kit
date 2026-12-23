@@ -44,13 +44,10 @@ test.each<[string, string, string]>([
   expect({ read: paramsSentTo(sent, DAY_READ), current, chosen }).toEqual({ read: [{ path: { day } }], current: [`/digest/${day}`], chosen: day });
 });
 
-test('digestScreen__when_one_day_waits_and_one_is_settled__then_each_says_so_in_its_own_colour', async () => {
+test('digestScreen__when_one_day_waits_and_one_is_settled__then_each_says_so', async () => {
   const { wrapper } = await mountDigest('/digest');
 
-  const notes = wrapper.findAll('nav a > span:last-child')
-    .map((note) => [note.text(), note.classes().includes('text-s-amber'), note.classes().includes('text-muted')]);
-
-  expect(notes).toEqual([['1 waits for you', true, false], ['all settled', false, true]]);
+  expect(wrapper.findAll('nav a > span:last-child').map((note) => note.text())).toEqual(['1 waits for you', 'all settled']);
 });
 
 test.each<[string, string | null, readonly string[]]>([

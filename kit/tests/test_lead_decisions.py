@@ -1,4 +1,4 @@
-"""What a team lead's own session may record with `harness decide`, pinned through the CLI.
+"""What a team lead's own session may record with `harness decide`, and which commands no lead's session runs, pinned through the CLI.
 
 The role guard lets every main session run `decide` (test_guard_hook.py); the limits are the CLI's, which tells a lead
 from Helm by the session id Claude Code gives each command.
@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
+import sys
 from pathlib import Path
 
 import pytest
 
+from helm_kit.runner import ToolRunner
 from kit.tests.escalation_runs import PROFILE_FOLDER, slash_command_entry, typed_entry, write_transcript
 from kit.tests.helm_kit_runs import project_files
 from kit.tests.roadmap_runs import (
@@ -22,6 +25,7 @@ from kit.tests.roadmap_runs import (
     harness_project,
     memory_commit_count,
     memory_files,
+    ran,
     run_harness,
 )
 
@@ -243,3 +247,51 @@ def test_decide__when_a_lead_adds_to_the_owners_words__then_refused_naming_each_
     assert refused.exit_code == 1 and named, refused
     assert set(named.group(1).split(", ")) == set(EVERY_OTHER_OPTION), refused
     assert (project_files(decisions), memory_commit_count(lead_project, git_environ)) == before
+
+
+QUESTION_ID = "Q-billing-0001"
+ANSWER = ["answer", QUESTION_ID, "--decision", "D-T-0001", "--answer", "The first invoice's year.", "--answered-by", OWNER, "--why", "it is settled"]
+
+
+# Red when `session_refusal` loses its Helm-only clause (all four), reads only the first word (the double dash), or
+# refuses Helm's session too (all four). The role guard's own table holds every name of the list (test_guard_hook.py).
+@pytest.mark.parametrize("shell_form", [
+    "{harness} {answer}",
+    "{harness} -- {answer}",
+    "for question in one; do {harness} {answer}; done",
+    "cat <<NOTE\n$({harness} {answer})\nNOTE",
+], ids=["typed plainly", "after a double dash", "after a shell keyword", "in an unquoted heredoc"])
+def test_helm_only_command__when_a_claude_session_runs_it__then_only_helms_own_writes(lead_project, git_environ, shell_form):
+    memory = lead_project / MEMORY_FOLDER
+    ran(lead_project, git_environ, "claim", QUESTION_ID)
+    harness = shlex.join([sys.executable, "-S", str(lead_project / "harness/bin/harness.py")])
+    typed = ["sh", "-c", shell_form.format(harness=harness, answer=shlex.join(ANSWER))]
+    before = project_files(memory), memory_commit_count(lead_project, git_environ)
+
+    from_a_lead = ToolRunner({**git_environ, **AS_LEAD}).run(typed, cwd=lead_project)
+    after = project_files(memory), memory_commit_count(lead_project, git_environ)
+    from_helm = ToolRunner({**git_environ, **AS_HELM}).run(typed, cwd=lead_project)
+
+    assert "Put the question to Helm with harness ask" in from_a_lead.stderr, from_a_lead
+    assert after == before
+    assert (memory / "outbox" / MODULE / f"{QUESTION_ID}.answered.md").is_file(), from_helm
+
+
+# Red when the check runs after the parser, which reads the memory's STANDARD.md for its help.
+def test_helm_only_command__when_a_lead_types_it_without_its_arguments__then_the_session_is_refused_first(lead_project, git_environ):
+    run_refused(lead_project, {**git_environ, **AS_LEAD}, ["answer"], "its id is not the one in .harness/state/helm-session-id")
+
+
+# Red when `session_refusal` judges the session although the broken file leaves nobody known as Helm.
+def test_helm_only_command__when_the_project_file_is_broken__then_the_refusal_names_that_and_not_the_session(lead_project, git_environ):
+    (lead_project / ".harness" / "project.json").write_text("{not json")
+
+    run_refused(lead_project, {**git_environ, **AS_HELM}, ["answer"], "this project's helm-kit settings cannot be read")
+
+
+# Red when `session_refusal` loses its owner-only clause or lets Helm's session past it, or refuses a terminal too.
+def test_owner_command__when_run_inside_a_claude_session__then_refused_before_its_proof_is_checked(lead_project, git_environ):
+    in_a_terminal = run_harness(lead_project, git_environ, ["owner"])
+
+    run_refused(lead_project, {**git_environ, **AS_HELM}, ["owner"], "harness owner: Only the project's owner runs this")
+    assert "owner proof missing" in in_a_terminal.stderr, in_a_terminal

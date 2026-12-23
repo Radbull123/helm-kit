@@ -30,7 +30,6 @@ PORCELAIN_STATUS_WIDTH = 3
 # Hooks such as gitleaks colour their output; warnings should be plain text.
 TERMINAL_COLOUR_CODE = re.compile(r"\x1b\[[0-9;]*m")
 TRAILER_FIELD_SEPARATOR = "\x1f"
-PANE_LOG_FIELDS = ("sha", "committed_at", "subject", "channel", "rec_tag", "records", "status_move")
 
 
 def git_timeout_seconds() -> float:
@@ -173,7 +172,7 @@ def pane_commits(repo_root: Path, *log_arguments: str, every_channel: bool = Fal
     commits = []
     for entry in output.split(LOG_RECORD_SEPARATOR):
         cells = entry.strip("\n").split(TRAILER_FIELD_SEPARATOR)
-        if len(cells) != len(PANE_LOG_FIELDS):
+        if len(cells) != log_format.count(TRAILER_FIELD_SEPARATOR) + 1:
             continue
         sha, committed_at, subject, channel, tag, records, status_move = cells
         names_pane_channel = PANE_CHANNEL in comma_list(channel)

@@ -68,11 +68,6 @@ def refuse(message: str) -> SystemExit:
     return SystemExit(f"refused: {message}")
 
 
-def folded(text: str) -> str:
-    """The text on one line: what is measured, and what is stored."""
-    return " ".join(text.split())
-
-
 def sentences(text: str) -> list[str]:
     """The sentences of a folded text; a piece with no letter or digit is no sentence."""
     pieces, start = [], 0
@@ -92,7 +87,7 @@ def short_text_problem(text: str | None, rule: ShortTextRule, required: bool) ->
     """The refusal sentence for a text outside the rule, naming the first fault; None when it fits or may be absent."""
     if text is None:
         return f"{rule.flag} is missing, and this command writes a new record; give {rule.form}" if required else None
-    measured = folded(text)
+    measured = one_line(text)
     sentence_count = len(sentences(measured))
     if not measured:
         fault = "is empty"
@@ -111,7 +106,7 @@ def fitted_short_text(lead: str, words: str, rule: ShortTextRule) -> str:
     """A text that fits the rule by construction, for a writer who gave none. When it does not fit whole, it keeps the
     leading whole sentences that do and ends with " …", so a reader sees something was dropped; else it cuts inside the
     first one, at a word unless that would keep nothing after the lead. It is the lead alone only when there are no words."""
-    whole_text = folded(lead + words)
+    whole_text = one_line(lead + words)
     all_sentences = sentences(whole_text)
     if len(all_sentences) <= rule.max_sentences and len(whole_text) <= rule.max_characters:
         return whole_text
@@ -124,6 +119,6 @@ def fitted_short_text(lead: str, words: str, rule: ShortTextRule) -> str:
         return " ".join([*kept_sentences, CUT_MARK])
     # The whole text, not the first sentence: one that leaves no room for " …" must still be cut, or it ends unmarked.
     at_a_word = textwrap.shorten(whole_text, rule.max_characters, placeholder=CUT_MARK)
-    if len(at_a_word.removesuffix(CUT_MARK)) > len(folded(lead)):
+    if len(at_a_word.removesuffix(CUT_MARK)) > len(one_line(lead)):
         return at_a_word
     return whole_text[: rule.max_characters - len(CUT_MARK)] + CUT_MARK

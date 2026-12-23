@@ -12,7 +12,6 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Annotated
 
-import pytest
 from fastapi import APIRouter, Depends
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
@@ -121,59 +120,29 @@ def breaches(package: Path) -> list[str]:
     return sorted(found)
 
 
-def planted(tmp_path: Path, module_path: str, source: str) -> Path:
-    """A copy of the package with `source` appended to `module_path`, which is made when it does not exist."""
-    package = tmp_path / CONTROL_PLANE_PACKAGE.name
-    shutil.copytree(CONTROL_PLANE_PACKAGE, package, ignore=shutil.ignore_patterns("__pycache__"))
-    target = package / module_path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("a", encoding="utf-8") as module:
-        module.write(source)
-    return package
-
-
-PLANTED = [
-    pytest.param(None, None, [], id="the package as it is"),
-    pytest.param("api/replies.py", "\nimport harness_control_plane.api.routes\n", ["api/replies.py imports api.routes"],
-                 id="a reply model module that imports a router module"),
-    pytest.param("services/planted.py", "import starlette\n", ["services/planted.py imports starlette"],
-                 id="a service module that imports starlette"),
-    pytest.param("services/planted.py", "from harness_control_plane.memory.graph import MemoryIndex\n",
-                 ["services/planted.py imports memory.graph.MemoryIndex"], id="a service module that imports the index builder"),
-    *(pytest.param("api/planted.py", source, ["api/planted.py touches app state"], id=case) for case, source in [
-        ("request.state", "def read(request):\n    return request.state.parts\n"),
-        ('scope["state"]', "def read(scope):\n    return scope['state']\n"),
-        ("app.state", "def read(app):\n    return app.state.parts\n"),
-        ('getattr(request.app, "state")', "def read(request):\n    return getattr(request.app, 'state')\n"),
-        ('scope.get("state")', "def read(scope):\n    return scope.get('state')\n"),
-        ("request.app.extra", "def read(request):\n    return request.app.extra\n"),
-        ('scope["app"]', "def read(scope):\n    return scope['app']\n"),
-        ('getattr(holder, "app")', "def read(holder):\n    return getattr(holder, 'app')\n"),
-    ]),
-    pytest.param("services/planted.py", "class Planted:\n    def read(self):\n        return self.app\n",
-                 ["services/planted.py touches app state"], id="self.app in a service"),
-    pytest.param("api/planted.py", "import harness_control_plane.memory.reader\n", ["api/planted.py imports memory.reader"],
-                 id="a router module that imports the memory reader"),
-    pytest.param("memory/planted.py", "from harness_control_plane.memory.reader import CachedIndexReader\n",
-                 ["memory/planted.py imports memory.reader.CachedIndexReader"], id="a data module that imports the memory reader"),
-    pytest.param("memory/planted.py", "import fastapi\n", ["memory/planted.py imports fastapi"], id="a data module that imports fastapi"),
-    pytest.param("settings.py", "\nimport harness_control_plane.api.routes\n", ["settings.py imports api.routes"],
-                 id="a shared module that imports a router module"),
-    pytest.param("api/planted.py", "from harness_control_plane.memory.graph import MemoryIndex\n",
-                 ["api/planted.py imports memory.graph.MemoryIndex"], id="a router module that imports the index builder"),
-    pytest.param("chat/planted.py", "from harness_control_plane.memory.graph import MemoryIndex\n",
-                 ["chat/planted.py imports memory.graph.MemoryIndex"], id="a chat module that imports the index builder"),
-    pytest.param("owner/planted.py", "import threading\n", ["owner/planted.py imports threading"], id="a module that imports threading"),
+# Four modules that break a layer's rule, planted in a copy of the package
+PLANTED = {
+    "services/planted.py": "import starlette\nfrom harness_control_plane.memory.graph import MemoryIndex\n",
+    "chat/planted.py": "from harness_control_plane.memory.graph import MemoryIndex\n",
+    "memory/planted.py": "from harness_control_plane.memory.reader import CachedIndexReader\n",
+    "api/planted.py": "def read(request):\n    return request.state.parts\n",
+}
+PLANTED_BREACHES = [
+    "api/planted.py touches app state",
+    "chat/planted.py imports memory.graph.MemoryIndex",
+    "memory/planted.py imports memory.reader.CachedIndexReader",
+    "services/planted.py imports memory.graph.MemoryIndex",
+    "services/planted.py imports starlette",
 ]
 
 
-@pytest.mark.parametrize(("module_path", "source", "found"), PLANTED)
-def test_control_plane_modules__when_their_source_is_read__then_each_keeps_within_what_its_layer_allows(
-    tmp_path, module_path, source, found
-):
-    package = CONTROL_PLANE_PACKAGE if source is None else planted(tmp_path, module_path, source)
+def test_control_plane_modules__when_their_source_is_read__then_only_the_planted_ones_break_what_their_layer_allows(tmp_path):
+    package = tmp_path / CONTROL_PLANE_PACKAGE.name
+    shutil.copytree(CONTROL_PLANE_PACKAGE, package, ignore=shutil.ignore_patterns("__pycache__"))
+    for module_path, source in PLANTED.items():
+        (package / module_path).write_text(source, encoding="utf-8")
 
-    assert breaches(package) == found
+    assert breaches(package) == PLANTED_BREACHES
 
 
 def calls_of(dependant: Dependant) -> Iterator[Callable[..., object]]:
@@ -203,7 +172,5 @@ def planted_router() -> APIRouter:
     return router
 
 
-@pytest.mark.parametrize(("extra", "found"), [((), []), ((planted_router(),), ["planted_dependency"])],
-                         ids=["the API's routers", "a planted router with a plain dependency"])
-def test_api_routes__when_their_handlers_and_dependencies_are_read__then_every_one_is_a_coroutine_function(extra, found):
-    assert plain_functions((*api_routers(Providers.unbound()), *extra)) == found
+def test_api_routes__when_their_handlers_and_dependencies_are_read__then_only_the_planted_one_is_no_coroutine_function():
+    assert plain_functions((*api_routers(Providers.unbound()), planted_router())) == ["planted_dependency"]

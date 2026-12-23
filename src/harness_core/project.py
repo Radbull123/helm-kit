@@ -9,15 +9,13 @@ import re
 import sys
 from contextlib import suppress
 from dataclasses import dataclass, replace
+from itertools import dropwhile
 from pathlib import Path
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = HARNESS_ROOT.parent
 MEMORY_ROOT_ENV = "HARNESS_MEMORY_ROOT"
-GENERIC_MEMORY_FOLDER_NAME = "helm-memory"
-GENERIC_OWNER = "human:owner"
 CONTROL_FOLDER = ".harness"
-PROJECT_FILE_PARTS = (CONTROL_FOLDER, "project.json")
 SETTINGS_MODULE_FILE = "project_settings.py"
 SETTINGS_MODULE_DIRS = (HARNESS_ROOT / "hooks", WORKSPACE_ROOT / ".claude" / "hooks")
 SETTINGS_MODULE_NAME = "helm_project_settings"
@@ -60,8 +58,8 @@ def load_hook_module(file_name: str, module_name: str) -> object | None:
 
 def project_identity() -> ProjectIdentity:
     """Read from this copy's own project (WORKSPACE_ROOT), never from an env var, so the owner cannot be steered."""
-    generic = ProjectIdentity(owner=GENERIC_OWNER, memory_folder=GENERIC_MEMORY_FOLDER_NAME)
-    project_file = WORKSPACE_ROOT.joinpath(*PROJECT_FILE_PARTS)
+    generic = ProjectIdentity(owner="human:owner", memory_folder="helm-memory")
+    project_file = WORKSPACE_ROOT / CONTROL_FOLDER / "project.json"
     has_project_file = os.path.lexists(project_file)
     if not has_project_file and not os.path.lexists(WORKSPACE_ROOT / CONTROL_FOLDER):
         return generic
@@ -85,7 +83,6 @@ def project_identity() -> ProjectIdentity:
 PROJECT = project_identity()
 MEMORY_FOLDER_NAME = PROJECT.memory_folder
 # The hooks read the same variables in the same order, so one variable points both at a dry-run clone.
-MEMORY_DIR_ENV = MEMORY_ROOT_ENV
 MEMORY_ENV_NAMES = (MEMORY_ROOT_ENV, PROJECT.memory_env_fallback) if PROJECT.memory_env_fallback else (MEMORY_ROOT_ENV,)
 OWNER_AUTHOR_PREFIX = "human:"
 # The one person who decides as owner, and the product deciders the project names (both project settings).
@@ -135,3 +132,28 @@ def lead_session() -> str | None:
         with suppress(OSError, UnicodeDecodeError):
             helm_session_id = id_file.read_text(encoding="utf-8").strip()
     return None if session_id and session_id == helm_session_id else session_id or "unknown"
+
+
+def stale_helm_id_hint() -> str:
+    """What a refusal adds for Helm itself, whose session gets a new id on /clear."""
+    id_file = helm_session_file()
+    shown_id_file = id_file.relative_to(WORKSPACE_ROOT) if id_file else "<state>/helm-session-id"
+    return f"if this is Helm's session, its id is not the one in {shown_id_file}"
+
+
+def session_refusal(arguments: list[str]) -> str | None:
+    """Why the Claude session that runs `harness <arguments>` may not run it; None when it may, and outside a Claude session.
+
+    The role guard reads the same lists, but only in the shell forms it can parse; here the command has already arrived.
+    """
+    in_session, other_session = os.environ.get(CLAUDE_SESSION_MARK), lead_session()
+    if PROJECT.problem or not (in_session or other_session):
+        return None  # a broken project file already refuses every command
+    settings_module = load_hook_module(SETTINGS_MODULE_FILE, SETTINGS_MODULE_NAME)
+    words = tuple(dropwhile(lambda word: word.startswith("-"), arguments))
+    owner_call = next((call for call in settings_module.OWNER_ONLY_CALLS if words[: len(call)] == call), None)
+    if in_session and owner_call:
+        return settings_module.OWNER_ONLY_MESSAGE.format(call=" ".join(owner_call))
+    if other_session and words and words[0] in settings_module.HELM_ONLY_COMMANDS:
+        return f"{settings_module.HELM_ONLY_MESSAGE.format(command=words[0])}; {stale_helm_id_hint()}"
+    return None

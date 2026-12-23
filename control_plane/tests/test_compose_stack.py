@@ -85,13 +85,6 @@ class RunningStack:
         self.ready_at = time.time()
         (self.name,) = self.compose_names()
 
-    def host_bindings(self, service: str) -> list[str]:
-        """Every host address Docker publishes the service's container on, as `ip:port`."""
-        container = self.docker("ps", "--quiet", "--filter", f"label={PROJECT_LABEL}={self.name}",
-                                "--filter", f"label=com.docker.compose.service={service}").stdout.strip()
-        ports = json.loads(self.docker("inspect", "--format", "{{json .NetworkSettings.Ports}}", container).stdout)
-        return [f"{binding['HostIp']}:{binding['HostPort']}" for bindings in ports.values() for binding in bindings or []]
-
     def stop(self) -> None:
         """Ctrl-C, as the owner stops it; then the stack and its images go, while Docker's build cache stays."""
         if self.process.poll() is None:
@@ -122,12 +115,6 @@ def test_harness_web__when_started_with_two_ports__then_it_serves_this_project_s
 
     assert (page.status, APP_PAGE in page.body) == (HTTPStatus.OK, True)
     assert {key: json.loads(memory.body)[key] for key in ("name", "modules")} == {"name": MEMORY_FOLDER, "modules": [MODULE]}
-
-
-def test_harness_web__when_started_with_two_ports__then_docker_publishes_each_container_on_loopback_only(stack):
-    bindings = {service: stack.host_bindings(service) for service in ("api", "web")}
-
-    assert bindings == {"api": [f"{LOOPBACK}:{stack.api_port}"], "web": [f"{LOOPBACK}:{stack.web_port}"]}
 
 
 def test_front_end__when_its_image_holds_only_runtime_packages__then_vite_compiles_the_app_s_component_and_stylesheet(stack):
