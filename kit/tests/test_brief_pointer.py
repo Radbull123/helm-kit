@@ -183,7 +183,7 @@ FENCED = '# Fenced\n\nHow a brief is written:\n\n```markdown\n## <a id="BIL-001"
             id="a hand-written pointer into another module",
         ),
         pytest.param(
-            pointed_memory("modules/billing/domain/plain.md#BIL-001", None, "plain.md", '# Plain\n\n<a id="BIL-001"></a>It goes out on Monday.\n'),
+            pointed_memory("modules/billing/domain/plain.md#BIL-001", None, "plain.md", '# Plain\n\n<a id="BIL-001"></a>It goes out on Monday.\x0c## <a id="BIL-001"></a>\n'),
             ("BIL-001", "plain.md", '<a id="BIL-001"></a>', "no heading"), None, id="an anchor on a line that is no heading",
         ),
         pytest.param(

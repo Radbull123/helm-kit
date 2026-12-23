@@ -6790,7 +6790,7 @@ class DoctorRun:
             self.problem(f"{record_id} brief {pointer}: {file_name} has no {anchor}; write it into the brief's heading", module)
         elif len(anchored_levels) > 1:
             self.problem(f"{record_id} brief {pointer}: {file_name} gives {anchor} {len(anchored_levels)} times; keep it once, in the brief's heading", module)
-        elif not anchored_levels[0]:
+        elif anchored_levels[0] == 0:
             self.problem(f"{record_id} brief {pointer}: {file_name} holds {anchor} on a line that is no heading; move it into the brief's heading", module)
 
     def note_old_claim(self, question: RecordFile) -> None:
