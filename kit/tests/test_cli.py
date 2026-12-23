@@ -16,16 +16,17 @@ import pytest
 
 from helm_kit.cli import main
 from helm_kit.runner import ToolRunner
-from kit.tests.helm_kit_runs import INSTALL_OPTIONS, TerminalStream, git_lines, project_files, run_helm_kit
+from kit.tests.helm_kit_runs import (
+    INSTALL_OPTIONS,
+    NO_SCOPE,
+    OWNER_NEEDED,
+    TerminalStream,
+    git_lines,
+    project_files,
+    run_helm_kit,
+)
 
 SESSION = "helm-kit does not run inside a Claude Code session; its owner runs it in their own terminal"
-OWNER = "helm-kit install needs --owner human:<name>: the person who owns the project's decisions"
-NO_SCOPE = (
-    "helm-kit install needs --scope local|project: which settings file registers the Helm plugin. --scope local "
-    "writes .claude/settings.local.json, this machine only; git does not track the file. --scope project writes "
-    ".claude/settings.json, committed with the project, so everyone who clones it gets Helm. install asks when it "
-    "has a terminal, and this run has none, so it stopped before writing anything"
-)
 NO_PROJECT = "helm-kit {command} needs --project <path>; the project is never taken from the current folder"
 NOT_A_CLONE = (
     "helm-kit runs from {kit_root}, which is not the top of a helm-kit clone, so it has no releases to read; run "
@@ -63,16 +64,20 @@ def an_empty_folder(parent: Path, name: str) -> Path:
 
 
 @pytest.mark.parametrize(
-    ("command", "options", "in_a_clone"),
-    [(["install"], INSTALL_OPTIONS, True), (["status"], (), False)],
-    ids=["every option", "outside a clone"],
+    ("command", "options", "in_a_clone", "terminal_answer"),
+    [
+        (["install"], INSTALL_OPTIONS, True, None),
+        (["install"], ("--profile", "~/p", "--owner", "human:anna"), True, ONE_ANSWER),
+        (["status"], (), False, None),
+    ],
+    ids=["every option", "no scope, on a terminal", "outside a clone"],
 )
 def test_command__when_run_inside_a_claude_code_session__then_refused_and_nothing_written(
-    tmp_path, git_environ, committed_repo, monkeypatch, command, options, in_a_clone
+    tmp_path, git_environ, committed_repo, monkeypatch, command, options, in_a_clone, terminal_answer
 ):
     project = an_empty_folder(tmp_path, "project")
     kit_root = committed_repo if in_a_clone else an_empty_folder(tmp_path, "not-a-clone")
-    asked = set_streams(monkeypatch, None)
+    asked = set_streams(monkeypatch, terminal_answer)
     outcome = run_helm_kit(
         [*command, "--project", str(project), *options], {**git_environ, "CLAUDECODE": "1"}, kit_root
     )
@@ -98,7 +103,7 @@ def test_install__when_inputs_without_a_default_are_missing_and_nothing_can_ask_
     asked = set_streams(monkeypatch, terminal_answer, output)
     outcome = run_helm_kit(["install", "--project", str(project)], git_environ, committed_repo)
     monkeypatch.undo()
-    assert outcome == (2, f"refused:\n- {OWNER}\n- {NO_SCOPE}")
+    assert outcome == (2, f"refused:\n- {OWNER_NEEDED}\n- {NO_SCOPE}")
     assert asked.getvalue() == ""
     assert project_files(project) == {}
 
@@ -121,11 +126,12 @@ def test_install__when_a_standard_stream_is_closed__then_refused_as_without_a_te
 @pytest.mark.parametrize(
     ("command", "options"),
     [
+        ("upgrade", []),
         ("rollback", []),
         ("uninstall", []),
         ("status", ["--project", ""]),
     ],
-    ids=["rollback", "uninstall", "status with an empty project"],
+    ids=["upgrade", "rollback", "uninstall", "status with an empty project"],
 )
 def test_project_command__when_project_is_missing__then_refused_naming_the_command(
     git_environ, committed_repo, command, options
@@ -135,29 +141,35 @@ def test_project_command__when_project_is_missing__then_refused_naming_the_comma
 
 
 @pytest.mark.parametrize(
-    ("variable", "value"),
-    [("install", '{"scope": "project"}'), ("SCOPE", "project")],
-    ids=["install as JSON", "SCOPE"],
+    ("variable", "value", "options", "expected"),
+    [
+        ("install", '{"scope": "project"}', ["--owner", "human:anna"], "refused:\n- " + NO_SCOPE),
+        ("SCOPE", "project", ["--owner", "human:anna"], "refused:\n- " + NO_SCOPE),
+        ("OWNER", "human:anna", ["--scope", "local"], "refused:\n- " + OWNER_NEEDED),
+    ],
+    ids=["install as JSON", "SCOPE", "OWNER"],
 )
 def test_install__when_an_environment_variable_is_named_like_an_option__then_it_sets_nothing(
-    tmp_path, git_environ, committed_repo, monkeypatch, variable, value
+    tmp_path, git_environ, committed_repo, monkeypatch, variable, value, options, expected
 ):
     project = an_empty_folder(tmp_path, "project")
     monkeypatch.setenv(variable, value)
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
-    argv = ["install", "--project", str(project), "--profile", "~/p", "--owner", "human:anna"]
-    outcome = run_helm_kit(argv, git_environ, committed_repo)
-    assert outcome == (2, "refused:\n- " + NO_SCOPE)
+    outcome = run_helm_kit(
+        ["install", "--project", str(project), "--profile", "~/p", *options], git_environ, committed_repo
+    )
+    assert outcome == (2, expected)
     assert project_files(project) == {}
 
 
 @pytest.mark.parametrize(
     ("argv", "stderr_holds"),
     [
+        (["install", "--bogus", "1"], "unrecognized arguments: --bogus 1"),
         ([], "the following arguments are required: command"),
         (["install", "--profile", "[abc"], "Missing end delimiter"),
     ],
-    ids=["no command", "a list that cannot be read"],
+    ids=["an unknown option", "no command", "a list that cannot be read"],
 )
 def test_command_line__when_it_cannot_be_read__then_stops_on_stderr_before_running(
     git_environ, committed_repo, capsys, argv, stderr_holds
@@ -180,34 +192,6 @@ def test_install__when_scope_is_not_a_scope__then_refused_naming_scope_and_its_v
     outcome = run_helm_kit(["install", "--project", str(project), *options], git_environ, committed_repo)
     assert outcome == (2, "refused:\n- --scope must be one of local, project, not 'x'")
     assert project_files(project) == {}
-
-
-@pytest.mark.parametrize(
-    ("options", "value", "terminal_answer", "expected"),
-    [
-        ([], "rel", None, "refused:\n- {OWNER}\n- {ENV}\n- {NO_SCOPE}"),
-        (["--owner", "human:anna", "--scope", "local"], "~", ONE_ANSWER, "refused:\n- {ENV}"),
-    ],
-    ids=["with the other inputs no one can ask for", "on a terminal, before the first question"],
-)
-def test_install__when_claude_config_dir_names_no_profile_folder__then_it_is_refused_with_the_other_missing_inputs(
-    tmp_path, git_environ, committed_repo, monkeypatch, options, value, terminal_answer, expected
-):
-    project = an_empty_folder(tmp_path, "project")
-    elsewhere = an_empty_folder(tmp_path, "elsewhere")
-    monkeypatch.chdir(elsewhere)
-    asked = set_streams(monkeypatch, terminal_answer)
-    environ = {**git_environ, "CLAUDE_CONFIG_DIR": value}
-    outcome = run_helm_kit(["install", "--project", str(project), *options], environ, committed_repo)
-    monkeypatch.undo()
-    env_sentence = (
-        f"CLAUDE_CONFIG_DIR is {value!r}, which is neither an absolute path nor one starting with ~/, so it names no "
-        "profile folder; set it to the folder's full path, or pass --profile <dir>"
-    )
-    text = expected.replace("{OWNER}", OWNER).replace("{ENV}", env_sentence).replace("{NO_SCOPE}", NO_SCOPE)
-    assert outcome == (2, text)
-    assert asked.getvalue() == ""
-    assert project_files(project) == {} and list(elsewhere.iterdir()) == []
 
 
 @pytest.mark.parametrize(
@@ -271,10 +255,13 @@ def test_help__when_asked_inside_a_session__then_it_lists_install_s_options_and_
 @pytest.mark.parametrize(
     "arguments",
     [
+        ["release"],
         ["install", "--project", "{project}", *INSTALL_OPTIONS],
+        ["upgrade", "--project", "{project}"],
         ["rollback", "--project", "{project}"],
+        ["status", "--project", "{project}"],
     ],
-    ids=["install", "rollback"],
+    ids=["release", "install", "upgrade", "rollback", "status"],
 )
 def test_command__when_not_run_from_a_clone__then_refused_naming_the_editable_install(
     tmp_path, git_environ, arguments

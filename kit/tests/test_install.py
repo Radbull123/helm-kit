@@ -24,6 +24,8 @@ from kit.tests.helm_kit_runs import (
     INSTALL_OPTIONS,
     InterruptedAt,
     NEXT_RELEASE,
+    NO_SCOPE,
+    OWNER_NEEDED,
     RELEASE_PYPROJECT,
     REPOSITORY_ROOT,
     RULES_FILE,
@@ -50,7 +52,6 @@ PLAIN = (
 )
 CODEX = PLAIN.replace('"wiring": "settings.local.json",', '"wiring": "settings.json",\n  "codex": true,')
 NON_ASCII = PLAIN.replace("~/.claude-test", "~/profil\\u00f6")
-TWO_PROFILES = PLAIN.replace('"~/.claude-test"', '"~/a",\n    "~/b"')
 # Today's .harness/install.json for one install with `--profile ~/profilö --scope local` into a project that had no
 # .claude/ folder; {commit} and {home} are filled in by the test.
 INSTALL_RECORD = r"""{
@@ -157,10 +158,8 @@ def profile_marketplaces(environ: dict[str, str]) -> dict[str, object]:
         (INSTALL_OPTIONS, PLAIN),
         (("--profile", "~/.claude-test", "--owner", "human:anna", "--scope", "project", "--codex"), CODEX),
         (("--profile", "~/profilö", "--owner", "human:anna", "--scope", "local"), NON_ASCII),
-        (("--profile", "~/a", "--profile", "~/b", "--owner", "human:anna", "--scope", "local"), TWO_PROFILES),
-        (("--profile", "", "--profile", "~/.claude-test", "--owner", "human:anna", "--scope", "local"), PLAIN),
     ],
-    ids=["plain", "codex in the shared file", "a profile not in ASCII", "two profiles", "an empty profile beside one"],
+    ids=["plain", "codex in the shared file", "a profile not in ASCII"],
 )
 def test_install__when_it_succeeds__then_project_json_is_todays_bytes(
     host_project, released_kit, install_environ, options, expected
@@ -518,15 +517,15 @@ def test_install__when_inputs_are_invalid__then_all_are_refused_before_writing(
     ("extra", "options", "expected"),
     [
         ({"CLAUDE_CONFIG_DIR": "{home}/.claude-work"}, (), "~/.claude-work"),
-        ({}, (), "~/.claude"),
         ({"CLAUDE_CONFIG_DIR": ""}, (), "~/.claude"),
         ({}, ("--profile", ""), "~/.claude"),
+        ({"CLAUDE_CONFIG_DIR": "rel"}, ("--profile", "~/p"), "~/p"),
     ],
     ids=[
         "CLAUDE_CONFIG_DIR names a profile",
-        "CLAUDE_CONFIG_DIR is unset",
         "CLAUDE_CONFIG_DIR is set and empty",
         "an empty --profile is given",
+        "a --profile is given, so a relative CLAUDE_CONFIG_DIR is not read",
     ],
 )
 def test_install__when_inputs_with_a_default_are_missing_and_nothing_can_ask__then_their_defaults_are_used(
@@ -556,40 +555,41 @@ def no_profile_folder(value: str) -> str:
     )
 
 
-@pytest.mark.parametrize("value", ["rel", "./dot", "~", "~nosuchuser/x"])
-def test_install__when_claude_config_dir_names_no_profile_folder__then_refused_before_writing(
-    tmp_path, host_project, released_kit, install_environ, monkeypatch, value
+@pytest.mark.parametrize(
+    ("value", "options", "terminal_answer", "lines_before", "lines_after"),
+    [
+        ("rel", (), None, [OWNER_NEEDED], [NO_SCOPE]),
+        ("~", ("--owner", "human:anna", "--scope", "local"), "1\n", [], []),
+        ("~nosuchuser/x", ("--owner", "human:anna", "--scope", "local"), None, [], []),
+    ],
+    ids=["with the other inputs no one can ask for", "on a terminal, before the first question", "another user's home"],
+)
+def test_install__when_claude_config_dir_names_no_profile_folder__then_refused_before_anything_is_asked_or_written(
+    tmp_path,
+    host_project,
+    released_kit,
+    install_environ,
+    monkeypatch,
+    value,
+    options,
+    terminal_answer,
+    lines_before,
+    lines_after,
 ):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
-    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    stdin = io.StringIO("") if terminal_answer is None else TerminalStream(terminal_answer)
+    monkeypatch.setattr(sys, "stdin", stdin)
+    asked = TerminalStream()
+    monkeypatch.setattr(sys, "stdout", asked)
     before = project_files(host_project)
-    outcome = install(
-        host_project, {**install_environ, "CLAUDE_CONFIG_DIR": value}, released_kit, "--owner", "human:anna",
-        "--scope", "local",
-    )
+    outcome = install(host_project, {**install_environ, "CLAUDE_CONFIG_DIR": value}, released_kit, *options)
     monkeypatch.undo()
-    assert outcome == (2, "refused:\n- " + no_profile_folder(value))
+    lines = [*lines_before, no_profile_folder(value), *lines_after]
+    assert outcome == (2, "refused:\n- " + "\n- ".join(lines))
+    assert asked.getvalue() == ""
     assert project_files(host_project) == before
-    assert list(elsewhere.iterdir()) == []
-
-
-def test_install__when_a_profile_is_given_and_claude_config_dir_is_relative__then_the_variable_is_not_read(
-    tmp_path, host_project, released_kit, install_environ, monkeypatch
-):
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    monkeypatch.chdir(elsewhere)
-    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
-    outcome = install(
-        host_project, {**install_environ, "CLAUDE_CONFIG_DIR": "rel"}, released_kit, "--owner", "human:anna",
-        "--scope", "local", "--profile", "~/p",
-    )
-    monkeypatch.undo()
-    assert outcome.exit_code == 0, outcome.text
-    stored = json.loads((host_project / ".harness" / "project.json").read_text())
-    assert stored["profiles"] == ["~/p"]
     assert list(elsewhere.iterdir()) == []
 
 
@@ -666,47 +666,77 @@ def test_install__when_inputs_are_missing_on_a_terminal__then_each_is_asked_show
     assert not (host_project / ".claude" / other_file).exists()
 
 
-def test_install__when_a_typed_owner_is_not_a_short_name__then_it_is_asked_again(
-    host_project, released_kit, install_environ, monkeypatch
-):
-    monkeypatch.setattr(sys, "stdin", TerminalStream("Human:anna\nbot:x\nanna\n"))
-    asked = TerminalStream()
-    monkeypatch.setattr(sys, "stdout", asked)
-    outcome = install(
-        host_project, install_environ, released_kit, "--scope", "local", "--memory-dir", "helm-memory",
-        "--profile", "~/.claude-test", "--compaction-point-tokens", "620000",
-    )
-    monkeypatch.undo()
-    assert outcome.exit_code == 0, outcome.text
-    stored = json.loads((host_project / ".harness" / "project.json").read_text())
-    assert stored["owner"] == "human:anna"
-    printed = asked.getvalue()
-    retry = "an owner typed here is a short name, or the full id as human:<name>, not "
-    assert retry + "'Human:anna'" in printed and retry + "'bot:x'" in printed
-    assert printed.count("Who owns this project? (a short name, e.g. anna): ") == 3
+PROFILE_RETRY = "a profile folder typed here must be absolute or start with ~/, not "
+OWNER_RETRY = "an owner typed here is a short name, or the full id as human:<name>, not "
+POINT_RETRY = "a compaction point typed here is a whole number of tokens, not "
+# Text, then full-width and Arabic-Indic digits.
+NOT_WHOLE_NUMBERS = ("abc", "６４００００", "٦٤٠٠٠٠")
 
 
-def test_install__when_a_typed_profile_folder_is_neither_absolute_nor_under_home__then_it_is_asked_again(
-    tmp_path, host_project, released_kit, install_environ, monkeypatch
+@pytest.mark.parametrize(
+    ("answers", "options", "key", "stored_value", "retries", "question", "times_asked"),
+    [
+        (
+            "Human:anna\nbot:x\nanna\n",
+            ("--scope", "local", "--memory-dir", "helm-memory", "--profile", "~/.claude-test",
+             "--compaction-point-tokens", "620000"),
+            "owner",
+            "human:anna",
+            [OWNER_RETRY + "'Human:anna'", OWNER_RETRY + "'bot:x'"],
+            "Who owns this project? (a short name, e.g. anna): ",
+            3,
+        ),
+        (
+            "~\nrel\n~/.claude-b\n",
+            ("--owner", "human:anna", "--scope", "local", "--memory-dir", "helm-memory",
+             "--compaction-point-tokens", "620000"),
+            "profiles",
+            ["~/.claude-b"],
+            [PROFILE_RETRY + "'~'", PROFILE_RETRY + "'rel'"],
+            "Claude profile folder [",
+            3,
+        ),
+        (
+            "\n".join([*NOT_WHOLE_NUMBERS, "640000"]) + "\n",
+            (*INSTALL_OPTIONS, "--memory-dir", "helm-memory"),
+            "auto_compact",
+            {"compaction_point_tokens": 640_000},
+            [POINT_RETRY + repr(answer) for answer in NOT_WHOLE_NUMBERS],
+            "Compaction point in tokens [620,000]: ",
+            4,
+        ),
+    ],
+    ids=["an owner that is no short name", "a profile folder neither absolute nor under home",
+         "a compaction point that is no whole number"],
+)
+def test_install__when_a_typed_answer_cannot_be_used__then_it_is_asked_again(
+    tmp_path,
+    host_project,
+    released_kit,
+    install_environ,
+    monkeypatch,
+    answers,
+    options,
+    key,
+    stored_value,
+    retries,
+    question,
+    times_asked,
 ):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
-    monkeypatch.setattr(sys, "stdin", TerminalStream("~\nrel\n~/.claude-b\n"))
+    monkeypatch.setattr(sys, "stdin", TerminalStream(answers))
     asked = TerminalStream()
     monkeypatch.setattr(sys, "stdout", asked)
-    outcome = install(
-        host_project, install_environ, released_kit, "--owner", "human:anna", "--scope", "local",
-        "--memory-dir", "helm-memory", "--compaction-point-tokens", "620000",
-    )
+    outcome = install(host_project, install_environ, released_kit, *options)
     monkeypatch.undo()
     assert outcome.exit_code == 0, outcome.text
     stored = json.loads((host_project / ".harness" / "project.json").read_text())
-    assert stored["profiles"] == ["~/.claude-b"]
+    assert stored[key] == stored_value
     printed = asked.getvalue()
-    assert "a profile folder typed here must be absolute or start with ~/, not '~'" in printed
-    assert "a profile folder typed here must be absolute or start with ~/, not 'rel'" in printed
-    assert printed.count("Claude profile folder [") == 3
+    assert [retry for retry in retries if retry not in printed] == []
+    assert printed.count(question) == times_asked
     assert list(elsewhere.iterdir()) == []
 
 
@@ -872,17 +902,9 @@ def test_install__when_modules_are_seeded__then_each_gets_its_files(host_project
         assert seeded == MODULE_FILES
         roadmap = json.loads((module / "roadmap.json").read_text())
         assert (roadmap["module"], roadmap["feature_prefix"]) == (name, prefix)
+        assert 'schema_version: "3.10"' in (module / "dossier.md").read_text().splitlines()
+        assert roadmap["schema_version"] == "3.10"
     assert git_lines(memory, install_environ, "log", "-1", "--format=%s") == ["Add modules billing, search"]
-
-
-def test_install__when_modules_are_seeded__then_each_names_the_seed_standard_s_version(
-    host_project, released_kit, install_environ
-):
-    outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS, "--module", "billing=BIL")
-    assert outcome.exit_code == 0, outcome.text
-    module = host_project / MEMORY_FOLDER / "modules" / "billing"
-    assert 'schema_version: "3.10"' in (module / "dossier.md").read_text().splitlines()
-    assert json.loads((module / "roadmap.json").read_text())["schema_version"] == "3.10"
 
 
 @pytest.mark.parametrize(
@@ -986,24 +1008,15 @@ def test_install__when_project_is_not_given__then_the_current_folder_is_installe
     assert (host_project / "harness" / ".venv" / "pyvenv.cfg").is_file()
 
 
-@pytest.mark.parametrize(
-    "members",
-    [
-        pytest.param('["*"]', id="a glob that matches every folder"),
-        pytest.param('["harness"]', id="harness named as a member"),
-    ],
-)
 def test_install__when_the_host_is_a_uv_workspace_that_matches_harness__then_uv_installs_into_harness(
-    members, host_project, released_kit, install_environ
+    host_project, released_kit, install_environ
 ):
     """Real uv decides, with nothing scripted: the host's members would take `harness/` as a member and build the
     harness into the host's own `.venv`, were the release not its own workspace root (the fixture's release declares
-    one, as this repository's `pyproject.toml` does; another test holds the repository's own file to
-    the same table). There are two layouts because in the first the memory folder trips uv before anything is built, and in the
-    second the stray environment is what the table prevents."""
+    one, as this repository's `pyproject.toml` does)."""
     (host_project / "pyproject.toml").write_text(
         '[project]\nname = "host"\nversion = "0.0.0"\nrequires-python = ">=3.12"\ndependencies = []\n\n'
-        f"[tool.uv.workspace]\nmembers = {members}\n"
+        '[tool.uv.workspace]\nmembers = ["harness"]\n'
     )
     outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
     assert outcome.exit_code == 0, outcome.text

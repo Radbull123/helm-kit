@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 
 from helm_kit.command_line import complete, parse
+from helm_kit.commands import CommandLine
 
 
 @pytest.mark.parametrize(
@@ -21,6 +23,17 @@ def test_complete__when_a_list_option_has_an_empty_entry__then_only_the_real_ent
     flags = parse(["install", "--owner", "human:anna", "--scope", "local", *options])
     command = complete(flags, None, {})
     assert (command.profile, command.module) == (profile, module)
+
+
+def test_command_line__when_a_variable_is_named_like_a_command__then_the_environment_never_answers_an_option(
+    tmp_path, monkeypatch
+):
+    """The counterpart of B15 for the model built through its constructor, which `parse` never does."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("STATUS", '{"project": "/from-the-environment"}')
+    with pytest.raises(ValidationError) as refused:
+        CommandLine(_cli_parse_args=["status"])
+    assert [error["loc"] for error in refused.value.errors()] == [("status", "project")]
 
 
 @pytest.mark.parametrize(
