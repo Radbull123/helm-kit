@@ -103,7 +103,10 @@ def test_owner__when_unlocked_in_a_browser__then_a_reply_from_a_record_page_and_
     page.get_by_role("button", name="Approve", exact=True).click()
     page.get_by_role("button", name="Record it").click()
     expect(recorded).to_be_visible(timeout=PAGE_MS)
+    expect(page.get_by_text("answered", exact=True)).to_be_visible(timeout=PAGE_MS)
     expect(page).to_have_url(f"{origin}/waiting?open={OWNER_QUESTION}")
+    page.get_by_role("link", name="Open the decision").click()
+    expect(page.get_by_role("heading", name=QUESTION_TEXT)).to_be_visible(timeout=PAGE_MS)
     page.get_by_role("button", name="Lock").click()
     expect(app).to_contain_text("The owner login has ended.", timeout=PAGE_MS)
 

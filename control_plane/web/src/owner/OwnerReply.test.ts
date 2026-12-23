@@ -5,6 +5,7 @@ import type { Router } from 'vue-router';
 import type { CliResult, PreviewReply, ReplyTargetReply } from '../api/owner';
 import { problemSentence } from '../api/problems';
 import type { OwnerDecidesReply, ThreadPage, WaitingEntry } from '../api/resources';
+import Pill from '../components/Pill.vue';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import { WAITING_PATH } from '../paths';
 import { reply } from '../record/replyFixtures';
@@ -52,6 +53,7 @@ const WRITTEN = ok(cliResult({ commits: ['c0ffee1'], records: [{ step: 'verdict'
   echo: `Recorded via control plane: ${DECISION_ID} = 'ok'` }));
 
 const DECISION_READ = 'GET /api/decisions/{record_id}';
+const QUESTION_READ = 'GET /api/questions/{record_id}';
 const TASK_READ = 'GET /api/tasks/{record_id}';
 const WAITING_READ = 'GET /api/waiting';
 const SETTINGS_READ = 'GET /api/settings';
@@ -67,6 +69,7 @@ const ANSWERED_DECISION = reply('decision', {}, { id: DECISION_ID, status: 'acti
 const LISTED = entry('decision', DECISION, { verdict: true, bound_section: 'Decision' });
 const QUESTION_ID = 'Q-billing-9101';
 const OTHER_QUESTION_ID = 'Q-billing-9106';
+const ANSWERED_QUESTION = reply('question', {}, { id: QUESTION_ID, status: 'answered' });
 const QUESTION_ENTRY = entry('owner-question',
   record('question', QUESTION_ID, 'billing', null, { Question: 'May we?', 'What the team would do': 'Send them by email.' }));
 const OTHER_ENTRY = entry('owner-question',
@@ -283,22 +286,24 @@ test('ownerReply__when_a_record_page_is_given_another_record_whose_read_has_not_
 
 // pane: the Waiting pane that holds the outcome, which a narrow window must keep showing instead of the list; a record page has none.
 // left: what waits after the write. With no billing item left, the screen drops the module filter from the address itself.
-// address: where the page stands once the next reads have landed.
-test.each<[string, Door, string | null, readonly WaitingEntry[], string]>([
-  ['a record page', RECORD_DOOR, null, AFTER_WRITE_ITEMS, RECORD_PATH],
-  ['the first Waiting item, which no address names', FIRST_ITEM_DOOR, QUESTION_PANE, AFTER_WRITE_ITEMS, WAITING_PATH],
-  ['the module filter\'s last Waiting item', MODULE_ITEM_DOOR, QUESTION_PANE, NO_BILLING_LEFT, `${WAITING_PATH}?open=${QUESTION_ID}`],
-])('ownerReply__when_a_reply_was_written_from_%s__then_its_outcome_stays_whatever_the_next_reads_say', async (_case, door, pane, left, address) => {
+// address: where the page stands once the next reads have landed. status: the record's own, as memory holds it after the write.
+test.each<[string, Door, string | null, readonly WaitingEntry[], string, string]>([
+  ['a record page', RECORD_DOOR, null, AFTER_WRITE_ITEMS, RECORD_PATH, 'active'],
+  ['the first Waiting item, which no address names', FIRST_ITEM_DOOR, QUESTION_PANE, AFTER_WRITE_ITEMS, WAITING_PATH, 'answered'],
+  ['the module filter\'s last Waiting item', MODULE_ITEM_DOOR, QUESTION_PANE, NO_BILLING_LEFT, `${WAITING_PATH}?open=${QUESTION_ID}`, 'answered'],
+])('ownerReply__when_a_reply_was_written_from_%s__then_its_outcome_stays_and_the_record_shows_as_memory_now_holds_it', async (_case, door, pane, left, address, status) => {
   const scripted = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: door.target };
   scriptApi(scripted);
   const { router, global } = await screenSetup(door.path, OWNER_PLACE);
   const page = door.open(global);
   await confirmThrough(page, door.approve);
   // The next reads: the server finds nothing left to decide, the decision is answered and the written item waits no more.
-  Object.assign(scripted, { [TARGET_READ]: NOT_FOUND, [DECISION_READ]: ok(ANSWERED_DECISION), [WAITING_READ]: ok({ items: left }) });
+  Object.assign(scripted, { [TARGET_READ]: NOT_FOUND, [DECISION_READ]: ok(ANSWERED_DECISION), [QUESTION_READ]: ok(ANSWERED_QUESTION),
+    [WAITING_READ]: ok({ items: left }) });
 
   await press(page, 'Record it');
 
+  await vi.waitFor(() => expect(page.findAllComponents(Pill).map((pill) => pill.text())).toContain(status));
   expect([headings(page), page.find(paneOf(OTHER_MODULE_ID)).exists(), router.currentRoute.value.fullPath])
     .toEqual([expect.arrayContaining(['Recorded']), false, address]);
   if (pane !== null) expect(page.get(pane).classes(NARROW_HIDDEN)).toBe(false);
@@ -498,7 +503,7 @@ test('ownerReply__when_words_are_typed_while_their_preview_is_on_its_way__then_t
 });
 
 test('waitingScreen__when_the_address_changes_after_a_reply_was_sent__then_the_new_list_s_first_row_opens', async () => {
-  const scripted = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: FIRST_ITEM_DOOR.target };
+  const scripted = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: FIRST_ITEM_DOOR.target, [QUESTION_READ]: ok(ANSWERED_QUESTION) };
   scriptApi(scripted);
   const { router, global } = await screenSetup(FIRST_ITEM_DOOR.path, OWNER_PLACE);
   const page = FIRST_ITEM_DOOR.open(global);
@@ -509,6 +514,7 @@ test('waitingScreen__when_the_address_changes_after_a_reply_was_sent__then_the_n
 
   await vi.waitFor(() => expect(page.find(paneOf(OTHER_QUESTION_ID)).exists()).toBe(true));
   expect(headings(page)).not.toContain('Recorded');
+  expect(page.get('article').text()).toContain(OTHER_QUESTION_ID);  // the record under the ask, not the one replied to
 });
 
 const NO = '✕ no, the answer is…';
