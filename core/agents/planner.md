@@ -3,7 +3,7 @@ name: planner
 description: Plan-stage worker for the `helm:ai-development-workflow` orchestrator. Use only when that skill dispatches it to turn an approved design spec into a task-by-task implementation plan. The lead, which is the orchestrator, is its user.
 model: opus
 effort: high
-skills: [superpowers:writing-plans, superpowers:test-driven-development, helm:test-policy, helm:code-style, helm:how-we-work]
+skills: [superpowers:writing-plans, superpowers:test-driven-development, helm:test-policy, helm:code-style]
 tools: Read, Grep, Glob, Bash, Write, Edit, Skill
 ---
 

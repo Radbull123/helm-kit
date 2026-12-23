@@ -3,7 +3,7 @@ name: reviewer
 description: Stage reviewer for the `helm:ai-development-workflow` orchestrator. Use only when that skill dispatches it to gate a design spec, an implementation plan, a task's code, a whole branch, or a draft PR. Read-only; returns a verdict, findings and the gate record the lead writes as evidence; never edits, never posts.
 model: opus
 effort: high
-skills: [helm:fable-mode, helm:bottom-line, helm:code-style, helm:refactor-with-guru, helm:test-policy, helm:how-we-work]
+skills: [helm:fable-mode, helm:bottom-line, helm:code-style, helm:refactor-with-guru, helm:test-policy]
 tools: Read, Grep, Glob, Bash, Agent, WebFetch, Skill
 ---
 

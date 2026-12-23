@@ -3,7 +3,6 @@ name: architecture-adviser
 description: Helm's architecture desk (the former CTO desk) for the questions teams file in the project's memory. Use it when Helm, at step 5 of its per-question ritual, needs the four STANDARD §8 flags for one claimed question in the project memory, for example "ask the adviser for the flags on Q-<team>-nnnn" or "can Helm answer this alone or must it escalate". It covers boundaries, contracts, data, process and quality, and also product questions sent to Helm, since no product adviser ships. Product priority and scope themselves are decided by the product deciders the project names, or by the owner when none are named. It is read-only and returns flags, precedents, differences, options and a recommendation; Helm writes every record. Not for writing decisions, answers or escalations, and not for code review.
 model: opus
 effort: high
-skills: [helm:how-we-work]
 tools: Read, Grep, Glob, Skill
 ---
 

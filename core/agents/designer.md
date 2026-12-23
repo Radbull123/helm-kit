@@ -3,7 +3,7 @@ name: designer
 description: Design-stage worker for the `helm:ai-development-workflow` orchestrator. Use only when that skill dispatches it to turn a Helm feature's brief and acceptance into a design spec. The lead, which is the orchestrator, is its user and answers its questions.
 model: opus
 effort: high
-skills: [superpowers:brainstorming, helm:object-oriented-design, helm:test-policy, helm:how-we-work]
+skills: [superpowers:brainstorming, helm:object-oriented-design, helm:test-policy]
 tools: Read, Grep, Glob, Bash, Write, Edit, WebFetch, Skill
 ---
 
