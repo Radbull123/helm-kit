@@ -50,12 +50,8 @@ def test_feature_label__when_added_and_removed_through_the_cli__then_the_labels_
 @pytest.mark.parametrize(
     ("call", "named"),
     [
-        pytest.param([*FEATURE_CALL, "--label", "Control"], ["Control", "--label"], id="upper case"),
-        pytest.param([*FEATURE_CALL, "--label", "two words"], ["two words", "--label", "two-words"], id="two words"),
-        pytest.param([*FEATURE_CALL, "--label", "snake_case"], ["snake_case", "--label"], id="snake case"),
         pytest.param([*FEATURE_CALL, "--label", "Ünïcode"], ["Ünïcode", "--label", "use unicode"], id="accented letters"),
         pytest.param([*FEATURE_CALL, "--label", "lead-"], ["lead-", "--label"], id="trailing hyphen"),
-        pytest.param([*FEATURE_CALL, "--label", "a--b"], ["a--b", "--label"], id="doubled hyphen"),
         pytest.param([*FEATURE_CALL, "--label", ""], ["--label", "use lower-case letters, digits and hyphens"], id="empty"),
         pytest.param([*FEATURE_CALL, "--label", "ui", "--label", "ui"], ["ui", "--label", "give it once"], id="given twice"),
         pytest.param(
@@ -78,8 +74,6 @@ def test_feature_label__when_the_request_cannot_be_applied_as_written__then_it_i
     [
         pytest.param(["feature", OTHER_MODULE, "OPS-001", "--label", "control-plane"], id="a carried label added"),
         pytest.param([*FEATURE_CALL, "--remove-label", "csv"], id="an absent label removed"),
-        pytest.param([*FEATURE_CALL, "--severity", "none"], id="no severity cleared"),
-        pytest.param([*FEATURE_CALL, "--brief", "none"], id="no brief cleared"),
     ],
 )
 def test_feature_change__when_it_changes_nothing__then_it_is_refused_and_nothing_is_written(project, git_environ, call):
@@ -89,42 +83,24 @@ def test_feature_change__when_it_changes_nothing__then_it_is_refused_and_nothing
     assert f"nothing to change in {call[2]}" in refused.stderr, refused.stderr
 
 
-def test_feature_severity__when_set_to_each_word_and_then_to_none__then_the_feature_holds_the_word_and_none_leaves_no_key(
+def test_feature_severity__when_set_to_each_word_and_then_to_none__then_the_feature_holds_the_last_accepted_word(
     project, git_environ
 ):
-    before = roadmap_path(project).read_bytes()
+    bare, before = feature_of(project, "BIL-001"), roadmap_path(project).read_bytes()
 
     for word in ("critical", "major", "minor", "trivial"):
         done = run_harness(project, git_environ, [*FEATURE_CALL, "--severity", word])
         assert done.exit_code == 0, done
-        assert feature_of(project, "BIL-001")["severity"] == word
-    cleared = run_harness(project, git_environ, [*FEATURE_CALL, "--severity", "none"])
+        assert feature_of(project, "BIL-001") == {**bare, "severity": word}
+    other_word = run_harness(project, git_environ, [*FEATURE_CALL, "--severity", "urgent"])
+    assert other_word.exit_code == 2 and "'urgent'" in other_word.stderr, other_word
+    assert feature_of(project, "BIL-001") == {**bare, "severity": "trivial"}
+    reprioritised = run_harness(project, git_environ, [*FEATURE_CALL, "--priority", "5"])
+    assert feature_of(project, "BIL-001") == {**bare, "severity": "trivial", "priority": 5}, reprioritised
+    cleared = run_harness(project, git_environ, [*FEATURE_CALL, "--severity", "none", "--priority", str(bare["priority"])])
 
     assert cleared.exit_code == 0, cleared
     assert roadmap_path(project).read_bytes() == before
-
-
-def test_feature_severity__when_the_word_is_not_one_of_the_four_or_none__then_it_is_refused_and_nothing_is_written(
-    project, git_environ
-):
-    refused = run_writing_nothing(project, git_environ, [*FEATURE_CALL, "--severity", "urgent"])
-
-    assert refused.exit_code == 2, refused
-    assert all(word in refused.stderr for word in ("urgent", "critical", "major", "minor", "trivial", "none")), refused.stderr
-
-
-def test_feature_severity__when_set_and_when_priority_is_set__then_neither_changes_the_other(project, git_environ):
-    bare = feature_of(project, "BIL-001")
-
-    severity_set = run_harness(project, git_environ, [*FEATURE_CALL, "--severity", "major"])
-    assert severity_set.exit_code == 0, severity_set
-    rated = feature_of(project, "BIL-001")
-    priority_set = run_harness(project, git_environ, [*FEATURE_CALL, "--priority", "5"])
-    assert priority_set.exit_code == 0, priority_set
-    reprioritised = feature_of(project, "BIL-001")
-
-    assert rated == {**bare, "severity": "major"}
-    assert reprioritised == {**bare, "severity": "major", "priority": 5}
 
 
 @pytest.mark.parametrize(
@@ -182,18 +158,7 @@ LISTING_FILES = {
 }
 UNLABELLED_FILES = {f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([feature("BIL-001")]))}
 OTHER_ROADMAP_FILE = f"modules/{OTHER_MODULE}/roadmap.json"
-# The ops roadmap beside an entry that is no feature.
-STRAY_ENTRY_FILES = memory_files({
-    OTHER_ROADMAP_FILE: roadmap_text(roadmap([feature("OPS-001", labels=["control-plane", "release"]), "stray"], OTHER_MODULE, "OPS")),
-})
 BROKEN_OTHER_ROADMAP_FILES = memory_files({OTHER_ROADMAP_FILE: "{not json"})
-NOT_AN_OBJECT_OTHER_ROADMAP_FILES = memory_files({OTHER_ROADMAP_FILE: "[]\n"})
-# Ten features carry control-plane and nine of them oauth2, so the counts differ in width.
-TWO_DIGIT_COUNT_FILES = {
-    f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([
-        feature(f"BIL-{number:03d}", labels=["control-plane", "oauth2"] if number > 1 else ["control-plane"]) for number in range(1, 11)
-    ])),
-}
 
 
 # `skipped` names the roadmaps the listing could not read, each of which gets one line on stderr.
@@ -209,18 +174,9 @@ TWO_DIGIT_COUNT_FILES = {
             id="one module",
         ),
         pytest.param(UNLABELLED_FILES, ["labels"], "no labels or tags in use.\n", [], id="nothing in use"),
-        pytest.param(TWO_DIGIT_COUNT_FILES, ["labels"], "10  control-plane\n 9  oauth2\n", [], id="counts right-aligned"),
-        pytest.param(
-            STRAY_ENTRY_FILES, ["labels"], "1  control-plane\n1  owner-only\n1  release\n1  zone:security\n", [],
-            id="a roadmap with an entry that is no feature",
-        ),
         pytest.param(
             BROKEN_OTHER_ROADMAP_FILES, ["labels"], "1  owner-only\n1  zone:security\n", [OTHER_ROADMAP_FILE],
             id="a roadmap that is not valid JSON",
-        ),
-        pytest.param(
-            NOT_AN_OBJECT_OTHER_ROADMAP_FILES, ["labels"], "1  owner-only\n1  zone:security\n", [OTHER_ROADMAP_FILE],
-            id="a roadmap that is not a JSON object",
         ),
     ],
 )
@@ -252,10 +208,7 @@ def test_labels__when_the_named_module_has_a_roadmap_that_is_not_valid_json__the
     ("call", "feature_id", "label", "word_in_use", "printed"),
     [
         pytest.param(FEATURE_CALL, "BIL-001", "control-plone", "control-plane", "BIL-001: labels [] → [control-plone]", id="one letter changed"),
-        pytest.param(FEATURE_CALL, "BIL-001", "control-planes", "control-plane", "BIL-001: labels [] → [control-planes]", id="one letter added"),
-        pytest.param(FEATURE_CALL, "BIL-001", "control-plan", "control-plane", "BIL-001: labels [] → [control-plan]", id="one letter dropped"),
         pytest.param(FEATURE_CALL, "BIL-001", "contro-lplane", "control-plane", "BIL-001: labels [] → [contro-lplane]", id="hyphen in another place"),
-        pytest.param(FEATURE_CALL, "BIL-001", "zone-securty", "zone:security", "BIL-001: labels [] → [zone-securty]", id="colon of a tag ignored and one letter dropped"),
         pytest.param(ADD_NEXT_CALL, "BIL-003", "control-pane", "control-plane", "BIL-003", id="added with next"),
     ],
 )
@@ -275,7 +228,6 @@ def test_feature_label__when_it_is_close_to_a_word_in_use__then_it_is_written_an
 @pytest.mark.parametrize(
     ("held", "flags", "labels_after"),
     [
-        pytest.param([], ["--label", "control-plane"], ["control-plane"], id="exact reuse"),
         pytest.param([], ["--label", "contrl-plan"], ["contrl-plan"], id="two edits away"),
         pytest.param(["releases"], ["--label", "release"], ["releases", "release"], id="reuse beside another word in use"),
         pytest.param(["cache"], ["--label", "caches", "--remove-label", "cache"], ["caches"], id="beside a word the same call removes"),

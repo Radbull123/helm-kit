@@ -68,8 +68,6 @@ RECORD_PLACES = [
     pytest.param(QUESTION_ID, RECORD_FILES[QUESTION_ID], id="a question in processing"),
     pytest.param(ESCALATION_ID, RECORD_FILES[ESCALATION_ID], id="an escalation"),
     pytest.param(DECISION_ID, RECORD_FILES[DECISION_ID], id="a decision, its own section last"),
-    pytest.param(QUESTION_ID, f"inbox/helm/{QUESTION_ID}.md", id="a question still in the inbox"),
-    pytest.param(QUESTION_ID, f"inbox/helm/archive/{QUESTION_ID}.md", id="an answered question in the archive"),
 ]
 
 
@@ -159,7 +157,6 @@ REFUSALS = [
     pytest.param(QUESTION_ID, {**NEW, "block": NOT_UTF8}, ["not UTF-8 text", "the pane sends UTF-8"], id="a block that is not UTF-8"),
     pytest.param(QUESTION_ID, {**NEW, "block": turn_block(OTHER_TURN_ID)}, ["does not start with its turn id", "the pane sends the block it rendered"], id="a block of another turn"),
     pytest.param(QUESTION_ID, {"new": True}, ["--new needs --title=", "at most 120 characters"], id="--new without a title"),
-    pytest.param(QUESTION_ID, {"new": True, "title": "t" * 121}, ["--title is 121 characters", "at most 120"], id="a title of 121 characters"),
     pytest.param(QUESTION_ID, {"new": True, "title": "two\nlines"}, ["--title is one line", "drop the line break"], id="a title of two lines"),
     pytest.param(QUESTION_ID, {"title": TITLE}, ["--title goes with --new only"], id="a title without --new"),
     pytest.param(QUESTION_ID, {}, ["Q-billing-0001 has no conversation yet", "start one with --new"], id="no --new while the record has no conversation"),

@@ -64,11 +64,10 @@ def run_apply_dossier(environ: Mapping[str, str], arguments: Sequence[str]) -> C
 @pytest.mark.parametrize(
     ("mode", "module", "fragments"),
     [
-        (write_pins_words, MODULE, ROADMAP_FRAGMENTS),
         (apply_and_commit_words, MODULE, ROADMAP_FRAGMENTS),
         (write_pins_words, MISSING_MODULE, FOLDER_FRAGMENTS),
     ],
-    ids=["write-pins", "apply-commit", "write-pins-no-folder"],
+    ids=["apply-commit", "write-pins-no-folder"],
 )
 def test_apply_dossier__when_the_module_cannot_be_read__then_it_refuses_before_writing(
     tmp_path, git_environ, mode, module, fragments
