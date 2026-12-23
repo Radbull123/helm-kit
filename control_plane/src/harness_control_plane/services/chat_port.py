@@ -34,12 +34,20 @@ class TurnInput(FrozenModel):
     owner_text: str
 
 
+class ChatMessage(FrozenModel):
+    """What one side said in one turn, without the file's marks."""
+
+    author: Literal["owner", "session"]
+    text: str
+
+
 class Conversation(FrozenModel):
     """A record's newest conversation as memory's HEAD holds it."""
 
     path: str
-    text: str
+    text: str = Field(exclude=True)  # the file as the session reads it; no reply carries it
     size_bytes: int
+    messages: list[ChatMessage]
 
 
 @runtime_checkable

@@ -20,6 +20,7 @@ import pytest
 from control_plane.tests.chat_runs import (
     ANSWER,
     EARLIER_CONVERSATION,
+    EARLIER_MESSAGES,
     EARLIER_STAMP,
     FOLLOW_UP,
     NOT_FOUND,
@@ -235,8 +236,8 @@ def test_chat__when_the_record_has_conversations_in_head__then_the_read_shows_th
     shown = page.read(OWNER_QUESTION).json()["conversation"]
     page.send(OWNER_QUESTION, FOLLOW_UP)
 
-    assert shown == {"path": f"conversations/{OWNER_QUESTION}/{EARLIER_STAMP}.md", "text": EARLIER_CONVERSATION,
-                     "size_bytes": len(EARLIER_CONVERSATION.encode("utf-8"))}
+    assert shown == {"path": f"conversations/{OWNER_QUESTION}/{EARLIER_STAMP}.md", "size_bytes": len(EARLIER_CONVERSATION.encode("utf-8")),
+                     "messages": EARLIER_MESSAGES}
     assert [turn.conversation_text for turn in agent.turns] == [EARLIER_CONVERSATION]
     assert [(seen.call.new, seen.call.title) for seen in runner.calls] == [(False, "")]  # a follow-up: neither --new nor --title
 
@@ -276,7 +277,7 @@ def test_memory_reads__when_the_server_holds_variables_of_its_own__then_the_git_
     task, conversation = page.client.get(f"/api/tasks/{A_FEATURE}").json(), page.read(OWNER_QUESTION).json()["conversation"]
 
     noted = calls.read_text().splitlines() if calls.exists() else []
-    assert (task["created_source"], conversation["text"]) == ("git", EARLIER_CONVERSATION)
+    assert (task["created_source"], conversation["messages"]) == ("git", EARLIER_MESSAGES)
     assert (bool(noted), [call for call in noted if " " in call]) == (True, [])
 
 

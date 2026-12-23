@@ -10,6 +10,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from unittest.mock import ANY
 
 import pytest
 from claude_agent_sdk import AssistantMessage, CLINotFoundError, ResultMessage, SystemMessage, TextBlock
@@ -29,7 +30,7 @@ from harness_control_plane.services.chat_port import ChatOutcome
 from harness_control_plane.services.owner_port import CliResult
 from harness_core.harness import OwnerStep, commit_stopped_text
 
-TURN_MARK = "<!-- turn "
+FIRST_TURN = [{"author": "owner", "text": QUESTION}, {"author": "session", "text": ANSWER}]
 
 
 def landed_once(chat: CliChat, head: str, written: dict[str, Any]) -> None:
@@ -42,15 +43,15 @@ def landed_once(chat: CliChat, head: str, written: dict[str, Any]) -> None:
         new_commits, new_commits, 1)
 
 
-def test_chat_turn__when_answered__then_memory_gains_one_block_in_one_commit_and_the_reply_shows_it_as_head_holds_it(cli_chat):
+def test_chat_turn__when_answered__then_memory_gains_one_block_in_one_commit_and_the_reply_carries_it_as_messages(cli_chat):
     head = cli_chat.git("rev-parse", "HEAD")[0]
     clock = MovableClock()
 
     reply = chat_page(cli_chat.app(ScriptedAgent(), clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
 
     landed_once(cli_chat, head, reply.json())
-    shown = reply.json()["conversation"]
-    assert (reply.status_code, shown["text"], ANSWER in shown["text"]) == (200, head_text(cli_chat, shown["path"]), True)
+    assert (reply.status_code, reply.json()["conversation"]) == (
+        200, {"path": ANY, "size_bytes": ANY, "messages": FIRST_TURN})  # and no other field, the raw text least of all
 
 
 def test_chat_turn__when_it_follows_up_without_new__then_one_block_is_appended_to_the_same_file_and_the_record_is_untouched(cli_chat):
@@ -64,7 +65,7 @@ def test_chat_turn__when_it_follows_up_without_new__then_one_block_is_appended_t
     landed_once(cli_chat, head, reply.json())
     shown = reply.json()["conversation"]
     assert (shown["path"], cli_chat.git("diff", "--name-only", head, "HEAD")) == (first["conversation"]["path"], [shown["path"]])
-    assert (shown["text"].count(TURN_MARK), FOLLOW_UP in shown["text"], shown["text"]) == (2, True, head_text(cli_chat, shown["path"]))
+    assert shown["messages"] == [*FIRST_TURN, {"author": "owner", "text": FOLLOW_UP}, {"author": "session", "text": ANSWER}]
 
 
 KILLED_WRITE_STAMP = "20261216T090000Z"

@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from harness_control_plane.memory import records
-from harness_control_plane.memory.created import FeatureDates
+from harness_control_plane.memory.created import FirstCommits
 from harness_control_plane.memory.digests import open_digest_days
 from harness_control_plane.services.memory_port import (MENTIONED_IN, RELATION_OF_KIND, SETTLING_KIND, AnswerNote, MemoryIndex, Record,
                                                         Relations, text_list)
@@ -133,5 +133,5 @@ def build(all_records: list[Record], answers: dict[str, AnswerNote], vocabulary:
     return MemoryIndex(records=by_id, relations=relations, answers=answers, prs=prs, modules=modules, vocabulary=vocabulary, acceptance=acceptance_holders(by_id), open_digest_days=digest_days or {})
 
 
-def load_index(memory: Path, vocabulary: IdVocabulary, feature_dates: FeatureDates | None = None) -> MemoryIndex:
-    return build(records.read_all(memory, feature_dates), records.read_answers(memory), vocabulary, open_digest_days(memory))
+def load_index(memory: Path, vocabulary: IdVocabulary, first_commits: FirstCommits | None = None) -> MemoryIndex:
+    return build(records.read_all(memory, first_commits), records.read_answers(memory), vocabulary, open_digest_days(memory))

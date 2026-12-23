@@ -697,6 +697,19 @@ export interface components {
         };
         ChangeForm: components["schemas"]["StatusForm"] | components["schemas"]["CommentForm"];
         /**
+         * ChatMessage
+         * @description What one side said in one turn, without the file's marks.
+         */
+        ChatMessage: {
+            /**
+             * Author
+             * @enum {string}
+             */
+            author: "owner" | "session";
+            /** Text */
+            text: string;
+        };
+        /**
          * ChatOffReply
          * @description The chat is off: the line that turns it on and the file it goes in; nothing else was read.
          */
@@ -926,12 +939,12 @@ export interface components {
          * @description A record's newest conversation as memory's HEAD holds it.
          */
         Conversation: {
+            /** Messages */
+            messages: components["schemas"]["ChatMessage"][];
             /** Path */
             path: string;
             /** Size Bytes */
             size_bytes: number;
-            /** Text */
-            text: string;
         };
         /** DayView */
         DayView: {
