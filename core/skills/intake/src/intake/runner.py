@@ -85,6 +85,7 @@ from intake.prompts import (
     summary_prompt,
     system_prompt,
 )
+from intake.workspace import PROFILES
 
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 90.0
 CONNECT_POLL_SECONDS = 2.0
@@ -285,6 +286,8 @@ class IntakeSession:
         (self.source_dir / "raw").mkdir(parents=True, exist_ok=True)
         try:
             self.copy_local_files()
+            if project := PROFILES.project_settings(Path.home()):  # without a project file, the caller's profile stays
+                project.use_first_profile(Path.home())
             statuses = await self.await_source_server()
             other_servers = sorted(name for name in statuses if name != self.profile.server_name)
             self.log["servers_denied_by_glob"] = other_servers
