@@ -19,6 +19,8 @@ export type FeatureStatus = Schemas['StatusForm']['to'];
 export type StatusMove = Omit<Schemas['StatusForm'], 'kind' | 'csrf'>;
 /** One comment of the owner's: the change route's fields without the CSRF token. */
 export type OwnerComment = Omit<Schemas['CommentForm'], 'csrf'>;
+/** One click on a checklist, approve, reject or add: the change route's fields without the CSRF token. */
+export type ChecklistClick = Omit<Schemas['ItemForm'], 'csrf'> | Omit<Schemas['AddItemForm'], 'csrf'>;
 /** Every status a task may have, in the order a status control lists them. */
 export const FEATURE_STATUSES = ['pending', 'in_progress', 'blocked', 'done', 'retired'] as const satisfies readonly FeatureStatus[];
 /** Fails to compile when a status is added to FeatureStatus but not listed in FEATURE_STATUSES. */
@@ -74,8 +76,8 @@ export function newTurnId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(TURN_ID_BYTES)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export function comment(words: OwnerComment, csrf: string): Promise<ReplyResult<CliResult>> {
-  return settle(api.POST('/api/owner/changes', { body: { ...words, csrf }, headers: FORM_HEADERS }));
+export function postChange(change: OwnerComment | ChecklistClick, csrf: string): Promise<ReplyResult<CliResult>> {
+  return settle(api.POST('/api/owner/changes', { body: { ...change, csrf }, headers: FORM_HEADERS }));
 }
 
 /** Whether the server takes this form: its words in characters, as Python counts them, and the whole form in the bytes it is sent as. */

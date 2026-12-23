@@ -23,7 +23,7 @@ export function reply(kind: RecordKind, fields: Readonly<Record<string, unknown>
 export type ChecklistRow = NonNullable<RecordReply['checklist']>[number];
 
 export function checklistRow(id: string, overrides: Partial<ChecklistRow> = {}): ChecklistRow {
-  return { id, text: `${id}: an invented item`, state: 'missing', deciding: null, older: [], ...overrides };
+  return { id, text: `${id}: an invented item`, tag: 't1f0c9a7e', state: 'missing', deciding: null, older: [], ...overrides };
 }
 
 export function relatedRecord(relation: RelatedRecord['relation'], id: string, recordedAt: string | null): RelatedRecord {

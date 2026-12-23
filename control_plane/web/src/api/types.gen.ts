@@ -613,6 +613,22 @@ export interface components {
              */
             writes: "on" | "off";
         };
+        /** AddItemForm */
+        AddItemForm: {
+            /** Csrf */
+            csrf: string;
+            /** Feature Id */
+            feature_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "add";
+            /** Module */
+            module: string;
+            /** Text */
+            text: string;
+        };
         /** AnswerForm */
         AnswerForm: {
             /** Csrf */
@@ -695,7 +711,7 @@ export interface components {
              */
             state: "unresolved";
         };
-        ChangeForm: components["schemas"]["StatusForm"] | components["schemas"]["CommentForm"];
+        ChangeForm: components["schemas"]["StatusForm"] | components["schemas"]["CommentForm"] | components["schemas"]["ItemForm"] | components["schemas"]["AddItemForm"];
         /**
          * ChatMessage
          * @description What one side said in one turn, without the file's marks.
@@ -804,9 +820,14 @@ export interface components {
             older: components["schemas"]["EvidenceRunReply"][];
             /**
              * State
-             * @description pass, fail, inconclusive or missing, as harness complete reports the item at the feature's artifact_rev, else the result its deciding evidence writes.
+             * @description pass, fail, inconclusive or missing, as harness complete reports the item at the feature's artifact_rev, else the result its deciding evidence writes; null while a proposed item waits for the owner.
              */
-            state: string;
+            state: string | null;
+            /**
+             * Tag
+             * @description The tag of the item's text, which an approve or reject form sends back.
+             */
+            tag: string;
             /**
              * Text
              * @description The acceptance item whole, as the feature writes it.
@@ -1110,6 +1131,24 @@ export interface components {
              * @description pass, fail or inconclusive, else the result the evidence writes, as it writes it.
              */
             result: string | null;
+        };
+        /** ItemForm */
+        ItemForm: {
+            /** Csrf */
+            csrf: string;
+            /** Feature Id */
+            feature_id: string;
+            /** Item Id */
+            item_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "approve" | "reject";
+            /** Module */
+            module: string;
+            /** Tag */
+            tag: string;
         };
         JsonValue: unknown;
         /** LockForm */
