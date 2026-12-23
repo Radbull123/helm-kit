@@ -114,6 +114,15 @@ def test_roadmap_edit__when_it_sets_a_cli_only_field_of_a_feature__then_it_is_de
     assert reason is not None and flag in reason and offence in reason, reason
 
 
+# Red when, in a scratch copy, `protected_field_problems` passes over a feature the edit no longer holds.
+def test_roadmap_edit__when_it_removes_a_feature__then_it_is_denied_naming_the_feature(hook_project, git_environ, labelled_roadmap):
+    without_the_first = {"file_path": str(labelled_roadmap), "content": roadmap_text(roadmap([BARE]))}
+
+    reason = denial(run_hook(hook_project, GUARD_HOOK, tool_call(hook_project, "Write", without_the_first), git_environ))
+
+    assert reason is not None and "removes BIL-001" in reason, reason
+
+
 def test_roadmap_edit__when_it_sets_no_cli_only_field_on_a_roadmap_whose_features_carry_them__then_it_is_allowed(
     hook_project, git_environ, labelled_roadmap
 ):

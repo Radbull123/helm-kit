@@ -166,7 +166,7 @@ def test_decide__when_a_sub_agent_runs_it__then_denied_naming_the_lead(hook_proj
     assert reason is not None and "Report the decision to your lead" in reason
 
 
-# The one test over every wrapper: each rule reads them through the same `nested_shell_commands`.
+# The one test over every wrapper: each rule that unwraps a command reads them through the same `nested_shell_commands`.
 # Red when, in a scratch copy, `harness_calls` reads only the command itself: the 10 refused cases not typed plainly.
 # Reading no substitution body turns the last four of them red.
 @pytest.mark.parametrize(("command", "session_id", "role", "denied"), [
