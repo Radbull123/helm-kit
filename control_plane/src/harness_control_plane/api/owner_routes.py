@@ -63,7 +63,7 @@ def session_reply(owner_gate: OwnerGate, session: OwnerSession | None) -> OwnerS
 
 
 def cli_refusal(result: CliResult) -> Response:
-    """A refusal of `harness owner`: its own reason, as it wrote it, is the detail; the screen adds that nothing was written."""
+    """A refusal of `harness owner`: its own reason, as it wrote it, is the detail; the screen decides what to add to it, or to say in its place."""
     return problem_response(HTTP_CONFLICT, reason=CLI_REFUSED, detail=result.reason)
 
 

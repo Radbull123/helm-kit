@@ -2,18 +2,18 @@
 import { expect, test } from 'vitest';
 import type { ApiProblem, ReplyResult } from '../api/client';
 import type { CliResult, StatusMove } from '../api/owner';
-import { commentLine, moveLine, refusalSentence, type RefusalReason } from './ownerSentences';
+import { commentLine, moveLine, refusalSentence, VERDICT_WORDS, type RefusalReason } from './ownerSentences';
 
 const OWNER_ORIGIN = 'http://helm-cp.localhost:18800';
-const CLI_REASON = 'D-T-9102 changed after the page showed it';
+const CLI_REASON = 'harness web is not taking owner writes now, so nothing was sent; start harness web and try again';
 // The words each reason's sentence must carry: the next step it names, written out by hand. A reason the API adds without a row
 // here stops vue-tsc.
 const NEXT_STEP: Readonly<Record<RefusalReason, string>> = {
   host: OWNER_ORIGIN, origin: OWNER_ORIGIN, 'fetch site': OWNER_ORIGIN, 'rate limit': 'Wait a minute', 'content type': 'Reload the page',
   'length required': 'Reload the page', 'too large': 'Shorten your words', session: 'Unlock again', form: 'Reload the page',
-  csrf: 'Reload the page', confirm: 'Preview again', 'confirm spent': "this item's page", malformed: 'four groups',
+  csrf: 'you do not need to reload', confirm: 'Preview again', 'confirm spent': "this item's page", malformed: 'four groups',
   forged: 'used or has expired', expired: 'used or has expired', used: 'used or has expired', 'login active': 'Lock it first',
-  cli: `${CLI_REASON} Nothing was written.`,
+  cli: `${CLI_REASON}. Nothing was written.`,
   // A chat refusal is the server's own sentence, as sent.
   'chat off': CLI_REASON,
   'conversation full': CLI_REASON,
@@ -32,6 +32,22 @@ test.each<[string, string]>([
 
 test('refusalSentence__when_the_api_does_not_answer__then_the_sentence_says_nothing_is_known_about_the_attempt', () => {
   expect(refusalSentence({ kind: 'server-down' }, OWNER_ORIGIN)).toContain('nothing is known');
+});
+
+// The CLI's and the runner's own reasons, word for word, and what the page makes of each.
+test.each<[string, string, string]>([
+  ['ends its own sentence', 'D-T-9102 is active.', 'D-T-9102 is active. Nothing was written.'],
+  ['says that nothing is known', 'the harness CLI ended without a readable result; nothing is known about this attempt, tell Helm',
+    'the harness CLI ended without a readable result; nothing is known about this attempt, tell Helm.'],
+  ['says that the text changed', 'D-T-9102 changed after the page showed it: you saw rec:dd0a9124; it is now rec:51ab66d6. Reload and read it again',
+    'The text you reply to changed after this page was opened, so nothing was written. '
+    + 'Send your reply again: you see the new text before anything is recorded.'],
+])('refusalSentence__when_the_cli_s_reason_%s__then_the_page_says_once_and_truly_what_became_of_the_reply', (_case, reason, sentence) => {
+  expect(refusalSentence({ kind: 'refused', status: 409, reason: 'cli', detail: reason }, OWNER_ORIGIN)).toBe(sentence);
+});
+
+test('verdictWords__when_ask_to_clarify_is_offered__then_the_hint_says_the_words_replace_the_decision', () => {
+  expect(VERDICT_WORDS.hint).toContain('narrower decision that replaces this one; it is not a question to the team');
 });
 
 const MOVE: StatusMove = { module: 'billing', feature_id: 'BIL-9201', from_status: 'in_progress', to: 'done' };

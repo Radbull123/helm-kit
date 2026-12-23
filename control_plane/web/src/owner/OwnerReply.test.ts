@@ -24,7 +24,10 @@ const RECORD_PATH = `/decisions/${DECISION_ID}`;
 const SHOWN_TAG = 'rec:dd0a9124';
 const WORDS = 'Archive them after two years.';
 const CYRILLIC_WORDS = 'а'.repeat(1400);  // well inside 2000 characters, and 8,400 bytes once urlencoded (%D0%B0 each)
-const CHANGED = 'D-T-9102 changed after the page showed it';
+// The CLI's own words for a changed text; test_owner_preview.py holds the real CLI to them.
+const CHANGED = 'D-T-9102 changed after the page showed it: you saw rec:dd0a9124; it is now rec:51ab66d6. Reload and read it again';
+const CHANGED_SAID = 'The text you reply to changed after this page was opened, so nothing was written. '
+  + 'Send your reply again: you see the new text before anything is recorded.';
 const HAND_OFF = 'harness web is not taking owner writes now, so nothing was sent; start harness web and try again';
 const CRASHED = { status: 500, body: { type: 'about:blank', title: 'x', status: 500 } };  // answered, but with no reason: no gate refused it
 const STATEMENT = 'Archive paid invoices after a year.';
@@ -155,9 +158,9 @@ afterEach(() => {
 });
 
 test.each<[string, string, ScriptedReply, string]>([
-  ['a stale csrf token', WORDS, refusedFor(403, 'csrf'), 'Reload the page'],
+  ['a stale csrf token', WORDS, refusedFor(403, 'csrf'), 'you do not need to reload'],
   ['an ended login', WORDS, refusedFor(403, 'session'), 'Unlock again'],
-  ['a refusal of harness owner', WORDS, refusedFor(409, 'cli', CHANGED), `${CHANGED} Nothing was written.`],
+  ['a refusal of harness owner', WORDS, refusedFor(409, 'cli', CHANGED), CHANGED_SAID],
   ['words past the size an owner body may have', CYRILLIC_WORDS, refusedFor(413, 'too large'), 'Shorten your words'],
 ])('ownerReply__when_the_preview_is_refused_for_%s__then_the_compose_step_says_why', async (_case, typed, answer, says) => {
   const sent = scriptApi(replies(answer, WRITTEN));
@@ -512,7 +515,7 @@ test.each<[string, readonly string[]]>([
 
 test.each<[string, ScriptedReply, ScriptedReply, readonly string[], string, readonly string[], readonly string[]]>([
   ['written', PREVIEWED, WRITTEN, ['Write it'], 'Helm will post', [], ['written']],
-  ['refused at its preview', refusedFor(409, 'cli', CHANGED), WRITTEN, [], `${CHANGED} Nothing was written.`, ['✓ ok', NO, NARROW, 'Preview'], []],
+  ['refused at its preview', refusedFor(409, 'cli', CHANGED), WRITTEN, [], CHANGED_SAID, ['✓ ok', NO, NARROW, 'Preview'], []],
   ['stopped part-way', PREVIEWED, ok(cliResult({ status: 'stopped' })), ['Write it'], 'Stopped part-way', [], ['unanswered']],
   ['given no answer', PREVIEWED, NO_ANSWER, ['Write it'], NO_ANSWER_HEADING, [], ['unanswered']],
 ])('ownerReply__when_a_compact_verdict_is_%s__then_the_form_and_its_page_are_told_so', async (_case, previewed, answer, writes, says, buttonsLeft, told) => {
@@ -542,7 +545,7 @@ test.each<[string, ScriptedReply, ScriptedReply, readonly string[], readonly str
 
 test.each([['a record page', false, 'Confirm'], ['a digest card', true, '✓ ok']])(
   'ownerReply__when_a_preview_on_%s_is_refused_and_its_record_is_then_not_found__then_the_reason_stays_without_the_form', async (_case, compact, approve) => {
-  const scripted = replies(refusedFor(409, 'cli', CHANGED), WRITTEN);
+  const scripted = replies(refusedFor(409, 'cli', 'D-T-9102 is active'), WRITTEN);
   scriptApi(scripted);
   const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
   const form = mount(OwnerReply, { props: { ...FORM_PROPS, compact }, global });
@@ -552,5 +555,5 @@ test.each([['a record page', false, 'Confirm'], ['a digest card', true, '✓ ok'
   await press(form, approve);
 
   await vi.waitFor(() => expect(form.findAll('button')).toHaveLength(0));
-  expect(form.text()).toBe(`${CHANGED} Nothing was written.`);
+  expect(form.text()).toBe('D-T-9102 is active. Nothing was written.');
 });

@@ -103,6 +103,6 @@ test.each<[string, DigestDayView['waiting'], string, string]>([
   await press(cardOf(SECOND.id), '✓ ok', 'Write it');  // written, so the page is read again
 
   await vi.waitFor(() => expect(page.findAll('article')).toHaveLength(1));
-  const said = [line, 'D-CTO-9001 is active Nothing was written.', WORDS];
+  const said = [line, 'D-CTO-9001 is active. Nothing was written.', WORDS];
   expect([page.get('section h2').text(), said.filter((words) => cardOf(FIRST_ID).text().includes(words))]).toEqual([heading, said]);
 });

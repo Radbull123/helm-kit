@@ -59,7 +59,7 @@ test('ownerAccess__when_lock_is_refused__then_the_line_says_why', async () => {
 
   await vi.waitFor(() => expect(line.find('[role="alert"]').exists()).toBe(true));
   await flushPromises();
-  expect([line.get('[role="alert"]').text(), router.currentRoute.value.fullPath]).toEqual([expect.stringContaining('owner token is out of date'), START_PATH]);
+  expect([line.get('[role="alert"]').text(), router.currentRoute.value.fullPath]).toEqual([expect.stringContaining('You unlocked again after this page was opened'), START_PATH]);
 });
 
 test('ownerAccess__when_lock_gets_no_answer__then_the_line_says_to_reload_and_does_not_point_at_an_item', async () => {

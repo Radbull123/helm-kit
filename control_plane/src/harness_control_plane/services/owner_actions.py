@@ -1,7 +1,8 @@
 """An owner preview, write or change, and the promises around it: a preview's confirm token is bound to the login, the
 action and the preview; a write spends its token before the CLI runs, so a double click writes once; a change takes no
 token, because the CLI checks it against memory, so a second send writes nothing; every attempt is one log line, one a stop cuts short
-included; and memory is read again after every write or change the gate admitted, before either answer."""
+included; and memory is read again after every write or change the gate admitted, before either answer, and after a preview the CLI
+refused, because what it refused may be a text the page still shows."""
 
 import asyncio
 from collections.abc import Callable
@@ -88,6 +89,7 @@ class OwnerActions:
     async def preview(self, route: str, session: OwnerSession, form: OwnerForm) -> PreviewOutcome:
         result = await self.run_logged(route, form.action, dry_run=True)
         if result.status != "preview" or result.preview is None:
+            await self.reader.refresh()
             return PreviewOutcome(result=result, confirm=None)
         confirm = issue_confirm(self.confirm_key, session.session_id, form.action, result.preview_digest(), self.clock())
         return PreviewOutcome(result=result, confirm=confirm)

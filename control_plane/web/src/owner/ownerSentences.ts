@@ -18,8 +18,15 @@ export const CODE_EXAMPLE = '7R2K-9DPA-M4QX-H1TB';
 const SPENT_CODE_LINE = 'This code was used or has expired: run harness web unlock again.';
 const RELOAD_LINE = 'The Control Plane could not read this request. Reload the page and try again.';
 const NOTHING_WRITTEN_LINE = 'Nothing was written.';
-// How the CLI's reason says its commit may have landed (git failed after the memory's head moved); such a reason is shown as it is.
+// How the CLI's reason says its commit may have landed (git failed after the memory's head moved).
 const MAY_BE_WRITTEN_MARK = 'may be written';
+// Reasons that already say what became of the write, or that nobody can know it: the page adds no claim of its own to them.
+const SAYS_WHAT_BECAME = [MAY_BE_WRITTEN_MARK, 'nothing was written', 'nothing is known', 'did not finish in time'];
+// How the CLI says that the text the owner replies to is not the one his page showed. Its own words name two tags and ask for a reload,
+// which would drop what he typed.
+const TEXT_CHANGED_MARK = 'changed after the page showed it: you saw';
+const TEXT_CHANGED_LINE = 'The text you reply to changed after this page was opened, so nothing was written. '
+  + 'Send your reply again: you see the new text before anything is recorded.';
 export const NO_ANSWER_LINE = "The Control Plane did not answer, so nothing is known about this attempt. Open this item's page to see its state.";
 const LOGIN_NO_ANSWER_LINE = 'The Control Plane did not answer, so nothing is known about this attempt. Reload the page to see whether you are unlocked.';
 export const NO_ANSWER_HEADING = 'Outcome unknown';
@@ -43,7 +50,7 @@ function gateSentences(ownerOrigin: string): Readonly<Record<GateReason, string>
     'too large': 'That is more than the Control Plane takes at once. Shorten your words and try again.',
     session: 'Your owner login has ended. Unlock again to go on.',
     form: 'The Control Plane could not read this form. Reload the page and try again.',
-    csrf: "This page's owner token is out of date. Reload the page and try again.",
+    csrf: 'You unlocked again after this page was opened, so this was refused. Try again; you do not need to reload.',
     confirm: 'This confirmation does not match the preview, or is older than 10 minutes. Preview again.',
     'confirm spent': "This confirmation was already used. Open this item's page to see its state.",
     malformed: `That is not an unlock code. A code has 16 letters and digits in four groups, like ${CODE_EXAMPLE}.`,
@@ -54,14 +61,17 @@ function gateSentences(ownerOrigin: string): Readonly<Record<GateReason, string>
   };
 }
 
+function cliSentence(reason: string): string {
+  if (reason.includes(TEXT_CHANGED_MARK)) return TEXT_CHANGED_LINE;
+  const sentence = reason === '' || /[.!?]$/.test(reason) ? reason : `${reason}.`;
+  return SAYS_WHAT_BECAME.some((mark) => reason.includes(mark)) ? sentence : `${sentence} ${NOTHING_WRITTEN_LINE}`.trim();
+}
+
 // Owner actions are POSTs and are never retried: with no answer nothing is known, so the sentence says where to look.
 export function refusalSentence(problem: ApiProblem, ownerOrigin: string): string {
   if (problem.kind === 'server-down') return NO_ANSWER_LINE;
   if (problem.kind !== 'refused' || problem.reason === undefined) return problemSentence(problem);
-  if (problem.reason === 'cli') {
-    const detail = problem.detail ?? '';
-    return detail.includes(MAY_BE_WRITTEN_MARK) ? detail : `${detail} ${NOTHING_WRITTEN_LINE}`.trim();
-  }
+  if (problem.reason === 'cli') return cliSentence(problem.detail ?? '');
   if (CHAT_REASON_SET.has(problem.reason)) return problem.detail ?? problemSentence(problem);
   const sentences: Readonly<Record<string, string>> = gateSentences(ownerOrigin);
   const known = Object.hasOwn(sentences, problem.reason) ? sentences[problem.reason] : undefined;
@@ -97,8 +107,9 @@ export const ANSWER_WORDS: ReplyWords = {
   hint: `Answer closes the question with your words as your decision. A note goes to the team and the question stays open. ${CONFIRM_NEXT}`,
 };
 export const VERDICT_WORDS: ReplyWords = {
-  heading: 'Your verdict', approveBox: 'This decision waits for your approval', ownLabel: 'Not right? Say what holds instead, or what is unclear',
-  hint: `Reject replaces this decision with your words. Clarify sends it back and keeps it pending. ${CONFIRM_NEXT}`,
+  heading: 'Your verdict', approveBox: 'This decision waits for your approval', ownLabel: 'Not right? Say what holds instead, or the narrower rule',
+  hint: 'Reject: your words become the decision, and this one is revoked. Ask to clarify: your words become a new, narrower decision that '
+    + `replaces this one; it is not a question to the team. ${CONFIRM_NEXT}`,
 };
 export const CHOICE_LABELS: Readonly<Record<ReplyChoice, string>> = {
   approve: 'Approve', ok: 'Confirm', answer: 'Answer and close', partial: 'Send as note, keep open', no: 'Reject with these words', clarify: 'Ask to clarify',
