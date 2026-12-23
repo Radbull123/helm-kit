@@ -69,6 +69,7 @@ from harness_core.memory.models import (
     GitTimeout,
     PaneCommit,
     PaneStep,
+    ProposedItem,
     RecordFile,
     is_pane_commit,
 )
@@ -80,7 +81,6 @@ from harness_core.memory.repository import (
     PROPOSED_FIELD,
     RECORD_NUMBER_WIDTH,
     Memory,
-    ProposedItem,
     Roadmap,
     acceptance_ids,
     apply_changes,
@@ -1066,7 +1066,7 @@ def vetoed_answer_reopenings(memory: Memory, old_decisions: list[tuple[RecordFil
         fields = revised_fields(question.fields, DEFAULT_PROVENANCE, why, None, meeting)
         fields.update({"status": "open", REOPENED_FROM_FIELD: reopened_from_text(note)})
         target_path = memory.inbox_dir / f"{question.record_id}.md"
-        changes.extend([FileChange(target_path, render_record(fields, without_partial_answer(question.body)), new_record=True), FileChange(question.path, None)])
+        changes.extend([FileChange(path=target_path, text=render_record(fields, without_partial_answer(question.body)), new_record=True), FileChange(path=question.path, text=None)])
         reopened.append(question.record_id)
     return changes, reopened
 
@@ -1443,7 +1443,7 @@ def corrected_note(memory: Memory, old: RecordFile, new_fields: dict, change: st
         path = memory.outbox_dir(module) / f"{old.record_id}.corrected.md"
         if path.exists():
             raise refuse(f"{memory.relative(path)} already exists")
-        changes.append(FileChange(path, render_record(note_fields, body), new_record=True))
+        changes.append(FileChange(path=path, text=render_record(note_fields, body), new_record=True))
     return changes
 
 
@@ -1454,7 +1454,7 @@ def closed_escalations(memory: Memory, question_id: str, decision_id: str, state
         if escalation.fields.get("question") == question_id and escalation.fields.get("status") == "open":
             escalation.fields.update({"status": "closed", "decision": decision_id})
             escalation.body = replace_section(escalation.body, "Owner's answer", f"{decision_id}: {one_line(statement)}")
-            changes.append(FileChange(escalation.path, escalation.render()))
+            changes.append(FileChange(path=escalation.path, text=escalation.render()))
     return changes
 
 
@@ -1540,17 +1540,17 @@ def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace)
     if args.category == RISK_ACCEPTED_CATEGORY and not args.revisit_when:
         raise refuse("a risk-accepted decision needs revisit_when (--revisit-when, STANDARD §6.1)")
     title = args.title or one_line(args.statement)
-    new_decision = RecordFile(memory.decisions_dir / f"{decision_id}.md", fields, decision_body(decision_id, title, args, question.section("Question") if question else ""))
-    changes = [FileChange(new_decision.path, new_decision.render(), new_record=True)]
+    new_decision = RecordFile(path=memory.decisions_dir / f"{decision_id}.md", fields=fields, body=decision_body(decision_id, title, args, question.section("Question") if question else ""))
+    changes = [FileChange(path=new_decision.path, text=new_decision.render(), new_record=True)]
     updated = {decision.record_id: decision for decision in memory.decisions()}
     updated[decision_id] = new_decision
     for old, change in old_decisions:
         old.fields["status"] = change
         old.fields["superseded_by"] = [*(old.fields.get("superseded_by") or []), decision_id]
         updated[old.record_id] = old
-        changes.append(FileChange(old.path, old.render()))
+        changes.append(FileChange(path=old.path, text=old.render()))
         changes.extend(corrected_note(memory, old, fields, change, args))
-    changes.append(FileChange(memory.decisions_dir / "INDEX.md", render_decisions_index(list(updated.values()))))
+    changes.append(FileChange(path=memory.decisions_dir / "INDEX.md", text=render_decisions_index(list(updated.values()))))
     if question and authority is OWNER_AUTHORITY:
         changes.extend(closed_escalations(memory, question.record_id, decision_id, args.statement))
     reopened: list[str] = []
@@ -1682,7 +1682,7 @@ def build_recategorisation(memory: Memory, args: argparse.Namespace) -> RecordWr
     approval_note = f" with the approval of {' and '.join(approval_ids)}" if approval_ids else ""
     recategorised_line = f"Recategorised from {old.record_id} ({old_category or 'none'} → {args.category}){approval_note}."
     body = replace_section(body, "Why", recategorised_line if old_why in ("", NONE_GIVEN) else f"{old_why}\n\n{recategorised_line}")
-    new_decision = RecordFile(memory.decisions_dir / f"{decision_id}.md", fields, body)
+    new_decision = RecordFile(path=memory.decisions_dir / f"{decision_id}.md", fields=fields, body=body)
     change_note = f"category only: {old_category or 'none'} → {args.category}; the decision itself is unchanged"
     note_args = argparse.Namespace(why=args.why, source=old_fields.get("source"), meeting=old_fields.get("meeting"), decided_by=old_fields.get("decided_by"), statement=old.section("Decision"), consequence=[change_note])
     updated = {decision.record_id: decision for decision in memory.decisions()}
@@ -1690,10 +1690,10 @@ def build_recategorisation(memory: Memory, args: argparse.Namespace) -> RecordWr
     old_fields["superseded_by"] = [*(old_fields.get("superseded_by") or []), decision_id]
     updated.update({old.record_id: old, decision_id: new_decision})
     changes = [
-        FileChange(new_decision.path, new_decision.render(), new_record=True),
-        FileChange(old.path, old.render()),
+        FileChange(path=new_decision.path, text=new_decision.render(), new_record=True),
+        FileChange(path=old.path, text=old.render()),
         *corrected_note(memory, old, fields, "superseded", note_args),
-        FileChange(memory.decisions_dir / "INDEX.md", render_decisions_index(list(updated.values()))),
+        FileChange(path=memory.decisions_dir / "INDEX.md", text=render_decisions_index(list(updated.values()))),
     ]
     recategorised = f"{old.record_id} {old_category or 'none'} → {args.category}"
     commit = CommitDetails(
@@ -1782,11 +1782,11 @@ def build_question(memory: Memory, module: str, args: argparse.Namespace) -> Rec
         set_optional(fields, BRIEF_FIELD, stored_brief(memory, module, question_id, args.brief))
     refuse_invalid("question", fields, f"inbox/helm/{question_id}.md")
     body = question_body(question_id, args.title or one_line(args.question), args.question, args)
-    changes = [FileChange(memory.inbox_dir / f"{question_id}.md", render_record(fields, body), new_record=True)]
+    changes = [FileChange(path=memory.inbox_dir / f"{question_id}.md", text=render_record(fields, body), new_record=True)]
     items: list[str] = []
     if args.propose:
         roadmap, _, items = propose_items(memory, module, question_id, args)
-        changes.append(FileChange(roadmap.path, roadmap.text()))
+        changes.append(FileChange(path=roadmap.path, text=roadmap.text()))
     commit = CommitDetails(
         owner=module, record_label=f"{question_id} question", summary=args.question, record_path=f"inbox/helm/{question_id}.md", modules=[module],
         author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why), scope=question_scope(fields), source=args.source,
@@ -1804,7 +1804,7 @@ def propose_items(memory: Memory, module: str, question_id: str, args: argparse.
     if args.category == RISK_ACCEPTED_CATEGORY or args.kind == AUTHORIZATION_KIND:
         raise refuse(f"a {RISK_ACCEPTED_CATEGORY} or {AUTHORIZATION_KIND} question takes no --propose: a click on an item cannot settle it; ask it without --propose")
     items = new_items(memory, roadmap, feature, args.propose)
-    feature[PROPOSED_FIELD] = [*(feature.get(PROPOSED_FIELD) or []), *(ProposedItem(item=item, question=question_id) for item in items)]
+    feature[PROPOSED_FIELD] = [*(feature.get(PROPOSED_FIELD) or []), *(ProposedItem(item=item, question=question_id).model_dump() for item in items)]
     return WaitingItems(roadmap, feature, items)
 
 
@@ -1896,7 +1896,7 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
         fields[REWORDED_FROM_FIELD] = old_title
     if title_changes:
         body = re.sub(rf"^# {re.escape(question_id)} · .*$", f"# {question_id} · {args.title}", body, count=1, flags=re.MULTILINE)
-    refuse_owner_subject_drop(memory, question, RecordFile(question.path, fields, body), args.approved_by)
+    refuse_owner_subject_drop(memory, question, RecordFile(path=question.path, fields=fields, body=body), args.approved_by)
     changes = []
     target_path = question.path
     if answered:
@@ -1904,8 +1904,8 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
         fields[REOPENED_FROM_FIELD] = reopened_from_text(answer_note)
         body = without_partial_answer(body)
         target_path = memory.inbox_dir / f"{question_id}.md"
-        changes.append(FileChange(question.path, None))
-    changes.insert(0, FileChange(target_path, render_record(fields, body), new_record=target_path != question.path))
+        changes.append(FileChange(path=question.path, text=None))
+    changes.insert(0, FileChange(path=target_path, text=render_record(fields, body), new_record=target_path != question.path))
     action = "reopened" if answered else "reworded" if text_changes else "revised"
     commit = CommitDetails(
         owner=module, record_label=f"{question_id} question", summary=f"{action}: {args.question}", record_path=memory.relative(target_path), modules=[module],
@@ -1951,8 +1951,8 @@ def partial_answer_changes(memory: Memory, question: RecordFile, fields: dict, b
     """A partial question goes back to inbox/helm/; an escalated one or one holding a lead answer stays in processing/ until the owner (STANDARD §7)."""
     text = render_record(fields, body)
     if is_escalated(memory, question) or fields.get(LEAD_ANSWER_FIELD):
-        return [FileChange(question.path, text)]
-    return [FileChange(memory.inbox_dir / question.path.name, text, new_record=True), FileChange(question.path, None)]
+        return [FileChange(path=question.path, text=text)]
+    return [FileChange(path=memory.inbox_dir / question.path.name, text=text, new_record=True), FileChange(path=question.path, text=None)]
 
 
 def helm_phase_owner_word(question: RecordFile) -> str | None:
@@ -2031,7 +2031,7 @@ def held_answer_write(memory: Memory, question: RecordFile, decision: RecordFile
     note_fields = envelope(None, fields["provenance"], args.why, args.source, args.meeting)
     note_fields.update({"question": question.record_id, "decision": decision.record_id, "status": HELD_STATUS, "answered_by": args.answered_by, "answered_at": now})
     refuse_invalid(HELD_STATUS, note_fields, held_path.name)
-    changes = [FileChange(held_path, render_record(note_fields, f"{args.answer}\n\n{HELD_NOTE_LINE}\n"), new_record=True), *partial_answer_changes(memory, question, fields, body)]
+    changes = [FileChange(path=held_path, text=render_record(note_fields, f"{args.answer}\n\n{HELD_NOTE_LINE}\n"), new_record=True), *partial_answer_changes(memory, question, fields, body)]
     commit.record_path = memory.relative(held_path)
     return RecordWrite(question.record_id, changes, commit, f"{question.record_id}: held until {OWNER_NAME}'s ok")
 
@@ -2103,7 +2103,7 @@ def build_answer(memory: Memory, args: argparse.Namespace, claimed: RecordFile |
     for hold_field in (LEAD_ANSWER_FIELD, HELD_UNTIL_FIELD):
         fields.pop(hold_field, None)
     item_changes = [] if decided else answered_items(memory, question, decision, args.approve_items)
-    archive_changes = [FileChange(archived_path, render_record(fields, question.body), new_record=True), FileChange(question.path, None), *item_changes]
+    archive_changes = [FileChange(path=archived_path, text=render_record(fields, question.body), new_record=True), FileChange(path=question.path, text=None), *item_changes]
     if earlier_note:
         earlier_decision = earlier_note.fields.get("decision")
         if earlier_decision not in (decision.fields.get("supersedes") or []):
@@ -2120,7 +2120,7 @@ def build_answer(memory: Memory, args: argparse.Namespace, claimed: RecordFile |
     refuse_invalid("answered", note_fields, f"{args.question}.answered.md")
     note_path = memory.outbox_dir(team) / f"{args.question}.answered.md"
     commit.record_path = memory.relative(note_path)
-    return RecordWrite(args.question, [FileChange(note_path, render_record(note_fields, f"{args.answer}\n"), new_record=True), *archive_changes], commit, f"{args.question}: answered")
+    return RecordWrite(args.question, [FileChange(path=note_path, text=render_record(note_fields, f"{args.answer}\n"), new_record=True), *archive_changes], commit, f"{args.question}: answered")
 
 
 def build_question_claim(memory: Memory, question_id: str, args: argparse.Namespace) -> RecordWrite:
@@ -2140,7 +2140,7 @@ def build_question_claim(memory: Memory, question_id: str, args: argparse.Namesp
         owner=team, record_label=f"{question_id} claim", summary=question.section("Question"), record_path=memory.relative(claimed_path), modules=[team],
         author=default_author(), attribution="", reason=reason_text(args.why, CLAIM_REASON),
     )
-    changes = [FileChange(claimed_path, question.path.read_text(), new_record=True), FileChange(question.path, None)]
+    changes = [FileChange(path=claimed_path, text=question.path.read_text(), new_record=True), FileChange(path=question.path, text=None)]
     return RecordWrite(question_id, changes, commit, f"{question_id}: claimed ({memory.relative(claimed_path)})")
 
 
@@ -2159,7 +2159,7 @@ def build_claim_release(memory: Memory, question_id: str, args: argparse.Namespa
         owner=team, record_label=f"{question_id} claim released", summary=question.section("Question"), record_path=memory.relative(released_path), modules=[team],
         author=default_author(), attribution="", reason=reason_text(args.why, CLAIM_RELEASE_REASON),
     )
-    changes = [FileChange(released_path, question.path.read_text(), new_record=True), FileChange(question.path, None)]
+    changes = [FileChange(path=released_path, text=question.path.read_text(), new_record=True), FileChange(path=question.path, text=None)]
     return RecordWrite(question_id, changes, commit, f"{question_id}: released ({memory.relative(released_path)})")
 
 
@@ -2191,7 +2191,7 @@ def build_qa_block(memory: Memory, module: str, record_id: str, args: argparse.N
         owner=module, record_label=f"{record_id} qa", summary=f"read {note_path.name}", record_path=f"modules/{module}/qa.md", modules=[module],
         author=default_author(), attribution="", reason=reason_text(args.why),
     )
-    return RecordWrite(record_id, [FileChange(qa_path, new_text)], commit, record_id)
+    return RecordWrite(record_id, [FileChange(path=qa_path, text=new_text)], commit, record_id)
 
 
 def refuse_second_escalation(memory: Memory, question: RecordFile) -> None:
@@ -2240,12 +2240,12 @@ def build_escalation(memory: Memory, modules: list[str], args: argparse.Namespac
     note_fields.update({"question": args.question, "escalation": escalation_id, "status": "escalated", "answered_by": fields["recorded_by"], "answered_at": fields["recorded_at"]})
     refuse_invalid("escalated", note_fields, f"{args.question}.escalated.md")
     changes = [
-        FileChange(memory.escalations_dir / f"{escalation_id}.md", escalation_text, new_record=True),
-        FileChange(memory.outbox_dir(team) / f"{args.question}.escalated.md", render_record(note_fields, f"{ESCALATED_NOTE}\n"), new_record=True),
+        FileChange(path=memory.escalations_dir / f"{escalation_id}.md", text=escalation_text, new_record=True),
+        FileChange(path=memory.outbox_dir(team) / f"{args.question}.escalated.md", text=render_record(note_fields, f"{ESCALATED_NOTE}\n"), new_record=True),
     ]
     if question.fields.get("status") != "open":
         reopened_fields = {**revised_fields(question.fields, provenance, args.why, None, args.meeting), "status": "open"}
-        changes.append(FileChange(question.path, render_record(reopened_fields, question.body)))
+        changes.append(FileChange(path=question.path, text=render_record(reopened_fields, question.body)))
     commit = CommitDetails(
         owner=modules[0], record_label=f"{escalation_id} escalation", summary=args.title, record_path=f"escalations/{escalation_id}.md", modules=modules,
         author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why, args.recommendation), scope=args.reason, source=args.source,
@@ -2293,7 +2293,7 @@ def build_action(memory: Memory, module: str, args: argparse.Namespace) -> Recor
         modules=[module], author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why, args.receipt), source=args.source,
         meeting=args.meeting,
     )
-    return RecordWrite(action_id, [FileChange(actions_dir / f"{action_id}.md", render_record(fields, ""), new_record=True)], commit, action_id)
+    return RecordWrite(action_id, [FileChange(path=actions_dir / f"{action_id}.md", text=render_record(fields, ""), new_record=True)], commit, action_id)
 
 
 def build_evidence(memory: Memory, module: str, args: argparse.Namespace) -> RecordWrite:
@@ -2316,13 +2316,13 @@ def build_evidence(memory: Memory, module: str, args: argparse.Namespace) -> Rec
         "checked_at": fields["recorded_at"],
     })
     refuse_invalid("evidence", fields, f"modules/{module}/evidence/{evidence_id}.md")
-    changes = [FileChange(evidence_dir / f"{evidence_id}.md", render_record(fields, ""), new_record=True)]
+    changes = [FileChange(path=evidence_dir / f"{evidence_id}.md", text=render_record(fields, ""), new_record=True)]
     before = roadmap.text()
     for item in [*roadmap.iterations, *roadmap.features]:
         if args.criterion in acceptance_ids(item.get("acceptance")):
             item["artifact_rev"] = args.artifact_rev
     if roadmap.text() != before:
-        changes.append(FileChange(roadmap.path, roadmap.text()))
+        changes.append(FileChange(path=roadmap.path, text=roadmap.text()))
     commit = CommitDetails(
         owner=module, record_label=f"{evidence_id} evidence", summary=f"{args.criterion}: {args.result}", record_path=f"modules/{module}/evidence/{evidence_id}.md",
         modules=[module], author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why), source=args.source,
@@ -2671,7 +2671,7 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
         owner=module, record_label=f"{feature_id} feature", summary=summary, record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
         author=default_author(), attribution="", reason=reason_text(why), extra_trailers=status_trailers(status_before, requested.status),
     )
-    changes_with_history = [FileChange(roadmap.path, roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, requested.status))]
+    changes_with_history = [FileChange(path=roadmap.path, text=roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, requested.status))]
     return RecordWrite(feature_id, changes_with_history, commit, f"{feature_id}: {summary}")
 
 
@@ -2818,7 +2818,7 @@ def build_feature_addition(memory: Memory, module: str, requested_id: str, new: 
         owner=module, record_label=f"{feature_id} feature", summary=f"add: {title}", record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
         author=default_author(), attribution="", reason=reason, extra_trailers=[f"Legacy-ids: {', '.join(new.legacy_ids)}"] if new.legacy_ids else [],
     )
-    return RecordWrite(feature_id, [FileChange(roadmap.path, roadmap.text())], commit, feature_id)
+    return RecordWrite(feature_id, [FileChange(path=roadmap.path, text=roadmap.text())], commit, feature_id)
 
 
 @dataclass
@@ -3047,7 +3047,7 @@ def answered_items(memory: Memory, question: RecordFile, decision: RecordFile, c
         if problem:
             raise refuse(f"{problem}: to approve {', '.join(approved_ids)}, {checklist_rule(named_ids)}")
     settle_items(feature, items, approved)
-    return [FileChange(roadmap.path, roadmap.text())]
+    return [FileChange(path=roadmap.path, text=roadmap.text())]
 
 
 def feature_only_acceptance(memory: Memory, roadmap: Roadmap, feature: dict, items: list[str]) -> list[str]:
@@ -3199,7 +3199,7 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
         owner=module, record_label=f"{feature_id} feature", summary=summary, record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
         author=default_author(), attribution="", reason=reason, extra_trailers=[f"Decision: {decision.record_id}", *status_trailer, *released_trailers],
     )
-    changes = [FileChange(roadmap.path, roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, changed.get("status")))]
+    changes = [FileChange(path=roadmap.path, text=roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, changed.get("status")))]
     return RecordWrite(feature_id, changes, commit, f"{feature_id}: {summary}")
 
 
@@ -3272,7 +3272,7 @@ def build_acceptance_change(memory: Memory, module: str, iteration_id: str, requ
         owner=module, record_label=f"{iteration_id} iteration", summary=f"acceptance {summary}", record_path=f"modules/{module}/roadmap.json#{iteration_id}", modules=[module],
         author=default_author(), attribution="", reason=reason, extra_trailers=[f"Decision: {decision.record_id}"] if decision else [],
     )
-    return RecordWrite(iteration_id, [FileChange(roadmap.path, roadmap.text())], commit, iteration_id)
+    return RecordWrite(iteration_id, [FileChange(path=roadmap.path, text=roadmap.text())], commit, iteration_id)
 
 
 # ---------------------------------------------------------------- knowledge (STANDARD §6.9)
@@ -3447,7 +3447,7 @@ def build_claim(memory: Memory, module: str, args: argparse.Namespace) -> Record
         owner=module, record_label=f"{claim_id} knowledge", summary=args.claim, record_path=f"modules/{module}/domain/{args.topic}#{claim_id}", modules=[module],
         author=default_author(), attribution="", reason=reason_text(args.why), source=args.source,
     )
-    return RecordWrite(claim_id, [FileChange(path, texts[path]) for path in changed_paths] + [FileChange(index_path, index_text)], commit, claim_id)
+    return RecordWrite(claim_id, [FileChange(path=path, text=texts[path]) for path in changed_paths] + [FileChange(path=index_path, text=index_text)], commit, claim_id)
 
 
 # ---------------------------------------------------------------- views
@@ -4682,7 +4682,7 @@ def build_digest(memory: Memory, day: date, args: argparse.Namespace) -> RecordW
         owner=HELM_MODULE, record_label=f"digest {day.isoformat()}", summary=f"{pending_count} pending, {len(digest.escalations)} open escalations", record_path=relative,
         modules=[HELM_MODULE], author=default_author(), attribution=attribution_text(DEFAULT_PROVENANCE), reason=reason_text(args.why, DIGEST_REASON),
     )
-    return RecordWrite(relative, [FileChange(path, render_digest(digest, confirmed_unchanged_lines(memory, digest)))], commit, relative)
+    return RecordWrite(relative, [FileChange(path=path, text=render_digest(digest, confirmed_unchanged_lines(memory, digest)))], commit, relative)
 
 
 def parse_verdict(decision_id: str, words: list[str]) -> Verdict:
@@ -4734,7 +4734,7 @@ def confirmed_decision_write(memory: Memory, decision: RecordFile, args: argpars
     decisions = {record.record_id: record for record in memory.decisions()}
     decisions[decision.record_id] = decision
     modules = decision.fields.get("modules") or [HELM_MODULE]
-    changes = [FileChange(decision.path, decision.render()), FileChange(memory.decisions_dir / "INDEX.md", render_decisions_index(list(decisions.values())))]
+    changes = [FileChange(path=decision.path, text=decision.render()), FileChange(path=memory.decisions_dir / "INDEX.md", text=render_decisions_index(list(decisions.values())))]
     commit = CommitDetails(
         owner=modules[0], record_label=f"{decision.record_id} verdict", summary=f"{OK_VERDICT}: {one_line(decision.section('Decision'))}", record_path=memory.relative(decision.path),
         modules=modules, author=default_author(), attribution=attribution_text(answer_provenance(OWNER), decided_by=OWNER), reason=reason_text(args.why, VERDICT_REASON), source=args.source,
@@ -4773,9 +4773,9 @@ def answered_hold_changes(memory: Memory, question: RecordFile, held_answer: Hel
     })
     refuse_invalid("answered", note_fields, f"{question.record_id}.answered.md")
     return [
-        FileChange(memory.outbox_dir(team) / f"{question.record_id}.answered.md", render_record(note_fields, f"{held_answer.text}\n"), new_record=True),
-        FileChange(memory.archive_dir / f"{question.record_id}.md", render_record(fields, question.body), new_record=True),
-        FileChange(question.path, None),
+        FileChange(path=memory.outbox_dir(team) / f"{question.record_id}.answered.md", text=render_record(note_fields, f"{held_answer.text}\n"), new_record=True),
+        FileChange(path=memory.archive_dir / f"{question.record_id}.md", text=render_record(fields, question.body), new_record=True),
+        FileChange(path=question.path, text=None),
     ]
 
 
@@ -4900,14 +4900,14 @@ def build_verdict(memory: Memory, decision_id: str, words: list[str], args: argp
             record_write.changes.extend(answered.changes)
             record_write.printed += f"; answered {', '.join(answered.question_ids)} with {record_write.record_id}"
             record_write.commit.extra_trailers.append(f"Answered: {', '.join(answered.question_ids)}")
-    record_write.changes.append(FileChange(path, render_digest(digest, confirmed_unchanged_lines(memory, digest))))
+    record_write.changes.append(FileChange(path=path, text=render_digest(digest, confirmed_unchanged_lines(memory, digest))))
     record_write.commit.extra_trailers.append(f"Verdict: {decision_id} {verdict.word} ({memory.relative(path)})")
     return record_write
 
 
 def run_digest_show(memory: Memory, args: argparse.Namespace) -> str:
     """The view as the Control Plane reads it, or, without --json, the lines a person reads first. Writes nothing."""
-    # The view's models need pydantic, which the CLI starts without, so it is imported only here.
+    # The view's modules import from this file, so it is imported only here.
     from harness_core.digest_day import digest_day_view
 
     day = digest_day(args.date)
@@ -5733,7 +5733,7 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
             extra_trailers=status_trailers(current, args.to_status),
         )
         [line] = status_history(memory, args.feature_id, current, args.to_status)
-        changes = [FileChange(roadmap.path, roadmap.text()), line.change]
+        changes = [FileChange(path=roadmap.path, text=roadmap.text()), line.change]
         write = RecordWrite(args.feature_id, changes, commit, move)
         step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(change.path) for change in changes], {roadmap.path: planned_text, line.change.path: line.on_disk})
         if args.dry_run:
@@ -5832,7 +5832,7 @@ def checklist_write(memory: Memory, shown: ShownFeature, click: Click, source: s
         write.changes.extend(last_click_answer(memory, question, write, answer, source))
     feature["acceptance"] = [item for item in as_list(feature.get("acceptance")) if item != click.item]
     settle_items(feature, [click.item], [] if click.outcome == "rejected" else [click.item])
-    write.changes.insert(0, FileChange(roadmap.path, roadmap.text()))  # first, so a write killed part-way shows as an uncommitted roadmap
+    write.changes.insert(0, FileChange(path=roadmap.path, text=roadmap.text()))  # first, so a write killed part-way shows as an uncommitted roadmap
     write.commit.record_label = f"{feature_id} {CHECKLIST_ACTION}"
     write.commit.summary = f"{click.item_id} {click.outcome}, {write.record_id}"
     return write
@@ -6010,7 +6010,7 @@ def with_entry(memory: Memory, record_id: str, entry: Entry) -> PlannedLine:
         on_disk = disk_text(path)
         repo_root = memory_repo_root(memory.root)
         committed = text_in_head(repo_root, path) if path in record_files_in_head(memory, repo_root, record_id) else ""
-    return PlannedLine(FileChange(path, f"{committed}{json.dumps(entry, ensure_ascii=False)}\n"), on_disk)
+    return PlannedLine(FileChange(path=path, text=f"{committed}{json.dumps(entry, ensure_ascii=False)}\n"), on_disk)
 
 
 def entries_of(text: str, source: str) -> list[ShownEntry]:
@@ -6247,8 +6247,8 @@ def new_conversation_step(memory: Memory, record: RecordFile, record_on_disk: st
     relative = memory.relative(conversation)
     line = CONVERSATION_LINE.format(day=moment.date().isoformat(), path=relative, title=request.title)
     changes = [
-        FileChange(conversation, new_conversation_text(request, rec_tag, source, block), new_record=True),
-        FileChange(record.path, with_conversation_line(record_text, line)),
+        FileChange(path=conversation, text=new_conversation_text(request, rec_tag, source, block), new_record=True),
+        FileChange(path=record.path, text=with_conversation_line(record_text, line)),
     ]
     write = RecordWrite(request.record_id, changes, conversation_commit(record, request.title, source), relative)
     return OwnerStep(CONVERSATION_STEP, lambda: write, [relative, memory.relative(record.path)], {conversation: None, record.path: record_on_disk})
@@ -6262,7 +6262,7 @@ def appended_conversation_step(memory: Memory, record: RecordFile, request: Conv
     if len(text.encode("utf-8")) > MAX_CONVERSATION_BYTES:
         raise refuse(f"{relative} would pass {MAX_CONVERSATION_BYTES} bytes; start a new conversation with --new")
     title = str(memory.record(conversation).fields.get("title") or request.record_id)
-    write = RecordWrite(request.record_id, [FileChange(conversation, text)], conversation_commit(record, title, source), relative)
+    write = RecordWrite(request.record_id, [FileChange(path=conversation, text=text)], conversation_commit(record, title, source), relative)
     return OwnerStep(CONVERSATION_STEP, lambda: write, [relative], {conversation: existing})
 
 
@@ -6870,7 +6870,7 @@ class DoctorRun:
             data = json.loads(path.read_text())
         except ValueError:
             return None
-        return None if roadmap_shape_problem(data) else Roadmap(path, data)
+        return None if roadmap_shape_problem(data) else Roadmap(path=path, data=data)
 
     def check_roadmap(self, module: str) -> None:
         path = self.memory.module_dir(module) / "roadmap.json"
@@ -6884,7 +6884,7 @@ class DoctorRun:
         if shape_problem := roadmap_shape_problem(data):
             self.problem(f"{self.memory.relative(path)} {shape_problem}; fix it by hand first", module)
             return
-        roadmap = Roadmap(path, data)
+        roadmap = Roadmap(path=path, data=data)
         prefix = data.get("feature_prefix")
         for key in ("schema_version", "module", "feature_prefix", "iterations", "features"):
             if key not in data:
@@ -6976,7 +6976,7 @@ class DoctorRun:
         if not isinstance(data, dict):
             raise ValueError(f"{roadmap_path} at {commit_sha} is not a JSON object")
         features = [feature for feature in data.get("features") or [] if isinstance(feature, dict)]
-        return Roadmap(roadmap_path, {**data, "features": features})
+        return Roadmap(path=roadmap_path, data={**data, "features": features})
 
     def roadmap_in_repo(self, module: str) -> tuple[Path, Path] | None:
         """The memory repo root and the module's roadmap.json relative to it, once there is a migration commit."""
@@ -7653,9 +7653,9 @@ def refuse_old_answer_form(memory: Memory, first: str, second: str | None) -> No
 
 def refuse_step(memory: Memory, task_name: str, step_id: str) -> None:
     home = memory.legacy_home(task_name)
-    feature_id = memory.legacy_feature(home.module, f"{task_name}/{step_id}") if home else None
+    feature_id = memory.legacy_feature(home, f"{task_name}/{step_id}") if home else None
     if home and feature_id:
-        raise refuse(f"steps became features in v{MIGRATION_STANDARD_VERSION}: {task_name}/{step_id} is {feature_id}. Use: harness feature {home.module} {feature_id} --status …")
+        raise refuse(f"steps became features in v{MIGRATION_STANDARD_VERSION}: {task_name}/{step_id} is {feature_id}. Use: harness feature {home} {feature_id} --status …")
     raise refuse(f"steps became features in modules/<module>/roadmap.json in v{MIGRATION_STANDARD_VERSION}. Use: harness feature <module> <feature-id> --status …")
 
 

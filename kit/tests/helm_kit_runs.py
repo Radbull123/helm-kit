@@ -84,6 +84,9 @@ TEMPLATE_INDENT = 2
 PLUGIN_MANIFEST = '{"name": "helm"}\n'
 HARNESS_COMMAND = "bin/harness"
 EXECUTABLE_MODE = 0o755
+# What uv leaves as `harness/.venv/bin/python`, seen from outside: something that starts and runs the suite's
+# interpreter.
+RUNS_SUITE_PYTHON = f'#!/bin/sh\nexec "{sys.executable}" "$@"\n'
 HARNESS_STAND_IN = """#!/bin/sh
 # A stand-in for the harness command, answering only what the kit asks of it; B27 crosses the real one. Like the real
 # one it runs on the release's own environment, so it answers nothing when harness/.venv cannot start. Only `doctor`
@@ -419,7 +422,7 @@ def working_tree_copy(destination: Path, environ: Mapping[str, str]) -> Path:
 
 STAND_IN_UV = """#!{executable}
 \"\"\"A stand-in for uv in the test that installs this repository: the project's real environment takes a network to
-build, so uv sync answers success without building it, leaving a `.venv/bin/python` that links to the suite's
+build, so uv sync answers success without building it, leaving a `.venv/bin/python` that runs the suite's
 interpreter so the release's launcher can start; anything else goes to the real uv. It does NOT prove that a project's
 real environment holds the release's packages.
 \"\"\"
@@ -430,8 +433,10 @@ arguments = sys.argv[1:]
 if arguments[:1] == ["sync"]:
     python = Path(".venv/bin/python")
     python.parent.mkdir(parents=True, exist_ok=True)
-    if not python.is_symlink():
-        python.symlink_to(sys.executable)
+    # It runs the suite's own environment because the release's CLI needs its packages, and a real sync needs the network.
+    if not os.path.lexists(python):  # never written through a link to another interpreter
+        python.write_text({runs_suite_python!r})
+        python.chmod({executable_mode})
     sys.exit(0)
 os.execv({real_uv!r}, [{real_uv!r}, *arguments])
 """
@@ -441,7 +446,7 @@ def stand_in_uv(folder: Path, real_uv: str) -> Path:
     """`folder / "uv"`, the script above; `real_uv` is the uv everything else is passed to. Returns `folder`."""
     folder.mkdir(parents=True, exist_ok=True)
     script = folder / "uv"
-    script.write_text(STAND_IN_UV.format(executable=sys.executable, real_uv=real_uv))
+    script.write_text(STAND_IN_UV.format(executable=sys.executable, real_uv=real_uv, runs_suite_python=RUNS_SUITE_PYTHON, executable_mode=EXECUTABLE_MODE))
     script.chmod(EXECUTABLE_MODE)
     return folder
 

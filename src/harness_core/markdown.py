@@ -1,5 +1,5 @@
 """What a `#` heading and a code fence are in a brief's file, by CommonMark's rules for those two: the one rule for doctor and
-the Control Plane. It takes text and opens nothing, and it imports no pydantic, which the CLI starts without."""
+the Control Plane. It takes text and opens nothing."""
 
 from __future__ import annotations
 

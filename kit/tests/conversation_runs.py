@@ -297,8 +297,8 @@ def run_converse(
 
 
 def owner_command(project: Path, tokens: Sequence[str], dry_run: bool) -> list[str]:
-    """The real `harness owner <tokens> --json` command line: this test's own interpreter (`sys.executable -S`) on the project's `harness/bin/harness.py`."""
-    return [sys.executable, "-S", str(project / "harness" / "bin" / "harness.py"), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
+    """The real `harness owner <tokens> --json` command line: this test's own interpreter on the project's `harness/bin/harness.py`."""
+    return [sys.executable, str(project / "harness" / "bin" / "harness.py"), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
 
 
 def with_path_first(environ: Mapping[str, str], path_first: Path | None) -> dict[str, str]:
