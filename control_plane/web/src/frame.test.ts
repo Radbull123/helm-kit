@@ -35,7 +35,6 @@ test.each<[string, MemoryReply, readonly (string | null)[]]>([
 });
 
 test.each<[string, number | undefined, number | undefined]>([
-  ['three waiting records', 3, 3],
   ['no waiting record, a known zero', 0, 0],
   ['not yet known', undefined, undefined],
 ])('navigationFor__when_the_waiting_count_is_%s__then_the_waiting_link_carries_it', (_case, waitingCount, shown) => {

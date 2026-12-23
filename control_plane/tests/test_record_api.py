@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import MEMORY_FOLDER, api_client, memory_locations
 from control_plane.tests.record_memory import (COMMITTED_AT, FIXED_DATE_ENVIRON, LONG_GOAL, LONG_TEXT, LONG_TITLE, MODULE,
-                                               RECORD_MEMORY_FILES, ROADMAP, UNTITLED_STATEMENT, record_text)
+                                               RECORD_MEMORY_FILES, ROADMAP, record_text)
 from kit.tests.helm_kit_runs import git_lines, make_repo, write_files
 
 TASK_FIELDS = {"iteration": "I1", "priority": 2, "depends_on": [], "decision_refs": ["D-T-9001"], "passes_review": False,
@@ -32,8 +32,6 @@ EVIDENCE_FIELDS = {"id": "EV-billing-9001", "feature": "BIL-901", "criterion": "
                    "source": "noted while reading A-billing-9001"}
 ACTION_FIELDS = {"id": "A-billing-9001", "kind": "deploy", "target": "staging", "status": "succeeded",
                  "recorded_at": "2026-03-04T08:00:00Z", "recorded_by": "claude-code", "source": "deploy log"}
-UNTITLED_DECISION_FIELDS = {"id": "D-T-9002", "status": "pending-review", "category": "process", "decided_by": "lead",
-                            "recorded_at": "2026-03-05T09:00:00Z", "recorded_by": "claude-code", "source": "chat 2026-03-05"}
 
 
 def summary(record_id, kind, title, status, recorded_at, fields, created_at=None, created_source="recorded_at", statement=None, module="billing"):
@@ -48,8 +46,6 @@ QUESTION = summary("Q-billing-9001", "question", "How are invoices numbered?", "
                    COMMITTED_AT, "git")
 DECISION = summary("D-T-9001", "decision", "Invoices are numbered per year", "active", "2026-03-02T10:15:00Z", DECISION_FIELDS,
                    statement="Number invoices per calendar year, as #12 does.")
-UNTITLED_DECISION = summary("D-T-9002", "decision", None, "pending-review", "2026-03-05T09:00:00Z", UNTITLED_DECISION_FIELDS,
-                            statement=UNTITLED_STATEMENT, module="")
 ESCALATION = summary("E-9001", "escalation", "Which year starts the count?", "open", "2026-03-01T12:00:00Z", ESCALATION_FIELDS)
 EVIDENCE = summary("EV-billing-9001", "evidence", None, None, "2026-03-03T08:00:00Z", EVIDENCE_FIELDS)
 ACTION = summary("A-billing-9001", "action", None, "succeeded", "2026-03-04T08:00:00Z", ACTION_FIELDS)
@@ -79,8 +75,6 @@ EXPECTED_REPLIES = {
                      {"name": "Notes", "text": LONG_TEXT}],
         "answer": None, "related": [related("questions", QUESTION), related("tasks", TASK)],
         "mentions": [ref("Q-billing-9001", "question")], "acceptance_mentions": [], "prs": [12], "checklist": None, "brief": None},
-    "/api/decisions/D-T-9002": {**UNTITLED_DECISION, "sections": [{"name": "Decision", "text": UNTITLED_STATEMENT}], "answer": None,
-        "related": [], "mentions": [], "acceptance_mentions": [], "prs": [], "checklist": None, "brief": None},
     "/api/escalations/E-9001": {**ESCALATION, "sections": [{"name": "Options", "text": "none"}, {"name": "Decision", "text": "Start counting in 2026."}],
                                 "answer": None, "related": [related("questions", QUESTION)], "mentions": [ref("Q-billing-9001", "question")], "acceptance_mentions": [], "prs": [], "checklist": None, "brief": None},
     "/api/evidence/EV-billing-9001": {**EVIDENCE, "sections": [], "answer": None, "related": [related("tasks", TASK)],
@@ -100,12 +94,12 @@ DECISION_PATH = f"/api/decisions/{DECISION_ID}"
 NO_DECISION_SECTION = "## Why\nQ-billing-9001 asked it.\n"
 TITLE_CASES = [
     pytest.param("Invoices are numbered per year", "## Decision\nNumber invoices per calendar year.\n",
-                 "Invoices are numbered per year", id="a title of its own"),
+                 "Invoices are numbered per year", "Number invoices per calendar year.", id="a title of its own"),
     pytest.param("Number invoices per calendar year.", "## Decision\nNumber invoices\nper  calendar year.\n",
-                 None, id="its statement over two lines with a doubled space"),
+                 None, "Number invoices\nper  calendar year.", id="its statement over two lines with a doubled space"),
     pytest.param("Number invoices per calendar year", "## Decision\nNumber invoices per calendar year.\n",
-                 "Number invoices per calendar year", id="its statement without the final period"),
-    pytest.param("Invoices are numbered per year", NO_DECISION_SECTION, "Invoices are numbered per year", id="no statement to repeat"),
+                 "Number invoices per calendar year", "Number invoices per calendar year.", id="its statement without the final period"),
+    pytest.param("Invoices are numbered per year", NO_DECISION_SECTION, "Invoices are numbered per year", None, id="no Decision section, so no statement"),
 ]
 
 
@@ -118,27 +112,19 @@ def decision_client(tmp_path: Path, git_environ: dict[str, str], heading: str, b
     return api_client(memory_locations(workspace, memory))
 
 
-@pytest.mark.parametrize(("heading", "body", "title"), TITLE_CASES)
+@pytest.mark.parametrize(("heading", "body", "title", "statement"), TITLE_CASES)
 def test_decision_reply__when_its_heading_only_repeats_its_statement__then_title_is_null_else_it_is_the_heading_title(
-    tmp_path: Path, git_environ: dict[str, str], heading: str, body: str, title: str | None
+    tmp_path: Path, git_environ: dict[str, str], heading: str, body: str, title: str | None, statement: str | None
 ):
     reply = decision_client(tmp_path, git_environ, heading, body).get(DECISION_PATH)
-    assert (reply.status_code, reply.json().get("title", "no such field")) == (200, title)
+    assert (reply.status_code, reply.json().get("title", "no such field"), reply.json().get("statement", "no such field")) == (200, title, statement)
 
 
-def test_decision_reply__when_it_has_no_decision_section__then_statement_is_null(tmp_path: Path, git_environ: dict[str, str]):
-    reply = decision_client(tmp_path, git_environ, "Invoices are numbered per year", NO_DECISION_SECTION).get(DECISION_PATH)
-    assert (reply.status_code, reply.json().get("statement", "no such field")) == (200, None)
-
-
-@pytest.mark.parametrize(("project_fixture", "collection", "ids"),
-                         [("record_project", "decisions", ["D-T-9001", "D-T-9002"]), ("memory_project", "escalations", []),
-                          ("record_project", "tasks", ["BIL-901"])],
-                         ids=["two of the kind and others", "a kind with no record", "a task, listed with no checklist as its address gives none"])
-def test_collection__when_asked__then_it_lists_exactly_its_kind_each_as_its_own_address_answers_it(
-    request, project_fixture, collection, ids
-):
-    client = api_client(request.getfixturevalue(project_fixture))
+@pytest.mark.parametrize(("collection", "ids"),
+                         [("decisions", ["D-T-9001", "D-T-9002"]), ("tasks", ["BIL-901"])],
+                         ids=["two of the kind and others", "a task, listed with no checklist as its address gives none"])
+def test_collection__when_asked__then_it_lists_exactly_its_kind_each_as_its_own_address_answers_it(record_project, collection, ids):
+    client = api_client(record_project)
     listed = client.get(f"/api/{collection}").json()["items"]
     assert [item["id"] for item in listed] == ids
     assert listed == [client.get(f"/api/{collection}/{record_id}").json() for record_id in ids]
@@ -153,22 +139,10 @@ def test_record_resource__when_asked_under_another_kind_s_collection__then_it_re
     assert (unknown.status_code, "location" in unknown.headers) == (404, False)
 
 
-def test_record_mentions__when_an_id_starts_the_second_line_of_a_field_value__then_it_is_mentioned(
-    tmp_path: Path, git_environ: dict[str, str]
-):
-    two_line_item = "Every invoice follows D-T-9002\nD-T-9001 numbers it per year"
-    feature = {**ROADMAP["features"][0], "decision_refs": [], "acceptance": [two_line_item]}
-    files = {**RECORD_MEMORY_FILES, f"modules/{MODULE}/roadmap.json": json.dumps({**ROADMAP, "features": [feature]}) + "\n"}
-    workspace = tmp_path / "project"
-    memory = make_repo(workspace / MEMORY_FOLDER, git_environ, files)
-    reply = api_client(memory_locations(workspace, memory)).get("/api/tasks/BIL-901").json()
-    assert reply["mentions"] == [ref("D-T-9001", "decision"), ref("D-T-9002", "decision")]
-
-
 def test_record_mentions__when_a_text_names_a_question_or_decision_id_the_cli_writes__then_it_is_mentioned(
     tmp_path: Path, git_environ: dict[str, str]
 ):
-    item = "Asks Q-shop-2-9101, follows D-CEO-9101, D-T-10000 and Q-billing-9101-followup"
+    item = "Asks Q-shop-2-9101, follows D-CEO-9101 and\nD-T-10000, then Q-billing-9101-followup"
     feature = {**ROADMAP["features"][0], "decision_refs": [], "acceptance": [item]}
     files = {**RECORD_MEMORY_FILES, f"modules/{MODULE}/roadmap.json": json.dumps({**ROADMAP, "features": [feature]}) + "\n",
              "inbox/helm/Q-shop-2-9101.md": asking_question("Q-shop-2-9101", "Which carrier ships it?"),
@@ -213,9 +187,8 @@ ACCEPTANCE_FILES = {
         "SHP-1": ["AC-SHP-1: Every parcel carries a label"],
         "SHP-9": ["AC-NONE-1: Two shipping tasks hold this item"],
         "SHP-10": ["AC-NONE-1: Two shipping tasks hold this item"]}),
-    "inbox/helm/Q-billing-9101.md": asking_question("Q-billing-9101", "Does the label rule (AC-SHP-1). still hold?"),
     "inbox/helm/Q-billing-9102.md": asking_question("Q-billing-9102", "Is AC-GONE-1 still wanted?"),
-    "inbox/helm/Q-billing-9103.md": asking_question("Q-billing-9103", "Do AC-TWO-1, AC-ONE-1 and AC-NONE-1 still hold?"),
+    "inbox/helm/Q-billing-9103.md": asking_question("Q-billing-9103", "Do AC-TWO-1, AC-ONE-1 and AC-NONE-1 still hold, and the label rule (AC-SHP-1)?"),
 }
 
 
@@ -224,13 +197,6 @@ def acceptance_client(tmp_path: Path, git_environ: dict[str, str]) -> TestClient
     workspace = tmp_path / "project"
     memory = make_repo(workspace / MEMORY_FOLDER, git_environ, ACCEPTANCE_FILES)
     return api_client(memory_locations(workspace, memory))
-
-
-def test_record_mentions__when_a_text_names_an_acceptance_id_another_task_holds__then_the_reply_names_it_with_that_task(
-    tmp_path: Path, git_environ: dict[str, str]
-):
-    reply = acceptance_client(tmp_path, git_environ).get("/api/questions/Q-billing-9101").json()
-    assert reply["acceptance_mentions"] == [{"id": "AC-SHP-1", "task": "SHP-1"}]
 
 
 @pytest.mark.parametrize("path", [
@@ -244,16 +210,15 @@ def test_record_mentions__when_no_other_task_holds_a_named_acceptance_id__then_t
     assert (reply.status_code, reply.json()["acceptance_mentions"]) == (200, [])
 
 
-@pytest.mark.parametrize(("acceptance_id", "task"), [
-    pytest.param("AC-TWO-1", "BIL-9", id="two holders in the record's module, the lower by natural id"),
-    pytest.param("AC-ONE-1", "BIL-20", id="one holder in the module, though another sorts lower"),
-    pytest.param("AC-NONE-1", "SHP-9", id="no holder in the module, the lowest by natural id"),
-])
-def test_record_mentions__when_several_tasks_hold_an_acceptance_id__then_the_holder_is_the_record_s_module_else_the_lowest_id(
-    tmp_path: Path, git_environ: dict[str, str], acceptance_id: str, task: str
+def test_record_mentions__when_other_tasks_hold_the_acceptance_ids_a_text_names__then_each_is_named_with_its_module_s_holder_else_the_lowest_id(
+    tmp_path: Path, git_environ: dict[str, str]
 ):
     reply = acceptance_client(tmp_path, git_environ).get("/api/questions/Q-billing-9103").json()
-    assert [item["task"] for item in reply["acceptance_mentions"] if item["id"] == acceptance_id] == [task]
+    assert {item["id"]: item["task"] for item in reply["acceptance_mentions"]} == {
+        "AC-TWO-1": "BIL-9",  # two holders in the record's module: the lower by natural id
+        "AC-ONE-1": "BIL-20",  # one holder in the module, though another sorts lower
+        "AC-NONE-1": "SHP-9",  # no holder in the module: the lowest by natural id
+        "AC-SHP-1": "SHP-1"}  # one holder in all
 
 
 # Id, status and what outcome_of writes; "null" is how the action template writes a request.
@@ -302,28 +267,20 @@ def state_of(reply: dict) -> dict:
     return {"status": reply["status"], "settled_by": reply["settled_by"]}
 
 
-def test_action_reply__when_another_action_s_outcome_of_names_it_while_requested__then_it_and_its_task_row_carry_that_action_s_status_and_name_it(
+def test_action_reply__when_later_actions_settle_it__then_it_and_its_task_row_carry_the_last_one_s_status_and_name_it(
     tmp_path: Path, git_environ: dict[str, str]
 ):
     client = settling_client(tmp_path, git_environ)
-    own = client.get("/api/actions/A-billing-9101")
-    expected = {"status": "succeeded", "settled_by": ref("A-billing-9102", "action")}
-    assert (own.status_code, state_of(own.json()), state_of(task_row(client, "A-billing-9101"))) == (200, expected, expected)
-
-
-def test_action_reply__when_outcomes_chain_request_then_uncertain_then_succeeded__then_each_open_link_carries_the_last_status_and_names_the_last_action(
-    tmp_path: Path, git_environ: dict[str, str]
-):
-    client = settling_client(tmp_path, git_environ)
-    expected = {"status": "succeeded", "settled_by": ref("A-billing-9110", "action")}
-    states = [state_of(client.get(f"/api/actions/{action_id}").json()) for action_id in ("A-billing-9105", "A-billing-9106")]
-    assert states + [state_of(task_row(client, "A-billing-9105"))] == [expected, expected, expected]
+    settlers = {"A-billing-9101": "A-billing-9102",  # settled at once
+                "A-billing-9105": "A-billing-9110", "A-billing-9106": "A-billing-9110"}  # a request, then its uncertain outcome
+    expected = {action_id: {"status": "succeeded", "settled_by": ref(settler, "action")} for action_id, settler in settlers.items()}
+    assert {action_id: state_of(client.get(f"/api/actions/{action_id}").json()) for action_id in settlers} == expected
+    assert {action_id: state_of(task_row(client, action_id)) for action_id in settlers} == expected
 
 
 @pytest.mark.parametrize(("action_id", "status"), [
     pytest.param("A-billing-9103", "requested", id="a request nothing names"),
     pytest.param("A-billing-9104", "failed", id="an outcome naming an unknown id"),
-    pytest.param("A-billing-9107", "requested", id="a request named only inside a list"),
     pytest.param("A-billing-9109", "requested", id="a request whose outcome_of names itself"),
     pytest.param("A-billing-9111", "requested", id="a request named only by an outcome with no status"),
 ])

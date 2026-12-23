@@ -38,7 +38,7 @@ pytestmark = pytest.mark.usefixtures("owner_key_set")
 
 CHAT_TURNS = f"/api/owner/chat/{OWNER_QUESTION}/turns"
 CHAT_BODY_LIMIT = 16_384  # the chat route's own limit, written out so a changed constant in the code goes red here
-OWNER_POSTS = [UNLOCK, LOCK, PREVIEWS, WRITES, CHAT_TURNS, CHANGES]  # every owner POST; each later task adds its route here, so every header case runs on it
+OWNER_POSTS = [UNLOCK, LOCK, PREVIEWS, WRITES, CHAT_TURNS, CHANGES]  # every owner POST; a new route is added here
 SESSION_FIRST_POSTS = [LOCK, PREVIEWS, WRITES, CHAT_TURNS, CHANGES]  # the owner POSTs that check a login before reading a body
 PROBE_FORM = b"csrf=any"
 PADDING_FIELD = b"&pad="
@@ -58,13 +58,7 @@ def a_body_of(size: int) -> bytes:
     return PROBE_FORM + PADDING_FIELD + b"x" * (size - len(PROBE_FORM) - len(PADDING_FIELD))
 
 
-PAST_ITS_LIMIT = "one byte past the route's own limit"  # the one body a case gives as text; body_for makes it per route
-ROUTE_BODY_LIMITS = {CHAT_TURNS: CHAT_BODY_LIMIT}
-
-
-def body_for(path: str, body: bytes | str | None) -> bytes | None:
-    """PAST_ITS_LIMIT becomes a body one byte past the limit of the route it is sent to; every other body is sent as it is."""
-    return a_body_of(ROUTE_BODY_LIMITS.get(path, BODY_LIMIT) + 1) if isinstance(body, str) else body
+PAST_THE_LIMIT = a_body_of(BODY_LIMIT + 1)
 
 
 def in_chunks(body: bytes) -> Iterator[bytes]:
@@ -107,9 +101,9 @@ HEADER_FAILURES = [
     ("another body type", {"Content-Type": "application/json"}, PROBE_FORM, 415, "content type"),
     ("no length", {}, IN_CHUNKS, 411, "length required"),
     ("a length and chunks", {"Transfer-Encoding": "chunked", "Content-Length": str(len(PROBE_FORM))}, PROBE_FORM, 411, "length required"),
-    ("a byte past the limit", {}, PAST_ITS_LIMIT, 413, "too large"),
+    ("a byte past the limit", {}, PAST_THE_LIMIT, 413, "too large"),
     ("every check failing: the host first", {"Host": LOOPBACK_HOST, "Origin": FOREIGN_ORIGIN, "Sec-Fetch-Site": "cross-site",
-                                             "Content-Type": "text/plain"}, PAST_ITS_LIMIT, 403, "host"),
+                                             "Content-Type": "text/plain"}, PAST_THE_LIMIT, 403, "host"),
     ("origin before fetch site", {"Origin": FOREIGN_ORIGIN, "Sec-Fetch-Site": "cross-site"}, PROBE_FORM, 403, "origin"),
     ("fetch site before type", {"Sec-Fetch-Site": "cross-site", "Content-Type": "text/plain"}, PROBE_FORM, 403, "fetch site"),
     ("type before length", {"Content-Type": "text/plain"}, IN_CHUNKS, 415, "content type"),
@@ -132,13 +126,12 @@ def api_refusal(status: int, reason: str) -> SeenRefusal:
     return SeenRefusal(status=status, body=body, policy=API_POLICY, logged=[f"refused: {reason}"], cli_calls=0)
 
 
-@pytest.mark.parametrize(("path", "changes", "body", "expected"), [
-    *(pytest.param(path, changes, body_for(path, body), api_refusal(status, reason), id=f"{path} {case}")
-      for path in OWNER_POSTS for case, changes, body, status, reason in HEADER_FAILURES),
-])
-def test_owner_post__when_a_header_fails__then_the_first_failing_check_in_the_fixed_order_refuses_it(owner_project, path, changes, body, expected):
+# One check judges every owner POST's headers, so its table runs on one route; that each route asks it is the test before its body is read.
+@pytest.mark.parametrize(("changes", "body", "expected"), [
+    pytest.param(changes, body, api_refusal(status, reason), id=case) for case, changes, body, status, reason in HEADER_FAILURES])
+def test_owner_post__when_a_header_fails__then_the_first_failing_check_in_the_fixed_order_refuses_it(owner_project, changes, body, expected):
     runner = ScriptedRunner()
-    reply = post_with(owner_client(owner_app(owner_project, runner=runner)), path, changes, body)
+    reply = post_with(owner_client(owner_app(owner_project, runner=runner)), LOCK, changes, body)
 
     seen = SeenRefusal(status=reply.status_code, body=reply.json(), policy=reply.headers["content-security-policy"],
                        logged=attempt_results(owner_project), cli_calls=len(runner.calls))
@@ -214,24 +207,17 @@ def test_owner_post__when_there_is_no_login__then_it_is_refused_before_its_body_
 # A small Content-Length beside a chunked encoding and a body past the limit: the length check alone would pass it, and the server would read
 # the chunks without end.
 CHUNKED_PAST_THE_LIMIT = {"Transfer-Encoding": "chunked"}
-BODY_PAST_THE_LIMIT = a_body_of(BODY_LIMIT + 1)
 
 
 @pytest.mark.parametrize(("path", "changes", "body", "status", "reason"), [
     *(pytest.param(path, {"Origin": FOREIGN_ORIGIN}, PROBE_FORM, 403, "origin", id=f"{path} another origin") for path in OWNER_POSTS),
-    *(pytest.param(path, CHUNKED_PAST_THE_LIMIT, BODY_PAST_THE_LIMIT, 411, "length required", id=f"{path} a length and chunks")
-      for path in OWNER_POSTS),
+    pytest.param(LOCK, CHUNKED_PAST_THE_LIMIT, PAST_THE_LIMIT, 411, "length required", id="a length and chunks"),
+    pytest.param(LOCK, {"Content-Length": "\u00b2"}, PROBE_FORM, 411, "length required", id="a length in a digit that is not ASCII"),  # isdigit() is true
 ])
 def test_owner_post__when_a_header_check_refuses_it__then_it_is_refused_before_its_body_is_read(owner_project, path, changes, body, status, reason):
     answer = raw_post(owner_app(owner_project, runner=ScriptedRunner()), path, changes, body)
 
     assert (answer.statuses, answer.reason, answer.body_reads) == ([status], reason, [])
-
-
-def test_owner_post__when_the_declared_length_is_a_digit_that_is_not_ascii__then_it_is_refused_as_a_missing_length(owner_project):
-    answer = raw_post(owner_app(owner_project, runner=ScriptedRunner()), LOCK, {"Content-Length": "\u00b2"})  # superscript two: isdigit() is true
-
-    assert (answer.statuses, answer.reason, answer.body_reads) == ([411], "length required", [])
 
 
 CYRILLIC_TURN = urlencode({"csrf": "c" * 64, "text": "ж" * 2000}).encode()  # the most words a form takes, past 12 000 bytes urlencoded
@@ -241,7 +227,9 @@ CYRILLIC_TURN = urlencode({"csrf": "c" * 64, "text": "ж" * 2000}).encode()  # t
     pytest.param(CHAT_TURNS, a_body_of(CHAT_BODY_LIMIT), PAST_THE_TRANSPORT, id="the chat route at its own limit"),
     pytest.param(CHAT_TURNS, a_body_of(CHAT_BODY_LIMIT + 1), Answered(status=413, reason="too large"), id="the chat route a byte past it"),
     pytest.param(CHAT_TURNS, CYRILLIC_TURN, PAST_THE_TRANSPORT, id="2000 Cyrillic characters to the chat route"),
-    pytest.param(LOCK, a_body_of(BODY_LIMIT + 1), Answered(status=413, reason="too large"), id="another owner POST a byte past 8192"),
+    # Unlock has no login to check first, so it asks for the transport check in a line of its own.
+    *(pytest.param(path, PAST_THE_LIMIT, Answered(status=413, reason="too large"), id=f"{path} a byte past 8192")
+      for path in (UNLOCK, PREVIEWS, WRITES, CHANGES)),
 ])
 def test_owner_post__when_its_body_nears_a_limit__then_only_the_chat_route_takes_up_to_16_kib(owner_project, path, body, expected):
     assert answered(post_with(owner_client(owner_app(owner_project)), path, {}, body)) == expected

@@ -73,9 +73,9 @@ def test_turn_block__when_the_reply_would_pass_the_block_limit__then_it_is_scrub
 
 
 @pytest.mark.parametrize(("owner_text", "title"), [
-    pytest.param("Call +380 44 123 4567 about it\nand then the rest", "Call [phone] about it", id="a phone number on the first line"),
+    pytest.param(f"Call +380 44 123 4567 about it{LINE_SEPARATOR}and then the rest", "Call [phone] about it",
+                 id="a phone number on a first line ended by a line separator"),
     pytest.param("w" * 200 + "\nsecond line", "w" * TITLE_LIMIT, id="a first line past the limit"),
-    pytest.param(f"Invoices by email?{LINE_SEPARATOR}And the rest", "Invoices by email?", id="a first line ended by a line separator"),
 ])
 def test_conversation_title__when_taken_from_the_owner_s_first_text__then_it_is_the_first_line_scrubbed_and_cut_to_120_characters(
     owner_text, title

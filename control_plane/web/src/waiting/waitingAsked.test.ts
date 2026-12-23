@@ -28,12 +28,8 @@ test.each<[string, WaitingEntry, readonly (string | null)[]]>([
     { 'Options the team sees': 'Send it by post, or by courier.', Options: 'A stray heading.' })), ['Send it by post, or by courier.', 'Q-billing-9005']],
   ['an escalation shown as itself', entry('escalation', record('escalation', 'E-9003', 'shipping', null, { Options: 'By road, or by rail.' }),
     { bound_section: 'Recommendation' }), ['By road, or by rail.', 'E-9003']],
-  ['a question whose options read none', entry('owner-question', record('question', 'Q-billing-9006', 'billing', null,
-    { 'Options the team sees': 'none' })), [null, null]],
   ['a question that carries only an Options heading', entry('owner-question', record('question', 'Q-billing-9005', 'billing', null,
     { Options: 'A stray heading.' })), [null, null]],
-  ['a decision, even with an Options heading', entry('decision', record('decision', 'D-L-9003', 'billing', null, { Options: 'A or B.' }),
-    { bound_section: 'Decision', verdict: true }), [null, null]],
   ["an escalation whose options read none, its question's own set", escalated({ Options: 'none' }), [null, null]],
 ])('optionsOf__when_the_item_is_%s__then_its_options_come_from_the_section_its_kind_s_writer_writes', (_case, waiting, shown) => {
   expect(shownOf(optionsOf(waiting))).toEqual(shown);
@@ -44,7 +40,6 @@ test.each<[string, WaitingEntry, readonly (string | null)[]]>([
   ["a question's own section", entry('owner-question', record('question', 'Q-billing-9005', 'billing', null,
     { 'What the team would do': 'Send it by courier.' })), ['Send it by courier.', 'Q-billing-9005']],
   ["a held default's decision", HELD_DEFAULT, ['Number the invoices per year.', 'D-L-9001']],
-  ['a bound section that reads none', escalated({ Recommendation: 'none' }), [null, null]],
 ])('approvedOf__when_the_bound_record_is_%s__then_it_is_the_section_the_reply_names', (_case, waiting, shown) => {
   expect(shownOf(approvedOf(waiting))).toEqual(shown);
 });

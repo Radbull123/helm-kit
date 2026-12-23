@@ -8,8 +8,6 @@ import ast
 import shutil
 from pathlib import Path
 
-import pytest
-
 from control_plane.tests.control_plane_runs import REPOSITORY_ROOT
 
 # The rule's one scope: the Control Plane's package. bin/render_roadmap.py writes a static file, serves nothing, and is not in it.
@@ -18,13 +16,13 @@ HTML_MODULES = ("html", "jinja2", "markupsafe", "starlette.templating", "fastapi
 # A file reply or a static folder is how a built page comes back without the server building it; the API sends JSON only.
 HTML_NAMES = frozenset({"HTMLResponse", "Jinja2Templates", "FileResponse", "StaticFiles"})
 HTML_MEDIA_TYPE = "text/html"
-PLANTED_FILE = "planted_page.py"
-PLANTED_IN_SUBFOLDER = "design/planted_page.py"
-DIRECT_IMPORT = "from starlette.responses import HTMLResponse\n\n\ndef page() -> HTMLResponse:\n    return HTMLResponse('<p>x</p>')\n"
-MODULE_ALIAS = "import starlette.responses as replies\n\n\ndef page():\n    return replies.HTMLResponse('<p>x</p>')\n"
-HTML_MODULE_IMPORT = "import html\n\n\ndef page() -> str:\n    return html.escape('<p>x</p>')\n"
-MEDIA_TYPE_ONLY = ("from starlette.responses import Response\n\n\ndef page() -> Response:\n"
-                   "    return Response(content='<p>x</p>', media_type='TEXT/HTML')\n")
+# Planted beside the package's own modules: a check that finds nothing would pass on a clean package too.
+PLANTED = {
+    "design/planted_module.py": "import html\n\n\ndef page() -> str:\n    return html.escape('<p>x</p>')\n",
+    "planted_media_type.py": ("from starlette.responses import Response\n\n\ndef page() -> Response:\n"
+                              "    return Response(content='<p>x</p>', media_type='TEXT/HTML')\n"),
+    "planted_reply.py": "import starlette.responses as replies\n\n\ndef page():\n    return replies.HTMLResponse('<p>x</p>')\n",
+}
 
 
 def is_html_module(module: str) -> bool:
@@ -68,20 +66,12 @@ def html_makers(package: Path) -> list[str]:
                   if makes_html(module.read_text(encoding="utf-8")))
 
 
-@pytest.mark.parametrize(("planted_path", "planted", "found"), [
-    pytest.param(None, None, [], id="the package as it is"),
-    pytest.param(PLANTED_FILE, DIRECT_IMPORT, [PLANTED_FILE], id="a page by direct import"),
-    pytest.param(PLANTED_FILE, MODULE_ALIAS, [PLANTED_FILE], id="a page through a module alias"),
-    pytest.param(PLANTED_FILE, MEDIA_TYPE_ONLY, [PLANTED_FILE], id="a page by its media type alone, in capitals"),
-    pytest.param(PLANTED_IN_SUBFOLDER, HTML_MODULE_IMPORT, [PLANTED_IN_SUBFOLDER], id="a subfolder module that imports an HTML module"),
-])
-def test_control_plane_modules__when_their_source_is_read__then_only_a_module_that_makes_html_is_found(tmp_path, planted_path, planted, found):
-    package = CONTROL_PLANE_PACKAGE
-    if planted is not None:
-        package = tmp_path / CONTROL_PLANE_PACKAGE.name
-        shutil.copytree(CONTROL_PLANE_PACKAGE, package, ignore=shutil.ignore_patterns("__pycache__"))
-        planted_module = package / planted_path
-        planted_module.parent.mkdir(parents=True, exist_ok=True)
-        planted_module.write_text(planted, encoding="utf-8")
+def test_control_plane_modules__when_their_source_is_read__then_only_the_planted_ones_make_html(tmp_path):
+    package = tmp_path / CONTROL_PLANE_PACKAGE.name
+    shutil.copytree(CONTROL_PLANE_PACKAGE, package, ignore=shutil.ignore_patterns("__pycache__"))
+    for planted_path, source in PLANTED.items():
+        planted = package / planted_path
+        planted.parent.mkdir(parents=True, exist_ok=True)
+        planted.write_text(source, encoding="utf-8")
 
-    assert html_makers(package) == found
+    assert html_makers(package) == sorted(PLANTED)

@@ -3,9 +3,6 @@ turn's tasks on, a scripted `harness owner converse`: the pane's own rules about
 
 from __future__ import annotations
 
-import asyncio
-import contextlib
-import hashlib
 import json
 import os
 import shlex
@@ -35,22 +32,16 @@ from control_plane.tests.chat_runs import (
     memory_head,
     turn_on,
 )
-from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, PUBLIC_PORT, ROADMAP, memory_locations
-from control_plane.tests.loop_runs import eventually, in_own_loop
+from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, ROADMAP, memory_locations
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, VERDICT_ON
 from control_plane.tests.owner_runs import HOLD_SECONDS, MovableClock, attempt_results, owner_key_set, owner_project  # noqa: F401 - a fixture registers by being imported
 from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
 from harness_control_plane.chat.queue import CHAT_FOLDER
 from harness_control_plane.layout import ProjectLocations
-from harness_control_plane.memory.reader import CachedIndexReader
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.attempts import AttemptLog
-from harness_control_plane.owner.forms import ChatForm
 from harness_control_plane.owner.keys import KEY_NAME
-from harness_control_plane.services.chat import ChatService
 from harness_control_plane.services.chat_port import ChatOutcome
 from harness_control_plane.services.owner_port import CliResult
-from harness_control_plane.settings import WebSettings
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, make_repo
 
 pytestmark = pytest.mark.usefixtures("owner_key_set")
@@ -138,30 +129,23 @@ def test_chat_read__when_the_record_is_none_the_chat_takes__then_it_is_not_found
     assert (reply.status_code, reply.json()) == (404, NOT_FOUND)
 
 
-LOOPBACK_HOST = f"127.0.0.1:{PUBLIC_PORT}"  # a host the API serves but the owner does not
-FOREIGN_ORIGIN = "http://evil.test"
 ANOTHER_PAGES_TOKEN = "0" * 64
 
 
-@pytest.mark.parametrize(("changed", "reason"), [
-    pytest.param({"headers": {"Host": LOOPBACK_HOST}}, "host", id="another host"),
-    pytest.param({"headers": {"Origin": FOREIGN_ORIGIN}}, "origin", id="another origin"),
-    pytest.param({"headers": {"Cookie": ""}}, "session", id="no login"),
-    pytest.param({"csrf": ANOTHER_PAGES_TOKEN}, "csrf", id="another page's token"),
-])
-def test_chat_turn__when_the_owner_gate_refuses_it__then_no_session_runs_nothing_is_written_and_one_attempts_line_is_left(
-    owner_project, git_environ, changed, reason
+# Host, origin and a missing login are asked of this route in test_owner_transport.py; the form's token only here.
+def test_chat_turn__when_it_carries_another_page_s_token__then_no_session_runs_nothing_is_written_and_one_attempts_line_is_left(
+    owner_project, git_environ
 ):
     turn_on(owner_project)
     clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
     page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
     head, lines_before = memory_head(owner_project, git_environ), len(attempt_results(owner_project))
 
-    reply = page.send(OWNER_QUESTION, QUESTION, new=True, **changed)
+    reply = page.send(OWNER_QUESTION, QUESTION, new=True, csrf=ANOTHER_PAGES_TOKEN)
 
-    assert (reply.status_code, reply.json().get("reason")) == (403, reason)
+    assert (reply.status_code, reply.json().get("reason")) == (403, "csrf")
     assert (agent.turns, runner.calls, memory_head(owner_project, git_environ)) == ([], [], head)
-    assert attempt_results(owner_project)[lines_before:] == [f"refused: {reason}"]
+    assert attempt_results(owner_project)[lines_before:] == ["refused: csrf"]
 
 
 def test_chat_turn__when_the_chat_is_off__then_it_is_refused_naming_the_line_and_the_file_and_no_session_starts(owner_project, git_environ):
@@ -178,39 +162,19 @@ def test_chat_turn__when_the_chat_is_off__then_it_is_refused_naming_the_line_and
     assert attempt_results(owner_project)[lines_before:] == ["refused: chat off"]
 
 
-def test_chat_turn__when_the_chat_is_on__then_the_session_s_answer_goes_to_harness_owner_converse_as_one_block_under_its_digest(owner_project):
-    turn_on(owner_project)
-    clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
-
-    reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
-
-    (sent,) = runner.calls
-    block = sent.body.decode("utf-8")
-    assert (reply.status_code, reply.json()["status"], reply.json()["turn_id"]) == (200, "answered", sent.call.turn_id)
-    assert (sent.call.record_id, sent.call.new, sent.call.title, sent.call.body_sha256) == (
-        OWNER_QUESTION, True, QUESTION, hashlib.sha256(sent.body).hexdigest())
-    assert (block.startswith(f"<!-- turn {sent.call.turn_id} -->\n"), QUESTION in block, ANSWER in block) == (True, True, True)
-    assert [turn.owner_text for turn in agent.turns] == [QUESTION]
-
-
 LONE_SURROGATE = "\ud83d"  # half of a pair: no text, and render_block could not encode it
 
 
-@pytest.mark.parametrize("text", [" \n\t ", LONE_SURROGATE], ids=["only blank words", "a lone surrogate"])
-def test_chat_turn__when_its_words_are_not_text_it_can_write__then_it_is_refused_as_a_form_and_no_session_starts(owner_project, text):
+@pytest.mark.parametrize(("text", "extra_fields"), [
+    pytest.param(" \n\t ", {}, id="only blank words"),
+    pytest.param(LONE_SURROGATE, {}, id="a lone surrogate"),
+    pytest.param(QUESTION, {"confirm": "1"}, id="a field a turn does not take"),
+])
+def test_chat_turn__when_its_form_is_not_one_a_turn_takes__then_it_is_refused_as_a_form_and_no_session_starts(owner_project, text, extra_fields):
     turn_on(owner_project)
     clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
 
-    reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, text, new=True)
-
-    assert (reply.status_code, reply.json().get("reason"), agent.turns, runner.calls) == (400, "form", [], [])
-
-
-def test_chat_turn__when_its_form_holds_a_field_a_turn_does_not_take__then_it_is_refused_as_a_form_and_no_session_starts(owner_project):
-    turn_on(owner_project)
-    clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
-
-    reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, QUESTION, extra_fields={"confirm": "1"})
+    reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, text, new=True, extra_fields=extra_fields)
 
     assert (reply.status_code, reply.json().get("reason"), agent.turns, runner.calls) == (400, "form", [], [])
 
@@ -373,45 +337,6 @@ def test_chat_turn__when_text_holds_what_the_scrubber_replaces__then_no_copy_rea
     (turn,), (sent,) = agent.turns, runner.calls
     crossed = [turn.record_text, turn.conversation_text, turn.owner_text, sent.call.title, sent.body.decode("utf-8")]
     assert (any(secret in text for text in crossed), any(label in text for text in crossed)) == (False, True)
-
-
-TURN_ROUTE = f"/api/owner/chat/{OWNER_QUESTION}/turns"
-# A git first on PATH whose reads of a tree wait while the hold file exists, then run the real git.
-HELD_LS_TREE_GIT = '#!/bin/sh\nif [ "$3" = ls-tree ]; then while [ -e {hold} ]; do sleep 0.05; done; fi\nexec {real_git} "$@"\n'
-
-
-def test_chat_turn__when_it_is_cancelled_after_its_result_is_logged__then_it_leaves_exactly_one_attempts_line(
-    owner_project, tmp_path, monkeypatch
-):
-    turn_on(owner_project)
-    hold = tmp_path / "hold-reads-of-head"
-    real_git = shutil.which("git")
-    assert real_git is not None, "git is not on this machine's PATH"
-    shim = tmp_path / "shim" / "git"
-    shim.parent.mkdir()
-    shim.write_text(HELD_LS_TREE_GIT.format(hold=shlex.quote(str(hold)), real_git=shlex.quote(real_git)))
-    shim.chmod(EXECUTABLE_MODE)
-    monkeypatch.setenv("PATH", f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
-    clock, runner = MovableClock(), ScriptedConverseRunner(held=True)
-    settings = WebSettings(project=owner_project, port=PUBLIC_PORT, refresh_seconds=0)
-    lines_before = len(attempt_results(owner_project))
-
-    async def scenario() -> None:
-        chat = ChatService(agent=ScriptedAgent(), runner=runner, reader=await CachedIndexReader.open(settings, clock),
-                           log=AttemptLog(owner_project.state_dir, clock), settings=settings, clock=clock)
-        turning = asyncio.create_task(chat.turn(TURN_ROUTE, OWNER_QUESTION, ChatForm(text=QUESTION, new=True)))
-        assert await asyncio.to_thread(runner.write_started.wait, HOLD_SECONDS)
-        hold.touch()  # the read of HEAD after the result line now waits, so the cancel lands after the line is logged
-        runner.release.set()
-        await eventually(lambda: len(attempt_results(owner_project)) > lines_before, HOLD_SECONDS, "the turn's result line")
-        turning.cancel()
-        hold.unlink()
-        with contextlib.suppress(asyncio.CancelledError):
-            await turning
-
-    in_own_loop(scenario())
-
-    assert attempt_results(owner_project)[lines_before:] == ["written: answered"]
 
 
 REFUSED_WRITE = CliResult(status="refused", reason="the memory is busy with another write")

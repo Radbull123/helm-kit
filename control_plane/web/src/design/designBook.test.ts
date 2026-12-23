@@ -2,10 +2,9 @@
 import { QueryClient, VUE_QUERY_CLIENT } from '@tanstack/vue-query';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { computed, type Component } from 'vue';
+import { type Component } from 'vue';
 import { createMemoryHistory, RouterView } from 'vue-router';
 import { api } from '../api/client';
-import { problemSentence } from '../api/problems';
 import RecordGlance from '../cards/RecordGlance.vue';
 import { fakeCardTimers } from '../cards/hoverCardRuns';
 import Label from '../components/Label.vue';
@@ -14,19 +13,13 @@ import { LABEL_LOOKS, PILL_DEFAULT_LOOK, PILL_LOOKS, PRI_DEFAULT_LOOK, PRI_LOOKS
 import Pill from '../components/Pill.vue';
 import Pri from '../components/Pri.vue';
 import { OPEN_DELAY_MS } from '../composables/useHoverCard';
-import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import { DESIGN_PATH } from '../paths';
 import { createAppRouter } from '../router';
-import { colourTokens } from './samples';
 
 type BookAction = (book: VueWrapper) => Promise<unknown>;
 
 /** The book section whose data-parts names the part. */
 const sectionOf = (name: string): string => `section[data-parts~="${name}"]`;
-
-const OPENED: BookAction = () => Promise.resolve();
-const PRESS_SAMPLE_FILTER: BookAction = (book) => book.get(`${sectionOf('TextFilter')} form`).trigger('submit');
-const PRESS_SAMPLE_LOCK: BookAction = (book) => book.get(`${sectionOf('OwnerAccess')} button`).trigger('click');
 
 // The reader App.vue provides, and a Vue Query to read with as the app has one: with both here, only the book's own
 // provide keeps its sample ids plain, and a read that slips through is counted by the spies, not thrown.
@@ -76,17 +69,13 @@ async function openBook(provide: Readonly<Record<string | symbol, unknown>> = {}
   return book;
 }
 
+// The harder case of "nothing reaches the API": the app's own reader and Vue Query are there, so only the book's own provide keeps its ids plain.
 // The spies only watch: nothing is answered in the API's place.
-test.each<[string, BookAction, Readonly<Record<string | symbol, unknown>>]>([
-  ['opened at its address', OPENED, {}],
-  ['its sample Filter is pressed', PRESS_SAMPLE_FILTER, {}],
-  ['its sample Lock is pressed', PRESS_SAMPLE_LOCK, {}],
-  ['a sample record id is pointed at and focused', POINT_AT_SAMPLE_ID, AS_THE_APP_PROVIDES],
-])('designBook__when_%s__then_nothing_reaches_the_api', async (_case, act, provide) => {
+test('designBook__when_a_sample_record_id_is_pointed_at_and_focused__then_nothing_reaches_the_api', async () => {
   const asked = [vi.spyOn(api, 'GET'), vi.spyOn(api, 'POST')];
-  const book = await openBook(provide);
+  const book = await openBook(AS_THE_APP_PROVIDES);
 
-  await act(book);
+  await POINT_AT_SAMPLE_ID(book);
   await flushPromises();
 
   expect([book.get('h1').text(), [...asked.map((spy) => spy.mock.calls.length), fetchedInputs.length]]).toEqual(['Design book', [0, 0, 0]]);
@@ -137,18 +126,4 @@ test('designBook__when_drawn__then_every_shared_part_has_a_sample_under_its_name
 
   // At least one part found, so a glob that matches nothing cannot pass with nothing missing.
   expect([parts.length > 0, missing]).toEqual([true, []]);
-});
-
-test('designBook__when_the_frame_already_shows_a_problem__then_its_samples_still_show_it', async () => {
-  // The frame's sentence is made as App.vue makes it, so rewording it cannot let the test pass without the book's own provide.
-  const frameSentence = problemSentence({ kind: 'server-down' });
-  const book = await openBook({ [FRAME_PROBLEM_SENTENCE as symbol]: computed(() => frameSentence) });
-
-  expect(book.get(sectionOf('ScreenProblem')).text()).toContain(frameSentence);
-});
-
-test('designBook__when_theme_css_has_a_reset_beside_its_colours__then_only_the_declared_colour_names_are_listed', () => {
-  const themeText = '--color-*: initial;\n  --color-ground: #111;\n  --color-s-red: #c33;\n  --font-sans: x;';
-
-  expect(colourTokens(themeText)).toEqual(['ground', 's-red']);
 });

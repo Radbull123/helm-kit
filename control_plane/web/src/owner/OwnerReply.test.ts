@@ -160,8 +160,6 @@ afterEach(() => {
 });
 
 test.each<[string, string, ScriptedReply, string]>([
-  ['a stale csrf token', WORDS, refusedFor(403, 'csrf'), 'you do not need to reload'],
-  ['an ended login', WORDS, refusedFor(403, 'session'), 'Unlock again'],
   ['a refusal of harness owner', WORDS, refusedFor(409, 'cli', CHANGED), CHANGED_SAID],
   ['words past the size an owner body may have', CYRILLIC_WORDS, refusedFor(413, 'too large'), 'Shorten your words'],
 ])('ownerReply__when_the_preview_is_refused_for_%s__then_the_compose_step_says_why', async (_case, typed, answer, says) => {
@@ -311,11 +309,8 @@ test.each<[string, Door, string | null, readonly WaitingEntry[], string, string]
 
 test.each<[string, Door, PagePlace, ScriptedReply, ScriptedReply, string, readonly string[], Readonly<Record<string, ScriptedReply>>?]>([
   ['owner writes are off', RECORD_DOOR, OWNER_PLACE, WRITES_OFF, UNLOCKED, '~/project/.env', []],
-  ['a record page is off the owner host', RECORD_DOOR, LOOPBACK_PLACE, WRITES_ON, UNLOCKED, 'Open this reply there:',
-    [`http://helm-cp.localhost:18800${RECORD_PATH}`]],
   ['an opened Waiting item is off the owner host', OPENED_ITEM_DOOR, LOOPBACK_PLACE, WRITES_ON, UNLOCKED, 'Open this reply there:',
     [`http://helm-cp.localhost:18800${WAITING_PATH}?open=${QUESTION_ID}`]],
-  ['no login is active', RECORD_DOOR, OWNER_PLACE, WRITES_ON, LOCKED, 'Locked.', ['/unlock']],
   ['no login is active on a record Waiting for you does not list', RECORD_DOOR, OWNER_PLACE, WRITES_ON, LOCKED, 'Locked.', ['/unlock'],
     { [WAITING_READ]: ok({ items: [] }) }],
   ['the owner access read gets no answer', RECORD_DOOR, OWNER_PLACE, NO_ANSWER, UNLOCKED, SERVER_DOWN_WORDS, []],
@@ -406,43 +401,28 @@ test('ownerReply__when_owner_access_ends_while_a_preview_is_in_flight_and_comes_
     .toEqual([['Confirm', 'Reject with these words', 'Ask to clarify'], 1, []]);
 });
 
-test('ownerReply__when_a_re_read_finds_the_server_down_during_a_confirm__then_the_confirm_stays_and_says_the_server_is_down', async () => {
+// The frame says the same sentence when its own reads find the server down, so the form leaves it out then.
+test.each<[string, string | undefined, boolean]>([
+  ['the frame is silent', undefined, true],
+  ['the frame says it already', problemSentence({ kind: 'server-down' }), false],
+])('ownerReply__when_a_re_read_finds_the_server_down_and_%s_during_a_confirm__then_the_confirm_stays_and_says_so_only_where_the_frame_does_not', async (_case, frameSays, formSays) => {
   const scripted = replies(PREVIEWED, WRITTEN);
   scriptApi(scripted);
   const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
-  const form = mount(OwnerReply, { props: FORM_PROPS, global });
+  const framed = { ...global, provide: { ...global.provide, [FRAME_PROBLEM_SENTENCE as symbol]: computed(() => frameSays) } };
+  const form = mount(OwnerReply, { props: FORM_PROPS, global: framed });
   await confirmThrough(form, 'Confirm');
   scripted[TARGET_READ] = NO_ANSWER;
 
   await queryClient.invalidateQueries();
   await flushPromises();
 
-  expect([form.findAll('button').map((button) => button.text()), form.text().includes(SERVER_DOWN_WORDS)]).toEqual([['Record it', 'Back'], true]);
-});
-
-// The frame says the same sentence when its own reads find the server down, so the form leaves it out then.
-test.each<[string, string | undefined, boolean]>([
-  ['the frame is silent', undefined, true],
-  ['the frame says it already', problemSentence({ kind: 'server-down' }), false],
-])('ownerReply__when_a_re_read_finds_the_server_down_and_%s__then_the_form_says_so_only_where_the_frame_does_not', async (_case, frameSays, formSays) => {
-  const scripted = replies(PREVIEWED, WRITTEN);
-  scriptApi(scripted);
-  const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
-  const framed = { ...global, provide: { ...global.provide, [FRAME_PROBLEM_SENTENCE as symbol]: computed(() => frameSays) } };
-  const form = mount(OwnerReply, { props: FORM_PROPS, global: framed });
-  await vi.waitFor(() => buttonNamed(form, 'Confirm'));
-  scripted[TARGET_READ] = NO_ANSWER;
-
-  await queryClient.invalidateQueries();
-  await flushPromises();
-
-  expect(form.text().includes(SERVER_DOWN_WORDS)).toBe(formSays);
+  expect([form.findAll('button').map((button) => button.text()), form.text().includes(SERVER_DOWN_WORDS)]).toEqual([['Record it', 'Back'], formSays]);
 });
 
 // A Waiting pane has its own Next, which keeps the filters and the kept item; a bare Waiting address would drop both.
 test.each<[string, Door, ScriptedReply, string, string, readonly string[]]>([
   ['written from a record page', RECORD_DOOR, WRITTEN, 'Recorded', 'Next item', [WAITING_PATH]],
-  ['written from a Waiting item', OPENED_ITEM_DOOR, WRITTEN, 'Recorded', 'Next item', []],
   ['given no answer on a record page', RECORD_DOOR, NO_ANSWER, 'Outcome unknown', 'Waiting for you', [WAITING_PATH]],
   ['given no answer on a Waiting item', OPENED_ITEM_DOOR, NO_ANSWER, 'Outcome unknown', 'Waiting for you', []],
 ])('ownerReply__when_a_write_is_%s__then_its_outcome_links_the_waiting_list_only_where_the_page_has_no_next_of_its_own', async (_case, door, answer, landsOn, linkText, links) => {

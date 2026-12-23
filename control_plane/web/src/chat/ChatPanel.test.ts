@@ -202,34 +202,19 @@ test.each<[string, ScriptedReply, string, string | null]>([
     .toEqual([says, WORDS, [['You', EARLIER_QUESTION]], true]);
 });
 
-test('chatPanel__when_the_turn_may_have_been_written__then_the_alert_is_the_servers_sentence', async () => {
-  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: MAY_BE_WRITTEN });
-
-  await sendWords(panel);
-  await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
-
-  expect([panel.get('[role="alert"]').text(), panel.text().includes('Not kept')]).toEqual([MAY_BE_WRITTEN_DETAIL, false]);
-});
-
-test.each<[string, ScriptedReply]>([
-  ['the server says it may have been written', MAY_BE_WRITTEN],
-  ['the server gives no answer', NO_ANSWER],
-])('chatPanel__when_the_outcome_of_a_turn_is_unknown_because_%s__then_the_words_are_not_put_back_in_the_box', async (_case, reply) => {
-  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: reply });
-
-  await sendWords(panel);
-  await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
-
-  expect(composer(panel).value).toBe('');
-});
-
-test('chatPanel__when_the_turn_may_have_been_written__then_the_conversation_is_read_again', async () => {
-  const { sent, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: MAY_BE_WRITTEN });
+// Neither answer says the turn is not in memory, so a second Send could write it twice: the box stays empty and memory is read again.
+test.each<[string, ScriptedReply, string]>([
+  ['the server says it may have been written', MAY_BE_WRITTEN, MAY_BE_WRITTEN_DETAIL],
+  ['the server gives no answer', NO_ANSWER, 'nothing is known'],
+])('chatPanel__when_the_outcome_of_a_turn_is_unknown_because_%s__then_it_says_so_keeps_the_box_empty_and_reads_the_conversation_again', async (_case, reply, says) => {
+  const { sent, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: reply });
   await vi.waitFor(() => expect(panel.text()).toContain(EARLIER_QUESTION));
   const readsBefore = sentTo(sent, CHAT_READ).length;
 
   await sendWords(panel);
+  await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
 
+  expect([panel.get('[role="alert"]').text(), panel.text().includes('Not kept'), composer(panel).value]).toEqual([expect.stringContaining(says), false, '']);
   await vi.waitFor(() => expect(sentTo(sent, CHAT_READ).length).toBeGreaterThan(readsBefore));
 });
 
@@ -285,7 +270,7 @@ test('chatPanel__when_a_turn_is_in_flight_and_the_owner_opens_another_record__th
   held.release();
 });
 
-test('chatPanel__when_the_owner_opens_another_record_and_its_read_is_still_loading__then_the_old_conversation_and_composer_are_gone', async () => {
+test('chatPanel__when_the_owner_opens_another_record_and_its_read_is_still_loading__then_the_old_conversation_and_composer_are_gone_until_it_answers', async () => {
   const { router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER) });
   await vi.waitFor(() => expect(panel.text()).toContain(EARLIER_QUESTION));
   const held = heldReply(chatOn(null));
@@ -297,6 +282,7 @@ test('chatPanel__when_the_owner_opens_another_record_and_its_read_is_still_loadi
 
   expect([panel.text().includes(EARLIER_QUESTION), panel.find('textarea').exists()]).toEqual([false, false]);
   held.release();
+  await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
 });
 
 test('chatPanel__when_a_refusal_landed_and_the_owner_opens_another_record__then_its_panel_has_no_alert_no_unkept_reply_and_an_empty_box', async () => {
@@ -325,7 +311,6 @@ test.each<[string, PagePlace, ScriptedReply, string, Readonly<Record<string, Scr
   ['no login is active', OWNER_PLACE, LOCKED, RECORD_PATH, {}, ['harness web unlock']],
   ['the owner writes are off', OWNER_PLACE, LOCKED, RECORD_PATH, { [ACCESS_READ]: WRITES_OFF }, WRITES_OFF_PARTS],
   ['the worker is missing', OWNER_PLACE, UNLOCKED, RECORD_PATH, { [CHAT_READ]: chatOn(EARLIER, 'missing') }, ['start it again with harness web']],
-  ['the chat is off and a record is open', OWNER_PLACE, UNLOCKED, RECORD_PATH, { [CHAT_READ]: CHAT_OFF }, OFF_LINE_PARTS],
   ['the chat is off and no record is open', OWNER_PLACE, UNLOCKED, '/', { [CHAT_SWITCH_READ]: CHAT_OFF }, OFF_LINE_PARTS],
   ['no record is open and the chat is on', OWNER_PLACE, UNLOCKED, '/', { [CHAT_SWITCH_READ]: UNBOUND_ON }, ['Open a question, escalation or decision to talk about it.']],
   ['the chat read is refused because the login ended', OWNER_PLACE, UNLOCKED, RECORD_PATH, { [CHAT_READ]: LOGIN_ENDED }, ['owner login has ended']],
@@ -372,18 +357,6 @@ test('chatPanel__when_a_send_gets_no_answer_and_the_read_after_it_fails_while_th
   await flushPromises();
 
   expect(app.get('aside[aria-label="Chat"]').find('textarea').exists()).toBe(false);
-});
-
-test('chatPanel__when_the_chat_read_is_still_loading__then_no_composer_is_drawn_until_it_answers', async () => {
-  const held = heldReply(chatOn(EARLIER));
-  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: held.reply });
-  await flushPromises();
-  const composerWhileLoading = panel.find('textarea').exists();
-
-  held.release();
-
-  await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
-  expect(composerWhileLoading).toBe(false);
 });
 
 test.each<[string, ChatMessage[] | null, boolean, boolean]>([

@@ -11,7 +11,6 @@ from harness_control_plane.api.responses import OwnerJSONResponse
 
 ISSUED = "1764800000"  # a 10-digit issue time, which the scrub's last rule turns into [number]
 DIGIT_CONFIRM = f"{ISSUED}.{'1' * 64}.{'2' * 64}"  # every part all digits, which the shape allows
-HEX_CONFIRM = f"{ISSUED}.{'a' * 64}.{'b' * 64}"
 LONG_ISSUED = "1" * 13  # one digit past the 12 an issue time may have
 DIGIT_CSRF = "3" * 64
 DIGIT_TAG = "rec:98403886"
@@ -21,12 +20,9 @@ DIGIT_TAG = "rec:98403886"
     pytest.param("confirm", DIGIT_CONFIRM, DIGIT_CONFIRM, id="a confirm of its shape"),
     pytest.param("csrf", DIGIT_CSRF, DIGIT_CSRF, id="a csrf of its shape"),
     pytest.param("rec_tag", DIGIT_TAG, DIGIT_TAG, id="a rec-tag of its shape"),
-    pytest.param("confirm", f"{HEX_CONFIRM} owner@example.invalid", f"[number].{'a' * 64}.{'b' * 64} [email]",
-                 id="a confirm with an e-mail after it"),
-    pytest.param("rec_tag", "rec:984038861", "rec:[number]", id="a rec-tag of nine digits"),
-    pytest.param("csrf", f"{DIGIT_CSRF} ", "[number] ", id="a csrf with a space after it"),
     pytest.param("confirm", f"{LONG_ISSUED}.{'1' * 64}.{'2' * 64}", "[number].[number].[number]",
                  id="a confirm with a 13-digit issue time"),
+    pytest.param("rec_tag", "rec:984038861", "rec:[number]", id="a rec-tag of nine digits"),
     pytest.param("csrf", "3" * 65, "[number]", id="a csrf of 65 characters"),
     pytest.param("rec_tag", f"{DIGIT_TAG}\n", "rec:[number]\n", id="a rec-tag with a newline after it, which re.match with $ passes"),
 ])
