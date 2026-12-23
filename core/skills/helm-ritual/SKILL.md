@@ -22,7 +22,7 @@ Helm is one long-lived session. It starts from the memory (`<memory>`, STANDARD 
 | An owner answer attaches only to the question it names by id, never to the latest one; ask when ambiguous; echo what was recorded |
 | Helm loops, asks the owner when its confidence is less than high, and may default after the wait |
 | The wait is 4 hours after the question is shown |
-| Every P2 or P3 question gets the lead's recommendation at once as a `pending-review` default, before the escalation step and whatever the four flags say, with no showing and no wait. Unfenced: the team acts at once. Fenced, or blocking a Helm phase: held until the owner's digest `ok`. P0 and P1 keep the 4-hour rule (the Helm-phase hold and the per-module sweep: STANDARD §8, §10) |
+| Every P2 or P3 question gets the lead's recommendation at once as a `pending-review` default, before the escalation step and whatever the four flags say, with no showing and no wait, except one that step 1 sends straight to step 7. Unfenced: the team acts at once. Fenced, or blocking a Helm phase: held until the owner's digest `ok`. P0 and P1 keep the 4-hour rule (the Helm-phase hold and the per-module sweep: STANDARD §8, §10) |
 | Never default, never answer from precedent: zones, money, STANDARD, `settings.json`, `CLAUDE.md`, live cutover, taste, authorization, an escalated question (STANDARD §8, §9, §10) |
 
 Not a ritual step: Helm's metrics, the Owner queue and the Desk also read Claude transcripts from the project's other profile folders (`profiles` in `<project>/.harness/project.json`).
@@ -68,7 +68,7 @@ Then start the per-question ritual on the claimed questions, then on the inbox.
 ## Per-question ritual
 For one question at a time, in this order:
 
-1. **Claim:** `harness claim <Q-id>`. It moves the question to `inbox/helm/processing/` and refuses a second claim.
+1. **Claim:** `harness claim <Q-id>`. It moves the question to `inbox/helm/processing/` and refuses a second claim. Then read what the question asks to do. If it would delete data nobody can bring back, or decides who gets access, and it has neither a `zone:` tag nor category `security`, do not answer it and record no default: go straight to step 7 with the reason `forbidden-zone:irreversible-data` or `forbidden-zone:security`, and skip steps 1a to 6. The CLI does not stop an answer on the words `delete` and `access`.
 1a. **P2/P3 default, before everything else.** Read the question's `priority`. P0 or P1: skip this step. P2 or P3: check that the question's module `<m>` has `pass` evidence with the criterion `sweep: P2/P3 questions for iterations not yet started` (`grep -rl "sweep: P2/P3" <memory>/modules/<m>/evidence/`; `harness status` does not show evidence); with none, skip this step and the 4-hour rule applies in `<m>`. Without the marker `decide` refuses and writes nothing. Otherwise record the asking lead's recommendation now, before steps 2 to 7 and whatever the four flags say, and do not show the question to the owner first:
    - `harness decide <m> --decided-by "default:recommended (P2/P3 rule; not shown first)" --provenance observed --category <c> --question <Q-id> --statement "<the team's recommendation, quoted from What the team would do>" --source "Helm; recorded <UTC time>" --why "<why>" --bottom-line "…"`
    - `harness answer <Q-id> --decision <D-CTO id> --answer "<the same recommendation>" --answered-by "default:recommended (P2/P3 rule; not shown first)" --why "<why>"`
@@ -97,7 +97,7 @@ A question that blocks a Helm phase (`phase-0`…`phase-4`) is settled only by t
 - **Direct asks, with no escalation.** Only these can be defaulted after the wait (a P2 or P3 one only in a module with no sweep marker yet; step 1a covers the rest).
   - A team question whose four flags are all true, where Helm's confidence in the answer is less than high. Helm shows it with the team's recommendation and its tag, and waits.
   - A `Q-helm-*` question: Helm's own questions, asked by Helm.
-- **P2 and P3 questions**. Helm does not show them first. Step 1a records the default at once, for every P2/P3 question, whatever the four flags say. Helm lists each default in its next status message. A held default also shows in `harness status` and in the digest.
+- **P2 and P3 questions**. Helm does not show them first. Step 1a records the default at once, for every P2/P3 question, whatever the four flags say, except one that step 1 sends straight to step 7. Helm lists each default in its next status message. A held default also shows in `harness status` and in the digest.
 - A P0 or P1 question, or a P2/P3 one in a module not yet swept, on the never-default list below is still shown, but it waits for the owner, however long that takes.
 
 ## Loop and default policy
@@ -126,7 +126,7 @@ A question that blocks a Helm phase (`phase-0`…`phase-4`) is settled only by t
   - `harness decide <m> --decided-by "default:recommended (no owner answer; asked <UTC time shown>; loop policy)" --provenance observed --category <c> --question <Q-id> --statement "<the recommendation>" --source "Helm chat; asked_at <UTC time shown>" --why "<why>" --bottom-line "…"`
   - `harness answer <Q-id> --decision <D-id> --answer "<the recommendation>" --answered-by "default:recommended (no owner answer; asked <UTC time shown>; loop policy)" --why "<why>"`
   - That exact string, never `human:<owner>`.
-- **P2/P3 default, no wait, before escalation.** Every P2 or P3 question gets the asking lead's recommendation at once as a `pending-review` default D-CTO, before per-question step 7 and whatever the four flags say. Helm does not show it first and does not wait 4 hours. The lead keeps working. P0 and P1 keep the 4-hour rule above. The commands are in per-question step 1a.
+- **P2/P3 default, no wait, before escalation.** Every P2 or P3 question gets the asking lead's recommendation at once as a `pending-review` default D-CTO, before per-question step 7 and whatever the four flags say, except one that step 1 sends straight to step 7. Helm does not show it first and does not wait 4 hours. The lead keeps working. P0 and P1 keep the 4-hour rule above. The commands are in per-question step 1a.
   - Precondition, per module <m>: Helm and the <m> lead have swept out the questions for iterations not yet started. The marker is one evidence record (STANDARD §6.12): `harness evidence <m> --criterion "sweep: P2/P3 questions for iterations not yet started" --checker "Helm with the <m> lead" --artifact-rev <memory HEAD> --result pass --ref "<list or file naming each swept question id and what was done with it>" --why "<why>" --bottom-line "…"`. The CLI refuses the default without a `pass` record with exactly that criterion in the question's module. Then the 4-hour rule still applies in <m>. A sweep of a module such as billing needs that module's lead present.
   - Author string for `--decided-by` and `--answered-by`: `"default:recommended (P2/P3 rule; not shown first)"`. That exact string, never `human:<owner>`. The statement is the team's recommendation quoted from the question file; the CLI does not compare the text, so quote it exactly.
   - Unfenced question: the answer goes out at once as `<Q-id>.answered.md`, and the team acts on it. The D-CTO stays `pending-review` until the owner's digest verdict.
@@ -219,8 +219,8 @@ A lead records what the owner decides in its own chat itself (ENTRY.md). This st
 | `decide` for a default before checking the never-default list | Check first; the CLI refuses a default on a never-default question at `decide` and at `answer`, so a late check only wastes a call |
 | Defaulting an escalation or a verdict | Never; keep it open and show it again |
 | `--answered-by human:<owner>` on a default | The exact default string |
-| Showing a P2/P3 question and waiting 4 hours | After the sweep, step 1a records the default at once |
-| Escalating a P2/P3 question before the default | Step 1a first; `escalate` is refused on a held default |
+| Showing a P2/P3 question and waiting 4 hours | After the sweep, step 1a records the default at once, except one that step 1 sends straight to step 7 |
+| Escalating a P2/P3 question before the default | Step 1a first, except one that step 1 sends straight to step 7; `escalate` is refused on a held default |
 | Acting on a held default before the owner's ok | Held means wait: the team has `<Q-id>.held.md` only; `ok` in the digest releases it |
 | The P2/P3 default on a P0 or P1 question | Never; the CLI refuses it |
 | Treating a Helm answer as settling a Helm-phase question | It is held `partial` until the owner answers |

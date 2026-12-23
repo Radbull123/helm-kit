@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.8.0 |
+| Version | 1.9.0 |
 | Status | installed |
 | Install path | `<project>/harness/core/skills/helm-ritual/SKILL.md` (linked from `<project>/.claude/skills/helm-ritual`; `<project>` is the project root, the folder that holds `harness/` and `.harness/`) |
 | Owner | Helm (helm module) |
@@ -21,3 +21,4 @@
 | 1.6.1 | 2026-12-23 | REL-114 (helm-kit's D-T-0296): the loop policy says what a scheduled job is for: one check at a set time, never a second timer of the loop. |
 | 1.7.0 | 2026-12-23 | REL-113: intake runs on the login of the project's first Claude profile, so start step 7 says that `get_usage` tells its limits only when Helm's session runs on that profile. |
 | 1.8.0 | 2026-12-22 | REL-090 (helm-kit's D-T-0273): `harness answer` on a question that proposes checklist items ends with `--approve-items`, its decision names each approved item and has the question's category and zone, and no default answers it. Step 4a echoes a `checklist` commit. |
+| 1.9.0 | 2026-12-24 | REL-087 (helm-kit's D-T-0226): `access` and `delete` alone no longer keep a question with the owner, so step 1 reads what a claimed question asks to do and escalates an untagged one on real deletion or access, before any default. |
