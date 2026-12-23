@@ -169,7 +169,7 @@ FENCED = '# Fenced\n\nHow a brief is written:\n\n```markdown\n## <a id="BIL-001"
             id="a feature's file that does not exist",
         ),
         pytest.param(
-            pointed_memory("modules/billing/domain/other.md#BIL-001", None, "other.md", "# Other notes\n"),
+            pointed_memory("modules/billing/domain/other.md#BIL-001", None, "other.md", '# Other notes\n\n## <a id="BIL-0010"></a>Another\n'),
             ("BIL-001", "other.md", '<a id="BIL-001"></a>'), None, id="a feature's anchor missing from its file",
         ),
         pytest.param(
