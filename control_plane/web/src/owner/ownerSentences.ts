@@ -25,7 +25,6 @@ const LOGIN_NO_ANSWER_LINE = 'The Control Plane did not answer, so nothing is kn
 export const NO_ANSWER_HEADING = 'Outcome unknown';
 export const NO_ANSWER_BOX_LABEL = 'What you sent';
 const HTTP_SERVER_ERROR_FIRST = 500;
-export const WORDS_MAX_LENGTH = 2000;  // owner/forms.py's MAX_WORDS, the limit of any words the owner sends
 
 /** A write that got no answer, or a crash no gate named, may have landed: only a refusal that names its reason proves nothing was written. */
 export function leavesOutcomeUnknown(problem: ApiProblem): boolean {

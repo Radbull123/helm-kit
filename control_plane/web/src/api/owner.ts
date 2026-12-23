@@ -1,6 +1,5 @@
 // The owner's calls: the access read and the owner-session read as resources, and the owner POSTs, each a urlencoded form sent
 // same-origin and settled to one reply or one problem.
-import { WORDS_MAX_LENGTH } from '../owner/ownerSentences';
 import { api, settle, type ReplyResult } from './client';
 import type { Resource } from './resources';
 import type { components } from './types.gen';
@@ -32,6 +31,7 @@ export function isFeatureStatus(status: string | null): status is FeatureStatus 
 
 // With this type openapi-fetch's default body serializer writes URLSearchParams, the form the server's strict reader takes.
 export const FORM_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded' } as const;
+export const WORDS_MAX_LENGTH = 2000;  // owner/forms.py's MAX_WORDS, the limit of any words the owner sends
 const FORM_MAX_BYTES = 8192;  // owner/transport.py's MAX_BODY_BYTES, the limit of a preview, a write and a change
 const TURN_ID_BYTES = 16;
 /** One key for the login's state, so an unlock or a lock puts its reply where every part reads it. */
