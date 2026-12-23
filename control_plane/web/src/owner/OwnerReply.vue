@@ -16,10 +16,12 @@ import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
 import { FRAME_PROBLEM_SENTENCE, unlessFrameSays } from '../frameProblem';
 import { UNLOCK_PATH, WAITING_PATH } from '../paths';
+import { NO_PR_LINKS, type PrLinking } from '../record/recordParts';
+import type { SourcedText } from '../record/teamPick';
+import TeamPick from '../record/TeamPick.vue';
 import { OWNER_LINK_LOOK, PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from './ownerLooks';
 import {
-  ANSWER_WORDS, bindingLine, CHOICE_LABELS, CLOSED_LINES, isCliRefusal, NO_RECOMMENDATION_LINE, OWN_WORDS_BUTTON, OWN_WORDS_LABEL, readOnlyLine, refusalSentence, replyOutcome,
-  VERDICT_WORDS, type ReplyOutcome,
+  ANSWER_WORDS, CHOICE_LABELS, CLOSED_LINES, isCliRefusal, OWN_WORDS_BUTTON, OWN_WORDS_LABEL, readOnlyLine, refusalSentence, replyOutcome, VERDICT_WORDS, type ReplyOutcome,
 } from './ownerSentences';
 import {
   actionFields, previewRows, replyOffer, resultRows, shownRows, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice,
@@ -40,7 +42,11 @@ type Step =
 
 // decidable: whether to say why there is no form while the server cannot be asked; nextLink: whether an outcome links the Waiting list.
 // compact: a digest card's form, with the three verdict buttons in place of the compose boxes and their heading.
-const props = withDefaults(defineProps<{ id: string; decidable: boolean; nextLink?: boolean; compact?: boolean }>(), { nextLink: true });
+// pick, options, escalatedAs: the team's pick, the options and the open escalation, as the page's own read holds them; while the form is
+// offered the target read goes before them, so the text shown and the tag sent come from one reply.
+const props = withDefaults(defineProps<{
+  id: string; decidable: boolean; nextLink?: boolean; compact?: boolean; pick?: SourcedText | null; options?: SourcedText | null; escalatedAs?: string | null; linking?: PrLinking;
+}>(), { nextLink: true, pick: null, options: null, escalatedAs: null, linking: () => NO_PR_LINKS });
 // sent: the form holds the owner's words or is about to hold what became of a reply, so the page keeps this record shown whatever its
 // next reads say; settled: the write landed, or may have, in part or whole.
 const emit = defineEmits<{ sent: []; settled: [] }>();
@@ -84,6 +90,18 @@ watch(() => ownWords.value.trim() !== '', (typed) => {
 // The server's target read decides whether there is a form: a refusal or a 404 leaves none; a server that is down, the last one read.
 const offered = computed(() => canWrite.value && target.value !== undefined
   && (targetProblem.value === undefined || targetProblem.value.kind === 'server-down'));
+// The record the reply binds to, worked out once: what the block shows, lists and links follows from it. With no form it is the question's
+// open escalation, whose text this page may not hold, or else the record whose text the page read.
+const bound = computed(() => {
+  const live = offered.value ? target.value : undefined;
+  const id = live?.bound_id ?? props.escalatedAs ?? props.pick?.source.id ?? props.id;
+  return {
+    text: live?.bound_text ?? (props.pick?.source.id === id ? props.pick.text : null),
+    // A letter names an option of the bound record alone; a verdict, which is on a decision, picks no letter.
+    options: (live ? live.verdict : props.pick?.source.kind === 'decision') || props.options?.source.id === id ? props.options : null,
+    escalation: !live ? props.escalatedAs : live.bound_kind === 'escalation' && id !== props.id ? id : null,
+  };
+});
 const heading = computed(() => {
   switch (step.value.name) {
     case 'compose':
@@ -159,6 +177,8 @@ function backToCompose(): void {
 </script>
 
 <template>
+  <!-- In the compose step only: the confirm step and the outcome carry the decided text in their own rows. -->
+  <TeamPick v-if="pick && step.name === 'compose'" :text="bound.text" :named="pick.source" :options="bound.options" :escalation="bound.escalation" :linking="linking" />
   <template v-if="step.name === 'sent' || offered">
     <h2 v-if="!compact || step.name !== 'compose'" ref="outcomeHeading" tabindex="-1">{{ heading }}</h2>
     <Note v-if="readProblem">{{ readProblem }}</Note>
@@ -187,13 +207,8 @@ function backToCompose(): void {
       <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
     </template>
     <template v-else-if="target && offer?.open">
-      <Box v-if="offer.approve">
-        <template #label>{{ replyWords.approveBox }}</template>
-        {{ target.bound_text }}
-        <div class="mt-3"><button type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="previewApprove">{{ CHOICE_LABELS[offer.approve] }}</button></div>
-      </Box>
-      <Note v-else>{{ NO_RECOMMENDATION_LINE }}</Note>
       <div class="mt-3 flex flex-wrap gap-2">
+        <button v-if="offer.approve" type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="previewApprove">{{ CHOICE_LABELS[offer.approve] }}</button>
         <button type="button" :class="OWN_WORDS_LOOK" :aria-expanded="writing" @click="writing = !writing">{{ OWN_WORDS_BUTTON }}</button>
       </div>
       <Box v-if="writing">
@@ -206,7 +221,6 @@ function backToCompose(): void {
         <p class="m-0 mt-3 text-[13px] text-muted">{{ replyWords.hint }}</p>
       </Box>
       <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
-      <p class="m-0 mt-1 text-[12px] text-faint">{{ bindingLine(target) }}</p>
     </template>
   </template>
   <template v-else-if="!canWrite">

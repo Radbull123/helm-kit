@@ -43,6 +43,12 @@ export function optionsIn(source: RecordReply): SourcedText | null {
   return sectionIn(source, OPTIONS_SECTION_OF_KIND[source.kind]);
 }
 
+/** The open escalation a question stands under, whose text and options are then the ones an answer binds to. */
+export function escalatedAs(record: RecordReply): string | null {
+  if (record.kind !== 'question') return null;
+  return record.related.find((item) => item.relation === 'escalations' && item.status === 'open')?.id ?? null;
+}
+
 /** The options one by one, without the list mark `harness` writes before each; the words stay as written. A text that holds a comment is
  * one row, as written: splitting it could tear the comment from its marks. */
 export function optionRows(text: string): readonly string[] {

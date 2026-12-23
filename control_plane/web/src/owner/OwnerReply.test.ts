@@ -4,11 +4,11 @@ import { computed } from 'vue';
 import type { Router } from 'vue-router';
 import type { CliResult, PreviewReply, ReplyTargetReply } from '../api/owner';
 import { problemSentence } from '../api/problems';
-import type { OwnerDecidesReply, ThreadPage, WaitingEntry } from '../api/resources';
+import type { OwnerDecidesReply, RecordReply, ThreadPage, WaitingEntry } from '../api/resources';
 import Pill from '../components/Pill.vue';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
 import { WAITING_PATH } from '../paths';
-import { reply } from '../record/replyFixtures';
+import { relatedRecord, reply } from '../record/replyFixtures';
 import RecordScreen from '../screens/RecordScreen.vue';
 import WaitingScreen from '../screens/WaitingScreen.vue';
 import { entry, record } from '../waiting/waitingFixtures';
@@ -19,7 +19,9 @@ import {
   WRITES_OFF, WRITES_ON, type ScriptedReply,
 } from './screenRuns';
 
+const AGREE = 'Agree with the team';
 const OWN_WORDS = 'Answer in my own words';
+const PICK_BLOCK = 'section[aria-label="What you decide · team\'s pick"]';
 const DECISION_ID = 'D-T-9102';
 const RECORD_PATH = `/decisions/${DECISION_ID}`;
 const SHOWN_TAG = 'rec:dd0a9124';
@@ -68,6 +70,8 @@ const NARROW_HIDDEN = 'max-wide:hidden';
 const SETTINGS = ok({ pr_url_base: null, pr_repo_name: '' });
 const DECISION = reply('decision', {}, { id: DECISION_ID, status: 'pending-review' });
 const ANSWERED_DECISION = reply('decision', {}, { id: DECISION_ID, status: 'active' });
+const PAGE_TEXT = 'Archive them some day.';  // what the page read before the text the server binds to was written
+const OLDER_DECISION = { ...DECISION, sections: [{ name: 'Decision', text: PAGE_TEXT }] };
 const LISTED = entry('decision', DECISION, { verdict: true, bound_section: 'Decision' });
 const QUESTION_ID = 'Q-billing-9101';
 const OTHER_QUESTION_ID = 'Q-billing-9106';
@@ -135,13 +139,13 @@ interface Door {
 
 const RECORD_DOOR: Door = {
   path: RECORD_PATH, open: (global) => mount(RecordScreen, { props: { collection: 'decisions', id: DECISION_ID }, global }),
-  target: TARGET, approve: 'Confirm',
+  target: TARGET, approve: AGREE,
 };
 /** The Waiting pane that holds one item. */
 const paneOf = (recordId: string): string => `section[aria-label="${recordId}"]`;
 const QUESTION_PANE = paneOf(QUESTION_ID);
 const OPENED_ITEM_DOOR: Door = {
-  path: `${WAITING_PATH}?open=${QUESTION_ID}`, open: (global) => mount(WaitingScreen, { global }), target: QUESTION_TARGET, approve: 'Approve',
+  path: `${WAITING_PATH}?open=${QUESTION_ID}`, open: (global) => mount(WaitingScreen, { global }), target: QUESTION_TARGET, approve: AGREE,
 };
 const FIRST_ITEM_DOOR: Door = { ...OPENED_ITEM_DOOR, path: WAITING_PATH };
 const MODULE_ITEM_DOOR: Door = { ...OPENED_ITEM_DOOR, path: `${WAITING_PATH}?module=billing&open=${QUESTION_ID}` };
@@ -182,7 +186,7 @@ test.each<[string, string, ScriptedReply, string]>([
 
 test.each<[string, string, (form: VueWrapper) => Promise<void>]>([
   ['its preview', PREVIEWS, async (form) => {
-    await (await vi.waitFor(() => buttonNamed(form, 'Confirm'))).trigger('click');
+    await (await vi.waitFor(() => buttonNamed(form, AGREE))).trigger('click');
   }],
   ['its target read', TARGET_READ, async () => undefined],
 ])('ownerReply__when_%s_is_refused_because_the_login_ended__then_the_form_reads_the_login_again_and_says_it_is_locked', async (_case, refusedRoute, act) => {
@@ -204,7 +208,7 @@ test('ownerReply__when_the_write_is_refused_because_the_login_ended__then_the_fo
   const sent = scriptApi(scripted);
   const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
   const form = mount(OwnerReply, { props: FORM_PROPS, global });
-  await confirmThrough(form, 'Confirm');
+  await confirmThrough(form, AGREE);
 
   await buttonNamed(form, 'Record it').trigger('click');
 
@@ -229,7 +233,7 @@ test.each<[string, ScriptedReply, string, string, string, string, readonly strin
   const sent = scriptApi(replies(PREVIEWED, answer));
   const { router, global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
   const form = mount(OwnerReply, { props: { ...FORM_PROPS, nextLink: false }, global, attachTo: document.body });
-  await confirmThrough(form, 'Confirm');
+  await confirmThrough(form, AGREE);
   const confirmStep = inSight(form);
   const recordIt = buttonNamed(form, 'Record it');
   const focused = vi.spyOn(HTMLHeadingElement.prototype, 'focus');
@@ -253,10 +257,10 @@ test.each<[string, ScriptedReply, string, string, string, string, readonly strin
 
 test.each<[string, Door, Readonly<Record<string, ScriptedReply>>, (page: VueWrapper, router: Router) => Promise<unknown>, string]>([
   ['a record page is given another record', RECORD_DOOR, { [DECISION_READ]: ok(OTHER_DECISION), [TARGET_READ]: OTHER_DECISION_TARGET },
-    (page) => page.setProps({ collection: 'decisions', id: OTHER_DECISION_ID }), OTHER_DECISION_ID],
+    (page) => page.setProps({ collection: 'decisions', id: OTHER_DECISION_ID }), 'Send reminders weekly.'],
   ['the Waiting screen opens the next item', OPENED_ITEM_DOOR, { [TARGET_READ]: OTHER_QUESTION_TARGET },
-    (_page, router) => router.push(`${WAITING_PATH}?open=${OTHER_QUESTION_ID}`), OTHER_QUESTION_ID],
-])('ownerReply__when_%s_during_a_confirm__then_the_confirm_and_its_token_are_dropped', async (_case, door, nextReplies, moveOn, nextId) => {
+    (_page, router) => router.push(`${WAITING_PATH}?open=${OTHER_QUESTION_ID}`), 'Sign them by hand.'],
+])('ownerReply__when_%s_during_a_confirm__then_the_confirm_and_its_token_are_dropped', async (_case, door, nextReplies, moveOn, nextText) => {
   const scripted = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: door.target };
   const sent = scriptApi(scripted);
   const { router, global } = await screenSetup(door.path, OWNER_PLACE);
@@ -266,7 +270,8 @@ test.each<[string, Door, Readonly<Record<string, ScriptedReply>>, (page: VueWrap
 
   await moveOn(page, router);
 
-  await vi.waitFor(() => expect(page.text()).toContain(`text of ${nextId}`));  // the next record's own compose step
+  await vi.waitFor(() => expect(page.text()).toContain(nextText));
+  await vi.waitFor(() => buttonNamed(page, AGREE));  // the next record's own compose step
   expect([page.findAll('button').some((button) => button.text() === 'Record it'), sentTo(sent, WRITES)]).toEqual([false, []]);
 });
 
@@ -361,11 +366,12 @@ test('ownerReply__when_a_locked_record_page_is_given_a_record_whose_decides_read
 });
 
 // Writes off is the edge of "access not unlocked" a cached session hides; a lock reaches its line through a refused read, tested above.
-test.each<[string, readonly ScriptedReply[], string, readonly string[]]>([
-  ['stays ended', [WRITES_OFF], '~/project/.env', []],
-  ['comes back', [WRITES_OFF, WRITES_ON], 'This decision waits for your approval', ['Confirm', OWN_WORDS]],  // the compose step, not the old confirm
-])('ownerReply__when_owner_access_ends_during_a_confirm_and_%s__then_no_write_it_is_left_from_that_confirm', async (_case, accessReads, says, buttonsLeft) => {
-  const scripted = replies(PREVIEWED, WRITTEN);
+// decided: what the block shows then, the page's own text once no tag binds the other.
+test.each<[string, readonly ScriptedReply[], string, readonly string[], string]>([
+  ['stays ended', [WRITES_OFF], '~/project/.env', [], PAGE_TEXT],
+  ['comes back', [WRITES_OFF, WRITES_ON], 'Your verdict', [AGREE, OWN_WORDS], 'Archive after a year.'],  // the compose step, not the old confirm
+])('ownerReply__when_owner_access_ends_during_a_confirm_and_%s__then_no_write_it_is_left_from_that_confirm', async (_case, accessReads, says, buttonsLeft, decided) => {
+  const scripted: Record<string, ScriptedReply> = { ...replies(PREVIEWED, WRITTEN), [DECISION_READ]: ok(OLDER_DECISION) };
   const sent = scriptApi(scripted);
   const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
   const page = RECORD_DOOR.open(global);
@@ -378,7 +384,8 @@ test.each<[string, readonly ScriptedReply[], string, readonly string[]]>([
   }
 
   await vi.waitFor(() => expect(page.text()).toContain(says));
-  expect([page.findComponent(OwnerReply).findAll('button').map((button) => button.text()), sentTo(sent, WRITES)]).toEqual([buttonsLeft, []]);
+  expect([page.findComponent(OwnerReply).findAll('button').map((button) => button.text()), sentTo(sent, WRITES), page.get(PICK_BLOCK).text()])
+    .toEqual([buttonsLeft, [], `What you decide · team's pick${decided}`]);
 });
 
 test('ownerReply__when_owner_access_ends_while_a_preview_is_in_flight_and_comes_back__then_no_write_it_is_left_from_that_preview', async () => {
@@ -398,9 +405,9 @@ test('ownerReply__when_owner_access_ends_while_a_preview_is_in_flight_and_comes_
   await queryClient.invalidateQueries();
   await flushPromises();
 
-  await vi.waitFor(() => expect(page.text()).toContain('This decision waits for your approval'));
+  await vi.waitFor(() => expect(page.text()).toContain('Your verdict'));
   expect([page.findComponent(OwnerReply).findAll('button').map((button) => button.text()), sentTo(sent, PREVIEWS).length, sentTo(sent, WRITES)])
-    .toEqual([['Confirm', OWN_WORDS], 1, []]);
+    .toEqual([[AGREE, OWN_WORDS], 1, []]);
 });
 
 // The frame says the same sentence when its own reads find the server down, so the form leaves it out then.
@@ -413,7 +420,7 @@ test.each<[string, string | undefined, boolean]>([
   const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
   const framed = { ...global, provide: { ...global.provide, [FRAME_PROBLEM_SENTENCE as symbol]: computed(() => frameSays) } };
   const form = mount(OwnerReply, { props: FORM_PROPS, global: framed });
-  await confirmThrough(form, 'Confirm');
+  await confirmThrough(form, AGREE);
   scripted[TARGET_READ] = NO_ANSWER;
 
   await queryClient.invalidateQueries();
@@ -460,7 +467,7 @@ test('ownerReply__when_the_owner_works_elsewhere_while_his_reply_is_written__the
   const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
   const form = mount(OwnerReply, { props: FORM_PROPS, global, attachTo: document.body });
   const elsewhere = mount(OwnerReply, { props: { ...FORM_PROPS, id: OTHER_DECISION_ID }, global, attachTo: document.body });
-  await confirmThrough(form, 'Confirm');
+  await confirmThrough(form, AGREE);
   await press(form, 'Record it');
   await (await vi.waitFor(() => buttonNamed(elsewhere, OWN_WORDS))).trigger('click');
   elsewhere.get('textarea').element.focus();
@@ -578,7 +585,7 @@ test.each<[string, Door, readonly string[], string, string, string]>([
   ['a record page', RECORD_DOOR, [OWN_WORDS], WORDS, 'Reject with these words', 'D-T-9102 is active'],
   ['a digest card', CARD_DOOR, [NO], WORDS, 'Preview', 'D-T-9102 is active'],
   ['a Waiting item', OPENED_ITEM_DOOR, [OWN_WORDS], WORDS, 'Answer and close', `${QUESTION_ID} is already answered`],
-  ['a record page with nothing typed', RECORD_DOOR, [], '', 'Confirm', 'D-T-9102 is active'],
+  ['a record page with nothing typed', RECORD_DOOR, [], '', AGREE, 'D-T-9102 is active'],
 ])('ownerReply__when_a_preview_on_%s_is_refused_and_its_record_is_then_not_found__then_the_reason_and_the_typed_words_stay_without_the_form', async (_case, door, opening, typed, send, reason) => {
   const scripted = { ...replies(refusedFor(409, 'cli', reason), WRITTEN), [TARGET_READ]: door.target };
   scriptApi(scripted);
@@ -593,7 +600,9 @@ test.each<[string, Door, readonly string[], string, string, string]>([
   await press(page, send);
 
   await vi.waitFor(() => expect(form.findAll('button')).toHaveLength(0));
-  expect([form.text(), form.find('textarea').exists()]).toEqual([`${reason}. Nothing was written.${typed === '' ? '' : `What you typed${typed}`}`, false]);
+  const block = form.find(PICK_BLOCK);
+  const underBlock = form.text().slice(block.exists() ? block.text().length : 0);
+  expect([underBlock, form.find('textarea').exists()]).toEqual([`${reason}. Nothing was written.${typed === '' ? '' : `What you typed${typed}`}`, false]);
 });
 
 test('ownerReply__when_the_owner_answers_in_his_own_words__then_the_box_opens_on_the_press_and_keeps_them', async () => {
@@ -644,4 +653,71 @@ test('waitingScreen__when_a_re_read_drops_the_item_the_owner_is_typing_on__then_
 
   expect([page.find(`#r-${QUESTION_ID}`).exists(), page.find(QUESTION_PANE).exists(), page.find('textarea').exists() && page.get('textarea').element.value])
     .toEqual([false, true, WORDS]);
+});
+
+const WITH_OPTIONS = record('question', QUESTION_ID, 'billing', null,
+  { Question: 'May we?', 'Options the team sees': '- A. Post them.\n- B. Email them.', 'What the team would do': 'Send them by email.' });
+
+test('ownerReply__when_the_bound_text_is_not_the_one_the_page_read__then_the_block_shows_all_of_the_bound_one_under_the_options_and_he_agrees_with_its_tag', async () => {
+  const sent = scriptApi({ ...replies(PREVIEWED, WRITTEN), [QUESTION_READ]: ok(WITH_OPTIONS), [TARGET_READ]: questionTarget(QUESTION_ID, '- Sending => by email\nThe post takes a week.', SHOWN_TAG) });
+  const { global } = await screenSetup(`/questions/${QUESTION_ID}`, OWNER_PLACE);
+  const page = mount(RecordScreen, { props: { collection: 'questions', id: QUESTION_ID }, global });
+  await vi.waitFor(() => buttonNamed(page, AGREE));
+  const shown = page.get(PICK_BLOCK).findAll('li, p').map((part) => part.text());
+
+  await press(page, AGREE);
+
+  expect([shown, sentTo(sent, PREVIEWS)]).toEqual([['A. Post them.', 'B. Email them.', 'Sendingby email', "team's pickThe post takes a week."],
+    [{ kind: 'answer', question_id: QUESTION_ID, mode: 'approve', rec_tag: SHOWN_TAG, csrf: CSRF }]]);
+});
+
+test('ownerReply__when_the_team_gave_no_recommendation__then_the_block_says_so_and_only_his_own_words_are_offered', async () => {
+  scriptApi({ ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: ok({ ...(TARGET.body as ReplyTargetReply), bound_text: 'none.', recommends: false }) });
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const page = RECORD_DOOR.open(global);
+
+  await vi.waitFor(() => buttonNamed(page, OWN_WORDS));
+
+  const form = page.getComponent(OwnerReply);
+  expect([form.get(PICK_BLOCK).text(), form.findAll('button').map((button) => button.text())])
+    .toEqual(["What you decide · team's pickThe team gave no recommendation.", [OWN_WORDS]]);
+});
+
+test('ownerReply__when_the_owner_confirms__then_the_sentence_he_decides_on_stands_in_the_form_once', async () => {
+  scriptApi(replies(PREVIEWED, WRITTEN));
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const page = RECORD_DOOR.open(global);
+
+  await confirmThrough(page, AGREE);
+
+  expect(page.getComponent(OwnerReply).text().split('Archive after a year.')).toHaveLength(2);
+});
+
+const ESCALATION_ID = 'E-9001';
+const ESCALATION_TARGET = ok({ type: 'escalation', id: QUESTION_ID, bound_id: ESCALATION_ID, bound_kind: 'escalation', bound_section: 'Recommendation',
+  bound_text: 'Use the reserve.', rec_tag: 'rec:5c7d9e1f', digest_day: null, recommends: true, verdict: false } satisfies ReplyTargetReply);
+const ESCALATED = reply('question', {}, { ...QUESTION_ENTRY.record, related: [{ ...relatedRecord('escalations', ESCALATION_ID, null), kind: 'escalation', status: 'open' }] });
+
+async function openQuestion(record: RecordReply, session: ScriptedReply, target: ScriptedReply, sign: string): Promise<VueWrapper> {
+  scriptApi({ ...replies(PREVIEWED, WRITTEN), [SESSION_READ]: session, [TARGET_READ]: target, [QUESTION_READ]: ok(record) });
+  const { global } = await screenSetup(`/questions/${QUESTION_ID}`, OWNER_PLACE);
+  const page = mount(RecordScreen, { props: { collection: 'questions', id: QUESTION_ID }, global });
+  await vi.waitFor(() => expect(page.text()).toContain(sign));
+  return page;
+}
+
+test.each<[string, RecordReply, ScriptedReply, ScriptedReply, string, readonly string[]]>([
+  ['the page knows the escalation and is locked', ESCALATED, LOCKED, ESCALATION_TARGET, 'Locked.', ['/escalations/E-9001']],
+  ['the page was read before the escalation', QUESTION_ENTRY.record, UNLOCKED, ESCALATION_TARGET, AGREE, ['/escalations/E-9001']],
+  ['the page was read before the escalation closed', ESCALATED, UNLOCKED, QUESTION_TARGET, AGREE, []],
+])('ownerReply__when_%s__then_the_block_links_the_escalation_only_while_the_question_stands_under_it', async (_case, record, session, target, sign, links) => {
+  const page = await openQuestion(record, session, target, sign);
+
+  expect(page.get(PICK_BLOCK).findAll('a').map((link) => link.attributes('href'))).toEqual(links);
+});
+
+test('ownerReply__when_the_page_of_an_escalated_question_is_locked__then_it_does_not_show_the_question_s_own_pick_as_what_he_decides', async () => {
+  const page = await openQuestion(ESCALATED, LOCKED, ESCALATION_TARGET, 'Locked.');
+
+  expect(page.get(PICK_BLOCK).text()).toBe("What you decide · team's pickThis question is escalated as E-9001.");
 });
