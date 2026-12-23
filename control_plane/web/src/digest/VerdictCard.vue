@@ -26,7 +26,6 @@ const source = computed(() => {
     </div>
     <p v-if="decision.line !== title" class="m-0">{{ decision.line }}</p>
     <div :class="[MONO_LOOK, 'text-muted']">{{ source }}</div>
-    <OwnerReply :id="decision.id" compact decidable :next-link="false" @sent="emit('sent')" @written="emit('settled')"
-      @unanswered="emit('settled')" />
+    <OwnerReply :id="decision.id" compact decidable :next-link="false" @sent="emit('sent')" @settled="emit('settled')" />
   </article>
 </template>

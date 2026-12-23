@@ -70,6 +70,8 @@ export const CELL_LOOKS = { id: 'whitespace-nowrap', num: 'whitespace-nowrap tex
 export const BOX_LOOK = 'mt-3 rounded-xl border border-line bg-card';
 /** A count beside a heading. */
 export const HEADING_COUNT_LOOK = 'ml-1.5 font-normal text-muted';
+// Facts whose names are long sentences: in a narrow window each name stands over its value, which the name would otherwise squeeze.
+export const STACKED_WHEN_NARROW_LOOK = 'max-wide:grid-cols-1 max-wide:gap-y-0.5 max-wide:[&>dt~dt]:mt-2';
 /** A record's section heading (`.sec h3`). */
 export const SECTION_HEADING_LOOK = 'mt-5 mb-[5px] text-[11px] font-semibold uppercase tracking-[.06em] text-faint';
 

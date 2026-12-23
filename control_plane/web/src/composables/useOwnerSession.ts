@@ -24,8 +24,8 @@ export interface OwnerSessionState {
   readonly canWrite: ComputedRef<boolean>;
   readonly ownerOrigin: string;
   readonly adopt: (reply: OwnerSessionReply) => void;
-  /** A refusal that says the login or its token is gone makes every part read the login again; one by harness owner, the target replied to. */
-  readonly noteRefusal: (problem: ApiProblem, repliedTo?: readonly unknown[]) => void;
+  /** A refusal that says the login or its token is gone makes every part read the login again. */
+  readonly noteRefusal: (problem: ApiProblem) => void;
 }
 
 export function useOwnerSession(): OwnerSessionState {
@@ -45,9 +45,8 @@ export function useOwnerSession(): OwnerSessionState {
     adopt: (reply) => {
       queryClient.setQueryData(OWNER_SESSION_KEY, reply);
     },
-    noteRefusal: (problem, repliedTo) => {
+    noteRefusal: (problem) => {
       if (saysLoginGone(problem)) void queryClient.invalidateQueries({ queryKey: OWNER_SESSION_KEY });
-      if (problem.kind === 'refused' && problem.reason === 'cli' && repliedTo !== undefined) void queryClient.invalidateQueries({ queryKey: repliedTo });
     },
   };
 }

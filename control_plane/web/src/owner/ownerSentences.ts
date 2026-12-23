@@ -18,17 +18,27 @@ export const CODE_EXAMPLE = '7R2K-9DPA-M4QX-H1TB';
 const SPENT_CODE_LINE = 'This code was used or has expired: run harness web unlock again.';
 const RELOAD_LINE = 'The Control Plane could not read this request. Reload the page and try again.';
 const NOTHING_WRITTEN_LINE = 'Nothing was written.';
-// How the CLI's reason says its commit may have landed (git failed after the memory's head moved); such a reason is shown as it is.
+// How the CLI's reason says its commit may have landed (git failed after the memory's head moved).
 const MAY_BE_WRITTEN_MARK = 'may be written';
+// Reasons that already say what became of the write, or that nobody can know it: the page adds no claim of its own to them.
+const SAYS_WHAT_BECAME = [MAY_BE_WRITTEN_MARK, 'nothing was written', 'nothing is known', 'did not finish in time'];
+// How the CLI says that the text the owner replies to is not the one his page showed. Its own words name two tags and ask for a reload,
+// which would drop what he typed.
+const TEXT_CHANGED_MARK = 'changed after the page showed it: you saw';
+const TEXT_CHANGED_LINE = 'The text you reply to changed after this page was opened, so nothing was written. '
+  + 'Send your reply again: you see the new text before anything is recorded.';
 export const NO_ANSWER_LINE = "The Control Plane did not answer, so nothing is known about this attempt. Open this item's page to see its state.";
 const LOGIN_NO_ANSWER_LINE = 'The Control Plane did not answer, so nothing is known about this attempt. Reload the page to see whether you are unlocked.';
-export const NO_ANSWER_HEADING = 'Outcome unknown';
-export const NO_ANSWER_BOX_LABEL = 'What you sent';
 const HTTP_SERVER_ERROR_FIRST = 500;
 
 /** A write that got no answer, or a crash no gate named, may have landed: only a refusal that names its reason proves nothing was written. */
 export function leavesOutcomeUnknown(problem: ApiProblem): boolean {
   return problem.kind === 'server-down' || (problem.kind === 'refused' && problem.reason === undefined && problem.status >= HTTP_SERVER_ERROR_FIRST);
+}
+
+/** harness owner's own refusal: it read memory and found the reply no longer fits, or could not run. */
+export function isCliRefusal(problem: ApiProblem): boolean {
+  return problem.kind === 'refused' && problem.reason === 'cli';
 }
 
 function gateSentences(ownerOrigin: string): Readonly<Record<GateReason, string>> {
@@ -43,7 +53,7 @@ function gateSentences(ownerOrigin: string): Readonly<Record<GateReason, string>
     'too large': 'That is more than the Control Plane takes at once. Shorten your words and try again.',
     session: 'Your owner login has ended. Unlock again to go on.',
     form: 'The Control Plane could not read this form. Reload the page and try again.',
-    csrf: "This page's owner token is out of date. Reload the page and try again.",
+    csrf: 'You unlocked again after this page was opened, so this was refused. Try again; you do not need to reload.',
     confirm: 'This confirmation does not match the preview, or is older than 10 minutes. Preview again.',
     'confirm spent': "This confirmation was already used. Open this item's page to see its state.",
     malformed: `That is not an unlock code. A code has 16 letters and digits in four groups, like ${CODE_EXAMPLE}.`,
@@ -54,14 +64,17 @@ function gateSentences(ownerOrigin: string): Readonly<Record<GateReason, string>
   };
 }
 
+function cliSentence(reason: string): string {
+  if (reason.includes(TEXT_CHANGED_MARK)) return TEXT_CHANGED_LINE;
+  const sentence = reason === '' || /[.!?]$/.test(reason) ? reason : `${reason}.`;
+  return SAYS_WHAT_BECAME.some((mark) => reason.includes(mark)) ? sentence : `${sentence} ${NOTHING_WRITTEN_LINE}`.trim();
+}
+
 // Owner actions are POSTs and are never retried: with no answer nothing is known, so the sentence says where to look.
 export function refusalSentence(problem: ApiProblem, ownerOrigin: string): string {
   if (problem.kind === 'server-down') return NO_ANSWER_LINE;
   if (problem.kind !== 'refused' || problem.reason === undefined) return problemSentence(problem);
-  if (problem.reason === 'cli') {
-    const detail = problem.detail ?? '';
-    return detail.includes(MAY_BE_WRITTEN_MARK) ? detail : `${detail} ${NOTHING_WRITTEN_LINE}`.trim();
-  }
+  if (problem.reason === 'cli') return cliSentence(problem.detail ?? '');
   if (CHAT_REASON_SET.has(problem.reason)) return problem.detail ?? problemSentence(problem);
   const sentences: Readonly<Record<string, string>> = gateSentences(ownerOrigin);
   const known = Object.hasOwn(sentences, problem.reason) ? sentences[problem.reason] : undefined;
@@ -97,8 +110,9 @@ export const ANSWER_WORDS: ReplyWords = {
   hint: `Answer closes the question with your words as your decision. A note goes to the team and the question stays open. ${CONFIRM_NEXT}`,
 };
 export const VERDICT_WORDS: ReplyWords = {
-  heading: 'Your verdict', approveBox: 'This decision waits for your approval', ownLabel: 'Not right? Say what holds instead, or what is unclear',
-  hint: `Reject replaces this decision with your words. Clarify sends it back and keeps it pending. ${CONFIRM_NEXT}`,
+  heading: 'Your verdict', approveBox: 'This decision waits for your approval', ownLabel: 'Not right? Say what holds instead, or the narrower rule',
+  hint: 'Reject: your words become the decision, and this one is revoked. Ask to clarify: your words become a new, narrower decision that '
+    + `replaces this one; it is not a question to the team. ${CONFIRM_NEXT}`,
 };
 export const CHOICE_LABELS: Readonly<Record<ReplyChoice, string>> = {
   approve: 'Approve', ok: 'Confirm', answer: 'Answer and close', partial: 'Send as note, keep open', no: 'Reject with these words', clarify: 'Ask to clarify',
@@ -108,7 +122,6 @@ export const CLOSED_LINES: Readonly<Record<ClosedReason, string>> = {
   'not-open': "Not open yet. A verdict becomes possible when Helm's next daily digest lists this decision.",
 };
 export const NO_RECOMMENDATION_LINE = 'The team gave no recommendation, so there is nothing to approve.';
-export const STOPPED_LINE = "Part of this was written. Open this item's page and preview it again; the write finishes the missing steps. Tell Helm.";
 
 export function bindingLine(target: ReplyTargetReply): string {
   const digest = target.digest_day === null ? '' : ` Digest ${target.digest_day}.`;
@@ -164,4 +177,43 @@ export function commentLine(reply: ReplyResult<CliResult>, ownerOrigin: string):
   if (outcome === 'written') return 'Your comment is written.';
   if (reply.ok || outcome === 'unknown') return 'This comment may have been written: look for it above. Sending it again unchanged does not write it twice.';
   return outcome === 'busy' ? BUSY_LINE : refusalSentence(reply.problem, ownerOrigin);
+}
+
+const RECORDED_LINES: Readonly<Record<ReplyChoice, string>> = {
+  approve: 'Your answer is recorded, and the question is closed.',
+  answer: 'Your answer is recorded, and the question is closed.',
+  partial: 'Your note is recorded, and the question stays open.',
+  ok: 'Your verdict is recorded: the decision is now in force.',
+  no: 'Your verdict is recorded: your words are the new decision, and the old one is revoked.',
+  clarify: 'Your verdict is recorded: your words are the new, narrower decision, and it replaces the old one.',
+};
+const DECISION_ONLY_LINE = 'Your answer is recorded as a decision, but the question is still open, because the last step failed. '
+  + 'Do not answer it again: tell Helm when you next talk to it.';
+const CLAIM_ONLY_LINE = 'Your reply is not recorded. The write stopped after its first step, which only marked the question as taken. Preview it again to send it.';
+const NO_RESULT_LINE = 'The command ended without an answer, so it is not known whether this was recorded. This page now shows what memory holds. '
+  + 'If the item still waits for you, do not answer it again: tell Helm when you next talk to it.';
+// The CLI's steps that write a decision: an answer's own, and a verdict, whose record is the decision that now holds.
+const DECIDING_STEPS: ReadonlySet<string> = new Set(['decide', 'verdict']);
+
+/** What the page says of a confirmed reply, whatever became of it. */
+export interface ReplyOutcome {
+  readonly heading: 'Recorded' | 'Not finished' | 'Outcome unknown' | 'Not written';
+  readonly sentence: string;
+  /** The decision the reply made or settled, to link. */
+  readonly decision?: string;
+  /** Nothing the owner said was kept, so he may send it again. */
+  readonly again: boolean;
+}
+
+/** The steps the CLI wrote tell a stopped write's three cases apart: its decision, only the claim, or nothing known. */
+export function replyOutcome(choice: ReplyChoice, reply: ReplyResult<CliResult>, ownerOrigin: string): ReplyOutcome {
+  if (!reply.ok) {
+    const unknown = writeOutcome(reply) === 'unknown';
+    return { heading: unknown ? 'Outcome unknown' : 'Not written', sentence: failedWriteSentence(reply.problem, ownerOrigin), again: !unknown };
+  }
+  const { status, records } = reply.value;
+  const decision = records.find((record) => DECIDING_STEPS.has(record.step))?.id;
+  if (status === 'written') return { heading: 'Recorded', sentence: RECORDED_LINES[choice], decision, again: false };
+  if (records.length === 0) return { heading: 'Outcome unknown', sentence: NO_RESULT_LINE, again: false };
+  return { heading: 'Not finished', sentence: decision ? DECISION_ONLY_LINE : CLAIM_ONLY_LINE, decision, again: decision === undefined };
 }
