@@ -540,15 +540,16 @@ test.each<[string, ScriptedReply, ScriptedReply, readonly string[], readonly str
   expect(sentTo(sent, PREVIEWS)).toMatchObject([{ rec_tag: SHOWN_TAG }, { rec_tag: 'rec:98fc9c07', words: WORDS }]);
 });
 
-test('ownerReply__when_a_preview_is_refused_and_the_record_takes_no_reply_any_more__then_the_reason_stays_without_the_form', async () => {
+test.each([['a record page', false, 'Confirm'], ['a digest card', true, '✓ ok']])(
+  'ownerReply__when_a_preview_on_%s_is_refused_and_its_record_is_then_not_found__then_the_reason_stays_without_the_form', async (_case, compact, approve) => {
   const scripted = replies(refusedFor(409, 'cli', CHANGED), WRITTEN);
   scriptApi(scripted);
   const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
-  const form = mount(OwnerReply, { props: FORM_PROPS, global });
-  await vi.waitFor(() => buttonNamed(form, 'Confirm'));
+  const form = mount(OwnerReply, { props: { ...FORM_PROPS, compact }, global });
+  await vi.waitFor(() => buttonNamed(form, approve));
   scripted[TARGET_READ] = NOT_FOUND;
 
-  await press(form, 'Confirm');
+  await press(form, approve);
 
   await vi.waitFor(() => expect(form.findAll('button')).toHaveLength(0));
   expect(form.text()).toBe(`${CHANGED} Nothing was written.`);
