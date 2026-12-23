@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from harness_core.short_text import BOTTOM_LINE_RULE, fitted_short_text, short_text_problem
+from harness_core.text import BOTTOM_LINE_RULE, fitted_short_text, short_text_problem
 
 
 @pytest.mark.parametrize(

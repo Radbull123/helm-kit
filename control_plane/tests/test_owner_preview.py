@@ -16,7 +16,7 @@ from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import CliRunner
 from kit.tests.helm_kit_runs import git_lines
 
-LOCK_FILE = ".lock"  # the CLI's LOCK_FILE_NAME in src/harness_core/harness.py: every memory write flocks it
+LOCK_FILE = ".lock"  # the CLI's LOCK_FILE_NAME in src/harness_core/memory/repository.py: every memory write flocks it
 PREVIEW_LIMIT_SECONDS = 20  # bounds only a preview that waits on the lock; one that does not ends well inside it
 UNKNOWN_TAG = "rec:00000000"  # no fixture text has this tag, so the CLI refuses it and names the current one
 APPROVED = VerdictAction(kind="verdict", decision_id=VERDICT_ON, verdict="ok", rec_tag=SHOWN_TAG)
