@@ -1,6 +1,5 @@
 <script setup lang="ts">
 // One digest day as its view gives it: the file it was built into, the title, Helm's summary and four counts, then the day's parts.
-import { useQueryClient } from '@tanstack/vue-query';
 import { computed, shallowReactive } from 'vue';
 import type { DigestDayView } from '../api/resources';
 import Box from '../components/Box.vue';
@@ -15,16 +14,10 @@ const TILES = [
   { label: 'open escalations', count: 'open_escalations' },
   { label: 'PRs merged', count: 'merges' },
 ] as const;
-const queryClient = useQueryClient();
-// A sent verdict keeps its card until it is written or may have been, so a refusal is not lost with a decision settled elsewhere.
+// A sent verdict keeps its card until it is written or may have been, so a refusal is not lost with a decision settled elsewhere. The
+// form asks for the page to be read again, and the card goes with that read.
 const sentOnes = shallowReactive(new Map<string, DigestDayView['waiting'][number]>());
 const cards = computed(() => [...props.view.waiting, ...[...sentOnes.values()].filter(({ id }) => !props.view.waiting.some((decision) => decision.id === id))]);
-
-// A verdict can change the day, the day list and the top bar's count. Nothing waits for these reads, so a slow one holds no button.
-function readAgain(id: string): void {
-  sentOnes.delete(id);
-  void queryClient.invalidateQueries();
-}
 </script>
 
 <template>
@@ -42,7 +35,7 @@ function readAgain(id: string): void {
     <div class="grid gap-3.5">
       <!-- Keyed by its decision, so a card that goes leaves its step and its words to no other card. -->
       <VerdictCard v-for="decision in cards" :key="decision.id" :decision="decision" @sent="sentOnes.set(decision.id, decision)"
-        @settled="readAgain(decision.id)" />
+        @settled="sentOnes.delete(decision.id)" />
     </div>
   </section>
   <DigestReport :key="view.day" :view="view" />

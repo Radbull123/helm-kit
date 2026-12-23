@@ -29,13 +29,16 @@ const TEXT_CHANGED_LINE = 'The text you reply to changed after this page was ope
   + 'Send your reply again: you see the new text before anything is recorded.';
 export const NO_ANSWER_LINE = "The Control Plane did not answer, so nothing is known about this attempt. Open this item's page to see its state.";
 const LOGIN_NO_ANSWER_LINE = 'The Control Plane did not answer, so nothing is known about this attempt. Reload the page to see whether you are unlocked.';
-export const NO_ANSWER_HEADING = 'Outcome unknown';
-export const NO_ANSWER_BOX_LABEL = 'What you sent';
 const HTTP_SERVER_ERROR_FIRST = 500;
 
 /** A write that got no answer, or a crash no gate named, may have landed: only a refusal that names its reason proves nothing was written. */
 export function leavesOutcomeUnknown(problem: ApiProblem): boolean {
   return problem.kind === 'server-down' || (problem.kind === 'refused' && problem.reason === undefined && problem.status >= HTTP_SERVER_ERROR_FIRST);
+}
+
+/** harness owner's own refusal: it read memory and found the reply no longer fits, or could not run. */
+export function isCliRefusal(problem: ApiProblem): boolean {
+  return problem.kind === 'refused' && problem.reason === 'cli';
 }
 
 function gateSentences(ownerOrigin: string): Readonly<Record<GateReason, string>> {
@@ -119,7 +122,6 @@ export const CLOSED_LINES: Readonly<Record<ClosedReason, string>> = {
   'not-open': "Not open yet. A verdict becomes possible when Helm's next daily digest lists this decision.",
 };
 export const NO_RECOMMENDATION_LINE = 'The team gave no recommendation, so there is nothing to approve.';
-export const STOPPED_LINE = "Part of this was written. Open this item's page and preview it again; the write finishes the missing steps. Tell Helm.";
 
 export function bindingLine(target: ReplyTargetReply): string {
   const digest = target.digest_day === null ? '' : ` Digest ${target.digest_day}.`;

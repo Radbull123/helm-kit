@@ -1,12 +1,16 @@
 <script setup lang="ts">
 // The owner's reply to one record, inside the page that shows it: compose, confirm what the CLI's dry run says it will
-// write, then the outcome. The confirm token lives only in this form's state, so leaving the page drops it.
-import { computed, inject, ref, watch } from 'vue';
+// write, then the outcome in plain words, the codes under a closed Details. The confirm token lives only in this form's state, so
+// leaving the page drops it.
+import { useQueryClient } from '@tanstack/vue-query';
+import { computed, inject, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { ownerTargetResource, preview, WORDS_MAX_LENGTH, write, type CliResult } from '../api/owner';
+import { ownerTargetResource, preview, WORDS_MAX_LENGTH, write } from '../api/owner';
 import Box from '../components/Box.vue';
 import Facts from '../components/Facts.vue';
+import { FOCUS_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
+import RecordLink from '../components/RecordLink.vue';
 import TextLink from '../components/TextLink.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
@@ -14,30 +18,32 @@ import { FRAME_PROBLEM_SENTENCE, unlessFrameSays } from '../frameProblem';
 import { UNLOCK_PATH, WAITING_PATH } from '../paths';
 import { OWNER_LINK_LOOK, PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from './ownerLooks';
 import {
-  ANSWER_WORDS, bindingLine, CHOICE_LABELS, CLOSED_LINES, failedWriteSentence, leavesOutcomeUnknown, NO_ANSWER_BOX_LABEL, NO_ANSWER_HEADING, NO_RECOMMENDATION_LINE,
-  readOnlyLine, refusalSentence, STOPPED_LINE, VERDICT_WORDS,
+  ANSWER_WORDS, bindingLine, CHOICE_LABELS, CLOSED_LINES, isCliRefusal, NO_RECOMMENDATION_LINE, readOnlyLine, refusalSentence, replyOutcome, VERDICT_WORDS, type ReplyOutcome,
 } from './ownerSentences';
 import {
-  actionFields, LIST_SEPARATOR, previewRows, replyOffer, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice,
+  actionFields, previewRows, replyOffer, resultRows, shownRows, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice,
 } from './replyOffer';
 import VerdictButtons from './VerdictButtons.vue';
 
+interface ReplyRows {
+  readonly rows: readonly ConfirmRow[];
+  readonly details: readonly ConfirmRow[];
+}
+// A sent write's step is its outcome, and no read after it takes its place.
 type Step =
   | { readonly name: 'compose' }
-  | { readonly name: 'confirm'; readonly fields: ActionFields; readonly confirm: string; readonly rows: readonly ConfirmRow[] }
-  | { readonly name: 'not-written'; readonly rows: readonly ConfirmRow[] }
-  | { readonly name: 'unknown'; readonly rows: readonly ConfirmRow[] }
-  | { readonly name: 'result'; readonly result: CliResult };
+  | ({ readonly name: 'confirm'; readonly choice: ReplyChoice; readonly fields: ActionFields; readonly confirm: string } & ReplyRows)
+  | ({ readonly name: 'sent'; readonly outcome: ReplyOutcome } & ReplyRows);
 
-// A sent write's step is its outcome, and no read after it takes its place.
-const SENT_STEPS: ReadonlySet<Step['name']> = new Set<Step['name']>(['not-written', 'unknown', 'result']);
 // decidable: whether to say why there is no form while the server cannot be asked; nextLink: whether an outcome links the Waiting list.
 // compact: a digest card's form, with the three verdict buttons in place of the compose boxes and their heading.
 const props = withDefaults(defineProps<{ id: string; decidable: boolean; nextLink?: boolean; compact?: boolean }>(), { nextLink: true });
-// sent: a write is about to be posted, so the page keeps this record shown whatever its next reads say; written: all of it landed;
-// unanswered: it may have landed, in part or whole.
-const emit = defineEmits<{ sent: []; written: []; unanswered: [] }>();
+// sent: the form is about to hold what became of a reply, so the page keeps this record shown whatever its next reads say; settled: the
+// write landed, or may have, in part or whole.
+const emit = defineEmits<{ sent: []; settled: [] }>();
 const route = useRoute();
+const queryClient = useQueryClient();
+const outcomeHeading = useTemplateRef<HTMLHeadingElement>('outcomeHeading');
 const { access, session, problem: ownerReadFailure, onOwnerHost, ownerOrigin, noteRefusal, canWrite } = useOwnerSession();
 // The server is asked only on the owner host, with writes on and a live login; otherwise the state's one line stands.
 const { value: target, problem: targetProblem } = useResource(() => ownerTargetResource(props.id), canWrite);
@@ -63,7 +69,6 @@ watch(targetProblem, (problem) => {
 watch([canWrite, () => step.value.name], ([can, stepName]) => {
   if (!can && stepName === 'confirm') backToCompose();
 });
-const sent = computed(() => SENT_STEPS.has(step.value.name));
 // The server's target read decides whether there is a form: a refusal or a 404 leaves none; a server that is down, the last one read.
 const offered = computed(() => canWrite.value && target.value !== undefined
   && (targetProblem.value === undefined || targetProblem.value.kind === 'server-down'));
@@ -73,14 +78,22 @@ const heading = computed(() => {
       return replyWords.value.heading;
     case 'confirm':
       return 'Confirm';
-    case 'not-written':
-      return 'Not written';
-    case 'unknown':
-      return NO_ANSWER_HEADING;
-    case 'result':
-      return step.value.result.status === 'stopped' ? 'Stopped part-way' : 'Written';
+    case 'sent':
+      return step.value.outcome.heading;
   }
 });
+
+// Once harness owner ran, or refused because memory is not what the page shows, all of the page is read again. Nothing waits for these
+// reads, so a slow one holds no button.
+function readAgain(): void {
+  void queryClient.invalidateQueries();
+}
+
+// The button he pressed is gone, so the focus goes to the outcome's heading; it is never taken from where he works meanwhile.
+async function focusOutcome(): Promise<void> {
+  await nextTick();
+  if (document.activeElement === document.body) outcomeHeading.value?.focus({ preventScroll: true });  // and the page does not jump
+}
 
 async function previewChoice(choice: ReplyChoice): Promise<void> {
   const shown = target.value;
@@ -88,17 +101,21 @@ async function previewChoice(choice: ReplyChoice): Promise<void> {
   if (sending.value || !shown || !csrf) return;
   sending.value = true;
   refusal.value = undefined;
-  const fields = actionFields(shown, choice, ownWords.value);
+  const words = ownWords.value;  // what is posted, whatever is typed while the preview is on its way
+  const fields = actionFields(shown, choice, words);
   const result = await preview({ ...fields, csrf });
   sending.value = false;
   if (!result.ok) {
     refusal.value = refusalSentence(result.problem, ownerOrigin);
-    noteRefusal(result.problem, ownerTargetResource(props.id).key);
+    noteRefusal(result.problem);
+    if (isCliRefusal(result.problem)) {
+      emit('sent');
+      readAgain();
+    }
     return;
   }
-  // A card shows only the title and the plain line, so its confirm step gives the statement itself, as read with the tag that is posted.
-  const statementRows: readonly ConfirmRow[] = props.compact ? [{ name: 'You decide on', value: shown.bound_text }] : [];
-  step.value = { name: 'confirm', fields, confirm: result.value.confirm, rows: [...statementRows, ...previewRows(shown, choice, result.value.result)] };
+  const { confirm, result: said } = result.value;
+  step.value = { name: 'confirm', choice, fields, confirm, rows: shownRows(shown, choice, words.trim(), said), details: previewRows(shown, choice, said) };
 }
 
 function previewApprove(): void {
@@ -111,21 +128,16 @@ async function writeIt(): Promise<void> {
   const csrf = session.value?.csrf;
   if (sending.value || current.name !== 'confirm' || !csrf) return;
   sending.value = true;
-  refusal.value = undefined;
   emit('sent');
   const result = await write({ ...current.fields, csrf, confirm: current.confirm });
   sending.value = false;
-  if (!result.ok) {
-    const unknown = leavesOutcomeUnknown(result.problem);
-    refusal.value = failedWriteSentence(result.problem, ownerOrigin);
-    noteRefusal(result.problem, ownerTargetResource(props.id).key);
-    step.value = { name: unknown ? 'unknown' : 'not-written', rows: current.rows };
-    if (unknown) emit('unanswered');
-    return;
-  }
-  step.value = { name: 'result', result: result.value };
-  if (result.value.status === 'written') emit('written');
-  else emit('unanswered');
+  const outcome = replyOutcome(current.choice, result, ownerOrigin);
+  const details = result.ok ? [...current.details, ...resultRows(result.value)] : current.details;  // a refusal's reason is the outcome's sentence
+  step.value = { name: 'sent', outcome, rows: current.rows, details };
+  void focusOutcome();
+  if (!outcome.again) emit('settled');
+  if (!result.ok) noteRefusal(result.problem);
+  if (result.ok || !outcome.again || isCliRefusal(result.problem)) readAgain();
 }
 
 function backToCompose(): void {
@@ -135,34 +147,28 @@ function backToCompose(): void {
 </script>
 
 <template>
-  <template v-if="sent || offered">
-    <h2 v-if="!compact || step.name !== 'compose'">{{ heading }}</h2>
+  <template v-if="step.name === 'sent' || offered">
+    <h2 v-if="!compact || step.name !== 'compose'" ref="outcomeHeading" tabindex="-1">{{ heading }}</h2>
     <Note v-if="readProblem">{{ readProblem }}</Note>
-    <Box v-if="step.name === 'unknown'">
-      <template #label>{{ NO_ANSWER_BOX_LABEL }}</template>
-      <Facts :rows="step.rows"><template #value="{ row }">{{ row.value }}</template></Facts>
-      <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
-      <div v-if="nextLink" class="mt-3 flex flex-wrap gap-2"><TextLink :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">Waiting for you</TextLink></div>
-    </Box>
-    <Box v-else-if="step.name === 'result'">
-      <template #label>{{ heading }}</template>
-      <p v-if="step.result.status === 'stopped'" class="m-0 mb-2"><b>{{ STOPPED_LINE }}</b> {{ step.result.reason }}</p>
-      <ul class="m-0 pl-5"><li v-for="written in step.result.records" :key="`${written.step} ${written.id}`">{{ written.step }} {{ written.id }} {{ written.commit }}</li></ul>
-      <p class="m-0 mt-2">Commits: {{ step.result.commits.join(LIST_SEPARATOR) }}</p>
-      <p v-if="step.result.released.length" class="m-0 mt-2">Released: {{ step.result.released.join(LIST_SEPARATOR) }}</p>
-      <p v-if="step.result.answered.length" class="m-0 mt-2">Answered: {{ step.result.answered.join(LIST_SEPARATOR) }}</p>
-      <p class="m-0 mt-2 text-muted">Helm will post: {{ step.result.echo }}</p>
-      <div v-if="nextLink" class="mt-3 flex flex-wrap gap-2"><TextLink :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">Next item</TextLink></div>
-    </Box>
-    <Box v-else-if="step.name === 'not-written' || (step.name === 'confirm' && offer?.open)">
-      <template #label>{{ step.name === 'confirm' ? 'You are about to write, as the owner via control plane' : 'Nothing was written' }}</template>
-      <Facts :rows="step.rows"><template #value="{ row }">{{ row.value }}</template></Facts>
-      <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
+    <template v-if="step.name === 'sent' || (step.name === 'confirm' && offer?.open)">
+      <template v-if="step.name === 'sent'">
+        <p :role="step.outcome.heading === 'Recorded' ? 'status' : 'alert'" class="m-0 text-ink">{{ step.outcome.sentence }}</p>
+        <p v-if="step.outcome.decision" class="m-0 mt-2"><RecordLink :target="{ kind: 'decision', id: step.outcome.decision }">Open the decision</RecordLink></p>
+      </template>
+      <Box v-if="heading !== 'Recorded'">
+        <template #label>{{ step.name === 'confirm' ? replyWords.heading : 'What you sent' }}</template>
+        <Facts :rows="step.rows"><template #value="{ row }">{{ row.value }}</template></Facts>
+      </Box>
+      <details class="mt-3 whitespace-pre-wrap">
+        <summary :class="['mb-2 cursor-pointer text-[13px] text-muted', FOCUS_LOOK]">Details</summary>
+        <Facts :rows="step.details"><template #value="{ row }">{{ row.value }}</template></Facts>
+      </details>
       <div class="mt-3 flex flex-wrap gap-2">
-        <button v-if="step.name === 'confirm'" type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="writeIt">Write it</button>
-        <button type="button" :class="QUIET_BUTTON_LOOK" :disabled="sending" @click="backToCompose">{{ step.name === 'confirm' ? 'Back' : 'Preview again' }}</button>
+        <button v-if="step.name === 'confirm'" type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="writeIt">Record it</button>
+        <button v-if="step.name === 'confirm' || step.outcome.again" type="button" :class="QUIET_BUTTON_LOOK" :disabled="sending" @click="backToCompose">{{ step.name === 'confirm' ? 'Back' : 'Preview again' }}</button>
+        <TextLink v-else-if="nextLink" :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">{{ heading === 'Recorded' ? 'Next item' : 'Waiting for you' }}</TextLink>
       </div>
-    </Box>
+    </template>
     <Note v-else-if="offer && !offer.open">{{ CLOSED_LINES[offer.reason] }}</Note>
     <template v-else-if="compact && offer?.open">
       <VerdictButtons v-model="ownWords" :sending="sending" @choose="previewChoice" />

@@ -1,5 +1,5 @@
-// What the reply form may offer for a target, the exact fields each choice posts and the rows its confirm step shows: the server's
-// rules, read here in one place.
+// What the reply form may offer for a target, the exact fields each choice posts, the server's rules read here in one place; and the
+// rows it shows of a reply: in sight what is decided and what is said, in Details the rest.
 import type { CliPreview, CliResult, PreviewForm, ReplyTargetReply } from '../api/owner';
 import type { components } from '../api/types.gen';
 
@@ -26,8 +26,7 @@ const VERDICT_CHOICES: readonly ReplyChoice[] = ['ok', 'no', 'clarify'];
 const WORDLESS_CHOICES: readonly ReplyChoice[] = ['approve', 'ok'];  // owner/forms.py's WORDLESS_CHOICES
 const VERDICT_OWN: readonly [VerdictChoice, VerdictChoice] = ['no', 'clarify'];
 const ANSWER_OWN: readonly [AnswerChoice, AnswerChoice] = ['answer', 'partial'];
-/** How the confirm rows and the result list several ids. */
-export const LIST_SEPARATOR = ', ';
+const LIST_SEPARATOR = ', ';
 const NOTHING_SAID: CliPreview = { statement: '', answer: '', files: [], source: '' };
 // The type names the old Waiting page used: the words are the screen's, the types the API's.
 const TYPE_LABELS: Readonly<Record<ReplyTargetReply['type'], string>> = {
@@ -58,14 +57,43 @@ export function actionFields(target: ReplyTargetReply, choice: ReplyChoice, word
   return { kind: 'answer', question_id: target.id, mode: choice, rec_tag: target.rec_tag, ...typed };
 }
 
-// The confirm page's rows: Releases and Answers only when the dry run names some.
+const WORDLESS_ANSWERS: Readonly<Partial<Record<ReplyChoice, string>>> = { approve: 'Yes, as the team recommends', ok: 'Yes, as it stands' };
+const ANSWER_ROW_NAMES: Readonly<Record<ReplyChoice, string>> = {
+  approve: 'Your answer', answer: 'Your answer', partial: 'Your note; the question stays open', ok: 'Your verdict', no: 'Your words replace it',
+  clarify: 'Your narrower rule replaces it',
+};
+
+function withValue(rows: readonly ConfirmRow[]): readonly ConfirmRow[] {
+  return rows.filter((row) => row.value !== '');
+}
+
+/** What the owner decides on, what he says to it, and the other records that settles. The CLI writes the option a single letter
+ * names after the tag, so its text is shown in place of the letter. */
+export function shownRows(target: ReplyTargetReply, choice: ReplyChoice, words: string, result: CliResult): readonly ConfirmRow[] {
+  const option = result.preview?.statement.split(`(${target.rec_tag}): `)[1];
+  return withValue([
+    { name: 'You decide on', value: target.recommends ? target.bound_text : '' },
+    { name: ANSWER_ROW_NAMES[choice], value: WORDLESS_ANSWERS[choice] ?? option ?? words },
+    { name: 'Releases', value: result.released.join(LIST_SEPARATOR) },
+    { name: 'Answers', value: result.answered.join(LIST_SEPARATOR) },
+  ]);
+}
+
+const COMMAND_WORDS_ROW = "The command's own words (follow the advice above)";
+
+/** What the CLI said it did, in its own words; the page's sentence replaces the advice they may end with. */
+export function resultRows({ records, echo, reason }: CliResult): readonly ConfirmRow[] {
+  return withValue([
+    { name: 'Commits', value: records.map(({ step, id, commit }) => `${step} ${id} ${commit}`).join(LIST_SEPARATOR) },
+    { name: 'Helm will post', value: echo },
+    { name: COMMAND_WORDS_ROW, value: reason },
+  ]);
+}
+
+/** The codes behind a confirm step. */
 export function previewRows(target: ReplyTargetReply, choice: ReplyChoice, result: CliResult): readonly ConfirmRow[] {
   const said = result.preview ?? NOTHING_SAID;
   const targetId = isVerdictChoice(choice) ? target.bound_id : target.id;
-  const lists: readonly ConfirmRow[] = [
-    { name: 'Releases', value: result.released.join(LIST_SEPARATOR) },
-    { name: 'Answers', value: result.answered.join(LIST_SEPARATOR) },
-  ];
   return [
     { name: 'Item', value: `${targetId} · ${choice}` },
     { name: 'Type', value: TYPE_LABELS[target.type] },
@@ -73,7 +101,6 @@ export function previewRows(target: ReplyTargetReply, choice: ReplyChoice, resul
     { name: 'Statement', value: said.statement },
     { name: 'Answer', value: said.answer },
     { name: 'Source', value: said.source },
-    ...lists.filter((row) => row.value !== ''),
     { name: 'Files', value: said.files.join(LIST_SEPARATOR) },
   ];
 }

@@ -1,4 +1,4 @@
-import { flushPromises, mount, type GlobalMountOptions, type VueWrapper } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount, type GlobalMountOptions, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { computed } from 'vue';
 import type { Router } from 'vue-router';
@@ -12,7 +12,6 @@ import RecordScreen from '../screens/RecordScreen.vue';
 import WaitingScreen from '../screens/WaitingScreen.vue';
 import { entry, record } from '../waiting/waitingFixtures';
 import type { PagePlace } from './ownerOrigin';
-import { NO_ANSWER_HEADING } from './ownerSentences';
 import OwnerReply from './OwnerReply.vue';
 import {
   buttonNamed, CSRF, heldInTheBrowser, heldReply, LOCKED, LOOPBACK_PLACE, NO_ANSWER, NOT_FOUND, ok, OWNER_PLACE, press, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED,
@@ -28,8 +27,7 @@ const CYRILLIC_WORDS = 'а'.repeat(1400);  // well inside 2000 characters, and 8
 const CHANGED = 'D-T-9102 changed after the page showed it: you saw rec:dd0a9124; it is now rec:51ab66d6. Reload and read it again';
 const CHANGED_SAID = 'The text you reply to changed after this page was opened, so nothing was written. '
   + 'Send your reply again: you see the new text before anything is recorded.';
-const HAND_OFF = 'harness web is not taking owner writes now, so nothing was sent; start harness web and try again';
-const CRASHED = { status: 500, body: { type: 'about:blank', title: 'x', status: 500 } };  // answered, but with no reason: no gate refused it
+const NEW_TEXT = 'Archive after two years.';
 const STATEMENT = 'Archive paid invoices after a year.';
 const CONFIRM = `1796374800.${'a'.repeat(64)}.${'b'.repeat(64)}`;
 const ACCESS_READ = 'GET /api/access';
@@ -119,7 +117,7 @@ function endLoginOn(scripted: Record<string, ScriptedReply>, route: string): voi
 async function confirmThrough(page: VueWrapper, approve: string): Promise<void> {
   await vi.waitFor(() => buttonNamed(page, approve));
   await buttonNamed(page, approve).trigger('click');
-  await vi.waitFor(() => buttonNamed(page, 'Write it'));
+  await vi.waitFor(() => buttonNamed(page, 'Record it'));
 }
 
 /** A page the form is mounted in: where it opens, the target the server reads for its record, and the choice that approves it. */
@@ -149,10 +147,11 @@ function headings(page: Pick<VueWrapper, 'findAll'>): readonly string[] {
 
 async function writeThrough(page: VueWrapper, approve: string): Promise<void> {
   await confirmThrough(page, approve);
-  await buttonNamed(page, 'Write it').trigger('click');
-  await vi.waitFor(() => expect(headings(page)).toContain('Written'));
+  await buttonNamed(page, 'Record it').trigger('click');
+  await vi.waitFor(() => expect(headings(page)).toContain('Recorded'));
 }
 
+enableAutoUnmount(afterEach);
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -204,55 +203,49 @@ test('ownerReply__when_the_write_is_refused_because_the_login_ended__then_the_fo
   const form = mount(OwnerReply, { props: FORM_PROPS, global });
   await confirmThrough(form, 'Confirm');
 
-  await buttonNamed(form, 'Write it').trigger('click');
+  await buttonNamed(form, 'Record it').trigger('click');
 
   await vi.waitFor(() => expect(sentTo(sent, SESSION_READ)).toHaveLength(2));
 });
 
-test.each<[string, ScriptedReply, string, string]>([
-  ['refused for its confirm', refusedFor(403, 'confirm'), 'does not match the preview', 'Not written'],
-  ['refused as spent', refusedFor(409, 'confirm spent'), 'already used', 'Not written'],
-  ['refused by the hand-off', refusedFor(409, 'cli', HAND_OFF), HAND_OFF, 'Not written'],
-  ['written', WRITTEN, 'Helm will post', 'Written'],
-  ['stopped part-way', ok(cliResult({ status: 'stopped', reason: 'the second commit failed' })), 'Part of this was written', 'Stopped part-way'],
-  ['given no answer', NO_ANSWER, 'nothing is known', 'Outcome unknown'],
-  ['answered with a crash and no reason', CRASHED, 'nothing is known', 'Outcome unknown'],
-])('ownerReply__when_the_write_is_%s__then_the_form_says_what_happened', async (_case, answer, says, landsOn) => {
+/** The form's text with every Details left out: what the owner sees before he opens one. */
+function inSight(form: VueWrapper): string {
+  return form.findAll('details:not([open])').reduce((text, details) => text.replace(details.text(), ''), form.text());
+}
+
+const CODES = ['rec:', 'the owner via control plane', '.md', 'c0ffee1'];
+
+// The sentence of each outcome is replyOutcome's own table; here, one case per way the form goes on. role: how the sentence is announced.
+test.each<[string, ScriptedReply, string, string, string, string, readonly string[], readonly string[]]>([
+  ['refused', refusedFor(409, 'cli', CHANGED), CHANGED_SAID, 'Not written', 'alert', SHOWN_TAG, ['Preview again'], []],
+  ['written', WRITTEN, 'the decision is now in force', 'Recorded', 'status', `verdict ${DECISION_ID} c0ffee1`, [], [RECORD_PATH]],
+  ['stopped after its claim', ok(cliResult({ status: 'stopped', records: [{ step: 'claim', id: QUESTION_ID, commit: 'c0ffee1' }], reason: 'the second commit failed' })),
+    'is not recorded', 'Not finished', 'alert', 'the second commit failed', ['Preview again'], []],
+  ['given no answer', NO_ANSWER, 'nothing is known', 'Outcome unknown', 'alert', SHOWN_TAG, [], []],
+])('ownerReply__when_the_write_is_%s__then_the_form_says_so_in_plain_words_and_keeps_the_codes_in_a_closed_details', async (_case, answer, says, landsOn, role, inDetails, buttons, links) => {
   const sent = scriptApi(replies(PREVIEWED, answer));
   const { router, global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
-  const form = mount(OwnerReply, { props: FORM_PROPS, global });
+  const form = mount(OwnerReply, { props: { ...FORM_PROPS, nextLink: false }, global, attachTo: document.body });
   await confirmThrough(form, 'Confirm');
-  const confirmStep = form.text();
-  const writeIt = buttonNamed(form, 'Write it');
+  const confirmStep = inSight(form);
+  const recordIt = buttonNamed(form, 'Record it');
+  const focused = vi.spyOn(HTMLHeadingElement.prototype, 'focus');
 
-  await Promise.all([writeIt.trigger('click'), writeIt.trigger('click')]);  // a double click: both land before any answer
+  await Promise.all([recordIt.trigger('click'), recordIt.trigger('click')]);  // a double click: both land before any answer
 
-  await vi.waitFor(() => expect(form.text()).toContain(says));
-  const buttonsLeft = form.findAll('button').map((button) => button.text());
-  const claimsNothingWritten = form.text().includes('Nothing was written');
-  const claimsPartWritten = form.text().includes('Part of this was written');
-  const onlyAnAnsweredRefusalCanSayIt = landsOn === 'Not written';  // with no answer, or a crash, a write may have landed
-  expect([confirmStep.includes(`${DECISION_ID} · ok`) && confirmStep.includes(SHOWN_TAG), sentTo(sent, WRITES), heldInTheBrowser(CONFIRM, router),
-    form.get('h2').text(), buttonsLeft, claimsNothingWritten, claimsPartWritten])
-    .toEqual([true, [{ kind: 'verdict', decision_id: DECISION_ID, verdict: 'ok', rec_tag: SHOWN_TAG, csrf: CSRF, confirm: CONFIRM }], false, landsOn,
-      onlyAnAnsweredRefusalCanSayIt ? ['Preview again'] : [], onlyAnAnsweredRefusalCanSayIt, landsOn === 'Stopped part-way']);
-});
-
-// With the outcome's links off, what is left on screen is its own line, and none of them may send the owner to Waiting for you.
-test.each<[string, ScriptedReply, string]>([
-  ['given no answer', NO_ANSWER, 'nothing is known'],
-  ['refused as spent', refusedFor(409, 'confirm spent'), 'already used'],
-  ['stopped part-way', ok(cliResult({ status: 'stopped', reason: 'the second commit failed' })), 'Part of this was written'],
-])('ownerReply__when_a_write_is_%s__then_its_line_does_not_send_the_owner_to_waiting_for_you', async (_case, answer, says) => {
-  scriptApi(replies(PREVIEWED, answer));
-  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
-  const form = mount(OwnerReply, { props: { ...FORM_PROPS, nextLink: false }, global });
-  await confirmThrough(form, 'Confirm');
-
-  await buttonNamed(form, 'Write it').trigger('click');
-
-  await vi.waitFor(() => expect(form.text()).toContain(says));
-  expect(form.text()).not.toContain('Waiting for you');
+  await vi.waitFor(() => expect(form.get('h2').text()).toBe(landsOn));
+  const outcome = inSight(form);
+  expect([confirmStep.includes('Archive after a year.'), confirmStep.includes('Yes, as it stands'), outcome.includes(says)]).toEqual([true, true, true]);
+  expect(CODES.filter((code) => confirmStep.includes(code) || outcome.includes(code))).toEqual([]);
+  expect(form.get(`p[role="${role}"]`).text()).toContain(says);
+  expect(form.get('details').text()).toContain(inDetails);
+  expect(form.get('details').text()).not.toContain(CHANGED);  // a refusal's reason is the page's sentence, not repeated in the CLI's words
+  expect(document.activeElement).toBe(form.get('h2').element);
+  expect(focused.mock.calls).toEqual([[{ preventScroll: true }]]);  // the page does not jump under an owner who reads on
+  expect([form.findAll('button').map((button) => button.text()), form.findAll('a').map((link) => link.attributes('href')), outcome.includes('Waiting for you')])
+    .toEqual([buttons, links, false]);
+  expect([sentTo(sent, WRITES), heldInTheBrowser(CONFIRM, router)])
+    .toEqual([[{ kind: 'verdict', decision_id: DECISION_ID, verdict: 'ok', rec_tag: SHOWN_TAG, csrf: CSRF, confirm: CONFIRM }], false]);
 });
 
 test.each<[string, Door, Readonly<Record<string, ScriptedReply>>, (page: VueWrapper, router: Router) => Promise<unknown>, string]>([
@@ -271,7 +264,7 @@ test.each<[string, Door, Readonly<Record<string, ScriptedReply>>, (page: VueWrap
   await moveOn(page, router);
 
   await vi.waitFor(() => expect(page.text()).toContain(`text of ${nextId}`));  // the next record's own compose step
-  expect([page.findAll('button').some((button) => button.text() === 'Write it'), sentTo(sent, WRITES)]).toEqual([false, []]);
+  expect([page.findAll('button').some((button) => button.text() === 'Record it'), sentTo(sent, WRITES)]).toEqual([false, []]);
 });
 
 test('ownerReply__when_a_record_page_is_given_another_record_whose_read_has_not_landed__then_no_write_it_is_left_from_the_first_confirm', async () => {
@@ -298,17 +291,16 @@ test.each<[string, Door, string | null, readonly WaitingEntry[], string]>([
 ])('ownerReply__when_a_reply_was_written_from_%s__then_its_outcome_stays_whatever_the_next_reads_say', async (_case, door, pane, left, address) => {
   const scripted = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: door.target };
   scriptApi(scripted);
-  const { router, global, queryClient } = await screenSetup(door.path, OWNER_PLACE);
+  const { router, global } = await screenSetup(door.path, OWNER_PLACE);
   const page = door.open(global);
-  await writeThrough(page, door.approve);
+  await confirmThrough(page, door.approve);
   // The next reads: the server finds nothing left to decide, the decision is answered and the written item waits no more.
   Object.assign(scripted, { [TARGET_READ]: NOT_FOUND, [DECISION_READ]: ok(ANSWERED_DECISION), [WAITING_READ]: ok({ items: left }) });
 
-  await queryClient.invalidateQueries();
-  await flushPromises();
+  await press(page, 'Record it');
 
   expect([headings(page), page.find(paneOf(OTHER_MODULE_ID)).exists(), router.currentRoute.value.fullPath])
-    .toEqual([expect.arrayContaining(['Written']), false, address]);
+    .toEqual([expect.arrayContaining(['Recorded']), false, address]);
   if (pane !== null) expect(page.get(pane).classes(NARROW_HIDDEN)).toBe(false);
 });
 
@@ -420,7 +412,7 @@ test('ownerReply__when_a_re_read_finds_the_server_down_during_a_confirm__then_th
   await queryClient.invalidateQueries();
   await flushPromises();
 
-  expect([form.findAll('button').map((button) => button.text()), form.text().includes(SERVER_DOWN_WORDS)]).toEqual([['Write it', 'Back'], true]);
+  expect([form.findAll('button').map((button) => button.text()), form.text().includes(SERVER_DOWN_WORDS)]).toEqual([['Record it', 'Back'], true]);
 });
 
 // The frame says the same sentence when its own reads find the server down, so the form leaves it out then.
@@ -444,20 +436,65 @@ test.each<[string, string | undefined, boolean]>([
 
 // A Waiting pane has its own Next, which keeps the filters and the kept item; a bare Waiting address would drop both.
 test.each<[string, Door, ScriptedReply, string, string, readonly string[]]>([
-  ['written from a record page', RECORD_DOOR, WRITTEN, 'Written', 'Next item', [WAITING_PATH]],
-  ['written from a Waiting item', OPENED_ITEM_DOOR, WRITTEN, 'Written', 'Next item', []],
-  ['given no answer on a record page', RECORD_DOOR, NO_ANSWER, NO_ANSWER_HEADING, 'Waiting for you', [WAITING_PATH]],
-  ['given no answer on a Waiting item', OPENED_ITEM_DOOR, NO_ANSWER, NO_ANSWER_HEADING, 'Waiting for you', []],
+  ['written from a record page', RECORD_DOOR, WRITTEN, 'Recorded', 'Next item', [WAITING_PATH]],
+  ['written from a Waiting item', OPENED_ITEM_DOOR, WRITTEN, 'Recorded', 'Next item', []],
+  ['given no answer on a record page', RECORD_DOOR, NO_ANSWER, 'Outcome unknown', 'Waiting for you', [WAITING_PATH]],
+  ['given no answer on a Waiting item', OPENED_ITEM_DOOR, NO_ANSWER, 'Outcome unknown', 'Waiting for you', []],
 ])('ownerReply__when_a_write_is_%s__then_its_outcome_links_the_waiting_list_only_where_the_page_has_no_next_of_its_own', async (_case, door, answer, landsOn, linkText, links) => {
   scriptApi({ ...replies(PREVIEWED, answer), [TARGET_READ]: door.target });
   const { global } = await screenSetup(door.path, OWNER_PLACE);
   const page = door.open(global);
   await confirmThrough(page, door.approve);
 
-  await buttonNamed(page, 'Write it').trigger('click');
+  await buttonNamed(page, 'Record it').trigger('click');
 
   await vi.waitFor(() => expect(headings(page)).toContain(landsOn));
   expect(page.findAll('a').filter((link) => link.text() === linkText).map((link) => link.attributes('href'))).toEqual(links);
+});
+
+// Refused because memory holds another text than the page: the reason stays, and the record around the form is the one memory holds.
+test('ownerReply__when_harness_owner_refuses_a_preview_because_the_text_changed__then_the_record_above_the_form_shows_the_new_text', async () => {
+  const scripted = replies(refusedFor(409, 'cli', CHANGED), WRITTEN);
+  scriptApi(scripted);
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const page = RECORD_DOOR.open(global);
+  await vi.waitFor(() => buttonNamed(page, RECORD_DOOR.approve));
+  scripted[DECISION_READ] = ok({ ...DECISION, sections: [{ name: 'Decision', text: NEW_TEXT }] });
+
+  await press(page, RECORD_DOOR.approve);
+
+  await vi.waitFor(() => expect(page.text()).toContain(NEW_TEXT));
+  expect(page.get('[role="alert"]').text()).toBe(CHANGED_SAID);
+});
+
+test('ownerReply__when_the_owner_works_elsewhere_while_his_reply_is_written__then_the_outcome_does_not_take_the_focus', async () => {
+  const written = heldReply(WRITTEN);
+  scriptApi(replies(PREVIEWED, written.reply));
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const form = mount(OwnerReply, { props: FORM_PROPS, global, attachTo: document.body });
+  const elsewhere = mount(OwnerReply, { props: { ...FORM_PROPS, id: OTHER_DECISION_ID }, global, attachTo: document.body });
+  await confirmThrough(form, 'Confirm');
+  await press(form, 'Record it');
+  elsewhere.get('textarea').element.focus();
+
+  written.release();
+
+  await vi.waitFor(() => expect(headings(form)).toContain('Recorded'));
+  expect(document.activeElement).toBe(elsewhere.get('textarea').element);
+});
+
+test('ownerReply__when_words_are_typed_while_their_preview_is_on_its_way__then_the_confirm_step_shows_the_words_that_were_sent', async () => {
+  const preview = heldReply(PREVIEWED);
+  const { form } = await openCompactForm(preview.reply);
+  await press(form, NO);
+  await form.get('textarea').setValue(WORDS);
+  await press(form, 'Preview');
+
+  await form.get('textarea').setValue(`${WORDS} Or three.`);
+  preview.release();
+
+  await vi.waitFor(() => buttonNamed(form, 'Record it'));
+  expect(form.findAll('dd').map((value) => value.text())).toContain(WORDS);
 });
 
 test('waitingScreen__when_the_address_changes_after_a_reply_was_sent__then_the_new_list_s_first_row_opens', async () => {
@@ -471,7 +508,7 @@ test('waitingScreen__when_the_address_changes_after_a_reply_was_sent__then_the_n
   await router.push(`${WAITING_PATH}?type=owner-question`);  // a type chip
 
   await vi.waitFor(() => expect(page.find(paneOf(OTHER_QUESTION_ID)).exists()).toBe(true));
-  expect(headings(page)).not.toContain('Written');
+  expect(headings(page)).not.toContain('Recorded');
 });
 
 const NO = '✕ no, the answer is…';
@@ -514,10 +551,10 @@ test.each<[string, readonly string[]]>([
 });
 
 test.each<[string, ScriptedReply, ScriptedReply, readonly string[], string, readonly string[], readonly string[]]>([
-  ['written', PREVIEWED, WRITTEN, ['Write it'], 'Helm will post', [], ['written']],
-  ['refused at its preview', refusedFor(409, 'cli', CHANGED), WRITTEN, [], CHANGED_SAID, ['✓ ok', NO, NARROW, 'Preview'], []],
-  ['stopped part-way', PREVIEWED, ok(cliResult({ status: 'stopped' })), ['Write it'], 'Stopped part-way', [], ['unanswered']],
-  ['given no answer', PREVIEWED, NO_ANSWER, ['Write it'], NO_ANSWER_HEADING, [], ['unanswered']],
+  ['written', PREVIEWED, WRITTEN, ['Record it'], 'Recorded', [], ['sent', 'settled']],
+  ['refused at its preview', refusedFor(409, 'cli', CHANGED), WRITTEN, [], CHANGED_SAID, ['✓ ok', NO, NARROW, 'Preview'], ['sent']],
+  ['refused at its write', PREVIEWED, refusedFor(409, 'cli', CHANGED), ['Record it'], 'Not written', ['Preview again'], ['sent']],
+  ['given no answer', PREVIEWED, NO_ANSWER, ['Record it'], 'Outcome unknown', [], ['sent', 'settled']],
 ])('ownerReply__when_a_compact_verdict_is_%s__then_the_form_and_its_page_are_told_so', async (_case, previewed, answer, writes, says, buttonsLeft, told) => {
   const { form } = await openCompactForm(previewed, answer);
   await press(form, NO);
@@ -526,12 +563,12 @@ test.each<[string, ScriptedReply, ScriptedReply, readonly string[], string, read
   await press(form, 'Preview', ...writes);
 
   expect(form.text()).toContain(says);
-  expect([form.findAll('button').map((button) => button.text()), ['written', 'unanswered'].filter((name) => form.emitted(name))]).toEqual([buttonsLeft, told]);
+  expect([form.findAll('button').map((button) => button.text()), ['sent', 'settled'].filter((name) => form.emitted(name))]).toEqual([buttonsLeft, told]);
 });
 
 test.each<[string, ScriptedReply, ScriptedReply, readonly string[], readonly string[]]>([
   ['its preview', refusedFor(409, 'cli', CHANGED), WRITTEN, ['Preview'], ['Preview']],
-  ['its write', PREVIEWED, refusedFor(409, 'cli', CHANGED), ['Preview', 'Write it'], ['Preview again', NO, 'Preview']],
+  ['its write', PREVIEWED, refusedFor(409, 'cli', CHANGED), ['Preview', 'Record it'], ['Preview again', NO, 'Preview']],
 ])('ownerReply__when_%s_is_refused_because_the_text_changed__then_the_next_preview_binds_to_the_new_text_with_the_same_words', async (_case, previewed, answer, refused, again) => {
   const { form, sent, scripted } = await openCompactForm(previewed, answer);
   await press(form, NO);

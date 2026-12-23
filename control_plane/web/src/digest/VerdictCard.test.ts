@@ -73,14 +73,14 @@ test.each<[string, readonly string[]]>([['✓ ok', []], ['✕ no, the answer is�
   expect(cardOf(FIRST_ID).get('dl').text()).toContain(STATEMENT);
 });
 
-test.each([['written', ok(WRITTEN_CHANGE), 'Written'], ['not answered', NO_ANSWER, 'Outcome unknown']])(
+test.each([['written', ok(WRITTEN_CHANGE), 'Recorded'], ['not answered', NO_ANSWER, 'Outcome unknown']])(
   'verdictCard__when_a_verdict_is_%s_and_the_reads_after_it_hang__then_only_its_own_card_changes', async (_case, answer, says) => {
   const { page, replies, cardOf } = await openDay([...DAY.waiting, SECOND], { 'POST /api/owner/writes': answer });
   const dayAgain = heldReply(ok({ ...DAY, waiting: [SECOND] }));
   for (const route of Object.keys(replies).filter((name) => name.startsWith('GET '))) replies[route] = heldReply(ok({})).reply;  // never let go
   replies[DAY_READ] = dayAgain.reply;
 
-  await press(cardOf(FIRST_ID), '✓ ok', 'Write it');
+  await press(cardOf(FIRST_ID), '✓ ok', 'Record it');
   const outcome = cardOf(FIRST_ID).text();
   await press(cardOf(SECOND.id), 'Narrow it…');
   await cardOf(SECOND.id).get('textarea').setValue(WORDS);
@@ -97,10 +97,10 @@ test.each<[string, DigestDayView['waiting'], string, string]>([
   const { page, replies, cardOf } = await openDay([...DAY.waiting, SECOND], { 'POST /api/owner/writes': refusedFor(409, 'cli', 'D-CTO-9001 is active') });
   await press(cardOf(FIRST_ID), '✕ no, the answer is…');
   await cardOf(FIRST_ID).get('textarea').setValue(WORDS);
-  await press(cardOf(FIRST_ID), 'Preview', 'Write it');
+  await press(cardOf(FIRST_ID), 'Preview', 'Record it');
   Object.assign(replies, { 'POST /api/owner/writes': ok(WRITTEN_CHANGE), [DAY_READ]: ok({ ...DAY, waiting }) });
 
-  await press(cardOf(SECOND.id), '✓ ok', 'Write it');  // written, so the page is read again
+  await press(cardOf(SECOND.id), '✓ ok', 'Record it');  // written, so the page is read again
 
   await vi.waitFor(() => expect(page.findAll('article')).toHaveLength(1));
   const said = [line, 'D-CTO-9001 is active. Nothing was written.', WORDS];
