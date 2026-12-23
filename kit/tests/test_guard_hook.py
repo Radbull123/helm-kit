@@ -225,6 +225,26 @@ def test_memory_record_write__when_a_command_makes_it__then_denied_naming_the_co
     assert named_command is None or named_command in reason
 
 
+# Red when, in a scratch copy, `segment_write_targets` loses the branch that reads the program: its own case. The copy out
+# of the memory only reads the record.
+@pytest.mark.parametrize(("command", "denied"), [
+    ("rm {record}", True),
+    ("sed -i '' 's/a/b/' {record}", True),
+    ("cp notes.md {record}", True),
+    ("mv {record} notes.md", True),
+    ("dd if=notes.md of={record}", True),
+    ("cp {record} notes.md", False),
+], ids=["rm", "sed -i", "cp", "mv", "dd", "cp out of the memory"])
+def test_memory_record__when_a_program_would_change_it__then_denied_naming_the_command(hook_project, git_environ, command, denied):
+    record = hook_project / MEMORY_FOLDER / "decisions" / "D-T-9001.md"
+    record.parent.mkdir()
+    record.write_text("a decision\n")
+    call = bash(hook_project, command.format(record=record), session_id=HELM_SESSION_ID)
+    reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
+    assert (reason is not None) is denied
+    assert not denied or "harness decide" in reason
+
+
 # Observed in a scratch copy: resolving a path that holds either character raised, and the guard's last-resort handler
 # then let the whole call through, a Helm-only command in it included. Red when the refusal is deleted, and the
 # `an escaped byte` case turns red when the refusal reaches the whole surrogate range.

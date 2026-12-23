@@ -228,6 +228,24 @@ def test_uninstall__when_a_folder_of_harness_cannot_be_removed__then_it_stops_sa
     assert (installed_host_project / ".harness" / "install.json").is_file()
 
 
+# Red when, in a scratch copy, `_unchanged_installed` stops refusing an edited file, or an untracked one (its own case):
+# uninstall then deletes the file with `harness/`. Upgrade and rollback ask the same method.
+@pytest.mark.parametrize(
+    ("changed_file", "named"),
+    [("pyproject.toml", "has edited files: pyproject.toml"), ("notes.md", "has untracked files: notes.md")],
+    ids=["edited", "untracked"],
+)
+def test_uninstall__when_a_file_in_harness_is_the_owners_work__then_refused_and_the_file_stays(
+    installed_host_project, released_kit, install_environ, changed_file, named
+):
+    (installed_host_project / "harness" / changed_file).write_text("# the owner's work, not committed\n")
+    before = project_files(installed_host_project)
+    outcome = run_helm_kit(["uninstall", "--project", str(installed_host_project)], install_environ, released_kit)
+    assert outcome.exit_code == 2, outcome.text
+    assert named in outcome.text
+    assert project_files(installed_host_project) == before
+
+
 def stopped_at_the_profile(argv: list[str], project: Path, environ: dict[str, str], kit: Path) -> CommandOutcome:
     marketplaces_file = Path(environ["HOME"]) / ".claude-test" / "plugins" / "known_marketplaces.json"
     marketplaces_file.chmod(0o444)
