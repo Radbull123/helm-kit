@@ -94,6 +94,8 @@ MAX_TURNS_RESULT = "error_max_turns"
 CONNECTED_STATUS = "connected"
 INIT_SUBTYPE = "init"
 COMPACT_BOUNDARY_SUBTYPE = "compact_boundary"
+# `setting_sources=[]` leaves the profile's auto memory in every prompt; this setting takes it out.
+NO_AUTO_MEMORY = json.dumps({"autoMemoryEnabled": False})
 USAGE_CONTEXT_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 CONTINUABLE_RESULTS = frozenset({SUCCESS_RESULT, MAX_TURNS_RESULT})
 LOCAL_ORIGIN_TOOL = "local"
@@ -206,6 +208,7 @@ def build_options(
         max_turns=MAX_TURNS_PER_MESSAGE,
         cwd=str(settings.source_dir),
         setting_sources=[],
+        settings=NO_AUTO_MEMORY,
         env=child_env,
         hooks=hooks,
     )

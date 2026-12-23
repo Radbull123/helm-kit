@@ -124,7 +124,7 @@ A run takes the files whose modification time falls in its window (`--since last
 - Ask the agent to send, draft, reply, label, react or post: its tool lists are read-only and the guard denies the rest.
 - Copy raw email or chat text, or an attachment, into the memory.
 - Open a file in `attachments/` without need: it is untrusted. Read the copy in `<project>/artifacts/` only when the routing needs its content.
-- Keep run folders forever: they hold personal data, recordings and their transcripts included. Delete a run folder once its items are routed.
+- Keep run folders forever: they hold personal data, recordings and their transcripts included. Delete a run folder once its items are routed. The agent's own session transcript, under the first Claude profile's `projects/`, holds what it read too, and stays when the folder is deleted.
 
 <profile override_path="profile.md">
 This skill states the defaults. That file, if it exists, inherits them and may replace any of

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -25,3 +26,4 @@ def test_intake__when_the_caller_is_on_another_profile__then_its_sessions_run_on
     run_intake(tmp_path / "run", client)
 
     assert client.profiles == [str(home / ".claude-work")] * 2, "the status session and the reading one"
+    assert json.loads(client.options.settings or "{}") == {"autoMemoryEnabled": False}, "none of that profile's memory"

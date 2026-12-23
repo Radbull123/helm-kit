@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import Message, ResultError, ResultMessage
+from claude_agent_sdk import ClaudeAgentOptions, Message, ResultError, ResultMessage
 from pydantic import BaseModel, ConfigDict
 
 from kit.classifier.call import RESEARCH_MAX_TURNS
@@ -30,6 +30,8 @@ class Ran(BaseModel):
     stdout: str
     stderr: str
     profiles: list[str | None]  # the CLAUDE_CONFIG_DIR each model call would inherit
+    settings: list[str | None]  # what each model call sets over the profile's own settings
+    extra_args: list[dict[str, str | None]]  # and the flags it gives the CLI beside them
 
 
 class ScriptedAsk:
@@ -38,11 +40,13 @@ class ScriptedAsk:
     def __init__(self, calls: list[Call]) -> None:
         self.unplayed = list(calls)
         self.profiles: list[str | None] = []
+        self.options: list[ClaudeAgentOptions] = []
 
-    def __call__(self, *, prompt: str, options: object) -> AsyncIterator[Message]:
+    def __call__(self, *, prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
         if not self.unplayed:
             pytest.fail("the classifier made a model call the test did not script")
         self.profiles.append(os.environ.get("CLAUDE_CONFIG_DIR"))
+        self.options.append(options)
         return self._play(self.unplayed.pop(0))
 
     async def _play(self, call: Call) -> AsyncIterator[Message]:
@@ -76,7 +80,10 @@ def run_classifier(root: Path, zone: str, calls: list[Call]) -> Ran:
     ask = ScriptedAsk(calls)
     exit_code = main(["--root", str(root)], io.StringIO(json.dumps(task)), stdout, stderr, ask=ask)
     assert not ask.unplayed, "the classifier stopped before it used every scripted call"
-    return Ran(exit_code=exit_code, stdout=stdout.getvalue(), stderr=stderr.getvalue(), profiles=ask.profiles)
+    return Ran(
+        exit_code=exit_code, stdout=stdout.getvalue(), stderr=stderr.getvalue(), profiles=ask.profiles,
+        settings=[options.settings for options in ask.options], extra_args=[options.extra_args for options in ask.options],
+    )
 
 
 @pytest.mark.parametrize(
@@ -148,6 +155,9 @@ def test_classifier__when_the_caller_is_on_another_profile__then_every_model_cal
 
     assert ran.exit_code == EXIT_OK, ran.stderr
     assert ran.profiles == [expected and expected.format(home=home)] * 2
+    # On any profile: none of its memory goes to the model, and no transcript of a call is left in it.
+    assert [json.loads(settings or "{}") for settings in ran.settings] == [{"autoMemoryEnabled": False}] * 2
+    assert ran.extra_args == [{"no-session-persistence": None}] * 2
 
 
 def test_classifier__when_the_project_file_cannot_be_read__then_refused_naming_it_before_any_model_call(tmp_path):
