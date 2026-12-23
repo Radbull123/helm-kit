@@ -1,5 +1,6 @@
 """Lays out a project the way install leaves one, with a memory repo whose module can take questions, for the two
-commands that bind an owner's answer to the id he was shown: the relay check and `harness decide`.
+commands that bind an owner's answer to the id he was shown: the relay check and `harness decide`; and writes the
+transcript lines both read.
 
 This repository's `bin/` and `hooks/` are copied in as the project's `harness/`, since each script reads the project
 file from where its own copy stands.
@@ -20,6 +21,29 @@ MODULE = "billing"
 MEMORY_FOLDER = "helm-memory"
 PROFILE_FOLDER = "profile"
 EMPTY_ROADMAP = {"module": MODULE, "iterations": [], "features": []}
+SESSION_FOLDER = "-tmp-project"
+OWNER_ORIGIN = {"kind": "human"}
+SLASH_COMMAND = "<command-name>/helm:team-start</command-name>"
+
+
+def typed_entry(session_id: str, typed: str, origin: Mapping[str, str] = OWNER_ORIGIN) -> dict:
+    """A message typed in the session, as Claude Code stores it."""
+    message = {"role": "user", "content": [{"type": "text", "text": typed}]}
+    return {"type": "user", "sessionId": session_id, "origin": dict(origin), "promptSource": "typed", "message": message}
+
+
+def slash_command_entry(session_id: str) -> dict:
+    """A slash command the owner typed: a human origin and no prompt source."""
+    message = {"role": "user", "content": SLASH_COMMAND}
+    return {"type": "user", "sessionId": session_id, "origin": dict(OWNER_ORIGIN), "message": message}
+
+
+def write_transcript(profile: Path, session_id: str, entries: list[dict]) -> Path:
+    """The session's transcript under the profile, one entry per line."""
+    transcript = profile / "projects" / SESSION_FOLDER / f"{session_id}.jsonl"
+    transcript.parent.mkdir(parents=True, exist_ok=True)
+    transcript.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
+    return transcript
 
 
 def laid_out_project(tmp_path: Path, environ: Mapping[str, str]) -> Path:
