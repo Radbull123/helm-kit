@@ -260,19 +260,21 @@ const ESCALATION_TARGET = ok({ type: 'escalation', id: QUESTION_ID, bound_id: ES
   bound_text: 'Use the reserve.', rec_tag: 'rec:5c7d9e1f', digest_day: null, recommends: true, verdict: false } satisfies ReplyTargetReply);
 const STOPPED_AFTER_ITS_DECISION = ok(cliResult({ status: 'stopped', records: [{ step: 'decide', id: DECISION_ID, commit: 'c0ffee1' }], reason: 'the answer commit failed' }));
 
-// The decision closed the escalation, so the escalation's page has no form left: only the question's own page can finish the answer.
-test.each<[string, string, ScriptedReply, readonly string[], readonly string[]]>([
-  ["the question's own page", QUESTION_ID, QUESTION_TARGET, ['Preview again'], [RECORD_PATH]],
-  ["its escalation's page", ESCALATION_ID, ESCALATION_TARGET, [], [RECORD_PATH, `/questions/${QUESTION_ID}`]],
-])('ownerReply__when_an_answer_stops_after_its_decision_on_%s__then_the_form_offers_the_way_that_finishes_it', async (_case, id, target, buttons, links) => {
-  scriptApi({ ...replies(PREVIEWED, STOPPED_AFTER_ITS_DECISION), [TARGET_READ]: target });
+// A saved decision closed the escalation, so the escalation's page has no form left: only the question's own page can finish the answer.
+test.each<[string, string, ScriptedReply, ScriptedReply, string, readonly string[], readonly string[]]>([
+  ["stops after its decision on the question's own page", QUESTION_ID, QUESTION_TARGET, STOPPED_AFTER_ITS_DECISION, 'Not finished', ['Preview again'], [RECORD_PATH]],
+  ["stops after its decision on its escalation's page", ESCALATION_ID, ESCALATION_TARGET, STOPPED_AFTER_ITS_DECISION, 'Not finished', [], [RECORD_PATH, `/questions/${QUESTION_ID}`]],
+  ["is refused on its escalation's page", ESCALATION_ID, ESCALATION_TARGET, TEXT_CHANGED, 'Not written', ['Preview again'], []],
+  ["is written on its escalation's page", ESCALATION_ID, ESCALATION_TARGET, WRITTEN, 'Recorded', [], [RECORD_PATH]],
+])('ownerReply__when_an_answer_%s__then_the_form_offers_the_way_that_finishes_it_if_one_is_left', async (_case, id, target, answer, landsOn, buttons, links) => {
+  scriptApi({ ...replies(PREVIEWED, answer), [TARGET_READ]: target });
   const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
   const form = mount(OwnerReply, { props: { id, decidable: true, nextLink: false }, global });
   await confirmThrough(form, AGREE);
 
   await buttonNamed(form, 'Record it').trigger('click');
 
-  await vi.waitFor(() => expect(headings(form)).toContain('Not finished'));
+  await vi.waitFor(() => expect(headings(form)).toContain(landsOn));
   expect([form.findAll('button').map((button) => button.text()), form.findAll('a').map((link) => link.attributes('href'))]).toEqual([buttons, links]);
 });
 
