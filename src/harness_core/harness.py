@@ -22,6 +22,7 @@ from enum import Enum
 from pathlib import Path
 from typing import NamedTuple, TypedDict
 
+from harness_core.markdown import heading_levels, split_lines
 from harness_core.memory.commit_message import (
     CHANNEL_TRAILER_KEY,
     PANE_CHANNEL,
@@ -255,14 +256,6 @@ QUESTION_ID_PATTERN = re.compile(r"Q-([a-z0-9][a-z0-9-]*)-([0-9]+)")
 CLAIM_ANCHOR_PATTERN = re.compile(r'<a id="(K-[0-9]+)"></a>')
 # A brief keeps its feature's or question's id as an anchor in its heading; K- ids are claims, not briefs.
 BRIEF_ANCHOR_PATTERN = re.compile(r'<a id="((?!K-)[A-Za-z][A-Za-z0-9-]*-[0-9]+)"></a>')
-BRIEF_HEADING_PATTERN = re.compile(r" {0,3}(#{1,6})(?:[ \t]|$)")
-# A fence opens fenced code; a closer is the same character, at least as long, with only spaces or tabs after it.
-# An anchor or a heading inside fenced code counts for nothing.
-FENCE_PATTERN = re.compile(r" {0,3}(`{3,}|~{3,})")
-# A backtick run with a backtick in its info string is inline code, not a fence (CommonMark); tildes have no such limit.
-BACKTICK = "`"
-# CommonMark ends a line at \n, \r or \r\n only; str.splitlines also breaks at form feeds and other separators.
-LINE_BREAK_PATTERN = re.compile(r"\r\n|\r|\n")
 BRIEF_POINTER_PATTERN = re.compile(r"modules/([^/#]+)/domain/([^/#]+\.md)#([^#]+)")
 BRIEF_FIELD = "brief"
 BRIEF_HELP = "a brief in modules/<m>/domain/: <file>.md, <file>.md#<this record's id> or the full path; none clears it; needs no decision"
@@ -2474,21 +2467,6 @@ def brief_problem(memory: Memory, module: str, record_id: str, pointer: object) 
     if match.group(2) not in {path.name for path in memory.domain_files(module)} or (memory.module_dir(module) / "domain" / match.group(2)).resolve() != real_path:
         return f"brief {pointer} names {match.group(2)}, which is no topic file of modules/{module}/domain/"
     return None
-
-
-def unfenced_lines(text: str) -> list[str]:
-    """The lines of a markdown file outside fenced code, the only ones where an anchor or a heading counts."""
-    lines: list[str] = []
-    fence: str | None = None
-    for line in LINE_BREAK_PATTERN.split(text):
-        marker = FENCE_PATTERN.match(line)
-        if fence is None and marker and not (marker.group(1).startswith(BACKTICK) and BACKTICK in line[marker.end():]):
-            fence = marker.group(1)
-        elif fence is not None and marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence) and not line[marker.end():].strip(" \t"):
-            fence = None
-        elif fence is None:
-            lines.append(line)
-    return lines
 
 
 def stored_brief(memory: Memory, module: str, record_id: str, given: str) -> str | None:
@@ -6806,12 +6784,13 @@ class DoctorRun:
         file_name = BRIEF_POINTER_PATTERN.fullmatch(str(pointer)).group(2)
         anchor = f'<a id="{record_id}"></a>'
         domain_text = (self.memory.module_dir(module) / "domain" / file_name).read_text()
-        anchored = [line for line in unfenced_lines(domain_text) if record_id in BRIEF_ANCHOR_PATTERN.findall(line)]
-        if not anchored:
+        lines = split_lines(domain_text)
+        anchored_levels = [level for line, level in zip(lines, heading_levels(lines)) if level is not None and record_id in BRIEF_ANCHOR_PATTERN.findall(line)]
+        if not anchored_levels:
             self.problem(f"{record_id} brief {pointer}: {file_name} has no {anchor}; write it into the brief's heading", module)
-        elif len(anchored) > 1:
-            self.problem(f"{record_id} brief {pointer}: {file_name} gives {anchor} {len(anchored)} times; keep it once, in the brief's heading", module)
-        elif not BRIEF_HEADING_PATTERN.match(anchored[0]):
+        elif len(anchored_levels) > 1:
+            self.problem(f"{record_id} brief {pointer}: {file_name} gives {anchor} {len(anchored_levels)} times; keep it once, in the brief's heading", module)
+        elif not anchored_levels[0]:
             self.problem(f"{record_id} brief {pointer}: {file_name} holds {anchor} on a line that is no heading; move it into the brief's heading", module)
 
     def note_old_claim(self, question: RecordFile) -> None:
