@@ -76,16 +76,9 @@ def test_record_thread__when_it_cannot_be_given__then_the_reply_is_a_problem(tmp
     client = api_client(project)
 
     unknown_entry = client.get(THREAD_PATH, params={"before": entry_id(99)})
+    after_it = client.get("/api/memory")  # harness refuses by SystemExit, which must not take the server with it
     (project.memory_dir / ".git").rename(tmp_path / "moved.git")
     no_history = client.get(THREAD_PATH)
 
-    assert [reply.status_code for reply in (unknown_entry, no_history)] == [500, 500]
+    assert [reply.status_code for reply in (unknown_entry, after_it, no_history)] == [500, 200, 500]
     assert no_history.json() == {"type": "about:blank", "title": "Internal Server Error", "status": 500}
-
-
-def test_record_thread__when_harness_refuses__then_the_server_goes_on_answering(tmp_path: Path, git_environ: dict[str, str]):
-    client = api_client(thread_project(tmp_path, git_environ))
-
-    client.get(THREAD_PATH, params={"before": entry_id(99)})
-
-    assert client.get("/api/memory").status_code == HTTPStatus.OK

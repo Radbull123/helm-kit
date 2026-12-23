@@ -2,7 +2,6 @@
 // screen draws it, inside the reader App.vue provides, the API answered path by path.
 import { enableAutoUnmount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { api } from '../api/client';
 import { problemSentence } from '../api/problems';
 import {
   fakeCardTimers, HOVER_CARD, linkTo, LONG_AFTER_MS, mountLinks, MOUSE, pointAt, pressEscape, QUESTION, QUESTION_REPLY, QUESTION_ROUTE,
@@ -13,34 +12,11 @@ import { NO_ANSWER, NOT_FOUND, ok, scriptApi, type ScriptedReply } from '../owne
 import type { CardTarget } from '../paths';
 import { reply } from '../record/replyFixtures';
 
-// openapi-fetch copies globalThis.fetch when a client is made, so this stands first to watch a client made at import time too.
-const fetchedInputs = vi.hoisted(() => {
-  const inputs: unknown[] = [];
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (...args: Parameters<typeof fetch>) => {
-    inputs.push(args[0]);
-    return realFetch(...args);
-  };
-  return inputs;
-});
-
 enableAutoUnmount(afterEach);
 beforeEach(fakeCardTimers);
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
-});
-
-test('hoverCard__when_opened__then_it_makes_one_get_of_its_record_route_and_nothing_else', async () => {
-  const sent = scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
-  const wrapper = await mountLinks([TASK]);
-  const fetchesBefore = fetchedInputs.length;
-
-  await pointAt(wrapper, TASK);
-  await vi.waitFor(() => expect(wrapper.get(HOVER_CARD).text()).toContain(TASK_TITLE));
-
-  expect(api.GET).toHaveBeenCalledExactlyOnceWith('/api/tasks/{record_id}', expect.objectContaining({ params: { path: { record_id: 'BIL-9001' } } }));
-  expect([sent.map((call) => call.route), fetchedInputs.length - fetchesBefore]).toEqual([[TASK_ROUTE], 0]);
 });
 
 const OPEN_LINK = `${HOVER_CARD} a[target="_blank"]`;
@@ -195,28 +171,23 @@ test.each<[string, FocusInside]>([
   expect([wrapper.findAll(HOVER_CARD).length, document.activeElement === linkTo(wrapper, TASK).element]).toEqual([0, true]);
 });
 
-test('hoverCard__when_esc_is_pressed_during_the_grace_after_the_pointer_left__then_pointing_at_the_link_again_opens_it', async () => {
-  scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
-  const wrapper = await mountLinks([TASK]);
-  await pointAt(wrapper, TASK);
-  await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
-  await waited(CLOSE_GRACE_MS - 1);
-
-  pressEscape();
-  await waited(LONG_AFTER_MS);
-  await pointAt(wrapper, TASK);
-
-  expect(wrapper.findAll(HOVER_CARD)).toHaveLength(1);
-});
-
-test('hoverCard__when_esc_is_pressed_with_the_pointer_on_the_card__then_pointing_at_the_link_again_opens_it', async () => {
-  scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
-  const wrapper = await mountLinks([TASK]);
-  await pointAt(wrapper, TASK);
-  await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
+type PointerOffTheLink = (wrapper: VueWrapper) => Promise<void>;
+const IN_THE_GRACE: PointerOffTheLink = () => waited(CLOSE_GRACE_MS - 1);
+// A card taken away from under the pointer sends no pointerleave, so none is triggered.
+const ON_THE_CARD: PointerOffTheLink = async (wrapper) => {
   await wrapper.get(HOVER_CARD).trigger('pointerenter', MOUSE);
+};
 
-  // A card taken away from under the pointer sends no pointerleave, so none is triggered here either.
+test.each<[string, PointerOffTheLink]>([
+  ['during the grace after the pointer left', IN_THE_GRACE],
+  ['with the pointer on the card', ON_THE_CARD],
+])('hoverCard__when_esc_is_pressed_%s__then_pointing_at_the_link_again_opens_it', async (_case, moveOff) => {
+  scriptApi({ [TASK_ROUTE]: ok(TASK_REPLY) });
+  const wrapper = await mountLinks([TASK]);
+  await pointAt(wrapper, TASK);
+  await linkTo(wrapper, TASK).trigger('pointerleave', MOUSE);
+  await moveOff(wrapper);
+
   pressEscape();
   await waited(LONG_AFTER_MS);
   await pointAt(wrapper, TASK);

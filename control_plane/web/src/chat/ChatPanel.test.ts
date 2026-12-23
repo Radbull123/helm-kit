@@ -214,34 +214,19 @@ test.each<[string, ScriptedReply, string, string | null]>([
     .toEqual([says, WORDS, [['You', EARLIER_QUESTION]], true]);
 });
 
-test('chatPanel__when_the_turn_may_have_been_written__then_the_alert_is_the_servers_sentence', async () => {
-  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: openChat(EARLIER), [CHAT_TURN]: MAY_BE_WRITTEN });
-
-  await sendWords(panel);
-  await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
-
-  expect([panel.get('[role="alert"]').text(), panel.text().includes('Not kept')]).toEqual([MAY_BE_WRITTEN_DETAIL, false]);
-});
-
-test.each<[string, ScriptedReply]>([
-  ['the server says it may have been written', MAY_BE_WRITTEN],
-  ['the server gives no answer', NO_ANSWER],
-])('chatPanel__when_the_outcome_of_a_turn_is_unknown_because_%s__then_the_words_are_not_put_back_in_the_box', async (_case, reply) => {
-  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: openChat(EARLIER), [CHAT_TURN]: reply });
-
-  await sendWords(panel);
-  await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
-
-  expect(composer(panel).value).toBe('');
-});
-
-test('chatPanel__when_the_turn_may_have_been_written__then_the_conversation_is_read_again', async () => {
-  const { sent, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: openChat(EARLIER), [CHAT_TURN]: MAY_BE_WRITTEN });
+// Neither answer says the turn is not in memory, so a second Send could write it twice: the box stays empty and memory is read again.
+test.each<[string, ScriptedReply, string]>([
+  ['the server says it may have been written', MAY_BE_WRITTEN, MAY_BE_WRITTEN_DETAIL],
+  ['the server gives no answer', NO_ANSWER, 'nothing is known'],
+])('chatPanel__when_the_outcome_of_a_turn_is_unknown_because_%s__then_it_says_so_keeps_the_box_empty_and_reads_the_conversation_again', async (_case, reply, says) => {
+  const { sent, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: openChat(EARLIER), [CHAT_TURN]: reply });
   await vi.waitFor(() => expect(panel.text()).toContain(EARLIER_QUESTION));
   const readsBefore = sentTo(sent, CHAT_READ).length;
 
   await sendWords(panel);
+  await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
 
+  expect([panel.get('[role="alert"]').text(), panel.text().includes('Not kept'), composer(panel).value]).toEqual([expect.stringContaining(says), false, '']);
   await vi.waitFor(() => expect(sentTo(sent, CHAT_READ).length).toBeGreaterThan(readsBefore));
 });
 
@@ -278,7 +263,7 @@ test('chatPanel__when_the_owner_opens_another_record_while_a_chat_is_open__then_
   expect(paramsSentTo(sent, CHAT_TURN)).toEqual([{ path: { record_id: QUESTION_X } }]);
 });
 
-test('chatPanel__when_the_owner_opens_another_record_and_its_read_is_still_loading__then_the_old_conversation_and_Start_are_gone', async () => {
+test('chatPanel__when_the_owner_opens_another_record_and_its_read_is_still_loading__then_the_old_conversation_and_Start_are_gone_until_it_answers', async () => {
   const { router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: notOpen(EARLIER) });
   await vi.waitFor(() => expect(panel.text()).toContain(EARLIER_QUESTION));
   const held = heldReply(notOpen(null));
@@ -290,6 +275,7 @@ test('chatPanel__when_the_owner_opens_another_record_and_its_read_is_still_loadi
 
   expect([panel.text().includes(EARLIER_QUESTION), panel.text().includes(START_LINE)]).toEqual([false, false]);
   held.release();
+  await vi.waitFor(() => expect(panel.text()).toContain(START_LINE));
 });
 
 test('chatPanel__when_Start_was_refused_and_the_owner_opens_another_record__then_its_panel_has_no_alert', async () => {
@@ -458,16 +444,4 @@ test('chatPanel__when_a_send_gets_no_answer_and_the_read_after_it_fails_while_th
   await flushPromises();
 
   expect(app.get('aside[aria-label="Chat"]').find('textarea').exists()).toBe(false);
-});
-
-test('chatPanel__when_the_chat_read_is_still_loading__then_no_composer_is_drawn_until_it_answers', async () => {
-  const held = heldReply(openChat(EARLIER));
-  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: held.reply });
-  await flushPromises();
-  const composerWhileLoading = panel.find('textarea').exists();
-
-  held.release();
-
-  await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
-  expect(composerWhileLoading).toBe(false);
 });

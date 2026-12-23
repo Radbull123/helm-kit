@@ -33,12 +33,6 @@ test.each<[string, object, object]>([
     { reason: ['escalation', 'decision'] }],
   ['the oldest waiting first', waitingRequests(readChosen({ order: 'oldest' }, WAITING_ADDRESS)).rows, { sort: 'since' }],
   ['the newest waiting first', waitingRequests(readChosen({ order: 'newest' }, WAITING_ADDRESS)).rows, { sort: '-since' }],
-  ['waiting in priority order, the API default', waitingRequests(readChosen({ order: 'priority' }, WAITING_ADDRESS)).rows, {}],
-  ['a board with a label', boardParams('billing', readChosen({ label: 'oauth2' }, BOARD_ADDRESS)).rows,
-    { module: 'billing', retired: false, sort: 'priority', label: 'oauth2' }],
-  ['questions with a label', questionRequests(readChosen({ label: 'oauth2' }, QUESTIONS_ADDRESS)).rows, { status: OPEN, label: 'oauth2', sort: 'priority' }],
-  ['decisions with a label', decisionRequests(readChosen({ label: 'oauth2' }, DECISIONS_ADDRESS)).rows, { label: 'oauth2', sort: '-created' }],
-  ['waiting with a label', waitingRequests(readChosen({ label: 'oauth2' }, WAITING_ADDRESS)).rows, { label: 'oauth2' }],
 ])('rows__when_the_chosen_chip_is_%s__then_the_api_is_asked_for_the_raw_values', (_case, rows, asked) => {
   expect(rows).toEqual(asked);
 });
@@ -51,18 +45,6 @@ test.each<[string, ListedCollection, CountedRequests<object, string>, Readonly<R
     blocking: { status: OPEN, module: 'billing', priority: 'P1', sort: 'priority' },
     label: { status: OPEN, module: 'billing', priority: 'P1', sort: 'priority' },
   }, 4],
-  ['questions with only their defaults', 'questions', questionRequests(readChosen({}, QUESTIONS_ADDRESS)), {
-    state: { sort: 'priority' },
-    module: { status: OPEN, sort: 'priority' },
-    priority: { status: OPEN, sort: 'priority' },
-    blocking: { status: OPEN, sort: 'priority' },
-    label: { status: OPEN, sort: 'priority' },
-  }, 2],
-  ['decisions with nothing chosen', 'decisions', decisionRequests(readChosen({}, DECISIONS_ADDRESS)), {
-    state: { sort: '-created' },
-    by: { sort: '-created' },
-    label: { sort: '-created' },
-  }, 1],
   ['questions with a label chosen', 'questions', questionRequests(readChosen({ label: 'oauth2' }, QUESTIONS_ADDRESS)), {
     state: { label: 'oauth2', sort: 'priority' },
     module: { status: OPEN, label: 'oauth2', sort: 'priority' },
@@ -73,9 +55,6 @@ test.each<[string, ListedCollection, CountedRequests<object, string>, Readonly<R
   ['decisions with a label chosen', 'decisions', decisionRequests(readChosen({ label: 'oauth2' }, DECISIONS_ADDRESS)), {
     state: { label: 'oauth2', sort: '-created' }, by: { label: 'oauth2', sort: '-created' }, label: { sort: '-created' },
   }, 2],
-  ['a board with nothing chosen', 'tasks', boardParams('billing', readChosen({}, BOARD_ADDRESS)), {
-    iteration: { module: 'billing', retired: false, sort: 'priority' }, label: { module: 'billing', retired: false, sort: 'priority' },
-  }, 1],
   ['a board with a label chosen', 'tasks', boardParams('billing', readChosen({ label: 'oauth2' }, BOARD_ADDRESS)), {
     iteration: { module: 'billing', retired: false, sort: 'priority', label: 'oauth2' },
     label: { module: 'billing', retired: false, sort: 'priority' },

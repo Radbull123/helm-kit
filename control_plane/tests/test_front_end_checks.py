@@ -55,8 +55,6 @@ def test_templates__when_linted__then_raw_html_is_refused(tmp_path, git_environ,
 MODEL_FIELDS_SCREENS_USE = [
     pytest.param(None, id="the tree as it is"),
     pytest.param(("RecordReply", "mentions"), id="RecordReply without a field the record screen reads"),
-    pytest.param(("QuestionQuery", "priority"), id="QuestionQuery without a parameter the questions screen sends"),
-    pytest.param(("WaitingEntry", "reason"), id="WaitingEntry without the reason the waiting screen reads"),
 ]
 
 

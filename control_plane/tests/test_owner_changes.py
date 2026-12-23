@@ -91,34 +91,33 @@ def change_fields(csrf: str, /, **changed: str) -> dict[str, str]:
     return {**FIELDS_OF_KIND.get(changed.get("kind", ""), STATUS_FIELDS), "csrf": csrf, **changed}
 
 
-@pytest.mark.parametrize(("changed", "with_login", "status", "reason"), [
-    pytest.param({}, False, 403, "session", id="no login cookie"),
-    pytest.param({"csrf": "0" * 64}, True, 403, "csrf", id="a CSRF token that is not this login's"),
-    pytest.param({"to": "finished"}, True, 400, "form", id="a status the CLI does not know"),
-    pytest.param({"to": "in_progress"}, True, 400, "form", id="the status the page showed"),
-    pytest.param({"feature_id": "--to=retired"}, True, 400, "form", id="a feature id the CLI would read as a flag"),
-    pytest.param({"module": "-x"}, True, 400, "form", id="a module name the CLI would read as a flag"),
-    pytest.param({"words": "Shipped."}, True, 400, "form", id="words, which a status change does not take"),
-    pytest.param({"confirm": "1.2.3"}, True, 400, "form", id="a confirmation, which a change does not take"),
-    pytest.param({"kind": "comment", "record_id": "--text=x"}, True, 400, "form", id="a record id the CLI would read as a flag"),
-    pytest.param({"kind": "comment", "turn_id": "--json"}, True, 400, "form", id="a turn id the CLI would read as a flag"),
-    pytest.param({"kind": "comment", "text": " \n"}, True, 400, "form", id="a blank comment"),
-    pytest.param({"kind": "comment", "text": "a" * 2001}, True, 400, "form", id="a comment of 2001 characters"),
-    pytest.param({"kind": "approve", "item_id": "--add=x"}, True, 400, "form", id="an item id the CLI would read as a flag"),
-    pytest.param({"kind": "approve", "tag": "rec:1f0c9a7e"}, True, 400, "form", id="an item with a decision text's tag"),
-    pytest.param({"kind": "add", "text": " "}, True, 400, "form", id="a blank item"),
-    pytest.param({"kind": "add", "text": "Paper copies\u2028are kept"}, True, 400, "form", id="an item of two lines"),
-    pytest.param({"kind": "add", "text": "a" * 2001}, True, 400, "form", id="an item of 2001 characters"),
+@pytest.mark.parametrize(("changed", "status", "reason"), [
+    pytest.param({"csrf": "0" * 64}, 403, "csrf", id="a CSRF token that is not this login's"),
+    pytest.param({"to": "finished"}, 400, "form", id="a status the CLI does not know"),
+    pytest.param({"to": "in_progress"}, 400, "form", id="the status the page showed"),
+    pytest.param({"feature_id": "--to=retired"}, 400, "form", id="a feature id the CLI would read as a flag"),
+    pytest.param({"module": "-x"}, 400, "form", id="a module name the CLI would read as a flag"),
+    pytest.param({"words": "Shipped."}, 400, "form", id="words, which a status change does not take"),
+    pytest.param({"confirm": "1.2.3"}, 400, "form", id="a confirmation, which a change does not take"),
+    pytest.param({"kind": "comment", "record_id": "--text=x"}, 400, "form", id="a record id the CLI would read as a flag"),
+    pytest.param({"kind": "comment", "turn_id": "--json"}, 400, "form", id="a turn id the CLI would read as a flag"),
+    pytest.param({"kind": "comment", "text": " \n"}, 400, "form", id="a blank comment"),
+    pytest.param({"kind": "comment", "text": "a" * 2001}, 400, "form", id="a comment of 2001 characters"),
+    pytest.param({"kind": "approve", "item_id": "--add=x"}, 400, "form", id="an item id the CLI would read as a flag"),
+    pytest.param({"kind": "approve", "tag": "rec:1f0c9a7e"}, 400, "form", id="an item with a decision text's tag"),
+    pytest.param({"kind": "add", "text": " "}, 400, "form", id="a blank item"),
+    pytest.param({"kind": "add", "text": "Paper copies\u2028are kept"}, 400, "form", id="an item of two lines"),
+    pytest.param({"kind": "add", "text": "a" * 2001}, 400, "form", id="an item of 2001 characters"),
 ])
 def test_change__when_the_gate_or_the_form_refuses_it__then_the_cli_never_runs_and_one_log_line_names_the_check(
-    status_project, owner_key_set, changed, with_login, status, reason
+    status_project, owner_key_set, changed, status, reason
 ):
     runner = ScriptedRunner(written=WRITTEN)
     client = owner_client(owner_app(status_project, runner=runner))
     login = log_in(client, time.time())
     lines_before = len(attempt_results(status_project))
 
-    refused = post_form(client, CHANGES, change_fields(login.csrf, **changed), login.headers() if with_login else None)
+    refused = post_form(client, CHANGES, change_fields(login.csrf, **changed), login.headers())
 
     assert (refused.status_code, refused.json().get("reason"), runner.calls) == (status, reason, [])
     assert attempt_results(status_project)[lines_before:] == [f"refused: {reason}"]

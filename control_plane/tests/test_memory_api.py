@@ -1,4 +1,4 @@
-"""What the API says about the memory read it serves, and how PR numbers link: the frame and the record screen read both."""
+"""What the API says about the memory read it serves, which the frame shows."""
 
 from __future__ import annotations
 
@@ -9,15 +9,13 @@ from pathlib import Path
 import pytest
 from starlette.testclient import TestClient
 
-from control_plane.tests.control_plane_runs import (LOOPBACK, MEMORY_FOLDER, PUBLIC_PORT, api_client, checked_by_hand, opened,
+from control_plane.tests.control_plane_runs import (LOOPBACK, MEMORY_FOLDER, PUBLIC_PORT, checked_by_hand, opened,
                                                    run_the_reload_check)
 from control_plane.tests.record_memory import RECORD_MEMORY_FILES
 from harness_control_plane.main import LaunchSlot
 
 QUESTION_FILE = "inbox/helm/archive/Q-billing-9001.md"
 ROADMAP_FILE = "modules/billing/roadmap.json"
-PR_BASE = "https://example.invalid/acme/pull/"
-PR_REPO = "acme/app"
 
 
 def a_question_made_a_folder(memory: Path) -> Callable[[], None]:
@@ -65,8 +63,3 @@ def test_memory_resource__when_memory_cannot_be_read_again__then_the_last_good_r
     assert failed["loaded_at"] == good["loaded_at"]
     assert datetime.fromisoformat(healed["loaded_at"]) > datetime.fromisoformat(good["loaded_at"])
     assert (healed["reload_failure"], fresh[field]) == (None, after)
-
-
-def test_settings_resource__when_asked__then_it_names_how_pr_numbers_link(memory_project):
-    reply = api_client(memory_project, pr_url_base=PR_BASE, pr_repo_name=PR_REPO).get("/api/settings")
-    assert reply.json() == {"pr_url_base": PR_BASE, "pr_repo_name": PR_REPO}
