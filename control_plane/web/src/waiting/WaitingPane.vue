@@ -23,12 +23,13 @@ const linking = computed<PrLinking>(() => (settings.value
   ? { prUrlBase: settings.value.pr_url_base, prRepoName: settings.value.pr_repo_name }
   : NO_PR_LINKS));
 // Once a reply was sent from the item, the list may drop it and keep only the snapshot, so its record is read at its own address.
+const listedRecord = computed(() => props.steps.shown.record);
 const repliedTo = ref<string>();
-const { value: reread } = useResource(() => recordResource(RECORD_COLLECTIONS[props.steps.shown.record.kind], props.steps.shown.record.id),
-  () => repliedTo.value === props.steps.shown.record.id);
-const record = computed(() => (reread.value?.id === props.steps.shown.record.id ? reread.value : props.steps.shown.record));
+const { value: reread } = useResource(() => recordResource(RECORD_COLLECTIONS[listedRecord.value.kind], listedRecord.value.id),
+  () => repliedTo.value === listedRecord.value.id);
+const record = computed(() => (reread.value?.id === listedRecord.value.id ? reread.value : listedRecord.value));
 function noteSent(): void {
-  repliedTo.value = props.steps.shown.record.id;
+  repliedTo.value = listedRecord.value.id;
   emit('sent');
 }
 const openHref = (id: string): string => waitingHref(props.chosen, { open: id });
