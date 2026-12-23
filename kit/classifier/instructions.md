@@ -87,6 +87,8 @@ Take the first line that is true.
 | A hidden mistake would be expensive: it passes the obvious check and sits where nobody is likely to look again. | `high` |
 | None of these. | `medium` |
 
+`Long` is how long the work runs, not how long its text is.
+
 `medium` is what is left over. It is not the answer for a text you find hard to read. With `fable` never answer
 `xhigh`: answer `high`.
 
