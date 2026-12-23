@@ -201,11 +201,7 @@ function backToCompose(): void {
         <TextLink v-else-if="nextLink" :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">{{ heading === 'Recorded' ? 'Next item' : 'Waiting for you' }}</TextLink>
       </div>
     </template>
-    <template v-else-if="offer && !offer.open">
-      <Note>{{ CLOSED_LINES[offer.reason] }}</Note>
-      <!-- The form can close while he types: his words stay, to be copied. -->
-      <Box v-if="ownWords.trim()"><template #label>What you typed</template>{{ ownWords }}</Box>
-    </template>
+    <Note v-else-if="offer && !offer.open">{{ CLOSED_LINES[offer.reason] }}</Note>
     <template v-else-if="compact && offer?.open">
       <VerdictButtons v-model="ownWords" :sending="sending" @choose="previewChoice" />
       <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
@@ -242,7 +238,7 @@ function backToCompose(): void {
     <Note v-else-if="refusal">{{ refusal }}</Note>
     <Note v-else-if="compact && targetProblem?.kind === 'not-found'">This decision no longer waits for your verdict. Nothing was written from this card.</Note>
     <Note v-else-if="readProblem">{{ readProblem }}</Note>
-    <!-- The form can go while he types, its record settled elsewhere: his words stay, to be copied. -->
-    <Box v-if="ownWords.trim()"><template #label>What you typed</template>{{ ownWords }}</Box>
   </template>
+  <!-- The form can close, lock or go while he types: with no form to hold them, his words stay in sight, to be copied. -->
+  <Box v-if="ownWords.trim() && step.name !== 'sent' && !(offered && offer?.open)"><template #label>What you typed</template>{{ ownWords }}</Box>
 </template>
