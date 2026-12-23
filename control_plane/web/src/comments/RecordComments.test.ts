@@ -248,7 +248,7 @@ test('recordComments__when_words_grow_too_long_after_a_send__then_the_page_still
 
 // For EV-billing-9101 the form takes 155 bytes besides the text and a Cyrillic letter takes 6, so 1339 of them and 3 Latin letters make 8192.
 test.each<[string, string, boolean]>([
-  ['2000 characters', 'a'.repeat(2000), false],
+  ['2000 characters, one an emoji', `😀${'a'.repeat(1999)}`, false],  // one character, two UTF-16 units
   ['2001 characters', 'a'.repeat(2001), true],
   ['a form of 8192 bytes', `${'я'.repeat(1339)}abc`, false],
   ['a form of 8193 bytes', `${'я'.repeat(1339)}abcd`, true],
