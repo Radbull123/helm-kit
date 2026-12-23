@@ -43,6 +43,8 @@ test.each<[string, RecordReply, readonly FactRow[]]>([
 test.each<[string, RecordReply, readonly TextSection[]]>([
   ['a task with acceptance', reply('task', { acceptance: ['A', 'B'] }), [{ name: 'Done when', text: '• A\n• B' }]],
   ['a checklist row for every item', reply('task', { acceptance: ['A', 'B'] }, { checklist: [checklistRow('AC-1'), checklistRow('AC-2')] }), []],
+  ['a waiting row beside a row for every item', reply('task', { acceptance: ['A', 'B'] },
+    { checklist: [checklistRow('AC-1'), checklistRow('AC-2'), checklistRow('AC-3', { state: null })] }), []],
   ['checklist rows for some items', reply('task', { acceptance: ['A', 'B'] }, { checklist: [checklistRow('AC-1')] }),
     [{ name: 'Done when', text: '• A\n• B' }]],
   ['a section with no name', reply('decision', {}, { sections: [{ name: null, text: 'Pre' }, { name: 'Why', text: 'W' }] }),

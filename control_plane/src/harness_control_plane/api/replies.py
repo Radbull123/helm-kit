@@ -69,8 +69,9 @@ class EvidenceRunReply(RecordRef):
 class ChecklistItemReply(FrozenModel):
     id: str = Field(description="The item's acceptance id, the criterion harness complete checks.")
     text: str = Field(description="The acceptance item whole, as the feature writes it.")
-    state: str = Field(description="pass, fail, inconclusive or missing, as harness complete reports the item at the feature's "
-                                   "artifact_rev, else the result its deciding evidence writes.")
+    tag: str = Field(description="The tag of the item's text, which an approve or reject form sends back.")
+    state: str | None = Field(description="pass, fail, inconclusive or missing, as harness complete reports the item at the feature's "
+                                   "artifact_rev, else the result its deciding evidence writes; null while a proposed item waits for the owner.")
     deciding: EvidenceRunReply | None = Field(description="The evidence that decides the state: the latest for the item at the "
                                                          "feature's artifact_rev, in the order harness complete reads them; null when missing.")
     older: list[EvidenceRunReply] = Field(description="Every other evidence record for the item in the feature's module, at any "

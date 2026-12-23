@@ -132,7 +132,8 @@ class ChecklistItem(FrozenModel):
 
     id: str
     text: str
-    state: str
+    tag: str = ""
+    state: str | None
     deciding: EvidenceRun | None
     older: list[EvidenceRun]
 

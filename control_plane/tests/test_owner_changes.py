@@ -1,4 +1,4 @@
-"""A task's status changed in place and a comment on a record: the change door through the real app, over a real memory, on the owner host, with a scripted
+"""A task's status and its checklist changed in place, and a comment on a record: the change door through the real app, over a real memory, on the owner host, with a scripted
 `harness owner` above the CLI boundary; the real-CLI tests at the end of this file cross it."""
 
 from __future__ import annotations
@@ -59,6 +59,9 @@ MAY_BE_WRITTEN = CliResult(status="refused", refusal="other", reason=HEAD_MOVED_
 NOT_STARTED = CliResult(status="refused", reason=NOT_STARTED_REASON)
 STATUS_FIELDS = {"kind": "status", "module": MODULE, "feature_id": FEATURE, "to": "done", "from_status": "in_progress"}
 COMMENT_FIELDS = {"kind": "comment", "record_id": FEATURE, "turn_id": "3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7", "text": COMMENT}
+ITEM = "AC-BIL-9303"
+ITEM_FIELDS = {"module": MODULE, "feature_id": FEATURE, "item_id": ITEM, "tag": "t1f0c9a7e"}
+FIELDS_OF_KIND = {"comment": COMMENT_FIELDS, "approve": ITEM_FIELDS, "reject": ITEM_FIELDS, "add": {"module": MODULE, "feature_id": FEATURE, "text": "Paper copies are kept"}}
 # A post-commit hook that kills the git that ran it: the commit has landed, and git still exits as failed.
 KILL_GIT_AFTER_ITS_COMMIT = '#!/bin/sh\nkill -KILL "$PPID"\n'
 EXECUTABLE_MODE = 0o755
@@ -71,9 +74,8 @@ def status_project(tmp_path, git_environ) -> ProjectLocations:
 
 
 def change_fields(csrf: str, /, **changed: str) -> dict[str, str]:
-    """What the page posts to move the task from in_progress, the status it showed, to done; or, with kind comment, to comment on it."""
-    fields = COMMENT_FIELDS if changed.get("kind") == "comment" else STATUS_FIELDS
-    return {**fields, "csrf": csrf, **changed}
+    """What the page posts to move the task from in_progress, the status it showed, to done; or, with another kind, that change."""
+    return {**FIELDS_OF_KIND.get(changed.get("kind", ""), STATUS_FIELDS), "csrf": csrf, **changed}
 
 
 @pytest.mark.parametrize(("changed", "with_login", "status", "reason"), [
@@ -89,6 +91,11 @@ def change_fields(csrf: str, /, **changed: str) -> dict[str, str]:
     pytest.param({"kind": "comment", "turn_id": "--json"}, True, 400, "form", id="a turn id the CLI would read as a flag"),
     pytest.param({"kind": "comment", "text": " \n"}, True, 400, "form", id="a blank comment"),
     pytest.param({"kind": "comment", "text": "a" * 2001}, True, 400, "form", id="a comment of 2001 characters"),
+    pytest.param({"kind": "approve", "item_id": "--add=x"}, True, 400, "form", id="an item id the CLI would read as a flag"),
+    pytest.param({"kind": "approve", "tag": "rec:1f0c9a7e"}, True, 400, "form", id="an item with a decision text's tag"),
+    pytest.param({"kind": "add", "text": " "}, True, 400, "form", id="a blank item"),
+    pytest.param({"kind": "add", "text": "Paper copies\u2028are kept"}, True, 400, "form", id="an item of two lines"),
+    pytest.param({"kind": "add", "text": "a" * 2001}, True, 400, "form", id="an item of 2001 characters"),
 ])
 def test_change__when_the_gate_or_the_form_refuses_it__then_the_cli_never_runs_and_one_log_line_names_the_check(
     status_project, owner_key_set, changed, with_login, status, reason
@@ -111,8 +118,10 @@ def test_change__when_the_gate_or_the_form_refuses_it__then_the_cli_never_runs_a
     pytest.param({"kind": "comment"}, REFUSED_QUOTING, {"result": "refused: other", "kind": "comment"}, id="a comment, refused with a reason that quotes it"),
     pytest.param({"kind": "comment"}, MAY_BE_WRITTEN, {"result": "refused: may be written", "kind": "comment"}, id="a comment whose commit may have landed"),
     pytest.param({"kind": "comment"}, NOT_STARTED, {"result": "refused: not started", "kind": "comment"}, id="a comment, its CLI not started"),
+    pytest.param({"kind": "approve"}, COMMENTED, {"result": "written", "kind": "approve", "item": ITEM, "commits": ["c0ffee3"]}, id="a written approval"),
+    pytest.param({"kind": "add"}, REFUSED_QUOTING, {"result": "refused: other", "kind": "add"}, id="an added item, refused with a reason that quotes words"),
 ])
-def test_change__when_the_gate_admits_it__then_one_log_line_names_what_was_asked_and_the_commits_and_never_a_comment_s_words(
+def test_change__when_the_gate_admits_it__then_one_log_line_names_what_was_asked_and_the_commits_and_never_the_owner_s_words(
     status_project, owner_key_set, changed, answer, named
 ):
     client = owner_client(owner_app(status_project, runner=ScriptedRunner(written=answer)))
@@ -122,7 +131,7 @@ def test_change__when_the_gate_admits_it__then_one_log_line_names_what_was_asked
     post_form(client, CHANGES, change_fields(login.csrf, **changed), login.headers())
 
     logged = [{name: value for name, value in line.items() if name != "at"} for line in attempt_lines(status_project)[lines_before:]]
-    assert logged == [{"route": CHANGES, "id": FEATURE, "rec_tag": "", "to": "", "commits": [], **named}]
+    assert logged == [{"route": CHANGES, "id": FEATURE, "rec_tag": "", "to": "", "item": "", "commits": [], **named}]
 
 
 @pytest.mark.parametrize(("answer", "status_after", "reply_shows"), [

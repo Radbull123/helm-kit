@@ -23,6 +23,7 @@ class Attempt(FrozenModel):
     id: str = ""
     rec_tag: str = ""
     to: str = ""
+    item: str = ""
     commits: list[str] = []
 
 
