@@ -87,7 +87,7 @@ To remove Helm from the demo, run `helm-kit uninstall --project ~/helm-demo`. Th
 It does:
 
 - **Keep decisions.** Each decision is a text file with its author and its status. A new decision can replace an old one, but the old one stays readable.
-- **Show who decided.** An agent's decision is marked `pending-review`, and **Waiting for you** on the Control Plane page lists it. Once a day, while Helm runs, it puts the new ones into one list, the digest. After that you choose Confirm, Reject or Ask to clarify on the page, or tell Helm in its chat.
+- **Show who decided.** An agent's decision is marked `pending-review`. The **Decisions** page of the Control Plane shows it under "waiting for approval". Once a day, while Helm runs, it puts the new ones into one list, the digest. After that you choose Confirm, Reject or Ask to clarify on the decision's page, or tell Helm in its chat.
 - **Divide the work.** Each module has a lead session. A lead decides inside its own task. When it cannot, it asks Helm, and Helm answers from your earlier decisions or brings the question to you.
 - **Leave the big choices to you.** The agents' rules say that new tasks, security, money and actions that cannot be undone are yours to decide.
 - **Ask for proof.** An agent can mark a task done only after a review passed and each point of its checklist has a recorded check.
@@ -425,15 +425,17 @@ The last line of the first command must read `0 problem(s)`. In the second, use 
 
 Install already ran `harness doctor` and stopped on any problem, so this is a check that the project still reads the same.
 
-Then start Helm, the session that coordinates the module leads, with the line install printed plus `--agent helm:helm --name helm`:
+Then start Helm, the session that coordinates the module leads:
 
 ```sh
-cd ~/helm-demo && CLAUDE_CONFIG_DIR=~/.claude claude --agent helm:helm --name helm
+cd ~/helm-demo && claude --agent helm:helm --name helm
 ```
+
+If you gave install another Claude profile folder, put `CLAUDE_CONFIG_DIR=<that folder>` before `claude`.
 
 In that session, run `/helm:helm-ritual`. Helm then asks to write its session id into `.harness/state/helm-session-id`; approve it. Until you do, the hooks do not take the session for Helm, and the role guard and the CLI refuse Helm's records. `/clear` gives the session a new id: after it, run `/helm:helm-ritual` and approve again. `--resume` and a compaction keep the id. Where Claude Code refuses the write instead of asking, as in `dontAsk` mode, type this in Helm's session instead, with your `state_dir` if `.harness/project.json` names one: `!mkdir -p ".harness/state" && echo "$CLAUDE_CODE_SESSION_ID" > ".harness/state/helm-session-id"`.
 
-Start a module lead with the line install printed plus `--agent helm:lead`, and name the module in your first message. Each of the two agents pins the model `opus` (`--model` overrides it for one session), withholds `CronCreate`, `CronDelete`, `CronList` and `NotebookEdit`, and replaces Claude Code's default system prompt with a short text on its role, which points at its skill. Your `CLAUDE.md` and your MCP servers still load. A plain `claude` session that runs the skill still works, as Helm or as a lead.
+Start a module lead the same way, with `--agent helm:lead`, and name the module in your first message. Each of the two agents pins the model `opus` (`--model` overrides it for one session), withholds `CronCreate`, `CronDelete`, `CronList` and `NotebookEdit`, and replaces Claude Code's default system prompt with a short text on its role, which points at its skill. Your `CLAUDE.md` and your MCP servers still load. A plain `claude` session that runs the skill still works, as Helm or as a lead.
 
 Start the Control Plane with `harness web`: from anywhere inside the project when the kit's commands are installed (see "The `harness` command"), else `harness/bin/harness web` from the project folder. It needs Docker, runs the Control Plane in Docker compose in the foreground, and prints `Control Plane: http://127.0.0.1:<port>/`. The page's port is `HELM_WEB_PORT` and the API's `HELM_API_PORT`, 18766 and 18767 when they are unset, both published on 127.0.0.1 only. It reads this project's memory and settings from the project itself. Without an owner key in the project's `.env` it is read-only. How to add the key and unlock owner writes (`harness/bin/harness web unlock`, in a second terminal) is in `harness/control_plane/README.md`. `harness/.env.example` lists every environment variable the harness reads.
 
