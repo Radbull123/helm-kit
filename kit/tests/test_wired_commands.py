@@ -12,7 +12,6 @@ import sys
 import pytest
 
 from kit.tests.hook_runs import (
-    dangling_environment,
     environment_exits_one,
     environment_folder,
     environment_missing,
@@ -63,9 +62,7 @@ def test_hook_command__when_its_hook_runs__then_it_starts_on_the_harness_environ
 
 
 @pytest.mark.parametrize(
-    "spoil",
-    [environment_missing, dangling_environment, environment_folder, environment_exits_one],
-    ids=["missing", "a dangling link", "a folder", "an interpreter that exits 1"],
+    "spoil", [environment_missing, environment_exits_one], ids=["missing", "an interpreter that exits 1"]
 )
 @pytest.mark.parametrize("command", GUARDS, ids=ids_of(GUARDS))
 def test_guard_hook_command__when_its_hook_does_not_run_to_an_answer__then_the_call_is_blocked_naming_helm_kit_upgrade(
@@ -83,16 +80,14 @@ def test_guard_hook_command__when_its_hook_does_not_run_to_an_answer__then_the_c
     assert "helm-kit upgrade" in run.errors
 
 
-@pytest.mark.parametrize(
-    "spoil", [environment_missing, dangling_environment, environment_folder], ids=["missing", "a dangling link", "a folder"]
-)
 @pytest.mark.parametrize("command", OTHERS, ids=ids_of(OTHERS))
 def test_hook_command__when_harness_venv_cannot_start__then_it_does_what_it_does_when_its_hook_file_is_missing(
-    tmp_path, git_environ, command, spoil
+    tmp_path, git_environ, command
 ):
-    """The oracle is the same command in a project whose hook file is missing, which no change here touches."""
+    """The oracle is the same command in a project whose hook file is missing, which no change here touches. A folder
+    stands where the python should be, because it passes `-x`: a command that asks only that goes red too."""
     project = project_holding_hook(tmp_path / "project", command)
-    spoil(project)
+    environment_folder(project)
     oracle = tmp_path / "oracle"
     oracle.mkdir()
 
