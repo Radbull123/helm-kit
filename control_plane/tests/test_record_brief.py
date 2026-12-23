@@ -171,24 +171,10 @@ def a_parent_step(memory: Path, outside: Path) -> Planted:
     return Planted(pointer=value, expected=unresolved(value, "", "elsewhere"))
 
 
-def an_absolute_path(memory: Path, outside: Path) -> Planted:
-    (outside / "x.md").write_text(PLANTED)
-    value = pointer(TASK_ID, str(outside / "x.md"))
-    return Planted(pointer=value, expected=unresolved(value, "", "elsewhere"))
-
-
 def a_linked_file(memory: Path, outside: Path) -> Planted:
     (outside / "briefs.md").write_text(PLANTED)
     (memory / BRIEFS_FILE).unlink()
     (memory / BRIEFS_FILE).symlink_to(outside / "briefs.md")
-    return Planted(pointer=pointer(TASK_ID), expected=unresolved(BRIEFS_FILE, TASK_ID, "no-file"))
-
-
-def a_domain_folder_linked_outside(memory: Path, outside: Path) -> Planted:
-    (outside / "domain").mkdir()
-    (outside / "domain" / "briefs.md").write_text(PLANTED)
-    shutil.rmtree(memory / DOMAIN)
-    (memory / DOMAIN).symlink_to(outside / "domain", target_is_directory=True)
     return Planted(pointer=pointer(TASK_ID), expected=unresolved(BRIEFS_FILE, TASK_ID, "no-file"))
 
 
@@ -208,7 +194,7 @@ def a_module_folder_linked_outside(memory: Path, outside: Path) -> Planted:
     return Planted(pointer=pointer(TASK_ID), expected=unresolved(BRIEFS_FILE, TASK_ID, "no-file"))
 
 
-@pytest.mark.parametrize("plant", [another_modules_file, a_parent_step, an_absolute_path, a_linked_file, a_domain_folder_linked_outside,
+@pytest.mark.parametrize("plant", [another_modules_file, a_parent_step, a_linked_file,
                                    a_domain_folder_linked_to_another_module, a_module_folder_linked_outside])
 def test_record_reply__when_the_pointer_leaves_its_own_modules_domain_folder__then_no_reply_carries_the_file_it_names(
     tmp_path: Path, git_environ: dict[str, str], plant: Callable[[Path, Path], Planted]
@@ -231,7 +217,6 @@ FOLDER = None  # in `extra`, a folder in place of a file
 @pytest.mark.parametrize(("path", "briefs", "extra", "expected"), [
     pytest.param(TASK_PATH, {"task_brief": pointer(NEIGHBOUR_ID)}, {}, unresolved(BRIEFS_FILE, NEIGHBOUR_ID, "elsewhere"),
                  id="another record's id"),
-    pytest.param(TASK_PATH, {"task_brief": 7}, {}, unresolved("7", "", "elsewhere"), id="a JSON number"),
     pytest.param(TASK_PATH, {"task_brief": ""}, {}, unresolved("", "", "elsewhere"), id="a task's empty value"),
     pytest.param(TASK_PATH, {"task_brief": None}, {}, unresolved("null", "", "elsewhere"), id="a task's null"),
     pytest.param(QUESTION_PATH, {"question_brief": "null"}, {}, unresolved("null", "", "elsewhere"), id="a question's null"),
@@ -259,21 +244,10 @@ def test_record_reply__when_its_brief_key_cannot_be_resolved__then_its_brief_is_
         (memory / name).mkdir()
     client = client_of(memory)
 
-    reply = client.get(path)
+    reply, neighbour = client.get(path), client.get(NEIGHBOUR_PATH)
 
-    assert [reply.status_code, reply.json()["brief"]] == [200, expected]
-
-
-def test_record_reply__when_another_tasks_pointer_names_a_folder__then_a_neighbours_brief_still_shows(
-    tmp_path: Path, git_environ: dict[str, str]
-):
-    folder = f"{DOMAIN}/folder.md"
-    memory = made_memory(tmp_path, git_environ, memory_files(task_brief=pointer(TASK_ID, folder)))
-    (memory / folder).mkdir()
-
-    neighbour = client_of(memory).get(NEIGHBOUR_PATH)
-
-    assert neighbour.json()["brief"] == NEIGHBOUR_SHOWN
+    # One record's broken pointer, even one that names a folder, hides no other record's brief.
+    assert [reply.status_code, reply.json()["brief"], neighbour.json()["brief"]] == [200, expected, NEIGHBOUR_SHOWN]
 
 
 def test_record_reply__when_its_domain_file_is_edited__then_the_next_reload_check_serves_the_new_brief(

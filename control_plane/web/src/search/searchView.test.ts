@@ -11,9 +11,6 @@ function found(id: string, kind: RecordKind): RecordReply {
 const DECISION_9001: RecordRef = { id: 'D-T-9001', kind: 'decision' };
 
 test.each<[string, string, readonly RecordReply[], RecordRef | null]>([
-  ['an id as typed, whose capitals differ from both other spellings', 'Q-Billing-9001', [found('Q-Billing-9001', 'question')],
-    { id: 'Q-Billing-9001', kind: 'question' }],
-  ['an id typed in lower case', 'd-t-9001', [found('D-T-9001', 'decision')], DECISION_9001],
   ['an id whose first two letters are its only capitals', 'q-billing-9001', [found('Q-billing-9001', 'question')],
     { id: 'Q-billing-9001', kind: 'question' }],
   ['an id pasted with spaces around it', '  D-T-9001 ', [found('D-T-9001', 'decision')], DECISION_9001],

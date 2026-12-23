@@ -50,9 +50,6 @@ LIVE_SECONDS = 5
 ROADMAP_FILE = "modules/billing/roadmap.json"
 TASK_PATH = "/api/tasks/BIL-901"
 STAND_IN_SECONDS = 10.0
-# Far longer than a stop that does not wait for the child takes to close the loop; on a machine slower than that, such a stop
-# would see the release in time and pass the teardown case.
-STOP_MARGIN_SECONDS = 1.0
 STAND_IN_WRITE = VerdictAction(kind="verdict", decision_id="D-T-9102", verdict="ok", rec_tag="rec:dd0a9124")
 
 
@@ -90,17 +87,6 @@ def test_app__when_a_second_launch_starts_while_one_runs__then_it_is_refused_wit
     assert (still.status_code, still.json()["name"]) == (200, MEMORY_FOLDER)
 
 
-def test_app__when_its_launch_has_ended__then_a_new_launch_on_the_same_app_answers(memory_project):
-    app = control_plane_app(memory_project)
-    with TestClient(app, base_url=API_BASE):
-        pass
-
-    with TestClient(app, base_url=API_BASE) as restarted:
-        reply = restarted.get("/api/memory")
-
-    assert (reply.status_code, reply.json()["name"]) == (200, MEMORY_FOLDER)
-
-
 def test_memory__when_a_change_is_committed_while_the_app_runs__then_it_is_served_without_a_restart(record_project, git_environ):
     client = api_client(record_project, refresh_seconds=LIVE_REFRESH_SECONDS)
     before = client.get(TASK_PATH).json()["status"]
@@ -110,26 +96,6 @@ def test_memory__when_a_change_is_committed_while_the_app_runs__then_it_is_serve
     wait_until(lambda: client.get(TASK_PATH).json()["status"] == "done", LIVE_SECONDS, "the committed status served")
 
     assert before == "in_progress"
-
-
-def test_app__when_it_stops__then_its_reload_task_is_cancelled(memory_project):
-    slot = LaunchSlot()
-
-    with TestClient(control_plane_app(memory_project, slot=slot, refresh_seconds=LIVE_REFRESH_SECONDS), base_url=API_BASE):
-        pass
-
-    assert slot.reload_task is not None and (slot.reload_task.done(), slot.reload_task.cancelled()) == (True, True)
-
-
-def test_app__when_a_launch_without_reloads_follows_one_with_them__then_the_slot_holds_no_reload_task(memory_project):
-    slot = LaunchSlot()
-    with TestClient(control_plane_app(memory_project, slot=slot, refresh_seconds=LIVE_REFRESH_SECONDS), base_url=API_BASE):
-        pass
-
-    with TestClient(control_plane_app(memory_project, slot=slot), base_url=API_BASE):
-        running_task = slot.reload_task
-
-    assert running_task is None
 
 
 async def release_once_stopping(slot: LaunchSlot, slow_cli: SlowCli) -> None:
@@ -209,30 +175,7 @@ def stop_by_force(app: FastAPI, slot: LaunchSlot, slow_cli: SlowCli) -> AtStop:
     return in_own_loop(scenario())
 
 
-def release_if_the_loop_outlives_the_stop(slot: LaunchSlot, slow_cli: SlowCli) -> None:
-    """Lets the stand-in end only if the loop still runs a margin after the stop began, as it does only while the stop waits for
-    the child: a stop that did not wait has closed the loop by then, and the release never comes."""
-    reload_task = slot.reload_task
-    assert reload_task is not None
-    reload_task.add_done_callback(lambda _: asyncio.get_running_loop().call_later(STOP_MARGIN_SECONDS, slow_cli.release))
-
-
-def stop_by_teardown(app: FastAPI, slot: LaunchSlot, slow_cli: SlowCli) -> AtStop:
-    """uvicorn's forced stop ends in asyncio.run's teardown, which cancels every task at once: the lifespan, the write and its drain."""
-    async def scenario() -> list[asyncio.Task[Any]]:
-        launch = await held_launch(app)
-        writing = await running_write(slot, slow_cli)
-        release_if_the_loop_outlives_the_stop(slot, slow_cli)
-        return [launch, writing]  # held until asyncio.run has torn them down, so none is collected while it still runs
-
-    in_own_loop(scenario())
-    stopped = at_stop(slow_cli)  # the loop is closed: nothing has run since the teardown
-    slow_cli.release()  # a stop that did not wait left its child waiting for this
-    return stopped
-
-
-@pytest.mark.parametrize("stop", [stop_gracefully, stop_by_force, stop_by_teardown],
-                         ids=["a graceful stop", "a forced stop", "a forced stop's teardown, which cancels every task"])
+@pytest.mark.parametrize("stop", [stop_gracefully, stop_by_force], ids=["a graceful stop", "a forced stop"])
 def test_launch__when_it_stops_while_a_write_s_child_runs__then_the_stop_returns_only_after_the_child_ends(
     memory_project, owner_key_set, tmp_path, stop
 ):

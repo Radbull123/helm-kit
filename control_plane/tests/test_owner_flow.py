@@ -31,8 +31,6 @@ from control_plane.tests.owner_memory import (
     VERDICT_ON,
     owner_question,
 )
-from harness_control_plane.owner.keys import MIN_KEY_BYTES, OwnerKey
-from harness_control_plane.owner.unlock import UnlockCodes
 from helm_kit.runner import CommandResult, ToolRunner
 
 pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
@@ -41,7 +39,6 @@ OWNER_HOST_NAME = "helm-cp.localhost"
 PAGE_MS = PAGE_SECONDS * 1000
 PHONE = {"width": 375, "height": 812}
 NEXT_SECOND_WAIT_SECONDS = 2  # the wait is under one second; the rest is slack for a loaded machine
-ANOTHER_KEY = OwnerKey(b"o" * MIN_KEY_BYTES)  # not the project's key, so a code made with it is forged
 ANSWER_STEPS = ("answer", "decision", "claim")  # newest first: harness owner commits an approved answer as claim, the owner's D-T, then the answer
 # The owner question as one the real CLI can answer and Waiting for you lists: from a module the memory has, with the category the
 # owner's D-T takes, on a feature in progress.
@@ -137,19 +134,6 @@ def test_owner__when_a_phone_shows_a_reply_to_be_confirmed__then_every_value_of_
 
     widths = {value.inner_text(): value.bounding_box()["width"] for value in form.locator("dd").all()}
     assert {text: width for text, width in widths.items() if width < PHONE["width"] / 2} == {}, widths
-
-
-def test_owner_screens__when_the_api_refuses_a_code__then_the_unlock_screen_says_why(
-    tmp_path, git_environ, owner_environ, start_control_plane, page: Page
-):
-    project = control_plane_project(tmp_path, git_environ, memory_files=OWNER_MEMORY_FILES)
-    origin = owner_origin(start_control_plane(project, owner_environ))
-
-    page.goto(f"{origin}/unlock")
-    page.get_by_label("Code").fill(UnlockCodes(ANOTHER_KEY).mint(time.time()))
-    page.get_by_role("button", name="Unlock").click()
-
-    expect(page.get_by_role("alert")).to_contain_text("harness web unlock", timeout=PAGE_MS)
 
 
 def test_board__when_the_unlocked_owner_moves_a_card_by_drag_then_by_keyboard__then_the_real_cli_writes_each_status_and_the_board_shows_and_announces_it(

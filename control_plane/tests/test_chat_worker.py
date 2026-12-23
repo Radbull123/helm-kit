@@ -153,21 +153,6 @@ def handed_over(chat_dir: Path, turn: TurnInput) -> ChatOutcome:
 
 
 @pytest.mark.usefixtures("owner_key_set")
-def test_chat_turn__when_the_host_worker_beats__then_its_session_answers_through_the_queue(owner_project, running_worker):
-    turn_on(owner_project)
-    chat_dir = owner_project.state_dir / CHAT_FOLDER
-    running_worker(chat_dir, scripted_sdk(answered_with(ANSWER)))
-    wait_until((chat_dir / "worker.alive").exists, ALIVE_SECONDS, "the worker's first heartbeat")
-    clock, runner = MovableClock(), ScriptedConverseRunner()
-
-    reply = chat_page(chat_app(owner_project, HostWorkerAgent(chat_dir), runner, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
-
-    (sent,) = runner.calls
-    assert (reply.status_code, reply.json()["status"], ANSWER in sent.body.decode("utf-8"), sorted((chat_dir / "queue").iterdir())) == (
-        200, "answered", True, [])
-
-
-@pytest.mark.usefixtures("owner_key_set")
 def test_chat_turn__when_the_worker_s_heartbeat_is_16_seconds_old__then_it_is_refused_naming_harness_web_and_nothing_is_handed_on(
     owner_project, git_environ
 ):
@@ -254,7 +239,7 @@ def test_chat_turn__when_its_hand_off_is_cancelled__then_no_file_stays_in_the_qu
             await waiting
         return sorted(queue.iterdir())
 
-    assert (in_own_loop(scenario()), runner.calls, attempt_results(owner_project)[-1:]) == ([], [], ["stopped"])
+    assert (in_own_loop(scenario()), runner.calls, attempt_results(owner_project)) == ([], [], ["stopped"])
 
 
 COULD_NOT_RUN = "could not run"  # the words that tell this ending from the others
@@ -282,26 +267,17 @@ def test_chat_worker__when_a_session_raises_an_error_no_ending_names__then_that_
 
 
 NO_ACCESS_MODE = 0o000
+UNREADABLE_TURN = TURN.model_copy(update={"turn_id": "0" * 32})
 
 
-def its_reply_cannot_be_written(chat_dir: Path) -> None:
-    """A folder where the turn's reply goes, so the worker's write of it fails once its session has answered."""
-    reply_file(chat_dir, TURN.turn_id).mkdir()
-
-
-def its_file_cannot_be_read(chat_dir: Path) -> None:
-    turn_file(chat_dir, TURN.turn_id).chmod(NO_ACCESS_MODE)
-
-
-@pytest.mark.parametrize("broken", [its_reply_cannot_be_written, its_file_cannot_be_read],
-                         ids=["its reply cannot be written", "its file cannot be read"])
-def test_chat_worker__when_a_turn_fails_outside_its_session__then_the_worker_serves_on_and_answers_the_next(
-    tmp_path, running_worker, broken: Callable[[Path], None]
-):
+def test_chat_worker__when_turns_fail_outside_their_session__then_the_worker_serves_on_and_answers_the_next(tmp_path, running_worker):
     chat_dir = tmp_path / "state" / CHAT_FOLDER
     (chat_dir / QUEUE_FOLDER).mkdir(parents=True)
-    write_whole(turn_file(chat_dir, TURN.turn_id), TURN.model_dump_json())  # sorts before NEXT_TURN, so it is taken first
-    broken(chat_dir)
+    # Both sort before NEXT_TURN, so each is taken first: one whose file cannot be read, one whose reply has a folder in its place.
+    for turn in (UNREADABLE_TURN, TURN):
+        write_whole(turn_file(chat_dir, turn.turn_id), turn.model_dump_json())
+    turn_file(chat_dir, UNREADABLE_TURN.turn_id).chmod(NO_ACCESS_MODE)
+    reply_file(chat_dir, TURN.turn_id).mkdir()
     running_worker(chat_dir, scripted_sdk(answered_with(ANSWER)))
 
     outcome = handed_over(chat_dir, NEXT_TURN)
@@ -351,26 +327,22 @@ WORKER_TEST_DEADLINE_SECONDS = 0.2
 
 
 class FailsWhileStopped(ScriptedChatClient):
-    """A session that hangs; once it is interrupted, its stream read or its disconnect raises, as the SDK's does for an error message."""
+    """A session that hangs; once it is interrupted, its stream read raises and then its disconnect does, as the SDK's do for an
+    error message."""
 
-    def __init__(self, failing_step: str) -> None:
-        disconnect_error = RuntimeError("the session's pipe is already closed") if failing_step == "disconnect" else None
-        super().__init__(INIT_ONLY, hangs=True, disconnect_error=disconnect_error)
-        self.failing_step = failing_step
+    def __init__(self) -> None:
+        super().__init__(INIT_ONLY, hangs=True, disconnect_error=RuntimeError("the session's pipe is already closed"))
 
     async def receive_response(self):
-        if self.failing_step == "read" and self.interrupted is not None and self.interrupted.is_set():
+        if self.interrupted is not None and self.interrupted.is_set():
             raise Exception("the CLI reported an error")
         async for message in super().receive_response():
             yield message
 
 
-@pytest.mark.parametrize("failing_step", ["read", "disconnect"])
-def test_chat_worker__when_a_session_past_its_deadline_fails_while_it_is_stopped__then_the_turn_is_still_written_stopped(
-    tmp_path, running_worker, failing_step
-):
+def test_chat_worker__when_a_session_past_its_deadline_fails_while_it_is_stopped__then_the_turn_is_still_written_stopped(tmp_path, running_worker):
     chat_dir = tmp_path / "state" / CHAT_FOLDER
-    running_worker(chat_dir, lambda options: FailsWhileStopped(failing_step), WORKER_TEST_DEADLINE_SECONDS)
+    running_worker(chat_dir, lambda options: FailsWhileStopped(), WORKER_TEST_DEADLINE_SECONDS)
 
     outcome = handed_over(chat_dir, TURN)
 

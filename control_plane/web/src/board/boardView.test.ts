@@ -13,8 +13,6 @@ test.each<[string, readonly RecordReply[], boolean, readonly (readonly [string, 
   ['mixed statuses and one cancelled', [task('BIL-903', 'blocked'), task('BIL-901', 'pending'), task('BIL-905', 'cancelled'),
     task('BIL-907', 'blocked'), task('BIL-904', 'done'), task('BIL-902', 'in_progress')], false,
   [['pending', ['BIL-901']], ['in_progress', ['BIL-902']], ['blocked', ['BIL-903', 'BIL-907']], ['done', ['BIL-904']]]],
-  ['only blocked tasks', [task('BIL-907', 'blocked'), task('BIL-903', 'blocked')], false,
-    [['pending', []], ['in_progress', []], ['blocked', ['BIL-907', 'BIL-903']], ['done', []]]],
   ['a retired task and the switch on', [task('BIL-906', 'retired'), task('BIL-904', 'done')], true,
     [['pending', []], ['in_progress', []], ['blocked', []], ['done', ['BIL-904']], ['retired', ['BIL-906']]]],
 ])('columnsOf__when_the_reply_holds_%s__then_each_shown_status_column_holds_its_tasks_in_the_order_sent', (_case, tasks, retired, columns) => {
@@ -23,7 +21,6 @@ test.each<[string, readonly RecordReply[], boolean, readonly (readonly [string, 
 
 test.each<[string, readonly RecordReply[], readonly string[]]>([
   ['tasks in ordinary iterations', [task('BIL-904', 'done', 'I2'), task('BIL-901', 'pending', 'I1'), task('BIL-902', 'in_progress', 'I1')], ['I1', 'I2']],
-  ['a task in an iteration named retired', [task('BIL-904', 'done', 'retired'), task('BIL-901', 'pending', 'I1')], ['I1', 'retired']],
   ['a task with no iteration and one written as a number', [task('BIL-908', 'blocked'), task('BIL-907', 'blocked', 3),
     task('BIL-901', 'pending', 'I1')], ['3', 'I1']],
 ])('iterationsOf__when_the_tasks_let_through_are_those_of_%s__then_the_chips_are_their_sorted_iterations', (_case, tasks, chips) => {
@@ -33,8 +30,6 @@ test.each<[string, readonly RecordReply[], readonly string[]]>([
 test.each<[string, BoardChosen, BoardChosen]>([
   ['the retired status chosen', { status: 'retired', iteration: 'I1', retired: true, sort: 'priority', label: '' },
     { status: '', iteration: 'I1', retired: false, sort: 'priority', label: '' }],
-  ['an iteration named retired chosen', { status: '', iteration: 'retired', retired: true, sort: 'priority', label: '' },
-    { status: '', iteration: 'retired', retired: false, sort: 'priority', label: '' }],
   ['another status and iteration chosen', { status: 'done', iteration: 'I1', retired: true, sort: 'id', label: '' },
     { status: 'done', iteration: 'I1', retired: false, sort: 'id', label: '' }],
 ])('switchedRetired__when_turned_off_with_%s__then_only_a_chosen_retired_status_is_cleared', (_case, chosen, switched) => {

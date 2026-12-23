@@ -61,30 +61,26 @@ test.each<[string, readonly ChipRow[], string, Readonly<Record<string, number | 
 
 const LABEL_HREF = (label: string): string => (label === '' ? '/q' : `/q?label=${label}`);
 
-test.each<[string, readonly RecordReply[] | undefined, readonly (readonly [string, number | undefined])[] | null]>([
-  ['labels and tags of four records', [
-    reply('task', { labels: ['oauth2', 'billing'] }),
-    reply('question', { tags: ['Owner', 'zone:security', 'oauth2'] }),
-    reply('decision', { tags: 'owner, owner' }),
-    reply('task', { labels: ['oauth2', 'archive'] }),
-  ], [['all', undefined], ['oauth2', 3], ['owner', 2], ['archive', 1], ['billing', 1]]],
-  ['no label anywhere and none chosen', [reply('task', {}), reply('question', {})], null],
-  ['the read still loading and none chosen', undefined, null],
-])('labelRow__when_the_records_hold_%s__then_each_label_is_counted_once_per_record_most_used_first_then_by_name', (_case, records, chips) => {
-  const row = labelRow('', records, LABEL_HREF);
-  expect(row === null ? null : row.chips.map((chip) => [chip.text, chip.count])).toEqual(chips);
-});
+const FOUR_RECORDS: readonly RecordReply[] = [
+  reply('task', { labels: ['oauth2', 'billing'] }),
+  reply('question', { tags: ['Owner', 'zone:security', 'oauth2'] }),
+  reply('decision', { tags: 'owner, owner' }),
+  reply('task', { labels: ['oauth2', 'archive'] }),
+];
 
-test.each<[string, readonly RecordReply[] | undefined, ChipRow]>([
-  ['carried by one record', [reply('task', { labels: ['oauth2'] })], { label: 'Label', chips: [
-    { text: 'all', href: '/q', active: false, count: undefined }, { text: 'oauth2', href: '/q?label=oauth2', active: true, count: 1 }] }],
-  ['carried by none', [reply('question', { tags: ['billing'] })], { label: 'Label', chips: [
-    { text: 'all', href: '/q', active: false, count: undefined }, { text: 'billing', href: '/q?label=billing', active: false, count: 1 },
-    { text: 'oauth2', href: '/q?label=oauth2', active: true, count: 0 }] }],
-  ['while the read is loading', undefined, { label: 'Label', chips: [
-    { text: 'all', href: '/q', active: false, count: undefined }, { text: 'oauth2', href: '/q?label=oauth2', active: true, count: undefined }] }],
-])('labelRow__when_the_chosen_label_is_%s__then_it_is_offered_active', (_case, records, row) => {
-  expect(labelRow('oauth2', records, LABEL_HREF)).toEqual(row);
+// Each label is counted once per record, the most used first, then by name; the chosen one is offered even when no record carries it.
+test.each<[string, string, readonly RecordReply[] | undefined, readonly (readonly [string, string, boolean, number | undefined])[] | null]>([
+  ['none chosen', '', FOUR_RECORDS, [['all', '/q', true, undefined], ['oauth2', '/q?label=oauth2', false, 3], ['owner', '/q?label=owner', false, 2],
+    ['archive', '/q?label=archive', false, 1], ['billing', '/q?label=billing', false, 1]]],
+  ['one chosen that a record carries', 'oauth2', [reply('task', { labels: ['oauth2'] })],
+    [['all', '/q', false, undefined], ['oauth2', '/q?label=oauth2', true, 1]]],
+  ['one chosen that none carries', 'oauth2', [reply('question', { tags: ['billing'] })],
+    [['all', '/q', false, undefined], ['billing', '/q?label=billing', false, 1], ['oauth2', '/q?label=oauth2', true, 0]]],
+  ['one chosen while the read is loading', 'oauth2', undefined, [['all', '/q', false, undefined], ['oauth2', '/q?label=oauth2', true, undefined]]],
+  ['none chosen and none carried', '', [reply('task', {}), reply('question', {})], null],
+])('labelRow__when_drawn_with_%s__then_it_offers_and_counts_each_label_else_there_is_no_row', (_case, chosen, records, chips) => {
+  const row = labelRow(chosen, records, LABEL_HREF);
+  expect(row === null ? null : row.chips.map((chip) => [chip.text, chip.href, chip.active, chip.count])).toEqual(chips);
 });
 
 const LABELLED_TASK = reply('task', { labels: ['oauth2'] });
