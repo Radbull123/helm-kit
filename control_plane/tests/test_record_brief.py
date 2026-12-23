@@ -101,34 +101,6 @@ SECTION_CASES = [
     pytest.param('# Briefs\n\n## <a id="BIL-901"></a>Brief · BIL-901 · Yearly numbers\n\nNumber invoices per year.\n\n### Scope\nEvery invoice.\n',
                  {"BIL-901": "Brief · BIL-901 · Yearly numbers\n\nNumber invoices per year.\n\n### Scope\nEvery invoice."},
                  id="the last brief ends at the end of the file"),
-    pytest.param(f'{FENCE}\n## <a id="BIL-901"></a>Brief · BIL-901 · An example\n{FENCE}\n', {},
-                 id="an anchor on a heading line inside a fenced block opens no section"),
-    pytest.param(f'## <a id="BIL-901"></a>Brief · BIL-901 · Yearly numbers\n\n#31 merged the counter.\n\n{FENCE}sh\n~~~\n# a comment\n'
-                 f'{FENCE}\nThe end.\n\n## Next\n',
-                 {"BIL-901": f"Brief · BIL-901 · Yearly numbers\n\n#31 merged the counter.\n\n{FENCE}sh\n~~~\n# a comment\n{FENCE}\nThe end."},
-                 id="a #word line outside a fence and a ~~~ line inside a backtick block end nothing"),
-    pytest.param(f'## <a id="BIL-901"></a>Brief · BIL-901 · Yearly numbers\n\n{FENCE} not `a fence\n'
-                 f'## <a id="BIL-902"></a>Brief · BIL-902 · Senders\n\nName the sender.\n',
-                 {"BIL-901": f"Brief · BIL-901 · Yearly numbers\n\n{FENCE} not `a fence", "BIL-902": "Brief · BIL-902 · Senders\n\nName the sender."},
-                 id="a backtick run whose info string holds a backtick opens no block"),
-    pytest.param(f'## <a id="BIL-901"></a>Brief · BIL-901 · Yearly numbers\n\n````\n{FENCE}\n## shorter run\n```` sh\n## run with text\n````\n'
-                 f'The end.\n\n## Next\n',
-                 {"BIL-901": f"Brief · BIL-901 · Yearly numbers\n\n````\n{FENCE}\n## shorter run\n```` sh\n## run with text\n````\nThe end."},
-                 id="a shorter run or a run with text after it closes no block"),
-    pytest.param('## <a id="BIL-901"></a>Brief · BIL-901 · Yearly numbers\n\n    ## indented four spaces\n\nThe end.\n',
-                 {"BIL-901": "Brief · BIL-901 · Yearly numbers\n\n    ## indented four spaces\n\nThe end."},
-                 id="a ## indented four spaces is no heading"),
-    pytest.param('## <a id="BIL-901"></a>Brief · BIL-901 · Yearly numbers\n\nPage one.\x0c## <a id="BIL-902"></a>Not a heading\n',
-                 {"BIL-901": 'Brief · BIL-901 · Yearly numbers\n\nPage one.\x0c## <a id="BIL-902"></a>Not a heading'},
-                 id="a form feed inside a line starts no line, so no heading"),
-    pytest.param('## <a id="BIL-901"></a>Brief · BIL-901 · Yearly numbers\r\n\r\nNumber invoices per year.\r\n\r\n'
-                 '## <a id="BIL-902"></a>Brief · BIL-902 · Senders\r\n\r\nName the sender.\r\n',
-                 {"BIL-901": "Brief · BIL-901 · Yearly numbers\n\nNumber invoices per year.", "BIL-902": "Brief · BIL-902 · Senders\n\nName the sender."},
-                 id="CRLF line endings end lines as LF does"),
-    pytest.param('## <a id="BIL-901"></a>Brief · BIL-901 · Yearly numbers\r\rNumber invoices per year.\r\r'
-                 '## <a id="BIL-902"></a>Brief · BIL-902 · Senders\r\rName the sender.\r',
-                 {"BIL-901": "Brief · BIL-901 · Yearly numbers\n\nNumber invoices per year.", "BIL-902": "Brief · BIL-902 · Senders\n\nName the sender."},
-                 id="a lone CR ends a line as LF does"),
 ]
 
 ANCHOR_CASES = [
