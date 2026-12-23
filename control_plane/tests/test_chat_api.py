@@ -75,11 +75,12 @@ def test_chat_read__when_the_worker_s_heartbeat_is_older_than_the_api_s_probe__t
     heartbeat = owner_project.state_dir / CHAT_FOLDER / "worker.alive"
     heartbeat.parent.mkdir(parents=True)
     heartbeat.write_text("4242")
-    beat_at = time.time() - age_seconds
-    os.utime(heartbeat, (beat_at, beat_at))
     clock = MovableClock()
+    page = chat_page(chat_app(owner_project, HostWorkerAgent(heartbeat.parent), clock=clock), clock, start=None)
+    beat_at = time.time() - age_seconds  # after the login, so a slow start does not age the heartbeat past its limit
+    os.utime(heartbeat, (beat_at, beat_at))
 
-    reply = chat_page(chat_app(owner_project, HostWorkerAgent(heartbeat.parent), clock=clock), clock, start=None).read(None)
+    reply = page.read(None)
 
     assert (reply.status_code, reply.json()["worker"]) == (200, worker)
 
