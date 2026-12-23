@@ -25,6 +25,7 @@ from harness_core.digest.models import (
 )
 from harness_core.harness import (
     BOTTOM_LINE_FIELD,
+    COMMENT_KIND,
     CONVERSATION_KIND,
     DIGEST_WINDOW_DAYS,
     FLAGGED_OTHER_CHANNEL,
@@ -135,12 +136,14 @@ def listed_decisions(decisions: list[RecordFile], window: Window, restatused: fr
 
 
 def shown_record(row: OwnerRecordRow) -> DigestOwnerRecord:
-    """The file's row as written; a conversation keeps only its turn count, since its cell carries the chat's title and the
-    view's JSON crosses the open read route."""
+    """The file's row as written, but the view's JSON crosses the open read route: a conversation keeps only its turn count, since
+    its cell carries the chat's title, and a comment keeps no words, since its cell carries the owner's."""
     words = cell_text(row.words)
     if row.kind == CONVERSATION_KIND:
         counted = TURN_COUNT_PATTERN.match(words)
         words = counted[0] if counted else ""
+    elif row.kind == COMMENT_KIND:
+        words = ""
     return DigestOwnerRecord(id=cell_text(row.record_id), kind=row.kind, channel=row.channel, words=words, commit=row.commit)
 
 

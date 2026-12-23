@@ -354,7 +354,7 @@ def test_digest_show__when_leads_wrote_progress_blocks__then_each_shows_its_last
     ]
 
 
-def test_digest_show__when_the_file_lists_owner_records__then_details_show_them_as_written_without_a_conversation_title(tmp_path, git_environ):
+def test_digest_show__when_the_file_lists_owner_records__then_details_show_them_as_written_without_the_words_of_a_chat_or_a_comment(tmp_path, git_environ):
     project = dated_project(tmp_path, git_environ, BEFORE, {
         ROADMAP: roadmap_of(),
         DIGEST: digest_text(
@@ -364,13 +364,14 @@ def test_digest_show__when_the_file_lists_owner_records__then_details_show_them_
                 ("D-T-0001", "decision", "helm-chat", "Keep a \\| b.", "a1b2c3d4e"),
                 ("Q-billing-0001", "conversation", "control-pane", "2 turn(s): Secret title", "b2c3d4e5f"),
                 ("Q-billing-0002", "conversation", "other (flagged)", "anna · Q-billing-0002 conversation: Secret title", "c3d4e5f6a"),
+                ("Q-billing-0003", "comment", "control-pane", "billing: Q-billing-0003 comment — Secret words", "e4f5a6b7c"),
             ],
         ),
     })
     finished = show(project, git_environ, DAY, "--json")
     view = json.loads(finished.stdout)
-    assert [row["words"] for row in view["details"]] == ["Keep a | b.", "2 turn(s)", ""]
-    assert "Secret title" not in finished.stdout
+    assert [row["words"] for row in view["details"]] == ["Keep a | b.", "2 turn(s)", "", ""]
+    assert "Secret title" not in finished.stdout and "Secret words" not in finished.stdout
     assert view["counts"]["open_escalations"] == 2
 
 

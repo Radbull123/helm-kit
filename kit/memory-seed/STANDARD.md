@@ -22,7 +22,7 @@ the project's memory repository/
   escalations/  E-<nnnn>.md                                  CLI
   warnings/     W-<nnnn>.md                                  CLI (Phase 3)
   conversations/ <record-id>/<YYYYMMDDTHHMMSSZ>.md           CLI (the owner's chat in the control plane)
-  conversations/ <record-id>/thread.jsonl                    CLI (the record's comments)
+  conversations/ <record-id>/thread.jsonl                    CLI (the record's comments and its feature's status changes)
   digest/       YYYY-MM-DD.md                                direct; verdict cell via CLI
   rfc/          draft-<name>.md → <nnnn>-<name>.md, RFC-A-<nnnn>.md   draft direct; id, rename, status via CLI
   modules/<module>/
@@ -60,7 +60,8 @@ the project's memory repository/
 | Digest prose · verdict cell | Helm's retro skill (housekeeping bots add reports) · the CLI, from the owner's verdict (Helm session or control plane) |
 | Conversation file, and a record's `Conversations` line | The control plane, from each turn of the owner's chat, through `harness owner converse` |
 | Clearing an unfinished conversation write from the working tree (never a commit) | Whoever runs `harness converse-clear <id>`, as `harness doctor` names it |
-| Comment in a record's thread (§6.16) | Any session, through `harness thread add` |
+| Comment in a record's thread (§6.16) | Any session, through `harness thread add`; the owner, from the control plane, through `harness owner comment` |
+| Status line in a feature's thread (§6.16) | The CLI, in the commit that changes the status |
 | Question | The team lead |
 | Progress block | The team lead |
 | Dossier, domain, `ext/` | The team lead, or a sub-agent inside its lead's module |
@@ -262,8 +263,9 @@ Append-only, one block per session, or one per loop stop, ids and deltas only. E
 
 ### 6.16 Record thread — `conversations/<record-id>/thread.jsonl`
 - The history of one question, escalation, decision, feature, evidence record or action: one JSON object per line, oldest first. It is not a record: no id of section 4, no envelope, no `bottom_line`.
-- Entry: `id` · `at` (UTC) · `author` (`kind`: `session`; `label`) · `entry_kind`: `comment` · `text` (at most 2,000 characters).
-- The CLI sets the author. A label is a name from the session's environment and proves nothing: `kind` says who wrote. A sub-agent shows as its lead's session.
+- Entry: `id` · `at` (UTC) · `author` (`kind`: `owner` or `session`; `label`) · `entry_kind`: `comment` or `status` · `text` (a comment has at most 2,000 characters).
+- The CLI sets the author. `owner` is written only for a call that carries the control plane's proof. A session's label is a name from its environment and proves nothing: `kind` says who wrote. A sub-agent shows as its lead's session.
+- Every status change of a feature through the CLI adds a `status` entry, `<old> → <new>`, in the same commit. A status whose line cannot be written does not change.
 - Entries are only added; a correction is a new comment. `HEAD` holds the history: a line that is only on disk was never written.
 
 ```json
@@ -459,5 +461,8 @@ behind every section is one you can open.
 - 1.12 — a record's thread: comments on any question, escalation, decision, feature, evidence record or action, in one
   append-only file `conversations/<record-id>/thread.jsonl`, written through `harness thread add` and deciding nothing
   (§2, §3, §6.16, §11), helm-kit's D-T-0214 and D-T-0270 (REL-085). Minor bump: a new optional part (§12).
+- 1.12 — also the owner's comment from the control plane, `harness owner comment`, and a line for every status change of
+  a feature through the CLI, in the commit that makes it (§2, §3, §6.16), helm-kit's D-T-0214, D-T-0218 and D-T-0270
+  (REL-085).
 
 Every later version is this project's own: add a line here, and name the decision that approved it.
