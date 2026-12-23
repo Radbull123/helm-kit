@@ -6,8 +6,7 @@ from __future__ import annotations
 import pytest
 from playwright.sync_api import Locator, Page, expect
 
-from control_plane.tests.chat_runs import (FOLLOW_UP, answered_with, commit_conversation, running_worker, scripted_sdk,  # noqa: F401 - a fixture registers by being imported
-                                           turn_on)
+from control_plane.tests.chat_runs import (FOLLOW_UP, answered_with, commit_conversation, running_worker, scripted_sdk)  # noqa: F401 - a fixture registers by being imported
 from control_plane.tests.control_plane_runs import MEMORY_FOLDER, PAGE_SECONDS, control_plane_project, memory_locations, run_unlock, wait_until
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION
 from control_plane.tests.record_memory import record_text
@@ -35,7 +34,6 @@ def opened_chat(tmp_path, git_environ, owner_environ, start_control_plane, runni
     def open_with(answer: str) -> Locator:
         project = control_plane_project(tmp_path, git_environ, memory_files=OWNER_MEMORY_FILES)
         locations = memory_locations(project, project / MEMORY_FOLDER)
-        turn_on(locations)
         commit_conversation(locations, git_environ, OWNER_QUESTION, "20261215T090000Z", LONG_CONVERSATION)
         chat_dir = locations.state_dir / CHAT_FOLDER
         running_worker(chat_dir, scripted_sdk(answered_with(answer)))

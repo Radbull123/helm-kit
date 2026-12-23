@@ -71,8 +71,10 @@ def test_feature_prefixes__when_set__then_only_a_list_of_two_to_six_capitals_is_
 @pytest.mark.parametrize(
     ("file_values", "refused_key"),
     [({}, None), ("", None), (" \n\t\n", None), (None, None), ({"feature_prefix": ["ABC"]}, "feature_prefix"),
-     ({"allowed_host_names": ["attacker.example"]}, "allowed_host_names"), ({KEY_NAME: "k" * 32}, KEY_NAME)],
-    ids=["an object with no keys", "an empty file", "a whitespace-only file", "no file", "a typo", "a host list that would widen the gate", "the owner key"],
+     ({"allowed_host_names": ["attacker.example"]}, "allowed_host_names"), ({KEY_NAME: "k" * 32}, KEY_NAME),
+     ({"chat": "On"}, None)],
+    ids=["an object with no keys", "an empty file", "a whitespace-only file", "no file", "a typo", "a host list that would widen the gate", "the owner key",
+         "an earlier release's chat line, whatever it says"],
 )
 def test_settings_file__when_it_holds_a_key_that_is_no_setting__then_it_is_refused_naming_the_key(
     memory_project, file_values, refused_key

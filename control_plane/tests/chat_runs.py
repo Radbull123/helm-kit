@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 import shlex
 import shutil
 import threading
@@ -41,21 +40,12 @@ from helm_kit.runner import ToolRunner
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, git_lines
 
 CHAT_API = f"{OWNER_API}/chat"
-SETTINGS_FILE = "harness-web.json"
 READ_ON_EVERY_REQUEST = 0
 QUESTION = "Which record is this?"
 FOLLOW_UP = "And the unpaid ones?"
 ANSWER = "It is the question about sending invoices by email."
 UNKNOWN_RECORD = "Q-billing-9999"  # in the fixture range, and in no memory
 NOT_FOUND = {"type": "about:blank", "title": "Not Found", "status": 404}
-
-
-def turn_on(locations: ProjectLocations) -> Path:
-    """The settings file harness web reads, holding the line that turns the chat on."""
-    settings_file = locations.state_dir / SETTINGS_FILE
-    settings_file.parent.mkdir(parents=True, exist_ok=True)
-    settings_file.write_text(json.dumps({"chat": "on"}) + "\n")
-    return settings_file
 
 
 class ScriptedAgent:
@@ -305,7 +295,7 @@ def running_worker() -> Iterator[Callable[..., RunningWorker]]:
 
 
 class CliChat(FrozenModel):
-    """A project whose harness is a copy of this tree, so `harness owner converse` is the real CLI; the key in its .env, the chat on."""
+    """A project whose harness is a copy of this tree, so `harness owner converse` is the real CLI, and the key in its .env."""
 
     project: Path
     locations: ProjectLocations
@@ -329,7 +319,6 @@ def cli_chat(tmp_path: Path, git_environ: dict[str, str], monkeypatch: pytest.Mo
     monkeypatch.setenv(KEY_NAME, TEST_OWNER_KEY)
     monkeypatch.setenv("HOME", git_environ["HOME"])  # the CLI's git commits with the test's identity, never the developer's
     locations = memory_locations(project, project / MEMORY_FOLDER)
-    turn_on(locations)
     return CliChat(project=project, locations=locations, environ=git_environ)
 
 

@@ -18,7 +18,7 @@ import pytest
 from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKError
 
 from control_plane.tests.chat_runs import (ANSWER, QUESTION, INIT_ONLY, ScriptedChatClient, ScriptedConverseRunner, answered_with, chat_app, chat_page, memory_head,
-                                           running_worker, scripted_sdk, turn_on)  # noqa: F401 - a fixture registers by being imported
+                                           running_worker, scripted_sdk)  # noqa: F401 - a fixture registers by being imported
 from control_plane.tests.control_plane_runs import PUBLIC_PORT, stop_in_session, wait_until
 from control_plane.tests.loop_runs import eventually, in_own_loop
 from control_plane.tests.owner_memory import OWNER_QUESTION
@@ -140,7 +140,6 @@ def handed_over(chat_dir: Path, turn: TurnInput) -> ChatOutcome:
 
 @pytest.mark.usefixtures("owner_key_set")
 def test_chat_turn__when_the_host_worker_beats__then_its_session_answers_through_the_queue(owner_project, running_worker):
-    turn_on(owner_project)
     chat_dir = owner_project.state_dir / CHAT_FOLDER
     running_worker(chat_dir, scripted_sdk(answered_with(ANSWER)))
     wait_until((chat_dir / "worker.alive").exists, ALIVE_SECONDS, "the worker's first heartbeat")
@@ -157,7 +156,6 @@ def test_chat_turn__when_the_host_worker_beats__then_its_session_answers_through
 def test_chat_turn__when_the_worker_s_heartbeat_is_16_seconds_old__then_it_is_refused_naming_harness_web_and_nothing_is_handed_on(
     owner_project, git_environ
 ):
-    turn_on(owner_project)
     queue = owner_project.state_dir / CHAT_FOLDER / "queue"
     queue.mkdir(parents=True)
     heartbeat = queue.parent / "worker.alive"
@@ -222,7 +220,6 @@ def test_chat_worker__when_a_queued_file_is_not_a_turn__then_it_drops_it_writes_
 def test_chat_turn__when_its_hand_off_is_cancelled__then_no_file_stays_in_the_queue_nothing_is_written_and_its_attempts_line_reads_stopped(
     owner_project
 ):
-    turn_on(owner_project)
     chat_dir = owner_project.state_dir / CHAT_FOLDER
     queue = chat_dir / "queue"
     queue.mkdir(parents=True)

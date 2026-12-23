@@ -34,7 +34,6 @@ from control_plane.tests.chat_runs import (
     commit_conversation,
     commit_memory_file,
     memory_head,
-    turn_on,
 )
 from control_plane.tests.control_plane_runs import MEMORY_FILES, MEMORY_FOLDER, PUBLIC_PORT, ROADMAP, memory_locations, wait_until
 from control_plane.tests.loop_runs import eventually, in_own_loop
@@ -62,7 +61,6 @@ A_FEATURE = ROADMAP["features"][0]["id"]  # a task the memory holds, of a kind t
 
 @pytest.mark.parametrize("record_id", [VERDICT_ON, None], ids=["a decision", "the bare read, no record bound"])
 def test_chat_read__when_no_chat_is_open__then_it_answers_for_a_decision_or_no_record_with_the_worker_s_state(owner_project, record_id):
-    turn_on(owner_project)
     clock = MovableClock()
 
     reply = chat_page(chat_app(owner_project, ScriptedAgent(worker_id=None), clock=clock), clock, start=None).read(record_id)
@@ -74,7 +72,6 @@ def test_chat_read__when_no_chat_is_open__then_it_answers_for_a_decision_or_no_r
 def test_chat_read__when_the_worker_s_heartbeat_is_older_than_the_api_s_probe__then_it_reads_alive_up_to_15_seconds_and_missing_past_them(
     owner_project, age_seconds, worker
 ):
-    turn_on(owner_project)
     heartbeat = owner_project.state_dir / CHAT_FOLDER / "worker.alive"
     heartbeat.parent.mkdir(parents=True)
     heartbeat.write_text("4242")
@@ -96,7 +93,6 @@ def owner_project_with_a_feature(tmp_path: Path, git_environ: dict[str, str]) ->
 
 @pytest.mark.parametrize("record_id", [UNKNOWN_RECORD, A_FEATURE], ids=["an id in no memory", "a feature the memory holds"])
 def test_chat__when_the_record_is_none_the_chat_takes__then_the_read_start_and_finish_do_not_find_it(owner_project_with_a_feature, record_id):
-    turn_on(owner_project_with_a_feature)
     clock = MovableClock()
 
     page = chat_page(chat_app(owner_project_with_a_feature, ScriptedAgent(), clock=clock), clock, start=None)
@@ -120,7 +116,6 @@ ANOTHER_PAGES_TOKEN = "0" * 64
 def test_chat_turn__when_the_owner_gate_refuses_it__then_no_session_runs_nothing_is_written_and_one_attempts_line_is_left(
     owner_project, git_environ, changed, reason
 ):
-    turn_on(owner_project)
     clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
     page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
     head, lines_before = memory_head(owner_project, git_environ), len(attempt_results(owner_project))
@@ -207,7 +202,6 @@ def test_chat_turn__when_no_chat_is_open_on_its_record__then_it_is_refused_and_r
 
 
 def test_chat_turn__when_a_chat_is_open__then_the_session_s_answer_goes_to_harness_owner_converse_as_one_block_under_its_digest(owner_project):
-    turn_on(owner_project)
     clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
 
     reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, QUESTION)
@@ -226,7 +220,6 @@ LONE_SURROGATE = "\ud83d"  # half of a pair: no text, and render_block could not
 
 @pytest.mark.parametrize("text", [" \n\t ", LONE_SURROGATE], ids=["only blank words", "a lone surrogate"])
 def test_chat_turn__when_its_words_are_not_text_it_can_write__then_it_is_refused_as_a_form_and_no_session_starts(owner_project, text):
-    turn_on(owner_project)
     clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
 
     reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, text)
@@ -235,7 +228,6 @@ def test_chat_turn__when_its_words_are_not_text_it_can_write__then_it_is_refused
 
 
 def test_chat_turn__when_its_form_holds_a_field_a_turn_does_not_take__then_it_is_refused_as_a_form_and_no_session_starts(owner_project):
-    turn_on(owner_project)
     clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
 
     reply = chat_page(chat_app(owner_project, agent, runner, clock), clock).send(OWNER_QUESTION, QUESTION, extra_fields={"confirm": "1"})
@@ -254,7 +246,6 @@ exec {real_git} "$@"
 def test_chat_read__when_the_record_has_conversations_in_head_and_no_chat_is_open__then_it_shows_the_newest(
     owner_project, git_environ
 ):
-    turn_on(owner_project)
     commit_conversation(owner_project, git_environ, OWNER_QUESTION, "20261214T090000Z", "an older conversation\n")
     commit_conversation(owner_project, git_environ, OWNER_QUESTION, EARLIER_STAMP, EARLIER_CONVERSATION)
     commit_memory_file(owner_project, git_environ, f"conversations/{OWNER_QUESTION}/thread.jsonl", "{}\n", "a comment")  # last by name, and no chat
@@ -267,7 +258,6 @@ def test_chat_read__when_the_record_has_conversations_in_head_and_no_chat_is_ope
 
 
 def test_chat__when_a_conversation_file_is_on_disk_but_not_in_head__then_it_is_neither_shown_nor_continued(owner_project):
-    turn_on(owner_project)
     clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
     page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
     uncommitted = owner_project.memory_dir / "conversations" / OWNER_QUESTION / f"{EARLIER_STAMP}.md"
@@ -283,7 +273,6 @@ def test_chat__when_a_conversation_file_is_on_disk_but_not_in_head__then_it_is_n
 def test_memory_reads__when_the_server_holds_variables_of_its_own__then_the_git_that_reads_the_memory_gets_none_of_them(
     owner_project, git_environ, tmp_path, monkeypatch
 ):
-    turn_on(owner_project)
     commit_memory_file(owner_project, git_environ, f"modules/{ROADMAP['module']}/roadmap.json", json.dumps(ROADMAP), "a task")
     commit_conversation(owner_project, git_environ, OWNER_QUESTION, EARLIER_STAMP, EARLIER_CONVERSATION)
     calls = tmp_path / "git-calls"
@@ -320,7 +309,6 @@ def spaced_text_of(size: int) -> str:
 def test_chat_turn__when_a_block_could_take_the_conversation_past_262144_bytes__then_it_is_refused_before_any_session(
     owner_project, git_environ, size, expected
 ):
-    turn_on(owner_project)
     clock, agent, runner = MovableClock(), ScriptedAgent(), ScriptedConverseRunner()
     page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
     commit_conversation(owner_project, git_environ, OWNER_QUESTION, EARLIER_STAMP, spaced_text_of(size))  # after Start, so it is this chat's own
@@ -335,7 +323,6 @@ SECOND_TAB = "A second tab asks too."
 
 @pytest.mark.parametrize("held", ["the session", "the memory write"])
 def test_chat_turn__when_another_turn_s_session_or_write_still_runs__then_it_is_refused_and_nothing_is_written_for_it(owner_project, held):
-    turn_on(owner_project)
     clock = MovableClock()
     agent, runner = ScriptedAgent(held=held == "the session"), ScriptedConverseRunner(held=held == "the memory write")
     page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
@@ -357,7 +344,6 @@ def test_chat_turn__when_another_turn_s_session_or_write_still_runs__then_it_is_
 
 
 def test_chat_finish__when_the_session_has_answered_and_its_turn_is_being_written__then_the_answer_is_kept_and_finish_waits_for_it(owner_project):
-    turn_on(owner_project)
     clock, runner = MovableClock(), ScriptedConverseRunner(held=True)
     page = chat_page(chat_app(owner_project, ScriptedAgent(), runner, clock), clock)
 
@@ -443,7 +429,6 @@ class Planted(FrozenModel):
 def test_chat_turn__when_text_holds_what_the_scrubber_replaces__then_no_copy_reaches_the_session_or_harness_owner_converse(
     owner_project, git_environ, planted, secret, label
 ):
-    turn_on(owner_project)
     clock, runner = MovableClock(), ScriptedConverseRunner()
     agent = ScriptedAgent(outcome=ChatOutcome(status="answered", text=planted.reply))
     page = chat_page(chat_app(owner_project, agent, runner, clock), clock)
@@ -466,7 +451,6 @@ A_LOGIN = OwnerSession(session_id="invented-login", created=0.0)
 
 
 def test_chat_turn__when_it_is_cancelled_after_its_result_is_logged__then_it_leaves_exactly_one_attempts_line(owner_project, held_reads):
-    turn_on(owner_project)
     clock, runner = MovableClock(), ScriptedConverseRunner(held=True)
     settings = WebSettings(project=owner_project, port=PUBLIC_PORT, refresh_seconds=0)
     lines_before = len(attempt_results(owner_project))
@@ -495,7 +479,6 @@ MOST_ATTEMPTS = 3  # written out, so a changed retry count in the code goes red 
 
 
 def test_chat_turn__when_every_write_is_refused__then_it_is_tried_at_most_three_times_under_one_turn_id_and_one_block(owner_project):
-    turn_on(owner_project)
     clock, runner = MovableClock(), ScriptedConverseRunner(answer=REFUSED_WRITE)
 
     reply = chat_page(chat_app(owner_project, ScriptedAgent(), runner, clock), clock).send(OWNER_QUESTION, QUESTION)
