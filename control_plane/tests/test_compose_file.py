@@ -27,7 +27,8 @@ STATE_FOLDER = Path(".harness") / "state"
 HARNESS_WEB_EXPORTS = {"HELM_USER": "501:20", "HELM_WEB_PORT": "18866", "HELM_API_PORT": "18867",
                        "HELM_GIT_NAME": "Mira Example", "HELM_GIT_EMAIL": "mira@example.invalid"}
 SHELL_OWNER_KEY = "shell-owner-key-" + "s" * 32  # one the launching shell exports, never the project's
-SCRIPT_FILES = ("bin/harness", "bin/harness-web", "bin/project_profiles.py", "hooks/project_settings.py", "control_plane/compose.yaml")
+SCRIPT_FILES = ("bin/harness", "bin/harness-web", "bin/project_profiles.py", "hooks/project_settings.py",
+                "kit/helm_kit/__init__.py", "kit/helm_kit/auto_compact.py", "control_plane/compose.yaml")
 WORKER_SECONDS = 10  # harness web does not wait for the worker it starts
 UNLOCK_IN_API = ["exec", "-T", "api", "python", "-m", "harness_control_plane.owner.mint"]
 # Notes what harness web hands compose, its arguments and its HELM_* variables, as one JSON line; it starts nothing.
