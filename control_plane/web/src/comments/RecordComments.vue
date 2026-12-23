@@ -49,7 +49,7 @@ const { mutate: send, isPending: sending, data: outcome } = useMutation({
   },
   onSettled: () => queryClient.invalidateQueries({ queryKey: threadKey(collection, props.record.id) }),
 });
-// Unlocking or reloading, which the refusal's own sentence asks for, is no longer needed, and a reload would drop the words.
+// Unlocking, which the refusal's own sentence asks for, is no longer needed, and a reload would drop the words.
 const loginRenewed = computed(() => canWrite.value && outcome.value?.ok === false && saysLoginGone(outcome.value.problem));
 // A written outcome speaks of words that left the field: under new ones it would read as theirs.
 const writtenUnderNewWords = computed(() => typed.value !== '' && outcome.value !== undefined && writeOutcome(outcome.value) === 'written');

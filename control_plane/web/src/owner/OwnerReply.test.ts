@@ -586,17 +586,29 @@ test.each<[string, ScriptedReply, ScriptedReply, readonly string[], readonly str
   expect(sentTo(sent, PREVIEWS)).toMatchObject([{ rec_tag: SHOWN_TAG }, { rec_tag: 'rec:98fc9c07', words: WORDS }]);
 });
 
-test.each([['a record page', false, 'Confirm'], ['a digest card', true, '✓ ok']])(
-  'ownerReply__when_a_preview_on_%s_is_refused_and_its_record_is_then_not_found__then_the_reason_stays_without_the_form', async (_case, compact, approve) => {
-  const scripted = replies(refusedFor(409, 'cli', 'D-T-9102 is active'), WRITTEN);
-  scriptApi(scripted);
-  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
-  const form = mount(OwnerReply, { props: { ...FORM_PROPS, compact }, global });
-  await vi.waitFor(() => buttonNamed(form, approve));
-  scripted[TARGET_READ] = NOT_FOUND;
+const CARD_DOOR: Door = {
+  path: RECORD_PATH, open: (global) => mount(OwnerReply, { props: { ...FORM_PROPS, compact: true }, global }), target: TARGET, approve: '✓ ok',
+};
 
-  await press(form, approve);
+// The record was settled elsewhere while the owner had the form open. opening: what he presses before he types; typed: his words, if any.
+test.each<[string, Door, readonly string[], string, string, string]>([
+  ['a record page', RECORD_DOOR, [], WORDS, 'Reject with these words', 'D-T-9102 is active'],
+  ['a digest card', CARD_DOOR, [NO], WORDS, 'Preview', 'D-T-9102 is active'],
+  ['a Waiting item', OPENED_ITEM_DOOR, [], WORDS, 'Answer and close', `${QUESTION_ID} is already answered`],
+  ['a record page with nothing typed', RECORD_DOOR, [], '', 'Confirm', 'D-T-9102 is active'],
+])('ownerReply__when_a_preview_on_%s_is_refused_and_its_record_is_then_not_found__then_the_reason_and_the_typed_words_stay_without_the_form', async (_case, door, opening, typed, send, reason) => {
+  const scripted = { ...replies(refusedFor(409, 'cli', reason), WRITTEN), [TARGET_READ]: door.target };
+  scriptApi(scripted);
+  const { global } = await screenSetup(door.path, OWNER_PLACE);
+  const page = door.open(global);
+  await vi.waitFor(() => buttonNamed(page, door.approve));
+  for (const button of opening) await press(page, button);
+  if (typed !== '') await page.get('textarea[name="words"]').setValue(typed);
+  Object.assign(scripted, { [TARGET_READ]: NOT_FOUND, [WAITING_READ]: ok({ items: AFTER_WRITE_ITEMS }) });
+  const form = door === CARD_DOOR ? page : page.getComponent(OwnerReply);
+
+  await press(page, send);
 
   await vi.waitFor(() => expect(form.findAll('button')).toHaveLength(0));
-  expect(form.text()).toBe('D-T-9102 is active. Nothing was written.');
+  expect([form.text(), form.find('textarea').exists()]).toEqual([`${reason}. Nothing was written.${typed === '' ? '' : `What you typed${typed}`}`, false]);
 });

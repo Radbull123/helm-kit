@@ -204,8 +204,12 @@ function backToCompose(): void {
       <Note v-else-if="ownerReadProblem">{{ ownerReadProblem }}</Note>
     </template>
   </template>
-  <Note v-else-if="readRefusal">{{ readRefusal }}</Note>
-  <Note v-else-if="refusal">{{ refusal }}</Note>
-  <Note v-else-if="compact && targetProblem?.kind === 'not-found'">This decision no longer waits for your verdict. Nothing was written from this card.</Note>
-  <Note v-else-if="readProblem">{{ readProblem }}</Note>
+  <template v-else>
+    <Note v-if="readRefusal">{{ readRefusal }}</Note>
+    <Note v-else-if="refusal">{{ refusal }}</Note>
+    <Note v-else-if="compact && targetProblem?.kind === 'not-found'">This decision no longer waits for your verdict. Nothing was written from this card.</Note>
+    <Note v-else-if="readProblem">{{ readProblem }}</Note>
+    <!-- The form can go while he types, its record settled elsewhere: his words stay, to be copied. -->
+    <Box v-if="ownWords.trim()"><template #label>What you typed</template>{{ ownWords }}</Box>
+  </template>
 </template>

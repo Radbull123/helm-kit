@@ -40,6 +40,9 @@ test.each<[string, string, string]>([
   ['ends its own sentence', 'D-T-9102 is active.', 'D-T-9102 is active. Nothing was written.'],
   ['says that nothing is known', 'the harness CLI ended without a readable result; nothing is known about this attempt, tell Helm',
     'the harness CLI ended without a readable result; nothing is known about this attempt, tell Helm.'],
+  ['says that nothing was written', 'git failed before the verdict was written: git exited with 128; nothing was written; send it again once git answers',
+    'git failed before the verdict was written: git exited with 128; nothing was written; send it again once git answers.'],
+  ['says that the command did not finish in time', 'the harness CLI did not finish in time; tell Helm', 'the harness CLI did not finish in time; tell Helm.'],
   ['says that the text changed', 'D-T-9102 changed after the page showed it: you saw rec:dd0a9124; it is now rec:51ab66d6. Reload and read it again',
     'The text you reply to changed after this page was opened, so nothing was written. '
     + 'Send your reply again: you see the new text before anything is recorded.'],
