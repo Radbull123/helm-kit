@@ -12,6 +12,7 @@ import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from claude_agent_sdk import AssistantMessage, CLIConnectionError, ClaudeAgentOptions, Message, ResultMessage, SystemMessage, TextBlock
@@ -214,6 +215,10 @@ class ScriptedChatClient:
             raise self.connect_error
         self.connected = True
 
+    async def get_server_info(self) -> dict[str, Any]:
+        """What the CLI reports of a claude.ai login before any prompt."""
+        return {"account": {"subscriptionType": "Claude Max"}}
+
     async def query(self, prompt: str) -> None:
         self.prompts.append(prompt)
 
@@ -258,7 +263,7 @@ class RunningWorker:
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
         self.thread.start()
-        options = options if options is not None else chat_options(chat_dir / "chat-claude", "the chat's role")
+        options = options if options is not None else chat_options(chat_dir, "the chat's role")
         asyncio.run_coroutine_threadsafe(serve(chat_dir, options, client_factory, deadline_seconds), self.loop)
 
     async def cancelled(self) -> None:

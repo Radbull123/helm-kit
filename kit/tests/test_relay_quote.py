@@ -32,14 +32,33 @@ EXIT_ACCEPTED, EXIT_REFUSED = 0, 1
 
 
 def check_relay(
-    tmp_path: Path, environ: dict[str, str], typed: str, *question: str, start: tuple[dict, ...] = (slash_command_entry(SESSION_ID),)
+    tmp_path: Path, environ: dict[str, str], typed: str, *question: str, start: tuple[dict, ...] = (slash_command_entry(SESSION_ID),),
+    line: dict | None = None,
 ) -> CommandResult:
-    """The script run on the line where the owner typed `typed`, after the lines in `start`."""
+    """The script run on the line where the owner typed `typed`, or on `line` when one is given, after the lines in `start`."""
     project = laid_out_project(tmp_path, environ)
     profile = tmp_path.resolve() / PROFILE_FOLDER
-    transcript = write_transcript(profile, SESSION_ID, [*start, typed_entry(SESSION_ID, typed)])
+    transcript = write_transcript(profile, SESSION_ID, [*start, line or typed_entry(SESSION_ID, typed)])
     live = {**environ, "HELM_LIVE_MEMORY": str(project / MEMORY_FOLDER)}
     return run_project_script(project, live, RELAY_CHECK, [str(transcript), str(len(start) + 1), typed, *question])
+
+
+TYPED = "we ship option A on Monday"
+OWNER_LINE = typed_entry(SESSION_ID, TYPED)
+STAMPED_LINE = {**OWNER_LINE, "promptSource": "sdk", "turnOrigin": "sdk"}
+PROGRAM_LINE = {name: value for name, value in STAMPED_LINE.items() if name != "origin"}  # as the Agent SDK writes a program's prompt
+
+
+# Red when `entry_problem` stops reading the origin, or stops reading turnOrigin.
+@pytest.mark.parametrize(("line", "exit_code", "said"), [
+    (OWNER_LINE, EXIT_ACCEPTED, "the whole text the owner typed"),
+    (PROGRAM_LINE, EXIT_REFUSED, "has no origin"),
+    (STAMPED_LINE, EXIT_REFUSED, "turnOrigin sdk"),
+], ids=["the owner typed it", "a program sent it", "a program sent it and only its origin says human"])
+def test_relay_check__when_a_line_is_marked__then_only_the_owner_s_typed_line_passes(tmp_path, git_environ, line, exit_code, said):
+    checked = check_relay(tmp_path, git_environ, TYPED, line=line)
+
+    assert (checked.exit_code, said in checked.stdout) == (exit_code, True), checked
 
 
 PEER_PROMPT = typed_entry(SESSION_ID, "Start on REL.", {"kind": "peer"})
