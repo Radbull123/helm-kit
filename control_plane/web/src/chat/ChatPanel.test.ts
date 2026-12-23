@@ -1,10 +1,11 @@
 // The chat panel as the frame and the screens mount it, with the API answered in its place: where it is drawn, what it is bound to,
 // what it says when it cannot be used, and what it sends and shows for a turn.
+import type { QueryClient } from '@tanstack/vue-query';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Router } from 'vue-router';
 import App from '../App.vue';
-import type { ChatMessage, ChatReadReply, ChatTurnReply } from '../api/chat';
+import { chatKey, type ChatMessage, type ChatReadReply, type ChatTurnReply } from '../api/chat';
 import type { components } from '../api/types.gen';
 import type { PagePlace } from '../owner/ownerOrigin';
 import {
@@ -34,16 +35,20 @@ function recordIdsRead(sent: readonly SentCall[]): readonly string[] {
 interface OpenPanel {
   readonly sent: SentCall[];
   readonly router: Router;
+  readonly queryClient: QueryClient;
   readonly panel: VueWrapper;
 }
 
 async function openPanel(place: PagePlace, replies: Readonly<Record<string, ScriptedReply>>, path = `/questions/${QUESTION_X}`): Promise<OpenPanel> {
   const sent = scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, ...replies });
-  const { router, global } = await screenSetup(path, place);
+  const { router, queryClient, global } = await screenSetup(path, place);
   const panel = mount(ChatPanel, { global });
   await buttonNamed(panel, 'Chat').trigger('click');
-  return { sent, router, panel };
+  return { sent, router, queryClient, panel };
 }
+
+// jsdom draws nothing, so it has no scrollIntoView; where the panel lands is asked of a real browser, in test_chat_screen.py.
+Element.prototype.scrollIntoView = () => undefined;
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -167,6 +172,21 @@ test('chatPanel__when_a_turn_is_in_flight__then_the_words_just_sent_stay_on_the_
 
   const asked = [['You', EARLIER_QUESTION], ['You', WORDS]];
   expect([inFlight, said(panel)]).toEqual([asked, [...asked, ['The session', ANSWER]]]);
+});
+
+test('chatPanel__when_a_blocker_line_gives_way_to_the_same_conversation__then_the_newest_message_is_brought_into_view_again', async () => {
+  const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+  const { queryClient, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER) });
+  await vi.waitFor(() => expect(said(panel)).toHaveLength(1));
+  queryClient.setQueryData(chatKey(QUESTION_X), chatOn(EARLIER, 'missing').body);
+  await vi.waitFor(() => expect(said(panel)).toEqual([]));
+  scrolled.mockClear();
+
+  queryClient.setQueryData(chatKey(QUESTION_X), chatOn(EARLIER).body);
+  await vi.waitFor(() => expect(said(panel)).toHaveLength(1));
+  await flushPromises();
+
+  expect(scrolled.mock.contexts).toEqual([panel.get('article').element]);
 });
 
 test.each<[string, ScriptedReply, string, string | null]>([

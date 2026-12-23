@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The chat on the right of every screen. It is bound to the question, escalation or decision opened last, and shows that record's
 // newest conversation as memory's HEAD holds it.
-import { computed, inject, ref, watch } from 'vue';
+import { computed, inject, ref, useTemplateRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useQueryClient } from '@tanstack/vue-query';
 import { chatKey, chatResource, sendTurn, type ChatMessage, type ChatReadReply } from '../api/chat';
@@ -105,6 +105,10 @@ const blocker = computed<string | undefined>(() => {
   return undefined;
 });
 
+// The newest message is brought into view when it is drawn: by a turn, by opening the panel, or once a blocker line is gone.
+const messageElements = useTemplateRef<HTMLElement[]>('messageElements');
+watch([said, open, blocker], () => messageElements.value?.at(-1)?.scrollIntoView({ block: 'nearest' }), { flush: 'post' });
+
 // Once a turn has ended, what the panel shows is the conversation the API read back from memory's HEAD, not the words it sent.
 async function send(): Promise<void> {
   const id = bound.value;
@@ -140,7 +144,7 @@ async function send(): Promise<void> {
       <p v-if="bound" :class="BOUND_ID_LOOK">{{ bound }}</p>
       <Note v-if="blocker">{{ blocker }}</Note>
       <template v-else-if="chat && !problem">
-        <article v-for="(message, position) in said" :key="position">
+        <article v-for="(message, position) in said" ref="messageElements" :key="position" class="scroll-mb-36">
           <p :class="AUTHOR_LOOK">{{ AUTHOR_LABELS[message.author] }}</p>
           <p :class="TEXT_LOOK">{{ message.text }}</p>
         </article>

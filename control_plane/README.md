@@ -169,7 +169,7 @@ written into that record's newest conversation in memory by `harness owner conve
 
 The panel sits on the right of every screen; Chat opens it. It is bound to the question, escalation or decision you opened
 last, a list screen keeps that record, and it shows the record's newest conversation as memory's HEAD holds it: what each side said,
-in order, under `You` or `The session`. A line typed inside a message that reads exactly as the file's own `**Owner** · <time>` or
+in order, under `You` or `The session`, with the newest message in view. A line typed inside a message that reads exactly as the file's own `**Owner** · <time>` or
 `**Session** · <time>` line splits that message in two on the panel only; memory and the session keep it whole.
 A record's first turn starts its first conversation; New conversation starts another, and its first line becomes the conversation's title.
 Send shows your words and The session is answering… until the turn is in memory, then the conversation as memory holds it. A refused turn
