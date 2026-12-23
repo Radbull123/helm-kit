@@ -107,8 +107,8 @@ def question_module(front: dict[str, object]) -> str:
 
 
 class BriefReader:
-    """One load's domain files, keyed as a pointer names them, read through the load's memo. A pointer is matched as its file
-    writes it, so a name the scrubber would change still resolves; only what a reply echoes is scrubbed."""
+    """One load's domain files, keyed as a pointer names them, read through the load's memo. A pointer is matched as read from
+    its file, before the scrub, so a name the scrubber would change still resolves; only what a reply echoes is scrubbed."""
 
     def __init__(self, memory: Path, memo: FileMemo, domain_sources: list[Source]) -> None:
         self.real_root = os.path.realpath(memory)

@@ -3,11 +3,15 @@
 Rules (STANDARD §11; the Bash reading is best effort, as in memory_guard):
 - Nobody runs `harness owner …` or `harness web unlock` (nor `harness-web unlock`): only the owner runs them, in
   their own terminal or through the control plane. `harness rectag` and `harness pane-log` pass.
-- Only Helm's main thread runs `harness decide | recategorise | escalate | answer | verdict | claim | digest`. Helm
+- Only Helm's main thread runs `harness recategorise | escalate | answer | verdict | claim | digest`. Helm
   is the session whose full id is in the project's <state>/helm-session-id, with no agent_id (helm_common). Others
   are told to use `harness ask`. Applies to new-layout memory only (archive/.migrated), where the roles exist.
-- Nobody sets HARNESS_ROLE in a Bash command, and nobody writes Helm's role file: this project's, that of every
-  project its settings list in guarded_projects, or that of the workspace these hooks belong to.
+- `harness decide` runs in any main session, never in a sub-agent; what a lead may record is the CLI's to refuse.
+- Nobody sets HARNESS_ROLE, CLAUDE_CODE_SESSION_ID or CLAUDECODE in a Bash command.
+- Helm's role file (this project's, that of every project its settings list in guarded_projects, and that of the
+  workspace these hooks belong to) is for the file tools: the wired ask rule puts their write to the owner, and this
+  guard refuses the shell writes it can read. A target behind a variable, or a program that opens the file itself,
+  passes both.
 - Nobody writes the chat's queue, <state>/control-pane/chat/queue/, of this project or of a project it guards: the pane and its
   chat worker hand turns and replies over there, and a forged reply would reach the memory as the session's answer.
 - Nobody writes inside a project's installed Helm, <project>/harness/ (the same projects): it is a release,
@@ -54,14 +58,17 @@ from project_settings import (
 )
 
 CHAT_QUEUE_PARTS = ("control-pane", "chat", "queue")
-HELM_ONLY_COMMANDS = {"decide", "recategorise", "escalate", "answer", "verdict", "claim", "digest"}
+HELM_ONLY_COMMANDS = {"recategorise", "escalate", "answer", "verdict", "claim", "digest"}
+# A lead's main session records decisions too; the CLI holds what it may record (lead_decision).
+MAIN_THREAD_COMMANDS = {"decide"}
 HARNESS_PROGRAMS = {"harness", "harness.py"}
 WEB_LAUNCHER_PROGRAMS = {"harness-web"}
 OWNER_ONLY_CALLS = (("owner",), ("web", "unlock"))
 WEB_LAUNCHER_OWNER_CALL = ("unlock",)
 OWNER_ONLY_MESSAGE = "harness {call}: Only the project's owner runs this, in their own terminal or through the control plane."
 ROLE_VARIABLE = "HARNESS_ROLE"
-ROLE_SETTING = re.compile(r"(?:^|[^A-Za-z0-9_])HARNESS_ROLE=|\b(?:export|declare|typeset|unset)\b[^;&|\n]*\bHARNESS_ROLE\b")
+SESSION_VARIABLES = rf"({ROLE_VARIABLE}|CLAUDE_CODE_SESSION_ID|CLAUDECODE)"
+ROLE_SETTING = re.compile(rf"(?:^|[^A-Za-z0-9_]){SESSION_VARIABLES}=|\b(?:export|declare|typeset|unset)\b[^;&|\n]*\b{SESSION_VARIABLES}\b")
 TEAM_ROLE = re.compile(r"team:([a-z0-9][a-z0-9-]*)")
 HELM_MODULE = "helm"
 MODULES_FOLDER = "modules"
@@ -253,8 +260,9 @@ def rewording_refusal(arguments: list[str], payload: dict, environ: dict[str, st
 
 
 def bash_refusals(command: str, payload: dict, environ: dict[str, str], new_layout: bool) -> str | None:
-    if ROLE_SETTING.search(command):
-        return f"a Bash command may not set {ROLE_VARIABLE}; a session's role is fixed where it starts."
+    setting = ROLE_SETTING.search(command)
+    if setting:
+        return f"a Bash command may not set {setting.group(1) or setting.group(2)}; who a session is, is fixed where it starts."
     for segment in shell_segments(command):
         words = program_words(segment.words)
         if words and os.path.basename(words[0]) in {"rg", "ripgrep"} and any(RG_PRE.match(word) for word in words[1:]):
@@ -269,6 +277,11 @@ def bash_refusals(command: str, payload: dict, environ: dict[str, str], new_layo
             return (
                 f"only Helm's main thread runs harness {arguments[0]} (STANDARD §11). Put the question to Helm "
                 "with harness ask <module> --question … instead."
+            )
+        if arguments and arguments[0] in MAIN_THREAD_COMMANDS and payload.get("agent_id"):
+            return (
+                f"only a lead's or Helm's main session runs harness {arguments[0]} (STANDARD §11). Report the decision "
+                "to your lead, with what it rests on; the lead records it."
             )
         reworded = rewording_refusal(arguments, payload, environ)
         if reworded:
@@ -372,11 +385,18 @@ def is_within(candidate: str, base: str) -> bool:
     return candidate == base or candidate.startswith(base.rstrip(os.sep) + os.sep)
 
 
-def target_refusal(target: Path, payload: dict, environ: dict[str, str], memory: Path, home: Path) -> str | None:
+def target_refusal(target: Path, payload: dict, environ: dict[str, str], memory: Path, home: Path, *,
+                   through_shell: bool) -> str | None:
     scopes = guarded_scopes(home, environ)
     for guarded_role_file in role_files(scopes):
         if inside(target, guarded_role_file):
-            return f"{shown_with_tilde(guarded_role_file, home)} names Helm's session; only the lead writes it, outside agents."
+            if not through_shell:
+                return None  # before the .harness/ folder rule below, which would refuse the same file
+            return (
+                f"{shown_with_tilde(guarded_role_file, home)} names Helm's session, and the guard refuses a shell write "
+                "of it: the rule that asks the owner sees only the file tools. Use the Write tool; the owner approves "
+                "the prompt."
+            )
     for queue in chat_queues(scopes):
         if inside(target, queue):
             return (
@@ -417,7 +437,7 @@ def refusal(tool_name: str, tool_input: dict, payload: dict, targets: list[Path]
         if shell_problem:
             return shell_problem
     for target in targets:
-        problem = target_refusal(target, payload, environ, memory, home)
+        problem = target_refusal(target, payload, environ, memory, home, through_shell=tool_name == "Bash")
         if problem:
             return problem
     return None

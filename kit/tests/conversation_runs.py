@@ -4,8 +4,9 @@ turn block on stdin.
 
 The block goes in through a shell redirect, not `ToolRunner`'s text input, so a test can send bytes that are not UTF-8.
 
-It also holds the project and runner of `harness owner status`, and the reader of the digest's owner-records table, which
-the tests of both owner verbs share.
+It also holds the project and runner of `harness owner status`, the project and the file of a record's history, the runner
+of `harness owner comment`, and the reader of the digest's owner-records table, which the tests of the owner verbs and of
+`harness thread` share.
 """
 
 from __future__ import annotations
@@ -339,6 +340,54 @@ def run_owner_status(
     signed = [f"--to={signed_to_status}" if word.startswith("--to=") and signed_to_status else word for word in tokens]
     command = owner_command(project, tokens, dry_run)
     finished = ToolRunner(with_path_first(environ, path_first)).run(command, cwd=project, extra_environ=owner_call_environ(signed, with_proof))
+    assert "Traceback" not in finished.stderr, finished.stderr
+    return reply_of(finished)
+
+
+EVIDENCE_ID = f"EV-{MODULE}-0001"
+ACTION_ID = f"A-{MODULE}-0001"
+ANSWERED_ID = f"Q-{MODULE}-0002"  # answered, so in the archive
+THREAD_RECORD_IDS = (QUESTION_ID, ANSWERED_ID, ESCALATION_ID, DECISION_ID, FEATURE_ID, EVIDENCE_ID, ACTION_ID)
+THREAD_FILES = {
+    f"inbox/helm/archive/{ANSWERED_ID}.md": QUESTION_TEXT.replace(QUESTION_ID, ANSWERED_ID).replace("status: open", "status: answered"),
+    f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([feature(FEATURE_ID)])),
+    f"modules/{MODULE}/evidence/{EVIDENCE_ID}.md": f"---\nid: {EVIDENCE_ID}\nresult: pass\n---\n# {EVIDENCE_ID}\n",
+    f"modules/{MODULE}/actions/{ACTION_ID}.md": f"---\nid: {ACTION_ID}\nstatus: requested\n---\n# {ACTION_ID}\n",
+}
+
+
+def thread_project(tmp_path: Path, environ: Mapping[str, str], extra_files: Mapping[str, str] | None = None) -> Path:
+    """The project of `conversation_project`, its memory holding one record of each kind that has a history, and an answered question."""
+    return conversation_project(tmp_path, environ, {**THREAD_FILES, **(extra_files or {})})
+
+
+def thread_path(record_id: str) -> str:
+    return f"conversations/{record_id}/thread.jsonl"
+
+
+def thread_line(number: int, text: str = "", at: str = "") -> str:
+    """One comment as STANDARD 6.16 writes it, spelled out here so a test does not use the code that is under test."""
+    entry = {
+        "id": f"{number:032x}", "at": at or f"2026-12-01T00:{number:02d}:00Z", "author": {"kind": "session", "label": "claude-code"},
+        "entry_kind": "comment", "text": text or f"Comment {number}.",
+    }
+    return json.dumps(entry, ensure_ascii=False) + "\n"
+
+
+def thread_entries(project: Path, record_id: str) -> list[dict]:
+    """The entries of a record's thread file on disk, oldest first."""
+    return [json.loads(line) for line in read_memory_file(project, thread_path(record_id)).split("\n") if line]
+
+
+def run_owner_comment(
+    project: Path, environ: Mapping[str, str], record_id: str, text: str, *,
+    turn_id: str = TURN_ID, with_proof: bool = True, signed_text: str | None = None, path_first: Path | None = None,
+) -> Converse:
+    """`harness owner comment` as the pane's runner starts it: the real command, with a proof over the words it signs.
+    `signed_text` signs other words than the ones sent. A traceback fails the run."""
+    tokens = ["comment", record_id, f"--turn-id={turn_id}", f"--text={text}"]
+    signed = [*tokens[:-1], f"--text={signed_text}"] if signed_text else tokens
+    finished = ToolRunner(with_path_first(environ, path_first)).run(owner_command(project, tokens, dry_run=False), cwd=project, extra_environ=owner_call_environ(signed, with_proof))
     assert "Traceback" not in finished.stderr, finished.stderr
     return reply_of(finished)
 

@@ -1,6 +1,6 @@
 ---
 name: helm-tick
-description: Use in the Helm session only (HARNESS_ROLE=helm, session name helm) - on each tick of Helm's loop, `/loop /helm:helm-tick`. Not at a new session, a resume or after a compaction (helm-ritual runs whole there), not for a team session (team-start, ask-desk), nor for a sub-agent.
+description: Use in the Helm session only (session name helm) - on each tick of Helm's loop, `/loop /helm:helm-tick`. Not at a new session, a resume or after a compaction (helm-ritual runs whole there), not for a team session (team-start, ask-desk), nor for a sub-agent.
 ---
 
 # Helm tick
@@ -15,7 +15,7 @@ One tick of Helm's loop: its order, the checks only a tick runs, and the helm-ri
 1. **Answered escalations:** start step 3.
 2. **Digest verdicts** the owner typed since the last digest, and the release of a held P2/P3 default: start step 4.
 3. **Echo control-plane writes** from the cursor: start step 4a.
-4. **Status:** `harness status <m> --quiet` for every module folder under `modules/`, one call each: start step 5, in its tick form. Never step 5a on a tick.
+4. **Status:** `harness status <m> --quiet` for every module folder under `modules/`, one call each: start step 5. Never step 5a or 6a on a tick.
 5. **Inbox:** read `inbox/helm/`, every open or partial question, oldest first: start step 6.
 6. **Fetch:** run start step 7 (fetch and parse the sources) when the oldest `Last fetch at` in `LAST-FETCH.md` is 4 hours old or more, and always on the first tick after 08:30 local time. Never start a second run while one is still running. While it runs in the background, go on with step 7 below (start step 7, sub-step 2).
 7. **Per-question ritual** (helm-ritual § Per-question ritual), one question at a time, claimed questions first, then the inbox:
@@ -30,7 +30,7 @@ One tick of Helm's loop: its order, the checks only a tick runs, and the helm-ri
    - archive: step 8;
    - a question that blocks a Helm phase: a Helm answer is held `partial`, a P2/P3 default is held (the paragraph after step 8).
 8. **Direct asks** with no owner answer for 4 hours: check the never-default list first, then the 4-hour default with its exact author string (§ Loop and default policy).
-9. **Digest:** run `harness digest build --why "<daily digest | early: N pending>"` when there is no `digest/<today>.md` and local time is 08:30 or later, or when 10 or more pending-review decisions are not yet in any digest. Then show the owner the file path, the pending rows, the Confirmed-unchanged lines and every flagged row of the Owner records table (a channel that is not `helm-chat`, `relayed` or `control-pane`, or a pane write with no channel trailer). If the owner says they did not make the write, record their veto as in start step 4a.
+9. **Digest:** run `harness digest build --why "<daily digest | early: N pending>" --bottom-line "<the day in 1-3 sentences>"` when there is no `digest/<today>.md` and local time is 08:30 or later, or when 10 or more pending-review decisions are not yet in any digest. Then show the owner the file path, the pending rows, the Confirmed-unchanged lines and every flagged row of the Owner records table (a channel that is not `helm-chat`, `relayed` or `control-pane`, or a pane write with no channel trailer). If the owner says they did not make the write, record their veto as in start step 4a.
 10. **Session names:** run `python3 -I <project>/harness/bin/session_names_check.py` (read-only). Exit 2 means two live sessions share a name: show the owner the `DUPLICATE` lines and address those sessions by full sessionId until one is renamed. Exit 1 means stale registry entries only: note them, and never send to them.
 11. **Wake leads** (§ Loop and default policy, Wake leads): each module whose `outbox/<m>/` holds an `answered` or `corrected` file with no `## <key> ·` block in `modules/<m>/qa.md`, at most one message each, addressed by the full session UUID of its last progress block through `lead_address.py`. Skip a lead that told Helm "owner stopped my loop", until that lead or the owner says its loop runs again.
 12. **Report** to the owner: each default recorded, each lead that told Helm it stopped its loop with each blocked item and what would unblock it, each lead woken, and each lead the owner stopped (§ Loop and default policy, Stopped leads).

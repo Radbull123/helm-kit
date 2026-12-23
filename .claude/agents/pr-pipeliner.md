@@ -46,7 +46,8 @@ For each PR, run these checks in order and stop at the first that fails:
 
 1. **Ready.** It is not a draft and its base is `main`. A draft is skipped, not a concern: its lead is still working on it.
 2. **Mergeable.** `gh pr view <n> --json mergeable,mergeStateStatus` shows `MERGEABLE`. When it shows `UNKNOWN`, wait 30 seconds and ask again, at most three times. `CONFLICTING` is a concern.
-3. **Feature complete.** When the title starts with a feature id (`REL-nnn`, `INS-nnn`), `<harness> complete <module> <id>` passes. The module is `release` for `REL` and `install` for `INS`. A PR with no feature id skips this check.
+3. **Reviewed and complete.** This prints a line starting `pass:`, else it is a concern (D-T-0160; only the repository owner's comments count): `gh pr view <n> --json headRefOid,comments --jq '.headRefOid as $head | [.comments[] | select(.authorAssociation == "OWNER") | .body | split("\n")[] | rtrimstr("\r") | select(startswith("<!-- helm-review "))] | if . == [] then "fail: no review comment, head \($head)" else last | ltrimstr("<!-- helm-review ") | rtrimstr(" -->") | fromjson | "\(if .sha == $head and .mean >= 4.2 and .verdict == "approve" then "pass" else "fail" end): \(.verdict), mean \(.mean) at \(.sha), head \($head)" end'`
+   When the title starts with a feature id (`REL-nnn`, `INS-nnn`), `<harness> complete <module> <id>` passes too. The module is `release` for `REL` and `install` for `INS`. A PR with no feature id skips only this second part.
 4. **Simple enough.** Read the description and the whole diff (`gh pr diff <n>`), then judge it against the repository's `CLAUDE.md`:
    - Is the functional diff (code, not docs or generated files) over 300 to 500 lines? Check whether the PR says why.
    - Does it add a layer, abstraction, option or file that nothing in the diff needs yet?
@@ -54,9 +55,9 @@ For each PR, run these checks in order and stop at the first that fails:
    - Does it do what its title says, and no more?
    A doubt is a concern. Name the lines it rests on.
 5. **Tests green against today's main.** In a scratch worktree, check out the PR head, merge `origin/main` into it with no commit (`git merge --no-commit --no-ff origin/main`), and run `uv run pytest -m "not live and not docker"`. A merge conflict or any failure is a concern. The run takes about 12 minutes; wait for it, and run one suite at a time.
-6. **Merge.** Do these four steps in order:
+6. **Merge.** Do these four steps in order (give each `act` call `--bottom-line "…"` too once `<harness> act --help` lists it):
    - Record the request: `<harness> act release --kind github-merge --target <PR URL> --status requested --why "<why>"`.
-   - Merge: `gh pr merge <n> --squash --delete-branch`.
+   - Merge: `gh pr merge <n> --squash --delete-branch --match-head-commit <the head check 3 printed>`. When it refuses because the head moved, record `failed` and start the PR again from check 1.
    - Read the merge commit: `gh pr view <n> --json mergeCommit --jq .mergeCommit.oid`.
    - Record the outcome: `<harness> act release --id <the requested A-id> --kind github-merge --target <PR URL> --status succeeded --receipt <first 10 hex of the merge commit> --why "<why>"`. A full 40-hex sha trips gitleaks. If the merge failed, record `failed` with the error.
 

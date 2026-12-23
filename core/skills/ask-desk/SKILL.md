@@ -1,11 +1,11 @@
 ---
 name: ask-desk
-description: Use when a team lead on a module in the project's memory needs an answer it cannot settle from its own work - "ask Helm", "this needs a decision", "who decides X", "is X already decided", "can I go on with Y", "raise a question", "we are blocked on Z" - and when an answered or corrected outbox file arrives for the module. Researches how close questions were settled and what trusted sources say, then decides by default and records the choice; asks only a critical pivot, security or irreversible data, or an authorization through `harness ask` with the STANDARD §6.2 fields, marks the feature blocked and moves on; files the qa.md block when the answer comes. Not for a sub-agent (it reports to its lead) and not for answering a question as Helm (harness-log).
+description: Use when a team lead on a module in the project's memory needs an answer it cannot settle from its own work - "ask Helm", "this needs a decision", "who decides X", "is X already decided", "can I go on with Y", "raise a question", "we are blocked on Z" - and when an answered or corrected outbox file arrives for the module. Researches how close questions were settled and what trusted sources say, then decides by default and records the choice; asks only facts still missing after research, a checklist or another change of what the owner agreed, a choice that touches another lead, security, money, irreversible data, or an authorization through `harness ask` with the STANDARD §6.2 fields, marks the feature blocked and moves on; files the qa.md block when the answer comes. Not for a sub-agent (it reports to its lead) and not for answering a question as Helm (harness-log).
 ---
 
 # Ask desk
 
-**You decide.** Research first: how close questions, escalations and research were settled, and what trusted sources say (context7, official docs, the sources earlier research relied on). Pick what improves the project, record the choice and what it rests on so Helm and the owner can see and undo it, and go on. Bring Helm only a critical pivot (it changes acceptance or scope the owner agreed), security or irreversible data, or an authorization, with your research and your recommendation; tell the other lead when your choice touches its module.
+**You decide.** Research first: how close questions, escalations and research were settled, and what trusted sources say (context7, official docs, the sources earlier research relied on). Pick what improves the project, record the choice and what it rests on so Helm and the owner can see and undo it, and go on. When the facts are still missing after research, do not guess: ask Helm. Bring Helm only facts still missing after research, a checklist or another change of what the owner agreed, a choice that touches another lead, security, money, irreversible data, or an authorization, with your research and your recommendation.
 
 Deciding is the lead's normal path; a question to Helm is the exception (STANDARD §11 still holds: an active decision that fits is cited, not asked again). This skill is the lead's path from "I need an answer" to "I am working again". The session start is `team-start`; the commands and their limits are in `harness-log`. This skill does not repeat them.
 
@@ -16,17 +16,19 @@ Deciding is the lead's normal path; a question to Helm is the exception (STANDAR
 - The question in one sentence, and the feature it holds up.
 
 ## 1. Find what is like it
-Look for questions like yours, not only the same one. Run `harness search <nouns> --any`: it lists the decisions, `qa.md` blocks and questions of every module that hold at least half the nouns (the value, the table, the rule, the feature id), closest first. Then search each noun alone with `--active --module <m>`, and read the escalations the owner answered and the module's last progress blocks and handoffs. When a fact is missing, look it up (context7, the official docs, the sources earlier research used) and record it with `harness learn` before you go on.
+Look for questions like yours, not only the same one. Run `harness search <nouns> --any`: it lists the decisions, `qa.md` blocks and questions of every module that hold at least half the nouns (the value, the table, the rule, the feature id), closest first. Then search each noun alone with `--active`, and read the escalations the owner answered and the module's last progress blocks and handoffs. When a fact is missing, look it up (context7, the official docs, the sources earlier research used) and record it with `harness learn` before you go on.
 
 These three are where a fitting decision lives; read them in this order.
 
 | # | Read (under `<root>`) | Take from it |
 |---|---|---|
 | 1 | `principles.md` | A principle that settles it. The file is absent until Phase 4; then write `principles.md: absent (Phase 4)` under Already checked |
-| 2 | `decisions/INDEX.md`, every row | Candidate decisions: a row shows a decision's id, status and short title, never its full text, so a decision whose title lacks your nouns is found by `harness search <nouns> --active --module <m>`. Only an `active` decision can fit. Open each candidate's `decisions/<id>.md` for its full text, confirm its `status` and read its **Decision** section. Follow a `superseded` row's `superseded_by` to the newest decision and judge that one. A `revoked` decision has no successor and does not fit |
+| 2 | `harness search <nouns> --any`, then each noun alone with `--active` | Candidate decisions of every module, `global` ones included. Never read `decisions/INDEX.md` whole. Only an `active` decision can fit. Open each candidate's `decisions/<id>.md` for its full text, confirm its `status` and read its **Decision** section. Follow a `superseded` decision's `superseded_by` to the newest decision and judge that one. A `revoked` decision has no successor and does not fit |
 | 3 | `modules/<m>/qa.md` | Earlier answers to the same or a close question. Each block names its decision; check that decision as in read 2 |
 
-Also list `inbox/helm/` and `inbox/helm/processing/`. If an open question of the module already asks the same thing, do not ask again. Add your new facts with `harness ask <m> <Q-id> --question "<its exact text>" --reword --context "…" [--checked …]`, or wait on it (step 3).
+Every command that writes a new record (`ask`, `decide`, `recategorise`, `escalate`, `act`, `evidence`, `feature … --add`, and `verdict … no:` or `clarify:`) takes `--bottom-line "<1 to 3 sentences, at most 300 characters>"`, and the CLI refuses the write without it. Write it in the helm:bottom-line style: the verdict first, in plain words a non-native reader follows, readable without opening any other record. An open question (not one that holds a lead answer) or feature gets one later, with no decision: `ask <m> <Q-id> --question "<its text>" --bottom-line "…"` or `feature <m> <id> --bottom-line "…"`. The owner's answers and verdicts from the control plane get theirs from the CLI.
+
+Also list `inbox/helm/` and `inbox/helm/processing/`. If an open question of the module already asks the same thing, do not ask again. Add your new facts with `harness ask <m> <Q-id> --question "<its exact text>" --reword --context "…" [--checked …] [--bottom-line "…"]`, or wait on it (step 3).
 
 Also list `outbox/<m>/`. An `answered` or `corrected` file with no `## <key> ·` block in `qa.md` is unfiled: read it and run `harness qa <m> <Q-id or old D-id>` before you judge any fit; then judge the decision it names.
 
@@ -35,10 +37,10 @@ Also list `outbox/<m>/`. An `answered` or `corrected` file with no `## <key> ·`
 - its scope covers the question: the same module, a `cross-module` decision that names the module, or a `global` one;
 - its **Decision** text answers this question, and nothing in your case could change that answer (STANDARD §8, `no_material_difference`).
 
-A `pending-review` decision is context, never the fit (STANDARD §7). One exception: when `qa.md` shows that this same question was already answered by a `pending-review` D-CTO, the answer stands inside the module (§10). Cite it as `Answered by D-CTO-… (pending-review, Q-…)` and do not ask a new question. If your case differs materially, reopen that question instead: `harness ask <m> <Q-id> --question "<its exact text>" --reopen`.
+A `pending-review` decision is context, never the fit (STANDARD §7). One exception: when `qa.md` shows that this same question was already answered by a `pending-review` D-CTO, the answer stands inside the module (§10). Cite it as `Answered by D-CTO-… (pending-review, Q-…)` and do not ask a new question. If your case differs materially, reopen that question instead: `harness ask <m> <Q-id> --question "<its exact text>" --reopen [--bottom-line "…"]`.
 
 ## 2. Decide, unless it is an exception
-Is it a critical pivot (it changes acceptance or scope the owner agreed), security or irreversible data (STANDARD §9), or an authorization? Yes: ask Helm (2c). No: an active decision that fits is cited (2a); otherwise you decide (2b).
+Is it one of these: facts still missing after research, a checklist or another change of what the owner agreed, a choice that touches another lead, security, money, irreversible data, or an authorization? Yes: ask Helm (2c). No: an active decision that fits is cited (2a); otherwise you decide (2b).
 
 ## 2a. A decision fits: cite it, do not ask
 - Write the citation where the question came up: your report, the plan, the PR text. Form: `Answered by D-…: <its Decision section in one line, from decisions/<id>.md>`.
@@ -46,7 +48,7 @@ Is it a critical pivot (it changes acceptance or scope the owner agreed), securi
 - If two active decisions disagree, that is a question (go to 2c) and both go under Already checked.
 
 ## 2b. Decide
-Record the choice with `harness learn <m> --topic <topic> --claim "Decided by lead: <the choice>, like <D-…, Q-…>" --source "<session, feature, date>"`, and write the same line where the question came up (the plan, the PR text), so Helm and the owner can see and undo it. When research ran out, say so in the claim. When the choice touches another module, send that module's lead one message naming it. Run no `harness ask`.
+Record the choice with `harness decide <m> --decided-by "<session> (lead)" --category <c> --title "…" --statement "<the choice>" --rationale "<what it rests on: D-…, Q-…, sources>" --why "…" --bottom-line "…"`, and cite its id where the question came up, so Helm and the owner can see and undo it. Run no `harness ask`.
 
 ## 2c. An exception: ask Helm
 Ask through the CLI, never by writing a file. One question per call. Each STANDARD §6.2 field and body section has one flag:
@@ -66,7 +68,9 @@ Ask through the CLI, never by writing a file. One question per call. Each STANDA
 | **What the team would do** | `--recommendation "<the pick and why>"` |
 | **Already checked** | `--checked "<id or file: what it says>"`: one per record you read in step 1, with superseded ones and `principles.md: absent (Phase 4)` |
 
-Add `--why "<1–2 sentences>"` and `--source "<session, feature, date>"`, and set `HARNESS_JOB`. A question that only the owner settles gets its marker when you ask: see the harness-log rows "A question only the owner may settle" and "A question's wording or state changes".
+Add `--bottom-line "…"`, `--why "<1–2 sentences>"` and `--source "<session, feature, date>"`, and set `HARNESS_JOB`. A question that only the owner settles gets its marker when you ask: see the harness-log rows "A question on a subject the owner settles" and "A question's wording or state changes".
+
+For a checklist: name the feature, give each item as `AC-<id>: <text>`, say which are new, reworded or removed, and name the owner's decision that agreed the feature. Ask it as P0 or P1: the default that a P2 or P3 question gets changes no checklist.
 
 The CLI prints `Q-<m>-nnnn`. Check that `inbox/helm/Q-<m>-nnnn.md` exists before you go on.
 
@@ -83,21 +87,23 @@ An outbox file arrives as `outbox/<m>/<Q-id>.answered.md` or `outbox/<m>/<old-D-
 
 | File | Do |
 |---|---|
-| `<Q-id>.answered.md` | Read it. Run `harness qa <m> <Q-id>`. Work to the decision it names. Set a feature you marked `blocked` back with `harness feature <m> <id> --status in_progress` when you resume it. Note `Questions: answered Q-…` for the next progress block (session end or loop stop) |
+| `<Q-id>.answered.md` | Read it, and how it was reached with `harness thread show <Q-id>`. Run `harness qa <m> <Q-id>`. Work to the decision it names. Set a feature you marked `blocked` back with `harness feature <m> <id> --status in_progress` when you resume it. Note `Questions: answered Q-…` for the next progress block (session end or loop stop) |
 | `<old-D-id>.corrected.md` | Read it. Run `harness qa <m> <old-D-id>`. The correction wins over the old decision, even where `decision_refs` still lists the old one |
 | `<Q-id>.escalated.md`, `.forwarded.md` | Still open. Keep it in `Blockers:` and keep working on other features |
 | A `partial` question back in `inbox/helm/` | Not settled (§10). Keep it in `Blockers:` |
 
 The `qa.md` block is always written by the CLI, never by hand (STANDARD §6.4). An `answered` or `corrected` file is new when `qa.md` has no `## <key> ·` block for it.
 
+When you discussed your question with the owner yourself, add their words and the outcome: `harness thread add <Q-id> --text "…"`, and send Helm the transcript path and the line. The decision is still Helm's record, not the comment.
+
 ## Common mistakes
 | Mistake | Fix |
 |---|---|
-| Asking before reading `decisions/INDEX.md` and `qa.md` | Step 1 first, every time |
+| Asking before searching the decisions and `qa.md` | Step 1 first, every time |
 | Searching only for the same words | `harness search <nouns> --any`, then each noun alone |
-| Asking Helm what is not one of the exceptions | Decide (2b) and write `Decided by lead:` |
-| Asking because a fact is missing | Research it (step 1), then decide (step 2b) |
-| Citing a superseded or revoked decision because its row matched | Open the file; follow `superseded_by`; cite only `active` |
+| Asking Helm what is not one of the exceptions | Decide (2b) and record it with `harness decide` |
+| Asking because a fact is missing | Research it (step 1), then decide (2b); ask Helm (2c) only when it is still missing, and say where you looked |
+| Citing a superseded or revoked decision because the search found it | Open the file; follow `superseded_by`; cite only `active` |
 | Treating a `pending-review` D-CTO as the fit for a new question | Cite it as context; ask (§7) |
 | Asking the same question twice | Look at `inbox/helm/` first; reword or reopen the open one |
 | Judging fits while an outbox answer is unfiled | `harness qa` on it first |

@@ -277,7 +277,7 @@ Feature: <feature-id> (module <module>) · reviewed at <headRefOid> · <pr_url>
 | <AC-id: text> | pass / fail / inconclusive | <file:line, or why it is not shown> |
 ```
 
-Each row is one `harness evidence <module> --feature <feature-id> --criterion "<AC-id>" --checker "review-pr-ticket" --artifact-rev <headRefOid> --result <result> --ref <pr_url>`. `pass` needs the code at `headRefOid` read and found to deliver the item. `fail` needs a P0 or P1 finding against it. `not shown` is `inconclusive`, never `pass`. The block says nothing about the feature's status: setting it is the lead's, through `harness`.
+Each row is one `harness evidence <module> --feature <feature-id> --criterion "<AC-id>" --checker "review-pr-ticket" --artifact-rev <headRefOid> --result <result> --ref <pr_url> --bottom-line "<the verdict first, 1-3 sentences>"`. `pass` needs the code at `headRefOid` read and found to deliver the item. `fail` needs a P0 or P1 finding against it. `not shown` is `inconclusive`, never `pass`. The block says nothing about the feature's status: setting it is the lead's, through `harness`.
 
 ### Priority rubric (shared with `/helm:review-pr-tests`)
 

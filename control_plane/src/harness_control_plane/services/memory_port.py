@@ -57,7 +57,7 @@ Brief = Annotated[BriefShown | BriefUnresolved, Field(discriminator="state")]
 
 
 class BriefPointer(FrozenModel):
-    """A record's brief key, its id and its own module as the files write them, unscrubbed: matched against real names, never sent."""
+    """A record's brief key, its id and its own module as read from their files, before the scrub: matched against real names, never sent."""
 
     value: Any
     record_id: str

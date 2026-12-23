@@ -21,6 +21,9 @@ HOW_WE_WORK = Path("core", "skills", "how-we-work")
 MEMORY_FOLDER = "records"
 HELM_SESSION_ID = "helm-main"
 TEAM_MODULES = ("billing", "ops")
+# The two agents the plugin ships to run a whole session, as `claude --agent` and a hook's input name them.
+LEAD_AGENT = "helm:lead"
+HELM_AGENT = "helm:helm"
 ENVIRONMENT_PYTHON_PARTS = ("harness", ".venv", "bin", "python")
 # What uv leaves as `harness/.venv/bin/python`, seen from outside: something that starts and runs the suite's
 # interpreter.
@@ -87,6 +90,12 @@ def tool_call(
     if agent_id is not None:
         call["agent_id"] = agent_id
     return call
+
+
+def main_agent_fields(agent: str) -> dict[str, str]:
+    """What a hook's input says about the agent a whole session runs as: its name, and no `agent_id`, which marks a
+    sub-agent. test_main_session_agents.py holds the real `claude` to this."""
+    return {"agent_type": agent}
 
 
 def _outcome(exit_code: int, stdout: str, errors: str) -> HookOutcome:

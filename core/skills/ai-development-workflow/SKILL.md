@@ -76,6 +76,18 @@ For Implement, invoke `superpowers:subagent-driven-development` with the Skill t
 
 For PR, hold every fix until the round's verdict, then one batched push; where the profile's **Project brief** gives a review-bot round budget (heading **Review bot**), each push spends one round of it. The PR stays a draft until §6 marks it ready.
 
+<overridable section="Review comment">
+<default>
+Off. The lead posts nothing on the PR about a review round.
+</default>
+<override>
+The profile's **Review comment** section turns it on: after each PR review round the lead posts that round as one new PR comment, as `references/stage-briefs.md` § PR — review comment says.
+</override>
+<floor>
+No profile lowers these: the reviewer posts nothing; a posted comment is never edited; a comment carries no names, local paths or secrets.
+</floor>
+</overridable>
+
 ## §4 Certainty
 
 > ***No profile overrides this section.*** An answer without a source is a guess sent on as fact, and the human never learns it was asked.
@@ -84,11 +96,13 @@ An answer is high certainty only when you can cite it: the feature's brief and a
 
 ## §5 Ask and wait
 
-Follow `references/protocols.md` § Ask + wait exactly: settle the question from Helm's records as `helm:ask-desk` §1 says → if nothing fits, decide it (ask-desk §2b) and go on, or raise one of the exceptions with `harness ask` (§2c), one question per call, the worker's assumption as the recommendation → run.md `waiting` with the Q-ids → commit the worktree and end this run's part of the tick (§7). The loop checks the module's outbox on its next tick; there is no other poll and no cron.
+Every command that writes a new record (`ask`, `decide`, `recategorise`, `escalate`, `act`, `evidence`, `feature … --add`, and `verdict … no:` or `clarify:`) takes `--bottom-line "<1 to 3 sentences, at most 300 characters>"`, and the CLI refuses the write without it. Write it in the helm:bottom-line style: the verdict first, in plain words a non-native reader follows, readable without opening any other record. An open question (not one that holds a lead answer) or feature gets one later, with no decision: `ask <m> <Q-id> --question "<its text>" --bottom-line "…"` or `feature <m> <id> --bottom-line "…"`. The owner's answers and verdicts from the control plane get theirs from the CLI.
+
+Follow `references/protocols.md` § Ask + wait exactly: settle the question from Helm's records as `helm:ask-desk` §1 says → if nothing fits, decide it (ask-desk §2b) and go on, or raise one of the exceptions with `harness ask … --bottom-line "…"` (§2c), one question per call, the worker's assumption as the recommendation → run.md `waiting` with the Q-ids → commit the worktree and end this run's part of the tick (§7). The loop checks the module's outbox on its next tick; there is no other poll and no cron.
 
 ## §6 Completion
 
-When the PR reviewer approves and every acceptance item has `pass` evidence at the PR's head (protocols.md § Gate evidence): `harness feature <m> <ID> --passes-review true`, `harness complete <m> <ID>`, and `harness feature <m> <ID> --status done` once it passes, as `helm:harness-log` requires. Then mark the PR ready for review (`gh pr ready <number> --repo <REPO_SLUG>`, or the forge tool's `draft: false` update), wrapped in `harness act` like every push: a draft means the lead is still working on it, ready means it is the human's to review. Then print in the terminal, plus `PushNotification`: PR link, worktree path, run.md path, open `P2`–`P4` lines, and "ready for review", then what the Merge block below says. Leave the worktree and the branch in place. run.md all rows `DONE`. Then go on with the lead's loop (§7).
+When the PR reviewer approves and every acceptance item has `pass` evidence at the PR's head (protocols.md § Gate evidence): `harness feature <m> <ID> --passes-review true`, `harness complete <m> <ID>`, and `harness feature <m> <ID> --status done` once it passes, as `helm:harness-log` requires. Then mark the PR ready for review (`gh pr ready <number> --repo <REPO_SLUG>`, or the forge tool's `draft: false` update), wrapped in `harness act … --bottom-line "…"` like every push: a draft means the lead is still working on it, ready means it is the human's to review. Then print in the terminal, plus `PushNotification`: PR link, worktree path, run.md path, open `P2`–`P4` lines, and "ready for review", then what the Merge block below says. Leave the worktree and the branch in place. run.md all rows `DONE`. Then go on with the lead's loop (§7).
 
 <overridable section="Merge">
 <default>
@@ -103,7 +117,7 @@ No profile lowers these. The lead merges only when every one holds, and checks e
 - the lanes script's result on the final review's scores at the PR's head is `approve`. Just before merging, the lead runs `<LANES_SCRIPT>` (`references/stage-briefs.md` § PR — reviewer) itself on the reviewer's `Lanes:` table from that commit's review, passing `--design` by the same match of the PR's file list against the **Review lanes** UI paths as the reviewer's Step 1, and reads the script's own output: a copied `Score:` line is not trusted. A Merge section's mean is compared against that output;
 - `harness complete <m> <ID>` passes and the feature is `done`;
 - the forge reports the PR mergeable and every required check passed;
-- the merge is wrapped in `harness act` with kind `github-pr`, like every push, and its receipt is the merge commit.
+- the merge is wrapped in `harness act … --bottom-line "…"` with kind `github-merge` and the PR's URL as its target. The outcome's `--why` holds the feature's id, and its receipt is the merge commit's short sha alone (the first 10 characters).
 
 One condition fails: do not merge, print which one, and leave the PR ready for the human.
 </floor>
@@ -154,6 +168,7 @@ The other sections the profile may carry, each marked where it applies:
 | **Standing checks** | adds to the checks `helm:review-pr-full` runs on every pull request | that command, Appendix B |
 | **Stack conventions** | adds where each stack keeps its shared code to `helm:review-pr-ticket`'s caller and reuse search; it cannot narrow either search | that command, item 5 and Step 4b |
 | **Merge** | replaces the default of §6's Merge block: when the lead merges its own PR, and how; it adds conditions to the block's floor and never lowers it | §6, `<overridable section="Merge">` |
+| **Review comment** | turns on the default-off step that posts each PR review round as a comment on the PR | §3, `<overridable section="Review comment">` |
 
 **Where a project's own rules go.** Each is written under a heading of the **Project brief** section, because the orchestrator pastes that brief into every worker and reviewer prompt, and the review commands read it from the profile. Naming the heading is how a skill or command points at one:
 

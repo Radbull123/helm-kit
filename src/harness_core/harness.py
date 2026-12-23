@@ -22,8 +22,12 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext, supp
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
+from enum import Enum
 from functools import cached_property
 from pathlib import Path
+from typing import NamedTuple, TypedDict
+
+from harness_core.short_text import BOTTOM_LINE_RULE, fitted_short_text, folded, short_text_problem, with_sentence_end
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = HARNESS_ROOT.parent
@@ -101,7 +105,11 @@ MEMORY_FOLDER_NAME = PROJECT.memory_folder
 # The hooks read the same variables in the same order, so one variable points both at a dry-run clone.
 MEMORY_DIR_ENV = MEMORY_ROOT_ENV
 MEMORY_ENV_NAMES = (MEMORY_ROOT_ENV, PROJECT.memory_env_fallback) if PROJECT.memory_env_fallback else (MEMORY_ROOT_ENV,)
-STANDARD_VERSION = "1.0"
+# The STANDARD version whose migration retired the old forms; the version a memory follows now is Memory.standard_label's.
+MIGRATION_STANDARD_VERSION = "1.0"
+STANDARD_FILE_NAME = "STANDARD.md"
+STANDARD_VERSION_TEXT = re.compile(r"[0-9]+\.[0-9]+")
+UNKNOWN_STANDARD_LABEL = f"STANDARD version unknown: no schema_version MAJOR.MINOR could be read from {MEMORY_FOLDER_NAME}/{STANDARD_FILE_NAME}"
 LOCK_FILE_NAME = ".lock"
 # The migration commit adds this empty file; doctor compares roadmap items with that commit.
 MIGRATION_MARKER = "archive/.migrated"
@@ -128,6 +136,7 @@ DESKS = ("owner", "architecture", "product")
 DECISION_STATUSES = ("pending-review", "active", "superseded", "revoked")
 LIVE_DECISION_STATUSES = ("pending-review", "active")
 ESCALATION_STATUSES = ("open", "closed")
+OPEN_ESCALATION_STATUS = "open"
 CORRECTION_CHANGES = ("superseded", "revoked")
 CRITERIA_FLAGS = ("precedent_same_scope", "no_material_difference", "outside_forbidden_zones", "precedent_active")
 FORBIDDEN_ZONES = ("security", "irreversible-data")
@@ -159,6 +168,10 @@ DECIDED_BY_HELP = f"{OWNER} makes a D-T; " + (
     if PRODUCT_DECIDERS else "no D-P is possible until product_deciders in .harness/project.json names someone; "
 ) + "a session a D-CTO"
 DEFAULT_PROVENANCE = "observed"
+SESSION_ID_ENV = "CLAUDE_CODE_SESSION_ID"
+CLAUDE_SESSION_MARK = "CLAUDECODE"
+LEAD_SUFFIX = " (lead)"
+RESERVED_NAME_STARTS = ("helm", "default")
 OWNER_DESK = "owner"
 PRODUCT_DESK = "product"
 OWNER_PREFIX = "D-T"
@@ -250,6 +263,14 @@ LINE_BREAK_PATTERN = re.compile(r"\r\n|\r|\n")
 BRIEF_POINTER_PATTERN = re.compile(r"modules/([^/#]+)/domain/([^/#]+\.md)#([^#]+)")
 BRIEF_FIELD = "brief"
 BRIEF_HELP = "a brief in modules/<m>/domain/: <file>.md, <file>.md#<this record's id> or the full path; none clears it; needs no decision"
+BOTTOM_LINE_FIELD = "bottom_line"
+BRIEF_BOTTOM_LINE_PREFIX = "  Bottom line: "
+BOTTOM_LINE_HELP = f"the record's bottom line: {BOTTOM_LINE_RULE.form}; required on a new record; an update needs no decision"
+# Doctor's warnings for open records without one; each names how its records get it.
+NO_BOTTOM_LINE_ASKED = 'open questions with no bottom line: {ids}; give each one with harness ask {module} <Q-id> --question "<its text>" --bottom-line "…"'
+NO_BOTTOM_LINE_HELD = "held questions with no bottom line: {ids}; a held question takes no revision until {owner}'s verdict, so this clears when the verdict settles it"
+NO_BOTTOM_LINE_FEATURES = 'features neither done nor retired with no bottom line: {ids}; give each one with harness feature {module} <id> --bottom-line "…"'
+NO_BOTTOM_LINE_ESCALATIONS = "open escalations with no bottom line: {ids}; an escalation gets one when it is written, so this clears when {owner}'s decision closes it"
 # A K-id or a range of them in a domain INDEX row: "K-nnn", "K-nnn–K-mmm", "K-nnn…K-mmm".
 CLAIM_RANGE_SEPARATOR = r"(?:–|…|—|\.\.\.|-)"
 CLAIM_SPAN = rf"K-[0-9]+(?:{CLAIM_RANGE_SEPARATOR}K-[0-9]+)?"
@@ -371,6 +392,7 @@ DECISIONS_SECTION = "Decisions pending review"
 ESCALATIONS_SECTION = "Open escalations"
 WARNINGS_SECTION = "Open warnings"
 CONFIRMED_SECTION = "Confirmed unchanged"
+SUMMARY_SECTION = "Summary"
 DECISION_COLUMNS = ("Decision", "Module", "Question", "Helm answer", "Precedent", "Verdict")
 ESCALATION_COLUMNS = ("Escalation", "Module", "Question", "Reason", "Waiting teams")
 WARNING_COLUMNS = ("Warning", "Module", "Feature", "Level")
@@ -397,10 +419,17 @@ DECISION_TAG_SECTION = "Decision"
 OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
 BOLD_MARKER = "**"
 OPTION_BULLET = re.compile(r"^- (?:\*\*)?([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
+OPTION_LABEL = re.compile(r"([A-Z])(?:[.:]|,(?=\s|$))[ \t]*")  # an option's letter opening a text: "A: ..." or "A.Count", never "A,B"
+APPROVED_LEAD = "{owner} approved: "
+APPROVED_OPTION_LEAD = "{owner} approved option {letter}: "
+CHOSEN_OPTION_LEAD = "{owner} chose option {letter}: "
+# The lead of a bottom line made from the owner's own words, by his choice; none ends in a full stop, so his words stay in the first sentence.
+OWN_WORDS_LEADS = {"answer": "{owner} answered: ", "no": "{owner} said no: ", "clarify": "{owner} narrowed it: "}
 ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
 TAGGED_RECORD_ID_PATTERNS = (QUESTION_ID_PATTERN, ESCALATION_ID_PATTERN, DECISION_ID_PATTERN)  # the records a rec tag governs, in the order `find_tagged_record` looks them up
 OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"
 OWNER_PROOF_ENV = "HARNESS_OWNER_PROOF"
+OWNER_VARIABLES = (OWNER_KEY_NAME, OWNER_PROOF_ENV)
 OWNER_KEY_MIN_BYTES = 32
 CLI_PROOF_LABEL = b"helm-control-plane/cli-proof/v1"
 OWNER_PROOF_PATTERN = re.compile(r"v1\.([0-9]{1,12})\.([0-9a-f]{64})")
@@ -415,6 +444,7 @@ PANE_RECORDER = "control-pane"
 PANE_SOURCE_PREFIX = f"{OWNER_NAME} via control pane"
 PANE_WHY = f"{OWNER_NAME}'s own answer given in the control plane"
 PANE_CHANNEL = "control-pane"
+PANE_CURSOR_FILE_NAME = "helm-pane-cursor"  # in the state folder; helm-ritual step 4a reads it
 CHANNEL_TRAILER_KEY = "Channel"
 REC_TAG_TRAILER_KEY = "Rec-Tag"
 OWNER_COMMAND = "owner"
@@ -436,11 +466,11 @@ STATUS_ECHO = "Recorded via control plane: {feature_id} {move}"
 DONE_MOVE_END = " → done"  # how the Status trailer of a commit that set a feature done ends
 OWNER_DONE_NOTE = "done by the owner's status write in the control plane, in place of review and evidence"
 STALE_STATUS = "{feature_id} is {current}, not {shown}: it changed after the page showed it; reload and choose again"
-BUSY_STATUS = "{path} changed while the status was being written; try again"
+BUSY_WRITE = "{paths} changed while the {label} was being written; try again"
 UNCHANGED_STATUS = "{feature_id} is already {current}; nothing to change"
 UNREADABLE_ROADMAP = "{path} cannot be read: {problem}; make it readable and writable by the user the harness runs as, then send the status again"
 NOT_TEXT_ROADMAP = "{path} is not valid UTF-8 text ({problem}); fix it by hand first"
-GIT_FAILED_STATUS = "git failed before the status was written: {failure}; nothing was written; send it again once git answers"
+GIT_FAILED_WRITE = "git failed before the {label} was written: {failure}; nothing was written; send it again once git answers"
 # The refusal kinds a page acts on without reading the reason: the status moved, or another writer was in the file.
 STALE_REFUSAL = "stale"
 BUSY_REFUSAL = "busy"
@@ -448,13 +478,26 @@ OTHER_REFUSAL = "other"
 CONVERSATIONS_FOLDER = "conversations"
 CONVERSATIONS_SECTION = "Conversations"
 CONVERSATION_STEP = "converse"
+COMMENT_KIND = "comment"
 # What a guarded step tells the caller when git was cut off after its commit may have landed: what to do, which differs by step.
 # A step with no entry of its own is told what a conversation turn is.
 TURN_HEAD_MOVED_ADVICE = "the turn may be written; send the turn again, and it is reported written with no new commit if it was"
 HEAD_MOVED_ADVICE = {
     CONVERSATION_STEP: TURN_HEAD_MOVED_ADVICE,
     STATUS_ACTION: "the status may be written; reload the page to see the status now",
+    COMMENT_KIND: "the comment may be written; read the record's history before you send it again",
 }
+THREAD_COMMAND = "thread"
+THREAD_ADD = "add"
+THREAD_SHOW = "show"
+COMMENT_RECORD_LABEL = "{record_id} comment"
+COMMENT_REASON = "A comment in the record's history; it decides nothing (STANDARD section 6.16)."
+OWNER_COMMENT_ECHO = "Recorded via control plane: comment on {record_id}"
+OWNER_COMMENT_ALREADY_WRITTEN = "Recorded via control plane: this comment on {record_id} was already written; nothing new was committed"
+COMMENT_ADDED = "{record_id}: comment added to its history"
+ROLE_ENV = "HARNESS_ROLE"
+TEAM_ROLE_PREFIX = "team:"
+SHORT_SESSION_ID_LENGTH = 8
 CONVERSATION_KIND = "conversation"
 CONVERSATION_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 CONVERSATION_WHY = "{owner}'s conversation about {record_id} in the control plane, written turn by turn."
@@ -485,7 +528,7 @@ COMMIT_OUT_OF_TIME = "the write ran out of time before its commit; nothing was w
 INDEX_LOCKED = "the memory's git index is locked by another write; {again} in a minute"
 # Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
 DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
-PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION}
+PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION, COMMENT_KIND: COMMENT_KIND}
 PANE_COMMIT_LABEL = re.compile(rf"[^:]+: (\S+) ({'|'.join(PANE_STEP_KINDS)})\b")
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
 CLAIM_WORDS = "claimed"
@@ -515,6 +558,32 @@ def default_author() -> str:
     if OWNER_CHANNEL.get() is not None:
         return PANE_RECORDER
     return os.environ.get("HARNESS_AGENT", "claude-code")
+
+
+def is_helm_session(session_id: str) -> bool:
+    """Whether this is the session whose full id the project's role file holds, the rule the hooks know Helm by."""
+    id_file = helm_session_file() if session_id else None
+    if id_file is None:
+        return False
+    try:
+        return id_file.read_text().strip() == session_id
+    except (OSError, ValueError):
+        return False
+
+
+def writing_author() -> Author:
+    """Who a history entry says wrote it: the owner only inside the owner channel, whose proof was checked; any other call is a
+    session, named by its role and the start of its session id."""
+    if OWNER_CHANNEL.get() is not None:
+        return Author(kind=OWNER_AUTHOR, label=OWNER_NAME)
+    session_id, role = os.environ.get(SESSION_ID_ENV, ""), os.environ.get(ROLE_ENV, "")
+    if is_helm_session(session_id):
+        session_name = HELM_MODULE
+    elif role.startswith(TEAM_ROLE_PREFIX):
+        session_name = role.removeprefix(TEAM_ROLE_PREFIX)
+    else:
+        session_name = default_author()
+    return Author(kind=SESSION_AUTHOR, label=one_line(f"{session_name} · {session_id[:SHORT_SESSION_ID_LENGTH]}" if session_id else session_name))
 
 
 def comma_list(raw: str | None) -> list[str]:
@@ -845,7 +914,8 @@ def apply_changes(changes: list[FileChange]) -> None:
         for path in reversed(created):
             path.unlink(missing_ok=True)
         for path, text in replaced.items():
-            replace_file_text(path, text)
+            if disk_text(path) != text:  # a file whose own write failed still holds its text, and its folder may take no write
+                replace_file_text(path, text)
         if isinstance(failure, Exception):
             raise refuse(f"{failure}; the write was rolled back and nothing was changed") from None
         raise
@@ -938,9 +1008,12 @@ def agent_author_environment(repo_root: Path | None = None) -> dict[str, str]:
 
 
 def run_git(repo_dir: Path, *arguments: str, stdin_text: str | None = None, environment: dict[str, str] | None = None) -> str:
+    """git gets the given environment, or this process's own, without the two owner variables, which it does not use."""
     timeout_seconds = git_timeout_seconds()
+    source = os.environ if environment is None else environment
+    git_environment = {name: value for name, value in source.items() if name not in OWNER_VARIABLES}
     try:
-        process = subprocess.Popen(["git", "-C", str(repo_dir), *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, env=environment)
+        process = subprocess.Popen(["git", "-C", str(repo_dir), *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, env=git_environment)
     except FileNotFoundError:
         raise GitNotFound("git is not installed or not on PATH") from None
     try:
@@ -1134,6 +1207,15 @@ class Memory:
     def relative(self, path: Path) -> str:
         return str(path.relative_to(self.root))
 
+    def standard_label(self) -> str:
+        """The version this memory's own STANDARD.md names; a view says it is unknown rather than fail or guess."""
+        try:
+            version = read_record(self.root / STANDARD_FILE_NAME).fields.get("schema_version")
+        except (OSError, ValueError):
+            return UNKNOWN_STANDARD_LABEL
+        is_version = isinstance(version, str) and STANDARD_VERSION_TEXT.fullmatch(version)
+        return f"STANDARD v{version}" if is_version else UNKNOWN_STANDARD_LABEL
+
     def lock(self) -> AbstractContextManager[None]:
         return ledger_lock(self.root)
 
@@ -1289,8 +1371,10 @@ REQUIRED_VALUES = {
 }
 
 
-def envelope(record_id: str | None, provenance: str, why: str | None = None, source: str | None = None, meeting: str | None = None) -> dict:
-    """The §5 envelope a new record starts with; why, source and meeting only when given."""
+def envelope(
+    record_id: str | None, provenance: str, why: str | None = None, source: str | None = None, meeting: str | None = None, bottom_line: str | None = None,
+) -> dict:
+    """The §5 envelope a new record starts with; why, source, meeting and bottom_line only when given."""
     fields: dict = {"id": record_id} if record_id else {}
     fields.update({"recorded_at": utc_now(), "recorded_by": default_author(), "provenance": provenance})
     if why and why.strip():
@@ -1300,6 +1384,8 @@ def envelope(record_id: str | None, provenance: str, why: str | None = None, sou
     if meeting:
         fields["meeting"] = meeting
     fields["legacy_ids"] = []
+    if bottom_line:
+        fields[BOTTOM_LINE_FIELD] = bottom_line
     return fields
 
 
@@ -1360,14 +1446,57 @@ def decision_authority(decided_by: str, category: str | None, module: str) -> De
     return AGENT_AUTHORITY
 
 
+def helm_session_file() -> Path | None:
+    """The file that holds Helm's session id, in this project's state folder; None outside a project."""
+    if not PROJECT.state_dir:
+        return None
+    return PROJECT.state_dir / load_hook_module(SETTINGS_MODULE_FILE, SETTINGS_MODULE_NAME).HELM_SESSION_FILE_NAME
+
+
+def lead_session() -> str | None:
+    """The id of the Claude session that runs this command when it is not Helm's; None for Helm and outside a Claude session."""
+    session_id = os.environ.get(SESSION_ID_ENV, "")
+    if not (session_id or os.environ.get(CLAUDE_SESSION_MARK)):
+        return None
+    helm_session_id = ""
+    id_file = helm_session_file()
+    if id_file:
+        with suppress(OSError, UnicodeDecodeError):
+            helm_session_id = id_file.read_text(encoding="utf-8").strip()
+    return None if session_id and session_id == helm_session_id else session_id or "unknown"
+
+
+def lead_decision(args: argparse.Namespace, modules: list[str], old_decisions: list[tuple[RecordFile, str]], session_id: str) -> argparse.Namespace:
+    """STANDARD §3: a lead records its own decision, inside its own task; its source names the session, since the name is the lead's own word."""
+    if len(modules) > 1 or args.scope not in (None, "module"):
+        raise refuse("a lead records decisions of one module only (scope module); send Helm a choice that touches another lead")
+    id_file = helm_session_file()
+    shown_id_file = id_file.relative_to(WORKSPACE_ROOT) if id_file else "<state>/helm-session-id"
+    stale_id_hint = f"if this is Helm's session, its id is not the one in {shown_id_file}"
+    if args.decided_by == OWNER:
+        raise refuse(f"only Helm records {OWNER_NAME}'s decision; send Helm this session's transcript path and the line {OWNER_NAME} typed, or {OWNER_NAME} runs it in their own terminal; {stale_id_hint}")
+    name = args.decided_by.removesuffix(LEAD_SUFFIX).strip()
+    if name in ("", args.decided_by.strip()) or name.casefold().startswith(RESERVED_NAME_STARTS):
+        raise refuse(f"a lead records under its own name, not {args.decided_by!r}: write --decided-by \"<session> (lead)\"; {stale_id_hint}")
+    if args.question:
+        raise refuse(f"only Helm answers a question, so a lead's decide takes no --question; send Helm the answer to {args.question}")
+    zone = owners_zone({"category": args.category, "tags": comma_list(args.tags)})
+    if zone:
+        raise refuse(f"a decision on {zone} is {OWNER_NAME}'s, not a lead's (STANDARD §9, §11); ask Helm: {ask_hint(modules[0], args.category)}")
+    for old, _ in old_decisions:
+        if (old.fields.get("decided_by"), old.fields.get("status")) != (args.decided_by, "pending-review"):
+            raise refuse(f"{old.record_id} is {old.fields.get('decided_by')}'s decision, {old.fields.get('status')}; a lead replaces only its own that still waits in the digest. Ask Helm: {ask_hint(modules[0], args.category)}")
+    return argparse.Namespace(**{**vars(args), "source": "; ".join(filter(None, (args.source, f"session {session_id}")))})
+
+
 def ask_hint(module: str, category: str) -> str:
-    """A `harness ask` command that runs as printed once the question text replaces the ellipsis."""
-    return f"harness ask {module} --question … --category {category} --priority P1"
+    """A `harness ask` command that runs as printed once the question text and the --bottom-line replace the ellipses."""
+    return f"harness ask {module} --question … --category {category} --priority P1 --bottom-line …"
 
 
 def escalate_hint(module: str, question_id: str | None, reason: str = "…") -> str:
-    """A `harness escalate` command that runs as printed once the title and recommendation replace the ellipses."""
-    return f"harness escalate {module} --question {question_id or '<Q-…>'} --reason {reason} --title … --recommendation …"
+    """A `harness escalate` command that runs as printed once the title, recommendation and --bottom-line replace the ellipses."""
+    return f"harness escalate {module} --question {question_id or '<Q-…>'} --reason {reason} --title … --recommendation … --bottom-line …"
 
 
 def with_article(word: str) -> str:
@@ -1380,6 +1509,11 @@ def zone_of(fields: dict) -> str | None:
         return "security"
     tags = [str(tag).strip().casefold() for tag in as_list(fields.get("tags"))]
     return next((tag[len(ZONE_TAG_PREFIX):] for tag in tags if tag.startswith(ZONE_TAG_PREFIX)), None)
+
+
+def owners_zone(fields: dict) -> str | None:
+    """What keeps a decision or a checklist with the owner: a forbidden zone, or money."""
+    return zone_of(fields) or ("money" if fields.get("category") == "money" else None)
 
 
 def is_escalated(memory: Memory, question: RecordFile) -> bool:
@@ -1439,14 +1573,16 @@ def owner_only_subject(question: RecordFile) -> str | None:
     return subject or (f"the forbidden-zone word {zone_word.group(0).lower()!r}" if zone_word else None)
 
 
-def owner_only_bar(memory: Memory, question: RecordFile) -> str | None:
-    """The learning rule, part 3, failing closed: why only the owner may settle this question, or None."""
+def owner_only_bar(memory: Memory, question: RecordFile, for_default: bool = False) -> str | None:
+    """The learning rule, part 3, failing closed: why only the owner may settle this question, or None; the bare owner-only tag and category money bar a default only."""
     zone = zone_of(question.fields)
     if zone:
         return f"is in the {zone} zone"
     tags = normalised_tags(question.fields)
-    if OWNER_ONLY_TAG in tags:
+    if for_default and OWNER_ONLY_TAG in tags:
         return f"is tagged {OWNER_ONLY_TAG} (a STANDARD, settings.json or CLAUDE.md change, or a live cutover)"
+    if for_default and question.fields.get("category") == "money":
+        return "is a money question (category: money)"
     if question.fields.get("kind") == AUTHORIZATION_KIND:
         return f"asks for an authorization (kind: {AUTHORIZATION_KIND})"
     if TASTE_TAG in tags:
@@ -1454,6 +1590,8 @@ def owner_only_bar(memory: Memory, question: RecordFile) -> str | None:
     if is_escalated(memory, question):
         return f"is escalated to {OWNER_NAME}"
     subject = owner_only_subject(question)
+    if subject and OWNER_ONLY_TAG in tags:
+        return f"names {subject} and is tagged {OWNER_ONLY_TAG}"
     if subject and PRECEDENT_OK_TAG not in tags:
         return f"names {subject} without the {PRECEDENT_OK_TAG} tag"
     return None
@@ -1587,10 +1725,11 @@ def refuse_invalid_inferred_answer(memory: Memory, question: RecordFile, args: a
         raise refuse(f"an inferred answer settles {question.record_id}, so it is never partial: pass --decision D-CTO-…")
     bar = owner_only_bar(memory, question)
     if bar:
+        # On an owner-only question the tag lifts nothing, so it is not offered there.
+        cited_only_hint = "" if OWNER_ONLY_TAG in normalised_tags(question.fields) else f"; if it only cites such a subject, the lead may tag it {PRECEDENT_OK_TAG} with a --why"
         raise refuse(
             f"{question.record_id} {bar}; an answer from {OWNER_NAME}'s precedent never settles it. "
-            f"It stays open for {OWNER_NAME}: escalate it ({escalate_hint(question.fields.get('from'), question.record_id)}); "
-            f"if it only cites such a subject, the lead may tag it {PRECEDENT_OK_TAG} with a --why"
+            f"It stays open for {OWNER_NAME}: escalate it ({escalate_hint(question.fields.get('from'), question.record_id)}){cited_only_hint}"
         )
     if not (args.differences and args.differences.strip()):
         raise refuse(f"{question.record_id}: an inferred answer needs --differences \"<what differs from the precedent>\" (\"none\" allowed): no_material_difference is declared, so the answer records it")
@@ -1604,9 +1743,9 @@ def is_default_author(author: str) -> bool:
     return author.strip().casefold().startswith(DEFAULT_AUTHOR_PREFIX)
 
 
-def refuse_owner_only_lead_answer(memory: Memory, question: RecordFile, refused_write: str = "a lead or default answer") -> None:
-    """A lead's or a default answer meets the same part 3 limits as an inferred one; a default decision meets them at decide."""
-    bar = owner_only_bar(memory, question)
+def refuse_owner_only_lead_answer(memory: Memory, question: RecordFile, refused_write: str = "Helm's own or a default answer", for_default: bool = False) -> None:
+    """Helm's own answer meets the same part 3 limits as an inferred one, a default the bare owner-only tag and money too; a default decision meets them at decide."""
+    bar = owner_only_bar(memory, question, for_default)
     if bar:
         raise refuse(
             f"{question.record_id} {bar}; only {OWNER_NAME} settles it, so {refused_write} is refused. "
@@ -1641,7 +1780,7 @@ def refuse_without_sweep(memory: Memory, question: RecordFile) -> None:
     if not swept:
         raise refuse(
             f"module {team} has no pass evidence for the sweep, so a P2/P3 default is refused; record it first: "
-            f'harness evidence {team} --criterion "{SWEEP_CRITERION}" --checker … --artifact-rev … --result pass --ref …'
+            f'harness evidence {team} --criterion "{SWEEP_CRITERION}" --checker … --artifact-rev … --result pass --ref … --bottom-line …'
         )
 
 
@@ -1650,8 +1789,8 @@ def held_default_reason(memory: Memory, question: RecordFile | None, author: str
     if question is None or not is_p2p3_default_author(author) or question.fields.get("priority") not in P2P3_PRIORITIES or is_escalated(memory, question):
         return None
     if blocks_helm_phase(memory, question):
-        return owner_only_bar(memory, question) or HELM_PHASE_HOLD_REASON
-    return owner_only_bar(memory, question)
+        return owner_only_bar(memory, question, for_default=True) or HELM_PHASE_HOLD_REASON
+    return owner_only_bar(memory, question, for_default=True)
 
 
 def refuse_p2p3_correction(author: str, old_decisions: list[tuple[RecordFile, str]]) -> None:
@@ -1751,7 +1890,7 @@ def refuse_product_override(authority: DecisionAuthority, old_decisions: list[tu
             raise refuse(
                 f"{old.record_id} is {old_by}'s decision ({one_line(old.section('Decision'))}); {decided_by} never supersedes or revokes it: "
                 f"a conflict between product deciders goes to {OWNER_NAME}. Ask them: harness ask {module} "
-                f"--question \"{old.record_id} ({old_by}) or {decided_by}: {one_line(statement)}?\" --category {old_category or 'priority'} --priority P1"
+                f"--question \"{old.record_id} ({old_by}) or {decided_by}: {one_line(statement)}?\" --category {old_category or 'priority'} --priority P1 --bottom-line …"
             )
         if not old.record_id.startswith(f"{PRODUCT_PREFIX}-") and old_category not in PRODUCT_CATEGORIES:
             raise refuse(
@@ -1817,6 +1956,42 @@ def require_meeting(meeting: str | None) -> None:
     problem = meeting_problem(meeting)
     if problem:
         raise refuse(f"--{problem}, for example <meeting dump>/transcript.md#00:47:18")
+
+
+class BottomLineNeed(Enum):
+    """Whether a write must, may or must not carry --bottom-line: a new record must, an update may, a write that keeps none must not."""
+
+    REQUIRED = "required"
+    OPTIONAL = "optional"
+    NOT_TAKEN = "not taken"
+
+
+def bottom_line_need(args: argparse.Namespace) -> BottomLineNeed:
+    if args.command == "ask":
+        return BottomLineNeed.OPTIONAL if args.question_id else BottomLineNeed.REQUIRED
+    if args.command == "feature":
+        return BottomLineNeed.REQUIRED if args.add else BottomLineNeed.OPTIONAL
+    if args.command == "verdict" and parse_verdict(args.decision, args.words).word == OK_VERDICT:
+        return BottomLineNeed.NOT_TAKEN
+    if args.command == "digest":
+        return BottomLineNeed.OPTIONAL
+    return BottomLineNeed.REQUIRED
+
+
+def refuse_or_fold_bottom_line(args: argparse.Namespace) -> None:
+    """Checked once, before the memory is locked or read, so no record is written without a bottom line that fits; the folded text is what every builder stores."""
+    if not hasattr(args, BOTTOM_LINE_FIELD):
+        return
+    need = bottom_line_need(args)
+    if need is BottomLineNeed.NOT_TAKEN:
+        if args.bottom_line is not None:
+            raise refuse(f"{ok_takes_no(['--bottom-line'])}; drop it")
+        return
+    problem = short_text_problem(args.bottom_line, BOTTOM_LINE_RULE, required=need is BottomLineNeed.REQUIRED)
+    if problem:
+        raise refuse(problem)
+    if args.bottom_line is not None:
+        args.bottom_line = folded(args.bottom_line)
 
 
 def author_provenance(author: str, requested: str | None) -> str:
@@ -1943,7 +2118,8 @@ def refuse_hand_edited_roadmap(memory: Memory, changes: list[FileChange]) -> Non
         relative = memory.relative(change.path)
         raise refuse(
             f"{relative} holds an uncommitted hand edit ({', '.join(roadmap_changes_by_hand(memory, change.path))}); a CLI write commits the whole file, so the edit would land "
-            f"in this record's commit. Commit it with its own why (git -C {memory.root} commit -m … -- {relative}) or undo it, then run the command again"
+            f"in this record's commit. Commit it with its own why (git -C {memory.root} commit -m … -- {relative}) or undo it, then run the command again; a feature's new "
+            "status is committed with its line: git add conversations/<feature id>/thread.jsonl and commit both files together"
         )
 
 
@@ -2114,6 +2290,9 @@ def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace)
         memory.require_decision(precedent_id)
     provenance = author_provenance(args.decided_by, args.provenance)
     category = require_category(args.category, "decision")
+    session_id = lead_session()
+    if session_id:
+        args = lead_decision(args, modules, old_decisions, session_id)
     authority = decision_authority(args.decided_by, category, modules[0])
     refuse_product_override(authority, old_decisions, args.decided_by, args.statement, modules[0], category)
     refuse_agent_override(authority, old_decisions, modules[0], category)
@@ -2125,12 +2304,12 @@ def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace)
     if question and is_p2p3_default_author(args.decided_by):
         refuse_without_sweep(memory, question)
     if question and is_default_author(args.decided_by) and held_reason is None:
-        refuse_owner_only_lead_answer(memory, question, "a default decision")
+        refuse_owner_only_lead_answer(memory, question, "a default decision", for_default=True)
     if question and authority is PRODUCT_AUTHORITY:
         refuse_outside_product_scope(memory, question, args.decided_by, modules[0])
     scope = args.scope or ("cross-module" if len(modules) > 1 else "module")
     decision_id = memory.next_id(authority.prefix, [memory.decisions_dir])
-    fields = envelope(decision_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(decision_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     fields.update({
         "question": args.question,
         "modules": modules,
@@ -2281,7 +2460,7 @@ def build_recategorisation(memory: Memory, args: argparse.Namespace) -> RecordWr
     approval = memory.decision(approval_ids[0]) if approval_ids else None
     provenance = (approval.fields.get("provenance") if approval else old_fields.get("provenance")) or DEFAULT_PROVENANCE
     decision_id = memory.next_id(authority.prefix, [memory.decisions_dir])
-    fields = envelope(decision_id, provenance, args.why, old_fields.get("source"), old_fields.get("meeting"))
+    fields = envelope(decision_id, provenance, args.why, old_fields.get("source"), old_fields.get("meeting"), bottom_line=args.bottom_line)
     fields.update({key: old_fields.get(key) for key in RECORD_SCHEMAS["decision"].fields})
     fields.update({"category": args.category, "status": authority.status, "supersedes": [old.record_id], "superseded_by": []})
     if approval_ids:
@@ -2378,7 +2557,7 @@ def build_question(memory: Memory, module: str, args: argparse.Namespace) -> Rec
     links = feature_links(memory, module, args.blocks, args.feature)
     question_id = memory.next_id(f"Q-{module}", memory.question_dirs)
     provenance = author_provenance(default_author(), args.provenance)
-    fields = envelope(question_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(question_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     fields.update({
         "from": module,
         "to": args.to or QUESTION_DEFAULTS["to"],
@@ -2469,6 +2648,8 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
     fields.update({flag: getattr(args, flag) for flag in QUESTION_METADATA_FLAGS if getattr(args, flag)})
     if args.brief is not None:
         set_optional(fields, BRIEF_FIELD, stored_brief(memory, module, question_id, args.brief))
+    if args.bottom_line is not None:
+        fields[BOTTOM_LINE_FIELD] = args.bottom_line
     if args.tags is not None:
         if PRECEDENT_OK_TAG not in normalised_tags(question.fields):
             refuse_precedent_ok_without_why(comma_list(args.tags), args.why)
@@ -2645,7 +2826,10 @@ def build_answer(memory: Memory, args: argparse.Namespace) -> RecordWrite:
         refuse_invalid_inferred_answer(memory, question, args)
         refuse_inferred_owner_word(memory, question)
     elif lead_answer and not args.partial and held_reason is None:
-        refuse_owner_only_lead_answer(memory, question)
+        if is_default_author(args.answered_by):
+            refuse_owner_only_lead_answer(memory, question, "a default answer", for_default=True)
+        else:
+            refuse_owner_only_lead_answer(memory, question)
     held_by = question.fields.get(LEAD_ANSWER_FIELD)
     if held_by and not args.partial and args.answered_by != OWNER:
         raise refuse(f"{args.question} holds the lead answer {held_by} and waits for {OWNER_NAME}; only {OWNER_NAME} settles it, so {args.answered_by}'s answer is refused (a --partial note is fine)")
@@ -2810,7 +2994,7 @@ def build_escalation(memory: Memory, modules: list[str], args: argparse.Namespac
     require_claimed(memory, question)
     escalation_id = memory.next_id("E", [memory.escalations_dir])
     provenance = author_provenance(default_author(), args.provenance)
-    fields = envelope(escalation_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(escalation_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     fields.update({"question": args.question, "desk": args.desk, "modules": modules, "blocking": comma_list(args.blocking) or modules, "reason": args.reason, "status": "open", "decision": None})
     refuse_invalid("escalation", fields, f"escalations/{escalation_id}.md")
     sections = [
@@ -2857,7 +3041,7 @@ def build_action(memory: Memory, module: str, args: argparse.Namespace) -> Recor
     actions_dir = memory.module_dir(module) / "actions"
     action_id = memory.next_id(f"A-{module}", [actions_dir])
     provenance = args.provenance or DEFAULT_PROVENANCE
-    fields = envelope(action_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(action_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     if args.id:
         previous_path = actions_dir / f"{args.id}.md"
         if not previous_path.exists():
@@ -2892,7 +3076,7 @@ def build_evidence(memory: Memory, module: str, args: argparse.Namespace) -> Rec
     evidence_dir = memory.module_dir(module) / "evidence"
     evidence_id = memory.next_id(f"EV-{module}", [evidence_dir])
     provenance = args.provenance or DEFAULT_PROVENANCE
-    fields = envelope(evidence_id, provenance, args.why, args.source, args.meeting)
+    fields = envelope(evidence_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
     fields.update({
         "criterion": args.criterion,
         "feature": feature_value(feature_ids),
@@ -3198,9 +3382,10 @@ class FeatureChange:
     remove_labels: list[str] = field(default_factory=list)
     severity: str | None = None
     brief: str | None = None
+    bottom_line: str | None = None
 
     def names_a_change(self) -> bool:
-        return any(value is not None for value in (self.status, self.priority, self.passes_review, self.severity, self.brief)) or bool(self.add_labels or self.remove_labels)
+        return any(value is not None for value in (self.status, self.priority, self.passes_review, self.severity, self.brief, self.bottom_line)) or bool(self.add_labels or self.remove_labels)
 
 
 def stored_severity(word: str | None) -> str | None:
@@ -3221,6 +3406,15 @@ def status_trailers(from_status: str, to_status: str | None) -> list[str]:
     if to_status is None or to_status == from_status:
         return []
     return [f"{STATUS_TRAILER_KEY}: {STATUS_MOVE.format(from_status=from_status, to_status=to_status)}"]
+
+
+def status_history(memory: Memory, feature_id: str, from_status: str, to_status: str | None) -> list[PlannedLine]:
+    """The line a status move adds to the feature's history, none when it does not move; it goes into the commit that moves the
+    status, so a move whose line cannot be written is refused with it."""
+    if to_status is None or to_status == from_status:
+        return []
+    move = STATUS_MOVE.format(from_status=from_status, to_status=to_status)
+    return [with_entry(memory, feature_id, new_entry(STATUS_KIND, move, writing_author()))]
 
 
 def refuse_unless_done(memory: Memory, module: str, feature: dict) -> None:
@@ -3252,6 +3446,8 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
         change_optional_field(feature, changes, "severity", feature.get("severity"), stored_severity(requested.severity))
     if requested.brief is not None:
         change_optional_field(feature, changes, BRIEF_FIELD, feature.get(BRIEF_FIELD), stored_brief(memory, module, feature_id, requested.brief))
+    if requested.bottom_line is not None:
+        change_optional_field(feature, changes, BOTTOM_LINE_FIELD, feature.get(BOTTOM_LINE_FIELD), requested.bottom_line)
     if not changes:
         raise refuse(f"nothing to change in {feature_id}")
     if requested.status == "done":
@@ -3261,7 +3457,8 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
         owner=module, record_label=f"{feature_id} feature", summary=summary, record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
         author=default_author(), attribution="", reason=reason_text(why), extra_trailers=status_trailers(status_before, requested.status),
     )
-    return RecordWrite(feature_id, [FileChange(roadmap.path, roadmap.text())], commit, f"{feature_id}: {summary}")
+    changes_with_history = [FileChange(roadmap.path, roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, requested.status))]
+    return RecordWrite(feature_id, changes_with_history, commit, f"{feature_id}: {summary}")
 
 
 @dataclass
@@ -3279,6 +3476,7 @@ class NewFeature:
     labels: list[str] = field(default_factory=list)
     severity: str | None = None
     brief: str | None = None
+    bottom_line: str | None = None
 
 
 def acceptance_item_id(item: str) -> str:
@@ -3400,6 +3598,7 @@ def build_feature_addition(memory: Memory, module: str, requested_id: str, new: 
     set_optional(feature, "labels", new.labels)
     set_optional(feature, "severity", stored_severity(new.severity))
     set_optional(feature, BRIEF_FIELD, stored_brief(memory, module, feature_id, new.brief) if new.brief is not None else None)
+    set_optional(feature, BOTTOM_LINE_FIELD, new.bottom_line)
     roadmap.data.setdefault("features", []).append(feature)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=f"add: {title}", record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
@@ -3443,10 +3642,66 @@ def owner_decision_problem(decision: RecordFile, module: str, named_ids: list[st
         return f"{decision.record_id} is not {OWNER_NAME}'s decision"
     if decision.fields.get("status") != "active":
         return f"{decision.record_id} is {decision.fields.get('status')}"
+    return scope_problem(decision, module, named_ids)
+
+
+def scope_problem(decision: RecordFile, module: str, named_ids: list[str]) -> str | None:
     if module not in as_list(decision.fields.get("modules")):
         return f"{decision.record_id} is not a decision of module {module}"
     unnamed = [roadmap_id for roadmap_id in named_ids if not names_roadmap_id(decision, roadmap_id)]
     return f"{decision.record_id} does not name {', '.join(unnamed)}" if unnamed else None
+
+
+def owners_decisions(memory: Memory, module: str, feature: dict) -> list[RecordFile]:
+    """The owner's active decisions of this module that the feature's decision_refs lead to: a superseded one stands for the owner's decision that replaced it."""
+    found: dict[str, RecordFile] = {}
+    waiting = list(as_list(feature.get("decision_refs")))
+    while waiting:
+        decision = memory.decision(waiting.pop())
+        if decision is None or decision.fields.get("decided_by") != OWNER:
+            continue
+        if not owner_decision_problem(decision, module, []):
+            found[decision.record_id] = decision
+        elif decision.fields.get("status") == "superseded":
+            waiting.extend(as_list(decision.fields.get("superseded_by")))
+    return list(found.values())
+
+
+def checklist_problem(memory: Memory, roadmap: Roadmap, feature: dict, decision: RecordFile, removed_ids: list[str], items: list[str]) -> str | None:
+    """A checklist changes under the owner's decision, or Helm's that names each id and cites the owner's agreement, clear of security, money and irreversible data (STANDARD §6.10)."""
+    held = {item_id: item for item in as_list(feature.get("acceptance")) for item_id in acceptance_ids([item])}
+    reworded_ids = [item_id for item_id in acceptance_ids(items) if item_id in held]
+    changed_ids = [*removed_ids, *reworded_ids]
+    if is_persons_decision(decision.record_id):
+        return owner_decision_problem(decision, roadmap.module, [feature["id"], *changed_ids]) if changed_ids else None
+    decisions = owners_decisions(memory, roadmap.module, feature)
+    agreeing = [record for record in decisions if not owners_zone(record.fields)]
+    if not {record.record_id for record in agreeing} & set(as_list(decision.fields.get("precedents"))):
+        named = ", ".join(record.record_id for record in agreeing) or f"none: {feature['id']} has no active decision of {OWNER_NAME}'s in its decision_refs"
+        return f"{decision.record_id} cites no decision by which {OWNER_NAME} agreed {feature['id']} in its precedents ({named})"
+    shared_ids = [item_id for item_id in acceptance_ids((roadmap.iteration(str(feature.get("iteration"))) or {}).get("acceptance")) if item_id in reworded_ids]
+    if shared_ids:
+        return f"iteration {feature.get('iteration')} holds {', '.join(shared_ids)} too, so a new wording changes what its other features share"
+    zone = owners_zone(decision.fields)
+    word = FORBIDDEN_ZONE_WORDS.search(" ".join([*items, *(held[item_id] for item_id in changed_ids if item_id in held)]))
+    if zone or word:
+        return f"{feature['id']}'s checklist touches {zone or repr(word.group(0).lower())}, which stays {OWNER_NAME}'s"
+    for record in decisions:
+        kept_ids = [item_id for item_id in [*removed_ids, *acceptance_ids(items)] if record not in agreeing and names_roadmap_id(record, item_id)]
+        if kept_ids:
+            return f"{record.record_id}, {OWNER_NAME}'s decision on {owners_zone(record.fields)}, names {', '.join(kept_ids)}"
+    return scope_problem(decision, roadmap.module, [feature["id"], *removed_ids, *acceptance_ids(items)])
+
+
+def leads_decision_problem(decision: RecordFile) -> str | None:
+    """A lead's decision changes only a feature's links; what the owner agreed changes with Helm's decision or a person's."""
+    if is_persons_decision(decision.record_id) or decision.fields.get("decided_by") == HELM_MODULE:
+        return None
+    return f"{decision.record_id} is {decision.fields.get('decided_by')}'s decision, not Helm's or {OWNER_NAME}'s"
+
+
+def checklist_rule(named_ids: list[str]) -> str:
+    return f"{owner_rule(named_ids)}, or, on a feature {OWNER_NAME} has agreed, a live decision by Helm that holds the same ids and cites {OWNER_NAME}'s decision in --precedents"
 
 
 def owner_rule(named_ids: list[str]) -> str:
@@ -3522,12 +3777,8 @@ def with_replacements(items: list[str], replacements: dict[str, str]) -> list[st
     return [next((replacements[item_id] for item_id in acceptance_ids([item]) if item_id in replacements), item) for item in items]
 
 
-def refuse_unsafe_replacements(memory: Memory, roadmap: Roadmap, feature: dict, decision: RecordFile, replacements: dict[str, str]) -> None:
-    """A held item's text changes under the same id only under the owner's decision naming it, with no evidence at any rev and no other holder but the feature's iteration."""
-    replaced_ids = list(replacements)
-    problem = owner_decision_problem(decision, roadmap.module, replaced_ids)
-    if problem:
-        raise refuse(f"{problem}: to replace the text of {', '.join(replaced_ids)} under the same id, {owner_rule(replaced_ids)}")
+def refuse_unsafe_replacements(memory: Memory, roadmap: Roadmap, feature: dict, replacements: dict[str, str]) -> None:
+    """A held item's text changes under the same id only with no evidence at any rev and no other holder but the feature's iteration; who may change it is checklist_problem's."""
     evidenced = {str(record.fields.get("criterion")) for record in memory.module_records(roadmap.module, "evidence")}
     own_iteration = roadmap.iteration(str(feature.get("iteration")))
     held_items = as_list(feature.get("acceptance"))
@@ -3541,9 +3792,9 @@ def refuse_unsafe_replacements(memory: Memory, roadmap: Roadmap, feature: dict, 
             raise refuse(f"{', '.join(other_holders)} also repeat {item_id}; one decision replaces the text of one feature's item and its iteration's copy (STANDARD §6.10)")
 
 
-def replace_held_items(memory: Memory, roadmap: Roadmap, feature: dict, decision: RecordFile, replacements: dict[str, str]) -> AcceptanceEdit:
+def replace_held_items(memory: Memory, roadmap: Roadmap, feature: dict, replacements: dict[str, str]) -> AcceptanceEdit:
     """Replaces the held items' text in the feature and, where it holds them, in the feature's iteration."""
-    refuse_unsafe_replacements(memory, roadmap, feature, decision, replacements)
+    refuse_unsafe_replacements(memory, roadmap, feature, replacements)
     replaced_ids = list(replacements)
     own_iteration = roadmap.iteration(str(feature.get("iteration")))
     summary_parts = [f"acceptance {', '.join(f'~{item_id}' for item_id in replaced_ids)}"]
@@ -3554,13 +3805,13 @@ def replace_held_items(memory: Memory, roadmap: Roadmap, feature: dict, decision
     return AcceptanceEdit(with_replacements(as_list(feature.get("acceptance")), replacements), summary_parts)
 
 
-def decided_acceptance(memory: Memory, roadmap: Roadmap, feature: dict, decision: RecordFile, items: list[str]) -> AcceptanceEdit:
+def decided_acceptance(memory: Memory, roadmap: Roadmap, feature: dict, items: list[str]) -> AcceptanceEdit:
     """--acceptance on an existing feature: an id it holds has its text replaced; any other id is added as an item of this feature alone."""
     refuse_repeated_ids("--acceptance", [acceptance_item_id(item) for item in items])
     held_ids = acceptance_ids(feature.get("acceptance"))
     replacements = {acceptance_item_id(item): item for item in items if acceptance_item_id(item) in held_ids}
     added = [item for item in items if acceptance_item_id(item) not in held_ids]
-    edit = replace_held_items(memory, roadmap, feature, decision, replacements) if replacements else AcceptanceEdit(as_list(feature.get("acceptance")), [])
+    edit = replace_held_items(memory, roadmap, feature, replacements) if replacements else AcceptanceEdit(as_list(feature.get("acceptance")), [])
     if added:
         feature_with_edit = {**feature, "acceptance": edit.acceptance}
         edit = AcceptanceEdit(feature_only_acceptance(memory, roadmap, feature_with_edit, added), [f"acceptance {', '.join(f'+{item_id}' for item_id in acceptance_ids(added))}", *edit.summary_parts])
@@ -3568,11 +3819,11 @@ def decided_acceptance(memory: Memory, roadmap: Roadmap, feature: dict, decision
 
 
 def build_decided_change(memory: Memory, module: str, feature_id: str, requested: DecidedChange, why: str | None) -> RecordWrite:
-    """An existing feature's links and title change only with a live decision that names the change; its status and a removed line need the owner's, since both change what done asks (STANDARD §6.10)."""
+    """An existing feature changes only with a live decision that names it: any for its links, Helm's or a person's for its title and iteration, one that passes checklist_problem for its checklist, the owner's for its status (STANDARD §6.10)."""
     reason = require_reason(why, "a decided change to a feature")
     owner_named_ids = [feature_id, *requested.removed_acceptance]
     if requested.removed_acceptance and not requested.decision_id:
-        raise refuse(f"removing {', '.join(requested.removed_acceptance)} from {feature_id}'s acceptance needs the owner's decision: add --decision <D-T> and {owner_rule(owner_named_ids)}")
+        raise refuse(f"removing {', '.join(requested.removed_acceptance)} from {feature_id}'s acceptance needs a decision: add --decision <D-id> and {checklist_rule(owner_named_ids)}")
     if not requested.decision_id:
         raise refuse("an existing feature's depends_on, parallel_with, title, iteration or own acceptance changes only with a decision that names the change: pass --decision <D-id> (STANDARD §6.10)")
     if requested.title is not None and not requested.title.strip():
@@ -3589,10 +3840,18 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
             f"{decision.record_id} does not name {feature_id}: a change to {feature_id} needs a live decision whose title or Decision section contains the id {feature_id} "
             "as a whole id, in upper case (STANDARD §6.10)"
         )
-    if requested.status is not None or requested.removed_acceptance:
+    if requested.status is not None:
         problem = owner_decision_problem(decision, module, owner_named_ids)
         if problem:
-            raise refuse(f"{problem}: to change {feature_id}'s status or remove its acceptance under --decision, {owner_rule(owner_named_ids)}")
+            raise refuse(f"{problem}: to change {feature_id}'s status under --decision, {owner_rule(owner_named_ids)}")
+    if requested.title is not None or requested.iteration is not None or requested.acceptance or requested.removed_acceptance:
+        problem = leads_decision_problem(decision)
+        if problem:
+            raise refuse(f"{problem}: a lead's decision changes only the links of {feature_id}; ask Helm for its title, iteration or checklist (STANDARD §6.10)")
+    if requested.acceptance or requested.removed_acceptance:
+        problem = checklist_problem(memory, roadmap, feature, decision, requested.removed_acceptance, requested.acceptance)
+        if problem:
+            raise refuse(f"{problem}: to change {feature_id}'s checklist, {checklist_rule([*owner_named_ids, *acceptance_ids(requested.acceptance)])}")
     move = moved_iteration(roadmap, feature, requested.iteration, decision) if requested.iteration is not None else None
     new_values = {
         "depends_on": requested.depends_on,
@@ -3605,7 +3864,7 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
     changed = {name: value for name, value in new_values.items() if value is not None and value != (feature.get(name) if name in scalar_fields else as_list(feature.get(name)))}
     summary_parts = [f"{name} {yaml_value(feature.get(name) if name in scalar_fields else as_list(feature.get(name)))} → {yaml_value(value)}" for name, value in changed.items()]
     if requested.acceptance:
-        acceptance_edit = decided_acceptance(memory, roadmap, feature, decision, requested.acceptance)
+        acceptance_edit = decided_acceptance(memory, roadmap, feature, requested.acceptance)
         changed["acceptance"] = acceptance_edit.acceptance
         summary_parts.extend(acceptance_edit.summary_parts)
     if requested.removed_acceptance:
@@ -3634,13 +3893,15 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
         summary_parts.append(f"decision_refs +{decision.record_id}")
         changed["decision_refs"] = [*as_list(feature.get("decision_refs")), decision.record_id]
     summary = ", ".join(summary_parts)
-    status_trailer = status_trailers(str(feature.get("status")), changed.get("status"))
+    status_before = str(feature.get("status"))
+    status_trailer = status_trailers(status_before, changed.get("status"))
     feature.update(changed)
     commit = CommitDetails(
         owner=module, record_label=f"{feature_id} feature", summary=summary, record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
         author=default_author(), attribution="", reason=reason, extra_trailers=[f"Decision: {decision.record_id}", *status_trailer, *released_trailers],
     )
-    return RecordWrite(feature_id, [FileChange(roadmap.path, roadmap.text())], commit, f"{feature_id}: {summary}")
+    changes = [FileChange(roadmap.path, roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, changed.get("status")))]
+    return RecordWrite(feature_id, changes, commit, f"{feature_id}: {summary}")
 
 
 @dataclass
@@ -3857,7 +4118,7 @@ def refuse_uncommitted_prose(memory: Memory, paths: list[Path], states: dict[Pat
 
 def build_claim(memory: Memory, module: str, args: argparse.Namespace) -> RecordWrite:
     if not args.topic:
-        raise refuse(f"claims live in topic files since STANDARD v{STANDARD_VERSION}. Use: harness learn {module} --topic <file> --claim … --source …")
+        raise refuse(f"claims live in topic files since STANDARD v{MIGRATION_STANDARD_VERSION}. Use: harness learn {module} --topic <file> --claim … --source …")
     domain = memory.module_dir(module) / "domain"
     if Path(args.topic).name != args.topic or args.topic == "INDEX.md":
         raise refuse(f"--topic must name a topic file inside modules/{module}/domain/, not {args.topic!r}")
@@ -4056,7 +4317,7 @@ def render_status(memory: Memory, module: str, reminder: str | None = None) -> s
         f"# Module: {module}",
         "",
         *([reminder, ""] if reminder else []),
-        f"Generated {utc_now()} from {MEMORY_FOLDER_NAME}/modules/{module}/. STANDARD v{STANDARD_VERSION}.",
+        f"Generated {utc_now()} from {MEMORY_FOLDER_NAME}/modules/{module}/. {memory.standard_label()}.",
         "",
         "## Where we are",
         "",
@@ -4149,6 +4410,20 @@ def matches_topic(text: str, topic_words: list[str]) -> bool:
     return not topic_words or any(word in lowered for word in topic_words)
 
 
+def has_bottom_line(value: object) -> bool:
+    """Only non-blank text counts: an older record has no key, and a hand edit may leave anything."""
+    return isinstance(value, str) and bool(value.strip())
+
+
+def open_question_lines(question: RecordFile) -> list[str]:
+    """A question's line in a brief, and its bottom line under it, so a sub-agent knows what it says without opening it."""
+    lines = [f"- {question.record_id} [{question.fields.get('priority')}]: {one_line(question.section('Question'))}"]
+    bottom_line = question.fields.get(BOTTOM_LINE_FIELD)
+    if has_bottom_line(bottom_line):
+        lines.append(f"{BRIEF_BOTTOM_LINE_PREFIX}{one_line(bottom_line)}")
+    return lines
+
+
 def render_brief(memory: Memory, module: str, topic_words: list[str]) -> str:
     """Context for a sub-agent: the module's decisions, claims and open questions that mention the topic."""
     roadmap = memory.roadmap(module)
@@ -4175,7 +4450,7 @@ def render_brief(memory: Memory, module: str, topic_words: list[str]) -> str:
         "",
         f"## Open questions matching the topic ({len(questions)})",
         "",
-        *[f"- {question.record_id} [{question.fields.get('priority')}]: {one_line(question.section('Question'))}" for question in questions],
+        *[line for question in questions for line in open_question_lines(question)],
         "",
     ]
     return "\n".join(lines)
@@ -4722,6 +4997,7 @@ class Digest:
     escalations: list[DigestEscalationRow]
     malformed: list[MalformedRow] = field(default_factory=list)
     owner_records: list[OwnerRecordRow] = field(default_factory=list)
+    summary: str | None = None
 
 
 @dataclass
@@ -4801,7 +5077,8 @@ def parse_digest(day: date, text: str) -> Digest:
     decisions = [DigestDecisionRow(*row) for row in decision_table.rows]
     escalations = [DigestEscalationRow(*row) for row in escalation_table.rows]
     owner_records = [OwnerRecordRow(*row) for row in digest_table(text, OWNER_RECORDS_SECTION, len(OWNER_RECORD_COLUMNS)).rows]
-    return Digest(day, decisions, escalations, [*decision_table.malformed, *escalation_table.malformed], owner_records)
+    malformed = [*decision_table.malformed, *escalation_table.malformed]
+    return Digest(day, decisions, escalations, malformed, owner_records, section_text(text, SUMMARY_SECTION) or None)
 
 
 def iso_day(text: str) -> date | None:
@@ -4833,8 +5110,11 @@ def markdown_table(columns: tuple[str, ...], rows: list[tuple[str, ...]]) -> lis
 
 
 def render_digest(digest: Digest, confirmed_lines: list[str]) -> str:
+    # A day with no Summary gets no section, so its file keeps the bytes it had.
+    summary_lines = [f"## {SUMMARY_SECTION}", digest.summary, ""] if digest.summary else []
     lines = [
         f"# Digest · {digest.day.isoformat()}", "", DIGEST_INTRO, "",
+        *summary_lines,
         f"## {DECISIONS_SECTION}", *markdown_table(DECISION_COLUMNS, [row.cells() for row in digest.decisions]), "",
         f"## {ESCALATIONS_SECTION}", *markdown_table(ESCALATION_COLUMNS, [row.cells() for row in digest.escalations]), "",
         f"## {OWNER_RECORDS_SECTION}", *markdown_table(OWNER_RECORD_COLUMNS, [row.cells() for row in digest.owner_records]), "",
@@ -5018,7 +5298,7 @@ def owner_record_rows(memory: Memory, day: date) -> list[OwnerRecordRow]:
             commit.sha[:SHORT_SHA_LENGTH] or EMPTY_TABLE_CELL,
         ))
     pane_rows = pane_write_rows(memory, repo_root, start, day, listed_commits) if repo_root else []
-    covered_ids.update(row.record_id for row in pane_rows if row.kind not in (PANE_STEP_KINDS["claim"], CONVERSATION_KIND) and row.channel == PANE_CHANNEL)
+    covered_ids.update(row.record_id for row in pane_rows if row.kind not in (PANE_STEP_KINDS["claim"], CONVERSATION_KIND, COMMENT_KIND) and row.channel == PANE_CHANNEL)
     return [*rows, *(row for row in pane_rows if not is_folded_claim(row, covered_ids))]
 
 
@@ -5048,7 +5328,7 @@ def partial_words(memory: Memory, repo_root: Path, commit: PaneCommit) -> str:
 
 def pane_write_rows(memory: Memory, repo_root: Path, start: date, day: date, listed_commits: set[str]) -> list[OwnerRecordRow]:
     """A row for every control-plane commit in the window that wrote no owner decision or answer: partial notes, `ok` verdicts, lone claims,
-    status writes.
+    status writes and comments.
     The turns of one conversation on one day, which can be dozens, are one row: its turns counted, and its last commit."""
     window = (f"--since={start.isoformat()}T00:00:00Z", f"--until={(day + timedelta(days=1)).isoformat()}T00:00:00Z", "HEAD")
     rows = []
@@ -5107,7 +5387,8 @@ def build_digest(memory: Memory, day: date, args: argparse.Namespace) -> RecordW
             f"{relative} has a malformed table row ({existing.malformed[0].description()}); a rebuild would drop it. "
             f"Run harness doctor, restore the row from git (git -C {memory.root} log -p -- {relative}), then build again"
         )
-    digest = Digest(day, merged_decision_rows(memory, existing), open_escalation_rows(memory), owner_records=owner_record_rows(memory, day))
+    summary = args.bottom_line or (existing.summary if existing else None)
+    digest = Digest(day, merged_decision_rows(memory, existing), open_escalation_rows(memory), owner_records=owner_record_rows(memory, day), summary=summary)
     pending_count = sum(not row.verdict for row in digest.decisions)
     commit = CommitDetails(
         owner=HELM_MODULE, record_label=f"digest {day.isoformat()}", summary=f"{pending_count} pending, {len(digest.escalations)} open escalations", record_path=relative,
@@ -5245,9 +5526,14 @@ class CorrectionFields:
     revisit_when: str | None
 
 
+def ok_takes_no(flags: list[str]) -> str:
+    """`verdict ok` writes no new decision, so a flag meant for one is refused and not silently dropped."""
+    return f"`{OK_VERDICT}` writes no new decision, so it takes no {' or '.join(flags)}"
+
+
 def refuse_flags_on_ok(decision_id: str, args: argparse.Namespace) -> None:
     if args.category or args.revisit_when:
-        raise refuse(f"`{OK_VERDICT}` writes no new decision, so it takes no --category or --revisit-when; a category changes only with harness recategorise {decision_id} --category <c>")
+        raise refuse(f"{ok_takes_no(['--category', '--revisit-when'])}; a category changes only with harness recategorise {decision_id} --category <c>")
 
 
 def corrected_category(old: RecordFile, form: str, args: argparse.Namespace) -> str:
@@ -5293,6 +5579,7 @@ def correction_arguments(old: RecordFile, verdict: Verdict, digest_file: str, ar
         "--tags": ",".join(zone_tags),
         "--revisit-when": corrected.revisit_when,
         "--why": args.why,
+        "--bottom-line": args.bottom_line,
     }
     decide_argv = [
         "decide", ",".join(fields.get("modules") or [HELM_MODULE]), f"--statement={verdict.text}", f"--decided-by={OWNER}", f"--category={corrected.category}",
@@ -5328,6 +5615,22 @@ def build_verdict(memory: Memory, decision_id: str, words: list[str], args: argp
     record_write.changes.append(FileChange(path, render_digest(digest, confirmed_unchanged_lines(memory, digest))))
     record_write.commit.extra_trailers.append(f"Verdict: {decision_id} {verdict.word} ({memory.relative(path)})")
     return record_write
+
+
+def run_digest_show(memory: Memory, args: argparse.Namespace) -> str:
+    """The view as the Control Plane reads it, or, without --json, the lines a person reads first. Writes nothing."""
+    # The view's models need pydantic, which the CLI starts without, so it is imported only here.
+    from harness_core.digest_day import digest_day_view
+
+    day = digest_day(args.date)
+    try:
+        view = digest_day_view(memory, day)
+    except (GitFailure, GitNotFound, OSError, ValueError) as failure:
+        raise refuse(f"the digest of {day} cannot be shown ({one_line(str(failure))}); try again, and run harness doctor if it stays") from None
+    if args.json:
+        return json.dumps(view.model_dump(mode="json"), ensure_ascii=False)
+    waiting = [f"waits for you: {decision.id} · {decision.line}" for decision in view.waiting]
+    return "\n".join(filter(None, [view.title, view.summary, *waiting]))
 
 
 # ---------------------------------------------------------------- recommendation tags (rec-tag-v1)
@@ -5685,15 +5988,43 @@ def lettered_options(record: RecordFile) -> dict[str, str]:
     if section_name is None:
         return {}
     section = HTML_COMMENT.sub("", record.section(section_name))  # a commented-out option is no option
-    return {bullet.group(1): option_text(bullet) for bullet in OPTION_BULLET.finditer(section)}
+    return {bullet.group(1): unmarked_option(bullet.group(0)) for bullet in OPTION_BULLET.finditer(section)}
 
 
-def option_text(bullet: re.Match[str]) -> str:
-    """One option as a decision carries it: on one line, without its bullet or the bold around its label."""
-    text = bullet.group(0).removeprefix("- ")
-    if text.startswith(BOLD_MARKER):
-        text = text.removeprefix(BOLD_MARKER).replace(BOLD_MARKER, "", 1)
-    return one_line(text)
+class LabelledOption(NamedTuple):
+    """A choice's option letter, when it starts with one, and its own words."""
+
+    letter: str | None
+    words: str
+
+
+def unmarked_option(text: str) -> str:
+    """An option on one line, without its bullet or the bold around its label, as a decision carries it."""
+    unmarked = text.strip().removeprefix("- ")
+    if unmarked.startswith(BOLD_MARKER):
+        unmarked = unmarked.removeprefix(BOLD_MARKER).replace(BOLD_MARKER, "", 1)
+    return one_line(unmarked)
+
+
+def labelled_option(text: str) -> LabelledOption:
+    unmarked = unmarked_option(text)
+    label = OPTION_LABEL.match(unmarked)
+    return LabelledOption(label.group(1), unmarked[label.end():]) if label else LabelledOption(None, unmarked)
+
+
+NO_OPTION = LabelledOption(None, "")
+
+
+def owner_bottom_line(request: OwnerRequest, chosen: LabelledOption = NO_OPTION) -> str:
+    """The pane sends no bottom line, so the owner's D-T gets one made from what he chose: his choice is the verdict.
+    `chosen` is what he approved or picked by letter; the letter goes into the lead, so fitting never leaves a bare "chose A." behind."""
+    if request.choice == "approve":
+        lead, words = APPROVED_OPTION_LEAD if chosen.letter else APPROVED_LEAD, chosen.words
+    elif chosen.letter:
+        lead, words = CHOSEN_OPTION_LEAD, chosen.words
+    else:
+        lead, words = OWN_WORDS_LEADS[request.choice], request.words
+    return fitted_short_text(lead.format(owner=OWNER_NAME, letter=chosen.letter), words, BOTTOM_LINE_RULE)
 
 
 def chosen_option(memory: Memory, request: OwnerRequest, question_id: str, bound: GoverningTag) -> str:
@@ -5706,6 +6037,17 @@ def chosen_option(memory: Memory, request: OwnerRequest, question_id: str, bound
         return options[option_key]
     offered = f"it offers {', '.join(options)}: answer with one of those letters, or in words" if options else "it offers no lettered option: answer in words"
     raise refuse(f"the letter {request.words} names no option of {bound.named_with(question_id)}; {offered}")
+
+
+def approved_choice(memory: Memory, bound: GoverningTag) -> LabelledOption:
+    """What `approve` approved. A recommendation that opens with an option's letter often gives only a reason, so that
+    option's own text goes before it; any other opening names no option, and the recommendation stands whole."""
+    recommendation = labelled_option(bound.section)
+    options = lettered_options(tagged_record(memory, bound.bound_id))
+    if recommendation.letter not in options:
+        return LabelledOption(None, unmarked_option(bound.section))
+    option_words = labelled_option(options[recommendation.letter]).words
+    return LabelledOption(recommendation.letter, f"{with_sentence_end(option_words)} {recommendation.words}")
 
 
 def owner_statement(request: OwnerRequest, question_id: str, bound: GoverningTag, option: str = "") -> str:
@@ -5769,10 +6111,13 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
         if held_statement not in {one_line(statement), one_line(owner_statement(request, question.record_id, bound))}:
             raise refuse(f"{resumed.record_id} was written from the control plane for {question.record_id} with other words; tell Helm before answering again")
         statement = held_statement  # the stopped run's statement, as its D-T holds it on one line
+    chosen = approved_choice(memory, bound) if request.choice == "approve" else labelled_option(option)
+    bottom_line = owner_bottom_line(request, chosen)
     plan = OwnerPlan([], statement, request.words or OK_VERDICT, source, echo_subject, decision_id=resumed.record_id if resumed else None)
     decide = owner_arguments(
         "decide", team, f"--statement={statement}", f"--decided-by={OWNER}", f"--category={category}", f"--question={question.record_id}",
         f"--context={OWNER_NAME}'s own answer in the control plane on {bound.bound_id} ({request.rec_tag}).", f"--source={source}", f"--why={PANE_WHY}",
+        f"--bottom-line={bottom_line}",
     )
     first_steps = [] if resumed else [*claim_step(memory, question), OwnerStep("decide", lambda: build_decision(memory, [team], decide))]
     plan.steps = [*first_steps, answer_step(memory, question, team, plan)]
@@ -5800,7 +6145,8 @@ def plan_owner_verdict(memory: Memory, request: OwnerRequest, source: str) -> Ow
     if request.choice != OK_VERDICT and not decision.fields.get("category"):
         raise refuse(f"{request.record_id} has no category; give this verdict in Helm's chat; it needs a category")
     verdict_words = OK_VERDICT if request.choice == OK_VERDICT else f"{request.choice}: {request.words}"
-    verdict = owner_arguments("verdict", request.record_id, verdict_words, f"--source={source}", f"--why={PANE_WHY}")
+    bottom_line_flags = [] if request.choice == OK_VERDICT else [f"--bottom-line={owner_bottom_line(request)}"]  # `ok` writes no D-T
+    verdict = owner_arguments("verdict", request.record_id, verdict_words, f"--source={source}", f"--why={PANE_WHY}", *bottom_line_flags)
     held_ids = [question.record_id for question in held_defaults(memory, request.record_id)]
     plan = OwnerPlan([OwnerStep("verdict", lambda: build_verdict(memory, request.record_id, verdict.words, verdict))], verdict_words if request.choice == OK_VERDICT else request.words, "", source, request.record_id)
     if request.choice == OK_VERDICT:
@@ -5965,13 +6311,13 @@ def print_owner_result(result: OwnerResult, as_json: bool) -> int:
 def run_owner_command(argv: list[str]) -> int:
     """The proof is checked before the arguments are parsed and before any record is read."""
     as_json = "--json" in argv[1:]
-    refusal_kind = OTHER_REFUSAL if argv[1:2] == [STATUS_ACTION] else ""  # answer, verdict and converse carry no kind
+    refusal_kind = OTHER_REFUSAL if argv[1:2] in ([STATUS_ACTION], [COMMENT_KIND]) else ""  # answer, verdict and converse carry no kind
     if PROJECT.problem:
         return print_owner_result(OwnerResult("refused", reason=PROJECT.problem, refusal=refusal_kind), as_json)
     check = OwnerProofCheck(owner_key(os.environ, WORKSPACE_ROOT / ENV_FILE_NAME), int(time.time()))
     problem = check.problem(os.environ.get(OWNER_PROOF_ENV), argv[1:])
-    for secret_name in (OWNER_KEY_NAME, OWNER_PROOF_ENV):
-        os.environ.pop(secret_name, None)
+    for owner_variable in OWNER_VARIABLES:
+        os.environ.pop(owner_variable, None)
     if problem:
         return print_owner_result(OwnerResult("refused", reason=problem, refusal=refusal_kind), as_json)
     args = build_parser().parse_args(argv)
@@ -5981,6 +6327,8 @@ def run_owner_command(argv: list[str]) -> int:
             return print_owner_result(run_converse(Memory.current(), converse, read_turn_block(converse)), as_json)
         if args.owner_action == STATUS_ACTION:
             return print_owner_result(run_owner_status(Memory.current(), args), as_json)
+        if args.owner_action == COMMENT_KIND:
+            return print_owner_result(run_owner_comment(Memory.current(), args), as_json)
         request = owner_request(args)
         return print_owner_result(run_owner(Memory.current(), request), as_json)
     except SystemExit as refusal:
@@ -5992,8 +6340,8 @@ def run_owner_command(argv: list[str]) -> int:
 # ---------------------------------------------------------------- harness owner status
 
 
-class StatusRefused(SystemExit):
-    """A status write refused with the kind the page chooses its sentence by, and the status the CLI read under its lock."""
+class GuardedWriteRefused(SystemExit):
+    """A status or a comment refused with the kind the page chooses its sentence by, and the status the CLI read under its lock."""
 
     def __init__(self, reason: str, kind: str, current_status: str) -> None:
         super().__init__(f"{REFUSED_PREFIX}{reason}")
@@ -6008,21 +6356,21 @@ def refuse_unknown_status(args: argparse.Namespace) -> None:
             raise refuse(f"{flag} {word!r} is not a feature status; use one of {', '.join(FEATURE_STATUSES)}")
 
 
-def write_status_step(memory: Memory, step: OwnerStep, current: str) -> OwnerRecord:
-    """The status step's write, with every way it stops told as the refusal the page reads: `busy` when another writer
-    was in the roadmap (a retry may succeed), `other` for the rest, each with the status the CLI read under its lock."""
+def write_guarded_step(memory: Memory, step: OwnerStep, current_status: str = "") -> OwnerRecord:
+    """The write of a status or a comment, with every way it stops told as one refusal: `busy` when another writer was in a file
+    it planned (a retry may succeed), `other` for the rest, each with the status the CLI read under its lock, when it read one."""
     try:
         return write_owner_step(memory, step)
     except PlannedFileChanged:
-        raise StatusRefused(BUSY_STATUS.format(path=step.files[0]), BUSY_REFUSAL, current) from None  # the status step names its one file
+        raise GuardedWriteRefused(BUSY_WRITE.format(paths=", ".join(step.files or []), label=step.label), BUSY_REFUSAL, current_status) from None
     except CommitMayHaveLanded as failure:
-        raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, "") from None  # the status read before the write may be stale now
+        raise GuardedWriteRefused(refusal_text(failure), OTHER_REFUSAL, "") from None  # the status read before the write may be stale now
     except OwnerStopped as failure:
-        raise StatusRefused(refusal_text(failure), OTHER_REFUSAL, current) from None
+        raise GuardedWriteRefused(refusal_text(failure), OTHER_REFUSAL, current_status) from None
     except (GitFailure, GitNotFound) as failure:
-        raise StatusRefused(GIT_FAILED_STATUS.format(failure=failure), OTHER_REFUSAL, current) from None
+        raise GuardedWriteRefused(GIT_FAILED_WRITE.format(label=step.label, failure=failure), OTHER_REFUSAL, current_status) from None
     except SystemExit as refusal:
-        raise StatusRefused(refusal_text(refusal), OTHER_REFUSAL, current) from None
+        raise GuardedWriteRefused(refusal_text(refusal), OTHER_REFUSAL, current_status) from None
 
 
 def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
@@ -6037,17 +6385,17 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
             planned_text = disk_text(roadmap_file)  # read before it is parsed, so a change between the two reads trips the guard
             roadmap = memory.roadmap(module)
         except UnicodeDecodeError as failure:  # a ValueError, not an OSError
-            raise StatusRefused(NOT_TEXT_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.reason), OTHER_REFUSAL, "") from None
+            raise GuardedWriteRefused(NOT_TEXT_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.reason), OTHER_REFUSAL, "") from None
         except OSError as failure:
-            raise StatusRefused(UNREADABLE_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure), OTHER_REFUSAL, "") from None
+            raise GuardedWriteRefused(UNREADABLE_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure), OTHER_REFUSAL, "") from None
         feature = roadmap.feature(args.feature_id)
         if feature is None:
             raise refuse(f"unknown feature {args.feature_id} in modules/{module}/roadmap.json")
         current = str(feature.get("status"))
         if current != args.from_status:
-            raise StatusRefused(STALE_STATUS.format(feature_id=args.feature_id, current=current, shown=args.from_status), STALE_REFUSAL, current)
+            raise GuardedWriteRefused(STALE_STATUS.format(feature_id=args.feature_id, current=current, shown=args.from_status), STALE_REFUSAL, current)
         if args.to_status == current:
-            raise StatusRefused(UNCHANGED_STATUS.format(feature_id=args.feature_id, current=current), OTHER_REFUSAL, current)
+            raise GuardedWriteRefused(UNCHANGED_STATUS.format(feature_id=args.feature_id, current=current), OTHER_REFUSAL, current)
         move = STATUS_MOVE.format(from_status=current, to_status=args.to_status)
         feature["status"] = args.to_status
         source = f"{PANE_SOURCE_PREFIX}; {utc_now()}"
@@ -6056,12 +6404,278 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
             modules=[module], author=PANE_RECORDER, attribution=attribution_text(DEFAULT_PROVENANCE), reason=STATUS_REASON.format(owner=OWNER_NAME), source=source,
             extra_trailers=status_trailers(current, args.to_status),
         )
-        write = RecordWrite(args.feature_id, [FileChange(roadmap.path, roadmap.text())], commit, move)
-        step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(roadmap.path)], {roadmap.path: planned_text})
+        [line] = status_history(memory, args.feature_id, current, args.to_status)
+        changes = [FileChange(roadmap.path, roadmap.text()), line.change]
+        write = RecordWrite(args.feature_id, changes, commit, move)
+        step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(change.path) for change in changes], {roadmap.path: planned_text, line.change.path: line.on_disk})
         if args.dry_run:
             return OwnerResult("preview", preview=OwnerPreview(f"{args.feature_id} {move}", "", step.files, source), current_status=current)
-        written = write_status_step(memory, step, current)
+        written = write_guarded_step(memory, step, current)
         return OwnerResult("written", records=[written], echo=STATUS_ECHO.format(feature_id=args.feature_id, move=move), current_status=args.to_status)
+
+
+# ---------------------------------------------------------------- record thread
+# What `conversations/<record id>/` holds of one record: the owner's chats, one file each, and `thread.jsonl`, its comments and a feature's status changes.
+# It says which records may have a history, builds the change that adds an entry and reads a page of all of it; who commits is the caller's.
+
+CONVERSATION_FILE_NAME = re.compile(r"(([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z)\.md")  # a chat, named by the second it started in
+CHAT_ID_FORM = r"chat:\1"
+CHAT_START_FORM = r"\2-\3-\4T\5:\6:\7Z"
+THREAD_FILE_NAME = "thread.jsonl"
+MODULE_RECORD_ID = re.compile(r"(EV|A)-([a-z0-9][a-z0-9-]*)-[0-9]+")
+MODULE_RECORD_FOLDERS = {"EV": "evidence", "A": "actions"}
+CHAT_KIND = "chat"
+STATUS_KIND = "status"
+OWNER_AUTHOR = "owner"
+SESSION_AUTHOR = "session"
+ENTRY_ID_BYTES = 16
+MAX_COMMENT_CHARACTERS = 2000
+PAGE_SIZE = 20
+NO_RECORD = "no record {record_id} in the memory; a history belongs to a question, escalation, decision, feature, evidence record or action"
+UNREADABLE_RECORD = "{record_id} cannot be read ({failure}); fix it by hand first"
+UNREADABLE_HISTORY_ROADMAP = "{path} cannot be read ({problem}); make it readable by the user the harness runs as"
+EMPTY_COMMENT = "the comment is empty; give its words in --text"
+LONG_COMMENT = "the comment is {length} characters; at most {limit}: shorten it or split it into two comments"
+NO_PAGE = "{record_id}'s history has {pages} page(s); --page {number} is not one of them"
+NO_ENTRY = "no entry {before} in {record_id}'s history; read it again from its newest page"
+GIT_CANNOT_READ = "git could not read {record_id}'s history: {failure}; try again once git answers"
+UNREADABLE_THREAD = "{path} cannot be read ({problem}); make it readable, or restore the file from git history"
+DAMAGED_THREAD = "{path} holds a line that is not an entry; restore the file from git history"
+NO_HISTORY = "{record_id} has no history yet"
+
+
+class Author(TypedDict):
+    """`kind` alone tells the owner from a session; `label` is only the name a reader sees."""
+
+    kind: str
+    label: str
+
+
+class Entry(TypedDict):
+    """One line of a thread file."""
+
+    id: str
+    at: str
+    author: Author
+    entry_kind: str
+    text: str
+
+
+class ShownEntry(Entry):
+    """An entry as a page gives it, with the memory path of the file that holds it."""
+
+    source: str
+
+
+class ThreadPage(TypedDict):
+    """Entries oldest first; `older` is what `before` takes for the page before this one, None on the oldest."""
+
+    record_id: str
+    total: int
+    entries: list[ShownEntry]
+    older: str | None
+
+
+class PlannedLine(NamedTuple):
+    """The change that adds a line, and the thread as the disk held it before `HEAD` was read: a guarded write plans from it."""
+
+    change: FileChange
+    on_disk: str | None
+
+
+def new_entry(entry_kind: str, text: str, author: Author, entry_id: str | None = None) -> Entry:
+    return Entry(id=entry_id or os.urandom(ENTRY_ID_BYTES).hex(), at=utc_now(), author=author, entry_kind=entry_kind, text=text)
+
+
+def comment_text(words: str) -> str:
+    """The words as they are kept: only the blank space around them is dropped."""
+    text = words.strip()
+    if not text:
+        raise refuse(EMPTY_COMMENT)
+    if len(text) > MAX_COMMENT_CHARACTERS:
+        raise refuse(LONG_COMMENT.format(length=len(text), limit=MAX_COMMENT_CHARACTERS))
+    return text
+
+
+def record_modules(record: RecordFile) -> list[str]:
+    """The modules a question, escalation or decision belongs to: a question names its own in `from`."""
+    return as_list(record.fields.get("modules")) or [str(record.fields.get("from") or HELM_MODULE)]
+
+
+def require_record(memory: Memory, record_id: str) -> list[str]:
+    """The modules of a record that may have a history, or a refusal. Its id is matched before any path is made of it."""
+    if match := MODULE_RECORD_ID.fullmatch(record_id):
+        prefix, module = match.groups()
+        if (memory.module_dir(module) / MODULE_RECORD_FOLDERS[prefix] / f"{record_id}.md").is_file():
+            return [module]
+    for id_pattern, find in ((QUESTION_ID_PATTERN, memory.question), (ESCALATION_ID_PATTERN, memory.escalation), (DECISION_ID_PATTERN, memory.decision)):
+        if id_pattern.fullmatch(record_id):
+            try:
+                record = find(record_id)
+            except (OSError, ValueError) as failure:
+                raise refuse(UNREADABLE_RECORD.format(record_id=record_id, failure=failure)) from None
+            if record is not None:
+                return record_modules(record)
+    for module in memory.modules():
+        roadmap_file = memory.module_dir(module) / ROADMAP_FILE_NAME
+        try:
+            if roadmap_file.exists() and memory.roadmap(module).feature(record_id) is not None:
+                return [module]
+        except OSError as failure:
+            raise refuse(UNREADABLE_HISTORY_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure)) from None
+    raise refuse(NO_RECORD.format(record_id=record_id))
+
+
+def thread_file(memory: Memory, record_id: str) -> Path:
+    return conversation_folder(memory, record_id) / THREAD_FILE_NAME
+
+
+def record_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
+    listed = run_git(repo_root, "ls-tree", "-z", "--name-only", "HEAD", f"{conversation_folder_in_repo(memory, repo_root, record_id)}/").split("\0")
+    return sorted(conversation_folder(memory, record_id) / Path(name).name for name in listed if name)
+
+
+@contextmanager
+def read_failures_refused(memory: Memory, record_id: str) -> Iterator[None]:
+    """Every way a read of the history fails, on disk or in `HEAD`, told as a refusal and never as a traceback."""
+    try:
+        yield
+    except (GitFailure, GitNotFound) as failure:
+        raise refuse(GIT_CANNOT_READ.format(record_id=record_id, failure=failure)) from None
+    except (OSError, UnicodeDecodeError) as failure:
+        problem = f"not UTF-8 text, {failure.reason}" if isinstance(failure, UnicodeDecodeError) else failure.strerror or failure
+        raise refuse(UNREADABLE_THREAD.format(path=memory.relative(thread_file(memory, record_id)), problem=problem)) from None
+
+
+def text_in_head(repo_root: Path, path: Path) -> str:
+    return run_git(repo_root, "show", f"HEAD:{path.resolve().relative_to(repo_root)}")
+
+
+def with_entry(memory: Memory, record_id: str, entry: Entry) -> PlannedLine:
+    """The thread as `HEAD` holds it plus one line: a line only the disk holds never reached its commit, and is dropped. The caller
+    holds the memory lock, so no other CLI write lands between this read and its own. The disk is read first, so a writer that does
+    not share the lock and lands between the two reads trips the guarded write, and its line is not written over."""
+    path = thread_file(memory, record_id)
+    with read_failures_refused(memory, record_id):
+        on_disk = disk_text(path)
+        repo_root = memory_repo_root(memory.root)
+        committed = text_in_head(repo_root, path) if path in record_files_in_head(memory, repo_root, record_id) else ""
+    return PlannedLine(FileChange(path, f"{committed}{json.dumps(entry, ensure_ascii=False)}\n"), on_disk)
+
+
+def entries_of(text: str, source: str) -> list[ShownEntry]:
+    """The entries of a thread's text. It is split at LF alone: `splitlines` would also break a line at U+2028, which JSON keeps as it is."""
+    try:
+        return [ShownEntry(**{name: line[name] for name in Entry.__annotations__}, source=source) for line in map(json.loads, filter(None, text.split("\n")))]
+    except (ValueError, TypeError, KeyError):
+        raise refuse(DAMAGED_THREAD.format(path=source)) from None
+
+
+def history(memory: Memory, repo_root: Path, record_id: str) -> list[ShownEntry]:
+    """Every entry `HEAD` holds, oldest first. A chat is one entry with no text yet: its title is read only for a page that shows it."""
+    files = record_files_in_head(memory, repo_root, record_id)
+    thread = thread_file(memory, record_id)
+    chats = [
+        ShownEntry(id=stamp.expand(CHAT_ID_FORM), at=stamp.expand(CHAT_START_FORM), author=Author(kind=OWNER_AUTHOR, label=OWNER_NAME), entry_kind=CHAT_KIND, text="", source=memory.relative(file))
+        for file in files if (stamp := CONVERSATION_FILE_NAME.fullmatch(file.name))
+    ]
+    thread_entries = entries_of(text_in_head(repo_root, thread), memory.relative(thread)) if thread in files else []
+    return sorted([*chats, *thread_entries], key=lambda entry: entry["at"])
+
+
+def entry_is_in_head(memory: Memory, record_id: str, entry_id: str) -> bool:
+    """Only `HEAD` counts: an entry on disk and not committed was never written."""
+    with read_failures_refused(memory, record_id):
+        return any(entry["id"] == entry_id for entry in history(memory, memory_repo_root(memory.root), record_id))
+
+
+def with_title(memory: Memory, repo_root: Path, record_id: str, chat: ShownEntry) -> ShownEntry:
+    path = memory.root / chat["source"]
+    try:
+        title = parse_record_text(path, text_in_head(repo_root, path)).fields.get("title")
+    except ValueError:  # a chat nobody can parse is still one entry, under its record's name
+        title = None
+    return {**chat, "text": str(title or record_id)}
+
+
+def thread_page(memory: Memory, record_id: str, before: str | None = None, limit: int = PAGE_SIZE, number: int = 1) -> ThreadPage:
+    """The newest `limit` entries of a record's history, or those before the entry `before` names; `number` counts pages back from
+    there. The control plane calls it in process. It refuses with `SystemExit`, as every command does."""
+    require_record(memory, record_id)
+    with read_failures_refused(memory, record_id):
+        repo_root = memory_repo_root(memory.root)
+        entries = history(memory, repo_root, record_id)
+        end = len(entries) if before is None else next((index for index, entry in enumerate(entries) if entry["id"] == before), None)
+        if end is None:
+            raise refuse(NO_ENTRY.format(before=before, record_id=record_id))
+        pages = page_count(end, limit)
+        if not 1 <= number <= pages:
+            raise refuse(NO_PAGE.format(record_id=record_id, pages=pages, number=number))
+        end -= (number - 1) * limit
+        start = max(end - limit, 0)
+        shown = [with_title(memory, repo_root, record_id, entry) if entry["entry_kind"] == CHAT_KIND else entry for entry in entries[start:end]]
+    return ThreadPage(record_id=record_id, total=len(entries), entries=shown, older=shown[0]["id"] if start else None)
+
+
+def page_count(entry_count: int, limit: int) -> int:
+    """How many pages hold this many entries; no entries still make one, empty, page."""
+    return max(1, math.ceil(entry_count / limit))
+
+
+def render_entry(entry: ShownEntry) -> str:
+    """An entry's own line, the author's kind before the label, which is only a name; a comment's words come under it, every line of
+    them indented, so none can pass for an entry."""
+    entry_line = f"{entry['at']} · {entry['author']['kind']} {entry['author']['label']} · {entry['entry_kind']}"
+    if entry["entry_kind"] == COMMENT_KIND:
+        return "\n".join([entry_line, *(f"    {line}" for line in entry["text"].splitlines())])
+    return f"{entry_line} · {entry['text']}" + (f" ({entry['source']})" if entry["entry_kind"] == CHAT_KIND else "")
+
+
+def render_thread(page: ThreadPage, number: int) -> str:
+    record_id, total = page["record_id"], page["total"]
+    if not total:
+        return NO_HISTORY.format(record_id=record_id)
+    heading = f"{record_id} · {total} {'entry' if total == 1 else 'entries'} · page {number} of {page_count(total, PAGE_SIZE)}, oldest first"
+    older = [f"older entries: harness thread show {record_id} --page {number + 1}"] if page["older"] else []
+    return "\n".join([heading, *map(render_entry, page["entries"]), *older])
+
+
+# ---------------------------------------------------------------- harness thread
+
+
+def comment_step(memory: Memory, record_id: str, entry: Entry, source: str | None = None) -> OwnerStep:
+    """The one commit of a comment, planned from the thread as the disk held it."""
+    modules = require_record(memory, record_id)
+    line = with_entry(memory, record_id, entry)
+    commit = CommitDetails(
+        owner=modules[0], record_label=COMMENT_RECORD_LABEL.format(record_id=record_id), summary=entry["text"], record_path=record_id, modules=modules,
+        author=default_author(), attribution="", reason=COMMENT_REASON, source=source,
+    )
+    write = RecordWrite(record_id, [line.change], commit, COMMENT_ADDED.format(record_id=record_id))
+    return OwnerStep(COMMENT_KIND, lambda: write, [memory.relative(line.change.path)], {line.change.path: line.on_disk})
+
+
+def run_thread(memory: Memory, args: argparse.Namespace) -> str:
+    """`harness thread add` and `harness thread show`, open to every session."""
+    if args.thread_action == THREAD_SHOW:
+        page = thread_page(memory, args.record, number=args.page)
+        return json.dumps(page, ensure_ascii=False) if args.json else render_thread(page, args.page)
+    text = comment_text(args.text)
+    with memory.lock():
+        write_guarded_step(memory, comment_step(memory, args.record, new_entry(COMMENT_KIND, text, writing_author())))
+    return COMMENT_ADDED.format(record_id=args.record)
+
+
+def run_owner_comment(memory: Memory, args: argparse.Namespace) -> OwnerResult:
+    """The owner's comment from the control plane: `harness thread add` inside the owner channel, written once for one turn id."""
+    refuse_unfit_turn_id(args.turn_id)
+    text = comment_text(args.text)
+    with memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
+        entry = new_entry(COMMENT_KIND, text, writing_author(), args.turn_id)
+        step = comment_step(memory, args.record, entry, f"{PANE_SOURCE_PREFIX}; {utc_now()}")  # refuses an unknown id before any path is made of it
+        if entry_is_in_head(memory, args.record, args.turn_id):
+            return OwnerResult("written", echo=OWNER_COMMENT_ALREADY_WRITTEN.format(record_id=args.record))
+        return OwnerResult("written", records=[write_guarded_step(memory, step)], echo=OWNER_COMMENT_ECHO.format(record_id=args.record))
 
 
 # ---------------------------------------------------------------- harness owner converse
@@ -6094,12 +6708,16 @@ def refuse_unfit_title(new: bool, title: str | None) -> None:
         raise refuse(f"--title is {len(title)} characters; at most {MAX_CONVERSATION_TITLE}")
 
 
+def refuse_unfit_turn_id(turn_id: str) -> None:
+    if not TURN_ID_PATTERN.fullmatch(turn_id):
+        raise refuse(f"--turn-id {turn_id!r} is not 32 lowercase hex characters")
+
+
 def converse_request(args: argparse.Namespace) -> ConverseRequest:
     """Everything that needs neither the record nor stdin: the id form, the hex forms, the deadline and the title rules."""
     if not any(id_pattern.fullmatch(args.record) for id_pattern in TAGGED_RECORD_ID_PATTERNS):
         raise refuse(f"owner converse takes a Q-<team>-nnnn, E-nnnn or D-… id, not {args.record!r}")
-    if not TURN_ID_PATTERN.fullmatch(args.turn_id):
-        raise refuse(f"--turn-id {args.turn_id!r} is not 32 lowercase hex characters")
+    refuse_unfit_turn_id(args.turn_id)
     if not BODY_DIGEST_PATTERN.fullmatch(args.body_sha256):
         raise refuse(f"--body-sha256 {args.body_sha256!r} is not 64 lowercase hex characters")
     if not DEADLINE_PATTERN.fullmatch(args.deadline):
@@ -6155,9 +6773,8 @@ def wait_for_index_lock(repo_root: Path, again: str) -> None:
 
 def conversation_commit(record: RecordFile, title: str, source: str) -> CommitDetails:
     """The commit of one turn: `control-pane: <id> conversation turn — <title>`, the pane's trailers from the channel and `Record: <id>`."""
-    modules = as_list(record.fields.get("modules")) or [str(record.fields.get("from") or HELM_MODULE)]
     return CommitDetails(
-        owner=PANE_RECORDER, record_label=CONVERSATION_RECORD_LABEL.format(record_id=record.record_id), summary=title, record_path=record.record_id, modules=modules,
+        owner=PANE_RECORDER, record_label=CONVERSATION_RECORD_LABEL.format(record_id=record.record_id), summary=title, record_path=record.record_id, modules=record_modules(record),
         author=PANE_RECORDER, attribution=attribution_text(DEFAULT_PROVENANCE), reason=reason_text(None, CONVERSATION_REASON.format(owner=OWNER_NAME)), source=source,
     )
 
@@ -6200,9 +6817,8 @@ def appended_conversation_step(memory: Memory, record: RecordFile, request: Conv
 
 
 def conversation_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
-    """The record's conversation files as `HEAD` holds them, oldest first (their names are UTC stamps)."""
-    listed = run_git(repo_root, "ls-tree", "-z", "--name-only", "HEAD", f"{conversation_folder_in_repo(memory, repo_root, record_id)}/").split("\0")
-    return sorted(conversation_folder(memory, record_id) / Path(name).name for name in listed if name)
+    """The record's chats as `HEAD` holds them, oldest first (their names are UTC stamps); the thread file beside them is none."""
+    return [file for file in record_files_in_head(memory, repo_root, record_id) if CONVERSATION_FILE_NAME.fullmatch(file.name)]
 
 
 def committed_text(repo_root: Path, path: Path) -> str | None:
@@ -6220,7 +6836,7 @@ class ConversationState:
     """What a record's conversations hold that `HEAD` does not: the leftover of a write killed before its commit; and what `HEAD`
     names that it does not hold, a residual, which never blocks a turn."""
 
-    files: list[Path]  # every path git status lists under conversations/<id>/, except a residual's file
+    files: list[Path]  # every path git status lists under conversations/<id>/, except a residual's file and the thread's, which its next write rebuilds
     own_lines: dict[str, str]  # the file each names -> lines of the record's Conversations section, uncommitted, naming a file HEAD does not hold
     residuals: list[str]  # files a line already in HEAD names and HEAD does not hold
 
@@ -6247,7 +6863,8 @@ def conversation_state(memory: Memory, repo_root: Path, record: RecordFile, reco
     folder = conversation_folder(memory, record_id)
     in_repo = conversation_folder_in_repo(memory, repo_root, record_id)
     changed = (folder / Path(path).relative_to(in_repo) for path in uncommitted_paths(repo_root, str(in_repo), every_untracked_file=True))
-    return ConversationState([file for file in changed if memory.relative(file) not in residuals], own_lines, residuals)
+    leftovers = [file for file in changed if memory.relative(file) not in residuals and THREAD_FILE_NAME not in file.name]
+    return ConversationState(leftovers, own_lines, residuals)
 
 
 def turn_is_in_head(memory: Memory, repo_root: Path, record_id: str, turn_id: str) -> bool:
@@ -6370,25 +6987,43 @@ class PaneCommit:
 
 def is_pane_commit(subject: str, rec_tag: str) -> bool:
     """A CLI subject and a valid tag. `rec:none`, the tag of a record with no tagged section, is valid for a conversation turn and
-    for a status write (which binds no text): an answer or a verdict refuses it, so any other subject that carries it is still
-    flagged, and a status write carries no other tag."""
+    for a status write or a comment (which bind no text): an answer or a verdict refuses it, so any other subject that carries it
+    is still flagged, and a status write or a comment carries no other tag."""
     label = PANE_COMMIT_LABEL.match(subject)
     if label is None:
         return False
     tag = rec_tag.strip()
-    if label.group(2) == STATUS_ACTION:
+    if label.group(2) in (STATUS_ACTION, COMMENT_KIND):
         return tag == REC_TAG_NONE
     return bool(REC_TAG_PATTERN.fullmatch(tag)) or (tag == REC_TAG_NONE and label.group(2) == CONVERSATION_KIND)
+
+
+def memory_commit(repo_root: Path, revision: str) -> str:
+    """The full sha of the commit `revision` names in the memory repo."""
+    try:
+        return run_git(repo_root, "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}").strip()
+    except GitFailure:
+        raise refuse(f"unknown revision {revision!r} in the memory repo") from None
+
+
+def advance_pane_cursor(memory: Memory, echoed_to: str, read_at: str) -> str:
+    """Save how far Helm has echoed the pane's writes. Helm passes the commit and the time it noted before it read the
+    log, so a write that landed while it was echoing is listed next time."""
+    if PROJECT.state_dir is None:
+        raise refuse("this copy of the harness is in no project, so it has no state folder for Helm's cursor")
+    try:
+        datetime.strptime(read_at, "%Y-%m-%dT%H:%M:%SZ")
+    except ValueError:
+        raise refuse(f"{read_at!r} is not a UTC time like 2026-01-31T08:30:00Z; pass the time noted before the log was read") from None
+    cursor = f"{memory_commit(memory_repo_root(memory.root), echoed_to)}\n{read_at}\n"
+    replace_file_text(PROJECT.state_dir / PANE_CURSOR_FILE_NAME, cursor)
+    return cursor.rstrip()
 
 
 def pane_log(memory: Memory, since: str) -> list[PaneCommit]:
     """Commits after `since` whose trailer block (git's own parsing, so not a line in the why) names the control plane's channel `control-pane`."""
     repo_root = memory_repo_root(memory.root)
-    try:
-        run_git(repo_root, "rev-parse", "--verify", "--quiet", f"{since}^{{commit}}")
-    except GitFailure:
-        raise refuse(f"unknown revision {since!r} in the memory repo") from None
-    return pane_commits(repo_root, f"{since}..HEAD")
+    return pane_commits(repo_root, f"{memory_commit(repo_root, since)}..HEAD")
 
 
 def pane_commits(repo_root: Path, *log_arguments: str, every_channel: bool = False) -> list[PaneCommit]:
@@ -7214,16 +7849,20 @@ class DoctorRun:
                         f"from the last {STALE_IN_PROGRESS_DAYS} days names it; move it on, or set it blocked or pending"
                     )
 
-    def check_conversations(self, records: list[RecordFile]) -> None:
-        """A conversation folder belongs to a record; a killed write's leftover names the command that clears it; a line of the
+    def check_conversations(self, records: list[RecordFile], modules: list[str]) -> None:
+        """A conversation folder belongs to a record, of any kind that has a history; a killed write's leftover names the command that clears it; a line of the
         record that names a file HEAD does not hold is a warning, not a problem: install needs no problem, and slice 1 has no
         repair for it."""
         root = self.memory.root / CONVERSATIONS_FOLDER
         folders = sorted(path.name for path in root.iterdir() if path.is_dir()) if root.is_dir() else []
-        record_folders = [*self.memory.question_dirs, self.memory.escalations_dir, self.memory.decisions_dir]
+        module_folders = [self.memory.module_dir(module) / kind for module in modules for kind in ("evidence", "actions")]
+        record_folders = [*self.memory.question_dirs, self.memory.escalations_dir, self.memory.decisions_dir, *module_folders]
         record_ids = {path.stem for folder in record_folders if folder.is_dir() for path in folder.glob("*.md")}  # by file name, unparsed: an unreadable record is reported by load, and is still in the memory
+        roadmaps = [self.roadmap_or_none(module) for module in modules if (self.memory.module_dir(module) / ROADMAP_FILE_NAME).exists()]
+        record_ids.update(str(feature.get("id")) for roadmap in roadmaps if roadmap for feature in roadmap.features)
         for record_id in folders:
-            if record_id not in record_ids:
+            may_be_a_feature = None in roadmaps and not any(id_pattern.fullmatch(record_id) for id_pattern in (*TAGGED_RECORD_ID_PATTERNS, MODULE_RECORD_ID))
+            if record_id not in record_ids and not may_be_a_feature:  # a roadmap nobody can read may hold this very feature
                 self.problem(f"{CONVERSATIONS_FOLDER}/{record_id}/ holds conversations of {record_id}, which is not in the memory; restore the record from git history, or move the folder out of the memory")
         try:
             repo_root = memory_repo_root(self.memory.root)
@@ -7245,6 +7884,33 @@ class DoctorRun:
             self.problem(f"{self.memory.relative(record.path)} holds the uncommitted line of a killed conversation write, which names {named}; {clear}")
         for path in state.residuals:
             self.report.warnings.append(f"{record.record_id}'s Conversations line names {path}, which is not in the memory; it is not repaired in slice 1, and a turn found lost reopens D-T-0190")
+
+    def check_bottom_lines(self, questions: list[RecordFile], escalations: list[RecordFile], modules: list[str]) -> None:
+        """Every open record gets its bottom line once: a missing one is a warning, never a problem, so an upgrade's doctor gate still passes."""
+        lacking_questions = [
+            question for question in questions
+            if question.fields.get("status") in OPEN_QUESTION_STATUSES and not has_bottom_line(question.fields.get(BOTTOM_LINE_FIELD))
+        ]
+        for team in sorted({str(question.fields.get("from")) for question in lacking_questions}):
+            team_questions = [question for question in lacking_questions if str(question.fields.get("from")) == team]
+            self.warn_missing(team, NO_BOTTOM_LINE_ASKED, [question.record_id for question in team_questions if not question.fields.get(LEAD_ANSWER_FIELD)])
+            self.warn_missing(team, NO_BOTTOM_LINE_HELD, [question.record_id for question in team_questions if question.fields.get(LEAD_ANSWER_FIELD)])
+        for module in modules:
+            roadmap = self.roadmap_or_none(module)
+            features = [feature for feature in (roadmap.features if roadmap else []) if isinstance(feature, dict)]
+            self.warn_missing(module, NO_BOTTOM_LINE_FEATURES, [
+                str(feature.get("id")) for feature in features
+                if feature.get("status") in OPEN_FEATURE_STATUSES and not has_bottom_line(feature.get(BOTTOM_LINE_FIELD))
+            ])
+        self.warn_missing(None, NO_BOTTOM_LINE_ESCALATIONS, [
+            escalation.record_id for escalation in escalations
+            if escalation.fields.get("status") == OPEN_ESCALATION_STATUS and not has_bottom_line(escalation.fields.get(BOTTOM_LINE_FIELD))
+        ])
+
+    def warn_missing(self, module: str | None, template: str, record_ids: list[str]) -> None:
+        if record_ids:
+            line = template.format(ids=", ".join(sorted(record_ids, key=record_number)), module=module, owner=OWNER_NAME)
+            self.report.warnings.append(f"module {module}: {line}" if module else line)
 
     def run(self) -> None:
         modules = self.memory.modules()
@@ -7271,7 +7937,8 @@ class DoctorRun:
         self.check_inferred_answers()
         self.check_digests()
         self.check_text_history()
-        self.check_conversations([*questions, *escalations, *self.decisions])
+        self.check_conversations([*questions, *escalations, *self.decisions], modules)
+        self.check_bottom_lines(questions, escalations, modules)
 
 
 def git_config_value(repo_root: Path, key: str) -> str | None:
@@ -7587,20 +8254,20 @@ def refuse_old_answer_form(memory: Memory, first: str, second: str | None) -> No
     legacy_key = f"{first}/{second}" if second else None
     new_id = next((question.record_id for question in memory.questions() if legacy_key and legacy_key in as_list(question.fields.get("legacy_ids"))), None)
     found = f" ({legacy_key} is now {new_id})" if new_id else " (the old id is in the question's legacy_ids)"
-    raise refuse(f"{first!r} is not a question id; questions have team ids since STANDARD v{STANDARD_VERSION}{found}. {hint}")
+    raise refuse(f"{first!r} is not a question id; questions have team ids since STANDARD v{MIGRATION_STANDARD_VERSION}{found}. {hint}")
 
 
 def refuse_step(memory: Memory, task_name: str, step_id: str) -> None:
     home = memory.legacy_home(task_name)
     feature_id = memory.legacy_feature(home.module, f"{task_name}/{step_id}") if home else None
     if home and feature_id:
-        raise refuse(f"steps became features in v{STANDARD_VERSION}: {task_name}/{step_id} is {feature_id}. Use: harness feature {home.module} {feature_id} --status …")
-    raise refuse(f"steps became features in modules/<module>/roadmap.json in v{STANDARD_VERSION}. Use: harness feature <module> <feature-id> --status …")
+        raise refuse(f"steps became features in v{MIGRATION_STANDARD_VERSION}: {task_name}/{step_id} is {feature_id}. Use: harness feature {home.module} {feature_id} --status …")
+    raise refuse(f"steps became features in modules/<module>/roadmap.json in v{MIGRATION_STANDARD_VERSION}. Use: harness feature <module> <feature-id> --status …")
 
 
 def refuse_task_command() -> None:
     raise refuse(
-        f"tasks are gone since STANDARD v{STANDARD_VERSION}: an iteration lives in modules/<module>/roadmap.json; add a new iteration or feature directly (STANDARD §3), "
+        f"tasks are gone since STANDARD v{MIGRATION_STANDARD_VERSION}: an iteration lives in modules/<module>/roadmap.json; add a new iteration or feature directly (STANDARD §3), "
         "and harness evidence sets artifact_rev"
     )
 
@@ -7615,7 +8282,7 @@ def parse_bool(raw_value: str) -> bool:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="harness", description=f"Shared agent harness for the {WORKSPACE_ROOT.name} workspace (STANDARD v{STANDARD_VERSION} records in {MEMORY_FOLDER_NAME})")
+    parser = argparse.ArgumentParser(prog="harness", description=f"Shared agent harness for the {WORKSPACE_ROOT.name} workspace (records in {MEMORY_FOLDER_NAME}; {Memory.current().standard_label()})")
     commands = parser.add_subparsers(dest="command", required=True)
     why_option = argparse.ArgumentParser(add_help=False)
     why_option.add_argument("--why", help="1-2 sentences: why this record, and in what scope; stored as `why` and used as the memory commit message body")
@@ -7623,6 +8290,8 @@ def build_parser() -> argparse.ArgumentParser:
     record_options.add_argument("--source", help="where it came from: chat and date, meeting timestamp, file, PR")
     record_options.add_argument("--provenance", choices=PROVENANCES)
     record_options.add_argument("--meeting", help=f"optional: the meeting moment this record comes from, {MEETING_FORMAT}")
+    bottom_line_option = argparse.ArgumentParser(add_help=False)
+    bottom_line_option.add_argument("--bottom-line", help=BOTTOM_LINE_HELP)
 
     status_cmd = commands.add_parser("status", help="print a module's view: roadmap, open questions, outbox, decisions, actions")
     status_cmd.add_argument("module")
@@ -7637,7 +8306,7 @@ def build_parser() -> argparse.ArgumentParser:
     handoff_cmd = commands.add_parser("handoff", help="print the module view and the progress-block reminder; writes nothing")
     handoff_cmd.add_argument("module")
 
-    decide_cmd = commands.add_parser("decide", parents=[record_options], help="write decisions/D-….md and its INDEX row")
+    decide_cmd = commands.add_parser("decide", parents=[record_options, bottom_line_option], help="write decisions/D-….md and its INDEX row")
     decide_cmd.add_argument("modules", help="module, or comma-separated modules")
     decide_cmd.add_argument("--statement", required=True, help="the Decision section, 1-2 sentences")
     decide_cmd.add_argument("--decided-by", required=True, help=DECIDED_BY_HELP)
@@ -7656,7 +8325,7 @@ def build_parser() -> argparse.ArgumentParser:
     decide_cmd.add_argument("--revokes", help="comma-separated decision ids this one revokes")
     decide_cmd.add_argument("--revisit-when", help="required with --category risk-accepted")
 
-    recategorise_cmd = commands.add_parser("recategorise", parents=[why_option], help="set a decision's category: a new decision by the same author, same text, superseding the old one")
+    recategorise_cmd = commands.add_parser("recategorise", parents=[why_option, bottom_line_option], help="set a decision's category: a new decision by the same author, same text, superseding the old one")
     recategorise_cmd.add_argument("decision", help="the D-… whose category changes")
     recategorise_cmd.add_argument("--category", required=True, help=f"the new category: one of {', '.join(CATEGORIES)}")
     recategorise_cmd.add_argument(
@@ -7665,12 +8334,12 @@ def build_parser() -> argparse.ArgumentParser:
         "for a D-P, comma-separated, both that D-T and the person's own D-P so tagged",
     )
 
-    ask_cmd = commands.add_parser("ask", parents=[record_options], help="write inbox/helm/Q-<team>-nnnn.md; the CLI assigns the id")
+    ask_cmd = commands.add_parser("ask", parents=[record_options, bottom_line_option], help="write inbox/helm/Q-<team>-nnnn.md; the CLI assigns the id")
     ask_cmd.add_argument("module")
     ask_cmd.add_argument(
         "question_id",
         nargs="?",
-        help="an existing question of this team; with the same --question text: revise priority, category, links, tags, the recommendation or the brief; "
+        help="an existing question of this team; with the same --question text: revise priority, category, links, tags, the recommendation, the brief or the bottom line; "
         "new text or title needs --reword, an answered question --reopen",
     )
     ask_cmd.add_argument("--question", required=True)
@@ -7679,7 +8348,7 @@ def build_parser() -> argparse.ArgumentParser:
     ask_cmd.add_argument("--to", choices=QUESTION_DESTINATIONS, help="default architecture")
     ask_cmd.add_argument("--kind", choices=QUESTION_KINDS, help=f"default decision; {AUTHORIZATION_KIND} (permission for an external action, a live cutover) is never answered from the owner's precedent")
     ask_cmd.add_argument("--scope", help=f"one of {', '.join(SCOPES)}; default module")
-    ask_cmd.add_argument("--tags", help=f"comma-separated; zone:<slug> marks a forbidden zone; {OWNER_ONLY_TAG} (a STANDARD, settings.json or CLAUDE.md change, a live cutover) and {TASTE_TAG} keep the question for the owner; {PRECEDENT_OK_TAG} (with --why) marks a question that only cites such a subject")
+    ask_cmd.add_argument("--tags", help=f"comma-separated; zone:<slug> marks a forbidden zone; {OWNER_ONLY_TAG} (a STANDARD, settings.json or CLAUDE.md change, a live cutover) marks a subject the owner settles and holds a default; {TASTE_TAG} keeps the question for the owner; {PRECEDENT_OK_TAG} (with --why) marks a question that only cites such a subject")
     ask_cmd.add_argument("--title")
     ask_cmd.add_argument("--blocks", help="comma-separated features or iterations this question blocks (blocking: true)")
     ask_cmd.add_argument("--feature", help="comma-separated related features or iterations it does not block")
@@ -7712,7 +8381,7 @@ def build_parser() -> argparse.ArgumentParser:
     qa_cmd.add_argument("module")
     qa_cmd.add_argument("record_id", help="Q-… for an answered file, the old D-… for a corrected one")
 
-    escalate_cmd = commands.add_parser("escalate", parents=[record_options], help="write escalations/E-nnnn.md and the team's escalated note")
+    escalate_cmd = commands.add_parser("escalate", parents=[record_options, bottom_line_option], help="write escalations/E-nnnn.md and the team's escalated note")
     escalate_cmd.add_argument("modules")
     escalate_cmd.add_argument("--question", required=True)
     escalate_cmd.add_argument("--reason", required=True, help="forbidden-zone:<slug>, criterion:<flag> or adviser-conflict")
@@ -7723,7 +8392,7 @@ def build_parser() -> argparse.ArgumentParser:
     escalate_cmd.add_argument("--desk", choices=("architecture", "product"), default="architecture")
     escalate_cmd.add_argument("--blocking", help="comma-separated waiting teams; default the modules")
 
-    act_cmd = commands.add_parser("act", parents=[record_options], help="write modules/<m>/actions/A-….md; an outcome is a new record with outcome_of")
+    act_cmd = commands.add_parser("act", parents=[record_options, bottom_line_option], help="write modules/<m>/actions/A-….md; an outcome is a new record with outcome_of")
     act_cmd.add_argument("module")
     act_cmd.add_argument("--id", help="the action this record is the outcome of")
     act_cmd.add_argument("--kind")
@@ -7731,7 +8400,7 @@ def build_parser() -> argparse.ArgumentParser:
     act_cmd.add_argument("--status", choices=ACTION_STATUSES, required=True)
     act_cmd.add_argument("--receipt")
 
-    evidence_cmd = commands.add_parser("evidence", parents=[record_options], help="write modules/<m>/evidence/EV-….md and set artifact_rev on matching items")
+    evidence_cmd = commands.add_parser("evidence", parents=[record_options, bottom_line_option], help="write modules/<m>/evidence/EV-….md and set artifact_rev on matching items")
     evidence_cmd.add_argument("module")
     evidence_cmd.add_argument("--criterion", required=True)
     evidence_cmd.add_argument("--checker", required=True)
@@ -7740,7 +8409,7 @@ def build_parser() -> argparse.ArgumentParser:
     evidence_cmd.add_argument("--ref")
     evidence_cmd.add_argument("--feature", help="comma-separated feature ids")
 
-    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options], help="change a feature's status, priority, passes_review, labels, severity or brief in roadmap.json, or add a new feature (--add)")
+    feature_cmd = commands.add_parser("feature", parents=[why_option, no_envelope_options, bottom_line_option], help="change a feature's status, priority, passes_review, labels, severity, brief or bottom line in roadmap.json, or add a new feature (--add)")
     feature_cmd.add_argument("module")
     feature_cmd.add_argument("feature_id", help=f"the feature; with --add, a new <PREFIX>-nnn or {NEXT_FEATURE} for the module's next one")
     feature_cmd.add_argument("--status", choices=FEATURE_STATUSES)
@@ -7751,8 +8420,8 @@ def build_parser() -> argparse.ArgumentParser:
     feature_cmd.add_argument("--title", help="the feature title; on an existing feature it needs --decision")
     feature_cmd.add_argument("--depends-on", help="comma-separated feature ids that exist in the module, closing no cycle; on an existing feature it replaces the list (\"\" clears it) and needs --decision")
     feature_cmd.add_argument("--parallel-with", help="comma-separated feature ids that exist in the module; on an existing feature it replaces the list (\"\" clears it) and needs --decision")
-    feature_cmd.add_argument("--decision", help="on an existing feature, with --depends-on, --parallel-with, --title, --iteration, --acceptance, --remove-acceptance or --status (needs an active D-T decided by the owner), or alone to add the ref: the live decision that names the change: its title or Decision section holds the feature id as a whole id, in upper case, or in the slash shorthand PROJ-002/004 (STANDARD §6.10); it joins decision_refs")
-    feature_cmd.add_argument("--remove-acceptance", action="append", default=[], help="repeatable: an AC id of this existing feature; needs --decision; its iteration's copy and its evidence stay")
+    feature_cmd.add_argument("--decision", help="on an existing feature, with --depends-on, --parallel-with, --title, --iteration, --acceptance, --remove-acceptance or --status, or alone to add the ref: the live decision that names the change: its title or Decision section holds the feature id as a whole id, in upper case, or in the slash shorthand PROJ-002/004 (STANDARD §6.10); it joins decision_refs. --status needs an active D-T decided by the owner; --acceptance and --remove-acceptance take that, or a live decision by Helm that names each id and cites the owner's agreement in --precedents")
+    feature_cmd.add_argument("--remove-acceptance", action="append", default=[], help="repeatable: an AC id of this existing feature; needs --decision, the owner's D-T or Helm's on a feature the owner has agreed; its iteration's copy and its evidence stay")
     feature_cmd.add_argument("--acceptance", action="append", default=[], help=f"repeatable: {ACCEPTANCE_ITEM_FORM}; with --add, repeated word for word from its iteration; on an existing feature, with --decision, an item of that feature only")
     feature_cmd.add_argument("--decision-refs", help="with --add: comma-separated decision ids")
     feature_cmd.add_argument("--legacy-ids", help="with --add: comma-separated other names, for example the plan name <plan>/<step>")
@@ -7786,7 +8455,7 @@ def build_parser() -> argparse.ArgumentParser:
     brief_cmd.add_argument("--topic", help="comma-separated words; only matching records are included")
 
     for retired in ("step", "task"):
-        retired_cmd = commands.add_parser(retired, help=f"retired in v{STANDARD_VERSION}; prints the new command")
+        retired_cmd = commands.add_parser(retired, help=f"retired in v{MIGRATION_STANDARD_VERSION}; prints the new command")
         retired_cmd.add_argument("rest", nargs=argparse.REMAINDER)
 
     related_cmd = commands.add_parser("related-questions", help="list open questions a claim, decision or evidence may answer, or sweep the last N days; writes nothing")
@@ -7808,19 +8477,24 @@ def build_parser() -> argparse.ArgumentParser:
         "--date",
         help="the digest day, YYYY-MM-DD, today or earlier; default today (local date). A rebuild of a past day refreshes it to the current records and keeps its verdicts",
     )
+    digest_build_cmd.add_argument("--bottom-line", help=f"the day's Summary, {BOTTOM_LINE_RULE.form}; a rebuild without it keeps the one the file holds")
+    digest_show_cmd = digest_actions.add_parser("show", help="print one day's digest as the Control Plane shows it; writes nothing")
+    digest_show_cmd.add_argument("--date", help="the digest day, YYYY-MM-DD, today or earlier; default today (local date)")
+    digest_show_cmd.add_argument("--json", action="store_true", help="print the whole day view as one JSON object")
 
-    verdict_cmd = commands.add_parser("verdict", parents=[why_option], help="write the owner's verdict on a pending-review decision into its digest row and apply it (STANDARD §7)")
+    verdict_cmd = commands.add_parser("verdict", parents=[why_option, bottom_line_option], help="write the owner's verdict on a pending-review decision into its digest row and apply it (STANDARD §7)")
     verdict_cmd.add_argument("decision", help="the pending-review D-… a digest lists with an empty Verdict cell")
-    verdict_cmd.add_argument("words", nargs="+", metavar="verdict", help=f"{VERDICT_FORMS}; the text of no or clarify becomes the owner's new D-T")
+    verdict_cmd.add_argument("words", nargs="+", metavar="verdict", help=f"{VERDICT_FORMS}; the text of no or clarify becomes the owner's new D-T, and --bottom-line is required for it; ok writes no new decision and refuses --bottom-line")
     verdict_cmd.add_argument("--source", required=True, help="where the owner gave the verdict: chat and date; it reaches the new D-T and the commit")
     verdict_cmd.add_argument("--category", choices=CATEGORIES, help="no or clarify on a decision without a category only: the new D-T's category")
     verdict_cmd.add_argument("--revisit-when", help="no or clarify on a risk-accepted decision without revisit_when only: the new D-T's revisit_when")
 
-    owner_cmd = commands.add_parser("owner", help="the owner's own answer, verdict, chat turn or status change from the control plane; refused without HARNESS_OWNER_PROOF made with the key")
+    owner_cmd = commands.add_parser("owner", help="the owner's own answer, verdict, chat turn, status change or comment from the control plane; refused without HARNESS_OWNER_PROOF made with the key")
     owner_actions = owner_cmd.add_subparsers(dest="owner_action", required=True)
-    owner_flags = argparse.ArgumentParser(add_help=False)
+    owner_json = argparse.ArgumentParser(add_help=False)
+    owner_json.add_argument("--json", action="store_true", help="print one JSON object (status, records, commits, released, answered, echo, reason, preview, current_status, refusal)")
+    owner_flags = argparse.ArgumentParser(add_help=False, parents=[owner_json])  # a parent is copied when its child is made: fill it first
     owner_flags.add_argument("--dry-run", action="store_true", help="check everything and print what would be written; writes nothing")
-    owner_flags.add_argument("--json", action="store_true", help="print one JSON object (status, records, commits, released, answered, echo, reason, preview, current_status, refusal)")
     owner_options = argparse.ArgumentParser(add_help=False, parents=[owner_flags])
     owner_options.add_argument("--rec-tag", required=True, help="the rec:<8 hex> tag the page showed; refused when the bound text changed since")
     owner_options.add_argument("--words", default="", help=f"the owner's own words, at most {MAX_OWNER_WORDS} characters; none for approve and ok")
@@ -7843,11 +8517,28 @@ def build_parser() -> argparse.ArgumentParser:
     owner_status_cmd.add_argument("--to", dest="to_status", required=True, help=f"the new status: {', '.join(FEATURE_STATUSES)}")
     owner_status_cmd.add_argument("--from", dest="from_status", required=True, help="the status the page showed; refused when the feature's status is no longer this one")
 
+    owner_comment_cmd = owner_actions.add_parser(COMMENT_KIND, parents=[owner_json], help="add the owner's comment to a record's history, one commit; it decides nothing")
+    owner_comment_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
+    owner_comment_cmd.add_argument("--turn-id", required=True, help="32 lowercase hex characters, the entry's id; one already in the history in HEAD is reported written, with no new commit")
+    owner_comment_cmd.add_argument("--text", required=True, help=f"the owner's own words, at most {MAX_COMMENT_CHARACTERS} characters; line breaks are kept")
+
     converse_clear_cmd = commands.add_parser(CLEAR_COMMAND, help="clear what a killed owner converse left of a conversation write in the working tree of the memory, as harness doctor names it; commits nothing")
     converse_clear_cmd.add_argument("record", help="the Q-<team>-nnnn, E-nnnn or D-… whose conversation write was killed")
 
-    pane_log_cmd = commands.add_parser("pane-log", help="list the control-plane commits after a revision of the memory repo; writes nothing")
-    pane_log_cmd.add_argument("--since", required=True, help="a git revision of the memory repo; commits after it are listed")
+    thread_cmd = commands.add_parser(THREAD_COMMAND, help="a record's history: its comments, a feature's status changes and the owner's chats with it")
+    thread_actions = thread_cmd.add_subparsers(dest="thread_action", required=True)
+    thread_add_cmd = thread_actions.add_parser(THREAD_ADD, help="add one comment to a record's history, one commit; a comment decides nothing")
+    thread_add_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
+    thread_add_cmd.add_argument("--text", required=True, help=f"the comment, at most {MAX_COMMENT_CHARACTERS} characters; line breaks are kept")
+    thread_show_cmd = thread_actions.add_parser(THREAD_SHOW, help=f"print a record's history, the newest {PAGE_SIZE} entries, oldest first; writes nothing")
+    thread_show_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
+    thread_show_cmd.add_argument("--page", type=int, default=1, help=f"2 for the {PAGE_SIZE} entries before the newest page, and so on")
+    thread_show_cmd.add_argument("--json", action="store_true", help="print the page as one JSON object (record_id, total, entries, older)")
+
+    pane_log_cmd = commands.add_parser("pane-log", help="list the control-plane commits after a revision of the memory repo, or save how far Helm has echoed them")
+    pane_log_action = pane_log_cmd.add_mutually_exclusive_group(required=True)
+    pane_log_action.add_argument("--since", help="a git revision of the memory repo; commits after it are listed; writes nothing")
+    pane_log_action.add_argument("--advance-cursor", nargs=2, metavar=("COMMIT", "UTC_TIME"), help="Helm's, after the echo: save the commit and UTC time noted before the log was read")
     pane_log_cmd.add_argument("--json", action="store_true")
 
     rectag_cmd = commands.add_parser("rectag", help="print the rec-tag-v1 tag of a record's own section (Q: What the team would do, E: Recommendation, D: Decision); writes nothing")
@@ -7872,7 +8563,7 @@ def decided_change_request(args: argparse.Namespace, cli_change: FeatureChange) 
     if cli_change.names_a_change():
         raise refuse(
             "one change at a time: --decision goes with --depends-on, --parallel-with or --title, with --iteration, --acceptance, --remove-acceptance or --status, or alone to add the decision ref; "
-            "change priority, passes_review, labels, severity or brief in a separate call"
+            "change priority, passes_review, labels, severity, brief or bottom line in a separate call"
         )
     refuse_repeated_ids("--depends-on", depends_on or [])
     refuse_repeated_ids("--parallel-with", parallel_with or [])
@@ -7901,6 +8592,7 @@ def new_feature_request(args: argparse.Namespace) -> NewFeature:
     return NewFeature(
         iteration=args.iteration, title=args.title, priority=args.priority, depends_on=depends_on, parallel_with=parallel_with, acceptance=args.acceptance,
         decision_refs=comma_list(args.decision_refs), legacy_ids=comma_list(args.legacy_ids), labels=args.label, severity=args.severity, brief=args.brief,
+        bottom_line=args.bottom_line,
     )
 
 
@@ -7965,6 +8657,7 @@ def main(argv: list[str]) -> int:
     if command in NO_ENVELOPE_COMMANDS and args.meeting is not None:
         raise refuse(f"{command} writes no record envelope, so it takes no --meeting (STANDARD §5); name the meeting in --source or --why instead")
     require_meeting(getattr(args, "meeting", None))
+    refuse_or_fold_bottom_line(args)
     if command == "step":
         refuse_step(memory, *[*args.rest, "", ""][:2])
     elif command == "task":
@@ -8021,7 +8714,7 @@ def main(argv: list[str]) -> int:
         else:
             refuse_add_only_options(args)
             cli_change = FeatureChange(
-                status=None if args.decision else args.status, priority=args.priority, passes_review=args.passes_review, add_labels=args.label, remove_labels=args.remove_label, severity=args.severity, brief=args.brief,
+                status=None if args.decision else args.status, priority=args.priority, passes_review=args.passes_review, add_labels=args.label, remove_labels=args.remove_label, severity=args.severity, brief=args.brief, bottom_line=args.bottom_line,
             )
             decided = decided_change_request(args, cli_change)
             if decided:
@@ -8039,6 +8732,8 @@ def main(argv: list[str]) -> int:
         print(write_record(memory, lambda: build_claim(memory, module, args)).printed)
     elif command == "related-questions":
         print(run_related_questions(memory, args))
+    elif command == "digest" and args.digest_action == "show":
+        print(run_digest_show(memory, args))
     elif command == "digest":
         day = digest_day(args.date)
         print(write_record(memory, lambda: build_digest(memory, day, args)).printed)
@@ -8046,8 +8741,10 @@ def main(argv: list[str]) -> int:
         print(write_record(memory, lambda: build_verdict(memory, args.decision, args.words, args)).printed)
     elif command == CLEAR_COMMAND:
         return run_converse_clear(memory, args.record)
+    elif command == THREAD_COMMAND:
+        print(run_thread(memory, args))
     elif command == "pane-log":
-        print(render_pane_log(args.since, pane_log(memory, args.since), args.json))
+        print(advance_pane_cursor(memory, *args.advance_cursor) if args.advance_cursor else render_pane_log(args.since, pane_log(memory, args.since), args.json))
     elif command == "rectag":
         print(tag_of_record(tagged_record(memory, args.record)).tag)
     elif command == "doctor":
