@@ -14,10 +14,7 @@ from pathlib import Path
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = HARNESS_ROOT.parent
 MEMORY_ROOT_ENV = "HARNESS_MEMORY_ROOT"
-GENERIC_MEMORY_FOLDER_NAME = "helm-memory"
-GENERIC_OWNER = "human:owner"
 CONTROL_FOLDER = ".harness"
-PROJECT_FILE_PARTS = (CONTROL_FOLDER, "project.json")
 SETTINGS_MODULE_FILE = "project_settings.py"
 SETTINGS_MODULE_DIRS = (HARNESS_ROOT / "hooks", WORKSPACE_ROOT / ".claude" / "hooks")
 SETTINGS_MODULE_NAME = "helm_project_settings"
@@ -60,8 +57,8 @@ def load_hook_module(file_name: str, module_name: str) -> object | None:
 
 def project_identity() -> ProjectIdentity:
     """Read from this copy's own project (WORKSPACE_ROOT), never from an env var, so the owner cannot be steered."""
-    generic = ProjectIdentity(owner=GENERIC_OWNER, memory_folder=GENERIC_MEMORY_FOLDER_NAME)
-    project_file = WORKSPACE_ROOT.joinpath(*PROJECT_FILE_PARTS)
+    generic = ProjectIdentity(owner="human:owner", memory_folder="helm-memory")
+    project_file = WORKSPACE_ROOT / CONTROL_FOLDER / "project.json"
     has_project_file = os.path.lexists(project_file)
     if not has_project_file and not os.path.lexists(WORKSPACE_ROOT / CONTROL_FOLDER):
         return generic
@@ -85,7 +82,6 @@ def project_identity() -> ProjectIdentity:
 PROJECT = project_identity()
 MEMORY_FOLDER_NAME = PROJECT.memory_folder
 # The hooks read the same variables in the same order, so one variable points both at a dry-run clone.
-MEMORY_DIR_ENV = MEMORY_ROOT_ENV
 MEMORY_ENV_NAMES = (MEMORY_ROOT_ENV, PROJECT.memory_env_fallback) if PROJECT.memory_env_fallback else (MEMORY_ROOT_ENV,)
 OWNER_AUTHOR_PREFIX = "human:"
 # The one person who decides as owner, and the product deciders the project names (both project settings).

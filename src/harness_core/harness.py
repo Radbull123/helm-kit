@@ -57,15 +57,10 @@ from harness_core.memory.git import (
     uncommitted_paths,
 )
 from harness_core.memory.models import (
-    CHECKLIST_ACTION,
-    COMMENT_KIND,
-    CONVERSATION_KIND,
     PANE_COMMIT_LABEL,
-    PANE_STEP_KINDS,
     REC_TAG_HEX_LENGTH,
     REC_TAG_NONE,
     REC_TAG_PATTERN,
-    STATUS_ACTION,
     CommitOutOfTime,
     CommitRefused,
     FileChange,
@@ -73,6 +68,7 @@ from harness_core.memory.models import (
     GitNotFound,
     GitTimeout,
     PaneCommit,
+    PaneStep,
     RecordFile,
     is_pane_commit,
 )
@@ -109,8 +105,8 @@ from harness_core.project import (
     CONTROL_FOLDER,
     DECIDING_PEOPLE,
     HARNESS_ROOT,
-    MEMORY_DIR_ENV,
     MEMORY_FOLDER_NAME,
+    MEMORY_ROOT_ENV,
     OWNER,
     OWNER_AUTHOR_PREFIX,
     OWNER_KEY_NAME,
@@ -135,7 +131,6 @@ from harness_core.text import (
     as_list,
     comma_list,
     fitted_short_text,
-    folded,
     one_line,
     refuse,
     short_text_problem,
@@ -415,6 +410,9 @@ MAX_OWNER_WORDS = 2000
 OWNER_EXIT_CODES = {"written": 0, "preview": 0, "refused": 1, "stopped": COMMIT_REFUSED_EXIT_CODE}
 REFUSED_PREFIX = "refused: "
 CONVERSE_ACTION = "converse"
+STATUS_ACTION = PaneStep.STATUS.value
+COMMENT_KIND = PaneStep.COMMENT.value
+CHECKLIST_ACTION = PaneStep.CHECKLIST.value
 STATUS_RECORD_LABEL = "{feature_id} status"
 STATUS_MOVE = "{from_status} → {to_status}"
 STATUS_REASON = "{owner}'s status change in the control plane (STANDARD section 6.10)."
@@ -483,6 +481,7 @@ INDEX_LOCK_POLL_SECONDS = 0.1
 INDEX_LOCKED = "the memory's git index is locked by another write; {again} in a minute"
 # Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
 DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
+PANE_STEP_KINDS = {step.value: step.value for step in PaneStep} | {PaneStep.ANSWER.value: "partial"}
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
 CLAIM_WORDS = "claimed"
 UNKNOWN_PANE_KIND = "pane commit"
@@ -677,7 +676,7 @@ def owner_words_decision(args: argparse.Namespace, session_id: str, stale_id_hin
         typed_line = typed_line_of_session(args.statement, session_id)
     except Refusal as refusal:
         raise not_recorded(str(refusal)) from None
-    statement = folded(args.statement)
+    statement = one_line(args.statement)
     made = {
         "statement": statement,
         "source": f"lead chat, relayed; {typed_line}",
@@ -1202,7 +1201,7 @@ def refuse_or_fold_bottom_line(args: argparse.Namespace) -> None:
     if problem:
         raise refuse(problem)
     if args.bottom_line is not None:
-        args.bottom_line = folded(args.bottom_line)
+        args.bottom_line = one_line(args.bottom_line)
 
 
 def author_provenance(author: str, requested: str | None) -> str:
@@ -4586,13 +4585,13 @@ def owner_record_rows(memory: Memory, day: date) -> list[OwnerRecordRow]:
             commit.sha[:SHORT_SHA_LENGTH] or EMPTY_TABLE_CELL,
         ))
     pane_rows = pane_write_rows(memory, repo_root, start, day, listed_commits) if repo_root else []
-    covered_ids.update(row.record_id for row in pane_rows if row.kind not in (PANE_STEP_KINDS["claim"], CONVERSATION_KIND, COMMENT_KIND) and row.channel == PANE_CHANNEL)
+    covered_ids.update(row.record_id for row in pane_rows if row.kind not in (PaneStep.CLAIM, PaneStep.CONVERSATION, PaneStep.COMMENT) and row.channel == PANE_CHANNEL)
     return [*rows, *(row for row in pane_rows if not is_folded_claim(row, covered_ids))]
 
 
 def is_folded_claim(row: OwnerRecordRow, covered_ids: set[str]) -> bool:
     """A real pane claim whose question another row already shows is part of that click; a flagged one always shows."""
-    return row.kind == PANE_STEP_KINDS["claim"] and row.channel == PANE_CHANNEL and row.record_id in covered_ids
+    return row.kind == PaneStep.CLAIM and row.channel == PANE_CHANNEL and row.record_id in covered_ids
 
 
 def owner_words_cell(words: str) -> str:
@@ -4626,7 +4625,7 @@ def pane_write_rows(memory: Memory, repo_root: Path, start: date, day: date, lis
             continue
         label = PANE_COMMIT_LABEL.match(commit.subject)
         record_id, kind = (label.group(1), PANE_STEP_KINDS[label.group(2)]) if label else (commit.sha[:SHORT_SHA_LENGTH], UNKNOWN_PANE_KIND)
-        if commit.is_pane_write and kind == CONVERSATION_KIND:
+        if commit.is_pane_write and kind == PaneStep.CONVERSATION:
             conversation = (conversation_file_of(memory, repo_root, commit), datetime.fromisoformat(commit.committed_at).astimezone(UTC).date().isoformat())
             turns_by_conversation.setdefault(conversation, []).append(commit)
         elif commit.is_pane_write:
@@ -4645,7 +4644,7 @@ def conversation_row(repo_root: Path, conversation_file: str, turns: list[PaneCo
         committed = run_git(repo_root, "show", f"{last_turn.sha}:{conversation_file}")
         title = str(parse_record_text(Path(conversation_file), committed).fields.get("title") or record_id)
     words = owner_words_cell(CONVERSATION_ROW_WORDS.format(turns=len(turns), title=title))
-    return OwnerRecordRow(table_cell(record_id), CONVERSATION_KIND, PANE_CHANNEL, words, last_turn.sha[:SHORT_SHA_LENGTH])
+    return OwnerRecordRow(table_cell(record_id), PaneStep.CONVERSATION, PANE_CHANNEL, words, last_turn.sha[:SHORT_SHA_LENGTH])
 
 
 def conversation_file_of(memory: Memory, repo_root: Path, commit: PaneCommit) -> str:
@@ -4659,9 +4658,9 @@ def conversation_file_of(memory: Memory, repo_root: Path, commit: PaneCommit) ->
 def pane_write_words(memory: Memory, repo_root: Path, commit: PaneCommit, kind: str) -> str:
     if kind == PANE_STEP_KINDS["answer"]:
         return partial_words(memory, repo_root, commit)
-    if kind == PANE_STEP_KINDS["verdict"]:
+    if kind == PaneStep.VERDICT:
         return OK_VERDICT
-    if kind == PANE_STEP_KINDS["claim"]:
+    if kind == PaneStep.CLAIM:
         return CLAIM_WORDS
     return commit.subject
 
@@ -6618,7 +6617,7 @@ class DoctorRun:
                 self.problem(f"{relative}: id {record.fields['id']} does not match the file name", module)
             owner = module or record.fields.get("from")
             if FIXTURE_TAG in normalised_tags(record.fields):
-                self.problem(f"{relative} is tagged {FIXTURE_TAG}: fixture records never live in this memory (remove it, or point {MEMORY_DIR_ENV} at the clone)", owner)
+                self.problem(f"{relative} is tagged {FIXTURE_TAG}: fixture records never live in this memory (remove it, or point {MEMORY_ROOT_ENV} at the clone)", owner)
             if record_number(path.stem) in FIXTURE_NUMBERS:
                 self.problem(f"{relative} has an id in the reserved fixture range {FIXTURE_RANGE_TEXT}: fixture records never live in this memory", owner)
             records.append(record)
@@ -7598,7 +7597,7 @@ def doctor() -> DoctorReport:
     report = DoctorReport()
     memory = Memory.current()
     if not memory.root.is_dir():
-        report.problems.append(f"memory repo {memory.root} not found (set {MEMORY_DIR_ENV} to use another)")
+        report.problems.append(f"memory repo {memory.root} not found (set {MEMORY_ROOT_ENV} to use another)")
         return report
     DoctorRun(memory, report).run()
     if codex_adapter_checked():
