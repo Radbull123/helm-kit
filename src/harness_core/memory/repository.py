@@ -12,10 +12,11 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, suppress
 from contextvars import ContextVar
-from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, InstanceOf
 
 from harness_core.memory.frontmatter import parse_frontmatter
 from harness_core.memory.git import (
@@ -37,7 +38,6 @@ from harness_core.memory.models import (
     GitFailure,
     GitNotFound,
     GitTimeout,
-    LegacyHome,
     PaneCommit,
     RecordFile,
 )
@@ -69,7 +69,7 @@ def parse_record_text(path: Path, text: str) -> RecordFile:
         header, separator, body = text[len("---\n"):].partition("---\n")
     if not separator:
         raise ValueError(f"{path.name} has no closing frontmatter line")
-    return RecordFile(path, parse_frontmatter(header), body)
+    return RecordFile(path=path, fields=parse_frontmatter(header), body=body)
 
 
 def read_record(path: Path) -> RecordFile:
@@ -265,23 +265,18 @@ def acceptance_ids(acceptance: list[str] | None) -> list[str]:
     return [match.group(1) for item in acceptance or [] if (match := re.match(r"([^\s:]+):", item))]
 
 
-class ProposedItem(TypedDict):
-    """A checklist item that waits for the owner's answer, and the question that asks."""
-
-    item: str
-    question: str
-
-
 def proposed_items(feature: dict, question_id: str | None = None) -> list[str]:
     """The items that wait on a feature: all of them, or those one question proposes."""
-    entries: list[ProposedItem] = feature.get(PROPOSED_FIELD) or []
-    return [entry["item"] for entry in entries if question_id in (None, entry["question"])]
+    return [entry["item"] for entry in feature.get(PROPOSED_FIELD) or [] if question_id in (None, entry["question"])]
 
 
-@dataclass
-class Roadmap:
+class Roadmap(BaseModel):
+    """A module's roadmap.json. A write changes `data` in place, so the model keeps the very dict it is given."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     path: Path
-    data: dict
+    data: InstanceOf[dict]
 
     @cached_property
     def commits_touching(self) -> list[PaneCommit]:
@@ -407,7 +402,7 @@ class Memory:
             raise refuse(f"{self.relative(path)} is not valid JSON ({failure}); fix it by hand first") from None
         if not isinstance(data, dict):
             raise refuse(f"{self.relative(path)} is not a JSON object; fix it by hand first")
-        return Roadmap(path, data)
+        return Roadmap(path=path, data=data)
 
     def records_in(self, folder: Path, prefix: str = "") -> list[RecordFile]:
         if not folder.is_dir():
@@ -467,16 +462,17 @@ class Memory:
         domain = self.module_dir(module) / "domain"
         return sorted(path for path in domain.glob("*.md") if path.name != "INDEX.md") if domain.is_dir() else []
 
-    def legacy_home(self, old_name: str) -> LegacyHome | None:
+    def legacy_home(self, old_name: str) -> str | None:
+        """The module an old task's records live in since the v1.0 migration."""
         for module in self.modules():
             with suppress(SystemExit):
                 roadmap = self.roadmap(module)
                 for iteration in roadmap.iterations:
                     if old_name in (iteration.get("legacy_ids") or []):
-                        return LegacyHome(module, iteration.get("id"))
+                        return module
                 for item in [*roadmap.iterations, *roadmap.features]:
                     if any(str(legacy).startswith(f"{old_name}/") for legacy in item.get("legacy_ids") or []):
-                        return LegacyHome(module, item.get("iteration") or item.get("id"))
+                        return module
         return None
 
     def legacy_feature(self, module: str, legacy_id: str) -> str | None:

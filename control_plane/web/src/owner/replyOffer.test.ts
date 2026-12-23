@@ -68,7 +68,7 @@ test.each<[string, ReplyTargetReply, ReplyChoice, string, CliResult, readonly (r
   ['answers where the team recommends nothing', target({ recommends: false }), 'answer', WORDS, previewed(`${WORDS} ${ANSWERS_IT}`), [['Your answer', WORDS]]],
   ['finishes an option saved under an escalation', OWNER_QUESTION, 'answer', 'B', previewed(`B ${SAVED_BEFORE}: B. Send them by post.`), [['Your answer', 'B. Send them by post.']]],
   ['finishes words saved under an escalation', OWNER_QUESTION, 'answer', WORDS, previewed(`${WORDS} ${SAVED_BEFORE}`), [['Your answer', WORDS]]],
-  ['finishes saved words that quote an earlier answer', OWNER_QUESTION, 'answer', QUOTES_AN_ANSWER, previewed(`${QUOTES_AN_ANSWER} ${SAVED_BEFORE}`), [['Your answer', QUOTES_AN_ANSWER]]],
+  ['finishes an approval saved under an escalation', OWNER_QUESTION, 'approve', '', previewed(`ok ${SAVED_BEFORE}: Send them by courier.`), [['Your answer', 'Send them by courier.']]],
   ['leaves a note', OWNER_QUESTION, 'partial', WORDS, previewed(''), [ASKED, ['Your note; the question stays open', WORDS]]],
   ['agrees to a held default', HELD_DEFAULT, 'ok', '', previewed('ok', { released: ['Q-billing-9105'] }), [HELD, ['Your verdict', 'Yes, as it stands'], ['Releases', 'Q-billing-9105']]],
   ['rejects', HELD_DEFAULT, 'no', WORDS, previewed(WORDS, { answered: ['Q-billing-9105'] }), [HELD, ['Your words replace it', WORDS], ['Answers', 'Q-billing-9105']]],

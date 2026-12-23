@@ -68,7 +68,7 @@ function withValue(rows: readonly ConfirmRow[]): readonly ConfirmRow[] {
 }
 
 // An answer's statement as the CLI words it: what he said, then the tag of the text he answered and, for an approval or an option's letter, its words.
-const ANSWER_STATEMENT = /^(.*?) → answers .*?\(rec:[0-9a-f]{8}\)(?:: (.*))?$/s;
+const ANSWER_STATEMENT = /^.*? → answers .*?\(rec:[0-9a-f]{8}\)(?:: (.*))?$/s;
 
 /** What the owner decides on, what he says to it, and the other records that settles. Words of his own are shown whole, whatever they
  * quote; a single letter is shown as the option it names, whose text the CLI writes after the tag. An answer's statement without the
@@ -80,7 +80,7 @@ export function shownRows(target: ReplyTargetReply, choice: ReplyChoice, words: 
   const saved = isVerdictChoice(choice) || statement.includes(`(${target.rec_tag})`) ? null : ANSWER_STATEMENT.exec(statement);
   return withValue([
     { name: 'You decide on', value: target.recommends && !saved ? target.bound_text : '' },
-    { name: ANSWER_ROW_NAMES[choice], value: takesWords(choice) && words.length > 1 ? words : saved ? saved[2] ?? saved[1] ?? '' : WORDLESS_ANSWERS[choice] ?? option ?? words },
+    { name: ANSWER_ROW_NAMES[choice], value: takesWords(choice) && words.length > 1 ? words : saved?.[1] ?? WORDLESS_ANSWERS[choice] ?? option ?? words },
     { name: 'In short', value: result.preview?.bottom_line ?? '' },
     { name: 'Releases', value: result.released.join(LIST_SEPARATOR) },
     { name: 'Answers', value: result.answered.join(LIST_SEPARATOR) },
