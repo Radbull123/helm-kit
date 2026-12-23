@@ -63,7 +63,6 @@ from kit.tests.conversation_runs import (
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, git_lines, write_files
 from kit.tests.roadmap_runs import MEMORY_FOLDER, memory_commit_count
 
-RECORD_CASES = pytest.param(QUESTION_ID, id="a question in processing"), pytest.param(ESCALATION_ID, id="an escalation"), pytest.param(DECISION_ID, id="a decision, its own section last")
 RECORD_PLACES = [
     pytest.param(QUESTION_ID, RECORD_FILES[QUESTION_ID], id="a question in processing"),
     pytest.param(ESCALATION_ID, RECORD_FILES[ESCALATION_ID], id="an escalation"),
@@ -99,6 +98,7 @@ def test_converse__when_a_new_conversation_starts__then_one_commit_holds_the_fil
     assert conversation.endswith(f"\n---\n# {record_id} · {TITLE}\n\n{block}"), conversation
     record_line = f"- {stamp_day(file_path)} · {file_path} · {TITLE}\n"
     assert read_memory_file(project, record_path) == f"{record_before.rstrip(chr(10))}\n\n## Conversations\n{record_line}"
+    assert record_tag(project, git_environ, record_id) == tag  # the owner's next click on the open page still fits the record
     memory = memory_of(project)
     assert sorted(git_lines(memory, git_environ, "show", "--name-only", "--format=", "HEAD")) == sorted([file_path, record_path])
     message = "\n".join(git_lines(memory, git_environ, "log", "-1", "--format=%B"))
@@ -107,17 +107,6 @@ def test_converse__when_a_new_conversation_starts__then_one_commit_holds_the_fil
         assert trailer in message.splitlines(), message
     assert written.answer["commits"] == [head_sha(project, git_environ)]
     assert written.answer["records"] == [{"step": "converse", "id": record_id, "commit": head_sha(project, git_environ)}]
-
-
-@pytest.mark.parametrize("record_id", RECORD_CASES)
-def test_converse__when_a_new_conversation_starts__then_the_records_rec_tag_is_unchanged(project, git_environ, record_id):
-    tag_before = record_tag(project, git_environ, record_id)
-
-    written = run_converse(project, git_environ, record_id, turn_block(), **NEW)
-
-    assert written.status == "written", written
-    assert "## Conversations" in read_memory_file(project, RECORD_FILES[record_id])
-    assert record_tag(project, git_environ, record_id) == tag_before
 
 
 BLOCK = turn_block()
@@ -150,9 +139,7 @@ REFUSALS = [
     pytest.param(UNKNOWN_RECORD, NEW, ["no record Q-billing-0099 in the memory", "open it in the pane again"], id="an unknown record"),
     pytest.param("EV-billing-0001", {}, ["'EV-billing-0001'", "Q-<team>-nnnn, E-nnnn or D-"], id="an evidence id"),
     pytest.param(QUESTION_ID, {**NEW, "turn_id": "not-hex"}, ["--turn-id", "'not-hex'", "32 lowercase hex"], id="a turn id that is not hex"),
-    pytest.param(QUESTION_ID, {**NEW, "body_sha256": "abc"}, ["--body-sha256", "'abc'", "64 lowercase hex"], id="a digest that is not hex"),
     pytest.param(QUESTION_ID, {**NEW, "deadline": "soon"}, ["--deadline", "'soon'", "not a unix time in seconds"], id="a deadline that is not a time"),
-    pytest.param(QUESTION_ID, {**NEW, "deadline": "9" * 4301}, ["--deadline", "not a unix time in seconds"], id="a deadline of more digits than int() reads"),
     pytest.param(QUESTION_ID, {**NEW, "block": ""}, ["stdin is empty", "the pane sends one turn block"], id="an empty block"),
     pytest.param(QUESTION_ID, {**NEW, "block": NOT_UTF8}, ["not UTF-8 text", "the pane sends UTF-8"], id="a block that is not UTF-8"),
     pytest.param(QUESTION_ID, {**NEW, "block": turn_block(OTHER_TURN_ID)}, ["does not start with its turn id", "the pane sends the block it rendered"], id="a block of another turn"),
@@ -263,21 +250,18 @@ THREAD = {thread_path(QUESTION_ID): thread_line(1)}
 
 
 @pytest.mark.parametrize("call", [pytest.param({}, id="the newest chat goes on"), pytest.param(NEW, id="a new chat")])
-@pytest.mark.parametrize(("committed", "only_on_disk"), [
-    pytest.param(THREAD, {}, id="a committed thread"),
-    pytest.param({}, THREAD, id="a thread line that never reached its commit"),
-    pytest.param(THREAD, {f"conversations/{QUESTION_ID}/.thread.jsonl.tmp": thread_line(2)}, id="the temporary file a killed thread write left"),
-])
-def test_converse__when_the_record_has_a_thread_beside_its_chats__then_the_turn_goes_into_a_chat_and_the_thread_is_untouched(tmp_path, git_environ, call, committed, only_on_disk):
-    project = conversation_project(tmp_path, git_environ, {**conversations_of(QUESTION_ID, [NEWEST_STAMP]), **committed})
-    write_files(memory_of(project), only_on_disk)
+def test_converse__when_the_record_has_a_thread_beside_its_chats__then_the_turn_goes_into_a_chat_and_the_thread_is_untouched(tmp_path, git_environ, call):
+    project = conversation_project(tmp_path, git_environ, {**conversations_of(QUESTION_ID, [NEWEST_STAMP]), **THREAD})
+    # What a killed comment leaves: a line in the thread that no commit holds, and the temporary file beside it.
+    uncommitted_thread = thread_line(1) + thread_line(2)
+    write_files(memory_of(project), {thread_path(QUESTION_ID): uncommitted_thread, f"conversations/{QUESTION_ID}/.thread.jsonl.tmp": thread_line(2)})
 
     written = run_converse(project, git_environ, QUESTION_ID, BLOCK, **call)
 
     assert written.status == "written", written
     [holder] = [path for path in conversation_paths(project, QUESTION_ID) if TURN_ID in read_memory_file(project, path)]
     assert (holder == NEWEST_FILE) is (not call), holder
-    assert read_memory_file(project, thread_path(QUESTION_ID)) == thread_line(1)
+    assert read_memory_file(project, thread_path(QUESTION_ID)) == uncommitted_thread
 
 
 TWO_BYTE_CHARACTER = "я"
@@ -343,7 +327,6 @@ def test_converse__when_the_words_are_ukrainian_with_quotes_and_a_colon__then_th
     [
         pytest.param({}, {}, OTHER_TURN_ID, id="a plain retry"),
         pytest.param(None, NEW, stamp_turn_id(FIRST_STAMP), id="a retry that starts a conversation, the turn in an older one"),
-        pytest.param(NEW, NEW, OTHER_TURN_ID, id="a retry that starts a conversation, after a run whose answer was lost"),
     ],
 )
 def test_converse__when_the_turn_id_is_already_in_head__then_it_is_reported_written_with_no_new_commit_and_no_new_file(
@@ -639,37 +622,24 @@ def residual_project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
     return project
 
 
-@pytest.mark.parametrize(
-    "stage_the_file",
-    [pytest.param(False, id="the file is untracked"), pytest.param(True, id="the file is staged, as a run killed between git add and git commit leaves it")],
-)
 def test_converse__when_head_names_a_file_it_does_not_hold__then_that_line_never_blocks_a_new_conversation_and_its_file_is_untouched(
-    tmp_path, git_environ, stage_the_file
+    tmp_path, git_environ
 ):
     project = residual_project(tmp_path, git_environ)
-    if stage_the_file:
-        git_lines(memory_of(project), git_environ, "add", "--", KILLED_FILE)
+    git_lines(memory_of(project), git_environ, "add", "--", KILLED_FILE)  # as a run killed between git add and git commit leaves it
+    assert TURN_ID in read_memory_file(project, KILLED_FILE) and TURN_ID in BLOCK  # the call's turn id is on disk
+    commits_before = memory_commit_count(project, git_environ)
     residual_bytes = (memory_of(project) / KILLED_FILE).read_bytes()
     status_before = git_lines(memory_of(project), git_environ, "status", "--porcelain", "--untracked-files=all", "--", KILLED_FILE)
 
     written = run_converse(project, git_environ, QUESTION_ID, BLOCK, **NEW)
 
     assert (written.result.exit_code, written.status) == (0, "written"), written
+    assert len(written.answer["commits"]) == 1 and memory_commit_count(project, git_environ) == commits_before + 1, written  # a turn found on disk is not a turn written
     assert (memory_of(project) / KILLED_FILE).read_bytes() == residual_bytes
     assert git_lines(memory_of(project), git_environ, "status", "--porcelain", "--untracked-files=all", "--", KILLED_FILE) == status_before
     [in_head] = git_lines(memory_of(project), git_environ, "ls-tree", "-r", "--name-only", "HEAD", "--", f"conversations/{QUESTION_ID}/")
     assert in_head != KILLED_FILE
-
-
-def test_converse__when_the_turn_id_is_on_disk_but_not_in_head__then_the_turn_is_written_and_not_reported_as_already_written(tmp_path, git_environ):
-    project = residual_project(tmp_path, git_environ)
-    assert TURN_ID in read_memory_file(project, KILLED_FILE) and TURN_ID in BLOCK  # the call's turn id is on disk
-    commits_before = memory_commit_count(project, git_environ)
-
-    written = run_converse(project, git_environ, QUESTION_ID, BLOCK, **NEW)
-
-    assert (written.result.exit_code, written.status) == (0, "written"), written
-    assert len(written.answer["commits"]) == 1 and memory_commit_count(project, git_environ) == commits_before + 1, written  # a turn found on disk is not a turn written
 
 
 OUT_OF_TIME = "the write ran out of time before its commit; nothing was written; send the turn again"

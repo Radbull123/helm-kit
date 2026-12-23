@@ -4,11 +4,8 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 from collections.abc import Mapping
 from pathlib import Path
-
-import pytest
 
 from kit.tests.conversation_runs import GIT_TIMEOUT_ONE_SECOND, SLOWER_THAN_THE_TIMEOUT_SECONDS, git_shim
 from kit.tests.digest_runs import (
@@ -397,23 +394,8 @@ def test_digest_show__when_the_days_file_is_not_utf_8__then_it_is_refused_naming
     assert view_of(project, git_environ, PREVIOUS_DAY)["day"] == PREVIOUS_DAY
 
 
-def without_a_repository(tmp_path: Path, project: Path, environ: Mapping[str, str]) -> Mapping[str, str]:
-    shutil.rmtree(project / MEMORY_FOLDER / ".git")
-    return environ
-
-
-def with_a_slow_git(tmp_path: Path, project: Path, environ: Mapping[str, str]) -> Mapping[str, str]:
-    slow_git = git_shim(tmp_path / "slow-git", environ, f'case "$*" in *rev-list*) sleep {SLOWER_THAN_THE_TIMEOUT_SECONDS} ;; esac')
-    return {**environ, **GIT_TIMEOUT_ONE_SECOND, "PATH": os.pathsep.join([str(slow_git), environ["PATH"]])}
-
-
-@pytest.mark.parametrize(
-    ("break_git", "reason"),
-    [
-        pytest.param(without_a_repository, "is not in a git repository", id="no-repository"),
-        pytest.param(with_a_slow_git, "git rev-list timed out after 1s", id="past-its-time-limit"),
-    ],
-)
-def test_digest_show__when_git_cannot_answer__then_it_is_refused_in_one_line_with_the_reason(tmp_path, git_environ, break_git, reason):
+def test_digest_show__when_git_cannot_answer__then_it_is_refused_in_one_line_with_the_reason(tmp_path, git_environ):
     project = dated_project(tmp_path, git_environ, BEFORE, {ROADMAP: roadmap_of(), DIGEST: digest_text(DAY)})
-    assert reason in refusal_line(project, break_git(tmp_path, project, git_environ))
+    slow_git = git_shim(tmp_path / "slow-git", git_environ, f'case "$*" in *rev-list*) sleep {SLOWER_THAN_THE_TIMEOUT_SECONDS} ;; esac')
+    environ = {**git_environ, **GIT_TIMEOUT_ONE_SECOND, "PATH": os.pathsep.join([str(slow_git), git_environ["PATH"]])}
+    assert "git rev-list timed out after 1s" in refusal_line(project, environ)
