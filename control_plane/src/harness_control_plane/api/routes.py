@@ -1,5 +1,5 @@
 """The /api record routes: a collection and a record route per kind, from one table that binds each collection to its query
-model, so each route has a literal path and parameters the document names; then the records of every kind, for search."""
+model, so each route has a literal path and parameters the document names; then the records of every kind, for search; and one record's history, whatever its kind."""
 
 from typing import Annotated
 from urllib.parse import quote
@@ -11,11 +11,11 @@ from starlette.status import HTTP_308_PERMANENT_REDIRECT, HTTP_404_NOT_FOUND
 from harness_control_plane.api.base import API_PREFIX, CollectionBinding, reads_router
 from harness_control_plane.api.dependencies import Providers
 from harness_control_plane.api.problems import QUERY_PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES
-from harness_control_plane.api.queries import DecisionQuery, NoQuery, QuestionQuery, RecordQuery, TaskQuery, TaskRecordQuery
+from harness_control_plane.api.queries import DecisionQuery, NoQuery, QuestionQuery, RecordQuery, TaskQuery, TaskRecordQuery, ThreadQuery
 from harness_control_plane.api.replies import CollectionReply, RecordReply
 from harness_control_plane.api.responses import API_REPLY_HEADERS
 from harness_control_plane.services.listing import DECISION_RULES, NO_RULES, QUESTION_RULES, RECORD_RULES, TASK_RULES
-from harness_control_plane.services.memory_port import RELATION_OF_KIND, Kind
+from harness_control_plane.services.memory_port import RELATION_OF_KIND, Kind, ThreadPage
 from harness_control_plane.services.records import RecordElsewhere, RecordService
 
 NO_QUERY = CollectionBinding(query_model=NoQuery, rules=NO_RULES)
@@ -75,5 +75,13 @@ def record_routers(providers: Providers) -> list[APIRouter]:
     async def records(query: Annotated[RECORDS_QUERY.query_model, Query()], record_service: RecordsDep) -> CollectionReply:
         """Every kind in one collection, for search: a list across kinds has no record address of its own."""
         return await record_service.search(query, RECORDS_QUERY.rules)
+
+    @search.get("/records/{record_id}/thread", response_model=ThreadPage, responses=RECORD_PROBLEM_RESPONSES)
+    async def thread(record_id: str, query: Annotated[ThreadQuery, Query()], record_service: RecordsDep) -> ThreadPage:
+        """A record's newest history entries, or those before `before`."""
+        page = await record_service.thread(record_id, query.before)
+        if page is None:
+            raise HTTPException(status_code=HTTP_404_NOT_FOUND)
+        return page
 
     return [*(kind_router(kind, providers) for kind in RELATION_OF_KIND), search]

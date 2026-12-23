@@ -6284,6 +6284,15 @@ def claim_time(path: Path) -> datetime:
     return datetime.fromtimestamp(path.stat().st_mtime, UTC)
 
 
+def roadmap_shape_problem(data: object) -> str | None:
+    """Why doctor cannot read a roadmap.json that parsed as JSON, or None."""
+    if not isinstance(data, dict):
+        return "is not a JSON object"
+    if not all(isinstance(feature, dict) for feature in data.get("features", [])):
+        return "has an item in features that is not a JSON object"
+    return None
+
+
 class DoctorRun:
     """One doctor pass over the memory repo; findings go into report."""
 
@@ -6301,15 +6310,21 @@ class DoctorRun:
     def problem(self, message: str, module: str | None = None) -> None:
         self.report.problems.append(f"module {module}: {message}" if module else message)
 
+    def read_or_report[Content](self, path: Path, read: Callable[[Path], Content], module: str | None = None) -> Content | None:
+        """`read(path)`, or None with the file named as a problem: an unreadable file is a problem, not a crash."""
+        try:
+            return read(path)
+        except (OSError, ValueError) as failure:
+            self.problem(f"{self.memory.relative(path)}: {failure}", module)
+            return None
+
     def load(self, folder: Path, prefix: str, kind: str, module: str | None = None) -> list[RecordFile]:
-        """Every record file in a folder, each checked against its schema; an unreadable file is a problem, not a crash."""
+        """Every record file in a folder that can be read, each checked against its schema."""
         records = []
         for path in sorted(folder.glob(f"{prefix}*.md")) if folder.is_dir() else []:
             relative = self.memory.relative(path)
-            try:
-                record = read_record(path)
-            except (ValueError, json.JSONDecodeError) as failure:
-                self.problem(f"{relative}: {failure}", module)
+            record = self.read_or_report(path, read_record, module)
+            if record is None:
                 continue
             for record_problem in record_problems(kind, record.fields):
                 self.problem(f"{relative}: {record_problem}", module)
@@ -6530,7 +6545,7 @@ class DoctorRun:
                 for path in sorted(team_dir.glob(f"*.{kind}.md")):
                     try:
                         note = read_record(path)
-                    except (ValueError, json.JSONDecodeError) as failure:
+                    except (OSError, ValueError, json.JSONDecodeError) as failure:
                         self.problem(f"{self.memory.relative(path)}: {failure}", team_dir.name)
                         continue
                     for record_problem in record_problems(kind, note.fields):
@@ -6546,7 +6561,7 @@ class DoctorRun:
             data = json.loads(path.read_text())
         except ValueError:
             return None
-        return Roadmap(path, data) if isinstance(data, dict) else None
+        return None if roadmap_shape_problem(data) else Roadmap(path, data)
 
     def check_roadmap(self, module: str) -> None:
         path = self.memory.module_dir(module) / "roadmap.json"
@@ -6557,8 +6572,8 @@ class DoctorRun:
         except ValueError as failure:
             self.problem(f"roadmap.json is not valid JSON ({failure})", module)
             return
-        if not isinstance(data, dict):
-            self.problem(f"{self.memory.relative(path)} is not a JSON object; fix it by hand first", module)
+        if shape_problem := roadmap_shape_problem(data):
+            self.problem(f"{self.memory.relative(path)} {shape_problem}; fix it by hand first", module)
             return
         roadmap = Roadmap(path, data)
         prefix = data.get("feature_prefix")
@@ -6644,11 +6659,15 @@ class DoctorRun:
             self.problem(f"{MIGRATION_MARKER} is missing, but commit {short_sha} added it as the migration marker; restore it: git checkout {short_sha} -- {MIGRATION_MARKER}")
 
     def committed_roadmap(self, repo_root: Path, commit_sha: str, roadmap_path: Path) -> Roadmap:
-        """A revision that is not a JSON object raises ValueError, so every reader skips it as it skips invalid JSON."""
+        """A revision that is not a JSON object raises ValueError, so every reader skips it as it skips invalid JSON.
+
+        A feature that is not an object is left out, so the revision still counts for the other features.
+        """
         data = json.loads(run_git(repo_root, "show", f"{commit_sha}:{roadmap_path}"))
         if not isinstance(data, dict):
             raise ValueError(f"{roadmap_path} at {commit_sha} is not a JSON object")
-        return Roadmap(roadmap_path, data)
+        features = [feature for feature in data.get("features") or [] if isinstance(feature, dict)]
+        return Roadmap(roadmap_path, {**data, "features": features})
 
     def roadmap_in_repo(self, module: str) -> tuple[Path, Path] | None:
         """The memory repo root and the module's roadmap.json relative to it, once there is a migration commit."""
@@ -6814,7 +6833,10 @@ class DoctorRun:
             if day is None:
                 self.problem(f"{relative}: a digest file is named digest/YYYY-MM-DD.md (harness digest build --date YYYY-MM-DD)")
                 continue
-            digest = parse_digest(day, path.read_text())
+            digest_text = self.read_or_report(path, Path.read_text)
+            if digest_text is None:
+                continue
+            digest = parse_digest(day, digest_text)
             for malformed in digest.malformed:
                 self.problem(f"{relative} has a malformed table row ({malformed.description()}); restore it from git, as harness digest build will not rebuild the file")
             for row in digest.decisions:
@@ -6895,7 +6917,7 @@ class DoctorRun:
         cutoff_time, cutoff_date = cutoff.strftime("%Y-%m-%dT%H:%M:%SZ"), cutoff.strftime("%Y-%m-%d")
         texts = []
         for path in (path for folder in folders if folder.is_dir() for path in sorted(folder.glob("*.md"))):
-            with suppress(ValueError, json.JSONDecodeError):
+            with suppress(OSError, ValueError, json.JSONDecodeError):
                 if str(read_record(path).fields.get("recorded_at") or "") >= cutoff_time:
                     texts.append(path.read_text())
         for module in self.memory.modules():

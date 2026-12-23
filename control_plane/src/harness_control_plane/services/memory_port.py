@@ -1,4 +1,6 @@
-"""What the services may know of memory: the shapes of a record, of the index and of a checklist row, their vocabulary, the reader they ask for a snapshot and the checklist reader they ask for a feature's rows. The parser, the index builder and the adapters stay in memory/."""
+"""What the services may know of memory: the shapes of a record, of the index, of a checklist row and of a history page, and
+their vocabulary. They ask one reader for a snapshot, one for a feature's checklist rows and one for a record's history.
+The parser, the index builder and the adapters stay in memory/."""
 
 from __future__ import annotations
 
@@ -6,7 +8,7 @@ import re
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Protocol, runtime_checkable
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.settings import IdVocabulary
@@ -133,6 +135,38 @@ class ChecklistItem(FrozenModel):
     state: str
     deciding: EvidenceRun | None
     older: list[EvidenceRun]
+
+
+class ThreadModel(BaseModel):
+    """harness_core's answer is read leniently: it also sends `record_id` and each entry's `source`, which no page draws."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+
+class ThreadAuthor(ThreadModel):
+    kind: Literal["owner", "session"]
+    label: str
+
+
+class ThreadEntry(ThreadModel):
+    id: str
+    at: str
+    author: ThreadAuthor
+    entry_kind: str
+    text: str
+
+
+class ThreadPage(ThreadModel):
+    """One page of a record's history, oldest first; `older` is the cursor to the page before, or None."""
+
+    total: int
+    entries: list[ThreadEntry]
+    older: str | None
+
+
+@runtime_checkable
+class ThreadReader(Protocol):
+    async def page(self, record_id: str, before: str | None) -> ThreadPage: ...
 
 
 @runtime_checkable

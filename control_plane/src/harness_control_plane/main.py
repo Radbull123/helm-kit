@@ -24,7 +24,9 @@ from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
 from harness_control_plane.chat.queue import CHAT_FOLDER
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.memory.checklist import HarnessChecklists
+from harness_control_plane.memory.harness_digests import HarnessDigests
 from harness_control_plane.memory.reader import CachedIndexReader
+from harness_control_plane.memory.threads import HarnessThreads
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.origin import PublicOrigin
 from harness_control_plane.owner.attempts import AttemptLog
@@ -34,6 +36,7 @@ from harness_control_plane.owner.sessions import SessionStore
 from harness_control_plane.owner.unlock import UnlockCodes
 from harness_control_plane.services.chat import ChatService
 from harness_control_plane.services.chat_port import ChatAgent
+from harness_control_plane.services.digest_port import DigestReader
 from harness_control_plane.services.owner_actions import OwnerActions
 from harness_control_plane.services.owner_port import OwnerRunner
 from harness_control_plane.services.records import RecordService
@@ -57,6 +60,7 @@ class LaunchInputs(FrozenModel):
     layout: HarnessLayout
     owner_key: OwnerKey | None
     checklists: HarnessChecklists
+    threads: HarnessThreads
 
 
 class LaunchParts(FrozenModel):
@@ -69,6 +73,7 @@ class LaunchParts(FrozenModel):
     reader: CachedIndexReader
     records: RecordService
     waiting: WaitingService
+    digests: DigestReader
     owner_gate: OwnerGate | None
     runner: OwnerRunner | None
     owner_actions: OwnerActions | None
@@ -107,7 +112,7 @@ def read_launch_inputs(settings: WebSettings | None, layout: HarnessLayout | Non
     owner_key = OwnerKeySettings.from_workspace(chosen.workspace_root).owner_key()
     origin = PublicOrigin(port=chosen.port)  # an unset port is refused before harness_core is imported
     return LaunchInputs(settings=chosen, origin=origin, layout=chosen_layout, owner_key=owner_key,
-                        checklists=HarnessChecklists.load(chosen.memory_root))
+                        checklists=HarnessChecklists.load(chosen.memory_root), threads=HarnessThreads.load(chosen.memory_root))
 
 
 def assemble_launch(inputs: LaunchInputs, reader: CachedIndexReader, runner: OwnerRunner | None, clock: Callable[[], float],
@@ -130,7 +135,9 @@ def assemble_launch(inputs: LaunchInputs, reader: CachedIndexReader, runner: Own
         agent = chat_agent if chat_agent is not None else HostWorkerAgent(settings.project.state_dir / CHAT_FOLDER)
         chat = ChatService(agent=agent, runner=chosen_runner, reader=reader, log=log, settings=settings, clock=clock)
     return LaunchParts(settings=settings, origin=inputs.origin, reader=reader,
-                       records=RecordService(reader, settings.memory_root.name, inputs.checklists), waiting=WaitingService(reader),
+                       records=RecordService(reader, settings.memory_root.name, inputs.checklists, inputs.threads),
+                       waiting=WaitingService(reader),
+                       digests=HarnessDigests(inputs.checklists.rule, settings.memory_root, clock),
                        owner_gate=owner_gate, runner=chosen_runner, owner_actions=owner_actions, chat=chat)
 
 
@@ -145,6 +152,9 @@ def providers_over(slot: LaunchSlot) -> Providers:
     async def waiting() -> WaitingService:
         return slot.require().waiting
 
+    async def digests() -> DigestReader:
+        return slot.require().digests
+
     async def owner_gate() -> OwnerGate | None:
         return slot.require().owner_gate
 
@@ -154,7 +164,8 @@ def providers_over(slot: LaunchSlot) -> Providers:
     async def chat() -> ChatService | None:
         return slot.require().chat
 
-    return Providers(settings=settings, records=records, waiting=waiting, owner_gate=owner_gate, owner_actions=owner_actions, chat=chat)
+    return Providers(settings=settings, records=records, waiting=waiting, digests=digests, owner_gate=owner_gate,
+                     owner_actions=owner_actions, chat=chat)
 
 
 def create_app(settings: WebSettings | None = None, *, layout: HarnessLayout | None = None, runner: OwnerRunner | None = None,

@@ -12,6 +12,7 @@ from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.sessions import OwnerSession
 from harness_control_plane.owner.transport import CHAT_MAX_BODY_BYTES
 from harness_control_plane.services.chat import ChatService
+from harness_control_plane.services.digest_port import DigestReader
 from harness_control_plane.services.owner_actions import OwnerActions
 from harness_control_plane.services.records import RecordService
 from harness_control_plane.services.waiting import WaitingService
@@ -29,6 +30,7 @@ class Providers(FrozenModel):
     settings: Callable[[], Awaitable[WebSettings]]
     records: Callable[[], Awaitable[RecordService]]
     waiting: Callable[[], Awaitable[WaitingService]]
+    digests: Callable[[], Awaitable[DigestReader]]
     owner_gate: Callable[[], Awaitable[OwnerGate | None]]
     owner_actions: Callable[[], Awaitable[OwnerActions | None]]
     chat: Callable[[], Awaitable[ChatService | None]]
@@ -39,7 +41,8 @@ class Providers(FrozenModel):
         async def no_launch() -> Never:
             raise RuntimeError(UNBOUND)
 
-        return cls(settings=no_launch, records=no_launch, waiting=no_launch, owner_gate=no_launch, owner_actions=no_launch, chat=no_launch)
+        return cls(settings=no_launch, records=no_launch, waiting=no_launch, digests=no_launch, owner_gate=no_launch,
+                   owner_actions=no_launch, chat=no_launch)
 
 
 class GateDependencies(FrozenModel):

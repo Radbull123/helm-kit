@@ -1,50 +1,134 @@
 # helm-kit
 
-helm-kit releases the harness developed in this repository (a release is an annotated git tag on one of its commits) and installs a release into a project. Each project gets its own copy of one release, its own settings and its own memory.
+[![release](https://github.com/Radbull123/helm-kit/actions/workflows/release.yml/badge.svg)](https://github.com/Radbull123/helm-kit/actions/workflows/release.yml)
 
-## What Helm is, and why a project needs it
+**When several AI coding agents work on one project for weeks, decisions get lost between sessions, and you find out too late what an agent decided for you.**
 
-Coding agents are good at a single task in a single session. A real project is not one task. It runs for weeks, several agent sessions work on it at once, and decisions made in one session must hold in all the others. Helm is the layer that makes that work.
+Helm keeps every decision in a folder on your machine and shows you the ones that wait for your approval. helm-kit is the tool that installs Helm into a project. It works with [Claude Code](https://code.claude.com/docs/en/overview).
 
-**Helm is a long-lived coordinator session plus a shared memory and a set of rules.** Work is split into modules. Each module has a lead session that plans and builds. Helm sits between the leads and the project owner. It answers what it may answer, sends the rest to the owner, and records every answer, so a session checks the recorded decisions before it asks the same thing again.
+<img src="docs/images/control-plane.png" width="720" alt="The Control Plane page showing a decision an agent wrote down, &quot;Keep a shopper's cart for 30 days&quot;, marked pending review, with buttons for a person to confirm it, reject it or ask to clarify.">
 
-### What it gives you
+*The Control Plane, Helm's local web page. The shop and its data are invented.*
 
-| Need | How Helm meets it |
-|---|---|
-| Decisions that last | Every decision is a record in `<memory>/decisions/` with an id, its author, its scope and its status. A decision is never rewritten: a later one supersedes or revokes it by id, and the old record stays, marked superseded or revoked. |
-| Clear authority | The owner decides: the person named in the project's `.harness/project.json`. The harness CLI (the `harness/bin/harness` command that sessions write records with) also takes product priority and scope decisions from the product deciders the project names there (none by default, so the owner decides those too), and refuses a decision from any other person. Agent decisions start as `pending-review` and become active only when the owner confirms them in the digest (Helm's daily list of the decisions and escalations that wait for the owner). |
-| Safe defaults | Some areas always go to the owner: security, money, irreversible data actions, the standard itself, settings files, installs of mods and plugins, matters of taste and permissions for external actions. For all of these but money, the CLI refuses an answer from precedent (an earlier active decision in the same scope), from a lead or Helm's own. A recorded default for one of them, money included, is refused or held until the owner's ok. On money the CLI also refuses a lead's own decision, but an answer by Helm is held back by the written rule alone. |
-| Questions that do not block | A lead decides what is inside its own task and records it, and asks Helm the rest: it files a question, marks the blocked feature and moves on to other work. Helm answers it from an active precedent when four checks hold (same scope, no material difference, outside the security and irreversible-data zones, the precedent still active), or escalates it to the owner with options and a recommendation. |
-| Proof, not claims | A feature is done only with a passing review and `pass` evidence for each acceptance item at the feature's recorded revision. The rules ask for a record before and after every external action (a post, a publish, a database write, a message). |
-| Many sessions, one truth | Leads start from the memory, not from their own recollection. A change notice tells a session when new records appear on a module it read. Before a session compacts (summarises its own context to make room) or ends without a handoff of its own, a hook writes a handoff snapshot. |
-| Outside information | When its mail, meeting and chat connections are set up, the intake skill fetches a day's items into a local run folder, keeps attachments apart and unopened, and the session routes each item to the module it belongs to. |
-| An owner console | The control plane shows what waits for the owner, lets the owner answer questions and give digest verdicts, and shows each module's features by status as the memory records them. |
+## Quick start
 
-### How the pieces fit
+These steps are for macOS and make a small demo project. Use your own terminal: helm-kit refuses to run inside a Claude Code session.
 
-```text
-owner ── answers, verdicts ──▶ control plane / Helm chat
-                                     │
-                                   Helm ── answers or escalates, records
-                                     │
-            ┌────────────────────────┼────────────────────────┐
-         lead A                   lead B                   lead C      (one per module)
-            │                        │                        │
-        sub-agents               sub-agents               sub-agents
+**1. Install the tools.** You need [Homebrew](https://brew.sh) and [Claude Code](https://code.claude.com/docs/en/setup), with a Claude account that includes it.
 
-all of them write records in <memory>/ through the harness CLI; hooks guard the rest
+```sh
+brew install git python jq gitleaks uv
 ```
 
-### What it is not
+uv is a Python package tool. If yours is older than 0.13.3, install in step 3 stops before it writes anything and names the versions it accepts.
 
-- Not a code generator: leads and their sub-agents write the code; leads and Helm decide and record, each at its own level.
-- Not a replacement for the owner: anything in an owner-only area waits for the owner's word, and every agent decision stays `pending-review` until the owner's ok in the digest.
-- Not a hosted service: all state is plain Markdown and JSON in a local git repo that refuses pushes, and the control plane is a page on `127.0.0.1`.
+Git must know your name and email. If `git config --global user.name` or `git config --global user.email` prints nothing, run it again with your value in quotes after it.
 
-This page is the guide: how to release, install and upgrade. In a project, the same file sits at `harness/README.md`; run `helm-kit` from the kit repo (`~/helm-kit`), not from a project's copy. The full reference is [kit/README.md](kit/README.md). The harness's own README ships in each release as [harness-README.md](harness-README.md).
+On Linux, take git, Python 3.12 or newer, [jq](https://jqlang.org/download/), [gitleaks](https://github.com/gitleaks/gitleaks#installing) 8.20 or newer and [uv](https://docs.astral.sh/uv/getting-started/installation/) from your package manager or their own pages. Read [the limits](#current-limits) first.
 
-Change this file with a normal commit, like any file in this repository; a release only tags a commit.
+**2. Install helm-kit.** Keep the `~/helm-kit` folder: the two new commands, `helm-kit` and `harness`, run from it.
+
+```sh
+git clone https://github.com/Radbull123/helm-kit ~/helm-kit
+uv tool install --python 3.12 --editable ~/helm-kit
+uv tool update-shell
+```
+
+The last line makes your shell find the two commands. Open a new terminal before you go on.
+
+**3. Put Helm into a project.** For a project of your own, leave out the first line, and give your folder and your module's name in the second.
+
+```sh
+git init -b main ~/helm-demo
+helm-kit install --project ~/helm-demo --scope local --module shop=SHOP
+```
+
+A module is a part of the project that one agent session leads. Here it is `shop`, and its tasks will be numbered `SHOP-001`, `SHOP-002` and so on. Install asks four questions:
+
+| It asks for | Answer |
+|---|---|
+| Memory folder name | Press Enter. Helm keeps its records in `helm-memory/` inside the project. |
+| Who owns this project? | Your first name. You are the person who approves decisions. |
+| Claude profile folder | Press Enter. It is the folder where Claude Code keeps its settings. |
+| Compaction point in tokens | Press Enter. It is the size at which a long session shortens its own history. |
+
+It then prints one line per step. It worked when these two lines are among the last ones, with a newer version number:
+
+```text
+✓ doctor        0 problem(s)
+installed v2026.12.22.18 (…) into …/helm-demo
+```
+
+A line marked `!` is a note, not an error. Install also prints the next commands; step 5 has them in full. After a line marked `✗`, install removes what it wrote and says why it stopped.
+
+**4. Open the Control Plane.** This page needs [Docker Desktop](https://docs.docker.com/get-started/get-docker/), running. The first start takes a few minutes.
+
+```sh
+cd ~/helm-demo
+harness web
+```
+
+Open <http://127.0.0.1:18766/>. The page has no decisions yet; they appear as agents write them. It is read-only until you [add a key](control_plane/README.md#owner-key) and [unlock it](control_plane/README.md#unlock). Ctrl-C in the terminal stops it.
+
+**5. Start working.** In a second terminal, install a plugin that some of Helm's agents use, then start Helm, the session that coordinates the others:
+
+```sh
+cd ~/helm-demo
+claude plugin install superpowers@anthropic-plugin-directory --scope local
+claude --agent helm:helm --name helm
+```
+
+In Helm's session, type `/helm:helm-ritual`. Helm asks to write a small file with the id of its session. Approve it: Helm's rules use that file to know which session is Helm. ([More about this step](#first-checks).) Then, in a third terminal in the same folder, start `claude --agent helm:lead` and tell it to lead the module `shop` and what to build.
+
+To remove Helm from the demo, run `helm-kit uninstall --project ~/helm-demo`. The records in `helm-memory/` stay.
+
+## What it does and what it does not do
+
+It does:
+
+- **Keep decisions.** Each decision is a text file with its author and its status. A new decision can replace an old one, but the old one stays readable.
+- **Show who decided.** An agent's decision is marked `pending-review`. The **Decisions** page of the Control Plane shows it under "waiting for approval". Once a day, while Helm runs, it puts the new ones into one list, the digest. After that you choose Confirm, Reject or Ask to clarify on the decision's page, or tell Helm in its chat.
+- **Divide the work.** Each module has a lead session. A lead decides inside its own task. When it cannot, it asks Helm, and Helm answers from your earlier decisions or brings the question to you.
+- **Leave the big choices to you.** The agents' rules say that new tasks, security, money and actions that cannot be undone are yours to decide.
+- **Ask for proof.** An agent can mark a task done only after a review passed and each point of its checklist has a recorded check.
+- **Survive a new session.** A session starts from the records, not from an old chat.
+- **Bring in outside information, if you set it up.** A skill called intake can read a day's mail, chat and meeting notes that you connect, so a session can file them under the right module.
+
+It does not:
+
+- **Write code by itself.** Your Claude Code sessions write the code. Helm gives them rules, records and a way to ask.
+- **Run in a cloud.** There is no helm-kit server or account. As in any Claude Code session, what an agent reads goes to its model.
+- **Have anything to do with Kubernetes.** The Kubernetes package manager called Helm is another project.
+
+## Current limits
+
+- **One machine.** The records are local, and their git repository refuses every push. You cannot share them with a team yet, and there is no backup unless you make one.
+- **One agent.** Claude Code is the only agent Helm is tested with. `--codex` writes files for Codex, but nobody has tested them, and Helm's automatic checks do not run there.
+- **Modules are chosen at install.** No command adds a module later.
+- **It uses your Claude plan.** Several sessions run at once, and Helm and the leads use the Opus model unless you pass `--model`.
+- **It is young.** New releases come often, and the format of the records still changes.
+
+| System | What is tested |
+|---|---|
+| macOS | By hand: the tests, the install and daily use. No automatic run. |
+| Linux | Automatically, on GitHub's `ubuntu-latest`, after each change to `main`: the free tests, with a browser, and the build of the Control Plane's two Docker images. Not covered: starting the Control Plane in Docker, the tests that call a real model, and an install that downloads its packages. |
+| Windows | Nothing. Helm uses shell scripts and file locks that Windows does not have. |
+
+## Decisions and trade-offs
+
+**Why the memory, the folder with the records, is a git repository of its own.** Every record is a commit with its reason, so you can see what changed, when and why. The records stay out of your project's history, and pushing your code does not publish them. The price is the first limit above: no sharing and no backup.
+
+**Why an agent's decision waits for you.** Later sessions trust what is written down, so one wrong decision can spread. Until you confirm an agent's decision, Helm may not use it as the reason for another answer. The agent does not stop: it goes on inside its task, and you can still reject the decision. The price is a list that you must read.
+
+**What did not work:**
+
+- **Tests that checked words.** An early version had almost 1,500 tests that ran for 17 minutes. One small change to the text of a message made 178 of them fail, and nothing was broken. We deleted them all, wrote down which tests are worth having, and started again.
+- **Asking the owner about almost everything.** Agents had to bring even small points of a checklist to the owner. Now each level decides what it has the facts and the right to decide, and the owner sees it afterwards.
+- **Solving the general case first.** To remove old tasks, we built a way to retire and restore any kind of record. It grew to about 2,800 lines. We threw it away and built two small options instead.
+
+Something here is wrong, or could be simpler? [Tell us](CONTRIBUTING.md).
+
+**The full reference follows:** every option, message and refusal. In an installed project this same page is `harness/README.md`; a shorter list of the commands is in [kit/README.md](kit/README.md).
 
 ## Before you start
 
@@ -54,7 +138,7 @@ Change this file with a normal commit, like any file in this repository; a relea
 - **gitleaks** (required, 8.20 or newer: `brew install gitleaks`). Every commit to a memory that install creates runs gitleaks first. An install that creates a memory refuses without gitleaks on PATH: `gitleaks is not on PATH; install gitleaks 8.20 or newer, for example: brew install gitleaks (every commit to the new memory runs it)`. An install onto an existing memory, upgrade and rollback only print `warning: gitleaks is not on PATH; …`. If gitleaks goes missing later, the memory refuses every commit, harness records included: `<memory>: commit refused: gitleaks is not on PATH, so the staged changes cannot be scanned for secrets.`
 - **Git identity.** A new memory's first commit needs a git `user.name` and `user.email`, global or by an `includeIf "gitdir:…"` rule of your git config that covers the project. Without one the install stops and is undone; helm-kit never sets one.
 - **When a tool is missing.** What each command prints, and what to do, is in "Assumptions and failure modes" below.
-- **Run it from a clone of this repo.** `uv tool install --editable <clone>` puts two commands on your PATH, `helm-kit` and `harness`, both tied to that clone; "Install into a project" starts with it, and `harness` is described under "The `harness` command". `./helm-kit` in the clone runs the same tool without that install, once the clone's `.venv/` is built (above).
+- **Run it from a clone of this repo.** `uv tool install --python 3.12 --editable <clone>` puts two commands on your PATH, `helm-kit` and `harness`, both tied to that clone; "Install into a project" starts with it, and `harness` is described under "The `harness` command". `./helm-kit` in the clone runs the same tool without that install, once the clone's `.venv/` is built (above).
 
 Every command ends with exit code 0 (done), 1 (failed; the command says what it undid or what is left) or 2 (refused before it wrote anything). A refusal prints `refused:` and one line per reason, starting with `- `.
 
@@ -96,11 +180,11 @@ On a commit that already carries a release tag it does nothing and exits 0:
 commit <40-character commit hash> is already released as v2026.11.11.2; nothing was tagged
 ```
 
-Once the repository has a remote, releases are cut by merging to `main`. `.github/workflows/release.yml` runs two jobs. `checks` syncs the default dependency groups and `dev`, builds the Control Plane's two images and runs `uv run pytest -m "not live and not docker"`, and a newer push to `main` cancels it. `release` runs only after `checks` passed, one at a time, and is never cancelled once it starts. It first compares its commit with `main`'s newest. When they differ it publishes nothing and ends green with a notice that the newer commit's run decides its release. Otherwise it runs `./helm-kit release` and, when that made a tag, pushes the tag and creates the GitHub Release. Live tests never run there. A commit that is already released ends the run green with nothing published. A re-run of an older commit's run ends green with the same notice and publishes nothing, when that run was made with this workflow file. A run cancelled by a newer push shows as cancelled, and its commit ships in the newer one's release. If an older commit's run arrives after the newest one's, which GitHub's ordering allows, the newest can end with nothing released; re-run its run.
+Releases are cut by merging to `main`. `.github/workflows/release.yml` runs two jobs. `checks` syncs the default dependency groups and `dev`, builds the Control Plane's two images and runs `uv run pytest -m "not live and not docker"`, and a newer push to `main` cancels it. `release` runs only after `checks` passed, one at a time, and is never cancelled once it starts. It first compares its commit with `main`'s newest. When they differ it publishes nothing and ends green with a notice that the newer commit's run decides its release. Otherwise it runs `./helm-kit release` and, when that made a tag, pushes the tag and creates the GitHub Release. Live tests never run there. A commit that is already released ends the run green with nothing published. A re-run of an older commit's run ends green with the same notice and publishes nothing, when that run was made with this workflow file. A run cancelled by a newer push shows as cancelled, and its commit ships in the newer one's release. If an older commit's run arrives after the newest one's, which GitHub's ordering allows, the newest can end with nothing released; re-run its run.
 
-Started by hand, `./helm-kit release` still works, and it is how releases are cut while there is no remote. Once the workflow runs, do not cut them by hand: CI numbers the next tag from the tags it can see, which are only the pushed ones, so an unpushed local tag can take a name that CI then gives to another commit, and whichever of the two is pushed second is refused. When a run pushed its tag but did not create the Release, a re-run ends green without one; create it with `gh release create <tag> --verify-tag --generate-notes`.
+Started by hand, `./helm-kit release` still works, and it is how releases are cut in a copy of this repository that has no remote. Where the workflow runs, as it does here, do not cut them by hand: CI numbers the next tag from the tags it can see, which are only the pushed ones, so an unpushed local tag can take a name that CI then gives to another commit, and whichever of the two is pushed second is refused. When a run pushed its tag but did not create the Release, a re-run ends green without one; create it with `gh release create <tag> --verify-tag --generate-notes`.
 
-When a remote is first added, push every release tag cut by hand before `main`: `git push origin refs/tags/<tag>` for each, then `git push -u origin main`. CI creates no GitHub Release for a hand-cut tag, so create one for each with `gh release create <tag> --verify-tag --generate-notes`; when the newest of them is on `main`'s tip, that first run finds the commit already released and publishes nothing. If `main` went first and CI has already given a hand-cut tag's name to its own release, pushing your tag is refused with `already exists` and `git fetch --tags` with `would clobber existing tag`. Your hand tag was never published, so drop it and take CI's with `git tag -d <tag> && git fetch --tags`.
+When you add a remote to such a copy, push every release tag cut by hand before `main`: `git push origin refs/tags/<tag>` for each, then `git push -u origin main`. CI creates no GitHub Release for a hand-cut tag, so create one for each with `gh release create <tag> --verify-tag --generate-notes`; when the newest of them is on `main`'s tip, that first run finds the commit already released and publishes nothing. If `main` went first and CI has already given a hand-cut tag's name to its own release, pushing your tag is refused with `already exists` and `git fetch --tags` with `would clobber existing tag`. Your hand tag was never published, so drop it and take CI's with `git tag -d <tag> && git fetch --tags`.
 
 ### When release refuses (exit 2)
 
@@ -122,15 +206,15 @@ Nothing is written.
 
 ## Install into a project
 
-Three commands, run in your own terminal, take a project from nothing to Helm once the clone holds a release: clone this repository, install its two commands from the clone, and install Helm into the project.
+Three commands, run in your own terminal, take a project from nothing to Helm: clone this repository, install its two commands from the clone, and install Helm into the project.
 
 ```sh
-git clone <this repository's URL> ~/helm-kit   # no public remote yet: clone from wherever you got it
-uv tool install --editable ~/helm-kit        # puts `helm-kit` and `harness` on PATH, tied to the clone
+git clone https://github.com/Radbull123/helm-kit ~/helm-kit
+uv tool install --python 3.12 --editable ~/helm-kit
 helm-kit install --project ~/work/shop --scope local
 ```
 
-Install takes the newest release tag in the clone. A clone that holds none, as a fresh clone of this repository does until releases are tagged where you cloned it from, is refused with `the kit <clone> has no release yet; helm-kit release makes one`: run `helm-kit release` once in the clone, then install.
+Install takes the newest release tag in the clone; a fresh clone of this repository brings its tags with it. A clone that holds none, such as one made with `--no-tags`, is refused with `the kit <clone> has no release yet; helm-kit release makes one`: fetch the tags with `git -C <clone> fetch --tags`, then install.
 
 The install must be `--editable`: both commands then run the clone's own code, and `helm-kit` reads its releases (the clone's tags) from that clone. A plain `uv tool install` copies the code away from the clone, and every `helm-kit` command but `uninstall` then refuses (see "Which helm-kit repository a command reads"). If uv warns that its tool folder is not on your PATH, run `uv tool update-shell` and open a new terminal. `./helm-kit` in the clone runs the same tool without `uv tool install`, once `uv sync --group dev` has built the clone's `.venv/` (see "Before you start"); the harness command is then `harness/bin/harness`, typed in the project folder. Never run the `helm-kit` inside a project's `harness/`: that folder is the project's copy of a release, not your clone.
 
@@ -142,7 +226,7 @@ sequenceDiagram
     participant K as helm-kit (your clone)
     participant P as your project
     participant C as Claude Code
-    You->>K: git clone, then uv tool install --editable
+    You->>K: git clone, then uv tool install --python 3.12 --editable
     Note over K: helm-kit and harness are now commands
     You->>K: helm-kit install --project … --scope …
     K->>You: asks what no flag answered: memory folder, owner, Claude profile
@@ -264,7 +348,7 @@ In `--profile` and `--module` a comma separates entries, so a folder whose name 
 
 ### Which helm-kit repository a command reads
 
-Every command reads releases from the clone it runs from: `./helm-kit` inside a clone, or a `helm-kit` command installed from one with `uv tool install --editable <clone>`. Nothing names another repository, and a project records none. A copy that is not running from a clone refuses before writing anything:
+Every command reads releases from the clone it runs from: `./helm-kit` inside a clone, or a `helm-kit` command installed from one with `uv tool install --python 3.12 --editable <clone>`. Nothing names another repository, and a project records none. A copy that is not running from a clone refuses before writing anything:
 
 - `helm-kit runs from <path>, which is not the top of a helm-kit clone, so it has no releases to read; run ./helm-kit inside a clone, or install the command from one with: uv tool install --editable <clone>`: `<path>` is the folder the copy runs from. A folder *inside* a clone is not the top of one either.
 
@@ -333,27 +417,31 @@ records stay, and `doctor` would report each one.
 From any folder of the project:
 
 ```sh
-harness doctor            # the last line must read: 0 problem(s)
-harness status billing   # a module, if you seeded one with --module billing=BIL
+harness doctor
+harness status shop
 ```
+
+The last line of the first command must read `0 problem(s)`. In the second, use the name you gave to `--module`.
 
 Install already ran `harness doctor` and stopped on any problem, so this is a check that the project still reads the same.
 
-Then start Helm, the session that coordinates the module leads, with the line install printed plus `--agent helm:helm --name helm`:
+Then start Helm, the session that coordinates the module leads:
 
 ```sh
-cd /Users/you/work/shop && CLAUDE_CONFIG_DIR=~/.claude claude --agent helm:helm --name helm
+cd ~/helm-demo && claude --agent helm:helm --name helm
 ```
+
+If you gave install another Claude profile folder, put `CLAUDE_CONFIG_DIR=<that folder>` before `claude`.
 
 In that session, run `/helm:helm-ritual`. Helm then asks to write its session id into `.harness/state/helm-session-id`; approve it. Until you do, the hooks do not take the session for Helm, and the role guard and the CLI refuse Helm's records. `/clear` gives the session a new id: after it, run `/helm:helm-ritual` and approve again. `--resume` and a compaction keep the id. Where Claude Code refuses the write instead of asking, as in `dontAsk` mode, type this in Helm's session instead, with your `state_dir` if `.harness/project.json` names one: `!mkdir -p ".harness/state" && echo "$CLAUDE_CODE_SESSION_ID" > ".harness/state/helm-session-id"`.
 
-Start a module lead with the line install printed plus `--agent helm:lead`, and name the module in your first message. Each of the two agents pins the model `opus` (`--model` overrides it for one session), withholds `CronCreate`, `CronDelete`, `CronList` and `NotebookEdit`, and replaces Claude Code's default system prompt with a short text on its role, which points at its skill. Your `CLAUDE.md` and your MCP servers still load. A plain `claude` session that runs the skill still works, as Helm or as a lead.
+Start a module lead the same way, with `--agent helm:lead`, and name the module in your first message. Each of the two agents pins the model `opus` (`--model` overrides it for one session), withholds `CronCreate`, `CronDelete`, `CronList` and `NotebookEdit`, and replaces Claude Code's default system prompt with a short text on its role, which points at its skill. Your `CLAUDE.md` and your MCP servers still load. A plain `claude` session that runs the skill still works, as Helm or as a lead.
 
 Start the Control Plane with `harness web`: from anywhere inside the project when the kit's commands are installed (see "The `harness` command"), else `harness/bin/harness web` from the project folder. It needs Docker, runs the Control Plane in Docker compose in the foreground, and prints `Control Plane: http://127.0.0.1:<port>/`. The page's port is `HELM_WEB_PORT` and the API's `HELM_API_PORT`, 18766 and 18767 when they are unset, both published on 127.0.0.1 only. It reads this project's memory and settings from the project itself. Without an owner key in the project's `.env` it is read-only. How to add the key and unlock owner writes (`harness/bin/harness web unlock`, in a second terminal) is in `harness/control_plane/README.md`. `harness/.env.example` lists every environment variable the harness reads.
 
 ### The `harness` command
 
-`harness`, installed beside `helm-kit` by `uv tool install --editable <clone>`, walks up from the current folder to the nearest one holding `.harness/install.json`, the kit's own record, and runs that project's own `harness/bin/harness` with the same arguments. Two projects each run their own copy, nothing is written to a shell profile, and it works inside a Claude Code session. A folder that was reached through a link counts as the folder the link leads to. Outside any installed project it exits 2: `harness: no installed project contains <folder>; install Helm into a project with: helm-kit install --project <project>, or run harness inside an installed project`. When the project's own command cannot be run (it is missing, not executable, empty, or a directory) it exits 2 and never looks for another project: `harness: <project>/harness/bin/harness is missing or cannot be run, although <project> is an installed project; put it back with: git -C <project>/harness checkout -- bin/harness` (the path is quoted for the shell when it needs it). A current folder that was removed, as a terminal sitting in `harness/` is when uninstall runs, exits 2 too: `harness: the current folder no longer exists, so there is no project to look for; change to a folder that exists and run harness again`. A folder whose `.harness/` cannot be searched ends the walk with the first refusal; the project above it does not run in its place.
+`harness`, installed beside `helm-kit` by `uv tool install --python 3.12 --editable <clone>`, walks up from the current folder to the nearest one holding `.harness/install.json`, the kit's own record, and runs that project's own `harness/bin/harness` with the same arguments. Two projects each run their own copy, nothing is written to a shell profile, and it works inside a Claude Code session. A folder that was reached through a link counts as the folder the link leads to. Outside any installed project it exits 2: `harness: no installed project contains <folder>; install Helm into a project with: helm-kit install --project <project>, or run harness inside an installed project`. When the project's own command cannot be run (it is missing, not executable, empty, or a directory) it exits 2 and never looks for another project: `harness: <project>/harness/bin/harness is missing or cannot be run, although <project> is an installed project; put it back with: git -C <project>/harness checkout -- bin/harness` (the path is quoted for the shell when it needs it). A current folder that was removed, as a terminal sitting in `harness/` is when uninstall runs, exits 2 too: `harness: the current folder no longer exists, so there is no project to look for; change to a folder that exists and run harness again`. A folder whose `.harness/` cannot be searched ends the walk with the first refusal; the project above it does not run in its place.
 
 That `git -C … checkout` line cannot help when `harness/` itself is missing or is no longer a git repository of its own. `status`, `upgrade`, `rollback` and `uninstall` then refuse with `<project>/harness is not a git repository of its own …` and print the `git clone` that puts the installed release back (see "When they refuse" under "Upgrade, rollback, uninstall, status"); `install` refuses because `.harness/` exists. To start over instead, move `.harness/` and what is left of `harness/` out of the project, take the kit's own entries out of the settings file install wrote (`extraKnownMarketplaces.helm`, `enabledPlugins.helm@helm`, and the hook commands, which a second install would add again beside the old ones), and run `helm-kit install` again; the memory folder is kept.
 
@@ -425,7 +513,7 @@ In the messages, `<project>` is the project folder, `<memory>` is its memory fol
 
 ### Operating system and shell tools
 
-The harness was built and checked on macOS.
+The harness was built on macOS. What is tested on which system is in "Current limits" at the top of this page.
 
 | Assumption | Where it shows |
 |---|---|
@@ -440,8 +528,6 @@ The harness was built and checked on macOS.
 |---|---|
 | `harness web` or `harness web unlock`, and `docker` is not on PATH | `<project>/harness/bin/harness-web: line <n>: docker: command not found`, exit 127; `harness web` prints its two address lines and makes the state folder first. Install Docker Desktop or Docker Engine with its compose plugin. |
 | A control-plane write, and `git` is in none of `/usr/bin`, `/bin` and `/opt/homebrew/bin` | The CLI that the pane starts prints `harness: warning: record <id> written but not committed: git is not installed or not on PATH`, exit 0. The record file is on disk. It is not committed. *(not reproduced through the pane)* |
-
-Linux and Windows were not tested.
 
 ### Python
 
@@ -471,7 +557,7 @@ No row leaves the write guard off: with no usable `harness/.venv`, the guard and
 
 ### uv
 
-`uv` makes and runs the harness's one Python environment, `harness/.venv`, from the release's `pyproject.toml` and `uv.lock`. That `pyproject.toml` asks for `uv` 0.13.3 or newer, below 0.14.
+`uv` makes and runs the harness's one Python environment, `harness/.venv`, from the release's `pyproject.toml` and `uv.lock`. That `pyproject.toml` asks for `uv` 0.13.3 or newer, below 0.15.
 
 | Case | What you see |
 |---|---|
@@ -479,7 +565,7 @@ No row leaves the write guard off: with no usable `harness/.venv`, the guard and
 | Install: `uv sync --locked` fails in `harness/` | `install failed: step 'packages' failed: uv sync --locked failed in <project>/harness, installing the groups control-pane, intake: error: <uv's error line>`, then `<project> is as it was before the install`. With no network and nothing cached, uv's line names the package, for example ``error: Failed to download `claude-agent-sdk==0.2.182` ``, and one line starting `- ` follows it: `uv could not download a package the release needs: <uv's cause>; run the command again once that download can succeed`, where `<uv's cause>` is uv's last `cause:` line as uv printed it, for example `Connection refused (os error 61)` *(probed with uv alone)* |
 | Upgrade or rollback: `uv sync --locked` fails | `upgrade undone: step 'packages' failed: …` (or `rollback undone: …`), then `<project>/harness is back at <tag> (<commit>)`. If the undo's own sync fails too, `the undo could not put everything back:` stands in place of the `is back at` line, and this line follows it: `uv could not rebuild the Python environment of <project>/harness for <tag> while undoing (…); the harness command, the hooks and intake run on that environment, which still holds what it held before the undo, and the Control Plane does not use it; rebuild it once the cause above is fixed: cd <project>/harness && uv sync --locked` (the folder is quoted for the shell when it needs it) *(not reproduced)* |
 | Upgrade or rollback with no network, to a release whose `pyproject.toml` differs from the installed one | Every move syncs, and this one rebuilds the editable install: uv asks pypi.org for hatchling, the build backend, once its cached answer is about ten minutes old. The move fails with ``… error: Failed to build `helm-kit @ file://<project>/harness` ``, then one line starting `- `: `uv could not download a package the release needs: <uv's cause>; run the command again once that download can succeed`. It is undone, usually with the undo line of the row above, because going back rewrites `pyproject.toml` too. The environment is left as it was and still imports. Run the command again with the network on. *(probed with uv alone)* |
-| Install, upgrade or rollback: `uv` is outside the versions the release accepts | Refused before anything is written, exit 2: ``uv refuses release <tag>: Required uv version `>=0.13.3, <0.14` does not match the running version `<yours>`; [tool.uv] required-version, in the release's pyproject.toml or in a uv.toml of yours, names the uv versions it accepts, so install a uv in that range, or, where the command takes --to, choose another release, then run the command again; uv self update helps only when this uv is too old``. helm-kit asks uv itself, in a temporary folder that holds only the release's `pyproject.toml` (for a rollback, the earlier release's), and refuses only when uv's answer carries `Required uv version`. Any other failure of that question (a `uv.toml` that is not TOML, `UV_FROZEN=1`, a dynamic version) is left to the sync, which reports it as before. *(probed with uv alone, and through a test that runs the real uv)* |
+| Install, upgrade or rollback: `uv` is outside the versions the release accepts | Refused before anything is written, exit 2: ``uv refuses release <tag>: Required uv version `>=0.13.3, <0.15` does not match the running version `<yours>`; [tool.uv] required-version, in the release's pyproject.toml or in a uv.toml of yours, names the uv versions it accepts, so install a uv in that range, or, where the command takes --to, choose another release, then run the command again; uv self update helps only when this uv is too old``. helm-kit asks uv itself, in a temporary folder that holds only the release's `pyproject.toml` (for a rollback, the earlier release's), and refuses only when uv's answer carries `Required uv version`. Any other failure of that question (a `uv.toml` that is not TOML, `UV_FROZEN=1`, a dynamic version) is left to the sync, which reports it as before. *(probed with uv alone, and through a test that runs the real uv)* |
 | Install, upgrade or rollback: uv refuses the lock (``… but `--locked` was provided``) | ``… error: The lockfile at `uv.lock` needs to be updated, but `--locked` was provided``, then three lines starting `- `: `uv found no lock that matches: this release's uv.lock is missing or disagrees with its pyproject.toml, or a uv workspace in a folder above harness/ claims it as a member`, `do not run uv lock in harness/, whatever uv suggests, because the lock belongs to the release, and under a claiming workspace it would install the harness into that workspace's environment` and `add exclude = ["harness"] to that workspace's [tool.uv.workspace], or choose another release`. Do not follow uv's hint to run `uv lock`: the lock belongs to the release. Choose another release, or see the next row. *(probed with uv alone)* |
 | Install, upgrade or rollback: the project is itself a uv workspace whose `members` match `harness` (for example `members = ["*"]` in its `pyproject.toml`) | Install, upgrade and rollback go on: the release's `pyproject.toml` declares its own `[tool.uv.workspace]`, so uv installs into `harness/.venv` and your workspace cannot take it. Your own `uv lock`, `uv sync` or `uv run` in the project then stops, and what it prints depends on `members`. With `members = ["harness"]` it is ``error: Nested workspaces are not supported, but workspace member has a `tool.uv.workspace` table: <project>/harness``: add `exclude = ["harness"]` to the `[tool.uv.workspace]` table of your `pyproject.toml`. With a glob that also matches the memory folder (such as `["*"]` or `["h*"]`), it is ``error: Workspace member `<project>/helm-memory` is missing a `pyproject.toml` (matches: `<your glob>`)``, because the memory folder is not a member either, and `exclude = ["harness"]` alone leaves that same error: exclude both, `exclude = ["harness", "helm-memory"]`, naming the memory folder (`helm-memory` unless you chose another name). `harness/` is helm-kit's copy of a release and never a member of your workspace. *(probed with uv alone)* |
 | Install, upgrade or rollback: the release's `pyproject.toml` has no list in `[tool.uv] default-groups`, or cannot be read | Install, upgrade and rollback refuse it before writing anything (exit 2), with `release <tag>: pyproject.toml names no list of groups in [tool.uv] default-groups (it holds …), so helm-kit cannot tell which packages a project gets; the release must list them there by name`, or `… cannot be read, so this release declares no Python environment: …`. Choose another release. |
@@ -518,6 +604,7 @@ The hook entries read their input with `jq`. The hook programs themselves do not
 | Later: a git call takes more than 30 seconds | The commit counts as failed: `git <command> timed out after 30s` in the warning. `HARNESS_GIT_TIMEOUT_SECONDS` changes the limit. *(not reproduced)* |
 | Later: `git` is older than 2.36 | The CLI uses `git hook run` to find out why a commit failed. An older `git` does not have that command. The CLI then reports each failed commit as a refusal by the pre-commit hook and says the record may hold a secret, whatever the real cause. *(not reproduced)* |
 | The memory folder is missing | `PROBLEM memory repo <folder> not found (set HARNESS_MEMORY_ROOT to use another)`, exit 1 |
+| A digest file is not UTF-8 or cannot be opened, or a `features` list in `roadmap.json` holds an item that is not an object, `harness doctor` | `PROBLEM digest/<day>.md: <reason>`, or `PROBLEM module <m>: modules/<m>/roadmap.json has an item in features that is not a JSON object; fix it by hand first`, exit 1. Doctor goes on with its other checks. |
 | After an upgrade, `harness doctor` while `decisions/INDEX.md` still holds each decision's whole Decision section | `WARNING decisions/INDEX.md shows an older wording of its last column; the next decide, recategorise or verdict rewrites it`. It is not a problem: the `<n> problem(s)` line does not count it, so the upgrade's `doctor` step passes. The next `harness decide`, `recategorise` or `verdict` that writes the index rewrites every row with the decision's title, cut to 350 characters. A row whose id, date, modules, category or status disagrees with the decision files is still `PROBLEM decisions/INDEX.md is out of step with the decision files (run any decide, or fix by hand)` |
 | A `harness` command that writes a new record (`ask`, `decide`, `recategorise`, `escalate`, `act`, `evidence`, `feature … --add`, `verdict … no:` or `clarify:`), run without `--bottom-line`, or with one that does not fit | `refused: --bottom-line is missing, and this command writes a new record; give 1 to 3 sentences of at most 300 characters …`, exit 1, nothing written. A text that does not fit is named the same way, on these commands and on a question's or a feature's update: `is empty`, `has no words`, `is <n> characters` or `has <n> sentences`. `verdict … ok` writes no new decision and refuses the flag: `` `ok` writes no new decision, so it takes no --bottom-line; drop it `` |
 | After an upgrade, `harness doctor` while open records have no bottom line | `WARNING module <m>: open questions with no bottom line: <ids>; give each one with harness ask <m> <Q-id> --question "<its text>" --bottom-line "…"`, and lines of the same form for held questions, features neither done nor retired, and open escalations. It is not a problem: the `<n> problem(s)` line does not count it, so the upgrade's `doctor` step passes. A lead clears it for open questions and features by giving each its bottom line once; held questions and open escalations clear when the owner settles them; closed records are left as they are. |
