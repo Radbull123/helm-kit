@@ -8,7 +8,7 @@ import { useRoute } from 'vue-router';
 import { ownerTargetResource, preview, WORDS_MAX_LENGTH, write } from '../api/owner';
 import Box from '../components/Box.vue';
 import Facts from '../components/Facts.vue';
-import { FOCUS_LOOK } from '../components/looks';
+import { FOCUS_LOOK, STACKED_WHEN_NARROW_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
 import RecordLink from '../components/RecordLink.vue';
 import TextLink from '../components/TextLink.vue';
@@ -157,11 +157,11 @@ function backToCompose(): void {
       </template>
       <Box v-if="heading !== 'Recorded'">
         <template #label>{{ step.name === 'confirm' ? replyWords.heading : 'What you sent' }}</template>
-        <Facts :rows="step.rows"><template #value="{ row }">{{ row.value }}</template></Facts>
+        <Facts :rows="step.rows" :class="STACKED_WHEN_NARROW_LOOK"><template #value="{ row }">{{ row.value }}</template></Facts>
       </Box>
       <details class="mt-3 whitespace-pre-wrap">
         <summary :class="['mb-2 cursor-pointer text-[13px] text-muted', FOCUS_LOOK]">Details</summary>
-        <Facts :rows="step.details"><template #value="{ row }">{{ row.value }}</template></Facts>
+        <Facts :rows="step.details" :class="STACKED_WHEN_NARROW_LOOK"><template #value="{ row }">{{ row.value }}</template></Facts>
       </details>
       <div class="mt-3 flex flex-wrap gap-2">
         <button v-if="step.name === 'confirm'" type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="writeIt">Record it</button>

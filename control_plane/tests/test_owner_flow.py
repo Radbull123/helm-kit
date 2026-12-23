@@ -39,6 +39,7 @@ pytestmark = [pytest.mark.front_end, pytest.mark.e2e]
 
 OWNER_HOST_NAME = "helm-cp.localhost"
 PAGE_MS = PAGE_SECONDS * 1000
+PHONE = {"width": 375, "height": 812}
 NEXT_SECOND_WAIT_SECONDS = 2  # the wait is under one second; the rest is slack for a loaded machine
 ANOTHER_KEY = OwnerKey(b"o" * MIN_KEY_BYTES)  # not the project's key, so a code made with it is forged
 ANSWER_STEPS = ("answer", "decision", "claim")  # newest first: harness owner commits an approved answer as claim, the owner's D-T, then the answer
@@ -116,6 +117,26 @@ def test_owner__when_unlocked_in_a_browser__then_a_reply_from_a_record_page_and_
     assert [f"{VERDICT_ON} verdict" in subject for subject in verdict_written] == [True], verdict_written
     assert [f" {step} — " in subject and OWNER_QUESTION in subject
             for subject, step in zip_longest(answer_written, ANSWER_STEPS, fillvalue="")] == [True] * len(ANSWER_STEPS), answer_written
+
+
+def test_owner__when_a_phone_shows_a_reply_to_be_confirmed__then_every_value_of_its_rows_has_the_width_to_be_read(
+    tmp_path, git_environ, owner_environ, start_control_plane, page: Page
+):
+    project = control_plane_project(tmp_path, git_environ, memory_files=REPLY_MEMORY_FILES)
+    web = start_control_plane(project, owner_environ)
+    origin = owner_origin(web)
+    page.set_viewport_size(PHONE)
+    unlock_in_browser(page, origin, run_unlock(project, owner_environ, web.web_port))
+    form = page.get_by_role("region", name="What you are asked")
+
+    page.goto(f"{origin}/waiting?open={OWNER_QUESTION}")
+    form.get_by_role("textbox").fill("Wait for the new printer first.")
+    form.get_by_role("button", name="Send as note, keep open").click()  # the longest row name a confirm step has
+    expect(form.get_by_role("button", name="Record it")).to_be_visible(timeout=PAGE_MS)
+    form.get_by_text("Details", exact=True).click()
+
+    widths = {value.inner_text(): value.bounding_box()["width"] for value in form.locator("dd").all()}
+    assert {text: width for text, width in widths.items() if width < PHONE["width"] / 2} == {}, widths
 
 
 def test_owner_screens__when_the_api_refuses_a_code__then_the_unlock_screen_says_why(
