@@ -22,7 +22,7 @@ from control_plane.tests.control_plane_runs import CLI_PROOF_CONTRACT_LABEL, MEM
 from control_plane.tests.loop_runs import SlowCli, eventually, in_own_loop, is_running
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, SHOWN_TAG, VERDICT_ON
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.forms import AnswerAction, StatusAction, VerdictAction
+from harness_control_plane.owner.forms import AnswerAction, CommentAction, StatusAction, VerdictAction
 from harness_control_plane.owner.keys import KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import KILL_WAIT_SECONDS, CliRunner
 from harness_control_plane.services.owner_port import CliResult, CliStatus, ConverseCall
@@ -46,6 +46,8 @@ STATUS_TOKENS = ["status", "billing", "BIL-9201", "--to=done", "--from=in_progre
 TURN_ID = "3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7"
 TURN_BLOCK = f"<!-- turn {TURN_ID} -->\n**Owner** · 2026-12-16T10:02:11Z\n\nСкільки рахунків чекають?\n\n".encode()
 TURN_DIGEST = hashlib.sha256(TURN_BLOCK).hexdigest()
+COMMENT = CommentAction(kind="comment", record_id="Q-billing-9101", turn_id=TURN_ID, text=HOSTILE_WORDS)
+COMMENT_TOKENS = ["comment", "Q-billing-9101", f"--turn-id={TURN_ID}", f"--text={HOSTILE_WORDS}"]
 CONVERSE = ConverseCall(record_id="Q-billing-9101", turn_id=TURN_ID, body_sha256=TURN_DIGEST, new=True, title="How many invoices wait?")
 FOLLOW_UP_CONVERSE = ConverseCall(record_id="Q-billing-9101", turn_id=TURN_ID, body_sha256=TURN_DIGEST, new=False)
 RUNNER_LIMIT_SECONDS = 120  # the runner's limit, written out so a changed constant in the code goes red here
@@ -89,8 +91,9 @@ def stub_cli(tmp_path: Path) -> StubCli:
         (QUESTION_ANSWER, QUESTION_TOKENS, True, ["--json", "--dry-run"]),
         (QUESTION_ANSWER, QUESTION_TOKENS, False, ["--json"]),
         (STATUS_CHANGE, STATUS_TOKENS, False, ["--json"]),
+        (COMMENT, COMMENT_TOKENS, False, ["--json"]),
     ],
-    ids=["an answer, a preview", "an answer, a write", "a status change, a write"],
+    ids=["an answer, a preview", "an answer, a write", "a status change, a write", "a comment, a write"],
 )
 def test_cli_runner__when_it_starts_the_cli__then_python_runs_isolated_on_the_fixed_script_with_each_option_as_one_token(
     stub_cli, action, tokens, dry_run, flags

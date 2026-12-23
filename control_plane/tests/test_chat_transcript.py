@@ -1,11 +1,12 @@
-"""The turn block and the conversation's title as the pane renders them: pure text, so each rule is asked of the function alone."""
+"""The turn block and the conversation's title as the pane renders them, and a conversation file read back as messages: pure text, so
+each rule is asked of the function alone."""
 
 from __future__ import annotations
 
 import pytest
 
-from harness_control_plane.chat.transcript import TurnRecord, render_block, title_of
-from harness_control_plane.services.chat_port import ChatOutcome
+from harness_control_plane.chat.transcript import TurnRecord, messages_of, render_block, title_of
+from harness_control_plane.services.chat_port import ChatMessage, ChatOutcome
 
 TURN_ID = "3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7"
 ASKED_AT, ENDED_AT = "2026-12-16T10:02:11Z", "2026-12-16T10:02:30Z"
@@ -80,3 +81,34 @@ def test_conversation_title__when_taken_from_the_owner_s_first_text__then_it_is_
     owner_text, title
 ):
     assert title_of(owner_text) == title
+
+
+SECOND_QUESTION = "And the unpaid ones?"
+REPLY = "It is the question about invoices."
+FAILED_SENTENCE = "the chat session could not run; tell Helm"
+FAILED_TURN = TurnRecord(turn_id=TURN_ID, owner_text=SECOND_QUESTION, asked_at=ASKED_AT, ended_at=ENDED_AT,
+                         outcome=ChatOutcome(status="failed", reason=FAILED_SENTENCE))
+STOPPED_SENTENCE = "the chat session took too long; ask again"
+STOPPED_TURN = TurnRecord(turn_id=TURN_ID, owner_text=QUESTION, asked_at=ASKED_AT, ended_at=ENDED_AT,
+                          outcome=ChatOutcome(status="stopped", reason=STOPPED_SENTENCE))
+PANE_FILE = b"".join(render_block(record) for record in (turn(QUESTION, REPLY), FAILED_TURN, STOPPED_TURN,
+                                                         turn(QUESTION, "!" * BLOCK_LIMIT))).decode("utf-8")
+CUT_REPLY = "!" * room_beside_the_mark(QUESTION) + f"\n{CUT_MARK}"
+FILE_HEAD = "---\nabout: Q-billing-9101\nabout_rec_tag: rec:4e9a21ef\nsource: chat\n---\n# Q-billing-9101 · Shall we email invoices?\n\n"
+HAND_FILE = f"{FILE_HEAD}**Owner** · {ASKED_AT}\n\nFirst line.\n\nSecond paragraph.\n\n**Session** · {ENDED_AT}\n\n{REPLY}\n"
+BLOCK = f"<!-- turn {TURN_ID} -->\n**Owner** · {ASKED_AT}\n\nq1\n\n**Session** · {ENDED_AT} · answered\n\na1\n\n"
+EDITED_MARK_FILE = f"{BLOCK}<!-- turn xyz -->\n**Owner** · {ASKED_AT}\n\nq2\n\n"
+DAMAGED_HEAD_FILE = f"{BLOCK}<!-- turn xyz -->\n**Owner**, later\n\nq2\n"
+
+
+@pytest.mark.parametrize(("text", "said"), [
+    pytest.param(PANE_FILE, [("owner", QUESTION), ("session", REPLY), ("owner", SECOND_QUESTION), ("session", FAILED_SENTENCE),
+                             ("owner", QUESTION), ("session", STOPPED_SENTENCE), ("owner", QUESTION), ("session", CUT_REPLY)],
+                 id="the pane's own blocks, one failed, one stopped and one cut"),
+    pytest.param(HAND_FILE, [("owner", "First line.\n\nSecond paragraph."), ("session", REPLY)], id="a file written by hand, with front matter"),
+    pytest.param(EDITED_MARK_FILE, [("owner", "q1"), ("session", "a1"), ("owner", "q2")], id="a turn's mark edited by hand"),
+    pytest.param(DAMAGED_HEAD_FILE, [("owner", "q1"), ("session", "a1\n\n<!-- turn xyz -->\n**Owner**, later\n\nq2")], id="an Owner line edited by hand"),
+    pytest.param(f"{FILE_HEAD}Notes.\n", [], id="no Owner or Session line at all"),
+])
+def test_conversation_file__when_read_for_the_panel__then_it_is_each_side_s_words_in_order_and_nothing_else(text, said):
+    assert messages_of(text) == [ChatMessage(author=author, text=words) for author, words in said]

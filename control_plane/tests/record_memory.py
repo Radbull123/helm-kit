@@ -11,9 +11,9 @@ MODULE = "billing"
 LONG_TITLE = "invoice " * 49 + "invoices"  # 400 characters
 LONG_GOAL = "goal " * 100  # 500 characters
 LONG_TEXT = "word " * 1399 + "words"  # 7,000 characters
-# Author and committer time of the fixture's one commit, so the task's created_at is known.
+# Author and committer time of the fixture's one commit, so the created_at of its task and its question is known.
 FIXED_DATE_ENVIRON = {"GIT_AUTHOR_DATE": "2026-02-01T08:00:00Z", "GIT_COMMITTER_DATE": "2026-02-01T08:00:00Z"}
-TASK_CREATED_AT = "2026-02-01T08:00:00Z"
+COMMITTED_AT = "2026-02-01T08:00:00Z"
 
 
 # D-T-9002 writes no title: its heading is its statement on one line. The statement runs over two lines, with a doubled

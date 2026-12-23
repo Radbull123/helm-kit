@@ -162,6 +162,7 @@ EARLIER_STAMP = "20261215T090000Z"
 EARLIER_CONVERSATION = (f"# {OWNER_QUESTION} · Shall we email invoices?\n\n<!-- turn 8c1d4e2f6a0b4c3d9e7f1a2b3c4d5e6f -->\n"
                         "**Owner** · 2026-12-15T09:00:00Z\n\nShall we email invoices?\n\n"
                         "**Session** · 2026-12-15T09:00:20Z · answered\n\nOnly the paid ones.\n\n")
+EARLIER_MESSAGES = [{"author": "owner", "text": "Shall we email invoices?"}, {"author": "session", "text": "Only the paid ones."}]
 
 
 def commit_memory_file(locations: ProjectLocations, environ: dict[str, str], relative_path: str, text: str, message: str) -> Path:
