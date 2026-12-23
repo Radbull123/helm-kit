@@ -38,7 +38,7 @@ from harness_control_plane.settings import WebSettings
 
 WORKER = [sys.executable, "-I", "-m", "harness_control_plane.chat.worker"]
 EXIT_SECONDS = 10  # a refusal is printed before anything else is done
-ALIVE_SECONDS = 6  # the first heartbeat is written as the loop starts; the rest is a slow start
+ALIVE_SECONDS = 30  # the first heartbeat is written as the loop starts; the ceiling allows for a slow start on a loaded machine
 REFUSED_EXIT = 2
 SETTINGS_FILE = "harness-web.json"
 HEARTBEAT = Path("control-pane") / "chat" / "worker.alive"

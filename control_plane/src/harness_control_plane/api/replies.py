@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import Field, JsonValue
 
 from harness_control_plane.models import FrozenModel
+from harness_control_plane.services.digest_port import DigestListed
 from harness_control_plane.services.memory_port import MENTIONED_IN, RELATION_OF_KIND, BriefReason, CreatedSource, Kind
 
 # Built from the index's own relation names, so a relation the index adds is never refused as a 500.
@@ -163,3 +164,7 @@ class AccessReply(FrozenModel):
 
     writes: Literal["on", "off"]
     env_file: str | None = Field(description="The .env file the owner key goes in, given only when writes are off.")
+
+
+class DigestsReply(FrozenModel):
+    items: list[DigestListed] = Field(description="Every digest day, newest first.")

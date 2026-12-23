@@ -1,5 +1,5 @@
 """Turns a record of the memory index into its reply. The builders do no I/O: RecordService asks the reader for the index and,
-for a task asked with the flag, the checklist reader for its rows, so the routes stay a table."""
+for a task asked with the flag, the checklist reader for its rows and, for a record's history, the thread reader, so the routes stay a table."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from harness_control_plane.api.replies import (AcceptanceRef, AnswerReply, Check
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.listing import ListingRules, listed
 from harness_control_plane.services.memory_port import (ACCEPTANCE_ID_IN_TEXT, SETTLING_KIND, ChecklistReader, Kind, MemoryIndex, MemoryReader, Record,
-                                                        ReloadFailure)
+                                                        ReloadFailure, ThreadPage, ThreadReader)
 from harness_control_plane.services.record_keys import ticket_key
 from harness_control_plane.settings import WebSettings
 
@@ -137,10 +137,17 @@ class RecordElsewhere(FrozenModel):
 class RecordService:
     """A record, a list of records or the memory read, each answered from one snapshot."""
 
-    def __init__(self, reader: MemoryReader, memory_name: str, checklists: ChecklistReader) -> None:
+    def __init__(self, reader: MemoryReader, memory_name: str, checklists: ChecklistReader, threads: ThreadReader) -> None:
         self.reader = reader
         self.memory_name = memory_name
         self.checklists = checklists
+        self.threads = threads
+
+    async def thread(self, record_id: str, before: str | None) -> ThreadPage | None:
+        """None for an id memory does not hold, so harness is never asked about it."""
+        if record_id not in (await self.reader.current()).records:
+            return None
+        return await self.threads.page(record_id, before)
 
     async def collection(self, kind: Kind, query: FrozenModel, rules: ListingRules) -> CollectionReply:
         return collection_reply(await self.reader.current(), kind, query, rules)

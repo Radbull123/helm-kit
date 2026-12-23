@@ -33,6 +33,12 @@ ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
 NOT_AN_OBJECT_PROBLEM = f"PROBLEM module {MODULE}: {ROADMAP_FILE} is not a JSON object"
 MIGRATION_MARKER = "archive/.migrated"
 DOCTOR_LAST_LINE_END = "problem(s)"
+DIGEST_FILE = "digest/2026-01-05.md"
+NOT_UTF_8_DIGEST = b"# Digest \xff\xfe\n"
+FEATURE_NOT_AN_OBJECT = roadmap_text(roadmap(["BIL-001"]))
+# A conversation folder of a record the memory does not hold: a problem of a check that runs after the damaged files are read.
+ORPHAN_CONVERSATION = "conversations/Q-billing-0009/20260105T000000Z.md"
+ORPHAN_PROBLEM = "PROBLEM conversations/Q-billing-0009/ holds conversations"
 
 
 def run_progress(project: Path, environ: Mapping[str, str], arguments: list[str]) -> CommandResult:
@@ -88,11 +94,38 @@ def test_doctor__when_the_current_roadmap_is_json_but_not_an_object__then_it_rep
     assert TRACEBACK not in checked.stderr, checked.stderr
 
 
-def commit_not_an_object_then_fix_by_hand(project: Path, environ: Mapping[str, str]) -> None:
-    """HEAD holds a roadmap.json that is not an object; the file has since been put back by hand, uncommitted."""
+@pytest.mark.parametrize(
+    ("damaged_file", "damage", "problem_start"),
+    [
+        pytest.param(DIGEST_FILE, lambda file: file.write_bytes(NOT_UTF_8_DIGEST), f"PROBLEM {DIGEST_FILE}: ", id="a digest not in UTF-8"),
+        pytest.param(DIGEST_FILE, lambda file: file.symlink_to("gone.md"), f"PROBLEM {DIGEST_FILE}: ", id="a digest that cannot be opened"),
+        pytest.param(
+            ROADMAP_FILE, lambda file: file.write_text(FEATURE_NOT_AN_OBJECT), f"PROBLEM module {MODULE}: {ROADMAP_FILE} ",
+            id="a roadmap feature that is not an object",
+        ),
+    ],
+)
+def test_doctor__when_a_file_it_reads_is_damaged__then_it_names_the_file_and_still_reports_other_problems(
+    tmp_path, git_environ, damaged_file, damage, problem_start
+):
+    project = harness_project(tmp_path, git_environ, memory_files({ORPHAN_CONVERSATION: "a turn\n"}))
+    damaged = project / MEMORY_FOLDER / damaged_file
+    damaged.parent.mkdir(exist_ok=True)
+    damage(damaged)
+
+    checked = run_harness(project, git_environ, ["doctor"])
+
+    assert checked.exit_code == 1, checked
+    assert TRACEBACK not in checked.stderr, checked.stderr
+    for expected_start in (problem_start, ORPHAN_PROBLEM):
+        assert any(line.startswith(expected_start) for line in checked.stdout.splitlines()), checked.stdout
+
+
+def commit_roadmap_then_fix_by_hand(project: Path, environ: Mapping[str, str], committed: str) -> None:
+    """HEAD holds `committed` as the roadmap.json; the file has since been put back by hand, uncommitted."""
     fixed = roadmap_path(project).read_text()
-    roadmap_path(project).write_text(NOT_AN_OBJECT)
-    git_lines(project / MEMORY_FOLDER, environ, "commit", "--quiet", "--all", "-m", "a roadmap that is not an object")
+    roadmap_path(project).write_text(committed)
+    git_lines(project / MEMORY_FOLDER, environ, "commit", "--quiet", "--all", "-m", "a roadmap the harness cannot use")
     roadmap_path(project).write_text(fixed)
 
 
@@ -100,7 +133,7 @@ def test_doctor__when_a_committed_roadmap_revision_is_not_an_object__then_it_ski
     # The first commit adds the migration marker; a done feature makes doctor read every roadmap revision committed since.
     migrated = roadmap_text(roadmap([feature("BIL-001", status="done")]))
     project = harness_project(tmp_path, git_environ, memory_files({ROADMAP_FILE: migrated, MIGRATION_MARKER: ""}))
-    commit_not_an_object_then_fix_by_hand(project, git_environ)
+    commit_roadmap_then_fix_by_hand(project, git_environ, NOT_AN_OBJECT)
 
     checked = run_harness(project, git_environ, ["doctor"])
 
@@ -108,9 +141,23 @@ def test_doctor__when_a_committed_roadmap_revision_is_not_an_object__then_it_ski
     assert TRACEBACK not in checked.stderr, checked.stderr
 
 
+def test_doctor__when_a_committed_revision_holds_a_feature_that_is_not_an_object__then_the_other_features_are_still_judged_by_it(
+    tmp_path, git_environ
+):
+    # BIL-001 was migrated as done and was pending in a later revision, so it is judged by the current rules.
+    migrated = roadmap_text(roadmap([feature("BIL-001", status="done")]))
+    project = harness_project(tmp_path, git_environ, memory_files({ROADMAP_FILE: migrated, MIGRATION_MARKER: ""}))
+    commit_roadmap_then_fix_by_hand(project, git_environ, roadmap_text(roadmap([feature("BIL-001"), "BIL-009"])))
+
+    checked = run_harness(project, git_environ, ["doctor"])
+
+    judged = f"PROBLEM module {MODULE}: feature BIL-001 is done but"
+    assert any(line.startswith(judged) for line in checked.stdout.splitlines()), checked.stdout
+
+
 def test_feature_write__when_the_committed_roadmap_is_not_an_object__then_it_is_refused_as_a_hand_edit_of_the_whole_file(tmp_path, git_environ):
     project = harness_project(tmp_path, git_environ, memory_files())
-    commit_not_an_object_then_fix_by_hand(project, git_environ)
+    commit_roadmap_then_fix_by_hand(project, git_environ, NOT_AN_OBJECT)
 
     refused = run_writing_nothing(project, git_environ, ["feature", MODULE, "BIL-001", "--label", "csv"])
 

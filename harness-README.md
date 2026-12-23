@@ -1,6 +1,6 @@
 # Agent harness
 
-A shared working layer for every coding agent on this project: Claude Code, Codex, and others later. It keeps the same rules, procedures, records and definition of done when the person switches agent. Helm's files are `harness/` (a clone of a release tag) and `.harness/`, both kept out of the project's git through `.git/info/exclude`. `<project>` is the project root, the folder that holds `harness/` and `.harness/`; `<memory>` is its memory folder, `<project>/<name>` (`harness status` prints the name).
+A shared working layer for the coding agents on this project: one set of rules, procedures, records and one definition of done. Claude Code is the only agent it is tested with. Files for Codex can be written too, but Codex is not tested and the hooks do not run there ([`adapters/codex.md`](adapters/codex.md)). Helm's files are `harness/` (a clone of a release tag) and `.harness/`, both kept out of the project's git through `.git/info/exclude`. `<project>` is the project root, the folder that holds `harness/` and `.harness/`; `<memory>` is its memory folder, `<project>/<name>` (`harness status` prints the name).
 
 ```text
 harness/
@@ -15,7 +15,7 @@ harness/
 ├── domains/<domain>/         procedures for one domain, if the project has one: DOMAIN.md, skills/
 └── adapters/                 what each agent product supports, and how loading is proven
 
-<memory>/                     memory: the records (STANDARD v1.13)
+<memory>/                     memory: the records (STANDARD v1.14)
 ├── STANDARD.md, standard/    layout, ids, formats, one filled template per format
 ├── decisions/                D-T / D-P / D-CTO decisions and INDEX.md
 ├── inbox/helm/               open questions; archive/ once answered

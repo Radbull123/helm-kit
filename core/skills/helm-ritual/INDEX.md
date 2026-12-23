@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.6.0 |
+| Version | 1.7.0 |
 | Status | installed |
 | Install path | `<project>/harness/core/skills/helm-ritual/SKILL.md` (linked from `<project>/.claude/skills/helm-ritual`; `<project>` is the project root, the folder that holds `harness/` and `.harness/`) |
 | Owner | Helm (helm module) |
@@ -17,4 +17,5 @@
 | 1.3.0 | 2026-12-15 | REL-066 (helm-kit's D-T-0183): each tick of Helm's loop runs the new skill helm:helm-tick, `/loop /helm:helm-tick`, the `ScheduleWakeup` prompt and the Skill-tool fallback; the digest, fetch and session-name checks move there. This skill runs whole only at a new session, a resume and after a compaction. |
 | 1.4.0 | 2026-12-22 | REL-086: Helm starts with `claude --agent helm:helm --name helm` or plain `claude`, registers its session id before the start reads, no longer reads `decisions/INDEX.md`, and reads each module's status with `--quiet`. |
 | 1.5.0 | 2026-12-22 | REL-087: Helm writes its own session id with the Write tool and the owner approves; the pane cursor is saved by `harness pane-log --advance-cursor`; start step 6a sweeps the modules never swept; research goes to `helm:researcher`. |
-| 1.6.0 | 2026-12-22 | REL-090 (helm-kit's D-T-0273): `harness answer` on a question that proposes checklist items ends with `--approve-items`, its decision names each approved item and has the question's category and zone, and no default answers it. Step 4a echoes a `checklist` commit. |
+| 1.6.0 | 2026-12-22 | REL-104 (helm-kit's D-T-0269): a lead records what the owner decides in its own chat, so the relay step is for what ENTRY.md leaves to Helm; it refuses a chat's first prompt and takes the owner's words in single quotes. Step 6a names module `helm` first. |
+| 1.7.0 | 2026-12-22 | REL-090 (helm-kit's D-T-0273): `harness answer` on a question that proposes checklist items ends with `--approve-items`, its decision names each approved item and has the question's category and zone, and no default answers it. Step 4a echoes a `checklist` commit. |
