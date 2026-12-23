@@ -16,7 +16,7 @@ const NEXT_STEP: Readonly<Record<RefusalReason, string>> = {
   forged: 'used or has expired', expired: 'used or has expired', used: 'used or has expired', 'login active': 'Lock it first',
   cli: `${CLI_REASON}. Nothing was written.`,
   // A chat refusal is the server's own sentence, as sent.
-  'chat off': CLI_REASON,
+  'chat not open': CLI_REASON,
   'conversation full': CLI_REASON,
   'turn running': CLI_REASON,
   'chat worker': CLI_REASON,

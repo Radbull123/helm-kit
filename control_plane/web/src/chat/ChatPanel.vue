@@ -1,14 +1,15 @@
 <script setup lang="ts">
 // The chat on the right of every screen. It is bound to the question, escalation or decision opened last, and shows that record's
-// newest conversation as memory's HEAD holds it.
+// newest conversation as memory's HEAD holds it; from Start to Finish it stays on the open chat's record.
 import { computed, inject, ref, useTemplateRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useQueryClient } from '@tanstack/vue-query';
-import { chatKey, chatResource, sendTurn, type ChatMessage, type ChatReadReply } from '../api/chat';
+import { CHAT_KEY, chatKey, chatResource, pressChat, sendTurn, type ChatButton, type ChatMessage, type ChatReadReply } from '../api/chat';
 import type { ApiProblem } from '../api/client';
 import { WORDS_MAX_LENGTH } from '../api/owner';
-import { MONO_LOOK } from '../components/looks';
+import { BTN_BASE, BTN_LOOKS, FOCUS_LOOK, MONO_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
+import TextLink from '../components/TextLink.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
 import { FRAME_PROBLEM_SENTENCE, unlessFrameSays } from '../frameProblem';
@@ -21,7 +22,7 @@ const CHAT_COLLECTIONS: ReadonlySet<string> = new Set([RECORD_COLLECTIONS.questi
 const OPEN_KEY = 'helm-chat-open';
 const OPEN = 'open';
 const CLOSED = 'closed';
-const OPEN_LOOK = 'sticky top-0 flex h-screen w-[380px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-line bg-card p-3 text-[13px] text-ink';
+const OPEN_LOOK = 'sticky top-0 flex h-screen w-[min(380px,100vw)] shrink-0 flex-col gap-2 overflow-y-auto border-l border-line bg-card p-3 text-[13px] text-ink';
 const CLOSED_LOOK = 'sticky top-0 shrink-0 border-l border-line p-1';
 // The head stays while the messages scroll under it; the negative top covers the panel's own padding.
 const HEAD_LOOK = 'flex flex-col gap-2';
@@ -30,20 +31,22 @@ const TEXT_LOOK = 'whitespace-pre-wrap break-words';
 const AUTHOR_LABELS = { owner: 'You', session: 'The session' } as const satisfies Record<ChatMessage['author'], string>;
 const AUTHOR_LOOK = 'text-[12px] font-semibold text-muted';
 const BOUND_ID_LOOK = `${MONO_LOOK} text-muted`;
+const FINISH_BUTTON_LOOK = `${BTN_BASE} ${BTN_LOOKS.plain} ${FOCUS_LOOK}`;
 const PENDING_LINE = 'The session is answering…';
-// The worker takes one turn at a time for the whole pane, so another record's turn also holds this record's box.
-const stillAnsweringLine = (id: string): string => `The session is still answering on ${id}; send here when its answer is in.`;
 const NOT_KEPT_LABEL = 'Not kept';
 const UNBOUND_LINE = 'Open a question, escalation or decision to talk about it.';
 const LOCKED_LINE = 'Unlock as the owner to talk about a record: run harness web unlock.';
-const NEW_CONVERSATION_LOOK = `${QUIET_BUTTON_LOOK} aria-pressed:bg-hover aria-pressed:text-ink`;
+const START_LINE = 'Start opens a new conversation about this record, on your own Claude login. Start itself uses nothing of your plan; each message you send does. After Finish no message is sent.';
+const TERMS_ADDRESS = 'https://github.com/Radbull123/helm-kit/blob/main/control_plane/README.md#before-your-first-start';
+const FINISHING_LINE = 'Finishing…';
+const OPEN_LINE = 'The chat is open. Ask your first question.';
 const WORKER_MISSING_LINE = 'The chat worker is not running; stop the Control Plane and start it again with harness web.';
 
 const route = useRoute();
 const { access, session, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSession();
 const queryClient = useQueryClient();
 const words = ref('');
-const startNew = ref(false);
+const pressed = ref<ChatButton>();  // Start or Finish, until the API answers it
 const inFlight = ref<{ readonly id: string; readonly words: string }>();  // the turn being answered: its record and the owner's words
 const sending = computed(() => inFlight.value !== undefined);
 const refusal = ref<string>();
@@ -65,23 +68,27 @@ function rememberOpen(isOpen: boolean): void {
 }
 const open = ref(wasLeftOpen());
 watch(open, rememberOpen);
-const bound = ref<string>();
+const lastOpened = ref<string>();
+// A list screen keeps the record opened last, so the owner can look something up and go on talking about it.
+watch(() => route.params, (params) => {
+  if (route.name === RECORD_ROUTE && CHAT_COLLECTIONS.has(String(params.collection))) lastOpened.value = String(params.id);
+}, { immediate: true });
+
+const unlocked = computed(() => onOwnerHost && session.value?.state === 'unlocked');
+// While a chat is open every read answers with it, so the panel stays on its record, whatever record the owner opens.
+const chatOpen = ref(false);
+const { value: chat, problem } = useResource(() => chatResource(lastOpened.value, chatOpen.value), () => open.value && unlocked.value);
+watch(chat, (reply) => {
+  if (reply !== undefined) chatOpen.value = reply.open;
+}, { immediate: true });
+const bound = computed(() => (chat.value?.open ? chat.value.record_id : undefined) ?? lastOpened.value);
 const wordsInFlight = computed(() => (inFlight.value?.id === bound.value ? inFlight.value?.words : undefined));
-// What the owner pressed, what was refused and the words written all belong to one record, so none of it carries to the next.
+// What was refused and the words written belong to one record, so neither carries to the next.
 watch(bound, () => {
-  startNew.value = false;
   refusal.value = undefined;
   unkept.value = undefined;
   words.value = '';
 });
-
-// A list screen keeps the record opened last, so the owner can look something up and go on talking about it.
-watch(() => route.params, (params) => {
-  if (route.name === RECORD_ROUTE && CHAT_COLLECTIONS.has(String(params.collection))) bound.value = String(params.id);
-}, { immediate: true });
-
-const unlocked = computed(() => onOwnerHost && session.value?.state === 'unlocked');
-const { value: chat, problem } = useResource(() => chatResource(bound.value), () => open.value && unlocked.value);
 // A read refused for an ended login makes every part read the login again, as a refused post does.
 watch(problem, (failed) => {
   if (failed !== undefined) noteRefusal(failed);
@@ -93,7 +100,7 @@ function readFailureSentence(failed: ApiProblem): string | undefined {
 }
 // What memory holds, then the words just sent, until the conversation that holds them too is back.
 const said = computed<readonly ChatMessage[]>(() => {
-  const kept = chat.value?.chat === 'on' ? chat.value.conversation?.messages ?? [] : [];
+  const kept = chat.value?.conversation?.messages ?? [];
   return wordsInFlight.value === undefined ? kept : [...kept, { author: 'owner', text: wordsInFlight.value }];
 });
 
@@ -103,9 +110,8 @@ const blocker = computed<string | undefined>(() => {
   // Unlock takes the owner key, so with writes off it cannot help: the line names the .env file that holds the key instead.
   if (!unlocked.value) return access.value?.writes === 'off' ? readOnlyLine(access.value.env_file) : LOCKED_LINE;
   if (problem.value) return readFailureSentence(problem.value);
-  if (chat.value?.chat === 'off') return `The chat is off: add the line ${chat.value.turn_on} to ${chat.value.settings_file} and start harness web again.`;
   if (bound.value === undefined) return UNBOUND_LINE;
-  if (chat.value?.chat === 'on' && chat.value.worker === 'missing') return WORKER_MISSING_LINE;
+  if (chat.value?.worker === 'missing') return WORKER_MISSING_LINE;
   return undefined;
 });
 
@@ -113,30 +119,50 @@ const blocker = computed<string | undefined>(() => {
 const messageElements = useTemplateRef<HTMLElement[]>('messageElements');
 watch([said, open, blocker], () => messageElements.value?.at(-1)?.scrollIntoView({ block: 'nearest' }), { flush: 'post' });
 
+// The reply shows the chat as it now stands. After a refusal it is read again: another tab may have started or finished it.
+async function press(button: ChatButton): Promise<void> {
+  const id = bound.value;
+  const csrf = session.value?.csrf;
+  if (pressed.value !== undefined || id === undefined || !csrf) return;
+  pressed.value = button;
+  refusal.value = undefined;
+  const result = await pressChat(id, button, csrf);
+  pressed.value = undefined;
+  if (result.ok) {
+    const shownKey = chatKey(lastOpened.value);
+    queryClient.removeQueries({ queryKey: CHAT_KEY, type: 'inactive' });  // what other records' panels last read is no longer so
+    queryClient.setQueryData<ChatReadReply>(shownKey, result.value);
+    if (result.value.record_id !== lastOpened.value) void queryClient.invalidateQueries({ queryKey: shownKey });
+    return;
+  }
+  refuse(id, result.problem);
+}
+
+function refuse(id: string, failed: ApiProblem): void {
+  void queryClient.invalidateQueries({ queryKey: CHAT_KEY });
+  noteRefusal(failed);
+  if (bound.value === id) refusal.value = failedWriteSentence(failed, ownerOrigin);
+}
+
 // Once a turn has ended, what the panel shows is the conversation the API read back from memory's HEAD, not the words it sent.
 async function send(): Promise<void> {
   const id = bound.value;
   const csrf = session.value?.csrf;
   const text = words.value;
   if (sending.value || id === undefined || !csrf || !text.trim()) return;
-  const startsConversation = startNew.value || !(chat.value?.chat === 'on' && chat.value.conversation);
   inFlight.value = { id, words: text };
   refusal.value = undefined;
   unkept.value = undefined;
   words.value = '';
-  const result = await sendTurn(id, { csrf, text, new: startsConversation });
+  const result = await sendTurn(id, { csrf, text });
   inFlight.value = undefined;
   if (result.ok) {
-    startNew.value = false;
-    queryClient.setQueryData<ChatReadReply>(chatKey(id), (shown) => (shown?.chat === 'on' ? { ...shown, conversation: result.value.conversation } : shown));
+    queryClient.setQueryData<ChatReadReply>(chatKey(lastOpened.value), (shown) => (shown?.record_id === id ? { ...shown, conversation: result.value.conversation } : shown));
     return;
   }
-  const outcomeUnknown = leavesOutcomeUnknown(result.problem);
-  if (outcomeUnknown) void queryClient.invalidateQueries({ queryKey: chatKey(id) });  // show whether the turn landed
-  noteRefusal(result.problem);
+  refuse(id, result.problem);
   if (bound.value !== id) return;  // the owner moved to another record, whose panel this refusal is not about
-  if (!outcomeUnknown) words.value = text;  // words go back unless the turn may be in memory: a second Send would write it again
-  refusal.value = failedWriteSentence(result.problem, ownerOrigin);
+  if (!leavesOutcomeUnknown(result.problem)) words.value = text;  // words go back unless the turn may be in memory: a second Send would write it again
   unkept.value = result.problem.kind === 'refused' ? result.problem.reply : undefined;  // the API sends a reply only with `not written`
 }
 </script>
@@ -144,25 +170,33 @@ async function send(): Promise<void> {
 <template>
   <aside aria-label="Chat" :class="open ? OPEN_LOOK : CLOSED_LOOK">
     <header :class="open ? OPEN_HEAD_LOOK : HEAD_LOOK">
-      <button type="button" :class="QUIET_BUTTON_LOOK" :aria-expanded="open" @click="open = !open">{{ open ? 'Close chat' : 'Chat' }}</button>
-      <p v-if="open && bound" :class="BOUND_ID_LOOK">{{ bound }}</p>
+      <div class="flex justify-between gap-2">
+        <button type="button" :class="QUIET_BUTTON_LOOK" :aria-expanded="open" @click="open = !open">{{ open ? 'Hide chat' : 'Chat' }}</button>
+        <button v-if="open && !blocker && chat?.open" type="button" :class="FINISH_BUTTON_LOOK" :disabled="pressed !== undefined" @click="press('finish')">Finish</button>
+      </div>
+      <p v-if="open && bound" :class="BOUND_ID_LOOK">{{ !blocker && chat?.open ? `Open chat: ${bound}` : bound }}</p>
     </header>
     <template v-if="open">
       <Note v-if="blocker">{{ blocker }}</Note>
       <template v-else-if="chat && !problem">
-        <article v-for="(message, position) in said" ref="messageElements" :key="position" class="scroll-mt-20 scroll-mb-38">
+        <article v-for="(message, position) in said" ref="messageElements" :key="position" class="scroll-mt-20 scroll-mb-48">
           <p :class="AUTHOR_LOOK">{{ AUTHOR_LABELS[message.author] }}</p>
           <p :class="TEXT_LOOK">{{ message.text }}</p>
         </article>
-        <p v-if="wordsInFlight !== undefined" class="text-muted">{{ PENDING_LINE }}</p>
-        <p v-else-if="inFlight" class="text-muted">{{ stillAnsweringLine(inFlight.id) }}</p>
+        <p v-if="pressed === 'finish'" class="text-muted">{{ FINISHING_LINE }}</p>
+        <p v-else-if="wordsInFlight !== undefined" class="text-muted">{{ PENDING_LINE }}</p>
         <div v-if="unkept" :class="TEXT_LOOK"><strong>{{ NOT_KEPT_LABEL }}</strong>: {{ unkept }}</div>
         <p v-if="refusal" role="alert">{{ refusal }}</p>
-        <textarea v-model="words" aria-label="Your words" :maxlength="WORDS_MAX_LENGTH" :disabled="sending" :class="WORDS_BOX_LOOK" />
-        <div class="flex gap-2">
-          <button type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="send">Send</button>
-          <button type="button" :class="NEW_CONVERSATION_LOOK" :aria-pressed="startNew" :disabled="sending" @click="startNew = !startNew">New conversation</button>
-        </div>
+        <template v-if="chat.open">
+          <p v-if="said.length === 0" class="text-muted">{{ OPEN_LINE }}</p>
+          <textarea v-model="words" aria-label="Your words" :maxlength="WORDS_MAX_LENGTH" :disabled="sending" :class="WORDS_BOX_LOOK" />
+          <button type="button" :class="[PRIMARY_BUTTON_LOOK, 'self-start']" :disabled="sending" @click="send">Send</button>
+        </template>
+        <template v-else>
+          <p class="text-muted">{{ START_LINE }}</p>
+          <p class="text-muted">Before your first Start, read <TextLink :to="TERMS_ADDRESS" external>Anthropic's terms for this use</TextLink>.</p>
+          <button type="button" :class="[PRIMARY_BUTTON_LOOK, 'self-start']" :disabled="pressed !== undefined" @click="press('start')">Start</button>
+        </template>
       </template>
     </template>
   </aside>

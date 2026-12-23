@@ -102,6 +102,7 @@ def test_chat_panel__when_the_owner_asks__then_the_real_session_answers_with_no_
     page.goto(f"{origin}/questions/{OWNER_QUESTION}")
     chat = page.get_by_role("complementary", name="Chat")
     chat.get_by_role("button", name="Chat").click()
+    chat.get_by_role("button", name="Start").click()
     chat.get_by_label("Your words").fill(WHICH_RECORD)
     chat.get_by_role("button", name="Send").click()
     # The label over the session's answer: the owner's own words are on the panel from the moment he sends them.
