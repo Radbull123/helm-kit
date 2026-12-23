@@ -19,6 +19,7 @@ import {
   WRITES_OFF, WRITES_ON, type ScriptedReply,
 } from './screenRuns';
 
+const OWN_WORDS = 'Answer in my own words';
 const DECISION_ID = 'D-T-9102';
 const RECORD_PATH = `/decisions/${DECISION_ID}`;
 const SHOWN_TAG = 'rec:dd0a9124';
@@ -167,7 +168,7 @@ test.each<[string, string, ScriptedReply, string]>([
   const sent = scriptApi(replies(answer, WRITTEN));
   const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
   const form = mount(OwnerReply, { props: FORM_PROPS, global });
-  await vi.waitFor(() => expect(form.find('textarea').exists()).toBe(true));
+  await (await vi.waitFor(() => buttonNamed(form, OWN_WORDS))).trigger('click');
 
   await form.get('textarea').setValue(typed);
   await buttonNamed(form, 'Reject with these words').trigger('click');
@@ -362,7 +363,7 @@ test('ownerReply__when_a_locked_record_page_is_given_a_record_whose_decides_read
 // Writes off is the edge of "access not unlocked" a cached session hides; a lock reaches its line through a refused read, tested above.
 test.each<[string, readonly ScriptedReply[], string, readonly string[]]>([
   ['stays ended', [WRITES_OFF], '~/project/.env', []],
-  ['comes back', [WRITES_OFF, WRITES_ON], 'This decision waits for your approval', ['Confirm', 'Reject with these words', 'Ask to clarify']],  // the compose step, not the old confirm
+  ['comes back', [WRITES_OFF, WRITES_ON], 'This decision waits for your approval', ['Confirm', OWN_WORDS]],  // the compose step, not the old confirm
 ])('ownerReply__when_owner_access_ends_during_a_confirm_and_%s__then_no_write_it_is_left_from_that_confirm', async (_case, accessReads, says, buttonsLeft) => {
   const scripted = replies(PREVIEWED, WRITTEN);
   const sent = scriptApi(scripted);
@@ -399,7 +400,7 @@ test('ownerReply__when_owner_access_ends_while_a_preview_is_in_flight_and_comes_
 
   await vi.waitFor(() => expect(page.text()).toContain('This decision waits for your approval'));
   expect([page.findComponent(OwnerReply).findAll('button').map((button) => button.text()), sentTo(sent, PREVIEWS).length, sentTo(sent, WRITES)])
-    .toEqual([['Confirm', 'Reject with these words', 'Ask to clarify'], 1, []]);
+    .toEqual([['Confirm', OWN_WORDS], 1, []]);
 });
 
 // The frame says the same sentence when its own reads find the server down, so the form leaves it out then.
@@ -461,6 +462,7 @@ test('ownerReply__when_the_owner_works_elsewhere_while_his_reply_is_written__the
   const elsewhere = mount(OwnerReply, { props: { ...FORM_PROPS, id: OTHER_DECISION_ID }, global, attachTo: document.body });
   await confirmThrough(form, 'Confirm');
   await press(form, 'Record it');
+  await (await vi.waitFor(() => buttonNamed(elsewhere, OWN_WORDS))).trigger('click');
   elsewhere.get('textarea').element.focus();
 
   written.release();
@@ -573,9 +575,9 @@ const CARD_DOOR: Door = {
 
 // The record was settled elsewhere while the owner had the form open. opening: what he presses before he types; typed: his words, if any.
 test.each<[string, Door, readonly string[], string, string, string]>([
-  ['a record page', RECORD_DOOR, [], WORDS, 'Reject with these words', 'D-T-9102 is active'],
+  ['a record page', RECORD_DOOR, [OWN_WORDS], WORDS, 'Reject with these words', 'D-T-9102 is active'],
   ['a digest card', CARD_DOOR, [NO], WORDS, 'Preview', 'D-T-9102 is active'],
-  ['a Waiting item', OPENED_ITEM_DOOR, [], WORDS, 'Answer and close', `${QUESTION_ID} is already answered`],
+  ['a Waiting item', OPENED_ITEM_DOOR, [OWN_WORDS], WORDS, 'Answer and close', `${QUESTION_ID} is already answered`],
   ['a record page with nothing typed', RECORD_DOOR, [], '', 'Confirm', 'D-T-9102 is active'],
 ])('ownerReply__when_a_preview_on_%s_is_refused_and_its_record_is_then_not_found__then_the_reason_and_the_typed_words_stay_without_the_form', async (_case, door, opening, typed, send, reason) => {
   const scripted = { ...replies(refusedFor(409, 'cli', reason), WRITTEN), [TARGET_READ]: door.target };
@@ -592,4 +594,54 @@ test.each<[string, Door, readonly string[], string, string, string]>([
 
   await vi.waitFor(() => expect(form.findAll('button')).toHaveLength(0));
   expect([form.text(), form.find('textarea').exists()]).toEqual([`${reason}. Nothing was written.${typed === '' ? '' : `What you typed${typed}`}`, false]);
+});
+
+test('ownerReply__when_the_owner_answers_in_his_own_words__then_the_box_opens_on_the_press_and_keeps_them', async () => {
+  scriptApi({ ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: QUESTION_TARGET });
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const form = mount(OwnerReply, { props: { ...FORM_PROPS, id: QUESTION_ID }, global });
+  await vi.waitFor(() => buttonNamed(form, OWN_WORDS));
+  const openedByItself = form.find('textarea').exists();
+
+  await press(form, OWN_WORDS);
+  await form.get('textarea').setValue(WORDS);
+  await press(form, OWN_WORDS);
+  const leftOpen = form.find('textarea').exists();
+  await press(form, OWN_WORDS);
+
+  expect([openedByItself, leftOpen, form.get('textarea').element.value]).toEqual([false, false, WORDS]);
+});
+
+test('ownerReply__when_a_login_that_ended_is_live_again__then_the_compose_step_keeps_the_words_and_no_longer_says_it_has_ended', async () => {
+  const scripted = replies(PREVIEWED, WRITTEN);
+  endLoginOn(scripted, PREVIEWS);
+  scriptApi(scripted);
+  const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const form = mount(OwnerReply, { props: FORM_PROPS, global });
+  await (await vi.waitFor(() => buttonNamed(form, OWN_WORDS))).trigger('click');
+  await form.get('textarea').setValue(WORDS);
+  await press(form, 'Reject with these words');
+  await vi.waitFor(() => expect(form.text()).toContain('Locked.'));
+  scripted[SESSION_READ] = UNLOCKED;  // from another tab
+
+  await queryClient.invalidateQueries();
+
+  await vi.waitFor(() => expect(form.find('textarea').exists()).toBe(true));
+  expect([form.get('textarea').element.value, form.find('[role="alert"]').exists()]).toEqual([WORDS, false]);
+});
+
+test('waitingScreen__when_a_re_read_drops_the_item_the_owner_is_typing_on__then_the_item_stays_open_with_his_words', async () => {
+  const scripted: Record<string, ScriptedReply> = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: QUESTION_TARGET, [QUESTION_READ]: ok(QUESTION_ENTRY.record) };
+  scriptApi(scripted);
+  const { global, queryClient } = await screenSetup(OPENED_ITEM_DOOR.path, OWNER_PLACE);
+  const page = OPENED_ITEM_DOOR.open(global);
+  await (await vi.waitFor(() => buttonNamed(page, OWN_WORDS))).trigger('click');
+  await page.get('textarea').setValue(WORDS);
+  scripted[WAITING_READ] = ok({ items: AFTER_WRITE_ITEMS });
+
+  await queryClient.invalidateQueries();
+  await flushPromises();
+
+  expect([page.find(`#r-${QUESTION_ID}`).exists(), page.find(QUESTION_PANE).exists(), page.find('textarea').exists() && page.get('textarea').element.value])
+    .toEqual([false, true, WORDS]);
 });

@@ -97,20 +97,21 @@ export function readOnlyLine(envFile: string | null): string {
 export interface ReplyWords {
   readonly heading: string;
   readonly approveBox: string;
-  readonly ownLabel: string;
   readonly hint: string;
 }
 
 const CONFIRM_NEXT = 'You confirm on the next step; nothing is written before that.';
 export const ANSWER_WORDS: ReplyWords = {
-  heading: 'Your answer', approveBox: 'The team recommends', ownLabel: 'Or write your own',
+  heading: 'Your answer', approveBox: 'The team recommends',
   hint: `Answer closes the question with your words as your decision. A note goes to the team and the question stays open. ${CONFIRM_NEXT}`,
 };
 export const VERDICT_WORDS: ReplyWords = {
-  heading: 'Your verdict', approveBox: 'This decision waits for your approval', ownLabel: 'Not right? Say what holds instead, or the narrower rule',
+  heading: 'Your verdict', approveBox: 'This decision waits for your approval',
   hint: 'Reject: your words become the decision, and this one is revoked. Ask to clarify: your words become a new, narrower decision that '
     + `replaces this one; it is not a question to the team. ${CONFIRM_NEXT}`,
 };
+export const OWN_WORDS_BUTTON = 'Answer in my own words';
+export const OWN_WORDS_LABEL = 'Your words';
 export const CHOICE_LABELS: Readonly<Record<ReplyChoice, string>> = {
   approve: 'Approve', ok: 'Confirm', answer: 'Answer and close', partial: 'Send as note, keep open', no: 'Reject with these words', clarify: 'Ask to clarify',
 };
@@ -183,7 +184,7 @@ export function checklistLine(click: ChecklistClick, reply: ReplyResult<CliResul
   const outcome = writeOutcome(reply);
   const item = click.kind === 'add' ? 'The new item' : click.item_id;
   if (outcome === 'written') return `${item} ${CLICK_WRITTEN_WORDS[click.kind]}`;
-  if (reply.ok || outcome === 'unknown') return 'This change may have been written: look at the list above. Pressing the same button again does not write it twice.';
+  if (reply.ok || outcome === 'unknown') return 'This change may have been written: look at the list above. Pressing the same button again, with nothing changed, does not write it twice.';
   if (outcome === 'stale') return `${item} is no longer as this page showed it. ${NOTHING_WRITTEN_LINE}`;
   return outcome === 'busy' ? BUSY_LINE : refusalSentence(reply.problem, ownerOrigin);
 }
