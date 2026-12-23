@@ -183,7 +183,7 @@ class ProjectSettingsFile(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True)
 
     owner: Annotated[str, AfterValidator(person_id)]
-    # Install asks for none: with none named, the owner decides product priority and scope too.
+    # Install asks for none: with none named, the owner decides product scope and Helm the order of work.
     product_deciders: list[Annotated[str, AfterValidator(decider_id)]] = []
     memory_dir: Annotated[str, AfterValidator(one_folder_name)] = DEFAULT_MEMORY_FOLDER
     profiles: Annotated[list[Annotated[str, AfterValidator(absolute_or_home)]], AfterValidator(at_least_one_profile)]

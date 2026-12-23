@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.4.0 |
+| Version | 0.4.1 |
 | Status | sandbox draft; not installed |
 | Install path (`<project>` is the project root, the folder that holds `harness/` and `.harness/`) | `<project>/harness/core/skills/ask-desk/SKILL.md` |
 | Owner | Helm build lead |
@@ -19,3 +19,4 @@
 | 0.3.1 | 2026-12-22 | REL-086: read 2 finds candidate decisions with `harness search`, in every module, instead of reading `decisions/INDEX.md` whole. |
 | 0.3.2 | 2026-12-22 | REL-104 (helm-kit's D-T-0269): a lead records what the owner decides in its chat; 2b points to harness-log's row for it. |
 | 0.4.0 | 2026-12-22 | REL-090 (helm-kit's D-T-0273): new checklist items go in with the question, `--propose`, one per item and with no id, and such a question asks about nothing else. A rewording or a removal is a question of its own. |
+| 0.4.1 | 2026-12-23 | REL-109 (helm-kit's D-T-0293): the cases a lead takes to Helm stand in Helm's rules, `.claude/rules/helm-kit.md`, and no longer here. |
