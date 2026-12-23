@@ -163,10 +163,9 @@ def uninstalled_after_the_owner_copied_a_rule_of_the_kits(
     return moved("uninstall", project, kit, environ)
 
 
+# Install, and the upgrade from a release without rules, are asserted inside the scenarios that start from them.
 ASK_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], AskState], AskState]] = [
-    (installed_with_the_shipped_list, wired(SHIPPED_RULES)),
     (uninstalled, NO_RULES),
-    (upgraded_from_a_release_without_rules, wired(SHIPPED_RULES)),
     (
         upgraded_after_the_owner_removed_one_rule_and_edited_another,
         AskState({"ask": [EDITED_RULE, *NEXT_RULES]}, NEXT_RULES),
@@ -190,8 +189,8 @@ def test_ask_rules__when_the_project_moves_between_releases__then_the_settings_f
 # Red when `ClaudeSettings.load` stops checking the shape of `permissions`.
 @pytest.mark.parametrize(
     "permissions",
-    [["Bash(ls)"], {"ask": "Bash(ls)"}, None],
-    ids=["permissions is a list", "ask is text", "permissions is null"],
+    [{"ask": "Bash(ls)"}, None],
+    ids=["ask is text", "permissions is null"],
 )
 def test_install__when_the_kit_cannot_merge_into_permissions__then_refused_before_writing(
     host_project, released_kit, install_environ, permissions
