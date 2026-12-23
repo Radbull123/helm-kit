@@ -134,7 +134,7 @@ Three replies under `/api` come from Vite, not the API, so none of them is a pro
 
 ## Unlock
 
-In a second terminal:
+In a second terminal, outside Claude Code and outside an IDE that runs its extension:
 
 ```sh
 cd <project>
@@ -411,6 +411,7 @@ What `harness web`, the page and the `harness` commands behind it print, and wha
 | A project the kit did not install, with no `.harness/project.json` | Docker refuses to mount it and names `.harness/project.json` |
 | A port is taken | Docker refuses to start the stack; choose another with `HELM_WEB_PORT` or `HELM_API_PORT` |
 | One container exits while the Control Plane runs | Compose stops the other; the API's last line shows above |
+| `harness web unlock` where `CLAUDECODE` is set: in a Claude session, or in the terminal of an IDE that runs the Claude extension | Refused before anything is read, exit 1: `refused: harness web unlock: Only the project's owner runs this, in their own terminal or through the control plane. CLAUDECODE is set here, as in a Claude session and in the terminal of an IDE that runs the Claude extension; open a terminal outside both.` |
 | `harness web unlock` while the stack is down | Docker's `service "api" is not running` |
 | `harness web unlock`, and the settings file is not JSON, is JSON but not an object, or holds a value the Control Plane refuses | No code, exit 1: `harness web unlock: the settings file <file> is not JSON (<json's reason>); correct it, or remove it to use the defaults`, or `… is not a JSON object; …`, or `harness web unlock: ` followed by pydantic's list of the refused settings |
 | The front end started without its settings, outside `harness web` | `<NAME> is not set; start the Control Plane with harness/bin/harness web` |
@@ -463,4 +464,4 @@ The owner writes in the control plane only with the key `HELM_CONTROL_PLANE_ENCR
 | The memory folder of the pane is missing, or has neither a `modules/` folder nor a `STANDARD.md` | There is no `--memory` any more: the pane shows the project's own memory. A missing memory folder stops `harness web` before compose runs: `harness web: no memory folder at <memory>; restore the memory there, or set memory_dir in <project>/.harness/project.json to its folder`, exit 1; a folder that is no memory stops the API as it starts, and its last lines name `memory_root` and the reason. |
 
 - A key exported in the shell reaches no container: only `<project>/.env` gives the pane its key.
-- No agent session may run `harness owner` or `harness web unlock`. A guard hook refuses both.
+- No agent session may run `harness owner` or `harness web unlock`. A guard hook refuses both, and so do the commands themselves where the session's variables are set.
