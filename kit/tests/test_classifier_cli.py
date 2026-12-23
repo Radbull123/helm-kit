@@ -96,7 +96,11 @@ def test_classifier__when_its_process_is_given_a_wrong_input__then_it_exits_2_wi
     assert (ran.returncode, ran.stdout) == (2, ""), ran.stderr
 
 
-@pytest.mark.parametrize(("first", "expected"), [("~/.claude-work", "{home}/.claude-work"), ("~/.claude", None)], ids=["another folder", "the default one, left unnamed"])
+@pytest.mark.parametrize(
+    ("first", "expected"),
+    [("~/.claude-work", "{home}/.claude-work"), ("~/.claude", None), (None, "{home}/.claude-caller")],
+    ids=["another folder", "the default one, left unnamed", "no project file, the caller's own"],
+)
 def test_classifier__when_the_caller_is_on_another_profile__then_the_call_runs_on_the_projects_first(run, monkeypatch, tmp_path, first, expected):
     home, project = tmp_path / "home", tmp_path / "shop"
     # A login is filed under the profile's path as written, so a folder that is a link must be passed on unresolved.
@@ -104,8 +108,9 @@ def test_classifier__when_the_caller_is_on_another_profile__then_the_call_runs_o
     (home / ".claude-work").symlink_to(home / "kept-elsewhere")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude-caller"))
-    project_layout(project, profiles=[first, "~/.claude-spare"])
-    (project / "worktree").mkdir()
+    if first:
+        project_layout(project, profiles=[first, "~/.claude-spare"])
+    (project / "worktree").mkdir(parents=True)
     haiku = Haiku()
 
     assert run(haiku, root=project / "worktree")[0] == 0

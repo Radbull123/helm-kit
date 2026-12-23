@@ -29,7 +29,8 @@ whole code and every command in it is still only carried out.
 These are never `haiku`, however exactly they are described:
 
 - judging work: a review, an audit, a check of someone else's result or of its fixes. **Judging work is `opus`**.
-  Running the commands that a text names and quoting their output is not judging: it only carries out;
+  Running the commands that a text names and quoting their output is not judging: it only carries out, unless
+  the agent must also settle what they bring up, such as a merge conflict or a failure;
 - a task whose text gives the code but also says that the code has to be fitted to something that changed since;
 - writing a design, a plan, or a report whose content still has to be worked out. Work that is mechanical and only
   ends with a few lines on what was done is still mechanical.

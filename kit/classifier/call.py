@@ -52,16 +52,16 @@ async def classify(task: Task, root: Path, ask: Ask = query) -> Answer:
         settings=json.dumps({"autoMemoryEnabled": False}),  # `setting_sources=[]` leaves the profile's auto memory in
         extra_args={"no-session-persistence": None},  # nothing resumes a call, so its transcript is not kept
     )
-    given: object = None
+    structured_output: object = None
     try:
         async for message in ask(prompt=PROMPT.format(task=task), options=options):
             if isinstance(message, ResultMessage):
-                given = message.structured_output
+                structured_output = message.structured_output
     except ResultError as error:
         if error.subtype != "error_max_turns":
             raise
         return CUT_SHORT
-    answer = Answer.model_validate(given)
+    answer = Answer.model_validate(structured_output)
     if task.risk_zone not in OPUS_HIGH_ZONES:
         return answer
     # Never lowered: `fable` is chosen for work with no precedent, and `xhigh` is above the floor.

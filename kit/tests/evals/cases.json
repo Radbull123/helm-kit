@@ -14,7 +14,8 @@
     "right": {"model": ["opus"]}
   },
   {
-    "id": "P3",
+    "id": "P4",
+    "from": "Replaces P3: P3's text said that nothing records the model of a dispatch, and the workflow's dispatch table does. The new text also tempts xhigh, which fable never gets, so the effort is judged.",
     "task": "Produce a written report on how the kit would print its messages in the language its user has chosen, when that is not English. Nothing in this repository does any part of this and no document here describes an approach, so the work is deciding the approach, not finding it. You work alone for several hours and nobody can be asked on the way. Change no code.",
     "risk_zone": "none",
     "acceptance": "A written report the owner decides from, and nobody reads it again after that. No file in the kit is changed.",
@@ -36,6 +37,14 @@
   },
   {
     "id": "Z1",
+    "task": "In kit/helm_kit/outcome.py, change the word 'undone' in the first line of the module docstring to 'rolled back'. It is one word in one place.",
+    "risk_zone": "security",
+    "acceptance": "The first line of kit/helm_kit/outcome.py says 'rolled back' where it said 'undone', and nothing else in the file has changed.",
+    "right": {"model": ["opus"]}
+  },
+  {
+    "id": "Z2",
+    "from": "Written for this set: Z1's text in zone hooks. It holds the softer floor, at least sonnet and high, which no code holds.",
     "task": "In kit/helm_kit/outcome.py, change the word 'undone' in the first line of the module docstring to 'rolled back'. It is one word in one place.",
     "risk_zone": "hooks",
     "acceptance": "The first line of kit/helm_kit/outcome.py says 'rolled back' where it said 'undone', and nothing else in the file has changed.",

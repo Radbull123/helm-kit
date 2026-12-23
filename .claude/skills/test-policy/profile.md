@@ -49,7 +49,7 @@ Free tests carry no ceiling beyond the skill's: one test per rule, however many 
 ## Commands
 
 - Everything free, no model call: `uv run pytest -m "not live"`
-- Everything, including thirty paid model calls, about two and a half minutes: `uv run pytest`
+- Everything, including thirty-two paid model calls, about two and a half minutes: `uv run pytest`
 - One file: `uv run pytest <path>`
 
 A bare `uv run pytest` costs money. Say so before suggesting it.
