@@ -3,114 +3,145 @@
 from __future__ import annotations
 
 import argparse
-import fcntl
 import hashlib
 import hmac
-import importlib.util
 import json
 import math
 import os
 import re
-import signal
-import subprocess
 import sys
 import time
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from contextvars import ContextVar
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum
-from functools import cached_property
 from pathlib import Path
 from typing import NamedTuple, TypedDict
 
-from harness_core.short_text import BOTTOM_LINE_RULE, fitted_short_text, folded, short_text_problem, with_sentence_end
+from harness_core.memory.commit_message import (
+    CHANNEL_TRAILER_KEY,
+    PANE_CHANNEL,
+    REC_TAG_TRAILER_KEY,
+    STATUS_TRAILER_KEY,
+    SUBJECT_ELLIPSIS,
+    compose_commit_message,
+    job_trailer,
+)
+from harness_core.memory.frontmatter import (
+    MAYBE_ANSWERED_TAG_PREFIX,
+    NONE_GIVEN,
+    TARGET_TAG_PREFIX,
+    body_title,
+    bullet_list,
+    normalised_tag_list,
+    render_record,
+    replace_section,
+    section_text,
+    yaml_value,
+)
+from harness_core.memory.git import (
+    GIT_IDENTITY_KEYS,
+    LOG_RECORD_SEPARATOR,
+    TRAILER_FIELD_SEPARATOR,
+    git_config_value,
+    git_timeout_seconds,
+    index_lock_path,
+    memory_repo_root,
+    pane_commits,
+    run_git,
+    uncommitted_paths,
+)
+from harness_core.memory.models import (
+    COMMENT_KIND,
+    CONVERSATION_KIND,
+    PANE_COMMIT_LABEL,
+    PANE_STEP_KINDS,
+    REC_TAG_HEX_LENGTH,
+    REC_TAG_NONE,
+    REC_TAG_PATTERN,
+    STATUS_ACTION,
+    CommitOutOfTime,
+    CommitRefused,
+    FileChange,
+    GitFailure,
+    GitNotFound,
+    GitTimeout,
+    PaneCommit,
+    RecordFile,
+    is_pane_commit,
+)
+from harness_core.memory.repository import (
+    DECISION_ID_PATTERN,
+    DECISION_PREFIX_ORDER,
+    ESCALATION_ID_PATTERN,
+    FIXTURE_NUMBERS,
+    RECORD_NUMBER_WIDTH,
+    Memory,
+    Roadmap,
+    acceptance_ids,
+    apply_changes,
+    commit_deadline,
+    commit_files,
+    commit_record,
+    decision_sort_key,
+    disk_text,
+    ledger_lock,
+    next_record_number,
+    parse_record_text,
+    read_exact_text,
+    read_record,
+    record_number,
+    replace_file_text,
+    uncommitted_states,
+    universal_newlines,
+)
+from harness_core.project import (
+    BARE_PERSON_NAME,
+    CONTROL_FOLDER,
+    DECIDING_PEOPLE,
+    HARNESS_ROOT,
+    MEMORY_DIR_ENV,
+    MEMORY_FOLDER_NAME,
+    OWNER,
+    OWNER_AUTHOR_PREFIX,
+    OWNER_KEY_NAME,
+    OWNER_NAME,
+    OWNER_PROOF_ENV,
+    OWNER_VARIABLES,
+    PERSON_NAMES,
+    PRODUCT_CATEGORIES,
+    PRODUCT_DECIDERS,
+    PRODUCT_DECIDERS_PHRASE,
+    PROJECT,
+    SESSION_ID_ENV,
+    SHARED_WIRING_FILE,
+    WHO_DECIDES,
+    WORKSPACE_ROOT,
+    helm_session_file,
+    lead_session,
+    load_hook_module,
+)
+from harness_core.text import (
+    BOTTOM_LINE_RULE,
+    as_list,
+    comma_list,
+    fitted_short_text,
+    folded,
+    one_line,
+    refuse,
+    short_text_problem,
+    table_cell,
+    table_row,
+    utc_now,
+    with_sentence_end,
+)
 
-HARNESS_ROOT = Path(__file__).resolve().parents[2]
-WORKSPACE_ROOT = HARNESS_ROOT.parent
-MEMORY_ROOT_ENV = "HARNESS_MEMORY_ROOT"
-GENERIC_MEMORY_FOLDER_NAME = "helm-memory"
-GENERIC_OWNER = "human:owner"
-CONTROL_FOLDER = ".harness"
-PROJECT_FILE_PARTS = (CONTROL_FOLDER, "project.json")
-SETTINGS_MODULE_FILE = "project_settings.py"
-SETTINGS_MODULE_DIRS = (HARNESS_ROOT / "hooks", WORKSPACE_ROOT / ".claude" / "hooks")
-SETTINGS_MODULE_NAME = "helm_project_settings"
-SHARED_WIRING_FILE = "settings.json"
-
-
-@dataclass(frozen=True)
-class ProjectIdentity:
-    """Who owns this project, who else decides product priority and scope, and where its memory folder is; a problem
-    makes every command refuse."""
-
-    owner: str
-    memory_folder: str
-    product_deciders: tuple[str, ...] = ()
-    problem: str | None = None
-    in_project: bool = False
-    codex: bool = False
-    memory_env_fallback: str | None = None
-    shared_wiring: bool = False
-    auto_compact: object = None  # the project's AutoCompact numbers; None outside a project
-    state_dir: Path | None = None
-
-
-def load_hook_module(file_name: str, module_name: str) -> object | None:
-    """A module of this copy's hooks folder, loaded by path with that folder on sys.path while it loads, because it
-    imports its siblings; None when neither hooks folder holds the file."""
-    hooks_dir = next((folder for folder in SETTINGS_MODULE_DIRS if (folder / file_name).is_file()), None)
-    if hooks_dir is None:
-        return None
-    sys.path.insert(0, str(hooks_dir))
-    try:
-        module_spec = importlib.util.spec_from_file_location(module_name, hooks_dir / file_name)
-        module = importlib.util.module_from_spec(module_spec)
-        sys.modules[module_name] = module  # @dataclass looks its module up here on Python < 3.13
-        module_spec.loader.exec_module(module)
-    finally:
-        sys.path.remove(str(hooks_dir))
-    return module
-
-
-def project_identity() -> ProjectIdentity:
-    """Read from this copy's own project (WORKSPACE_ROOT), never from an env var, so the owner cannot be steered."""
-    generic = ProjectIdentity(owner=GENERIC_OWNER, memory_folder=GENERIC_MEMORY_FOLDER_NAME)
-    project_file = WORKSPACE_ROOT.joinpath(*PROJECT_FILE_PARTS)
-    has_project_file = os.path.lexists(project_file)
-    if not has_project_file and not os.path.lexists(WORKSPACE_ROOT / CONTROL_FOLDER):
-        return generic
-    try:
-        settings_module = load_hook_module(SETTINGS_MODULE_FILE, SETTINGS_MODULE_NAME)
-        if settings_module is None:
-            searched = " or ".join(str(folder) for folder in SETTINGS_MODULE_DIRS)
-            return replace(generic, problem=f"{project_file if has_project_file else project_file.parent} exists, but {SETTINGS_MODULE_FILE} is in neither {searched}, so the owner cannot be read")
-        if not has_project_file:
-            settings_module.check_control_folder(WORKSPACE_ROOT)
-            return generic
-        settings = settings_module.load_project_settings({"CLAUDE_PROJECT_DIR": str(WORKSPACE_ROOT)}, Path.home())
-    except Exception as error:  # noqa: BLE001 - any failure to read the owner refuses every command, never guesses
-        return replace(generic, problem=f"this project's helm-kit settings cannot be read: {type(error).__name__}: {error}")
-    return ProjectIdentity(owner=settings.owner, memory_folder=settings.memory_folder, product_deciders=settings.product_deciders, in_project=True,
-                           codex=settings.codex, memory_env_fallback=settings.memory_env_fallback,
-                           shared_wiring=settings.wiring == SHARED_WIRING_FILE, auto_compact=settings.auto_compact,
-                           state_dir=settings.state_dir)
-
-
-PROJECT = project_identity()
-MEMORY_FOLDER_NAME = PROJECT.memory_folder
-# The hooks read the same variables in the same order, so one variable points both at a dry-run clone.
-MEMORY_DIR_ENV = MEMORY_ROOT_ENV
-MEMORY_ENV_NAMES = (MEMORY_ROOT_ENV, PROJECT.memory_env_fallback) if PROJECT.memory_env_fallback else (MEMORY_ROOT_ENV,)
 # The STANDARD version whose migration retired the old forms; the version a memory follows now is Memory.standard_label's.
 MIGRATION_STANDARD_VERSION = "1.0"
-STANDARD_FILE_NAME = "STANDARD.md"
-STANDARD_VERSION_TEXT = re.compile(r"[0-9]+\.[0-9]+")
-UNKNOWN_STANDARD_LABEL = f"STANDARD version unknown: no schema_version MAJOR.MINOR could be read from {MEMORY_FOLDER_NAME}/{STANDARD_FILE_NAME}"
-LOCK_FILE_NAME = ".lock"
 # The migration commit adds this empty file; doctor compares roadmap items with that commit.
 MIGRATION_MARKER = "archive/.migrated"
 GENERATED_MARKER = "<!-- generated by harness"
@@ -143,49 +174,20 @@ FORBIDDEN_ZONES = ("security", "irreversible-data")
 FORBIDDEN_ZONE_REASON_PREFIX = "forbidden-zone:"
 CRITERION_REASON_PREFIX = "criterion:"
 ESCALATION_REASON_PATTERN = re.compile(rf"{FORBIDDEN_ZONE_REASON_PREFIX}({'|'.join(FORBIDDEN_ZONES)})|{CRITERION_REASON_PREFIX}({'|'.join(CRITERIA_FLAGS)})|adviser-conflict")
-OWNER_AUTHOR_PREFIX = "human:"
-# The one person who decides as owner, and the product deciders the project names (both project settings).
-OWNER = PROJECT.owner
-PRODUCT_DECIDERS = PROJECT.product_deciders
-PRODUCT_CATEGORIES = ("product", "priority")
-
-
-def person_name(author: str) -> str:
-    """A person's name as a message writes it: their author id without the human: prefix, in title case."""
-    return author.removeprefix(OWNER_AUTHOR_PREFIX).replace("_", " ").replace("-", " ").title()
-
-
-# Messages name the people this project configured, so a refusal stays true wherever the harness is installed.
-OWNER_NAME = person_name(OWNER)
-DECIDING_PEOPLE = (OWNER, *PRODUCT_DECIDERS)
-PRODUCT_DECIDERS_PHRASE = " or ".join(PRODUCT_DECIDERS) or "nobody (product_deciders in .harness/project.json is empty)"
-WHO_DECIDES = (
-    f"only {OWNER} decides as owner, and {' and '.join(PRODUCT_DECIDERS)} {'decides' if len(PRODUCT_DECIDERS) == 1 else 'decide'} product priority and scope"
-    if PRODUCT_DECIDERS else f"only {OWNER} decides, product priority and scope included, because product_deciders in .harness/project.json is empty; the owner lists a person there to let them decide product priority and scope"
-)
 DECIDED_BY_HELP = f"{OWNER} makes a D-T; " + (
     f"{PRODUCT_DECIDERS_PHRASE} a D-P (category {' or '.join(PRODUCT_CATEGORIES)} only); "
     if PRODUCT_DECIDERS else "no D-P is possible until product_deciders in .harness/project.json names someone; "
 ) + "a session a D-CTO"
 DEFAULT_PROVENANCE = "observed"
-SESSION_ID_ENV = "CLAUDE_CODE_SESSION_ID"
-CLAUDE_SESSION_MARK = "CLAUDECODE"
 LEAD_SUFFIX = " (lead)"
 RESERVED_NAME_STARTS = ("helm", "default")
 OWNER_DESK = "owner"
 PRODUCT_DESK = "product"
 OWNER_PREFIX = "D-T"
 PRODUCT_PREFIX = "D-P"
-# People's decisions first, then the agent desks (STANDARD §6.1 INDEX order).
-DECISION_PREFIX_ORDER = ("D-T", "D-P", "D-CTO", "D-CEO")
-RECORD_NUMBER_WIDTH = 4
 CLAIM_NUMBER_WIDTH = 3
-DECISION_ID_PATTERN = re.compile(r"(D-(?:T|P|CTO|CEO))-([0-9]+)")
 MEETING_PATTERN = re.compile(r"[^\s#]+#[0-9]{2}:[0-5][0-9]:[0-5][0-9]")
 MEETING_FORMAT = "<dump path>#<hh:mm:ss>"
-# A person named without human: would be recorded as a session; the CLI refuses it.
-PERSON_NAMES = tuple(person.removeprefix(OWNER_AUTHOR_PREFIX) for person in DECIDING_PEOPLE)
-BARE_PERSON_NAME = re.compile(rf"\s*({'|'.join(map(re.escape, PERSON_NAMES))})\b", re.IGNORECASE)
 ZONE_TAG_PREFIX = "zone:"
 INFERRED_PREFIX = "inferred:"
 DEFAULT_AUTHOR_PREFIX = "default:"
@@ -197,7 +199,6 @@ AUTHORIZATION_KIND = "authorization"
 HELM_MODULE = "helm"
 PRECEDENT_OK_TAG = "precedent-ok"
 AUTHORISES_RECATEGORISE_TAG = "authorises:recategorise"
-TARGET_TAG_PREFIX = "target:"
 FORBIDDEN_ZONE_WORDS = re.compile(
     r"\b(security|secrets?|credentials?|passwords?|authenticat(?:e|ed|es|ing|ion|or|ors)|authori[sz]ations?|access|fraud(?:ulent)?"
     r"|delet(?:e|ed|es|ing|ion|ions)|irreversible|(?:data|database) migrations?|migrat(?:e|es|ed|ing|ion|ions) (?:of )?(?:the )?(?:production|prod) data|production data)\b",
@@ -222,8 +223,6 @@ HELD_DEFAULT_MARKER = "[held until ok]"
 HELM_PHASE_HOLD_REASON = f"blocks a Helm phase, which settles only through {OWNER_NAME} (STANDARD §10)"
 HELD_NOTE_LINE = f"Held until {OWNER_NAME}'s ok in the digest: do not act on it yet."
 FIXTURE_TAG = "fixture"
-# Fixture records own these numbers for every id kind: the CLI never assigns one, and doctor flags any it finds.
-FIXTURE_NUMBERS = range(9000, 10000)
 FIXTURE_RANGE_TEXT = "9000…9999"
 SESSION_PREFIX_PATTERN = re.compile(r"\bsession\s+((?=[0-9a-f]*[0-9])[0-9a-f]{6,12})(?![0-9a-f-])", re.IGNORECASE)
 PROGRESS_HEADING_PATTERN = re.compile(r"^## ([0-9]{4}-[0-9]{2}-[0-9]{2}) · .*$", re.MULTILINE)
@@ -283,8 +282,6 @@ FIRST_SECTION_PATTERN = re.compile(r"^## ", re.MULTILINE)
 DEFAULT_CLAIM_RANGE_SEPARATOR = "–"
 SHORTEST_LISTED_CLAIM_RANGE = 3
 DOMAIN_INDEX_HOLDS_CELL = 2
-TRAILING_NUMBER_PATTERN = re.compile(r"([0-9]+)$")
-ACCEPTANCE_ID_PATTERN = re.compile(r"([^\s:]+):")
 ACCEPTANCE_ITEM_PATTERN = re.compile(r"(AC-[^\s:]+): \S.*")
 ACCEPTANCE_ITEM_FORM = '"AC-<id>: <text>"'
 NEXT_FEATURE = "next"
@@ -305,13 +302,6 @@ ITERATION_FIELDS = ("id", "goal", "done_when", "acceptance", "artifact_rev", "le
 QA_BLOCK_PATTERN = re.compile(r"^## (\S+) · ", re.MULTILINE)
 QA_DECISION_PATTERN = re.compile(r"^- \*\*Decision:\*\* (.+)$", re.MULTILINE)
 PRE_STANDARD_DECISION = "none (pre-standard)"
-PLAIN_YAML_TEXT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/@+-]*")
-YAML_RESERVED_WORDS = ("null", "true", "false", "yes", "no", "on", "off", "~")
-INTEGER_TEXT = re.compile(r"-?[0-9]+")
-# YAML 1.1 and 1.2 readers turn these into numbers, so such text is always quoted.
-NUMBER_LIKE_TEXT = re.compile(r"[-+]?(\.[0-9]+|[0-9][0-9_]*(\.[0-9_]*)?)([eE][-+]?[0-9]+)?|0x[0-9A-Fa-f]+|0o[0-7]+|[0-9]+(:[0-9]+)+")
-INLINE_LIST_MAX_WIDTH = 100
-NONE_GIVEN = "none"
 SOURCE_NOT_GIVEN = "not given"
 OPEN_ANSWER_TEXT = "_Open._"
 ESCALATED_NOTE = "Escalated; take another task."
@@ -325,32 +315,12 @@ REOPENED_FROM_FIELD = "reopened_from"
 # Fields that belong to one write: a revised question never inherits them from the revision before.
 PER_WRITE_FIELDS = ("recorded_at", "recorded_by", "provenance", "why", "meeting", REWORDED_FROM_FIELD, REOPENED_FROM_FIELD, "markers_lifted_by")
 ENVELOPE_FIELDS = ("id", "recorded_at", "recorded_by", "provenance", "why", "source", "meeting", "supersedes", "legacy_ids")
-
-MEMORY_BRANCH = "main"
-SUBJECT_MAX_LENGTH = 72
-SUBJECT_ELLIPSIS = "…"
 NO_REASON = "No reason given."
-UNSPECIFIED_JOB = "unspecified"
 MAX_LISTED_UNCOMMITTED = 5
-GIT_TIMEOUT_SECONDS = 30.0
-GIT_TIMEOUT_ENV = "HARNESS_GIT_TIMEOUT_SECONDS"
-TERMINATE_GRACE_SECONDS = 5.0
-GIT_IDENTITY_KEYS = ("user.name", "user.email")
-AGENT_AUTHOR_NAME_ENV = "HARNESS_GIT_AUTHOR_NAME"
-AGENT_AUTHOR_EMAIL_ENV = "HARNESS_GIT_AUTHOR_EMAIL"
-DEFAULT_AGENT_AUTHOR_NAME = "Helm agents"
-DEFAULT_AGENT_AUTHOR_EMAIL = "helm-agents@noreply.invalid"
-# git log --format=%x1e%b puts this separator before each commit body.
-LOG_RECORD_SEPARATOR = "\x1e"
-# Each entry of git status --porcelain -z is "XY <path>".
-PORCELAIN_STATUS_WIDTH = 3
 UNTRACKED_STATUS = "??"
 ROADMAP_FILE_NAME = "roadmap.json"
 DOMAIN_INDEX_ROW_FORM = "| [{topic}]({topic}) | what it holds | open it when | date |"
 SHORT_SHA_LENGTH = 9
-# Hooks such as gitleaks colour their output; warnings should be plain text.
-TERMINAL_COLOUR_CODE = re.compile(r"\x1b\[[0-9;]*m")
-HOOK_RULE_ID = re.compile(r"RuleID:\s+(\S+)")
 COMMIT_REFUSED_EXIT_CODE = 3
 DECISIONS_INDEX_HEADER = """# Decisions index
 
@@ -373,7 +343,6 @@ ALL_TOOLS_MATCHER = "*"
 SHELL_COMMENT = re.compile(r"(?:^|(?<=\s))#")
 LOCAL_SETTINGS_FILE = "settings.local.json"
 DISABLE_ALL_HOOKS = "disableAllHooks"
-DIGEST_DIR_NAME = "digest"
 DIGEST_WINDOW_DAYS = 7
 # Auto-compact: the gate hook, the state module doctor reads the forced-compaction log through, and the settings key.
 AUTO_COMPACT_GATE_HOOK = "compaction_gate.py"
@@ -407,9 +376,6 @@ LEAD_SETTLED_MARKER = "[lead-settled Helm phase]"
 DIGEST_REASON = "Daily digest of decisions pending review and open escalations (STANDARD §6.7)."
 VERDICT_REASON = f"{OWNER_NAME}'s digest verdict (STANDARD §6.7)."
 REC_TAG_PREFIX = "rec:"
-REC_TAG_NONE = "rec:none"
-REC_TAG_HEX_LENGTH = 8
-REC_TAG_PATTERN = re.compile(rf"rec:[0-9a-f]{{{REC_TAG_HEX_LENGTH}}}")
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 ASCII_WHITESPACE_RUN = re.compile(r"[ \t\n\r\f\v]+")
 FRONTMATTER_FENCE = "---\n"
@@ -425,11 +391,7 @@ APPROVED_OPTION_LEAD = "{owner} approved option {letter}: "
 CHOSEN_OPTION_LEAD = "{owner} chose option {letter}: "
 # The lead of a bottom line made from the owner's own words, by his choice; none ends in a full stop, so his words stay in the first sentence.
 OWN_WORDS_LEADS = {"answer": "{owner} answered: ", "no": "{owner} said no: ", "clarify": "{owner} narrowed it: "}
-ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
 TAGGED_RECORD_ID_PATTERNS = (QUESTION_ID_PATTERN, ESCALATION_ID_PATTERN, DECISION_ID_PATTERN)  # the records a rec tag governs, in the order `find_tagged_record` looks them up
-OWNER_KEY_NAME = "HELM_CONTROL_PLANE_ENCRYPTION_KEY"
-OWNER_PROOF_ENV = "HARNESS_OWNER_PROOF"
-OWNER_VARIABLES = (OWNER_KEY_NAME, OWNER_PROOF_ENV)
 OWNER_KEY_MIN_BYTES = 32
 CLI_PROOF_LABEL = b"helm-control-plane/cli-proof/v1"
 OWNER_PROOF_PATTERN = re.compile(r"v1\.([0-9]{1,12})\.([0-9a-f]{64})")
@@ -443,24 +405,17 @@ ENV_INLINE_COMMENT = " #"
 PANE_RECORDER = "control-pane"
 PANE_SOURCE_PREFIX = f"{OWNER_NAME} via control pane"
 PANE_WHY = f"{OWNER_NAME}'s own answer given in the control plane"
-PANE_CHANNEL = "control-pane"
 PANE_CURSOR_FILE_NAME = "helm-pane-cursor"  # in the state folder; helm-ritual step 4a reads it
-CHANNEL_TRAILER_KEY = "Channel"
-REC_TAG_TRAILER_KEY = "Rec-Tag"
 OWNER_COMMAND = "owner"
 OWNER_ANSWER_MODES = ("approve", "answer", "partial")
 OWNER_VERDICTS = (OK_VERDICT, "no", "clarify")
 WORDLESS_CHOICES = ("approve", OK_VERDICT)
 MAX_OWNER_WORDS = 2000
 OWNER_EXIT_CODES = {"written": 0, "preview": 0, "refused": 1, "stopped": COMMIT_REFUSED_EXIT_CODE}
-TRAILER_FIELD_SEPARATOR = "\x1f"
 REFUSED_PREFIX = "refused: "
-RECORD_TRAILER_KEY = "Record"
 CONVERSE_ACTION = "converse"
-STATUS_ACTION = "status"
 STATUS_RECORD_LABEL = "{feature_id} status"
 STATUS_MOVE = "{from_status} → {to_status}"
-STATUS_TRAILER_KEY = "Status"
 STATUS_REASON = "{owner}'s status change in the control plane (STANDARD section 6.10)."
 STATUS_ECHO = "Recorded via control plane: {feature_id} {move}"
 DONE_MOVE_END = " → done"  # how the Status trailer of a commit that set a feature done ends
@@ -478,7 +433,6 @@ OTHER_REFUSAL = "other"
 CONVERSATIONS_FOLDER = "conversations"
 CONVERSATIONS_SECTION = "Conversations"
 CONVERSATION_STEP = "converse"
-COMMENT_KIND = "comment"
 # What a guarded step tells the caller when git was cut off after its commit may have landed: what to do, which differs by step.
 # A step with no entry of its own is told what a conversation turn is.
 TURN_HEAD_MOVED_ADVICE = "the turn may be written; send the turn again, and it is reported written with no new commit if it was"
@@ -498,7 +452,6 @@ COMMENT_ADDED = "{record_id}: comment added to its history"
 ROLE_ENV = "HARNESS_ROLE"
 TEAM_ROLE_PREFIX = "team:"
 SHORT_SESSION_ID_LENGTH = 8
-CONVERSATION_KIND = "conversation"
 CONVERSATION_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 CONVERSATION_WHY = "{owner}'s conversation about {record_id} in the control plane, written turn by turn."
 CONVERSATION_REASON = "{owner}'s conversation turn, written through the control plane (STANDARD section 6.15)."
@@ -523,17 +476,12 @@ MAX_TURN_BYTES = 65536
 MAX_CONVERSATION_BYTES = 262144
 MAX_CONVERSATION_TITLE = 120
 INDEX_LOCK_POLL_SECONDS = 0.1
-COMMIT_DEADLINE_MARGIN_SECONDS = 5
-COMMIT_OUT_OF_TIME = "the write ran out of time before its commit; nothing was written; send the turn again"
 INDEX_LOCKED = "the memory's git index is locked by another write; {again} in a minute"
 # Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
 DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
-PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION, COMMENT_KIND: COMMENT_KIND}
-PANE_COMMIT_LABEL = re.compile(rf"[^:]+: (\S+) ({'|'.join(PANE_STEP_KINDS)})\b")
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
 CLAIM_WORDS = "claimed"
 UNKNOWN_PANE_KIND = "pane commit"
-PANE_LOG_FIELDS = ("sha", "committed_at", "subject", "channel", "rec_tag", "records", "status_move")
 OWNER_RECORDS_SECTION = "Owner records"
 OWNER_RECORD_COLUMNS = ("Owner record", "Kind", "Channel", "Words", "Commit")
 OWNER_WORDS_CELL_LENGTH = 120
@@ -548,10 +496,6 @@ DIGEST_INTRO = (
     "a question for Helm is not a verdict. Only the CLI writes the Verdict cell (STANDARD 6.7)."
 )
 QA_HEADER = "# {module} · answered questions\n\nAppend-only. The module team appends one block through the CLI when it reads an `answered` or `corrected` outbox file.\n"
-
-
-def utc_now() -> str:
-    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def default_author() -> str:
@@ -584,749 +528,6 @@ def writing_author() -> Author:
     else:
         session_name = default_author()
     return Author(kind=SESSION_AUTHOR, label=one_line(f"{session_name} · {session_id[:SHORT_SESSION_ID_LENGTH]}" if session_id else session_name))
-
-
-def comma_list(raw: str | None) -> list[str]:
-    return [item.strip() for item in raw.split(",") if item.strip()] if raw else []
-
-
-def one_line(text: str) -> str:
-    return " ".join(text.split())
-
-
-def table_row(*cells: object) -> str:
-    return "| " + " | ".join(str(cell) for cell in cells) + " |"
-
-
-def table_cell(text: str) -> str:
-    """Keep a markdown table row on one line and its columns intact."""
-    return one_line(text).replace("|", "\\|")
-
-
-def refuse(message: str) -> SystemExit:
-    return SystemExit(f"refused: {message}")
-
-
-# ---------------------------------------------------------------- YAML frontmatter
-
-
-def yaml_value(value: object) -> str:
-    """One-line YAML for the values records hold; anything not plainly safe is written as a JSON (YAML double-quoted) string."""
-    if value is None:
-        return "null"
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int):
-        return str(value)
-    if isinstance(value, list):
-        return "[" + ", ".join(yaml_value(item) for item in value) + "]"
-    if isinstance(value, dict):
-        return "{" + ", ".join(f"{key}: {yaml_value(item)}" for key, item in value.items()) + "}"
-    text = str(value)
-    plain = PLAIN_YAML_TEXT.fullmatch(text) and not NUMBER_LIKE_TEXT.fullmatch(text)
-    if plain and text.lower() not in YAML_RESERVED_WORDS and not text.endswith(":"):
-        return text
-    return json.dumps(text, ensure_ascii=False)
-
-
-def split_flow_items(inner: str) -> list[str]:
-    items: list[str] = []
-    depth, in_quotes, current = 0, False, ""
-    for index, character in enumerate(inner):
-        if character == '"' and (index == 0 or inner[index - 1] != "\\"):
-            in_quotes = not in_quotes
-        if not in_quotes and character in "[{":
-            depth += 1
-        elif not in_quotes and character in "]}":
-            depth -= 1
-        if character == "," and depth == 0 and not in_quotes:
-            items.append(current.strip())
-            current = ""
-            continue
-        current += character
-    items.append(current.strip())
-    return items
-
-
-def parse_yaml_value(raw_value: str) -> object:
-    text = raw_value.strip()
-    if text.startswith("[") and text.endswith("]"):
-        inner = text[1:-1].strip()
-        return [parse_yaml_value(item) for item in split_flow_items(inner)] if inner else []
-    if text.startswith("{") and text.endswith("}"):
-        inner = text[1:-1].strip()
-        return {key.strip(): parse_yaml_value(item) for key, _, item in (entry.partition(":") for entry in split_flow_items(inner))} if inner else {}
-    if text.startswith('"'):
-        return json.loads(text)
-    if text.startswith("'") and text.endswith("'"):
-        return text[1:-1].replace("''", "'")
-    if text in ("", "null", "~"):
-        return None
-    if text in ("true", "false"):
-        return text == "true"
-    if INTEGER_TEXT.fullmatch(text):
-        return int(text)
-    return re.split(r"\s+#", text, maxsplit=1)[0]
-
-
-def parse_frontmatter(header: str) -> dict:
-    fields: dict = {}
-    block_list_key: str | None = None
-    for line in header.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        if block_list_key and stripped.startswith("- "):
-            fields[block_list_key].append(parse_yaml_value(stripped[2:]))
-            continue
-        key, _, value = line.partition(":")
-        if line.startswith((" ", "\t")):
-            continue
-        block_list_key = key.strip() if not value.strip() else None
-        fields[key.strip()] = [] if block_list_key else parse_yaml_value(value)
-    return fields
-
-
-@dataclass
-class RecordFile:
-    """A record file: frontmatter fields in file order, and the Markdown body after them."""
-
-    path: Path
-    fields: dict
-    body: str
-
-    @property
-    def record_id(self) -> str:
-        return self.fields.get("id") or self.path.name.removesuffix(".md")
-
-    def section(self, heading: str) -> str:
-        return section_text(self.body, heading)
-
-    def render(self) -> str:
-        return render_record(self.fields, self.body)
-
-
-def render_record(fields: dict, body: str) -> str:
-    """Every record the CLI writes passes here, so its tags are always stored in one form."""
-    stored = {**fields, "tags": normalised_tag_list(fields["tags"])} if fields.get("tags") is not None else fields
-    header = "".join(f"{key}: {yaml_value(value)}\n" for key, value in stored.items())
-    return f"---\n{header}---\n{body}"
-
-
-def parse_record_text(path: Path, text: str) -> RecordFile:
-    if not text.startswith("---\n"):
-        raise ValueError(f"{path.name} has no frontmatter")
-    header, separator, body = text[len("---\n"):].partition("\n---\n")
-    if not separator:
-        header, separator, body = text[len("---\n"):].partition("---\n")
-    if not separator:
-        raise ValueError(f"{path.name} has no closing frontmatter line")
-    return RecordFile(path, parse_frontmatter(header), body)
-
-
-def read_record(path: Path) -> RecordFile:
-    return parse_record_text(path, path.read_text())
-
-
-def section_text(body: str, heading: str) -> str:
-    match = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", body, re.DOTALL | re.MULTILINE)
-    return match.group(1).strip() if match else ""
-
-
-def replace_section(body: str, heading: str, new_text: str) -> str:
-    pattern = re.compile(rf"(^## {re.escape(heading)}\n)(.*?)(?=^## |\Z)", re.DOTALL | re.MULTILINE)
-    if pattern.search(body):
-        return pattern.sub(lambda match: f"{match.group(1)}{new_text}\n\n" if match.end() < len(body) else f"{match.group(1)}{new_text}\n", body, count=1)
-    return f"{body.rstrip()}\n\n## {heading}\n{new_text}\n"
-
-
-def body_title(body: str) -> str:
-    for line in body.splitlines():
-        if line.startswith("# "):
-            return line.partition(" · ")[2] or line[2:]
-    return ""
-
-
-def bullet_list(items: list[str]) -> str:
-    return "\n".join(f"- {item}" for item in items) if items else NONE_GIVEN
-
-
-def record_number(record_id: str) -> int:
-    match = TRAILING_NUMBER_PATTERN.search(record_id)
-    return int(match.group(1)) if match else 0
-
-
-# ---------------------------------------------------------------- roadmap.json
-
-
-def format_json(value: object, indent: int = 0, line_prefix_width: int = 0) -> str:
-    """Two-space JSON like the roadmap template: a short list of scalars stays on its line."""
-    pad = "  " * indent
-    if isinstance(value, dict):
-        if not value:
-            return "{}"
-        entries = []
-        for key, item in value.items():
-            key_text = f'{pad}  {json.dumps(key, ensure_ascii=False)}: '
-            entries.append(key_text + format_json(item, indent + 1, len(key_text)))
-        return "{\n" + ",\n".join(entries) + f"\n{pad}}}"
-    if isinstance(value, list):
-        if not value:
-            return "[]"
-        if all(not isinstance(item, (dict, list)) for item in value):
-            inline = "[" + ", ".join(json.dumps(item, ensure_ascii=False) for item in value) + "]"
-            if line_prefix_width + len(inline) <= INLINE_LIST_MAX_WIDTH:
-                return inline
-        item_pad = f"{pad}  "
-        return "[\n" + ",\n".join(item_pad + format_json(item, indent + 1, len(item_pad)) for item in value) + f"\n{pad}]"
-    return json.dumps(value, ensure_ascii=False)
-
-
-def acceptance_ids(acceptance: list[str] | None) -> list[str]:
-    return [match.group(1) for item in acceptance or [] if (match := ACCEPTANCE_ID_PATTERN.match(item))]
-
-
-@dataclass
-class Roadmap:
-    path: Path
-    data: dict
-
-    @cached_property
-    def commits_touching(self) -> list[PaneCommit]:
-        """`git log` of this file, oldest first and from every channel, read once per roadmap; empty when git cannot say."""
-        try:
-            return pane_commits(self.path.parent, "--", self.path.name, every_channel=True)
-        except (GitFailure, GitNotFound):
-            return []
-
-    @property
-    def module(self) -> str:
-        return self.path.parent.name
-
-    @property
-    def iterations(self) -> list[dict]:
-        return self.data.get("iterations", [])
-
-    @property
-    def features(self) -> list[dict]:
-        return self.data.get("features", [])
-
-    def iteration(self, iteration_id: str) -> dict | None:
-        return next((iteration for iteration in self.iterations if iteration.get("id") == iteration_id), None)
-
-    def feature(self, feature_id: str) -> dict | None:
-        return next((feature for feature in self.features if feature.get("id") == feature_id), None)
-
-    def item_ids(self) -> set[str]:
-        return {item.get("id") for item in [*self.iterations, *self.features]}
-
-    def item(self, kind: str, item_id: str) -> dict | None:
-        """A feature or an iteration by id; kind is "feature" or "iteration"."""
-        return self.feature(item_id) if kind == "feature" else self.iteration(item_id)
-
-    def text(self) -> str:
-        return format_json(self.data) + "\n"
-
-
-def next_record_number(numbers: Iterator[int] | list[int]) -> int:
-    """One past the highest number in use outside the fixture range; a number that would land in the range jumps past it."""
-    following = max((number for number in numbers if number not in FIXTURE_NUMBERS), default=0) + 1
-    return FIXTURE_NUMBERS.stop if following in FIXTURE_NUMBERS else following
-
-
-# ---------------------------------------------------------------- files and locks
-
-_held_locks: set[Path] = set()
-
-
-@contextmanager
-def ledger_lock(folder: Path) -> Iterator[None]:
-    """Serialise writers on one folder; re-entrant inside one process so a record write may commit under the same lock."""
-    folder.mkdir(parents=True, exist_ok=True)
-    lock_path = folder.resolve() / LOCK_FILE_NAME
-    if lock_path in _held_locks:
-        yield
-        return
-    with open(lock_path, "w") as lock_handle:
-        fcntl.flock(lock_handle, fcntl.LOCK_EX)
-        _held_locks.add(lock_path)
-        try:
-            yield
-        finally:
-            _held_locks.discard(lock_path)
-            fcntl.flock(lock_handle, fcntl.LOCK_UN)
-
-
-def read_exact_text(path: Path) -> str:
-    """The file's text with its line ends as they are; `read_text` would turn every CR and CRLF into LF, and a rewrite would then change bytes it was only meant to keep."""
-    with path.open(newline="") as handle:
-        return handle.read()
-
-
-def universal_newlines(text: str) -> str:
-    """`text` as `read_text` returns it: every CRLF and lone CR is an LF."""
-    return text.replace("\r\n", "\n").replace("\r", "\n")
-
-
-def replace_file_text(path: Path, text: str) -> None:
-    """Replace a file in one step, so a reader never sees half a file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path = path.with_name(f".{path.name}.tmp")
-    try:
-        temporary_path.write_text(text)
-        os.replace(temporary_path, path)
-    except BaseException:
-        temporary_path.unlink(missing_ok=True)
-        raise
-
-
-@dataclass
-class FileChange:
-    """One file a record write creates, replaces or removes (text None)."""
-
-    path: Path
-    text: str | None
-    new_record: bool = False
-
-
-def apply_changes(changes: list[FileChange]) -> None:
-    """All or nothing: every new path is checked first; on a failure, created files go and replaced files come back."""
-    taken = [change.path for change in changes if change.new_record and change.path.exists()]
-    if taken:
-        raise refuse(f"{taken[0]} already exists; nothing was written")
-    created: list[Path] = []
-    replaced: dict[Path, str] = {}
-    try:
-        for change in changes:
-            if change.path.exists() and change.path not in replaced:
-                replaced[change.path] = read_exact_text(change.path)
-            elif not change.path.exists():
-                created.append(change.path)
-            if change.text is None:
-                change.path.unlink(missing_ok=True)
-            elif change.new_record:
-                change.path.parent.mkdir(parents=True, exist_ok=True)
-                with open(change.path, "x") as record_handle:
-                    record_handle.write(change.text)
-            else:
-                replace_file_text(change.path, change.text)
-    except BaseException as failure:
-        for path in reversed(created):
-            path.unlink(missing_ok=True)
-        for path, text in replaced.items():
-            if disk_text(path) != text:  # a file whose own write failed still holds its text, and its folder may take no write
-                replace_file_text(path, text)
-        if isinstance(failure, Exception):
-            raise refuse(f"{failure}; the write was rolled back and nothing was changed") from None
-        raise
-
-
-# ---------------------------------------------------------------- git (kept from v0)
-
-
-class GitFailure(Exception):
-    """A git step failed; the message is the reason shown to the person, and output is everything git and its hooks printed."""
-
-    def __init__(self, message: str, output: str = "") -> None:
-        super().__init__(message)
-        self.output = output
-
-
-class CommitRefused(GitFailure):
-    """git refused the commit itself (a pre-commit hook, a missing identity); the record is on disk and untracked."""
-
-    def __init__(self, message: str, *, hook_rejected: bool, hook_rule_ids: list[str], output: str = "") -> None:
-        super().__init__(message, output)
-        self.hook_rejected = hook_rejected
-        self.hook_rule_ids = hook_rule_ids
-
-
-class GitTimeout(GitFailure):
-    pass
-
-
-class CommitOutOfTime(GitTimeout):
-    """A commit that could end after the caller's deadline is never started: the caller would answer, and the commit land after it."""
-
-
-class GitNotFound(Exception):
-    """git itself could not be run."""
-
-
-def git_timeout_seconds() -> float:
-    try:
-        return float(os.environ.get(GIT_TIMEOUT_ENV) or GIT_TIMEOUT_SECONDS)
-    except ValueError:
-        return GIT_TIMEOUT_SECONDS
-
-
-COMMIT_DEADLINE: ContextVar[int | None] = ContextVar("commit_deadline", default=None)
-
-
-@contextmanager
-def commit_deadline(deadline: int) -> Iterator[None]:
-    """While set, `commit_files` starts no `git commit` that git's own timeout and a margin would carry past this unix second."""
-    token = COMMIT_DEADLINE.set(deadline)
-    try:
-        yield
-    finally:
-        COMMIT_DEADLINE.reset(token)
-
-
-def refuse_commit_past_deadline() -> None:
-    """Refuses a commit that git's own timeout and the margin could carry past the signed deadline, so a turn the pane has given up on is never written."""
-    deadline = COMMIT_DEADLINE.get()
-    if deadline is not None and time.time() + git_timeout_seconds() + COMMIT_DEADLINE_MARGIN_SECONDS > deadline:
-        raise CommitOutOfTime(COMMIT_OUT_OF_TIME)
-
-
-def stop_process_group(process: subprocess.Popen[str]) -> None:
-    """SIGTERM lets git remove its index.lock; hooks it started go down with the group."""
-    with suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGTERM)
-    try:
-        process.communicate(timeout=TERMINATE_GRACE_SECONDS)
-    except subprocess.TimeoutExpired:
-        with suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
-        process.communicate()
-
-
-def agent_author_environment(repo_root: Path | None = None) -> dict[str, str]:
-    """A CLI write is authored by the agent identity; the committer stays the repo's own user.name and user.email.
-
-    An override that names the repo's own identity would undo that, so it is ignored with a warning.
-    """
-    name = (os.environ.get(AGENT_AUTHOR_NAME_ENV) or "").strip() or DEFAULT_AGENT_AUTHOR_NAME
-    email = (os.environ.get(AGENT_AUTHOR_EMAIL_ENV) or "").strip() or DEFAULT_AGENT_AUTHOR_EMAIL
-    if repo_root is not None and (name, email) != (DEFAULT_AGENT_AUTHOR_NAME, DEFAULT_AGENT_AUTHOR_EMAIL):
-        repo_name, repo_email = (git_config_value(repo_root, key) or "" for key in GIT_IDENTITY_KEYS)
-        if (repo_name and name.casefold() == repo_name.casefold()) or (repo_email and email.casefold() == repo_email.casefold()):
-            print(f"harness: warning: {AGENT_AUTHOR_NAME_ENV}/{AGENT_AUTHOR_EMAIL_ENV} names the repo's own identity; the agent author is used instead", file=sys.stderr)
-            name, email = DEFAULT_AGENT_AUTHOR_NAME, DEFAULT_AGENT_AUTHOR_EMAIL
-    return {**os.environ, "GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email}
-
-
-def run_git(repo_dir: Path, *arguments: str, stdin_text: str | None = None, environment: dict[str, str] | None = None) -> str:
-    """git gets the given environment, or this process's own, without the two owner variables, which it does not use."""
-    timeout_seconds = git_timeout_seconds()
-    source = os.environ if environment is None else environment
-    git_environment = {name: value for name, value in source.items() if name not in OWNER_VARIABLES}
-    try:
-        process = subprocess.Popen(["git", "-C", str(repo_dir), *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, env=git_environment)
-    except FileNotFoundError:
-        raise GitNotFound("git is not installed or not on PATH") from None
-    try:
-        stdout, stderr = process.communicate(stdin_text, timeout=timeout_seconds)
-    except subprocess.TimeoutExpired:
-        stop_process_group(process)
-        raise GitTimeout(f"git {arguments[0]} timed out after {timeout_seconds:g}s") from None
-    if process.returncode != 0:
-        output_lines = TERMINAL_COLOUR_CODE.sub("", stderr.strip() or stdout.strip()).splitlines()
-        raise GitFailure(output_lines[-1] if output_lines else f"git {arguments[0]} exited with {process.returncode}", "\n".join(output_lines))
-    return stdout
-
-
-def memory_repo_root(folder: Path) -> Path:
-    """The git repo that holds this folder (the project memory in the real layout)."""
-    resolved_folder = folder.resolve()
-    try:
-        repo_root = Path(run_git(resolved_folder, "rev-parse", "--show-toplevel").strip()).resolve()
-    except GitTimeout:
-        raise
-    except GitFailure:
-        raise GitFailure(f"{resolved_folder} is not in a git repository") from None
-    if HARNESS_ROOT.is_relative_to(repo_root):
-        raise GitFailure(f"{repo_root} contains the harness itself, so it is not a separate memory repo")
-    return repo_root
-
-
-def current_branch(repo_root: Path) -> str | None:
-    try:
-        return run_git(repo_root, "symbolic-ref", "--quiet", "--short", "HEAD").strip()
-    except GitTimeout:
-        raise
-    except GitFailure:
-        return None
-
-
-def pre_commit_hook_rejects(repo_root: Path) -> bool:
-    """Re-run the pre-commit hook (honouring core.hooksPath) to tell a hook rejection from other git failures."""
-    try:
-        run_git(repo_root, "hook", "run", "--ignore-missing", "pre-commit")
-    except GitTimeout:
-        return False
-    except GitFailure:
-        return True
-    return False
-
-
-def unstage(repo_root: Path, relative_paths: list[str]) -> None:
-    """Best effort, so a later manual commit cannot sweep up a record that failed to commit here."""
-    with suppress(GitFailure):
-        run_git(repo_root, "reset", "--quiet", "--", *relative_paths)
-
-
-def stageable_paths(repo_root: Path, relative_paths: list[str]) -> list[str]:
-    """Paths that exist, plus removed paths git still tracks (a question moved to the archive)."""
-    removed = [path for path in relative_paths if not (repo_root / path).exists()]
-    tracked_removed = set(run_git(repo_root, "ls-files", "--", *removed).split("\n")) if removed else set()
-    return [path for path in relative_paths if path not in removed or path in tracked_removed]
-
-
-def existing_paths_text(written_paths: list[Path]) -> str:
-    return ", ".join(str(path.resolve()) for path in written_paths if path.exists())
-
-
-def commit_files(written_paths: list[Path], message: str) -> None:
-    anchor = next((path for path in written_paths if path.exists()), written_paths[0])
-    repo_root = memory_repo_root(anchor.parent)
-    branch = current_branch(repo_root)
-    if branch != MEMORY_BRANCH:
-        raise GitFailure(f"{repo_root.name} is on {branch or 'a detached HEAD'}, not {MEMORY_BRANCH}")
-    relative_paths = [str(path.resolve().relative_to(repo_root)) for path in written_paths]
-    with ledger_lock(repo_root):
-        relative_paths = stageable_paths(repo_root, relative_paths)
-        if not relative_paths:
-            return
-        run_git(repo_root, "add", "--", *relative_paths)
-        if not run_git(repo_root, "diff", "--cached", "--name-only", "--", *relative_paths).strip():
-            return
-        try:
-            author_environment = agent_author_environment(repo_root)  # its git config calls take time, so they run before the deadline check
-            refuse_commit_past_deadline()
-            run_git(repo_root, "commit", "--quiet", "--file=-", "--", *relative_paths, stdin_text=message, environment=author_environment)
-        except GitFailure as failure:
-            if isinstance(failure, GitTimeout):
-                unstage(repo_root, relative_paths)
-                raise
-            hook_rejected = pre_commit_hook_rejects(repo_root)
-            unstage(repo_root, relative_paths)
-            rule_ids = list(dict.fromkeys(HOOK_RULE_ID.findall(failure.output))) if hook_rejected else []
-            if hook_rejected:
-                reason = f"{failure}; the commit hook rejected it; the record may contain a secret: {existing_paths_text(written_paths)}"
-            else:
-                reason = str(failure)
-            raise CommitRefused(reason, hook_rejected=hook_rejected, hook_rule_ids=rule_ids, output=failure.output) from None
-
-
-def commit_refused_message(record_label: str, written_paths: list[Path], failure: CommitRefused) -> str:
-    refused_by = "the pre-commit hook refused the commit" if failure.hook_rejected else "git refused the commit"
-    rule_note = f" (hook rule id: {', '.join(failure.hook_rule_ids)})" if failure.hook_rule_ids else ""
-    record_files = existing_paths_text(written_paths)
-    next_step = "remove the flagged text from the file and commit it" if failure.hook_rejected else "fix the cause and commit the file"
-    return (
-        f"harness: error: record {record_label} is written at {record_files} but NOT committed: {refused_by}{rule_note}: {failure}. "
-        f"Do not rerun this command (that makes a second record); {next_step}, or ask the lead."
-    )
-
-
-def commit_record(written_paths: list[Path], record_label: str, build_message: Callable[[], str]) -> str | None:
-    """Commit what a write command wrote; nothing that goes wrong here may lose the record.
-
-    A refused commit returns its message, so the command can exit non-zero; any other failure only warns.
-    """
-    try:
-        commit_files(written_paths, build_message())
-    except CommitRefused as failure:
-        return commit_refused_message(record_label, written_paths, failure)
-    except Exception as failure:
-        print(f"harness: warning: record {record_label} written but not committed: {failure}", file=sys.stderr)
-    return None
-
-
-def compose_commit_message(owner: str, record_label: str, summary: str, reason: str, trailers: list[str | None]) -> str:
-    subject = f"{owner}: {record_label} — {one_line(summary)}"
-    if len(subject) > SUBJECT_MAX_LENGTH:
-        subject = subject[: SUBJECT_MAX_LENGTH - len(SUBJECT_ELLIPSIS)].rstrip() + SUBJECT_ELLIPSIS
-    trailer_block = "\n".join(one_line(trailer) for trailer in trailers if trailer)
-    return f"{subject}\n\n{reason.strip()}\n\n{trailer_block}\n"
-
-
-def job_trailer() -> str:
-    return f"Job: {os.environ.get('HARNESS_JOB') or UNSPECIFIED_JOB}"
-
-
-# ---------------------------------------------------------------- the memory repo
-
-
-@dataclass
-class LegacyHome:
-    """Where an old task's records live since the v1.0 migration."""
-
-    module: str
-    iteration: str | None
-
-
-class Memory:
-    """The project memory in the STANDARD v1.0 layout."""
-
-    def __init__(self, root: Path) -> None:
-        self.root = root
-        self.commit_refusals: list[str] = []
-
-    @classmethod
-    def current(cls) -> Memory:
-        override = next((os.environ[name] for name in MEMORY_ENV_NAMES if os.environ.get(name)), None)
-        return cls(Path(override or WORKSPACE_ROOT / MEMORY_FOLDER_NAME))
-
-    @property
-    def decisions_dir(self) -> Path:
-        return self.root / "decisions"
-
-    @property
-    def inbox_dir(self) -> Path:
-        return self.root / "inbox" / "helm"
-
-    @property
-    def processing_dir(self) -> Path:
-        return self.inbox_dir / "processing"
-
-    @property
-    def question_dirs(self) -> list[Path]:
-        return [self.inbox_dir, self.processing_dir, self.inbox_dir / "archive"]
-
-    @property
-    def archive_dir(self) -> Path:
-        return self.inbox_dir / "archive"
-
-    @property
-    def escalations_dir(self) -> Path:
-        return self.root / "escalations"
-
-    @property
-    def digest_dir(self) -> Path:
-        return self.root / DIGEST_DIR_NAME
-
-    def outbox_dir(self, team: str) -> Path:
-        return self.root / "outbox" / team
-
-    def module_dir(self, module: str) -> Path:
-        return self.root / "modules" / module
-
-    def relative(self, path: Path) -> str:
-        return str(path.relative_to(self.root))
-
-    def standard_label(self) -> str:
-        """The version this memory's own STANDARD.md names; a view says it is unknown rather than fail or guess."""
-        try:
-            version = read_record(self.root / STANDARD_FILE_NAME).fields.get("schema_version")
-        except (OSError, ValueError):
-            return UNKNOWN_STANDARD_LABEL
-        is_version = isinstance(version, str) and STANDARD_VERSION_TEXT.fullmatch(version)
-        return f"STANDARD v{version}" if is_version else UNKNOWN_STANDARD_LABEL
-
-    def lock(self) -> AbstractContextManager[None]:
-        return ledger_lock(self.root)
-
-    def modules(self) -> list[str]:
-        modules_root = self.root / "modules"
-        if not modules_root.is_dir():
-            return []
-        return sorted(path.name for path in modules_root.iterdir() if (path / "roadmap.json").exists() or (path / "dossier.md").exists())
-
-    def roadmap(self, module: str) -> Roadmap:
-        path = self.module_dir(module) / "roadmap.json"
-        if not path.exists():
-            raise refuse(f"module {module} has no roadmap.json")
-        try:
-            data = json.loads(path.read_text())
-        except ValueError as failure:
-            raise refuse(f"{self.relative(path)} is not valid JSON ({failure}); fix it by hand first") from None
-        if not isinstance(data, dict):
-            raise refuse(f"{self.relative(path)} is not a JSON object; fix it by hand first")
-        return Roadmap(path, data)
-
-    def records_in(self, folder: Path, prefix: str = "") -> list[RecordFile]:
-        if not folder.is_dir():
-            return []
-        paths = [path for path in folder.glob(f"{prefix}*.md") if path.name != "INDEX.md"]
-        return [self.record(path) for path in sorted(paths, key=lambda path: (path.name.rsplit("-", 1)[0], record_number(path.stem)))]
-
-    def record(self, path: Path) -> RecordFile:
-        """One unreadable record file names itself in a refusal, instead of ending every listing command in a traceback."""
-        try:
-            return read_record(path)
-        except ValueError as failure:
-            raise refuse(f"{self.relative(path)} cannot be read ({failure}); fix it by hand first") from None
-
-    def next_id(self, prefix: str, folders: list[Path], width: int = RECORD_NUMBER_WIDTH) -> str:
-        pattern = re.compile(rf"{re.escape(prefix)}-([0-9]+)\.md")
-        numbers = [int(match.group(1)) for folder in folders if folder.is_dir() for path in folder.iterdir() if (match := pattern.fullmatch(path.name))]
-        return f"{prefix}-{next_record_number(numbers):0{width}d}"
-
-    def decision(self, decision_id: str) -> RecordFile | None:
-        path = self.decisions_dir / f"{decision_id}.md"
-        return read_record(path) if DECISION_ID_PATTERN.fullmatch(decision_id) and path.exists() else None
-
-    def require_decision(self, decision_id: str) -> RecordFile:
-        decision = self.decision(decision_id)
-        if decision is None:
-            raise refuse(f"unknown decision {decision_id}")
-        return decision
-
-    def decisions(self) -> list[RecordFile]:
-        return sorted(self.records_in(self.decisions_dir, "D-"), key=lambda record: decision_sort_key(record.record_id))
-
-    def question(self, question_id: str) -> RecordFile | None:
-        for folder in self.question_dirs:
-            path = folder / f"{question_id}.md"
-            if path.exists():
-                return read_record(path)
-        return None
-
-    def escalation(self, escalation_id: str) -> RecordFile | None:
-        path = self.escalations_dir / f"{escalation_id}.md"
-        return read_record(path) if ESCALATION_ID_PATTERN.fullmatch(escalation_id) and path.exists() else None
-
-    def require_question(self, question_id: str) -> RecordFile:
-        question = self.question(question_id)
-        if question is None:
-            raise refuse(f"unknown question {question_id}")
-        return question
-
-    def questions(self) -> list[RecordFile]:
-        return [record for folder in self.question_dirs for record in self.records_in(folder, "Q-")]
-
-    def module_records(self, module: str, kind: str) -> list[RecordFile]:
-        return self.records_in(self.module_dir(module) / kind)
-
-    def domain_files(self, module: str) -> list[Path]:
-        domain = self.module_dir(module) / "domain"
-        return sorted(path for path in domain.glob("*.md") if path.name != "INDEX.md") if domain.is_dir() else []
-
-    def legacy_home(self, old_name: str) -> LegacyHome | None:
-        for module in self.modules():
-            with suppress(SystemExit):
-                roadmap = self.roadmap(module)
-                for iteration in roadmap.iterations:
-                    if old_name in (iteration.get("legacy_ids") or []):
-                        return LegacyHome(module, iteration.get("id"))
-                for item in [*roadmap.iterations, *roadmap.features]:
-                    if any(str(legacy).startswith(f"{old_name}/") for legacy in item.get("legacy_ids") or []):
-                        return LegacyHome(module, item.get("iteration") or item.get("id"))
-        return None
-
-    def legacy_feature(self, module: str, legacy_id: str) -> str | None:
-        with suppress(SystemExit):
-            for feature in self.roadmap(module).features:
-                if legacy_id in (feature.get("legacy_ids") or []):
-                    return feature.get("id")
-        return None
-
-    def require_module(self, name: str) -> str:
-        """A known module, or a refusal that lists the modules there are."""
-        if name in self.modules():
-            return name
-        known = ", ".join(self.modules()) or "none"
-        raise refuse(f"unknown module '{name}' (no modules/{name}/ in {self.root}); modules: {known}")
-
-
-def decision_sort_key(decision_id: str) -> tuple[int, int]:
-    match = DECISION_ID_PATTERN.fullmatch(decision_id)
-    if not match:
-        return (len(DECISION_PREFIX_ORDER), 0)
-    return (DECISION_PREFIX_ORDER.index(match.group(1)), int(match.group(2)))
 
 
 # ---------------------------------------------------------------- record schemas
@@ -1446,26 +647,6 @@ def decision_authority(decided_by: str, category: str | None, module: str) -> De
     return AGENT_AUTHORITY
 
 
-def helm_session_file() -> Path | None:
-    """The file that holds Helm's session id, in this project's state folder; None outside a project."""
-    if not PROJECT.state_dir:
-        return None
-    return PROJECT.state_dir / load_hook_module(SETTINGS_MODULE_FILE, SETTINGS_MODULE_NAME).HELM_SESSION_FILE_NAME
-
-
-def lead_session() -> str | None:
-    """The id of the Claude session that runs this command when it is not Helm's; None for Helm and outside a Claude session."""
-    session_id = os.environ.get(SESSION_ID_ENV, "")
-    if not (session_id or os.environ.get(CLAUDE_SESSION_MARK)):
-        return None
-    helm_session_id = ""
-    id_file = helm_session_file()
-    if id_file:
-        with suppress(OSError, UnicodeDecodeError):
-            helm_session_id = id_file.read_text(encoding="utf-8").strip()
-    return None if session_id and session_id == helm_session_id else session_id or "unknown"
-
-
 def lead_decision(args: argparse.Namespace, modules: list[str], old_decisions: list[tuple[RecordFile, str]], session_id: str) -> argparse.Namespace:
     """STANDARD §3: a lead records its own decision, inside its own task; its source names the session, since the name is the lead's own word."""
     if len(modules) > 1 or args.scope not in (None, "module"):
@@ -1521,21 +702,6 @@ def is_escalated(memory: Memory, question: RecordFile) -> bool:
     if team and (memory.outbox_dir(team) / f"{question.record_id}.escalated.md").exists():
         return True
     return any(escalation.fields.get("question") == question.record_id and escalation.fields.get("status") == "open" for escalation in memory.records_in(memory.escalations_dir, "E-"))
-
-
-def normalised_tag(tag: object) -> str:
-    """A tag that names a record (maybe-answered:K-nnn, target:D-T-nnnn) keeps the id's case; only its prefix is folded."""
-    trimmed = str(tag).strip()
-    for prefix in RECORD_ID_TAG_PREFIXES:
-        if trimmed.casefold().startswith(prefix):
-            return prefix + trimmed[len(prefix):]
-    return trimmed.casefold()
-
-
-def normalised_tag_list(tags: object) -> list[str]:
-    """The one form tags are stored in: trimmed, case-folded except a record id after a RECORD_ID_TAG_PREFIXES prefix, a list (a scalar becomes one item), duplicates dropped, first-seen order kept."""
-    normalised = (normalised_tag(tag) for tag in as_list(tags))
-    return list(dict.fromkeys(tag for tag in normalised if tag))
 
 
 def normalised_tags(fields: dict) -> set[str]:
@@ -2500,12 +1666,6 @@ def feature_value(item_ids: list[str]) -> str | list[str] | None:
     if not item_ids:
         return None
     return item_ids[0] if len(item_ids) == 1 else item_ids
-
-
-def as_list(value: object) -> list[str]:
-    if value in (None, ""):
-        return []
-    return [str(item) for item in value] if isinstance(value, list) else [str(value)]
 
 
 def question_body(question_id: str, title: str, question_text: str, args: argparse.Namespace) -> str:
@@ -4076,17 +3236,6 @@ def insert_before_sources(lines: list[str], new_line: str) -> list[str]:
     return [*lines[:sources_index], new_line, "", *lines[sources_index:]]
 
 
-def uncommitted_states(memory: Memory, paths: list[Path]) -> dict[Path, str]:
-    """The two-letter git status of each path that holds uncommitted changes, tracked or untracked; empty when git cannot tell."""
-    try:
-        repo_root = memory_repo_root(memory.root)
-        by_relative = {str(path.resolve().relative_to(repo_root)): path for path in paths}
-        entries = run_git(repo_root, "status", "--porcelain", "-z", "--untracked-files=all", "--", *by_relative).split("\0")
-    except (GitFailure, GitNotFound, ValueError):
-        return {}
-    return {by_relative[entry[PORCELAIN_STATUS_WIDTH:]]: entry[:PORCELAIN_STATUS_WIDTH - 1] for entry in entries if entry[PORCELAIN_STATUS_WIDTH:] in by_relative}
-
-
 def adds_only_the_topic_row(memory: Memory, index_path: Path, topic: str) -> bool:
     """The INDEX diff against HEAD adds one line, the topic's row, and removes nothing."""
     try:
@@ -4459,8 +3608,6 @@ def render_brief(memory: Memory, module: str, topic_words: list[str]) -> str:
 # ---------------------------------------------------------------- related questions
 
 
-MAYBE_ANSWERED_TAG_PREFIX = "maybe-answered:"
-RECORD_ID_TAG_PREFIXES = (MAYBE_ANSWERED_TAG_PREFIX, TARGET_TAG_PREFIX)
 CLAIM_ID_PATTERN = re.compile(r"K-[0-9]+")
 EVIDENCE_ID_PATTERN = re.compile(r"EV-([a-z0-9][a-z0-9-]*)-[0-9]+")
 CLAIM_DATE_PATTERN = re.compile(r"; ([0-9]{4}-[0-9]{2}-[0-9]{2})\)\s*$")
@@ -6168,11 +5315,6 @@ def restore_files(originals: dict[Path, str | None]) -> None:
             replace_file_text(path, text)
 
 
-def disk_text(path: Path) -> str | None:
-    """The file as it is on disk right now, every byte of it, or None when there is none."""
-    return read_exact_text(path) if path.exists() else None
-
-
 def restore_unchanged_files(originals: dict[Path, str | None], applied: dict[Path, str | None]) -> None:
     """Puts back each file a stopped step wrote, unless its text is no longer what the step wrote: another writer changed it since, and that change is theirs."""
     restore_files({path: text for path, text in originals.items() if disk_text(path) == applied[path]})
@@ -6967,37 +6109,6 @@ def run_converse_clear(memory: Memory, record_id: str) -> int:
 # ---------------------------------------------------------------- harness pane-log
 
 
-@dataclass(frozen=True)
-class PaneCommit:
-    """A commit `git log` selected, and whether its trailer block names the control plane's channel `control-pane`; a real pane write
-    names it and also has a valid tag and a CLI subject."""
-
-    sha: str
-    committed_at: str
-    subject: str
-    rec_tag: str
-    records: list[str]
-    names_pane_channel: bool
-    status_move: str  # the `Status` trailer, `<from> → <to>`, of a commit that moved a feature's status; empty for any other
-
-    @property
-    def is_pane_write(self) -> bool:
-        return self.names_pane_channel and is_pane_commit(self.subject, self.rec_tag)
-
-
-def is_pane_commit(subject: str, rec_tag: str) -> bool:
-    """A CLI subject and a valid tag. `rec:none`, the tag of a record with no tagged section, is valid for a conversation turn and
-    for a status write or a comment (which bind no text): an answer or a verdict refuses it, so any other subject that carries it
-    is still flagged, and a status write or a comment carries no other tag."""
-    label = PANE_COMMIT_LABEL.match(subject)
-    if label is None:
-        return False
-    tag = rec_tag.strip()
-    if label.group(2) in (STATUS_ACTION, COMMENT_KIND):
-        return tag == REC_TAG_NONE
-    return bool(REC_TAG_PATTERN.fullmatch(tag)) or (tag == REC_TAG_NONE and label.group(2) == CONVERSATION_KIND)
-
-
 def memory_commit(repo_root: Path, revision: str) -> str:
     """The full sha of the commit `revision` names in the memory repo."""
     try:
@@ -7024,24 +6135,6 @@ def pane_log(memory: Memory, since: str) -> list[PaneCommit]:
     """Commits after `since` whose trailer block (git's own parsing, so not a line in the why) names the control plane's channel `control-pane`."""
     repo_root = memory_repo_root(memory.root)
     return pane_commits(repo_root, f"{memory_commit(repo_root, since)}..HEAD")
-
-
-def pane_commits(repo_root: Path, *log_arguments: str, every_channel: bool = False) -> list[PaneCommit]:
-    """The commits `git log` selects with these arguments, oldest first, whose trailer block names the control plane's channel `control-pane`;
-    with `every_channel`, every commit it selects, each saying whether it names that channel."""
-    trailer_fields = TRAILER_FIELD_SEPARATOR.join(f"%(trailers:key={key},valueonly,separator=%x2C)" for key in (CHANNEL_TRAILER_KEY, REC_TAG_TRAILER_KEY, RECORD_TRAILER_KEY, STATUS_TRAILER_KEY))
-    log_format = TRAILER_FIELD_SEPARATOR.join(("%H", "%cI", "%s", trailer_fields)) + LOG_RECORD_SEPARATOR
-    output = run_git(repo_root, "log", "--reverse", f"--format={log_format}", *log_arguments)
-    commits = []
-    for entry in output.split(LOG_RECORD_SEPARATOR):
-        cells = entry.strip("\n").split(TRAILER_FIELD_SEPARATOR)
-        if len(cells) != len(PANE_LOG_FIELDS):
-            continue
-        sha, committed_at, subject, channel, tag, records, status_move = cells
-        names_pane_channel = PANE_CHANNEL in comma_list(channel)
-        if every_channel or names_pane_channel:
-            commits.append(PaneCommit(sha, committed_at, subject, tag.strip(), comma_list(records), names_pane_channel, status_move.strip()))
-    return commits
 
 
 def pane_commit_json(commit: PaneCommit) -> dict:
@@ -7941,30 +7034,6 @@ class DoctorRun:
         self.check_bottom_lines(questions, escalations, modules)
 
 
-def git_config_value(repo_root: Path, key: str) -> str | None:
-    try:
-        return run_git(repo_root, "config", "--get", key).strip() or None
-    except GitTimeout:
-        raise
-    except GitFailure:
-        return None
-
-
-def uncommitted_paths(repo_root: Path, pathspec: str | None = None, *, every_untracked_file: bool = False) -> list[str]:
-    """What `git status` lists, relative to the repo root: everything, or what lies under `pathspec`. An untracked folder is listed
-    as the folder, or with `every_untracked_file` as each file in it."""
-    options = ["--untracked-files=all"] if every_untracked_file else []
-    entries = iter(run_git(repo_root, "status", "--porcelain", "-z", *options, *(["--", pathspec] if pathspec else [])).split("\0"))
-    paths: list[str] = []
-    for entry in entries:
-        if not entry:
-            continue
-        paths.append(entry[PORCELAIN_STATUS_WIDTH:])
-        if entry[0] in "RC":
-            next(entries, None)  # a rename or copy is followed by its original path
-    return paths
-
-
 def commits_without_reason(repo_root: Path) -> int:
     try:
         bodies = run_git(repo_root, "log", "--format=%x1e%b").split(LOG_RECORD_SEPARATOR)
@@ -7973,12 +7042,6 @@ def commits_without_reason(repo_root: Path) -> int:
     except GitFailure:
         return 0
     return sum(1 for body in bodies if body.strip().split("\n\n")[0].strip() == NO_REASON)
-
-
-def index_lock_path(repo_root: Path) -> Path:
-    """Where git keeps this repo's index lock; git names it, because a worktree or a GIT_DIR moves it."""
-    lock_path = Path(run_git(repo_root, "rev-parse", "--git-path", "index.lock").strip())
-    return lock_path if lock_path.is_absolute() else repo_root / lock_path
 
 
 def stale_index_lock(repo_root: Path) -> Path | None:
