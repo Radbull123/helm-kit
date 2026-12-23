@@ -7,18 +7,10 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from harness_core.digest.models import Past, RoadmapFeature, Window
-from harness_core.harness import (
-    ROADMAP_FILE_NAME,
-    Digest,
-    Memory,
-    digest_file_day,
-    digest_files,
-    digest_path,
-    memory_repo_root,
-    parse_digest,
-    refuse,
-    run_git,
-)
+from harness_core.harness import ROADMAP_FILE_NAME, Digest, digest_file_day, digest_files, digest_path, parse_digest
+from harness_core.memory.git import memory_repo_root, run_git
+from harness_core.memory.repository import Memory
+from harness_core.text import refuse
 
 
 def digest_of(memory: Memory, day: date) -> Digest:
