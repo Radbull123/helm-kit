@@ -9,6 +9,7 @@ import re
 import sys
 from contextlib import suppress
 from dataclasses import dataclass, replace
+from itertools import dropwhile
 from pathlib import Path
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
@@ -135,3 +136,28 @@ def lead_session() -> str | None:
         with suppress(OSError, UnicodeDecodeError):
             helm_session_id = id_file.read_text(encoding="utf-8").strip()
     return None if session_id and session_id == helm_session_id else session_id or "unknown"
+
+
+def stale_helm_id_hint() -> str:
+    """What a refusal adds for Helm itself, whose session gets a new id on /clear."""
+    id_file = helm_session_file()
+    shown_id_file = id_file.relative_to(WORKSPACE_ROOT) if id_file else "<state>/helm-session-id"
+    return f"if this is Helm's session, its id is not the one in {shown_id_file}"
+
+
+def session_refusal(arguments: list[str]) -> str | None:
+    """Why the Claude session that runs `harness <arguments>` may not run it; None when it may, and outside a Claude session.
+
+    The role guard reads the same lists, but only in the shell forms it can parse; here the command has already arrived.
+    """
+    in_session, other_session = os.environ.get(CLAUDE_SESSION_MARK), lead_session()
+    if PROJECT.problem or not (in_session or other_session):
+        return None  # a broken project file already refuses every command
+    settings_module = load_hook_module(SETTINGS_MODULE_FILE, SETTINGS_MODULE_NAME)
+    words = tuple(dropwhile(lambda word: word.startswith("-"), arguments))
+    owner_call = next((call for call in settings_module.OWNER_ONLY_CALLS if words[: len(call)] == call), None)
+    if in_session and owner_call:
+        return settings_module.OWNER_ONLY_MESSAGE.format(call=" ".join(owner_call))
+    if other_session and words and words[0] in settings_module.HELM_ONLY_COMMANDS:
+        return f"{settings_module.HELM_ONLY_MESSAGE.format(command=words[0])}; {stale_helm_id_hint()}"
+    return None

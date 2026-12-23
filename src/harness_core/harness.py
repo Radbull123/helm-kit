@@ -129,6 +129,8 @@ from harness_core.project import (
     helm_session_file,
     lead_session,
     load_hook_module,
+    session_refusal,
+    stale_helm_id_hint,
 )
 from harness_core.text import (
     BOTTOM_LINE_RULE,
@@ -692,9 +694,7 @@ def lead_decision(args: argparse.Namespace, modules: list[str], old_decisions: l
     of its own decision names the session, since the name is the lead's own word."""
     if len(modules) > 1 or args.scope not in (None, "module"):
         raise refuse("a lead records decisions of one module only (scope module); send Helm a choice that touches another lead")
-    id_file = helm_session_file()
-    shown_id_file = id_file.relative_to(WORKSPACE_ROOT) if id_file else "<state>/helm-session-id"
-    stale_id_hint = f"if this is Helm's session, its id is not the one in {shown_id_file}"
+    stale_id_hint = stale_helm_id_hint()
     if args.decided_by == OWNER:
         return owner_words_decision(args, session_id, stale_id_hint)
     name = args.decided_by.removesuffix(LEAD_SUFFIX).strip()
@@ -8030,6 +8030,9 @@ def run_doctor() -> int:
 
 
 def main(argv: list[str]) -> int:
+    refusal = session_refusal(argv)
+    if refusal:
+        raise refuse(refusal)
     if argv[:1] == [OWNER_COMMAND]:
         return run_owner_command(argv)
     if PROJECT.problem:
