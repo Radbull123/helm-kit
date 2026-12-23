@@ -102,7 +102,8 @@ def test_chat_panel__when_the_owner_asks__then_the_real_session_answers_with_no_
     chat.get_by_role("button", name="Chat").click()
     chat.get_by_label("Your words").fill(WHICH_RECORD)
     chat.get_by_role("button", name="Send").click()
-    expect(chat).to_contain_text(WHICH_RECORD, timeout=TURN_MS)
+    # The label over the session's answer: the owner's own words are on the panel from the moment he sends them.
+    expect(chat.get_by_text("The session", exact=True)).to_be_visible(timeout=TURN_MS)
 
     memory = ToolRunner(git_environ)
     (conversation,) = memory.run(["git", "-C", str(locations.memory_dir), "ls-tree", "-r", "--name-only", "HEAD", "--",

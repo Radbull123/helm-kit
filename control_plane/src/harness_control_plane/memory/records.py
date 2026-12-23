@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from harness_control_plane.memory.briefs import BRIEF_KEY, BriefReader, question_module
-from harness_control_plane.memory.created import FeatureDates
+from harness_control_plane.memory.created import FirstCommits
 from harness_control_plane.memory.rectag import own_tag_of
 from harness_control_plane.memory.redact import scrub, scrub_value
 from harness_control_plane.memory.sources import FileMemo, Source, SourceKind, list_sources
@@ -213,7 +213,14 @@ def read_source_record(source: Source) -> Record:
     return read_record(source.path, source.kind, source.module_hint, source.place)
 
 
-def with_created_dates(tasks: list[Record], evidence: list[Record], feature_dates: dict[str, str]) -> list[Record]:
+def dated_by_git(record: Record, first_commits: dict[str, str]) -> Record:
+    """Created when git first saw it; a record git has not dated stays as it was read."""
+    if record.id not in first_commits:
+        return record
+    return record.model_copy(update={"created_at": first_commits[record.id], "created_source": "git"})
+
+
+def with_created_dates(tasks: list[Record], evidence: list[Record], first_commits: dict[str, str]) -> list[Record]:
     """A task is created when git first saw it in a roadmap, else when its first evidence was recorded, else unknown."""
     first_evidence: dict[str, str] = {}
     for item in sorted(evidence, key=lambda entry: entry.recorded_at):
@@ -222,16 +229,14 @@ def with_created_dates(tasks: list[Record], evidence: list[Record], feature_date
             first_evidence.setdefault(feature, item.recorded_at)
     dated = []
     for task in tasks:
-        if task.id in feature_dates:
-            dated.append(task.model_copy(update={"created_at": feature_dates[task.id], "created_source": "git"}))
-        elif task.id in first_evidence:
+        if task.id not in first_commits and task.id in first_evidence:
             dated.append(task.model_copy(update={"created_at": first_evidence[task.id], "created_source": "evidence"}))
         else:
-            dated.append(task)
+            dated.append(dated_by_git(task, first_commits))
     return dated
 
 
-def read_all(memory: Path, feature_dates: FeatureDates | None = None, memo: FileMemo | None = None, sources: dict[SourceKind, list[Source]] | None = None) -> list[Record]:
+def read_all(memory: Path, first_commits: FirstCommits | None = None, memo: FileMemo | None = None, sources: dict[SourceKind, list[Source]] | None = None) -> list[Record]:
     """Every record, in a fixed order. With a memo, a file whose stamp did not change is not parsed again."""
     memo = FileMemo() if memo is None else memo
     sources = list_sources(memory) if sources is None else sources
@@ -242,8 +247,9 @@ def read_all(memory: Path, feature_dates: FeatureDates | None = None, memo: File
     briefs = BriefReader(memory, memo, sources["domain"])
     tasks = [briefs.with_brief(task) for source in sources["roadmap"] for task in memo.read(source.location, partial(tasks_of_roadmap, source.path))]
     evidence = records_of(sources["evidence"])
-    found = with_created_dates(tasks, evidence, (feature_dates or FeatureDates()).of(memory))
-    found += [briefs.with_brief(question) for question in records_of(sources["question"])]
+    moments = (first_commits or FirstCommits()).of(memory)
+    found = with_created_dates(tasks, evidence, moments)
+    found += [dated_by_git(briefs.with_brief(question), moments) for question in records_of(sources["question"])]
     for kind in ("decision", "escalation"):
         found += records_of(sources[kind])
     found += evidence

@@ -1,4 +1,4 @@
-"""A task's status changed in place: the change door through the real app, over a real memory, on the owner host, with a scripted
+"""A task's status changed in place and a comment on a record: the change door through the real app, over a real memory, on the owner host, with a scripted
 `harness owner` above the CLI boundary; the real-CLI tests at the end of this file cross it."""
 
 from __future__ import annotations
@@ -29,9 +29,10 @@ from control_plane.tests.owner_runs import owner_key_set  # noqa: F401 - a fixtu
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.main import create_app
 from harness_control_plane.owner.keys import KEY_NAME
-from harness_control_plane.owner.runner import TIMEOUT_REASON
+from harness_control_plane.owner.runner import NOT_STARTED_REASON, TIMEOUT_REASON
 from harness_control_plane.services.owner_port import CliResult
 from harness_control_plane.settings import WebSettings
+from harness_core.harness import OwnerStep, commit_stopped_text
 from helm_kit.runner import ToolRunner
 from kit.tests.helm_kit_runs import make_repo
 
@@ -48,6 +49,16 @@ STALE_REASON = f"{FEATURE} is blocked, not in_progress: it changed after the pag
 WRITTEN = CliResult(status="written", commits=["c0ffee2"], current_status="done")
 STALE = CliResult(status="refused", refusal="stale", reason=STALE_REASON, current_status="blocked")
 STOPPED = CliResult(status="stopped", reason=TIMEOUT_REASON)
+COMMENT = "Start with the command line half.\nThe page can wait."
+COMMENTED = CliResult(status="written", commits=["c0ffee3"])
+REFUSED_QUOTING = CliResult(status="refused", refusal="other", reason=f"the memory's pre-commit check refused the commit: {COMMENT}")
+# The CLI's own sentence for a commit that may have landed, over a git failure that quotes the comment.
+HEAD_MOVED_REASON = commit_stopped_text(OwnerStep(label="comment", build=lambda: None, planned_from={}), Exception(f"git commit exited with -9: {COMMENT}"),
+                                        head_moved=True)
+MAY_BE_WRITTEN = CliResult(status="refused", refusal="other", reason=HEAD_MOVED_REASON)
+NOT_STARTED = CliResult(status="refused", reason=NOT_STARTED_REASON)
+STATUS_FIELDS = {"kind": "status", "module": MODULE, "feature_id": FEATURE, "to": "done", "from_status": "in_progress"}
+COMMENT_FIELDS = {"kind": "comment", "record_id": FEATURE, "turn_id": "3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7", "text": COMMENT}
 # A post-commit hook that kills the git that ran it: the commit has landed, and git still exits as failed.
 KILL_GIT_AFTER_ITS_COMMIT = '#!/bin/sh\nkill -KILL "$PPID"\n'
 EXECUTABLE_MODE = 0o755
@@ -60,8 +71,9 @@ def status_project(tmp_path, git_environ) -> ProjectLocations:
 
 
 def change_fields(csrf: str, /, **changed: str) -> dict[str, str]:
-    """What the page posts to move the task from in_progress, the status it showed, to done."""
-    return {"kind": "status", "module": MODULE, "feature_id": FEATURE, "to": "done", "from_status": "in_progress", "csrf": csrf, **changed}
+    """What the page posts to move the task from in_progress, the status it showed, to done; or, with kind comment, to comment on it."""
+    fields = COMMENT_FIELDS if changed.get("kind") == "comment" else STATUS_FIELDS
+    return {**fields, "csrf": csrf, **changed}
 
 
 @pytest.mark.parametrize(("changed", "with_login", "status", "reason"), [
@@ -71,8 +83,12 @@ def change_fields(csrf: str, /, **changed: str) -> dict[str, str]:
     pytest.param({"to": "in_progress"}, True, 400, "form", id="the status the page showed"),
     pytest.param({"feature_id": "--to=retired"}, True, 400, "form", id="a feature id the CLI would read as a flag"),
     pytest.param({"module": "-x"}, True, 400, "form", id="a module name the CLI would read as a flag"),
-    pytest.param({"words": "Shipped."}, True, 400, "form", id="a comment, which a change does not take"),
+    pytest.param({"words": "Shipped."}, True, 400, "form", id="words, which a status change does not take"),
     pytest.param({"confirm": "1.2.3"}, True, 400, "form", id="a confirmation, which a change does not take"),
+    pytest.param({"kind": "comment", "record_id": "--text=x"}, True, 400, "form", id="a record id the CLI would read as a flag"),
+    pytest.param({"kind": "comment", "turn_id": "--json"}, True, 400, "form", id="a turn id the CLI would read as a flag"),
+    pytest.param({"kind": "comment", "text": " \n"}, True, 400, "form", id="a blank comment"),
+    pytest.param({"kind": "comment", "text": "a" * 2001}, True, 400, "form", id="a comment of 2001 characters"),
 ])
 def test_change__when_the_gate_or_the_form_refuses_it__then_the_cli_never_runs_and_one_log_line_names_the_check(
     status_project, owner_key_set, changed, with_login, status, reason
@@ -88,21 +104,25 @@ def test_change__when_the_gate_or_the_form_refuses_it__then_the_cli_never_runs_a
     assert attempt_results(status_project)[lines_before:] == [f"refused: {reason}"]
 
 
-@pytest.mark.parametrize(("answer", "result", "commits"), [
-    pytest.param(WRITTEN, "written", ["c0ffee2"], id="a written change, with its commit"),
-    pytest.param(STALE, f"refused: {STALE_REASON}", [], id="a change the CLI refused"),
+@pytest.mark.parametrize(("changed", "answer", "named"), [
+    pytest.param({}, WRITTEN, {"result": "written", "kind": "status", "to": "done", "commits": ["c0ffee2"]}, id="a written move, with its commit"),
+    pytest.param({}, STALE, {"result": f"refused: {STALE_REASON}", "kind": "status", "to": "done"}, id="a move the CLI refused"),
+    pytest.param({"kind": "comment"}, COMMENTED, {"result": "written", "kind": "comment", "commits": ["c0ffee3"]}, id="a written comment"),
+    pytest.param({"kind": "comment"}, REFUSED_QUOTING, {"result": "refused: other", "kind": "comment"}, id="a comment, refused with a reason that quotes it"),
+    pytest.param({"kind": "comment"}, MAY_BE_WRITTEN, {"result": "refused: may be written", "kind": "comment"}, id="a comment whose commit may have landed"),
+    pytest.param({"kind": "comment"}, NOT_STARTED, {"result": "refused: not started", "kind": "comment"}, id="a comment, its CLI not started"),
 ])
-def test_change__when_the_gate_admits_it__then_one_log_line_names_the_feature_the_status_asked_and_the_commits(
-    status_project, owner_key_set, answer, result, commits
+def test_change__when_the_gate_admits_it__then_one_log_line_names_what_was_asked_and_the_commits_and_never_a_comment_s_words(
+    status_project, owner_key_set, changed, answer, named
 ):
     client = owner_client(owner_app(status_project, runner=ScriptedRunner(written=answer)))
     login = log_in(client, time.time())
     lines_before = len(attempt_lines(status_project))
 
-    post_form(client, CHANGES, change_fields(login.csrf), login.headers())
+    post_form(client, CHANGES, change_fields(login.csrf, **changed), login.headers())
 
     logged = [{name: value for name, value in line.items() if name != "at"} for line in attempt_lines(status_project)[lines_before:]]
-    assert logged == [{"route": CHANGES, "result": result, "kind": "status", "id": FEATURE, "rec_tag": "", "to": "done", "commits": commits}]
+    assert logged == [{"route": CHANGES, "id": FEATURE, "rec_tag": "", "to": "", "commits": [], **named}]
 
 
 @pytest.mark.parametrize(("answer", "status_after", "reply_shows"), [
@@ -187,3 +207,19 @@ def test_change__when_the_real_cli_cannot_tell_whether_its_commit_landed__then_t
 
     assert (unknown.status_code, unknown.json().get("refusal"), unknown.json().get("current_status")) == (409, "other", ""), unknown.text
     assert "the status may be written" in unknown.json().get("detail", ""), unknown.text
+
+
+def test_change__when_the_real_cli_writes_a_comment__then_one_commit_holds_it_and_the_next_read_shows_it_as_the_owner_s(
+    tmp_path, git_environ, monkeypatch, owner_key_set
+):
+    project, client, clock = real_cli_client(tmp_path, git_environ, monkeypatch, "in_progress")
+    login = log_in(client, clock.now)
+    head_before = memory_git(project, git_environ, "rev-parse", "HEAD").strip()
+
+    # The second send is the page's own when the first one's outcome is unknown: the same words with the same turn id.
+    replies = [post_form(client, CHANGES, change_fields(login.csrf, kind="comment"), login.headers()) for _ in range(2)]
+
+    assert [(reply.status_code, reply.json().get("status")) for reply in replies] == [(200, "written")] * 2, replies[0].text
+    assert memory_git(project, git_environ, "rev-list", "--count", f"{head_before}..HEAD").strip() == "1"
+    entries = client.get(f"/api/records/{FEATURE}/thread").json()["entries"]
+    assert [(entry["author"]["kind"], entry["entry_kind"], entry["text"]) for entry in entries] == [("owner", "comment", COMMENT)]
