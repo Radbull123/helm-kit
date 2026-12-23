@@ -10,7 +10,7 @@ Every skill the plugin ships lives in `core/skills/`, the folder `.claude-plugin
 
 ## This repo is also a Helm project
 
-Helm is **not installed into this repository**: there is no `harness/` and no `.harness/`, so no session here runs Helm's hooks or plugin. Developing helm-kit will mean installing it into one's own clone with `uv tool install --editable <clone>` and then `helm-kit install --project <clone> --scope local`, which asks for the owner, the memory folder and the profile, puts `harness/` (a clone of the newest release tag) and `.harness/` into that clone and hides them through `.git/info/exclude`. That has not been done yet.
+Helm is **not installed into this repository**: there is no `harness/` and no `.harness/`, so no session here runs Helm's hooks or plugin. Developing helm-kit will mean installing it into one's own clone with `uv tool install --python 3.12 --editable <clone>` and then `helm-kit install --project <clone> --scope local`, which asks for the owner, the memory folder and the profile, puts `harness/` (a clone of the newest release tag) and `.harness/` into that clone and hides them through `.git/info/exclude`. That has not been done yet.
 
 `helm-memory/` is git-ignored: the owner's local memory, a git repository of its own with the modules `release` (REL) and `install` (INS). Nothing in the repository depends on it.
 
