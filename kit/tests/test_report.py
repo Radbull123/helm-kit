@@ -32,6 +32,8 @@ from kit.tests.helm_kit_runs import (
 )
 
 PY = f"{sys.version_info.major}.{sys.version_info.minor}"
+# What the hooks line adds when the release ships Helm's rules.
+RULES_FACT = "; Helm's rules written to .claude/rules/helm-kit.md"
 # Three groups across two events, so a count of events, of groups and of one cannot agree.
 THREE_HOOK_GROUPS = {
     "SessionStart": [
@@ -54,7 +56,7 @@ def an_install_with_codex(host_project: Path, kit: Path, environ: dict[str, str]
         "✓ release       v2026.01.01.1 cloned into harness/",
         "✓ project file  .harness/project.json: owner human:anna, profile ~/.claude-test",
         "✓ memory        helm-memory/ created",
-        "✓ hooks         1 hook group(s), 2 ask rule(s) and the Helm plugin in .claude/settings.local.json",
+        "✓ hooks         1 hook group(s), 2 ask rule(s) and the Helm plugin in .claude/settings.local.json" + RULES_FACT,
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ packages      pane",
         "✓ codex         AGENTS.md and 0 skill link(s)",
@@ -73,7 +75,7 @@ def an_install_with_other_inputs(host_project: Path, kit: Path, environ: dict[st
         "✓ release       v2026.01.01.2 cloned into harness/",
         "✓ project file  .harness/project.json: owner human:bob, profile ~/.claude-a, ~/.claude-b",
         "✓ memory        team-mem/ created with modules billing",
-        "✓ hooks         3 hook group(s), 1 ask rule(s) and the Helm plugin in .claude/settings.json",
+        "✓ hooks         3 hook group(s), 1 ask rule(s) and the Helm plugin in .claude/settings.json" + RULES_FACT,
         "✓ skills        use them as helm:<name>; registered in ~/.claude-a, ~/.claude-b",
         "✓ packages      pane",
         "✓ codex         AGENTS.md and 0 skill link(s)",
@@ -90,7 +92,7 @@ def an_upgrade(host_project: Path, kit: Path, environ: dict[str, str], report: R
     return [
         f"✓ tools         git, python3 {PY}, uv, jq, gitleaks",
         "✓ release       v2026.01.01.2 checked out in harness/",
-        "✓ hooks         1 hook group(s), 2 ask rule(s) and the Helm plugin in .claude/settings.local.json",
+        "✓ hooks         1 hook group(s), 2 ask rule(s) and the Helm plugin in .claude/settings.local.json" + RULES_FACT,
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ memory        STANDARD files as in v2026.01.01.2",
         "✓ packages      pane",
@@ -110,7 +112,7 @@ def an_upgrade_from_a_release_with_problems(
     return [
         f"✓ tools         git, python3 {PY}, uv, jq, gitleaks",
         "✓ release       v2026.01.01.3 checked out in harness/",
-        "✓ hooks         1 hook group(s), 2 ask rule(s) and the Helm plugin in .claude/settings.local.json",
+        "✓ hooks         1 hook group(s), 2 ask rule(s) and the Helm plugin in .claude/settings.local.json" + RULES_FACT,
         "✓ skills        use them as helm:<name>; registered in ~/.claude-test",
         "✓ memory        STANDARD files as in v2026.01.01.3",
         "✓ packages      pane",
