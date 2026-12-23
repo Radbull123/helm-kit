@@ -228,10 +228,10 @@ def checkpoint_retry_prompt(checkpoint_number: int, missing: list[str]) -> str:
     )
 
 
-def compact_command(checkpoint_path: str, cursor: str | None) -> str:
+def compact_command(checkpoint_path: str) -> str:
     return (
-        f"{COMPACT_COMMAND} Keep: the checkpoint saved at {checkpoint_path} and its content, the cursor "
-        f"{cursor or 'none'}, the source and day being fetched, and the output contract."
+        f"{COMPACT_COMMAND} Keep: the checkpoint saved at {checkpoint_path} and its content, "
+        "the source and day being fetched, and the output contract."
     )
 
 

@@ -159,13 +159,6 @@ def index_findings(doctor_output: str) -> list[str]:
     return [line for line in doctor_output.splitlines() if line.startswith(("PROBLEM", "WARNING")) and "decisions/INDEX.md" in line]
 
 
-def test_doctor__when_a_write_command_just_wrote_the_index__then_it_reports_nothing_about_the_index(decided_project, git_environ):
-    checked = run_harness(decided_project, git_environ, ["doctor"])
-
-    assert checked.stdout.splitlines()[-1].endswith("problem(s)"), checked
-    assert index_findings(checked.stdout) == [], checked.stdout
-
-
 def test_doctor__when_an_index_rows_status_disagrees_with_its_decision_file__then_it_reports_a_problem_naming_the_index(
     decided_project, git_environ
 ):
@@ -180,6 +173,7 @@ def test_doctor__when_the_index_differs_from_the_rendering_only_in_its_last_colu
     decided_project, git_environ
 ):
     fresh = run_harness(decided_project, git_environ, ["doctor"])
+    assert index_findings(fresh.stdout) == [], fresh.stdout  # nothing about the index a write command just wrote
     commit_index(decided_project, git_environ, INDEX_HEADER + (
         f"| D-T-0001 |  | {MODULE} |  | superseded | {CUT_STATEMENT} Superseded by D-T-0002. |\n"
         f"| D-T-0002 | {decided_on(decided_project)} | {MODULE} | domain | active | {NEW_STATEMENT} |\n"
