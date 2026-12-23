@@ -3,6 +3,7 @@
 | Capability | How | Status |
 |---|---|---|
 | Shared instructions | `<project>/CLAUDE.md` imports `@harness/ENTRY.md`. Claude loads ancestor CLAUDE.md files, so sessions in a sub-folder or a worktree get it too | Configured; loading proof below |
+| Helm's rules | `<project>/.claude/rules/helm-kit.md`, loaded by Claude Code itself | `kit/tests/test_rules_loading.py` |
 | Skills | `<project>/.claude/skills/<name>` → a symlink for every `harness/*/skills/<name>` (`harness sync-adapters`) | Configured; `team-start` is linked |
 | Records | The CLI, through the Bash tool | Works in local sessions. Cloud sessions have no `<project>`: unsupported (`<project>` is the project root, the folder that holds `harness/` and `.harness/`) |
 | Before-tool control | `PreToolUse` hook `memory_guard.py` (row below) | Enforced for Write, Edit, MultiEdit, NotebookEdit; best effort for Bash |

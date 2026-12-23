@@ -1,12 +1,12 @@
 """SessionStart hook, every session and every start source (startup, resume, clear, compact).
 
 Tells the model, in the hook's additionalContext: the session's full id and start source (the Desk and the
-progress-block headings need the full id), the text every role shares (core/skills/how-we-work), a short summary of
-principles.md or "none yet", the open questions in inbox/helm/, and, for Helm's main thread only (its full session
-id in the project's <state>/helm-session-id, no agent_id), a reminder to run the helm-ritual skill. The summaries
-read regular files only (a FIFO or device planted at principles.md, an inbox file or the role file is skipped, so
-it can never hang the session start). Never blocks; input it cannot read and broken project settings are reported in a
-systemMessage the owner sees, because only the owner can fix them. After an automatic compaction the gate let through
+progress-block headings need the full id), a short summary of principles.md or "none yet", the open questions in
+inbox/helm/, and, for Helm's main thread only (its full session id in the project's <state>/helm-session-id, no
+agent_id), a reminder to run the helm-ritual skill. The summaries read regular files only (a FIFO or device planted at
+principles.md, an inbox file or the role file is skipped, so it can never hang the session start). Never blocks; input
+it cannot read and broken project settings are reported in a systemMessage the owner sees, because only the owner can
+fix them. After an automatic compaction the gate let through
 (source `compact`), it also tells the session, once and within compaction_state.FRESH_FOR, to continue its loop from its handoff and to keep it self-paced.
 On a resume, a /clear and a compaction without those lines, it tells a main thread other than Helm's to run team-start again if it leads a module.
 Runs on Python 3.9+.
@@ -39,8 +39,6 @@ from helm_common import (  # noqa: E402
 from project_settings import ProjectSettingsError, load_project_settings  # noqa: E402
 
 SETTINGS_BROKEN = "PROJECT SETTINGS BROKEN"
-HOW_WE_WORK_FILE = HOOKS_DIR.parent / "core" / "skills" / "how-we-work" / "SKILL.md"
-HOW_WE_WORK_MISSING = "HOW WE WORK MISSING"
 PRINCIPLE_LINE = re.compile(r"^\s*-\s+\S")
 SUMMARY_PRINCIPLES = 3
 SUMMARY_LINE_LENGTH = 140
@@ -71,14 +69,6 @@ def regular_file(path: Path) -> bool:
         return stat.S_ISREG(os.lstat(path).st_mode)
     except OSError:
         return False
-
-
-def how_we_work() -> str:
-    """The text every role shares, without its front matter; one sentence with the fix when it cannot be read."""
-    shared = read_record_file(HOW_WE_WORK_FILE)
-    if shared is None:
-        return f"{HOW_WE_WORK_MISSING}: {HOW_WE_WORK_FILE} cannot be read; restore it with: git -C {HOOKS_DIR.parent} checkout -f"
-    return shared.body.strip()
 
 
 def principles_summary(root: Path) -> str:
@@ -142,7 +132,6 @@ def start_lines(payload: dict, environ: dict[str, str]) -> list[str]:
     source = str(payload.get("source") or "unknown")
     lines = [
         f"Session {session_id} (start source: {source}). Write \"(session {session_id})\" in progress-block headings.",
-        how_we_work(),
     ]
     try:
         root = memory_root(environ)
@@ -180,7 +169,7 @@ def main() -> int:
     lines = start_lines(payload, environ)
     context.extend(lines)
     context.extend(loud)
-    visible = loud + [line for line in lines if line.startswith((SETTINGS_BROKEN, HOW_WE_WORK_MISSING))]
+    visible = loud + [line for line in lines if line.startswith(SETTINGS_BROKEN)]
     output: dict = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(context)}}
     if visible:
         output["systemMessage"] = "\n".join(visible)

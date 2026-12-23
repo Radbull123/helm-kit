@@ -18,11 +18,14 @@ import pytest
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import (
+    CHANGED_RULES_TEXT,
     EXECUTABLE_MODE,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
     NEXT_RELEASE,
     RELEASE_PYPROJECT,
+    RULES_FILE,
+    RULES_TEXT,
     SEED_STANDARD,
     THIRD_RELEASE,
     WORKSPACE_TABLE,
@@ -174,7 +177,9 @@ def test_upgrade__when_doctor_finds_more_problems__then_it_is_undone(
 ):
     project = installed_host_project
     first = commit_of(released_kit, install_environ, FIRST_RELEASE)
-    failing = release_files(doctor_problems=1, standard="# STANDARD 2\n", hooks=OTHER_HOOKS)
+    failing = release_files(
+        doctor_problems=1, standard="# STANDARD 2\n", hooks=OTHER_HOOKS, rules=CHANGED_RULES_TEXT
+    )
     tag_release(released_kit, install_environ, failing, NEXT_RELEASE)
     record_before = (project / ".harness" / "install.json").read_bytes()
     settings_before = (project / ".claude" / "settings.local.json").read_bytes()
@@ -193,6 +198,7 @@ def test_upgrade__when_doctor_finds_more_problems__then_it_is_undone(
     assert (project / ".harness" / "install.json").read_bytes() == record_before
     assert (project / ".claude" / "settings.local.json").read_bytes() == settings_before
     assert (project / "helm-memory" / "STANDARD.md").read_text() == SEED_STANDARD
+    assert (project / RULES_FILE).read_text() == RULES_TEXT
     # The undo restores the file by a commit of its own, so the history keeps the way forward and the way back.
     assert memory_history(project, install_environ) == [*UNDONE_STANDARD_COMMITS, *history_before]
 
@@ -468,13 +474,17 @@ def test_status__when_a_project_is_installed__then_it_names_its_release_profile_
     assert f"previous: {FIRST_RELEASE} ({first})" in after
 
 
+# Red when a release that ships no rules file is taken for not applied, and so is wired again at every upgrade.
+@pytest.mark.parametrize("rules", [RULES_TEXT, None], ids=["a release with rules", "a release with none"])
 def test_upgrade__when_the_project_is_already_at_the_newest_release__then_nothing_changes_and_it_says_so(
-    installed_host_project, released_kit, install_environ
+    tmp_path, host_project, install_environ, rules
 ):
-    project = installed_host_project
-    first = commit_of(released_kit, install_environ, FIRST_RELEASE)
+    project, kit = host_project, tmp_path / "one-release-kit"
+    first = tag_release(kit, install_environ, release_files(rules=rules), FIRST_RELEASE)
+    installed = install(project, install_environ, kit, *INSTALL_OPTIONS)
+    assert installed.exit_code == 0, installed.text
     before = project_files(project)
-    outcome = upgrade(project, install_environ, released_kit)
+    outcome = upgrade(project, install_environ, kit)
     assert (outcome.exit_code, outcome.text) == (0, f"{project} is already at {FIRST_RELEASE} ({first})")
     assert project_files(project) == before
 

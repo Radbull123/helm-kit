@@ -1,8 +1,3 @@
----
-name: how-we-work
-description: Five statements on how Helm, every lead and every shipped agent works. A main session and the shipped worker agents already have it; do not load it there.
----
-
 # How we work
 
 These hold in every role. Your role's own rules still say what is yours to do.

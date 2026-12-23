@@ -2,7 +2,7 @@
 name: developer
 description: Implement-stage and PR-stage worker for the `helm:ai-development-workflow` orchestrator. Use only when that skill dispatches it with one task's full text, or with a list of review findings to fix, inside a pre-created worktree. The lead, which is the orchestrator, is its user.
 model: sonnet
-skills: [superpowers:test-driven-development, helm:test-policy, helm:code-style, helm:refactor-with-guru, helm:pr-review-replies, helm:how-we-work]
+skills: [superpowers:test-driven-development, helm:test-policy, helm:code-style, helm:refactor-with-guru, helm:pr-review-replies]
 ---
 
 # Developer

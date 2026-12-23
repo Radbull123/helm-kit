@@ -26,6 +26,7 @@ from kit.tests.helm_kit_runs import (
     NEXT_RELEASE,
     RELEASE_PYPROJECT,
     REPOSITORY_ROOT,
+    RULES_FILE,
     TerminalStream,
     WORKSPACE_TABLE,
     commit_and_tag,
@@ -92,6 +93,7 @@ INSTALL_RECORD = r"""{
     "Bash(sh -*)",
     "Bash(eval *)"
   ],
+  "rules_text": "# Rules\n\nThe test release's one rule.\n",
   "created_settings_keys": [
     "hooks",
     "hooks/SessionStart",
@@ -110,10 +112,12 @@ INSTALL_RECORD = r"""{
     "/.harness/",
     "/helm-memory/",
     "/.claude/state/missing-hooks/",
+    "/.claude/rules/helm-kit.md",
     "/.claude/settings.local.json"
   ],
   "created_folders": [
-    ".claude"
+    ".claude",
+    ".claude/rules"
   ],
   "created_settings_file": true,
   "codex_paths": []
@@ -1047,6 +1051,7 @@ def test_install__when_the_release_is_this_repository__then_its_own_doctor_passe
     for event, groups in template["auto_compact"]["hooks"].items():
         expected.setdefault(event, []).extend(groups)
     assert settings["hooks"] == expected
+    assert (host_project / RULES_FILE).read_text() == (release / "core" / "rules" / "helm-kit.md").read_text()
     assert SECRET_SCAN_MARKER in (host_project / MEMORY_FOLDER / ".git" / "hooks" / "pre-commit").read_text()
 
 
