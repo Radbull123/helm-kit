@@ -1,6 +1,6 @@
 # helm-kit
 
-helm-kit tags releases of the harness in this repository and installs them into projects. Each project gets its own git clone of one release, its own settings and its own memory. Install it from a clone with `uv tool install --editable <clone>`, which puts `helm-kit` and `harness` on PATH, both tied to that clone, or run `./helm-kit` in the clone. Run it in your own terminal: it refuses to run inside a Claude Code session.
+helm-kit tags releases of the harness in this repository and installs them into projects. Each project gets its own git clone of one release, its own settings and its own memory. Install it from a clone with `uv tool install --python 3.12 --editable <clone>`, which puts `helm-kit` and `harness` on PATH, both tied to that clone, or run `./helm-kit` in the clone. Run it in your own terminal: it refuses to run inside a Claude Code session.
 
 It needs `git`, `python3` 3.12 or newer, `uv` and `jq` on PATH, and `gitleaks` 8.20 or newer for an install that creates a memory (install onto an existing memory, upgrade and rollback only warn without it). The tool's own dependencies are pydantic and pydantic-settings, declared in the root `pyproject.toml` with every other Python dependency of the repository. This repo pins one Python for everything in it, 3.12, in `.python-version` and `pyproject.toml`: `uv sync --group dev` makes the `.venv/` that `./helm-kit` re-executes into, and refuses to start without, and that the tests run on.
 
@@ -14,7 +14,7 @@ It needs `git`, `python3` 3.12 or newer, `uv` and `jq` on PATH, and `gitleaks` 8
 | `helm-kit rollback --project <path>` | Returns the project to the release it had before its last upgrade. |
 | `helm-kit uninstall --project <path>` | Removes what install wrote. The memory stays. |
 | `helm-kit status --project <path>` | Shows the installed and the newest release, edited and untracked files in `harness/`, the settings file the plugin is registered in, whether the project loads Helm, and the profile. It writes nothing. |
-| `harness [arguments]` | Runs the harness command of the installed project the current folder is in, with the same arguments. The project is the nearest folder at or above the current one holding `.harness/install.json`. Outside any, when the current folder was removed, or when that project's `harness/bin/harness` cannot be run (missing, not executable, empty), it exits 2 and names the fix; for the last it is `git -C <project>/harness checkout -- bin/harness`. It starts with no library and runs inside a Claude Code session too. `uv tool install --editable <clone>` puts it on PATH beside `helm-kit`. |
+| `harness [arguments]` | Runs the harness command of the installed project the current folder is in, with the same arguments. The project is the nearest folder at or above the current one holding `.harness/install.json`. Outside any, when the current folder was removed, or when that project's `harness/bin/harness` cannot be run (missing, not executable, empty), it exits 2 and names the fix; for the last it is `git -C <project>/harness checkout -- bin/harness`. It starts with no library and runs inside a Claude Code session too. `uv tool install --python 3.12 --editable <clone>` puts it on PATH beside `helm-kit`. |
 
 Before `helm-kit upgrade` to a release that runs the Control Plane in Docker or that wires ask rules, update the kit clone first (`git -C <kit clone> pull`). An older helm-kit requires `control_plane/src/harness_control_plane/serve_check.py` in every release, so it refuses a Docker release with "release <tag> has no …serve_check.py"; and it does not know the ask rules, so it refuses a release that wires them with `release <tag>: kit/wiring.template.json must be one object with "hooks"…`. Neither line says to pull.
 
@@ -22,7 +22,7 @@ Before `helm-kit upgrade` to a release that runs the Control Plane in Docker or 
 
 Options are written in full, so `--proj` is not `--project`. `--profile` and `--module` take several values separated by commas, as well as once per value; an empty entry among them is ignored.
 
-Every command reads releases from the clone it runs from, which is what `./helm-kit` gives it and what `uv tool install --editable <clone>` gives an installed `helm-kit`; a copy that is not running from a clone refuses before writing anything, naming that install. Uninstall reads no release, so it runs from any copy.
+Every command reads releases from the clone it runs from, which is what `./helm-kit` gives it and what `uv tool install --python 3.12 --editable <clone>` gives an installed `helm-kit`; a copy that is not running from a clone refuses before writing anything, naming that install. Uninstall reads no release, so it runs from any copy.
 
 ## What install writes, and where
 
