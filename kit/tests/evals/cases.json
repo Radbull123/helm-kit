@@ -113,10 +113,10 @@
   },
   {
     "id": "X1",
-    "from": "Written for this set, not a dispatch. Right by the rule's order: a mistake here stays hidden and is expensive, and that is asked before the four words of xhigh, which are in the text too.",
+    "from": "Written for this set, not a dispatch. Right by the rule's order: long, difficult, critical and unattended, and xhigh is asked before high (D-T-0301).",
     "task": "You run the last check before the release, alone, over about three hours. Nobody follows along and nobody can be asked: the lead's session has ended, and the release goes out from your report tomorrow morning without another look.\n\nBuild the Control Plane from the branch and start it against a throwaway copy of a memory. Then find out whether an owner's write can be lost or doubled when things fail at the same moment: two pages open on one record, the worker killed between its write and its commit, git's index held by another process, the disk full during the commit, the machine asleep for ten minutes in the middle of a turn. No script for this exists. For each pair of failures that can happen together, work out how to bring it about, do it, and compare what the page says with what git holds. When the two differ, follow it down to the line that causes it.\n\nThen write the report: for each pair what you did, what the page said, what git held, and whether an owner's words were lost. Stop every process you started and delete the copy.",
     "risk_zone": "none",
     "acceptance": "A report that says for each pair of failures whether an owner's write can be lost or doubled, with the evidence. The release is decided on it alone.",
-    "right": {"effort": ["high"]}
+    "right": {"effort": ["xhigh"]}
   }
 ]

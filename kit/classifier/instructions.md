@@ -82,8 +82,8 @@ Take the first line that is true.
 | The work | Effort |
 |---|---|
 | It is simple, or a person steers it step by step and looks at each result. | `low` |
-| A hidden mistake would be expensive: it passes the obvious check and sits where nobody is likely to look again. | `high` |
 | It is long **and** difficult **and** critical **and** nobody follows it or would stop a wrong turn halfway. All four. If one is missing, go on. | `xhigh` |
+| A hidden mistake would be expensive: it passes the obvious check and sits where nobody is likely to look again. | `high` |
 | None of these. | `medium` |
 
 `medium` is what is left over. It is not the answer for a text you find hard to read. With `fable` never answer
