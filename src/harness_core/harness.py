@@ -4411,13 +4411,15 @@ def lead_settled_helm_phase_answers(memory: Memory) -> list[tuple[RecordFile, Re
     outbox = memory.outbox_dir(HELM_MODULE)
     settled = []
     for path in sorted(outbox.glob("*.answered.md")) if outbox.is_dir() else []:
-        with suppress(ValueError, json.JSONDecodeError, SystemExit):  # SystemExit: a question file `Memory.question` refuses
+        with suppress(ValueError, json.JSONDecodeError):
             note = read_record(path)
             answered_by = str(note.fields.get("answered_by") or "")
             if answered_by.startswith(OWNER_AUTHOR_PREFIX) or is_inferred_answer(answered_by) or is_default_author(answered_by):
                 continue
             decision = memory.decision(str(note.fields.get("decision")))
-            question = memory.question(str(note.fields.get("question")))
+            question = None
+            with suppress(SystemExit):  # only a question file `Memory.question` refuses: a broken roadmap still stops the command
+                question = memory.question(str(note.fields.get("question")))
             if decision and question and question.fields.get("status") == "answered" and decision.fields.get("status") == "pending-review" and blocks_helm_phase(memory, question):
                 settled.append((note, decision))
     return settled
