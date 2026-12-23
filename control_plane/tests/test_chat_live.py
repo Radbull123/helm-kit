@@ -23,7 +23,7 @@ from control_plane.tests.test_owner_flow import owner_origin
 from harness_control_plane.chat.host_worker_agent import API_DEADLINE_SECONDS
 from harness_control_plane.chat.queue import CHAT_FOLDER, HEARTBEAT_FILE
 from harness_control_plane.chat.session import CONFIG_DIR_VARIABLE, INIT_SUBTYPE, chat_options, system_prompt
-from harness_control_plane.chat.worker import ENTRY_FILE, LOG_FILE, start_refusal
+from harness_control_plane.chat.worker import LOG_FILE, start_refusal
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.owner.runner import CLI_TIMEOUT_SECONDS
 from helm_kit.runner import ToolRunner
@@ -86,7 +86,7 @@ def test_chat_panel__when_the_owner_asks__then_the_real_session_answers_with_no_
     turn_on(locations)
     chat_dir = locations.state_dir / CHAT_FOLDER
     monkeypatch.setenv(CONFIG_DIR_VARIABLE, live_login)
-    options: ClaudeAgentOptions = chat_options(chat_dir, system_prompt(HarnessLayout.of_this_copy().root / ENTRY_FILE))
+    options: ClaudeAgentOptions = chat_options(chat_dir, system_prompt(HarnessLayout.of_this_copy().root))
     inits: list[dict[str, object]] = []
     running_worker(chat_dir, lambda chosen: InitRecorder(ClaudeSDKClient(chosen), inits),
                    options=dataclasses.replace(options, model=CLASSIFIER_MODEL))

@@ -22,6 +22,8 @@ CHAT_MODEL = "claude-sonnet-5-5"
 CHAT_EFFORT = "medium"
 CONFIG_DIR_VARIABLE = "CLAUDE_CONFIG_DIR"
 ROLE_TEXT = Path(__file__).with_name("prompt.md")
+# The rules are named here because the session loads no settings, and so not the project's `.claude/rules`.
+GUIDE_FILES = ("ENTRY.md", "core/rules/helm-kit.md")
 INIT_SUBTYPE = "init"
 NO_CONVERSATION_YET = "(none yet)"
 DEFAULT_PROFILE = "~/.claude"
@@ -58,9 +60,10 @@ def login_sentence() -> str:
     return LOGIN_FAILED.format(profile=profile, command=f"{CONFIG_DIR_VARIABLE}={profile} claude auth login")
 
 
-def system_prompt(entry_md: Path) -> str:
-    """The chat's role, then what Helm knows: harness/ENTRY.md, scrubbed like the record, the conversation and the owner's words."""
-    return scrub(f"{ROLE_TEXT.read_text(encoding='utf-8')}\n\n{entry_md.read_text(encoding='utf-8')}")
+def system_prompt(harness_root: Path) -> str:
+    """The chat's role, then what Helm knows, scrubbed like the record, the conversation and the owner's words."""
+    files = (ROLE_TEXT, *(harness_root / guide_file for guide_file in GUIDE_FILES))
+    return scrub("\n\n".join(file.read_text(encoding="utf-8") for file in files))
 
 
 class ChatClient(Protocol):
