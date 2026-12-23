@@ -25,6 +25,7 @@ EVIDENCE = [(9701, "AC-BIL-1", OLD_REV, "fail"), (9702, "AC-BIL-1", HEAD_REV, "p
             (9704, "AC-BIL-3", HEAD_REV, "inconclusive"), (9705, "AC-BIL-5", OLDER_REV, "pass"), (9706, "AC-BIL-5", OLD_REV, "fail"),
             (9707, "AC-BIL-6", HEAD_REV, "fail"), (9708, "AC-BIL-6", HEAD_REV, "pass"), (9710, "AC-BIL-7", HEAD_REV, "pass"),
             (9711, "AC-BIL-7", HEAD_REV, "fail")]
+PROPOSED = {"item": "AC-BIL-8: A paid invoice is locked", "question": "Q-billing-9130"}
 SIBLING_ID = "BIL-972"
 # Harness counts evidence by its criterion alone, so this record names the sibling and still decides AC-BIL-1.
 FILED_UNDER_SIBLING = 9702
@@ -93,6 +94,15 @@ def test_task_checklist__when_an_item_has_other_evidence__then_its_fold_holds_it
     checklist = checklist_of(page_client(harness_project(tmp_path, git_environ, CHECKLIST_FILES)), FEATURE_ID)
 
     assert {row["id"]: [(run["id"], run["artifact_rev"], run["result"]) for run in row["older"]] for row in checklist} == EXPECTED_FOLDS
+
+
+def test_task_checklist__when_an_item_is_proposed__then_it_is_the_last_row_with_no_verdict_and_the_other_rows_keep_theirs(
+    tmp_path: Path, git_environ: dict[str, str]
+):
+    proposing = roadmap([{**CHECKLIST_FEATURE, "proposed_acceptance": [PROPOSED]}])
+    project = harness_project(tmp_path, git_environ, {**CHECKLIST_FILES, f"modules/{MODULE}/roadmap.json": roadmap_text(proposing)})
+
+    assert rows_of(page_client(project), FEATURE_ID) == [*EXPECTED_ROWS, ("AC-BIL-8", None, None)]
 
 
 @pytest.mark.parametrize(("extra_files", "expected"), [

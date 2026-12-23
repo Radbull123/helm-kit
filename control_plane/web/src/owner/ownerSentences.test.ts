@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { expect, test } from 'vitest';
 import type { ApiProblem, ReplyResult } from '../api/client';
-import type { CliResult, StatusMove } from '../api/owner';
-import { commentLine, moveLine, refusalSentence, replyOutcome, VERDICT_WORDS, type ReplyOutcome } from './ownerSentences';
+import type { ChecklistClick, CliResult, StatusMove } from '../api/owner';
+import { checklistLine, commentLine, moveLine, refusalSentence, replyOutcome, VERDICT_WORDS, type ReplyOutcome } from './ownerSentences';
 import type { ReplyChoice } from './replyOffer';
 
 const OWNER_ORIGIN = 'http://helm-cp.localhost:18800';
@@ -95,6 +95,17 @@ test.each<[string, ReplyResult<CliResult>, string, boolean]>([
 ])('commentLine__when_a_comment_settles_%s__then_its_line_says_what_happened_to_it', (_case, outcome, carries, nothingWritten) => {
   const line = commentLine(outcome, OWNER_ORIGIN);
   expect({ carried: line.includes(carries), nothingWritten: line.includes('Nothing was written.') }).toEqual({ carried: true, nothingWritten });
+});
+
+const APPROVE: ChecklistClick = { kind: 'approve', module: 'billing', feature_id: 'BIL-9201', item_id: 'AC-BIL-9303', tag: 't1f0c9a7e' };
+
+test.each<[string, ReplyResult<CliResult>, string]>([
+  ['refused as stale, with a reason that reads as busy', refusedMove(409, { reason: 'cli', refusal: 'stale', detail: 'roadmap.json was being written' }),
+    'AC-BIL-9303 is no longer as this page showed it'],
+  ['refused for another reason', refusedMove(409, { reason: 'cli', refusal: 'other', detail: 'BIL-9201 is done' }), 'BIL-9201 is done'],
+])('checklistLine__when_a_click_settles_%s__then_its_line_says_what_happened_to_it', (_case, outcome, carries) => {
+  const line = checklistLine(APPROVE, outcome, OWNER_ORIGIN);
+  expect([line.includes(carries), line.includes('Nothing was written.')]).toEqual([true, true]);
 });
 
 const NEW_DECISION = 'D-T-9110';

@@ -128,11 +128,13 @@ class EvidenceRun(FrozenModel):
 
 
 class ChecklistItem(FrozenModel):
-    """One acceptance item of a feature: the state harness complete gives it, the evidence that decides it, and the rest."""
+    """One acceptance item of a feature: the state harness complete gives it, the evidence that decides it, and the rest. A
+    proposed item, which waits for the owner, has no state and no evidence."""
 
     id: str
     text: str
-    state: str
+    tag: str
+    state: str | None
     deciding: EvidenceRun | None
     older: list[EvidenceRun]
 

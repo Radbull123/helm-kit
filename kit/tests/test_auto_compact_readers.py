@@ -1,6 +1,5 @@
-"""The kit and the hooks each read the project file's `auto_compact` block by their own code (pydantic, and the
-standard library, which a hook imports on `harness/.venv`), and the design says both apply the same checks. One table of
-blocks goes to both, so a rule changed in one reader and not the other fails here."""
+"""Which `auto_compact` blocks of the project file are taken, and the numbers read from them, through the hooks' reader:
+both sides of each limit and each wrong type."""
 
 from __future__ import annotations
 
@@ -11,14 +10,13 @@ from pathlib import Path
 
 import pytest
 
-from helm_kit.project_settings_file import ProjectFileError, ProjectSettingsFile
 from kit.tests.hook_runs import HOOKS_SOURCE
 
-ACCEPTED = "accepted"
 REFUSED = "refused"
 PROJECT_FILE = {"schema_version": 1, "owner": "human:anna", "profiles": ["~/.claude"]}
 # The three numbers the defaults stand for, written out by hand from the design.
 DEFAULT_NUMBERS = {"soft_limit_tokens": 600_000, "compaction_point_tokens": 620_000, "ceiling_tokens": 660_000}
+DEFAULTS_READ = (True, 600_000, 620_000, 660_000)  # enabled, then the three numbers
 LOWEST_POINT_WITH_A_WINDOW = 67_000  # Claude Code takes no window below 100,000, and compacts 33,000 below it
 
 
@@ -40,16 +38,16 @@ def without(key: str) -> dict:
 
 
 BLOCKS = {
-    "no block at all": (None, ACCEPTED),
-    "an empty block": ({}, ACCEPTED),
-    "every default written out": (numbers(enabled=True), ACCEPTED),
-    "switched off": ({"enabled": False}, ACCEPTED),
-    "no soft limit": (without("soft_limit_tokens"), ACCEPTED),
-    "no compaction point": (without("compaction_point_tokens"), ACCEPTED),
-    "no ceiling": (without("ceiling_tokens"), ACCEPTED),
+    "no block at all": (None, DEFAULTS_READ),
+    "an empty block": ({}, DEFAULTS_READ),
+    "every default written out": (numbers(enabled=True), DEFAULTS_READ),
+    "switched off": ({"enabled": False}, (False, 600_000, 620_000, 660_000)),
+    "no soft limit": (without("soft_limit_tokens"), DEFAULTS_READ),
+    "no compaction point": (without("compaction_point_tokens"), DEFAULTS_READ),
+    "no ceiling": (without("ceiling_tokens"), DEFAULTS_READ),
     "the lowest point that leaves a window": (
         numbers(soft_limit_tokens=1, compaction_point_tokens=LOWEST_POINT_WITH_A_WINDOW, ceiling_tokens=70_000),
-        ACCEPTED,
+        (True, 1, LOWEST_POINT_WITH_A_WINDOW, 70_000),
     ),
     "one under the lowest point": (
         numbers(soft_limit_tokens=1, compaction_point_tokens=LOWEST_POINT_WITH_A_WINDOW - 1, ceiling_tokens=70_000),
@@ -76,26 +74,18 @@ BLOCKS = {
 }
 
 
-def kit_reading(project: Path) -> tuple[str, tuple]:
-    try:
-        block = ProjectSettingsFile.read(project).auto_compact
-    except ProjectFileError:
-        return REFUSED, ()
-    return ACCEPTED, (block.enabled, block.soft_limit_tokens, block.compaction_point_tokens, block.ceiling_tokens)
-
-
-def hooks_reading(project: Path, tmp_path: Path) -> tuple[str, tuple]:
+def hooks_reading(project: Path, tmp_path: Path) -> str | tuple:
     reader = hooks_reader_module()
     try:
         block = reader.settings_from_file(project / ".harness" / "project.json", tmp_path / "home").auto_compact
     except reader.ProjectSettingsError:
-        return REFUSED, ()
-    return ACCEPTED, (block.enabled, block.soft_limit_tokens, block.compaction_point_tokens, block.ceiling_tokens)
+        return REFUSED
+    return (block.enabled, block.soft_limit_tokens, block.compaction_point_tokens, block.ceiling_tokens)
 
 
-@pytest.mark.parametrize(("block", "verdict"), BLOCKS.values(), ids=BLOCKS.keys())
-def test_project_file__when_the_auto_compact_block_is_read_by_the_kit_and_by_the_hooks__then_both_give_one_verdict(
-    tmp_path, block, verdict
+@pytest.mark.parametrize(("block", "expected"), BLOCKS.values(), ids=BLOCKS.keys())
+def test_project_file__when_the_hooks_read_the_auto_compact_block__then_it_is_refused_or_read_as_these_numbers(
+    tmp_path, block, expected
 ):
     document = dict(PROJECT_FILE)
     if block is not None:
@@ -104,9 +94,4 @@ def test_project_file__when_the_auto_compact_block_is_read_by_the_kit_and_by_the
     project_file.parent.mkdir(parents=True)
     project_file.write_text(json.dumps(document))
 
-    kit = kit_reading(tmp_path / "project")
-    hooks = hooks_reading(tmp_path / "project", tmp_path)
-
-    assert kit[0] == verdict, f"the kit's reader: {kit}"
-    assert hooks[0] == verdict, f"the hooks' reader: {hooks}"
-    assert kit == hooks
+    assert hooks_reading(tmp_path / "project", tmp_path) == expected

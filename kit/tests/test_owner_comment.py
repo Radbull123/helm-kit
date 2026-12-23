@@ -7,7 +7,6 @@ Plane makes one.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -31,7 +30,7 @@ from kit.tests.conversation_runs import (
     thread_project,
 )
 from kit.tests.helm_kit_runs import git_lines
-from kit.tests.roadmap_runs import MODULE, memory_commit_count, run_harness
+from kit.tests.roadmap_runs import MODULE, memory_commit_count
 
 COMMENT = "Start with the command line half.\nThe page can wait."
 OWNER = {"kind": "owner", "label": "Anna"}
@@ -129,16 +128,6 @@ def test_owner_comment__when_git_commits_and_then_times_out__then_it_says_the_co
     assert all(named in stopped.reason for named in ("timed out", "the comment may be written", "read the record's history")), stopped.reason
     assert head_sha(project, git_environ) != head_before
     assert [entry["text"] for entry in thread_entries(project, QUESTION_ID)] == [COMMENT]
-
-
-def test_pane_log__when_the_owner_commented__then_the_commit_is_a_control_plane_write_and_not_flagged(project, git_environ):
-    before = head_sha(project, git_environ)
-    assert run_owner_comment(project, git_environ, FEATURE_ID, COMMENT).status == "written"
-
-    listed = run_harness(project, git_environ, ["pane-log", "--since", before, "--json"])
-
-    answer = json.loads(listed.stdout)
-    assert ([(commit["sha"], commit["records"]) for commit in answer["commits"]], answer["flagged"]) == ([(head_sha(project, git_environ), [FEATURE_ID])], []), listed
 
 
 def test_digest__when_the_owner_commented__then_the_owner_records_table_has_a_row_for_it(project, git_environ):

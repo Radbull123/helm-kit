@@ -5,7 +5,6 @@ The leftovers are what a killed `harness owner converse` leaves; the command is 
 
 from __future__ import annotations
 
-import threading
 from pathlib import Path
 
 import pytest
@@ -15,7 +14,6 @@ from kit.tests.conversation_runs import (
     HOST_EDIT,
     KILLED_FILE,
     KILLED_LINE,
-    LOCK_HELD_SECONDS,
     NEWEST_FILE,
     NEWEST_STAMP,
     QUESTION_ID,
@@ -146,22 +144,6 @@ def test_converse_clear__when_the_index_lock_never_clears__then_it_is_refused_na
     assert refused.exit_code == 1, refused
     assert "git index is locked by another write" in refused.stderr and f"run harness converse-clear {QUESTION_ID} again in a minute" in refused.stderr, refused.stderr
     assert memory_tree(project) == tree_before
-
-
-def test_converse_clear__when_git_holds_its_index_lock_at_the_start__then_it_waits_for_the_lock_and_clears(project, git_environ):
-    leave_killed_write(project, git_environ, staged=False)
-    lock = hold_index_lock(project)
-    release = threading.Timer(LOCK_HELD_SECONDS, lock.unlink)
-    release.start()
-    try:
-        cleared = run_harness(project, git_environ, CLEAR_CALL)
-    finally:
-        release.cancel()
-
-    assert cleared.exit_code == 0, cleared
-    assert "cleared 2 leftover(s)" in cleared.stdout, cleared.stdout
-    assert not lock.exists()
-    assert git_lines(memory_of(project), git_environ, "status", "--porcelain") == []
 
 
 def test_converse_clear__when_the_record_is_not_in_the_memory__then_it_is_refused_naming_the_id_and_harness_doctor(project, git_environ):

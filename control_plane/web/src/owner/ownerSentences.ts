@@ -1,7 +1,7 @@
 // What the owner screens say when the API refuses: one sentence per reason, naming what to do next, written here; the CLI's reason
 // and the chat's refusals come from the server in `detail`. The unlock sentences are the ones the old server unlock page wrote.
 import type { ApiProblem, ReplyResult } from '../api/client';
-import type { CliResult, ReplyTargetReply, StatusMove } from '../api/owner';
+import type { ChecklistClick, CliResult, ReplyTargetReply, StatusMove } from '../api/owner';
 import { problemSentence } from '../api/problems';
 import type { components } from '../api/types.gen';
 import type { ClosedReason, ReplyChoice } from './replyOffer';
@@ -176,6 +176,18 @@ export function commentLine(reply: ReplyResult<CliResult>, ownerOrigin: string):
   const outcome = writeOutcome(reply);
   if (outcome === 'written') return 'Your comment is written.';
   if (reply.ok || outcome === 'unknown') return 'This comment may have been written: look for it above. Sending it again unchanged does not write it twice.';
+  return outcome === 'busy' ? BUSY_LINE : refusalSentence(reply.problem, ownerOrigin);
+}
+
+const CLICK_WRITTEN_WORDS = { approve: 'is approved.', reject: 'left the checklist.', add: 'is on the checklist.' } as const;
+
+/** The one line a checklist click leaves, whatever became of it. */
+export function checklistLine(click: ChecklistClick, reply: ReplyResult<CliResult>, ownerOrigin: string): string {
+  const outcome = writeOutcome(reply);
+  const item = click.kind === 'add' ? 'The new item' : click.item_id;
+  if (outcome === 'written') return `${item} ${CLICK_WRITTEN_WORDS[click.kind]}`;
+  if (reply.ok || outcome === 'unknown') return 'This change may have been written: look at the list above. Pressing the same button again does not write it twice.';
+  if (outcome === 'stale') return `${item} is no longer as this page showed it. ${NOTHING_WRITTEN_LINE}`;
   return outcome === 'busy' ? BUSY_LINE : refusalSentence(reply.problem, ownerOrigin);
 }
 

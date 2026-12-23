@@ -50,7 +50,7 @@ def test_decide__when_the_project_names_the_product_decider__then_their_priority
     assert f"decided_by: {DECIDER}" in record and "category: priority" in record, record
 
 
-def test_decide__when_the_project_names_no_product_decider__then_a_product_call_by_anyone_but_the_owner_is_refused(
+def test_decide__when_the_project_names_no_product_decider__then_only_the_owner_makes_the_call_and_it_is_a_D_T(
     tmp_path, git_environ
 ):
     project = project_naming(tmp_path, git_environ)
@@ -61,14 +61,9 @@ def test_decide__when_the_project_names_no_product_decider__then_a_product_call_
     assert f"only {OWNER} decides, product priority and scope included" in decided.stderr, decided
     assert not (project / "helm-memory" / "decisions").exists()
 
+    by_the_owner = run_harness(project, git_environ, [OWNER if argument == DECIDER else argument for argument in DECIDE])
 
-def test_decide__when_the_project_names_no_product_decider__then_the_owners_priority_call_is_a_D_T(tmp_path, git_environ):
-    project = project_naming(tmp_path, git_environ)
-    owner_call = [OWNER if argument == DECIDER else argument for argument in DECIDE]
-
-    decided = run_harness(project, git_environ, owner_call)
-
-    assert (decided.exit_code, decided.stdout.strip()) == (0, "D-T-0001"), decided
+    assert (by_the_owner.exit_code, by_the_owner.stdout.strip()) == (0, "D-T-0001"), by_the_owner
     record = (project / "helm-memory" / "decisions" / "D-T-0001.md").read_text()
     assert f"decided_by: {OWNER}" in record and "category: priority" in record, record
 
