@@ -228,10 +228,6 @@ def test_session_start__when_it_follows_an_allowed_compaction__then_it_is_told_t
     assert [word for word in LOOP_RULE_WORDS if word in context] == (LOOP_RULE_WORDS if told else [])
 
 
-def a_file_that_is_no_handoff(c: Conversation, handoff: str) -> str:
-    return "/etc/hosts"
-
-
 def a_path_with_a_nul_byte(c: Conversation, handoff: str) -> str:
     return f"{c.project}/tmp/REL-1/HANDOFF-\x00.md"
 
@@ -241,17 +237,17 @@ def a_real_handoff_that_names_another_session(c: Conversation, handoff: str) -> 
     return handoff
 
 
-FORGED_PATHS = [a_file_that_is_no_handoff, a_path_with_a_nul_byte, a_real_handoff_that_names_another_session]
+FORGED_PATHS = [a_path_with_a_nul_byte, a_real_handoff_that_names_another_session]
 
 
-# Red when, in a scratch copy, `usable_handoff` echoes any recorded path, catches only OSError (the NUL case crashes the
-# hook), or drops the check of the session id.
+# Red when, in a scratch copy, `usable_handoff` echoes any recorded path or drops the check of the session id (both), or
+# catches only OSError (the NUL case crashes the hook).
 @pytest.mark.parametrize("forge", FORGED_PATHS, ids=[forge.__name__.replace("_", " ") for forge in FORGED_PATHS])
 def test_session_start__when_the_state_record_names_a_path_that_is_no_usable_handoff__then_the_resume_never_echoes_it(conversation, forge):
     forged = forge(conversation, let_through_with_a_handoff(conversation))
     conversation.edit_state(lambda record: record["allowed"].update(handoff=forged))
     context = context_of(conversation.resume())
-    assert forged not in context and "/etc/hosts" not in context
+    assert forged not in context
     assert "continue the loop the summary names" in context
 
 

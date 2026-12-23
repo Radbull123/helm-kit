@@ -25,8 +25,8 @@ def test_local_changes__when_harness_holds_build_junk__then_only_other_untracked
     assert changes == LocalChanges(edited=(), untracked=("notes.txt",))
 
 
+# `local_changes` is asked by every installed-project command, so test_upgrade.py holds it through each of them.
 CLONE_CALLS: dict[str, Callable[[HarnessClone, KitRepo, str], object]] = {
-    "status": lambda clone, kit, commit: clone.local_changes(),
     "rev-parse": lambda clone, kit, commit: clone.current_commit(),
     "fetch": lambda clone, kit, commit: clone.fetch_tags(kit),
     "checkout": lambda clone, kit, commit: clone.checkout(commit),
@@ -38,7 +38,7 @@ def test_git__when_harness_is_not_a_repository_of_its_own__then_no_git_command_r
     tmp_path, git_environ, call
 ):
     """`harness/` is a plain folder of a host repository, as it is after its `.git` was deleted: git run there would
-    read and move the host, so every call of the clone refuses and the host keeps its branch, its tags and its edit."""
+    read and move the host, so each call of the clone refuses and the host keeps its branch, its tags and its edit."""
     runner = ToolRunner(git_environ)
     kit = make_repo(tmp_path / "kit", git_environ, {"README.md": "kit\n"})
     git_output(runner, kit, "tag", "v2026.01.01.1")
