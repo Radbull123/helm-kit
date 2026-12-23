@@ -294,12 +294,16 @@ owner key.
 
 Each project runs its own Control Plane from its own `harness/` copy. Each has its own memory, key, log and settings, because it takes them from its own project. Each runs as a compose project of its own, `helm-cp-<folder>-<checksum>`, so one project's `harness web` never replaces another's containers. A second project must take other ports:
 
+Terminal 1: project A, on 18766 and 18767
+
 ```sh
-# terminal 1: project A, on 18766 and 18767
 cd ~/work/project-a
 harness/bin/harness web
+```
 
-# terminal 2: project B
+Terminal 2: project B
+
+```sh
 cd ~/work/project-b
 HELM_WEB_PORT=18866 HELM_API_PORT=18867 harness/bin/harness web
 ```
