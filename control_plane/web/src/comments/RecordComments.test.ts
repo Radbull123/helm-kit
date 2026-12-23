@@ -167,6 +167,7 @@ test('recordComments__when_a_comment_is_written__then_one_change_is_posted_and_t
 
   await vi.waitFor(() => expect([shownLine(screen), shownTexts(screen), field.element.value]).toEqual(['Your comment is written.', [WORDS], '']));
   expect(sentTo(sent, CHANGES)).toEqual([{ kind: 'comment', record_id: RECORD_ID, turn_id: expect.stringMatching(/^[0-9a-f]{32}$/), text: WORDS, csrf: CSRF }]);
+  expect(screen.get(BLOCK).text()).toContain('A comment decides nothing');
 });
 
 test('recordComments__when_new_words_follow_a_written_comment__then_the_page_no_longer_says_it_is_written', async () => {
