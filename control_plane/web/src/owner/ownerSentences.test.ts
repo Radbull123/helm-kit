@@ -2,7 +2,8 @@
 import { expect, test } from 'vitest';
 import type { ApiProblem, ReplyResult } from '../api/client';
 import type { CliResult, StatusMove } from '../api/owner';
-import { commentLine, moveLine, refusalSentence, VERDICT_WORDS, type RefusalReason } from './ownerSentences';
+import { commentLine, moveLine, refusalSentence, replyOutcome, VERDICT_WORDS, type RefusalReason, type ReplyOutcome } from './ownerSentences';
+import type { ReplyChoice } from './replyOffer';
 
 const OWNER_ORIGIN = 'http://helm-cp.localhost:18800';
 const CLI_REASON = 'harness web is not taking owner writes now, so nothing was sent; start harness web and try again';
@@ -94,4 +95,31 @@ test.each<[string, ReplyResult<CliResult>, string, boolean]>([
 ])('commentLine__when_a_comment_settles_%s__then_its_line_says_what_happened_to_it', (_case, outcome, carries, nothingWritten) => {
   const line = commentLine(outcome, OWNER_ORIGIN);
   expect({ carried: line.includes(carries), nothingWritten: line.includes('Nothing was written.') }).toEqual({ carried: true, nothingWritten });
+});
+
+const NEW_DECISION = 'D-T-9110';
+
+function reply(status: CliResult['status'], ...steps: readonly string[]): ReplyResult<CliResult> {
+  const result = answered(status);
+  if (!result.ok) return result;
+  return { ok: true, value: { ...result.value, records: steps.map((step) => ({ step, id: step === 'claim' ? 'Q-billing-9101' : NEW_DECISION, commit: 'c0ffee1' })) } };
+}
+
+// carries: what the sentence must say, written out by hand from what `harness owner` did in that case.
+test.each<[string, ReplyChoice, ReplyResult<CliResult>, ReplyOutcome['heading'], string, string | undefined, boolean]>([
+  ['an answer was written', 'answer', reply('written', 'claim', 'decide', 'answer'), 'Recorded', 'the question is closed', NEW_DECISION, false],
+  ['a note was written', 'partial', reply('written', 'claim', 'partial'), 'Recorded', 'the question stays open', undefined, false],
+  ['an ok was written', 'ok', reply('written', 'verdict'), 'Recorded', 'now in force', NEW_DECISION, false],
+  ['a no was written', 'no', reply('written', 'verdict'), 'Recorded', 'the old one is revoked', NEW_DECISION, false],
+  ['a narrower rule was written', 'clarify', reply('written', 'verdict'), 'Recorded', 'it replaces the old one', NEW_DECISION, false],
+  ['an answer stopped after its decision', 'answer', reply('stopped', 'claim', 'decide'), 'Not finished', 'Do not answer it again', NEW_DECISION, false],
+  ['an answer stopped after its claim', 'answer', reply('stopped', 'claim'), 'Not finished', 'is not recorded', undefined, true],
+  ['the CLI gave no readable result', 'ok', reply('stopped'), 'Outcome unknown', 'it is not known whether this was recorded', undefined, false],
+  ['the server crashed', 'ok', { ok: false, problem: { kind: 'refused', status: 500 } }, 'Outcome unknown', 'nothing is known', undefined, false],
+  ['the CLI refused, though its commit may have landed', 'ok', refusedMove(409, { reason: 'cli', detail: 'git exited with -9; the verdict may be written' }),
+    'Outcome unknown', 'the verdict may be written', undefined, false],
+  ['the CLI refused', 'ok', refusedMove(409, { reason: 'cli', detail: CLI_REASON }), 'Not written', 'Nothing was written.', undefined, true],
+])('replyOutcome__when_%s__then_it_says_what_the_cli_did_and_whether_to_send_again', (_case, choice, sent, heading, carries, decision, again) => {
+  const said = replyOutcome(choice, sent, OWNER_ORIGIN);
+  expect({ ...said, sentence: said.sentence.includes(carries) }).toEqual({ heading, sentence: true, decision, again });
 });

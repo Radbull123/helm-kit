@@ -176,3 +176,42 @@ export function commentLine(reply: ReplyResult<CliResult>, ownerOrigin: string):
   if (reply.ok || outcome === 'unknown') return 'This comment may have been written: look for it above. Sending it again unchanged does not write it twice.';
   return outcome === 'busy' ? BUSY_LINE : refusalSentence(reply.problem, ownerOrigin);
 }
+
+const RECORDED_LINES: Readonly<Record<ReplyChoice, string>> = {
+  approve: 'Your answer is recorded, and the question is closed.',
+  answer: 'Your answer is recorded, and the question is closed.',
+  partial: 'Your note is recorded, and the question stays open.',
+  ok: 'Your verdict is recorded: the decision is now in force.',
+  no: 'Your verdict is recorded: your words are the new decision, and the old one is revoked.',
+  clarify: 'Your verdict is recorded: your words are the new, narrower decision, and it replaces the old one.',
+};
+const DECISION_ONLY_LINE = 'Your answer is recorded as a decision, but the question is still open, because the last step failed. '
+  + 'Do not answer it again: tell Helm when you next talk to it.';
+const CLAIM_ONLY_LINE = 'Your reply is not recorded. The write stopped after its first step, which only marked the question as taken. Preview it again to send it.';
+const NO_RESULT_LINE = 'The command ended without an answer, so it is not known whether this was recorded. This page now shows what memory holds. '
+  + 'If the item still waits for you, do not answer it again: tell Helm when you next talk to it.';
+// The CLI's steps that write a decision: an answer's own, and a verdict, whose record is the decision that now holds.
+const DECIDING_STEPS: ReadonlySet<string> = new Set(['decide', 'verdict']);
+
+/** What the page says of a confirmed reply, whatever became of it. */
+export interface ReplyOutcome {
+  readonly heading: 'Recorded' | 'Not finished' | 'Outcome unknown' | 'Not written';
+  readonly sentence: string;
+  /** The decision the reply made or settled, to link. */
+  readonly decision?: string;
+  /** Nothing the owner said was kept, so he may send it again. */
+  readonly again: boolean;
+}
+
+/** The steps the CLI wrote tell a stopped write's three cases apart: its decision, only the claim, or nothing known. */
+export function replyOutcome(choice: ReplyChoice, reply: ReplyResult<CliResult>, ownerOrigin: string): ReplyOutcome {
+  if (!reply.ok) {
+    const unknown = writeOutcome(reply) === 'unknown';
+    return { heading: unknown ? 'Outcome unknown' : 'Not written', sentence: failedWriteSentence(reply.problem, ownerOrigin), again: !unknown };
+  }
+  const { status, records } = reply.value;
+  const decision = records.find((record) => DECIDING_STEPS.has(record.step))?.id;
+  if (status === 'written') return { heading: 'Recorded', sentence: RECORDED_LINES[choice], decision, again: false };
+  if (records.length === 0) return { heading: 'Outcome unknown', sentence: NO_RESULT_LINE, again: false };
+  return { heading: 'Not finished', sentence: decision ? DECISION_ONLY_LINE : CLAIM_ONLY_LINE, decision, again: decision === undefined };
+}
