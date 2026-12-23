@@ -85,9 +85,8 @@ def run_refused(project: Path, environ: dict[str, str], arguments: list[str], re
     assert (project_files(decisions), memory_commit_count(project, environ)) == before
 
 
-# Red when the clause of `lead_decision` that a case names is deleted; the human:owner case when `--decided-by` keeps
-# that text or its words go unchecked; the last case when `lead_session` takes a command with no session id for one
-# outside Claude.
+# Red when the clause of `lead_decision` that a case names is deleted, or human:owner is kept as typed or goes unchecked;
+# the last case when `lead_session` takes a command with no session id for one outside Claude.
 @pytest.mark.parametrize(("arguments", "session", "refusal"), [
     (decide(LEAD, modules=f"{MODULE},{OTHER_MODULE}"), AS_LEAD, "decisions of one module only"),
     (decide(LEAD, "--scope", "global"), AS_LEAD, "decisions of one module only"),

@@ -208,7 +208,7 @@ ZONE_WORDS = (
     r"|deletions?|irreversible|(?:data|database) migrations?|migrat(?:e|es|ed|ing|ion|ions) (?:of )?(?:the )?(?:production|prod) data|production data"
 )
 FORBIDDEN_ZONE_WORDS = re.compile(rf"\b({ZONE_WORDS})\b", re.IGNORECASE)
-# In a checklist item "access" and "delete" say what the work will do, so they count there; in a question the word alone does not (D-T-0226).
+# In a checklist item "access" and "delete" say what the work will do, so they count there; in a question the word alone does not.
 CHECKLIST_ZONE_WORDS = re.compile(rf"\b({ZONE_WORDS}|access|delet(?:e|ed|es|ing))\b", re.IGNORECASE)
 NEGATED_APPROVAL = re.compile(
     r"\b(?:never|not|no|don't|do not|must not|mustn't|cannot|can't)\b(?:\W+\w+){0,6}?\W+recategori"
