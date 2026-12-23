@@ -53,6 +53,8 @@ const ASKED = ['You decide on', 'Send them by email.'];
 const OPTION_B = 'The owner approved option B: Send them by email.';
 const HELD = ['You decide on', 'Archive after a year.'];
 const ANSWERS_IT = `→ answers Q-billing-9101 (${QUESTION_TAG})`;
+const SAVED_BEFORE = '→ answers E-9101 / Q-billing-9101 (rec:0badcafe)';  // the escalation's tag, which the page no longer shows
+const QUOTES_AN_ANSWER = `Not this. I said: B ${SAVED_BEFORE}: B. Send them by post.`;
 
 test.each<[string, ReplyTargetReply, ReplyChoice, string, CliResult, readonly (readonly string[])[]]>([
   ['approves', OWNER_QUESTION, 'approve', '', previewed(`ok ${ANSWERS_IT}: Send them by email.`), [ASKED, ['Your answer', 'Yes, as the team recommends']]],
@@ -61,10 +63,13 @@ test.each<[string, ReplyTargetReply, ReplyChoice, string, CliResult, readonly (r
   ['answers in words', OWNER_QUESTION, 'answer', WORDS, previewed(`${WORDS} ${ANSWERS_IT}`), [ASKED, ['Your answer', WORDS]]],
   ['answers with an option\'s letter', OWNER_QUESTION, 'answer', 'B', previewed(`B ${ANSWERS_IT}: B. Send them by post.`), [ASKED, ['Your answer', 'B. Send them by post.']]],
   ['answers where the team recommends nothing', target({ recommends: false }), 'answer', WORDS, previewed(`${WORDS} ${ANSWERS_IT}`), [['Your answer', WORDS]]],
+  ['finishes an option saved under an escalation', OWNER_QUESTION, 'answer', 'B', previewed(`B ${SAVED_BEFORE}: B. Send them by post.`), [['Your answer', 'B. Send them by post.']]],
+  ['finishes words saved under an escalation', OWNER_QUESTION, 'answer', WORDS, previewed(`${WORDS} ${SAVED_BEFORE}`), [['Your answer', WORDS]]],
   ['leaves a note', OWNER_QUESTION, 'partial', WORDS, previewed(''), [ASKED, ['Your note; the question stays open', WORDS]]],
   ['agrees to a held default', HELD_DEFAULT, 'ok', '', previewed('ok', { released: ['Q-billing-9105'] }), [HELD, ['Your verdict', 'Yes, as it stands'], ['Releases', 'Q-billing-9105']]],
   ['rejects', HELD_DEFAULT, 'no', WORDS, previewed(WORDS, { answered: ['Q-billing-9105'] }), [HELD, ['Your words replace it', WORDS], ['Answers', 'Q-billing-9105']]],
   ['narrows', HELD_DEFAULT, 'clarify', WORDS, previewed(WORDS), [HELD, ['Your narrower rule replaces it', WORDS]]],
+  ['rejects in words that quote an earlier answer', HELD_DEFAULT, 'no', QUOTES_AN_ANSWER, previewed(QUOTES_AN_ANSWER), [HELD, ['Your words replace it', QUOTES_AN_ANSWER]]],
 ])('shownRows__when_the_owner_%s__then_the_rows_in_sight_say_what_he_decides_on_and_what_he_says', (_case, shown, choice, words, result, rows) => {
   expect(shownRows(shown, choice, words, result).map(({ name, value }) => [name, value])).toEqual(rows);
 });

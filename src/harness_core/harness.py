@@ -5265,14 +5265,15 @@ def refuse_changed_tag(bound: GoverningTag, seen_tag: str) -> None:
         raise TagChanged(bound, seen_tag)
 
 
-def pane_decision_for(memory: Memory, question: RecordFile, rec_tag: str) -> RecordFile | None:
-    """A D-T this channel already wrote for the question when an earlier run stopped before its answer."""
-    if answered_note(memory, question.record_id) is not None:
+def pane_decision_for(memory: Memory, question: RecordFile) -> RecordFile | None:
+    """A D-T this channel already wrote for the question when an earlier run stopped before its answer. It is known by the tag of the text it
+    settled, not by the tag of this call: the D-T closed its escalation, so the page now shows the question's own text and tag. An escalation opened since asks him anew."""
+    if answered_note(memory, question.record_id) is not None or open_escalation(memory, question.record_id) is not None:
         return None
     return next((
-        decision for decision in memory.decisions()
+        decision for decision in reversed(memory.decisions())  # the newest, when more than one escalation of the question was answered
         if decision.fields.get("question") == question.record_id and decision.fields.get("decided_by") == OWNER and decision.fields.get("status") == "active"
-        and decision.fields.get("recorded_by") == PANE_RECORDER and str(decision.fields.get("source") or "").endswith(f"; {rec_tag}")
+        and decision.fields.get("recorded_by") == PANE_RECORDER and str(decision.fields.get("source") or "").endswith(f"; {resumed_bound_tag(memory, question, decision).tag}")
     ), None)
 
 
@@ -5353,8 +5354,8 @@ def approved_choice(memory: Memory, bound: GoverningTag) -> LabelledOption:
 def owner_statement(request: OwnerRequest, question_id: str, bound: GoverningTag, option: str = "") -> str:
     named = bound.named_with(question_id)
     if request.choice == "approve":
-        return f"ok → answers {named} ({request.rec_tag}): {bound.section}"
-    return f"{request.words} → answers {named} ({request.rec_tag})" + (f": {option}" if option else "")
+        return f"ok → answers {named} ({bound.tag}): {bound.section}"
+    return f"{request.words} → answers {named} ({bound.tag})" + (f": {option}" if option else "")
 
 
 def refuse_held_question(question: RecordFile) -> None:
@@ -5393,14 +5394,18 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
     refuse_held_question(question)
     team = memory.require_module(str(question.fields.get("from")))
     refuse_unauthorised_answer(memory, question, OWNER, team)
-    resumed = pane_decision_for(memory, question, request.rec_tag) if request.choice != "partial" else None
-    bound = resumed_bound_tag(memory, question, resumed) if resumed else governing_tag(memory, question)
-    refuse_changed_tag(bound, request.rec_tag)
+    resumed = pane_decision_for(memory, question) if request.choice != "partial" else None
+    shown = governing_tag(memory, question)
+    bound = resumed_bound_tag(memory, question, resumed) if resumed else shown
+    if request.rec_tag != bound.tag:  # the same page sent again, else the page as it is now
+        refuse_changed_tag(shown, request.rec_tag)
     if bound.bound_id != question.record_id and question.path.parent != memory.processing_dir:
         raise refuse(f"{question.record_id} is escalated ({bound.bound_id}) but not in {memory.relative(memory.processing_dir)}/; tell Helm")
     echo_subject = bound.named_with(question.record_id)
     if request.choice == "partial":
         return OwnerPlan(plan_owner_partial(memory, request, question, source), "", request.words, source, echo_subject)
+    if earlier_answer := answered_note(memory, question.record_id):  # only a decision that supersedes the earlier one may answer it, and the page offers none
+        raise refuse(f"{question.record_id} was answered before by {earlier_answer.fields.get('decision')}, and only a decision that replaces it can answer it again; give it in Helm's chat")
     waiting = waiting_items(memory, question)
     if waiting and waiting.feature.get("status") in OPEN_FEATURE_STATUSES:
         raise refuse(f"{question.record_id} proposes {', '.join(acceptance_ids(waiting.items))}; approve or reject each on the page of {waiting.feature['id']}, and the last one answers the question")

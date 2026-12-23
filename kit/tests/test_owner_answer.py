@@ -99,6 +99,50 @@ def test_owner_answer__when_git_fails_after_the_decision_was_written__then_it_st
     assert all(named in stopped.reason for named in ("no repository today", "run the same call again to finish")), stopped.reason
 
 
+# Red when the stopped run's decision is looked for by the tag this call carries.
+def test_owner_answer__when_an_escalated_question_is_answered_again_after_its_decision_landed__then_that_decision_answers_it(tmp_path, git_environ):
+    project = answer_project(tmp_path / "memory", git_environ, escalated=True)
+    sent_and_landed_late(tmp_path, git_environ, project, ESCALATION_ID, LETTER_B)
+    [landed] = pane_decisions(project)
+
+    # the escalation closed with the decision, so the page now shows the question's own tag
+    again = run_owner_answer(project, git_environ, *LETTER_B, f"--rec-tag={record_tag(project, git_environ, QUESTION_ID)}")
+
+    assert (again.status, [record["step"] for record in again.answer["records"]]) == ("written", ["answer"]), again
+    assert pane_decisions(project) == [landed]
+    assert f"decision: {landed}" in (memory_of(project) / "outbox" / MODULE / f"{QUESTION_ID}.answered.md").read_text()
+
+
+# Red when an escalation opened since the decision is not taken as a new ask, or when the older of two landed decisions is taken.
+def test_owner_answer__when_two_escalations_were_each_answered_and_landed_late__then_the_newer_decision_answers_the_question(tmp_path, git_environ):
+    project = answer_project(tmp_path / "memory", git_environ, escalated=True)
+    sent_and_landed_late(tmp_path, git_environ, project, ESCALATION_ID, LETTER_B)
+    ran(project, git_environ, "escalate", MODULE, "--question", QUESTION_ID, "--title", "The ledger is lost", "--reason", "adviser-conflict",
+        "--option", "A. Count from the first invoice.", "--option", "B. Count from last year.", "--recommendation", "Count from last year.",
+        "--why", "the ledger is lost", "--bottom-line", "The ledger is lost, so the count needs another year.")
+    sent_and_landed_late(tmp_path, git_environ, project, "E-0002", LETTER_B, shim="second-shim")
+    [older, newer] = pane_decisions(project)
+
+    again = run_owner_answer(project, git_environ, *LETTER_B, f"--rec-tag={record_tag(project, git_environ, QUESTION_ID)}")
+
+    assert (again.status, pane_decisions(project)) == ("written", [older, newer]), again
+    assert f"decision: {newer}" in (memory_of(project) / "outbox" / MODULE / f"{QUESTION_ID}.answered.md").read_text()
+
+
+# Red when a question whose earlier answer still stands is refused only after a new decision was written.
+def test_owner_answer__when_the_question_was_answered_before_and_reopened__then_refused_naming_that_decision_and_nothing_is_written(tmp_path, git_environ):
+    project = answer_project(tmp_path, git_environ)
+    assert run_owner_answer(project, git_environ, *LETTER_B, f"--rec-tag={record_tag(project, git_environ, QUESTION_ID)}").status == "written"
+    [earlier] = pane_decisions(project)
+    ran(project, git_environ, "ask", MODULE, QUESTION_ID, "--question", "Year the count starts", "--reopen", "--why", "the ledger is lost")
+    head_before = head_sha(project, git_environ)
+
+    refused = run_owner_answer(project, git_environ, *LETTER_B, f"--rec-tag={record_tag(project, git_environ, QUESTION_ID)}")
+
+    assert refused.status == "refused" and earlier in refused.reason and "Helm's chat" in refused.reason, refused
+    assert head_sha(project, git_environ) == head_before
+
+
 # Red when the digest is not compared, or leaves out the statement (a letter) or the bottom line (an approval).
 @pytest.mark.parametrize(("call", "reworded_option"), [(LETTER_B, OPTION_B.replace("first report", "last report")), (APPROVE, "B. Count from last year.")],
                          ids=["only the statement holds the change", "only the bottom line holds the change"])

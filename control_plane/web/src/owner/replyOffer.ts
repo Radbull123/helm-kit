@@ -67,13 +67,20 @@ function withValue(rows: readonly ConfirmRow[]): readonly ConfirmRow[] {
   return rows.filter((row) => row.value !== '');
 }
 
+// An answer's statement as the CLI words it: what he said, then the tag of the text he answered and, for an approval or an option's letter, its words.
+const ANSWER_STATEMENT = /^(.*?) → answers .*?\(rec:[0-9a-f]{8}\)(?:: (.*))?$/s;
+
 /** What the owner decides on, what he says to it, and the other records that settles. The CLI writes the option a single letter
- * names after the tag, so its text is shown in place of the letter. */
+ * names after the tag, so its text is shown in place of the letter. An answer's statement without the page's own tag is of an answer
+ * already saved to an earlier text, which this one finishes: that answer is shown, and not the text the page shows now. A verdict's
+ * statement is his words alone, which may quote such a statement. */
 export function shownRows(target: ReplyTargetReply, choice: ReplyChoice, words: string, result: CliResult): readonly ConfirmRow[] {
-  const option = result.preview?.statement.split(`(${target.rec_tag}): `)[1];
+  const statement = result.preview?.statement ?? '';
+  const [, option] = statement.split(`(${target.rec_tag}): `);
+  const saved = isVerdictChoice(choice) || statement.includes(`(${target.rec_tag})`) ? null : ANSWER_STATEMENT.exec(statement);
   return withValue([
-    { name: 'You decide on', value: target.recommends ? target.bound_text : '' },
-    { name: ANSWER_ROW_NAMES[choice], value: WORDLESS_ANSWERS[choice] ?? option ?? words },
+    { name: 'You decide on', value: target.recommends && !saved ? target.bound_text : '' },
+    { name: ANSWER_ROW_NAMES[choice], value: saved ? saved[2] ?? saved[1] ?? '' : WORDLESS_ANSWERS[choice] ?? option ?? words },
     { name: 'In short', value: result.preview?.bottom_line ?? '' },
     { name: 'Releases', value: result.released.join(LIST_SEPARATOR) },
     { name: 'Answers', value: result.answered.join(LIST_SEPARATOR) },
