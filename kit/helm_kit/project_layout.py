@@ -15,5 +15,7 @@ SHARED_SETTINGS_PATH = f"{CLAUDE_FOLDER}/settings.json"
 SETTINGS_PATH_BY_SCOPE = {"local": LOCAL_SETTINGS_PATH, "project": SHARED_SETTINGS_PATH}
 # The kit's hook commands note a missing hook file here, once per session.
 MISSING_HOOK_NOTES_PATH = f"{CLAUDE_FOLDER}/state/missing-hooks/"
+# Not `helm.md`: a project that deploys with Kubernetes Helm may hold rules of its own by that name.
+RULES_FILE_PATH = f"{CLAUDE_FOLDER}/rules/helm-kit.md"
 CODEX_AGENTS_FILE = "AGENTS.md"
 CODEX_SKILLS_FOLDER = ".agents/skills"

@@ -90,6 +90,8 @@ class InstallRecord(BaseModel):
     settings_values: JsonObject = Field(default_factory=dict)
     # The permission rules the kit added to `permissions.ask`; one the owner already had is not among them.
     ask_rules: list[str] = Field(default_factory=list)
+    # What the kit wrote into RULES_FILE_PATH; None while the installed release ships no such file.
+    rules_text: str | None = None
     created_settings_keys: list[str] = Field(default_factory=list)
     created_plugin_keys: list[str] = Field(default_factory=list)
     # The Claude profile folders whose marketplace cache install wrote, so the first session after it loads Helm.

@@ -59,6 +59,10 @@ TEST_GIT_CONFIG = """[user]
 [gc]
 \tauto = 0
 """
+RULES_FILE = Path(".claude", "rules", "helm-kit.md")
+# What a test release ships as Helm's rules, and what a later one ships when its words changed.
+RULES_TEXT = "# Rules\n\nThe test release's one rule.\n"
+CHANGED_RULES_TEXT = "# Rules\n\nThe next release's rule.\n"
 INSTALL_OPTIONS = ("--profile", "~/.claude-test", "--owner", "human:anna", "--scope", "local")
 # The empty Stop event is there so the install record shows that an event with no groups reaches nothing.
 RELEASE_HOOKS = {"SessionStart": [{"hooks": [{"type": "command", "command": "echo helm-start"}]}], "Stop": []}
@@ -280,11 +284,12 @@ def release_files(
     hooks: Mapping[str, list[object]] = RELEASE_HOOKS,
     auto_compact: Mapping[str, object] | None = None,
     ask_rules: Sequence[str] = ASK_RULES,
+    rules: str | None = RULES_TEXT,
 ) -> dict[str, str]:
     """The files a release needs for install to take it: the plugin's two manifests, the wiring template, a memory seed,
     the harness command, and a Python project with no dependency, so uv locks and syncs it offline.
     `auto_compact` is the template's auto-compact unit, for a release that ships the gate; empty `ask_rules` makes a
-    release that wires none."""
+    release that wires none. `rules=None` is a release cut before the rules file existed."""
     template = {
         "hooks": hooks,
         **({} if auto_compact is None else {"auto_compact": auto_compact}),
@@ -298,6 +303,7 @@ def release_files(
         HARNESS_COMMAND: HARNESS_STAND_IN.format(doctor_problems=doctor_problems),
         "pyproject.toml": RELEASE_PYPROJECT,
         ".gitignore": RELEASE_GITIGNORE,
+        **({} if rules is None else {"core/rules/helm-kit.md": rules}),
     }
 
 

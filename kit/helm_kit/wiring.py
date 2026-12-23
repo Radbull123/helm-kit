@@ -5,7 +5,8 @@ from the install record, then remove and add the difference.
 
 A project loads the harness as a Claude Code plugin, so there is nothing under `.claude/` to link: the settings
 file names the marketplace in `harness/` and turns the plugin on, and the guard hooks stay what they always were,
-command entries that name a file by its path.
+command entries that name a file by its path. One file is copied, into `.claude/rules/`, because a plugin cannot
+ship rules.
 """
 
 from __future__ import annotations
@@ -48,12 +49,22 @@ from helm_kit.project_layout import (
     INSTALL_RECORD_PATH,
     MISSING_HOOK_NOTES_PATH,
     PROJECT_FILE_PATH,
+    RULES_FILE_PATH,
 )
 from helm_kit.project_settings_file import AutoCompactSettings
 from helm_kit.runner import Runner, git
 
 REPO_ROOT_PREFIX = "/"
 EXCLUDE_GIT_PATH = "info/exclude"
+RULES_SOURCE_PATH = "core/rules/helm-kit.md"
+NOT_A_RULES_FOLDER = (
+    "{folder} is a link or a file, and helm-kit writes its rules only into a real folder there; make it a folder, with "
+    "links inside it to any rules it shares, then run the command again"
+)
+NOT_THE_KITS_RULES = (
+    "{rules_file} does not hold what helm-kit wrote there, and the kit never overwrites it; move what you want to keep "
+    "to another file in that folder, delete this one, then run the command again"
+)
 # The one instruction that turns the unit off; every message that tells the owner how to do it carries this clause.
 OFF_SWITCH = f'set "auto_compact": {{"enabled": false}} in {PROJECT_FILE_PATH}'
 # What a refusal adds to "remove it" once a project exists to hold the switch; at install `.harness/` is not there yet.
@@ -122,6 +133,7 @@ class ProjectWiring:
         self.memory_dir = memory_dir
         self.settings_file = settings_path
         self.settings_path = project / settings_path
+        self.rules_file = project / RULES_FILE_PATH
         self.runner = runner
         self.auto_compact = auto_compact
 
@@ -145,16 +157,23 @@ class ProjectWiring:
         )
 
     def is_applied(self, tree: WiringTree, record: InstallRecord) -> bool:
-        """Whether the record already holds what the project file asks of this release's unit, groups and values, and the
-        settings file still holds the values and the unit's gate groups the record says the kit wrote; a file the owner
-        changed is for `conflicts`."""
+        """Whether the record already holds what the project file asks of this release's unit, groups and values, the
+        settings file still holds the values and the unit's gate groups the record says the kit wrote, and the rules file
+        stands as the release ships it; a file the owner changed is for `conflicts`."""
         unit = tree.wiring_template.auto_compact
         values = self.desired(tree).values
         recorded_hooks = record.settings_entries.get(HOOKS_KEY, {})
         unit_groups = [(event, group) for event, groups in (unit.hooks.items() if unit else ()) for group in groups]
         groups_match = all((group in recorded_hooks.get(event, [])) is bool(values) for event, group in unit_groups)
         recorded_unit_groups = [(event, group) for event, group in unit_groups if group in recorded_hooks.get(event, [])]
-        return groups_match and record.settings_values == values and self._holds_recorded_unit(record, recorded_unit_groups)
+        shipped = self._shipped_rules()
+        rules_stand = record.rules_text == shipped and (shipped is None or self._holds_kit_rules(record))
+        return (
+            rules_stand
+            and groups_match
+            and record.settings_values == values
+            and self._holds_recorded_unit(record, recorded_unit_groups)
+        )
 
     def _holds_recorded_unit(self, record: InstallRecord, recorded_groups: list[tuple[str, JsonObject]]) -> bool:
         if not record.settings_values and not recorded_groups:
@@ -181,6 +200,11 @@ class ProjectWiring:
             for written_path in dict.fromkeys(written_paths)
             if self._passes_through_a_link(written_path)
         ]
+        rules_folder = self.rules_file.parent
+        if rules_folder.is_symlink() or rules_folder.is_file():
+            found.append(NOT_A_RULES_FOLDER.format(folder=rules_folder))
+        elif os.path.lexists(self.rules_file) and not self._holds_kit_rules(record):
+            found.append(NOT_THE_KITS_RULES.format(rules_file=self.rules_file))
         try:
             settings = ClaudeSettings.load(self.settings_path)
         except SettingsFileError as error:
@@ -201,6 +225,7 @@ class ProjectWiring:
         self._reconcile_settings(self.desired(tree), record)
         record.save()
         self.hide_from_host_repo(record)
+        self._reconcile_rules(record)
         return record
 
     def hide_from_host_repo(self, record: InstallRecord) -> None:
@@ -233,6 +258,8 @@ class ProjectWiring:
         """Takes out exactly what the record lists; entries the kit did not write stay."""
         for recorded_path in record.codex_paths:
             self._remove_codex_path(recorded_path)
+        if self._holds_kit_rules(record):
+            self.rules_file.unlink()
         if self.settings_path.exists():
             settings = ClaudeSettings.load(self.settings_path)
             settings.remove_hooks(record.kit_hooks)
@@ -426,6 +453,33 @@ class ProjectWiring:
             settings_ask_rules=added_ask_rules,
         )
 
+    def _shipped_rules(self) -> str | None:
+        """The rules of the release in `harness/`, or None for one cut before they were a file."""
+        source = self.project / HARNESS_FOLDER / RULES_SOURCE_PATH
+        return source.read_text() if source.is_file() else None
+
+    def _holds_kit_rules(self, record: InstallRecord) -> bool:
+        """Whether the rules file, in place, is exactly the text the record names or the release in `harness/` ships:
+        only then may the kit write over it or delete it."""
+        if self.rules_file.parent.is_symlink() or self.rules_file.is_symlink() or not self.rules_file.is_file():
+            return False
+        kit_texts = [text.encode() for text in (record.rules_text, self._shipped_rules()) if text is not None]
+        return self.rules_file.read_bytes() in kit_texts
+
+    def _reconcile_rules(self, record: InstallRecord) -> None:
+        """The last write of `reconcile`, so no other write can fail after it; `conflicts` has let the kit write here.
+
+        The record names the text before the file holds it, so a cancel between the two still leaves it the kit's.
+        """
+        shipped = self._shipped_rules()
+        record.rules_text = shipped
+        if shipped is None:
+            self.rules_file.unlink(missing_ok=True)
+        else:
+            self.make_folder(self.rules_file.parent, record)
+            self.rules_file.write_bytes(shipped.encode())
+        record.save()
+
     def _remove_codex_path(self, recorded_path: str) -> None:
         """The Codex skill links, and the AGENTS.md file the harness generated for this project."""
         path = self.project / recorded_path
@@ -434,6 +488,8 @@ class ProjectWiring:
 
     def _hidden_paths(self, record: InstallRecord) -> list[str]:
         hidden = [f"{HARNESS_FOLDER}/", f"{CONTROL_FOLDER}/", f"{self.memory_dir}/", MISSING_HOOK_NOTES_PATH]
+        if self._shipped_rules() is not None:
+            hidden.append(RULES_FILE_PATH)
         if record.created_settings_file:
             hidden.append(self.settings_file)
         return [*hidden, *record.codex_paths]

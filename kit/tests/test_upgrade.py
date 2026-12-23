@@ -18,11 +18,14 @@ import pytest
 from helm_kit.report import Report
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import (
+    CHANGED_RULES_TEXT,
     EXECUTABLE_MODE,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
     NEXT_RELEASE,
     RELEASE_PYPROJECT,
+    RULES_FILE,
+    RULES_TEXT,
     SEED_STANDARD,
     THIRD_RELEASE,
     WORKSPACE_TABLE,
@@ -174,7 +177,9 @@ def test_upgrade__when_doctor_finds_more_problems__then_it_is_undone(
 ):
     project = installed_host_project
     first = commit_of(released_kit, install_environ, FIRST_RELEASE)
-    failing = release_files(doctor_problems=1, standard="# STANDARD 2\n", hooks=OTHER_HOOKS)
+    failing = release_files(
+        doctor_problems=1, standard="# STANDARD 2\n", hooks=OTHER_HOOKS, rules=CHANGED_RULES_TEXT
+    )
     tag_release(released_kit, install_environ, failing, NEXT_RELEASE)
     record_before = (project / ".harness" / "install.json").read_bytes()
     settings_before = (project / ".claude" / "settings.local.json").read_bytes()
@@ -193,6 +198,7 @@ def test_upgrade__when_doctor_finds_more_problems__then_it_is_undone(
     assert (project / ".harness" / "install.json").read_bytes() == record_before
     assert (project / ".claude" / "settings.local.json").read_bytes() == settings_before
     assert (project / "helm-memory" / "STANDARD.md").read_text() == SEED_STANDARD
+    assert (project / RULES_FILE).read_text() == RULES_TEXT
     # The undo restores the file by a commit of its own, so the history keeps the way forward and the way back.
     assert memory_history(project, install_environ) == [*UNDONE_STANDARD_COMMITS, *history_before]
 
