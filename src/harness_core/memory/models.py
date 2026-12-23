@@ -1,0 +1,114 @@
+"""What the memory holds and what can go wrong with it, apart from how it is stored: nothing here runs git or opens a file."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from harness_core.memory.frontmatter import render_record, section_text
+
+COMMENT_KIND = "comment"
+REC_TAG_NONE = "rec:none"
+REC_TAG_HEX_LENGTH = 8
+REC_TAG_PATTERN = re.compile(rf"rec:[0-9a-f]{{{REC_TAG_HEX_LENGTH}}}")
+STATUS_ACTION = "status"
+CONVERSATION_KIND = "conversation"
+PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION, COMMENT_KIND: COMMENT_KIND}
+PANE_COMMIT_LABEL = re.compile(rf"[^:]+: (\S+) ({'|'.join(PANE_STEP_KINDS)})\b")
+
+
+@dataclass
+class RecordFile:
+    """A record file: frontmatter fields in file order, and the Markdown body after them."""
+
+    path: Path
+    fields: dict
+    body: str
+
+    @property
+    def record_id(self) -> str:
+        return self.fields.get("id") or self.path.name.removesuffix(".md")
+
+    def section(self, heading: str) -> str:
+        return section_text(self.body, heading)
+
+    def render(self) -> str:
+        return render_record(self.fields, self.body)
+
+
+@dataclass
+class FileChange:
+    """One file a record write creates, replaces or removes (text None)."""
+
+    path: Path
+    text: str | None
+    new_record: bool = False
+
+
+@dataclass
+class LegacyHome:
+    """Where an old task's records live since the v1.0 migration."""
+
+    module: str
+    iteration: str | None
+
+
+@dataclass(frozen=True)
+class PaneCommit:
+    """A commit `git log` selected, and whether its trailer block names the control plane's channel `control-pane`; a real pane write
+    names it and also has a valid tag and a CLI subject."""
+
+    sha: str
+    committed_at: str
+    subject: str
+    rec_tag: str
+    records: list[str]
+    names_pane_channel: bool
+    status_move: str  # the `Status` trailer, `<from> → <to>`, of a commit that moved a feature's status; empty for any other
+
+    @property
+    def is_pane_write(self) -> bool:
+        return self.names_pane_channel and is_pane_commit(self.subject, self.rec_tag)
+
+
+def is_pane_commit(subject: str, rec_tag: str) -> bool:
+    """A CLI subject and a valid tag. `rec:none`, the tag of a record with no tagged section, is valid for a conversation turn and
+    for a status write or a comment (which bind no text): an answer or a verdict refuses it, so any other subject that carries it
+    is still flagged, and a status write or a comment carries no other tag."""
+    label = PANE_COMMIT_LABEL.match(subject)
+    if label is None:
+        return False
+    tag = rec_tag.strip()
+    if label.group(2) in (STATUS_ACTION, COMMENT_KIND):
+        return tag == REC_TAG_NONE
+    return bool(REC_TAG_PATTERN.fullmatch(tag)) or (tag == REC_TAG_NONE and label.group(2) == CONVERSATION_KIND)
+
+
+class GitFailure(Exception):
+    """A git step failed; the message is the reason shown to the person, and output is everything git and its hooks printed."""
+
+    def __init__(self, message: str, output: str = "") -> None:
+        super().__init__(message)
+        self.output = output
+
+
+class CommitRefused(GitFailure):
+    """git refused the commit itself (a pre-commit hook, a missing identity); the record is on disk and untracked."""
+
+    def __init__(self, message: str, *, hook_rejected: bool, hook_rule_ids: list[str], output: str = "") -> None:
+        super().__init__(message, output)
+        self.hook_rejected = hook_rejected
+        self.hook_rule_ids = hook_rule_ids
+
+
+class GitTimeout(GitFailure):
+    pass
+
+
+class CommitOutOfTime(GitTimeout):
+    """A commit that could end after the caller's deadline is never started: the caller would answer, and the commit land after it."""
+
+
+class GitNotFound(Exception):
+    """git itself could not be run."""
