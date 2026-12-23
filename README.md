@@ -30,7 +30,7 @@ On Linux, take git, Python 3.12 or newer, [jq](https://jqlang.org/download/), [g
 
 ```sh
 git clone https://github.com/Radbull123/helm-kit ~/helm-kit
-uv tool install --editable ~/helm-kit
+uv tool install --python 3.12 --editable ~/helm-kit
 uv tool update-shell
 ```
 
@@ -59,7 +59,7 @@ It then prints one line per step. It worked when these two lines are among the l
 installed v2026.12.22.18 (…) into …/helm-demo
 ```
 
-A line marked `!` is a note, not an error. After a line marked `✗`, install removes what it wrote and says why it stopped.
+A line marked `!` is a note, not an error. Install also prints the next commands; step 5 has them in full. After a line marked `✗`, install removes what it wrote and says why it stopped.
 
 **4. Open the Control Plane.** This page needs [Docker Desktop](https://docs.docker.com/get-started/get-docker/), running. The first start takes a few minutes.
 
@@ -68,7 +68,7 @@ cd ~/helm-demo
 harness web
 ```
 
-Open <http://127.0.0.1:18766/>. The page has no decisions yet; they appear as agents write them. It is read-only until you [add a key and unlock it](control_plane/README.md#owner-key). Ctrl-C in the terminal stops it.
+Open <http://127.0.0.1:18766/>. The page has no decisions yet; they appear as agents write them. It is read-only until you [add a key](control_plane/README.md#owner-key) and [unlock it](control_plane/README.md#unlock). Ctrl-C in the terminal stops it.
 
 **5. Start working.** In a second terminal, install a plugin that some of Helm's agents use, then start Helm, the session that coordinates the others:
 
@@ -78,7 +78,7 @@ claude plugin install superpowers@anthropic-plugin-directory --scope local
 claude --agent helm:helm --name helm
 ```
 
-Do the short one-time setup in [First checks](#first-checks). Then, in a third terminal in the same folder, start `claude --agent helm:lead` and tell it to lead the module `shop` and what to build.
+In Helm's session, type `/helm:helm-ritual`. Helm asks to write a small file with the id of its session. Approve it: Helm's rules use that file to know which session is Helm. ([More about this step](#first-checks).) Then, in a third terminal in the same folder, start `claude --agent helm:lead` and tell it to lead the module `shop` and what to build.
 
 To remove Helm from the demo, run `helm-kit uninstall --project ~/helm-demo`. The records in `helm-memory/` stay.
 
@@ -87,11 +87,12 @@ To remove Helm from the demo, run `helm-kit uninstall --project ~/helm-demo`. Th
 It does:
 
 - **Keep decisions.** Each decision is a text file with its author and its status. A new decision can replace an old one, but the old one stays readable.
-- **Show who decided.** An agent's decision is marked `pending-review`. You choose Confirm, Reject or Ask to clarify on the Control Plane page, or tell Helm in its chat. **Waiting for you** on that page lists what needs your answer.
+- **Show who decided.** An agent's decision is marked `pending-review`, and **Waiting for you** on the Control Plane page lists it. Once a day, while Helm runs, it puts the new ones into one list, the digest. After that you choose Confirm, Reject or Ask to clarify on the page, or tell Helm in its chat.
 - **Divide the work.** Each module has a lead session. A lead decides inside its own task. When it cannot, it asks Helm, and Helm answers from your earlier decisions or brings the question to you.
 - **Leave the big choices to you.** The agents' rules say that new tasks, security, money and actions that cannot be undone are yours to decide.
 - **Ask for proof.** An agent can mark a task done only after a review passed and each point of its checklist has a recorded check.
 - **Survive a new session.** A session starts from the records, not from an old chat.
+- **Bring in outside information, if you set it up.** A skill called intake can read a day's mail, chat and meeting notes that you connect, so a session can file them under the right module.
 
 It does not:
 
@@ -137,7 +138,7 @@ Something here is wrong, or could be simpler? [Tell us](CONTRIBUTING.md).
 - **gitleaks** (required, 8.20 or newer: `brew install gitleaks`). Every commit to a memory that install creates runs gitleaks first. An install that creates a memory refuses without gitleaks on PATH: `gitleaks is not on PATH; install gitleaks 8.20 or newer, for example: brew install gitleaks (every commit to the new memory runs it)`. An install onto an existing memory, upgrade and rollback only print `warning: gitleaks is not on PATH; …`. If gitleaks goes missing later, the memory refuses every commit, harness records included: `<memory>: commit refused: gitleaks is not on PATH, so the staged changes cannot be scanned for secrets.`
 - **Git identity.** A new memory's first commit needs a git `user.name` and `user.email`, global or by an `includeIf "gitdir:…"` rule of your git config that covers the project. Without one the install stops and is undone; helm-kit never sets one.
 - **When a tool is missing.** What each command prints, and what to do, is in "Assumptions and failure modes" below.
-- **Run it from a clone of this repo.** `uv tool install --editable <clone>` puts two commands on your PATH, `helm-kit` and `harness`, both tied to that clone; "Install into a project" starts with it, and `harness` is described under "The `harness` command". `./helm-kit` in the clone runs the same tool without that install, once the clone's `.venv/` is built (above).
+- **Run it from a clone of this repo.** `uv tool install --python 3.12 --editable <clone>` puts two commands on your PATH, `helm-kit` and `harness`, both tied to that clone; "Install into a project" starts with it, and `harness` is described under "The `harness` command". `./helm-kit` in the clone runs the same tool without that install, once the clone's `.venv/` is built (above).
 
 Every command ends with exit code 0 (done), 1 (failed; the command says what it undid or what is left) or 2 (refused before it wrote anything). A refusal prints `refused:` and one line per reason, starting with `- `.
 
@@ -209,7 +210,7 @@ Three commands, run in your own terminal, take a project from nothing to Helm: c
 
 ```sh
 git clone https://github.com/Radbull123/helm-kit ~/helm-kit
-uv tool install --editable ~/helm-kit
+uv tool install --python 3.12 --editable ~/helm-kit
 helm-kit install --project ~/work/shop --scope local
 ```
 
@@ -225,7 +226,7 @@ sequenceDiagram
     participant K as helm-kit (your clone)
     participant P as your project
     participant C as Claude Code
-    You->>K: git clone, then uv tool install --editable
+    You->>K: git clone, then uv tool install --python 3.12 --editable
     Note over K: helm-kit and harness are now commands
     You->>K: helm-kit install --project … --scope …
     K->>You: asks what no flag answered: memory folder, owner, Claude profile
@@ -347,7 +348,7 @@ In `--profile` and `--module` a comma separates entries, so a folder whose name 
 
 ### Which helm-kit repository a command reads
 
-Every command reads releases from the clone it runs from: `./helm-kit` inside a clone, or a `helm-kit` command installed from one with `uv tool install --editable <clone>`. Nothing names another repository, and a project records none. A copy that is not running from a clone refuses before writing anything:
+Every command reads releases from the clone it runs from: `./helm-kit` inside a clone, or a `helm-kit` command installed from one with `uv tool install --python 3.12 --editable <clone>`. Nothing names another repository, and a project records none. A copy that is not running from a clone refuses before writing anything:
 
 - `helm-kit runs from <path>, which is not the top of a helm-kit clone, so it has no releases to read; run ./helm-kit inside a clone, or install the command from one with: uv tool install --editable <clone>`: `<path>` is the folder the copy runs from. A folder *inside* a clone is not the top of one either.
 
@@ -416,16 +417,18 @@ records stay, and `doctor` would report each one.
 From any folder of the project:
 
 ```sh
-harness doctor            # the last line must read: 0 problem(s)
-harness status billing   # a module, if you seeded one with --module billing=BIL
+harness doctor
+harness status shop
 ```
+
+The last line of the first command must read `0 problem(s)`. In the second, use the name you gave to `--module`.
 
 Install already ran `harness doctor` and stopped on any problem, so this is a check that the project still reads the same.
 
 Then start Helm, the session that coordinates the module leads, with the line install printed plus `--agent helm:helm --name helm`:
 
 ```sh
-cd /Users/you/work/shop && CLAUDE_CONFIG_DIR=~/.claude claude --agent helm:helm --name helm
+cd ~/helm-demo && CLAUDE_CONFIG_DIR=~/.claude claude --agent helm:helm --name helm
 ```
 
 In that session, run `/helm:helm-ritual`. Helm then asks to write its session id into `.harness/state/helm-session-id`; approve it. Until you do, the hooks do not take the session for Helm, and the role guard and the CLI refuse Helm's records. `/clear` gives the session a new id: after it, run `/helm:helm-ritual` and approve again. `--resume` and a compaction keep the id. Where Claude Code refuses the write instead of asking, as in `dontAsk` mode, type this in Helm's session instead, with your `state_dir` if `.harness/project.json` names one: `!mkdir -p ".harness/state" && echo "$CLAUDE_CODE_SESSION_ID" > ".harness/state/helm-session-id"`.
@@ -436,7 +439,7 @@ Start the Control Plane with `harness web`: from anywhere inside the project whe
 
 ### The `harness` command
 
-`harness`, installed beside `helm-kit` by `uv tool install --editable <clone>`, walks up from the current folder to the nearest one holding `.harness/install.json`, the kit's own record, and runs that project's own `harness/bin/harness` with the same arguments. Two projects each run their own copy, nothing is written to a shell profile, and it works inside a Claude Code session. A folder that was reached through a link counts as the folder the link leads to. Outside any installed project it exits 2: `harness: no installed project contains <folder>; install Helm into a project with: helm-kit install --project <project>, or run harness inside an installed project`. When the project's own command cannot be run (it is missing, not executable, empty, or a directory) it exits 2 and never looks for another project: `harness: <project>/harness/bin/harness is missing or cannot be run, although <project> is an installed project; put it back with: git -C <project>/harness checkout -- bin/harness` (the path is quoted for the shell when it needs it). A current folder that was removed, as a terminal sitting in `harness/` is when uninstall runs, exits 2 too: `harness: the current folder no longer exists, so there is no project to look for; change to a folder that exists and run harness again`. A folder whose `.harness/` cannot be searched ends the walk with the first refusal; the project above it does not run in its place.
+`harness`, installed beside `helm-kit` by `uv tool install --python 3.12 --editable <clone>`, walks up from the current folder to the nearest one holding `.harness/install.json`, the kit's own record, and runs that project's own `harness/bin/harness` with the same arguments. Two projects each run their own copy, nothing is written to a shell profile, and it works inside a Claude Code session. A folder that was reached through a link counts as the folder the link leads to. Outside any installed project it exits 2: `harness: no installed project contains <folder>; install Helm into a project with: helm-kit install --project <project>, or run harness inside an installed project`. When the project's own command cannot be run (it is missing, not executable, empty, or a directory) it exits 2 and never looks for another project: `harness: <project>/harness/bin/harness is missing or cannot be run, although <project> is an installed project; put it back with: git -C <project>/harness checkout -- bin/harness` (the path is quoted for the shell when it needs it). A current folder that was removed, as a terminal sitting in `harness/` is when uninstall runs, exits 2 too: `harness: the current folder no longer exists, so there is no project to look for; change to a folder that exists and run harness again`. A folder whose `.harness/` cannot be searched ends the walk with the first refusal; the project above it does not run in its place.
 
 That `git -C … checkout` line cannot help when `harness/` itself is missing or is no longer a git repository of its own. `status`, `upgrade`, `rollback` and `uninstall` then refuse with `<project>/harness is not a git repository of its own …` and print the `git clone` that puts the installed release back (see "When they refuse" under "Upgrade, rollback, uninstall, status"); `install` refuses because `.harness/` exists. To start over instead, move `.harness/` and what is left of `harness/` out of the project, take the kit's own entries out of the settings file install wrote (`extraKnownMarketplaces.helm`, `enabledPlugins.helm@helm`, and the hook commands, which a second install would add again beside the old ones), and run `helm-kit install` again; the memory folder is kept.
 

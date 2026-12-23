@@ -26,7 +26,7 @@ If you will open a pull request, fork the repository first and clone your fork.
 
 ## Run the free tests
 
-**Always pass `-m`.** Plain `uv run pytest` also runs the tests marked `live`. They make about thirty paid calls to a real model.
+**Always pass `-m`.** Plain `uv run pytest` also runs the tests marked `live`. They make more than thirty paid calls to a real model.
 
 Tests that need no Node.js, browser or Docker:
 

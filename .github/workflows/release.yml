@@ -18,7 +18,7 @@ permissions:
 
 # The one uv both jobs use. Inside pyproject.toml's required-version (>=0.13.3,<0.15), and the uv the suite was proven
 # with on Linux. Named here so the action never chooses a uv for itself; move it, and control_plane/api.Dockerfile's uv
-# with it, whenever required-version moves.
+# with it, when it would fall outside required-version.
 env:
   PINNED_UV_VERSION: "0.13.8"
 
