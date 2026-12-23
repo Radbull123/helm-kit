@@ -219,6 +219,7 @@ def test_cli_runner__when_the_real_cli_rejects_a_decision_with_hostile_words__th
     project = control_plane_project(tmp_path, git_environ, memory_files=OWNER_MEMORY_FILES)
     (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")  # harness owner reads the key from the project's .env alone
     monkeypatch.setenv("HOME", git_environ["HOME"])  # the CLI's git commits with the test's identity, never the developer's
+    monkeypatch.setenv("CLAUDECODE", "1")  # a server a session started; the CLI refuses an owner command that carries it
     owner_key = OwnerKey.from_text(TEST_OWNER_KEY)
     assert owner_key is not None
     runner = CliRunner(owner_key, project / MEMORY_FOLDER, harness_py=project / "harness" / "bin" / "harness.py")
