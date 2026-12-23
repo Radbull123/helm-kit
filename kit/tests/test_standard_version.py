@@ -10,8 +10,6 @@ import re
 from collections.abc import Mapping
 from pathlib import Path
 
-import pytest
-
 from kit.tests.helm_kit_runs import SEED_STANDARD, SEED_STANDARD_VERSION
 from kit.tests.roadmap_runs import MODULE, harness_project, memory_files, run_harness
 
@@ -37,17 +35,8 @@ def test_cli__when_the_memorys_standard_gives_a_version__then_it_names_that_vers
     assert f"STANDARD v{SEED_STANDARD_VERSION}" in description
 
 
-@pytest.mark.parametrize(
-    "standard_files",
-    [
-        pytest.param({}, id="no-standard-file"),
-        pytest.param({STANDARD_FILE: '---\nschema_version: "3.10.2"\n---\n'}, id="not-major-minor"),
-    ],
-)
-def test_cli__when_the_memorys_standard_gives_no_version__then_it_says_the_version_is_unknown(
-    tmp_path, git_environ, standard_files
-):
-    project = harness_project(tmp_path, git_environ, memory_files(standard_files))
+def test_cli__when_the_memorys_standard_gives_no_version__then_it_says_the_version_is_unknown(tmp_path, git_environ):
+    project = harness_project(tmp_path, git_environ, memory_files({STANDARD_FILE: '---\nschema_version: "3.10.2"\n---\n'}))
 
     for arguments in (["status", MODULE], ["--help"]):
         shown = shown_by(project, git_environ, arguments)

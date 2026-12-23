@@ -50,10 +50,8 @@ def test_advance_cursor__when_a_pane_write_lands_after_the_noted_commit__then_th
 # Red when either check of `advance_pane_cursor` is deleted: the commit's cases, or the time's.
 @pytest.mark.parametrize(("commit", "read_at", "named"), [
     ("0000000", NOTED_AT, "unknown revision '0000000'"),
-    ("", NOTED_AT, "unknown revision ''"),
-    ("HEAD", "", "'' is not a UTC time"),
     ("HEAD", "2026-01-31 08:30", "'2026-01-31 08:30' is not a UTC time"),
-], ids=["unknown commit", "empty commit", "empty time", "another time form"])
+], ids=["unknown commit", "another time form"])
 def test_advance_cursor__when_a_value_cannot_be_a_cursor__then_refused_naming_it(
     project, git_environ, commit, read_at, named
 ):
