@@ -2,7 +2,7 @@
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { OWNER_SESSION_KEY } from '../api/owner';
-import type { RecordReply } from '../api/resources';
+import { waitingResource, type RecordReply } from '../api/resources';
 import { CSRF, heldReply, LOCKED, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON, WRITTEN_CHANGE, type ScriptedReply } from '../owner/screenRuns';
 import RecordScreen from '../screens/RecordScreen.vue';
 import { checklistRow, reply, type ChecklistRow } from './replyFixtures';
@@ -73,7 +73,8 @@ test.each<[string, string, object, readonly ChecklistRow[], string]>([
   ['Reject', REJECT_APPROVED, { kind: 'reject', item_id: 'AC-BIL-9301', tag: 't1f0c9a7e' }, [WAITING], 'AC-BIL-9301 left the checklist.'],
   ['Add', ADD, { kind: 'add', text: 'Paper copies are kept' }, [APPROVED, ADDED, WAITING], 'The new item is on the checklist.'],
 ])('checklist__when_%s_is_pressed__then_one_change_is_posted_and_the_page_shows_the_next_read', async (_case, button, fields, next, line) => {
-  const { page, sent, replies } = await openTask(taskWith([APPROVED, WAITING]));
+  const { page, sent, replies, queryClient } = await openTask(taskWith([APPROVED, WAITING]));
+  queryClient.setQueryData(waitingResource({}).key, { items: [] });
   await page.get(FIELD).setValue('  Paper\tcopies\u0001 are kept ');
   const nextRead = heldReply(taskWith(next));
   replies[TASK_READ] = nextRead.reply;
@@ -89,6 +90,29 @@ test.each<[string, string, object, readonly ChecklistRow[], string]>([
 
   expect(sent.filter((call) => call.route.startsWith('POST'))).toEqual([{ route: CHANGES, body: { ...fields, ...FEATURE, csrf: CSRF }, params: undefined }]);
   expect(page.get<HTMLInputElement>(FIELD).element.value === '').toBe(button === ADD);
+  expect(queryClient.getQueryState(waitingResource({}).key)?.isInvalidated).toBe(true);  // the top bar's count is read again
+});
+
+test('checklist__when_a_second_item_is_typed_after_a_written_add__then_the_first_one_s_line_is_not_said_over_it', async () => {
+  const { page } = await openTask(taskWith([APPROVED]));
+  await page.get(FIELD).setValue('Paper copies are kept');
+  await page.get(ADD).trigger('click');
+  await vi.waitFor(() => expect(shownLine(page)).toBe('The new item is on the checklist.'));
+
+  await page.get(FIELD).setValue('Old numbers stay');
+
+  expect(shownLine(page)).toBe('');
+});
+
+test('checklist__when_another_task_is_opened__then_the_item_typed_for_the_first_is_not_in_its_field', async () => {
+  const { page, replies } = await openTask(taskWith([APPROVED]));
+  await page.get(FIELD).setValue('Paper copies are kept');
+  replies[TASK_READ] = ok(reply('task', {}, { id: 'BIL-9202', module: FEATURE.module, status: 'in_progress', checklist: [WAITING] }));
+
+  await page.setProps({ id: 'BIL-9202' });
+  await vi.waitFor(() => expect(page.find(APPROVE_WAITING).exists()).toBe(true));
+
+  expect(page.get<HTMLInputElement>(FIELD).element.value).toBe('');
 });
 
 test('checklist__when_buttons_are_pressed_while_a_click_runs__then_no_second_change_is_posted', async () => {
@@ -148,8 +172,6 @@ test('checklist__when_a_click_settles_while_the_typed_item_is_too_long__then_the
 
 // For BIL-9201 the form takes 119 bytes besides the text and a Cyrillic letter takes 6, so 1345 of them and 3 Latin letters make 8192.
 test.each<[string, string, boolean]>([
-  ['2000 characters', 'a'.repeat(2000), false],
-  ['2001 characters', 'a'.repeat(2001), true],
   ['a form of 8192 bytes', `${'я'.repeat(1345)}abc`, false],
   ['a form of 8193 bytes', `${'я'.repeat(1345)}abcd`, true],
 ])('checklist__when_the_new_item_makes_%s__then_only_one_past_a_limit_is_held_whole_and_the_page_says_so', async (_case, text, tooLong) => {

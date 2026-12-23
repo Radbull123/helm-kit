@@ -12,7 +12,7 @@ import RecordLink from '../components/RecordLink.vue';
 import SortHeader from '../components/SortHeader.vue';
 import { saysLoginGone, useOwnerSession } from '../composables/useOwnerSession';
 import { PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK } from '../owner/ownerLooks';
-import { checklistLine, TOO_LONG_LINE } from '../owner/ownerSentences';
+import { checklistLine, TOO_LONG_LINE, writeOutcome } from '../owner/ownerSentences';
 import type { PrLinking } from './recordParts';
 import RecordText from './RecordText.vue';
 
@@ -48,8 +48,10 @@ const { mutate: send, isPending: sending, data: outcome, variables: sent } = use
 });
 // The refusal asks to unlock, which is no longer needed once the login is back.
 const loginRenewed = computed(() => canWrite.value && outcome.value?.ok === false && saysLoginGone(outcome.value.problem));
+// A written Add speaks of the item that left the field: over a second one it would read as that item's.
+const writtenUnderNewItem = computed(() => typed.value !== '' && sent.value?.kind === 'add' && outcome.value !== undefined && writeOutcome(outcome.value) === 'written');
 const line = computed(() => {
-  if (!sent.value || !outcome.value) return '';
+  if (!sent.value || !outcome.value || writtenUnderNewItem.value) return '';
   return loginRenewed.value ? 'Nothing was written. Your login is live again: try again.' : checklistLine(sent.value, outcome.value, ownerOrigin);
 });
 </script>
@@ -75,10 +77,12 @@ const line = computed(() => {
         <td>
           <div :class="ROW_LOOK">
             <Pill :status="item.state === null ? 'waiting for you' : 'approved'" />
-            <button v-if="editable && item.state === null" type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" :aria-label="`Approve ${item.id}`"
-              @click="send({ kind: 'approve', ...feature, item_id: item.id, tag: item.tag })">Approve</button>
-            <button v-if="editable" type="button" :class="`${QUIET_BUTTON_LOOK} disabled:opacity-35`" :disabled="sending" :aria-label="`Reject ${item.id}`"
-              @click="send({ kind: 'reject', ...feature, item_id: item.id, tag: item.tag })">Reject</button>
+            <div v-if="editable" class="flex gap-2">
+              <button v-if="item.state === null" type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" :aria-label="`Approve ${item.id}`"
+                @click="send({ kind: 'approve', ...feature, item_id: item.id, tag: item.tag })">Approve</button>
+              <button type="button" :class="`${QUIET_BUTTON_LOOK} disabled:opacity-35`" :disabled="sending" :aria-label="`Reject ${item.id}`"
+                @click="send({ kind: 'reject', ...feature, item_id: item.id, tag: item.tag })">Reject</button>
+            </div>
           </div>
         </td>
         <td>
