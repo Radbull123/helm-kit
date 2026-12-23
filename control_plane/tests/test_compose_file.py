@@ -250,6 +250,19 @@ def test_harness_web_unlock__when_run__then_it_mints_in_the_api_container_of_the
     assert unlocked["argv"][-len(UNLOCK_IN_API):] == UNLOCK_IN_API
 
 
+def test_harness_web_unlock__when_run_inside_a_claude_session__then_it_refuses_before_reading_the_project_file_or_minting(
+    tmp_path, stand_in_docker
+):
+    project = script_project(tmp_path, project_file="{not json")
+
+    refused = run_harness_web(project, {**stand_in_docker.environ, "CLAUDECODE": "1"}, "unlock")
+
+    assert refused.exit_code == 1, refused
+    assert "Only the project's owner runs this" in refused.stderr and "CLAUDECODE is set" in refused.stderr
+    assert "ProjectSettingsError" not in refused.stderr, "the script went on past the refusal"
+    assert stand_in_docker.calls() == []
+
+
 def test_harness_web__when_two_projects_start__then_each_runs_a_compose_project_of_its_own_over_its_own_folders(tmp_path, stand_in_docker):
     first = script_project(tmp_path / "one", name=ODD_PROJECT_FOLDER)
     second = script_project(tmp_path / "two", OTHER_PROJECT_FILE, name=ODD_PROJECT_FOLDER, memory_folder="team-memory")
