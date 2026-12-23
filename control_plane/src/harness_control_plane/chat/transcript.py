@@ -4,7 +4,6 @@ opaque UTF-8; its shape is the RFC's."""
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 
@@ -21,7 +20,6 @@ TITLE_MAX_CHARACTERS = 120
 ANSWERED = "answered"
 CONVERSATIONS_FOLDER = "conversations"
 CONVERSATION_FILE_NAME = re.compile(r"[0-9]{8}T[0-9]{6}Z\.md")  # the folder also holds the record's thread, which is no conversation
-GIT_ENVIRONMENT_NAMES = ("PATH", "HOME", "LANG")
 
 
 class TurnRecord(FrozenModel):
@@ -69,16 +67,10 @@ def turn_input(turn_id: str, record: Record, conversation_text: str, owner_text:
                      owner_text=scrub(owner_text))
 
 
-def git_environment() -> dict[str, str]:
-    """Only what git needs to read HEAD: in the api container this process holds the owner key, which no git hook or helper may see."""
-    return {name: os.environ[name] for name in GIT_ENVIRONMENT_NAMES if name in os.environ}
-
-
 def newest_conversation(memory_root: Path, record_id: str, timeout_seconds: float) -> Conversation | None:
     """The record's newest conversation file as HEAD holds it, never the working tree's: a file a killed write left uncommitted is
     neither shown nor appended to, and its name, a UTC stamp, orders the files."""
-    environ = git_environment()
-    listed = run_git(memory_root, timeout_seconds, "ls-tree", "--name-only", "HEAD", f"{CONVERSATIONS_FOLDER}/{record_id}/", environ=environ)
+    listed = run_git(memory_root, timeout_seconds, "ls-tree", "--name-only", "HEAD", f"{CONVERSATIONS_FOLDER}/{record_id}/")
     paths = sorted(path for path in (listed or "").splitlines() if CONVERSATION_FILE_NAME.fullmatch(Path(path).name))
-    text = run_git(memory_root, timeout_seconds, "show", f"HEAD:{paths[-1]}", environ=environ) if paths else None
+    text = run_git(memory_root, timeout_seconds, "show", f"HEAD:{paths[-1]}") if paths else None
     return None if text is None else Conversation(path=paths[-1], text=text, size_bytes=len(text.encode("utf-8")))
