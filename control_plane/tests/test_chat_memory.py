@@ -88,6 +88,25 @@ def test_chat__when_it_is_started_finished_and_started_again__then_each_start_op
 WRITTEN_WITHIN_SECONDS = 60.0  # the real CLI's commit, slow on a loaded machine; what has to be quick is asked by itself
 
 
+def test_chat_start__when_the_finished_turn_is_still_being_saved__then_the_next_turn_opens_a_conversation_of_its_own(cli_chat):
+    clock, agent = MovableClock(), ScriptedAgent(held=True)
+    page = chat_page(cli_chat.app(agent, clock), clock)
+
+    with ThreadPoolExecutor(max_workers=2) as tabs:
+        sending = tabs.submit(page.send, OWNER_QUESTION, QUESTION)
+        assert agent.started.wait(HOLD_SECONDS)
+        finishing = tabs.submit(page.press, "finish")
+        wait_until(lambda: attempt_lines(cli_chat.locations)[-1]["result"] == "finished", HOLD_SECONDS, "Finish taken")
+        assert not sending.done(), "the finished turn was saved before Start could be pressed"
+        page.press("start")
+        agent.release.set()
+        first = sending.result(WRITTEN_WITHIN_SECONDS).json()["conversation"]["path"]
+        finishing.result(WRITTEN_WITHIN_SECONDS)
+    second = page.send(OWNER_QUESTION, FOLLOW_UP).json()["conversation"]["path"]
+
+    assert (first != second, conversation_files_in_head(cli_chat)) == (True, [first, second])
+
+
 KILLED_WRITE_STAMP = "20261216T090000Z"
 HEAD_MOVED_REASON = commit_stopped_text(OwnerStep(label="conversation", build=lambda: None, planned_from={}),
                                         RuntimeError("git went away"), head_moved=True)
