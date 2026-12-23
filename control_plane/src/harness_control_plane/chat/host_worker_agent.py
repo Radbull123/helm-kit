@@ -4,7 +4,10 @@ through the queue in the state folder, reads its reply, and tells a live worker 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from pathlib import Path
+
+from pydantic import ValidationError
 
 from harness_control_plane.chat.queue import HEARTBEAT_FILE, PROBE_FILE, reply_file, turn_file, write_whole
 from harness_control_plane.services.chat_port import (DRAIN_SECONDS, NO_ANSWER_IN_TIME, SDK_CLOSE_SECONDS, WORKER_DEADLINE_SECONDS,
@@ -48,6 +51,10 @@ class HostWorkerAgent:
             return ChatOutcome.model_validate_json(await asyncio.to_thread(reply.read_bytes))
         except TimeoutError:
             return ChatOutcome(status="stopped", reason=NO_ANSWER_IN_TIME)
+        except asyncio.CancelledError:
+            with contextlib.suppress(OSError, ValidationError):  # no reply yet, or none that can be read: the turn ends here
+                return ChatOutcome.model_validate_json(reply.read_bytes())  # the session ended the turn first, so its answer is kept
+            raise
         finally:
             for written in (handed, reply):
                 written.unlink(missing_ok=True)

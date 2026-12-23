@@ -181,7 +181,7 @@ class ChatService:
         unsettled: CliResult | None = None
         result = await self.runner.run(call, dry_run=False, body=block)
         for pause in RETRY_PAUSES_SECONDS:
-            if result.status == "written":
+            if result.status == "written" or asyncio.current_task().cancelling():  # a forced stop waits for one attempt, never for a retry
                 return result
             if unsettled is None and left_unsettled(result):
                 unsettled = result

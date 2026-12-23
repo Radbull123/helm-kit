@@ -28,6 +28,7 @@ from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
 from harness_control_plane.chat.queue import CHAT_FOLDER, QUEUE_FOLDER, REPLY_SUFFIX, reply_file, turn_file, write_whole
 from harness_control_plane.chat.session import ChatClient, chat_options
 from harness_control_plane.chat.worker import WORKER_DEADLINE_SECONDS, answer_turns
+from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.memory.reader import CachedIndexReader
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import AttemptLog
@@ -35,6 +36,7 @@ from harness_control_plane.owner.forms import ChatForm
 from harness_control_plane.owner.sessions import OwnerSession
 from harness_control_plane.services.chat import ChatService
 from harness_control_plane.services.chat_port import ChatOutcome, TurnInput
+from harness_control_plane.services.owner_port import CliResult
 from harness_control_plane.settings import WebSettings
 
 WORKER = [sys.executable, "-I", "-m", "harness_control_plane.chat.worker"]
@@ -217,14 +219,13 @@ def test_chat_worker__when_a_queued_file_is_not_a_turn__then_it_drops_it_writes_
         "answered", ANSWER, False, [])
 
 
-def test_chat_turn__when_its_hand_off_is_cancelled__then_no_file_stays_in_the_queue_nothing_is_written_and_its_attempts_line_reads_stopped(
-    owner_project
-):
+def cancelled_turn(owner_project: ProjectLocations, runner: ScriptedConverseRunner, reply: str | None) -> list[Path]:
+    """A turn cancelled, as a forced stop of the API cancels it, once it is in the queue with this reply beside it; the files it leaves there."""
     chat_dir = owner_project.state_dir / CHAT_FOLDER
     queue = chat_dir / "queue"
     queue.mkdir(parents=True)
     (chat_dir / "worker.alive").write_text("4242")  # a fresh heartbeat from a worker that never reads its queue
-    clock, runner = MovableClock(), ScriptedConverseRunner()
+    clock = MovableClock()
     settings = WebSettings(project=owner_project, port=PUBLIC_PORT, refresh_seconds=0)
 
     async def scenario() -> list[Path]:
@@ -233,12 +234,34 @@ def test_chat_turn__when_its_hand_off_is_cancelled__then_no_file_stays_in_the_qu
         await chat.start(CHAT_START_ROUTE, OWNER_QUESTION, A_LOGIN)
         waiting = asyncio.create_task(chat.turn(CHAT_TURN_ROUTE, OWNER_QUESTION, ChatForm(text=QUESTION), A_LOGIN))
         await eventually(lambda: any(queue.glob("*.turn.json")), HOLD_SECONDS, "the turn handed to the queue, written whole")
-        waiting.cancel()
+        if reply is not None:
+            (handed,) = queue.glob("*.turn.json")
+            write_whole(handed.with_name(handed.name.replace(".turn.json", REPLY_SUFFIX)), reply)
+        waiting.cancel()  # nothing is awaited since the reply came, so the API has not seen it
         with contextlib.suppress(asyncio.CancelledError):
             await waiting
         return sorted(queue.iterdir())
 
-    assert (in_own_loop(scenario()), runner.calls, attempt_results(owner_project)[-1:]) == ([], [], ["stopped"])
+    return in_own_loop(scenario())
+
+
+@pytest.mark.parametrize("reply", [None, '{"status":"answ'], ids=["with no reply yet", "with a reply that cannot be read"])
+def test_chat_turn__when_its_hand_off_is_cancelled__then_no_file_stays_in_the_queue_nothing_is_written_and_its_attempts_line_reads_stopped(
+    owner_project, reply
+):
+    runner = ScriptedConverseRunner()
+
+    left = cancelled_turn(owner_project, runner, reply)
+
+    assert (left, runner.calls, attempt_results(owner_project)[-1:]) == ([], [], ["stopped"])
+
+
+def test_chat_turn__when_a_forced_stop_cancels_it_once_the_session_has_answered__then_the_answer_is_written_in_one_attempt_at_most(owner_project):
+    runner = ScriptedConverseRunner(answer=CliResult(status="refused", reason="the memory is busy with another write"))
+
+    left = cancelled_turn(owner_project, runner, ChatOutcome(status="answered", text=ANSWER).model_dump_json())
+
+    assert (left, [ANSWER in seen.body.decode("utf-8") for seen in runner.calls]) == ([], [True])
 
 
 COULD_NOT_RUN = "could not run"  # the words that tell this ending from the others

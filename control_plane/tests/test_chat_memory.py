@@ -22,8 +22,9 @@ from control_plane.tests.control_plane_runs import wait_until
 from control_plane.tests.loop_runs import is_running
 from control_plane.tests.owner_memory import OWNER_QUESTION
 from control_plane.tests.owner_runs import HOLD_SECONDS, LOCK, MovableClock, attempt_lines, post_form
+from harness_control_plane.chat import host_worker_agent
 from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
-from harness_control_plane.chat.queue import CHAT_FOLDER, TURN_SUFFIX, reply_file, write_whole
+from harness_control_plane.chat.queue import CHAT_FOLDER, REPLY_SUFFIX, TURN_SUFFIX, reply_file, write_whole
 from harness_control_plane.chat.session import CHAT_MODEL
 from harness_control_plane.owner.runner import TIMEOUT_REASON, CliRunner
 from harness_control_plane.services.chat_port import ChatOutcome
@@ -82,6 +83,9 @@ def test_chat__when_it_is_started_finished_and_started_again__then_each_start_op
     assert (opened, first == second, finished["open"], finished["conversation"]["path"]) == (None, True, False, first)
     assert conversation_files_in_head(cli_chat) == [f"conversations/{OWNER_QUESTION}/{EARLIER_STAMP}.md", first, after]
     assert [QUESTION in turn.conversation_text for turn in agent.turns] == [False, True, False]  # only the follow-up goes on with a conversation
+
+
+WRITTEN_WITHIN_SECONDS = 60.0  # the real CLI's commit, slow on a loaded machine; what has to be quick is asked by itself
 
 
 KILLED_WRITE_STAMP = "20261216T090000Z"
@@ -239,7 +243,6 @@ WEDGED_API_WAITS_SECONDS = 10.0  # past the worker's deadline plus its DRAIN_SEC
 WEDGED_API_WAITS_MS = WEDGED_API_WAITS_SECONDS * 1000
 HEARTBEAT_SECONDS = 6.0
 INTERRUPTED_WITHIN_SECONDS = 2.0  # the worker looks every 0.25 s; far under its HOLD_SECONDS deadline
-WRITTEN_WITHIN_SECONDS = 60.0  # the real CLI's commit, slow on a loaded machine; only the interrupt has to be quick
 
 
 class WedgedClient(ScriptedChatClient):
@@ -334,6 +337,23 @@ def test_chat_turn__when_the_owner_ends_the_chat_while_it_runs__then_its_session
 
     assert (written["status"], written["reason"]) == ("stopped", sentence)
     assert f"· stopped\n\n{sentence}" in head_text(cli_chat, written["conversation"]["path"])
+
+
+def test_chat_turn__when_finish_comes_once_the_session_has_answered__then_memory_holds_the_answer(cli_chat, running_worker, monkeypatch):
+    monkeypatch.setattr(host_worker_agent, "REPLY_POLL_SECONDS", HOLD_SECONDS)  # the API does not look at the reply again before Finish
+    chat_dir = cli_chat.locations.state_dir / CHAT_FOLDER
+    running_worker(chat_dir, scripted_sdk(answered_with(ANSWER)))
+    wait_until((chat_dir / "worker.alive").exists, HEARTBEAT_SECONDS, "the worker's first heartbeat")
+    clock = MovableClock()
+    page = chat_page(cli_chat.app(HostWorkerAgent(chat_dir), clock), clock)
+
+    with ThreadPoolExecutor(max_workers=1) as tab:
+        sending = tab.submit(page.send, OWNER_QUESTION, QUESTION)
+        wait_until(lambda: any((chat_dir / "queue").glob(f"*{REPLY_SUFFIX}")), HOLD_SECONDS, "the worker's reply")
+        finished = page.press("finish").json()
+        written = sending.result(WRITTEN_WITHIN_SECONDS).json()
+
+    assert (written["status"], finished["open"], finished["conversation"]["messages"]) == ("answered", False, FIRST_TURN)
 
 
 COULD_NOT_RUN = "could not run"  # the words that tell each ending from the others
