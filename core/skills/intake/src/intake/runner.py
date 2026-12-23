@@ -85,6 +85,7 @@ from intake.prompts import (
     summary_prompt,
     system_prompt,
 )
+from intake.workspace import PROFILES
 
 DEFAULT_CONNECT_TIMEOUT_SECONDS = 90.0
 CONNECT_POLL_SECONDS = 2.0
@@ -93,6 +94,8 @@ MAX_TURNS_RESULT = "error_max_turns"
 CONNECTED_STATUS = "connected"
 INIT_SUBTYPE = "init"
 COMPACT_BOUNDARY_SUBTYPE = "compact_boundary"
+# `setting_sources=[]` leaves the profile's auto memory in every prompt; this setting takes it out.
+NO_AUTO_MEMORY = json.dumps({"autoMemoryEnabled": False})
 USAGE_CONTEXT_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 CONTINUABLE_RESULTS = frozenset({SUCCESS_RESULT, MAX_TURNS_RESULT})
 LOCAL_ORIGIN_TOOL = "local"
@@ -104,7 +107,7 @@ class SessionClient(Protocol):
     async def get_mcp_status(self) -> Any: ...
     async def toggle_mcp_server(self, server_name: str, enabled: bool) -> None: ...
     async def get_context_usage(self) -> Any: ...
-    async def query(self, prompt: str) -> None: ...
+    async def query(self, prompt: str | AsyncIterator[dict[str, Any]]) -> None: ...
     def receive_response(self) -> AsyncIterator[Message]: ...
 
 
@@ -189,6 +192,11 @@ def context_tokens_of(usage: dict[str, Any] | None) -> int | None:
     return sum(int(usage.get(key) or 0) for key in USAGE_CONTEXT_KEYS)
 
 
+async def plain_text_message(prompt: str) -> AsyncIterator[dict[str, Any]]:
+    """A prompt holds text nobody typed here, so Claude Code takes it as plain text."""
+    yield {"type": "user", "message": {"role": "user", "content": prompt}, "parent_tool_use_id": None, "client_composed": True}
+
+
 def build_options(
     settings: RunSettings, hooks: dict[str, list[HookMatcher]], other_servers: Iterable[str] = ()
 ) -> ClaudeAgentOptions:
@@ -205,6 +213,7 @@ def build_options(
         max_turns=MAX_TURNS_PER_MESSAGE,
         cwd=str(settings.source_dir),
         setting_sources=[],
+        settings=NO_AUTO_MEMORY,
         env=child_env,
         hooks=hooks,
     )
@@ -285,6 +294,8 @@ class IntakeSession:
         (self.source_dir / "raw").mkdir(parents=True, exist_ok=True)
         try:
             self.copy_local_files()
+            if project := PROFILES.project_settings(Path.home()):  # without a project file, the caller's profile stays
+                project.use_first_profile(Path.home())
             statuses = await self.await_source_server()
             other_servers = sorted(name for name in statuses if name != self.profile.server_name)
             self.log["servers_denied_by_glob"] = other_servers
@@ -455,7 +466,8 @@ class IntakeSession:
         outcome = ExchangeOutcome()
         text_parts: list[str] = []
         api_turn_keys: set[str] = set()
-        await client.query(prompt)
+        # /compact has to run as a command, so it alone goes unmarked, and every word of it is the script's own.
+        await client.query(prompt if kind == COMPACT_COMMAND else plain_text_message(prompt))
         async for message in client.receive_response():
             if isinstance(message, AssistantMessage):
                 # One API round trip streams one AssistantMessage per block, all with the same message_id.
@@ -718,7 +730,7 @@ class IntakeSession:
         checkpoint_number = len(self.log["checkpoints"]) + 1
         context_before = self.state.context_tokens
         checkpoint_path = await self.obtain_valid_checkpoint(client, checkpoint_number)
-        compact_prompt = compact_command(str(checkpoint_path), self.state.cursor)
+        compact_prompt = compact_command(str(checkpoint_path))
         compact_outcome = await self.exchange(client, compact_prompt, COMPACT_COMMAND, None)
         self.log["compactions"].append(
             {

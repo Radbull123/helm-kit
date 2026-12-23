@@ -12,7 +12,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from helm_kit.commands import InstallCommand, UpgradeCommand
+from helm_kit.commands import DEFAULT_PROFILE, InstallCommand, UpgradeCommand
 from helm_kit.commit_scan import CommitScan
 from helm_kit.harness_clone import HarnessClone, LocalChanges
 from helm_kit.install_record import InstallRecord, InstallRecordError
@@ -263,12 +263,14 @@ class Installer:
                 f"install failed: {undone.failure}",
                 *undone.closing(f"{project.root} is as it was before the install"),
             )
+        first_profile = project.settings.profiles[0]
+        # Claude Code on macOS keeps the login of a named folder apart, so the default one is not named.
+        start_command = "claude" if first_profile == DEFAULT_PROFILE else f"CLAUDE_CONFIG_DIR={first_profile} claude"
         return completed(
             f"installed {target.name} ({target.commit}) into {project.root}",
             *(existing_memory_notes if memory_existed else scan_notes),
             superpowers_install_line(project.settings.settings_path, project.settings.scope),
-            "start Helm under the profile: "
-            f"cd {project.root} && CLAUDE_CONFIG_DIR={project.settings.profiles[0]} claude",
+            f"start Helm under the profile: cd {project.root} && {start_command}",
             *host_notes,
             *project.wiring.cannot_load_notes(project.record),
         )

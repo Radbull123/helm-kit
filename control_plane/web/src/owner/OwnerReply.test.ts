@@ -15,7 +15,7 @@ import type { PagePlace } from './ownerOrigin';
 import { NO_ANSWER_HEADING } from './ownerSentences';
 import OwnerReply from './OwnerReply.vue';
 import {
-  buttonNamed, CSRF, heldInTheBrowser, heldReply, LOCKED, LOOPBACK_PLACE, NO_ANSWER, NOT_FOUND, ok, OWNER_PLACE, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED,
+  buttonNamed, CSRF, heldInTheBrowser, heldReply, LOCKED, LOOPBACK_PLACE, NO_ANSWER, NOT_FOUND, ok, OWNER_PLACE, press, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED,
   WRITES_OFF, WRITES_ON, type ScriptedReply,
 } from './screenRuns';
 
@@ -469,4 +469,88 @@ test('waitingScreen__when_the_address_changes_after_a_reply_was_sent__then_the_n
 
   await vi.waitFor(() => expect(page.find(paneOf(OTHER_QUESTION_ID)).exists()).toBe(true));
   expect(headings(page)).not.toContain('Written');
+});
+
+const NO = '✕ no, the answer is…';
+const NARROW = 'Narrow it…';
+
+async function openCompactForm(previewAnswer: ScriptedReply = PREVIEWED, writeAnswer: ScriptedReply = WRITTEN) {
+  const scripted = replies(previewAnswer, writeAnswer);
+  const sent = scriptApi(scripted);
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const form = mount(OwnerReply, { props: { ...FORM_PROPS, compact: true }, global });
+  await vi.waitFor(() => buttonNamed(form, NO));
+  return { form, sent, scripted };
+}
+
+test.each([[NO, 'no'], [NARROW, 'clarify']])('ownerReply__when_the_words_for_%s_are_blank__then_nothing_is_previewed_until_some_are_typed', async (button, verdict) => {
+  const { form, sent } = await openCompactForm();
+  await press(form, button);
+
+  await form.get('textarea').setValue('  \n ');
+  await press(form, 'Preview');
+  await form.get('textarea').setValue(WORDS);
+  await press(form, 'Preview');
+
+  expect(sentTo(sent, PREVIEWS)).toEqual([{ kind: 'verdict', decision_id: DECISION_ID, verdict, rec_tag: SHOWN_TAG, words: WORDS, csrf: CSRF }]);
+});
+
+test.each<[string, readonly string[]]>([
+  ['its button is pressed again', [NO]],
+  ['the owner steps back from the confirm', ['Preview', 'Back']],
+])('ownerReply__when_the_compact_words_box_closes_because_%s__then_it_opens_again_with_the_same_words', async (_case, closing) => {
+  const { form } = await openCompactForm();
+  await press(form, NO);
+  await form.get('textarea').setValue(WORDS);
+
+  await press(form, ...closing);
+  expect(form.find('textarea').exists()).toBe(false);
+  await press(form, NARROW);
+
+  expect(form.get('textarea').element.value).toBe(WORDS);
+});
+
+test.each<[string, ScriptedReply, ScriptedReply, readonly string[], string, readonly string[], readonly string[]]>([
+  ['written', PREVIEWED, WRITTEN, ['Write it'], 'Helm will post', [], ['written']],
+  ['refused at its preview', refusedFor(409, 'cli', CHANGED), WRITTEN, [], `${CHANGED} Nothing was written.`, ['✓ ok', NO, NARROW, 'Preview'], []],
+  ['stopped part-way', PREVIEWED, ok(cliResult({ status: 'stopped' })), ['Write it'], 'Stopped part-way', [], ['unanswered']],
+  ['given no answer', PREVIEWED, NO_ANSWER, ['Write it'], NO_ANSWER_HEADING, [], ['unanswered']],
+])('ownerReply__when_a_compact_verdict_is_%s__then_the_form_and_its_page_are_told_so', async (_case, previewed, answer, writes, says, buttonsLeft, told) => {
+  const { form } = await openCompactForm(previewed, answer);
+  await press(form, NO);
+  await form.get('textarea').setValue(WORDS);
+
+  await press(form, 'Preview', ...writes);
+
+  expect(form.text()).toContain(says);
+  expect([form.findAll('button').map((button) => button.text()), ['written', 'unanswered'].filter((name) => form.emitted(name))]).toEqual([buttonsLeft, told]);
+});
+
+test.each<[string, ScriptedReply, ScriptedReply, readonly string[], readonly string[]]>([
+  ['its preview', refusedFor(409, 'cli', CHANGED), WRITTEN, ['Preview'], ['Preview']],
+  ['its write', PREVIEWED, refusedFor(409, 'cli', CHANGED), ['Preview', 'Write it'], ['Preview again', NO, 'Preview']],
+])('ownerReply__when_%s_is_refused_because_the_text_changed__then_the_next_preview_binds_to_the_new_text_with_the_same_words', async (_case, previewed, answer, refused, again) => {
+  const { form, sent, scripted } = await openCompactForm(previewed, answer);
+  await press(form, NO);
+  await form.get('textarea').setValue(WORDS);
+  scripted[TARGET_READ] = ok({ ...(TARGET.body as ReplyTargetReply), rec_tag: 'rec:98fc9c07' });
+
+  await press(form, ...refused, ...again);
+
+  expect(sentTo(sent, PREVIEWS)).toMatchObject([{ rec_tag: SHOWN_TAG }, { rec_tag: 'rec:98fc9c07', words: WORDS }]);
+});
+
+test.each([['a record page', false, 'Confirm'], ['a digest card', true, '✓ ok']])(
+  'ownerReply__when_a_preview_on_%s_is_refused_and_its_record_is_then_not_found__then_the_reason_stays_without_the_form', async (_case, compact, approve) => {
+  const scripted = replies(refusedFor(409, 'cli', CHANGED), WRITTEN);
+  scriptApi(scripted);
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const form = mount(OwnerReply, { props: { ...FORM_PROPS, compact }, global });
+  await vi.waitFor(() => buttonNamed(form, approve));
+  scripted[TARGET_READ] = NOT_FOUND;
+
+  await press(form, approve);
+
+  await vi.waitFor(() => expect(form.findAll('button')).toHaveLength(0));
+  expect(form.text()).toBe(`${CHANGED} Nothing was written.`);
 });

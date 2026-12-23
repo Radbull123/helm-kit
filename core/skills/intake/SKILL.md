@@ -14,12 +14,12 @@ Intake ships no source of its own. **Read `profile.md` (beside this file) for th
 `I=<project>/harness/core/skills/intake/bin/intake` · `H=<project>/harness/bin/harness` · `MI=<project>/harness/core/skills/meeting-intake/scripts/meeting_intake.py` · `OUT=<project>/tmp/intake/<YYYY-MM-DD>-<slug>`
 
 ## Before you run
-- Check usage (`get_usage`). The runs draw on the plan's usage limits.
+- Check usage (`get_usage`). The runs draw on the plan's usage limits. When your session is on another profile, `get_usage` does not show this run's limits; check them in a session on the first profile.
   > *Profile section **Values** adds a ceiling (`usage_ceiling`): no run starts above it. Without one, the plan's own limits are the only ceiling.*
 - Pick the mode. A routine run uses `--since last` (below). A one-off look at named days uses `--from/--to`, and there `--brief "<what to look for>"` narrows the parse (`--all` takes everything); prefer a brief, it is cheaper and gives fewer noise rows.
 - Scope: a source limited to some channels, mailboxes or labels says so itself (`scope`, see Sources). The agent is told to search only there, and the script drops rows from anywhere else even if the agent strays.
 - A source with recordings needs ffmpeg (`brew install ffmpeg`), and speech-to-text for a recording with no captions of its own needs the `media` dependency group: `uv sync --group media --directory <project>/harness/core/skills/intake`. A run refuses before any work, naming the fix, when one is missing.
-- Run on the claude.ai plan /login credential only. The script refuses to start if `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, a cloud-provider flag or `ANTHROPIC_PROFILE` is set. Those credentials drop the connectors, and on them a mod's approval can override the deny rules that keep the agent read-only.
+- Run on the claude.ai plan /login credential only. It is the login of the project's first Claude profile (`profiles[0]` in `.harness/project.json`), not of your session: its connectors and its usage limits are the ones that count. A connector that is `absent` may mean that profile is not logged in: `env -u CLAUDE_CONFIG_DIR claude auth login` for `~/.claude`, `CLAUDE_CONFIG_DIR=<folder> claude auth login` for any other folder. The script refuses to start if `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, a cloud-provider flag or `ANTHROPIC_PROFILE` is set. Those credentials drop the connectors, and on them a mod's approval can override the deny rules that keep the agent read-only.
 
 ## Routine run: since the last fetch
 Every configured source, each from its own last cursor to now, as background Bash:
@@ -124,7 +124,7 @@ A run takes the files whose modification time falls in its window (`--since last
 - Ask the agent to send, draft, reply, label, react or post: its tool lists are read-only and the guard denies the rest.
 - Copy raw email or chat text, or an attachment, into the memory.
 - Open a file in `attachments/` without need: it is untrusted. Read the copy in `<project>/artifacts/` only when the routing needs its content.
-- Keep run folders forever: they hold personal data, recordings and their transcripts included. Delete a run folder once its items are routed.
+- Keep run folders forever: they hold personal data, recordings and their transcripts included. Delete a run folder once its items are routed. The agent's own session transcript and the large results saved beside it, under the first Claude profile's `projects/`, hold what it read too, and stay when the folder is deleted.
 
 <profile override_path="profile.md">
 This skill states the defaults. That file, if it exists, inherits them and may replace any of
