@@ -46,12 +46,16 @@ from harness_core.text import as_list, refuse
 
 STANDARD_FILE_NAME = "STANDARD.md"
 UNKNOWN_STANDARD_LABEL = f"STANDARD version unknown: no schema_version MAJOR.MINOR could be read from {MEMORY_FOLDER_NAME}/{STANDARD_FILE_NAME}"
+# The STANDARD version whose migration retired the old forms; the version a memory follows now is Memory.standard_label's.
+MIGRATION_STANDARD_VERSION = "1.0"
 LOCK_FILE_NAME = ".lock"
+ROADMAP_FILE_NAME = "roadmap.json"
 # People's decisions first, then the agent desks (STANDARD §6.1 INDEX order).
 DECISION_PREFIX_ORDER = ("D-T", "D-P", "D-CTO", "D-CEO")
 RECORD_NUMBER_WIDTH = 4
 DECISION_ID_PATTERN = re.compile(r"(D-(?:T|P|CTO|CEO))-([0-9]+)")
 ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
+QUESTION_ID_PATTERN = re.compile(r"Q-([a-z0-9][a-z0-9-]*)-([0-9]+)")
 # Fixture records own these numbers for every id kind: the CLI never assigns one, and doctor flags any it finds.
 FIXTURE_NUMBERS = range(9000, 10000)
 PROPOSED_FIELD = "proposed_acceptance"

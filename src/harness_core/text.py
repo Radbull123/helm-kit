@@ -18,6 +18,7 @@ LETTER_OR_DIGIT = re.compile(r"[^\W_]")
 SENTENCE_RULE = "a sentence ends at . ! or ? before a space"
 CUT_MARK = "…"
 END_MARKS = (".", "!", "?")
+UNESCAPED_PIPE_PATTERN = re.compile(r"(?<!\\)\|")
 
 
 class ShortTextRule(BaseModel):
