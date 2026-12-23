@@ -68,7 +68,7 @@ def test_digest_screen__when_the_owner_presses_each_verdict_button__then_memory_
         if words:
             card.get_by_role("textbox").fill(words)
             card.get_by_role("button", name="Preview").click()
-        card.get_by_role("button", name="Write it").click(timeout=WAIT_MS)
+        card.get_by_role("button", name="Record it").click(timeout=WAIT_MS)
         expect(card).to_have_count(0, timeout=WAIT_MS)
 
     log = ToolRunner(git_environ).run(["git", "-C", str(project / MEMORY_FOLDER), "log", "--format=%B"]).stdout

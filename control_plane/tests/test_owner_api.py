@@ -673,6 +673,18 @@ def test_write__when_its_confirm_does_not_match_its_preview__then_nothing_runs(o
     assert (reply.status_code, reply.json().get("reason"), runner.writes()) == (403, "confirm", [])
 
 
+def test_preview__when_the_cli_refuses_it__then_the_next_read_shows_memory_as_the_cli_read_it(owner_project, owner_key_set):
+    decision = owner_project.memory_dir / "decisions" / f"{VERDICT_ON}.md"
+    client = owner_client(owner_app(owner_project, runner=ScriptedRunner(previewed=CHANGED), refresh_seconds=NEVER_DUE_SECONDS))
+    login = log_in(client, time.time())
+    before = client.get(f"/api/decisions/{VERDICT_ON}").json()["status"]
+    decision.write_text(decision.read_text().replace("status: pending-review", "status: active"))
+
+    post_form(client, PREVIEWS, verdict_fields(login.csrf), login.headers())
+
+    assert (before, client.get(f"/api/decisions/{VERDICT_ON}").json()["status"]) == ("pending-review", "active")
+
+
 @pytest.mark.parametrize("cli_answer", [WRITTEN, CHANGED], ids=["written", "refused because the record changed"])
 def test_write__when_the_cli_answered__then_the_next_read_shows_memory_as_the_cli_left_it(owner_project, owner_key_set, cli_answer):
     decision = owner_project.memory_dir / "decisions" / f"{VERDICT_ON}.md"

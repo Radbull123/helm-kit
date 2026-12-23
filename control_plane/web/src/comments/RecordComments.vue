@@ -2,7 +2,7 @@
 // The last part of a record's page: its history, oldest first, with the older entries a press away, and the owner's field for a comment.
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { computed, inject, ref } from 'vue';
-import { comment, formFits, newTurnId, type OwnerComment } from '../api/owner';
+import { formFits, newTurnId, postChange, type OwnerComment } from '../api/owner';
 import { threadKey, type RecordReply } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS, HEADING_COUNT_LOOK, ROW_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
@@ -38,7 +38,7 @@ const tooLong = computed(() => canWrite.value && !formFits({ ...draft.value, csr
 const { mutate: send, isPending: sending, data: outcome } = useMutation({
   mutationFn: (words: OwnerComment) => {
     turnIds.set(words.text, words.turn_id);
-    return comment(words, session.value?.csrf ?? '');
+    return postChange(words, session.value?.csrf ?? '');
   },
   onSuccess: (reply, words) => {
     if (!reply.ok) noteRefusal(reply.problem);
@@ -49,7 +49,7 @@ const { mutate: send, isPending: sending, data: outcome } = useMutation({
   },
   onSettled: () => queryClient.invalidateQueries({ queryKey: threadKey(collection, props.record.id) }),
 });
-// Unlocking or reloading, which the refusal's own sentence asks for, is no longer needed, and a reload would drop the words.
+// Unlocking, which the refusal's own sentence asks for, is no longer needed, and a reload would drop the words.
 const loginRenewed = computed(() => canWrite.value && outcome.value?.ok === false && saysLoginGone(outcome.value.problem));
 // A written outcome speaks of words that left the field: under new ones it would read as theirs.
 const writtenUnderNewWords = computed(() => typed.value !== '' && outcome.value !== undefined && writeOutcome(outcome.value) === 'written');

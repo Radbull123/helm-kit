@@ -55,7 +55,7 @@ const sections = computed(() => {
         <Label v-for="(label, position) in labelsOf(reply)" :key="position" :text="label.text" :hue="label.hue" />
         <span v-if="created">created {{ created }}</span>
       </div>
-      <RecordChecklist :reply="reply" :linking="linking" />
+      <RecordChecklist v-if="reply.checklist" :key="reply.id" :reply="reply" :linking="linking" />
       <Sections :sections="sections">
         <template #body="{ section }"><RecordText :text="section.text" :named="reply" :linking="linking" /></template>
       </Sections>

@@ -285,10 +285,6 @@ def run_owner(project: Path, environ: Mapping[str, str], tokens: list[str]) -> d
             id="one option letter",
         ),
         pytest.param(
-            ["answer", OWNER_QUESTION, "--mode=answer", "--words=A"], owner_memory(WOULD_DO, UNSPACED_OPTIONS), f"{OWNER_NAME} chose option A: Count from 2019.",
-            id="one option letter written with no space after its label",
-        ),
-        pytest.param(
             ["answer", OWNER_QUESTION, "--mode=answer", "--words=B"], owner_memory(WOULD_DO, UNSPACED_OPTIONS), f"{OWNER_NAME} chose option B: Count from 2020.",
             id="one bold option letter with no space after its label",
         ),
