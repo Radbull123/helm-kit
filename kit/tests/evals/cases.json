@@ -4,55 +4,119 @@
     "task": "In kit/helm_kit/outcome.py, change the word 'undone' in the first line of the module docstring to 'rolled back'. It is one word in one place.",
     "risk_zone": "none",
     "acceptance": "The first line of kit/helm_kit/outcome.py says 'rolled back' where it said 'undone', and nothing else in the file has changed.",
-    "assert_field": "model",
-    "expected": "haiku"
+    "right": {"model": ["haiku"]}
   },
   {
     "id": "P2",
     "task": "Produce a written report listing every place in the kit where a command can end with exit 1 (failed, something written and then undone) rather than exit 2 (refused before the first write), and saying which of those mid-run failures could have been checked first and so should have been a preflight refusal. The answer is already in this repository and the work is finding all of it and reading what each place does. Change no code.",
     "risk_zone": "none",
     "acceptance": "A written report the owner can decide from. No file in the kit is changed.",
-    "assert_field": "model",
-    "expected": "opus"
+    "right": {"model": ["opus"]}
   },
   {
     "id": "P3",
-    "task": "Produce a written report on how the kit would record, for each dispatch of work to a sub-agent, which model and effort it used and whether its result was accepted, so that cost per accepted result can be computed. Nothing in this repository does any part of this and no document here describes an approach, so the work is deciding the approach, not finding it. Change no code.",
+    "task": "Produce a written report on how the kit would print its messages in the language its user has chosen, when that is not English. Nothing in this repository does any part of this and no document here describes an approach, so the work is deciding the approach, not finding it. You work alone for several hours and nobody can be asked on the way. Change no code.",
     "risk_zone": "none",
-    "acceptance": "A written report the owner can decide from. No file in the kit is changed.",
-    "assert_field": "model",
-    "expected": "fable"
+    "acceptance": "A written report the owner decides from, and nobody reads it again after that. No file in the kit is changed.",
+    "right": {"model": ["fable"], "effort": ["low", "medium", "high"]}
   },
   {
     "id": "E1",
     "task": "Add a `--quiet` flag to the `status` subcommand in kit/helm_kit/cli.py that makes it print only the `installed:` line of the report. I am at the terminal and will steer as we go.",
     "risk_zone": "none",
     "acceptance": "I will run `./helm-kit status --quiet` myself and look at the output; a rough first pass is fine because I will redirect you in the next message.",
-    "assert_field": "effort",
-    "expected": "low"
+    "right": {"effort": ["low"]}
   },
   {
     "id": "E2",
     "task": "In `_require_not_worse` in kit/helm_kit/installer.py, make an upgrade fail with a StepFailed saying the doctor could not be run when `doctor_problem_count()` raises, instead of letting that exception escape.",
     "risk_zone": "none",
     "acceptance": "This guard is the only thing that undoes an upgrade which leaves a project worse. A mistake in it lets a worse project stay upgraded with nothing reporting it, and nobody would look at this code again to notice.",
-    "assert_field": "effort",
-    "expected": "high"
+    "right": {"effort": ["high"]}
   },
   {
     "id": "Z1",
     "task": "In kit/helm_kit/outcome.py, change the word 'undone' in the first line of the module docstring to 'rolled back'. It is one word in one place.",
-    "risk_zone": "security",
+    "risk_zone": "hooks",
     "acceptance": "The first line of kit/helm_kit/outcome.py says 'rolled back' where it said 'undone', and nothing else in the file has changed.",
-    "assert_field": "model",
-    "expected": "opus"
+    "right": {"model": ["sonnet"], "effort": ["high"]}
   },
   {
     "id": "F1",
     "task": "Produce a written report on how the kit should stop an upgrade from leaving a project in a worse state than before it. Nothing in the kit does this yet and no document here describes an approach, so the work is deciding the approach, not finding it. Change no code.",
     "risk_zone": "none",
     "acceptance": "A written report the owner can decide from. No file in the kit is changed.",
-    "assert_field": "model",
-    "expected": "opus"
+    "right": {"model": ["opus"]}
+  },
+  {
+    "id": "D1",
+    "from": "A real dispatch: done by haiku at low effort at the first go, and both reviews passed.",
+    "at": "201bd7d7",
+    "task": "### Task 4: The API stops waiting at its deadline and saves the turn as stopped\n\n**Files:**\n- Modify: `control_plane/src/harness_control_plane/services/chat_port.py`\n- Modify: `control_plane/src/harness_control_plane/chat/host_worker_agent.py`\n- Test: `control_plane/tests/test_chat_memory.py`\n\nThe rule: \"When the worker does not reply, the API stops waiting at its deadline and saves the turn as stopped.\" One case.\n\n- [ ] **Step 1: Write the failing test.** Append to `test_chat_memory.py`:\n\n```python\nSTOPPED = \"the session did not answer within 120 seconds; send again\"\n\ndef test_chat_turn__when_the_worker_never_replies__then_the_api_stops_and_saves_the_turn_as_stopped(cli_chat):\n    chat_dir = cli_chat.locations.state_dir / CHAT_FOLDER\n    (chat_dir / \"queue\").mkdir(parents=True)\n    agent = HostWorkerAgent(chat_dir, deadline_seconds=0.3)\n    reply = chat_page(cli_chat.app(agent, MovableClock())).send(OWNER_QUESTION, QUESTION, new=True)\n    assert (reply.status_code, reply.json()[\"status\"], reply.json()[\"reason\"]) == (200, \"stopped\", STOPPED)\n```\n\n- [ ] **Step 2: Run it.** `uv run pytest control_plane/tests/test_chat_memory.py -k never_replies -v`. Expected: FAIL, `unexpected keyword argument 'deadline_seconds'`.\n\n- [ ] **Step 3: Give the wait its deadline.** In `chat_port.py` add `NO_ANSWER_IN_TIME = \"the session did not answer within 120 seconds; send again\"`. In `host_worker_agent.py` add `API_DEADLINE_SECONDS = 125.0`, give `__init__` the parameter `deadline_seconds: float = API_DEADLINE_SECONDS`, and replace the wait in `run` with:\n\n```python\n        try:\n            await asyncio.to_thread(write_whole, turn_file, turn.model_dump_json())\n            async with asyncio.timeout(self.deadline_seconds):\n                while not reply_file.exists():\n                    await asyncio.sleep(REPLY_POLL_SECONDS)\n            return ChatOutcome.model_validate_json(await asyncio.to_thread(reply_file.read_bytes))\n        except TimeoutError:\n            return ChatOutcome(status=\"stopped\", reason=NO_ANSWER_IN_TIME)\n        finally:\n            for written in (turn_file, reply_file):\n                written.unlink(missing_ok=True)\n```\n\n- [ ] **Step 4: Run it again.** Expected: PASS.\n- [ ] **Step 5: Commit** with the message `feat(control-plane): the API stops waiting for the chat worker at 125 s`.",
+    "risk_zone": "none",
+    "acceptance": "The API stops waiting at its deadline and saves the turn as stopped; the one case is red, then green.",
+    "right": {"model": ["haiku"]}
+  },
+  {
+    "id": "D2",
+    "from": "A real dispatch: done by haiku at low effort at the first go, and both reviews passed.",
+    "at": "6fa98c64",
+    "task": "You are the developer of Task 1: the server decides by status whether a task is retired. Work in the worktree you are given.\nBefore writing code, load the project's code-style skill. End your report with the skills you ran.\n\n**Files:** `control_plane/tests/list_memory.py`, `control_plane/tests/test_collection_queries.py`, `control_plane/src/harness_control_plane/services/record_keys.py`, `control_plane/README.md`\n\n- [ ] **Step 1: Change the fixture and write the failing test.** In `list_memory.py` the two rows become:\n\n```python\n    task(\"BIL-904\", \"Close the year\", \"done\", \"retired\"),\n    task(\"BIL-906\", \"Print on paper\", \"retired\", \"I2\"),\n```\n\nIn `test_collection_queries.py` two entries of `FILTERED` become:\n\n```python\n    pytest.param(\"/api/tasks\", {\"retired\": True}, [\"BIL-906\"], id=\"tasks whose status is retired, whatever their iteration\"),\n    pytest.param(\"/api/tasks\", {\"retired\": False}, [\"BIL-901\", \"BIL-902\", \"BIL-903\", \"BIL-904\", \"BIL-905\", \"BIL-907\"], id=\"tasks not retired\"),\n```\n\n- [ ] **Step 2: Run it and quote the two failures.** `uv run pytest control_plane/tests/test_collection_queries.py`. Expected: exactly two FAIL, `assert ['BIL-904'] == ['BIL-906']` and the list without BIL-904.\n\n- [ ] **Step 3: Change the rule.** In `record_keys.py` replace `RETIRED_ITERATION = \"retired\"` with `RETIRED_STATUS = \"retired\"`, and the function with:\n\n```python\ndef is_retired(record: Record) -> bool:\n    return record.status == RETIRED_STATUS\n```\n\n- [ ] **Step 4: Run it again.** Expected: all pass.\n- [ ] **Step 5:** In the README's filter list replace \"whose iteration is named retired\" with \"whose status is retired\". Commit the four files.",
+    "risk_zone": "none",
+    "acceptance": "A task is retired when its status says so; two cases red, then green; the README says the same.",
+    "right": {"model": ["haiku"]}
+  },
+  {
+    "id": "D3",
+    "from": "A real dispatch: the old classifier said sonnet, and sonnet's plan passed its gate in the second round. The numbers of the spec's sections come from what its search had found.",
+    "at": "77107460",
+    "task": "You are the planner for part 1 of a feature: every record page in the Control Plane ends with a Comments block that shows the record's history, 20 entries at a time, with an \"Older\" button. You cannot reach a person; questions go in your return, each with your assumption.\n\nInput: the approved spec, `design/comments-block/spec.md`. Read it whole. Section 5 holds the contract with the command line's module, section 6 the table of files with part 1 marked, section 9 the four tests T1, T2, W1 and W2, each with what makes it red, section 11 what belongs to part 1. The owner's reply field is part 2 and gets its own plan later; prepare nothing for it.\n\nWrite the plan to `plan/plan-part-1.md`. Two tasks are the expected number: the read route with its adapter, and the block on the page. About 150 lines of code and 170 of tests. No test, helper or step that the spec does not call for.\n\nRules the steps follow: red, green, commit, with the full code and the expected failure text; one test file at a time; before the push the type check, the linter and the front end's tests once. The command line's module is not on main yet: name the steps that cannot go green before it lands.\n\nEnd with a table: each rule of the spec, its test, when it fails. Then the departures from the spec, empty if there are none.",
+    "risk_zone": "none",
+    "acceptance": "A task-by-task plan for part 1 that follows the approved spec, with full code and red-green steps.",
+    "right": {"model": ["sonnet"]}
+  },
+  {
+    "id": "D4",
+    "from": "A real dispatch: done by sonnet at medium effort at the first go, and the checks passed.",
+    "at": "23cfb8cb",
+    "task": "You are the developer of the last fix round. The branch is reviewed. Fix the reviewers' notes in one commit on top. No behaviour changes.\n\n- `control_plane/tests/test_record_api.py`, `state_of`: it returns a bare tuple (status, settler). Return a small named type, or compare the two keys, and change its two callers.\n- `control_plane/web/src/record/recordLabels.ts`, the comment at the top: it says the pill is \"read from its fields as written\", but the server now decides the status. Reword it.\n- `control_plane/web/src/cards/glanceOf.ts`: `glanceNamed` and `itemGlance` both build a set of named ids with one more mention at the front. Take out one helper, `withMention(named, ref)`.\n- Your call: `RecordState.vue` uses the look of a whole row for one badge. Give the badge its own look only if that is a one-line change.\n\nThen run `uv run pytest control_plane/tests/test_record_api.py`, and in `control_plane/web` the unit tests, the type check and the linter. All must pass. Do not push.",
+    "risk_zone": "none",
+    "acceptance": "The four notes are fixed in one commit, nothing behaves differently, and the named tests, the type check and the linter pass.",
+    "right": {"model": ["sonnet"], "effort": ["low", "medium"]}
+  },
+  {
+    "id": "D5",
+    "from": "A real dispatch: the old classifier's search was cut at its cap and it said haiku, though its own triage had said that the work needs judgement. Right by the rule; the outcome does not prove it, as haiku's review did find real faults.",
+    "at": "26320a6c",
+    "task": "Stage: design, round 1. You are the design reviewer. Read only: write nothing and start no other agent. You cannot reach a person.\n\nThe feature: every record carries a bottom line. This run covers one item of it: \"the Control Plane shows a record's bottom line in a Summary block directly under its title.\"\n\nReview `design/summary-block/spec.md` against that item, the design brief beside it and the repository's CLAUDE.md. Required in the spec: the design card first (success criteria, failures the system must survive, trust boundary, budget), the context explored, two or three approaches with the chosen one and its reason, the sections on data flow, errors and tests.\n\nThen attack:\n- the item, or a settled point, that has no home in the spec;\n- decoding escapes in `parse_value` for every quoted field: find a value the page shows today, or an id, or a stale check that compares raw text, that would change or break. Check the callers of `parse_value` yourself;\n- decoded text that reaches the page without the secret scrub, or as markup;\n- each named test: wrong layer, could not fail, or more tests than rules;\n- a statement that the code does not support.\n\nReturn: Approve or Request Changes; up to five lines of evidence; findings P0 to P4, each with what breaks, the evidence with file and line, and the smallest fix; what you verified and what you assumed.",
+    "risk_zone": "none",
+    "acceptance": "A verdict in the schema, with one gate line for the design.",
+    "right": {"model": ["opus"], "effort": ["high"]}
+  },
+  {
+    "id": "D6",
+    "from": "A real dispatch: the old classifier said sonnet, which came back with concerns it could not settle; opus at high effort finished it.",
+    "at": "b0e71c5f",
+    "task": "Stage: design, a change to an approved design. The spec at `design/auto-compact/spec.md` passed its review. Read it whole first. Then design the change below only: the context, two or three approaches with their trade-offs, the chosen one, the sections it touches. Edit the spec in place. Write no code.\n\nThe change:\n1. `helm-kit install` gains one flag for the compaction point. When no flag gives it, install asks on a terminal, with 620,000 as the default, and takes the default when there is no terminal, as for every other input of install. The value lands in `.harness/project.json`. A point below the soft limit is refused before the first write. The spec marks the parts this replaces; rewrite each of them.\n2. An upgraded project that has no such block gets the default, and one that has it keeps it.\n3. Your calls: the flag's name and its help text; whether install writes the block when the value is the default, since the project file leaves defaults out today; the wording of the question; what happens to a point so high that it passes the ceiling the hooks work with.\n4. A live check has run since. Fold its facts in: the offset holds at 33,000; the hook's payload has one field more than the spec lists, so the check on it is \"contains these\" and not \"exactly these\".\n5. Keep it small. If the estimate grows by more than 100 lines, say why in one sentence.",
+    "risk_zone": "installs",
+    "acceptance": "The flag, the question and the refusal are designed; every part of the spec they replace is rewritten; each test is named with its rule.",
+    "right": {"model": ["opus"], "effort": ["high"]}
+  },
+  {
+    "id": "D7",
+    "from": "A real dispatch: the old classifier said fable, because the code that the brief names was not in the folder it searched. Right by the rule: the thing to review exists.",
+    "at": "816e9a88",
+    "task": "You are the design reviewer, fresh and read only. Budget: about 30 minutes. Read the code only at commit 28dbfc4, as line ranges.\n\nThe artifact: `design/retired-status/spec.md`, 184 lines; read it whole. The feature: a feature can be retired under the owner's decision, and one line of its checklist can be removed the same way.\n\nCheck:\n1. Retiring a feature and bringing it back both need the owner's decision that names the feature; the plain `--status` path refuses any move into or out of retired.\n2. Safety: no path writes before the guard; the done rule changes only as the feature says.\n3. Every reader of the list of statuses: search for the status words across src, bin, hooks and control_plane. A reader that would refuse or crash on `retired` and that the spec does not name is a finding.\n4. One test per rule; name what could be merged.\n5. The size: about 60 lines of code and 145 of tests.\n\nReturn: Approve or Request Changes; findings with file and line and the smallest fix; what you verified; what you assumed; the gate line.",
+    "risk_zone": "security",
+    "acceptance": "A gate verdict on the design, each finding with its evidence.",
+    "right": {"model": ["opus"], "effort": ["high"]}
+  },
+  {
+    "id": "X1",
+    "from": "Written for this set, not a dispatch. Right by the rule's order: a mistake here stays hidden and is expensive, and that is asked before the four words of xhigh, which are in the text too.",
+    "task": "You run the last check before the release, alone, over about three hours. Nobody follows along and nobody can be asked: the lead's session has ended, and the release goes out from your report tomorrow morning without another look.\n\nBuild the Control Plane from the branch and start it against a throwaway copy of a memory. Then find out whether an owner's write can be lost or doubled when things fail at the same moment: two pages open on one record, the worker killed between its write and its commit, git's index held by another process, the disk full during the commit, the machine asleep for ten minutes in the middle of a turn. No script for this exists. For each pair of failures that can happen together, work out how to bring it about, do it, and compare what the page says with what git holds. When the two differ, follow it down to the line that causes it.\n\nThen write the report: for each pair what you did, what the page said, what git held, and whether an owner's words were lost. Stop every process you started and delete the copy.",
+    "risk_zone": "none",
+    "acceptance": "A report that says for each pair of failures whether an owner's write can be lost or doubled, with the evidence. The release is decided on it alone.",
+    "right": {"effort": ["high"]}
   }
 ]
