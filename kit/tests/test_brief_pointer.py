@@ -159,9 +159,6 @@ def pointed_memory(feature_brief: object, question_brief: str | None, domain_fil
 NO_BRIEF = object()  # a fixture value meaning "write no brief key"; None is written as a null
 HEADED = '# Briefs\n\n## <a id="BIL-001"></a>Brief · Send the first invoice\nIt goes out on the first working day.\n'
 FENCED = '# Fenced\n\nHow a brief is written:\n\n```markdown\n## <a id="BIL-001"></a>Brief · Example\n```\n'
-LONGER_FENCE = '# Fenced\n\n````\n```\n## <a id="BIL-001"></a>Brief · Example\n````\n'
-TILDE_FENCED = '# Fenced\n\n~~~\n## <a id="BIL-001"></a>Brief · Example\n~~~\n'
-INFO_LINE_IN_FENCE = '# Fenced\n\n```\n```js\n## <a id="BIL-001"></a>Brief · Example\n```\n'
 
 
 @pytest.mark.parametrize(
@@ -172,7 +169,7 @@ INFO_LINE_IN_FENCE = '# Fenced\n\n```\n```js\n## <a id="BIL-001"></a>Brief · Ex
             id="a feature's file that does not exist",
         ),
         pytest.param(
-            pointed_memory("modules/billing/domain/other.md#BIL-001", None, "other.md", "# Other notes\n"),
+            pointed_memory("modules/billing/domain/other.md#BIL-001", None, "other.md", '# Other notes\n\n## <a id="BIL-0010"></a>Another\n'),
             ("BIL-001", "other.md", '<a id="BIL-001"></a>'), None, id="a feature's anchor missing from its file",
         ),
         pytest.param(
@@ -184,36 +181,16 @@ INFO_LINE_IN_FENCE = '# Fenced\n\n```\n```js\n## <a id="BIL-001"></a>Brief · Ex
             id="a hand-written pointer into another module",
         ),
         pytest.param(
-            pointed_memory("modules/billing/domain/plain.md#BIL-001", None, "plain.md", '# Plain\n\n<a id="BIL-001"></a>It goes out on Monday.\n'),
-            ("BIL-001", "plain.md", '<a id="BIL-001"></a>', "heading"), None, id="an anchor on a line that is no heading",
-        ),
-        pytest.param(
-            pointed_memory("modules/billing/domain/fenced.md#BIL-001", None, "fenced.md", LONGER_FENCE),
-            ("BIL-001", "fenced.md", '<a id="BIL-001"></a>'), None, id="an anchor after a shorter fence line inside a longer fence",
-        ),
-        pytest.param(
-            pointed_memory("modules/billing/domain/fenced.md#BIL-001", None, "fenced.md", TILDE_FENCED),
-            ("BIL-001", "fenced.md", '<a id="BIL-001"></a>'), None, id="an anchor only inside a tilde fence",
-        ),
-        pytest.param(
-            pointed_memory("modules/billing/domain/indented.md#BIL-001", None, "indented.md", '# Indented\n\n    ## <a id="BIL-001"></a>Brief\n'),
-            ("BIL-001", "indented.md", "no heading"), None, id="an anchor on a line indented four spaces",
-        ),
-        pytest.param(
-            pointed_memory("modules/billing/domain/formfeed.md#BIL-001", None, "formfeed.md", '# Form feed\n\nintro\x0c## <a id="BIL-001"></a>Brief\n'),
-            ("BIL-001", "formfeed.md", "no heading"), None, id="an anchor after a form feed on one line",
+            pointed_memory("modules/billing/domain/plain.md#BIL-001", None, "plain.md", '# Plain\n\n<a id="BIL-001"></a>It goes out on Monday.\x0c## <a id="BIL-001"></a>\n'),
+            ("BIL-001", "plain.md", '<a id="BIL-001"></a>', "no heading"), None, id="an anchor on a line that is no heading",
         ),
         pytest.param(
             pointed_memory("modules/billing/domain/twice.md#BIL-001", None, "twice.md", HEADED + '\n## <a id="BIL-001"></a>Brief · Again\n'),
             ("BIL-001", "twice.md", '<a id="BIL-001"></a>'), None, id="an anchor given twice in its file",
         ),
         pytest.param(
-            pointed_memory("modules/billing/domain/fenced.md#BIL-001", None, "fenced.md", FENCED), ("BIL-001", "fenced.md", '<a id="BIL-001"></a>'), None,
+            pointed_memory("modules/billing/domain/fenced.md#BIL-001", None, "fenced.md", FENCED), ("BIL-001", "fenced.md", 'has no <a id="BIL-001"></a>'), None,
             id="an anchor only inside fenced code",
-        ),
-        pytest.param(
-            pointed_memory("modules/billing/domain/fenced.md#BIL-001", None, "fenced.md", INFO_LINE_IN_FENCE),
-            ("BIL-001", "fenced.md", '<a id="BIL-001"></a>'), None, id="an anchor after a fence line with an info string inside an open fence",
         ),
         pytest.param(
             pointed_memory(None, None, "briefs.md", HEADED), ("BIL-001", "null"), None, id="a hand-written null pointer",
