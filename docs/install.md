@@ -60,7 +60,7 @@ sequenceDiagram
     K->>P: harness/.venv — the Python packages
     K->>P: asks the project's own harness: any problems?
     K->>You: a line as each step ends, marked ✓, then "installed" and the tag
-    You->>C: cd your project && CLAUDE_CONFIG_DIR=… claude, the line install printed
+    You->>C: cd your project && claude, the line install printed
     C->>P: loads helm: skills and agents, runs the guard hooks
     Note over You,P: later — git pull in the clone, then helm-kit upgrade --project …
 ```
@@ -122,7 +122,7 @@ After the questions (on a terminal; see above), install prints one line per step
 installed v2026.11.16.1 (<commit>) into /Users/you/work/shop
 secret scan: every commit to /Users/you/work/shop/helm-memory runs gitleaks (/Users/you/work/shop/helm-memory/.git/hooks/pre-commit)
 superpowers@anthropic-plugin-directory is enabled in .claude/settings.local.json, but a settings entry never fetches a plugin; run it once in the project: claude plugin install superpowers@anthropic-plugin-directory --scope local
-start Helm under the profile: cd /Users/you/work/shop && CLAUDE_CONFIG_DIR=~/.claude claude
+start Helm under the profile: cd /Users/you/work/shop && claude
 ```
 
 The numbers and names are this run's. Each fact is what the step found or did, never a fixed text: `tools` lists the tools found on `PATH` (`gitleaks` is missing from the list on a run that does not need it and does not have it), `python3` with its version (the `python3` install checks, which uv may build `harness/.venv` from; the `harness` CLI never runs on it); `release` the tag cloned; `project file` the owner and profiles written; `memory` the folder created (with the modules seeded), or `kept as it was` for a memory that existed; `hooks` the hook groups recorded in the settings file, the ask rules the kit wrote there (a rule you already had is not counted) and, on the run that first writes the auto-compact unit, its numbers (that line is marked `!`), or `auto-compact is off` on the run that removes it; `skills` the profiles the plugin was registered in (they are used as `helm:<name>`, and the line names no count because the kit does not read Claude Code's manifests); `packages` the groups `uv sync` installed; `codex` (only with `--codex`) the files it wrote; `doctor` its problem count; `record` the tag recorded. The `superpowers@anthropic-plugin-directory` line names the one command to run once per project: three of Helm's agents use that plugin, and a settings entry does not fetch it.
@@ -258,7 +258,7 @@ If you gave install another Claude profile folder, put `CLAUDE_CONFIG_DIR=<that 
 
 In that session, run `/helm:helm-ritual`. Helm then asks to write its session id into `.harness/state/helm-session-id`; approve it. Until you do, the hooks do not take the session for Helm, and the role guard and the CLI refuse Helm's records. `/clear` gives the session a new id: after it, run `/helm:helm-ritual` and approve again. `--resume` and a compaction keep the id. Where Claude Code refuses the write instead of asking, as in `dontAsk` mode, type this in Helm's session instead, with your `state_dir` if `.harness/project.json` names one: `!mkdir -p ".harness/state" && echo "$CLAUDE_CODE_SESSION_ID" > ".harness/state/helm-session-id"`.
 
-Start a module lead the same way, with `--agent helm:lead`, and name the module in your first message. Each of the two agents pins the model `opus` (`--model` overrides it for one session), withholds `CronCreate`, `CronDelete`, `CronList` and `NotebookEdit`, and replaces Claude Code's default system prompt with a short text on its role, which points at its skill. Your `CLAUDE.md` and your MCP servers still load. A plain `claude` session that runs the skill still works, as Helm or as a lead.
+Start a module lead the same way, with `--agent helm:lead`, and name the module in your first message. Each of the two agents pins the model `opus` (`--model` overrides it for one session), keeps every tool, and replaces Claude Code's default system prompt with a short text on its role, which points at its skill. Your `CLAUDE.md` and your MCP servers still load. A plain `claude` session that runs the skill still works, as Helm or as a lead.
 
 Start the Control Plane with `harness web`: from anywhere inside the project when the kit's commands are installed (see "The `harness` command"), else `harness/bin/harness web` from the project folder. It needs Docker, runs the Control Plane in Docker compose in the foreground, and prints `Control Plane: http://127.0.0.1:<port>/`. The page's port is `HELM_WEB_PORT` and the API's `HELM_API_PORT`, 18766 and 18767 when they are unset, both published on 127.0.0.1 only. It reads this project's memory and settings from the project itself. Without an owner key in the project's `.env` it is read-only. How to add the key and unlock owner writes (`harness/bin/harness web unlock`, in a second terminal) is in `harness/control_plane/README.md`. `harness/.env.example` lists every environment variable the harness reads.
 

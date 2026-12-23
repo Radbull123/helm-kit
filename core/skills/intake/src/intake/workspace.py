@@ -30,4 +30,5 @@ def shown_with_tilde(path: Path, home: Path) -> str:
         return str(path)
 
 
-WORKSPACE_ROOT = load_project_profiles().project_locations(Path.home()).workspace_root
+PROFILES = load_project_profiles()
+WORKSPACE_ROOT = PROFILES.project_locations(Path.home()).workspace_root

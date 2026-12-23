@@ -6,6 +6,8 @@ from pathlib import Path
 from claude_agent_sdk import query
 from pydantic import BaseModel, ConfigDict
 
+from hooks.project_settings import find_project_file, settings_from_file
+
 from .call import Ask, TurnCapReached, research, triage
 from .resolve import route
 from .schema import Research, Task, Verdict
@@ -23,7 +25,11 @@ class Classification(BaseModel):
 
 def classify(task: Task, root: Path | None = None, ask: Ask = query) -> Classification:
     """Triage the brief; when the work needs judgement, search the project before deciding; then route in code."""
-    return asyncio.run(_classify(task, root or Path.cwd(), ask))
+    root, home = root or Path.cwd(), Path.home()
+    project_file = find_project_file(str(root), home)
+    if project_file:  # without one, the caller's profile stays
+        settings_from_file(project_file, home).use_first_profile(home)
+    return asyncio.run(_classify(task, root, ask))
 
 
 async def _classify(task: Task, root: Path, ask: Ask) -> Classification:

@@ -7,7 +7,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Protocol, Self
 
-from harness_control_plane.memory.created import FeatureDates
+from harness_control_plane.memory.created import FirstCommits
 from harness_control_plane.memory.loader import IndexLoader
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.offloop import run_locked
@@ -64,7 +64,7 @@ class CachedIndexReader:
     async def open(cls, settings: WebSettings, clock: Callable[[], float] = time.time, loader: Loader | None = None) -> Self:
         """The first read, in a worker thread; an error in it refuses the start."""
         chosen = loader if loader is not None else IndexLoader(settings.memory_root, IdVocabulary.from_settings(settings),
-                                                               FeatureDates(settings.git_timeout_seconds))
+                                                               FirstCommits(settings.git_timeout_seconds))
         return cls(chosen, settings.refresh_seconds, clock, await asyncio.to_thread(first_read, chosen))
 
     async def current(self) -> MemoryIndex:

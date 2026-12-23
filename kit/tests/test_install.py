@@ -954,13 +954,18 @@ def test_install__when_the_seed_standard_gives_no_version__then_modules_are_refu
 
 
 @pytest.mark.parametrize(
-    ("scope", "settings_path"), [("local", ".claude/settings.local.json"), ("project", ".claude/settings.json")]
+    ("scope", "settings_path", "profile", "start_command"),
+    [
+        ("local", ".claude/settings.local.json", "~/.claude-test", "CLAUDE_CONFIG_DIR=~/.claude-test claude"),
+        ("project", ".claude/settings.json", "~/.claude", "claude"),
+    ],
+    ids=["local scope, a profile of its own", "project scope, the default profile"],
 )
 def test_install__when_it_succeeds__then_its_result_names_what_it_did(
-    host_project, released_kit, install_environ, scope, settings_path
+    host_project, released_kit, install_environ, scope, settings_path, profile, start_command
 ):
     first_commit = commit_of(released_kit, install_environ, FIRST_RELEASE)
-    options = ("--profile", "~/.claude-test", "--owner", "human:anna", "--scope", scope)
+    options = ("--profile", profile, "--owner", "human:anna", "--scope", scope)
     outcome = install(host_project, install_environ, released_kit, *options)
     assert outcome.exit_code == 0, outcome.text
     lines = outcome.text.splitlines()
@@ -969,7 +974,7 @@ def test_install__when_it_succeeds__then_its_result_names_what_it_did(
         f"superpowers@anthropic-plugin-directory is enabled in {settings_path}, but a settings entry never fetches a "
         "plugin; run it once in the project: claude plugin install superpowers@anthropic-plugin-directory "
         f"--scope {scope}",
-        f"start Helm under the profile: cd {host_project} && CLAUDE_CONFIG_DIR=~/.claude-test claude",
+        f"start Helm under the profile: cd {host_project} && {start_command}",
     ]
     assert [line for line in expected_lines if line not in lines] == []
     # What these lines said moved onto the steps' own lines: the memory and the plugin each report it.

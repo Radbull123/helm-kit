@@ -8,6 +8,7 @@ const PROVENANCE = { source: 'chat 2026-03-01', recorded_by: 'claude-code' };
 const QUESTION_FIELDS = { place: 'processing', priority: 'P1', blocking: 'true', category: 'domain', from: 'lead', to: 'owner',
   feature: 'BIL-901', tags: ['numbering', 'invoices'], ...PROVENANCE };
 const ASKED = '2026-03-01T09:00:00Z';
+const REVISED = '2026-03-04T09:00:00Z';
 const QUESTION_ROWS: readonly FactRow[] = [
   { name: 'Where', text: 'claimed by Helm' }, { name: 'Blocks work', text: 'true' }, { name: 'Category', text: 'domain' },
   { name: 'From → to', text: 'lead → owner' }, { name: 'Task', text: 'BIL-901' }, { name: 'Tags', text: 'numbering, invoices' },
@@ -19,7 +20,7 @@ test.each<[string, RecordReply, readonly FactRow[]]>([
     legacy_ids: ['OLD-1'], ...PROVENANCE }),
   [{ name: 'Iteration', text: 'I1' }, { name: 'Iteration goal', text: 'Yearly numbers' }, { name: 'Review passed', text: 'false' },
     { name: 'Old ids', text: 'OLD-1' }]],
-  ['a question', reply('question', QUESTION_FIELDS, { recorded_at: ASKED }), QUESTION_ROWS],
+  ['a question', reply('question', QUESTION_FIELDS, { created_at: ASKED, recorded_at: REVISED }), QUESTION_ROWS],
   ['a decision', reply('decision', { decided_by: 'human:owner', category: 'domain', question: 'Q-billing-9001', precedents: [],
     supersedes: null, superseded_by: 'D-T-9002', ...PROVENANCE }, { recorded_at: '2026-03-02T10:15:00Z' }),
   [{ name: 'Decided by', text: 'human:owner' }, { name: 'Category', text: 'domain' }, { name: 'Question', text: 'Q-billing-9001' },
@@ -33,7 +34,7 @@ test.each<[string, RecordReply, readonly FactRow[]]>([
     { name: 'result', text: 'pass' }, { name: 'Recorded', text: '2026-03-03T08:00:00Z' }]],
   ['an action', reply('action', { id: 'A-billing-9001', kind: 'deploy', target: 'staging', status: 'succeeded', ...PROVENANCE }),
   [{ name: 'kind', text: 'deploy' }, { name: 'target', text: 'staging' }]],
-  ['a question with one empty value', reply('question', { ...QUESTION_FIELDS, category: '' }, { recorded_at: ASKED }),
+  ['a question with one empty value', reply('question', { ...QUESTION_FIELDS, category: '' }, { created_at: ASKED, recorded_at: REVISED }),
     QUESTION_ROWS.filter((row) => row.name !== 'Category')],
 ])('factsOf__when_the_record_is_%s__then_its_own_fields_show_under_main_s_labels_in_order', (_case, record, rows) => {
   expect(factsOf(record)).toEqual(rows);

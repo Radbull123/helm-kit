@@ -23,6 +23,7 @@ uv run --directory <helm root> python -m kit.classifier --root <project root>
 ```
 
 - `<helm root>` is three levels above this skill's base directory (`core/skills/ai-development-workflow/`).
+- Its model calls run on the project's first Claude profile, `profiles[0]` in the nearest `.harness/project.json` at or above `<project root>`, whatever profile this session has. With no project file they run on this session's profile. `Not logged in` on its stderr means that profile, not this session's. The person logs it in with `env -u CLAUDE_CONFIG_DIR claude auth login` when it is `~/.claude`, and with `CLAUDE_CONFIG_DIR=<folder> claude auth login` when it is any other folder.
 - `task` is the brief exactly as it will be pasted. `acceptance` is what makes this dispatch's work accepted: the feature's acceptance items for design, plan and the PR; the task's rules for an implement task; the gate a reviewer judges.
 - `risk_zone` is the zone the work touches: `security`, `irreversible-data`, `auth`, `guards`, `hooks`, `installs`, else `none`. A `<SENSITIVE_AREAS>` path is one of these; one that fits no named zone is `security`.
 - Pass the verdict's `model` and `effort` on the `Agent` call. Log both, and the classifier's stderr line (what it searched and found, that its search was cut short at the turn cap, or `none`), in run.md before dispatching.
