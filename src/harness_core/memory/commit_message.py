@@ -14,6 +14,7 @@ CHANNEL_TRAILER_KEY = "Channel"
 REC_TAG_TRAILER_KEY = "Rec-Tag"
 RECORD_TRAILER_KEY = "Record"
 STATUS_TRAILER_KEY = "Status"
+STATUS_MOVE = "{from_status} → {to_status}"
 
 
 def compose_commit_message(owner: str, record_label: str, summary: str, reason: str, trailers: list[str | None]) -> str:

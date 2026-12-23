@@ -123,6 +123,17 @@ def helm_session_file() -> Path | None:
     return PROJECT.state_dir / load_hook_module(SETTINGS_MODULE_FILE, SETTINGS_MODULE_NAME).HELM_SESSION_FILE_NAME
 
 
+def is_helm_session(session_id: str) -> bool:
+    """Whether this is the session whose full id the project's role file holds, the rule the hooks know Helm by."""
+    id_file = helm_session_file() if session_id else None
+    if id_file is None:
+        return False
+    try:
+        return id_file.read_text().strip() == session_id
+    except (OSError, ValueError):
+        return False
+
+
 def lead_session() -> str | None:
     """The id of the Claude session that runs this command when it is not Helm's; None for Helm and outside a Claude session."""
     session_id = os.environ.get(SESSION_ID_ENV, "")
