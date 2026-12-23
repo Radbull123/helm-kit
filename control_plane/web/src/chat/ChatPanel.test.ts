@@ -89,12 +89,12 @@ test.each<[string, string, string, string, string]>([
 test.each([[1, 'true'], [2, 'false']])('chatPanel__when_toggled_%i_times_and_the_page_reloads__then_it_opens_as_it_was_left', async (clicks, expanded) => {
   scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: LOCKED });
   const before = mount(ChatPanel, { global: (await screenSetup('/', OWNER_PLACE)).global });
-  for (let click = 0; click < clicks; click += 1) await before.get('aside > button').trigger('click');
+  for (let click = 0; click < clicks; click += 1) await before.get('header > button').trigger('click');
   before.unmount();
 
   const reloaded = mount(ChatPanel, { global: (await screenSetup('/', OWNER_PLACE)).global });
 
-  expect(reloaded.get('aside > button').attributes('aria-expanded')).toBe(expanded);
+  expect(reloaded.get('header > button').attributes('aria-expanded')).toBe(expanded);
 });
 
 test('chatPanel__when_the_browser_blocks_storage__then_the_panel_works_and_is_closed_until_pressed', async () => {
@@ -106,10 +106,10 @@ test('chatPanel__when_the_browser_blocks_storage__then_the_panel_works_and_is_cl
   scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: LOCKED });
 
   const panel = mount(ChatPanel, { global: (await screenSetup('/', OWNER_PLACE)).global });
-  const closedOnMount = panel.get('aside > button').attributes('aria-expanded');
-  await panel.get('aside > button').trigger('click');
+  const closedOnMount = panel.get('header > button').attributes('aria-expanded');
+  await panel.get('header > button').trigger('click');
 
-  expect([closedOnMount, panel.get('aside > button').attributes('aria-expanded')]).toEqual(['false', 'true']);
+  expect([closedOnMount, panel.get('header > button').attributes('aria-expanded')]).toEqual(['false', 'true']);
 });
 
 const CHAT_TURN = 'POST /api/owner/chat/{record_id}/turns';

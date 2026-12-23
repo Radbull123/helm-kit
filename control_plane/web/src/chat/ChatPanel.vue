@@ -22,6 +22,9 @@ const OPEN = 'open';
 const CLOSED = 'closed';
 const OPEN_LOOK = 'sticky top-0 flex h-screen w-[380px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-line bg-card p-3 text-[13px] text-ink';
 const CLOSED_LOOK = 'sticky top-0 shrink-0 border-l border-line p-1';
+// The head stays while the messages scroll under it; the negative top covers the panel's own padding.
+const HEAD_LOOK = 'flex flex-col gap-2';
+const OPEN_HEAD_LOOK = `${HEAD_LOOK} sticky -top-3 z-10 -mt-3 bg-card pt-3`;
 const TEXT_LOOK = 'whitespace-pre-wrap break-words';
 const AUTHOR_LABELS = { owner: 'You', session: 'The session' } as const satisfies Record<ChatMessage['author'], string>;
 const AUTHOR_LOOK = 'text-[12px] font-semibold text-muted';
@@ -139,12 +142,14 @@ async function send(): Promise<void> {
 
 <template>
   <aside aria-label="Chat" :class="open ? OPEN_LOOK : CLOSED_LOOK">
-    <button type="button" :class="QUIET_BUTTON_LOOK" :aria-expanded="open" @click="open = !open">{{ open ? 'Close chat' : 'Chat' }}</button>
+    <header :class="open ? OPEN_HEAD_LOOK : HEAD_LOOK">
+      <button type="button" :class="QUIET_BUTTON_LOOK" :aria-expanded="open" @click="open = !open">{{ open ? 'Close chat' : 'Chat' }}</button>
+      <p v-if="open && bound" :class="BOUND_ID_LOOK">{{ bound }}</p>
+    </header>
     <template v-if="open">
-      <p v-if="bound" :class="BOUND_ID_LOOK">{{ bound }}</p>
       <Note v-if="blocker">{{ blocker }}</Note>
       <template v-else-if="chat && !problem">
-        <article v-for="(message, position) in said" ref="messageElements" :key="position" class="scroll-mb-36">
+        <article v-for="(message, position) in said" ref="messageElements" :key="position" class="scroll-mt-20 scroll-mb-38">
           <p :class="AUTHOR_LOOK">{{ AUTHOR_LABELS[message.author] }}</p>
           <p :class="TEXT_LOOK">{{ message.text }}</p>
         </article>
