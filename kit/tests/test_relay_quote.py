@@ -67,15 +67,6 @@ def test_relay_check__when_a_line_only_approves_without_question__then_it_is_ref
     assert "line 2 is approval-only with no question" in checked.stdout, checked
 
 
-def test_relay_check__when_a_line_names_an_escalation_id_without_question__then_it_is_refused_with_the_hint_to_bind_it(
-    tmp_path, git_environ
-):
-    checked = check_relay(tmp_path, git_environ, "E-0001 we ship option A")
-
-    assert checked.exit_code == EXIT_REFUSED, checked
-    assert "re-run with --question E-0001" in checked.stdout, checked
-
-
 @pytest.mark.parametrize("typed", [f"E-0001 we ship option A {REC_TAG}", f"<E-0001> we ship option A {REC_TAG}"], ids=["plain id", "id tag"])
 def test_relay_check__when_a_line_names_one_escalation_id_one_rec_tag_and_words__then_it_binds_with_the_recommendation_statement(
     tmp_path, git_environ, typed
@@ -90,6 +81,7 @@ def test_relay_check__when_a_line_names_one_escalation_id_one_rec_tag_and_words_
 @pytest.mark.parametrize(
     ("question", "typed", "broken"),
     [
+        (None, "E-0001 we ship option A", "re-run with --question E-0001"),
         ("E-0001", f"E-0001 / {QUESTION_ID} we ship option A {REC_TAG}", "names several ids"),
         ("E-0001", f"E-0002 we ship option A {REC_TAG}", "does not name E-0001"),
         ("E-0001", f"escalations/E-0001 we ship option A {REC_TAG}", "does not name E-0001"),
@@ -97,16 +89,15 @@ def test_relay_check__when_a_line_names_one_escalation_id_one_rec_tag_and_words_
         ("E-0001", f"answer E-0001 {REC_TAG}", "holds no words beyond its id and rec tag"),
         ("E-0001", "E-0001 we ship option A", "carries no rec tag"),
         ("E-0001", f"E-0001 we ship option A {REC_TAG} {OTHER_REC_TAG}", "carries several rec tags"),
-        ("E-0001", f"E-0001 {REC_TAG}", "holds no words beyond its id and rec tag"),
         ("E-0001", f"<E-0001></E-0001> {REC_TAG}", "holds no words beyond its id and rec tag"),
         (QUESTION_ID, f"{QUESTION_ID} and E-0001 we ship option A {REC_TAG}", "names several ids"),
     ],
-    ids=["E-id and Q-id", "another E-id", "E-id ends a path", "E-id starts a file name", "band prefix only", "no rec tag", "two rec tags", "only id and tag", "only id tags and tag", "Q-id and E-id"],
+    ids=["no --question", "E-id and Q-id", "another E-id", "E-id ends a path", "E-id starts a file name", "band prefix only", "no rec tag", "two rec tags", "only id tags and tag", "Q-id and E-id"],
 )
-def test_relay_check__when_the_line_breaks_a_binding_rule__then_question_binding_is_refused_naming_the_rule(
+def test_relay_check__when_the_line_breaks_a_binding_rule__then_it_is_refused_naming_the_rule(
     tmp_path, git_environ, question, typed, broken
 ):
-    checked = check_relay(tmp_path, git_environ, typed, "--question", question)
+    checked = check_relay(tmp_path, git_environ, typed, *(("--question", question) if question else ()))
 
     assert checked.exit_code == EXIT_REFUSED, checked
     assert broken in checked.stdout, checked

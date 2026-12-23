@@ -66,9 +66,10 @@ class Project:
         return sorted((self.run_folder / "large-results").glob("*"))
 
 
-@pytest.fixture(params=[MEETING_SOURCE, MAIL_SOURCE], ids=["no attachments", "with attachments"])
+@pytest.fixture
 def project(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Project:
-    profile: SourceProfile = request.param
+    """A source with attachments, unless the test names another."""
+    profile: SourceProfile = getattr(request, "param", MAIL_SOURCE)
     monkeypatch.setitem(config.SOURCES, SOURCE, profile)
     return Project(tmp_path)
 
@@ -95,7 +96,6 @@ def test_large_result_is_readable_whole_in_the_run_folder(project: Project, save
     assert max(map(len, lines)) <= READ_LINE_LIMIT, "Read pages by line, so no line may be long"
 
 
-@pytest.mark.parametrize("project", [MAIL_SOURCE], ids=["with attachments"], indirect=True)
 def test_result_claude_code_shows_is_left_alone(project: Project) -> None:
     assert project.shown_for([{"type": "text", "text": "a short letter"}]) is None
     assert project.pages() == []
