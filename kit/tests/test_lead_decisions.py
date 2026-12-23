@@ -189,7 +189,7 @@ NOT_ON_A_LINE = "no line of this chat holds those words as the whole text the ow
 @pytest.mark.parametrize(("own_lines", "other_lines", "words", "refusal"), [
     ([typed_entry(LEAD_SESSION, RULING)], [], RULING, "line 1 is the first prompt of its chat"),
     ([START, typed_entry(LEAD_SESSION, f"{RULING} Ship it on Friday.")], [], RULING, NOT_ON_A_LINE),
-    ([START, typed_entry(LEAD_SESSION, SHORT_REPLY)], [], SHORT_REPLY, "line 2 has fewer than 6 words of its own"),
+    ([START, typed_entry(LEAD_SESSION, SHORT_REPLY)], [], SHORT_REPLY, "line 2 has fewer than 6 words of its own. What this command cannot record goes to Helm"),
     ([START, typed_entry(LEAD_SESSION, RULING, {"kind": "peer"})], [], RULING, NOT_ON_A_LINE),
     ([START], [slash_command_entry(OTHER_SESSION), typed_entry(OTHER_SESSION, RULING)], RULING, NOT_ON_A_LINE),
     (

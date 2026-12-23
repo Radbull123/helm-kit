@@ -397,7 +397,7 @@ def typed_line_of_session(words: str, session_id: str) -> str:
         raise Refusal(f"line {line_number} names {', '.join(named)}" if named else verdict.reason)
     own_words = LETTER_WORD.findall(TOKEN_WITH_A_DIGIT.sub(" ", REC_TAG.sub(" ", words)))
     if len(own_words) < FEWEST_WORDS_OF_A_LEADS_RULING:
-        raise Refusal(f"line {line_number} has fewer than {FEWEST_WORDS_OF_A_LEADS_RULING} words of its own: ask the owner to say it in full")
+        raise Refusal(f"line {line_number} has fewer than {FEWEST_WORDS_OF_A_LEADS_RULING} words of its own")
     return f"{transcript}:{line_number}"
 
 
