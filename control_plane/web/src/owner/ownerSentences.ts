@@ -23,8 +23,8 @@ const MAY_BE_WRITTEN_MARK = 'may be written';
 // Reasons that already say what became of the write, or that nobody can know it: the page adds no claim of its own to them.
 const SAYS_WHAT_BECAME = [MAY_BE_WRITTEN_MARK, 'nothing was written', 'nothing is known', 'did not finish in time'];
 // Said when the CLI refuses a reply as stale: its own words name tags, or ask for a reload, which would drop what the owner typed.
-const REPLY_CHANGED_LINE = 'What your reply would record changed after you saw it, so nothing was written. '
-  + 'Send it again: you see what it records now before anything is written.';
+const REPLY_CHANGED_LINE = 'The text you reply to, or what your reply would record, changed after you saw it, so nothing was written. '
+  + 'Send it again: you see both as they are now before anything is written.';
 export const NO_ANSWER_LINE = "The Control Plane did not answer, so nothing is known about this attempt. Open this item's page to see its state.";
 const LOGIN_NO_ANSWER_LINE = 'The Control Plane did not answer, so nothing is known about this attempt. Reload the page to see whether you are unlocked.';
 const HTTP_SERVER_ERROR_FIRST = 500;
@@ -197,9 +197,9 @@ const RECORDED_LINES: Readonly<Record<ReplyChoice, string>> = {
   clarify: 'Your verdict is recorded: your words are the new, narrower decision, and it replaces the old one.',
 };
 const DECISION_ONLY_LINE = 'Your answer is saved as a decision, but the question is still open, because the last step failed. '
-  + 'Send the same answer again to finish; another answer is refused.';
+  + "Send the same answer again on the question's own page to finish; another answer is refused.";
 const CLOSING_UNKNOWN_LINE = 'Your answer is saved as a decision, but it is not known whether the question was closed. '
-  + 'If it is still open, send the same answer again to finish; another answer is refused.';
+  + "If it is still open, send the same answer again on the question's own page to finish; another answer is refused.";
 const CLAIM_ONLY_LINE = 'Your reply is not recorded. The write stopped after its first step, which only marked the question as taken. Preview it again to send it.';
 const NO_RESULT_LINE = 'It is not known whether this was recorded. This page now shows what memory holds. '
   + 'If your reply is not there, open this item again and send the same one.';

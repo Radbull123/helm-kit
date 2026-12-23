@@ -29,11 +29,11 @@ interface ReplyRows {
   readonly rows: readonly ConfirmRow[];
   readonly details: readonly ConfirmRow[];
 }
-// A sent write's step is its outcome, and no read after it takes its place.
+// A sent write's step is its outcome, and no read after it takes its place. finishOn: the question whose own page alone can finish the answer.
 type Step =
   | { readonly name: 'compose' }
   | ({ readonly name: 'confirm'; readonly choice: ReplyChoice; readonly fields: ActionFields; readonly confirm: string } & ReplyRows)
-  | ({ readonly name: 'sent'; readonly outcome: ReplyOutcome } & ReplyRows);
+  | ({ readonly name: 'sent'; readonly outcome: ReplyOutcome; readonly finishOn?: string } & ReplyRows);
 
 // decidable: whether to say why there is no form while the server cannot be asked; nextLink: whether an outcome links the Waiting list.
 // compact: a digest card's form, with the three verdict buttons in place of the compose boxes and their heading.
@@ -133,7 +133,9 @@ async function writeIt(): Promise<void> {
   sending.value = false;
   const outcome = replyOutcome(current.choice, result, ownerOrigin);
   const details = result.ok ? [...current.details, ...resultRows(result.value)] : current.details;  // a refusal's reason is the outcome's sentence
-  step.value = { name: 'sent', outcome, rows: current.rows, details };
+  // The saved decision closed the escalation this page shows, so its form is gone once the page is read again.
+  const answered = current.fields.kind === 'answer' && current.fields.question_id !== props.id ? current.fields.question_id : undefined;
+  step.value = { name: 'sent', outcome, finishOn: outcome.again && outcome.decision ? answered : undefined, rows: current.rows, details };
   void focusOutcome();
   if (!outcome.again) emit('settled');
   if (!result.ok) noteRefusal(result.problem);
@@ -154,6 +156,7 @@ function backToCompose(): void {
       <template v-if="step.name === 'sent'">
         <p :role="step.outcome.heading === 'Recorded' ? 'status' : 'alert'" class="m-0 text-ink">{{ step.outcome.sentence }}</p>
         <p v-if="step.outcome.decision" class="m-0 mt-2"><RecordLink :target="{ kind: 'decision', id: step.outcome.decision }">Open the decision</RecordLink></p>
+        <p v-if="step.finishOn" class="m-0 mt-2"><RecordLink :target="{ kind: 'question', id: step.finishOn }">Open the question</RecordLink></p>
       </template>
       <Box v-if="heading !== 'Recorded'">
         <template #label>{{ step.name === 'confirm' ? replyWords.heading : 'What you sent' }}</template>
@@ -165,7 +168,7 @@ function backToCompose(): void {
       </details>
       <div class="mt-3 flex flex-wrap gap-2">
         <button v-if="step.name === 'confirm'" type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="writeIt">Record it</button>
-        <button v-if="step.name === 'confirm' || step.outcome.again" type="button" :class="QUIET_BUTTON_LOOK" :disabled="sending" @click="backToCompose">{{ step.name === 'confirm' ? 'Back' : 'Preview again' }}</button>
+        <button v-if="step.name === 'confirm' || (step.outcome.again && !step.finishOn)" type="button" :class="QUIET_BUTTON_LOOK" :disabled="sending" @click="backToCompose">{{ step.name === 'confirm' ? 'Back' : 'Preview again' }}</button>
         <TextLink v-else-if="nextLink" :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">{{ heading === 'Recorded' ? 'Next item' : 'Waiting for you' }}</TextLink>
       </div>
     </template>

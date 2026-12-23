@@ -26,8 +26,8 @@ const WORDS = 'Archive them after two years.';
 const CYRILLIC_WORDS = 'а'.repeat(1400);  // well inside 2000 characters, and 8,400 bytes once urlencoded (%D0%B0 each)
 // The CLI's own words for changed words; the page goes by the refusal's kind, which test_owner_answer.py holds the real CLI to.
 const CHANGED = 'D-T-9102 changed after the page showed it, so what would be written is not what you saw; preview it again';
-const CHANGED_SAID = 'What your reply would record changed after you saw it, so nothing was written. '
-  + 'Send it again: you see what it records now before anything is written.';
+const CHANGED_SAID = 'The text you reply to, or what your reply would record, changed after you saw it, so nothing was written. '
+  + 'Send it again: you see both as they are now before anything is written.';
 const TEXT_CHANGED = refusedFor(409, 'cli', CHANGED, 'stale');
 const NEW_TEXT = 'Archive after two years.';
 const STATEMENT = 'Archive paid invoices after a year.';
@@ -248,6 +248,27 @@ test.each<[string, ScriptedReply, string, string, string, string, readonly strin
     .toEqual([buttons, links, false]);
   expect([sentTo(sent, WRITES), heldInTheBrowser(CONFIRM, router)])
     .toEqual([[{ kind: 'verdict', decision_id: DECISION_ID, verdict: 'ok', rec_tag: SHOWN_TAG, csrf: CSRF, confirm: CONFIRM }], false]);
+});
+
+const ESCALATION_ID = 'E-9101';
+const ESCALATION_TARGET = ok({ ...(QUESTION_TARGET.body as ReplyTargetReply), type: 'escalation', bound_id: ESCALATION_ID, bound_kind: 'escalation',
+  bound_section: 'Recommendation' } satisfies ReplyTargetReply);
+const STOPPED_AFTER_ITS_DECISION = ok(cliResult({ status: 'stopped', records: [{ step: 'decide', id: DECISION_ID, commit: 'c0ffee1' }], reason: 'the answer commit failed' }));
+
+// The decision closed the escalation, so the escalation's page has no form left: only the question's own page can finish the answer.
+test.each<[string, string, ScriptedReply, readonly string[], readonly string[]]>([
+  ["the question's own page", QUESTION_ID, QUESTION_TARGET, ['Preview again'], [RECORD_PATH]],
+  ["its escalation's page", ESCALATION_ID, ESCALATION_TARGET, [], [RECORD_PATH, `/questions/${QUESTION_ID}`]],
+])('ownerReply__when_an_answer_stops_after_its_decision_on_%s__then_the_form_offers_the_way_that_finishes_it', async (_case, id, target, buttons, links) => {
+  scriptApi({ ...replies(PREVIEWED, STOPPED_AFTER_ITS_DECISION), [TARGET_READ]: target });
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const form = mount(OwnerReply, { props: { id, decidable: true, nextLink: false }, global });
+  await confirmThrough(form, 'Approve');
+
+  await buttonNamed(form, 'Record it').trigger('click');
+
+  await vi.waitFor(() => expect(headings(form)).toContain('Not finished'));
+  expect([form.findAll('button').map((button) => button.text()), form.findAll('a').map((link) => link.attributes('href'))]).toEqual([buttons, links]);
 });
 
 test.each<[string, Door, Readonly<Record<string, ScriptedReply>>, (page: VueWrapper, router: Router) => Promise<unknown>, string]>([
