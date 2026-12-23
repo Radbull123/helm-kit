@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from control_plane.tests.control_plane_runs import MEMORY_FOLDER, PROJECT_FILE, PROJECT_FOLDER, REPOSITORY_ROOT, TEST_OWNER_KEY, docker_environ
+from control_plane.tests.control_plane_runs import MEMORY_FOLDER, PROJECT_FILE, PROJECT_FOLDER, REPOSITORY_ROOT, TEST_OWNER_KEY, docker_environ, wait_until
 from harness_control_plane.owner.keys import KEY_NAME
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE
@@ -29,6 +29,7 @@ HARNESS_WEB_EXPORTS = {"HELM_USER": "501:20", "HELM_WEB_PORT": "18866", "HELM_AP
 SHELL_OWNER_KEY = "shell-owner-key-" + "s" * 32  # one the launching shell exports, never the project's
 SCRIPT_FILES = ("bin/harness", "bin/harness-web", "bin/project_profiles.py", "hooks/project_settings.py",
                 "kit/helm_kit/__init__.py", "kit/helm_kit/auto_compact.py", "control_plane/compose.yaml")
+WORKER_SECONDS = 10  # harness web does not wait for the worker it starts
 UNLOCK_IN_API = ["exec", "-T", "api", "python", "-m", "harness_control_plane.owner.mint"]
 # Notes what harness web hands compose, its arguments and its HELM_* variables, as one JSON line; it starts nothing.
 STAND_IN_DOCKER = """#!{python}
@@ -211,6 +212,36 @@ def test_harness_web__when_started__then_the_variables_it_exports_are_every_one_
     (call,) = stand_in_docker.calls()
     rendered = render_as_handed(call, git_environ)
     assert rendered.exit_code == 0, rendered.stderr
+
+
+# Runs as the suite's Python, but for the chat worker, whose environment it keeps and which it does not start. The record is
+# renamed into place, so a test that waits for it never reads half of it.
+KEEPS_WORKER_ENVIRONMENT = """#!{python}
+import json, os, pathlib, sys
+if "harness_control_plane.chat.worker" in sys.argv:
+    pathlib.Path({record!r} + ".part").write_text(json.dumps(dict(os.environ)))
+    os.replace({record!r} + ".part", {record!r})
+else:
+    os.execv({python!r}, [{python!r}, *sys.argv[1:]])
+"""
+
+
+@pytest.mark.parametrize(("profiles", "folder"), [(["~/.claude", "~/.claude-work"], None), (["~/.claude-work", "~/.claude"], ".claude-work")],
+                         ids=["the default profile first", "another profile first"])
+def test_harness_web__when_started__then_the_chat_worker_gets_the_first_profile_s_folder_or_no_variable_for_the_default(
+    tmp_path, stand_in_docker, profiles, folder
+):
+    project = script_project(tmp_path, project_file=json.dumps({**json.loads(PROJECT_FILE), "profiles": profiles}))
+    record = tmp_path / "worker.json"
+    give_environment(project, KEEPS_WORKER_ENVIRONMENT.format(python=sys.executable, record=str(record)))
+
+    started = run_harness_web(project, {**stand_in_docker.environ, "CLAUDE_CONFIG_DIR": "/the/launching/shell/s"})
+
+    assert started.exit_code == 0, started
+    wait_until(record.exists, WORKER_SECONDS, "the chat worker started")
+    expected = None if folder is None else f"{stand_in_docker.environ['HOME']}/{folder}"
+    assert json.loads(record.read_text()).get("CLAUDE_CONFIG_DIR") == expected
+    assert not (project / ".harness" / "chat-claude").exists()
 
 
 def test_harness_web_unlock__when_run__then_it_mints_in_the_api_container_of_the_compose_project_harness_web_starts(

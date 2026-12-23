@@ -6,14 +6,21 @@ from pathlib import Path
 
 import pytest
 
+from kit.tests.conversation_runs import clicked
 from kit.tests.roadmap_runs import (
     ITERATION,
     MODULE,
+    OTHER_MODULE,
     OWNER,
+    checklist_project,
+    decided,
     feature,
     feature_of,
     harness_project,
+    item_id,
     memory_files,
+    proposed,
+    ran,
     roadmap,
     roadmap_text,
     run_harness,
@@ -151,3 +158,54 @@ def test_checklist__when_a_product_deciders_decision_changes_it__then_it_adds_an
     assert (changed.exit_code == 0) is written, changed
     assert (item in feature_of(agreed_project, feature_id)["acceptance"]) is written
     assert written or "D-P-0001 is not Anna's decision" in changed.stderr, changed
+
+
+# Red when the last loop of `checklist_problem` reads only `decision_refs` again or forgets the module, or a click drops its question's category or zone.
+@pytest.mark.parametrize("settled_by", ["a click", "an answer"])
+@pytest.mark.parametrize(("category", "tags", "written"), [
+    ("security", [], False),
+    ("money", [], False),
+    ("data", ["--tags", "zone:irreversible-data"], False),
+    ("product", [], True),
+], ids=["security", "money", "irreversible data", "product, beside another module's security decision"])
+def test_checklist__when_helm_removes_an_item_the_owner_approved__then_a_zone_keeps_it(tmp_path, git_environ, settled_by, category, tags, written):
+    project = checklist_project(tmp_path, git_environ, decision_refs=["D-T-0001"])
+    question_id, items = proposed(project, git_environ, "A paid invoice is locked", category=category, flags=tags)
+    decided(project, git_environ, f"OPS-001 takes {item_id(items[0])}", category="security", module=OTHER_MODULE)
+    if settled_by == "a click":
+        owners = clicked(project, git_environ, "approve", items[0])
+    else:
+        owners = decided(project, git_environ, f"BIL-001 takes {item_id(items[0])}", category=category, flags=[*tags, "--question", question_id])
+        ran(project, git_environ, "claim", question_id)
+        ran(project, git_environ, "answer", question_id, "--answer", "Yes.", "--answered-by", OWNER, "--decision", owners, "--approve-items=all")
+    helms_own = decided(project, git_environ, f"BIL-001 drops {item_id(items[0])}", "helm")
+
+    removed = run_harness(project, git_environ, change("BIL-001", helms_own, "--remove-acceptance", item_id(items[0])))
+
+    assert (removed.exit_code == 0) is written, removed
+    assert (feature_of(project, "BIL-001")["acceptance"] == []) is written
+    assert written or f"{owners}, Anna's decision on {tags[-1].removeprefix('zone:') if tags else category}, names {item_id(items[0])}" in removed.stderr, removed
+
+
+# Red when that loop keeps an item for a decision that no longer stands.
+def test_checklist__when_the_owner_revoked_the_zone_decision_that_names_an_item__then_helm_may_remove_it(tmp_path, git_environ):
+    project = checklist_project(tmp_path, git_environ, acceptance=["AC-BIL-1: Numbers restart each year"], decision_refs=["D-T-0001"])
+    zoned = decided(project, git_environ, "BIL-001 keeps AC-BIL-1", category="security")
+    decided(project, git_environ, "That no longer holds", flags=["--revokes", zoned])
+    helms_own = decided(project, git_environ, "BIL-001 drops AC-BIL-1", "helm")
+
+    ran(project, git_environ, *change("BIL-001", helms_own, "--remove-acceptance", "AC-BIL-1"))
+
+    assert feature_of(project, "BIL-001")["acceptance"] == []
+
+
+# Red when that loop reads only the removed ids.
+def test_checklist__when_helm_adds_back_an_item_the_owner_rejected_on_a_security_question__then_refused_and_nothing_is_written(tmp_path, git_environ):
+    project = checklist_project(tmp_path, git_environ, decision_refs=["D-T-0001"])
+    _, items = proposed(project, git_environ, "A paid invoice is locked", category="security")
+    rejection = clicked(project, git_environ, "reject", items[0])
+    helms_own = decided(project, git_environ, f"BIL-001 takes {item_id(items[0])}", "helm")
+
+    refused = run_writing_nothing(project, git_environ, change("BIL-001", helms_own, "--acceptance", items[0]))
+
+    assert refused.exit_code == 1 and f"{rejection}, Anna's decision on security, names {item_id(items[0])}" in refused.stderr, refused

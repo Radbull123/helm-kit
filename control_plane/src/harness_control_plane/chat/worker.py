@@ -138,7 +138,7 @@ async def serve(chat_dir: Path, options: ClaudeAgentOptions, client_factory: Cha
 
 
 def main(arguments: list[str] | None = None) -> int:
-    state_dir, chat_claude_dir = (Path(argument) for argument in (sys.argv[1:] if arguments is None else arguments))
+    (state_dir,) = (Path(argument) for argument in (sys.argv[1:] if arguments is None else arguments))
     settings_file = chat_switch_file(state_dir)
     if chat_switch_in(settings_file) != CHAT_ON:
         print(CHAT_OFF_SENTENCE.format(settings_file=settings_file))
@@ -149,7 +149,7 @@ def main(arguments: list[str] | None = None) -> int:
         return REFUSED_EXIT
     chat_dir = state_dir / CHAT_FOLDER
     cleared_queue(chat_dir)
-    options = chat_options(chat_claude_dir, system_prompt(HarnessLayout.of_this_copy().root / ENTRY_FILE))
+    options = chat_options(chat_dir, system_prompt(HarnessLayout.of_this_copy().root / ENTRY_FILE))
     asyncio.run(serve(chat_dir, options))
     return 0
 

@@ -26,7 +26,7 @@ from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKey
 from harness_control_plane.owner.runner import owner_proof
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, FOLDER_MARK, git_lines, project_files
-from kit.tests.roadmap_runs import FEATURE_PREFIX, MEMORY_FOLDER, MODULE, feature, harness_project, roadmap, roadmap_text, run_harness
+from kit.tests.roadmap_runs import FEATURE_PREFIX, MEMORY_FOLDER, MODULE, feature, harness_project, item_id, roadmap, roadmap_text, run_harness
 
 OWNER_KEY = "test-owner-key-" + "c" * 32
 QUESTION_ID = "Q-billing-0001"
@@ -389,6 +389,34 @@ def run_owner_comment(
     finished = ToolRunner(with_path_first(environ, path_first)).run(owner_command(project, tokens, dry_run=False), cwd=project, extra_environ=owner_call_environ(signed, with_proof))
     assert "Traceback" not in finished.stderr, finished.stderr
     return reply_of(finished)
+
+
+def run_owner_call(
+    project: Path, environ: Mapping[str, str], *tokens: str, dry_run: bool = False, with_proof: bool = True, path_first: Path | None = None
+) -> Converse:
+    """`harness owner <tokens>` as the pane's runner starts it: the real command, with a proof over the words it signs. A traceback fails the run."""
+    command = owner_command(project, tokens, dry_run)
+    finished = ToolRunner(with_path_first(environ, path_first)).run(command, cwd=project, extra_environ=owner_call_environ(tokens, with_proof))
+    assert "Traceback" not in finished.stderr, finished.stderr
+    return reply_of(finished)
+
+
+def shown_tag(item: str) -> str:
+    """The tag the page sends for an item it showed, worked out here so a test does not use the code that is under test."""
+    return "t" + hashlib.sha256(item.encode()).hexdigest()[:8]
+
+
+def run_owner_checklist(project: Path, environ: Mapping[str, str], verb: str, item: str, **options: bool | Path | None) -> Converse:
+    """The owner's Approve or Reject of an item as the page showed it, or his Add of a text, through `harness owner checklist` on BIL-001."""
+    words = [f"--add={item}"] if verb == "add" else [f"--{verb}={item_id(item)}", f"--seen={shown_tag(item)}"]
+    return run_owner_call(project, environ, "checklist", MODULE, FEATURE_ID, *words, **options)
+
+
+def clicked(project: Path, environ: Mapping[str, str], verb: str, item: str) -> str:
+    """A click that must be written; the id of the decision it wrote."""
+    written = run_owner_checklist(project, environ, verb, item)
+    assert written.status == "written", written
+    return written.answer["records"][0]["id"]
 
 
 def conversation_paths(project: Path, record_id: str, in_head: bool = False, environ: Mapping[str, str] | None = None) -> list[str]:
