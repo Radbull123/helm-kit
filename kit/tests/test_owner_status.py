@@ -39,6 +39,7 @@ THREAD_FILE = thread_path(FEATURE_ID)
     [
         pytest.param("done", "retired", id="done to retired"),
         pytest.param("retired", "pending", id="retired to pending"),
+        pytest.param("blocked", "in_progress", id="blocked to in progress"),
     ],
 )
 def test_owner_status__when_the_owner_moves_a_feature_from_its_status__then_one_pane_commit_sets_the_new_status_with_no_review_evidence_or_decision(
