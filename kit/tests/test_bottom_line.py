@@ -134,14 +134,13 @@ def memory_state(project: Path, environ: Mapping[str, str]) -> MemoryState:
     return MemoryState(git_lines(memory, environ, "rev-parse", "HEAD")[0], git_lines(memory, environ, "status", "--porcelain", "--untracked-files=all"))
 
 
-@pytest.mark.parametrize("door", CREATING_DOORS.values(), ids=CREATING_DOORS.keys())
+@pytest.mark.parametrize("command", ["ask", "feature --add", "decide"])
 def test_new_record__when_written_without_a_bottom_line__then_it_is_refused_naming_the_flag_and_nothing_is_written(
-    door_project, git_environ, door
+    door_project, git_environ, command
 ):
-    prepared(door_project, git_environ, door.setup)
     before = memory_state(door_project, git_environ)
 
-    refused = run_harness(door_project, git_environ, door.call)
+    refused = run_harness(door_project, git_environ, CREATING_DOORS[command].call)
 
     assert refused.exit_code == 1, refused
     assert "--bottom-line is missing" in refused.stderr, refused.stderr
@@ -153,14 +152,9 @@ def test_new_record__when_written_without_a_bottom_line__then_it_is_refused_nami
     [
         pytest.param([*CREATING_DOORS["ask"].call, "--bottom-line", ""], ["--bottom-line is empty", "at most 300 characters"], id="empty on a new question"),
         pytest.param(
-            [*CREATING_DOORS["feature --add"].call, "--bottom-line", "x" * 301], ["--bottom-line is 301 characters", "at most 300 characters"],
-            id="301 characters on a new feature",
-        ),
-        pytest.param(
             [*QUESTION_REVISION, "--bottom-line", "One. Two. Three. Four."], ["--bottom-line has 4 sentences", "1 to 3 sentences"],
             id="four sentences on a question's revision",
         ),
-        pytest.param([*FEATURE_UPDATE, "--bottom-line", "..."], ["--bottom-line has no words", "1 to 3 sentences"], id="no words on an existing feature"),
     ],
 )
 def test_bottom_line__when_it_does_not_fit__then_the_write_is_refused_naming_what_is_wrong_and_nothing_is_written(

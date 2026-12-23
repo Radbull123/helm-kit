@@ -36,7 +36,7 @@ One tick of Helm's loop: its order, the checks only a tick runs, and the helm-ri
 12. **Report** to the owner: each default recorded, each lead that told Helm it stopped its loop with each blocked item and what would unblock it, each lead woken, and each lead the owner stopped (§ Loop and default policy, Stopped leads).
 
 ## End
-13. End the tick as helm-ritual § Loop and default policy says under its loop line: when a tick ends, `ScheduleWakeup` at 3300 s with the prompt `/loop /helm:helm-tick` and its fallbacks, the idle line, and never `stop: true`. Hand off as § Before you stop says.
+13. End the tick as helm-ritual § Loop and default policy says under its loop line: when a tick ends, `ScheduleWakeup` at 3300 s, unless the owner stopped the loop, with the prompt `/loop /helm:helm-tick` and its fallbacks, the idle line, and never `stop: true`. Hand off as § Before you stop says.
 
 <profile override_path="profile.md">
 This skill states the defaults. That file, if it exists, inherits them and may replace any of

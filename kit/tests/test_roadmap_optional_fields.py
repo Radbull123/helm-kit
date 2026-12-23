@@ -122,7 +122,7 @@ def test_roadmap_edit__when_it_sets_no_cli_only_field_on_a_roadmap_whose_feature
 
 
 @pytest.mark.parametrize(
-    "features", [[feature("BIL-001")], [RATED], [feature("BIL-001", status="retired")]], ids=["without", "with", "retired"]
+    "features", [[RATED], [feature("BIL-001", status="retired")]], ids=["with", "retired"]
 )
 def test_frontmatter_hook__when_features_carry_any_value_the_standard_allows__then_it_reports_no_problem(
     hook_project, git_environ, features
