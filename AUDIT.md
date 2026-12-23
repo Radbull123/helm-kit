@@ -88,7 +88,7 @@ The hooks run inside each Claude Code session of the project. They read this dat
 
 ### 1.3 Session transcripts
 
-Claude Code keeps a transcript file for each session under `<profile>/projects/`. Of the agents the harness starts from code, the classifier's calls leave none (`--no-session-persistence`). An intake run's sessions leave theirs in the project's first profile: they hold what the agent read from the source, and deleting the run folder does not delete them. These parts of the harness read transcripts:
+Claude Code keeps a transcript file for each session under `<profile>/projects/`. Of the agents the harness starts from code, the classifier's calls leave none (`--no-session-persistence`). An intake run's sessions leave theirs in the project's first profile, and the large results saved beside them: these hold what the agent read from the source, and deleting the run folder does not delete them. These parts of the harness read transcripts:
 
 | Reader | When | What it takes from the transcript | What it writes |
 |---|---|---|---|
