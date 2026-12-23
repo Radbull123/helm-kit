@@ -18,8 +18,10 @@ import pytest
 from harness_core.harness import Memory, thread_page
 from helm_kit.runner import CommandResult
 from kit.tests.conversation_runs import (
+    ACTION_ID,
     ANSWERED_ID,
     DECISION_ID,
+    ESCALATION_ID,
     EVIDENCE_ID,
     FEATURE_ID,
     FIRST_STAMP,
@@ -60,7 +62,7 @@ def project(tmp_path: Path, git_environ: dict[str, str]) -> Path:
     return thread_project(tmp_path, git_environ)
 
 
-@pytest.mark.parametrize("record_id", [ANSWERED_ID, DECISION_ID, FEATURE_ID, EVIDENCE_ID])
+@pytest.mark.parametrize("record_id", [ANSWERED_ID, DECISION_ID, FEATURE_ID, EVIDENCE_ID, ESCALATION_ID, ACTION_ID])
 def test_thread_add__when_the_record_is_in_the_memory__then_one_commit_adds_one_entry_to_its_thread(project, git_environ, record_id):
     commits_before = memory_commit_count(project, git_environ)
 

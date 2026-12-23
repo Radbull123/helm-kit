@@ -83,7 +83,7 @@ def test_feature_change__when_it_changes_nothing__then_it_is_refused_and_nothing
     assert f"nothing to change in {call[2]}" in refused.stderr, refused.stderr
 
 
-def test_feature_severity__when_set_to_each_word_and_then_to_none__then_only_the_severity_changes_and_no_other_word_is_taken(
+def test_feature_severity__when_set_to_each_word_and_then_to_none__then_the_feature_holds_the_last_accepted_word(
     project, git_environ
 ):
     bare, before = feature_of(project, "BIL-001"), roadmap_path(project).read_bytes()
@@ -95,7 +95,9 @@ def test_feature_severity__when_set_to_each_word_and_then_to_none__then_only_the
     other_word = run_harness(project, git_environ, [*FEATURE_CALL, "--severity", "urgent"])
     assert other_word.exit_code == 2 and "'urgent'" in other_word.stderr, other_word
     assert feature_of(project, "BIL-001") == {**bare, "severity": "trivial"}
-    cleared = run_harness(project, git_environ, [*FEATURE_CALL, "--severity", "none"])
+    reprioritised = run_harness(project, git_environ, [*FEATURE_CALL, "--priority", "5"])
+    assert feature_of(project, "BIL-001") == {**bare, "severity": "trivial", "priority": 5}, reprioritised
+    cleared = run_harness(project, git_environ, [*FEATURE_CALL, "--severity", "none", "--priority", str(bare["priority"])])
 
     assert cleared.exit_code == 0, cleared
     assert roadmap_path(project).read_bytes() == before
