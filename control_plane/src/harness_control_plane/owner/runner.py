@@ -16,7 +16,7 @@ from pathlib import Path
 from pydantic import ConfigDict, ValidationError
 
 from harness_control_plane.models import FrozenModel
-from harness_control_plane.owner.forms import AnswerAction, CliAction, CommentAction, StatusAction, VerdictAction
+from harness_control_plane.owner.forms import AddItemAction, AnswerAction, CliAction, CommentAction, ItemAction, StatusAction, VerdictAction
 from harness_control_plane.owner.keys import CLI_PROOF_LABEL, KEY_NAME, OwnerKey
 from harness_control_plane.services.owner_port import CliResult, CliStatus, ConverseCall
 
@@ -41,6 +41,10 @@ def owner_tokens(action: CliAction | ConverseCall, deadline: int) -> list[str]:
             return ["status", action.module, action.feature_id, f"--to={action.to}", f"--from={action.from_status}"]
         case CommentAction():
             return ["comment", action.record_id, f"--turn-id={action.turn_id}", f"--text={action.text}"]
+        case ItemAction():
+            return ["checklist", action.module, action.feature_id, f"--{action.kind}={action.item_id}", f"--seen={action.tag}"]
+        case AddItemAction():
+            return ["checklist", action.module, action.feature_id, f"--add={action.text}"]
         case ConverseCall():
             return ["converse", action.record_id, f"--turn-id={action.turn_id}", f"--body-sha256={action.body_sha256}",
                     f"--deadline={deadline}", *(["--new", f"--title={action.title}"] if action.new else [])]

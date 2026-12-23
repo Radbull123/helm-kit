@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import json
+import re
 import time
+from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
@@ -12,7 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import MEMORY_FOLDER, NEVER_DUE_SECONDS, PUBLIC_PORT, TEST_OWNER_KEY, control_plane_project, memory_locations
-from control_plane.tests.owner_memory import OWNER_MEMORY_FILES
+from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION, owner_question
 from control_plane.tests.owner_runs import (
     CHANGES,
     READ_ON_EVERY_REQUEST,
@@ -34,6 +36,7 @@ from harness_control_plane.services.owner_port import CliResult
 from harness_control_plane.settings import WebSettings
 from harness_core.harness import OwnerStep, commit_stopped_text
 from helm_kit.runner import ToolRunner
+from kit.tests import roadmap_runs
 from kit.tests.helm_kit_runs import make_repo
 
 MODULE, FEATURE = "billing", "BIL-9201"  # in 9000-9999, the range the CLI keeps for fixtures
@@ -62,6 +65,16 @@ COMMENT_FIELDS = {"kind": "comment", "record_id": FEATURE, "turn_id": "3f2a9c0e5
 ITEM = "AC-BIL-9303"
 ITEM_FIELDS = {"module": MODULE, "feature_id": FEATURE, "item_id": ITEM, "tag": "t1f0c9a7e"}
 FIELDS_OF_KIND = {"comment": COMMENT_FIELDS, "approve": ITEM_FIELDS, "reject": ITEM_FIELDS, "add": {"module": MODULE, "feature_id": FEATURE, "text": "Paper copies are kept"}}
+# The feature as the real CLI's checklist tests hold it. The first proposed item's tag is all digits, t54320734, which a scrub of
+# eight digits standing alone would hide; two items wait on the question, so one click never settles it.
+KEPT, LATE = "Numbers restart each year", "A late invoice says so"
+LOCKED_LINE, OTHER_PROPOSED = "A paid invoice keeps line 1", "A refund names its invoice"
+CHECKLIST_ROADMAP = roadmap_runs.roadmap_text(roadmap_runs.roadmap([roadmap_runs.feature(
+    FEATURE, status="in_progress", acceptance=[f"AC-BIL-9301: {KEPT}", f"AC-BIL-9302: {LATE}"],
+    proposed_acceptance=[{"item": f"{ITEM}: {LOCKED_LINE}", "question": OWNER_QUESTION}, {"item": f"AC-BIL-9304: {OTHER_PROPOSED}", "question": OWNER_QUESTION}])]))
+CHECKLIST_FILES = {ROADMAP_FILE: CHECKLIST_ROADMAP, f"inbox/helm/{OWNER_QUESTION}.md": owner_question(
+    OWNER_QUESTION, "Two more items?", "Should these join the checklist?", "Add them.", {"from": MODULE, "category": "product"})}
+HOSTILE_TEXT = '--seen=$(id);"y"'  # as a word of its own it is an option, and a shell would run it; no space, since argparse takes any word with one as a value
 # A post-commit hook that kills the git that ran it: the commit has landed, and git still exits as failed.
 KILL_GIT_AFTER_ITS_COMMIT = '#!/bin/sh\nkill -KILL "$PPID"\n'
 EXECUTABLE_MODE = 0o755
@@ -161,9 +174,10 @@ class RealCliApp(NamedTuple):
     clock: MovableClock
 
 
-def real_cli_client(tmp_path: Path, git_environ: dict[str, str], monkeypatch: pytest.MonkeyPatch, status: str) -> RealCliApp:
+def real_cli_client(tmp_path: Path, git_environ: dict[str, str], monkeypatch: pytest.MonkeyPatch, status: str,
+                    files: Mapping[str, str] | None = None) -> RealCliApp:
     """The real app over a project whose harness is a copy of this tree, its runner starting that copy's harness.py."""
-    project = control_plane_project(tmp_path, git_environ, memory_files={**STATUS_MEMORY_FILES, ROADMAP_FILE: roadmap_text(status)})
+    project = control_plane_project(tmp_path, git_environ, memory_files={**STATUS_MEMORY_FILES, ROADMAP_FILE: roadmap_text(status), **(files or {})})
     (project / ".env").write_text(f"{KEY_NAME}={TEST_OWNER_KEY}\n")  # harness owner reads the key from the project's .env alone
     monkeypatch.setenv("HOME", git_environ["HOME"])  # the CLI's git commits with the test's identity, never the developer's
     clock = MovableClock()
@@ -232,3 +246,51 @@ def test_change__when_the_real_cli_writes_a_comment__then_one_commit_holds_it_an
     assert memory_git(project, git_environ, "rev-list", "--count", f"{head_before}..HEAD").strip() == "1"
     entries = client.get(f"/api/records/{FEATURE}/thread").json()["entries"]
     assert [(entry["author"]["kind"], entry["entry_kind"], entry["text"]) for entry in entries] == [("owner", "comment", COMMENT)]
+
+
+def shown_checklist(client: TestClient) -> list[dict]:
+    return client.get(f"/api/tasks/{FEATURE}", params={"checklist": "true"}).json()["checklist"]
+
+
+def item_click(client: TestClient, kind: str, item_id: str) -> dict[str, str]:
+    """The fields a click on the item's row posts, its tag as the page was given it."""
+    return {"kind": kind, "item_id": item_id, "tag": next(row["tag"] for row in shown_checklist(client) if row["id"] == item_id)}
+
+
+@pytest.mark.parametrize(("kind", "item_id", "tag_shape", "texts_after"), [
+    pytest.param("approve", ITEM, r"t[0-9]{8}", [KEPT, LATE, LOCKED_LINE, None, OTHER_PROPOSED], id="an approval, its tag all digits"),
+    pytest.param("reject", "AC-BIL-9302", r"t[0-9a-f]{8}", [KEPT, None, LOCKED_LINE, OTHER_PROPOSED], id="a rejection of an approved item"),
+    pytest.param("add", "", "", [KEPT, LATE, HOSTILE_TEXT, None, LOCKED_LINE, OTHER_PROPOSED], id="an added item, its text like an option and a command"),
+])
+def test_change__when_the_real_cli_writes_a_checklist_click__then_the_next_read_shows_it_and_memory_has_one_commit_more(
+    tmp_path, git_environ, monkeypatch, owner_key_set, kind, item_id, tag_shape, texts_after
+):
+    """In texts_after, None parts the approved items from the waiting ones."""
+    project, client, clock = real_cli_client(tmp_path, git_environ, monkeypatch, "in_progress", CHECKLIST_FILES)
+    login = log_in(client, clock.now)
+    head_before = memory_git(project, git_environ, "rev-parse", "HEAD").strip()
+    click = item_click(client, kind, item_id) if item_id else {"kind": kind, "text": HOSTILE_TEXT}
+    assert re.fullmatch(tag_shape, click.get("tag", "")), click
+
+    reply = post_form(client, CHANGES, change_fields(login.csrf, **click), login.headers())
+
+    rows = [(row["text"].partition(": ")[2], row["state"] is None) for row in shown_checklist(client)]
+    assert (reply.status_code, reply.json().get("status")) == (200, "written"), reply.text
+    assert [text for text, waits in rows if not waits] + [None] + [text for text, waits in rows if waits] == texts_after
+    assert memory_git(project, git_environ, "rev-list", "--count", f"{head_before}..HEAD").strip() == "1"
+
+
+def test_change__when_the_item_was_reworded_since_the_page_was_read__then_the_real_cli_writes_nothing_and_the_refusal_is_stale(
+    tmp_path, git_environ, monkeypatch, owner_key_set
+):
+    project, client, clock = real_cli_client(tmp_path, git_environ, monkeypatch, "in_progress", CHECKLIST_FILES)
+    login = log_in(client, clock.now)
+    click = item_click(client, "approve", ITEM)
+    (project / MEMORY_FOLDER / ROADMAP_FILE).write_text(CHECKLIST_ROADMAP.replace(LOCKED_LINE, "A paid invoice keeps line 2"))
+    memory_git(project, git_environ, "commit", "--quiet", "--all", "-m", "reword an item")
+    head_before = memory_git(project, git_environ, "rev-parse", "HEAD")
+
+    refused = post_form(client, CHANGES, change_fields(login.csrf, **click), login.headers())
+
+    assert (refused.status_code, refused.json().get("refusal")) == (409, "stale"), refused.text
+    assert memory_git(project, git_environ, "rev-parse", "HEAD") == head_before
