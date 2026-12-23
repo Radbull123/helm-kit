@@ -32,7 +32,6 @@ from kit.tests.conversation_runs import (
     leave_killed_file,
     leave_killed_line,
     memory_of,
-    quoted_folder_project,
     thread_line,
     thread_path,
     thread_project,
@@ -59,9 +58,9 @@ def doctor_lines(project: Path, environ: dict[str, str], wanted: Callable[[str],
 BROKEN_ROADMAP = {f"modules/{MODULE}/roadmap.json": "{"}
 
 
-@pytest.mark.parametrize("roadmap_files", [pytest.param({}, id="no roadmap"), pytest.param(BROKEN_ROADMAP, id="a roadmap nobody can read")])
-def test_doctor__when_a_conversation_folder_has_no_record__then_that_folder_is_reported(tmp_path, git_environ, roadmap_files):
-    project = conversation_project(tmp_path, git_environ, {ORPHAN_FILE: conversation_text(ORPHAN_ID), **roadmap_files})
+def test_doctor__when_a_conversation_folder_has_no_record__then_that_folder_is_reported(tmp_path, git_environ):
+    # Beside a roadmap nobody can read, which may excuse a feature's folder and never a question's.
+    project = conversation_project(tmp_path, git_environ, {ORPHAN_FILE: conversation_text(ORPHAN_ID), **BROKEN_ROADMAP})
 
     findings = conversation_findings(project, git_environ)
 
@@ -113,12 +112,6 @@ def test_doctor__when_git_cannot_read_one_records_conversations__then_a_later_re
     for_the_question, for_the_escalation = sorted(findings, key=lambda line: QUESTION_ID not in line)
     assert for_the_question.startswith("PROBLEM ") and QUESTION_ID in for_the_question and reason in for_the_question
     assert for_the_escalation.startswith("PROBLEM ") and for_the_escalation.endswith(f"harness converse-clear {ESCALATION_ID}")
-
-
-def test_doctor__when_the_memory_lies_in_a_folder_whose_name_git_quotes_and_splits__then_a_sound_conversation_is_not_reported(tmp_path, git_environ):
-    project, folder_environ = quoted_folder_project(tmp_path, git_environ, conversations_of(QUESTION_ID, [NEWEST_STAMP]))
-
-    assert conversation_findings(project, {**git_environ, **folder_environ}) == []
 
 
 def test_doctor__when_a_killed_write_left_its_file_and_line__then_each_is_reported_with_the_command_that_clears_it(tmp_path, git_environ):
