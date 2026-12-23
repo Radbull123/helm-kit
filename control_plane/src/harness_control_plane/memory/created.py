@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
-from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,13 +14,18 @@ COMMIT_MARKER = "commit-at "
 ROADMAP_PATHSPEC = "modules/*/roadmap.json"
 ADDED_FEATURE_ID = re.compile(r'"id":\s*"([A-Z]+-\d+)"')
 UTC_TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+GIT_ENVIRONMENT_NAMES = ("PATH", "HOME", "LANG")
 
 
-def run_git(memory: Path, timeout_seconds: float, *arguments: str, environ: Mapping[str, str] | None = None) -> str | None:
-    """None keeps the process's own environment, as every caller before the chat had it."""
+def git_environment() -> dict[str, str]:
+    return {name: os.environ[name] for name in GIT_ENVIRONMENT_NAMES if name in os.environ}
+
+
+def run_git(memory: Path, timeout_seconds: float, *arguments: str) -> str | None:
+    """Runs git with a small environment: only what reading the memory needs."""
     try:
         done = subprocess.run(["git", "-C", str(memory), *arguments], capture_output=True, text=True, timeout=timeout_seconds, check=True,
-                              env=environ)
+                              env=git_environment())
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout

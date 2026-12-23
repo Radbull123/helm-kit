@@ -28,6 +28,7 @@ from kit.tests.conversation_runs import (
     quoted_folder_project,
     record_tag,
     run_converse,
+    run_owner_comment,
     turn_block,
 )
 from kit.tests.helm_kit_runs import git_lines
@@ -112,16 +113,20 @@ def test_digest__when_a_record_has_two_conversations_on_one_day__then_each_has_i
     assert [row[3] for row in rows if row[:3] == CONVERSATION_ROW] == [f"1 turn(s): {TITLE}"] * 2, rows
 
 
-def test_digest__when_a_lone_pane_claim_names_the_same_question__then_it_keeps_its_own_row_beside_the_conversation_row(project, git_environ):
+@pytest.mark.parametrize("kind", ["conversation", "comment"])
+def test_digest__when_a_lone_pane_claim_names_the_same_question__then_it_keeps_its_own_row_beside_the_other_row(project, git_environ, kind):
     tag = record_tag(project, git_environ, QUESTION_ID)
     claim = f"control-pane: {QUESTION_ID} claim — {TITLE}\n\nClaimed for processing.\n\nChannel: control-pane\nRec-Tag: {tag}\n"
     git_lines(memory_of(project), git_environ, "commit", "--allow-empty", "--quiet", "-m", claim)
     claim_sha = head_sha(project, git_environ)
-    write_turns(project, git_environ, 1)
+    if kind == "comment":
+        assert run_owner_comment(project, git_environ, QUESTION_ID, "Count from the first invoice.").status == "written"
+    else:
+        write_turns(project, git_environ, 1)
 
     rows = owner_records_rows(project, git_environ)
 
-    assert sorted(row[1] for row in rows if row[0] == QUESTION_ID) == ["claim", "conversation"], rows
+    assert sorted(row[1] for row in rows if row[0] == QUESTION_ID) == ["claim", kind], rows
     assert [QUESTION_ID, "claim", "control-pane", "claimed", claim_sha[:SHORT_SHA_LENGTH]] in rows
 
 

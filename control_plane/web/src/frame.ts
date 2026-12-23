@@ -1,13 +1,14 @@
 // What the frame draws from the memory reply: the top bar's links and the foot's lines.
 import type { MemoryReply } from './api/resources';
 import { withLabel } from './lists/listAddress';
-import { boardPath, DECISIONS_PATH, DESIGN_PATH, QUESTIONS_PATH, WAITING_PATH } from './paths';
+import { boardPath, DECISIONS_PATH, DESIGN_PATH, DIGEST_PATH, QUESTIONS_PATH, WAITING_PATH } from './paths';
 
 export const BRAND = 'Control Plane';
 export const SEARCH_PLACEHOLDER = 'Go to id (PROJ-001, Q-team-0001, D-T-0001) or search titles';
 export const QUESTIONS_NAV = 'questions';
 export const DECISIONS_NAV = 'decisions';
 export const WAITING_NAV = 'waiting';
+export const DIGEST_NAV = 'digest';
 export const DESIGN_NAV = 'design';
 const TIME_PART_DIGITS = 2;
 
@@ -31,6 +32,7 @@ export function navigationFor(memory: MemoryReply | undefined, waitingCount?: nu
     { key: QUESTIONS_NAV, to: withLabel(QUESTIONS_PATH, keptLabel), label: 'Questions' },
     { key: DECISIONS_NAV, to: withLabel(DECISIONS_PATH, keptLabel), label: 'Decisions' },
     { key: WAITING_NAV, to: withLabel(WAITING_PATH, keptLabel), label: 'Waiting for you', count: waitingCount },
+    { key: DIGEST_NAV, to: DIGEST_PATH, label: 'Digest' },
     { key: DESIGN_NAV, to: DESIGN_PATH, label: 'Design book' },
   ];
 }

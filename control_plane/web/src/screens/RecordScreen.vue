@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // One record at its kind's own address. The screen is reused from record to record and keeps the last record while the next loads,
-// so a wrong kind's address becomes the record's own, and the reply form appears, only once the record shown is the one asked.
+// so a wrong kind's address becomes the record's own, and the reply form and the comments appear, only once the record shown is the one asked.
 import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ownerDecidesResource, recordPageResource, settingsResource, type RecordCollection } from '../api/resources';
+import RecordComments from '../comments/RecordComments.vue';
 import { BTN_BASE, BTN_LOOKS, ROW_LOOK } from '../components/looks';
 import Page from '../components/Page.vue';
 import ScreenProblem from '../components/ScreenProblem.vue';
@@ -48,6 +49,7 @@ watch(replacement, (path) => {
         <template v-if="reply.kind === 'task'" #state><TaskStatus :task="reply" /></template>
         <OwnerReply v-if="reply.id === id" :key="reply.id" :id="reply.id" :decidable="decidable" />
       </RecordPanel>
+      <RecordComments v-if="reply.id === id" :key="reply.id" :record="reply" />
     </Page>
   </template>
 </template>

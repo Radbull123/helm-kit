@@ -4,8 +4,9 @@ turn block on stdin.
 
 The block goes in through a shell redirect, not `ToolRunner`'s text input, so a test can send bytes that are not UTF-8.
 
-It also holds the project and runner of `harness owner status`, the project and the file of a record's history, and the
-reader of the digest's owner-records table, which the tests of the owner verbs and of `harness thread` share.
+It also holds the project and runner of `harness owner status`, the project and the file of a record's history, the runner
+of `harness owner comment`, and the reader of the digest's owner-records table, which the tests of the owner verbs and of
+`harness thread` share.
 """
 
 from __future__ import annotations
@@ -376,6 +377,19 @@ def thread_line(number: int, text: str = "", at: str = "") -> str:
 def thread_entries(project: Path, record_id: str) -> list[dict]:
     """The entries of a record's thread file on disk, oldest first."""
     return [json.loads(line) for line in read_memory_file(project, thread_path(record_id)).split("\n") if line]
+
+
+def run_owner_comment(
+    project: Path, environ: Mapping[str, str], record_id: str, text: str, *,
+    turn_id: str = TURN_ID, with_proof: bool = True, signed_text: str | None = None, path_first: Path | None = None,
+) -> Converse:
+    """`harness owner comment` as the pane's runner starts it: the real command, with a proof over the words it signs.
+    `signed_text` signs other words than the ones sent. A traceback fails the run."""
+    tokens = ["comment", record_id, f"--turn-id={turn_id}", f"--text={text}"]
+    signed = [*tokens[:-1], f"--text={signed_text}"] if signed_text else tokens
+    finished = ToolRunner(with_path_first(environ, path_first)).run(owner_command(project, tokens, dry_run=False), cwd=project, extra_environ=owner_call_environ(signed, with_proof))
+    assert "Traceback" not in finished.stderr, finished.stderr
+    return reply_of(finished)
 
 
 def conversation_paths(project: Path, record_id: str, in_head: bool = False, environ: Mapping[str, str] | None = None) -> list[str]:

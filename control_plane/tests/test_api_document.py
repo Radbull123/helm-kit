@@ -38,6 +38,8 @@ OWNER_ROUTE_ERRORS = {
     "/api/owner/chat": EVERY_ROUTE_ERRORS | {"404"},
     "/api/owner/chat/{record_id}/turns": EVERY_ROUTE_ERRORS | POST_ERRORS | {"404", "409", "422", "502", "503"},
 }
+# Neither digest read takes a query; each answers 503 when harness cannot read, and only the day can miss.
+DIGEST_ROUTE_ERRORS = {"/api/digests": EVERY_ROUTE_ERRORS | {"503"}, "/api/digests/{day}": RECORD_ROUTE_ERRORS | {"503"}}
 # The fields each owner POST's form names; a union's members each on their own.
 OWNER_FORM_FIELDS = {
     "/api/owner/unlock": {frozenset({"code"})},
@@ -88,7 +90,8 @@ def test_api_document__when_dumped__then_it_describes_every_api_route_with_the_o
 def test_api_document__when_dumped__then_each_route_documents_only_the_errors_it_can_answer():
     documented = {path: {code for code in operation["responses"] if code[0] in "45"}
                   for path, operations in api_document()["paths"].items() for operation in operations.values()}
-    expected = {path: OWNER_ROUTE_ERRORS.get(path, errors_a_route_can_answer(path)) for path in documented}
+    named = {**OWNER_ROUTE_ERRORS, **DIGEST_ROUTE_ERRORS}
+    expected = {path: named.get(path, errors_a_route_can_answer(path)) for path in documented}
     assert documented == expected
 
 

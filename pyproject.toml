@@ -35,7 +35,7 @@ build-backend = "hatchling.build"
 packages = ["kit/helm_kit", "control_plane/src/harness_control_plane", "core/skills/intake/src/intake", "src/harness_core"]
 
 [tool.uv]
-required-version = ">=0.13.3,<0.14"
+required-version = ">=0.13.3,<0.15"
 # What every installed project gets, and all it gets. helm-kit reads this list and runs a plain `uv sync --locked` in
 # the project's harness/, naming no group itself: a group listed here reaches every project, a group left out (dev)
 # reaches none. uv records the list in uv.lock, so relock after changing it. Developing this repository needs these

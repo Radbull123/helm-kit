@@ -9,5 +9,7 @@ process.env.TZ = TEST_TIME_ZONE;
 
 export default defineConfig({
   plugins: [vue()],
+  // The digest tests read the fixture the CLI's tests share, outside this folder; nothing else outside it may be read.
+  server: { fs: { allow: ['.', '../../kit/tests/fixtures'] } },
   test: { environment: 'jsdom', include: ['src/**/*.test.ts'] },
 });

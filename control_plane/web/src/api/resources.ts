@@ -15,7 +15,12 @@ export type UnresolvedBrief = Schemas['BriefUnresolvedReply'];
 export type MemoryReply = Schemas['MemoryReply'];
 export type SettingsReply = Schemas['SettingsReply'];
 export type OwnerDecidesReply = Schemas['OwnerDecidesReply'];
+export type DigestsReply = Schemas['DigestsReply'];
+export type DigestListed = Schemas['DigestListed'];
+export type DigestDayView = Schemas['DayView'];
 export type RecordKind = RecordRef['kind'];
+export type ThreadPage = Schemas['ThreadPage'];
+export type ThreadEntry = Schemas['ThreadEntry'];
 // The server's RecordSummary is a base class, which the document does not name; a related row and a record both are one.
 export type RecordSummary = Omit<RecordReply, 'sections' | 'answer' | 'related' | 'mentions' | 'acceptance_mentions' | 'prs' | 'checklist' | 'brief'>;
 // The owner's target read and the waiting list's decides read share the record routes' path shape but are no collection of records.
@@ -71,6 +76,16 @@ export function recordPageResource(collection: RecordCollection, id: string): Re
     load: (signal) => api.GET('/api/tasks/{record_id}', { params: { path: { record_id: id }, query: { checklist: true } }, signal }) };
 }
 
+/** Under the record's own key, so a write that reads the record again reads its history too. */
+export function threadKey(collection: RecordCollection, id: string): readonly unknown[] {
+  return [...recordKey(collection, id), 'thread'];
+}
+
+/** The newest page of a record's history, or the page before the entry `before` names. */
+export function readThreadPage(id: string, before: string | null, signal: AbortSignal): Promise<ReplyOutcome<ThreadPage>> {
+  return api.GET('/api/records/{record_id}/thread', { params: { path: { record_id: id }, query: before === null ? {} : { before } }, signal });
+}
+
 type ListLoaders = {
   readonly [Collection in ListedCollection]: (query: ListQueries[Collection], signal: AbortSignal) => Promise<ReplyOutcome<CollectionReply>>
 };
@@ -107,5 +122,17 @@ export function ownerDecidesResource(id: string): Resource<OwnerDecidesReply> {
   return {
     key: ['owner-decides', id], dropsPreviousValue: true,
     load: (signal) => api.GET('/api/waiting/decides/{record_id}', { params: { path: { record_id: id } }, signal }),
+  };
+}
+
+export function digestsResource(): Resource<DigestsReply> {
+  return { key: ['digests'], load: (signal) => api.GET('/api/digests', { signal }) };
+}
+
+/** One day's view; while another day loads, the last one is not shown under its address. */
+export function digestDayResource(day: string): Resource<DigestDayView> {
+  return {
+    key: ['digest', day], dropsPreviousValue: true,
+    load: (signal) => api.GET('/api/digests/{day}', { params: { path: { day } }, signal }),
   };
 }
