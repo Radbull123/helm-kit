@@ -7,6 +7,7 @@ defaults below. A project file that cannot be read or fails a check is an error,
 workspace's `.harness/` folder that lost its project file (only the generic `state/` folder may stand alone there).
 The optional `auto_compact` block holds the hand-off rule's numbers; a block that fails a check is an error like any
 other field.
+The commands only Helm or only the owner runs are named here because the role guard and the CLI both load this file.
 """
 
 from __future__ import annotations
@@ -52,6 +53,14 @@ ALWAYS_SET_ENV_NAMES = frozenset({
     "__CF_USER_TEXT_ENCODING", "SSH_AUTH_SOCK", "XPC_SERVICE_NAME", "XPC_FLAGS",
 })
 ALWAYS_SET_ENV_PREFIXES = ("CLAUDE", "LC_")
+
+# The role guard refuses these in the Bash commands it can read, and the CLI refuses them again as it starts.
+HELM_ONLY_COMMANDS = frozenset({"recategorise", "escalate", "answer", "verdict", "claim", "digest"})
+HELM_ONLY_MESSAGE = (
+    "only Helm's main thread runs harness {command} (STANDARD §11). Put the question to Helm with harness ask <module> --question … instead"
+)
+OWNER_ONLY_CALLS = (("owner",), ("web", "unlock"))
+OWNER_ONLY_MESSAGE = "harness {call}: Only the project's owner runs this, in their own terminal or through the control plane."
 
 
 def own_workspace_root() -> Path:
