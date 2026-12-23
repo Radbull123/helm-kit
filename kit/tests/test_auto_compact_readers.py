@@ -51,7 +51,7 @@ BLOCKS = {
     "a switch that is a number": ({"enabled": 1}, REFUSED),
     "a switch that is null": ({"enabled": None}, REFUSED),
     "a number that is a boolean": (numbers(soft_limit_tokens=True), REFUSED),
-    "a whole number written as a float": (numbers(ceiling_tokens=660_000.0), REFUSED),
+    "a whole number written as a float": (numbers(compaction_point_tokens=620_000.0), REFUSED),
     "a number that is text": (numbers(soft_limit_tokens="600000"), REFUSED),
     "a number that is null": (numbers(ceiling_tokens=None), REFUSED),
     "a soft limit of zero": (numbers(soft_limit_tokens=0), REFUSED),
