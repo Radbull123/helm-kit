@@ -131,8 +131,10 @@ async function press(button: ChatButton): Promise<void> {
   if (result.ok) {
     const shownKey = chatKey(lastOpened.value);
     queryClient.removeQueries({ queryKey: CHAT_KEY, type: 'inactive' });  // what other records' panels last read is no longer so
-    queryClient.setQueryData<ChatReadReply>(shownKey, result.value);
-    if (result.value.record_id !== lastOpened.value) void queryClient.invalidateQueries({ queryKey: shownKey });
+    const elsewhere = result.value.record_id !== lastOpened.value;
+    // A chat finished on another record leaves the panel to the record on the screen, whose own conversation the next read brings.
+    queryClient.setQueryData<ChatReadReply>(shownKey, elsewhere && !result.value.open ? { ...result.value, conversation: null } : result.value);
+    if (elsewhere) void queryClient.invalidateQueries({ queryKey: shownKey });
     return;
   }
   refuse(id, result.problem);

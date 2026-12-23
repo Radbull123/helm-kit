@@ -361,13 +361,17 @@ test('chatPanel__when_Finish_is_pressed_with_another_record_on_the_screen__then_
   await router.push(`/questions/${QUESTION_Y}`);
   await vi.waitFor(() => expect(recordIdsRead(sent)).toEqual([QUESTION_X, QUESTION_Y]));
   await flushPromises();
-  scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [CHAT_FINISH]: notOpen(EARLIER),
-    [CHAT_READ]: ok({ open: false, record_id: QUESTION_Y, worker: 'alive',
-      conversation: { path: `conversations/${QUESTION_Y}/20261215T090000Z.md`, size_bytes: 1, messages: [{ author: 'owner', text: 'Who signs it?' }] } } satisfies ChatReadReply) });
+  const nextRead = heldReply(ok({ open: false, record_id: QUESTION_Y, worker: 'alive',
+    conversation: { path: `conversations/${QUESTION_Y}/20261215T090000Z.md`, size_bytes: 1, messages: [{ author: 'owner', text: 'Who signs it?' }] } } satisfies ChatReadReply));
+  scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [CHAT_FINISH]: notOpen(EARLIER), [CHAT_READ]: nextRead.reply });
 
   await buttonNamed(panel, 'Finish').trigger('click');
+  await vi.waitFor(() => expect(panel.get('header p').text()).toBe(QUESTION_Y));
+  const saidBeforeTheNextRead = said(panel);
+  nextRead.release();
 
   await vi.waitFor(() => expect(said(panel)).toEqual([['You', 'Who signs it?']]));
+  expect(saidBeforeTheNextRead).toEqual([]);
   expect([panel.text().includes(QUESTION_Y), panel.text().includes(START_LINE)]).toEqual([true, true]);
 });
 
