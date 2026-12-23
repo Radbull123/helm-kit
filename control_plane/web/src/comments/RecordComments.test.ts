@@ -132,9 +132,9 @@ const BUSY: ScriptedReply = { status: 409, body: { type: 'about:blank', title: '
 
 async function openedUnlocked(answer: ScriptedReply) {
   const replies = { ...pageReplies(EMPTY), [SESSION_READ]: UNLOCKED, [CHANGES]: answer };
-  const { sent, screen } = await opened(replies);
+  const { sent, screen, queryClient } = await opened(replies);
   await vi.waitFor(() => buttonNamed(screen, 'Write comment'));
-  return { replies, sent, screen, field: screen.get<HTMLTextAreaElement>(FIELD), press: () => buttonNamed(screen, 'Write comment').trigger('click') };
+  return { replies, sent, screen, queryClient, field: screen.get<HTMLTextAreaElement>(FIELD), press: () => buttonNamed(screen, 'Write comment').trigger('click') };
 }
 
 const shownLine = (screen: VueWrapper): string => screen.get(`${BLOCK} p[aria-live="polite"]`).text();
@@ -167,6 +167,26 @@ test('recordComments__when_a_comment_is_written__then_one_change_is_posted_and_t
 
   await vi.waitFor(() => expect([shownLine(screen), shownTexts(screen), field.element.value]).toEqual(['Your comment is written.', [WORDS], '']));
   expect(sentTo(sent, CHANGES)).toEqual([{ kind: 'comment', record_id: RECORD_ID, turn_id: expect.stringMatching(/^[0-9a-f]{32}$/), text: WORDS, csrf: CSRF }]);
+});
+
+test('recordComments__when_new_words_follow_a_written_comment__then_the_page_no_longer_says_it_is_written', async () => {
+  const { replies, screen, queryClient, field, press } = await openedUnlocked(WRITTEN);
+  await field.setValue(WORDS);
+  await press();
+  await vi.waitFor(() => expect(shownLine(screen)).toContain('is written'));
+  const said: string[] = [];  // what the page says over words never sent: a draft, one past the limit, one held by an ended login
+
+  for (const words of [OTHER_WORDS, 'a'.repeat(2001), OTHER_WORDS]) {
+    await field.setValue(words);
+    said.push(shownLine(screen));
+  }
+  replies[SESSION_READ] = LOCKED;
+  await queryClient.invalidateQueries({ queryKey: OWNER_SESSION_KEY });
+  await flushPromises();
+  said.push(shownLine(screen));
+
+  expect([said.filter((line) => line.includes('is written')), said[0], said[2]]).toEqual([[], '', '']);
+  expect([said[1]!.includes('too long to send'), said[3]!.includes('drops these words')]).toEqual([true, true]);
 });
 
 test('recordComments__when_words_are_sent_again__then_only_the_same_words_not_yet_written_keep_their_turn_id', async () => {

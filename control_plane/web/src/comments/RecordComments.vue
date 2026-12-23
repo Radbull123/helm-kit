@@ -11,7 +11,7 @@ import { useThread } from '../composables/useThread';
 import { readTime } from '../frame';
 import { FRAME_PROBLEM_SENTENCE, unlessFrameSays } from '../frameProblem';
 import { PRIMARY_BUTTON_LOOK, WORDS_BOX_LOOK } from '../owner/ownerLooks';
-import { commentLine, TOO_LONG_LINE } from '../owner/ownerSentences';
+import { commentLine, TOO_LONG_LINE, writeOutcome } from '../owner/ownerSentences';
 import { RECORD_COLLECTIONS } from '../paths';
 
 const props = defineProps<{ record: Pick<RecordReply, 'id' | 'kind'> }>();
@@ -51,10 +51,12 @@ const { mutate: send, isPending: sending, data: outcome } = useMutation({
 });
 // Unlocking or reloading, which the refusal's own sentence asks for, is no longer needed, and a reload would drop the words.
 const loginRenewed = computed(() => canWrite.value && outcome.value?.ok === false && saysLoginGone(outcome.value.problem));
+// A written outcome speaks of words that left the field: under new ones it would read as theirs.
+const writtenUnderNewWords = computed(() => typed.value !== '' && outcome.value !== undefined && writeOutcome(outcome.value) === 'written');
 const line = computed(() => [
   tooLong.value ? TOO_LONG_LINE : '',
   loginRenewed.value ? 'Nothing was written. Your login is live again: press Write comment to send these words.'
-    : outcome.value ? commentLine(outcome.value, ownerOrigin) : '',
+    : outcome.value && !writtenUnderNewWords.value ? commentLine(outcome.value, ownerOrigin) : '',
   typed.value && !canWrite.value ? 'Unlock in another tab; leaving this page drops these words.' : '',
 ].filter(Boolean).join(' '));
 </script>
