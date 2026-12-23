@@ -70,20 +70,14 @@ def test_doctor__when_a_conversation_folder_has_no_record__then_that_folder_is_r
     assert all(named in findings[0] for named in (f"conversations/{ORPHAN_ID}/", ORPHAN_ID, "not in the memory", "restore the record", "move the folder out")), findings
 
 
-def test_doctor__when_a_record_has_a_sound_conversation__then_nothing_is_reported_about_conversations(tmp_path, git_environ):
-    project = conversation_project(tmp_path, git_environ, conversations_of(QUESTION_ID, [NEWEST_STAMP]))
-
-    assert conversation_findings(project, git_environ) == []
-
-
 @pytest.mark.parametrize(("record_id", "files"), [
     pytest.param(FEATURE_ID, {}, id="a feature"),
     pytest.param(EVIDENCE_ID, {}, id="an evidence record"),
     pytest.param(ACTION_ID, {}, id="an action"),
     pytest.param(FEATURE_ID, BROKEN_ROADMAP, id="a feature whose roadmap nobody can read"),
 ])
-def test_doctor__when_a_record_of_a_module_has_a_thread__then_its_folder_is_not_reported(tmp_path, git_environ, record_id, files):
-    project = thread_project(tmp_path, git_environ, {thread_path(record_id): thread_line(1), **files})
+def test_doctor__when_a_record_of_a_module_has_a_thread_and_a_question_a_chat__then_neither_folder_is_reported(tmp_path, git_environ, record_id, files):
+    project = thread_project(tmp_path, git_environ, {thread_path(record_id): thread_line(1), **conversations_of(QUESTION_ID, [NEWEST_STAMP]), **files})
 
     assert conversation_findings(project, git_environ) == []
 
