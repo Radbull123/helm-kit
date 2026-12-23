@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, test } from 'vitest';
 import type { AnswerReply, RecordReply } from '../api/resources';
-import { answerLine, factsOf, textSectionsOf, type FactRow, type TextSection } from './recordFacts';
+import { answerLine, factsOf, givenAnswerOf, textSectionsOf, type FactRow, type TextSection } from './recordFacts';
 import { checklistRow, reply } from './replyFixtures';
 
 const PROVENANCE = { source: 'chat 2026-03-01', recorded_by: 'claude-code' };
@@ -58,4 +58,15 @@ test.each<[string, AnswerReply, string]>([
   ['only its decision', { decision: 'D-T-9001', replaced: null, answered_by: null, answered_at: null, text: 'x' }, 'D-T-9001'],
 ])('answerLine__when_the_answer_has_%s__then_only_its_parts_are_joined', (_case, answer, line) => {
   expect(answerLine(answer)).toBe(line);
+});
+
+const ANSWER: AnswerReply = { decision: 'D-T-9001', replaced: null, answered_by: null, answered_at: null, text: 'By email.' };
+
+test.each<[string, RecordReply, ReturnType<typeof givenAnswerOf>]>([
+  ['an answered question', reply('question', {}, { answer: ANSWER }), { line: 'D-T-9001', text: 'By email.' }],
+  ['a closed escalation', reply('escalation', { decision: 'D-T-9002' }, { status: 'closed', sections: [{ name: "Owner's answer", text: 'D-T-9002: Use the reserve.' }] }),
+    { line: 'D-T-9002', text: 'D-T-9002: Use the reserve.' }],
+  ['an open escalation', reply('escalation', {}, { status: 'open', sections: [{ name: "Owner's answer", text: '_Open._' }] }), null],
+])('givenAnswerOf__when_the_record_is_%s__then_only_an_answer_it_already_has_is_given', (_case, record, given) => {
+  expect(givenAnswerOf(record)).toEqual(given);
 });
