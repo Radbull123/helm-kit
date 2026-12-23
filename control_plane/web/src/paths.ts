@@ -10,6 +10,13 @@ export const WAITING_PATH = '/waiting';
 export const SEARCH_PATH = '/search';
 // Where the owner gives verdicts on decisions: the waiting screen, cut to decisions and held defaults.
 export const WAITING_DECISIONS_PATH = '/waiting?type=decision&type=held-default';
+export const DIGEST_PATH = '/digest';
+export const DIGEST_ROUTE_PATH = '/digest/:day?';
+
+/** One day's own address; `/digest` alone opens the newest. */
+export function digestDayPath(day: string): string {
+  return `${DIGEST_PATH}/${encodeURIComponent(day)}`;
+}
 export const UNLOCK_PATH = '/unlock';
 /** The query the access line's Lock leaves on the Unlock screen, so the screen says the login ended. */
 export const UNLOCK_ENDED_QUERY = 'ended';

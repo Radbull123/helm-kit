@@ -1,4 +1,4 @@
-// What the screen says when a read gave no reply: one sentence per problem, written here and not by the server.
+// What the screen says when a read gave no reply: one sentence per problem, written here unless a refusal carries the server's own.
 import type { ApiProblem } from './client';
 
 const SERVER_DOWN_SENTENCE = "The Control Plane's server is not answering. Showing what was last read.";
@@ -11,6 +11,8 @@ export function problemSentence(problem: ApiProblem): string {
     case 'not-found':
       return NOT_FOUND_SENTENCE;
     case 'refused':
+      // An owner refusal has a reason, which ownerSentences words; one with no reason may carry the server's own sentence.
+      if (problem.reason === undefined && problem.detail !== undefined) return problem.detail;
       return `The Control Plane refused this request (${problem.status}).`;
     default:
       return assertNever(problem);
