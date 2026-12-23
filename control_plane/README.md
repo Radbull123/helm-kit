@@ -168,9 +168,11 @@ what Helm knows (`harness/ENTRY.md`), has no tool of any kind, and writes nothin
 written into that record's newest conversation in memory by `harness owner converse`, one commit per turn.
 
 The panel sits on the right of every screen; Chat opens it. It is bound to the question, escalation or decision you opened
-last, a list screen keeps that record, and it shows the record's newest conversation as memory's HEAD holds it.
+last, a list screen keeps that record, and it shows the record's newest conversation as memory's HEAD holds it: what each side said,
+in order, under `You` or `The session`. A line typed inside a message that reads exactly as the file's own `**Owner** · <time>` or
+`**Session** · <time>` line splits that message in two on the panel only; memory and the session keep it whole.
 A record's first turn starts its first conversation; New conversation starts another, and its first line becomes the conversation's title.
-Send shows The session is answering… until the turn is in memory, then the conversation as memory holds it. A refused turn
+Send shows your words and The session is answering… until the turn is in memory, then the conversation as memory holds it. A refused turn
 shows a sentence that names why and puts your words back in the box; a turn memory did not take also shows the session's reply,
 marked Not kept. When the API cannot say whether memory took the turn, the panel shows its sentence telling you to open the record's
 page before sending again, not a refusal, and leaves the box empty so one Send cannot write the turn twice. A turn whose answer
@@ -225,7 +227,8 @@ offered any tool is written `failed`.
 
 - While the chat is off: `{"chat": "off", "turn_on": "\"chat\": \"on\"", "settings_file": "<the resolved settings file>"}`, read
   from nothing else.
-- While it is on: `{"chat": "on", "record_id", "worker": "alive" | "missing", "conversation": {"path", "text", "size_bytes"} | null}`.
+- While it is on: `{"chat": "on", "record_id", "worker": "alive" | "missing", "conversation": {"path", "size_bytes", "messages": [{"author": "owner" | "session", "text"}]} | null}`.
+  `messages` is what each side said, in order; the file's front matter, title and turn marks are in no reply.
   `conversation` is the record's newest file under `conversations/<id>/` as memory's `HEAD` holds it, so a file a killed write
   left uncommitted is never shown. `worker` is `missing` when the worker's heartbeat is more than 15 seconds older than the API's
   own probe.

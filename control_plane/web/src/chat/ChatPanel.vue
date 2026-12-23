@@ -4,7 +4,7 @@
 import { computed, inject, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useQueryClient } from '@tanstack/vue-query';
-import { chatKey, chatResource, sendTurn, type ChatReadReply } from '../api/chat';
+import { chatKey, chatResource, sendTurn, type ChatMessage, type ChatReadReply } from '../api/chat';
 import type { ApiProblem } from '../api/client';
 import { MONO_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
@@ -23,6 +23,8 @@ const CLOSED = 'closed';
 const OPEN_LOOK = 'sticky top-0 flex h-screen w-[380px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-line bg-card p-3 text-[13px] text-ink';
 const CLOSED_LOOK = 'sticky top-0 shrink-0 border-l border-line p-1';
 const TEXT_LOOK = 'whitespace-pre-wrap break-words';
+const AUTHOR_LABELS = { owner: 'You', session: 'The session' } as const satisfies Record<ChatMessage['author'], string>;
+const AUTHOR_LOOK = 'text-[12px] font-semibold text-muted';
 const BOUND_ID_LOOK = `${MONO_LOOK} text-muted`;
 const PENDING_LINE = 'The session is answering…';
 // The worker takes one turn at a time for the whole pane, so another record's turn also holds this record's box.
@@ -38,8 +40,8 @@ const { access, session, onOwnerHost, ownerOrigin, noteRefusal } = useOwnerSessi
 const queryClient = useQueryClient();
 const words = ref('');
 const startNew = ref(false);
-const sendingTo = ref<string>();  // the record whose turn is in flight
-const sending = computed(() => sendingTo.value !== undefined);
+const inFlight = ref<{ readonly id: string; readonly words: string }>();  // the turn being answered: its record and the owner's words
+const sending = computed(() => inFlight.value !== undefined);
 const refusal = ref<string>();
 const unkept = ref<string>();
 // A browser that blocks storage still gets a working panel: closed, and open only until the page is reloaded.
@@ -60,7 +62,7 @@ function rememberOpen(isOpen: boolean): void {
 const open = ref(wasLeftOpen());
 watch(open, rememberOpen);
 const bound = ref<string>();
-const sendingHere = computed(() => sending.value && sendingTo.value === bound.value);
+const wordsInFlight = computed(() => (inFlight.value?.id === bound.value ? inFlight.value?.words : undefined));
 // What the owner pressed, what was refused and the words written all belong to one record, so none of it carries to the next.
 watch(bound, () => {
   startNew.value = false;
@@ -85,7 +87,11 @@ const frameSentence = inject(FRAME_PROBLEM_SENTENCE, undefined);
 function readFailureSentence(failed: ApiProblem): string | undefined {
   return failed.kind === 'refused' ? refusalSentence(failed, ownerOrigin) : unlessFrameSays(failed, frameSentence?.value);
 }
-const conversationText = computed(() => (chat.value?.chat === 'on' ? chat.value.conversation?.text ?? '' : ''));
+// What memory holds, then the words just sent, until the conversation that holds them too is back.
+const said = computed<readonly ChatMessage[]>(() => {
+  const kept = chat.value?.chat === 'on' ? chat.value.conversation?.messages ?? [] : [];
+  return wordsInFlight.value === undefined ? kept : [...kept, { author: 'owner', text: wordsInFlight.value }];
+});
 
 // The first reason the chat cannot be used, in the order the owner fixes them; none means the composer is drawn.
 const blocker = computed<string | undefined>(() => {
@@ -99,19 +105,19 @@ const blocker = computed<string | undefined>(() => {
   return undefined;
 });
 
-// The conversation shown after a turn is the one the API read back from memory's HEAD, never the words the panel sent.
+// Once a turn has ended, what the panel shows is the conversation the API read back from memory's HEAD, not the words it sent.
 async function send(): Promise<void> {
   const id = bound.value;
   const csrf = session.value?.csrf;
   const text = words.value;
   if (sending.value || id === undefined || !csrf || !text.trim()) return;
   const startsConversation = startNew.value || !(chat.value?.chat === 'on' && chat.value.conversation);
-  sendingTo.value = id;
+  inFlight.value = { id, words: text };
   refusal.value = undefined;
   unkept.value = undefined;
   words.value = '';
   const result = await sendTurn(id, { csrf, text, new: startsConversation });
-  sendingTo.value = undefined;
+  inFlight.value = undefined;
   if (result.ok) {
     startNew.value = false;
     queryClient.setQueryData<ChatReadReply>(chatKey(id), (shown) => (shown?.chat === 'on' ? { ...shown, conversation: result.value.conversation } : shown));
@@ -134,9 +140,12 @@ async function send(): Promise<void> {
       <p v-if="bound" :class="BOUND_ID_LOOK">{{ bound }}</p>
       <Note v-if="blocker">{{ blocker }}</Note>
       <template v-else-if="chat && !problem">
-        <div v-if="conversationText" :class="TEXT_LOOK">{{ conversationText }}</div>
-        <p v-if="sendingHere" class="text-muted">{{ PENDING_LINE }}</p>
-        <p v-else-if="sendingTo" class="text-muted">{{ stillAnsweringLine(sendingTo) }}</p>
+        <article v-for="(message, position) in said" :key="position">
+          <p :class="AUTHOR_LOOK">{{ AUTHOR_LABELS[message.author] }}</p>
+          <p :class="TEXT_LOOK">{{ message.text }}</p>
+        </article>
+        <p v-if="wordsInFlight !== undefined" class="text-muted">{{ PENDING_LINE }}</p>
+        <p v-else-if="inFlight" class="text-muted">{{ stillAnsweringLine(inFlight.id) }}</p>
         <div v-if="unkept" :class="TEXT_LOOK"><strong>{{ NOT_KEPT_LABEL }}</strong>: {{ unkept }}</div>
         <p v-if="refusal" role="alert">{{ refusal }}</p>
         <textarea v-model="words" aria-label="Your words" :maxlength="WORDS_MAX_LENGTH" :disabled="sending" :class="WORDS_BOX_LOOK" />

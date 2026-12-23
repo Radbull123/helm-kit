@@ -4,7 +4,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { Router } from 'vue-router';
 import App from '../App.vue';
-import type { ChatReadReply, ChatTurnReply } from '../api/chat';
+import type { ChatMessage, ChatReadReply, ChatTurnReply } from '../api/chat';
 import type { components } from '../api/types.gen';
 import type { PagePlace } from '../owner/ownerOrigin';
 import {
@@ -20,10 +20,10 @@ const SESSION_READ = 'GET /api/owner/session';
 const QUESTION_X = 'Q-billing-9101';
 const QUESTION_Y = 'Q-billing-9102';
 const EARLIER_QUESTION = 'Shall we email invoices?';
-const EARLIER = `<!-- turn 8c1d4e2f6a0b4c3d9e7f1a2b3c4d5e6f -->\n**Owner** · 2026-12-15T09:00:00Z\n\n${EARLIER_QUESTION}\n\n`;
+const EARLIER: ChatMessage[] = [{ author: 'owner', text: EARLIER_QUESTION }];
 
-function chatOn(text: string | null, worker: 'alive' | 'missing' = 'alive'): ScriptedReply {
-  const conversation = text === null ? null : { path: `conversations/${QUESTION_X}/20261215T090000Z.md`, text, size_bytes: text.length };
+function chatOn(messages: ChatMessage[] | null, worker: 'alive' | 'missing' = 'alive'): ScriptedReply {
+  const conversation = messages === null ? null : { path: `conversations/${QUESTION_X}/20261215T090000Z.md`, size_bytes: 1, messages };
   return ok({ chat: 'on', record_id: QUESTION_X, worker, conversation } satisfies ChatReadReply);
 }
 
@@ -113,7 +113,8 @@ const ANSWER = 'Only after a reminder.';
 const PENDING = 'The session is answering';
 const WRITTEN = {
   turn_id: '3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7', status: 'answered', reason: null, commit: 'c0ffee1',
-  conversation: { path: `conversations/${QUESTION_X}/20261215T090000Z.md`, text: `${EARLIER}${WORDS}\n\n${ANSWER}\n\n`, size_bytes: 1 },
+  conversation: { path: `conversations/${QUESTION_X}/20261215T090000Z.md`, size_bytes: 1,
+    messages: [...EARLIER, { author: 'owner', text: WORDS }, { author: 'session', text: ANSWER }] },
 } satisfies ChatTurnReply;
 const TURN_RUNNING_DETAIL = 'another turn of this chat is still running; send this one when its answer is in';
 const NOT_WRITTEN_DETAIL = 'not written: no record Q-billing-9101 in the memory; nothing was kept, send it again';
@@ -126,6 +127,11 @@ const MAY_BE_WRITTEN: ScriptedReply = {
   status: 502,
   body: { type: 'about:blank', title: 'Bad Gateway', status: 502, detail: MAY_BE_WRITTEN_DETAIL } satisfies components['schemas']['Problem'],
 };
+
+/** Each message drawn on the panel: the label over it, then its words. */
+function said(panel: VueWrapper): readonly (readonly string[])[] {
+  return panel.findAll('article').map((message) => message.findAll('p').map((line) => line.text()));
+}
 
 function composer(panel: VueWrapper): HTMLTextAreaElement {
   return panel.get('textarea').element as HTMLTextAreaElement;
@@ -149,17 +155,31 @@ test('chatPanel__when_a_turn_is_sent__then_a_pending_line_shows_until_the_conver
   expect([panel.text().includes(PENDING), composer(panel).value]).toEqual([false, '']);
 });
 
+test('chatPanel__when_a_turn_is_in_flight__then_the_words_just_sent_stay_on_the_panel_under_You', async () => {
+  const written = heldReply(ok(WRITTEN));
+  const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: written.reply });
+
+  await sendWords(panel);
+  await vi.waitFor(() => expect(panel.text()).toContain(PENDING));
+  const inFlight = said(panel);
+  written.release();
+  await vi.waitFor(() => expect(panel.text()).toContain(ANSWER));
+
+  const asked = [['You', EARLIER_QUESTION], ['You', WORDS]];
+  expect([inFlight, said(panel)]).toEqual([asked, [...asked, ['The session', ANSWER]]]);
+});
+
 test.each<[string, ScriptedReply, string, string | null]>([
   ['another turn is running', refusedFor(409, 'turn running', TURN_RUNNING_DETAIL), TURN_RUNNING_DETAIL, null],
   ['memory did not take it', NOT_WRITTEN, NOT_WRITTEN_DETAIL, ANSWER],
-])('chatPanel__when_the_turn_is_refused_because_%s__then_it_says_why_and_gives_the_words_back', async (_case, reply, says, unkept) => {
+])('chatPanel__when_the_turn_is_refused_because_%s__then_it_says_why_and_the_words_are_only_back_in_the_box', async (_case, reply, says, unkept) => {
   const { panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: reply });
 
   await sendWords(panel);
   await vi.waitFor(() => expect(panel.find('[role="alert"]').exists()).toBe(true));
 
-  expect([panel.get('[role="alert"]').text(), composer(panel).value, unkept === null || panel.text().includes(`Not kept: ${unkept}`)])
-    .toEqual([says, WORDS, true]);
+  expect([panel.get('[role="alert"]').text(), composer(panel).value, said(panel), unkept === null || panel.text().includes(`Not kept: ${unkept}`)])
+    .toEqual([says, WORDS, [['You', EARLIER_QUESTION]], true]);
 });
 
 test('chatPanel__when_the_turn_may_have_been_written__then_the_alert_is_the_servers_sentence', async () => {
@@ -233,7 +253,7 @@ async function openAnsweredRecordY(router: Router, panel: VueWrapper): Promise<v
   await vi.waitFor(() => expect(panel.find('textarea').exists()).toBe(true));
 }
 
-test('chatPanel__when_a_turn_is_in_flight_and_the_owner_opens_another_record__then_its_panel_names_the_record_being_answered_in_place_of_a_pending_line', async () => {
+test('chatPanel__when_a_turn_is_in_flight_and_the_owner_opens_another_record__then_its_panel_names_the_record_being_answered_and_draws_none_of_that_turn', async () => {
   const held = heldReply(refusedFor(409, 'turn running', TURN_RUNNING_DETAIL));
   const { router, panel } = await openPanel(OWNER_PLACE, { [CHAT_READ]: chatOn(EARLIER), [CHAT_TURN]: held.reply });
   await sendWords(panel);
@@ -241,7 +261,7 @@ test('chatPanel__when_a_turn_is_in_flight_and_the_owner_opens_another_record__th
 
   await openAnsweredRecordY(router, panel);
 
-  expect([panel.text().includes(PENDING), panel.text().includes(`still answering on ${QUESTION_X}`)]).toEqual([false, true]);
+  expect([panel.text().includes(PENDING), panel.text().includes(`still answering on ${QUESTION_X}`), said(panel)]).toEqual([false, true, []]);
   held.release();
 });
 
@@ -346,7 +366,7 @@ test('chatPanel__when_the_chat_read_is_still_loading__then_no_composer_is_drawn_
   expect(composerWhileLoading).toBe(false);
 });
 
-test.each<[string, string | null, boolean, boolean]>([
+test.each<[string, ChatMessage[] | null, boolean, boolean]>([
   ['the record has no conversation', null, false, true],
   ['the owner pressed New conversation', EARLIER, true, true],
   ['a conversation goes on', EARLIER, false, false],
