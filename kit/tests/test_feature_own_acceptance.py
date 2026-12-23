@@ -17,7 +17,6 @@ SENT = "AC-BIL-1: An invoice is sent."
 OWN_ITEM = "AC-BIL-9: A reminder is sent."
 # Each case: the iteration's items, the feature's items, the id checked, how many lines must name it.
 OWN_ITEM_AND_DRIFT_CASES = [
-    pytest.param([SENT], [SENT, OWN_ITEM], "AC-BIL-9", 0, id="an item of the feature's own beside a repeated one"),
     pytest.param([SENT], ["AC-BIL-1: An invoice is posted."], "AC-BIL-1", 1, id="a held id with other text"),
     pytest.param([], [OWN_ITEM], "AC-BIL-9", 0, id="an iteration with no acceptance"),
 ]

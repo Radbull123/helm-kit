@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterable, AsyncIterator
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -59,6 +59,7 @@ class ScriptedClient:
     def __init__(self, replies: list[str]) -> None:
         self.replies = list(replies)
         self.prompts: list[str] = []
+        self.marked: list[bool] = []  # whether each prompt is to be taken as written
         self.options: ClaudeAgentOptions | None = None
 
     def __call__(self, options: ClaudeAgentOptions) -> ScriptedClient:
@@ -75,8 +76,14 @@ class ScriptedClient:
     async def get_context_usage(self) -> dict[str, Any]:
         return {"maxTokens": 1_000_000}
 
-    async def query(self, prompt: str) -> None:
-        self.prompts.append(prompt)
+    async def query(self, prompt: str | AsyncIterable[dict[str, Any]]) -> None:
+        if isinstance(prompt, str):
+            self.prompts.append(prompt)
+            self.marked.append(False)
+            return
+        async for message in prompt:
+            self.prompts.append(message["message"]["content"])
+            self.marked.append(message.get("client_composed") is True)
 
     async def receive_response(self) -> AsyncIterator[Message]:
         text = self.replies.pop(0) if self.replies else "CURSOR: DONE"
