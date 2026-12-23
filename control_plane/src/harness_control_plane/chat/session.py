@@ -40,7 +40,7 @@ def chat_options(chat_claude_dir: Path, system_prompt: str) -> ClaudeAgentOption
 
 
 def system_prompt(entry_md: Path) -> str:
-    """The chat's role, then what Helm knows: harness/ENTRY.md, scrubbed like every other byte the chat sends the model."""
+    """The chat's role, then what Helm knows: harness/ENTRY.md, scrubbed like the record, the conversation and the owner's words."""
     return scrub(f"{ROLE_TEXT.read_text(encoding='utf-8')}\n\n{entry_md.read_text(encoding='utf-8')}")
 
 
@@ -68,9 +68,16 @@ class TurnEnding(FrozenModel):
     offered_tools: list[str] = []
 
 
+def at_signs_escaped(text: str) -> str:
+    """Claude Code opens a file named with `@`, but not after a backslash, which is how Markdown writes a plain `@`."""
+    return text.replace("@", "\\@")
+
+
 def user_message(turn: TurnInput) -> str:
-    """The stable parts first, so prompt caching reuses the record and the earlier turns from one turn to the next."""
-    return (f"The record:\n\n{turn.record_text}\n\nThe conversation so far:\n\n{turn.conversation_text or NO_CONVERSATION_YET}\n\n"
+    """The stable parts first, so prompt caching reuses the record and the earlier turns from one turn to the next. Only the owner's
+    own message names files."""
+    return (f"The record:\n\n{at_signs_escaped(turn.record_text)}\n\n"
+            f"The conversation so far:\n\n{at_signs_escaped(turn.conversation_text) or NO_CONVERSATION_YET}\n\n"
             f"The owner now says:\n\n{turn.owner_text}")
 
 

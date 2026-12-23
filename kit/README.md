@@ -63,9 +63,7 @@ A release is the tree of the commit its tag names, and a project receives it as 
 
 ## Tests
 
-```sh
-uv run pytest -m "not live"   # everything free
-uv run pytest                 # adds thirty paid model calls: the classifier evals
-```
+- `uv run pytest -m "not live"`: everything free.
+- `uv run pytest`: adds more than thirty paid model calls.
 
 The kit's tests run real git in temporary repositories and real uv on a release folder that needs no network, through the kit's `ToolRunner` with an environment the test builds, or give the code a scripted `Runner` for what only a script can produce, never a patched `subprocess`; they enter by `cli.main` where a command can reach the case, and otherwise by the object under test.

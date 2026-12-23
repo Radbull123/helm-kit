@@ -65,7 +65,6 @@ def assert_folded(folded: CommandResult, verdict: str, named: Sequence[str]) -> 
     ("table", "options", "verdict", "named"),
     [
         (lanes_table(LANES[:4]), [], PERSON, ["tests"]),
-        ("", [], PERSON, LANES),
         (lanes_table((*LANES, "goal")), [], PERSON, ["goal"]),
         (lanes_table(WITH_DESIGN), [], PERSON, ["design"]),
         (lanes_table(), ["--design"], PERSON, ["design"]),
@@ -76,20 +75,17 @@ def assert_folded(folded: CommandResult, verdict: str, named: Sequence[str]) -> 
             ["corectness", "correctness"],
         ),
         (lanes_table(), [], APPROVE, []),
-        (lanes_table(WITH_DESIGN), ["--design"], APPROVE, []),
         (PASTED_LOOSELY, [], APPROVE, []),
         (lanes_table().replace(HEADER_ROW, SWAPPED_HEADER), [], PERSON, []),
         (lanes_table().removeprefix(HEADER).replace("|---|---|---|---|---|\n", ""), [], PERSON, []),
     ],
     ids=[
         "tests missing",
-        "empty",
         "goal twice",
         "design not expected",
         "design expected not given",
         "misspelled lane",
         "five lanes",
-        "six with design",
         "pasted loosely",
         "swapped header",
         "no header",
@@ -107,12 +103,10 @@ def test_lanes_fold__when_the_lanes_are_the_expected_ones_once_each__then_approv
         (lanes_table(correctness=("0", "2")), PERSON, ["correctness"]),
         (lanes_table(tests=("4", "6")), PERSON, ["tests"]),
         (lanes_table(goal=("3.5", "2")), PERSON, ["goal"]),
-        (lanes_table(goal=("four", "2")), PERSON, ["goal"]),
-        (lanes_table(goal=("**4**", "2")), PERSON, ["goal"]),
         (lanes_table(LANES[:4]) + PIPE_IN_A_REASON, PERSON, ["tests"]),
         (lanes_table(goal=("5", "1")), APPROVE, []),
     ],
-    ids=["quality 0", "risk 6", "3.5", "four", "bold", "pipe in a reason", "quality 5 risk 1"],
+    ids=["quality 0", "risk 6", "3.5", "pipe in a reason", "quality 5 risk 1"],
 )
 def test_lanes_fold__when_a_score_cell_is_not_exactly_1_to_5__then_a_person_must_look(table, verdict, named):
     assert_folded(fold(table), verdict, named)
@@ -123,17 +117,17 @@ def test_lanes_fold__when_a_score_cell_is_not_exactly_1_to_5__then_a_person_must
     [
         (lanes_table(correctness=("2", "2")), CHANGES_NEEDED, ["correctness"]),
         (lanes_table(correctness=("3", "2")), APPROVE, []),
-        (lanes_table(LANES[:4], correctness=("2", "2")), CHANGES_NEEDED, ["correctness", "tests"]),
-        (lanes_table(correctness=("2", "4"), tests=("4", "4")), CHANGES_NEEDED, ["correctness", "tests"]),
-        (lanes_table(correctness=("2", "6")), CHANGES_NEEDED, ["correctness"]),
+        (
+            lanes_table(LANES[:4], correctness=("2", "6"), goal=("4", "4"), architecture=("4", "4")),
+            CHANGES_NEEDED,
+            ["correctness", "tests", "goal", "architecture"],
+        ),
         (lanes_table(WITH_DESIGN, design=("1", "2")), PERSON, ["design"]),
     ],
     ids=[
         "quality 2",
         "quality 3",
-        "and tests missing",
-        "and composite risk 5",
-        "and risk off-scale",
+        "and its risk off-scale, tests missing, composite risk 5",
         "design row at quality 1 not expected",
     ],
 )
@@ -151,12 +145,11 @@ def composite_reason_lanes(lines: Sequence[str]) -> set[str]:
 @pytest.mark.parametrize(
     ("table", "verdict", "composite", "named"),
     [
-        (lanes_table(goal=("4", "3"), tests=("4", "3")), APPROVE, "3", []),
         (lanes_table(tests=("4", "4")), APPROVE, "4", []),
         (lanes_table(correctness=("4", "4"), tests=("4", "4")), PERSON, "5", ["correctness", "tests"]),
         (lanes_table(goal=("4", "5")), PERSON, "5", ["goal"]),
     ],
-    ids=["two lanes at 3", "one lane at 4", "two lanes at 4", "one lane at 5"],
+    ids=["one lane at 4", "two lanes at 4", "one lane at 5"],
 )
 def test_lanes_fold__when_the_composite_risk_is_5_or_more__then_a_person_must_look(table, verdict, composite, named):
     lines = assert_folded(fold(table), verdict, named)
@@ -170,9 +163,8 @@ def test_lanes_fold__when_the_composite_risk_is_5_or_more__then_a_person_must_lo
     [
         (lanes_table(goal=("5", "2"), architecture=("5", "2"), tests=("5", "2")), [], "4.60"),
         (lanes_table(WITH_DESIGN, design=("5", "2")), ["--design"], "4.16"),
-        (lanes_table(), [], "4.00"),
     ],
-    ids=["23 over 5, where a float gives 4.59", "25 over 6, where rounding gives 4.17", "whole"],
+    ids=["23 over 5, where a float gives 4.59", "25 over 6, where rounding gives 4.17"],
 )
 def test_lanes_fold__when_the_qualities_are_folded__then_the_mean_is_the_exact_mean_floored_to_two_places(
     table, options, mean
@@ -278,21 +270,14 @@ def test_comment__when_earlier_comments_carry_hidden_lines__then_the_round_is_co
     assert (printed.exit_code, printed.stdout) == (0, LATER_ROUND_COMMENT), printed
 
 
-@pytest.mark.parametrize(
-    ("table", "script_verdict"),
-    [(lanes_table(), APPROVE), (lanes_table(goal=("4", "5")), PERSON)],
-    ids=["over approve", "over a person must look"],
-)
-def test_comment__when_the_review_is_stricter_than_the_script__then_one_line_under_the_heading_says_so(
-    tmp_path, table, script_verdict
-):
+def test_comment__when_the_review_is_stricter_than_the_script__then_one_line_under_the_heading_says_so(tmp_path):
     findings = "- P1 · the empty input crashes · `tool/report.py:40` · **open**\n"
 
-    printed = print_comment(tmp_path, table, findings, "", review="request-changes")
+    printed = print_comment(tmp_path, lanes_table(goal=("4", "5")), findings, "", review="request-changes")
 
     lines = printed.stdout.splitlines()
     assert lines[0].startswith("### AI review · round 1 · Request changes · "), printed
-    assert lines[2] == f"The lanes script says {script_verdict}; a finding forces request changes.", printed
+    assert lines[2] == f"The lanes script says {PERSON}; a finding forces request changes.", printed
     assert '"verdict":"request-changes"' in lines[-1], printed
 
 

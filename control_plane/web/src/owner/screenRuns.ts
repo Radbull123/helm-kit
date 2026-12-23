@@ -1,7 +1,7 @@
 // What the owner screens' tests share: the API answered in its place, path by path, as openapi-fetch resolves a reply, with every
 // call kept so a test reads what a screen sent; and the app's router, a fresh Vue Query and a page address to mount a screen with.
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
-import type { DOMWrapper, GlobalMountOptions, VueWrapper } from '@vue/test-utils';
+import { flushPromises, type DOMWrapper, type GlobalMountOptions, type VueWrapper } from '@vue/test-utils';
 import { vi } from 'vitest';
 import { createMemoryHistory, type Router } from 'vue-router';
 import { api } from '../api/client';
@@ -104,6 +104,14 @@ export function buttonNamed(wrapper: Pick<VueWrapper, 'findAll'>, name: string):
   const button = wrapper.findAll('button').find((found) => found.text() === name);
   if (button === undefined) throw new Error(`no button named ${name}`);
   return button;
+}
+
+/** Presses each named button in turn, letting every reply that is not held arrive before the next. */
+export async function press(wrapper: Pick<VueWrapper, 'findAll'>, ...names: readonly string[]): Promise<void> {
+  for (const name of names) {
+    await buttonNamed(wrapper, name).trigger('click');
+    await flushPromises();
+  }
 }
 
 // The places a confirm token must never reach: the address, the router's path and both Web Storages.
