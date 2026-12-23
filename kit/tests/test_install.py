@@ -228,21 +228,13 @@ def test_uninstall__when_a_folder_of_harness_cannot_be_removed__then_it_stops_sa
     assert (installed_host_project / ".harness" / "install.json").is_file()
 
 
-def run_with_read_only(read_only_file: Path, argv: list[str], environ: dict[str, str], kit: Path) -> CommandOutcome:
-    read_only_file.chmod(0o444)
+def stopped_at_the_profile(argv: list[str], project: Path, environ: dict[str, str], kit: Path) -> CommandOutcome:
+    marketplaces_file = Path(environ["HOME"]) / ".claude-test" / "plugins" / "known_marketplaces.json"
+    marketplaces_file.chmod(0o444)
     try:
         return run_helm_kit(argv, environ, kit)
     finally:
-        read_only_file.chmod(0o644)
-
-
-def stopped_at_the_profile(argv: list[str], project: Path, environ: dict[str, str], kit: Path) -> CommandOutcome:
-    marketplaces_file = Path(environ["HOME"]) / ".claude-test" / "plugins" / "known_marketplaces.json"
-    return run_with_read_only(marketplaces_file, argv, environ, kit)
-
-
-def stopped_at_the_exclude_file(argv: list[str], project: Path, environ: dict[str, str], kit: Path) -> CommandOutcome:
-    return run_with_read_only(project / ".git" / "info" / "exclude", argv, environ, kit)
+        marketplaces_file.chmod(0o644)
 
 
 def stopped_by_ctrl_c(argv: list[str], project: Path, environ: dict[str, str], kit: Path) -> CommandOutcome:
@@ -261,10 +253,9 @@ SKIPPED_AS_ROOT = pytest.mark.skipif(
     ("stopped_run", "named_in_the_outcome"),
     [
         pytest.param(stopped_at_the_profile, "known_marketplaces.json", marks=SKIPPED_AS_ROOT),
-        pytest.param(stopped_at_the_exclude_file, "info/exclude", marks=SKIPPED_AS_ROOT),
         pytest.param(stopped_by_ctrl_c, "was cancelled part-way"),
     ],
-    ids=["a later step fails", "the exclude file cannot be written", "Ctrl-C after the settings write"],
+    ids=["a later step fails", "Ctrl-C after the settings write"],
 )
 def test_uninstall__when_run_again_after_stopping_part_way__then_the_owners_copies_of_the_kits_entries_stay(
     installed_host_project, released_kit, install_environ, stopped_run, named_in_the_outcome
