@@ -203,11 +203,13 @@ AUTHORIZATION_KIND = "authorization"
 HELM_MODULE = "helm"
 PRECEDENT_OK_TAG = "precedent-ok"
 AUTHORISES_RECATEGORISE_TAG = "authorises:recategorise"
-FORBIDDEN_ZONE_WORDS = re.compile(
-    r"\b(security|secrets?|credentials?|passwords?|authenticat(?:e|ed|es|ing|ion|or|ors)|authori[sz]ations?|access|fraud(?:ulent)?"
-    r"|delet(?:e|ed|es|ing|ion|ions)|irreversible|(?:data|database) migrations?|migrat(?:e|es|ed|ing|ion|ions) (?:of )?(?:the )?(?:production|prod) data|production data)\b",
-    re.IGNORECASE,
+ZONE_WORDS = (
+    r"security|secrets?|credentials?|passwords?|authenticat(?:e|ed|es|ing|ion|or|ors)|authori[sz]ations?|fraud(?:ulent)?"
+    r"|deletions?|irreversible|(?:data|database) migrations?|migrat(?:e|es|ed|ing|ion|ions) (?:of )?(?:the )?(?:production|prod) data|production data"
 )
+FORBIDDEN_ZONE_WORDS = re.compile(rf"\b({ZONE_WORDS})\b", re.IGNORECASE)
+# In a checklist item "access" and "delete" say what the work will do, so they count there; in a question the word alone does not (D-T-0226).
+CHECKLIST_ZONE_WORDS = re.compile(rf"\b({ZONE_WORDS}|access|delet(?:e|ed|es|ing))\b", re.IGNORECASE)
 NEGATED_APPROVAL = re.compile(
     r"\b(?:never|not|no|don't|do not|must not|mustn't|cannot|can't)\b(?:\W+\w+){0,6}?\W+recategori"
     r"|recategori\w*(?:\W+\w+){0,6}?\W+(?:is|are|be|was|stays?)\W+(?:forbidden|refused|rejected|prohibited|disallowed|not allowed)",
@@ -239,16 +241,16 @@ OWNER_ONLY_SUBJECTS = (
     ("mod install", re.compile(r"\bmods?\s+install\w*|\binstall\w*\s+(?:(?:the|a|an|this|that)\s+)?(?:[\w-]+\s+){0,3}mods?\b", re.IGNORECASE)),
     ("plugin install", re.compile(r"\bplugins?\s+install\w*|\binstall\w*\s+(?:(?:the|a|an|this|that)\s+)?(?:[\w-]+\s+){0,3}plugins?\b", re.IGNORECASE)),
 )
-# On a Helm phase these subjects wait for the owner in any form ("mods", "installed", "standard.md", "settings file", "CLAUDE.md"),
+# On a Helm phase these subjects wait for the owner in any form ("mods", "enabled", "standard.md", "settings file", "CLAUDE.md"),
 # unless tagged precedent-ok. Hook event names match in their own case, so a plain "stop" or "notification" does not.
 HELM_PHASE_OWNER_WORDS = re.compile(
-    r"\b(?:mod(?:s|ded|ding)?|plug-?ins?|hook(?:s|ed|ing)?|standards?|settings?|install(?:s|ed|ing|ations?)?|enabl(?:e|es|ed|ing)|mcp|extensions?|connectors?|permissions?"
+    r"\b(?:mod(?:s|ded|ding)?|plug-?ins?|standards?|settings?|enabl(?:e|es|ed|ing)|mcp|extensions?|connectors?|permissions?"
     r"|allow-?lists?|agents\.md|claude\.md|claude\s+settings|claude\s+plug-?ins?"
     r"|(?-i:PreToolUse|PostToolUse|Stop|SessionStart|UserPromptSubmit|PreCompact|SubagentStop|Notification))\b",
     re.IGNORECASE,
 )
 CLAIM_AGE_LIMIT = timedelta(hours=24)
-OWNER_WORD_SUBJECTS = "an install, mod, plugin, extension, connector, MCP, hook, permission, standard, settings, AGENTS.md or CLAUDE subject"
+OWNER_WORD_SUBJECTS = "a mod, plugin, extension, connector, MCP, hook event, permission, standard, settings, AGENTS.md or CLAUDE subject"
 # These commands write prose or roadmap fields, not a §5 record, so `meeting` has no place to live.
 NO_ENVELOPE_COMMANDS = ("learn", "qa", "feature", "iteration")
 QUESTION_ID_PATTERN = re.compile(r"Q-([a-z0-9][a-z0-9-]*)-([0-9]+)")
@@ -1958,7 +1960,7 @@ def partial_answer_changes(memory: Memory, question: RecordFile, fields: dict, b
 
 
 def helm_phase_owner_word(question: RecordFile) -> str | None:
-    """The first mod, plugin, hook, standard, settings or CLAUDE word in the question, unless the lead tagged it precedent-ok."""
+    """The first mod, plugin, standard, settings or CLAUDE word in the question, unless the lead tagged it precedent-ok."""
     if PRECEDENT_OK_TAG in normalised_tags(question.fields):
         return None
     found = HELM_PHASE_OWNER_WORDS.search(question_subject_text(question))
@@ -2905,7 +2907,7 @@ def checklist_problem(memory: Memory, roadmap: Roadmap, feature: dict, decision:
     if shared_ids:
         return f"iteration {feature.get('iteration')} holds {', '.join(shared_ids)} too, so a new wording changes what its other features share"
     zone = owners_zone(decision.fields)
-    word = FORBIDDEN_ZONE_WORDS.search(" ".join([*items, *(held[item_id] for item_id in changed_ids if item_id in held)]))
+    word = CHECKLIST_ZONE_WORDS.search(" ".join([*items, *(held[item_id] for item_id in changed_ids if item_id in held)]))
     if zone or word:
         return f"{feature['id']}'s checklist touches {zone or repr(word.group(0).lower())}, which stays {OWNER_NAME}'s"
     owners_zoned = [record for record in memory.decisions() if record.fields.get("decided_by") == OWNER and record.fields.get("status") == "active" and owners_zone(record.fields)]
