@@ -104,6 +104,7 @@ from harness_core.project import (
     BARE_PERSON_NAME,
     CONTROL_FOLDER,
     DECIDING_PEOPLE,
+    GENERIC_OWNER,
     HARNESS_ROOT,
     MEMORY_FOLDER_NAME,
     MEMORY_ROOT_ENV,
@@ -127,6 +128,7 @@ from harness_core.project import (
     load_hook_module,
     session_refusal,
     stale_helm_id_hint,
+    typed_author,
 )
 from harness_core.text import (
     BOTTOM_LINE_RULE,
@@ -176,7 +178,7 @@ FORBIDDEN_ZONES = ("security", "irreversible-data")
 FORBIDDEN_ZONE_REASON_PREFIX = "forbidden-zone:"
 CRITERION_REASON_PREFIX = "criterion:"
 ESCALATION_REASON_PATTERN = re.compile(rf"{FORBIDDEN_ZONE_REASON_PREFIX}({'|'.join(FORBIDDEN_ZONES)})|{CRITERION_REASON_PREFIX}({'|'.join(CRITERIA_FLAGS)})|adviser-conflict")
-DECIDED_BY_HELP = f"{OWNER} makes a D-T; " + (
+DECIDED_BY_HELP = f"{OWNER} (or {GENERIC_OWNER}, word for word, in any project) makes a D-T; " + (
     f"{PRODUCT_DECIDERS_PHRASE} a D-P (category {' or '.join(PRODUCT_CATEGORIES)} only); "
     if PRODUCT_DECIDERS else "no D-P is possible until product_deciders in .harness/project.json names someone; "
 ) + "a session a D-CTO"
@@ -7703,7 +7705,7 @@ def build_parser() -> argparse.ArgumentParser:
     decide_cmd = commands.add_parser("decide", parents=[record_options, bottom_line_option], help="write decisions/D-….md and its INDEX row")
     decide_cmd.add_argument("modules", help="module, or comma-separated modules")
     decide_cmd.add_argument("--statement", required=True, help="the Decision section, 1-2 sentences")
-    decide_cmd.add_argument("--decided-by", required=True, help=DECIDED_BY_HELP)
+    decide_cmd.add_argument("--decided-by", required=True, type=typed_author, help=DECIDED_BY_HELP)
     decide_cmd.add_argument("--category", help=f"required: one of {', '.join(CATEGORIES)}")
     decide_cmd.add_argument("--title")
     decide_cmd.add_argument("--question", help="the Q-… id this decision answers, or the E-… id of its open escalation")
@@ -7760,7 +7762,7 @@ def build_parser() -> argparse.ArgumentParser:
     answer_cmd.add_argument("question")
     answer_cmd.add_argument("legacy_question", nargs="?", help=argparse.SUPPRESS)
     answer_cmd.add_argument("--answer", required=True)
-    answer_cmd.add_argument("--answered-by", required=True)
+    answer_cmd.add_argument("--answered-by", required=True, type=typed_author)
     answer_cmd.add_argument("--decision", help="the D-… the answer rests on")
     answer_cmd.add_argument("--partial", action="store_true", help="a partial answer: the question goes back to inbox/helm/ (an escalated one stays in processing/)")
     answer_cmd.add_argument("--approve-items", help="required when the question proposes checklist items: the AC ids the answer approves, comma-separated, or all or none; the rest leave the list")

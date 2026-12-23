@@ -70,8 +70,8 @@ def decide(author: str, *extra: str, modules: str = MODULE, category: str = "pro
     ]
 
 
-def owner_decide(words: str, *extra: str) -> list[str]:
-    return ["decide", MODULE, "--decided-by", OWNER, "--category", "process", "--statement", words, *extra]
+def owner_decide(words: str, *extra: str, author: str = OWNER) -> list[str]:
+    return ["decide", MODULE, "--decided-by", author, "--category", "process", "--statement", words, *extra]
 
 
 def run_refused(project: Path, environ: dict[str, str], arguments: list[str], refusal: str) -> None:
@@ -85,8 +85,9 @@ def run_refused(project: Path, environ: dict[str, str], arguments: list[str], re
     assert (project_files(decisions), memory_commit_count(project, environ)) == before
 
 
-# Red when the clause of `lead_decision` that a case names is deleted; the last case when `lead_session` takes a
-# command with no session id for one outside Claude.
+# Red when the clause of `lead_decision` that a case names is deleted; the human:owner case when `--decided-by` keeps
+# that text or its words go unchecked; the last case when `lead_session` takes a command with no session id for one
+# outside Claude.
 @pytest.mark.parametrize(("arguments", "session", "refusal"), [
     (decide(LEAD, modules=f"{MODULE},{OTHER_MODULE}"), AS_LEAD, "decisions of one module only"),
     (decide(LEAD, "--scope", "global"), AS_LEAD, "decisions of one module only"),
@@ -101,11 +102,12 @@ def run_refused(project: Path, environ: dict[str, str], arguments: list[str], re
     (decide(LEAD, "--tags", "zone:security"), AS_LEAD, "a decision on security is Anna's"),
     (decide(LEAD, "--supersedes", "D-CTO-0001"), AS_LEAD, "replaces only its own"),
     (decide(LEAD, "--revokes", "D-CTO-0002"), AS_LEAD, "replaces only its own"),
+    (owner_decide("We keep one queue.", author="human:owner"), AS_LEAD, "Anna's decision is not recorded: no transcript of session"),
     (owner_decide("We keep one queue."), WITHOUT_AN_ID, "Anna's decision is not recorded: no transcript of session unknown"),
 ], ids=[
     "two modules", "global scope", "as a product decider", "as helm", "an empty name", "a name like Helm's",
     "as a default", "a question", "money", "security", "a zone tag", "over Helm's decision", "over its own the owner confirmed",
-    "no session id",
+    "as human:owner, never typed", "no session id",
 ])
 def test_decide__when_a_lead_asks_for_what_is_not_its_own__then_refused_and_nothing_is_written(
     lead_project, git_environ, arguments, session, refusal
