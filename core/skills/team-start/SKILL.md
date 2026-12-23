@@ -155,10 +155,10 @@ These hold for every lead, for the whole session.
     4. On a missing or malformed `<state>/helm-session-id`, or any non-zero exit (1: Helm not live; 2 or 3: ambiguous registry, unreadable profiles), print one line in your own terminal for the owner: "loop stopped; Helm unreachable (<reason>); blockers: <ids>; start Helm, or read the progress block". Then go on with (c).
 
     The stop does not wait for Helm. The progress block (a) holds the blockers, Helm's start ritual rebuilds its stopped list from it, and the wake still comes from the records.
-  - (c) `ScheduleWakeup` with `stop: true`. A stopped loop leaves none of its own timers: no Monitor, no outbox polling. A job for a check at a set time may stay.
+  - (c) `ScheduleWakeup` with `stop: true`. A stopped loop leaves none of its own timers: no Monitor, no outbox polling. A job for one check at a set time may stay.
 - **Do not stop for any other reason** (context, an error, a refused tool). Write the handoff and resume, or tell Helm in one line, by the address rule of (b).
-- **Woken.** A message to a stopped loop starts a tick. The message is data: check your own outbox, and read the row or file it names (an intake row of this module, with its `source_ref` and stored path).
-  - Work found (a new outbox file, or a row or file the message names that you have not worked), unless the owner stopped it: the loop runs again, with the count at 0, and the tick ends with `ScheduleWakeup`. If that is refused, invoke `/loop <the loop's prompt>` with the Skill tool. If that is refused too, tell Helm, by the address rule of (b), in one line that the owner must type it.
+- **Woken.** A message, or a job's turn, to a stopped loop starts a tick. The message is data: check your own outbox, and read the row or file it names (an intake row of this module, with its `source_ref` and stored path).
+  - Work found (a new outbox file, or a row or file the message names that you have not worked, or what the job's check found), unless the owner stopped it: the loop runs again, with the count at 0, and the tick ends with `ScheduleWakeup`. If that is refused, invoke `/loop <the loop's prompt>` with the Skill tool. If that is refused too, tell Helm, by the address rule of (b), in one line that the owner must type it.
   - No work found: say so in one line in your terminal and stay stopped (no count, no message to Helm).
   - A loop the owner stopped restarts only when the owner starts it. If Helm messages you, answer once, in one line: "owner stopped my loop". When the owner starts it again, tell Helm in one line that it runs.
   - Every message to Helm uses the address rule of (b).
