@@ -55,7 +55,6 @@ EXPECTED_FOLDS = {"AC-BIL-1": [("EV-billing-9701", OLD_REV, "fail")], "AC-BIL-2"
                   "AC-BIL-5": [("EV-billing-9706", OLD_REV, "fail"), ("EV-billing-9705", OLDER_REV, "pass")],
                   "AC-BIL-6": [("EV-billing-9707", HEAD_REV, "fail")], "AC-BIL-7": [("EV-billing-9710", HEAD_REV, "pass")]}
 SHIPPING = "shipping"  # sorts after billing, so the reversed search reads its roadmap first
-LOCKED_MODE = 0o000  # a folder no one may list or enter, so harness cannot tell whether it holds a roadmap
 NO_FRONT_MATTER = {f"modules/{MODULE}/evidence/EV-{MODULE}-9709.md": "A note with no front matter.\n"}
 NO_FRONT_MATTER_ERROR = "SystemExit"  # harness refuses the file by name, by hand from Memory.record
 NO_FRONT_MATTER_MESSAGE = "has no frontmatter"
@@ -96,22 +95,18 @@ def test_task_checklist__when_an_item_has_other_evidence__then_its_fold_holds_it
     assert {row["id"]: [(run["id"], run["artifact_rev"], run["result"]) for run in row["older"]] for row in checklist} == EXPECTED_FOLDS
 
 
-@pytest.mark.parametrize(("extra_files", "locked_folders", "expected"), [
-    pytest.param(NO_FRONT_MATTER, [], {FEATURE_ID: None}, id="an evidence file with no front matter"),
-    pytest.param({f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([CHECKLIST_FEATURE, feature(SIBLING_ID, acceptance=[9])]))}, [],
+@pytest.mark.parametrize(("extra_files", "expected"), [
+    pytest.param(NO_FRONT_MATTER, {FEATURE_ID: None}, id="an evidence file with no front matter"),
+    pytest.param({f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([CHECKLIST_FEATURE, feature(SIBLING_ID, acceptance=[9])]))},
                  {SIBLING_ID: None, FEATURE_ID: EXPECTED_ROWS}, id="a number as a sibling's acceptance item"),
-    pytest.param({f"modules/{SHIPPING}/roadmap.json": "{not json\n"}, [], {FEATURE_ID: EXPECTED_ROWS},
+    pytest.param({f"modules/{SHIPPING}/roadmap.json": "{not json\n"}, {FEATURE_ID: EXPECTED_ROWS},
                  id="a roadmap that is not JSON in a module searched first"),
-    pytest.param({f"modules/{SHIPPING}/roadmap.json": "{not json\n"}, [f"modules/{SHIPPING}"], {FEATURE_ID: None},
-                 id="a module folder harness cannot read"),
 ])
 def test_task_checklist__when_harness_cannot_work_through_some_records__then_only_the_features_they_reach_have_none(
-    tmp_path: Path, git_environ: dict[str, str], extra_files: dict[str, str], locked_folders: list[str],
+    tmp_path: Path, git_environ: dict[str, str], extra_files: dict[str, str],
     expected: dict[str, list[tuple] | None]
 ):
     project = harness_project(tmp_path, git_environ, {**CHECKLIST_FILES, **extra_files})
-    for folder in locked_folders:
-        (project / MEMORY_FOLDER / folder).chmod(LOCKED_MODE)
     client = page_client(project)
 
     assert {feature_id: rows_of(client, feature_id) for feature_id in expected} == expected

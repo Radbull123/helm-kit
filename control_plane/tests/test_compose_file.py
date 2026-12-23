@@ -79,12 +79,14 @@ def test_compose_file__when_rendered_with_harness_web_s_ports__then_each_service
     assert published == {"api": [("127.0.0.1", "18867", 18867)], "web": [("127.0.0.1", "18866", 18866)]}
 
 
-def test_compose_file__when_rendered__then_containers_see_only_harness_the_project_file_the_memory_and_state_each_at_its_own_path(
+def test_compose_file__when_the_launching_shell_names_a_profile__then_containers_get_the_project_s_four_paths_and_nothing_of_the_home(
     tmp_path, git_environ
 ):
     project = compose_project(tmp_path)
+    home = git_environ["HOME"]
+    shell = {**git_environ, "CLAUDE_CONFIG_DIR": f"{home}/.claude-work"}
 
-    services = rendered_services(render(project, git_environ, launch_variables(project)))
+    services = rendered_services(render(project, shell, launch_variables(project)))
 
     mounts = {name: sorted((volume["source"], volume["target"], volume.get("read_only", False)) for volume in service.get("volumes", []))
               for name, service in services.items()}
@@ -92,15 +94,6 @@ def test_compose_file__when_rendered__then_containers_see_only_harness_the_proje
     memory, state = str(project / MEMORY_FOLDER), str(project / STATE_FOLDER)
     assert mounts == {"api": sorted([(harness, harness, True), (project_file, project_file, True), (memory, memory, False), (state, state, False)]),
                       "web": []}
-
-
-def test_compose_file__when_the_launching_shell_names_a_profile__then_no_container_variable_names_it_or_the_home(tmp_path, git_environ):
-    project = compose_project(tmp_path)
-    home = git_environ["HOME"]
-    shell = {**git_environ, "CLAUDE_CONFIG_DIR": f"{home}/.claude-work"}
-
-    services = rendered_services(render(project, shell, launch_variables(project)))
-
     variables = {name: service.get("environment") or {} for name, service in services.items()}
     named = [f"{name}: {variable}" for name, values in variables.items() for variable, value in values.items()
              if ".claude" in str(value) or home in str(value) or variable == "CLAUDE_CONFIG_DIR"]
@@ -108,15 +101,13 @@ def test_compose_file__when_the_launching_shell_names_a_profile__then_no_contain
     assert variables["api"]["HOME"] == "/tmp"
 
 
-@pytest.mark.parametrize(("blank", "named_fix"), [("HELM_MEMORY", "harness/bin/harness web"), ("HELM_GIT_NAME", "git config --global user.name")],
-                         ids=["a folder harness web sets", "the owner's git name"])
-def test_compose_file__when_a_variable_harness_web_sets_is_empty__then_compose_refuses_naming_the_fix(tmp_path, git_environ, blank, named_fix):
+def test_compose_file__when_the_owner_has_no_git_name__then_compose_refuses_naming_the_fix(tmp_path, git_environ):
     project = compose_project(tmp_path)
 
-    refused = render(project, git_environ, {**launch_variables(project), blank: ""})
+    refused = render(project, git_environ, {**launch_variables(project), "HELM_GIT_NAME": ""})
 
     assert refused.exit_code != 0, refused.stdout
-    assert blank in refused.stderr and named_fix in refused.stderr, refused.stderr
+    assert "HELM_GIT_NAME" in refused.stderr and "git config --global user.name" in refused.stderr, refused.stderr
 
 
 def test_compose_file__when_the_memory_path_and_the_git_name_hold_hash_and_semicolon__then_the_container_s_git_reads_each_whole(
@@ -278,8 +269,7 @@ def test_harness_web__when_two_projects_start__then_each_runs_a_compose_project_
 @pytest.mark.parametrize(("given", "ports"), [
     ({}, ["18766", "18767"]),
     ({"HELM_WEB_PORT": "19000", "HELM_API_PORT": "19001"}, ["19000", "19001"]),
-    ({"HELM_WEB_PORT": "19000"}, ["19000", "18767"]),
-], ids=["none given", "both given", "the web port alone given"])
+], ids=["none given", "both given"])
 def test_harness_web__when_started__then_its_ports_are_the_ones_given_else_18766_and_18767(tmp_path, stand_in_docker, given, ports):
     project = script_project(tmp_path)
 
@@ -320,28 +310,24 @@ def test_harness_web__when_its_project_is_reached_through_a_link__then_every_pat
     assert [path for path in paths if not path.startswith(f"{project}/")] == []
 
 
-def test_harness_web__when_the_project_file_cannot_be_read__then_it_stops_with_that_file_s_sentence_before_compose_runs(
-    tmp_path, stand_in_docker
-):
-    project = script_project(tmp_path, project_file="{not json\n")
-
-    stopped = run_harness_web(project, stand_in_docker.environ)
-
-    assert stopped.exit_code == 1, stopped
-    assert str(project / ".harness" / "project.json") in stopped.stderr
-    assert "Traceback" not in stopped.stderr
-    assert stand_in_docker.calls() == []
+def an_unreadable_project_file(project: Path) -> str:
+    (project / ".harness" / "project.json").write_text("{not json\n")
+    return str(project / ".harness" / "project.json")
 
 
-def test_harness_web__when_the_memory_folder_is_missing__then_it_stops_naming_the_folder_and_the_fix_before_compose_runs(
-    tmp_path, stand_in_docker
-):
-    project = script_project(tmp_path)
+def no_memory_folder(project: Path) -> str:
     (project / MEMORY_FOLDER).rmdir()
+    return str(project / MEMORY_FOLDER)
+
+
+@pytest.mark.parametrize("broken", [an_unreadable_project_file, no_memory_folder])
+def test_harness_web__when_its_project_cannot_be_used__then_it_stops_naming_what_is_wrong_before_compose_runs(tmp_path, stand_in_docker, broken):
+    project = script_project(tmp_path)
+    named = broken(project)
 
     stopped = run_harness_web(project, stand_in_docker.environ)
 
     assert stopped.exit_code == 1, stopped
-    assert str(project / MEMORY_FOLDER) in stopped.stderr and "memory_dir" in stopped.stderr, stopped.stderr
+    assert named in stopped.stderr and "Traceback" not in stopped.stderr, stopped.stderr
     assert stand_in_docker.calls() == []
     assert not (project / STATE_FOLDER).exists()

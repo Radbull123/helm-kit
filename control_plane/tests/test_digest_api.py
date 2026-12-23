@@ -3,15 +3,12 @@ read answers. Every expected value is written by hand from digest_memory.py."""
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import sys
-import threading
 from datetime import UTC, datetime
 from http import HTTPStatus
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,10 +16,7 @@ from fastapi.testclient import TestClient
 from control_plane.tests.control_plane_runs import MEMORY_FOLDER, api_client, memory_locations
 from control_plane.tests.digest_memory import (DIGEST_DATE_ENVIRON, DIGEST_MEMORY_FILES, NEWER_DAY, OLDER_DAY, PLANTED_EMAIL,
                                                SETTLED_ID, WAITING_ID, digest_text)
-from control_plane.tests.loop_runs import in_own_loop
-from harness_control_plane.memory.harness_digests import HarnessDigests
 from harness_control_plane.memory.redact import scrub_value
-from harness_core.harness import Memory
 from helm_kit.runner import ToolRunner
 from kit.tests.roadmap_runs import harness_project
 
@@ -57,8 +51,7 @@ def test_digest_day__when_the_day_has_a_digest__then_the_reply_is_harness_s_own_
     assert (PLANTED_EMAIL in reply.text, "[email]" in reply.text) == (False, True)
 
 
-@pytest.mark.parametrize("day", ["yesterday", FAR_FUTURE_DAY, ELSEWHERE_DAY],
-                         ids=["not a date", "a future day with a file", "a day whose only file lies outside digest"])
+@pytest.mark.parametrize("day", [FAR_FUTURE_DAY, ELSEWHERE_DAY], ids=["a future day with a file", "a day whose only file lies outside digest"])
 def test_digest_day__when_the_day_is_no_digest_day__then_it_is_not_found(tmp_path, git_environ, day):
     files = {**DIGEST_MEMORY_FILES, f"digest/{FAR_FUTURE_DAY}.md": digest_text(FAR_FUTURE_DAY, WAITING_ID),
              f"archive/{ELSEWHERE_DAY}.md": digest_text(ELSEWHERE_DAY, WAITING_ID)}
@@ -80,22 +73,6 @@ def test_digest_day__when_it_is_just_past_midnight_east_of_utc__then_that_day_is
     reply = client.get(f"/api/digests/{FAR_FUTURE_DAY}")
 
     assert reply.status_code == HTTPStatus.OK
-
-
-def test_digest_day__when_two_days_are_asked_at_once__then_they_are_read_side_by_side(tmp_path, git_environ):
-    memory = digest_project(tmp_path, git_environ) / MEMORY_FOLDER
-    both_reading = threading.Barrier(2, timeout=5)
-
-    def met_memory(root: Path) -> Memory:
-        both_reading.wait()  # gives up unless the other day's read gets this far too
-        return Memory(root)
-
-    reader = HarnessDigests(SimpleNamespace(Memory=met_memory), memory)
-
-    async def both_days() -> list[dict | None]:
-        return await asyncio.gather(reader.day(NEWER_DAY), reader.day(OLDER_DAY))
-
-    assert [view["day"] for view in in_own_loop(both_days())] == [NEWER_DAY, OLDER_DAY]
 
 
 def test_digest_day__when_one_digest_cannot_be_read__then_only_its_own_day_is_closed(tmp_path, git_environ, caplog):

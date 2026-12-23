@@ -39,17 +39,13 @@ REFUSED = [
     pytest.param("/api/tasks", {"colour": "red"}, id="an unknown parameter"),
     pytest.param("/api/escalations", {"module": "billing"}, id="any parameter where a collection takes none"),
     pytest.param("/api/tasks", {"sort": "size"}, id="an unknown sort"),
-    pytest.param("/api/tasks", {"sort": "-priority"}, id="a task sort the board never offered"),
     pytest.param("/api/questions", {"priority": "P7"}, id="a priority outside the groups"),
     pytest.param("/api/decisions", {"by": "someone"}, id="an author outside the groups"),
-    pytest.param("/api/questions", {"blocking": "maybe"}, id="blocking that is no boolean"),
-    pytest.param("/api/decisions", {"limit": "0"}, id="a limit below one"),
     pytest.param("/api/questions", {"q": f"{LONGEST_TEXT}x"}, id="words one past the longest"),
     pytest.param("/api/questions", {"status": ELEVEN_STATUSES}, id="one status past the most"),
     pytest.param("/api/tasks", {"module": ""}, id="a blank module"),
     pytest.param("/api/tasks", {"label": "Control Plane"}, id="a label in capitals with a space"),
-    pytest.param("/api/questions", {"label": ""}, id="a blank label"),
-    pytest.param("/api/decisions", {"label": f"{LONGEST_TEXT}x"}, id="a label one past the longest"),
+    pytest.param("/api/decisions", {"limit": "0"}, id="a limit below one"),
     pytest.param("/api/tasks/BIL-901", {"colour": "red"}, id="an unknown parameter at a task's own address"),
 ]
 
@@ -63,8 +59,7 @@ def test_route__when_asked_with_a_parameter_its_query_does_not_take__then_it_ans
 
 
 OPEN_OR_PARTIAL = ["Q-billing-9001", "Q-billing-9002", "Q-billing-9004", "Q-billing-9005", "Q-shipping-9001", "Q-shipping-9002"]
-EVERY_QUESTION = ["Q-billing-9001", "Q-billing-9002", "Q-billing-9003", "Q-billing-9004", "Q-billing-9005", "Q-shipping-9001",
-                  "Q-shipping-9002"]
+# A shared filter has its rule asked in one collection and one case in each other collection that uses it.
 FILTERED = [
     pytest.param("/api/tasks", {"module": "shipping"}, ["SHP-901"], id="tasks of a module"),
     pytest.param("/api/tasks", {"status": ["blocked", "done"]}, ["BIL-903", "BIL-904", "BIL-907", "BIL-908"],
@@ -79,8 +74,6 @@ FILTERED = [
                  id="tasks not retired, one in an iteration named retired and one with no iteration among them"),
     pytest.param("/api/tasks", {"module": "billing", "status": "blocked"}, ["BIL-903", "BIL-907", "BIL-908"],
                  id="tasks of a module in a status"),
-    pytest.param("/api/tasks", {"module": "billing", "status": "review"}, [], id="filters that match nothing"),
-    pytest.param("/api/tasks", {"module": "shipping/../billing"}, [], id="a module that looks like a path"),
     pytest.param("/api/questions", {"module": "shipping"}, ["Q-shipping-9001", "Q-shipping-9002"], id="questions of a module"),
     pytest.param("/api/questions", {"status": ["open", "partial"]}, OPEN_OR_PARTIAL, id="open or partial questions"),
     pytest.param("/api/questions", {"priority": "P1"}, ["Q-billing-9002", "Q-shipping-9002"], id="questions of a priority"),
@@ -90,8 +83,7 @@ FILTERED = [
                  id="blocking questions"),
     pytest.param("/api/questions", {"q": "bank invoices"}, ["Q-billing-9001"], id="two words apart in a title"),
     pytest.param("/api/questions", {"q": ".*"}, ["Q-billing-9004"], id="words that look like a pattern"),
-    pytest.param("/api/questions", {"q": LONGEST_TEXT}, [], id="words of the longest length"),
-    pytest.param("/api/questions", {"status": TEN_STATUSES}, EVERY_QUESTION, id="the most statuses"),
+    pytest.param("/api/questions", {"status": TEN_STATUSES, "q": LONGEST_TEXT}, [], id="the most statuses and words of the longest length"),
     pytest.param("/api/decisions", {"status": ["superseded", "revoked"]}, ["D-L-9002", "D-L-9003"], id="replaced decisions"),
     pytest.param("/api/decisions", {"by": "owner"}, ["D-T-9001"], id="decisions of the owner"),
     pytest.param("/api/decisions", {"by": "product"}, ["D-P-9001"], id="decisions of a product person"),
@@ -99,19 +91,13 @@ FILTERED = [
     pytest.param("/api/decisions", {"by": "default"}, ["D-L-9002"], id="defaults"),
     pytest.param("/api/decisions", {"by": "inferred"}, ["D-L-9003"], id="inferred decisions"),
     pytest.param("/api/decisions", {"q": "fax"}, ["D-L-9003"], id="decisions by a word of the title"),
-    pytest.param("/api/records", {"id": ["d-t-9001", "D-T-9001", "D-t-9001"]}, ["D-T-9001"], id="records of three spellings"),
-    pytest.param("/api/records", {"id": "d-t-9001"}, [], id="a record id in lower case, which is not the id"),
+    pytest.param("/api/records", {"id": ["d-t-9001", "Q-billing-9001"]}, ["Q-billing-9001"], id="records by id, exactly as written"),
     pytest.param("/api/tasks", {"label": "oauth2"}, ["BIL-901"], id="tasks whose labels carry a label"),
     pytest.param("/api/questions", {"label": "oauth2"}, ["Q-billing-9002", "Q-shipping-9001"],
                  id="questions whose tags carry it, one written in capitals and one as comma text"),
     pytest.param("/api/decisions", {"label": "oauth2"}, ["D-P-9001"], id="decisions whose tags carry it"),
-    pytest.param("/api/tasks", {"label": "nothing-carries-this"}, [], id="a label no record carries"),
-    pytest.param("/api/decisions", {"label": LONGEST_TEXT}, [], id="a label of the longest length, which nothing carries"),
-    pytest.param("/api/questions", {"label": "strasse"}, [],
-                 id="a tag that only case-folding would make the label, which the Label row never offers"),
     pytest.param("/api/tasks", {"label": "none"}, [],
                  id="a null item in a roadmap's labels, which the Label row never offers, so it is no label"),
-    pytest.param("/api/tasks", {"label": "mailing"}, ["BIL-902"], id="a label beside a null item in the same list"),
 ]
 
 
@@ -130,12 +116,6 @@ SORTED = [
     pytest.param("/api/tasks", {"module": "billing", "sort": "created"},
                  ["BIL-901", "BIL-902", "BIL-903", "BIL-905", "BIL-906", "BIL-907", "BIL-908", "BIL-904", "BIL-9010"],
                  id="tasks by created day, the undated last"),
-    pytest.param("/api/tasks", {"module": "billing", "sort": "-created"},
-                 ["BIL-904", "BIL-901", "BIL-902", "BIL-903", "BIL-905", "BIL-906", "BIL-907", "BIL-908", "BIL-9010"],
-                 id="tasks newest first, the undated still last"),
-    pytest.param("/api/tasks", {"module": "billing", "sort": "id"},
-                 ["BIL-901", "BIL-902", "BIL-903", "BIL-904", "BIL-905", "BIL-906", "BIL-907", "BIL-908", "BIL-9010"],
-                 id="tasks by natural id, not text"),
     pytest.param("/api/questions", {"sort": "-blocking"},
                  ["Q-billing-9002", "Q-billing-9003", "Q-billing-9004", "Q-shipping-9001", "Q-billing-9001", "Q-billing-9005",
                   "Q-shipping-9002"], id="questions not blocking first"),

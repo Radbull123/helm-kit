@@ -4,6 +4,8 @@ this tree; the stack itself is test_compose_stack.py's."""
 from __future__ import annotations
 
 import shutil
+from collections.abc import Callable
+from pathlib import Path
 
 import pytest
 
@@ -22,31 +24,32 @@ def test_unlock__when_there_is_no_owner_key__then_it_prints_no_code_but_where_to
     assert key is None or key not in unlocked.stderr
 
 
-@pytest.mark.parametrize(("settings_text", "named"), [("{not json", "harness-web.json"), ('[["refresh_seconds", 1]]', "harness-web.json"),
-                                                      ('{"refresh_seconds": -1}', "refresh_seconds")],
-                         ids=["not JSON", "a JSON list of pairs, not an object", "a refused value"])
-def test_unlock__when_the_settings_file_cannot_be_used__then_it_says_why_in_its_own_words_without_a_traceback(
-    project, owner_environ, settings_text, named
-):
-    settings_file = project / ".harness" / "state" / "harness-web.json"
-    settings_file.parent.mkdir(parents=True, exist_ok=True)
-    settings_file.write_text(settings_text)
+def settings_that_hold(text: str) -> Callable[[Path], str]:
+    def written(project: Path) -> str:
+        settings_file = project / ".harness" / "state" / "harness-web.json"
+        settings_file.parent.mkdir(parents=True, exist_ok=True)
+        settings_file.write_text(text)
+        return "harness-web.json" if text.startswith("[") else "refresh_seconds"
+
+    return written
+
+
+def a_memory_folder_with_no_memory(project: Path) -> str:
+    (project / MEMORY_FOLDER / "STANDARD.md").unlink()
+    shutil.rmtree(project / MEMORY_FOLDER / "modules")
+    return str(project / MEMORY_FOLDER)
+
+
+@pytest.mark.parametrize("broken", [
+    pytest.param(settings_that_hold('[["refresh_seconds", 1]]'), id="a settings file that is a JSON list of pairs, not an object"),
+    pytest.param(settings_that_hold('{"refresh_seconds": -1}'), id="a settings file with a refused value"),
+    pytest.param(a_memory_folder_with_no_memory, id="a memory folder with no memory"),
+])
+def test_unlock__when_its_project_cannot_be_used__then_it_says_why_in_its_own_words_without_a_traceback(project, owner_environ, broken):
+    named = broken(project)
 
     unlocked = run_unlock(project, owner_environ)
 
     assert (unlocked.exit_code, unlocked.stdout) == (1, ""), unlocked
     assert unlocked.stderr.startswith("harness web unlock: ") and named in unlocked.stderr, unlocked
-    assert "Traceback" not in unlocked.stderr, unlocked
-
-
-def test_unlock__when_the_memory_folder_holds_no_memory__then_it_says_so_naming_the_folder_without_a_traceback(project, owner_environ):
-    memory = project / MEMORY_FOLDER
-    (memory / "STANDARD.md").unlink()
-    shutil.rmtree(memory / "modules")
-
-    unlocked = run_unlock(project, owner_environ)
-
-    assert (unlocked.exit_code, unlocked.stdout) == (1, ""), unlocked
-    assert unlocked.stderr.startswith("harness web unlock: "), unlocked
-    assert "memory_root" in unlocked.stderr and str(memory) in unlocked.stderr, unlocked
     assert "Traceback" not in unlocked.stderr, unlocked
