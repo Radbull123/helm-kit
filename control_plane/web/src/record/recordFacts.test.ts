@@ -22,7 +22,7 @@ test.each<[string, RecordReply, readonly FactRow[]]>([
     { name: 'Old ids', text: 'OLD-1' }]],
   ['a question', reply('question', QUESTION_FIELDS, { created_at: ASKED, recorded_at: REVISED }), QUESTION_ROWS],
   ['a decision', reply('decision', { decided_by: 'human:owner', category: 'domain', question: 'Q-billing-9001', precedents: [],
-    supersedes: null, superseded_by: 'D-T-9002', ...PROVENANCE }, { recorded_at: '2026-03-02T10:15:00Z' }),
+    supersedes: '', superseded_by: 'D-T-9002', ...PROVENANCE }, { recorded_at: '2026-03-02T10:15:00Z' }),
   [{ name: 'Decided by', text: 'human:owner' }, { name: 'Category', text: 'domain' }, { name: 'Question', text: 'Q-billing-9001' },
     { name: 'Replaced by', text: 'D-T-9002' }, { name: 'Recorded', text: '2026-03-02T10:15:00Z' }]],
   ['an escalation', reply('escalation', { id: 'E-9001', status: 'open', question: 'Q-billing-9001', ...PROVENANCE },
@@ -34,8 +34,6 @@ test.each<[string, RecordReply, readonly FactRow[]]>([
     { name: 'result', text: 'pass' }, { name: 'Recorded', text: '2026-03-03T08:00:00Z' }]],
   ['an action', reply('action', { id: 'A-billing-9001', kind: 'deploy', target: 'staging', status: 'succeeded', ...PROVENANCE }),
   [{ name: 'kind', text: 'deploy' }, { name: 'target', text: 'staging' }]],
-  ['a question with one empty value', reply('question', { ...QUESTION_FIELDS, category: '' }, { created_at: ASKED, recorded_at: REVISED }),
-    QUESTION_ROWS.filter((row) => row.name !== 'Category')],
 ])('factsOf__when_the_record_is_%s__then_its_own_fields_show_under_main_s_labels_in_order', (_case, record, rows) => {
   expect(factsOf(record)).toEqual(rows);
 });

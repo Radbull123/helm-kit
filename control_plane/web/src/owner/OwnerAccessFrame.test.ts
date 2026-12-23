@@ -75,20 +75,20 @@ test('ownerAccess__when_lock_gets_no_answer__then_the_line_says_to_reload_and_do
   expect([alert.includes('whether you are unlocked'), alert.includes('Waiting for you')]).toEqual([true, false]);
 });
 
-test.each(['session', 'csrf'])(
-  'ownerAccess__when_lock_is_refused_for_%s__then_the_line_reads_the_login_again_and_stops_saying_unlocked', async (reason) => {
-    const scripted: Record<string, ScriptedReply> = { [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [LOCK_CALL]: refusedFor(403, reason) };
-    const sent = scriptApi(scripted);
-    const { global } = await screenSetup(START_PATH, OWNER_PLACE);
-    const line = mount(OwnerAccessFrame, { global });
-    await vi.waitFor(() => expect(line.text()).toContain('Unlocked as the owner until'));
-    scripted[SESSION_READ] = LOCKED;
+// An ended login, the other reason that reads the login again, is held by each part that posts: OwnerReply.test.ts and TaskStatus.test.ts.
+test('ownerAccess__when_lock_is_refused_for_csrf__then_the_line_reads_the_login_again_and_stops_saying_unlocked', async () => {
+  const scripted: Record<string, ScriptedReply> = { [ACCESS_READ]: WRITES_ON, [SESSION_READ]: UNLOCKED, [LOCK_CALL]: refusedFor(403, 'csrf') };
+  const sent = scriptApi(scripted);
+  const { global } = await screenSetup(START_PATH, OWNER_PLACE);
+  const line = mount(OwnerAccessFrame, { global });
+  await vi.waitFor(() => expect(line.text()).toContain('Unlocked as the owner until'));
+  scripted[SESSION_READ] = LOCKED;
 
-    await buttonNamed(line, 'Lock').trigger('click');
+  await buttonNamed(line, 'Lock').trigger('click');
 
-    await vi.waitFor(() => expect(line.text()).toContain('harness web unlock'));
-    expect([line.text().includes('Unlocked as the owner'), sentTo(sent, SESSION_READ)]).toEqual([false, [undefined, undefined]]);
-  });
+  await vi.waitFor(() => expect(line.text()).toContain('harness web unlock'));
+  expect([line.text().includes('Unlocked as the owner'), sentTo(sent, SESSION_READ)]).toEqual([false, [undefined, undefined]]);
+});
 
 test('ownerAccess__when_the_login_is_not_read__then_the_line_shows_no_unlock_address', async () => {
   const sent = scriptApi({ [ACCESS_READ]: WRITES_ON, [SESSION_READ]: NO_ANSWER });
