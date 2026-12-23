@@ -20,6 +20,7 @@ import {
 import {
   actionFields, LIST_SEPARATOR, previewRows, replyOffer, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice,
 } from './replyOffer';
+import VerdictButtons from './VerdictButtons.vue';
 
 type Step =
   | { readonly name: 'compose' }
@@ -31,9 +32,11 @@ type Step =
 // A sent write's step is its outcome, and no read after it takes its place.
 const SENT_STEPS: ReadonlySet<Step['name']> = new Set<Step['name']>(['not-written', 'unknown', 'result']);
 // decidable: whether to say why there is no form while the server cannot be asked; nextLink: whether an outcome links the Waiting list.
-const props = withDefaults(defineProps<{ id: string; decidable: boolean; nextLink?: boolean }>(), { nextLink: true });
-// sent: a write is about to be posted, so the page keeps this record shown whatever its next reads say.
-const emit = defineEmits<{ sent: [] }>();
+// compact: a digest card's form, with the three verdict buttons in place of the compose boxes and their heading.
+const props = withDefaults(defineProps<{ id: string; decidable: boolean; nextLink?: boolean; compact?: boolean }>(), { nextLink: true });
+// sent: a write is about to be posted, so the page keeps this record shown whatever its next reads say; written: all of it landed;
+// unanswered: it may have landed, in part or whole.
+const emit = defineEmits<{ sent: []; written: []; unanswered: [] }>();
 const route = useRoute();
 const { access, session, problem: ownerReadFailure, onOwnerHost, ownerOrigin, noteRefusal, canWrite } = useOwnerSession();
 // The server is asked only on the owner host, with writes on and a live login; otherwise the state's one line stands.
@@ -90,10 +93,12 @@ async function previewChoice(choice: ReplyChoice): Promise<void> {
   sending.value = false;
   if (!result.ok) {
     refusal.value = refusalSentence(result.problem, ownerOrigin);
-    noteRefusal(result.problem);
+    noteRefusal(result.problem, ownerTargetResource(props.id).key);
     return;
   }
-  step.value = { name: 'confirm', fields, confirm: result.value.confirm, rows: previewRows(shown, choice, result.value.result) };
+  // A card shows only the title and the plain line, so its confirm step gives the statement itself, as read with the tag that is posted.
+  const statementRows: readonly ConfirmRow[] = props.compact ? [{ name: 'You decide on', value: shown.bound_text }] : [];
+  step.value = { name: 'confirm', fields, confirm: result.value.confirm, rows: [...statementRows, ...previewRows(shown, choice, result.value.result)] };
 }
 
 function previewApprove(): void {
@@ -113,11 +118,14 @@ async function writeIt(): Promise<void> {
   if (!result.ok) {
     const unknown = leavesOutcomeUnknown(result.problem);
     refusal.value = failedWriteSentence(result.problem, ownerOrigin);
-    noteRefusal(result.problem);
+    noteRefusal(result.problem, ownerTargetResource(props.id).key);
     step.value = { name: unknown ? 'unknown' : 'not-written', rows: current.rows };
+    if (unknown) emit('unanswered');
     return;
   }
   step.value = { name: 'result', result: result.value };
+  if (result.value.status === 'written') emit('written');
+  else emit('unanswered');
 }
 
 function backToCompose(): void {
@@ -128,7 +136,7 @@ function backToCompose(): void {
 
 <template>
   <template v-if="sent || offered">
-    <h2>{{ heading }}</h2>
+    <h2 v-if="!compact || step.name !== 'compose'">{{ heading }}</h2>
     <Note v-if="readProblem">{{ readProblem }}</Note>
     <Box v-if="step.name === 'unknown'">
       <template #label>{{ NO_ANSWER_BOX_LABEL }}</template>
@@ -156,6 +164,10 @@ function backToCompose(): void {
       </div>
     </Box>
     <Note v-else-if="offer && !offer.open">{{ CLOSED_LINES[offer.reason] }}</Note>
+    <template v-else-if="compact && offer?.open">
+      <VerdictButtons v-model="ownWords" :sending="sending" @choose="previewChoice" />
+      <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
+    </template>
     <template v-else-if="target && offer?.open">
       <Box v-if="offer.approve">
         <template #label>{{ replyWords.approveBox }}</template>
@@ -187,5 +199,7 @@ function backToCompose(): void {
     </template>
   </template>
   <Note v-else-if="readRefusal">{{ readRefusal }}</Note>
+  <Note v-else-if="refusal">{{ refusal }}</Note>
+  <Note v-else-if="compact && targetProblem?.kind === 'not-found'">This decision no longer waits for your verdict. Nothing was written from this card.</Note>
   <Note v-else-if="readProblem">{{ readProblem }}</Note>
 </template>
