@@ -347,7 +347,6 @@ def run_owner_status(
 EVIDENCE_ID = f"EV-{MODULE}-0001"
 ACTION_ID = f"A-{MODULE}-0001"
 ANSWERED_ID = f"Q-{MODULE}-0002"  # answered, so in the archive
-THREAD_RECORD_IDS = (QUESTION_ID, ANSWERED_ID, ESCALATION_ID, DECISION_ID, FEATURE_ID, EVIDENCE_ID, ACTION_ID)
 THREAD_FILES = {
     f"inbox/helm/archive/{ANSWERED_ID}.md": QUESTION_TEXT.replace(QUESTION_ID, ANSWERED_ID).replace("status: open", "status: answered"),
     f"modules/{MODULE}/roadmap.json": roadmap_text(roadmap([feature(FEATURE_ID)])),

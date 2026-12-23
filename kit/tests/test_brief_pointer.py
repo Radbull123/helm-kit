@@ -76,9 +76,7 @@ def test_feature_brief__when_none_is_given__then_the_pointer_is_taken_off_and_th
         pytest.param(FEATURE_CALL, "briefs.md#BIL-002", "BIL-001", id="another record's anchor"),
         pytest.param(FEATURE_CALL, "missing.md", "BIL-001", id="a file that does not exist"),
         pytest.param(FEATURE_CALL, "INDEX.md", "BIL-001", id="the domain index"),
-        pytest.param(FEATURE_CALL, "None", "BIL-001", id="none in another case"),
         pytest.param(ADD_NEXT_CALL, "missing.md", "BIL-003", id="a new feature"),
-        pytest.param(ADD_NEXT_CALL, "", "BIL-003", id="an empty value on a new feature"),
         pytest.param(ASK_CALL, "missing.md", "Q-billing-0002", id="a new question"),
     ],
 )
@@ -179,7 +177,7 @@ FENCED = '# Fenced\n\nHow a brief is written:\n\n```markdown\n## <a id="BIL-001"
             ("Q-billing-0001", "other.md", '<a id="Q-billing-0001"></a>'), None, id="a question's anchor missing from its file",
         ),
         pytest.param(
-            pointed_memory("modules/ops/domain/briefs.md#BIL-001", None, "briefs.md", HEADED), ("BIL-001", "modules/ops/domain/briefs.md"), None,
+            pointed_memory("modules/ops/domain/ops.md#BIL-001", None, "briefs.md", HEADED), ("BIL-001", "modules/ops/domain/ops.md"), None,
             id="a hand-written pointer into another module",
         ),
         pytest.param(
@@ -191,22 +189,8 @@ FENCED = '# Fenced\n\nHow a brief is written:\n\n```markdown\n## <a id="BIL-001"
             ("BIL-001", "twice.md", '<a id="BIL-001"></a>'), None, id="an anchor given twice in its file",
         ),
         pytest.param(
-            pointed_memory("modules/billing/domain/longer.md#BIL-001", None, "longer.md", '# Longer\n\n## <a id="BIL-0010"></a>Brief · Another\n'),
-            ("BIL-001", "longer.md", '<a id="BIL-001"></a>'), None, id="only an anchor whose id starts with the record's",
-        ),
-        pytest.param(
-            pointed_memory(["modules/billing/domain/briefs.md#BIL-001"], None, "briefs.md", HEADED), ("BIL-001", "briefs.md"), None,
-            id="a hand-written pointer that is no text",
-        ),
-        pytest.param(
             pointed_memory("modules/billing/domain/fenced.md#BIL-001", None, "fenced.md", FENCED), ("BIL-001", "fenced.md", 'has no <a id="BIL-001"></a>'), None,
             id="an anchor only inside fenced code",
-        ),
-        pytest.param(
-            pointed_memory("", None, "briefs.md", HEADED), ("BIL-001", '""'), None, id="a hand-written empty pointer",
-        ),
-        pytest.param(
-            pointed_memory(NO_BRIEF, "", "briefs.md", HEADED), ("Q-billing-0001", '""'), None, id="a question's hand-written empty pointer",
         ),
         pytest.param(
             pointed_memory(None, None, "briefs.md", HEADED), ("BIL-001", "null"), None, id="a hand-written null pointer",

@@ -121,23 +121,28 @@ def test_digest_show__when_the_day_has_no_digest_file__then_it_is_refused_naming
     assert f"there is no digest of {DAY} (digest/{DAY}.md); build it with harness digest build --date {DAY}" in finished.stderr
 
 
-def test_digest_show__when_a_decision_is_listed_again_or_settled__then_it_does_not_wait_and_digest_waits_agrees(tmp_path, git_environ):
+def test_digest_show__when_a_decision_no_longer_waits__then_it_is_left_out_and_digest_waits_agrees(tmp_path, git_environ):
     project = dated_project(tmp_path, git_environ, BEFORE, {
         ROADMAP: roadmap_of(),
         "decisions/D-CTO-0001.md": decision_text("D-CTO-0001", RECORDED),
         "decisions/D-CTO-0002.md": decision_text("D-CTO-0002", RECORDED, status="active"),
         "decisions/D-CTO-0003.md": decision_text("D-CTO-0003", RECORDED),
         "decisions/D-CTO-0004.md": decision_text("D-CTO-0004", RECORDED),
+        "decisions/D-CTO-0005.md": decision_text("D-CTO-0005", RECORDED),
         PREVIOUS_DIGEST: digest_text(PREVIOUS_DAY, decisions=[
             decision_row("D-CTO-0004"), decision_row("D-CTO-0001"), decision_row("D-CTO-0002"), decision_row("D-CTO-0003"),
+            decision_row("D-CTO-0005", verdict="ok"),   # its cell is filled
+            decision_row("D-CTO-0006"),                 # no decision file
         ]),
         DIGEST: digest_text(DAY, decisions=[decision_row("D-CTO-0001")]),
+        "digest/notes.md": "not a digest\n",
     })
     view = view_of(project, git_environ, PREVIOUS_DAY)
     waiting = view["waiting"]
     # The file's own order, which here is not the order of the ids.
     assert [(row["id"], row["question"], row["precedents"]) for row in waiting] == [("D-CTO-0004", None, []), ("D-CTO-0003", None, [])]
-    assert view["counts"]["waits"] == waits_by_day(project)[PREVIOUS_DAY] == 2
+    assert view["counts"]["waits"] == 2
+    assert waits_by_day(project) == {PREVIOUS_DAY: 2, DAY: 1}
 
 
 def test_digest_show__when_helms_answer_cell_has_a_marker__then_only_the_inferred_one_travels(tmp_path, git_environ):

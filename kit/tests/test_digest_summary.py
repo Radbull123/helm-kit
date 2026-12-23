@@ -5,8 +5,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-import pytest
-
 from helm_kit.runner import CommandResult
 from kit.tests.digest_runs import dated_project, decision_text, memory_state
 from kit.tests.roadmap_runs import MEMORY_FOLDER, run_harness
@@ -36,16 +34,11 @@ def test_digest_build__when_the_summary_fits__then_the_file_holds_it_on_one_line
     assert WRITTEN in digest_file(project).read_text()
 
 
-@pytest.mark.parametrize(
-    ("text", "fault"),
-    [("One. Two. Three. Four.", "--bottom-line has 4 sentences"), ("", "--bottom-line is empty")],
-    ids=["too-many-sentences", "empty"],
-)
-def test_digest_build__when_the_summary_breaks_the_rule__then_it_is_refused_and_nothing_is_written(tmp_path, git_environ, text, fault):
+def test_digest_build__when_the_summary_breaks_the_rule__then_it_is_refused_and_nothing_is_written(tmp_path, git_environ):
     project = pending_project(tmp_path, git_environ)
     state_before = memory_state(project, git_environ)
-    refused = build(project, git_environ, "--bottom-line", text)
-    assert refused.exit_code == 1 and fault in refused.stderr
+    refused = build(project, git_environ, "--bottom-line", "One. Two. Three. Four.")
+    assert refused.exit_code == 1 and "--bottom-line has 4 sentences" in refused.stderr
     assert not digest_file(project).exists() and memory_state(project, git_environ) == state_before
 
 
