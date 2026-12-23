@@ -34,14 +34,14 @@ const ID_CELL_LOOK = [CELL_LOOKS.id, MONO_LOOK];
 
   <h2>Next</h2>
   <p v-if="leads.length === 0" class="text-muted">none</p>
-  <Facts v-else :rows="leads" class="max-wide:grid-cols-1"><template #value="{ row }">{{ nextStep(row.step) }}</template></Facts>
+  <Facts v-else :rows="leads" class="max-wide:grid-cols-1 max-wide:gap-y-0.5 max-wide:[&>dt~dt]:mt-2"><template #value="{ row }">{{ nextStep(row.step) }}</template></Facts>
 
   <h2>Write check</h2>
   <p class="max-w-[76ch] wrap-anywhere">
     {{ writesLine(view.write_check.channels) }}
     <template v-if="flagged.length === 0">Nothing is flagged.</template>
     <template v-else>Flagged: <template v-for="({ id, target }, position) in flagged" :key="position"
-      >{{ position === 0 ? '' : ', ' }}<RecordLink v-if="target" :target="target">{{ id }}</RecordLink><template v-else>{{ id }}</template></template>.</template>
+      >{{ position === 0 ? '' : ', ' }}<RecordLink v-if="target" :target="target" mono class="whitespace-nowrap">{{ id }}</RecordLink><template v-else>{{ id }}</template></template>.</template>
   </p>
 
   <details class="mt-7">
