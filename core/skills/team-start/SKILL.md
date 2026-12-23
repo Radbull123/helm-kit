@@ -123,7 +123,7 @@ These hold for every lead, for the whole session.
   - With a feature run to start or resume: `/loop /helm:ai-development-workflow <feature>`. With none: `/loop /helm:team-start <m>`; its first tick is the start (the five reads and the report); each later tick reads 3 and 4, runs Plan the work as a graph when it applies, applies the ready rule, then runs Each tick below.
   - Up to three feature runs work at once; a `waiting` run stays in flight and does not count. When one finishes or waits, the ready rule picks the next. Each keeps its own `run.md`, and the workflow names each worker `<stage>-<ID>`, so a `SendMessage` reaches only its own run's worker.
   - A **tick** is any turn of the loop: a scheduled wakeup, or a message.
-  - A scheduled job (`CronCreate`) is for a check at a set time, such as looking again in an hour; the self-paced loop stays the only timer of your own loop.
+  - A scheduled job (`CronCreate`) is for one check at a set time, such as looking again in an hour; the self-paced loop stays the only timer of your own loop. After the owner stops the loop, a job's turn does its check and does not start the loop again.
 - **Permission class.** Helm and every lead run in the same permission class: all prompting (default, `acceptEdits`, auto, `dontAsk`), or all bypassing. Otherwise each sets `crossSessionInbound: accept` in its own settings. With no value set, Claude Code holds a message from the other class until the owner approves it, and Helm's wake would not start your loop without owner action. The kit writes no such setting; it is the owner's choice.
 - **Each tick.** Look at `outbox/<m>/` first (`ask-desk` §4). Then work the first unblocked item in scope, in this order:
   1. a feature run in flight that is not `waiting`;
