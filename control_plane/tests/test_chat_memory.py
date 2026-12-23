@@ -27,7 +27,7 @@ from harness_control_plane.chat.session import CHAT_MODEL
 from harness_control_plane.owner.runner import TIMEOUT_REASON, CliRunner
 from harness_control_plane.services.chat_port import ChatOutcome
 from harness_control_plane.services.owner_port import CliResult
-from harness_core.harness import OwnerStep, commit_stopped_text
+from harness_core.harness import CONVERSATION_STEP, OwnerStep, commit_stopped_text
 
 FIRST_TURN = [{"author": "owner", "text": QUESTION}, {"author": "session", "text": ANSWER}]
 
@@ -68,7 +68,7 @@ def test_chat_turn__when_it_follows_up_without_new__then_one_block_is_appended_t
     assert shown["messages"] == [*FIRST_TURN, {"author": "owner", "text": FOLLOW_UP}, {"author": "session", "text": ANSWER}]
 
 
-HEAD_MOVED_REASON = commit_stopped_text(OwnerStep(label="conversation", build=lambda: None, planned_from={}),
+HEAD_MOVED_REASON = commit_stopped_text(OwnerStep(label=CONVERSATION_STEP, build=lambda: None, planned_from={}),
                                         RuntimeError("git went away"), head_moved=True)
 
 

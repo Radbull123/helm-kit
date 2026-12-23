@@ -214,15 +214,16 @@ export interface ReplyOutcome {
   readonly again: boolean;
 }
 
-/** The steps the CLI wrote tell a stopped write's three cases apart: its decision, only the claim, or nothing known. */
+/** The steps the CLI wrote tell a stopped write's three cases apart: its decision, only the claim, or nothing known;
+ * they say nothing of a step whose commit may have landed. */
 export function replyOutcome(choice: ReplyChoice, reply: ReplyResult<CliResult>, ownerOrigin: string): ReplyOutcome {
   if (!reply.ok) {
     const unknown = writeOutcome(reply) === 'unknown';
     return { heading: unknown ? 'Outcome unknown' : 'Not written', sentence: failedWriteSentence(reply.problem, ownerOrigin), again: !unknown };
   }
-  const { status, records } = reply.value;
+  const { status, records, reason } = reply.value;
   const decision = records.find((record) => DECIDING_STEPS.has(record.step))?.id;
   if (status === 'written') return { heading: 'Recorded', sentence: RECORDED_LINES[choice], decision, again: false };
-  if (records.length === 0) return { heading: 'Outcome unknown', sentence: NO_RESULT_LINE, again: false };
+  if (records.length === 0 || reason.includes(MAY_BE_WRITTEN_MARK)) return { heading: 'Outcome unknown', sentence: NO_RESULT_LINE, again: false };
   return { heading: 'Not finished', sentence: decision ? DECISION_ONLY_LINE : CLAIM_ONLY_LINE, decision, again: decision === undefined };
 }

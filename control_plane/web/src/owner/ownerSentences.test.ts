@@ -107,10 +107,18 @@ test.each<[string, ReplyResult<CliResult>, string]>([
 
 const NEW_DECISION = 'D-T-9110';
 
+// The real CLI's reason when git was cut off at the decision, after the claim.
+const DECISION_MAY_BE_WRITTEN = "the decide commit failed: git commit timed out after 30s; the memory's head moved, so it may be written; "
+  + 'read the record before you send anything again; committed: c0ffee1';
+
 function reply(status: CliResult['status'], ...steps: readonly string[]): ReplyResult<CliResult> {
+  return stoppedReply(status, '', ...steps);
+}
+
+function stoppedReply(status: CliResult['status'], reason: string, ...steps: readonly string[]): ReplyResult<CliResult> {
   const result = answered(status);
   if (!result.ok) return result;
-  return { ok: true, value: { ...result.value, records: steps.map((step) => ({ step, id: step === 'claim' ? 'Q-billing-9101' : NEW_DECISION, commit: 'c0ffee1' })) } };
+  return { ok: true, value: { ...result.value, reason, records: steps.map((step) => ({ step, id: step === 'claim' ? 'Q-billing-9101' : NEW_DECISION, commit: 'c0ffee1' })) } };
 }
 
 // carries: what the sentence must say, written out by hand from what `harness owner` did in that case.
@@ -122,6 +130,8 @@ test.each<[string, ReplyChoice, ReplyResult<CliResult>, ReplyOutcome['heading'],
   ['a narrower rule was written', 'clarify', reply('written', 'verdict'), 'Recorded', 'it replaces the old one', NEW_DECISION, false],
   ['an answer stopped after its decision', 'answer', reply('stopped', 'claim', 'decide'), 'Not finished', 'Do not answer it again', NEW_DECISION, false],
   ['an answer stopped after its claim', 'answer', reply('stopped', 'claim'), 'Not finished', 'is not recorded', undefined, true],
+  ['an answer stopped after its claim, though its decision may have landed', 'answer', stoppedReply('stopped', DECISION_MAY_BE_WRITTEN, 'claim'),
+    'Outcome unknown', 'do not answer it again', undefined, false],
   ['the CLI gave no readable result', 'ok', reply('stopped'), 'Outcome unknown', 'it is not known whether this was recorded', undefined, false],
   ['the server crashed', 'ok', { ok: false, problem: { kind: 'refused', status: 500 } }, 'Outcome unknown', 'nothing is known', undefined, false],
   ['the CLI refused, though its commit may have landed', 'ok', refusedMove(409, { reason: 'cli', detail: 'git exited with -9; the verdict may be written' }),

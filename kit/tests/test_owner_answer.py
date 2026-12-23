@@ -17,10 +17,14 @@ from kit.tests.conversation_runs import (
     QUESTION_ID,
     QUESTION_TEXT,
     RECORD_FILES,
+    SLOWER_THAN_THE_TIMEOUT_SECONDS,
+    Converse,
     conversation_project,
+    git_shim,
     head_sha,
     memory_of,
     record_tag,
+    run_owner_answer,
     run_owner_call,
     shown_flag,
 )
@@ -31,6 +35,7 @@ OPTION_B = "B. Count from the year the ledger opened. It is 2019. Sales agrees. 
 OPTIONS = f"- A. Count from the first invoice.\n- {OPTION_B}"
 RECOMMENDATION = "B. The ledger is the record."
 WOULD_DO = "Count from the first invoice's year, because every later report agrees with it."
+LANDS_TOO_LATE = {"HARNESS_GIT_TIMEOUT_SECONDS": "3"}  # long enough for each quick call on a loaded machine, shorter than the slow one
 INBOX_FILE = f"inbox/helm/{QUESTION_ID}.md"
 LETTER_B = ["answer", QUESTION_ID, "--mode=answer", "--words=B"]
 APPROVE = ["answer", QUESTION_ID, "--mode=approve"]
@@ -49,6 +54,49 @@ def answer_project(tmp_path: Path, environ: Mapping[str, str], question_file: st
     if question_file != RECORD_FILES[QUESTION_ID]:
         ran(project, environ, "claim", QUESTION_ID, "--release", "--why", "back to the inbox")
     return project
+
+
+def pane_decisions(project: Path) -> list[str]:
+    decisions = (memory_of(project) / "decisions").glob("D-T-*.md")
+    return sorted(decision.stem for decision in decisions if "recorded_by: control-pane" in decision.read_text())
+
+
+def slow_after_the_decision(folder: Path, environ: Mapping[str, str]) -> Path:
+    """A git whose commit of a decision lands and then outlasts the timeout, as a slow post-commit hook makes it."""
+    return git_shim(folder, environ, f'[ "$3" = "commit" ] && case "$*" in *decisions/*) "$REAL_GIT" "$@"; sleep {SLOWER_THAN_THE_TIMEOUT_SECONDS}; exit;; esac')
+
+
+def sent_and_landed_late(tmp_path: Path, environ: Mapping[str, str], project: Path, bound_id: str, call: list[str], shim: str = "shim") -> Converse:
+    path_first = slow_after_the_decision(tmp_path / shim, environ)
+    return run_owner_answer(project, {**environ, **LANDS_TOO_LATE}, *call, f"--rec-tag={record_tag(project, environ, bound_id)}", path_first=path_first)
+
+
+# Red when a step that is not guarded is told only that its commit failed.
+@pytest.mark.parametrize(("question_file", "status"), [(RECORD_FILES[QUESTION_ID], "refused"), (INBOX_FILE, "stopped")],
+                         ids=["the first commit", "a commit after the claim"])
+def test_owner_answer__when_git_commits_and_then_times_out__then_it_says_the_answer_may_be_written(tmp_path, git_environ, question_file, status):
+    project = answer_project(tmp_path / "memory", git_environ, question_file)
+
+    stopped = sent_and_landed_late(tmp_path, git_environ, project, QUESTION_ID, LETTER_B)
+
+    assert (stopped.status, len(pane_decisions(project))) == (status, 1), stopped
+    assert all(named in stopped.reason for named in ("timed out", "may be written", "read the record")), stopped.reason
+    assert "run the same call again" not in stopped.reason, stopped.reason
+
+
+# Red when a git that fails before the next step's commit ends the call with a traceback.
+def test_owner_answer__when_git_fails_after_the_decision_was_written__then_it_stops_naming_the_decision_and_what_to_do(tmp_path, git_environ):
+    project = answer_project(tmp_path / "memory", git_environ)
+    landed, read = tmp_path / "landed", tmp_path / "read"
+    shim = git_shim(tmp_path / "shim", git_environ, (
+        f'[ "$3" = "commit" ] && case "$*" in *decisions/*) "$REAL_GIT" "$@"; code=$?; touch "{landed}"; exit $code;; esac\n'
+        f'if [ -f "{landed}" ] && [ "$3 $4" = "rev-parse HEAD" ]; then [ -f "{read}" ] && echo "fatal: no repository today" >&2 && exit 128; touch "{read}"; fi'
+    ))
+
+    stopped = run_owner_answer(project, git_environ, *LETTER_B, f"--rec-tag={record_tag(project, git_environ, QUESTION_ID)}", path_first=shim)
+
+    assert (stopped.status, [record["id"] for record in stopped.answer["records"]]) == ("stopped", pane_decisions(project)), stopped
+    assert all(named in stopped.reason for named in ("no repository today", "run the same call again to finish")), stopped.reason
 
 
 # Red when the digest is not compared, or leaves out the statement (a letter) or the bottom line (an approval).

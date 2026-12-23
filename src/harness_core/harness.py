@@ -435,11 +435,11 @@ CONVERSATIONS_SECTION = "Conversations"
 CONVERSATION_STEP = "converse"
 CLICK_SOURCE_END = "; checklist click"  # ends the source of a click's decision and of no other pane write, whose source ends in its rec tag
 CLICK_TITLE = re.compile(r"\S+: (AC-\S+) (approved|rejected)(?: \((Q-\S+)\))?")  # as `checklist_write` words it
-# What a guarded step tells the caller when git was cut off after its commit may have landed: what to do, which differs by step.
-# A step with no entry of its own is told what a conversation turn is.
-TURN_HEAD_MOVED_ADVICE = "the turn may be written; send the turn again, and it is reported written with no new commit if it was"
+# What a step tells the caller when git was cut off after its commit may have landed: what to do, which differs by step.
+# The steps of an answer or a verdict have no entry: `DEFAULT_HEAD_MOVED_ADVICE` serves them all.
+DEFAULT_HEAD_MOVED_ADVICE = "it may be written; read the record before you send anything again"
 HEAD_MOVED_ADVICE = {
-    CONVERSATION_STEP: TURN_HEAD_MOVED_ADVICE,
+    CONVERSATION_STEP: "the turn may be written; send the turn again, and it is reported written with no new commit if it was",
     STATUS_ACTION: "the status may be written; reload the page to see the status now",
     CHECKLIST_ACTION: "the change may be written; reload the page to see the checklist now",
     COMMENT_KIND: "the comment may be written; read the record's history before you send it again",
@@ -5494,18 +5494,18 @@ def last_output_line(output: str) -> str | None:
 
 
 def commit_stopped_text(step: OwnerStep, failure: Exception, head_moved: bool) -> str:
-    """Why a step's commit failed; a guarded write (a conversation turn, a status) says what git said and that nothing was written,
-    or, when the memory's HEAD moved, that it may be written and what to do about it (`HEAD_MOVED_ADVICE`).
+    """Why a step's commit failed; when the memory's HEAD moved, also that it may be written and what to do about it (`HEAD_MOVED_ADVICE`),
+    else a guarded write (a conversation turn, a status) also says that nothing was written.
 
     A pre-commit hook ends with its advice, after the findings that come first, so its reason is the hook's last line."""
-    if step.planned_from is None:
+    if step.planned_from is None and not head_moved:
         return f"the {step.label} commit failed: {failure}"
     if isinstance(failure, CommitOutOfTime):
         return str(failure)
     if isinstance(failure, CommitRefused) and failure.hook_rejected:
         return f"the memory's pre-commit check refused the commit: {last_output_line(failure.output) or failure}; nothing was written"
     if head_moved:
-        return f"the {step.label} commit failed: {failure}; the memory's head moved, so {HEAD_MOVED_ADVICE.get(step.label, TURN_HEAD_MOVED_ADVICE)}"
+        return f"the {step.label} commit failed: {failure}; the memory's head moved, so {HEAD_MOVED_ADVICE.get(step.label, DEFAULT_HEAD_MOVED_ADVICE)}"
     return f"the {step.label} commit failed: {failure}; nothing was written"
 
 
@@ -5581,10 +5581,11 @@ def run_owner(memory: Memory, request: OwnerRequest) -> OwnerResult:
         for step in plan.steps:
             try:
                 written = write_owner_step(memory, step)
-            except (OwnerStopped, SystemExit) as failure:
+            except (OwnerStopped, SystemExit, GitFailure, GitNotFound) as failure:
                 if not result.records:
                     raise refuse(refusal_text(failure)) from None
-                result.status, result.reason = "stopped", f"{refusal_text(failure)}; committed: {', '.join(record.commit for record in result.records)}; run the same call again to finish"
+                finish = "" if isinstance(failure, CommitMayHaveLanded) else "; run the same call again to finish"  # that one says what to do itself
+                result.status, result.reason = "stopped", f"{refusal_text(failure)}; committed: {', '.join(record.commit for record in result.records)}{finish}"
                 return result
             result.records.append(written)
             if step.label == "decide":
