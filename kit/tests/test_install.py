@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from helm_kit.report import Report
-from helm_kit.runner import ToolRunner, git_output
+from helm_kit.runner import ToolRunner, git, git_output
 from kit.tests.helm_kit_runs import (
     CommandOutcome,
     FIRST_RELEASE,
@@ -1075,6 +1075,19 @@ def test_install__when_the_release_is_this_repository__then_its_own_doctor_passe
     assert settings["hooks"] == expected
     assert (host_project / RULES_FILE).read_text() == (release / "core" / "rules" / "helm-kit.md").read_text()
     assert SECRET_SCAN_MARKER in (host_project / MEMORY_FOLDER / ".git" / "hooks" / "pre-commit").read_text()
+
+
+# Red when, in a scratch copy, the memory is made without `refuse_pushes`, or its hook exits 0.
+def test_installed_memory__when_it_is_pushed__then_git_refuses_and_nothing_arrives(
+    installed_host_project, install_environ, tmp_path
+):
+    runner = ToolRunner(install_environ)
+    elsewhere = tmp_path / "elsewhere.git"
+    git_output(runner, tmp_path, "init", "--quiet", "--bare", str(elsewhere))
+    pushed = git(runner, installed_host_project / MEMORY_FOLDER, "push", str(elsewhere), "HEAD:refs/heads/main")
+    assert not pushed.ok
+    assert "pushing is disabled" in pushed.stderr
+    assert git_lines(elsewhere, install_environ, "for-each-ref") == []
 
 
 def test_install__when_the_memory_exists__then_it_is_kept_as_it_was(host_project, released_kit, install_environ):

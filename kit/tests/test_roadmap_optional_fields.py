@@ -38,6 +38,11 @@ def labelled_roadmap(hook_project):
     ("tool_name", "tool_input", "flag", "offence"),
     [
         pytest.param(
+            "Edit", {"old_string": '"status": "pending"', "new_string": '"status": "done"'}, "--status",
+            "status: 'pending' \u2192 'done'",
+            id="an existing feature's status edited",
+        ),
+        pytest.param(
             "Edit", {"old_string": '"severity": "minor"', "new_string": '"severity": "major"'}, "--severity",
             "severity: 'minor' \u2192 'major'",
             id="an existing feature's severity edited",

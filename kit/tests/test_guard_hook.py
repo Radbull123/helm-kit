@@ -211,13 +211,15 @@ def test_command_substitution__when_the_shell_would_not_expand_it__then_not_refu
 # Helm's main thread, bound by no module.
 @pytest.mark.parametrize(("command", "named_command"), [
     (f"echo x > {MEMORY_FOLDER}/modules/billing/qa.md", "harness qa"),
+    (f"echo x > {MEMORY_FOLDER}/modules/billing/evidence/EV-0001.md", "harness evidence"),
+    (f"echo x > {MEMORY_FOLDER}/modules/billing/roadmap.json", "harness feature"),
     (f"echo x > {MEMORY_FOLDER}/decisions/D-T-9001.md", "harness decide"),
     (f"sh -c 'echo x > {MEMORY_FOLDER}/decisions/D-T-9001.md'", "harness decide"),
     (f"bash <<EOF\necho x > {MEMORY_FOLDER}/decisions/D-T-9001.md\nEOF", "harness decide"),
     (f'echo "$(echo x > {MEMORY_FOLDER}/decisions/D-T-9001.md)"', "harness decide"),
     (f'echo "`echo x > {MEMORY_FOLDER}/decisions/D-T-9001.md`"', "harness decide"),
     (f"echo x > {MEMORY_FOLDER}/modules/billing/notes.md", None),
-], ids=["a qa.md", "a decision", "a decision, sh -c", "a decision, heredoc", "a decision, command substitution",
+], ids=["a qa.md", "a record in a module's folder", "the roadmap", "a decision", "a decision, sh -c", "a decision, heredoc", "a decision, command substitution",
         "a decision, backticks", "a note beside the records"])
 def test_memory_record_write__when_a_command_makes_it__then_denied_naming_the_command(hook_project, git_environ, command, named_command):
     reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command, session_id=HELM_SESSION_ID), git_environ))
@@ -225,16 +227,17 @@ def test_memory_record_write__when_a_command_makes_it__then_denied_naming_the_co
     assert named_command is None or named_command in reason
 
 
-# Red when, in a scratch copy, `segment_write_targets` loses the branch that reads the program: its own case. The copy out
-# of the memory only reads the record.
+# Red when, in a scratch copy, `segment_write_targets` loses the branch that reads the program, or `tee` leaves
+# `OPERAND_WRITERS`: its own case. The copy out of the memory only reads the record.
 @pytest.mark.parametrize(("command", "denied"), [
     ("rm {record}", True),
+    ("echo x | tee {record}", True),
     ("sed -i '' 's/a/b/' {record}", True),
     ("cp notes.md {record}", True),
     ("mv {record} notes.md", True),
     ("dd if=notes.md of={record}", True),
     ("cp {record} notes.md", False),
-], ids=["rm", "sed -i", "cp", "mv", "dd", "cp out of the memory"])
+], ids=["rm", "tee", "sed -i", "cp", "mv", "dd", "cp out of the memory"])
 def test_memory_record__when_a_program_would_change_it__then_denied_naming_the_command(hook_project, git_environ, command, denied):
     record = hook_project / MEMORY_FOLDER / "decisions" / "D-T-9001.md"
     record.parent.mkdir()
@@ -275,14 +278,15 @@ def test_file_tool__when_its_path_holds_a_character_no_path_can_hold__then_denie
     assert reason is not None and named in reason
 
 
-# Red when, in a scratch copy, R3 is deleted: the 3 refused cases. A name that leaves the pattern turns its own
-# case red.
+# Red when, in a scratch copy, R3 is deleted: the 4 refused cases. A name that leaves the pattern turns its own cases
+# red, and an assignment read only where a command starts, with `export` forgotten, the `export` case.
 @pytest.mark.parametrize(("command", "variable"), [
     ("HARNESS_ROLE=team:ops harness status helm", "HARNESS_ROLE"),
+    ("export CLAUDE_CODE_SESSION_ID=x", "CLAUDE_CODE_SESSION_ID"),
     ('echo "$(CLAUDE_CODE_SESSION_ID=x harness status helm)"', "CLAUDE_CODE_SESSION_ID"),
     ("unset CLAUDECODE", "CLAUDECODE"),
     ('echo "$HARNESS_ROLE $CLAUDE_CODE_SESSION_ID $CLAUDECODE"', None),
-], ids=["assignment", "the session id in a substitution", "unset the mark", "reading them"])
+], ids=["assignment", "export the session id", "the session id in a substitution", "unset the mark", "reading them"])
 def test_session_variable__when_a_command_sets_it__then_denied_naming_it(hook_project, git_environ, command, variable):
     reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command), git_environ))
     assert (reason is not None) is (variable is not None)
@@ -361,13 +365,14 @@ def test_any_call__when_the_project_settings_are_broken__then_denied_naming_the_
 
 
 # Red when, in a scratch copy, `memory_guard`'s fallback is deleted (`return fallback_helm_only_refusal(…)` becomes
-# `return None`): the 3 refused cases. The fallback reading only the command itself turns the `sh -c` one red.
+# `return None`): the 4 refused cases. The fallback reading only the command itself turns the `sh -c` one red.
 @pytest.mark.parametrize(("command", "denied"), [
     (HELM_ONLY_COMMAND, True),
     ("harness decide billing --statement x", True),
+    ("harness owner approve Q-billing-0001", True),
     (f"sh -c '{HELM_ONLY_COMMAND}'", True),
     ("harness status helm", False),
-], ids=["a Helm-only command", "decide", "a Helm-only command, sh -c", "any other command"])
+], ids=["a Helm-only command", "decide", "an owner-only command", "a Helm-only command, sh -c", "any other command"])
 def test_helm_only_command__when_the_role_guard_cannot_load__then_denied_even_to_helm(hook_project, git_environ, command, denied):
     (hook_project / "harness" / "hooks" / "role_guard.py").unlink()
     reason = denial(run_hook(hook_project, GUARD_HOOK, bash(hook_project, command, session_id=HELM_SESSION_ID), git_environ))

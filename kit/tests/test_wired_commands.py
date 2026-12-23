@@ -26,7 +26,8 @@ from kit.tests.hook_runs import (
 )
 
 COMMANDS = wired_commands()
-GUARD_HOOKS = ("block_env_access.py", "memory_guard.py")
+ENV_HOOK = "block_env_access.py"
+GUARD_HOOKS = (ENV_HOOK, "memory_guard.py")
 GUARDS = [command for command in COMMANDS if any(hook in command for hook in GUARD_HOOKS)]
 OTHERS = [command for command in COMMANDS if command not in GUARDS]
 SILENT_HOOK = "session_names_check.py"
@@ -78,6 +79,20 @@ def test_guard_hook_command__when_its_hook_does_not_run_to_an_answer__then_the_c
     assert run.exit_code == 2, run
     assert "helm-kit upgrade" in run.output["systemMessage"]
     assert "helm-kit upgrade" in run.errors
+
+
+# Red when, in a scratch copy, the command lets the call through when it finds no hook file. The memory guard's command does
+# that on purpose, with a warning, so it is not asked here.
+def test_env_hook_command__when_its_hook_file_is_missing__then_the_call_is_blocked_naming_the_file(tmp_path, git_environ):
+    [command] = [command for command in GUARDS if hook_file_of(command) == ENV_HOOK]
+    project = tmp_path / "project"
+    give_environment(project)
+
+    run = run_shell(command, project, git_environ)
+
+    assert run.exit_code == 2, run
+    assert str(project / hook_path_of(command)) in run.output["systemMessage"]
+    assert str(project / hook_path_of(command)) in run.errors
 
 
 @pytest.mark.parametrize("command", OTHERS, ids=ids_of(OTHERS))
