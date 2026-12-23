@@ -140,7 +140,7 @@ class ScriptedConverseRunner:
         if not held:
             self.release.set()
 
-    async def run(self, action: OwnerAction | ConverseCall, dry_run: bool, body: bytes = b"") -> CliResult:
+    async def run(self, action: OwnerAction | ConverseCall, dry_run: bool, body: bytes = b"", shown_sha256: str = "") -> CliResult:
         if not isinstance(action, ConverseCall):
             raise TypeError("the chat runs harness owner converse and nothing else")
         answer = self.answer if self.then is None or not self.calls else self.then

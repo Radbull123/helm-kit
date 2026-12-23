@@ -194,7 +194,7 @@ class UnansweredRunner:
     def __init__(self) -> None:
         self.called = asyncio.Event()
 
-    async def run(self, action: CliAction, dry_run: bool) -> CliResult:
+    async def run(self, action: CliAction, dry_run: bool, shown_sha256: str = "") -> CliResult:
         self.called.set()
         await asyncio.Event().wait()
         raise AssertionError("an unanswered call ended without a stop")

@@ -104,9 +104,9 @@ class CliRunner:
     def argv(self, tokens: list[str], dry_run: bool) -> list[str]:
         return [sys.executable, "-I", str(self.harness_py), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
 
-    async def run(self, action: CliAction | ConverseCall, dry_run: bool, body: bytes = b"") -> CliResult:
+    async def run(self, action: CliAction | ConverseCall, dry_run: bool, body: bytes = b"", shown_sha256: str = "") -> CliResult:
         now = self.clock()
-        tokens = owner_tokens(action, deadline=int(now + self.timeout_seconds))
+        tokens = owner_tokens(action, deadline=int(now + self.timeout_seconds)) + ([f"--shown-sha256={shown_sha256}"] if shown_sha256 else [])
         try:
             process = await asyncio.create_subprocess_exec(
                 *self.argv(tokens, dry_run), env=self.environment(owner_proof(self.__cli_key, tokens, now)),

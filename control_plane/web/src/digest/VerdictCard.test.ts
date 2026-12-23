@@ -25,7 +25,7 @@ const SECOND = { id: 'D-CTO-9002', title: 'Keep receipts for a year', line: 'Hel
 const WORDS = 'Two years.';
 const TARGET = ok({ type: 'decision', id: FIRST_ID, bound_id: FIRST_ID, bound_kind: 'decision', bound_section: 'Decision', bound_text: STATEMENT,
   rec_tag: 'rec:dd0a9124', digest_day: DAY.day, recommends: true, verdict: true } satisfies ReplyTargetReply);
-const PREVIEWED = ok({ result: { ...WRITTEN_CHANGE, status: 'preview', preview: { statement: WORDS, answer: '', files: [], source: '' } }, confirm: 'a-confirm-token' } satisfies PreviewReply);
+const PREVIEWED = ok({ result: { ...WRITTEN_CHANGE, status: 'preview', preview: { statement: WORDS, answer: '', bottom_line: '', files: [], source: '' } }, confirm: 'a-confirm-token' } satisfies PreviewReply);
 
 async function openDay(waiting: DigestDayView['waiting'], scripted: Readonly<Record<string, ScriptedReply>> = {}) {
   const replies: Record<string, ScriptedReply> = {

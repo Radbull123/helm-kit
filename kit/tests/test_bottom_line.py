@@ -13,8 +13,7 @@ from typing import NamedTuple
 
 import pytest
 
-from helm_kit.runner import ToolRunner
-from kit.tests.conversation_runs import DECISION_TEXT, ESCALATION_ID, ESCALATION_TEXT, QUESTION_TEXT, TITLE, owner_call_environ, owner_command, record_tag, reply_of
+from kit.tests.conversation_runs import DECISION_TEXT, ESCALATION_ID, ESCALATION_TEXT, QUESTION_TEXT, TITLE, record_tag, run_owner_answer, run_owner_call
 from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import ITERATION, MEMORY_FOLDER, MODULE, OWNER, feature_of, harness_project, memory_files, run_harness
 
@@ -251,8 +250,8 @@ def escalated_memory(advises: str) -> dict[str, str]:
 
 
 def run_owner(project: Path, environ: Mapping[str, str], tokens: list[str]) -> dict:
-    """`harness owner` as the control plane starts it, through conversation_runs' own command line and signed environment."""
-    replied = reply_of(ToolRunner(dict(environ)).run(owner_command(project, tokens, dry_run=False), cwd=project, extra_environ=owner_call_environ(tokens)))
+    """`harness owner` as the control plane starts it, previewed first."""
+    replied = run_owner_answer(project, environ, *tokens)
     assert (replied.result.exit_code, replied.answer.get("status")) == (0, "written"), replied.result
     return replied.answer
 
@@ -320,7 +319,9 @@ def test_owner_decision__when_written_from_the_control_plane__then_its_bottom_li
     bound_id = ESCALATION_ID if ESCALATION_FILE in files else choice[1]  # an escalated question is signed with its escalation's tag
     tagged = [*choice[:3], f"--rec-tag={record_tag(project, git_environ, bound_id)}", *choice[3:]]
 
+    previewed = run_owner_call(project, git_environ, *tagged, dry_run=True)
     written = run_owner(project, git_environ, tagged)
 
     decision_id = next(record["id"] for record in written["records"] if record["step"] in ("decide", "verdict"))
     assert front_matter_value(project / MEMORY_FOLDER / "decisions" / f"{decision_id}.md", "bottom_line") == expected
+    assert previewed.answer["preview"]["bottom_line"] == expected  # the owner saw it before he confirmed

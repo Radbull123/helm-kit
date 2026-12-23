@@ -85,7 +85,7 @@ def test_owner_status__when_it_is_a_dry_run_while_another_writer_holds_the_memor
     assert not lock_let_go.is_set(), "the preview waited until the held lock was let go"
     assert (previewed.result.exit_code, previewed.status, previewed.answer.get("current_status")) == (0, "preview", "in_progress"), previewed
     shown = {name: value for name, value in previewed.answer["preview"].items() if name != "source"}
-    assert shown == {"statement": f"{FEATURE_ID} in_progress → done", "answer": "", "files": [ROADMAP_FILE, THREAD_FILE]}
+    assert shown == {"statement": f"{FEATURE_ID} in_progress → done", "answer": "", "bottom_line": "", "files": [ROADMAP_FILE, THREAD_FILE]}
     assert memory_tree(project) == tree_before
     assert head_sha(project, git_environ) == head_before
 

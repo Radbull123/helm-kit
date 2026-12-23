@@ -6,9 +6,11 @@ Each rule is entered by the real command in its own process, over a real git mem
 
 from __future__ import annotations
 
+from functools import partial
+
 import pytest
 
-from kit.tests.conversation_runs import memory_tree, record_tag, run_owner_call, run_owner_status
+from kit.tests.conversation_runs import memory_tree, record_tag, run_owner_answer, run_owner_call, run_owner_status
 from kit.tests.helm_kit_runs import git_lines
 from kit.tests.roadmap_runs import (
     ITERATION,
@@ -207,7 +209,8 @@ def test_owner_answer__when_the_question_proposes_items__then_refused_naming_the
     question_id = proposed(project, git_environ, LOCKED).question_id
     tag, tree = record_tag(project, git_environ, question_id), memory_tree(project)
 
-    refused = run_owner_call(project, git_environ, "answer", question_id, *words, f"--rec-tag={tag}", dry_run=dry_run)
+    send = partial(run_owner_call, dry_run=True) if dry_run else run_owner_answer
+    refused = send(project, git_environ, "answer", question_id, *words, f"--rec-tag={tag}")
 
     assert refused.status == "refused" and "proposes AC-BIL-2; approve or reject each on the page of BIL-001" in refused.reason, refused
     assert memory_tree(project) == tree
@@ -226,7 +229,7 @@ def test_owner_answer__when_no_button_could_settle_it_here__then_written(tmp_pat
     call = ["answer", question_id, *words, f"--rec-tag={record_tag(project, git_environ, question_id)}"]
     previewed = run_owner_call(project, git_environ, *call, dry_run=True)
 
-    written = run_owner_call(project, git_environ, *call)
+    written = run_owner_answer(project, git_environ, *call)
 
     assert written.status == "written", written
     held = feature_of(project, FEATURE_ID)

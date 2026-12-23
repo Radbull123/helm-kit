@@ -859,6 +859,11 @@ export interface components {
              */
             answer: string;
             /**
+             * Bottom Line
+             * @default
+             */
+            bottom_line: string;
+            /**
              * Files
              * @default []
              */
@@ -1241,7 +1246,7 @@ export interface components {
             reason?: ("host" | "origin" | "fetch site" | "rate limit" | "content type" | "length required" | "too large" | "session" | "form" | "csrf" | "confirm" | "confirm spent" | "malformed" | "forged" | "expired" | "used" | "login active" | "cli" | "chat not open" | "conversation full" | "turn running" | "chat worker" | "not written") | null;
             /**
              * Refusal
-             * @description The kind of a refused change: stale, busy, other, or empty when the CLI could not start; sent only with reason cli on a change.
+             * @description The kind of the CLI's refusal: stale, busy, other, or empty when it named none or could not start; sent only with reason cli.
              */
             refusal?: string | null;
             /**

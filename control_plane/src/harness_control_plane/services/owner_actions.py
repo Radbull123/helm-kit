@@ -14,7 +14,7 @@ from harness_control_plane.owner.confirms import SpentConfirms
 from harness_control_plane.owner.forms import AddItemAction, AnswerAction, ChangeForm, CliAction, CommentAction, ItemAction, OwnerAction, OwnerForm, StatusAction, VerdictAction
 from harness_control_plane.owner.refusal import CONFIRM_REFUSED, CONFIRM_SPENT, REFUSED_PREFIX, OwnerRefused
 from harness_control_plane.owner.sessions import OwnerSession
-from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, issue_confirm
+from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, issue_confirm, shown_sha256
 from harness_control_plane.services.memory_port import MemoryReader
 from harness_control_plane.services.owner_port import CliResult, OwnerRunner
 
@@ -66,19 +66,19 @@ class OwnerActions:
         outcome = f"{REFUSED_PREFIX}{logged_refusal(action, result)}" if result.status == "refused" else result.status
         await self.log.record(route, outcome, kind=action.kind, commits=result.commits, **logged_target(action))
 
-    async def run_logged(self, route: str, action: CliAction, dry_run: bool) -> CliResult:
+    async def run_logged(self, route: str, action: CliAction, dry_run: bool, shown: str = "") -> CliResult:
         try:
-            result = await self.runner.run(action, dry_run=dry_run)
+            result = await self.runner.run(action, dry_run=dry_run, shown_sha256=shown)
         except asyncio.CancelledError:
             await self.record_result(route, action, STOPPED)  # a stop cancels once, so this await still runs
             raise
         await self.record_result(route, action, result)
         return result
 
-    async def run_written(self, route: str, action: CliAction) -> CliResult:
+    async def run_written(self, route: str, action: CliAction, shown: str = "") -> CliResult:
         """Memory is read again after every write the gate admitted, before either answer, so the next read shows what the CLI saw."""
         try:
-            return await self.run_logged(route, action, dry_run=False)
+            return await self.run_logged(route, action, dry_run=False, shown=shown)
         finally:
             await self.reader.refresh()
 
@@ -110,7 +110,7 @@ class OwnerActions:
                 pass
             case unexpected:
                 assert_never(unexpected)  # a state this service does not know must not reach the CLI
-        return await self.run_written(route, form.action)
+        return await self.run_written(route, form.action, shown_sha256(form.confirm))
 
     async def change(self, route: str, form: ChangeForm) -> CliResult:
         """No confirm token: harness owner refuses what memory already holds or has moved past, and writes one turn id once, so a second send writes nothing."""

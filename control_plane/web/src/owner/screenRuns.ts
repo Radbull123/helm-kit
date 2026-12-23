@@ -46,8 +46,8 @@ export function heldReply(answer: ScriptedReply): HeldReply {
   return { reply: { ...answer, answeredAfter }, release };
 }
 
-export function refusedFor(status: number, reason: string, detail?: string): ScriptedReply {
-  return { status, body: { type: 'about:blank', title: 'x', status, reason, ...(detail === undefined ? {} : { detail }) } };
+export function refusedFor(status: number, reason: string, detail?: string, refusal?: string): ScriptedReply {
+  return { status, body: { type: 'about:blank', title: 'x', status, reason, ...(detail === undefined ? {} : { detail }), ...(refusal === undefined ? {} : { refusal }) } };
 }
 
 export const NOT_FOUND: ScriptedReply = { status: 404, body: { type: 'about:blank', title: 'Not Found', status: 404 } };
