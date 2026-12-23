@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.6.0 |
+| Version | 1.6.1 |
 | Status | installed |
 | Install path | `<project>/harness/core/skills/helm-ritual/SKILL.md` (linked from `<project>/.claude/skills/helm-ritual`; `<project>` is the project root, the folder that holds `harness/` and `.harness/`) |
 | Owner | Helm (helm module) |
@@ -18,3 +18,4 @@
 | 1.4.0 | 2026-12-22 | REL-086: Helm starts with `claude --agent helm:helm --name helm` or plain `claude`, registers its session id before the start reads, no longer reads `decisions/INDEX.md`, and reads each module's status with `--quiet`. |
 | 1.5.0 | 2026-12-22 | REL-087: Helm writes its own session id with the Write tool and the owner approves; the pane cursor is saved by `harness pane-log --advance-cursor`; start step 6a sweeps the modules never swept; research goes to `helm:researcher`. |
 | 1.6.0 | 2026-12-22 | REL-104 (helm-kit's D-T-0269): a lead records what the owner decides in its own chat, so the relay step is for what ENTRY.md leaves to Helm; it refuses a chat's first prompt and takes the owner's words in single quotes. Step 6a names module `helm` first. |
+| 1.6.1 | 2026-12-23 | REL-114 (helm-kit's D-T-0296): the loop policy says what a scheduled job is for: one check at a set time, never a second timer of the loop. |

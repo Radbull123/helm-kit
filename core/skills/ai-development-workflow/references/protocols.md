@@ -118,7 +118,7 @@ An answer is high certainty only when you can cite its source: the feature's bri
 2. **Nothing fits: decide it** and record it as `helm:ask-desk` §2b says, `SendMessage` the worker, and go on. **One of its exceptions: raise it**, one `harness ask <m> … --bottom-line "…"` per question, with the fields §2c lists: `--blocks <ID>` when the worker cannot go on without it, else `--feature <ID>`; the worker's `assumption` as `--recommendation`; at least two `--option`s; one `--checked` per record read in step 1. A question only the owner settles gets its marker (`helm:harness-log`). Check that `inbox/helm/Q-<m>-nnnn.md` exists.
 3. A question that blocks the feature → `harness feature <m> <ID> --status blocked` (ask-desk §3).
 4. run.md: stage `waiting`; `waiting: {stage, worker name, Q-ids, since}`.
-5. Commit the worktree first — a wait never starts with an uncommitted worktree (or, where the project names a gate hook, one that breaks what it requires) — then print the Q-ids and their questions in the terminal and end this run's part of the tick (SKILL.md §7). No poll, no cron.
+5. Commit the worktree first — a wait never starts with an uncommitted worktree (or, where the project names a gate hook, one that breaks what it requires) — then print the Q-ids and their questions in the terminal and end this run's part of the tick (SKILL.md §7). The loop is the only poll.
 
 **On the next loop tick** (SKILL.md §7), for each Q-id in `waiting`:
 

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.1.0 |
+| Version | 1.1.1 |
 | Status | installed |
 | Install path | `<project>/harness/core/skills/helm-tick/SKILL.md` (linked from `<project>/.claude/skills/helm-tick`; `<project>` is the project root, the folder that holds `harness/` and `.harness/`) |
 | Owner | Helm (helm module) |
@@ -15,3 +15,4 @@
 | 1.0.1 | 2026-12-22 | REL-086: the description names no launcher variable; status is read the same way at a start and on a tick. |
 | 1.0.2 | 2026-12-22 | REL-087: a tick never runs start step 6a, the sweep. |
 | 1.1.0 | 2026-12-22 | REL-093: the daily digest's build takes `--bottom-line`, the day in 1-3 sentences, which the digest page shows as the day's summary. |
+| 1.1.1 | 2026-12-23 | REL-114 (helm-kit's D-T-0296): a tick's end schedules no wakeup once the owner stopped the loop. |
