@@ -4,19 +4,30 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 from harness_core.memory.frontmatter import render_record, section_text
 
-COMMENT_KIND = "comment"
-CHECKLIST_ACTION = "checklist"
 REC_TAG_NONE = "rec:none"
 REC_TAG_HEX_LENGTH = 8
 REC_TAG_PATTERN = re.compile(rf"rec:[0-9a-f]{{{REC_TAG_HEX_LENGTH}}}")
-STATUS_ACTION = "status"
-CONVERSATION_KIND = "conversation"
-PANE_STEP_KINDS = {"claim": "claim", "answer": "partial", "verdict": "verdict", "decision": "decision", CONVERSATION_KIND: CONVERSATION_KIND, STATUS_ACTION: STATUS_ACTION, COMMENT_KIND: COMMENT_KIND, CHECKLIST_ACTION: CHECKLIST_ACTION}
-PANE_COMMIT_LABEL = re.compile(rf"[^:]+: (\S+) ({'|'.join(PANE_STEP_KINDS)})\b")
+
+
+class PaneStep(StrEnum):
+    """What a commit of the control plane wrote: the word its subject carries after the record id."""
+
+    CLAIM = "claim"
+    ANSWER = "answer"
+    VERDICT = "verdict"
+    DECISION = "decision"
+    CONVERSATION = "conversation"
+    STATUS = "status"
+    COMMENT = "comment"
+    CHECKLIST = "checklist"
+
+
+PANE_COMMIT_LABEL = re.compile(rf"[^:]+: (\S+) ({'|'.join(PaneStep)})\b")
 
 
 @dataclass
@@ -81,9 +92,9 @@ def is_pane_commit(subject: str, rec_tag: str) -> bool:
     if label is None:
         return False
     tag = rec_tag.strip()
-    if label.group(2) in (STATUS_ACTION, COMMENT_KIND, CHECKLIST_ACTION):
+    if label.group(2) in (PaneStep.STATUS, PaneStep.COMMENT, PaneStep.CHECKLIST):
         return tag == REC_TAG_NONE
-    return bool(REC_TAG_PATTERN.fullmatch(tag)) or (tag == REC_TAG_NONE and label.group(2) == CONVERSATION_KIND)
+    return bool(REC_TAG_PATTERN.fullmatch(tag)) or (tag == REC_TAG_NONE and label.group(2) == PaneStep.CONVERSATION)
 
 
 class GitFailure(Exception):

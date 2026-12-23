@@ -10,10 +10,8 @@ from harness_core.text import as_list
 
 TARGET_TAG_PREFIX = "target:"
 MAYBE_ANSWERED_TAG_PREFIX = "maybe-answered:"
-RECORD_ID_TAG_PREFIXES = (MAYBE_ANSWERED_TAG_PREFIX, TARGET_TAG_PREFIX)
 PLAIN_YAML_TEXT = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/@+-]*")
 YAML_RESERVED_WORDS = ("null", "true", "false", "yes", "no", "on", "off", "~")
-INTEGER_TEXT = re.compile(r"-?[0-9]+")
 # YAML 1.1 and 1.2 readers turn these into numbers, so such text is always quoted.
 NUMBER_LIKE_TEXT = re.compile(r"[-+]?(\.[0-9]+|[0-9][0-9_]*(\.[0-9_]*)?)([eE][-+]?[0-9]+)?|0x[0-9A-Fa-f]+|0o[0-7]+|[0-9]+(:[0-9]+)+")
 NONE_GIVEN = "none"
@@ -73,7 +71,7 @@ def parse_yaml_value(raw_value: str) -> object:
         return None
     if text in ("true", "false"):
         return text == "true"
-    if INTEGER_TEXT.fullmatch(text):
+    if re.fullmatch(r"-?[0-9]+", text):
         return int(text)
     return re.split(r"\s+#", text, maxsplit=1)[0]
 
@@ -99,14 +97,14 @@ def parse_frontmatter(header: str) -> dict:
 def normalised_tag(tag: object) -> str:
     """A tag that names a record (maybe-answered:K-nnn, target:D-T-nnnn) keeps the id's case; only its prefix is folded."""
     trimmed = str(tag).strip()
-    for prefix in RECORD_ID_TAG_PREFIXES:
+    for prefix in (MAYBE_ANSWERED_TAG_PREFIX, TARGET_TAG_PREFIX):
         if trimmed.casefold().startswith(prefix):
             return prefix + trimmed[len(prefix):]
     return trimmed.casefold()
 
 
 def normalised_tag_list(tags: object) -> list[str]:
-    """The one form tags are stored in: trimmed, case-folded except a record id after a RECORD_ID_TAG_PREFIXES prefix, a list (a scalar becomes one item), duplicates dropped, first-seen order kept."""
+    """The one form tags are stored in: trimmed, case-folded except a record id after its prefix (`normalised_tag`), a list (a scalar becomes one item), duplicates dropped, first-seen order kept."""
     normalised = (normalised_tag(tag) for tag in as_list(tags))
     return list(dict.fromkeys(tag for tag in normalised if tag))
 

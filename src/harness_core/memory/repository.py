@@ -15,7 +15,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 from harness_core.memory.frontmatter import parse_frontmatter
 from harness_core.memory.git import (
@@ -45,7 +45,6 @@ from harness_core.project import MEMORY_ENV_NAMES, MEMORY_FOLDER_NAME, WORKSPACE
 from harness_core.text import as_list, refuse
 
 STANDARD_FILE_NAME = "STANDARD.md"
-STANDARD_VERSION_TEXT = re.compile(r"[0-9]+\.[0-9]+")
 UNKNOWN_STANDARD_LABEL = f"STANDARD version unknown: no schema_version MAJOR.MINOR could be read from {MEMORY_FOLDER_NAME}/{STANDARD_FILE_NAME}"
 LOCK_FILE_NAME = ".lock"
 # People's decisions first, then the agent desks (STANDARD §6.1 INDEX order).
@@ -55,15 +54,11 @@ DECISION_ID_PATTERN = re.compile(r"(D-(?:T|P|CTO|CEO))-([0-9]+)")
 ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
 # Fixture records own these numbers for every id kind: the CLI never assigns one, and doctor flags any it finds.
 FIXTURE_NUMBERS = range(9000, 10000)
-TRAILING_NUMBER_PATTERN = re.compile(r"([0-9]+)$")
-ACCEPTANCE_ID_PATTERN = re.compile(r"([^\s:]+):")
 PROPOSED_FIELD = "proposed_acceptance"
 INLINE_LIST_MAX_WIDTH = 100
 MEMORY_BRANCH = "main"
 HOOK_RULE_ID = re.compile(r"RuleID:\s+(\S+)")
-DIGEST_DIR_NAME = "digest"
 COMMIT_DEADLINE_MARGIN_SECONDS = 5
-COMMIT_OUT_OF_TIME = "the write ran out of time before its commit; nothing was written; send the turn again"
 
 
 def parse_record_text(path: Path, text: str) -> RecordFile:
@@ -82,7 +77,7 @@ def read_record(path: Path) -> RecordFile:
 
 
 def record_number(record_id: str) -> int:
-    match = TRAILING_NUMBER_PATTERN.search(record_id)
+    match = re.search(r"([0-9]+)$", record_id)
     return int(match.group(1)) if match else 0
 
 
@@ -179,7 +174,7 @@ def refuse_commit_past_deadline() -> None:
     """Refuses a commit that git's own timeout and the margin could carry past the signed deadline, so a turn the pane has given up on is never written."""
     deadline = COMMIT_DEADLINE.get()
     if deadline is not None and time.time() + git_timeout_seconds() + COMMIT_DEADLINE_MARGIN_SECONDS > deadline:
-        raise CommitOutOfTime(COMMIT_OUT_OF_TIME)
+        raise CommitOutOfTime("the write ran out of time before its commit; nothing was written; send the turn again")
 
 
 def existing_paths_text(written_paths: list[Path]) -> str:
@@ -267,7 +262,7 @@ def format_json(value: object, indent: int = 0, line_prefix_width: int = 0) -> s
 
 
 def acceptance_ids(acceptance: list[str] | None) -> list[str]:
-    return [match.group(1) for item in acceptance or [] if (match := ACCEPTANCE_ID_PATTERN.match(item))]
+    return [match.group(1) for item in acceptance or [] if (match := re.match(r"([^\s:]+):", item))]
 
 
 class ProposedItem(TypedDict):
@@ -317,8 +312,8 @@ class Roadmap:
     def item_ids(self) -> set[str]:
         return {item.get("id") for item in [*self.iterations, *self.features]}
 
-    def item(self, kind: str, item_id: str) -> dict | None:
-        """A feature or an iteration by id; kind is "feature" or "iteration"."""
+    def item(self, kind: Literal["feature", "iteration"], item_id: str) -> dict | None:
+        """A feature or an iteration by id."""
         return self.feature(item_id) if kind == "feature" else self.iteration(item_id)
 
     def checklist_ids(self) -> set[str]:
@@ -373,7 +368,7 @@ class Memory:
 
     @property
     def digest_dir(self) -> Path:
-        return self.root / DIGEST_DIR_NAME
+        return self.root / "digest"
 
     def outbox_dir(self, team: str) -> Path:
         return self.root / "outbox" / team
@@ -390,7 +385,7 @@ class Memory:
             version = read_record(self.root / STANDARD_FILE_NAME).fields.get("schema_version")
         except (OSError, ValueError):
             return UNKNOWN_STANDARD_LABEL
-        is_version = isinstance(version, str) and STANDARD_VERSION_TEXT.fullmatch(version)
+        is_version = isinstance(version, str) and re.fullmatch(r"[0-9]+\.[0-9]+", version)
         return f"STANDARD v{version}" if is_version else UNKNOWN_STANDARD_LABEL
 
     def lock(self) -> AbstractContextManager[None]:
