@@ -6,7 +6,8 @@ from __future__ import annotations
 import re
 import textwrap
 from datetime import UTC, datetime
-from typing import NamedTuple
+
+from pydantic import BaseModel, ConfigDict
 
 BOTTOM_LINE_MAX_CHARACTERS = 300
 BOTTOM_LINE_MAX_SENTENCES = 3
@@ -17,10 +18,13 @@ LETTER_OR_DIGIT = re.compile(r"[^\W_]")
 SENTENCE_RULE = "a sentence ends at . ! or ? before a space"
 CUT_MARK = "…"
 END_MARKS = (".", "!", "?")
+UNESCAPED_PIPE_PATTERN = re.compile(r"(?<!\\)\|")
 
 
-class ShortTextRule(NamedTuple):
+class ShortTextRule(BaseModel):
     """The limits of one kind of short text, and the flag and words its refusal uses."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     flag: str
     max_characters: int
@@ -29,10 +33,10 @@ class ShortTextRule(NamedTuple):
 
 
 BOTTOM_LINE_RULE = ShortTextRule(
-    "--bottom-line",
-    BOTTOM_LINE_MAX_CHARACTERS,
-    BOTTOM_LINE_MAX_SENTENCES,
-    f"1 to {BOTTOM_LINE_MAX_SENTENCES} sentences of at most {BOTTOM_LINE_MAX_CHARACTERS} characters that a person reads first: "
+    flag="--bottom-line",
+    max_characters=BOTTOM_LINE_MAX_CHARACTERS,
+    max_sentences=BOTTOM_LINE_MAX_SENTENCES,
+    form=f"1 to {BOTTOM_LINE_MAX_SENTENCES} sentences of at most {BOTTOM_LINE_MAX_CHARACTERS} characters that a person reads first: "
     "the verdict first, in plain words, readable without any other record (STANDARD §5)",
 )
 

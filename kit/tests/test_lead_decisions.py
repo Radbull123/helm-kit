@@ -265,7 +265,7 @@ ANSWER = ["answer", QUESTION_ID, "--decision", "D-T-0001", "--answer", "The firs
 def test_helm_only_command__when_a_claude_session_runs_it__then_only_helms_own_writes(lead_project, git_environ, shell_form):
     memory = lead_project / MEMORY_FOLDER
     ran(lead_project, git_environ, "claim", QUESTION_ID)
-    harness = shlex.join([sys.executable, "-S", str(lead_project / "harness/bin/harness.py")])
+    harness = shlex.join([sys.executable, str(lead_project / "harness/bin/harness.py")])
     typed = ["sh", "-c", shell_form.format(harness=harness, answer=shlex.join(ANSWER))]
     before = project_files(memory), memory_commit_count(lead_project, git_environ)
 

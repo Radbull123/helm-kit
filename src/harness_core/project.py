@@ -8,9 +8,10 @@ import os
 import re
 import sys
 from contextlib import suppress
-from dataclasses import dataclass, replace
 from itertools import dropwhile
 from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = HARNESS_ROOT.parent
@@ -24,10 +25,11 @@ SHARED_WIRING_FILE = "settings.json"
 GENERIC_OWNER = "human:owner"
 
 
-@dataclass(frozen=True)
-class ProjectIdentity:
+class ProjectIdentity(BaseModel):
     """Who owns this project, who else decides product priority and scope, and where its memory folder is; a problem
     makes every command refuse."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     owner: str
     memory_folder: str
@@ -69,13 +71,13 @@ def project_identity() -> ProjectIdentity:
         settings_module = load_hook_module(SETTINGS_MODULE_FILE, SETTINGS_MODULE_NAME)
         if settings_module is None:
             searched = " or ".join(str(folder) for folder in SETTINGS_MODULE_DIRS)
-            return replace(generic, problem=f"{project_file if has_project_file else project_file.parent} exists, but {SETTINGS_MODULE_FILE} is in neither {searched}, so the owner cannot be read")
+            return generic.model_copy(update={"problem": f"{project_file if has_project_file else project_file.parent} exists, but {SETTINGS_MODULE_FILE} is in neither {searched}, so the owner cannot be read"})
         if not has_project_file:
             settings_module.check_control_folder(WORKSPACE_ROOT)
             return generic
         settings = settings_module.load_project_settings({"CLAUDE_PROJECT_DIR": str(WORKSPACE_ROOT)}, Path.home())
     except Exception as error:  # noqa: BLE001 - any failure to read the owner refuses every command, never guesses
-        return replace(generic, problem=f"this project's helm-kit settings cannot be read: {type(error).__name__}: {error}")
+        return generic.model_copy(update={"problem": f"this project's helm-kit settings cannot be read: {type(error).__name__}: {error}"})
     return ProjectIdentity(owner=settings.owner, memory_folder=settings.memory_folder, product_deciders=settings.product_deciders, in_project=True,
                            codex=settings.codex, memory_env_fallback=settings.memory_env_fallback,
                            shared_wiring=settings.wiring == SHARED_WIRING_FILE, auto_compact=settings.auto_compact,
@@ -126,6 +128,17 @@ def helm_session_file() -> Path | None:
     if not PROJECT.state_dir:
         return None
     return PROJECT.state_dir / load_hook_module(SETTINGS_MODULE_FILE, SETTINGS_MODULE_NAME).HELM_SESSION_FILE_NAME
+
+
+def is_helm_session(session_id: str) -> bool:
+    """Whether this is the session whose full id the project's role file holds, the rule the hooks know Helm by."""
+    id_file = helm_session_file() if session_id else None
+    if id_file is None:
+        return False
+    try:
+        return id_file.read_text().strip() == session_id
+    except (OSError, ValueError):
+        return False
 
 
 def lead_session() -> str | None:

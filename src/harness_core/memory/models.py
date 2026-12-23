@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, InstanceOf
 
 from harness_core.memory.frontmatter import render_record, section_text
 
@@ -30,12 +31,14 @@ class PaneStep(StrEnum):
 PANE_COMMIT_LABEL = re.compile(rf"[^:]+: (\S+) ({'|'.join(PaneStep)})\b")
 
 
-@dataclass
-class RecordFile:
-    """A record file: frontmatter fields in file order, and the Markdown body after them."""
+class RecordFile(BaseModel):
+    """A record file: frontmatter fields in file order, and the Markdown body after them. A write changes `fields` in place, so the model
+    keeps the very dict it is given, and its values as the file holds them."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
 
     path: Path
-    fields: dict
+    fields: InstanceOf[dict]
     body: str
 
     @property
@@ -49,27 +52,30 @@ class RecordFile:
         return render_record(self.fields, self.body)
 
 
-@dataclass
-class FileChange:
+class FileChange(BaseModel):
     """One file a record write creates, replaces or removes (text None)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     path: Path
     text: str | None
     new_record: bool = False
 
 
-@dataclass
-class LegacyHome:
-    """Where an old task's records live since the v1.0 migration."""
+class ProposedItem(BaseModel):
+    """A checklist item that waits for the owner's answer, and the question that asks."""
 
-    module: str
-    iteration: str | None
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
+
+    item: str
+    question: str
 
 
-@dataclass(frozen=True)
-class PaneCommit:
+class PaneCommit(BaseModel):
     """A commit `git log` selected, and whether its trailer block names the control plane's channel `control-pane`; a real pane write
     names it and also has a valid tag and a CLI subject."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     sha: str
     committed_at: str

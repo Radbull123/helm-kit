@@ -41,7 +41,7 @@ ORPHAN_PROBLEM = "PROBLEM conversations/Q-billing-0009/ holds conversations"
 
 
 def run_progress(project: Path, environ: Mapping[str, str], arguments: list[str]) -> CommandResult:
-    return ToolRunner(environ).run([sys.executable, "-S", str(project / "harness/bin/harness_progress.py"), *arguments], cwd=project)
+    return ToolRunner(environ).run([sys.executable, str(project / "harness/bin/harness_progress.py"), *arguments], cwd=project)
 
 
 @pytest.mark.parametrize(

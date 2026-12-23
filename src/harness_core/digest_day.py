@@ -6,7 +6,7 @@ by an exception or `SystemExit`. Known limits: a digest file the process may not
 `harness status`; so does an unreadable decision record, which stops `digest_waits` only when a row with an empty Verdict
 cell names it; a table row of the wrong width is left out, and `harness doctor` reports it.
 
-It is apart from harness.py because it needs pydantic, and the CLI starts without it.
+It is apart from harness.py because its modules import from there; so harness.py imports it only inside `digest show`.
 """
 
 from __future__ import annotations
