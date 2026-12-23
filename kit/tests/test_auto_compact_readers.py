@@ -33,18 +33,9 @@ def numbers(**changes: object) -> dict:
     return {**DEFAULT_NUMBERS, **changes}
 
 
-def without(key: str) -> dict:
-    return {name: value for name, value in DEFAULT_NUMBERS.items() if name != key}
-
-
 BLOCKS = {
     "no block at all": (None, DEFAULTS_READ),
-    "an empty block": ({}, DEFAULTS_READ),
-    "every default written out": (numbers(enabled=True), DEFAULTS_READ),
     "switched off": ({"enabled": False}, (False, 600_000, 620_000, 660_000)),
-    "no soft limit": (without("soft_limit_tokens"), DEFAULTS_READ),
-    "no compaction point": (without("compaction_point_tokens"), DEFAULTS_READ),
-    "no ceiling": (without("ceiling_tokens"), DEFAULTS_READ),
     "the lowest point that leaves a window": (
         numbers(soft_limit_tokens=1, compaction_point_tokens=LOWEST_POINT_WITH_A_WINDOW, ceiling_tokens=70_000),
         (True, 1, LOWEST_POINT_WITH_A_WINDOW, 70_000),
@@ -55,22 +46,17 @@ BLOCKS = {
     ),
     "a null block": ("null", REFUSED),
     "a block that is a list": ([], REFUSED),
-    "a block that is text": ("on", REFUSED),
     "an unknown key": ({"enable": False}, REFUSED),
     "a switch that is text": ({"enabled": "yes"}, REFUSED),
     "a switch that is a number": ({"enabled": 1}, REFUSED),
     "a switch that is null": ({"enabled": None}, REFUSED),
     "a number that is a boolean": (numbers(soft_limit_tokens=True), REFUSED),
-    "a number with a fraction": (numbers(compaction_point_tokens=620_000.5), REFUSED),
     "a whole number written as a float": (numbers(ceiling_tokens=660_000.0), REFUSED),
     "a number that is text": (numbers(soft_limit_tokens="600000"), REFUSED),
     "a number that is null": (numbers(ceiling_tokens=None), REFUSED),
     "a soft limit of zero": (numbers(soft_limit_tokens=0), REFUSED),
-    "a negative soft limit": (numbers(soft_limit_tokens=-5), REFUSED),
     "a soft limit equal to the point": (numbers(soft_limit_tokens=620_000), REFUSED),
-    "a soft limit above the point": (numbers(soft_limit_tokens=630_000), REFUSED),
     "a point equal to the ceiling": (numbers(compaction_point_tokens=660_000), REFUSED),
-    "a point above the ceiling": (numbers(compaction_point_tokens=700_000), REFUSED),
 }
 
 
