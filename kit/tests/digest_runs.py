@@ -41,7 +41,6 @@ def memory_state(project: Path, environ: Mapping[str, str]) -> list[str]:
 
 
 def show(project: Path, environ: Mapping[str, str], day: str, *flags: str) -> CommandResult:
-    """`digest show` needs pydantic, so unlike the other commands it is started without `-S`."""
     command = [sys.executable, str(project / "harness/bin/harness.py"), "digest", "show", "--date", day, *flags]
     return ToolRunner(dict(environ)).run(command, cwd=project)
 

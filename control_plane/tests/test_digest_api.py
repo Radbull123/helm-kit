@@ -46,7 +46,6 @@ def test_digests__when_memory_holds_two_days__then_each_is_listed_newest_first_w
 
 def test_digest_day__when_the_day_has_a_digest__then_the_reply_is_harness_s_own_view_scrubbed(tmp_path, git_environ):
     project = digest_project(tmp_path, git_environ)
-    # Not run_harness: its python -S hides pydantic, which digest show needs.
     command = [sys.executable, str(project / "harness" / "bin" / "harness.py"), "digest", "show", "--date", NEWER_DAY, "--json"]
     shown = ToolRunner(git_environ).run(command, cwd=project)
 

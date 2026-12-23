@@ -189,7 +189,8 @@ def wire_auto_compact(project: Path, window: int) -> None:
 
 def run_doctor(project: Path, environ: Mapping[str, str]) -> list[str]:
     """What `harness doctor` prints in the project, line by line; a traceback is a failed test, a problem is not."""
-    finished = _run_script(project, project / "harness" / "bin" / "harness.py", ["doctor"], "", environ)
+    command = [sys.executable, project / "harness" / "bin" / "harness.py", "doctor"]
+    finished = ToolRunner(environ).run(command, cwd=project, extra_environ={"CLAUDE_PROJECT_DIR": str(project)}, stdin_text="")
     assert "Traceback" not in finished.stderr, finished.stderr
     return finished.stdout.splitlines()
 

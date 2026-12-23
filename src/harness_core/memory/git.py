@@ -177,5 +177,5 @@ def pane_commits(repo_root: Path, *log_arguments: str, every_channel: bool = Fal
         sha, committed_at, subject, channel, tag, records, status_move = cells
         names_pane_channel = PANE_CHANNEL in comma_list(channel)
         if every_channel or names_pane_channel:
-            commits.append(PaneCommit(sha, committed_at, subject, tag.strip(), comma_list(records), names_pane_channel, status_move.strip()))
+            commits.append(PaneCommit(sha=sha, committed_at=committed_at, subject=subject, rec_tag=tag.strip(), records=comma_list(records), names_pane_channel=names_pane_channel, status_move=status_move.strip()))
     return commits
