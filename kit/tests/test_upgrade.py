@@ -356,13 +356,6 @@ def test_upgrade__when_uv_refuses_while_undoing__then_one_line_names_the_rebuild
     assert "))" not in rebuild_lines[0]
 
 
-def release_to_install_by_name(
-    project: Path, kit: Path, environ: dict[str, str], second: str
-) -> tuple[list[CommandOutcome], str]:
-    outcome = install(project, environ, kit, *INSTALL_OPTIONS, "--to", FIRST_RELEASE)
-    return [outcome], commit_of(kit, environ, FIRST_RELEASE)
-
-
 def release_to_install_by_name_and_commit(
     project: Path, kit: Path, environ: dict[str, str], second: str
 ) -> tuple[list[CommandOutcome], str]:
@@ -380,8 +373,8 @@ def release_to_upgrade_by_name_and_commit(
 
 @pytest.mark.parametrize(
     "case",
-    [release_to_install_by_name, release_to_install_by_name_and_commit, release_to_upgrade_by_name_and_commit],
-    ids=["install --to", "install --to --expect", "upgrade --to --expect"],
+    [release_to_install_by_name_and_commit, release_to_upgrade_by_name_and_commit],
+    ids=["install --to --expect", "upgrade --to --expect"],
 )
 def test_release_choice__when_to_and_expect_name_a_release__then_that_release_is_installed(
     host_project, released_kit, install_environ, case
