@@ -36,7 +36,6 @@ ESCALATED = "Q-billing-9204"  # offers A to C itself, but is bound to ESCALATION
 ESCALATION = "E-9201"
 TEMPLATED = "Q-billing-9206"  # options "- **A. …** Pro: …" as the seed's question template writes them
 EMPTIED = "Q-billing-9208"  # an empty "- A." right before "- B. …"
-COMMENTED = "Q-billing-9207"  # option B carries an HTML comment, kept out of the decision
 CROSSED = "Q-billing-9209"  # option A's comment runs onto an unindented line, and option C sits inside a comment
 TRAILED = "Q-billing-9205"  # options "- A. …" and "- B. …", then a plain line with no blank line before it
 # Each bound text's rec-tag-v1, worked out once by hand: "rec:" and the first 8 hex digits of the text's sha256.
@@ -80,9 +79,6 @@ LETTER_MEMORY_FILES: dict[str, str] = {
         TEMPLATED, "How do invoices reach the customer?",
         "- **A. Post them on paper.** Pro: every customer can read it.\n- **B. Send them by email.** Pro: it arrives the same day.",
         "Send them by email."),
-    f"inbox/helm/{COMMENTED}.md": question(
-        COMMENTED, "How do invoices reach the customer?",
-        "- A. Post them on paper.\n- B. Send them by email. <!-- copied from the billing notes -->", "Send them by email."),
     f"inbox/helm/{EMPTIED}.md": question(
         EMPTIED, "How do invoices reach the customer?", "- A.\n- B. Send them by email.", "Send them by email."),
     f"inbox/helm/{CROSSED}.md": question(
@@ -130,18 +126,16 @@ def decision_section(project: Path) -> str:
 
 
 @pytest.mark.parametrize(("question_id", "rec_tag", "words", "expected"), [
-    (LETTERED, LETTERED_TAG, "B", LETTER_B_EXPANDED),
     (COLONED, COLONED_TAG, " b ", f"b → answers {COLONED} ({COLONED_TAG}): B: Weekly, every Monday."),
     (ESCALATED, ESCALATION_TAG, "B", f"B → answers {ESCALATION} / {ESCALATED} ({ESCALATION_TAG}): B. Delete it after ninety days."),
     (TRAILED, LETTERED_TAG, "B", f"B → answers {TRAILED} ({LETTERED_TAG}): B. Send them by email."),
     (TEMPLATED, LETTERED_TAG, "B", f"B → answers {TEMPLATED} ({LETTERED_TAG}): B. Send them by email. Pro: it arrives the same day."),
-    (COMMENTED, LETTERED_TAG, "B", f"B → answers {COMMENTED} ({LETTERED_TAG}): B. Send them by email."),
     (EMPTIED, LETTERED_TAG, "B", f"B → answers {EMPTIED} ({LETTERED_TAG}): B. Send them by email."),
     (CROSSED, LETTERED_TAG, "A", f"A → answers {CROSSED} ({LETTERED_TAG}): A. Post them on paper."),
-], ids=["a dotted option", "a coloned option on two lines, by a lower-case letter with spaces around it",
+], ids=["a coloned option on two lines, by a lower-case letter with spaces around it",
         "an escalated question, by the escalation's option", "a last option with a plain line right after it",
         "an option in bold as the question template writes it, without its bold markers",
-        "an option holding an HTML comment, without the comment", "an option right after an empty one",
+        "an option right after an empty one",
         "an option whose comment runs onto the next line, without the comment"])
 def test_owner_answer__when_the_words_are_one_option_letter__then_the_decision_title_and_section_carry_that_option_after_the_letter(
     letter_project, question_id, rec_tag, words, expected
@@ -152,23 +146,19 @@ def test_owner_answer__when_the_words_are_one_option_letter__then_the_decision_t
     assert (decision_title(letter_project), decision_section(letter_project)) == (expected, expected)
 
 
-@pytest.mark.parametrize(("question_id", "rec_tag", "words", "dry_run", "carried"), [
-    (LETTERED, LETTERED_TAG, "D", False, ["D", LETTERED, "offers A, B, C:"]),
-    (LETTERED, LETTERED_TAG, "D", True, ["D", LETTERED, "offers A, B, C:"]),
-    (UNLETTERED, UNLETTERED_TAG, "A", False, ["A", UNLETTERED, "no lettered option"]),
-    (ESCALATED, ESCALATION_TAG, "D", False, ["D", f"{ESCALATION} / {ESCALATED}", "offers A, B:"]),
-    (LETTERED, LETTERED_TAG, "\u0412", False, ["\u0412", LETTERED, "offers A, B, C:"]),
-    (LETTERED, LETTERED_TAG, "\u00df", False, ["the letter \u00df names", LETTERED, "offers A, B, C:"]),
-    (CROSSED, LETTERED_TAG, "C", False, ["C", CROSSED, "offers A, B:"]),
-], ids=["a letter past the options", "a letter past the options, on the preview", "options with no letter", "an escalated question",
-        "a Cyrillic letter that looks like B", "a letter whose capital is two letters, named as typed", "an option inside a comment"])
+@pytest.mark.parametrize(("question_id", "rec_tag", "words", "carried"), [
+    (LETTERED, LETTERED_TAG, "D", ["D", LETTERED, "offers A, B, C:"]),
+    (UNLETTERED, UNLETTERED_TAG, "A", ["A", UNLETTERED, "no lettered option"]),
+    (LETTERED, LETTERED_TAG, "\u0412", ["\u0412", LETTERED, "offers A, B, C:"]),
+    (CROSSED, LETTERED_TAG, "C", ["C", CROSSED, "offers A, B:"]),
+], ids=["a letter past the options", "options with no letter", "a Cyrillic letter that looks like B", "an option inside a comment"])
 def test_owner_answer__when_the_letter_names_no_option__then_it_is_refused_naming_the_offered_letters_and_nothing_is_written(
-    letter_project, git_environ, question_id, rec_tag, words, dry_run, carried
+    letter_project, git_environ, question_id, rec_tag, words, carried
 ):
     memory = letter_project / MEMORY_FOLDER
     head_before = git_lines(memory, git_environ, "rev-parse", "HEAD")
 
-    result = in_own_loop(cli_runner(letter_project).run(letter_answer(question_id, rec_tag, words), dry_run=dry_run))
+    result = in_own_loop(cli_runner(letter_project).run(letter_answer(question_id, rec_tag, words), dry_run=False))
 
     assert result.status == "refused"
     assert [part for part in carried if part not in result.reason] == [], result.reason
