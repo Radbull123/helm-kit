@@ -1,5 +1,6 @@
 """The owner key HELM_CONTROL_PLANE_ENCRYPTION_KEY and the purpose keys derived from it. compose's env_file puts the key in the
-api container's environment, so the API's git calls inherit it too; `harness owner` gets it in the fresh environment it is given."""
+api container's environment; `harness owner` gets it in the fresh environment it is given, and
+run_git in memory/created.py gives git a small one of its own."""
 
 from __future__ import annotations
 

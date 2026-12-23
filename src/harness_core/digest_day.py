@@ -1,4 +1,10 @@
-"""The shape of one digest day, as the CLI prints it and the Control Plane reads it.
+"""One digest day, as the CLI prints it and the Control Plane reads it.
+
+The two functions and `DayView` stay importable from here, the path the Control Plane imports. Both only read: they take no
+lock, change neither the folder nor the environment, print nothing and compare no day with today, and they signal failure
+by an exception or `SystemExit`. Known limits: a digest file the process may not open stops every day, as it stops
+`harness status`; so does an unreadable decision record, which stops `digest_waits` only when a row with an empty Verdict
+cell names it; a table row of the wrong width is left out, and `harness doctor` reports it.
 
 It is apart from harness.py because it needs pydantic, and the CLI starts without it.
 """
@@ -7,98 +13,65 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict, Field
+from harness_core.digest.models import DayView, DigestCounts, DigestDayWaits, DigestDecision
+from harness_core.digest.repository import all_digests, digest_of, past_of, progress_texts
+from harness_core.digest.rules import (
+    day_title,
+    day_window,
+    lead_rows,
+    listed_decisions,
+    newest_open_days,
+    plain_line,
+    recorded_merges,
+    shown_record,
+    task_moves,
+    waiting_decision,
+    waits_on,
+    write_check,
+)
+from harness_core.harness import Memory, feature_token_pattern
 
-# The link travels to a page, so only a whole pull request address passes. Keep pydantic's default regex
-# engine: there `$` refuses a trailing newline, which Python's `re` would let through.
-PULL_REQUEST_URL_PATTERN = r"^https://github\.com/[\w.-]+/[\w.-]+/pull/[0-9]+$"
-
-
-class _ContractShape(BaseModel):
-    """No field has a default, so each is always present; one that may be empty says `| None`."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-
-class DigestCounts(_ContractShape):
-    waits: int
-    decisions: int
-    open_escalations: int
-    merges: int
-
-
-class DigestWaitingDecision(_ContractShape):
-    id: str
-    title: str | None
-    line: str
-    question: str | None
-    precedents: list[str]
-    marker: str | None
+__all__ = ["DayView", "DigestDayWaits", "digest_day_view", "digest_waits"]
 
 
-class DigestDecision(_ContractShape):
-    id: str
-    line: str
+def digest_day_view(memory: Memory, day: date) -> DayView:
+    """The day as the Control Plane shows it: the digest file's rows, the records of its window, and the features at both ends."""
+    digest = digest_of(memory, day)
+    digests = all_digests(memory)
+    window = day_window(day, [found.day for found in digests])
+    past = past_of(memory, window)
+    decisions = {decision.record_id: decision for decision in memory.decisions()}
+    waiting_rows = waits_on(digest, newest_open_days(digests), decisions.get)
+    waiting = [waiting_decision(row, decisions[row.decision_id]) for row in waiting_rows]
+    listed = listed_decisions(list(decisions.values()), window, past.restatused)
+    modules = memory.modules()
+    feature_token = feature_token_pattern(memory)
+    actions = [action for module in modules for action in memory.module_records(module, "actions")]
+    merges = recorded_merges(actions, window, feature_token, set(past.after))
+    evidence_by_module = {
+        module: [
+            record for record in memory.module_records(module, "evidence")
+            if window.recorded_by_its_end(str(record.fields.get("recorded_at") or ""))
+        ]
+        for module in modules
+    }
+    return DayView(
+        day=day,
+        since=window.since,
+        title=day_title(day, len(listed), len(waiting)),
+        summary=digest.summary,
+        counts=DigestCounts(waits=len(waiting), decisions=len(listed), open_escalations=len(digest.escalations), merges=len(merges)),
+        waiting=waiting,
+        decisions=[DigestDecision(id=decision.record_id, line=plain_line(decision)) for decision in listed],
+        moves=task_moves(past, merges, evidence_by_module),
+        next=lead_rows(progress_texts(memory), day, feature_token, past.after),
+        write_check=write_check(digest.owner_records),
+        details=[shown_record(row) for row in digest.owner_records],
+    )
 
 
-class DigestMerge(_ContractShape):
-    number: int
-    url: str = Field(pattern=PULL_REQUEST_URL_PATTERN)
-
-
-class DigestMove(_ContractShape):
-    id: str
-    title: str
-    from_status: str
-    to_status: str
-    merges: list[DigestMerge]
-    next: str | None
-
-
-class DigestMoves(_ContractShape):
-    done: list[DigestMove]
-    started: list[DigestMove]
-    new_and_retired: list[DigestMove]
-
-
-class DigestLeadNext(_ContractShape):
-    lead: str
-    feature: str | None
-    title: str | None
-
-
-class DigestChannelCount(_ContractShape):
-    channel: str
-    count: int
-
-
-class DigestWriteCheck(_ContractShape):
-    channels: list[DigestChannelCount]
-    flagged: list[str]
-
-
-class DigestOwnerRecord(_ContractShape):
-    id: str
-    kind: str
-    channel: str
-    words: str
-    commit: str
-
-
-class DayView(_ContractShape):
-    day: date
-    since: date
-    title: str
-    summary: str | None
-    counts: DigestCounts
-    waiting: list[DigestWaitingDecision]
-    decisions: list[DigestDecision]
-    moves: DigestMoves
-    next: list[DigestLeadNext]
-    write_check: DigestWriteCheck
-    details: list[DigestOwnerRecord]
-
-
-class DigestDayWaits(_ContractShape):
-    day: date
-    waits: int
+def digest_waits(memory: Memory) -> list[DigestDayWaits]:
+    """Every digest day with how many of its decisions still wait. No git call, and no decision read but those in empty rows."""
+    digests = all_digests(memory)
+    open_days = newest_open_days(digests)
+    return [DigestDayWaits(day=digest.day, waits=len(waits_on(digest, open_days, memory.decision))) for digest in digests]
