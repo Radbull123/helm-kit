@@ -237,7 +237,9 @@ every other owner POST keeps 8192. It takes the form fields `csrf`, `text` (1 to
 body's 16 384 bytes as the form urlencodes them: a character takes 6 bytes there when UTF-8 writes it in 2, as Cyrillic, and 9 when
 in 3, as Chinese, so 2000 Cyrillic characters fit and only about 1 800 Chinese ones do; past it the turn is refused 413 `too large`)
 and, to start a new conversation on the record, `new=1`. It hands the turn to the session (your words, the record and the conversation so far,
-each scrubbed, after the chat's role and `harness/ENTRY.md`, scrubbed too), renders one turn block (your words and the session's ending, scrubbed, at most 65 536 bytes), and runs
+each scrubbed, after the chat's role and `harness/ENTRY.md`, scrubbed too). A file or folder your own words name with `@` is opened by the
+session and sent too, not scrubbed. Start its path at `/` or `~/`: a short path is looked up from the chat's own empty folder.
+The API then renders one turn block (your words and the session's ending, scrubbed, at most 65 536 bytes), and runs
 `harness owner converse` with it. Without new=1 the turn goes on with the
 record's newest conversation as HEAD holds it, which is also what the session is given as "the conversation so far"; a record
 with none in HEAD needs new=1 (400 form without it). The pane reads HEAD with git under PATH, HOME and LANG alone, never the
