@@ -9,7 +9,7 @@ import type { ClosedReason, ReplyChoice } from './replyOffer';
 /** The checks an owner route names when it refuses, as the generated document states them. */
 export type RefusalReason = NonNullable<components['schemas']['Problem']['reason']>;
 /** The chat's refusals carry their own sentence in `detail`, which the chat panel shows; no owner screen writes one for them. */
-const CHAT_REASONS = ['chat off', 'chat worker', 'turn running', 'conversation full', 'not written'] as const;
+const CHAT_REASONS = ['chat not open', 'chat worker', 'turn running', 'conversation full', 'not written'] as const;
 type ChatReason = (typeof CHAT_REASONS)[number];
 type GateReason = Exclude<RefusalReason, 'cli' | ChatReason>;
 const CHAT_REASON_SET: ReadonlySet<string> = new Set(CHAT_REASONS);

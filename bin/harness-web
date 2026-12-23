@@ -45,7 +45,7 @@ case "$*" in
       env -i PATH="$PATH" HOME="$HOME" LANG="${LANG:-C.UTF-8}" ${profile:+CLAUDE_CONFIG_DIR="$profile"} \
         "$python" -I -m harness_control_plane.chat.worker "$HELM_STATE" &
       worker=$!
-      # A worker that already exited (the chat off) may have left its pid to another of the owner's processes.
+      # A worker that already exited (it refused to start) may have left its pid to another of the owner's processes.
       trap 'ps -p "$worker" -o command= | grep -q harness_control_plane.chat.worker && kill "$worker" 2>/dev/null || true' EXIT
       trap 'exit 130' INT
       trap 'exit 143' TERM

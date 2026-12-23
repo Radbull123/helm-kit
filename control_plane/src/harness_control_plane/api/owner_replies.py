@@ -4,7 +4,7 @@ only to be shown; every sentence is the screen's."""
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import Field
 
@@ -47,22 +47,13 @@ class ReplyTargetReply(FrozenModel):
     verdict: bool
 
 
-class ChatOffReply(FrozenModel):
-    """The chat is off: the line that turns it on and the file it goes in; nothing else was read."""
+class ChatReadReply(FrozenModel):
+    """The chat as the panel shows it: the one this login started, whatever record was asked for; with none open, the record's last one."""
 
-    chat: Literal["off"]
-    turn_on: str = Field(description='The exact line to add to the settings file: "chat": "on".')
-    settings_file: str = Field(description="The resolved path of the settings file harness web reads.")
-
-
-class ChatOnReply(FrozenModel):
-    chat: Literal["on"]
-    record_id: str | None = Field(description="The record the read is for; null on the bare read, which the panel makes before one is bound.")
+    open: bool = Field(description="Whether the chat is open: from this login's Start to its Finish.")
+    record_id: str | None = Field(description="The open chat's record, else the record asked for; null on a bare read with no chat open.")
     worker: Literal["alive", "missing"] = Field(description="Whether the chat worker harness web starts beat its heartbeat in the last 15 seconds.")
-    conversation: Conversation | None = Field(description="The record's newest conversation as memory's HEAD holds it; null when it has none.")
-
-
-ChatReadReply = Annotated[ChatOnReply | ChatOffReply, Field(discriminator="chat")]
+    conversation: Conversation | None = Field(description="The open chat's conversation, null until its first turn; else the record's newest one, null when it has none.")
 
 
 class ChatTurnReply(FrozenModel):

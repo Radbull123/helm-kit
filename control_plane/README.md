@@ -59,7 +59,7 @@ Control Plane: http://127.0.0.1:<port>/
 Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
 ```
 
-Beside the two containers it starts the chat worker on this machine (see "Chat"); while the chat is off, the worker prints its off line and exits, and nothing else changes.
+Beside the two containers it starts the chat worker on this machine (see "Chat"). The worker waits, and starts no Claude session until the API hands it a turn; the API does so when you press Start in the chat panel and send a message.
 
 - The port is the front end's, 18766 unless `HELM_WEB_PORT` names another; the API's is 18767 unless `HELM_API_PORT` does: `HELM_WEB_PORT=19000 HELM_API_PORT=19001 harness/bin/harness web`. Both are published on 127.0.0.1 only.
 - The page is served by Vite in the front end's container; Vite hands `/api`, and nothing else, to the API's container.
@@ -124,7 +124,7 @@ Every error the API answers is its HTTP status with one body, sent as `applicati
 - 503 when harness cannot read a digest, with `detail` naming the command that shows why;
 - 500 when anything fails while answering; nothing of the error reaches the reply, and the API's terminal keeps it.
 
-The owner's routes are under `/api/owner` and answer only on `http://helm-cp.localhost:<port>`: `POST unlock`, `GET session`, `GET targets/{id}`, `POST previews`, `POST writes`, `POST changes` and `POST lock`. Each POST takes an `application/x-www-form-urlencoded` body, the form the API document names, and every POST is checked at the route, in this order: host, origin, `Sec-Fetch-Site`, rate (20 owner POSTs a minute), content type, length (8192 bytes at most), then, except on unlock, the login, then the body, the CSRF token (every POST but unlock) and, on a write, the one-time confirmation its preview gave, which is spent before `harness owner` runs. `POST changes` takes no confirmation: it runs `harness owner status` once, which refuses a change whose `from_status` is no longer the task's status, or, for a comment, `harness owner comment` once, which writes one turn id once, or, for a checklist click, `harness owner checklist` once, which refuses an item whose `tag` is no longer that of its text. The two reads check the host, then `Sec-Fetch-Site`, then, for `targets`, the login. A refused call is the problem body with a `reason`, the check's own word, such as `csrf` or `confirm spent`; a refusal of `harness owner` is a 409 with `reason` `cli` and the CLI's own reason in `detail`, and, on `changes`, `refusal` (`stale`, `busy`, `other`, or empty when the CLI could not start) and `current_status`, the task's status as the CLI read it. A CLI that started and gave no answer is a 200 with `status` `stopped`, since its write may have landed. Without a key, `lock`, `previews`, `writes`, `changes` and the chat's `turns` answer 405 and `unlock`, `session` and `targets` 404.
+The owner's routes are under `/api/owner` and answer only on `http://helm-cp.localhost:<port>`: `POST unlock`, `GET session`, `GET targets/{id}`, `POST previews`, `POST writes`, `POST changes` and `POST lock`. Each POST takes an `application/x-www-form-urlencoded` body, the form the API document names, and every POST is checked at the route, in this order: host, origin, `Sec-Fetch-Site`, rate (20 owner POSTs a minute), content type, length (8192 bytes at most), then, except on unlock, the login, then the body, the CSRF token (every POST but unlock) and, on a write, the one-time confirmation its preview gave, which is spent before `harness owner` runs. `POST changes` takes no confirmation: it runs `harness owner status` once, which refuses a change whose `from_status` is no longer the task's status, or, for a comment, `harness owner comment` once, which writes one turn id once, or, for a checklist click, `harness owner checklist` once, which refuses an item whose `tag` is no longer that of its text. The two reads check the host, then `Sec-Fetch-Site`, then, for `targets`, the login. A refused call is the problem body with a `reason`, the check's own word, such as `csrf` or `confirm spent`; a refusal of `harness owner` is a 409 with `reason` `cli` and the CLI's own reason in `detail`, and, on `changes`, `refusal` (`stale`, `busy`, `other`, or empty when the CLI could not start) and `current_status`, the task's status as the CLI read it. A CLI that started and gave no answer is a 200 with `status` `stopped`, since its write may have landed. Without a key, `lock`, `previews`, `writes`, `changes` and the chat's `start`, `finish` and `turns` answer 405 and `unlock`, `session` and `targets` 404.
 
 Three replies under `/api` come from Vite, not the API, so none of them is a problem body:
 
@@ -160,8 +160,8 @@ An answer or a Waiting-page verdict is a preview first. You confirm it within 10
 
 ## Lock and stop
 
-- **Lock:** press Lock in the line under the top bar, on any screen opened at `http://helm-cp.localhost:<port>`; the Unlock screen then says the login has ended. The login ends; the pane keeps running for reading.
-- **Stop:** press Ctrl-C in the terminal that runs `harness web`. Compose stops both containers. A stop ends the login. The next start needs a new code.
+- **Lock:** press Lock in the line under the top bar, on any screen opened at `http://helm-cp.localhost:<port>`; the Unlock screen then says the login has ended. The login ends, and an open chat with it; the pane keeps running for reading.
+- **Stop:** press Ctrl-C in the terminal that runs `harness web`. Compose stops both containers. A stop ends the login and an open chat. The next start needs a new code.
 
 ## Chat
 
@@ -169,47 +169,51 @@ The chat is a Claude session that works like a lightweight lead for the question
 what Helm knows (`harness/ENTRY.md`), has no tool of any kind, and writes nothing itself: each turn, yours and the session's, is
 written into that record's newest conversation in memory by `harness owner converse`, one commit per turn.
 
-The panel sits on the right of every screen; Chat opens it. It is bound to the question, escalation or decision you opened
-last, a list screen keeps that record, and it shows the record's newest conversation as memory's HEAD holds it: what each side said,
-in order, under `You` or `The session`, with the newest message in view. A line typed inside a message that reads exactly as the file's own `**Owner** · <time>` or
+The panel sits on the right of every screen. Chat opens it and Hide chat folds it; folding it ends nothing. It is bound to the
+question, escalation or decision you opened last, a list screen keeps that record, and it shows the record's newest conversation as
+memory's HEAD holds it: what each side said, in order, under `You` or `The session`, with the newest message in view. A line typed inside a message that reads exactly as the file's own `**Owner** · <time>` or
 `**Session** · <time>` line splits that message in two on the panel only; memory and the session keep it whole.
-A record's first turn starts its first conversation; New conversation starts another, and its first line becomes the conversation's title.
-Send shows your words and The session is answering… until the turn is in memory, then the conversation as memory holds it. A refused turn
-shows a sentence that names why and puts your words back in the box; a turn memory did not take also shows the session's reply,
-marked Not kept. When the API cannot say whether memory took the turn, the panel shows its sentence telling you to open the record's
-page before sending again, not a refusal, and leaves the box empty so one Send cannot write the turn twice. A turn whose answer
-arrives after you open another record shows nothing on the panel, and a turn memory kept shows in its own record's conversation
-when you go back to it. The session takes one turn at a time, so while a turn runs the box, Send and New conversation are off on
-every record's panel, and another record's panel says which record the session is still answering on. A reply too long for its
-block is kept cut and marked `[reply cut]`.
+
+Start opens the chat on that record. No setting and no restart is needed, and until you press it the chat takes no message. Your first message
+starts a new conversation, and its first line becomes the conversation's title. While the chat is open the panel stays on its record,
+whatever record you open, and its head says `Open chat: <id>`. One chat is open at a time in a Control Plane.
+
+Finish ends the chat at once and takes no message after it. The conversation stays in the record, and the next Start opens a new one.
+Lock and stopping harness web also end a question still being answered: it is kept, and the record says who ended it. When your login
+ends by itself, that question still gets its answer. The record's words for a question that was ended are one of these:
+
+- `Finish was pressed before the session answered; this question has no answer`
+- `the Control Plane was locked before the session answered; this question has no answer`
+- `the chat worker was stopped before the session answered, as it is when harness web stops; this question has no answer`
+
+Send shows your words and The session is answering… until the turn is in memory, then the conversation as memory holds it. The session
+takes one turn at a time, so the box and Send are off while a turn runs; Finish is not. A refused turn shows a sentence that names why
+and puts your words back in the box; a turn memory did not take also shows the session's reply, marked Not kept. When the API cannot
+say whether memory took the turn, the panel shows its sentence telling you to open the record's page before sending again, not a
+refusal, and leaves the box empty so one Send cannot write the turn twice. A reply too long for its block is kept cut and marked
+`[reply cut]`.
 
 Where the chat cannot be used the panel says why and how, and offers no box to write in. These are its sentences:
 
 - `Talking to the session works only on http://helm-cp.localhost:<port>. Open the page there.`
 - `Unlock as the owner to talk about a record: run harness web unlock.` With the owner writes off it says `Read-only. Answering here is off: ...` and names the `.env` file instead, because unlock needs that key.
 - `Open a question, escalation or decision to talk about it.`
-- `The chat is off: add the line "chat": "on" to <the resolved settings file> and start harness web again.` It shows whether or not a record is open.
 - `The chat worker is not running; stop the Control Plane and start it again with harness web.`
 
-### Off until you turn it on
+### Before your first Start
 
-The chat is off until the settings file harness web makes in the project's state folder, `.harness/state/harness-web.json`,
-holds this line, and you start harness web again:
+The chat runs on your own claude.ai login and never on an API key, as intake does. Each message you send uses your plan's limit. The
+[Agent SDK's page](https://code.claude.com/docs/en/agent-sdk/overview) says:
 
-    "chat": "on"
+> Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their
+> products, including agents built on the Claude Agent SDK. Use the API key authentication methods described in the Quickstart instead.
 
-The API and the chat worker read the switch from that file alone. `HARNESS_WEB_SETTINGS_FILE` may move the pane's other settings
-to another file; a `"chat"` line there does not turn the chat on.
+Read it and decide for yourself before your first Start.
 
-A `HARNESS_WEB_CHAT` variable does not turn it on either: the chat worker on the host never sees the pane's variables.
-
-The `"chat"` setting takes `"on"` or `"off"` and nothing else: a malformed one (`"chat": "On"`, or `HARNESS_WEB_CHAT=yes`) stops the pane at launch.
+A `"chat"` line in `.harness/state/harness-web.json` is from an earlier release and does nothing now. `"off"` no longer turns the chat
+off: without Start the chat takes no message. You can delete the line.
 
 ### The login
-
-The chat runs on the project owner's own claude.ai login and never on an API key, as intake does. The Agent SDK's terms say:
-"Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products". So the chat stays off
-until you, the project's owner, turn it on for your own login, and it uses your plan's quota.
 
 The chat has no login of its own. It uses the login of the project's first Claude profile, the first of `profiles` in
 `.harness/project.json`. If you are logged in there, there is nothing to do. When that login is missing or expired, every turn is
@@ -240,36 +244,42 @@ folder, then delete the folder.
 ### The chat's API
 
 `GET /api/owner/chat/<id>`, for the unlocked owner on `helm-cp.localhost:<port>`, as the target read is asked, and
-`GET /api/owner/chat`, the same read with no record bound, which the panel asks before you open one:
+`GET /api/owner/chat`, the same read with no record bound, answer
+`{"open", "record_id", "worker": "alive" | "missing", "conversation": {"path", "size_bytes", "messages": [{"author": "owner" | "session", "text"}]} | null}`:
 
-- While the chat is off: `{"chat": "off", "turn_on": "\"chat\": \"on\"", "settings_file": "<the resolved settings file>"}`, read
-  from nothing else.
-- While it is on: `{"chat": "on", "record_id", "worker": "alive" | "missing", "conversation": {"path", "size_bytes", "messages": [{"author": "owner" | "session", "text"}]} | null}`.
-  `messages` is what each side said, in order; the file's front matter, title and turn marks are in no reply.
-  `conversation` is the record's newest file under `conversations/<id>/` as memory's `HEAD` holds it, so a file a killed write
-  left uncommitted is never shown. `worker` is `missing` when the worker's heartbeat is more than 15 seconds older than the API's
-  own probe.
-- 404 for an id that is not a question, escalation or decision in memory. The bare read answers `record_id` and `conversation` null
-  while the chat is on.
+- While a chat is open, `open` is true and `record_id` is its record, whatever id was asked. `conversation` is this chat's own, null
+  until its first turn is in memory.
+- With no chat open, `open` is false and `conversation` is the newest one of the record asked for, as memory's `HEAD` holds it, so a
+  file a killed write left uncommitted is never shown. The bare read answers `record_id` and `conversation` null.
+- `messages` is what each side said, in order; the file's front matter, title and turn marks are in no reply.
+- `worker` is `missing` when the worker's heartbeat is more than 15 seconds older than the API's own probe.
+- 404 for an id that is not a question, escalation or decision in memory, unless a chat is open.
+
+A chat is open from Start to Finish, for the login that pressed Start and while the worker that ran then still runs. Only the API's
+process holds it, so no restart leaves one open.
+
+`POST /api/owner/chat/<id>/start` and `POST /api/owner/chat/<id>/finish` pass the owner gate as every owner POST does, take the form
+field `csrf` alone and answer as the read does. Start changes nothing when a chat is already open, on any record; it gets 503 `chat
+worker` when no worker runs. Finish ends the record's open chat and its running turn, and answers once memory holds that turn; with
+nothing open it changes nothing. Start answers 404 for a record the chat does not take; so does Finish when no chat is open. Each
+leaves one line in `attempts.jsonl` when it changed something: `started` or `finished`.
 
 `POST /api/owner/chat/<id>/turns` passes the owner gate as every owner POST does, except that its body may be up to 16 384 bytes;
 every other owner POST keeps 8192. It takes the form fields `csrf`, `text` (1 to 2000 characters, not all blank, within the
 body's 16 384 bytes as the form urlencodes them: a character takes 6 bytes there when UTF-8 writes it in 2, as Cyrillic, and 9 when
-in 3, as Chinese, so 2000 Cyrillic characters fit and only about 1 800 Chinese ones do; past it the turn is refused 413 `too large`)
-and, to start a new conversation on the record, `new=1`. It hands the turn to the session (your words, the record and the conversation so far,
+in 3, as Chinese, so 2000 Cyrillic characters fit and only about 1 800 Chinese ones do; past it the turn is refused 413 `too large`).
+It hands the turn to the session (your words, the record and the conversation so far,
 each scrubbed, after the chat's role and `harness/ENTRY.md`, scrubbed too). A file or folder your own words name with `@` is opened by the
 session and sent too, not scrubbed. Start its path at `/` or `~/`: a short path is looked up from the chat's own folder, `<state>/control-pane/chat`.
 The API then renders one turn block (your words and the session's ending, scrubbed, at most 65 536 bytes), and runs
-`harness owner converse` with it. Without new=1 the turn goes on with the
-record's newest conversation as HEAD holds it, which is also what the session is given as "the conversation so far"; a record
-with none in HEAD needs new=1 (400 form without it). The pane reads HEAD with git under PATH, HOME and LANG alone, never the
-owner key.
+`harness owner converse` with it. The first turn after Start begins a new conversation; every later one goes on with it, and the
+session is given it as "the conversation so far". The pane reads HEAD with git under PATH, HOME and LANG alone, never the owner key.
 
 - 200: `{"turn_id", "status": "answered" | "stopped" | "failed", "reason", "commit", "conversation"}`. `reason` is the session's sentence when it
   stopped or failed the turn. `commit` is null when a retry found the turn already written. A write that is not written is tried again under the same turn id, at most 3 attempts, 1 and 2 seconds apart; the CLI writes a turn id at most once, so a retry of a write that landed reports it written with no new commit. `conversation` is the record's newest conversation as HEAD holds it after the write, the new turn in it. A turn the worker does not answer in 150 seconds (its own 120, 5 to read a stopped session, 20 for the SDK to close it and 5 to hand the reply back) is written stopped, reason the session did not answer within 120 seconds; send again.
-- 409 `chat off`, with `detail`: `the chat is off; add "chat": "on" to <the resolved settings file> and start harness web again`.
-  Nothing is handed on or written.
-- 409 conversation full, detail this conversation is full; start a new conversation on this record: the conversation could pass 262 144 bytes with one more block. Nothing is handed on.
+- 409 `chat not open`, with `detail`: `the chat is not open; press Start to open one`: no chat is open on this record. Nothing is
+  handed on or written.
+- 409 conversation full, detail this conversation is full; press Finish, then Start to open a new one: the conversation could pass 262 144 bytes with one more block. Nothing is handed on.
 - 409 turn running, detail another turn of this chat is still running; send this one when its answer is in: one turn runs at a time in a pane, from its session to the end of its memory write. Nothing is written for the refused turn.
 - 502 `not written`, `detail` `not written: <the CLI's reason>; nothing was kept, send it again`, and `reply`, the session's part, which memory did not keep. Memory is unchanged. When a killed write's leftover is on disk the CLI's reason names harness doctor, which names `harness converse-clear <id>`; run it, then send again. A refusal that says the turn may be written (the memory's head moved while it committed) is not this: it is not reported as not written.
 - 502 with no `reason`, `detail` `this turn may have been written: <the CLI's reason>; open this record's page to see what memory holds before you send it again`: an attempt was refused with that sentence, or the CLI was stopped or gave no readable answer, and no later attempt wrote it, so memory may or may not hold the turn. There is no `reply`; the record's page shows what HEAD holds.
@@ -280,10 +290,9 @@ owner key.
 
 ### The chat worker
 
-`harness web` starts the chat worker on your machine beside the two containers. Its sentences, on harness web's terminal:
+`harness web` starts the chat worker on your machine beside the two containers, and it waits there until harness web stops. It starts
+no Claude session until the API hands it a turn. What it does and says:
 
-- The chat is off: `the chat is off; add "chat": "on" to <state>/harness-web.json and start harness web again`. Exit 0; the stack
-  starts as usual.
 - `harness web` starts the worker under `env -i` with `PATH`, `HOME` and `LANG`, and with `CLAUDE_CONFIG_DIR` when the first profile is
   not `~/.claude`, so none of intake's credential variables reaches it: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
   `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` and `ANTHROPIC_PROFILE`.
@@ -291,17 +300,19 @@ owner key.
   and start harness web again`.
 - An Anthropic profile, exit 2: `the chat worker refuses to start: <home>/.config/anthropic/active_config holds an Anthropic profile,
   which would outrank the chat's Claude login; remove it or log it out with ant auth logout` (or a file under `configs/`).
-- Running, it writes `<state>/control-pane/chat/worker.alive`, holding its process id, every 5 seconds.
+- Running, it writes `<state>/control-pane/chat/worker.alive`, holding its process id, every 5 seconds. When it finds another worker's
+  id there, a newer harness web serves this project, and it stops itself. For those 5 seconds a turn can run in both; it is written
+  once, and may be written as stopped.
 - The API hands it each turn through `<state>/control-pane/chat/queue/`: `<turn>.turn.json` from the API, `<turn>.reply.json` from
   the worker, both deleted when the turn ends; the worker clears the folder when it starts and drops a file that is not a turn.
   Before each turn the API stamps `<state>/control-pane/chat/probe` and counts the worker alive while `worker.alive` is no more
-  than 15 seconds older; otherwise the turn gets 503 `chat worker`, `detail`
+  than 15 seconds older; otherwise Start or the turn gets 503 `chat worker`, `detail`
   `the chat worker is not running; stop the Control Plane and start it again with harness web`, and nothing is handed on or written.
-  A turn whose request is dropped, or whose API stops, while it waits for the worker leaves no turn file in the queue and writes
-  nothing. One dropped during the memory write may still land, because `harness owner converse` runs on: reload the record to see
-  before you send it again. Either way its line in `attempts.jsonl` reads `stopped`. If the worker had already taken a turn dropped
-  while it waited for the worker, it still writes `<turn>.reply.json`, holding the session's answer; nobody reads it, and it stays in the queue until the worker next starts
-  and clears the folder.
+- A turn's file stays in the queue while its session runs. The API takes it away at Finish and at Lock; the worker then interrupts the
+  session and closes it. Closing the page ends nothing: the turn runs on, and its answer is written to the record.
+- Ctrl-C in harness web's terminal, closing that terminal, and a normal kill of the worker stop it. It hands a running turn back as
+  stopped, then ends its session. `kill -9` gives it no time: a session already running reads its one answer to the end, on your plan,
+  and the turn is written stopped, the session did not answer within 120 seconds.
 - A turn its session does not finish in 120 seconds is interrupted and written stopped: the session did not answer within 120 seconds; send again.
 - A turn whose session ends in an error is written `failed`, with one of these sentences:
   - a missing or expired login: `the Claude login of the profile ~/.claude is missing or expired; in a terminal run env -u CLAUDE_CONFIG_DIR claude auth login, then send again`,
