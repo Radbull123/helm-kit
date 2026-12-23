@@ -5245,7 +5245,10 @@ def owner_request(args: argparse.Namespace) -> OwnerRequest:
     if len(words) > MAX_OWNER_WORDS:
         raise refuse(f"the words are {len(words)} characters; at most {MAX_OWNER_WORDS}")
     if not args.dry_run and not args.shown_sha256:
-        raise refuse(f"a write needs {SHOWN_SHA256_FLAG}, the sha256 of the preview {OWNER_NAME} saw; a page that sends none is older than this harness: restart the control plane")
+        raise refuse(  # a page of this release sends the flag with every write
+            "the Control Plane still runs the release from before the last upgrade or rollback, so nothing was written; "
+            "stop it with Ctrl-C in its terminal, start it again with harness/bin/harness web, then send your reply again"
+        )
     return OwnerRequest(kind, record_id, choice, args.rec_tag, words, args.dry_run, args.shown_sha256)
 
 
