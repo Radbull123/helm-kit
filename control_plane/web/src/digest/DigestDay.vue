@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// The head of one digest day, as its view gives it: the file it was built into, the title, Helm's summary and four counts.
+// One digest day as its view gives it: the file it was built into, the title, Helm's summary and four counts, then the day's parts.
 import type { DigestDayView } from '../api/resources';
 import Box from '../components/Box.vue';
 import { CARD_LOOK, MONO_LOOK } from '../components/looks';
+import DigestReport from './DigestReport.vue';
 
 defineProps<{ view: DigestDayView }>();
 const TILES = [
@@ -23,4 +24,5 @@ const TILES = [
       <dd class="m-0 text-[20px] font-semibold text-strong">{{ view.counts[tile.count] }}</dd>
     </div>
   </dl>
+  <DigestReport :key="view.day" :view="view" />
 </template>
