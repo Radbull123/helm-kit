@@ -268,6 +268,7 @@ def test_harness_web_unlock__when_run_inside_a_claude_session__then_it_refuses_b
 
     assert refused.exit_code == 1, refused
     assert "Only the project's owner runs this" in refused.stderr and "CLAUDECODE is set" in refused.stderr
+    assert "ProjectSettingsError" not in refused.stderr, "the script went on past the refusal"
     assert stand_in_docker.calls() == []
 
 
