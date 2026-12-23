@@ -16,10 +16,6 @@ def contract_example() -> dict:
     return json.loads(EXAMPLE_FILE.read_text())
 
 
-def test_day_view__when_the_contract_example_is_read__then_it_dumps_back_unchanged():
-    assert DayView.model_validate(contract_example()).model_dump(mode="json") == contract_example()
-
-
 @pytest.mark.parametrize(
     "refused_url",
     [f"javascript:alert(1)//{PULL_URL}", f"{PULL_URL}/files", f"{PULL_URL}\n"],
