@@ -21,6 +21,7 @@ from kit.tests.conversation_runs import (
     head_sha,
     memory_of,
     owner_records_rows,
+    run_owner_comment,
     run_owner_status,
     status_project,
     with_path_first,
@@ -64,12 +65,14 @@ def hand_status_commit(project: Path, environ: Mapping[str, str], feature_id: st
     return hand_commit(project, environ, feature_id, to_status, f"{MODULE}: {feature_id} status — {from_status} → {to_status}\n\nSet by hand.\n\n" + "\n".join(own_trailers) + "\n")
 
 
-def test_pane_log__when_the_owner_set_a_status_and_hand_commits_claim_the_channel__then_only_the_owner_write_is_listed_and_the_hand_commits_are_flagged(
+def test_pane_log__when_the_owner_set_a_status_and_commented_and_hand_commits_claim_the_channel__then_only_the_owners_writes_are_listed_and_the_hand_commits_are_flagged(
     tmp_path, git_environ
 ):
     project = status_project(tmp_path, git_environ, "pending", "pending", "pending")
     before = head_sha(project, git_environ)
     owner_write = owner_set(project, git_environ, FEATURE_ID, "done", "pending")
+    assert run_owner_comment(project, git_environ, FEATURE_ID, "It shipped.").status == "written"
+    owner_comment = head_sha(project, git_environ)
     untagged = hand_status_commit(project, git_environ, SECOND_FEATURE_ID, "done", "pending", PANE_CHANNEL_ONLY)
     tagged = hand_status_commit(project, git_environ, THIRD_FEATURE_ID, "done", "pending", f"{PANE_CHANNEL_ONLY}\nRec-Tag: rec:0123abcd")
 
@@ -77,7 +80,9 @@ def test_pane_log__when_the_owner_set_a_status_and_hand_commits_claim_the_channe
 
     assert listed.exit_code == 0, listed
     answer = json.loads(listed.stdout)
-    assert [(commit["sha"], commit["rec_tag"]) for commit in answer["commits"]] == [(owner_write, "rec:none")]
+    assert [(commit["sha"], commit["rec_tag"], commit["records"]) for commit in answer["commits"]] == [
+        (owner_write, "rec:none", [f"modules/{MODULE}/roadmap.json#{FEATURE_ID}"]), (owner_comment, "rec:none", [FEATURE_ID]),
+    ]
     assert [commit["sha"] for commit in answer["flagged"]] == [untagged, tagged]
 
 

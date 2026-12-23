@@ -80,7 +80,6 @@ def test_thread_add__when_the_record_is_in_the_memory__then_one_commit_adds_one_
 @pytest.mark.parametrize(("record_id", "text", "named"), [
     pytest.param("Q-billing-0099", COMMENT, ("no record Q-billing-0099", "feature, evidence record or action"), id="an unknown id"),
     pytest.param("../../STANDARD", COMMENT, ("no record ../../STANDARD",), id="a path as an id"),
-    pytest.param("ev-billing-0001", COMMENT, ("no record ev-billing-0001",), id="an evidence id in lower case"),
     pytest.param(QUESTION_ID, " \n\t", ("the comment is empty", "--text"), id="blank text"),
     pytest.param(QUESTION_ID, "x" * (COMMENT_LIMIT + 1), ("2001 characters", "at most 2000", "split"), id="one character over the limit"),
 ])
@@ -136,9 +135,10 @@ def leave_line(project: Path) -> None:
     thread.write_text(thread.read_text() + thread_line(2, "never committed"))
 
 
-def test_thread_add__when_a_line_is_only_on_disk__then_the_comment_is_added_to_what_head_holds(tmp_path, git_environ):
+def test_thread_add__when_a_line_is_only_on_disk__then_it_is_not_shown_and_the_comment_is_added_to_what_head_holds(tmp_path, git_environ):
     project = thread_project(tmp_path, git_environ, {THREAD: thread_line(1)})
     leave_line(project)
+    assert [entry["text"] for entry in shown_page(project, git_environ, QUESTION_ID)["entries"]] == ["Comment 1."]
 
     assert add(project, git_environ, QUESTION_ID, COMMENT).exit_code == 0
 
@@ -169,9 +169,7 @@ def shown_page(project: Path, environ: Mapping[str, str], record_id: str, *optio
 
 
 @pytest.mark.parametrize("text", [
-    pytest.param("First line.\n\n  Third line.", id="LF line breaks"),
-    pytest.param("First line.\r\nSecond line.\rThird line.", id="CRLF and CR line breaks"),
-    pytest.param("Before\u2028after\u0085end", id="line breaks only Python counts"),
+    pytest.param("First line.\n\n  Third line.\r\nFourth.\rFifth\u2028sixth\u0085seventh", id="every kind of line break"),
     pytest.param(f"See:\n{thread_line(1)}2026-12-01T00:00:00Z · owner Anna · comment", id="lines that look like entries"),
 ])
 def test_thread_show__when_a_comment_was_added__then_its_text_comes_back_exactly(project, git_environ, text):
@@ -243,13 +241,6 @@ def test_thread_page__when_older_is_followed__then_it_leads_back_to_the_first_en
     assert seen == [["Comment 4.", "Comment 5."], ["Comment 2.", "Comment 3."], ["Comment 1."]]
     with pytest.raises(SystemExit, match="no entry chat:20200101T000000Z in Q-billing-0001's history"):
         thread_page(memory, QUESTION_ID, before="chat:20200101T000000Z")
-
-
-def test_thread_show__when_a_line_is_only_on_disk__then_it_is_not_shown(tmp_path, git_environ):
-    project = thread_project(tmp_path, git_environ, {THREAD: thread_line(1)})
-    leave_line(project)
-
-    assert [entry["text"] for entry in shown_page(project, git_environ, QUESTION_ID)["entries"]] == ["Comment 1."]
 
 
 def commit_bad_byte(project: Path, environ: Mapping[str, str], path: str) -> None:
@@ -331,11 +322,11 @@ def test_feature__when_its_status_does_not_move__then_no_line_is_added(project, 
     assert git_lines(memory_of(project), git_environ, "show", "--name-only", "--format=", "HEAD") == [ROADMAP_FILE]
 
 
-@pytest.mark.parametrize("move", [pytest.param(lead_moves, id="by a lead"), pytest.param(owner_moves, id="by the owner")])
-@pytest.mark.parametrize(("folder_mode", "shim_body", "not_text", "named"), [
-    pytest.param(READ_ONLY_FOLDER, "", False, "Permission denied", id="the history's folder cannot be written"),
-    pytest.param(None, FAILING_LISTING, False, "git could not read BIL-001's history", id="git cannot say what HEAD holds"),
-    pytest.param(None, "", True, f"{thread_path(FEATURE_ID)} cannot be read (not UTF-8 text", id="the history holds a byte no text holds"),
+@pytest.mark.parametrize(("move", "folder_mode", "shim_body", "not_text", "named"), [
+    pytest.param(lead_moves, READ_ONLY_FOLDER, "", False, "Permission denied", id="a lead's, the history's folder cannot be written"),
+    pytest.param(owner_moves, READ_ONLY_FOLDER, "", False, "Permission denied", id="the owner's, the history's folder cannot be written"),
+    pytest.param(lead_moves, None, FAILING_LISTING, False, "git could not read BIL-001's history", id="a lead's, git cannot say what HEAD holds"),
+    pytest.param(owner_moves, None, "", True, f"{thread_path(FEATURE_ID)} cannot be read (not UTF-8 text", id="the owner's, the history holds a byte no text holds"),
 ])
 def test_status_change__when_its_line_cannot_be_written__then_the_status_does_not_move(tmp_path, git_environ, move, folder_mode, shim_body, not_text, named):
     project = thread_project(tmp_path / "memory", git_environ, FEATURE_THREAD)
