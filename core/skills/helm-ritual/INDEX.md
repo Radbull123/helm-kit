@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.5.0 |
+| Version | 1.5.1 |
 | Status | installed |
 | Install path | `<project>/harness/core/skills/helm-ritual/SKILL.md` (linked from `<project>/.claude/skills/helm-ritual`; `<project>` is the project root, the folder that holds `harness/` and `.harness/`) |
 | Owner | Helm (helm module) |
@@ -17,3 +17,4 @@
 | 1.3.0 | 2026-12-15 | REL-066 (helm-kit's D-T-0183): each tick of Helm's loop runs the new skill helm:helm-tick, `/loop /helm:helm-tick`, the `ScheduleWakeup` prompt and the Skill-tool fallback; the digest, fetch and session-name checks move there. This skill runs whole only at a new session, a resume and after a compaction. |
 | 1.4.0 | 2026-12-22 | REL-086: Helm starts with `claude --agent helm:helm --name helm` or plain `claude`, registers its session id before the start reads, no longer reads `decisions/INDEX.md`, and reads each module's status with `--quiet`. |
 | 1.5.0 | 2026-12-22 | REL-087: Helm writes its own session id with the Write tool and the owner approves; the pane cursor is saved by `harness pane-log --advance-cursor`; start step 6a sweeps the modules never swept; research goes to `helm:researcher`. |
+| 1.5.1 | 2026-12-23 | REL-114 (helm-kit's D-T-0296): the loop policy says what a scheduled job is for: a check at a set time, never a second timer of the loop. |
