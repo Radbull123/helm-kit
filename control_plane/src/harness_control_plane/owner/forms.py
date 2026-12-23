@@ -18,6 +18,9 @@ RECORD_ID = r"^[A-Z][A-Za-z0-9-]*$"  # no leading dash the CLI would read as a f
 TURN_ID = r"^[0-9a-f]{32}$"
 MODULE_NAME = r"^[a-z0-9][a-z0-9-]*$"
 FEATURE_ID = rf"^{ANY_FEATURE_PREFIX}-[0-9]{{3,}}$"
+ITEM_ID = r"^AC-[A-Za-z0-9._-]+$"
+ITEM_TAG = r"^t[0-9a-f]{8}$"
+ITEM_TEXT = r"^\S[^\x00-\x1f\x7f\x85\u2028\u2029]*$"  # harness's own rule: one line with no white space in front
 MAX_WORDS = 2000
 MAX_FORM_FIELDS = 12
 CSRF_FIELD = "csrf"
@@ -85,10 +88,17 @@ class VerdictAction(FrozenModel):
         return self.decision_id
 
 
-class StatusAction(FrozenModel):
-    kind: Literal["status"]
+class FeatureChange(FrozenModel):
     module: Annotated[str, StringConstraints(pattern=MODULE_NAME)]
     feature_id: Annotated[str, StringConstraints(pattern=FEATURE_ID)]
+
+    @property
+    def target_id(self) -> str:
+        return self.feature_id
+
+
+class StatusAction(FeatureChange):
+    kind: Literal["status"]
     to: FeatureStatus
     from_status: FeatureStatus
 
@@ -98,9 +108,16 @@ class StatusAction(FrozenModel):
             raise ValueError("a status change names a status other than the one shown")
         return self
 
-    @property
-    def target_id(self) -> str:
-        return self.feature_id
+
+class ItemAction(FeatureChange):
+    kind: Literal["approve", "reject"]
+    item_id: Annotated[str, StringConstraints(pattern=ITEM_ID)]
+    tag: Annotated[str, StringConstraints(pattern=ITEM_TAG)]  # of the text the page showed, so a reworded item is not clicked
+
+
+class AddItemAction(FeatureChange):
+    kind: Literal["add"]
+    text: Annotated[Words, StringConstraints(pattern=ITEM_TEXT)]
 
 
 class CommentAction(FrozenModel):
@@ -116,7 +133,7 @@ class CommentAction(FrozenModel):
 
 OwnerAction = Annotated[AnswerAction | VerdictAction, Field(discriminator="kind")]
 # Every action harness owner is asked to run; previews and writes take OwnerAction alone.
-CliAction = Annotated[AnswerAction | VerdictAction | StatusAction | CommentAction, Field(discriminator="kind")]
+CliAction = Annotated[AnswerAction | VerdictAction | StatusAction | CommentAction | ItemAction | AddItemAction, Field(discriminator="kind")]
 
 
 class OwnerForm(FrozenModel):
@@ -125,7 +142,7 @@ class OwnerForm(FrozenModel):
 
 
 class ChangeForm(FrozenModel):
-    action: Annotated[StatusAction | CommentAction, Field(discriminator="kind")]
+    action: Annotated[StatusAction | CommentAction | ItemAction | AddItemAction, Field(discriminator="kind")]
 
 
 def form_fields(body: bytes) -> dict[str, str]:

@@ -99,7 +99,10 @@ class HarnessChecklists:
                 state = state_of(criterion, report, deciding)
                 # The fold only shows what the rule passed over; it decides nothing.
                 older = [record for record in reversed(evidence) if record.fields.get("criterion") == criterion and record is not deciding]
-                rows.append(ChecklistItem(id=scrub(criterion), text=scrub(str(item)), state=scrub(state),
+                rows.append(ChecklistItem(id=scrub(criterion), text=scrub(str(item)), tag=self.rule.item_tag(item), state=scrub(state),
                                           deciding=None if deciding is None else evidence_run(deciding),
                                           older=[evidence_run(record) for record in older]))
+        for item in self.rule.proposed_items(feature):
+            rows += [ChecklistItem(id=scrub(criterion), text=scrub(item), tag=self.rule.item_tag(item), state=None, deciding=None, older=[])
+                     for criterion in self.rule.acceptance_ids([item])]
         return rows

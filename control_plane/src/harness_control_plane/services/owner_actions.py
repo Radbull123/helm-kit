@@ -11,7 +11,7 @@ from typing import Literal, assert_never
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.confirms import SpentConfirms
-from harness_control_plane.owner.forms import AnswerAction, ChangeForm, CliAction, CommentAction, OwnerAction, OwnerForm, StatusAction, VerdictAction
+from harness_control_plane.owner.forms import AddItemAction, AnswerAction, ChangeForm, CliAction, CommentAction, ItemAction, OwnerAction, OwnerForm, StatusAction, VerdictAction
 from harness_control_plane.owner.refusal import CONFIRM_REFUSED, CONFIRM_SPENT, REFUSED_PREFIX, OwnerRefused
 from harness_control_plane.owner.sessions import OwnerSession
 from harness_control_plane.owner.tokens import CONFIRM_SEPARATOR, confirm_is_valid, issue_confirm
@@ -25,11 +25,13 @@ STOPPED = CliResult(status="stopped")  # how a call a stop cancelled is logged: 
 
 
 def logged_target(action: CliAction) -> dict[str, str]:
-    """What an attempt's line names of its action: the record, and the text it binds to, or the status asked."""
+    """What an attempt's line names of its action: the record, and the text it binds to, the status asked, or the item clicked."""
     match action:
         case StatusAction():
             return {"id": action.target_id, "to": action.to}
-        case CommentAction():
+        case ItemAction():
+            return {"id": action.target_id, "item": action.item_id}
+        case CommentAction() | AddItemAction():
             return {"id": action.target_id}
         case AnswerAction() | VerdictAction():
             return {"id": action.target_id, "rec_tag": action.rec_tag}
@@ -38,8 +40,8 @@ def logged_target(action: CliAction) -> dict[str, str]:
 
 
 def logged_refusal(action: CliAction, result: CliResult) -> str:
-    """The CLI's reason may quote a comment, which the log never holds, so a comment's line says only what kind of refusal it was."""
-    if not isinstance(action, CommentAction):
+    """The CLI's reason may quote a comment or an added item, which the log never holds, so their lines say only what kind of refusal it was."""
+    if not isinstance(action, CommentAction | AddItemAction):
         return result.reason[:REASON_LIMIT]
     return MAY_BE_WRITTEN if MAY_BE_WRITTEN in result.reason else result.refusal or "not started"
 
@@ -111,5 +113,5 @@ class OwnerActions:
         return await self.run_written(route, form.action)
 
     async def change(self, route: str, form: ChangeForm) -> CliResult:
-        """No confirm token: harness owner refuses a status memory has moved past and writes one turn id once, so a second send writes nothing."""
+        """No confirm token: harness owner refuses what memory already holds or has moved past, and writes one turn id once, so a second send writes nothing."""
         return await self.run_written(route, form.action)
