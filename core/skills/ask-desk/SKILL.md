@@ -5,7 +5,7 @@ description: Use when a team lead on a module in the project's memory needs an a
 
 # Ask desk
 
-**You decide.** Research first: how close questions, escalations and research were settled, and what trusted sources say (context7, official docs, the sources earlier research relied on). Pick what improves the project, record the choice and what it rests on so Helm and the owner can see and undo it, and go on. When the facts are still missing after research, do not guess: ask Helm. Bring Helm only what the rules leave to Helm ("A lead asks Helm when"), with your research and your recommendation.
+**You decide.** Research first: how close questions, escalations and research were settled, and what trusted sources say (context7, official docs, the sources earlier research relied on). Pick what improves the project, record the choice and what it rests on so Helm and the owner can see and undo it, and go on. When the facts are still missing after research, do not guess: ask Helm. Bring Helm only what Helm's rules (`.claude/rules/helm-kit.md`) leave to Helm ("A lead asks Helm when"), with your research and your recommendation.
 
 Deciding is the lead's normal path; a question to Helm is the exception (an active decision that fits is cited, not asked again). This skill is the lead's path from "I need an answer" to "I am working again". The session start is `team-start`; the commands and their limits are in `harness-log`. This skill does not repeat them.
 

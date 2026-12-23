@@ -711,7 +711,7 @@ def lead_decision(args: argparse.Namespace, modules: list[str], old_decisions: l
         raise refuse(f"only Helm answers a question, so a lead's decide takes no --question; send Helm the answer to {args.question}")
     zone = owners_zone({"category": args.category, "tags": comma_list(args.tags)})
     if zone:
-        raise refuse(f"a decision on {zone} is {OWNER_NAME}'s, not a lead's (STANDARD §9, §11); ask Helm: {ask_hint(modules[0], args.category)}")
+        raise refuse(f"a decision on {zone} is {OWNER_NAME}'s, not a lead's (STANDARD §9); ask Helm: {ask_hint(modules[0], args.category)}")
     for old, _ in old_decisions:
         if (old.fields.get("decided_by"), old.fields.get("status")) != (args.decided_by, "pending-review"):
             raise refuse(f"{old.record_id} is {old.fields.get('decided_by')}'s decision, {old.fields.get('status')}; a lead replaces only its own that still waits in the digest. Ask Helm: {ask_hint(modules[0], args.category)}")
