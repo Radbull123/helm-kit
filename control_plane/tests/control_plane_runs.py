@@ -49,11 +49,12 @@ def memory_locations(workspace: Path, memory: Path) -> ProjectLocations:
     return ProjectLocations(workspace_root=workspace, memory_dir=memory, state_dir=workspace / ".harness" / "state")
 
 
-def control_plane_app(locations: ProjectLocations, port: int = PUBLIC_PORT, slot: LaunchSlot | None = None, **chosen: object) -> FastAPI:
+def control_plane_app(locations: ProjectLocations, port: int = PUBLIC_PORT, slot: LaunchSlot | None = None,
+                      clock: Callable[[], float] = time.time, **chosen: object) -> FastAPI:
     """The real app over a real memory, reading it again on every request unless `chosen` says otherwise, at a public
     port nothing binds."""
     settings = WebSettings(project=locations, port=port, **{"refresh_seconds": 0, **chosen})
-    return create_app(settings, layout=HarnessLayout(root=REPOSITORY_ROOT), slot=slot)
+    return create_app(settings, layout=HarnessLayout(root=REPOSITORY_ROOT), slot=slot, clock=clock)
 
 
 def opened(client: TestClient) -> TestClient:

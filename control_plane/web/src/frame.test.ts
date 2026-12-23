@@ -8,7 +8,8 @@ import { WAITING_DECISIONS_PATH } from './paths';
 const READ_AT = '2026-11-18T09:00:00Z';  // 22:00:00 on 2026-11-18 in Auckland's summer time
 const FIXED_LINKS: readonly NavItem[] = [
   { key: 'questions', to: '/questions', label: 'Questions' }, { key: 'decisions', to: '/decisions', label: 'Decisions' },
-  { key: 'waiting', to: '/waiting', label: 'Waiting for you' }, { key: 'design', to: '/design', label: 'Design book' },
+  { key: 'waiting', to: '/waiting', label: 'Waiting for you' }, { key: 'digest', to: '/digest', label: 'Digest' },
+  { key: 'design', to: '/design', label: 'Design book' },
 ];
 
 function memory(modules: readonly string[], reloadFailure: MemoryReply['reload_failure'] = null): MemoryReply {
@@ -46,10 +47,10 @@ const hrefsOf = (links: readonly NavItem[]): readonly string[] => links.map((lin
 
 test.each<[string, () => readonly string[], readonly string[]]>([
   ['the top bar with no label', () => hrefsOf(navigationFor(memory(['billing', 'shipping']), undefined, '')),
-    ['/modules/billing/board', '/modules/shipping/board', '/questions', '/decisions', '/waiting', '/design']],
+    ['/modules/billing/board', '/modules/shipping/board', '/questions', '/decisions', '/waiting', '/digest', '/design']],
   ['the top bar with the label oauth2', () => hrefsOf(navigationFor(memory(['billing', 'shipping']), undefined, 'oauth2')),
     ['/modules/billing/board?label=oauth2', '/modules/shipping/board?label=oauth2', '/questions?label=oauth2', '/decisions?label=oauth2',
-      '/waiting?label=oauth2', '/design']],
+      '/waiting?label=oauth2', '/digest', '/design']],
   ['the verdicts link, whose href already has a query', () => [withLabel(WAITING_DECISIONS_PATH, 'oauth2')],
     ['/waiting?type=decision&type=held-default&label=oauth2']],
 ])('links__when_%s__then_each_link_between_the_four_screens_carries_the_label_and_the_design_book_s_does_not', (_case, hrefs, expected) => {

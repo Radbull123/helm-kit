@@ -92,6 +92,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/digests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Digests
+         * @description Every digest day, newest first, each with how many of its decisions still wait.
+         */
+        get: operations["digests_api_digests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/digests/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Digest Day
+         * @description One day as harness digest show --json prints it, scrubbed.
+         */
+        get: operations["digest_day_api_digests__day__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/escalations": {
         parameters: {
             query?: never;
@@ -880,6 +920,151 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** DayView */
+        DayView: {
+            counts: components["schemas"]["DigestCounts"];
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Decisions */
+            decisions: components["schemas"]["DigestDecision"][];
+            /** Details */
+            details: components["schemas"]["DigestOwnerRecord"][];
+            moves: components["schemas"]["DigestMoves"];
+            /** Next */
+            next: components["schemas"]["DigestLeadNext"][];
+            /**
+             * Since
+             * Format: date
+             */
+            since: string;
+            /** Summary */
+            summary: string | null;
+            /** Title */
+            title: string;
+            /** Waiting */
+            waiting: components["schemas"]["DigestWaitingDecision"][];
+            write_check: components["schemas"]["DigestWriteCheck"];
+        };
+        /** DigestChannelCount */
+        DigestChannelCount: {
+            /** Channel */
+            channel: string;
+            /** Count */
+            count: number;
+        };
+        /** DigestCounts */
+        DigestCounts: {
+            /** Decisions */
+            decisions: number;
+            /** Merges */
+            merges: number;
+            /** Open Escalations */
+            open_escalations: number;
+            /** Waits */
+            waits: number;
+        };
+        /** DigestDecision */
+        DigestDecision: {
+            /** Id */
+            id: string;
+            /** Line */
+            line: string;
+        };
+        /** DigestLeadNext */
+        DigestLeadNext: {
+            /** Feature */
+            feature: string | null;
+            /** Lead */
+            lead: string;
+            /** Title */
+            title: string | null;
+        };
+        /** DigestListed */
+        DigestListed: {
+            /** Day */
+            day: string;
+            /** Label */
+            label: string;
+            /** Waits */
+            waits: number;
+        };
+        /** DigestMerge */
+        DigestMerge: {
+            /** Number */
+            number: number;
+            /** Url */
+            url: string;
+        };
+        /** DigestMove */
+        DigestMove: {
+            /** From Status */
+            from_status: string;
+            /** Id */
+            id: string;
+            /** Merges */
+            merges: components["schemas"]["DigestMerge"][];
+            /** Next */
+            next: string | null;
+            /** Title */
+            title: string;
+            /** To Status */
+            to_status: string;
+        };
+        /** DigestMoves */
+        DigestMoves: {
+            /** Done */
+            done: components["schemas"]["DigestMove"][];
+            /** New And Retired */
+            new_and_retired: components["schemas"]["DigestMove"][];
+            /** Started */
+            started: components["schemas"]["DigestMove"][];
+        };
+        /** DigestOwnerRecord */
+        DigestOwnerRecord: {
+            /** Channel */
+            channel: string;
+            /** Commit */
+            commit: string;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Words */
+            words: string;
+        };
+        /** DigestWaitingDecision */
+        DigestWaitingDecision: {
+            /** Id */
+            id: string;
+            /** Line */
+            line: string;
+            /** Marker */
+            marker: string | null;
+            /** Precedents */
+            precedents: string[];
+            /** Question */
+            question: string | null;
+            /** Title */
+            title: string | null;
+        };
+        /** DigestWriteCheck */
+        DigestWriteCheck: {
+            /** Channels */
+            channels: components["schemas"]["DigestChannelCount"][];
+            /** Flagged */
+            flagged: string[];
+        };
+        /** DigestsReply */
+        DigestsReply: {
+            /**
+             * Items
+             * @description Every digest day, newest first.
+             */
+            items: components["schemas"]["DigestListed"][];
+        };
         /** EvidenceRunReply */
         EvidenceRunReply: {
             /**
@@ -964,7 +1149,7 @@ export interface components {
             current_status?: string | null;
             /**
              * Detail
-             * @description The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a chat reason, with not written the CLI's reason in it, and with no reason, on a 502, the sentence that says the turn may have been written; left out otherwise.
+             * @description The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a chat reason, with not written the CLI's reason in it, and with no reason, on a 502, the sentence that says the turn may have been written, or, on a digest read's 503, the command that shows why; left out otherwise.
              */
             detail?: string | null;
             /**
@@ -1599,6 +1784,138 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    digests_api_digests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestsReply"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    digest_day_api_digests__day__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayView"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Method Not Allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
