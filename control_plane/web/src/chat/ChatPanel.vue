@@ -6,13 +6,14 @@ import { useRoute } from 'vue-router';
 import { useQueryClient } from '@tanstack/vue-query';
 import { chatKey, chatResource, sendTurn, type ChatReadReply } from '../api/chat';
 import type { ApiProblem } from '../api/client';
+import { WORDS_MAX_LENGTH } from '../api/owner';
 import { MONO_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
 import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
 import { FRAME_PROBLEM_SENTENCE, unlessFrameSays } from '../frameProblem';
 import { PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from '../owner/ownerLooks';
-import { failedWriteSentence, leavesOutcomeUnknown, readOnlyLine, refusalSentence, WORDS_MAX_LENGTH } from '../owner/ownerSentences';
+import { failedWriteSentence, leavesOutcomeUnknown, readOnlyLine, refusalSentence } from '../owner/ownerSentences';
 import { RECORD_COLLECTIONS } from '../paths';
 import { RECORD_ROUTE } from '../routeNames';
 
