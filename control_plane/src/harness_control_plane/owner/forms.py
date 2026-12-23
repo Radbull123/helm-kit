@@ -14,6 +14,8 @@ from harness_control_plane.settings import ANY_FEATURE_PREFIX
 QUESTION_ID = r"^Q-[a-z0-9][a-z0-9-]*-[0-9]{4,}$"
 DECISION_ID = r"^D-(?:T|P|CTO|CEO)-[0-9]{4,}$"
 REC_TAG = r"^rec:[0-9a-f]{8}$"
+RECORD_ID = r"^[A-Z][A-Za-z0-9-]*$"  # no leading dash the CLI would read as a flag, and no slash
+TURN_ID = r"^[0-9a-f]{32}$"
 MODULE_NAME = r"^[a-z0-9][a-z0-9-]*$"
 FEATURE_ID = rf"^{ANY_FEATURE_PREFIX}-[0-9]{{3,}}$"
 MAX_WORDS = 2000
@@ -101,9 +103,20 @@ class StatusAction(FrozenModel):
         return self.feature_id
 
 
+class CommentAction(FrozenModel):
+    kind: Literal["comment"]
+    record_id: Annotated[str, StringConstraints(pattern=RECORD_ID)]
+    turn_id: Annotated[str, StringConstraints(pattern=TURN_ID)]  # the page's: harness writes one id once, so a comment sent again stays one
+    text: Annotated[Words, StringConstraints(pattern=r"\S")]
+
+    @property
+    def target_id(self) -> str:
+        return self.record_id
+
+
 OwnerAction = Annotated[AnswerAction | VerdictAction, Field(discriminator="kind")]
 # Every action harness owner is asked to run; previews and writes take OwnerAction alone.
-CliAction = Annotated[AnswerAction | VerdictAction | StatusAction, Field(discriminator="kind")]
+CliAction = Annotated[AnswerAction | VerdictAction | StatusAction | CommentAction, Field(discriminator="kind")]
 
 
 class OwnerForm(FrozenModel):
@@ -112,7 +125,7 @@ class OwnerForm(FrozenModel):
 
 
 class ChangeForm(FrozenModel):
-    action: StatusAction
+    action: Annotated[StatusAction | CommentAction, Field(discriminator="kind")]
 
 
 def form_fields(body: bytes) -> dict[str, str]:
@@ -135,11 +148,11 @@ def owner_form(fields: dict[str, str]) -> OwnerForm:
 
 
 def change_form(fields: dict[str, str]) -> ChangeForm:
-    """A change carries no words and no confirm token: either field is an unknown one, and refused as such."""
+    """Each kind of change takes its own fields alone: any other, a confirm token included, is an unknown field and refused as such."""
     try:
         return ChangeForm.model_validate({"action": {name: value for name, value in fields.items() if name != CSRF_FIELD}})
     except ValidationError as error:
-        raise FormRefused("the form does not describe one status change") from error
+        raise FormRefused("the form does not describe one change") from error
 
 
 def unlock_code(fields: dict[str, str]) -> str:

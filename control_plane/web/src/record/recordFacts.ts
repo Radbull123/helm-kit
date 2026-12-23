@@ -45,6 +45,7 @@ export function textOf(value: unknown): string {
 
 const field = (name: string): FactSource => (reply) => reply.fields[name];
 const recorded: FactSource = (reply) => reply.recorded_at;
+const created: FactSource = (reply) => reply.created_at;
 const fromTo: FactSource = (reply) => `${textOf(reply.fields.from) || UNKNOWN_END} → ${textOf(reply.fields.to) || UNKNOWN_END}`;
 const place: FactSource = (reply) => PLACE_LABELS[textOf(reply.fields.place)];
 
@@ -53,7 +54,7 @@ const FACTS_BY_KIND: Readonly<Partial<Record<RecordKind, FactList>>> = {
   task: [['Iteration', field('iteration')], ['Iteration goal', field('iteration_goal')], ['Depends on', field('depends_on')],
     ['Review passed', field('passes_review')], ['Old ids', field('legacy_ids')]],
   question: [['Where', place], ['Blocks work', field('blocking')], ['Category', field('category')], ['From → to', fromTo],
-    ['Task', field('feature')], ['Tags', field('tags')], ['Asked', recorded]],
+    ['Task', field('feature')], ['Tags', field('tags')], ['Asked', created]],
   decision: [['Decided by', field('decided_by')], ['Category', field('category')], ['Question', field('question')],
     ['Precedents', field('precedents')], ['Replaces', field('supersedes')], ['Replaced by', field('superseded_by')],
     ['Recorded', recorded]],

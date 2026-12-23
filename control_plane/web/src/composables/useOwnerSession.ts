@@ -10,6 +10,11 @@ import { useResource } from './useResource';
 
 const LOGIN_GONE_REASONS: ReadonlySet<string> = new Set<RefusalReason>(['session', 'csrf']);
 
+/** Whether the login or its token was gone: the gate refused, so nothing was written. */
+export function saysLoginGone(problem: ApiProblem): boolean {
+  return problem.kind === 'refused' && problem.reason !== undefined && LOGIN_GONE_REASONS.has(problem.reason);
+}
+
 export interface OwnerSessionState {
   readonly access: ComputedRef<AccessReply | undefined>;
   readonly session: ComputedRef<OwnerSessionReply | undefined>;
@@ -41,7 +46,7 @@ export function useOwnerSession(): OwnerSessionState {
       queryClient.setQueryData(OWNER_SESSION_KEY, reply);
     },
     noteRefusal: (problem, repliedTo) => {
-      if (problem.kind === 'refused' && problem.reason !== undefined && LOGIN_GONE_REASONS.has(problem.reason)) void queryClient.invalidateQueries({ queryKey: OWNER_SESSION_KEY });
+      if (saysLoginGone(problem)) void queryClient.invalidateQueries({ queryKey: OWNER_SESSION_KEY });
       if (problem.kind === 'refused' && problem.reason === 'cli' && repliedTo !== undefined) void queryClient.invalidateQueries({ queryKey: repliedTo });
     },
   };

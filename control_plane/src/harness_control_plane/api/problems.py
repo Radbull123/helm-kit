@@ -55,9 +55,9 @@ class Problem(FrozenModel):
                                                  "otherwise.", json_schema_extra=without_default)
     reply: str | None = Field(None, description="The session's reply that memory did not keep; sent only with reason not written.",
                               json_schema_extra=without_default)
-    refusal: str | None = Field(None, description="The kind of a refused status change: stale, busy, other, or empty when the CLI could "
-                                "not start; sent only with reason cli on a status change.", json_schema_extra=without_default)
-    current_status: str | None = Field(None, description="The feature's status as the CLI read it; sent only with reason cli on a status "
+    refusal: str | None = Field(None, description="The kind of a refused change: stale, busy, other, or empty when the CLI could "
+                                "not start; sent only with reason cli on a change.", json_schema_extra=without_default)
+    current_status: str | None = Field(None, description="The feature's status as the CLI read it; sent only with reason cli on a "
                                        "change.", json_schema_extra=without_default)
 
 
