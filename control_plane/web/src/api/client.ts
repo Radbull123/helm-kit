@@ -50,7 +50,7 @@ function isProblem(body: unknown): body is Readonly<Record<string, unknown>> {
 }
 
 // An owner route names the check that refused and, for a refusal of `harness owner`, its own reason: both reach the screen as sent.
-// A status move also names why memory refused it and the status the task holds now, so a page can say what moved on.
+// A change also names why memory refused it, and a status move the status the task holds now, so a page can say what moved on.
 function refused(status: number, body: Readonly<Record<string, unknown>>): ApiProblem {
   return {
     kind: 'refused',

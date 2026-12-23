@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from harness_control_plane.memory import records
-from harness_control_plane.memory.created import FeatureDates
+from harness_control_plane.memory.created import FirstCommits
 from harness_control_plane.memory.digests import digest_rows, open_digest_days
 from harness_control_plane.memory.graph import build
 from harness_control_plane.memory.sources import FileMemo, Fingerprint, fingerprint_of, list_sources
@@ -17,10 +17,10 @@ LISTING_ATTEMPTS = 3
 
 
 class IndexLoader:
-    def __init__(self, memory: Path, vocabulary: IdVocabulary, feature_dates: FeatureDates) -> None:
+    def __init__(self, memory: Path, vocabulary: IdVocabulary, first_commits: FirstCommits) -> None:
         self.memory = memory
         self.vocabulary = vocabulary
-        self.feature_dates = feature_dates
+        self.first_commits = first_commits
         self.memo = FileMemo()
 
     def fingerprint(self) -> Fingerprint:
@@ -39,7 +39,7 @@ class IndexLoader:
 
     def read_index(self) -> MemoryIndex:
         sources = list_sources(self.memory)
-        all_records = records.read_all(self.memory, self.feature_dates, self.memo, sources)
+        all_records = records.read_all(self.memory, self.first_commits, self.memo, sources)
         answers = records.read_answers(self.memory, self.memo, sources)
         digest_days = open_digest_days(self.memory, lambda path: self.memo.read(str(path), lambda: digest_rows(path)))
         self.memo.keep_only({source.location for group in sources.values() for source in group})

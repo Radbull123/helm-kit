@@ -4,9 +4,12 @@ The expected labels come from the rule itself, so a pass measures fidelity to th
 case is a finding; the expected values are the owner's and are not moved to make a run green.
 """
 
+import os
 from collections import Counter
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal, Self
+from unittest.mock import patch
 
 import pytest
 from pydantic import BaseModel, ConfigDict, RootModel, ValidationError, model_validator
@@ -65,6 +68,13 @@ def load_cases() -> list[Case]:
 
 
 CASES = load_cases()
+
+
+@pytest.fixture(autouse=True)
+def restored_environment() -> Iterator[None]:
+    """`classify` chooses the Claude profile in the process's own environment, which the tests after this one share."""
+    with patch.dict(os.environ):
+        yield
 
 
 @pytest.mark.live
