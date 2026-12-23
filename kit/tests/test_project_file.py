@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from helm_kit.project_settings_file import ProjectSettingsFile
 from kit.tests.helm_kit_runs import make_repo, run_helm_kit
 
 VALID = {
@@ -21,6 +22,8 @@ VALID = {
     "wiring": "settings.local.json",
 }
 INSTALL_RECORD = '{"schema_version": 1}\n'
+# enabled, soft limit, compaction point, ceiling and window of a file with no auto_compact block, by hand
+DEFAULT_AUTO_COMPACT = (True, 600_000, 620_000, 660_000, 653_000)
 WRONG_TYPES = (
     ": owner and memory_dir must be text, profiles and product_deciders lists of text, wiring one of "
     "settings.local.json, settings.json, auto_compact an object with only enabled (true or false) and the whole "
@@ -78,6 +81,9 @@ def test_status__when_the_project_file_is_valid__then_it_is_read(
     assert "profile: ~/.claude" in lines
     assert f"memory: {root}/helm-memory" in lines
     assert f"plugin registered in: {root}/.claude/settings.local.json" in lines
+    block = ProjectSettingsFile.read(project).auto_compact
+    numbers = (block.soft_limit_tokens, block.compaction_point_tokens, block.ceiling_tokens, block.window_tokens)
+    assert (block.enabled, *numbers) == DEFAULT_AUTO_COMPACT
 
 
 @pytest.mark.parametrize(

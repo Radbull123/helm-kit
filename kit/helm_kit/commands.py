@@ -16,15 +16,9 @@ from pydantic_settings import (
     SettingsConfigDict,
 )
 
+from helm_kit.auto_compact import DEFAULT_CEILING_TOKENS, DEFAULT_COMPACTION_POINT_TOKENS, DEFAULT_SOFT_LIMIT_TOKENS
 from helm_kit.project_layout import SETTINGS_PATH_BY_SCOPE
-from helm_kit.project_settings_file import (
-    DEFAULT_CEILING_TOKENS,
-    DEFAULT_COMPACTION_POINT_TOKENS,
-    DEFAULT_MEMORY_FOLDER,
-    DEFAULT_SOFT_LIMIT_TOKENS,
-    HOME_PREFIX,
-    OWNER_PREFIX,
-)
+from helm_kit.project_settings_file import DEFAULT_MEMORY_FOLDER, HOME_PREFIX, OWNER_PREFIX
 from helm_kit.validation_reasons import KitRule
 
 Scope = Literal[*SETTINGS_PATH_BY_SCOPE]
