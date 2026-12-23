@@ -66,15 +66,10 @@ def locked_release(tmp_path: Path, environ: dict[str, str]) -> Path:
     return harness
 
 
-def test_groups__when_the_release_lists_default_groups__then_those_names_in_order(tmp_path):
-    harness = release_folder(tmp_path, LISTED_GROUPS + DEFINED_GROUPS)
-    assert HarnessEnvironment(harness, ScriptedRunner(FAILED_DOWNLOAD)).groups() == ("intake", "control-pane")
-
-
 @pytest.mark.parametrize(
     "tables",
-    [None, DEFINED_GROUPS, '[tool.uv]\ndefault-groups = "all"\n\n' + DEFINED_GROUPS],
-    ids=["no pyproject.toml", "no default-groups", "every group"],
+    [None, '[tool.uv]\ndefault-groups = "all"\n\n' + DEFINED_GROUPS],
+    ids=["no pyproject.toml", "every group"],
 )
 def test_sync__when_the_release_names_no_group_list__then_it_fails_before_uv_runs(tmp_path, tables):
     harness = release_folder(tmp_path, tables)

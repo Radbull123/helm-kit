@@ -77,7 +77,12 @@ def claude_code_hands_over(project: Project, text: str, saved_first: bool) -> ob
     return project.save_result(text) if saved_first else [{"type": "text", "text": text}]
 
 
-@pytest.mark.parametrize("saved_first", [True, False], ids=["over the token limit", "over the character limit"])
+@pytest.mark.parametrize(
+    ("project", "saved_first"),
+    [(MEETING_SOURCE, True), (MAIL_SOURCE, False)],
+    ids=["no attachments, over the token limit", "with attachments, over the character limit"],
+    indirect=["project"],
+)
 def test_large_result_is_readable_whole_in_the_run_folder(project: Project, saved_first: bool) -> None:
     shown = project.shown_for(claude_code_hands_over(project, LETTER, saved_first))
 
@@ -90,6 +95,7 @@ def test_large_result_is_readable_whole_in_the_run_folder(project: Project, save
     assert max(map(len, lines)) <= READ_LINE_LIMIT, "Read pages by line, so no line may be long"
 
 
+@pytest.mark.parametrize("project", [MAIL_SOURCE], ids=["with attachments"], indirect=True)
 def test_result_claude_code_shows_is_left_alone(project: Project) -> None:
     assert project.shown_for([{"type": "text", "text": "a short letter"}]) is None
     assert project.pages() == []
