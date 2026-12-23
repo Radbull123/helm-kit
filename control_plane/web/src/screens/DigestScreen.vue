@@ -27,7 +27,7 @@ const problem = computed(() => firstProblem([listProblem.value, dayProblem.value
       <DayPicker :days="days" :current="day" />
       <div>
         <Note v-if="list !== undefined && days.length === 0">{{ NO_DIGEST }}</Note>
-        <DigestDay v-if="view !== undefined" :view="view" />
+        <DigestDay v-if="view !== undefined" :key="view.day" :view="view" />
       </div>
     </div>
   </Page>
