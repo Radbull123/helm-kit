@@ -7,7 +7,7 @@ import { problemSentence } from '../api/problems';
 import type { OwnerDecidesReply, RecordReply, ThreadPage, WaitingEntry } from '../api/resources';
 import Pill from '../components/Pill.vue';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
-import { WAITING_PATH } from '../paths';
+import { RECORD_COLLECTIONS, WAITING_PATH } from '../paths';
 import { relatedRecord, reply } from '../record/replyFixtures';
 import RecordScreen from '../screens/RecordScreen.vue';
 import WaitingScreen from '../screens/WaitingScreen.vue';
@@ -667,6 +667,21 @@ test.each<[string, Readonly<Record<string, ScriptedReply>>, string]>([
   expect([withNothingTyped, form.text()]).toEqual([line, `${line}What you typed${WORDS}`]);
 });
 
+test('ownerReply__when_his_words_were_refused_at_the_write_and_the_record_is_then_not_found__then_they_show_once_as_what_he_sent', async () => {
+  const scripted = replies(PREVIEWED, TEXT_CHANGED);
+  scriptApi(scripted);
+  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const form = mount(OwnerReply, { props: FORM_PROPS, global });
+  await (await vi.waitFor(() => buttonNamed(form, OWN_WORDS))).trigger('click');
+  await form.get('textarea').setValue(WORDS);
+  await press(form, 'Reject with these words');
+  scripted[TARGET_READ] = NOT_FOUND;
+
+  await press(form, 'Record it');
+
+  expect([form.text().includes('What you sent'), form.text().split(WORDS)]).toEqual([true, [expect.any(String), expect.any(String)]]);
+});
+
 test('waitingScreen__when_a_re_read_drops_the_item_the_owner_is_typing_on__then_the_item_stays_open_with_his_words', async () => {
   const scripted: Record<string, ScriptedReply> = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: QUESTION_TARGET, [QUESTION_READ]: ok(QUESTION_ENTRY.record) };
   scriptApi(scripted);
@@ -699,10 +714,17 @@ test('ownerReply__when_the_bound_text_is_not_the_one_the_page_read__then_the_blo
     [{ kind: 'answer', question_id: QUESTION_ID, mode: 'approve', rec_tag: SHOWN_TAG, csrf: CSRF }]]);
 });
 
-test('ownerReply__when_the_team_gave_no_recommendation__then_the_block_says_so_and_only_his_own_words_are_offered', async () => {
-  scriptApi({ ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: ok({ ...(TARGET.body as ReplyTargetReply), bound_text: 'none.', recommends: false }) });
-  const { global } = await screenSetup(RECORD_PATH, OWNER_PLACE);
-  const page = RECORD_DOOR.open(global);
+const NO_PICK_ITEM = entry('owner-question', record('question', QUESTION_ID, 'billing', null, { Question: 'May we?', 'What the team would do': 'none' }));
+
+// boundText: what the server gives for it: nothing for a bare none, any other text as written.
+test.each<[string, Door, string]>([
+  ['a record page', RECORD_DOOR, 'none.'],
+  ['a Waiting item', OPENED_ITEM_DOOR, ''],
+])('ownerReply__when_the_team_gave_no_recommendation_on_%s__then_the_block_says_so_and_only_his_own_words_are_offered', async (_case, door, boundText) => {
+  scriptApi({ ...replies(PREVIEWED, WRITTEN), [WAITING_READ]: ok({ items: [NO_PICK_ITEM] }),
+    [TARGET_READ]: ok({ ...(door.target.body as ReplyTargetReply), bound_text: boundText, recommends: false }) });
+  const { global } = await screenSetup(door.path, OWNER_PLACE);
+  const page = door.open(global);
 
   await vi.waitFor(() => buttonNamed(page, OWN_WORDS));
 
@@ -724,12 +746,18 @@ test('ownerReply__when_the_owner_confirms__then_the_sentence_he_decides_on_stand
 const ESCALATION_ID = 'E-9001';
 const ESCALATION_TARGET = ok({ type: 'escalation', id: QUESTION_ID, bound_id: ESCALATION_ID, bound_kind: 'escalation', bound_section: 'Recommendation',
   bound_text: 'Use the reserve.', rec_tag: 'rec:5c7d9e1f', digest_day: null, recommends: true, verdict: false } satisfies ReplyTargetReply);
-const ESCALATED = reply('question', {}, { ...QUESTION_ENTRY.record, related: [{ ...relatedRecord('escalations', ESCALATION_ID, null), kind: 'escalation', status: 'open' }] });
+const questionUnder = (status: string, change: Partial<RecordReply> = {}): RecordReply => ({ ...WITH_OPTIONS,
+  related: [{ ...relatedRecord('escalations', ESCALATION_ID, null), kind: 'escalation', status }], ...change });
+const ESCALATED = questionUnder('open');
+const ANSWERED_AFTER_ESCALATION = questionUnder('closed', { status: 'answered',
+  answer: { decision: OTHER_DECISION_ID, replaced: null, answered_by: null, answered_at: null, text: 'Post them.' } });
+const ESCALATION = reply('escalation', {}, { id: ESCALATION_ID, status: 'open', sections: [{ name: 'Recommendation', text: 'Use the reserve.' }] });
 
-async function openQuestion(record: RecordReply, session: ScriptedReply, target: ScriptedReply, sign: string): Promise<VueWrapper> {
-  scriptApi({ ...replies(PREVIEWED, WRITTEN), [SESSION_READ]: session, [TARGET_READ]: target, [QUESTION_READ]: ok(record) });
-  const { global } = await screenSetup(`/questions/${QUESTION_ID}`, OWNER_PLACE);
-  const page = mount(RecordScreen, { props: { collection: 'questions', id: QUESTION_ID }, global });
+async function openRecord(record: RecordReply, session: ScriptedReply, target: ScriptedReply, sign: string): Promise<VueWrapper> {
+  const collection = RECORD_COLLECTIONS[record.kind];
+  scriptApi({ ...replies(PREVIEWED, WRITTEN), [SESSION_READ]: session, [TARGET_READ]: target, [`GET /api/${collection}/{record_id}`]: ok(record) });
+  const { global } = await screenSetup(`/${collection}/${record.id}`, OWNER_PLACE);
+  const page = mount(RecordScreen, { props: { collection, id: record.id }, global });
   await vi.waitFor(() => expect(page.text()).toContain(sign));
   return page;
 }
@@ -738,16 +766,20 @@ test.each<[string, RecordReply, ScriptedReply, ScriptedReply, string, readonly s
   ['the page knows the escalation and is locked', ESCALATED, LOCKED, ESCALATION_TARGET, 'Locked.', ['/escalations/E-9001']],
   ['the page was read before the escalation', QUESTION_ENTRY.record, UNLOCKED, ESCALATION_TARGET, AGREE, ['/escalations/E-9001']],
   ['the page was read before the escalation closed', ESCALATED, UNLOCKED, QUESTION_TARGET, AGREE, []],
-])('ownerReply__when_%s__then_the_block_links_the_escalation_only_while_the_question_stands_under_it', async (_case, record, session, target, sign, links) => {
-  const page = await openQuestion(record, session, target, sign);
+  ['the page is the escalation\'s own', ESCALATION, UNLOCKED, ESCALATION_TARGET, AGREE, []],
+])('ownerReply__when_%s__then_the_block_links_the_escalation_only_on_a_question_that_stands_under_it', async (_case, record, session, target, sign, links) => {
+  const page = await openRecord(record, session, target, sign);
 
   expect(page.get(PICK_BLOCK).findAll('a').map((link) => link.attributes('href'))).toEqual(links);
 });
 
-test('ownerReply__when_the_page_of_an_escalated_question_is_locked__then_it_does_not_show_the_question_s_own_pick_as_what_he_decides', async () => {
-  const page = await openQuestion(ESCALATED, LOCKED, ESCALATION_TARGET, 'Locked.');
+test.each<[string, RecordReply, string]>([
+  ['stands under an open escalation', ESCALATED, 'This question is escalated as E-9001.'],
+  ['was answered and its escalation closed', ANSWERED_AFTER_ESCALATION, "A. Post them.B. Email them.team's pickSend them by email."],
+])('ownerReply__when_a_locked_page_s_question_%s__then_the_block_holds_its_own_options_and_pick_unless_an_open_escalation_took_them_over', async (_case, record, held) => {
+  const page = await openRecord(record, LOCKED, NOT_FOUND, 'Locked.');
 
-  expect(page.get(PICK_BLOCK).text()).toBe("What you decide · team's pickThis question is escalated as E-9001.");
+  expect(page.get(PICK_BLOCK).text()).toBe(`What you decide · team's pick${held}`);
 });
 
 const HELD_DEFAULT = entry('held-default', WITH_OPTIONS, { bound: { id: 'D-L-9001', kind: 'decision' }, bound_section: 'Decision', verdict: true,

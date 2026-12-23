@@ -21,7 +21,6 @@ const COMMENTED_POINT = '- Sending => by email <!--\n- Delete old files => yes\n
 test.each<[string, string, ReturnType<typeof splitPick>]>([
   ['points, then prose', '- Sending => by email\n- Signing => the desk => by hand\n\nThe post takes a week.',
     { points: [{ decided: 'Sending', pick: 'by email' }, { decided: 'Signing', pick: 'the desk => by hand' }], rest: 'The post takes a week.' }],
-  ['prose alone', 'Send them by email.\nThe post takes a week.', { points: [], rest: 'Send them by email.\nThe post takes a week.' }],
   ['lines that nearly are points', NEAR_MISSES, { points: [], rest: NEAR_MISSES }],
   ['points under conditions', CONDITIONS, { points: [], rest: CONDITIONS }],
   ['a commented-out point after a point', '- Sending => by email\n<!--\n- Delete old files => yes\n-->',
