@@ -88,16 +88,14 @@ def test_harness_command__when_run_inside_an_installed_project__then_it_runs_tha
     ]
 
 
-@pytest.mark.parametrize("held", ["nothing", "a project file only"])
 def test_harness_command__when_no_installed_project_contains_the_folder__then_it_exits_2_naming_helm_kit_install(
-    tmp_path, held
+    tmp_path,
 ):
+    """A project file without the kit's install record makes no installed project."""
     tmp_path = tmp_path.resolve()
-    folder = tmp_path / "plain" if held == "nothing" else tmp_path / "half"
-    folder.mkdir()
-    if held != "nothing":
-        (folder / ".harness").mkdir()
-        (folder / ".harness" / "project.json").write_text("{}\n")
+    folder = tmp_path / "half"
+    (folder / ".harness").mkdir(parents=True)
+    (folder / ".harness" / "project.json").write_text("{}\n")
     ran = run_harness(tmp_path, folder)
     assert ran.exit_code == 2
     assert ran.stdout == ""

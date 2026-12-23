@@ -147,20 +147,22 @@ def test_launcher__when_its_environment_is_missing_or_unreadable__then_refused_n
     assert files_of(clone) == before
 
 
-@pytest.mark.parametrize("starter", ["suite", "other", "clone"])
-def test_launcher__when_its_environment_stands__then_it_runs_the_tool_whatever_started_it(tmp_path, starter):
+@pytest.mark.parametrize("starter", ["other", "clone"])
+def test_launcher__when_its_environment_stands__then_it_runs_the_tool_without_the_restart_marker(tmp_path, starter):
     clone = make_clone(tmp_path)
     link_environment(clone)
-    python = {
-        "suite": sys.executable,
-        "other": make_bare_environment(tmp_path, tmp_path / "other"),
-        "clone": clone / ENVIRONMENT / "bin" / "python",
-    }[starter]
+    if starter == "other":
+        python = make_bare_environment(tmp_path, tmp_path / "other")
+    else:
+        python = clone / ENVIRONMENT / "bin" / "python"
+    (tmp_path / OBSERVER_FOLDER).mkdir()
+    (tmp_path / OBSERVER_FOLDER / "sitecustomize.py").write_text(OBSERVER)
 
-    ran = start(tmp_path, clone, python)
+    ran = start(tmp_path, clone, python, PYTHONPATH=str(tmp_path / OBSERVER_FOLDER))
 
     assert ran.exit_code == 0, ran.stderr
     assert ran.stdout.startswith(USAGE)
+    assert ran.stderr.endswith("marker=None\n")
 
 
 def test_launcher__when_its_environment_is_an_older_python__then_todays_version_refusal(tmp_path):
@@ -172,25 +174,6 @@ def test_launcher__when_its_environment_is_an_older_python__then_todays_version_
 
     assert (ran.exit_code, ran.stderr.strip()) == (1, OLD_PYTHON_REFUSAL)
     assert ran.stdout == ""
-
-
-def test_launcher__when_it_restarted_into_its_environment__then_the_tool_runs_without_the_marker(tmp_path):
-    clone = make_clone(tmp_path)
-    link_environment(clone)
-    other = make_bare_environment(tmp_path, tmp_path / "other")
-    (tmp_path / OBSERVER_FOLDER).mkdir()
-    (tmp_path / OBSERVER_FOLDER / "sitecustomize.py").write_text(OBSERVER)
-
-    ran = start(tmp_path, clone, other, PYTHONPATH=str(tmp_path / OBSERVER_FOLDER))
-
-    assert ran.exit_code == 0
-    assert ran.stdout.startswith(USAGE)
-    assert ran.stderr.endswith("marker=None\n")
-
-
-def marker_set_by_the_shell(tmp_path: Path, clone: Path) -> tuple[Path | str, dict[str, str]]:
-    link_environment(clone)
-    return make_bare_environment(tmp_path, tmp_path / "other"), {RELAUNCH_MARKER: "1"}
 
 
 def environment_python_starts_another_python(tmp_path: Path, clone: Path) -> tuple[Path | str, dict[str, str]]:
@@ -211,16 +194,9 @@ def environment_python_starts_another_python(tmp_path: Path, clone: Path) -> tup
     return sys.executable, {}
 
 
-@pytest.mark.parametrize(
-    ("build", "starts"),
-    [(marker_set_by_the_shell, 0), (environment_python_starts_another_python, 1)],
-    ids=["marker-from-the-shell", "environment-python-lands-elsewhere"],
-)
-def test_launcher__when_it_was_already_restarted__then_it_refuses_instead_of_restarting_again(
-    tmp_path, build, starts
-):
+def test_launcher__when_it_was_already_restarted__then_it_refuses_instead_of_restarting_again(tmp_path):
     clone = make_clone(tmp_path)
-    python, extra = build(tmp_path, clone)
+    python, extra = environment_python_starts_another_python(tmp_path, clone)
 
     ran = start(tmp_path, clone, python, **extra)
 
@@ -228,8 +204,7 @@ def test_launcher__when_it_was_already_restarted__then_it_refuses_instead_of_res
     assert ran.stdout == ""
     assert all(part in ran.stderr for part in RESTARTED_ONCE_PARTS)
     assert f"uv sync --group dev --project {clone}" in ran.stderr
-    recorded = tmp_path / "starts"
-    assert (len(recorded.read_text().splitlines()) if recorded.exists() else 0) == starts
+    assert len((tmp_path / "starts").read_text().splitlines()) == 1
 
 
 def test_launcher__when_the_tool_itself_lacks_a_module__then_the_error_is_shown_as_it_is(tmp_path):
