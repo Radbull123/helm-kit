@@ -1,4 +1,4 @@
-"""One record's chat under the pane's promises: off until the project's owner turns it on, only for a question, escalation or
+"""One record's chat under the pane's promises: open only between the owner's Start and Finish, only for a question, escalation or
 decision, each turn handed to the session and written into memory by `harness owner converse` alone, and every turn it takes,
 admitted or refused, one attempts line (a record it does not take is a 404 and leaves none)."""
 
@@ -9,25 +9,26 @@ import hashlib
 import uuid
 from collections.abc import Callable
 
-from harness_control_plane.api.owner_replies import ChatOffReply, ChatOnReply, ChatTurnReply
+from harness_control_plane.api.owner_replies import ChatReadReply, ChatTurnReply
 from harness_control_plane.chat.transcript import (BLOCK_LIMIT_BYTES, CONVERSATION_LIMIT_BYTES, TurnRecord, newest_conversation,
                                                   render_block, title_of, turn_input)
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import AttemptLog, utc_text
 from harness_control_plane.owner.forms import ChatForm
-from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, HTTP_UNAVAILABLE, REFUSED_PREFIX, OwnerRefused, Refusal
+from harness_control_plane.owner.refusal import HTTP_CONFLICT, HTTP_UNAVAILABLE, REFUSED_PREFIX, OwnerRefused, Refusal
+from harness_control_plane.owner.sessions import OwnerSession
 from harness_control_plane.services.chat_port import ChatAgent, Conversation
 from harness_control_plane.services.memory_port import Kind, MemoryReader, Record
 from harness_control_plane.services.owner_actions import REASON_LIMIT
 from harness_control_plane.services.owner_port import CliResult, ConverseCall, OwnerRunner
-from harness_control_plane.settings import CHAT_OFF_SENTENCE, CHAT_ON, CHAT_ON_LINE, WebSettings, chat_switch_file, chat_switch_in
+from harness_control_plane.settings import WebSettings
 
 CHAT_KINDS: frozenset[Kind] = frozenset({"question", "escalation", "decision"})
 CHAT_KIND = "chat"
 CANCELLED_RESULT = "stopped"
-NEW_NEEDED = Refusal(status_code=HTTP_BAD_REQUEST, reason="form")  # a turn without `new` needs a conversation in HEAD to go on with
+NOT_OPEN = Refusal(status_code=HTTP_CONFLICT, reason="chat not open", detail="the chat is not open; press Start to open one")
 CONVERSATION_FULL = Refusal(status_code=HTTP_CONFLICT, reason="conversation full",
-                            detail="this conversation is full; start a new conversation on this record")
+                            detail="this conversation is full; press Finish, then Start to open a new one")
 TURN_RUNNING = Refusal(status_code=HTTP_CONFLICT, reason="turn running",
                        detail="another turn of this chat is still running; send this one when its answer is in")
 NO_WORKER = Refusal(status_code=HTTP_UNAVAILABLE, reason="chat worker",
@@ -63,6 +64,15 @@ def left_unsettled(result: CliResult) -> bool:
     return result.status != "written" and not refused_without_writing(result)
 
 
+class OpenChat(FrozenModel):
+    """The chat between a Start and its Finish. Only the API's own process holds it, so no restart leaves one open."""
+
+    record_id: str
+    login: OwnerSession
+    worker: str
+    earlier: str | None  # the record's newest conversation at Start; a newer one is this chat's own
+
+
 class ChatService:
     def __init__(self, agent: ChatAgent, runner: OwnerRunner, reader: MemoryReader, log: AttemptLog, settings: WebSettings,
                  clock: Callable[[], float]) -> None:
@@ -72,15 +82,8 @@ class ChatService:
         self.log = log
         self.settings = settings
         self.clock = clock
-        self.busy = False
-
-    def settings_file(self) -> str:
-        """The file the switch lives in, resolved, as the owner opens it to add the line; the worker reads the same one."""
-        return str(chat_switch_file(self.settings.project.state_dir).expanduser().resolve())
-
-    async def chat_is_on(self) -> bool:
-        """Read on each request, off the event loop, with the worker's own reader."""
-        return await asyncio.to_thread(chat_switch_in, chat_switch_file(self.settings.project.state_dir)) == CHAT_ON
+        self.opened: OpenChat | None = None
+        self.turns = asyncio.Lock()  # one turn at a time, from its session to the end of its memory write
 
     async def chat_record(self, record_id: str) -> Record | None:
         found = (await self.reader.current()).records.get(record_id)
@@ -89,43 +92,66 @@ class ChatService:
     async def newest(self, record_id: str) -> Conversation | None:
         return await asyncio.to_thread(newest_conversation, self.settings.memory_root, record_id, self.settings.git_timeout_seconds)
 
-    async def switch(self) -> ChatOnReply | ChatOffReply:
-        """While the chat is off, how to turn it on, and nothing else read; while it is on, the worker's state, with no record bound."""
-        if not await self.chat_is_on():
-            return ChatOffReply(chat="off", turn_on=CHAT_ON_LINE, settings_file=self.settings_file())
-        return ChatOnReply(chat="on", record_id=None, worker="alive" if await self.agent.alive() else "missing", conversation=None)
+    def open_chat(self, login: OwnerSession, worker: str | None) -> OpenChat | None:
+        """Open for the login that started it alone, and while the worker it started with runs: another login or a new worker is a Finish."""
+        chat = self.opened
+        return chat if chat is not None and (chat.login, chat.worker) == (login, worker) else None
 
-    async def conversation(self, record_id: str) -> ChatOnReply | ChatOffReply | None:
-        """The switch's reply for this record; None for a record the chat does not take."""
-        reply = await self.switch()
-        if reply.chat == "off":
-            return reply
+    async def shown(self, record_id: str | None, login: OwnerSession) -> ChatReadReply | None:
+        """The open chat, whatever record is asked for, else that record's newest conversation; None for a record the chat does not take."""
+        worker = await self.agent.worker()
+        chat = self.open_chat(login, worker)
+        if chat is None and record_id is not None and await self.chat_record(record_id) is None:
+            return None
+        about = record_id if chat is None else chat.record_id
+        conversation = None if about is None else await self.newest(about)
+        if chat is not None and conversation is not None and conversation.path == chat.earlier:
+            conversation = None
+        return ChatReadReply(open=chat is not None, record_id=about, worker="missing" if worker is None else "alive", conversation=conversation)
+
+    async def start(self, route: str, record_id: str, login: OwnerSession) -> ChatReadReply | None:
+        """A chat already open stays as it is, so a second click or tab changes nothing."""
         if await self.chat_record(record_id) is None:
             return None
-        return reply.model_copy(update={"record_id": record_id, "conversation": await self.newest(record_id)})
+        if self.open_chat(login, await self.agent.worker()) is not None:
+            return await self.shown(record_id, login)
+        async with self.turns:  # the last chat's turn is in memory before the newest conversation is read
+            worker = await self.agent.worker()
+            if worker is None:
+                raise await self.refused(route, record_id, NO_WORKER)
+            if self.open_chat(login, worker) is None:
+                earlier = await self.newest(record_id)
+                self.opened = OpenChat(record_id=record_id, login=login, worker=worker, earlier=None if earlier is None else earlier.path)
+                await self.log.record(route, "started", kind=CHAT_KIND, id=record_id)
+        return await self.shown(record_id, login)
 
-    def off_refusal(self) -> Refusal:
-        return Refusal(status_code=HTTP_CONFLICT, reason="chat off", detail=CHAT_OFF_SENTENCE.format(settings_file=self.settings_file()))
+    async def finish(self, route: str, record_id: str, login: OwnerSession) -> ChatReadReply | None:
+        if self.opened is not None and self.opened.record_id == record_id:
+            self.opened = None  # before any await, so the chat takes no turn from here on
+            await self.log.record(route, "finished", kind=CHAT_KIND, id=record_id)
+        async with self.turns:  # the last turn is in memory before the conversation is shown
+            return await self.shown(record_id, login)
 
     async def refused(self, route: str, record_id: str, refusal: Refusal) -> OwnerRefused:
         """A refusal past the gate leaves its attempts line too, so the log holds every turn the owner asked for."""
         await self.log.record(route, REFUSED_PREFIX + refusal.reason, kind=CHAT_KIND, id=record_id)
         return OwnerRefused(refusal)
 
-    async def turn(self, route: str, record_id: str, form: ChatForm) -> ChatTurnReply | TurnNotKept | TurnMayBeWritten | None:
+    async def turn(self, route: str, record_id: str, form: ChatForm, login: OwnerSession) -> ChatTurnReply | TurnNotKept | TurnMayBeWritten | None:
         """None for a record the chat does not take; a refusal raises, its attempts line written."""
-        if not await self.chat_is_on():
-            raise await self.refused(route, record_id, self.off_refusal())
         record = await self.chat_record(record_id)
         if record is None:
             return None
-        if self.busy:
+        worker = await self.agent.worker()
+        if worker is None:
+            raise await self.refused(route, record.id, NO_WORKER)
+        chat = self.open_chat(login, worker)
+        if chat is None or chat.record_id != record.id:
+            raise await self.refused(route, record.id, NOT_OPEN)
+        if self.turns.locked():
             raise await self.refused(route, record.id, TURN_RUNNING)
-        self.busy = True  # no await between the check and the set, so two turns cannot both pass
-        try:
-            return await self.admitted(route, record, form)
-        finally:
-            self.busy = False
+        async with self.turns:  # a free lock is taken without a wait, so two turns cannot both pass
+            return await self.admitted(route, record, form, chat)
 
     async def written(self, call: ConverseCall, block: bytes) -> CliResult:
         """Every attempt carries the same turn id and block, so the CLI writes the turn once, however many attempts reach it.
@@ -143,26 +169,24 @@ class ChatService:
             return result
         return unsettled
 
-    async def admitted(self, route: str, record: Record, form: ChatForm) -> ChatTurnReply | TurnNotKept | TurnMayBeWritten:
+    async def admitted(self, route: str, record: Record, form: ChatForm, chat: OpenChat) -> ChatTurnReply | TurnNotKept | TurnMayBeWritten:
         conversation = await self.newest(record.id)
-        if not form.new and conversation is None:
-            raise await self.refused(route, record.id, NEW_NEEDED)
-        if not form.new and conversation is not None and conversation.size_bytes + BLOCK_LIMIT_BYTES > CONVERSATION_LIMIT_BYTES:
+        new = conversation is None or conversation.path == chat.earlier
+        if not new and conversation.size_bytes + BLOCK_LIMIT_BYTES > CONVERSATION_LIMIT_BYTES:
             raise await self.refused(route, record.id, CONVERSATION_FULL)
-        earlier = "" if form.new or conversation is None else conversation.text
-        if not await self.agent.alive():
-            raise await self.refused(route, record.id, NO_WORKER)
+        if self.opened is not chat:  # Finish came while the conversation was read
+            raise await self.refused(route, record.id, NOT_OPEN)
         try:
             turn_id = uuid.uuid4().hex
             asked_at = utc_text(self.clock())
-            outcome = await self.agent.run(turn_input(turn_id, record, earlier, form.text))
+            outcome = await self.agent.run(turn_input(turn_id, record, "" if new else conversation.text, form.text))
             block = render_block(TurnRecord(turn_id=turn_id, owner_text=form.text, asked_at=asked_at, ended_at=utc_text(self.clock()),
                                             outcome=outcome))
-            call = ConverseCall(record_id=record.id, turn_id=turn_id, body_sha256=hashlib.sha256(block).hexdigest(), new=form.new,
-                                title=title_of(form.text) if form.new else "")
+            call = ConverseCall(record_id=record.id, turn_id=turn_id, body_sha256=hashlib.sha256(block).hexdigest(), new=new,
+                                title=title_of(form.text) if new else "")
             result = await self.written(call, block)
         except asyncio.CancelledError:
-            # the request was dropped or the API is stopping: the agent has deleted its turn file, and the turn still gets its one line
+            # the API is being stopped by force: the agent has deleted its turn file, and the turn still gets its one line
             await self.log.record(route, CANCELLED_RESULT, kind=CHAT_KIND, id=record.id)
             raise
         if refused_without_writing(result):

@@ -22,19 +22,19 @@ class HostWorkerAgent:
         self.chat_dir = chat_dir
         self.deadline_seconds = deadline_seconds
 
-    async def alive(self) -> bool:
-        return await asyncio.to_thread(self.heartbeat_is_fresh)
+    async def worker(self) -> str | None:
+        return await asyncio.to_thread(self.fresh_heartbeat)
 
-    def heartbeat_is_fresh(self) -> bool:
+    def fresh_heartbeat(self) -> str | None:
         """The probe and the heartbeat are stamped through the one mount, so the container's clock is never set against the host's."""
-        probe = self.chat_dir / PROBE_FILE
+        probe, heartbeat = self.chat_dir / PROBE_FILE, self.chat_dir / HEARTBEAT_FILE
         probe.parent.mkdir(parents=True, exist_ok=True)
         probe.touch()
         try:
-            beat_at = (self.chat_dir / HEARTBEAT_FILE).stat().st_mtime
+            age_seconds = probe.stat().st_mtime - heartbeat.stat().st_mtime
+            return heartbeat.read_text(encoding="utf-8") if age_seconds <= STALE_HEARTBEAT_SECONDS else None
         except FileNotFoundError:
-            return False
-        return probe.stat().st_mtime - beat_at <= STALE_HEARTBEAT_SECONDS
+            return None
 
     async def run(self, turn: TurnInput) -> ChatOutcome:
         """Both files go when the turn ends, however it ends, so the worker is never left a turn nobody waits for."""

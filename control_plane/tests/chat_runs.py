@@ -1,5 +1,5 @@
-"""What the chat's tests share: the real app over a real memory with the chat turned on or left off, the owner's page that reads the
-chat and sends turns, and a scripted session agent. The agent stands above the queue and the worker, which test_chat_worker.py crosses."""
+"""What the chat's tests share: the real app over a real memory, the owner's page that starts the chat, reads it and sends turns, and a
+scripted session agent. The agent stands above the queue and the worker, which test_chat_worker.py crosses."""
 
 from __future__ import annotations
 
@@ -62,10 +62,10 @@ class ScriptedAgent:
     """Stands in for the host worker above the queue: answers each turn as scripted and keeps what it was given. A held agent
     answers only once the test lets it go; unreleased after HOLD_SECONDS, it raises, so the test fails instead of hanging."""
 
-    def __init__(self, outcome: ChatOutcome | None = None, alive: bool = True, held: bool = False,
+    def __init__(self, outcome: ChatOutcome | None = None, worker_id: str | None = "4242", held: bool = False,
                  on_run: Callable[[], None] = lambda: None) -> None:
         self.outcome = outcome if outcome is not None else ChatOutcome(status="answered", text=ANSWER)
-        self.is_alive = alive
+        self.worker_id = worker_id
         self.on_run = on_run
         self.turns: list[TurnInput] = []
         self.started = threading.Event()
@@ -81,8 +81,8 @@ class ScriptedAgent:
         self.on_run()
         return self.outcome
 
-    async def alive(self) -> bool:
-        return self.is_alive
+    async def worker(self) -> str | None:
+        return self.worker_id
 
 
 def chat_app(locations: ProjectLocations, agent: ChatAgent, runner: OwnerRunner | None = None, clock: Callable[[], float] = time.time,
@@ -93,7 +93,7 @@ def chat_app(locations: ProjectLocations, agent: ChatAgent, runner: OwnerRunner 
 
 
 class ChatPage(FrozenModel):
-    """The owner's page on the chat: the app's client, the login it unlocked, and the two calls the panel makes."""
+    """The owner's page on the chat: the app's client, the login it unlocked, and the calls the panel makes."""
 
     model_config = ConfigDict(frozen=True, extra="forbid", arbitrary_types_allowed=True)
 
@@ -105,16 +105,25 @@ class ChatPage(FrozenModel):
         path = CHAT_API if record_id is None else f"{CHAT_API}/{record_id}"
         return self.client.get(path, headers={"Host": OWNER_HOST, **self.login.headers(), **(headers or {})})
 
-    def send(self, record_id: str, text: str, new: bool = False, headers: dict[str, str] | None = None, csrf: str | None = None,
+    def press(self, button: str, record_id: str = OWNER_QUESTION, csrf: str | None = None) -> Response:
+        """Start or Finish, `start` or `finish` in the route."""
+        return post_form(self.client, f"{CHAT_API}/{record_id}/{button}", {"csrf": self.login.csrf if csrf is None else csrf}, self.login.headers())
+
+    def send(self, record_id: str, text: str, headers: dict[str, str] | None = None, csrf: str | None = None,
              extra_fields: dict[str, str] | None = None) -> Response:
         """extra_fields are sent beside the turn's own, as a page that is not the panel might."""
-        fields = {"csrf": self.login.csrf if csrf is None else csrf, "text": text, **({"new": "1"} if new else {}), **(extra_fields or {})}
+        fields = {"csrf": self.login.csrf if csrf is None else csrf, "text": text, **(extra_fields or {})}
         return post_form(self.client, f"{CHAT_API}/{record_id}/turns", fields, {**self.login.headers(), **(headers or {})})
 
 
-def chat_page(app: FastAPI, clock: MovableClock) -> ChatPage:
+def chat_page(app: FastAPI, clock: MovableClock, start: str | None = OWNER_QUESTION) -> ChatPage:
+    """The owner's page after Start on that record; None leaves the chat not open."""
     client = owner_client(app)
-    return ChatPage(client=client, login=log_in(client, clock.now))
+    page = ChatPage(client=client, login=log_in(client, clock.now))
+    if start is not None:
+        started = page.press("start", start)
+        assert started.status_code == 200, started.text
+    return page
 
 
 WRITTEN_TURN = CliResult(status="written", commits=["c0ffee1"], records=[CliRecord(step="converse", id="Q-billing-9101", commit="c0ffee1")])

@@ -32,6 +32,7 @@ from harness_control_plane.memory.reader import CachedIndexReader
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.owner.attempts import AttemptLog
 from harness_control_plane.owner.forms import ChatForm
+from harness_control_plane.owner.sessions import OwnerSession
 from harness_control_plane.services.chat import ChatService
 from harness_control_plane.services.chat_port import ChatOutcome, TurnInput
 from harness_control_plane.settings import WebSettings
@@ -126,7 +127,8 @@ def test_chat_worker__when_only_the_login_is_there__then_it_beats_a_heartbeat_ho
 
 
 STALE_BY_SECONDS = 16  # one second past the 15 a heartbeat may lag the API's probe
-CHAT_TURN_ROUTE = f"/api/owner/chat/{OWNER_QUESTION}/turns"
+CHAT_START_ROUTE, CHAT_TURN_ROUTE = (f"/api/owner/chat/{OWNER_QUESTION}/{end}" for end in ("start", "turns"))
+A_LOGIN = OwnerSession(session_id="invented-login", created=0.0)
 TURN = TurnInput(turn_id="3f2a9c0e5b7d41a6a2c4e8f0b1d3c5e7", record_text=f"# {OWNER_QUESTION} · May the team send invoices by email?",
                  conversation_text="", owner_text=QUESTION)
 
@@ -144,7 +146,7 @@ def test_chat_turn__when_the_host_worker_beats__then_its_session_answers_through
     wait_until((chat_dir / "worker.alive").exists, ALIVE_SECONDS, "the worker's first heartbeat")
     clock, runner = MovableClock(), ScriptedConverseRunner()
 
-    reply = chat_page(chat_app(owner_project, HostWorkerAgent(chat_dir), runner, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+    reply = chat_page(chat_app(owner_project, HostWorkerAgent(chat_dir), runner, clock), clock).send(OWNER_QUESTION, QUESTION)
 
     (sent,) = runner.calls
     assert (reply.status_code, reply.json()["status"], ANSWER in sent.body.decode("utf-8"), sorted((chat_dir / "queue").iterdir())) == (
@@ -165,7 +167,7 @@ def test_chat_turn__when_the_worker_s_heartbeat_is_16_seconds_old__then_it_is_re
     head = memory_head(owner_project, git_environ)
     clock, runner = MovableClock(), ScriptedConverseRunner()
 
-    reply = chat_page(chat_app(owner_project, HostWorkerAgent(queue.parent), runner, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+    reply = chat_page(chat_app(owner_project, HostWorkerAgent(queue.parent), runner, clock), clock, start=None).send(OWNER_QUESTION, QUESTION)
 
     assert (reply.status_code, reply.json().get("reason"), "harness web" in reply.json().get("detail", "")) == (503, "chat worker", True)
     assert (runner.calls, sorted(queue.iterdir()), memory_head(owner_project, git_environ)) == ([], [], head)
@@ -231,7 +233,8 @@ def test_chat_turn__when_its_hand_off_is_cancelled__then_no_file_stays_in_the_qu
     async def scenario() -> list[Path]:
         chat = ChatService(agent=HostWorkerAgent(chat_dir), runner=runner, reader=await CachedIndexReader.open(settings, clock),
                            log=AttemptLog(owner_project.state_dir, clock), settings=settings, clock=clock)
-        waiting = asyncio.create_task(chat.turn(CHAT_TURN_ROUTE, OWNER_QUESTION, ChatForm(text=QUESTION, new=True)))
+        await chat.start(CHAT_START_ROUTE, OWNER_QUESTION, A_LOGIN)
+        waiting = asyncio.create_task(chat.turn(CHAT_TURN_ROUTE, OWNER_QUESTION, ChatForm(text=QUESTION), A_LOGIN))
         await eventually(lambda: any(queue.glob("*.turn.json")), HOLD_SECONDS, "the turn handed to the queue, written whole")
         waiting.cancel()
         with contextlib.suppress(asyncio.CancelledError):

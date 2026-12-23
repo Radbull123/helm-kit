@@ -38,7 +38,7 @@ pytestmark = pytest.mark.usefixtures("owner_key_set")
 
 CHAT_TURNS = f"/api/owner/chat/{OWNER_QUESTION}/turns"
 CHAT_BODY_LIMIT = 16_384  # the chat route's own limit, written out so a changed constant in the code goes red here
-OWNER_POSTS = [UNLOCK, LOCK, PREVIEWS, WRITES, CHAT_TURNS, CHANGES]  # every owner POST; each later task adds its route here, so every header case runs on it
+OWNER_POSTS = [UNLOCK, LOCK, PREVIEWS, WRITES, CHAT_TURNS, CHANGES]  # each later task adds its route here; the chat's start and finish pass Lock's gate, asked in test_chat_api.py
 SESSION_FIRST_POSTS = [LOCK, PREVIEWS, WRITES, CHAT_TURNS, CHANGES]  # the owner POSTs that check a login before reading a body
 PROBE_FORM = b"csrf=any"
 PADDING_FIELD = b"&pad="

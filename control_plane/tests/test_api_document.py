@@ -36,6 +36,8 @@ OWNER_ROUTE_ERRORS = {
     "/api/owner/changes": EVERY_ROUTE_ERRORS | POST_ERRORS | {"409"},
     "/api/owner/targets/{record_id}": RECORD_ROUTE_ERRORS,
     "/api/owner/chat": EVERY_ROUTE_ERRORS | {"404"},
+    "/api/owner/chat/{record_id}/start": EVERY_ROUTE_ERRORS | POST_ERRORS | {"404", "422", "503"},
+    "/api/owner/chat/{record_id}/finish": EVERY_ROUTE_ERRORS | POST_ERRORS | {"404", "422"},
     "/api/owner/chat/{record_id}/turns": EVERY_ROUTE_ERRORS | POST_ERRORS | {"404", "409", "422", "502", "503"},
 }
 # Neither digest read takes a query; each answers 503 when harness cannot read, and only the day can miss.
@@ -52,7 +54,9 @@ OWNER_FORM_FIELDS = {
                            frozenset({"kind", "record_id", "turn_id", "text", "csrf"}),
                            frozenset({"kind", "module", "feature_id", "item_id", "tag", "csrf"}),
                            frozenset({"kind", "module", "feature_id", "text", "csrf"})},
-    "/api/owner/chat/{record_id}/turns": {frozenset({"text", "new", "csrf"})},
+    "/api/owner/chat/{record_id}/start": {frozenset({"csrf"})},
+    "/api/owner/chat/{record_id}/finish": {frozenset({"csrf"})},
+    "/api/owner/chat/{record_id}/turns": {frozenset({"text", "csrf"})},
 }
 
 
