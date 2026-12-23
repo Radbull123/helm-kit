@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { expect, test } from 'vitest';
 import type { WaitingEntry } from '../api/resources';
+import type { SourcedText } from '../record/teamPick';
 import { entry, record } from './waitingFixtures';
-import { approvedOf, heldOf, optionsOf, questionOf, type AskedText } from './waitingView';
+import { approvedOf, heldOf, optionsOf } from './waitingView';
 
 const TEAM_OPTIONS = 'Pay by card, or pay by cheque.';
 const ESCALATION_OPTIONS = 'Pay from the billing account, or from the reserve.';
@@ -10,7 +11,7 @@ const HELD_DECISION = record('decision', 'D-L-9001', 'billing', null, { Decision
 const HELD_DEFAULT = entry('held-default', record('question', 'Q-billing-9002'),
   { bound: { id: 'D-L-9001', kind: 'decision' }, bound_section: 'Decision', verdict: true, held_answer: HELD_DECISION });
 
-function shownOf(asked: AskedText | null): readonly (string | null)[] {
+function shownOf(asked: SourcedText | null): readonly (string | null)[] {
   return [asked?.text ?? null, asked?.source.id ?? null];
 }
 
@@ -50,13 +51,4 @@ test.each<[string, WaitingEntry, readonly (string | null)[]]>([
   ['a held default, whose held answer is the record it binds to', HELD_DEFAULT, [null, null]],
 ])('heldOf__when_the_item_is_%s__then_the_held_answer_shows_only_when_the_reply_does_not_bind_to_it', (_case, waiting, shown) => {
   expect(shownOf(heldOf(waiting))).toEqual(shown);
-});
-
-test.each<[string, WaitingEntry, readonly (string | null)[]]>([
-  ['a question', entry('owner-question', record('question', 'Q-billing-9005', 'billing', null, { Question: 'How is the invoice sent?' })),
-    ['How is the invoice sent?', 'Q-billing-9005']],
-  ['an escalation shown as itself', entry('escalation', record('escalation', 'E-9003', 'shipping', null, { Question: 'A stray question.' }),
-    { bound_section: 'Recommendation' }), [null, null]],
-])('questionOf__when_the_record_shown_is_%s__then_its_question_shows_only_for_a_question', (_case, waiting, shown) => {
-  expect(shownOf(questionOf(waiting))).toEqual(shown);
 });

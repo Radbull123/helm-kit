@@ -721,3 +721,29 @@ test('ownerReply__when_the_page_of_an_escalated_question_is_locked__then_it_does
 
   expect(page.get(PICK_BLOCK).text()).toBe("What you decide · team's pickThis question is escalated as E-9001.");
 });
+
+const HELD_DEFAULT = entry('held-default', WITH_OPTIONS, { bound: { id: 'D-L-9001', kind: 'decision' }, bound_section: 'Decision', verdict: true,
+  held_answer: record('decision', 'D-L-9001', 'billing', null, { Decision: 'Email them this year.' }) });
+
+// typed: what he has in the box as the target is read again, before the list is.
+test.each<[string, WaitingEntry, ScriptedReply, string, string, readonly string[], readonly string[]]>([
+  ['was escalated while he typed a letter, which now names an option of the escalation', entry('owner-question', WITH_OPTIONS), UNLOCKED, 'B', 'Use the reserve.', [], ['B']],
+  ['is held for his verdict, which names no option, on a locked page', HELD_DEFAULT, LOCKED, '', 'Email them this year.', ['A. Post them.', 'B. Email them.'], []],
+])('waitingScreen__when_a_question_%s__then_the_block_lists_the_question_s_options_only_if_no_letter_can_be_misread', async (_case, item, session, typed, decided, options, words) => {
+  const scripted: Record<string, ScriptedReply> = { ...replies(PREVIEWED, WRITTEN), [SESSION_READ]: session, [TARGET_READ]: QUESTION_TARGET,
+    [QUESTION_READ]: ok(WITH_OPTIONS), [WAITING_READ]: ok({ items: [item] }) };
+  scriptApi(scripted);
+  const { global, queryClient } = await screenSetup(OPENED_ITEM_DOOR.path, OWNER_PLACE);
+  const page = OPENED_ITEM_DOOR.open(global);
+  await vi.waitFor(() => expect(page.find(PICK_BLOCK).exists()).toBe(true));
+  if (typed !== '') {
+    await (await vi.waitFor(() => buttonNamed(page, OWN_WORDS))).trigger('click');
+    await page.get('textarea').setValue(typed);
+  }
+  scripted[TARGET_READ] = ESCALATION_TARGET;
+
+  await queryClient.invalidateQueries();
+
+  await vi.waitFor(() => expect(page.get(PICK_BLOCK).text()).toContain(decided));
+  expect([page.findAll(`${PICK_BLOCK} li`).map((row) => row.text()), page.findAll('textarea').map((box) => box.element.value)]).toEqual([options, words]);
+});
