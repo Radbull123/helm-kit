@@ -1,7 +1,7 @@
 """The chat end to end on the real model: a headless browser on the owner's page, the API and Vite as the containers run them, the
 worker's own loop on the developer's chat login, and the real `harness owner converse`. One Haiku turn from the plan quota; never in CI.
 It fails, never skips, without the login, naming how to make one. The session inherits the test process's environment, without
-CLAUDECODE, which the SDK strips, plus the one variable chat_options puts in options.env: CLAUDE_CONFIG_DIR."""
+CLAUDECODE, which the SDK strips, with CLAUDE_CONFIG_DIR set to the login's folder, as harness web sets it for the worker."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION
 from control_plane.tests.test_owner_flow import owner_origin
 from harness_control_plane.chat.host_worker_agent import API_DEADLINE_SECONDS
 from harness_control_plane.chat.queue import CHAT_FOLDER, HEARTBEAT_FILE
-from harness_control_plane.chat.session import INIT_SUBTYPE, WORK_FOLDER, chat_options, system_prompt
+from harness_control_plane.chat.session import CONFIG_DIR_VARIABLE, INIT_SUBTYPE, chat_options, system_prompt
 from harness_control_plane.chat.worker import ENTRY_FILE, LOG_FILE, start_refusal
 from harness_control_plane.layout import HarnessLayout
 from harness_control_plane.owner.runner import CLI_TIMEOUT_SECONDS
@@ -53,6 +53,9 @@ class InitRecorder:
     async def connect(self) -> None:
         await self.client.connect()
 
+    async def get_server_info(self) -> dict[str, object] | None:
+        return await self.client.get_server_info()
+
     async def query(self, prompt: str) -> None:
         await self.client.query(prompt)
 
@@ -70,7 +73,7 @@ class InitRecorder:
 
 
 def test_chat_panel__when_the_owner_asks__then_the_real_session_answers_with_no_tool_and_the_turn_is_in_the_record_history(
-    tmp_path, git_environ, owner_environ, start_control_plane, running_worker, page: Page
+    tmp_path, git_environ, owner_environ, start_control_plane, running_worker, page: Page, monkeypatch
 ):
     live_login = os.environ.get(LIVE_LOGIN_VARIABLE, "")
     if not live_login or not Path(live_login).is_dir():
@@ -82,8 +85,8 @@ def test_chat_panel__when_the_owner_asks__then_the_real_session_answers_with_no_
     locations = memory_locations(project, project / MEMORY_FOLDER)
     turn_on(locations)
     chat_dir = locations.state_dir / CHAT_FOLDER
-    (Path(live_login) / WORK_FOLDER).mkdir(exist_ok=True)  # the session's working folder; harness web makes it the same way
-    options: ClaudeAgentOptions = chat_options(Path(live_login), system_prompt(HarnessLayout.of_this_copy().root / ENTRY_FILE))
+    monkeypatch.setenv(CONFIG_DIR_VARIABLE, live_login)
+    options: ClaudeAgentOptions = chat_options(chat_dir, system_prompt(HarnessLayout.of_this_copy().root / ENTRY_FILE))
     inits: list[dict[str, object]] = []
     running_worker(chat_dir, lambda chosen: InitRecorder(ClaudeSDKClient(chosen), inits),
                    options=dataclasses.replace(options, model=CLASSIFIER_MODEL))

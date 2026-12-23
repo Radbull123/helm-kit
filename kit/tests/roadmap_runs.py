@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import json
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import copy_harness, git_lines, make_repo
@@ -94,6 +95,48 @@ def harness_project(tmp_path: Path, environ: Mapping[str, str], files: Mapping[s
 
 def run_harness(project: Path, environ: Mapping[str, str], arguments: list[str]) -> CommandResult:
     return ToolRunner(environ).run([sys.executable, "-S", str(project / "harness/bin/harness.py"), *arguments], cwd=project)
+
+
+def ran(project: Path, environ: Mapping[str, str], *arguments: str) -> str:
+    """What a harness command that must succeed printed, without its last line end."""
+    finished = run_harness(project, environ, list(arguments))
+    assert finished.exit_code == 0, finished
+    return finished.stdout.strip()
+
+
+def checklist_project(tmp_path: Path, environ: Mapping[str, str], files: Mapping[str, str] | None = None, **feature_fields: object) -> Path:
+    """The project of `memory_files`, its BIL-001 holding `feature_fields`; `files` add to the memory or replace in it."""
+    held = roadmap([feature("BIL-001", **feature_fields), feature("BIL-002", priority=2)])
+    return harness_project(tmp_path, environ, memory_files({f"modules/{MODULE}/roadmap.json": roadmap_text(held), **(files or {})}))
+
+
+class Proposed(NamedTuple):
+    """A question that proposes checklist items, and those items as the CLI printed them, ids included."""
+
+    question_id: str
+    items: list[str]
+
+
+def proposed(project: Path, environ: Mapping[str, str], *texts: str, category: str = "product", flags: Sequence[str] = ()) -> Proposed:
+    """A new P1 question of billing's that proposes one item per text for BIL-001's checklist, through the real `harness ask`."""
+    question_id, *items = ran(
+        project, environ, "ask", MODULE, "--question", "Should these join the checklist?", "--priority", "P1", "--category", category, "--feature", "BIL-001",
+        "--would-do", "Add them.", "--bottom-line", "New items wait for an answer.", *flags, *(f"--propose={text}" for text in texts),
+    ).splitlines()
+    return Proposed(question_id, items)
+
+
+HELM_CRITERIA = "precedent_same_scope=true,no_material_difference=true,outside_forbidden_zones=true,precedent_active=true"
+
+
+def decided(project: Path, environ: Mapping[str, str], statement: str, author: str = OWNER, category: str = "product", module: str = MODULE, flags: Sequence[str] = ()) -> str:
+    """A decision through the real `harness decide`, and its id; Helm's cites the owner's D-T-0001, which names BIL-001."""
+    helms_flags = ["--precedents", "D-T-0001", "--criteria", HELM_CRITERIA] if author == "helm" else []
+    return ran(project, environ, "decide", module, "--statement", statement, "--decided-by", author, "--category", category, "--bottom-line", "It is settled.", *helms_flags, *flags)
+
+
+def item_id(item: str) -> str:
+    return item.partition(":")[0]
 
 
 def roadmap_path(project: Path, module: str = MODULE) -> Path:
