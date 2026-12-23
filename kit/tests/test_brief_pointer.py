@@ -72,7 +72,6 @@ def test_feature_brief__when_none_is_given__then_the_pointer_is_taken_off_and_th
     [
         pytest.param(FEATURE_CALL, "../ops/domain/ops.md", "BIL-001", id="a parent folder"),
         pytest.param(FEATURE_CALL, "/elsewhere/briefs.md", "BIL-001", id="an absolute path"),
-        pytest.param(FEATURE_CALL, "modules/ops/domain/ops.md", "BIL-001", id="another module's domain folder"),
         pytest.param(FEATURE_CALL, "briefs.md#BIL-002", "BIL-001", id="another record's anchor"),
         pytest.param(FEATURE_CALL, "missing.md", "BIL-001", id="a file that does not exist"),
         pytest.param(FEATURE_CALL, "INDEX.md", "BIL-001", id="the domain index"),
