@@ -1,5 +1,5 @@
 """The chat worker harness web starts, `python -I -m harness_control_plane.chat.worker <state>`: as a process, it
-starts only on the owner's Claude login and only while the chat is on; on an event loop of the test, the queue it serves."""
+starts only on the owner's Claude login; on an event loop of the test, the queue it serves."""
 
 from __future__ import annotations
 
@@ -40,7 +40,6 @@ WORKER = [sys.executable, "-I", "-m", "harness_control_plane.chat.worker"]
 EXIT_SECONDS = 10  # a refusal is printed before anything else is done
 ALIVE_SECONDS = 30  # the first heartbeat is written as the loop starts; the ceiling allows for a slow start on a loaded machine
 REFUSED_EXIT = 2
-SETTINGS_FILE = "harness-web.json"
 HEARTBEAT = Path("control-pane") / "chat" / "worker.alive"
 
 
@@ -66,10 +65,6 @@ def place(tmp_path: Path) -> WorkerPlace:
     for folder in (found.state, found.profile):
         folder.mkdir(parents=True)
     return found
-
-
-def chat_turned_on(place: WorkerPlace) -> None:
-    (place.state / SETTINGS_FILE).write_text(json.dumps({"chat": "on"}) + "\n")
 
 
 class Finished(FrozenModel):
@@ -113,24 +108,13 @@ def an_anthropic_profile(place: WorkerPlace) -> dict[str, str]:
 def test_chat_worker__when_a_credential_could_take_the_login_s_place__then_it_refuses_to_start_naming_it_and_the_fix(
     place, planted, named, fix
 ):
-    chat_turned_on(place)
-
     finished = run_worker(place, planted(place))
 
     assert (finished.exit_code, named in finished.stderr, fix in finished.stderr, place.heartbeat().exists()) == (
         REFUSED_EXIT, True, True, False), finished
 
 
-def test_chat_worker__when_the_chat_is_off__then_it_exits_naming_the_line_and_the_settings_file_without_a_heartbeat(place):
-    finished = run_worker(place, {})
-
-    settings_file = place.state / SETTINGS_FILE
-    assert (finished.exit_code, '"chat": "on"' in finished.stdout, str(settings_file) in finished.stdout,
-            place.heartbeat().exists()) == (0, True, True, False), finished
-
-
-def test_chat_worker__when_the_chat_is_on_and_only_the_login_is_there__then_it_beats_a_heartbeat_holding_its_pid(place):
-    chat_turned_on(place)
+def test_chat_worker__when_only_the_login_is_there__then_it_beats_a_heartbeat_holding_its_pid(place):
     process = subprocess.Popen(worker_command(place), env=place.environ({}), stdin=subprocess.DEVNULL, start_new_session=True)
     try:
         wait_until(place.heartbeat().exists, ALIVE_SECONDS, "the worker's first heartbeat")
@@ -293,10 +277,12 @@ def its_file_cannot_be_read(chat_dir: Path) -> None:
     turn_file(chat_dir, TURN.turn_id).chmod(NO_ACCESS_MODE)
 
 
-@pytest.mark.parametrize("broken", [its_reply_cannot_be_written, its_file_cannot_be_read],
-                         ids=["its reply cannot be written", "its file cannot be read"])
-def test_chat_worker__when_a_turn_fails_outside_its_session__then_the_worker_serves_on_and_answers_the_next(
-    tmp_path, running_worker, broken: Callable[[Path], None]
+@pytest.mark.parametrize(("broken", "answered"), [
+    pytest.param(its_reply_cannot_be_written, [TURN.turn_id, NEXT_TURN.turn_id], id="its reply cannot be written"),
+    pytest.param(its_file_cannot_be_read, [NEXT_TURN.turn_id], id="its file cannot be read"),
+])
+def test_chat_worker__when_a_turn_fails_outside_its_session__then_it_is_never_answered_twice_and_the_worker_answers_the_next(
+    tmp_path, running_worker, broken: Callable[[Path], None], answered
 ):
     chat_dir = tmp_path / "state" / CHAT_FOLDER
     (chat_dir / QUEUE_FOLDER).mkdir(parents=True)
@@ -306,7 +292,36 @@ def test_chat_worker__when_a_turn_fails_outside_its_session__then_the_worker_ser
 
     outcome = handed_over(chat_dir, NEXT_TURN)
 
-    assert (outcome.status, outcome.text) == ("answered", ANSWER)
+    log = (chat_dir / "worker.log").read_text().splitlines()
+    assert (outcome.status, outcome.text, [json.loads(line)["turn_id"] for line in log]) == ("answered", ANSWER, answered)
+
+
+READ_ONLY_FOLDER_MODE = 0o500
+FOLDER_MODE = 0o700
+LATER_TURN = TURN.model_copy(update={"turn_id": "c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5"})
+
+
+def test_chat_worker__when_a_turn_s_file_cannot_be_deleted__then_the_model_is_asked_once_and_the_next_turns_are_answered(tmp_path, running_worker):
+    chat_dir = tmp_path / "state" / CHAT_FOLDER
+    queue = chat_dir / QUEUE_FOLDER
+    queue.mkdir(parents=True)
+    write_whole(turn_file(chat_dir, TURN.turn_id), TURN.model_dump_json())
+    queue.chmod(READ_ONLY_FOLDER_MODE)
+    sessions: list[ScriptedChatClient] = []
+
+    def answering(options: ClaudeAgentOptions) -> ChatClient:
+        sessions.append(ScriptedChatClient(answered_with(ANSWER)))
+        return sessions[-1]
+
+    running_worker(chat_dir, answering)
+    try:
+        wait_until(lambda: bool(sessions and sessions[0].prompts) and not sessions[0].connected, HOLD_SECONDS, "the first turn's session ended")
+    finally:
+        queue.chmod(FOLDER_MODE)
+
+    outcomes = [handed_over(chat_dir, turn).status for turn in (NEXT_TURN, LATER_TURN)]
+
+    assert (outcomes, sum(len(session.prompts) for session in sessions)) == (["answered", "answered"], 3)
 
 
 class ConnectCleanupFails(ScriptedChatClient):
@@ -325,10 +340,17 @@ class ConnectCleanupFails(ScriptedChatClient):
             raise RuntimeError("the session's pipe is already closed") from None
 
 
-def test_chat_worker__when_it_is_stopped_while_a_session_s_connect_cleanup_fails__then_it_stops_and_answers_nothing_for_that_turn(tmp_path):
+@pytest.mark.parametrize(("broken", "handed_back"), [
+    pytest.param(lambda chat_dir: None, True, id="and nothing else does"),
+    pytest.param(its_reply_cannot_be_written, False, id="and the turn's reply cannot be written"),
+])
+def test_chat_worker__when_it_is_stopped_while_a_session_s_connect_cleanup_fails__then_it_stops_and_hands_the_turn_back_if_it_can(
+    tmp_path, broken: Callable[[Path], None], handed_back
+):
     chat_dir = tmp_path / "state" / CHAT_FOLDER
     (chat_dir / QUEUE_FOLDER).mkdir(parents=True)
     write_whole(turn_file(chat_dir, TURN.turn_id), TURN.model_dump_json())
+    broken(chat_dir)
     client = ConnectCleanupFails()
     options = chat_options(chat_dir, "the chat's role")
 
@@ -344,7 +366,9 @@ def test_chat_worker__when_it_is_stopped_while_a_session_s_connect_cleanup_fails
 
     stopped = in_own_loop(scenario())
 
-    assert (stopped, sorted((chat_dir / QUEUE_FOLDER).iterdir()), (chat_dir / "worker.log").exists()) == (True, [], False)
+    reply = reply_file(chat_dir, TURN.turn_id)
+    assert (stopped, turn_file(chat_dir, TURN.turn_id).exists(), reply.is_file() and '"status":"stopped"' in reply.read_text()) == (
+        True, False, handed_back)
 
 
 WORKER_TEST_DEADLINE_SECONDS = 0.2
