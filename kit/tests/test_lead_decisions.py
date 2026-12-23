@@ -145,13 +145,14 @@ def test_decide__when_a_lead_records_its_own_decision__then_it_waits_for_the_own
     assert "status: pending-review" in replacement, replacement
 
 
-TYPED = "We keep one queue.\nThe old `drain` job goes. Retries stay. Alerts go to the on-call person."
-ON_ONE_LINE = "We keep one queue. The old `drain` job goes. Retries stay. Alerts go to the on-call person."
-CUT_BOTTOM_LINE = "Anna said: We keep one queue. The old `drain` job goes. Retries stay. …"
+# Six words of its own, the fewest a lead records, and an id beside them.
+TYPED = "One queue.\nDrop `drain`. Retries stay. D-T-0269."
+ON_ONE_LINE = "One queue. Drop `drain`. Retries stay. D-T-0269."
+CUT_BOTTOM_LINE = "Anna said: One queue. Drop `drain`. Retries stay. …"
 
 
 # Red when the owner's line breaks are kept, the source loses `relayed`, an older line with the same words is named, the
-# bottom line is not cut to its limit, or the record has no `why`.
+# bottom line is not cut to its limit, the record has no `why`, or six words are too few.
 def test_decide__when_the_owner_typed_the_words_in_the_leads_chat__then_they_stand_as_the_owners_decision(
     lead_project, git_environ, tmp_path
 ):
@@ -179,6 +180,8 @@ RULING = "We keep one queue."
 START = slash_command_entry(LEAD_SESSION)
 EARLIER = typed_entry(LEAD_SESSION, "Start on the queue.")
 NAMING_A_QUESTION = "Q-billing-0001 take the first option."
+# Five words of its own: the id is no word.
+SHORT_REPLY = "Так, наразі виглядає добре, підходить (REL-104)."
 NOT_ON_A_LINE = "no line of this chat holds those words as the whole text the owner typed"
 
 
@@ -186,14 +189,14 @@ NOT_ON_A_LINE = "no line of this chat holds those words as the whole text the ow
 @pytest.mark.parametrize(("own_lines", "other_lines", "words", "refusal"), [
     ([typed_entry(LEAD_SESSION, RULING)], [], RULING, "line 1 is the first prompt of its chat"),
     ([START, typed_entry(LEAD_SESSION, f"{RULING} Ship it on Friday.")], [], RULING, NOT_ON_A_LINE),
-    ([START, typed_entry(LEAD_SESSION, "ok, go ahead")], [], "ok, go ahead", "line 2 is approval-only with no question"),
+    ([START, typed_entry(LEAD_SESSION, SHORT_REPLY)], [], SHORT_REPLY, "line 2 has fewer than 6 words of its own"),
     ([START, typed_entry(LEAD_SESSION, RULING, {"kind": "peer"})], [], RULING, NOT_ON_A_LINE),
     ([START], [slash_command_entry(OTHER_SESSION), typed_entry(OTHER_SESSION, RULING)], RULING, NOT_ON_A_LINE),
     (
         [START, EARLIER, EARLIER, EARLIER, typed_entry(LEAD_SESSION, NAMING_A_QUESTION)], [], NAMING_A_QUESTION,
         "line 5 names Q-billing-0001. What this command cannot record goes to Helm",
     ),
-], ids=["the first prompt", "a part of a line", "only approval words", "a peer's message", "another session's chat", "a named question"])
+], ids=["the first prompt", "a part of a line", "a short reply", "a peer's message", "another session's chat", "a named question"])
 def test_decide__when_the_words_are_no_ruling_the_owner_typed_in_that_chat__then_refused_and_nothing_is_written(
     lead_project, git_environ, tmp_path, own_lines, other_lines, words, refusal
 ):

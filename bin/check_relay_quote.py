@@ -83,6 +83,10 @@ QUESTION_SECTION_PLACEHOLDER = "<the What the team would do section quoted from 
 ESCALATION_SECTION_PLACEHOLDER = "<the Recommendation section quoted from the escalation file>"
 # Ids and tags blanked, in this order, before the line's own words are counted.
 ID_AND_TAG_PATTERNS = (ID_TAG, NAMED_QUESTION, NAMED_ESCALATION, REC_TAG)
+# In the owner's messages plain approvals have up to five words and rulings that stand alone start at six (D-CTO-0049).
+FEWEST_WORDS_OF_A_LEADS_RULING = 6
+TOKEN_WITH_A_DIGIT = re.compile(r"\S*\d\S*")  # a record, feature or acceptance id, or a number
+LETTER_WORD = re.compile(r"[^\W\d_]+(?:['’ʼ][^\W\d_]+)*")
 
 
 @dataclass(frozen=True)
@@ -377,7 +381,7 @@ def is_typed_as(line: bytes, line_number: int, transcript: Path, words: str) -> 
 
 def typed_line_of_session(words: str, session_id: str) -> str:
     """`<transcript>:<line>` of the newest line where the owner typed exactly `words` in this session, once `check_quote`
-    accepts it; raises Refusal with the reason otherwise."""
+    accepts it and it has enough words of its own; raises Refusal with the reason otherwise."""
     projects_roots = default_projects_roots()
     transcript = next((path for root in projects_roots for path in root.glob(f"*/{session_id}.jsonl")), None)
     if transcript is None:
@@ -391,6 +395,9 @@ def typed_line_of_session(words: str, session_id: str) -> str:
     if not verdict.accepted:
         named = verdict.named_ids + verdict.rec_tags
         raise Refusal(f"line {line_number} names {', '.join(named)}" if named else verdict.reason)
+    own_words = LETTER_WORD.findall(TOKEN_WITH_A_DIGIT.sub(" ", REC_TAG.sub(" ", words)))
+    if len(own_words) < FEWEST_WORDS_OF_A_LEADS_RULING:
+        raise Refusal(f"line {line_number} has fewer than {FEWEST_WORDS_OF_A_LEADS_RULING} words of its own: ask the owner to say it in full")
     return f"{transcript}:{line_number}"
 
 

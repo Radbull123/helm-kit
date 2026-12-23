@@ -24,6 +24,7 @@ from kit.tests.escalation_runs import (
 
 RELAY_CHECK = "check_relay_quote.py"
 SESSION_ID = "3b7c1e52-9a4d-4f60-8e21-6d0c5a9f7b13"
+OTHER_SESSION_ID = "9f0e2d41-7c6b-4a58-9d13-2b8e4c6a1f05"
 REC_TAG = "rec:f8668dbe"
 OTHER_REC_TAG = "rec:0a1b2c3d"
 QUESTION_ID = f"Q-{MODULE}-0001"
@@ -41,13 +42,17 @@ def check_relay(
     return run_project_script(project, live, RELAY_CHECK, [str(transcript), str(len(start) + 1), typed, *question])
 
 
-# Red when the first-prompt clause of `check_quote` is deleted.
-@pytest.mark.parametrize(("typed", "question"), [
-    ("we ship option A", ()),
-    (f"E-0001 we ship option A {REC_TAG}", ("--question", "E-0001")),
-], ids=["no question", "with a question"])
-def test_relay_check__when_the_line_is_the_chats_first_prompt__then_it_is_refused(tmp_path, git_environ, typed, question):
-    start = (typed_entry(SESSION_ID, "Start on REL.", {"kind": "peer"}),)
+PEER_PROMPT = typed_entry(SESSION_ID, "Start on REL.", {"kind": "peer"})
+
+
+# Red when the first-prompt clause of `check_quote`, or the session condition of `has_human_prompt`, is deleted.
+@pytest.mark.parametrize(("earlier", "typed", "question"), [
+    (PEER_PROMPT, "we ship option A", ()),
+    (PEER_PROMPT, f"E-0001 we ship option A {REC_TAG}", ("--question", "E-0001")),
+    (slash_command_entry(OTHER_SESSION_ID), "we ship option A", ()),
+], ids=["no question", "with a question", "another session's prompt"])
+def test_relay_check__when_the_line_is_the_chats_first_prompt__then_it_is_refused(tmp_path, git_environ, earlier, typed, question):
+    start = (earlier,)
 
     checked = check_relay(tmp_path, git_environ, typed, *question, start=start)
 
