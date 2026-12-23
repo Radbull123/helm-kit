@@ -49,7 +49,7 @@ If you change how the Control Plane starts, also run `uv run pytest -m docker`. 
 1. For anything larger than a small fix, open an issue first, so we can agree on the idea before you write code.
 2. Keep one change in one pull request. Small is better.
 3. Add a test when behaviour changes. When a message changes, change it in the documentation too.
-4. Run the free tests and write in the pull request what you ran and on which system. GitHub runs them only after a merge to `main`, and a merge also makes a new release.
+4. Run the free tests and write in the pull request what you ran and on which system. GitHub runs them when a maintainer is about to merge your pull request, and again after the merge, which also makes a new release.
 
 [CLAUDE.md](CLAUDE.md) describes the code and its conventions. It is written for coding agents, and it is useful for people too.
 

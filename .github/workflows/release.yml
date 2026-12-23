@@ -1,5 +1,5 @@
-# Cuts a release on every push to main, in two jobs: `checks` proves the commit with the front end's checks, the image
-# build and the free tests, then `release` runs `./helm-kit release` and publishes the tag it made.
+# Cuts a release on every push to main, in two jobs: `checks` proves the commit with checks.yml (the front end's checks,
+# the image build and the free tests), then `release` runs `./helm-kit release` and publishes the tag it made.
 #
 # Every step that does work is a command that behaves the same on a laptop, so this file can be run locally with
 # `act` first. Publishing is in the `release` job because a tag pushed with the workflow's own token starts no other
@@ -16,86 +16,20 @@ on:
 permissions:
   contents: read
 
-# The one uv both jobs use. Inside pyproject.toml's required-version (>=0.13.3,<0.15), and the uv the suite was proven
-# with on Linux. Named here so the action never chooses a uv for itself; move it, and control_plane/api.Dockerfile's uv
-# with it, when it would fall outside required-version.
+# The uv the `release` job uses; checks.yml names the same one. Inside pyproject.toml's required-version
+# (>=0.13.3,<0.15), and the uv the suite was proven with on Linux. Named here so the action never chooses a uv for itself;
+# move it, checks.yml's and control_plane/api.Dockerfile's with it, when it would fall outside required-version.
 env:
   PINNED_UV_VERSION: "0.13.8"
 
 jobs:
   checks:
-    runs-on: ubuntu-latest
     # A newer push to main cancels these checks, running or waiting: their commit ships in the newer one's release.
     # Nothing is published from here, so a cut run leaves nothing half done.
     concurrency:
       group: release-checks
       cancel-in-progress: true
-    steps:
-      - name: Check out with every tag
-        uses: actions/checkout@v4
-        with:
-          # Full history and every tag.
-          fetch-depth: 0
-
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          version: ${{ env.PINNED_UV_VERSION }}
-          enable-cache: true
-
-      # .python-version pins the interpreter and uv honours it. default-groups leaves dev (pytest) out, so dev is named;
-      # media (speech-to-text) is needed by no test and stays out. --locked fails when uv.lock disagrees with
-      # pyproject.toml.
-      - name: Sync the default groups and dev
-        run: uv sync --locked --group dev
-
-      # The e2e test's browser, of the version uv.lock pins; --with-deps installs its system libraries on ubuntu. It runs headless.
-      - name: Install the Playwright browser
-        run: uv run playwright install --with-deps chromium
-
-      # The front end's tests run real npm and real Vite; Node 22 is inside the engines.
-      # jsdom 30.1.3 needs ^22.22.2; setup-node matches both its cache and its download against this range, so the
-      # job gets a Node 22 at or above 22.22.2 or fails here. control_plane/web/Dockerfile's node tag stays inside this
-      # range; whoever moves one moves the other.
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: ">=22.22.2 <23"
-
-      # Dev included: the suite's front_end tests need the packages a developer has. No install script runs.
-      - name: Install the front end's packages
-        working-directory: control_plane/web
-        run: npm ci --ignore-scripts --no-audit --no-fund
-
-      # A types file the back end no longer produces fails here, before `./helm-kit release` can ship it.
-      - name: Regenerate the API types and require no change
-        working-directory: control_plane/web
-        run: uv run --locked npm run types && git diff --exit-code -- src/api/types.gen.ts
-
-      # A type error in the front end fails here, before `./helm-kit release`.
-      - name: Type-check the front end
-        working-directory: control_plane/web
-        run: npm run typecheck
-
-      # A lint error (raw HTML in a template among them) fails here, before `./helm-kit release`.
-      - name: Lint the front end
-        working-directory: control_plane/web
-        run: npm run lint
-
-      # A failing Vitest test fails here, before `./helm-kit release`; front_end and e2e run in the pytest step below.
-      - name: Run the front end's unit tests
-        working-directory: control_plane/web
-        run: npm test
-
-      # Both images build before anything can be released; nothing starts.
-      - name: Build the Control Plane's images
-        run: |
-          HELM_PROJECT=/unused HELM_MEMORY=/unused/memory HELM_STATE=/unused/state HELM_USER="$(id -u):$(id -g)" \
-            HELM_WEB_PORT=18766 HELM_API_PORT=18767 HELM_GIT_NAME=ci HELM_GIT_EMAIL=ci@example.invalid \
-            docker compose --project-name helm-cp-ci --file control_plane/compose.yaml build
-
-      - name: Run the free tests
-        run: uv run pytest -m "not live and not docker"
+    uses: ./.github/workflows/checks.yml
 
   release:
     # Needs a success() from checks: a commit whose checks failed or were cut is never tagged.
@@ -119,8 +53,7 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v5
         with:
-          # No cache: both jobs would share one key (OS, architecture, Python and the hash of uv.lock), so this job's
-          # smaller sync must never be the one saved for the checks job to restore.
+          # No cache: this job holds the write token, so it must not run files that another run saved.
           version: ${{ env.PINNED_UV_VERSION }}
           enable-cache: false
 
