@@ -639,6 +639,30 @@ test('ownerReply__when_a_login_that_ended_is_live_again__then_the_compose_step_k
   expect([form.get('textarea').element.value, form.find('[role="alert"]').exists()]).toEqual([WORDS, false]);
 });
 
+// The form is closed once before he types too, so the box is seen to need words.
+test.each<[string, Partial<ReplyTargetReply>, string]>([
+  ['the text he answers is gone', { bound_text: '', rec_tag: 'rec:none', recommends: false }, "This one cannot be answered here: answer it in Helm's chat."],
+  ['the digest no longer lists the decision', { digest_day: null }, "Not open yet. A verdict becomes possible when Helm's next daily digest lists this decision."],
+])('ownerReply__when_%s_while_he_types__then_his_words_stand_under_the_line_that_says_why_the_form_closed', async (_case, change, line) => {
+  const closed = ok({ ...(TARGET.body as ReplyTargetReply), ...change });
+  const scripted: Record<string, ScriptedReply> = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: closed };
+  scriptApi(scripted);
+  const { global, queryClient } = await screenSetup(RECORD_PATH, OWNER_PLACE);
+  const form = mount(OwnerReply, { props: FORM_PROPS, global });
+  await vi.waitFor(() => expect(form.text()).toContain(line));
+  const withNothingTyped = form.text();
+  scripted[TARGET_READ] = TARGET;
+  await queryClient.invalidateQueries();
+  await (await vi.waitFor(() => buttonNamed(form, OWN_WORDS))).trigger('click');
+  await form.get('textarea').setValue(WORDS);
+  scripted[TARGET_READ] = closed;
+
+  await queryClient.invalidateQueries();
+
+  await vi.waitFor(() => expect(form.find('textarea').exists()).toBe(false));
+  expect([withNothingTyped, form.text()]).toEqual([`Your verdict${line}`, `Your verdict${line}What you typed${WORDS}`]);
+});
+
 test('waitingScreen__when_a_re_read_drops_the_item_the_owner_is_typing_on__then_the_item_stays_open_with_his_words', async () => {
   const scripted: Record<string, ScriptedReply> = { ...replies(PREVIEWED, WRITTEN), [TARGET_READ]: QUESTION_TARGET, [QUESTION_READ]: ok(QUESTION_ENTRY.record) };
   scriptApi(scripted);

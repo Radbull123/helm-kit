@@ -201,7 +201,11 @@ function backToCompose(): void {
         <TextLink v-else-if="nextLink" :to="WAITING_PATH" :look="PRIMARY_BUTTON_LOOK">{{ heading === 'Recorded' ? 'Next item' : 'Waiting for you' }}</TextLink>
       </div>
     </template>
-    <Note v-else-if="offer && !offer.open">{{ CLOSED_LINES[offer.reason] }}</Note>
+    <template v-else-if="offer && !offer.open">
+      <Note>{{ CLOSED_LINES[offer.reason] }}</Note>
+      <!-- The form can close while he types: his words stay, to be copied. -->
+      <Box v-if="ownWords.trim()"><template #label>What you typed</template>{{ ownWords }}</Box>
+    </template>
     <template v-else-if="compact && offer?.open">
       <VerdictButtons v-model="ownWords" :sending="sending" @choose="previewChoice" />
       <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
