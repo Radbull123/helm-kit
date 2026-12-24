@@ -1,5 +1,5 @@
-"""The one way a record reaches the memory, under its lock and in one commit, and the two records that are written on their own:
-an action and evidence."""
+"""The one way a record reaches the memory, under its lock and in one commit, and what is written on its own: an action, evidence and a
+knowledge claim, whose line and place in the domain INDEX are written together so the index never lags."""
 
 from __future__ import annotations
 
@@ -13,18 +13,25 @@ from harness_core.memory.frontmatter import render_record
 from harness_core.memory.git import memory_repo_root, run_git
 from harness_core.memory.models import FileChange, GitFailure, GitNotFound, RecordFile
 from harness_core.memory.repository import (
+    MIGRATION_STANDARD_VERSION,
     ROADMAP_FILE_NAME,
     Memory,
     acceptance_ids,
     apply_changes,
     commit_record,
     ledger_lock,
+    next_record_number,
     read_record,
+    record_number,
     uncommitted_states,
 )
+from harness_core.records.knowledge import CLAIM_ANCHOR_PATTERN, CLAIM_NUMBER_WIDTH, find_index_row, index_with_claim, insert_before_sources
 from harness_core.records.models import DEFAULT_PROVENANCE, SETTLED_ACTION_STATUSES, CommitDetails, RecordWrite
-from harness_core.records.rules import attribution_text, envelope, feature_value, question_team, reason_text, refuse_invalid
-from harness_core.text import comma_list, refuse
+from harness_core.records.rules import attribution_text, default_author, envelope, feature_value, question_team, reason_text, refuse_invalid
+from harness_core.text import comma_list, one_line, refuse, utc_now
+
+DOMAIN_INDEX_ROW_FORM = "| [{topic}]({topic}) | what it holds | open it when | date |"
+UNTRACKED_STATUS = "??"
 
 
 def roadmap_changes_by_hand(memory: Memory, roadmap_path: Path) -> list[str]:
@@ -153,3 +160,86 @@ def answered_note(memory: Memory, question_id: str) -> RecordFile | None:
     team = question_team(question_id)
     path = memory.outbox_dir(team) / f"{question_id}.answered.md" if team else None
     return read_record(path) if path and path.exists() else None
+
+
+def claim_anchors(memory: Memory, module: str) -> dict[str, list[Path]]:
+    anchors: dict[str, list[Path]] = {}
+    for path in memory.domain_files(module):
+        for claim_id in CLAIM_ANCHOR_PATTERN.findall(path.read_text()):
+            anchors.setdefault(claim_id, []).append(path)
+    return anchors
+
+
+def adds_only_the_topic_row(memory: Memory, index_path: Path, topic: str) -> bool:
+    """The INDEX diff against HEAD adds one line, the topic's row, and removes nothing."""
+    try:
+        repo_root = memory_repo_root(memory.root)
+        diff = run_git(repo_root, "diff", "HEAD", "--unified=0", "--", str(index_path.resolve().relative_to(repo_root)))
+    except (GitFailure, GitNotFound, ValueError):
+        return False
+    changed = [line for line in diff.splitlines() if line[:1] in "+-" and not line.startswith(("+++", "---"))]
+    return len(changed) == 1 and changed[0].startswith("+") and find_index_row([changed[0][1:]], topic) is not None
+
+
+def new_topic_steps(memory: Memory, topic_path: Path, index_path: Path, states: dict[Path, str]) -> set[Path]:
+    """The steps the missing-topic refusal prescribes are this claim's own: an untracked new topic file, and an INDEX diff that only adds its row."""
+    accepted = {topic_path} if states.get(topic_path) == UNTRACKED_STATUS else set()
+    if index_path in states and states[index_path] != UNTRACKED_STATUS and adds_only_the_topic_row(memory, index_path, topic_path.name):
+        accepted.add(index_path)
+    return accepted
+
+
+def refuse_uncommitted_prose(memory: Memory, paths: list[Path], states: dict[Path, str], record_label: str, accepted: set[Path]) -> None:
+    """A commit stages whole files, so a file that already holds uncommitted prose (perhaps another session's) is refused, never swept into this record."""
+    for path in paths:
+        if path in states and path not in accepted:
+            raise refuse(
+                f"{memory.relative(path)} has uncommitted changes, perhaps another session's prose; {record_label} would commit them as its own. "
+                "Let the session that wrote them commit them (its Stop hook), or commit them with their own why, then run learn again"
+            )
+
+
+def build_claim(memory: Memory, module: str, args: argparse.Namespace) -> RecordWrite:
+    if not args.topic:
+        raise refuse(f"claims live in topic files since STANDARD v{MIGRATION_STANDARD_VERSION}. Use: harness learn {module} --topic <file> --claim … --source …")
+    domain = memory.module_dir(module) / "domain"
+    if Path(args.topic).name != args.topic or args.topic == "INDEX.md":
+        raise refuse(f"--topic must name a topic file inside modules/{module}/domain/, not {args.topic!r}")
+    topic_path = domain / args.topic
+    if not topic_path.is_file():
+        raise refuse(
+            f"no topic file modules/{module}/domain/{args.topic}; create it directly, add its row to domain/INDEX.md "
+            f"({DOMAIN_INDEX_ROW_FORM.format(topic=args.topic)}), then run learn again: the new file and its row are committed with the claim (STANDARD §6.9)"
+        )
+    anchors = claim_anchors(memory, module)
+    claim_id = f"K-{next_record_number([record_number(anchor) for anchor in anchors]):0{CLAIM_NUMBER_WIDTH}d}"
+    index_path = domain / "INDEX.md"
+    index_text = index_with_claim(index_path.read_text(), args.topic, claim_id) if index_path.is_file() else None
+    if index_text is None:
+        raise refuse(f"modules/{module}/domain/INDEX.md has no row for {args.topic}; add it ({DOMAIN_INDEX_ROW_FORM.format(topic=args.topic)}), then run learn again (STANDARD §6.9)")
+    texts = {path: path.read_text() for path in memory.domain_files(module)}
+    if args.supersedes:
+        if args.supersedes not in anchors:
+            raise refuse(f"unknown claim {args.supersedes} in modules/{module}/domain/")
+        old_path = anchors[args.supersedes][0]
+        anchor_text = f'<a id="{args.supersedes}"></a>'
+        old_lines = texts[old_path].splitlines()
+        old_index = next(index for index, line in enumerate(old_lines) if anchor_text in line)
+        if "~~" in old_lines[old_index]:
+            raise refuse(f"{args.supersedes} is already replaced")
+        bullet, claim_text = ("- ", old_lines[old_index][2:]) if old_lines[old_index].startswith("- ") else ("", old_lines[old_index])
+        link = f"#{claim_id}" if old_path == topic_path else f"{args.topic}#{claim_id}"
+        old_lines[old_index] = f"{bullet}~~{claim_text}~~ Replaced by [{claim_id}]({link})."
+        texts[old_path] = "\n".join(old_lines) + "\n"
+    observed = f"; observed at `{args.observed_rev}`" if args.observed_rev else ""
+    claim_line = f'- <a id="{claim_id}"></a>**{claim_id}** {one_line(args.claim)} (source: {args.source}{observed}; {utc_now()[:10]})'
+    texts[topic_path] = "\n".join(insert_before_sources(texts[topic_path].splitlines(), claim_line)) + "\n"
+    changed_paths = [topic_path] + ([anchors[args.supersedes][0]] if args.supersedes and anchors[args.supersedes][0] != topic_path else [])
+    checked_paths = [*changed_paths, index_path]
+    states = uncommitted_states(memory, checked_paths)
+    refuse_uncommitted_prose(memory, checked_paths, states, claim_id, new_topic_steps(memory, topic_path, index_path, states))
+    commit = CommitDetails(
+        owner=module, record_label=f"{claim_id} knowledge", summary=args.claim, record_path=f"modules/{module}/domain/{args.topic}#{claim_id}", modules=[module],
+        author=default_author(), attribution="", reason=reason_text(args.why), source=args.source,
+    )
+    return RecordWrite(claim_id, [FileChange(path=path, text=texts[path]) for path in changed_paths] + [FileChange(path=index_path, text=index_text)], commit, claim_id)
