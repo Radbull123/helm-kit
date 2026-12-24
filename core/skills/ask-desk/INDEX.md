@@ -6,7 +6,7 @@
 | Status | sandbox draft; not installed |
 | Install path (`<project>` is the project root, the folder that holds `harness/` and `.harness/`) | `<project>/harness/core/skills/ask-desk/SKILL.md` |
 | Owner | Helm build lead |
-| Sources | STANDARD v1.14 §6.2, §6.4, §6.11, §7, §8, §10, §11 · `harness/ENTRY.md` ("Before you ask", "Ask") · this file · the rule that sub-agents never ask |
+| Sources | STANDARD v1.15 §6.2, §6.4, §6.11, §7, §8, §10, §11 · `harness/ENTRY.md` ("Before you ask", "Ask") · this file · the rule that sub-agents never ask |
 | Linked from | `team-start` ("After the report") |
 
 ## Change log

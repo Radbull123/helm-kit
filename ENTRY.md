@@ -1,6 +1,6 @@
-# Agent harness — entry point (contract v0.2, STANDARD v1.14)
+# Agent harness — entry point (contract v0.2, STANDARD v1.15)
 
-This project has a shared harness at `<project>/harness/`: the `harness` CLI, the hooks' rules and the shared skills. Every agent (Claude Code, Codex, others) works through it, so work moves between agents without losing decisions, state or evidence. Records live in the memory, the `<memory>` repo, in the STANDARD layout (v1.14). Read `<memory>/STANDARD.md` for the formats and `harness/contract/CONTRACT.md` for the CLI rules, once per session when you write records.
+This project has a shared harness at `<project>/harness/`: the `harness` CLI, the hooks' rules and the shared skills. Every agent (Claude Code, Codex, others) works through it, so work moves between agents without losing decisions, state or evidence. Records live in the memory, the `<memory>` repo, in the STANDARD layout (v1.15). Read `<memory>/STANDARD.md` for the formats and `harness/contract/CONTRACT.md` for the CLI rules, once per session when you write records.
 
 Paths: `<project>` is the project root, the folder that holds `harness/` and `.harness/`; `<memory>` is its memory folder, `<project>/<name>` (`harness status` prints the name); `<state>` is its state folder: `state_dir` in `<project>/.harness/project.json`, else `<project>/.harness/state`. `human:<owner>` is the value of `owner` in `<project>/.harness/project.json`.
 
