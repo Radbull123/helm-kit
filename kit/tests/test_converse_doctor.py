@@ -58,9 +58,13 @@ def doctor_lines(project: Path, environ: dict[str, str], wanted: Callable[[str],
 BROKEN_ROADMAP = {f"modules/{MODULE}/roadmap.json": "{"}
 
 
-def test_doctor__when_a_conversation_folder_has_no_record__then_that_folder_is_reported(tmp_path, git_environ):
+@pytest.mark.parametrize("files", [
+    pytest.param({}, id="no file"),
+    pytest.param({"inbox/helm/Q-billing-0098.md": QUESTION_TEXT.replace(QUESTION_ID, ORPHAN_ID)}, id="its id in a file of another name"),
+])
+def test_doctor__when_a_conversation_folder_has_no_record__then_that_folder_is_reported(tmp_path, git_environ, files):
     # Beside a roadmap nobody can read, which may excuse a feature's folder and never a question's.
-    project = conversation_project(tmp_path, git_environ, {ORPHAN_FILE: conversation_text(ORPHAN_ID), **BROKEN_ROADMAP})
+    project = conversation_project(tmp_path, git_environ, {ORPHAN_FILE: conversation_text(ORPHAN_ID), **BROKEN_ROADMAP, **files})
 
     findings = conversation_findings(project, git_environ)
 

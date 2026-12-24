@@ -420,6 +420,17 @@ class Memory:
         except (ValueError, OSError) as failure:
             raise refuse(f"{self.relative(path)} cannot be read ({failure}); fix it by hand first") from None
 
+    def record_now(self, listed_path: Path) -> RecordFile | None:
+        """A listed record as it stands now, or None when it is gone. Only a question moves, from one of its folders to another."""
+        folders = self.question_dirs if listed_path.parent in self.question_dirs else []
+        for path in [listed_path, *(folder / listed_path.name for folder in folders)]:
+            try:
+                return read_record(path)
+            except FileNotFoundError:
+                if path.is_symlink():  # a link that leads nowhere is not gone
+                    raise
+        return None
+
     def next_id(self, prefix: str, folders: list[Path], width: int = RECORD_NUMBER_WIDTH) -> str:
         pattern = re.compile(rf"{re.escape(prefix)}-([0-9]+)\.md")
         numbers = [int(match.group(1)) for folder in folders if folder.is_dir() for path in folder.iterdir() if (match := pattern.fullmatch(path.name))]
