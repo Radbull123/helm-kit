@@ -96,7 +96,7 @@ An outbox file arrives as `outbox/<m>/<Q-id>.answered.md` or `outbox/<m>/<old-D-
 
 The `qa.md` block is always written by the CLI, never by hand (STANDARD §6.4). An `answered` or `corrected` file is new when `qa.md` has no `## <key> ·` block for it.
 
-When you discussed your question with the owner yourself, add their words and the outcome: `harness thread add <Q-id> --text "…"`, and send Helm the transcript path and the line. The decision is still Helm's record, not the comment.
+When you discussed your question with the owner yourself, add their words and the outcome: `harness thread add <Q-id> --kind result --text "…"`, and send Helm the transcript path and the line. The decision is still Helm's record, not that line.
 
 ## Common mistakes
 | Mistake | Fix |

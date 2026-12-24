@@ -1,5 +1,5 @@
 """`harness thread add` and `harness thread show`: any session adds a line to a record's history, one commit each, and reads
-the history back with the record's chats, 20 entries at a time; and the line every status change adds to its feature's history.
+the history back with the record's chats and whose turn it is, 20 entries at a time; and the line every status change adds to its feature's history.
 
 Each rule is entered by the real command in its own process, over a real git memory; the reader the control plane calls in
 its own process is entered the way the control plane enters it.
@@ -202,8 +202,11 @@ def test_thread_show__when_a_comment_was_added__then_its_text_comes_back_exactly
     printed = run_harness(project, git_environ, ["thread", "show", QUESTION_ID])
 
     assert [entry["text"] for entry in page["entries"]] == [text]
-    entry_lines = [line for line in printed.stdout.splitlines()[1:] if not line.startswith("    ")]
+    entry_lines = [line for line in printed.stdout.splitlines()[1:-1] if not line.startswith("    ")]
     assert len(entry_lines) == 1, printed  # every line of the words is indented, so none passes for an entry
+
+
+TURN_LINE = f"turn: owner, because {ESCALATION_ID} is open"
 
 
 def test_thread_show__when_there_are_21_comments__then_page_1_is_the_newest_20_and_page_2_the_one_before_them(tmp_path, git_environ):
@@ -216,15 +219,16 @@ def test_thread_show__when_there_are_21_comments__then_page_1_is_the_newest_20_a
     assert [[entry["text"] for entry in page["entries"]] for page in pages] == [[f"Comment {number}." for number in range(2, 22)], ["Comment 1."]]
     assert [(page["record_id"], page["total"], page["older"]) for page in pages] == [(QUESTION_ID, 21, f"{2:032x}"), (QUESTION_ID, 21, None)]
     assert printed[0][:3] == [f"{QUESTION_ID} · 21 entries · page 1 of 2, oldest first", "2026-12-01T00:02:00Z · session claude-code · reply", "    Comment 2."]
-    assert printed[0][-1] == f"older entries: harness thread show {QUESTION_ID} --page 2"
-    assert printed[1][1:] == ["2026-12-01T00:01:00Z · session claude-code · reply", "    Comment 1."]
+    assert printed[0][-2:] == [TURN_LINE, f"older entries: harness thread show {QUESTION_ID} --page 2"]
+    assert printed[1][1:] == ["2026-12-01T00:01:00Z · session claude-code · reply", "    Comment 1.", TURN_LINE]
+    assert pages[0]["turn"] == {"whose": "owner", "record": ESCALATION_ID, "entry": None, "state": "open", "problem": None}
     assert (past_the_end.exit_code, "2 page(s); --page 3" in past_the_end.stderr) == (1, True), past_the_end
 
 
 def test_thread_show__when_the_record_has_no_history__then_it_says_so(project, git_environ):
     shown = run_harness(project, git_environ, ["thread", "show", FEATURE_ID])
 
-    assert (shown.exit_code, shown.stdout) == (0, f"{FEATURE_ID} has no history yet\n"), shown
+    assert (shown.exit_code, shown.stdout) == (0, f"{FEATURE_ID} has no history yet\nturn: agent, because {FEATURE_ID} is pending\n"), shown
 
 
 def test_thread_show__when_the_record_has_chats__then_each_is_one_entry_at_the_time_it_started(tmp_path, git_environ):

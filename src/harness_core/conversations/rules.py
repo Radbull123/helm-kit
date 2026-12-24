@@ -19,6 +19,7 @@ from harness_core.conversations.models import (
     SessionKind,
     ShownEntry,
     ThreadPage,
+    Turn,
 )
 from harness_core.memory.frontmatter import replace_section, section_text
 from harness_core.memory.models import RecordFile
@@ -101,13 +102,18 @@ def render_entry(entry: ShownEntry) -> str:
     return f"{entry_line} · {entry.text}" + (f" ({entry.source})" if entry.entry_kind == CHAT_KIND else "")
 
 
+def render_turn(turn: Turn) -> str:
+    reason = f"of entry {turn.entry} under {turn.record}" if turn.entry else f"{turn.record} is {turn.state}" if turn.state else f"{turn.record} has no state"
+    return f"turn: {turn.whose}, because {reason}" + (f"; not certain: {turn.problem}" if turn.problem else "")
+
+
 def render_thread(page: ThreadPage, number: int) -> str:
     record_id, total = page.record_id, page.total
     if not total:
-        return NO_HISTORY.format(record_id=record_id)
+        return f"{NO_HISTORY.format(record_id=record_id)}\n{render_turn(page.turn)}"
     heading = f"{record_id} · {total} {'entry' if total == 1 else 'entries'} · page {number} of {page_count(total, PAGE_SIZE)}, oldest first"
     older = [f"older entries: harness thread show {record_id} --page {number + 1}"] if page.older else []
-    return "\n".join([heading, *map(render_entry, page.entries), *older])
+    return "\n".join([heading, *map(render_entry, page.entries), render_turn(page.turn), *older])
 
 
 def record_modules(record: RecordFile) -> list[str]:

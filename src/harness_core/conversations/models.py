@@ -29,7 +29,7 @@ class SessionKind(StrEnum):
 
 
 class ThreadModel(BaseModel):
-    """What a thread file holds is read strictly; a field a later harness adds is left out, not refused."""
+    """Read strictly, but a field that a later harness adds to a line is left out, not refused."""
 
     model_config = ConfigDict(frozen=True, extra="ignore", strict=True)
 
@@ -57,6 +57,27 @@ class ShownEntry(Entry):
     source: str
 
 
+class Turn(ThreadModel):
+    """Whose turn a record is, and why: the thread line `entry` of `record` that passed it, or the `state` that `record` is in. A
+    `problem` says what could not be read; with it, `nobody` means "cannot tell" and never "settled"."""
+
+    whose: Literal["owner", "agent", "nobody"]
+    record: str
+    entry: str | None = None
+    state: str | None = None
+    problem: str | None = None
+
+
+class Standing(ThreadModel):
+    """What the records themselves say of a turn, before any line of a thread is read."""
+
+    turn: Turn
+    threads: tuple[str, ...]  # the records whose lines count: a question shares them with what puts it to the owner
+    since: str = ""  # when the wait or the close began; older lines pass nothing
+    since_last_move: bool = False  # the record's own last status line, when it has one, dates that moment instead
+    open_question: bool = False
+
+
 class ThreadPage(ThreadModel):
     """Entries oldest first; `older` is what `before` takes for the page before this one, None on the oldest."""
 
@@ -64,6 +85,7 @@ class ThreadPage(ThreadModel):
     total: int
     entries: list[ShownEntry]
     older: str | None
+    turn: Turn
 
 
 class PlannedLine(NamedTuple):

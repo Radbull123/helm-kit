@@ -33,6 +33,8 @@ from harness_core.conversations.repository import (
     status_history,
     thread_page,
     turn_is_in_head,
+    waiting_turns,
+    whose_turns,
     with_entry,
 )
 from harness_core.conversations.rules import (
@@ -7016,7 +7018,7 @@ def build_parser() -> argparse.ArgumentParser:
     thread_show_cmd = thread_actions.add_parser(THREAD_SHOW, help=f"print a record's history, the newest {PAGE_SIZE} entries, oldest first; writes nothing")
     thread_show_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
     thread_show_cmd.add_argument("--page", type=int, default=1, help=f"2 for the {PAGE_SIZE} entries before the newest page, and so on")
-    thread_show_cmd.add_argument("--json", action="store_true", help="print the page as one JSON object (record_id, total, entries, older)")
+    thread_show_cmd.add_argument("--json", action="store_true", help="print the page as one JSON object (record_id, total, entries, older, turn)")
 
     pane_log_cmd = commands.add_parser("pane-log", help="list the control-plane commits after a revision of the memory repo, or save how far Helm has echoed them")
     pane_log_action = pane_log_cmd.add_mutually_exclusive_group(required=True)
