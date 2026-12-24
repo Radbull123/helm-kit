@@ -8,7 +8,19 @@ import math
 import os
 import re
 
-from harness_core.conversations.models import CHAT_KIND, COMMENT_KIND, OWNER_AUTHOR, SESSION_AUTHOR, Author, Entry, ShownEntry, ThreadPage
+from harness_core.conversations.models import (
+    CHAT_KIND,
+    COMMENT_KIND,
+    OWNER_AUTHOR,
+    SESSION_AUTHOR,
+    STATUS_KIND,
+    Author,
+    Entry,
+    SessionKind,
+    ShownEntry,
+    ThreadPage,
+    Turn,
+)
 from harness_core.memory.frontmatter import replace_section, section_text
 from harness_core.memory.models import RecordFile
 from harness_core.project import OWNER_NAME, SESSION_ID_ENV, is_helm_session
@@ -31,6 +43,13 @@ EMPTY_COMMENT = "the comment is empty; give its words in --text"
 LONG_COMMENT = "the comment is {length} characters; at most {limit}: shorten it or split it into two comments"
 DAMAGED_THREAD = "{path} holds a line that is not an entry; restore the file from git history"
 NO_HISTORY = "{record_id} has no history yet"
+MODULE_RECORD_ID = re.compile(r"(EV|A)-([a-z0-9][a-z0-9-]*)-[0-9]+")
+MODULE_RECORD_FOLDERS = {"EV": "evidence", "A": "actions"}
+NO_RECORD = "no record {record_id} in the memory; a history belongs to a question, escalation, decision, feature, evidence record or action"
+UNREADABLE_RECORD = "{record_id} cannot be read ({failure}); fix it by hand first"
+# The control plane shows these two to the owner as they are, so they carry no path outside the memory and no words of git's own.
+GIT_CANNOT_READ_THREADS = "git could not read the records' histories; try again in a minute, and run harness doctor if it stays"
+UNREADABLE_FOLDER = "the folder {path} cannot be read ({problem}), so nobody can say what waits in it; make it readable by the user the harness runs as"
 
 
 def writing_author() -> Author:
@@ -65,9 +84,15 @@ def comment_text(words: str) -> str:
 def entries_of(text: str, source: str) -> list[ShownEntry]:
     """The entries of a thread's text. It is split at LF alone: `splitlines` would also break a line at U+2028, which JSON keeps as it is."""
     try:
-        return [ShownEntry(**{name: line[name] for name in Entry.__annotations__}, source=source) for line in map(json.loads, filter(None, text.split("\n")))]
-    except (ValueError, TypeError, KeyError):
+        return [shown_entry(Entry.model_validate(json.loads(line)), source) for line in text.split("\n") if line]
+    except ValueError:  # pydantic's own refusal is one too
         raise refuse(DAMAGED_THREAD.format(path=source)) from None
+
+
+def shown_entry(entry: Entry, source: str) -> ShownEntry:
+    """Before a session's lines had kinds, each was written as a comment; such a line reads as a reply."""
+    is_reply = entry.author.kind == SESSION_AUTHOR and entry.entry_kind == COMMENT_KIND
+    return ShownEntry(**{**dict(entry), "entry_kind": SessionKind.REPLY.value if is_reply else entry.entry_kind, "source": source})
 
 
 def page_count(entry_count: int, limit: int) -> int:
@@ -76,21 +101,26 @@ def page_count(entry_count: int, limit: int) -> int:
 
 
 def render_entry(entry: ShownEntry) -> str:
-    """An entry's own line, the author's kind before the label, which is only a name; a comment's words come under it, every line of
-    them indented, so none can pass for an entry."""
-    entry_line = f"{entry['at']} · {entry['author']['kind']} {entry['author']['label']} · {entry['entry_kind']}"
-    if entry["entry_kind"] == COMMENT_KIND:
-        return "\n".join([entry_line, *(f"    {line}" for line in entry["text"].splitlines())])
-    return f"{entry_line} · {entry['text']}" + (f" ({entry['source']})" if entry["entry_kind"] == CHAT_KIND else "")
+    """An entry's own line, the author's kind before the label, which is only a name. Its words come under it, every line of them
+    indented, so none can pass for an entry; a status change and a chat's title are the CLI's own one line."""
+    entry_line = f"{entry.at} · {entry.author.kind} {entry.author.label} · {entry.entry_kind}"
+    if entry.entry_kind not in (STATUS_KIND, CHAT_KIND):
+        return "\n".join([entry_line, *(f"    {line}" for line in entry.text.splitlines())])
+    return f"{entry_line} · {entry.text}" + (f" ({entry.source})" if entry.entry_kind == CHAT_KIND else "")
+
+
+def render_turn(turn: Turn) -> str:
+    reason = f"of entry {turn.entry} under {turn.record}" if turn.entry else f"{turn.record} is {turn.state}" if turn.state else f"{turn.record} has no state"
+    return f"turn: {turn.whose}, because {reason}" + (f"; not certain: {turn.problem}" if turn.problem else "")
 
 
 def render_thread(page: ThreadPage, number: int) -> str:
-    record_id, total = page["record_id"], page["total"]
+    record_id, total = page.record_id, page.total
     if not total:
-        return NO_HISTORY.format(record_id=record_id)
+        return f"{NO_HISTORY.format(record_id=record_id)}\n{render_turn(page.turn)}"
     heading = f"{record_id} · {total} {'entry' if total == 1 else 'entries'} · page {number} of {page_count(total, PAGE_SIZE)}, oldest first"
-    older = [f"older entries: harness thread show {record_id} --page {number + 1}"] if page["older"] else []
-    return "\n".join([heading, *map(render_entry, page["entries"]), *older])
+    older = [f"older entries: harness thread show {record_id} --page {number + 1}"] if page.older else []
+    return "\n".join([heading, *map(render_entry, page.entries), render_turn(page.turn), *older])
 
 
 def record_modules(record: RecordFile) -> list[str]:

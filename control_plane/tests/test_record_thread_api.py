@@ -68,7 +68,7 @@ def test_record_thread__when_an_entry_holds_an_address__then_the_reply_scrubs_it
 
     newest = client.get(THREAD_PATH)
 
-    assert newest.json()["entries"][-1] == written(23, "Ask [email]")
+    assert newest.json()["entries"][-1] == {**written(23, "Ask [email]"), "entry_kind": "reply"}
 
 
 def test_record_thread__when_it_cannot_be_given__then_the_reply_is_a_problem(tmp_path: Path, git_environ: dict[str, str]):
