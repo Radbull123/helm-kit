@@ -113,7 +113,7 @@ def test_checklist__when_helms_decision_cites_the_owners_agreement__then_it_chan
     ("BIL-002", "D-CTO-0001", ["--acceptance", PAID_ITEM], "has no active decision of Anna's in its decision_refs"),
     ("BIL-003", "D-CTO-0005", ["--acceptance", PAID_ITEM], "cites no decision by which Anna agreed BIL-003"),
     ("BIL-001", "D-CTO-0004", ["--acceptance", PAID_ITEM], "checklist touches security"),
-    ("BIL-001", "D-CTO-0001", ["--acceptance", "AC-BIL-2: Old rows are deleted."], "touches 'deleted'"),
+    ("BIL-001", "D-CTO-0001", ["--acceptance", "AC-BIL-2: The vendor gets access."], "touches 'access'"),
     ("BIL-004", "D-CTO-0001", ["--remove-acceptance", "AC-BIL-9"], "touches 'deleted'"),
     ("BIL-001", "D-CTO-0001", ["--acceptance", "AC-BIL-8: A key is kept."], "names AC-BIL-8"),
     ("BIL-001", "D-CTO-0001", ["--acceptance", "AC-BIL-4: A new line."], f"iteration {ITERATION} holds AC-BIL-4 too"),

@@ -15,6 +15,7 @@ import pytest
 
 from helm_kit.runner import ToolRunner
 from kit.tests.helm_kit_runs import copy_harness, make_repo
+from kit.tests.roadmap_runs import decided, harness_project, memory_files, ran
 
 OWNER = "human:anna"
 DECIDER = "human:bea"
@@ -82,6 +83,19 @@ def test_harness__when_product_deciders_cannot_be_trusted__then_it_refuses_namin
 
     assert (decided.exit_code, fault in decided.stderr) == (1, True), decided
     assert not (project / "helm-memory" / "decisions").exists()
+
+
+def test_decide_and_answer__when_the_author_is_human_owner__then_the_records_hold_the_projects_owner(tmp_path, git_environ):
+    project = harness_project(tmp_path, git_environ, memory_files())
+    question_id = "Q-billing-0001"
+    ran(project, git_environ, "claim", question_id)
+
+    decision_id = decided(project, git_environ, "The count starts with the fiscal year.", "human:owner", flags=["--question", question_id])
+    ran(project, git_environ, "answer", question_id, "--answer", "The fiscal year.", "--answered-by", "human:owner", "--decision", decision_id, "--why", "settled")
+
+    memory = project / "helm-memory"
+    assert f"decided_by: {OWNER}\n" in (memory / "decisions" / f"{decision_id}.md").read_text()
+    assert f"answered_by: {OWNER}\n" in (memory / "outbox" / MODULE / f"{question_id}.answered.md").read_text()
 
 
 def validate_row(tmp_path: Path, environ: dict[str, str], **project_file: object):

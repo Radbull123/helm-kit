@@ -41,11 +41,13 @@ DEFAULT_AUTHOR_PREFIX = "default:"
 OWNER_PREFIX = "D-T"
 PRODUCT_PREFIX = "D-P"
 ZONE_TAG_PREFIX = "zone:"
-FORBIDDEN_ZONE_WORDS = re.compile(
-    r"\b(security|secrets?|credentials?|passwords?|authenticat(?:e|ed|es|ing|ion|or|ors)|authori[sz]ations?|access|fraud(?:ulent)?"
-    r"|delet(?:e|ed|es|ing|ion|ions)|irreversible|(?:data|database) migrations?|migrat(?:e|es|ed|ing|ion|ions) (?:of )?(?:the )?(?:production|prod) data|production data)\b",
-    re.IGNORECASE,
+ZONE_WORDS = (
+    r"security|secrets?|credentials?|passwords?|authenticat(?:e|ed|es|ing|ion|or|ors)|authori[sz]ations?|fraud(?:ulent)?"
+    r"|deletions?|irreversible|(?:data|database) migrations?|migrat(?:e|es|ed|ing|ion|ions) (?:of )?(?:the )?(?:production|prod) data|production data"
 )
+FORBIDDEN_ZONE_WORDS = re.compile(rf"\b({ZONE_WORDS})\b", re.IGNORECASE)
+# In a checklist item "access" and "delete" say what the work will do, so they count there; in a question the word alone does not.
+CHECKLIST_ZONE_WORDS = re.compile(rf"\b({ZONE_WORDS}|access|delet(?:e|ed|es|ing))\b", re.IGNORECASE)
 BOTTOM_LINE_FIELD = "bottom_line"
 MEETING_PATTERN = re.compile(r"[^\s#]+#[0-9]{2}:[0-5][0-9]:[0-5][0-9]")
 MEETING_FORMAT = "<dump path>#<hh:mm:ss>"

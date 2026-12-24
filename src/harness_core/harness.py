@@ -140,6 +140,7 @@ from harness_core.project import (
     BARE_PERSON_NAME,
     CONTROL_FOLDER,
     DECIDING_PEOPLE,
+    GENERIC_OWNER,
     HARNESS_ROOT,
     MEMORY_FOLDER_NAME,
     MEMORY_ROOT_ENV,
@@ -161,6 +162,7 @@ from harness_core.project import (
     load_hook_module,
     session_refusal,
     stale_helm_id_hint,
+    typed_author,
 )
 from harness_core.records.knowledge import (
     CLAIM_ANCHOR_PATTERN,
@@ -211,6 +213,7 @@ from harness_core.records.repository import (
 )
 from harness_core.records.rules import (
     BOTTOM_LINE_FIELD,
+    CHECKLIST_ZONE_WORDS,
     DEFAULT_AUTHOR_PREFIX,
     FORBIDDEN_ZONE_WORDS,
     HELM_MODULE,
@@ -273,7 +276,7 @@ FORBIDDEN_ZONES = ("security", "irreversible-data")
 FORBIDDEN_ZONE_REASON_PREFIX = "forbidden-zone:"
 CRITERION_REASON_PREFIX = "criterion:"
 ESCALATION_REASON_PATTERN = re.compile(rf"{FORBIDDEN_ZONE_REASON_PREFIX}({'|'.join(FORBIDDEN_ZONES)})|{CRITERION_REASON_PREFIX}({'|'.join(CRITERIA_FLAGS)})|adviser-conflict")
-DECIDED_BY_HELP = f"{OWNER} makes a D-T; " + (
+DECIDED_BY_HELP = f"{OWNER} (or {GENERIC_OWNER}, word for word, in any project) makes a D-T; " + (
     f"{PRODUCT_DECIDERS_PHRASE} a D-P (category {' or '.join(PRODUCT_CATEGORIES)} only); "
     if PRODUCT_DECIDERS else "no D-P is possible until product_deciders in .harness/project.json names someone; "
 ) + "a session a D-CTO"
@@ -313,16 +316,16 @@ OWNER_ONLY_SUBJECTS = (
     ("mod install", re.compile(r"\bmods?\s+install\w*|\binstall\w*\s+(?:(?:the|a|an|this|that)\s+)?(?:[\w-]+\s+){0,3}mods?\b", re.IGNORECASE)),
     ("plugin install", re.compile(r"\bplugins?\s+install\w*|\binstall\w*\s+(?:(?:the|a|an|this|that)\s+)?(?:[\w-]+\s+){0,3}plugins?\b", re.IGNORECASE)),
 )
-# On a Helm phase these subjects wait for the owner in any form ("mods", "installed", "standard.md", "settings file", "CLAUDE.md"),
+# On a Helm phase these subjects wait for the owner in any form ("mods", "enabled", "standard.md", "settings file", "CLAUDE.md"),
 # unless tagged precedent-ok. Hook event names match in their own case, so a plain "stop" or "notification" does not.
 HELM_PHASE_OWNER_WORDS = re.compile(
-    r"\b(?:mod(?:s|ded|ding)?|plug-?ins?|hook(?:s|ed|ing)?|standards?|settings?|install(?:s|ed|ing|ations?)?|enabl(?:e|es|ed|ing)|mcp|extensions?|connectors?|permissions?"
+    r"\b(?:mod(?:s|ded|ding)?|plug-?ins?|standards?|settings?|enabl(?:e|es|ed|ing)|mcp|extensions?|connectors?|permissions?"
     r"|allow-?lists?|agents\.md|claude\.md|claude\s+settings|claude\s+plug-?ins?"
     r"|(?-i:PreToolUse|PostToolUse|Stop|SessionStart|UserPromptSubmit|PreCompact|SubagentStop|Notification))\b",
     re.IGNORECASE,
 )
 CLAIM_AGE_LIMIT = timedelta(hours=24)
-OWNER_WORD_SUBJECTS = "an install, mod, plugin, extension, connector, MCP, hook, permission, standard, settings, AGENTS.md or CLAUDE subject"
+OWNER_WORD_SUBJECTS = "a mod, plugin, extension, connector, MCP, hook event, permission, standard, settings, AGENTS.md or CLAUDE subject"
 # These commands write prose or roadmap fields, not a §5 record, so `meeting` has no place to live.
 NO_ENVELOPE_COMMANDS = ("learn", "qa", "feature", "iteration")
 # A brief keeps its feature's or question's id as an anchor in its heading; K- ids are claims, not briefs.
@@ -1690,7 +1693,7 @@ def partial_answer_changes(memory: Memory, question: RecordFile, fields: dict, b
 
 
 def helm_phase_owner_word(question: RecordFile) -> str | None:
-    """The first mod, plugin, hook, standard, settings or CLAUDE word in the question, unless the lead tagged it precedent-ok."""
+    """The first mod, plugin, standard, settings or CLAUDE word in the question, unless the lead tagged it precedent-ok."""
     if PRECEDENT_OK_TAG in normalised_tags(question.fields):
         return None
     found = HELM_PHASE_OWNER_WORDS.search(question_subject_text(question))
@@ -2551,7 +2554,7 @@ def checklist_problem(memory: Memory, roadmap: Roadmap, feature: dict, decision:
     if shared_ids:
         return f"iteration {feature.get('iteration')} holds {', '.join(shared_ids)} too, so a new wording changes what its other features share"
     zone = owners_zone(decision.fields)
-    word = FORBIDDEN_ZONE_WORDS.search(" ".join([*items, *(held[item_id] for item_id in changed_ids if item_id in held)]))
+    word = CHECKLIST_ZONE_WORDS.search(" ".join([*items, *(held[item_id] for item_id in changed_ids if item_id in held)]))
     if zone or word:
         return f"{feature['id']}'s checklist touches {zone or repr(word.group(0).lower())}, which stays {OWNER_NAME}'s"
     owners_zoned = [record for record in memory.decisions() if record.fields.get("decided_by") == OWNER and record.fields.get("status") == "active" and owners_zone(record.fields)]
@@ -6812,7 +6815,7 @@ def build_parser() -> argparse.ArgumentParser:
     decide_cmd = commands.add_parser("decide", parents=[record_options, bottom_line_option], help="write decisions/D-….md and its INDEX row")
     decide_cmd.add_argument("modules", help="module, or comma-separated modules")
     decide_cmd.add_argument("--statement", required=True, help="the Decision section, 1-2 sentences")
-    decide_cmd.add_argument("--decided-by", required=True, help=DECIDED_BY_HELP)
+    decide_cmd.add_argument("--decided-by", required=True, type=typed_author, help=DECIDED_BY_HELP)
     decide_cmd.add_argument("--category", help=f"required: one of {', '.join(get_args(Category))}")
     decide_cmd.add_argument("--title")
     decide_cmd.add_argument("--question", help="the Q-… id this decision answers, or the E-… id of its open escalation")
@@ -6869,7 +6872,7 @@ def build_parser() -> argparse.ArgumentParser:
     answer_cmd.add_argument("question")
     answer_cmd.add_argument("legacy_question", nargs="?", help=argparse.SUPPRESS)
     answer_cmd.add_argument("--answer", required=True)
-    answer_cmd.add_argument("--answered-by", required=True)
+    answer_cmd.add_argument("--answered-by", required=True, type=typed_author)
     answer_cmd.add_argument("--decision", help="the D-… the answer rests on")
     answer_cmd.add_argument("--partial", action="store_true", help="a partial answer: the question goes back to inbox/helm/ (an escalated one stays in processing/)")
     answer_cmd.add_argument("--approve-items", help="required when the question proposes checklist items: the AC ids the answer approves, comma-separated, or all or none; the rest leave the list")

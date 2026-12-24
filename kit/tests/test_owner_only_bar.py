@@ -8,6 +8,7 @@ import pytest
 
 from helm_kit.runner import CommandResult
 from kit.tests.escalation_runs import MEMORY_FOLDER, MODULE, laid_out_project, run_project_script
+from kit.tests.roadmap_runs import decided, decision_file, harness_project, ran, roadmap, roadmap_text
 
 HARNESS = "harness.py"
 QUESTION_ID = f"Q-{MODULE}-0001"
@@ -48,12 +49,14 @@ def answered(project: Path, environ: dict[str, str], answered_by: str) -> Comman
     return run_project_script(project, environ, HARNESS, arguments)
 
 
-# Red when the bare tag bars Helm's own answer again, or `precedent-ok` stops lifting a subject the question only cites.
+# Red when the bare tag bars Helm's own answer again, `precedent-ok` stops lifting a subject the question only cites, or
+# `access` or `delete` alone keeps a question with the owner again.
 @pytest.mark.parametrize(("question", "tags"), [
     (PLAIN_QUESTION, "owner-only"),
     (SUBJECT_QUESTION, "precedent-ok"),
     (PLAIN_QUESTION, "owner-only,precedent-ok"),
-], ids=["the bare owner-only tag", "a cited subject marked precedent-ok", "both tags and no subject"])
+    ("Do we delete the test of the data-access layer?", ""),
+], ids=["the bare owner-only tag", "a cited subject marked precedent-ok", "both tags and no subject", "everyday words alone"])
 def test_answer__when_nothing_keeps_the_question_with_the_owner__then_helms_own_answer_is_written(tmp_path, git_environ, question, tags):
     project = claimed_project(tmp_path, git_environ, question, ["--tags", tags])
 
@@ -75,7 +78,8 @@ def test_answer__when_nothing_keeps_the_question_with_the_owner__then_helms_own_
     (SUBJECT_QUESTION, ["--tags", "owner-only,precedent-ok"], "helm", "names STANDARD and is tagged owner-only"),
     (PLAIN_QUESTION, ["--tags", "owner-only"], DEFAULT_AUTHOR, "is tagged owner-only"),
     (PLAIN_QUESTION, ["--category", "money"], DEFAULT_AUTHOR, "is a money question"),
-], ids=["a zone tag", "an authorization", "taste", "names STANDARD", "names STANDARD, owner-only", "names STANDARD, owner-only and precedent-ok", "a default on the bare tag", "a default on money"])
+    ("Do we allow the deletion of old invoices?", [], "helm", "names the forbidden-zone word 'deletion'"),
+], ids=["a zone tag", "an authorization", "taste", "names STANDARD", "names STANDARD, owner-only", "names STANDARD, owner-only and precedent-ok", "a default on the bare tag", "a default on money", "a zone word"])
 def test_answer__when_only_the_owner_settles_the_question__then_refused(tmp_path, git_environ, question, ask_flags, answered_by, bar):
     project = claimed_project(tmp_path, git_environ, question, ask_flags)
 
@@ -84,6 +88,31 @@ def test_answer__when_only_the_owner_settles_the_question__then_refused(tmp_path
     assert refused.exit_code == 1 and bar in refused.stderr, refused
     assert "may tag it precedent-ok" not in refused.stderr, refused
     assert ("so a default answer is refused" in refused.stderr) is (answered_by == DEFAULT_AUTHOR), refused
+
+
+# Red when `install` or `hook` alone holds Helm's answer on a Helm phase again, or an owner word such as `mcp` stops holding it.
+@pytest.mark.parametrize(("question", "held_word"), [
+    ("Do we install the queue's hook first?", None),
+    ("Do we keep the MCP server?", "mcp"),
+], ids=["install and hook", "an owner word"])
+def test_answer__when_the_question_blocks_a_helm_phase__then_only_an_owner_word_holds_it(tmp_path, git_environ, question, held_word):
+    helm_roadmap = {**roadmap([], "helm", "HELM"), "iterations": [{"id": "phase-0", "goal": "One queue.", "done_when": "A job is queued."}]}
+    project = harness_project(tmp_path, git_environ, {
+        "modules/helm/dossier.md": "# helm\n",
+        "modules/helm/roadmap.json": roadmap_text(helm_roadmap),
+        "decisions/D-T-0001.md": decision_file("D-T-0001", "helm", "", "One queue for the first phase"),
+    })
+    question_id = "Q-helm-0001"
+    ran(project, git_environ, "ask", "helm", "--question", question, "--priority", "P1", "--category", "process", "--blocks", "phase-0",
+        "--recommendation", "Yes.", "--why", "the phase needs it", "--bottom-line", "The team asks which way to go.")
+    ran(project, git_environ, "claim", question_id)
+    decision_id = decided(project, git_environ, "Yes.", "helm", category="process", module="helm", flags=["--question", question_id])
+
+    settled = run_project_script(project, git_environ, HARNESS, ["answer", question_id, "--answer", "Yes.", "--answered-by", "helm", "--decision", decision_id, "--why", "settled"])
+
+    assert settled.exit_code == 0, settled
+    assert (project / MEMORY_FOLDER / "outbox" / "helm" / f"{question_id}.answered.md").exists() is (held_word is None), settled
+    assert held_word is None or f"names {held_word!r}" in settled.stdout, settled
 
 
 # Red when `build_decision` stops holding a default to the bare tag.
