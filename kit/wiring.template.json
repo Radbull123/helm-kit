@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/helm_session_start.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ ! -f \"$f\" ]; then r=\"hook file missing: $f\"; elif [ ! -f \"$p\" ] || [ ! -x \"$p\" ]; then r=\"the harness environment cannot start: $p; run helm-kit upgrade in a terminal, which rebuilds it\"; else \"$p\" \"$f\"; c=$?; [ \"$c\" -eq 0 ] && exit 0; r=\"hook failed with exit $c: $f\"; fi; printf '{\"systemMessage\":\"SESSION START FAILED: %s. This session has no Helm start context (session id, principles, open questions, the helm-ritual reminder). Fix the cause, then start the session again.\"}\\n' \"$r\"; exit 0",
+            "command": "command . \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/helm_session_start.py \"SESSION START FAILED: %s. This session has no Helm start context (session id, principles, open questions, the helm-ritual reminder). Fix the cause, then start the session again.\"; exit 1",
             "timeout": 10,
             "statusMessage": "Loading Helm context..."
           }
@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/bin/session_names_check.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -f \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then out=$(\"$p\" -I \"$f\" 2>&1 | grep -A4 \"^DUPLICATE\"); [ -n \"$out\" ] && jq -n --arg m \"$out\" '{systemMessage:(\"WARNING: two live sessions share a name. Rename one.\\n\"+$m)}'; fi; exit 0",
+            "command": "unset PYTHONPATH; out=$(. \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/bin/session_names_check.py 2>&1 | grep -A4 \"^DUPLICATE\"); [ -n \"$out\" ] && jq -n --arg m \"$out\" '{systemMessage:(\"WARNING: two live sessions share a name. Rename one.\\n\"+$m)}'; exit 0",
             "timeout": 20,
             "statusMessage": "Checking session names..."
           }
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/block_env_access.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ ! -f \"$f\" ]; then r=\"security hook file missing: $f\"; elif [ ! -f \"$p\" ] || [ ! -x \"$p\" ]; then r=\"the harness environment cannot start, so the security hook cannot run: $p; run helm-kit upgrade in a terminal, which rebuilds it\"; else \"$p\" \"$f\"; c=$?; [ \"$c\" -eq 0 ] && exit 0; r=\"security hook failed with exit $c: $f; if its python cannot start, run helm-kit upgrade in a terminal, which rebuilds harness/.venv\"; fi; printf '{\"systemMessage\":\"BLOCKED: %s. Read, Write and Edit stay blocked until it is fixed.\"}\\n' \"$r\"; printf 'BLOCKED: %s. Read, Write and Edit stay blocked until it is fixed.\\n' \"$r\" >&2; exit 2",
+            "command": "set +e; (. \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/block_env_access.py \"BLOCKED: %s. Read, Write and Edit stay blocked until it is fixed.\" \"security hook\"); case $? in 98) exit 0;; 99) ;; *) echo \"BLOCKED: no answer from harness/hooks/start_hook.sh. If you pulled a newer .claude/settings.json, put the previous one back. Then run helm-kit upgrade in a terminal, or helm-kit rollback again if one was cut short.\" >&2;; esac; exit 2",
             "timeout": 10,
             "onFailure": "block"
           }
@@ -39,7 +39,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/block_env_access.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ ! -f \"$f\" ]; then r=\"security hook file missing: $f\"; elif [ ! -f \"$p\" ] || [ ! -x \"$p\" ]; then r=\"the harness environment cannot start, so the security hook cannot run: $p; run helm-kit upgrade in a terminal, which rebuilds it\"; else \"$p\" \"$f\"; c=$?; [ \"$c\" -eq 0 ] && exit 0; r=\"security hook failed with exit $c: $f; if its python cannot start, run helm-kit upgrade in a terminal, which rebuilds harness/.venv\"; fi; printf '{\"systemMessage\":\"BLOCKED: %s. Read, Write and Edit stay blocked until it is fixed.\"}\\n' \"$r\"; printf 'BLOCKED: %s. Read, Write and Edit stay blocked until it is fixed.\\n' \"$r\" >&2; exit 2",
+            "command": "set +e; (. \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/block_env_access.py \"BLOCKED: %s. Read, Write and Edit stay blocked until it is fixed.\" \"security hook\"); case $? in 98) exit 0;; 99) ;; *) echo \"BLOCKED: no answer from harness/hooks/start_hook.sh. If you pulled a newer .claude/settings.json, put the previous one back. Then run helm-kit upgrade in a terminal, or helm-kit rollback again if one was cut short.\" >&2;; esac; exit 2",
             "timeout": 10,
             "onFailure": "block"
           }
@@ -50,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/memory_guard.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ ! -f \"$f\" ]; then w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/memory_guard.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; exit 0; fi; if [ ! -f \"$p\" ] || [ ! -x \"$p\" ]; then r=\"the harness environment cannot start, so the memory guard cannot run: $p; run helm-kit upgrade in a terminal, which rebuilds it\"; else \"$p\" \"$f\"; c=$?; [ \"$c\" -eq 0 ] && exit 0; r=\"the memory guard failed with exit $c: $f; if its python cannot start, run helm-kit upgrade in a terminal, which rebuilds harness/.venv\"; fi; printf '{\"systemMessage\":\"BLOCKED: %s. Write, Edit and Bash stay blocked until it is fixed.\"}\\n' \"$r\"; printf 'BLOCKED: %s. Write, Edit and Bash stay blocked until it is fixed.\\n' \"$r\" >&2; exit 2",
+            "command": "set +e; (. \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/memory_guard.py \"BLOCKED: %s. Write, Edit and Bash stay blocked until it is fixed.\" \"the memory guard\" skip); case $? in 98) exit 0;; 99) ;; *) echo \"BLOCKED: no answer from harness/hooks/start_hook.sh. If you pulled a newer .claude/settings.json, put the previous one back. Then run helm-kit upgrade in a terminal, or helm-kit rollback again if one was cut short.\" >&2;; esac; exit 2",
             "timeout": 10
           }
         ]
@@ -60,7 +60,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/change_notice.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -f \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then \"$p\" \"$f\" || true; else if [ -f \"$f\" ]; then w=\"WARNING: the harness environment cannot start, check skipped: $f. Run helm-kit upgrade in a terminal, which rebuilds $p.\"; else w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; fi; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/change_notice.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; fi",
+            "command": "(. \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/change_notice.py) || true",
             "timeout": 5
           }
         ]
@@ -72,7 +72,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/memory_frontmatter.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -f \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then \"$p\" \"$f\"; else if [ -f \"$f\" ]; then w=\"WARNING: the harness environment cannot start, check skipped: $f. Run helm-kit upgrade in a terminal, which rebuilds $p.\"; else w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; fi; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/memory_frontmatter.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; fi",
+            "command": "command . \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/memory_frontmatter.py; exit 1",
             "timeout": 10
           }
         ]
@@ -82,12 +82,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/change_notice.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -f \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then \"$p\" \"$f\" || true; else if [ -f \"$f\" ]; then w=\"WARNING: the harness environment cannot start, check skipped: $f. Run helm-kit upgrade in a terminal, which rebuilds $p.\"; else w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; fi; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/change_notice.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; fi",
+            "command": "(. \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/change_notice.py) || true",
             "timeout": 5
           },
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/related_questions.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -f \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then \"$p\" \"$f\" || true; else if [ -f \"$f\" ]; then w=\"WARNING: the harness environment cannot start, check skipped: $f. Run helm-kit upgrade in a terminal, which rebuilds $p.\"; else w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; fi; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/related_questions.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; fi",
+            "command": "(. \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/related_questions.py) || true",
             "timeout": 15
           }
         ]
@@ -98,7 +98,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/memory_stop.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -f \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then \"$p\" \"$f\"; else if [ -f \"$f\" ]; then w=\"WARNING: the harness environment cannot start, check skipped: $f. Run helm-kit upgrade in a terminal, which rebuilds $p.\"; else w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; fi; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/memory_stop.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; fi",
+            "command": "command . \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/memory_stop.py; exit 1",
             "timeout": 120
           }
         ]
@@ -107,7 +107,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/helm_stop.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -f \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then \"$p\" \"$f\"; else if [ -f \"$f\" ]; then w=\"WARNING: the harness environment cannot start, check skipped: $f. Run helm-kit upgrade in a terminal, which rebuilds $p.\"; else w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; fi; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/helm_stop.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; fi",
+            "command": "command . \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/helm_stop.py; exit 1",
             "timeout": 30
           }
         ]
@@ -116,7 +116,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/handoff_stop.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -f \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then \"$p\" \"$f\"; else if [ -f \"$f\" ]; then w=\"WARNING: the harness environment cannot start, check skipped: $f. Run helm-kit upgrade in a terminal, which rebuilds $p.\"; else w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; fi; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/handoff_stop.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; fi",
+            "command": "command . \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/handoff_stop.py; exit 1",
             "timeout": 30
           }
         ]
@@ -127,7 +127,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/change_notice.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -f \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then \"$p\" \"$f\" || true; else if [ -f \"$f\" ]; then w=\"WARNING: the harness environment cannot start, check skipped: $f. Run helm-kit upgrade in a terminal, which rebuilds $p.\"; else w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; fi; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/change_notice.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; fi",
+            "command": "(. \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/change_notice.py) || true",
             "timeout": 5
           }
         ]
@@ -138,12 +138,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/helm_precompact.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -r \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then \"$p\" \"$f\"; else if [ -r \"$f\" ]; then w=\"WARNING: the harness environment cannot start, check skipped: $f. Run helm-kit upgrade in a terminal, which rebuilds $p.\"; else w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; fi; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/helm_precompact.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; fi",
+            "command": "command . \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/helm_precompact.py; exit 1",
             "timeout": 20
           },
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/handoff_snapshot.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -r \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then \"$p\" \"$f\"; else if [ -r \"$f\" ]; then w=\"WARNING: the harness environment cannot start, check skipped: $f. Run helm-kit upgrade in a terminal, which rebuilds $p.\"; else w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; fi; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/handoff_snapshot.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; fi",
+            "command": "command . \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/handoff_snapshot.py; exit 1",
             "timeout": 20
           }
         ]
@@ -154,7 +154,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/handoff_snapshot.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -f \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then \"$p\" \"$f\"; else if [ -f \"$f\" ]; then w=\"WARNING: the harness environment cannot start, check skipped: $f. Run helm-kit upgrade in a terminal, which rebuilds $p.\"; else w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; fi; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/handoff_snapshot.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; fi",
+            "command": "command . \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/handoff_snapshot.py; exit 1",
             "timeout": 20
           }
         ]
@@ -169,7 +169,7 @@
           "hooks": [
             {
               "type": "command",
-              "command": "f=\"\"$CLAUDE_PROJECT_DIR\"/harness/hooks/compaction_gate.py\"; p=\"\"$CLAUDE_PROJECT_DIR\"/harness/.venv/bin/python\"; if [ -r \"$f\" ] && [ -f \"$p\" ] && [ -x \"$p\" ]; then \"$p\" \"$f\"; else if [ -r \"$f\" ]; then w=\"WARNING: the harness environment cannot start, check skipped: $f. Run helm-kit upgrade in a terminal, which rebuilds $p.\"; else w=\"WARNING: hook file missing, check skipped: $f. Restore it, or remove its entry from .claude/settings.local.json or .claude/settings.json.\"; fi; s=$(jq -r '.session_id // empty' 2>/dev/null | tr -cd 'A-Za-z0-9_-'); d=\"\"$CLAUDE_PROJECT_DIR\"/.claude/state/missing-hooks\"; m=\"$d/compaction_gate.py.$s\"; mkdir -p \"$d\" 2>/dev/null; if [ -z \"$s\" ] || mkdir \"$m\" 2>/dev/null || [ ! -d \"$m\" ]; then printf '{\"systemMessage\":\"%s\"}\\n' \"$w\"; fi; fi",
+              "command": "command . \"$CLAUDE_PROJECT_DIR\"/harness/hooks/start_hook.sh && start_hook harness/hooks/compaction_gate.py; exit 1",
               "timeout": 30
             }
           ]

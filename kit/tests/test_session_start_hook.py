@@ -14,6 +14,7 @@ from kit.tests.hook_runs import (
     give_environment,
     installed_project,
     main_agent_fields,
+    project_with_start_script,
     run_hook,
     run_shell,
     template_entries,
@@ -79,15 +80,14 @@ def test_session_start__when_helms_main_thread_starts__then_it_is_told_to_run_th
     assert ("helm-ritual" in context) is told
 
 
-# Red when, in a scratch copy, an apostrophe is added to the new text in the template: both cases.
+# Red when, in a scratch copy, `fail` prints nothing where the hook has no guard's name: both cases.
 @pytest.mark.parametrize(("hook_text", "cause"), [
     (None, "hook file missing"),
     ("raise SystemExit(3)\n", "exit 3"),
 ], ids=["file missing", "hook fails"])
 def test_session_start_command__when_the_hook_cannot_run__then_the_owner_is_told_why(tmp_path, git_environ, hook_text, cause):
-    project = tmp_path / "project"
+    project = project_with_start_script(tmp_path / "project")
     hook_file = project / "harness" / "hooks" / SESSION_START_HOOK
-    hook_file.parent.mkdir(parents=True)
     if hook_text is not None:
         hook_file.write_text(hook_text)
         give_environment(project)
