@@ -41,17 +41,10 @@ ENTRY_ID_BYTES = 16
 MAX_COMMENT_CHARACTERS = 2000
 STATUS_LINE = re.compile(r"(?P<before>\S+) → (?P<after>\S+)")  # in the shape STATUS_MOVE writes it
 PAGE_SIZE = 20
-EMPTY_COMMENT = "the comment is empty; give its words in --text"
-LONG_COMMENT = "the comment is {length} characters; at most {limit}: shorten it or split it into two comments"
-DAMAGED_THREAD = "{path} holds a line that is not an entry; restore the file from git history"
-NO_HISTORY = "{record_id} has no history yet"
 MODULE_RECORD_ID = re.compile(r"(EV|A)-([a-z0-9][a-z0-9-]*)-[0-9]+")
 MODULE_RECORD_FOLDERS = {"EV": "evidence", "A": "actions"}
 NO_RECORD = "no record {record_id} in the memory; a history belongs to a question, escalation, decision, feature, evidence record or action"
 UNREADABLE_RECORD = "{record_id} cannot be read ({failure}); fix it by hand first"
-# The control plane shows these two to the owner as they are, so they carry no path outside the memory and no words of git's own.
-GIT_CANNOT_READ_THREADS = "git could not read the records' histories; try again in a minute, and run harness doctor if it stays"
-UNREADABLE_FOLDER = "the folder {path} cannot be read ({problem}), so nobody can say what waits in it; make it readable by the user the harness runs as"
 
 
 def writing_author() -> Author:
@@ -77,9 +70,9 @@ def comment_text(words: str) -> str:
     """The words as they are kept: only the blank space around them is dropped."""
     text = words.strip()
     if not text:
-        raise refuse(EMPTY_COMMENT)
+        raise refuse("the comment is empty; give its words in --text")
     if len(text) > MAX_COMMENT_CHARACTERS:
-        raise refuse(LONG_COMMENT.format(length=len(text), limit=MAX_COMMENT_CHARACTERS))
+        raise refuse(f"the comment is {len(text)} characters; at most {MAX_COMMENT_CHARACTERS}: shorten it or split it into two comments")
     return text
 
 
@@ -88,7 +81,7 @@ def entries_of(text: str, source: str) -> list[ShownEntry]:
     try:
         return [shown_entry(Entry.model_validate(json.loads(line)), source) for line in text.split("\n") if line]
     except ValueError:  # pydantic's own refusal is one too
-        raise refuse(DAMAGED_THREAD.format(path=source)) from None
+        raise refuse(f"{source} holds a line that is not an entry; restore the file from git history") from None
 
 
 def shown_entry(entry: Entry, source: str) -> ShownEntry:
@@ -123,7 +116,7 @@ def render_turn(turn: Turn) -> str:
 def render_thread(page: ThreadPage, number: int) -> str:
     record_id, total = page.record_id, page.total
     if not total:
-        return f"{NO_HISTORY.format(record_id=record_id)}\n{render_turn(page.turn)}"
+        return f"{record_id} has no history yet\n{render_turn(page.turn)}"
     heading = f"{record_id} · {total} {'entry' if total == 1 else 'entries'} · page {number} of {page_count(total, PAGE_SIZE)}, oldest first"
     older = [f"older entries: harness thread show {record_id} --page {number + 1}"] if page.older else []
     return "\n".join([heading, *map(render_entry, page.entries), render_turn(page.turn), *older])

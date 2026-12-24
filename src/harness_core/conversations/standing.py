@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 from functools import cached_property, partial
 from pathlib import Path
+from typing import get_args
 
 from harness_core.conversations.models import Standing, Turn
-from harness_core.conversations.rules import MODULE_RECORD_FOLDERS, MODULE_RECORD_ID, NO_RECORD, UNREADABLE_FOLDER, UNREADABLE_RECORD
+from harness_core.conversations.rules import MODULE_RECORD_FOLDERS, MODULE_RECORD_ID, NO_RECORD, UNREADABLE_RECORD
 from harness_core.memory.models import RecordFile
 from harness_core.memory.repository import (
     DECISION_ID_PATTERN,
@@ -21,20 +22,18 @@ from harness_core.memory.repository import (
 )
 from harness_core.records.models import (
     AUTHORIZATION_KIND,
-    DECISION_STATUSES,
-    ESCALATION_STATUSES,
     LEAD_ANSWER_FIELD,
     OPEN_ESCALATION_STATUS,
     OPEN_QUESTION_STATUSES,
     OWNER_ONLY_TAG,
     TASTE_TAG,
+    DecisionStatus,
+    EscalationStatus,
 )
 from harness_core.records.repository import answered_note
 from harness_core.records.rules import HELM_MODULE, normalised_tags, question_team
 from harness_core.text import as_list, refuse
 
-OTHER_ID = "the file of {record_id} says that its id is {other}; make the two agree"
-UNKNOWN_STATE = "{record_id} is {status}, a state this harness does not know"
 OWNER_TAGS = {"owner", OWNER_ONLY_TAG, TASTE_TAG}
 
 
@@ -79,7 +78,8 @@ class StandingReader:
         except (FileNotFoundError, NotADirectoryError):
             return []
         except OSError as failure:
-            raise refuse(UNREADABLE_FOLDER.format(path=self.memory.relative(folder), problem=failure.strerror)) from None
+            # The control plane shows this to the owner as it is, so it names no path outside the memory.
+            raise refuse(f"the folder {self.memory.relative(folder)} cannot be read ({failure.strerror}), so nobody can say what waits in it; make it readable by the user the harness runs as") from None
 
     def in_modules(self, folder: str, pattern: str) -> list[Path]:
         return [path for module_dir in self.listed(self.memory.root / "modules", "*") for path in self.listed(module_dir / folder, pattern)]
@@ -135,7 +135,7 @@ class StandingReader:
                 record = self.read(partial(find, record_id), problems, record_id)
                 if record is not None and record.record_id == record_id:
                     return standing_of(record_id, record)
-                return stands("nobody", record_id, None, problems or [OTHER_ID.format(record_id=record_id, other=record.record_id) if record else unknown], threads=())
+                return stands("nobody", record_id, None, problems or [f"the file of {record_id} says that its id is {record.record_id}; make the two agree" if record else unknown], threads=())
         if record_id in self.features:
             return self.of_feature(record_id, self.features[record_id])
         unread = self.unread_roadmaps.get(record_id)
@@ -162,7 +162,7 @@ class StandingReader:
         status, question_id, problems = escalation.fields.get("status"), str(escalation.fields.get("question")), []
         if status == OPEN_ESCALATION_STATUS:
             return stands("owner", escalation_id, status, threads=(escalation_id, question_id) if question_team(question_id) else (escalation_id,), since=written_at(escalation))
-        if status not in ESCALATION_STATUSES:
+        if status not in get_args(EscalationStatus):
             return unknown_state(escalation_id, status)
         closed_by = escalation.fields.get("decision")
         decision = self.read(partial(self.memory.require_decision, str(closed_by)), problems, f"decisions/{closed_by}.md")
@@ -174,7 +174,7 @@ class StandingReader:
             question = self.read(partial(self.memory.question, question_id), problems, question_id) if question_team(question_id) else None
             holds = question is not None and question.fields.get(LEAD_ANSWER_FIELD) == decision_id
             return stands("owner", decision_id, status, problems, threads=(decision_id, question_id) if holds else (decision_id,), since=written_at(decision))
-        if status not in DECISION_STATUSES:
+        if status not in get_args(DecisionStatus):
             return unknown_state(decision_id, status)
         replaced_by = as_list(decision.fields.get("superseded_by"))[-1:]
         successor = self.read(partial(self.memory.require_decision, replaced_by[0]), problems, f"decisions/{replaced_by[0]}.md") if replaced_by else None
@@ -195,4 +195,4 @@ class StandingReader:
 
 
 def unknown_state(record_id: str, status: object) -> Standing:
-    return stands("nobody", record_id, status, [UNKNOWN_STATE.format(record_id=record_id, status=status)], threads=())
+    return stands("nobody", record_id, status, [f"{record_id} is {status}, a state this harness does not know"], threads=())
