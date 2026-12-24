@@ -1,15 +1,16 @@
-// A record's history under its Details: the newest entries, the older ones a press away, steps folded, and a failed read that says so; and Post,
-// the owner's field for a comment: what it posts, and what the page keeps and says after it.
+// A record's history under its Details: the newest entries, the older ones a press away, steps folded, and a failed read that says so; whose
+// turn it is; and Post, the owner's field for a comment: what it posts, and what the page keeps and says after it.
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { OWNER_SESSION_KEY, type OwnerComment } from '../api/owner';
-import type { ThreadEntry } from '../api/resources';
+import type { RecordReply, ThreadEntry, Turn } from '../api/resources';
 import { readTime } from '../frame';
 import {
   buttonNamed, CSRF, heldReply, LOCKED, NO_ANSWER, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON,
   WRITTEN_CHANGE, type ScriptedReply,
 } from '../owner/screenRuns';
-import { reply } from '../record/replyFixtures';
+import RecordTurn from '../record/RecordTurn.vue';
+import { relatedRecord, reply } from '../record/replyFixtures';
 import RecordScreen from '../screens/RecordScreen.vue';
 import { threadEntry, threadPage } from './threadFixtures';
 
@@ -84,8 +85,8 @@ function rowsOn(screen: VueWrapper): readonly string[] {
   });
 }
 
-async function openedWith(entries: readonly ThreadEntry[], rest: Parameters<typeof threadPage>[1] = {}) {
-  scriptApi({ ...pageReplies(ok(threadPage(entries, rest))), 'GET /api/evidence/{record_id}': ok(reply('evidence', {}, { id: RECORD_ID })), 'GET /api/settings': ok({ pr_url_base: 'https://code.example/pull/', pr_repo_name: '' }) });
+async function openedWith(entries: readonly ThreadEntry[], rest: Parameters<typeof threadPage>[1] = {}, related: RecordReply['related'] = []) {
+  scriptApi({ ...pageReplies(ok(threadPage(entries, rest))), 'GET /api/evidence/{record_id}': ok(reply('evidence', {}, { id: RECORD_ID, related })), 'GET /api/settings': ok({ pr_url_base: 'https://code.example/pull/', pr_repo_name: '' }) });
   const { global } = await screenSetup(`/evidence/${RECORD_ID}`, OWNER_PLACE);
   const screen = mount(RecordScreen, { props: { collection: 'evidence', id: RECORD_ID }, global });
   await vi.waitFor(() => expect(screen.findAll(`${BLOCK} li`).length).toBeGreaterThan(0));
@@ -126,6 +127,20 @@ test('recordHistory__when_words_name_a_record_or_a_pr__then_those_are_links_and_
   await vi.waitFor(() => expect(words.findAll('a').map((link) => [link.text(), link.attributes('href')]))
     .toEqual([['D-T-9201', '/decisions/D-T-9201'], ['#41', 'https://code.example/pull/41']]));
   expect([words.text(), words.find('b').exists()]).toEqual([text, false]);
+});
+
+test.each<[string, Turn, string]>([
+  ['the owner s', { whose: 'owner', record: RECORD_ID, entry: null, problem: null }, 'waits for you'],
+  ['the agent s', { whose: 'agent', record: RECORD_ID, entry: null, problem: null }, 'waits for the agent'],
+  ['nobody s', { whose: 'nobody', record: RECORD_ID, entry: null, problem: null }, "nobody's turn"],
+  ['the owner s for another record', { whose: 'owner', record: 'E-9001', entry: null, problem: null }, 'waits for you because of E-9001'],
+  ['not certain', { whose: 'owner', record: RECORD_ID, entry: null, problem: 'E-9001.md cannot be read' }, 'waits for you Not certain whose turn it is: E-9001.md cannot be read'],
+  ['not to be told', { whose: 'nobody', record: RECORD_ID, entry: null, problem: 'x is no state' }, 'Cannot tell whose turn it is: x is no state'],
+])('recordTurn__when_the_turn_is_%s__then_the_state_row_says_so', async (_case, turn, said) => {
+  const screen = await openedWith([threadEntry('c1')], { turn }, [{ ...relatedRecord('escalations', 'E-9001', null), kind: 'escalation' }]);
+
+  expect(screen.getComponent(RecordTurn).findAll('span').map((part) => part.text()).join(' ')).toBe(said);
+  expect(screen.getComponent(RecordTurn).findAll('a').map((link) => link.attributes('href'))).toEqual(turn.record === 'E-9001' ? ['/escalations/E-9001'] : []);
 });
 
 test('recordHistory__when_a_record_page_is_drawn__then_the_history_stands_directly_under_details', async () => {

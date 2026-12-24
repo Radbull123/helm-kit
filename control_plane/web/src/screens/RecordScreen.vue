@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // One record at its kind's own address. The screen is reused from record to record and keeps the last record while the next loads,
-// so a wrong kind's address becomes the record's own, and the reply form and the history appear, only once the record shown is the one asked.
+// so a wrong kind's address becomes the record's own, and the reply form, the turn and the history appear, only once the record shown is the one asked.
 import { computed, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ownerDecidesResource, recordPageResource, settingsResource, type RecordCollection } from '../api/resources';
@@ -15,6 +15,7 @@ import TaskStatus from '../owner/TaskStatus.vue';
 import { WAITING_PATH } from '../paths';
 import { replacementPath } from '../record/addressFix';
 import RecordPanel from '../record/RecordPanel.vue';
+import RecordTurn from '../record/RecordTurn.vue';
 import { NO_PR_LINKS, type PrLinking } from '../record/recordParts';
 import { escalatedAs, optionsIn, pickOf } from '../record/teamPick';
 import NotFoundScreen from './NotFoundScreen.vue';
@@ -47,6 +48,7 @@ watch(replacement, (path) => {
     <Page v-if="reply && replacement === null">
       <div :class="ROW_LOOK"><TextLink :to="WAITING_PATH" :look="BACK_LOOK">← Waiting for you</TextLink></div>
       <RecordPanel :reply="reply" :linking="linking">
+        <template v-if="reply.id === id" #turn><RecordTurn :key="reply.id" :record="reply" /></template>
         <template v-if="reply.kind === 'task'" #state><TaskStatus :task="reply" /></template>
         <template v-if="reply.id === id" #history><RecordHistory :key="reply.id" :record="reply" :linking="linking" /></template>
         <OwnerReply v-if="reply.id === id" :key="reply.id" :id="reply.id" :decidable="decidable" :pick="pickOf(reply)"
