@@ -292,6 +292,8 @@ def version_in(path: Path, blob: bytes | None, problems: list[str]) -> RecordFil
         if blob is None:
             raise ValueError("git does not have it any more")
         record = parse_record_text(path, universal_newlines(blob.decode()))
+        if not isinstance(record.record_id, str):
+            raise ValueError("its id is not text")
         if not record.fields.get("status"):
             raise ValueError("it has no status")
         return record

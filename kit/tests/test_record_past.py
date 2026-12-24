@@ -249,6 +249,7 @@ def test_thread_show__when_the_owner_gave_a_verdict__then_it_shows_the_word_and_
 
 REPLACED = "status: superseded\nsuperseded_by: [{}]"
 NO_HEADER = "The header is gone.\n"
+ANSWERED_TEXT = QUESTION_TEXT.replace("status: open", "status: answered")
 
 
 def repaired(damaged: str | bytes) -> list[dict[str, str | bytes | None]]:
@@ -257,7 +258,7 @@ def repaired(damaged: str | bytes) -> list[dict[str, str | bytes | None]]:
 
 
 def answered_by_hand(note: str | bytes | None) -> list[dict[str, str | bytes | None]]:
-    return [{QUESTION_FILE: None, ARCHIVED_FILE: QUESTION_TEXT.replace("status: open", "status: answered"), NOTE_FILE: note}]
+    return [{QUESTION_FILE: None, ARCHIVED_FILE: ANSWERED_TEXT, NOTE_FILE: note}]
 
 
 NOTE = f"---\nquestion: {QUESTION_ID}\ndecision: {DECISION_ID}\nanswered_by: {OWNER}\nrecorded_by: claude-code\n---\nThe first year.\n"
@@ -271,6 +272,10 @@ VERDICT_WITH_NO_SUCCESSOR = f"clean up\n\nBy: claude-code\nVerdict: {DECISION_ID
     pytest.param(QUESTION_ID, repaired(QUESTION_TEXT.replace("\n", "\r\n")), "tidy", [], ["status", "status"], id="a version with Windows line ends is no damage"),
     pytest.param(QUESTION_ID, answered_by_hand(None), "tidy", [("the answer of commit <sha>", f"{QUESTION_ID}.answered.md is not in the memory")], ["status", "error", "status"], id="a missing answer note"),
     pytest.param(QUESTION_ID, answered_by_hand(NOTE.encode() + b"\xff"), "tidy", [("the answer of commit <sha>", f"{QUESTION_ID}.answered.md cannot be read")], ["status", "error", "status"], id="an answer note that is not UTF-8"),
+    pytest.param(
+        QUESTION_ID, [{**answered_by_hand(NOTE)[0], ARCHIVED_FILE: ANSWERED_TEXT.replace(f"id: {QUESTION_ID}", "id: 5")}, {ARCHIVED_FILE: ANSWERED_TEXT}], "tidy",
+        [(f"{ARCHIVED_FILE} as commit <sha> left it", "its id is not text")], ["status", "error", "answer", "status"], id="an answered version whose id is a number",
+    ),
     pytest.param(
         QUESTION_ID, answered_by_hand(NOTE.replace(DECISION_ID, "D-T-0099")), "tidy", [("the answer of commit <sha>", "unknown decision D-T-0099")], ["status", "answer", "error", "status"],
         id="an answer whose decision is gone keeps its words",
