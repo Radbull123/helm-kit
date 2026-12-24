@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from control_plane.tests.control_plane_runs import MEMORY_FOLDER, NEVER_DUE_SECONDS, api_client, memory_locations
@@ -81,16 +82,37 @@ def test_waiting__when_items_wait_on_a_task_s_checklist__then_the_task_is_listed
     assert rows_of(waiting_in(api_client(project))) == BY_STATE | {(PROPOSED_TASK, "proposed-item", None)}
 
 
+DAMAGED = "E-9700"
+UNKNOWN_STATE = {"status": "opne", "recorded_at": "2026-12-20T10:00:00Z"}
+PROPOSING = ("modules/billing/roadmap.json", json.dumps({"module": "billing", "features": [
+    {**task(PROPOSED_TASK, "Invoices", "in_progress"), "proposed_acceptance": [{"item": "AC-BIL-1: a number", "question": TEAM_QUESTION}]},
+    task("BIL-901", "In progress", "in_progress")]}))
+NO_REPLY_BINDS = {(record_id, reason, None) for record_id, reason, _ in BY_STATE}  # a damaged escalation may be any open question's
+
+
+@pytest.mark.parametrize(("files", "expected"), [
+    pytest.param([(f"escalations/{DAMAGED}.md", f"---\nid: {DAMAGED}\nstatus: open\n# Which day?\n"), PROPOSING],
+                 NO_REPLY_BINDS | {(DAMAGED, "unreadable", None), (TEAM_QUESTION, "unreadable", None), (PROPOSED_TASK, "proposed-item", None)},
+                 id="a task's item, and the question that proposes it"),
+    pytest.param([record_file("escalations", DAMAGED, "Which day?", {**UNKNOWN_STATE, "question": TEAM_QUESTION})],
+                 BY_STATE | {(DAMAGED, "unreadable", None), (TEAM_QUESTION, "owner-question", TEAM_QUESTION)}, id="a question, and its escalation"),
+    pytest.param([record_file("escalations", DAMAGED, "Which day?", {**UNKNOWN_STATE, "question": QUESTION})],
+                 BY_STATE | {(DAMAGED, "unreadable", None)}, id="an escalation, though its question waits by itself"),
+])
+def test_waiting__when_what_a_record_follows_from_cannot_be_read__then_each_of_the_two_is_listed(tmp_path, git_environ, files, expected):
+    assert rows_of(waiting_in(api_client(memory_with(tmp_path, git_environ, *files)))) == expected
+
+
 def test_waiting__when_something_cannot_be_read__then_it_is_told_with_its_reason_after_what_waits_and_offers_no_reply(tmp_path, git_environ):
     project = memory_with(tmp_path, git_environ, (f"inbox/helm/{BROKEN}.md", f"---\nid: {BROKEN}\nstatus: open\n# Which day?\n"),  # its header never ends
-                          (SHIPPING_ROADMAP, "{ half written"))
+                          (SHIPPING_ROADMAP, "{ half written"), (f"conversations/{PENDING_TASK}/thread.jsonl", "half a line\n"))
 
     reply = waiting_in(api_client(project))
 
     problems = {item["record"]["id"]: item["turn"]["problem"] for item in reply["items"] if item["turn"]["problem"]}
-    assert rows_of(reply) == BY_STATE | {(BROKEN, "unreadable", None)}
-    assert {item["record"]["id"] for item in reply["items"][-2:]} == {MISTYPED, BROKEN}
-    assert (set(problems), "D-T-9999" in problems[HELD]) == ({HELD, MISTYPED, BROKEN}, True)
+    assert rows_of(reply) == BY_STATE | {(BROKEN, "unreadable", None), (PENDING_TASK, "unreadable", None)}
+    assert {item["record"]["id"] for item in reply["items"][-3:]} == {MISTYPED, BROKEN, PENDING_TASK}
+    assert (set(problems), "D-T-9999" in problems[HELD]) == ({HELD, MISTYPED, BROKEN, PENDING_TASK}, True)
     assert [(file["name"], SHIPPING_ROADMAP in file["problem"]) for file in reply["unread"]] == [(SHIPPING_ROADMAP, True)]
 
 

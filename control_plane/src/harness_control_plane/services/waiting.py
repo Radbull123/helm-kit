@@ -223,26 +223,29 @@ def waits_on_live_ticket(book: TicketBook, waiting: Listed) -> bool:
 
 
 def is_kept(book: TicketBook, item: Listed) -> bool:
-    """The live-ticket rule, but for two items: a record that cannot be read cannot say what ticket it is on, and an agent who asked in
-    the history waits for the owner whatever the ticket's status."""
-    cannot_be_told = item.turn.whose == "nobody"  # on the list only for its problem
-    return cannot_be_told or (item.turn.whose == "owner" and item.turn.entry is not None) or waits_on_live_ticket(book, item)
+    """The live-ticket rule, but for two items: one on the list only because something cannot be read is told whatever its ticket, and an
+    agent who asked in the history waits for the owner whatever the ticket's status."""
+    return item.reason == "unreadable" or (item.turn.whose == "owner" and item.turn.entry is not None) or waits_on_live_ticket(book, item)
 
 
 def owners_turns(index: MemoryIndex, turns: dict[str, Turn]) -> list[Listed]:
     """Each record whose turn is the owner's, or cannot be told, once: what the walk holds first, then what only harness tells. `turns`
-    leaves out a record that waits for nobody here. A record that waits because of a listed one, as a task does for the question that
-    proposes its item, is left to that one."""
+    leaves out a record that waits for nobody here. A record that waits because of one listed as the owner's, as a task does for the
+    question that proposes its item, is left to that one; one that only cannot be read stands for no other."""
     book = TicketBook(index)
     kept: list[Listed] = []
-    causes: set[str] = set()
+    shown: set[str] = set()  # what has a row, or is what a row's reply binds to
+    causes: set[str] = set()  # those of them that wait for the owner themselves
 
     def keep(reason: WaitingReason, turn: Turn, record: Record, bound: Record | None, held: Record | None = None) -> None:
         # With a problem it is not certain what a reply would bind to, so none is offered here; Post stays.
         item = Listed(reason=reason, turn=turn, record=record, bound=None if turn.problem else bound, held=held)
         if is_kept(book, item):
             kept.append(item)
-            causes.update({record.id, turn.record, *([] if bound is None else [bound.id])})
+            ids = {record.id} if bound is None else {record.id, bound.id}
+            shown.update(ids)
+            if turn.whose == "owner":
+                causes.update(ids)
 
     for waiting in waiting_records(index):
         turn = turn_of([turns[record_id] for record_id in (waiting.record.id, waiting.bound.id) if record_id in turns])
@@ -250,7 +253,7 @@ def owners_turns(index: MemoryIndex, turns: dict[str, Turn]) -> list[Listed]:
             keep(waiting.reason if turn.whose == "owner" else "unreadable", turn, waiting.record, waiting.bound, waiting.held)
     for record_id, turn in sorted(turns.items(), key=lambda told: told[1].record != told[0]):
         record = index.records.get(record_id)
-        if record is not None and not causes.intersection((record_id, turn.record)):
+        if record is not None and record_id not in shown and turn.record not in causes:
             keep(reason_told(record, turn), turn, record, record if is_open_question(record) else None)
     return kept
 
