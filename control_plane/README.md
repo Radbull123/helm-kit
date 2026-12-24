@@ -294,9 +294,10 @@ session is given it as "the conversation so far". The pane reads HEAD with git u
 `harness web` starts the chat worker on your machine beside the two containers, and it waits there until harness web stops. It starts
 no Claude session until the API hands it a turn. What it does and says:
 
-- `harness web` starts the worker under `env -i` with `PATH`, `HOME` and `LANG`, and with `CLAUDE_CONFIG_DIR` when the first profile is
-  not `~/.claude`, so none of intake's credential variables reaches it: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
-  `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` and `ANTHROPIC_PROFILE`.
+- `harness web` starts the worker under `env -i` with `PATH`, `HOME`, `LANG` and `USER` (your user name, without which Claude Code
+  does not find its login in the macOS Keychain), and with `CLAUDE_CONFIG_DIR` when the first profile is not `~/.claude`, so none of
+  intake's credential variables reaches it: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`,
+  `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` and `ANTHROPIC_PROFILE`.
   Started another way with one of them set, the worker refuses itself, exit 2: `the chat worker refuses to start: <VARIABLE> is set; the chat runs on the Claude login only, so unset it
   and start harness web again`.
 - An Anthropic profile, exit 2: `the chat worker refuses to start: <home>/.config/anthropic/active_config holds an Anthropic profile,

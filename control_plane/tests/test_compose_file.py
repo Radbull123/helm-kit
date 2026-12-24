@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import pwd
 import re
 import shutil
 import sys
@@ -14,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from control_plane.tests.control_plane_runs import MEMORY_FOLDER, PROJECT_FILE, PROJECT_FOLDER, REPOSITORY_ROOT, TEST_OWNER_KEY, docker_environ, wait_until
+from control_plane.tests.control_plane_runs import MEMORY_FOLDER, POLL_SECONDS, PROJECT_FILE, PROJECT_FOLDER, REPOSITORY_ROOT, TEST_OWNER_KEY, docker_environ
 from harness_control_plane.owner.keys import KEY_NAME
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE
@@ -29,12 +30,19 @@ HARNESS_WEB_EXPORTS = {"HELM_USER": "501:20", "HELM_WEB_PORT": "18866", "HELM_AP
 SHELL_OWNER_KEY = "shell-owner-key-" + "s" * 32  # one the launching shell exports, never the project's
 SCRIPT_FILES = ("bin/harness", "bin/harness-web", "bin/project_profiles.py", "hooks/project_settings.py",
                 "kit/helm_kit/__init__.py", "kit/helm_kit/auto_compact.py", "control_plane/compose.yaml")
-WORKER_SECONDS = 10  # harness web does not wait for the worker it starts
+WORKER_SECONDS = 10
+AWAITED_FILE = "STAND_IN_DOCKER_AWAITS"
 UNLOCK_IN_API = ["exec", "-T", "api", "python", "-m", "harness_control_plane.owner.mint"]
-# Notes what harness web hands compose, its arguments and its HELM_* variables, as one JSON line; it starts nothing.
+# Notes what harness web hands compose, its arguments and its HELM_* variables, as one JSON line; it starts nothing. Given a file to
+# await, it ends only once the file is there, as compose runs on while the worker starts: harness web stops the worker when compose ends.
 STAND_IN_DOCKER = """#!{python}
-import json, os, sys
+import json, os, sys, time
 open({record!r}, "a").write(json.dumps({{"argv": sys.argv[1:], "environ": {{name: value for name, value in os.environ.items() if name.startswith("HELM_")}}}}) + "\\n")
+awaited, ceiling = os.environ.get({awaited_file!r}), time.monotonic() + {seconds}
+while awaited and not os.path.exists(awaited):
+    if time.monotonic() > ceiling:
+        sys.exit(f"stand-in docker: {{awaited}} did not come within {seconds} s")
+    time.sleep({poll_seconds})
 """
 COMPOSE_PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")  # compose's own rule for a project name
 ODD_PROJECT_FOLDER = "My Shop ü"
@@ -165,7 +173,8 @@ class StandInDocker:
         folder.mkdir()
         self.record = folder / "calls.jsonl"
         script = folder / "docker"
-        script.write_text(STAND_IN_DOCKER.format(python=sys.executable, record=str(self.record)))
+        script.write_text(STAND_IN_DOCKER.format(python=sys.executable, record=str(self.record), awaited_file=AWAITED_FILE,
+                                                 seconds=WORKER_SECONDS, poll_seconds=POLL_SECONDS))
         script.chmod(EXECUTABLE_MODE)
         self.environ = {**environ, "PATH": f"{folder}{os.pathsep}{environ['PATH']}"}
 
@@ -206,7 +215,7 @@ def test_harness_web__when_started__then_the_variables_it_exports_are_every_one_
 
 
 # Runs as the suite's Python, but for the chat worker, whose environment it keeps and which it does not start. The record is
-# renamed into place, so a test that waits for it never reads half of it.
+# renamed into place, so what waits for it never reads half of it.
 KEEPS_WORKER_ENVIRONMENT = """#!{python}
 import json, os, pathlib, sys
 if "harness_control_plane.chat.worker" in sys.argv:
@@ -219,19 +228,21 @@ else:
 
 @pytest.mark.parametrize(("profiles", "folder"), [(["~/.claude", "~/.claude-work"], None), (["~/.claude-work", "~/.claude"], ".claude-work")],
                          ids=["the default profile first", "another profile first"])
-def test_harness_web__when_started__then_the_chat_worker_gets_the_first_profile_s_folder_or_no_variable_for_the_default(
+def test_harness_web__when_started__then_the_chat_worker_gets_the_variables_that_find_the_first_profile_s_login(
     tmp_path, stand_in_docker, profiles, folder
 ):
     project = script_project(tmp_path, project_file=json.dumps({**json.loads(PROJECT_FILE), "profiles": profiles}))
     record = tmp_path / "worker.json"
     give_environment(project, KEEPS_WORKER_ENVIRONMENT.format(python=sys.executable, record=str(record)))
 
-    started = run_harness_web(project, {**stand_in_docker.environ, "CLAUDE_CONFIG_DIR": "/the/launching/shell/s"})
+    launching_shell = {"CLAUDE_CONFIG_DIR": "/the/launching/shell/s", "USER": "the-launching-shell-s"}
+    started = run_harness_web(project, {**stand_in_docker.environ, **launching_shell, AWAITED_FILE: str(record)})
 
     assert started.exit_code == 0, started
-    wait_until(record.exists, WORKER_SECONDS, "the chat worker started")
+    worker_environ = json.loads(record.read_text())
     expected = None if folder is None else f"{stand_in_docker.environ['HOME']}/{folder}"
-    assert json.loads(record.read_text()).get("CLAUDE_CONFIG_DIR") == expected
+    assert worker_environ.get("CLAUDE_CONFIG_DIR") == expected
+    assert worker_environ.get("USER") == pwd.getpwuid(os.getuid()).pw_name  # without it no login is found on macOS
     assert not (project / ".harness" / "chat-claude").exists()
 
 
