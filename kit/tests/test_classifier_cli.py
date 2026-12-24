@@ -1,171 +1,146 @@
-"""The classifier command, entered by its own door with the model's answers scripted.
-
-The model call is the one thing replaced: `ask` plays what the Agent SDK really delivers, so what the command does
-with each ending, down to its exit code, stdout and stderr, is seen without a paid call. The live evals are the test
-that crosses the real boundary.
-"""
+"""The classifier command, entered by its own door with only the model call scripted: `ask` plays what the Agent SDK
+delivers. The live evals are the test that crosses the real boundary."""
 
 import io
 import json
 import os
-from collections.abc import AsyncIterator
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
-from claude_agent_sdk import ClaudeAgentOptions, Message, ResultError, ResultMessage
-from pydantic import BaseModel, ConfigDict
+from claude_agent_sdk import ResultError, ResultMessage
 
-from kit.classifier.call import RESEARCH_MAX_TURNS
-from kit.classifier.cli import EXIT_FAILED, EXIT_OK, EXIT_REFUSED, main
+from kit.classifier.__main__ import main
 from kit.tests.hook_runs import project_layout
 
-TRIAGE_NEEDS_JUDGEMENT = {"judgement_needed": True, "effort": "medium"}
-Call = list[Message | Exception]  # what one model call delivers, in order: messages are yielded, an exception is raised
+REPOSITORY_ROOT = Path(__file__).parents[2]
+WORK = {"task": "review the signature guard", "risk_zone": "none", "acceptance": "an unsigned call is refused"}
 
 
-class Ran(BaseModel):
-    model_config = ConfigDict(frozen=True)
+class Haiku:
+    """Stands in for the SDK's `query`: one answer, or a failed run's result and then its error; it keeps what the call got."""
 
-    exit_code: int
-    stdout: str
-    stderr: str
-    profiles: list[str | None]  # the CLAUDE_CONFIG_DIR each model call would inherit
-    settings: list[str | None]  # what each model call sets over the profile's own settings
-    extra_args: list[dict[str, str | None]]  # and the flags it gives the CLI beside them
+    def __init__(self, model="opus", effort="high", why="It reviews a guard.", error=None):
+        self.answer, self.error, self.calls = {"why": why, "model": model, "effort": effort}, error, []
 
-
-class ScriptedAsk:
-    """Stands in for the SDK's `query`: one script per call, in order, and a call nobody planned fails the test."""
-
-    def __init__(self, calls: list[Call]) -> None:
-        self.unplayed = list(calls)
-        self.profiles: list[str | None] = []
-        self.options: list[ClaudeAgentOptions] = []
-
-    def __call__(self, *, prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[Message]:
-        if not self.unplayed:
-            pytest.fail("the classifier made a model call the test did not script")
-        self.profiles.append(os.environ.get("CLAUDE_CONFIG_DIR"))
-        self.options.append(options)
-        return self._play(self.unplayed.pop(0))
-
-    async def _play(self, call: Call) -> AsyncIterator[Message]:
-        for event in call:
-            if isinstance(event, Exception):
-                raise event
-            yield event
+    async def __call__(self, *, prompt, options):
+        self.calls.append((os.environ.get("CLAUDE_CONFIG_DIR"), prompt, options))
+        yield ResultMessage(
+            subtype=self.error or "success", duration_ms=1, duration_api_ms=1, is_error=bool(self.error), num_turns=1,
+            session_id="scripted", structured_output=None if self.error else self.answer,
+        )
+        if self.error:
+            raise ResultError(f"error result: {self.error}", data={"subtype": self.error}, exit_code=1)
 
 
-def answered(structured_output: object) -> Call:
-    return [result("success", structured_output=structured_output)]
+@pytest.fixture
+def run(monkeypatch, capsys, tmp_path):
+    """Runs the command: its exit code, its stdout and its stderr."""
 
+    def run_command(haiku, root=tmp_path, **fields):
+        monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps({**WORK, **fields}).encode())))
+        return main(["--root", str(root)], ask=haiku), *capsys.readouterr()
 
-def ended_with(subtype: str, reason: str) -> Call:
-    """A failed run as the SDK delivers it: the error result is yielded, then `ResultError` is raised from it."""
-    error = ResultError(
-        f"Claude Code returned an error result: {reason}", data={"subtype": subtype, "errors": [reason]}, exit_code=1
-    )
-    return [result(subtype, errors=[reason], is_error=True), error]
-
-
-def result(subtype: str, is_error: bool = False, **fields: object) -> ResultMessage:
-    return ResultMessage(
-        subtype=subtype, duration_ms=1, duration_api_ms=1, is_error=is_error, num_turns=1, session_id="scripted", **fields
-    )
-
-
-def run_classifier(root: Path, zone: str, calls: list[Call]) -> Ran:
-    task = {"task": "review the signature guard", "risk_zone": zone, "acceptance": "an unsigned call is refused"}
-    stdout, stderr = io.StringIO(), io.StringIO()
-    ask = ScriptedAsk(calls)
-    exit_code = main(["--root", str(root)], io.StringIO(json.dumps(task)), stdout, stderr, ask=ask)
-    assert not ask.unplayed, "the classifier stopped before it used every scripted call"
-    return Ran(
-        exit_code=exit_code, stdout=stdout.getvalue(), stderr=stderr.getvalue(), profiles=ask.profiles,
-        settings=[options.settings for options in ask.options], extra_args=[options.extra_args for options in ask.options],
-    )
+    return run_command
 
 
 @pytest.mark.parametrize(
-    ("zone", "expected_verdict"),
-    [("security", {"model": "opus", "effort": "high"}), ("none", {"model": "haiku", "effort": "medium"})],
-    ids=["a zone with a floor", "a zone with no floor"],
-)
-def test_classifier__when_the_search_stops_at_its_turn_cap__then_the_triage_and_the_zone_floor_give_the_verdict(
-    tmp_path, zone, expected_verdict
-):
-    cut_short = ended_with("error_max_turns", f"Reached maximum number of turns ({RESEARCH_MAX_TURNS})")
-
-    ran = run_classifier(tmp_path, zone, [answered(TRIAGE_NEEDS_JUDGEMENT), cut_short])
-
-    assert ran.exit_code == EXIT_OK
-    assert json.loads(ran.stdout) == expected_verdict
-    [line] = ran.stderr.splitlines()
-    root = str(tmp_path.resolve())
-    assert root in line and "cut short" in line
-    assert str(RESEARCH_MAX_TURNS) in line.replace(root, "")  # digits in the temp folder's name must not satisfy it
-
-
-@pytest.mark.parametrize(
-    ("calls", "named_call"),
+    ("zone", "chosen", "expected"),
     [
-        ([ended_with("error_max_turns", "Reached maximum number of turns (1)")], "triage"),
-        (
-            [
-                answered(TRIAGE_NEEDS_JUDGEMENT),
-                ended_with("error_max_structured_output_retries", "Failed to provide valid structured output"),
-            ],
-            "research",
-        ),
-        ([answered(TRIAGE_NEEDS_JUDGEMENT), answered({"precedent": "answer"})], "research"),
+        ("security", ("haiku", "xhigh"), ("opus", "xhigh")),
+        ("irreversible-data", ("fable", "low"), ("fable", "high")),
+        ("hooks", ("haiku", "low"), ("haiku", "low")),
     ],
-    ids=["the triage stops at its own cap", "the CLI gives up on its structured output", "the answer lacks fields"],
 )
-def test_classifier__when_a_call_ends_without_an_answer_for_any_other_reason__then_no_verdict(
-    tmp_path, calls, named_call
-):
-    ran = run_classifier(tmp_path, "security", calls)
+def test_classifier__when_the_work_is_security_or_irreversible_data__then_it_is_never_below_opus_high(run, zone, chosen, expected):
+    exit_code, stdout, _ = run(Haiku(*chosen), risk_zone=zone)
 
-    assert ran.exit_code == EXIT_FAILED
-    assert ran.stdout == ""
-    assert f"no usable {named_call}" in ran.stderr
+    assert (exit_code, json.loads(stdout)) == (0, dict(zip(("model", "effort"), expected)))
+
+
+def test_classifier__when_the_model_answers__then_stdout_holds_the_answer_alone_and_stderr_one_line_why(run):
+    assert run(Haiku(why="It reviews a guard.\nshop/guard.py holds it.")) == (
+        0, '{"model":"opus","effort":"high"}\n', "why: It reviews a guard. shop/guard.py holds it.\n"
+    )
+
+
+def test_classifier__when_the_search_stops_at_its_turn_cap__then_the_answer_is_opus_high_and_stderr_says_so(run):
+    exit_code, stdout, stderr = run(Haiku(error="error_max_turns"))
+
+    assert (exit_code, json.loads(stdout)) == (0, {"model": "opus", "effort": "high"})
+    assert "cut short at its cap" in stderr
+
+
+@pytest.mark.parametrize(("haiku", "fault"), [(Haiku(model="opus-5"), "opus-5"), (Haiku(effort="extreme"), "extreme"), (Haiku(error="error_during_execution"), "error_during_execution")])
+def test_classifier__when_there_is_no_answer_in_the_shape__then_it_fails_and_prints_none(run, haiku, fault):
+    exit_code, stdout, stderr = run(haiku, risk_zone="security")
+
+    assert (exit_code, stdout) == (1, ""), stderr
+    assert fault in stderr
+
+
+@pytest.mark.parametrize("wrong", [{"task": " "}, {"risk_zone": "high"}, {"model": "opus"}])
+def test_classifier__when_the_input_is_out_of_shape__then_it_is_refused_naming_the_field_before_any_call(run, wrong):
+    haiku = Haiku()
+
+    exit_code, stdout, stderr = run(haiku, **wrong)
+
+    assert (exit_code, stdout, haiku.calls) == (2, "", []), stderr
+    assert next(iter(wrong)) in stderr
+
+
+def test_classifier__when_its_process_is_given_a_wrong_input__then_it_exits_2_with_nothing_on_stdout():
+    ran = subprocess.run([sys.executable, "-m", "kit.classifier"], cwd=REPOSITORY_ROOT, input="{}", capture_output=True, text=True)
+
+    assert (ran.returncode, ran.stdout) == (2, ""), ran.stderr
 
 
 @pytest.mark.parametrize(
-    ("profiles", "expected"),
-    [(["~/.claude-work", "~/.claude"], "{home}/.claude-work"), (["~/.claude", "~/.claude-work"], None), (None, "{home}/.claude-caller")],
-    ids=["another folder", "the default folder, left unnamed", "no project file, the caller's own"],
+    ("first", "expected"),
+    [("~/.claude-work", "{home}/.claude-work"), ("~/.claude", None), (None, "{home}/.claude-caller")],
+    ids=["another folder", "the default one, left unnamed", "no project file, the caller's own"],
 )
-def test_classifier__when_the_caller_is_on_another_profile__then_every_model_call_runs_on_the_projects_first(
-    tmp_path, monkeypatch, profiles, expected
-):
+def test_classifier__when_the_caller_is_on_another_profile__then_the_call_runs_on_the_projects_first(run, monkeypatch, tmp_path, first, expected):
     home, project = tmp_path / "home", tmp_path / "shop"
     # A login is filed under the profile's path as written, so a folder that is a link must be passed on unresolved.
     (home / "kept-elsewhere").mkdir(parents=True)
     (home / ".claude-work").symlink_to(home / "kept-elsewhere")
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home / ".claude-caller"))
-    if profiles:
-        project_layout(project, profiles=profiles)
-    worktree = project / "worktrees" / "signature-guard"
-    worktree.mkdir(parents=True)
-    found = {"precedent": "nothing", "findings": [], "searches": ["signature"]}
+    if first:
+        project_layout(project, profiles=[first, "~/.claude-spare"])
+    (project / "worktree").mkdir(parents=True)
+    haiku = Haiku()
 
-    ran = run_classifier(worktree, "security", [answered(TRIAGE_NEEDS_JUDGEMENT), answered(found)])
+    assert run(haiku, root=project / "worktree")[0] == 0
 
-    assert ran.exit_code == EXIT_OK, ran.stderr
-    assert ran.profiles == [expected and expected.format(home=home)] * 2
-    # On any profile: none of its memory goes to the model, and no transcript of a call is left in it.
-    assert [json.loads(settings or "{}") for settings in ran.settings] == [{"autoMemoryEnabled": False}] * 2
-    assert ran.extra_args == [{"no-session-persistence": None}] * 2
+    [(profile, _, _)] = haiku.calls
+    assert profile == (expected and expected.format(home=home))
 
 
-def test_classifier__when_the_project_file_cannot_be_read__then_refused_naming_it_before_any_model_call(tmp_path):
-    project_file = tmp_path.resolve() / ".harness" / "project.json"
-    project_file.parent.mkdir()
-    project_file.write_text("{")
+def test_classifier__when_the_model_is_called__then_it_gets_the_work_and_the_rule_and_nothing_else(run, tmp_path):
+    haiku = Haiku()
 
-    ran = run_classifier(tmp_path, "security", [])
+    run(haiku, risk_zone="guards")
 
-    assert (ran.exit_code, ran.stdout) == (EXIT_REFUSED, "")
-    assert f"{project_file}: not valid JSON" in ran.stderr
+    [(_, prompt, options)] = haiku.calls
+    assert all(part in prompt for part in (WORK["task"], WORK["acceptance"], "<risk_zone>guards</risk_zone>")), prompt
+    assert all(part in options.system_prompt for part in ("# Which model and which effort", "<example>"))
+    assert options.output_format["schema"]["required"] == ["why", "model", "effort"]
+    assert options.cwd == str(tmp_path) and options.max_turns
+    assert (options.setting_sources, options.skills, options.strict_mcp_config) == ([], [], True)
+    assert json.loads(options.settings) == {"autoMemoryEnabled": False}
+    assert options.extra_args == {"no-session-persistence": None}
+    assert options.tools == options.allowed_tools == ["Grep", "Glob", "Read"]
+
+
+def test_classifier__when_the_project_file_cannot_be_read__then_it_is_refused_before_any_call(run, tmp_path):
+    (tmp_path / ".harness").mkdir()
+    (tmp_path / ".harness" / "project.json").write_text("{")
+    haiku = Haiku()
+
+    exit_code, stdout, stderr = run(haiku)
+
+    assert (exit_code, stdout, haiku.calls) == (2, "", []), stderr
+    assert "project.json: not valid JSON" in stderr

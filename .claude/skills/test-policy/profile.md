@@ -49,7 +49,7 @@ Free tests carry no ceiling beyond the skill's: one test per rule, however many 
 ## Commands
 
 - Everything free, no model call: `uv run pytest -m "not live"`
-- Everything, including thirty paid model calls, about two and a half minutes: `uv run pytest`
+- Everything, including more than thirty paid model calls, about two and a half minutes: `uv run pytest`
 - One file: `uv run pytest <path>`
 
 A bare `uv run pytest` costs money. Say so before suggesting it.
@@ -75,5 +75,5 @@ carve-out and this paragraph says which.
 
 ## Exemplar
 
-`kit/tests/test_resolve.py` — pure decision paths no live case can reach, one behaviour per test, the
-whole value compared rather than one field.
+`kit/tests/test_classifier_cli.py` — it enters by the command, only the model call is scripted, one
+behaviour per test, and the whole answer is compared rather than one field.

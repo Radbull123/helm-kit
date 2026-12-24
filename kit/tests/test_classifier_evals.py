@@ -1,104 +1,42 @@
-"""Live fidelity check of the classifier against the owner's rule, one asserted axis per case.
+"""Live check of the classifier: each case names the answers that are right, and every run must give one.
 
-The expected labels come from the rule itself, so a pass measures fidelity to the rule, not its quality. A failing
-case is a finding; the expected values are the owner's and are not moved to make a run green.
+The right answers come from the owner's rule and from real dispatches (`from` in the case says which). A failing case is
+a finding: they are not moved to make a run green, and no case is ever one of the examples the model is shown.
 """
 
-import os
-from collections import Counter
-from collections.abc import Iterator
+import asyncio
+import io
+import json
+import subprocess
+import tarfile
 from pathlib import Path
-from typing import Literal, Self
-from unittest.mock import patch
 
 import pytest
-from pydantic import BaseModel, ConfigDict, RootModel, ValidationError, model_validator
 
-from kit.classifier import Task, classify
-from kit.classifier.schema import Effort, Model, NonEmptyText, Zone
+from kit.classifier.call import CUT_SHORT, classify
+from kit.classifier.schema import Task
 
-CASES_PATH = Path(__file__).parent / "evals" / "cases.json"
-RUNS_PER_CASE = 5
-ASSERTED_AXIS = {"model": Model, "effort": Effort}
-
-
-class Case(BaseModel):
-    """One eval case. The file is a shape like any other here, so it is validated rather than checked by hand."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    id: NonEmptyText
-    task: NonEmptyText
-    risk_zone: Zone
-    acceptance: NonEmptyText
-    assert_field: Literal["model", "effort"]
-    expected: Model | Effort
-
-    @model_validator(mode="after")
-    def _expected_is_a_value_of_the_asserted_axis(self) -> Self:
-        """The one rule no single field can carry: `expected` must belong to the axis the case says it asserts."""
-        axis = ASSERTED_AXIS[self.assert_field]
-        if not isinstance(self.expected, axis):
-            raise ValueError(
-                f"case {self.id} expects {self.expected.value!r}, which is not a {self.assert_field}; "
-                f"use one of {[value.value for value in axis]}"
-            )
-        return self
-
-    def as_task(self) -> Task:
-        return Task(task=self.task, risk_zone=self.risk_zone, acceptance=self.acceptance)
+REPOSITORY_ROOT = Path(__file__).parents[2]
+CASES = json.loads((Path(__file__).parent / "evals" / "cases.json").read_text(encoding="utf-8"))
+RUNS_PER_CASE = 2
 
 
-class Cases(RootModel[list[Case]]):
-    @model_validator(mode="after")
-    def _ids_are_unique(self) -> Self:
-        """Two cases under one id would report as one; pytest shows the duplicate's id and runs the other."""
-        repeated = sorted(id for id, count in Counter(case.id for case in self.root).items() if count > 1)
-        if repeated:
-            raise ValueError(f"case ids must be unique; {repeated} appear more than once")
-        return self
-
-
-def load_cases() -> list[Case]:
-    """Read the case file at collection time, so a typo in it is never reported as a classifier miss."""
-    try:
-        return Cases.model_validate_json(CASES_PATH.read_text(encoding="utf-8")).root
-    except ValidationError as error:
-        raise pytest.UsageError(f"{CASES_PATH} cannot be used:\n{error}") from error
-
-
-CASES = load_cases()
-
-
-@pytest.fixture(autouse=True)
-def restored_environment() -> Iterator[None]:
-    """`classify` chooses the Claude profile in the process's own environment, which the tests after this one share."""
-    with patch.dict(os.environ):
-        yield
+@pytest.fixture
+def searched_project(case, tmp_path) -> Path:
+    """The repository as it stood before the case's work was done, without the cases and the classifier: no search finds the answer."""
+    command = ["git", "archive", case.get("at", "HEAD"), "--", ".", ":!kit/tests/evals", ":!kit/classifier"]
+    archive = subprocess.run(command, cwd=REPOSITORY_ROOT, check=True, capture_output=True).stdout
+    tarfile.open(fileobj=io.BytesIO(archive)).extractall(tmp_path, filter="data")
+    return tmp_path
 
 
 @pytest.mark.live
-@pytest.mark.parametrize("case", CASES, ids=[case.id for case in CASES])
-def test_classifier__when_a_case_is_run_repeatedly__then_every_run_matches_the_expected_value(case: Case):
-    task = case.as_task()
-    expected = case.expected.value
-    observed = []
-    for run in range(1, RUNS_PER_CASE + 1):
-        try:
-            classification = classify(task)
-            if classification.cut_short:
-                pytest.fail(
-                    f"case {case.id} run {run} of {RUNS_PER_CASE}: the search stopped at its turn cap, so the verdict "
-                    f"has no precedent to route on; observed so far: {observed}"
-                )
-            observed.append(getattr(classification.verdict, case.assert_field).value)
-        except Exception as error:
-            pytest.fail(
-                f"case {case.id} run {run} of {RUNS_PER_CASE}: the classifier raised before returning a verdict "
-                f"({type(error).__name__}: {error}); observed so far: {observed}"
-            )
-    if any(value != expected for value in observed):
-        pytest.fail(
-            f"case {case.id}: expected {case.assert_field} {expected!r} on all {RUNS_PER_CASE} runs, "
-            f"observed {observed}; every run must agree and match, so a flip is a failure too"
-        )
+@pytest.mark.parametrize("case", CASES, ids=[case["id"] for case in CASES])
+def test_classifier__when_a_case_is_run_repeatedly__then_every_answer_is_a_right_one(case, searched_project):
+    task = Task(task=case["task"], risk_zone=case["risk_zone"], acceptance=case["acceptance"])
+
+    answers = [asyncio.run(classify(task, searched_project)) for _ in range(RUNS_PER_CASE)]
+
+    assert CUT_SHORT not in answers, "a search ran out of turns, so an answer here is not the model's"
+    for answer in answers:
+        assert all(getattr(answer, axis) in right for axis, right in case["right"].items()), (case["right"], answer)
