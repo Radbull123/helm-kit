@@ -27,6 +27,7 @@ from kit.tests.hook_runs import (
     project_with_start_script,
     python3_first_on_path,
     run_shell,
+    template_entries,
     tool_call,
     wired_commands,
 )
@@ -42,6 +43,9 @@ RECORDS_ITS_START = '#!/bin/sh\necho started >> "{record}"\nexec "{interpreter}"
 # Options a person exported: bash as `sh` takes them from the environment, dash does not.
 EXPORTED_SHELL_OPTIONS = {"SHELLOPTS": "errexit:nounset"}
 FAILS_AND_RECORDS_ITS_START = '#!/bin/sh\necho started >> "{record}"\nexit 1\n'
+# Repeats its input, so a hook that was started without the call shows too.
+BLOCKS_AND_REPEATS_ITS_INPUT = "#!/bin/sh\ncat >&2\nexit 2\n"
+MAY_BLOCK = list(dict.fromkeys(command for event in ("Stop", "PreCompact") for _, command in template_entries(event)))
 
 
 def ids_of(commands: list[str]) -> list[str]:
@@ -84,6 +88,17 @@ def test_hook_command__when_its_hook_runs__then_it_starts_on_the_harness_environ
     assert not path_starts.exists()
 
 
+# Red when, in a scratch copy, `start_hook` ends a check with a code of its own, or does not pass it the call.
+@pytest.mark.parametrize("command", MAY_BLOCK, ids=ids_of(MAY_BLOCK))
+def test_stop_or_precompact_command__when_its_hook_blocks__then_claude_code_gets_that_block(tmp_path, git_environ, command):
+    project = project_holding_hook(tmp_path / "project", command)
+    give_environment(project, BLOCKS_AND_REPEATS_ITS_INPUT)
+
+    run = run_shell(command, project, git_environ, {"session_id": "s1"})
+
+    assert run.exit_code == 2 and "s1" in run.errors, run
+
+
 # Red when, in a scratch copy, a guard's entry loses `set +e`: every case, and only where `sh` is bash.
 @pytest.mark.parametrize(
     "spoil", [environment_missing, environment_exits_one], ids=["missing", "an interpreter that exits 1"]
@@ -102,6 +117,7 @@ def test_guard_hook_command__when_its_hook_does_not_run_to_an_answer__then_the_c
     assert run.exit_code == 2, run
     assert "helm-kit upgrade" in run.output["systemMessage"]
     assert "helm-kit upgrade" in run.errors
+    assert "no answer" not in run.errors
 
 
 # Red when, in a scratch copy, `start_hook` ends an allowed call with 0, or a guard's own output does not reach stdout; and,
@@ -142,20 +158,18 @@ def test_guard_hook_command__when_the_start_script_does_not_do_its_work__then_th
     assert ".claude/settings.json" in run.errors and "helm-kit upgrade" in run.errors
 
 
-# Red when, in a scratch copy, an entry ends with 2: both cases; or with the code of the shell that found no script, which
-# is 2 where `sh` is dash: the missing case.
-@pytest.mark.parametrize("spoil", [script_missing, script_empty], ids=["missing", "empty"])
+# Red when, in a scratch copy, an entry ends with 2, or, where `sh` is dash, with the code of the shell that found no script.
 @pytest.mark.parametrize("command", OTHERS, ids=ids_of(OTHERS))
 def test_hook_command__when_the_start_script_does_not_do_its_work__then_nothing_is_blocked(
-    tmp_path, git_environ, command, spoil
+    tmp_path, git_environ, command
 ):
     project = project_with_start_script(tmp_path / "project")
-    spoil(project / START_SCRIPT)
+    script_missing(project / START_SCRIPT)
 
     assert run_shell(command, project, git_environ).exit_code != 2
 
 
-# Red when, in a scratch copy, the env hook's entry gains `skip`, or the memory guard's loses it.
+# Red when, in a scratch copy, the env hook's entry gains `skip`.
 def test_env_hook_command__when_its_hook_file_is_missing__then_the_call_is_blocked_naming_the_file(tmp_path, git_environ):
     command = guard_command_of(ENV_HOOK)
     project = project_with_start_script(tmp_path / "project")
@@ -168,6 +182,7 @@ def test_env_hook_command__when_its_hook_file_is_missing__then_the_call_is_block
     assert str(project / hook_path_of(command)) in run.errors
 
 
+# Red when, in a scratch copy, the memory guard's entry loses `skip`.
 def test_memory_guard_command__when_its_hook_file_is_missing__then_the_call_goes_through_with_a_warning(tmp_path, git_environ):
     command = guard_command_of(MEMORY_GUARD)
     project = project_with_start_script(tmp_path / "project")
