@@ -7,34 +7,35 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from harness_core.memory.commit_message import CHANNEL_TRAILER_KEY, PANE_CHANNEL, REC_TAG_TRAILER_KEY, compose_commit_message, job_trailer
 from harness_core.memory.models import FileChange
 from harness_core.text import one_line
 
-PROVENANCES = ("user-confirmed", "observed", "hypothesis")
-DEFAULT_PROVENANCE = "observed"
-SCOPES = ("module", "cross-module", "global")
-CATEGORIES = ("domain", "architecture", "api-contract", "data", "security", "money", "process", "product", "priority", "risk-accepted")
-DESKS = ("owner", "architecture", "product")
-PRIORITIES = ("P0", "P1", "P2", "P3")
-QUESTION_KINDS = ("info", "decision", "authorization")
-QUESTION_DESTINATIONS = ("architecture", "product")
-QUESTION_STATUSES = ("open", "partial", "answered")
-OPEN_QUESTION_STATUSES = ("open", "partial")
-DECISION_STATUSES = ("pending-review", "active", "superseded", "revoked")
-LIVE_DECISION_STATUSES = ("pending-review", "active")
-ESCALATION_STATUSES = ("open", "closed")
-OPEN_ESCALATION_STATUS = "open"
-ACTION_STATUSES = ("requested", "succeeded", "failed", "uncertain")
-SETTLED_ACTION_STATUSES = ("succeeded", "failed")
+# Literals, not enums: a value is compared, stored and printed as the plain text a file holds, and get_args is the tuple a refusal prints.
+Provenance = Literal["user-confirmed", "observed", "hypothesis"]
+DEFAULT_PROVENANCE: Provenance = "observed"
+Scope = Literal["module", "cross-module", "global"]
+Category = Literal["domain", "architecture", "api-contract", "data", "security", "money", "process", "product", "priority", "risk-accepted"]
+Desk = Literal["owner", "architecture", "product"]
+Priority = Literal["P0", "P1", "P2", "P3"]
+QuestionKind = Literal["info", "decision", "authorization"]
+QuestionDestination = Literal["architecture", "product"]
+QuestionStatus = Literal["open", "partial", "answered"]
+OPEN_QUESTION_STATUSES: tuple[QuestionStatus, ...] = ("open", "partial")
+DecisionStatus = Literal["pending-review", "active", "superseded", "revoked"]
+LIVE_DECISION_STATUSES: tuple[DecisionStatus, ...] = ("pending-review", "active")
+EscalationStatus = Literal["open", "closed"]
+OPEN_ESCALATION_STATUS: EscalationStatus = "open"
+ActionStatus = Literal["requested", "succeeded", "failed", "uncertain"]
+SETTLED_ACTION_STATUSES: tuple[ActionStatus, ...] = ("succeeded", "failed")
 NEW_FEATURE_STATUS = "pending"
-EVIDENCE_RESULTS = ("pass", "fail", "inconclusive")
-CORRECTION_CHANGES = ("superseded", "revoked")
+EvidenceResult = Literal["pass", "fail", "inconclusive"]
+CorrectionChange = Literal["superseded", "revoked"]
 HELD_STATUS = "held"
 PANE_RECORDER = "control-pane"
-AUTHORIZATION_KIND = "authorization"
+AUTHORIZATION_KIND: QuestionKind = "authorization"
 OWNER_ONLY_TAG = "owner-only"
 TASTE_TAG = "taste"
 LEAD_ANSWER_FIELD = "lead_answer"

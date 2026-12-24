@@ -18,8 +18,6 @@ CLAIM_SPAN_PATTERN = re.compile(rf"(?<![A-Za-z])K-([0-9]+)(?:({CLAIM_RANGE_SEPAR
 # The claim list opens a parenthesis and ends at its close or at a "; note".
 CLAIM_LIST_PATTERN = re.compile(rf"\(({CLAIM_SPAN}(?:, {CLAIM_SPAN})*)(?=[);])")
 CLAIM_RANGE_LINE_PATTERN = re.compile(r"\((K-[0-9]+) to K-([0-9]+)\)")
-FIRST_SECTION_PATTERN = re.compile(r"^## ", re.MULTILINE)
-DEFAULT_CLAIM_RANGE_SEPARATOR = "–"
 SHORTEST_LISTED_CLAIM_RANGE = 3
 DOMAIN_INDEX_HOLDS_CELL = 2
 
@@ -39,7 +37,7 @@ def row_claim_numbers(holds: str) -> set[int]:
 
 def index_scope_end(index_text: str) -> int:
     """Where the scope paragraph, which holds the claim range line, ends: at the first section heading."""
-    first_section = FIRST_SECTION_PATTERN.search(index_text)
+    first_section = re.search(r"^## ", index_text, re.MULTILINE)
     return first_section.start() if first_section else len(index_text)
 
 
@@ -78,7 +76,7 @@ def index_with_claim(index_text: str, topic: str, claim_id: str) -> str | None:
     claim_lists = list(CLAIM_LIST_PATTERN.finditer(holds))
     if claim_lists:
         claim_list = claim_lists[-1]
-        separator = next((match.group(2) for match in CLAIM_SPAN_PATTERN.finditer(claim_list.group(1)) if match.group(2)), DEFAULT_CLAIM_RANGE_SEPARATOR)
+        separator = next((match.group(2) for match in CLAIM_SPAN_PATTERN.finditer(claim_list.group(1)) if match.group(2)), "–")
         rendered = render_claim_list(listed_claim_numbers(claim_list.group(1)) | {record_number(claim_id)}, separator)
         holds = f"{holds[: claim_list.start(1)]}{rendered}{holds[claim_list.end(1) :]}"
     else:

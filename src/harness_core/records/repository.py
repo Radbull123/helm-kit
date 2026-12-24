@@ -10,7 +10,7 @@ from contextlib import nullcontext
 from pathlib import Path
 
 from harness_core.memory.frontmatter import render_record
-from harness_core.memory.git import memory_repo_root, run_git
+from harness_core.memory.git import memory_repo_root, run_git, text_in_head
 from harness_core.memory.models import FileChange, GitFailure, GitNotFound, RecordFile
 from harness_core.memory.repository import (
     MIGRATION_STANDARD_VERSION,
@@ -38,7 +38,7 @@ def roadmap_changes_by_hand(memory: Memory, roadmap_path: Path) -> list[str]:
     """The iterations, features and top-level fields an uncommitted edit changed against HEAD; the whole file when HEAD has none to compare."""
     try:
         repo_root = memory_repo_root(memory.root)
-        committed = json.loads(run_git(repo_root, "show", f"HEAD:{roadmap_path.resolve().relative_to(repo_root)}"))
+        committed = json.loads(text_in_head(repo_root, roadmap_path))
         current = json.loads(roadmap_path.read_text())
     except (GitFailure, GitNotFound, ValueError):
         return ["the whole file"]
