@@ -7,7 +7,7 @@ import re
 import textwrap
 from datetime import UTC, datetime
 
-from pydantic import BaseModel, ConfigDict
+from harness_core.models import FrozenModel
 
 BOTTOM_LINE_MAX_CHARACTERS = 300
 BOTTOM_LINE_MAX_SENTENCES = 3
@@ -21,10 +21,8 @@ END_MARKS = (".", "!", "?")
 UNESCAPED_PIPE_PATTERN = re.compile(r"(?<!\\)\|")
 
 
-class ShortTextRule(BaseModel):
+class ShortTextRule(FrozenModel):
     """The limits of one kind of short text, and the flag and words its refusal uses."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     flag: str
     max_characters: int

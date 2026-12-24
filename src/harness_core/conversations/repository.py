@@ -134,7 +134,8 @@ def with_entry(memory: Memory, record_id: str, entry: Entry) -> PlannedLine:
         on_disk = disk_text(path)
         repo_root = memory_repo_root(memory.root)
         committed = text_in_head(repo_root, path) if path in record_files_in_head(memory, repo_root, record_id) else ""
-    return PlannedLine(FileChange(path=path, text=f"{committed}{json.dumps(entry.model_dump(), ensure_ascii=False)}\n"), on_disk)
+    change = FileChange(path=path, text=f"{committed}{json.dumps(entry.model_dump(), ensure_ascii=False)}\n")
+    return PlannedLine(change=change, on_disk=on_disk)
 
 
 def status_history(memory: Memory, record_id: str, from_status: str, to_status: str | None) -> list[PlannedLine]:
@@ -164,7 +165,7 @@ def conversation_state(memory: Memory, repo_root: Path, record: RecordFile, reco
     in_repo = conversation_folder_in_repo(memory, repo_root, record_id)
     changed = (folder / Path(path).relative_to(in_repo) for path in uncommitted_paths(repo_root, str(in_repo), every_untracked_file=True))
     leftovers = [file for file in changed if memory.relative(file) not in residuals and THREAD_FILE_NAME not in file.name]
-    return ConversationState(leftovers, own_lines, residuals)
+    return ConversationState(files=leftovers, own_lines=own_lines, residuals=residuals)
 
 
 def turn_is_in_head(memory: Memory, repo_root: Path, record_id: str, turn_id: str) -> bool:

@@ -64,20 +64,20 @@ PER_WRITE_FIELDS = ("recorded_at", "recorded_by", "provenance", "why", "meeting"
 ENVELOPE_FIELDS = ("id", "recorded_at", "recorded_by", "provenance", "why", "source", "meeting", "supersedes", "legacy_ids")
 RECORD_SCHEMAS = {
     "decision": RecordSchema(
-        ("question", "modules", "scope", "category", "desk", "decided_by", "status", "precedents", "supersedes", "superseded_by", "criteria", "tags", "revisit_when"),
-        {"scope": get_args(Scope), "category": get_args(Category), "desk": get_args(Desk), "status": get_args(DecisionStatus)},
+        fields=("question", "modules", "scope", "category", "desk", "decided_by", "status", "precedents", "supersedes", "superseded_by", "criteria", "tags", "revisit_when"),
+        allowed={"scope": get_args(Scope), "category": get_args(Category), "desk": get_args(Desk), "status": get_args(DecisionStatus)},
     ),
     "question": RecordSchema(
-        ("from", "to", "module", "scope", "category", "tags", "kind", "priority", "blocking", "feature", "status"),
-        {"to": get_args(QuestionDestination), "scope": get_args(Scope), "category": get_args(Category), "kind": get_args(QuestionKind), "priority": get_args(Priority), "status": get_args(QuestionStatus)},
+        fields=("from", "to", "module", "scope", "category", "tags", "kind", "priority", "blocking", "feature", "status"),
+        allowed={"to": get_args(QuestionDestination), "scope": get_args(Scope), "category": get_args(Category), "kind": get_args(QuestionKind), "priority": get_args(Priority), "status": get_args(QuestionStatus)},
     ),
-    "escalation": RecordSchema(("question", "desk", "modules", "blocking", "reason", "status", "decision"), {"desk": get_args(Desk), "status": get_args(EscalationStatus)}),
-    "evidence": RecordSchema(("criterion", "feature", "checker", "artifact_rev", "result", "ref", "checked_at"), {"result": get_args(EvidenceResult)}),
-    "action": RecordSchema(("kind", "target", "status", "receipt", "outcome_of"), {"status": get_args(ActionStatus)}),
-    "answered": RecordSchema(("question", "decision", "status", "answered_by", "answered_at"), has_id=False),
-    "corrected": RecordSchema(("question", "decision", "replaces", "change", "answered_by", "answered_at"), {"change": get_args(CorrectionChange)}, has_id=False),
-    "escalated": RecordSchema(("question", "escalation", "status", "answered_by", "answered_at"), has_id=False),
-    HELD_STATUS: RecordSchema(("question", "decision", "status", "answered_by", "answered_at"), {"status": (HELD_STATUS,)}, has_id=False),
+    "escalation": RecordSchema(fields=("question", "desk", "modules", "blocking", "reason", "status", "decision"), allowed={"desk": get_args(Desk), "status": get_args(EscalationStatus)}),
+    "evidence": RecordSchema(fields=("criterion", "feature", "checker", "artifact_rev", "result", "ref", "checked_at"), allowed={"result": get_args(EvidenceResult)}),
+    "action": RecordSchema(fields=("kind", "target", "status", "receipt", "outcome_of"), allowed={"status": get_args(ActionStatus)}),
+    "answered": RecordSchema(fields=("question", "decision", "status", "answered_by", "answered_at"), has_id=False),
+    "corrected": RecordSchema(fields=("question", "decision", "replaces", "change", "answered_by", "answered_at"), allowed={"change": get_args(CorrectionChange)}, has_id=False),
+    "escalated": RecordSchema(fields=("question", "escalation", "status", "answered_by", "answered_at"), has_id=False),
+    HELD_STATUS: RecordSchema(fields=("question", "decision", "status", "answered_by", "answered_at"), allowed={"status": (HELD_STATUS,)}, has_id=False),
 }
 REQUIRED_VALUES = {
     "decision": ("modules", "desk", "decided_by", "status"),
@@ -256,4 +256,4 @@ def unmarked_option(text: str) -> str:
 def labelled_option(text: str) -> LabelledOption:
     unmarked = unmarked_option(text)
     label = OPTION_LABEL.match(unmarked)
-    return LabelledOption(label.group(1), unmarked[label.end():]) if label else LabelledOption(None, unmarked)
+    return LabelledOption(letter=label.group(1), words=unmarked[label.end():]) if label else LabelledOption(letter=None, words=unmarked)
