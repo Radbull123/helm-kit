@@ -49,9 +49,10 @@ def test_search_process__when_passages_hold_some_of_the_words__then_each_kind_li
     progress = (
         "# billing\n\n## 2026-01-05 · Lead\n- Rounding of an invoice.\n\n## 2026-01-06 (late) · Lead\n- Done. The ledger took the invoice.\n- One invoice.\n"
         "- An invoice went out. The ledger is closed.\n- The invoice is paid; the ledger is closed.\n"
+        "\n## 2026-01-06 · Lead\n- An invoice joined the ledger.\n"
     )
     evidence = {
-        **evidence_file(1, "2026-01-07", "Invoice currency rounding goes to the ledger"),
+        **evidence_file(1, "2026-01-07", "Invoice currency rounding goes to the ledger", bottom_line="Invoice currency rounding goes to the ledger"),
         **evidence_file(2, "2026-01-08", "Invoice dates", bottom_line="The ledger is settled."),
         **evidence_file(3, "2026-01-08", "Invoice currency", ref="the rounding sheet"),
     }
@@ -65,21 +66,21 @@ def test_search_process__when_passages_hold_some_of_the_words__then_each_kind_li
     finished = run_writing_nothing(project, git_environ, ["search", "--process", *QUERY])
 
     assert found_places(finished.stdout) == [
-        f"- (2/4) modules/{MODULE}/progress.md:7", f"- (2/4) modules/{MODULE}/progress.md:4",
+        f"- (2/4) modules/{MODULE}/progress.md:13", f"- (2/4) modules/{MODULE}/progress.md:7", f"- (2/4) modules/{MODULE}/progress.md:4",
         f"- (4/4) modules/{MODULE}/evidence/EV-{MODULE}-0001.md", f"- (3/4) modules/{MODULE}/evidence/EV-{MODULE}-0003.md",
         f"- (2/4) modules/{MODULE}/evidence/EV-{MODULE}-0002.md",
         "- (3/4) tmp/billing-lead/HANDOFF-billing-lead-2026-01-09.md:3",
         "- (3/4) tmp/billing-lead/HANDOFF-billing-lead-2026-01-03.md:2",
     ], finished
-    assert "-0001.md · 2026-01-07 · pass · AC-BIL-1 · Invoice currency rounding goes to the ledger\n" in finished.stdout
+    assert "-0001.md · 2026-01-07 · pass · Invoice currency rounding goes to the ledger · AC-BIL-1\n" in finished.stdout
     assert "-2026-01-09.md:3 · 2026-01-09 · Currency rounding of an invoiced sum.\n" in finished.stdout
 
 
 def test_search_process__when_more_than_five_of_a_kind_match__then_it_shows_five_and_says_how_many_there_are(tmp_path: Path, git_environ: dict[str, str]) -> None:
-    six = {path: text for number in range(1, 7) for path, text in evidence_file(number, f"2026-01-0{number}", "Invoice rounding" + " again" * 60).items()}
+    six = {path: text for number in range(1, 7) for path, text in evidence_file(number, f"2026-01-0{number}", "Rounding" + " again" * 60, feature="BIL-001").items()}
     project = harness_project(tmp_path, git_environ, memory_files(six))
 
-    finished = run_writing_nothing(project, git_environ, ["search", "--process", "invoice", "rounding"])
+    finished = run_writing_nothing(project, git_environ, ["search", "--process", "BIL-001", "rounding"])
 
     assert found_places(finished.stdout) == [f"- (2/2) modules/{MODULE}/evidence/EV-{MODULE}-000{number}.md" for number in (6, 5, 4, 3, 2)], finished
     assert "Evidence records (6;" in finished.stdout
@@ -88,7 +89,8 @@ def test_search_process__when_more_than_five_of_a_kind_match__then_it_shows_five
 
 def test_search_process__when_a_module_is_named__then_it_shows_that_modules_records_alone(tmp_path: Path, git_environ: dict[str, str]) -> None:
     progress = {f"modules/{module}/progress.md": "## 2026-01-05 · Lead\n- Rounding of an invoice.\n" for module in (MODULE, OTHER_MODULE)}
-    project = harness_project(tmp_path, git_environ, memory_files(progress))
+    others_evidence = {path.replace(MODULE, OTHER_MODULE): text.replace(MODULE, OTHER_MODULE) for path, text in evidence_file(1, "2026-01-05", "Invoice rounding").items()}
+    project = harness_project(tmp_path, git_environ, memory_files({**progress, **others_evidence}))
     (project / "tmp").mkdir()
     (project / "tmp" / "HANDOFF-ops-2026-01-09.md").write_text("Rounding of an invoice.\n")
 

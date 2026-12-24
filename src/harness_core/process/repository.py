@@ -27,8 +27,8 @@ def sentence_passages(path: Path, root: Path, module: str = "") -> Iterator[Pass
 
 def evidence_passages(memory: Memory, module: str) -> Iterator[Passage]:
     for evidence in memory.module_records(module, "evidence"):
-        said = [str(evidence.fields.get(name) or "") for name in ("result", "bottom_line", "criterion", "why", "ref")]
-        yield Passage(module=module, place=memory.relative(evidence.path), written=str(evidence.fields.get("recorded_at") or ""), text=" · ".join(filter(None, said)))
+        said = [str(evidence.fields.get(name) or "") for name in ("result", "bottom_line", "criterion", "why", "ref", "feature")]
+        yield Passage(module=module, place=memory.relative(evidence.path), written=str(evidence.fields.get("recorded_at") or ""), text=" · ".join(dict.fromkeys(filter(None, said))))
 
 
 def process_passages(memory: Memory, project_root: Path, module: str | None) -> dict[str, list[Passage]]:
@@ -42,4 +42,4 @@ def process_passages(memory: Memory, project_root: Path, module: str | None) -> 
         "Evidence records": [passage for name in modules for passage in evidence_passages(memory, name)],
         "Handoffs": [passage for path in handoffs for passage in sentence_passages(path, project_root)],
     }
-    return {heading: sorted(passages, key=lambda passage: passage.written, reverse=True) for heading, passages in found.items()}
+    return {heading: sorted(reversed(passages), key=lambda passage: passage.written, reverse=True) for heading, passages in found.items()}

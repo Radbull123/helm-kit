@@ -3620,7 +3620,7 @@ SEARCH_SHARE = re.compile(r"^- \((\d+)/(\d+)\) ")
 
 
 def search_line_share(line: str) -> float:
-    """The share of the searched terms a `search --any` line holds, read from its prefix; a line without one sorts last."""
+    """The share of the searched terms a `search --any` or `--process` line holds, read from its prefix; a line without one sorts last."""
     share = SEARCH_SHARE.match(line)
     return int(share.group(1)) / int(share.group(2)) if share else 0.0
 
