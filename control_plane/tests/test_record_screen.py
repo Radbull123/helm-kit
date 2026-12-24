@@ -35,6 +35,7 @@ def test_record_screen__when_opened_at_a_record_s_address__then_vue_draws_it_fro
     expect(page.locator(f'a[href="{PR_BASE}12"]').first).to_have_text("#12")
     expect(page.locator("table tr", has_text="Q-billing-9001")).to_contain_text("How are invoices numbered?")
     expect(app).not_to_contain_text("claude-code")
+    page.get_by_text("Details · full text, ids and sources").click()
     page.locator('table a[href="/questions/Q-billing-9001"]').click()
     expect(page).to_have_url(f"{origin}/questions/Q-billing-9001")
     # The decision's related row carries this title too, so only the question screen's own heading proves it was drawn.

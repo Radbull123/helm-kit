@@ -21,7 +21,7 @@ ESCALATIONS = 3  # Q-billing-9001, E-9003 and Q-billing-9011
 OWNER_QUESTIONS = 9
 TYPE_CHIPS = 7  # All, and each of the six reasons, every one counting a record
 ROWS = "a[id^='r-']"
-ASKED = "What you are asked"
+DECIDE = "What you decide · team's pick"
 
 
 def test_waiting_screen__when_opened_at_its_address__then_vue_draws_it_from_the_list_the_server_filtered(
@@ -44,15 +44,19 @@ def test_waiting_screen__when_opened_at_its_address__then_vue_draws_it_from_the_
     assert any("/api/waiting?" in url and "reason=escalation" in url for url in asked), asked
 
     page.locator("#r-Q-billing-9001").click()
-    ask = page.get_by_role("region", name=ASKED)
+    ask = page.get_by_role("region", name=DECIDE)
     expect(ask).to_contain_text(ESCALATED_OPTIONS, timeout=WAIT_MS)
     expect(ask).to_contain_text(ESCALATED_RECOMMENDATION)
+    expect(ask).to_contain_text("This question is escalated as E-")
     page.get_by_role("link", name="↓ Next").click()
     expect(page).to_have_url(re.compile(r"[?&]open=E-9003(&|$)"), timeout=WAIT_MS)
 
     page.goto(f"{origin}/waiting?open=Q-billing-9005")
     expect(ask).to_contain_text(TEAM_OPTIONS, timeout=WAIT_MS)
     expect(ask).not_to_contain_text(STRAY_OPTIONS)
+
+    page.goto(f"{origin}/waiting?open=Q-shipping-9003")
+    expect(page.locator("details", has_text="Held answer D-L-9002")).to_contain_text("Ship on Mondays.", timeout=WAIT_MS)
 
     page.goto(f"{origin}/waiting?module=nothing")
     expect(page).to_have_url(f"{origin}/waiting", timeout=WAIT_MS)

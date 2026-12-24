@@ -73,9 +73,9 @@ test('recordChecklist__when_a_task_page_opens__then_each_row_shows_its_item_stat
 
 test('recordChecklist__when_an_item_has_older_evidence__then_it_sits_in_a_closed_fold_in_the_server_order_with_revision_and_result', async () => {
   const page = await openPage(`/tasks/${TASK_ID}`);
-  const fold = await vi.waitFor(() => page.get('details'));
+  const fold = await vi.waitFor(() => page.get('td details'));
 
-  expect([page.findAll('details').length, fold.attributes('open'), fold.get('summary').text(), fold.findAll('li').map((entry) => entry.text())])
+  expect([page.findAll('td details').length, fold.attributes('open'), fold.get('summary').text(), fold.findAll('li').map((entry) => entry.text())])
     .toEqual([1, undefined, '2 older', [`EV-billing-9706 ${OLD_REV} fail`, `EV-billing-9705 ${OLDER_REV} pass`]]);
 });
 

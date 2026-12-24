@@ -169,10 +169,11 @@ def test_whose_turns__when_nobody_has_spoken__then_the_state_decides(tmp_path, g
 
 def test_waiting_turns__when_no_id_is_given__then_it_names_what_asking_for_every_id_names(tmp_path, git_environ):
     asking = [thread(record_id, said(1, SESSIONS, "question")) for record_id in ("EV-billing-0001", "A-billing-0001")]  # it may stand on any record
-    unopened = {f"modules/{MODULE}/actions/A-billing-0002.md": BROKEN_FILE}  # an action that has no thread
+    unopened = {f"modules/{MODULE}/actions/A-billing-0002.md": BROKEN_FILE, f"modules/{MODULE}/evidence/EV-billing-0002.md": BROKEN_FILE}  # they have no thread
     memory = memory_with(tmp_path, git_environ, *STATE_FILES, *asking, unopened, {"modules/ops/roadmap.json": "{"})
     every_id = [*(row.record_id for row in STATE_ROWS.values()), "modules/ops/roadmap.json"]
-    (memory.root / thread_path("A-billing-0001")).unlink()  # `HEAD` alone says which actions have a thread, as it alone gives the lines
+    for record_id in ("EV-billing-0001", "A-billing-0001"):
+        (memory.root / thread_path(record_id)).unlink()  # `HEAD` alone says which of them have a thread, as it alone gives the lines
 
     waiting = waiting_turns(memory)
 
@@ -254,7 +255,7 @@ def test_whose_turns__when_one_record_cannot_be_read__then_it_names_the_problem_
         question(2, tags=["owner"]), question(3, lead_answer="D-CTO-0001"), thread("Q-billing-0003", OWNER_COMMENTED), {"decisions/D-CTO-0001.md": BROKEN_FILE},
         question(4, lead_answer="D-CTO-0099"), {"inbox/helm/Q-billing-0005.md": BROKEN_FILE}, decision("D-T-0001", "paused"),
         question(6, tags=["owner"]), thread("Q-billing-0006", OWNER_COMMENTED), {"modules/ops/roadmap.json": "{"},
-        {"inbox/helm/Q-billing-0007.md": record("Q-billing-0070", "open", tags=["owner"])}, {f"modules/{MODULE}/evidence/EV-billing-0001.md": record("EV-billing-0001")},
+        {"inbox/helm/Q-billing-0007.md": record("Q-billing-0070", "open", tags=["owner"])}, {f"modules/{MODULE}/evidence/EV-billing-0001.md": record("EV-billing-0001")}, thread("EV-billing-0001", OWNER_COMMENTED),
         {f"modules/{MODULE}/actions/A-billing-0001.md": BROKEN_FILE}, thread("A-billing-0001", OWNER_COMMENTED),
         {"modules/notes/roadmap.json": '{"features": ["NOT-001"]}', "modules/sales/roadmap.json": '{"features": [{"id": "SAL-001", "proposed_acceptance": "AC-SAL-1"}]}'},
         question(8, tags=["owner"]), {f"outbox/{MODULE}/Q-billing-0008.answered.md": BROKEN_FILE},

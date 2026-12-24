@@ -9,7 +9,7 @@ from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict
 
-from harness_core.memory.models import FileChange, PaneStep
+from harness_core.memory.models import FileChange, PaneCommit, PaneStep, RecordFile
 
 COMMENT_KIND = PaneStep.COMMENT.value
 CHAT_KIND = "chat"
@@ -51,10 +51,41 @@ class Entry(ThreadModel):
     text: str
 
 
-class ShownEntry(Entry):
-    """An entry as a page gives it, with the memory path of the file that holds it."""
+class ShownAuthor(Author):
+    """`agent` says whether an agent's session wrote the words. It is worked out at each read and stands in no line, so one that a line
+    claims is not believed, and neither is a label. Where the source cannot tell, it is true."""
 
+    agent: bool
+
+
+class PickedOption(ThreadModel):
+    """The lettered option an answer chose, and that option's own words."""
+
+    letter: str
+    text: str
+
+
+class ShownEntry(Entry):
+    """An entry as a page gives it: `source` is the memory path of the file that holds its words, or `commit <sha>` when only a commit
+    says it. The other fields are None where the kind has none."""
+
+    author: ShownAuthor
     source: str
+    picked: PickedOption | None = None
+    decision: str | None = None  # what an answer wrote, or what replaced a rejected or narrowed decision
+    verdict: Literal["confirm", "reject", "clarify"] | None = None
+    before: str | None = None
+    after: str | None = None
+
+
+class Version(BaseModel):
+    """A record as one commit left it, None when that cannot be read, and the state it was in before."""
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    commit: PaneCommit
+    record: RecordFile | None
+    before: str | None
 
 
 class Turn(ThreadModel):

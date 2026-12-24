@@ -29,6 +29,7 @@ ESCALATION_STATUSES = ("open", "closed")
 OPEN_ESCALATION_STATUS = "open"
 ACTION_STATUSES = ("requested", "succeeded", "failed", "uncertain")
 SETTLED_ACTION_STATUSES = ("succeeded", "failed")
+NEW_FEATURE_STATUS = "pending"
 EVIDENCE_RESULTS = ("pass", "fail", "inconclusive")
 CORRECTION_CHANGES = ("superseded", "revoked")
 HELD_STATUS = "held"

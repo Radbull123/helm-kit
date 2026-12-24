@@ -1,5 +1,5 @@
 // The record page as a screen mounts it: where the state badge appears, a settled action also names and links the action that settled it;
-// a record's brief shows in its own block, apart from the record's sections; its bottom line shows once, under the title.
+// its bottom line shows once, under the state; everything else it holds is in a closed Details, the brief in a block of its own.
 import { mount } from '@vue/test-utils';
 import { expect, test } from 'vitest';
 import { createMemoryHistory } from 'vue-router';
@@ -57,17 +57,17 @@ test.each<[string, RecordReply, readonly string[] | null, string | null]>([
 const NAMED_DECISION = { kind: 'decision', id: 'D-billing-9105' } as const;
 const BOTTOM_LINE = `Number invoices per year, as ${NAMED_DECISION.id} says; the count restarts each January.`;
 
-test('recordPanel__when_the_record_has_a_bottom_line__then_it_shows_once_in_a_summary_block_right_under_the_title', async () => {
+test('recordPanel__when_the_record_has_a_bottom_line__then_it_shows_once_in_a_summary_block_right_under_the_state', async () => {
   const router = createAppRouter(createMemoryHistory());
   await router.push('/');
   // An escalation, whose rail lists every field it does not hide.
   const record = reply('escalation', { bottom_line: BOTTOM_LINE }, { mentions: [NAMED_DECISION] });
 
   const wrapper = mount(RecordPanel, { props: { reply: record, linking: NO_PR_LINKS }, global: { plugins: [router] } });
-  const underTitle = wrapper.get('h1').element.nextElementSibling;
+  const underState = wrapper.get('h1 + div + *').element;
   const linked = wrapper.findAll(`${SUMMARY_BLOCK} a`).map((link) => link.attributes('href'));
 
-  expect([underTitle?.matches(SUMMARY_BLOCK), underTitle?.textContent, wrapper.text().split(BOTTOM_LINE).length - 1, linked])
+  expect([underState.matches(SUMMARY_BLOCK), underState.textContent, wrapper.text().split(BOTTOM_LINE).length - 1, linked])
     .toEqual([true, `Summary${BOTTOM_LINE}`, 1, ['/decisions/D-billing-9105']]);
 });
 
@@ -82,4 +82,42 @@ test.each<[string, RecordReply]>([
   const wrapper = mount(RecordPanel, { props: { reply: record, linking: NO_PR_LINKS }, global: { plugins: [router] } });
 
   expect(wrapper.findAll(SUMMARY_BLOCK)).toHaveLength(0);
+});
+
+test('recordPanel__when_a_record_is_drawn__then_details_is_closed_and_holds_all_it_says_and_the_next_record_s_is_closed_too', async () => {
+  const router = createAppRouter(createMemoryHistory());
+  await router.push('/');
+  const sections = ['Context', 'Question', 'Options the team sees', 'What the team would do', 'Already checked'].map((name) => ({ name, text: `${name}: text` }));
+  const record = reply('question', { bottom_line: BOTTOM_LINE }, { brief: SHOWN_BRIEF, prs: [12], sections, mentions: [NAMED_DECISION],
+    acceptance_mentions: [{ id: 'AC-BIL-9108', task: 'BIL-9109' }], related: [relatedRecord('evidence', 'EV-billing-9107', null)] });
+  const others = [{ name: 'Held answer D-L-9002', text: 'Ship on Mondays.', source: reply('decision', {}, { id: 'D-L-9002' }) }];
+  const wrapper = mount(RecordPanel, { props: { reply: record, linking: NO_PR_LINKS, others }, global: { plugins: [router] } });
+  const details = wrapper.get<HTMLDetailsElement>('details');
+  const opensClosed = !details.element.open;
+  const held = [...sections.map((section) => section.text), 'Held answer D-L-9002', 'Ship on Mondays.', SHOWN_LINE, '#12', 'EV-billing-9107',
+    `${NAMED_DECISION.id}, AC-BIL-9108`];
+  const missing = held.filter((text) => !details.text().includes(text));
+
+  details.element.open = true;
+  await wrapper.setProps({ reply: reply('question', {}, { id: 'Q-billing-9110' }) });
+
+  expect([opensClosed, missing, wrapper.get<HTMLDetailsElement>('details').element.open]).toEqual([true, [], false]);
+});
+
+const STATEMENT = 'Archive paid invoices after a year.';
+
+// Its title or, when it writes none, its whole statement is the heading.
+test.each<[string, RecordReply, readonly string[]]>([
+  ['in force', reply('decision', {}, { status: 'active', title: 'Old invoices', statement: STATEMENT, sections: [{ name: 'Question', text: 'When?' }, { name: 'Decision', text: STATEMENT }] }),
+    ['Decision']],
+  ['waiting for review, so the block shows its statement', reply('decision', {}, { status: 'pending-review', title: 'Old invoices', statement: STATEMENT,
+    sections: [{ name: 'Decision', text: STATEMENT }] }), []],
+  ['one whose heading is its statement', reply('decision', {}, { status: 'active', statement: STATEMENT, sections: [{ name: 'Decision', text: STATEMENT }] }), []],
+])('recordPanel__when_a_decision_with_no_summary_is_%s__then_its_statement_is_opened_only_where_nothing_else_shows_it', async (_case, record, opened) => {
+  const router = createAppRouter(createMemoryHistory());
+  await router.push('/');
+
+  const wrapper = mount(RecordPanel, { props: { reply: record, linking: NO_PR_LINKS }, global: { plugins: [router] } });
+
+  expect(wrapper.findAll('h3').filter((heading) => heading.element.closest('details') === null).map((heading) => heading.text())).toEqual(opened);
 });

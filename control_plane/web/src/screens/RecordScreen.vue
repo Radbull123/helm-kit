@@ -16,6 +16,7 @@ import { WAITING_PATH } from '../paths';
 import { replacementPath } from '../record/addressFix';
 import RecordPanel from '../record/RecordPanel.vue';
 import { NO_PR_LINKS, type PrLinking } from '../record/recordParts';
+import { escalatedAs, optionsIn, pickOf } from '../record/teamPick';
 import NotFoundScreen from './NotFoundScreen.vue';
 
 const props = defineProps<{ collection: RecordCollection; id: string }>();
@@ -47,7 +48,8 @@ watch(replacement, (path) => {
       <div :class="ROW_LOOK"><TextLink :to="WAITING_PATH" :look="BACK_LOOK">← Waiting for you</TextLink></div>
       <RecordPanel :reply="reply" :linking="linking">
         <template v-if="reply.kind === 'task'" #state><TaskStatus :task="reply" /></template>
-        <OwnerReply v-if="reply.id === id" :key="reply.id" :id="reply.id" :decidable="decidable" />
+        <OwnerReply v-if="reply.id === id" :key="reply.id" :id="reply.id" :decidable="decidable" :pick="pickOf(reply)"
+          :options="optionsIn(reply)" :escalated-as="escalatedAs(reply)" :linking="linking" />
       </RecordPanel>
       <RecordComments v-if="reply.id === id" :key="reply.id" :record="reply" />
     </Page>

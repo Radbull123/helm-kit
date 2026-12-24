@@ -33,6 +33,7 @@ const DONE_WHEN = 'Done when';
 const BULLET = '• ';
 const UNNAMED_SECTION = 'Text';
 const NONE_TEXT = 'none';
+const OWNER_ANSWER_SECTION = "Owner's answer";  // where the CLI writes the decision that closes an escalation
 
 /** A field's value as text: a list joined, a number or boolean as written, nothing for null, '', [] or {}. */
 export function textOf(value: unknown): string {
@@ -94,6 +95,14 @@ export function textSectionsOf(reply: RecordReply): readonly TextSection[] {
     .filter((section) => section.text.trim().toLowerCase() !== NONE_TEXT)
     .map((section) => ({ name: section.name ?? UNNAMED_SECTION, text: section.text }));
   return [...doneWhen, ...own];
+}
+
+/** The answer a record already has: a question's own, or the one that closed an escalation. */
+export function givenAnswerOf(reply: RecordReply): { readonly line: string; readonly text: string } | null {
+  if (reply.answer) return { line: answerLine(reply.answer), text: reply.answer.text };
+  const closed = reply.kind === 'escalation' && reply.status === 'closed';
+  const text = closed ? reply.sections.find((section) => section.name === OWNER_ANSWER_SECTION)?.text : undefined;
+  return text === undefined ? null : { line: textOf(reply.fields.decision), text };
 }
 
 export function answerLine(answer: AnswerReply): string {

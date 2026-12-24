@@ -91,14 +91,14 @@ def test_owner__when_unlocked_in_a_browser__then_a_reply_from_a_record_page_and_
     unlock_in_browser(page, origin, run_unlock(project, owner_environ, web.web_port))
     subjects_before = memory_subjects(project, git_environ)
     page.goto(f"{origin}/decisions/{VERDICT_ON}")
-    page.get_by_role("button", name="Confirm", exact=True).click()
+    page.get_by_role("button", name="Agree with the team").click()
     page.get_by_role("button", name="Record it").click()
     expect(recorded).to_be_visible(timeout=PAGE_MS)
     expect(page.get_by_text("active", exact=True)).to_be_visible(timeout=PAGE_MS)  # the record's own status, with no reload
     expect(page).to_have_url(f"{origin}/decisions/{VERDICT_ON}")
     subjects_after_verdict = memory_subjects(project, git_environ)
     page.goto(f"{origin}/waiting?open={OWNER_QUESTION}")
-    page.get_by_role("button", name="Approve", exact=True).click()
+    page.get_by_role("button", name="Agree with the team").click()
     page.get_by_role("button", name="Record it").click()
     expect(recorded).to_be_visible(timeout=PAGE_MS)
     expect(page.get_by_text("answered", exact=True)).to_be_visible(timeout=PAGE_MS)
@@ -124,15 +124,16 @@ def test_owner__when_a_phone_shows_a_reply_to_be_confirmed__then_every_value_of_
     origin = owner_origin(web)
     page.set_viewport_size(PHONE)
     unlock_in_browser(page, origin, run_unlock(project, owner_environ, web.web_port))
-    form = page.get_by_role("region", name="What you are asked")
+    item = page.locator("article > div")  # without the facts beside it, which stand under it on a phone
 
     page.goto(f"{origin}/waiting?open={OWNER_QUESTION}")
-    form.get_by_role("textbox").fill("Wait for the new printer first.")
-    form.get_by_role("button", name="Send as note, keep open").click()  # the longest row name a confirm step has
-    expect(form.get_by_role("button", name="Record it")).to_be_visible(timeout=PAGE_MS)
-    form.get_by_text("Details", exact=True).click()
+    item.get_by_role("button", name="Answer in my own words").click()
+    item.get_by_role("textbox").fill("Wait for the new printer first.")
+    item.get_by_role("button", name="Send as note, keep open").click()  # the longest row name a confirm step has
+    expect(item.get_by_role("button", name="Record it")).to_be_visible(timeout=PAGE_MS)
+    item.get_by_text("Details", exact=True).click()
 
-    widths = {value.inner_text(): value.bounding_box()["width"] for value in form.locator("dd").all()}
+    widths = {value.inner_text(): value.bounding_box()["width"] for value in item.locator("dd").all()}
     assert {text: width for text, width in widths.items() if width < PHONE["width"] / 2} == {}, widths
 
 

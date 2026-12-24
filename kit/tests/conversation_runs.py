@@ -355,6 +355,11 @@ THREAD_FILES = {
 }
 
 
+def committed_at(environ: Mapping[str, str], moment: str) -> dict[str, str]:
+    """The environment in which git commits at `moment`, so a test can say where a commit stands among lines with fixed times."""
+    return {**environ, "GIT_AUTHOR_DATE": moment, "GIT_COMMITTER_DATE": moment}
+
+
 def thread_project(tmp_path: Path, environ: Mapping[str, str], extra_files: Mapping[str, str] | None = None) -> Path:
     """The project of `conversation_project`, its memory holding one record of each kind that has a history, and an answered question."""
     return conversation_project(tmp_path, environ, {**THREAD_FILES, **(extra_files or {})})

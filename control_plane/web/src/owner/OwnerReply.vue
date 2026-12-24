@@ -8,7 +8,7 @@ import { useRoute } from 'vue-router';
 import { ownerTargetResource, preview, WORDS_MAX_LENGTH, write } from '../api/owner';
 import Box from '../components/Box.vue';
 import Facts from '../components/Facts.vue';
-import { FOCUS_LOOK, STACKED_WHEN_NARROW_LOOK } from '../components/looks';
+import { BTN_BASE, BTN_LOOKS, FOCUS_LOOK, STACKED_WHEN_NARROW_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
 import RecordLink from '../components/RecordLink.vue';
 import TextLink from '../components/TextLink.vue';
@@ -16,14 +16,19 @@ import { useOwnerSession } from '../composables/useOwnerSession';
 import { useResource } from '../composables/useResource';
 import { FRAME_PROBLEM_SENTENCE, unlessFrameSays } from '../frameProblem';
 import { UNLOCK_PATH, WAITING_PATH } from '../paths';
+import { NO_PR_LINKS, type PrLinking } from '../record/recordParts';
+import type { SourcedText } from '../record/teamPick';
+import TeamPick from '../record/TeamPick.vue';
 import { OWNER_LINK_LOOK, PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK, WORDS_BOX_LOOK } from './ownerLooks';
 import {
-  ANSWER_WORDS, bindingLine, CHOICE_LABELS, CLOSED_LINES, isCliRefusal, NO_RECOMMENDATION_LINE, readOnlyLine, refusalSentence, replyOutcome, VERDICT_WORDS, type ReplyOutcome,
+  ANSWER_WORDS, CHOICE_LABELS, CLOSED_LINES, isCliRefusal, OWN_WORDS_BUTTON, OWN_WORDS_LABEL, readOnlyLine, refusalSentence, replyOutcome, VERDICT_WORDS, type ReplyOutcome,
 } from './ownerSentences';
 import {
-  actionFields, previewRows, replyOffer, resultRows, shownRows, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice,
+  actionFields, previewRows, replyOffer, resultRows, shownRows, takesWords, type ActionFields, type ConfirmRow, type ReplyChoice, type VerdictChoice,
 } from './replyOffer';
 import VerdictButtons from './VerdictButtons.vue';
+
+const OWN_WORDS_LOOK = `${BTN_BASE} ${BTN_LOOKS.plain} ${FOCUS_LOOK}`;
 
 interface ReplyRows {
   readonly rows: readonly ConfirmRow[];
@@ -37,9 +42,13 @@ type Step =
 
 // decidable: whether to say why there is no form while the server cannot be asked; nextLink: whether an outcome links the Waiting list.
 // compact: a digest card's form, with the three verdict buttons in place of the compose boxes and their heading.
-const props = withDefaults(defineProps<{ id: string; decidable: boolean; nextLink?: boolean; compact?: boolean }>(), { nextLink: true });
-// sent: the form is about to hold what became of a reply, so the page keeps this record shown whatever its next reads say; settled: the
-// write landed, or may have, and the form offers nothing more to send.
+// pick, options, escalatedAs: the team's pick, the options and the open escalation, as the page's own read holds them; while the form is
+// offered the target read goes before them, so the text shown and the tag sent come from one reply.
+const props = withDefaults(defineProps<{
+  id: string; decidable: boolean; nextLink?: boolean; compact?: boolean; pick?: SourcedText | null; options?: SourcedText | null; escalatedAs?: string | null; linking?: PrLinking;
+}>(), { nextLink: true, pick: null, options: null, escalatedAs: null, linking: () => NO_PR_LINKS });
+// sent: the form holds the owner's words or is about to hold what became of a reply, so the page keeps this record shown whatever its
+// next reads say; settled: the write landed, or may have, and the form offers nothing more to send.
 const emit = defineEmits<{ sent: []; settled: [] }>();
 const route = useRoute();
 const queryClient = useQueryClient();
@@ -58,6 +67,8 @@ const readProblem = computed(() => (targetProblem.value?.kind === 'server-down' 
 const ownerReadProblem = computed(() => unlessFrameSays(ownerReadFailure.value, frameSentence?.value));
 const step = ref<Step>({ name: 'compose' });
 const ownWords = ref('');
+const writing = ref(false);
+const openedVerdict = ref<VerdictChoice>();  // the digest card's open words box
 const refusal = ref<string>();
 const sending = ref(false);
 // A target read refused for an ended login makes every part read the login again, as a refused post does.
@@ -69,9 +80,29 @@ watch(targetProblem, (problem) => {
 watch([canWrite, () => step.value.name], ([can, stepName]) => {
   if (!can && stepName === 'confirm') backToCompose();
 });
+// A login that is live again leaves no line that says it has ended.
+watch(canWrite, (can) => {
+  if (can) refusal.value = undefined;
+});
+// Words he typed keep their record in view, though a list may drop it meanwhile.
+watch(() => ownWords.value.trim() !== '', (typed) => {
+  if (typed) emit('sent');
+});
 // The server's target read decides whether there is a form: a refusal or a 404 leaves none; a server that is down, the last one read.
 const offered = computed(() => canWrite.value && target.value !== undefined
   && (targetProblem.value === undefined || targetProblem.value.kind === 'server-down'));
+// The record the reply binds to, worked out once: what the block shows, lists and links follows from it. With no form it is the question's
+// open escalation, whose text this page may not hold, or else the record whose text the page read.
+const bound = computed(() => {
+  const live = offered.value ? target.value : undefined;
+  const id = live?.bound_id ?? props.escalatedAs ?? props.pick?.source.id ?? props.id;
+  return {
+    text: live?.bound_text ?? (props.pick?.source.id === id ? props.pick.text : null),
+    // A letter names an option of the bound record alone; a verdict, which is on a decision, picks no letter.
+    options: (live ? live.verdict : props.pick?.source.kind === 'decision') || props.options?.source.id === id ? props.options : null,
+    escalation: !live ? props.escalatedAs : live.bound_kind === 'escalation' && id !== props.id ? id : null,
+  };
+});
 const heading = computed(() => {
   switch (step.value.name) {
     case 'compose':
@@ -149,6 +180,8 @@ function backToCompose(): void {
 </script>
 
 <template>
+  <!-- In the compose step only: the confirm step and the outcome carry the decided text in their own rows. -->
+  <TeamPick v-if="pick && step.name === 'compose'" :text="bound.text" :named="pick.source" :options="bound.options" :escalation="bound.escalation" :linking="linking" />
   <template v-if="step.name === 'sent' || offered">
     <h2 v-if="!compact || step.name !== 'compose'" ref="outcomeHeading" tabindex="-1">{{ heading }}</h2>
     <Note v-if="readProblem">{{ readProblem }}</Note>
@@ -174,27 +207,24 @@ function backToCompose(): void {
     </template>
     <Note v-else-if="offer && !offer.open">{{ CLOSED_LINES[offer.reason] }}</Note>
     <template v-else-if="compact && offer?.open">
-      <VerdictButtons v-model="ownWords" :sending="sending" @choose="previewChoice" />
+      <VerdictButtons v-model="ownWords" v-model:opened="openedVerdict" :sending="sending" @choose="previewChoice" />
       <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
     </template>
     <template v-else-if="target && offer?.open">
-      <Box v-if="offer.approve">
-        <template #label>{{ replyWords.approveBox }}</template>
-        {{ target.bound_text }}
-        <div class="mt-3"><button type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="previewApprove">{{ CHOICE_LABELS[offer.approve] }}</button></div>
-      </Box>
-      <Note v-else>{{ NO_RECOMMENDATION_LINE }}</Note>
-      <Box>
-        <template #label>{{ replyWords.ownLabel }}</template>
-        <textarea v-model="ownWords" name="words" :maxlength="WORDS_MAX_LENGTH" :aria-label="replyWords.ownLabel" :class="WORDS_BOX_LOOK"></textarea>
+      <div class="mt-3 flex flex-wrap gap-2">
+        <button v-if="offer.approve" type="button" :class="PRIMARY_BUTTON_LOOK" :disabled="sending" @click="previewApprove">{{ CHOICE_LABELS[offer.approve] }}</button>
+        <button type="button" :class="OWN_WORDS_LOOK" :aria-expanded="writing" @click="writing = !writing">{{ OWN_WORDS_BUTTON }}</button>
+      </div>
+      <Box v-if="writing">
+        <template #label>{{ OWN_WORDS_LABEL }}</template>
+        <textarea v-model="ownWords" name="words" :maxlength="WORDS_MAX_LENGTH" :aria-label="OWN_WORDS_LABEL" :class="WORDS_BOX_LOOK"></textarea>
         <div class="mt-3 flex flex-wrap gap-2">
           <button v-for="(choice, place) in offer.own" :key="choice" type="button" :class="place === 0 ? PRIMARY_BUTTON_LOOK : QUIET_BUTTON_LOOK"
             :disabled="sending || (takesWords(choice) && !ownWords.trim())" @click="previewChoice(choice)">{{ CHOICE_LABELS[choice] }}</button>
         </div>
+        <p class="m-0 mt-3 text-[13px] text-muted">{{ replyWords.hint }}</p>
       </Box>
       <p v-if="refusal" role="alert" class="m-0 mt-3 text-ink">{{ refusal }}</p>
-      <p class="m-0 mt-3 text-[13px] text-muted">{{ replyWords.hint }}</p>
-      <p class="m-0 mt-1 text-[12px] text-faint">{{ bindingLine(target) }}</p>
     </template>
   </template>
   <template v-else-if="!canWrite">
@@ -212,7 +242,7 @@ function backToCompose(): void {
     <Note v-else-if="refusal">{{ refusal }}</Note>
     <Note v-else-if="compact && targetProblem?.kind === 'not-found'">This decision no longer waits for your verdict. Nothing was written from this card.</Note>
     <Note v-else-if="readProblem">{{ readProblem }}</Note>
-    <!-- The form can go while he types, its record settled elsewhere: his words stay, to be copied. -->
-    <Box v-if="ownWords.trim()"><template #label>What you typed</template>{{ ownWords }}</Box>
   </template>
+  <!-- The form can close, lock or go while he types: with no form to hold them, his words stay in sight, to be copied. -->
+  <Box v-if="ownWords.trim() && step.name !== 'sent' && !(offered && offer?.open)"><template #label>What you typed</template>{{ ownWords }}</Box>
 </template>
