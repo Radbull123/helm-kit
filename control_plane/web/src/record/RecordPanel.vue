@@ -112,6 +112,7 @@ const opened = computed(() => {
           </DataTable>
         </template>
       </details>
+      <slot name="history" />
     </div>
     <aside :class="['rounded-xl border border-line bg-card p-4', stacked ? '' : 'sticky top-[62px] max-wide:static']">
       <Facts :rows="factsOf(reply)">

@@ -1,26 +1,25 @@
-// A record's history at the end of its page: the newest entries, the older ones a press away, and a failed read that says so; and the
-// owner's field for a comment: what it posts, and what the page keeps and says after it.
+// A record's history under its Details: the newest entries, the older ones a press away, steps folded, and a failed read that says so; and Post,
+// the owner's field for a comment: what it posts, and what the page keeps and says after it.
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { OWNER_SESSION_KEY, type OwnerComment } from '../api/owner';
 import type { ThreadEntry } from '../api/resources';
-import Page from '../components/Page.vue';
 import { readTime } from '../frame';
-import { threadEntry, threadPage } from '../history/threadFixtures';
 import {
   buttonNamed, CSRF, heldReply, LOCKED, NO_ANSWER, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON,
   WRITTEN_CHANGE, type ScriptedReply,
 } from '../owner/screenRuns';
 import { reply } from '../record/replyFixtures';
 import RecordScreen from '../screens/RecordScreen.vue';
+import { threadEntry, threadPage } from './threadFixtures';
 
 enableAutoUnmount(afterEach);
 
 const RECORD_ID = 'EV-billing-9101';
 const THREAD_READ = 'GET /api/records/{record_id}/thread';
-const BLOCK = 'section[aria-label="Comments"]';
-const UNREAD = 'The comments could not be read. Reload the page to try again.';
-const NONE_YET = 'No comments yet.';
+const BLOCK = 'section[aria-label="History"]';
+const UNREAD = 'The history could not be read. Reload the page to try again.';
+const NONE_YET = 'Nothing has happened here yet.';
 const SERVER_DOWN_WORDS = 'server is not answering';
 const WRITTEN_AT = '2026-12-21T10:14:26Z';
 const CRASHED: ScriptedReply = { status: 500, body: { type: 'about:blank', title: 'Internal Server Error', status: 500 } };
@@ -30,13 +29,12 @@ function notes(first: number, last: number): ThreadEntry[] {
 }
 
 const textsOf = (first: number, last: number): string[] => notes(first, last).map((entry) => entry.text);
-const shownTexts = (screen: VueWrapper): string[] => screen.findAll(`${BLOCK} article p`).map((text) => text.text());
+const shownTexts = (screen: VueWrapper): string[] => screen.findAll(`${BLOCK} li p`).map((text) => text.text());
 
-const SESSION_ENTRY: ThreadEntry = { ...notes(4, 4)[0]!, author: { kind: 'session', label: 'claude-code · 0a1b2c3d' } };
-const STATUS_ENTRY: ThreadEntry = { ...notes(5, 5)[0]!, entry_kind: 'status' };
-const NEWEST = ok(threadPage([SESSION_ENTRY, STATUS_ENTRY, ...notes(6, 23)], { total: 23, older: 'e4' }));
+const NEWEST = ok(threadPage(notes(4, 23), { total: 23, older: 'e4' }));
 const OLDER = ok(threadPage(notes(1, 3), { total: 23 }));
 const EMPTY = ok(threadPage());
+const EARLIER = '3 earlier entries';
 
 function pageReplies(thread: ScriptedReply): Record<string, ScriptedReply> {
   return {
@@ -56,15 +54,15 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('recordComments__when_older_is_pressed__then_the_entries_before_join_above_those_shown', async () => {
+test('recordHistory__when_older_is_pressed__then_the_entries_before_join_above_those_shown', async () => {
   const replies = pageReplies(NEWEST);
   const { sent, screen } = await opened(replies);
-  await vi.waitFor(() => buttonNamed(screen, 'Older'));
+  await vi.waitFor(() => buttonNamed(screen, EARLIER));
   const block = screen.get(BLOCK);
-  expect([block.get('h2').text(), shownTexts(screen)]).toEqual(['Comments23', textsOf(4, 23)]);
+  expect([block.get('h2').text(), shownTexts(screen)]).toEqual(['History23', textsOf(4, 23)]);
   replies[THREAD_READ] = OLDER;
 
-  await buttonNamed(screen, 'Older').trigger('click');
+  await buttonNamed(screen, EARLIER).trigger('click');
 
   await vi.waitFor(() => expect(shownTexts(screen)).toEqual(textsOf(1, 23)));
   const path = { record_id: RECORD_ID };
@@ -72,27 +70,74 @@ test('recordComments__when_older_is_pressed__then_the_entries_before_join_above_
     .toEqual([[{ path, query: {} }, { path, query: { before: 'e4' } }], 0]);
 });
 
-test('recordComments__when_entries_are_shown__then_only_a_session_s_head_says_session', async () => {
-  const { screen } = await opened(pageReplies(NEWEST));
-  await vi.waitFor(() => buttonNamed(screen, 'Older'));
+const AGENT = { kind: 'session', label: 'claude-code · 0a1b2c3d' } as const;
+const OTHER_AGENT = { kind: 'session', label: 'claude-code · 9f8e7d6c' } as const;
+const step = (id: string, author: ThreadEntry['author'] = AGENT): ThreadEntry => threadEntry(id, { author, entry_kind: 'step' });
 
-  const articles = screen.findAll(`${BLOCK} article`).slice(0, 2);  // the session's, then an owner's status entry
+/** The history's rows as read: the words of each row's parts in order, without its time, which has its own tests. */
+function rowsOn(screen: VueWrapper): readonly string[] {
+  return screen.findAll(`${BLOCK} > ol > li`).map((row) => {
+    const texts: string[] = [];
+    const walker = document.createTreeWalker(row.element, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) texts.push(walker.currentNode.textContent?.trim() ?? '');
+    return texts.filter((text) => text !== '' && text !== readTime(WRITTEN_AT)).join(' ');
+  });
+}
 
-  const heads = articles.map((article) => article.findAll('span').map((part) => part.text()));
-  const shownAt = readTime(WRITTEN_AT);  // the reader's own time zone; the format has its own tests
-  expect(heads).toEqual([['claude-code · 0a1b2c3d', 'session', shownAt], ['Anna', 'status', shownAt]]);
-  expect(articles[1]!.text()).not.toContain('session');
+async function openedWith(entries: readonly ThreadEntry[], rest: Parameters<typeof threadPage>[1] = {}) {
+  scriptApi({ ...pageReplies(ok(threadPage(entries, rest))), 'GET /api/evidence/{record_id}': ok(reply('evidence', {}, { id: RECORD_ID })), 'GET /api/settings': ok({ pr_url_base: 'https://code.example/pull/', pr_repo_name: '' }) });
+  const { global } = await screenSetup(`/evidence/${RECORD_ID}`, OWNER_PLACE);
+  const screen = mount(RecordScreen, { props: { collection: 'evidence', id: RECORD_ID }, global });
+  await vi.waitFor(() => expect(screen.findAll(`${BLOCK} li`).length).toBeGreaterThan(0));
+  return screen;
+}
+
+test('recordHistory__when_steps_stand_side_by_side__then_one_author_s_are_one_closed_row_and_nothing_else_is_folded', async () => {
+  const screen = await openedWith([step('s1'), step('s2'), step('s3', OTHER_AGENT), threadEntry('q1', { author: AGENT, entry_kind: 'question' }),
+    threadEntry('x1', { author: AGENT, entry_kind: 'error' }), threadEntry('r1', { author: AGENT, entry_kind: 'result' }), step('s4')]);
+
+  const folds = screen.findAll<HTMLDetailsElement>(`${BLOCK} details`);
+  expect(folds.map((fold) => [fold.get('summary').text(), fold.element.open, fold.findAll('li').map((item) => item.text())])).toEqual([
+    ['Agent · claude-code · 0a1b2c3d · 2 steps', false, ['Note s1', 'Note s2']], ['Agent · claude-code · 9f8e7d6c · 1 step', false, ['Note s3']],
+    ['Agent · claude-code · 0a1b2c3d · 1 step', false, ['Note s4']]]);
+  expect(shownTexts(screen)).toEqual(['Note q1', 'Note x1', 'Note r1']);
 });
 
-test('recordComments__when_a_record_page_is_drawn__then_the_block_is_its_last_element', async () => {
-  const { screen } = await opened(pageReplies(NEWEST));
+test('recordHistory__when_an_entry_says_more_than_words__then_its_row_says_who_and_what', async () => {
+  const screen = await openedWith([
+    threadEntry('c1'), threadEntry('p1', { author: AGENT, entry_kind: 'reply' }), threadEntry('t1', { entry_kind: 'status', text: 'x', before: 'answered', after: 'open' }),
+    threadEntry('t2', { author: AGENT, entry_kind: 'status', text: 'pending → in_progress' }),
+    threadEntry('a1', { entry_kind: 'answer', picked: { letter: 'A', text: 'By post' }, decision: 'D-T-9201' }),
+    threadEntry('v1', { entry_kind: 'verdict', verdict: 'reject', decision: 'D-T-9202' }), threadEntry('u1', { author: AGENT, entry_kind: 'a kind nobody knows' }),
+    threadEntry('h1', { author: { kind: 'session', label: 'harness' }, entry_kind: 'error' }),
+    threadEntry('h2', { author: { kind: 'session', label: 'a commit by hand' }, entry_kind: 'status', text: 'open' }),
+    threadEntry('chat:20261221T101426Z', { entry_kind: 'chat', text: 'How it is sent' })]);
 
-  await vi.waitFor(() => buttonNamed(screen, 'Older'));
-
-  expect(screen.getComponent(Page).element.lastElementChild).toBe(screen.get(BLOCK).element);
+  expect(rowsOn(screen)).toEqual(['Anna Note c1', 'Agent claude-code · 0a1b2c3d reply Note p1', 'Anna answered → open',
+    'Agent claude-code · 0a1b2c3d pending → in_progress', 'Anna answer D-T-9201 A. By post Note a1', 'Anna verdict reject D-T-9202 Note v1',
+    'Agent claude-code · 0a1b2c3d a kind nobody knows Note u1', 'harness error Note h1', 'a commit by hand open', 'Anna chat How it is sent']);
 });
 
-test('recordComments__when_a_thread_read_fails__then_the_block_says_it_could_not_read_it', async () => {
+test('recordHistory__when_words_name_a_record_or_a_pr__then_those_are_links_and_markup_stays_text', async () => {
+  const text = 'See D-T-9201 and #41, <b>not</b> D-T-9299.';
+  const screen = await openedWith([threadEntry('c1', { text })], { mentions: [{ kind: 'decision', id: 'D-T-9201' }] });
+
+  const words = screen.get(`${BLOCK} li p`);
+  await vi.waitFor(() => expect(words.findAll('a').map((link) => [link.text(), link.attributes('href')]))
+    .toEqual([['D-T-9201', '/decisions/D-T-9201'], ['#41', 'https://code.example/pull/41']]));
+  expect([words.text(), words.find('b').exists()]).toEqual([text, false]);
+});
+
+test('recordHistory__when_a_record_page_is_drawn__then_the_history_stands_directly_under_details', async () => {
+  const { screen } = await opened(pageReplies(NEWEST));
+
+  await vi.waitFor(() => buttonNamed(screen, EARLIER));
+
+  const above = screen.get(BLOCK).element.previousElementSibling;
+  expect([above?.tagName, above?.querySelector('summary')?.textContent?.startsWith('Details')]).toEqual(['DETAILS', true]);
+});
+
+test('recordHistory__when_a_thread_read_fails__then_the_block_says_it_could_not_read_it', async () => {
   const replies = pageReplies(CRASHED);
   const { screen, queryClient } = await opened(replies);
   await vi.waitFor(() => expect(screen.get(BLOCK).text()).toContain(UNREAD));
@@ -106,15 +151,15 @@ test('recordComments__when_a_thread_read_fails__then_the_block_says_it_could_not
   expect(screen.get(BLOCK).text()).not.toContain(NONE_YET);
   replies[THREAD_READ] = NEWEST;
   await queryClient.invalidateQueries();
-  await vi.waitFor(() => buttonNamed(screen, 'Older'));
+  await vi.waitFor(() => buttonNamed(screen, EARLIER));
   replies[THREAD_READ] = CRASHED;
 
-  await buttonNamed(screen, 'Older').trigger('click');
+  await buttonNamed(screen, EARLIER).trigger('click');
 
   await vi.waitFor(() => expect(screen.get(BLOCK).text()).toContain(UNREAD));
   expect(shownTexts(screen)).toEqual(textsOf(4, 23));
   replies[THREAD_READ] = OLDER;
-  await buttonNamed(screen, 'Older').trigger('click');
+  await buttonNamed(screen, EARLIER).trigger('click');
   await vi.waitFor(() => expect(shownTexts(screen)).toEqual(textsOf(1, 23)));
   expect(screen.get(BLOCK).text()).not.toContain(UNREAD);
 });
@@ -131,13 +176,13 @@ const BUSY: ScriptedReply = { status: 409, body: { type: 'about:blank', title: '
 async function openedUnlocked(answer: ScriptedReply) {
   const replies = { ...pageReplies(EMPTY), [SESSION_READ]: UNLOCKED, [CHANGES]: answer };
   const { sent, screen, queryClient } = await opened(replies);
-  await vi.waitFor(() => buttonNamed(screen, 'Write comment'));
-  return { replies, sent, screen, queryClient, field: screen.get<HTMLTextAreaElement>(FIELD), press: () => buttonNamed(screen, 'Write comment').trigger('click') };
+  await vi.waitFor(() => buttonNamed(screen, 'Post'));
+  return { replies, sent, screen, queryClient, field: screen.get<HTMLTextAreaElement>(FIELD), press: () => buttonNamed(screen, 'Post').trigger('click') };
 }
 
 const shownLine = (screen: VueWrapper): string => screen.get(`${BLOCK} p[aria-live="polite"]`).text();
 
-test('recordComments__when_the_owner_is_locked_out__then_the_entries_show_and_the_field_does_not', async () => {
+test('recordHistory__when_the_owner_is_locked_out__then_the_entries_show_and_the_field_does_not', async () => {
   const { screen, queryClient } = await opened(pageReplies(NEWEST));
 
   // Only once the login is read does a page with no field say anything.
@@ -147,7 +192,7 @@ test('recordComments__when_the_owner_is_locked_out__then_the_entries_show_and_th
   expect(screen.find(FIELD).exists()).toBe(false);
 });
 
-test('recordComments__when_a_comment_is_written__then_one_change_is_posted_and_the_page_shows_it_from_the_next_read', async () => {
+test('recordHistory__when_a_comment_is_written__then_one_change_is_posted_and_the_page_shows_it_from_the_next_read', async () => {
   const posted = heldReply(WRITTEN);
   const { replies, sent, screen, field, press } = await openedUnlocked(posted.reply);
   await field.setValue('  Start with\u0001the command line half.\nThe page can wait. ');
@@ -165,10 +210,26 @@ test('recordComments__when_a_comment_is_written__then_one_change_is_posted_and_t
 
   await vi.waitFor(() => expect([shownLine(screen), shownTexts(screen), field.element.value]).toEqual(['Your comment is written.', [WORDS], '']));
   expect(sentTo(sent, CHANGES)).toEqual([{ kind: 'comment', record_id: RECORD_ID, turn_id: expect.stringMatching(/^[0-9a-f]{32}$/), text: WORDS, csrf: CSRF }]);
-  expect(screen.get(BLOCK).text()).toContain('A comment decides nothing');
 });
 
-test('recordComments__when_new_words_follow_a_written_comment__then_the_page_no_longer_says_it_is_written', async () => {
+test.each<[string, string | null, string]>([
+  ['certain', null, 'Closes nothing. The turn passes to the agent.'], ['not certain', 'E-9001.md cannot be read', 'Closes nothing.'],
+])('recordHistory__when_the_turn_is_%s__then_the_page_promises_only_what_a_post_does', async (_case, problem, said) => {
+  const { screen, replies, queryClient } = await openedUnlocked(WRITTEN);
+  Object.assign(replies, { [THREAD_READ]: ok(threadPage([threadEntry('e1')], { turn: { whose: 'owner', record: RECORD_ID, entry: null, problem } })) });
+  await queryClient.invalidateQueries();
+
+  await vi.waitFor(() => expect(shownTexts(screen)).toEqual(['Note e1']));
+  expect(buttonNamed(screen, 'Post').element.nextElementSibling?.textContent).toBe(said);
+});
+
+test('recordHistory__when_one_entry_is_earlier__then_the_button_counts_one_entry', async () => {
+  const { screen } = await opened(pageReplies(ok(threadPage(notes(2, 21), { total: 21, older: 'e2' }))));
+
+  await vi.waitFor(() => buttonNamed(screen, '1 earlier entry'));
+});
+
+test('recordHistory__when_new_words_follow_a_written_comment__then_the_page_no_longer_says_it_is_written', async () => {
   const { replies, screen, queryClient, field, press } = await openedUnlocked(WRITTEN);
   await field.setValue(WORDS);
   await press();
@@ -188,7 +249,7 @@ test('recordComments__when_new_words_follow_a_written_comment__then_the_page_no_
   expect([said[1]!.includes('too long to send'), said[3]!.includes('drops these words')]).toEqual([true, true]);
 });
 
-test('recordComments__when_words_are_sent_again__then_only_the_same_words_not_yet_written_keep_their_turn_id', async () => {
+test('recordHistory__when_words_are_sent_again__then_only_the_same_words_not_yet_written_keep_their_turn_id', async () => {
   const { replies, sent, screen, field, press } = await openedUnlocked(STOPPED);
   // Each line differs from the one before it, so the wait below ends only once this send has settled.
   const sends: readonly (readonly [ScriptedReply, readonly string[], string])[] = [
@@ -212,7 +273,7 @@ test('recordComments__when_words_are_sent_again__then_only_the_same_words_not_ye
   expect(left).toEqual([WORDS, `${WORDS} `, '', OTHER_WORDS]);
 });
 
-test('recordComments__when_the_login_ends_on_a_comment__then_its_words_stay_and_the_page_says_how_to_go_on', async () => {
+test('recordHistory__when_the_login_ends_on_a_comment__then_its_words_stay_and_the_page_says_how_to_go_on', async () => {
   const { replies, screen, field, press } = await openedUnlocked(refusedFor(403, 'session'));
   await field.setValue(WORDS);
   replies[SESSION_READ] = LOCKED;
@@ -220,20 +281,20 @@ test('recordComments__when_the_login_ends_on_a_comment__then_its_words_stay_and_
   await press();
 
   await vi.waitFor(() => expect([shownLine(screen).includes('Unlock again'), shownLine(screen).includes('leaving this page drops these words'),
-    screen.get<HTMLTextAreaElement>(FIELD).element.value, buttonNamed(screen, 'Write comment').attributes('disabled')]).toEqual([true, true, WORDS, '']));
+    screen.get<HTMLTextAreaElement>(FIELD).element.value, buttonNamed(screen, 'Post').attributes('disabled')]).toEqual([true, true, WORDS, '']));
 });
 
-test.each(['csrf', 'session'])('recordComments__when_a_comment_is_refused_for_%s_and_the_login_is_live__then_its_words_stay_and_the_page_says_to_send_them', async (reason) => {
+test.each(['csrf', 'session'])('recordHistory__when_a_comment_is_refused_for_%s_and_the_login_is_live__then_its_words_stay_and_the_page_says_to_send_them', async (reason) => {
   const { screen, field, press } = await openedUnlocked(refusedFor(403, reason));
   await field.setValue(WORDS);
 
   await press();
 
-  await vi.waitFor(() => expect([shownLine(screen).includes('press Write comment'), /Reload|Unlock/.test(shownLine(screen)), field.element.value,
-    buttonNamed(screen, 'Write comment').attributes('disabled')]).toEqual([true, false, WORDS, undefined]));
+  await vi.waitFor(() => expect([shownLine(screen).includes('press Post'), /Reload|Unlock/.test(shownLine(screen)), field.element.value,
+    buttonNamed(screen, 'Post').attributes('disabled')]).toEqual([true, false, WORDS, undefined]));
 });
 
-test('recordComments__when_a_comment_is_refused_for_a_gone_login_and_the_login_read_gets_no_answer__then_the_page_does_not_say_it_is_live', async () => {
+test('recordHistory__when_a_comment_is_refused_for_a_gone_login_and_the_login_read_gets_no_answer__then_the_page_does_not_say_it_is_live', async () => {
   const { replies, sent, screen, field, press } = await openedUnlocked(refusedFor(403, 'session'));
   await field.setValue(WORDS);
   const loginRead = heldReply(NO_ANSWER);
@@ -249,7 +310,7 @@ test('recordComments__when_a_comment_is_refused_for_a_gone_login_and_the_login_r
   expect([shownLine(screen).includes('live again'), shownLine(screen).includes('Unlock again'), field.element.value]).toEqual([false, true, WORDS]);
 });
 
-test('recordComments__when_words_grow_too_long_after_a_send__then_the_page_still_says_what_became_of_it', async () => {
+test('recordHistory__when_words_grow_too_long_after_a_send__then_the_page_still_says_what_became_of_it', async () => {
   const { screen, field, press } = await openedUnlocked(STOPPED);
   await field.setValue(WORDS);
   await press();
@@ -261,7 +322,7 @@ test('recordComments__when_words_grow_too_long_after_a_send__then_the_page_still
 });
 
 const FOUR_BYTES = '😀';  // one character, two UTF-16 units and four bytes, the most a character takes
-test.each<[number, boolean]>([[2000, false], [2001, true]])('recordComments__when_a_comment_has_%i_characters_of_four_bytes__then_only_more_than_2000_are_held_whole', async (count, tooLong) => {
+test.each<[number, boolean]>([[2000, false], [2001, true]])('recordHistory__when_a_comment_has_%i_characters_of_four_bytes__then_only_more_than_2000_are_held_whole', async (count, tooLong) => {
   const { sent, screen, field, press } = await openedUnlocked(WRITTEN);
   const words = FOUR_BYTES.repeat(count);
 

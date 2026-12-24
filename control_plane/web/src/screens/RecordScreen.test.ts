@@ -16,7 +16,7 @@ const TASK_READ = 'GET /api/tasks/{record_id}';
 const CHANGES = 'POST /api/owner/changes';
 const THREAD_READ = 'GET /api/records/{record_id}/thread';
 const NO_THREAD = ok(threadPage());
-const MOVED = ok(threadPage([threadEntry('e1', { entry_kind: 'status', text: 'in_progress → blocked' })]));
+const MOVED = ok(threadPage([threadEntry('e1', { entry_kind: 'status', text: 'in_progress → blocked', before: 'in_progress', after: 'blocked' })]));
 const TRIGGER = 'button[aria-haspopup="dialog"]';
 const IN_PROGRESS = reply('task', {}, { id: 'BIL-9201', module: 'billing', status: 'in_progress' });
 const BLOCKED = reply('task', {}, { id: 'BIL-9201', module: 'billing', status: 'blocked' });
@@ -41,8 +41,8 @@ test('recordScreen__when_a_stale_move_settles__then_the_task_is_read_again_with_
   await buttonNamed(screen, 'done').trigger('click');
   await flushPromises();
 
-  await vi.waitFor(() => expect([screen.find(TRIGGER).text(), screen.get('section[aria-label="Comments"]').text()])
-    .toEqual([expect.stringContaining('blocked'), expect.stringContaining('in_progress → blocked')]));
+  await vi.waitFor(() => expect([screen.find(TRIGGER).text(), screen.get('section[aria-label="History"]').text()])
+    .toEqual([expect.stringContaining('blocked'), expect.stringContaining('in progress → blocked')]));
 });
 
 const ID = 'X-9001';
@@ -84,5 +84,5 @@ test.each<[string, RecordReply, ScriptedReply, readonly string[]]>([
 
   const page = mount(RecordScreen, { props: { collection, id: ID }, global });
 
-  await vi.waitFor(() => expect(partsInSight(page)).toEqual([...parts, 'Details · full text, ids and sources', 'Comments0']));
+  await vi.waitFor(() => expect(partsInSight(page)).toEqual([...parts, 'Details · full text, ids and sources', 'History0']));
 });
