@@ -61,7 +61,7 @@ def test_search_process__when_passages_hold_some_of_the_words__then_each_kind_li
     handoff.parent.mkdir(parents=True)
     handoff.write_bytes(b"\xff\n## Rules\n- Currency rounding of an invoiced sum.\n")
     # Its file's name dates it, not the later day in its heading.
-    (handoff.parent / "HANDOFF-billing-lead-2026-01-03.md").write_text("## 2026-01-20\n- Currency rounding of an invoice.\n")
+    (handoff.parent / "HANDOFF-ops-2026-01-03.md").write_text("## 2026-01-20\n- Currency rounding of an invoice.\n")
 
     finished = run_writing_nothing(project, git_environ, ["search", "--process", *QUERY])
 
@@ -70,10 +70,11 @@ def test_search_process__when_passages_hold_some_of_the_words__then_each_kind_li
         f"- (4/4) modules/{MODULE}/evidence/EV-{MODULE}-0001.md", f"- (3/4) modules/{MODULE}/evidence/EV-{MODULE}-0003.md",
         f"- (2/4) modules/{MODULE}/evidence/EV-{MODULE}-0002.md",
         "- (3/4) tmp/billing-lead/HANDOFF-billing-lead-2026-01-09.md:3",
-        "- (3/4) tmp/billing-lead/HANDOFF-billing-lead-2026-01-03.md:2",
+        "- (3/4) tmp/billing-lead/HANDOFF-ops-2026-01-03.md:2",
     ], finished
     assert "-0001.md · 2026-01-07 · pass · Invoice currency rounding goes to the ledger · AC-BIL-1\n" in finished.stdout
     assert "-2026-01-09.md:3 · 2026-01-09 · Currency rounding of an invoiced sum.\n" in finished.stdout
+    assert "progress.md:7 · 2026-01-06 · The ledger took the invoice.\n" in finished.stdout
 
 
 def test_search_process__when_more_than_five_of_a_kind_match__then_it_shows_five_and_says_how_many_there_are(tmp_path: Path, git_environ: dict[str, str]) -> None:
