@@ -41,6 +41,7 @@ from helm_kit.project_layout import (
     HARNESS_FOLDER,
     INSTALL_RECORD_PATH,
     PROJECT_FILE_PATH,
+    RULES_FILE_PATH,
 )
 from helm_kit.project_settings_file import (
     ProjectFileError,
@@ -79,13 +80,14 @@ MEMORY_CREATED_WITH_MODULES = "{folder}/ created with modules {names}"
 MEMORY_KEPT = "{folder}/ kept as it was"
 STANDARD_AS_RELEASE = "STANDARD files as in {tag}"
 HOOKS_WRITTEN = "{groups} hook group(s), {rules} ask rule(s) and the Helm plugin in {settings}"
+RULES_WRITTEN = "Helm's rules written to {path}"
 AUTO_COMPACT_ON = (
     "; auto-compact is on: a session compacts itself at {point:,} tokens (window {window:,}) once its handoff exists, "
     "and at {ceiling:,} without one; precomputed summaries are off; to turn it off {off_switch} and run helm-kit upgrade"
 )
 AUTO_COMPACT_OFF = "; auto-compact is off"
 ALREADY_AT = "{root} is already at {tag} ({commit})"
-CLOSING_FACT_JOINER = "; "
+FACT_JOINER = "; "
 PROJECT_FILE_APPLIED = ".harness/project.json applied: auto-compact {state}"
 ENVIRONMENT_REBUILT = "harness/.venv was unusable and is rebuilt"
 ENVIRONMENT_NOT_REBUILT = "the install record, the settings file and the release are as they were"
@@ -550,6 +552,8 @@ class Installer:
         already_at = ALREADY_AT.format(root=project.root, tag=target.name, commit=target.commit)
         if wiring_applied and not environment_unusable:
             return completed(already_at)
+        # Asked before the wiring writes the file, so the last line can name one it put back.
+        rules_stood = project.wiring.rules_stand(project.record)
         steps: list[Step] = []
         if not wiring_applied:
             conflicts = project.wiring.conflicts(wiring, project.record, project.settings.codex)
@@ -570,9 +574,11 @@ class Installer:
         facts = [already_at]
         if not wiring_applied:
             facts.append(PROJECT_FILE_APPLIED.format(state="on" if project.record.settings_values else "off"))
+        if not rules_stood and project.record.rules_text is not None:
+            facts.append(RULES_WRITTEN.format(path=RULES_FILE_PATH))
         if environment_unusable:
             facts.append(ENVIRONMENT_REBUILT)
-        return completed(CLOSING_FACT_JOINER.join(facts))
+        return completed(FACT_JOINER.join(facts))
 
     def _undo_apply(self, project: ProjectParts, settings_before: bytes | None, record_before: bytes) -> list[str]:
         """Takes back what this run wrote: the settings file and the install record."""
@@ -594,6 +600,8 @@ class Installer:
         line = HOOKS_WRITTEN.format(
             groups=hook_groups, rules=len(project.record.ask_rules), settings=project.record.settings_file
         )
+        if project.record.rules_text is not None:
+            line = FACT_JOINER.join((line, RULES_WRITTEN.format(path=RULES_FILE_PATH)))
         window = project.record.settings_values.get(WINDOW_KEY)
         if window is None:
             return line + AUTO_COMPACT_OFF if had_unit else line

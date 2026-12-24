@@ -136,7 +136,7 @@ def assemble_launch(inputs: LaunchInputs, reader: CachedIndexReader, runner: Own
         chat = ChatService(agent=agent, runner=chosen_runner, reader=reader, log=log, settings=settings, clock=clock)
     return LaunchParts(settings=settings, origin=inputs.origin, reader=reader,
                        records=RecordService(reader, settings.memory_root.name, inputs.checklists, inputs.threads),
-                       waiting=WaitingService(reader),
+                       waiting=WaitingService(reader, inputs.threads),
                        digests=HarnessDigests(inputs.checklists.rule, settings.memory_root, clock),
                        owner_gate=owner_gate, runner=chosen_runner, owner_actions=owner_actions, chat=chat)
 

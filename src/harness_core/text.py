@@ -55,6 +55,11 @@ def as_list(value: object) -> list[str]:
     return [str(item) for item in value] if isinstance(value, list) else [str(value)]
 
 
+def universal_newlines(text: str) -> str:
+    """`text` as `read_text` returns it: every CRLF and lone CR is an LF."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def one_line(text: str) -> str:
     return " ".join(text.split())
 

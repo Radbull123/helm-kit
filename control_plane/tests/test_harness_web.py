@@ -54,3 +54,14 @@ def test_unlock__when_its_project_cannot_be_used__then_it_says_why_in_its_own_wo
     assert (unlocked.exit_code, unlocked.stdout) == (1, ""), unlocked
     assert unlocked.stderr.startswith("harness web unlock: ") and named in unlocked.stderr, unlocked
     assert "Traceback" not in unlocked.stderr, unlocked
+
+
+# The first row needs the check; the second needs it to come before the key is read.
+@pytest.mark.parametrize("missing", [(), (KEY_NAME,)], ids=["with the owner key", "with no key"])
+def test_unlock__when_run_inside_a_claude_session__then_it_refuses_before_reading_the_key(project, owner_environ, missing):
+    environ = {name: value for name, value in owner_environ.items() if name not in missing} | {"CLAUDECODE": "1"}
+
+    unlocked = run_unlock(project, environ)
+
+    assert (unlocked.exit_code, unlocked.stdout) == (1, ""), unlocked
+    assert "Only the project's owner runs this" in unlocked.stderr, unlocked

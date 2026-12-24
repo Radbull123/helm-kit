@@ -58,7 +58,7 @@ def test_decide__when_the_project_names_no_product_decider__then_only_the_owner_
     decided = run_harness(project, git_environ, DECIDE)
 
     assert decided.exit_code == 1, decided
-    assert f"only {OWNER} decides, product priority and scope included" in decided.stderr, decided
+    assert f"only {OWNER} decides, product scope included" in decided.stderr, decided
     assert not (project / "helm-memory" / "decisions").exists()
 
     by_the_owner = run_harness(project, git_environ, [OWNER if argument == DECIDER else argument for argument in DECIDE])

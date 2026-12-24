@@ -24,20 +24,20 @@ BY_STATUS = {
     "Q-billing-9106": True,  # in progress inside an iteration named retired: the status alone decides
     "Q-shipping-9102": False,  # a question of shipping on a pending feature of billing's roadmap: task ids are global
     "Q-billing-9107": False,  # shown for E-9101, an escalation whose question is on a pending feature
-    "D-L-9103": True,  # a decision whose question is on a feature in progress
+    "D-T-9103": True,  # a decision whose question is on a feature in progress
     "Q-billing-9109": False,  # a held default on a pending feature
 }
 NO_TICKET = {
     "Q-billing-9111": False,  # an owner question with no feature field
     "Q-billing-9123": False,  # a feature field holding blank text
-    "D-L-9106": False,  # a decision awaiting a verdict, with no question
-    "D-L-9110": False,  # a decision whose question field holds blank text
+    "D-T-9106": False,  # a decision awaiting a verdict, with no question
+    "D-T-9110": False,  # a decision whose question field holds blank text
     "E-9102": False,  # an open escalation with no question
 }
 UNRESOLVED = {
     "Q-billing-9118": True,  # an id in a roadmap that is half-written
     "Q-billing-9120": True,  # a feature whose status is none of the five
-    "D-L-9107": True,  # a decision whose question memory does not hold
+    "D-T-9107": True,  # a decision whose question memory does not hold
     "E-9103": True,  # an escalation whose question memory does not hold, so it shows itself
     "Q-billing-9119": True,  # an iteration the roadmap holds that has no feature
 }
@@ -50,12 +50,12 @@ BY_ITERATION = {
     "Q-billing-9112": True,  # billing's iteration one holds a feature in progress
     "Q-shipping-9101": False,  # shipping's iteration one holds only a pending one: each module is read apart
     "Q-billing-9113": False,  # an iteration the roadmap writes as the number 3, whose one feature is pending
-    "D-L-9109": True,  # a shipping decision whose billing question names iteration one: the question's module decides
+    "D-T-9109": True,  # a shipping decision whose billing question names iteration one: the question's module decides
 }
 BY_DECISION_REFS = {
-    "D-L-9101": True,  # a feature in progress names it, and it names no question
-    "D-L-9102": False,  # only a pending feature names it
-    "D-L-9108": True,  # a pending feature and one in progress both name it
+    "D-T-9101": True,  # a feature in progress names it, and it names no question
+    "D-T-9102": False,  # only a pending feature names it
+    "D-T-9108": True,  # a pending feature and one in progress both name it
 }
 BY_EITHER_RECORD = {
     "Q-billing-9110": True,  # a held default on a pending feature, whose decision a feature in progress names
@@ -63,7 +63,7 @@ BY_EITHER_RECORD = {
 }
 DECIDES = {
     "E-9101": True,  # an escalation Waiting for you leaves out: its question is on a pending feature
-    "D-L-9105": True,  # the decision a hidden held default binds to
+    "D-T-9105": True,  # the decision a hidden held default binds to
     "Q-billing-9116": True,  # an open question no waiting reason holds, to which a reply binds itself
     "Q-billing-9108": False,  # an answered question
     "Q-billing-9999": False,  # an id memory does not hold: a plain no, never a 404

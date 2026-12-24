@@ -1,7 +1,7 @@
 // What the owner screens say when the API refuses: one sentence per reason, naming what to do next, written here; the CLI's reason
 // and the chat's refusals come from the server in `detail`. The unlock sentences are the ones the old server unlock page wrote.
 import type { ApiProblem, ReplyResult } from '../api/client';
-import type { ChecklistClick, CliResult, ReplyTargetReply, StatusMove } from '../api/owner';
+import type { ChecklistClick, CliResult, StatusMove } from '../api/owner';
 import { problemSentence } from '../api/problems';
 import type { components } from '../api/types.gen';
 import type { ClosedReason, ReplyChoice } from './replyOffer';
@@ -96,35 +96,29 @@ export function readOnlyLine(envFile: string | null): string {
 
 export interface ReplyWords {
   readonly heading: string;
-  readonly approveBox: string;
-  readonly ownLabel: string;
   readonly hint: string;
 }
 
 const CONFIRM_NEXT = 'You confirm on the next step; nothing is written before that.';
 export const ANSWER_WORDS: ReplyWords = {
-  heading: 'Your answer', approveBox: 'The team recommends', ownLabel: 'Or write your own',
+  heading: 'Your answer',
   hint: `Answer closes the question with your words as your decision. A note goes to the team and the question stays open. ${CONFIRM_NEXT}`,
 };
 export const VERDICT_WORDS: ReplyWords = {
-  heading: 'Your verdict', approveBox: 'This decision waits for your approval', ownLabel: 'Not right? Say what holds instead, or the narrower rule',
+  heading: 'Your verdict',
   hint: 'Reject: your words become the decision, and this one is revoked. Ask to clarify: your words become a new, narrower decision that '
     + `replaces this one; it is not a question to the team. ${CONFIRM_NEXT}`,
 };
+const AGREE = 'Agree with the team';
+export const OWN_WORDS_BUTTON = 'Answer in my own words';
+export const OWN_WORDS_LABEL = 'Your words';
 export const CHOICE_LABELS: Readonly<Record<ReplyChoice, string>> = {
-  approve: 'Approve', ok: 'Confirm', answer: 'Answer and close', partial: 'Send as note, keep open', no: 'Reject with these words', clarify: 'Ask to clarify',
+  approve: AGREE, ok: AGREE, answer: 'Answer and close', partial: 'Send as note, keep open', no: 'Reject with these words', clarify: 'Ask to clarify',
 };
 export const CLOSED_LINES: Readonly<Record<ClosedReason, string>> = {
-  'no-bound-text': "No bound text to approve: answer this one in Helm's chat.",
+  'no-bound-text': "This one cannot be answered here: answer it in Helm's chat.",
   'not-open': "Not open yet. A verdict becomes possible when Helm's next daily digest lists this decision.",
 };
-export const NO_RECOMMENDATION_LINE = 'The team gave no recommendation, so there is nothing to approve.';
-
-export function bindingLine(target: ReplyTargetReply): string {
-  const digest = target.digest_day === null ? '' : ` Digest ${target.digest_day}.`;
-  return `Your answer binds to the "${target.bound_section}" text of ${target.bound_id}, version ${target.rec_tag}. `
-    + `If that text changes before you confirm, the write is refused and you see the new text.${digest}`;
-}
 
 export function statusWords(status: string): string {
   return status.replaceAll('_', ' ');
@@ -183,7 +177,7 @@ export function checklistLine(click: ChecklistClick, reply: ReplyResult<CliResul
   const outcome = writeOutcome(reply);
   const item = click.kind === 'add' ? 'The new item' : click.item_id;
   if (outcome === 'written') return `${item} ${CLICK_WRITTEN_WORDS[click.kind]}`;
-  if (reply.ok || outcome === 'unknown') return 'This change may have been written: look at the list above. Pressing the same button again does not write it twice.';
+  if (reply.ok || outcome === 'unknown') return 'This change may have been written: look at the list above. Pressing the same button again, with nothing changed, does not write it twice.';
   if (outcome === 'stale') return `${item} is no longer as this page showed it. ${NOTHING_WRITTEN_LINE}`;
   return outcome === 'busy' ? BUSY_LINE : refusalSentence(reply.problem, ownerOrigin);
 }

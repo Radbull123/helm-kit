@@ -12,10 +12,10 @@ from harness_control_plane.api.base import API_PREFIX, CollectionBinding, reads_
 from harness_control_plane.api.dependencies import Providers
 from harness_control_plane.api.problems import QUERY_PROBLEM_RESPONSES, RECORD_PROBLEM_RESPONSES
 from harness_control_plane.api.queries import DecisionQuery, NoQuery, QuestionQuery, RecordQuery, TaskQuery, TaskRecordQuery, ThreadQuery
-from harness_control_plane.api.replies import CollectionReply, RecordReply
+from harness_control_plane.api.replies import CollectionReply, RecordReply, ThreadReply
 from harness_control_plane.api.responses import API_REPLY_HEADERS
 from harness_control_plane.services.listing import DECISION_RULES, NO_RULES, QUESTION_RULES, RECORD_RULES, TASK_RULES
-from harness_control_plane.services.memory_port import RELATION_OF_KIND, Kind, ThreadPage
+from harness_control_plane.services.memory_port import RELATION_OF_KIND, Kind
 from harness_control_plane.services.records import RecordElsewhere, RecordService
 
 NO_QUERY = CollectionBinding(query_model=NoQuery, rules=NO_RULES)
@@ -76,8 +76,8 @@ def record_routers(providers: Providers) -> list[APIRouter]:
         """Every kind in one collection, for search: a list across kinds has no record address of its own."""
         return await record_service.search(query, RECORDS_QUERY.rules)
 
-    @search.get("/records/{record_id}/thread", response_model=ThreadPage, responses=RECORD_PROBLEM_RESPONSES)
-    async def thread(record_id: str, query: Annotated[ThreadQuery, Query()], record_service: RecordsDep) -> ThreadPage:
+    @search.get("/records/{record_id}/thread", response_model=ThreadReply, responses=RECORD_PROBLEM_RESPONSES)
+    async def thread(record_id: str, query: Annotated[ThreadQuery, Query()], record_service: RecordsDep) -> ThreadReply:
         """A record's newest history entries, or those before `before`."""
         page = await record_service.thread(record_id, query.before)
         if page is None:

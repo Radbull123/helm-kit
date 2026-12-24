@@ -1,6 +1,6 @@
 ---
 name: meeting-intake
-description: Turn one meeting dump folder (the transcript and notes the project's meeting fetcher saves) into memory records — knowledge, decisions in the speaker's words, questions, features — with a routing table saved in the dump folder. Classifies every finding by type, timestamp and speaker, applies the meeting authority rule (the product deciders the project names decide product priority and scope; with none named, and for technical, security-zone and the owner's-own-time items, the owner decides), dedupes against existing decisions, questions, K-claims and legacy ids before every write, and writes only through the harness CLI. Use after each meeting dump, or when someone says "intake this meeting", "triage the call into memory", "record what was decided in the meeting", "/meeting-intake <dump folder>". Not for a quick question about a meeting (read the transcript), for pulling the meeting from the meeting tool (the project's fetcher), or for batch triage of many meetings (Phase 3).
+description: Turn one meeting dump folder (the transcript and notes the project's meeting fetcher saves) into memory records — knowledge, decisions in the speaker's words, questions, features — with a routing table saved in the dump folder. Classifies every finding by type, timestamp and speaker, applies the meeting authority rule (the product deciders the project names decide product priority and scope; with none named, the owner decides product scope and Helm the order of work; technical, security-zone and the owner's-own-time items go to the owner), dedupes against existing decisions, questions, K-claims and legacy ids before every write, and writes only through the harness CLI. Use after each meeting dump, or when someone says "intake this meeting", "triage the call into memory", "record what was decided in the meeting", "/meeting-intake <dump folder>". Not for a quick question about a meeting (read the transcript), for pulling the meeting from the meeting tool (the project's fetcher), or for batch triage of many meetings (Phase 3).
 ---
 
 # Meeting intake
@@ -32,7 +32,7 @@ A row for another module than the lead's (for example a row about module `search
 
 **`decide` rows are Helm's.** Only Helm records a meeting row, and only after its ritual check: `validate`, then the words fetched from the meeting source at that time and speaker. A module lead never records one, and never retries a `decide` that was refused. The lead lists each decide row for Helm with the words, the speaker and `$DUMP#<hh:mm:ss>`, and sets its `record`: `held (Helm records)` for a product decider's row (the form `validate` and `held` accept), `pending (Helm)` for any other.
 
-Questions go up the chain: a sub-agent sends them to its lead, never to the owner. Only the lead asks, and the owner sees questions only through the lead. Never message the owner or anyone else from this skill.
+Never message the owner or anyone else from this skill.
 
 ## Steps
 
@@ -64,14 +64,14 @@ Sub-types refine a row without changing its type: `assent`, `conflict`, `relayed
 
 ## Statements by people other than the owner
 
-The **product deciders** are the people the project names in `product_deciders` in `<project>/.harness/project.json` (`human:<name>` ids, none by default); `validate` reads them, and the owner, from there. With none named, the owner decides product priority and scope too, so a product item anyone else raises is a question for the owner.
+The **product deciders** are the people the project names in `product_deciders` in `<project>/.harness/project.json` (`human:<name>` ids, none by default); `validate` reads them, and the owner, from there. With none named, the owner decides product scope and Helm the order of work, so a scope item anyone else raises is a question for the owner and a priority item one for Helm.
 
 | Who and what | Type | Record |
 |---|---|---|
 | **The owner**, in their own words, firmly: they pick an option, state a choice unprompted, or propose it and the call settles on it | `decision` | `decide --decided-by human:<owner>` |
 | **The owner**, tentatively ("we can", "maybe", "I think") and not settled in the call | `decision-needed` (route `lead`) if it needs settling; a fact it contains is `knowledge` | Not recorded as their decision |
 | **A product decider** deciding **product priority** (`group: product-priority`) or **product scope** (`group: product-scope`) | `decision` | `decide --decided-by human:<their name> --category priority` / `product` → a `D-P-nnnn`, or held while the D-P interface is missing (section "Held rows") |
-| **Anyone else** settling product priority or scope, every one when the project names no product decider | `decision-needed` | A question for the owner (through the lead); quote their words as the recommendation |
+| **Anyone else** settling product priority or scope, every one when the project names no product decider | `decision-needed` | A question for the owner (through the lead), or for Helm when it is priority and no product decider is named; quote their words as the recommendation |
 | A product decider on a **technical** item (`group: technical`), a **security or irreversible-data** item (`group: zone`, tag `zone:security` / `zone:irreversible-data`), or **the owner's own time or capacity** (`group: owner-time`) | `decision-needed` | A question for the owner (through the lead); quote their words as the recommendation. Zone items never default |
 | **The owner's assent** ("okay", "yeah", "right") after another person's proposal | the proposer's | If the item is product priority or scope and the proposer is a product decider: the proposer's `decision`, `subtype: assent`, with the owner's words quoted in `--rationale` (a hedged assent is quoted in full). If it is the owner's group (technical, zone, their time): `decision-needed` with "the owner assented in the meeting: '<words>'" in the context. If the proposer has no authority (anyone but a product decider): `decision-needed` (route `lead`), with the owner's words quoted. **Never** `human:<owner>` |
 | A **conflict between product deciders** | `decision-needed`, `subtype: conflict` | A question for the owner with both positions |
@@ -143,8 +143,8 @@ The three `decide` rows below (the owner's decision, a product decider's decisio
 
 <profile override_path="profile.md">
 This skill states the defaults. That file, if it exists, inherits them and may replace any of
-them, except the meeting authority rule and what `validate` refuses, which come from STANDARD and
-no profile overrides. Read it before you act. Where it speaks about something this skill also
+them, except the meeting authority rule and what `validate` refuses, which come from Helm's rules
+and STANDARD and no profile overrides. Read it before you act. Where it speaks about something this skill also
 covers, it wins. Where it is silent, this skill still governs. If it names a path or a tool that
 is missing, say so and use the default rather than guessing.
 </profile>

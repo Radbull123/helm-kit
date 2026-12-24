@@ -50,6 +50,10 @@ UNKNOWN_STANDARD_LABEL = f"STANDARD version unknown: no schema_version MAJOR.MIN
 MIGRATION_STANDARD_VERSION = "1.0"
 LOCK_FILE_NAME = ".lock"
 ROADMAP_FILE_NAME = "roadmap.json"
+# Taken off the plan by the owner's decision: on no board, counted toward no iteration.
+RETIRED_STATUS = "retired"
+FEATURE_STATUSES = ("pending", "in_progress", "blocked", "done", RETIRED_STATUS)
+OPEN_FEATURE_STATUSES = ("pending", "in_progress", "blocked")
 # People's decisions first, then the agent desks (STANDARD §6.1 INDEX order).
 DECISION_PREFIX_ORDER = ("D-T", "D-P", "D-CTO", "D-CEO")
 RECORD_NUMBER_WIDTH = 4
@@ -110,11 +114,6 @@ def read_exact_text(path: Path) -> str:
     """The file's text with its line ends as they are; `read_text` would turn every CR and CRLF into LF, and a rewrite would then change bytes it was only meant to keep."""
     with path.open(newline="") as handle:
         return handle.read()
-
-
-def universal_newlines(text: str) -> str:
-    """`text` as `read_text` returns it: every CRLF and lone CR is an LF."""
-    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def replace_file_text(path: Path, text: str) -> None:

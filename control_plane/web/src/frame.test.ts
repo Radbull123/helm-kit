@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { expect, test } from 'vitest';
-import type { MemoryReply } from './api/resources';
+import type { MemoryReply, WaitingReply } from './api/resources';
 import { footLine, navigationFor, reloadNote, type NavItem } from './frame';
 import { withLabel } from './lists/listAddress';
 import { WAITING_DECISIONS_PATH } from './paths';
+import { entry, record } from './waiting/waitingFixtures';
 
 const READ_AT = '2026-11-18T09:00:00Z';  // 22:00:00 on 2026-11-18 in Auckland's summer time
 const FIXED_LINKS: readonly NavItem[] = [
@@ -34,12 +35,12 @@ test.each<[string, MemoryReply, readonly (string | null)[]]>([
   expect([footLine(read), reloadNote(read)]).toEqual(lines);
 });
 
-test.each<[string, number | undefined, number | undefined]>([
-  ['no waiting record, a known zero', 0, 0],
+test.each<[string, WaitingReply | undefined, number | undefined]>([
+  ['a record and a file that cannot be read', { items: [entry('decision', record('decision', 'D-T-9101'))], unread: [{ name: 'modules/billing/roadmap.json', problem: 'x' }] }, 2],
+  ['nothing, a known zero', { items: [], unread: [] }, 0],
   ['not yet known', undefined, undefined],
-])('navigationFor__when_the_waiting_count_is_%s__then_the_waiting_link_carries_it', (_case, waitingCount, shown) => {
-  const waiting = navigationFor(memory([]), waitingCount).find((item) => item.key === 'waiting');
-  expect(waiting?.count).toBe(shown);
+])('navigationFor__when_the_waiting_list_holds_%s__then_the_waiting_link_counts_it', (_case, waiting, shown) => {
+  expect(navigationFor(memory([]), waiting).find((item) => item.key === 'waiting')?.count).toBe(shown);
 });
 
 const hrefsOf = (links: readonly NavItem[]): readonly string[] => links.map((link) => link.to);

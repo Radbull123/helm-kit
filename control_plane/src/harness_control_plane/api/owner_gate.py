@@ -16,7 +16,7 @@ from harness_control_plane.owner.keys import LaunchKeys
 from harness_control_plane.owner.refusal import HTTP_BAD_REQUEST, HTTP_CONFLICT, HTTP_FORBIDDEN, REFUSED_PREFIX, OwnerRefused, Refusal
 from harness_control_plane.owner.sessions import OwnerSession, SessionStore, UnlockOutcome, UnlockResult
 from harness_control_plane.owner.tokens import csrf_matches, csrf_token
-from harness_control_plane.owner.transport import FETCH_SITE_REFUSED, HOST_REFUSED, MAX_BODY_BYTES, TransportCheck
+from harness_control_plane.owner.transport import FETCH_SITE_REFUSED, HOST_REFUSED, TransportCheck
 from harness_control_plane.owner.unlock import UnlockCodes
 
 COOKIE_NAME = "cp_owner"
@@ -60,9 +60,9 @@ class OwnerGate:
         await self.log.record(request.url.path, REFUSED_PREFIX + refusal.reason)
         return OwnerRefused(refusal)
 
-    async def check_transport(self, request: Request, max_bytes: int = MAX_BODY_BYTES) -> None:
+    async def check_transport(self, request: Request) -> None:
         """Host, Origin, Sec-Fetch-Site, rate, type and length, all before the body is read."""
-        refusal = self.transport.verdict(request.headers, self.clock(), max_bytes)
+        refusal = self.transport.verdict(request.headers, self.clock())
         if refusal is not None:
             raise await self.refuse(request, refusal)
 
@@ -96,9 +96,9 @@ class OwnerGate:
         await self.check_transport(request)
         return await self.read_form(request)
 
-    async def admit(self, request: Request, max_bytes: int = MAX_BODY_BYTES) -> OwnerRequest:
+    async def admit(self, request: Request) -> OwnerRequest:
         """A write: the transport checks, the session cookie, then the CSRF field bound to that session."""
-        await self.check_transport(request, max_bytes)
+        await self.check_transport(request)
         session = self.session_of(request)
         if session is None:
             raise await self.refuse(request, SESSION_REFUSED)

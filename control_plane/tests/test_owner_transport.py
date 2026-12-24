@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 
 from control_plane.tests.control_plane_runs import OTHER_PORT, PUBLIC_PORT
-from control_plane.tests.owner_memory import OWNER_QUESTION
+from control_plane.tests.owner_memory import OWNER_QUESTION, SHOWN_TAG
 from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers by being imported
     CHANGES,
     LOCK,
@@ -37,14 +37,13 @@ from harness_control_plane.models import FrozenModel
 pytestmark = pytest.mark.usefixtures("owner_key_set")
 
 CHAT_TURNS = f"/api/owner/chat/{OWNER_QUESTION}/turns"
-CHAT_BODY_LIMIT = 16_384  # the chat route's own limit, written out so a changed constant in the code goes red here
 # Every owner POST; a new route is added here. The chat's start and finish pass Lock's own gate, asked in test_chat_api.py.
 OWNER_POSTS = [UNLOCK, LOCK, PREVIEWS, WRITES, CHAT_TURNS, CHANGES]
 SESSION_FIRST_POSTS = [LOCK, PREVIEWS, WRITES, CHAT_TURNS, CHANGES]  # the owner POSTs that check a login before reading a body
 PROBE_FORM = b"csrf=any"
 PADDING_FIELD = b"&pad="
 # The transport limits, written out so a changed constant in the code goes red here.
-BODY_LIMIT = 8192
+BODY_LIMIT = 24_576
 WRITES_PER_MINUTE = 20
 RATE_WINDOW_SECONDS = 60
 FRONT_END_TYPE = "application/x-www-form-urlencoded;charset=UTF-8"  # what a browser's fetch of URLSearchParams sends
@@ -221,16 +220,22 @@ def test_owner_post__when_a_header_check_refuses_it__then_it_is_refused_before_i
     assert (answer.statuses, answer.reason, answer.body_reads) == ([status], reason, [])
 
 
-CYRILLIC_TURN = urlencode({"csrf": "c" * 64, "text": "ж" * 2000}).encode()  # the most words a form takes, past 12 000 bytes urlencoded
+MOST_WORDS = "\U0001f600" * 2000  # the most words a form takes, each character four bytes and so twelve urlencoded
+CSRF = "c" * 64
+PREVIEWED_ANSWER = {"kind": "answer", "question_id": OWNER_QUESTION, "mode": "partial", "rec_tag": SHOWN_TAG, "words": MOST_WORDS, "csrf": CSRF}
+# Every form that carries the owner's words, as the front end sends it.
+FULL_FORMS = {
+    "a preview": (PREVIEWS, PREVIEWED_ANSWER),
+    "a write": (WRITES, {**PREVIEWED_ANSWER, "confirm": ".".join(["1" * 16, *["d" * 64] * 3])}),
+    "a comment": (CHANGES, {"kind": "comment", "record_id": OWNER_QUESTION, "turn_id": "e" * 32, "text": MOST_WORDS, "csrf": CSRF}),
+    "a new checklist item": (CHANGES, {"kind": "add", "module": "billing", "feature_id": "BIL-9101", "text": MOST_WORDS, "csrf": CSRF}),
+    "a chat turn": (CHAT_TURNS, {"text": MOST_WORDS, "csrf": CSRF}),
+}
 
 
 @pytest.mark.parametrize(("path", "body", "expected"), [
-    pytest.param(CHAT_TURNS, a_body_of(CHAT_BODY_LIMIT), PAST_THE_TRANSPORT, id="the chat route at its own limit"),
-    pytest.param(CHAT_TURNS, a_body_of(CHAT_BODY_LIMIT + 1), Answered(status=413, reason="too large"), id="the chat route a byte past it"),
-    pytest.param(CHAT_TURNS, CYRILLIC_TURN, PAST_THE_TRANSPORT, id="2000 Cyrillic characters to the chat route"),
-    # Unlock has no login to check first, so it asks for the transport check in a line of its own.
-    *(pytest.param(path, PAST_THE_LIMIT, Answered(status=413, reason="too large"), id=f"{path} a byte past 8192")
-      for path in (UNLOCK, PREVIEWS, WRITES, CHANGES)),
+    *(pytest.param(path, urlencode(form).encode(), PAST_THE_TRANSPORT, id=f"{name} of 2000 four-byte characters") for name, (path, form) in FULL_FORMS.items()),
+    *(pytest.param(path, PAST_THE_LIMIT, Answered(status=413, reason="too large"), id=f"{path} a byte past the limit") for path in OWNER_POSTS),
 ])
-def test_owner_post__when_its_body_nears_a_limit__then_only_the_chat_route_takes_up_to_16_kib(owner_project, path, body, expected):
+def test_owner_post__when_its_body_nears_the_limit__then_every_route_takes_the_most_words_and_not_a_byte_past_it(owner_project, path, body, expected):
     assert answered(post_with(owner_client(owner_app(owner_project)), path, {}, body)) == expected

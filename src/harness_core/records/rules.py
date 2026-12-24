@@ -6,7 +6,9 @@ from __future__ import annotations
 import os
 import re
 
+from harness_core.memory.frontmatter import normalised_tag_list
 from harness_core.memory.models import RecordFile
+from harness_core.memory.repository import QUESTION_ID_PATTERN
 from harness_core.project import OWNER, OWNER_AUTHOR_PREFIX
 from harness_core.records.models import (
     ACTION_STATUSES,
@@ -26,11 +28,15 @@ from harness_core.records.models import (
     QUESTION_KINDS,
     QUESTION_STATUSES,
     SCOPES,
+    LabelledOption,
     RecordSchema,
 )
-from harness_core.text import as_list, refuse, utc_now
+from harness_core.text import as_list, one_line, refuse, utc_now
 
 HELM_MODULE = "helm"
+# what `answered_by` and `decided_by` open with when only Helm may write them
+INFERRED_PREFIX = "inferred:"
+DEFAULT_AUTHOR_PREFIX = "default:"
 OWNER_PREFIX = "D-T"
 PRODUCT_PREFIX = "D-P"
 ZONE_TAG_PREFIX = "zone:"
@@ -42,6 +48,12 @@ FORBIDDEN_ZONE_WORDS = re.compile(
 BOTTOM_LINE_FIELD = "bottom_line"
 MEETING_PATTERN = re.compile(r"[^\s#]+#[0-9]{2}:[0-5][0-9]:[0-5][0-9]")
 MEETING_FORMAT = "<dump path>#<hh:mm:ss>"
+PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (.+?) · (.*)$", re.MULTILINE)
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
+BOLD_MARKER = "**"
+OPTION_BULLET = re.compile(r"^- (?:\*\*)?([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
+OPTION_LABEL = re.compile(r"([A-Z])(?:[.:]|,(?=\s|$))[ \t]*")  # an option's letter opening a text: "A: ..." or "A.Count", never "A,B"
 NO_REASON = "No reason given."
 REWORDED_FROM_FIELD = "reworded_from"
 REOPENED_FROM_FIELD = "reopened_from"
@@ -210,3 +222,36 @@ def owners_zone(fields: dict) -> str | None:
 
 def is_persons_decision(decision_id: str) -> bool:
     return decision_id.startswith((f"{OWNER_PREFIX}-", f"{PRODUCT_PREFIX}-"))
+
+
+def question_team(question_id: object) -> str | None:
+    match = QUESTION_ID_PATTERN.fullmatch(str(question_id))
+    return match.group(1) if match else None
+
+
+def normalised_tags(fields: dict) -> set[str]:
+    """The form filters match against: the stored form, fully case-folded."""
+    return {tag.casefold() for tag in normalised_tag_list(fields.get("tags"))}
+
+
+def lettered_options(record: RecordFile) -> dict[str, str]:
+    """A question's or escalation's lettered options by letter, each on one line with its label, as a decision carries them."""
+    section_name = OPTION_SECTIONS.get(record.record_id[0])
+    if section_name is None:
+        return {}
+    section = HTML_COMMENT.sub("", record.section(section_name))  # a commented-out option is no option
+    return {bullet.group(1): unmarked_option(bullet.group(0)) for bullet in OPTION_BULLET.finditer(section)}
+
+
+def unmarked_option(text: str) -> str:
+    """An option on one line, without its bullet or the bold around its label, as a decision carries it."""
+    unmarked = text.strip().removeprefix("- ")
+    if unmarked.startswith(BOLD_MARKER):
+        unmarked = unmarked.removeprefix(BOLD_MARKER).replace(BOLD_MARKER, "", 1)
+    return one_line(unmarked)
+
+
+def labelled_option(text: str) -> LabelledOption:
+    unmarked = unmarked_option(text)
+    label = OPTION_LABEL.match(unmarked)
+    return LabelledOption(label.group(1), unmarked[label.end():]) if label else LabelledOption(None, unmarked)

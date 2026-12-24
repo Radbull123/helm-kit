@@ -115,7 +115,7 @@ After the questions (on a terminal; see above), install prints one line per step
 ✓ release       v2026.11.16.1 cloned into harness/
 ✓ project file  .harness/project.json: owner human:anna, profile ~/.claude
 ✓ memory        helm-memory/ created
-✓ hooks         15 hook group(s), 10 ask rule(s) and the Helm plugin in .claude/settings.local.json
+✓ hooks         15 hook group(s), 10 ask rule(s) and the Helm plugin in .claude/settings.local.json; Helm's rules written to .claude/rules/helm-kit.md
 ✓ skills        use them as helm:<name>; registered in ~/.claude
 ✓ packages      control-pane, intake
 ✓ doctor        0 problem(s)
@@ -129,7 +129,7 @@ the Control Plane has a chat with Claude: open a question, escalation or decisio
 
 The last line says the Control Plane has a chat; press Start in its Chat panel to open it and Finish to end it.
 
-The numbers and names are this run's. Each fact is what the step found or did, never a fixed text: `tools` lists the tools found on `PATH` (`gitleaks` is missing from the list on a run that does not need it and does not have it), `python3` with its version (the `python3` install checks, which uv may build `harness/.venv` from; the `harness` CLI never runs on it); `release` the tag cloned; `project file` the owner and profiles written; `memory` the folder created (with the modules seeded), or `kept as it was` for a memory that existed; `hooks` the hook groups recorded in the settings file, the ask rules the kit wrote there (a rule you already had is not counted) and, on the run that first writes the auto-compact unit, its numbers (that line is marked `!`), or `auto-compact is off` on the run that removes it; `skills` the profiles the plugin was registered in (they are used as `helm:<name>`, and the line names no count because the kit does not read Claude Code's manifests); `packages` the groups `uv sync` installed; `codex` (only with `--codex`) the files it wrote; `doctor` its problem count; `record` the tag recorded. The `superpowers@anthropic-plugin-directory` line names the one command to run once per project: three of Helm's agents use that plugin, and a settings entry does not fetch it.
+The numbers and names are this run's. Each fact is what the step found or did, never a fixed text: `tools` lists the tools found on `PATH` (`gitleaks` is missing from the list on a run that does not need it and does not have it), `python3` with its version (the `python3` install checks, which uv may build `harness/.venv` from; the `harness` CLI never runs on it); `release` the tag cloned; `project file` the owner and profiles written; `memory` the folder created (with the modules seeded), or `kept as it was` for a memory that existed; `hooks` the hook groups recorded in the settings file, the ask rules the kit wrote there (a rule you already had is not counted), Helm's rules file when the release ships one and, on the run that first writes the auto-compact unit, its numbers (that line is marked `!`), or `auto-compact is off` on the run that removes it; `skills` the profiles the plugin was registered in (they are used as `helm:<name>`, and the line names no count because the kit does not read Claude Code's manifests); `packages` the groups `uv sync` installed; `codex` (only with `--codex`) the files it wrote; `doctor` its problem count; `record` the tag recorded. The `superpowers@anthropic-plugin-directory` line names the one command to run once per project: three of Helm's agents use that plugin, and a settings entry does not fetch it.
 
 On a terminal, each step's label stands on its line while it runs, replaced by its result, so a long `uv sync` is never silent, and the marks are coloured (green `✓`, red `✗`, yellow `↩`). `NO_COLOR` set to anything but an empty value removes the colour only: the running label stays. A `!` in yellow stands where a fact is true and is not good news, such as the `hooks` line on the run that first writes the auto-compact unit. When the output is piped or redirected, the lines are plain: no colour, no running label, no escape sequence and no carriage return, so a log is one clean line per step.
 
@@ -233,8 +233,8 @@ The limit is Claude Code's: its docs say a rule matches the command text as writ
 
 **Helm's id file.** Claude Code also asks before a file tool writes a file named `helm-session-id`, which says which session is Helm: Helm writes its own id there, and you approve the prompt. A shell write of this project's file, or of a guarded project's, is refused by the role guard when it can read the command. A target behind a variable (`> "$S/helm-session-id"`) and a program that opens the file itself pass both the guard and the rule. Without the rule, a Write of that file passes unasked in `acceptEdits`, `auto` and `bypassPermissions`; the rule comes back when you move to another release, but `helm-kit upgrade` on the release you are on does not restore it by itself, so add `Edit(//**/helm-session-id)` back to `permissions.ask`.
 
-**Product deciders.** Install writes `"product_deciders": []` and asks for none, so the owner decides everything,
-product priority and scope included. To let other people decide product priority and scope, edit
+**Product deciders.** Install writes `"product_deciders": []` and asks for none, so only the owner decides product scope,
+and Helm sets the order of work. To let other people decide product priority and scope, edit
 `.harness/project.json` yourself (the guard hook refuses an agent's write to it) and list them as person ids:
 `"product_deciders": ["human:bea", "human:carl"]`. Their decisions become `D-P` records, category `product` or
 `priority` only; a conflict between them, or with an owner decision, goes to the owner as a question. The harness reads

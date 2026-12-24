@@ -15,7 +15,7 @@ harness/
 ├── domains/<domain>/         procedures for one domain, if the project has one: DOMAIN.md, skills/
 └── adapters/                 what each agent product supports, and how loading is proven
 
-<memory>/                     memory: the records (STANDARD v1.14)
+<memory>/                     memory: the records (STANDARD v1.16)
 ├── STANDARD.md, standard/    layout, ids, formats, one filled template per format
 ├── decisions/                D-T / D-P / D-CTO decisions and INDEX.md
 ├── inbox/helm/               open questions; archive/ once answered

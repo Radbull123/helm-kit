@@ -1,13 +1,13 @@
 ---
 name: ask-desk
-description: Use when a team lead on a module in the project's memory needs an answer it cannot settle from its own work - "ask Helm", "this needs a decision", "who decides X", "is X already decided", "can I go on with Y", "raise a question", "we are blocked on Z" - and when an answered or corrected outbox file arrives for the module. Researches how close questions were settled and what trusted sources say, then decides by default and records the choice; asks only facts still missing after research, a checklist or another change of what the owner agreed, a choice that touches another lead, security, money, irreversible data, or an authorization through `harness ask` with the STANDARD §6.2 fields, marks the feature blocked and moves on; files the qa.md block when the answer comes. Not for a sub-agent (it reports to its lead) and not for answering a question as Helm (harness-log).
+description: Use when a team lead on a module in the project's memory needs an answer it cannot settle from its own work - "ask Helm", "this needs a decision", "who decides X", "is X already decided", "can I go on with Y", "raise a question", "we are blocked on Z" - and when an answered or corrected outbox file arrives for the module. Researches how close questions were settled and what trusted sources say, then decides by default and records the choice; asks Helm only what the rules leave to Helm, through `harness ask` with the STANDARD §6.2 fields, marks the feature blocked and moves on; files the qa.md block when the answer comes. Not for a sub-agent (it reports to its lead) and not for answering a question as Helm (harness-log).
 ---
 
 # Ask desk
 
-**You decide.** Research first: how close questions, escalations and research were settled, and what trusted sources say (context7, official docs, the sources earlier research relied on). Pick what improves the project, record the choice and what it rests on so Helm and the owner can see and undo it, and go on. When the facts are still missing after research, do not guess: ask Helm. Bring Helm only facts still missing after research, a checklist or another change of what the owner agreed, a choice that touches another lead, security, money, irreversible data, or an authorization, with your research and your recommendation.
+**You decide.** Research first: how close questions, escalations and research were settled, and what trusted sources say (context7, official docs, the sources earlier research relied on). Pick what improves the project, record the choice and what it rests on so Helm and the owner can see and undo it, and go on. When the facts are still missing after research, do not guess: ask Helm. Bring Helm only what Helm's rules (`.claude/rules/helm-kit.md`) leave to Helm ("A lead asks Helm when"), with your research and your recommendation.
 
-Deciding is the lead's normal path; a question to Helm is the exception (STANDARD §11 still holds: an active decision that fits is cited, not asked again). This skill is the lead's path from "I need an answer" to "I am working again". The session start is `team-start`; the commands and their limits are in `harness-log`. This skill does not repeat them.
+Deciding is the lead's normal path; a question to Helm is the exception (an active decision that fits is cited, not asked again). This skill is the lead's path from "I need an answer" to "I am working again". The session start is `team-start`; the commands and their limits are in `harness-log`. This skill does not repeat them.
 
 **Who:** the team lead only. A sub-agent reports its question, with its recommendation, to its lead and writes no question file.
 
@@ -40,7 +40,7 @@ Also list `outbox/<m>/`. An `answered` or `corrected` file with no `## <key> ·`
 A `pending-review` decision is context, never the fit (STANDARD §7). One exception: when `qa.md` shows that this same question was already answered by a `pending-review` D-CTO, the answer stands inside the module (§10). Cite it as `Answered by D-CTO-… (pending-review, Q-…)` and do not ask a new question. If your case differs materially, reopen that question instead: `harness ask <m> <Q-id> --question "<its exact text>" --reopen [--bottom-line "…"]`.
 
 ## 2. Decide, unless it is an exception
-Is it one of these: facts still missing after research, a checklist or another change of what the owner agreed, a choice that touches another lead, security, money, irreversible data, or an authorization? Yes: ask Helm (2c). No: an active decision that fits is cited (2a); otherwise you decide (2b).
+Is it one of the cases the rules list under "A lead asks Helm when"? Yes: ask Helm (2c). No: an active decision that fits is cited (2a); otherwise you decide (2b).
 
 ## 2a. A decision fits: cite it, do not ask
 - Write the citation where the question came up: your report, the plan, the PR text. Form: `Answered by D-…: <its Decision section in one line, from decisions/<id>.md>`.
@@ -77,7 +77,7 @@ For new items on a checklist: pass them with the question, as `--feature <id> --
 The CLI prints `Q-<m>-nnnn`. Check that `inbox/helm/Q-<m>-nnnn.md` exists before you go on.
 
 ## 3. While you wait
-- Do not wait in a loop and do not poll (STANDARD §11). The one wait allowed is the empty-tick count of `team-start`'s "The lead's loop": at most 3 ticks with nothing to do, then a full stop.
+- Do not wait in a loop and do not poll. The one wait allowed is the empty-tick count of `team-start`'s "The lead's loop": at most 3 ticks with nothing to do, then a full stop.
 - A blocking question stops only the work it names. Your loop goes on with the next unblocked item. A blocked feature counts toward an empty tick only as `team-start`'s "The lead's loop" defines it.
 - If the question blocks the feature you are on, run `harness feature <m> <id> --status blocked`.
 - Keep the question id for the next progress block, which you write at session end, or when your loop stops on its empty ticks (harness-log "Session ends"): `Questions: asked Q-…` and `Blockers: Q-…`. The question file already blocks the feature (team-start ready rule), so nothing is lost if the session stops first.
@@ -92,11 +92,11 @@ An outbox file arrives as `outbox/<m>/<Q-id>.answered.md` or `outbox/<m>/<old-D-
 | `<Q-id>.answered.md` | Read it, and how it was reached with `harness thread show <Q-id>`. Run `harness qa <m> <Q-id>`. Work to the decision it names. Set a feature you marked `blocked` back with `harness feature <m> <id> --status in_progress` when you resume it. Note `Questions: answered Q-…` for the next progress block (session end or loop stop) |
 | `<old-D-id>.corrected.md` | Read it. Run `harness qa <m> <old-D-id>`. The correction wins over the old decision, even where `decision_refs` still lists the old one |
 | `<Q-id>.escalated.md`, `.forwarded.md` | Still open. Keep it in `Blockers:` and keep working on other features |
-| A `partial` question back in `inbox/helm/` | Not settled (§10). Keep it in `Blockers:` |
+| A `partial` question back in `inbox/helm/` | Not settled. Keep it in `Blockers:` |
 
 The `qa.md` block is always written by the CLI, never by hand (STANDARD §6.4). An `answered` or `corrected` file is new when `qa.md` has no `## <key> ·` block for it.
 
-When you discussed your question with the owner yourself, add their words and the outcome: `harness thread add <Q-id> --text "…"`, and send Helm the transcript path and the line. The decision is still Helm's record, not the comment.
+When you discussed your question with the owner yourself, add their words and the outcome: `harness thread add <Q-id> --kind result --text "…"`, and send Helm the transcript path and the line. The decision is still Helm's record, not that line.
 
 ## Common mistakes
 | Mistake | Fix |

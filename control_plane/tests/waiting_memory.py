@@ -47,8 +47,8 @@ WAITING_RECORDS = [
                 "tags": "[owner-only]", "priority": "P1", "recorded_at": "2026-03-01T09:00:00Z"},
                 {"Question": "Which account pays the invoice?", "Options the team sees": "Pay by card, or pay by cheque.",
                  "What the team would do": "Pay by card."}),
-    # A decided escalation no longer waits.
-    record_file(ESCALATIONS, "E-9002", "Which courier?", {"status": "decided", "recorded_at": "2026-03-02T12:00:00Z"},
+    # A closed escalation no longer waits.
+    record_file(ESCALATIONS, "E-9002", "Which courier?", {"status": "closed", "decision": "D-T-9002", "recorded_at": "2026-03-02T12:00:00Z"},
                 {"Options": "The first, or the second."}),
     # An open escalation whose question is missing waits itself.
     record_file(ESCALATIONS, "E-9003", "Which carrier?", {"status": "open", "question": "Q-billing-9099", "module": SHIPPING,
@@ -57,21 +57,21 @@ WAITING_RECORDS = [
     record_file(ESCALATIONS, "E-9004", "Who signs the reminder?", {"status": "open", "question": "Q-billing-9011", "module": BILLING,
                 "recorded_at": "2026-03-05T09:00:00Z"}, {"Recommendation": "The desk signs it."}),
     question_file("Q-billing-9011", "Who signs the reminder?", {"status": "open", "module": BILLING,
-                "held_until": "owner-ok", "lead_answer": "D-L-9004", "recorded_at": "2026-03-11T09:00:00Z"}),
-    record_file(DECISIONS, "D-L-9004", "The desk signs reminders", {"status": "proposed", "recorded_at": "2026-03-11T10:00:00Z"},
+                "held_until": "owner-ok", "lead_answer": "D-T-9004", "recorded_at": "2026-03-11T09:00:00Z"}),
+    record_file(DECISIONS, "D-T-9004", "The desk signs reminders", {"status": "active", "recorded_at": "2026-03-11T10:00:00Z"},
                 {"Decision": "The desk signs reminders."}),
     # A default held until the owner says ok waits on its decision.
     question_file("Q-billing-9002", "How are invoices numbered?", {"status": "open", "module": BILLING,
-                "held_until": "owner-ok", "lead_answer": "D-L-9001", "priority": "P0", "recorded_at": "2026-03-02T09:00:00Z"}),
-    record_file(DECISIONS, "D-L-9001", "Invoices are numbered per year", {"status": "pending-review",
+                "held_until": "owner-ok", "lead_answer": "D-T-9001", "priority": "P0", "recorded_at": "2026-03-02T09:00:00Z"}),
+    record_file(DECISIONS, "D-T-9001", "Invoices are numbered per year", {"status": "pending-review",
                 "recorded_at": "2026-03-02T10:00:00Z"}, {"Decision": "Number the invoices per year."}),
     # A default held for a decision that is missing falls through to a later reason: its taste tag.
     question_file("Q-billing-9003", "Which font do invoices use?", {"status": "open", "module": BILLING,
-                "held_until": "owner-ok", "lead_answer": "D-L-9099", "tags": "[taste]", "recorded_at": "2026-03-03T10:00:00Z"}),
+                "held_until": "owner-ok", "lead_answer": "D-T-9099", "tags": "[taste]", "recorded_at": "2026-03-03T10:00:00Z"}),
     # A lead's answer that is not held waits with the decision it gave.
     question_file("Q-shipping-9003", "Which day do parcels ship?", {"status": "open", "module": SHIPPING,
-                "lead_answer": "D-L-9002", "priority": "P2", "recorded_at": "2026-03-04T10:00:00Z"}),
-    record_file(DECISIONS, "D-L-9002", "Parcels ship on Mondays", {"status": "active", "recorded_at": "2026-03-04T11:00:00Z"},
+                "lead_answer": "D-T-9002", "priority": "P2", "recorded_at": "2026-03-04T10:00:00Z"}),
+    record_file(DECISIONS, "D-T-9002", "Parcels ship on Mondays", {"status": "active", "recorded_at": "2026-03-04T11:00:00Z"},
                 {"Decision": "Ship on Mondays."}),
     # Questions for the owner: by each tag, by kind, a partial one, one with no time written.
     question_file("Q-billing-9005", "How is the invoice sent?", {"status": "open", "module": BILLING, "tags": "[owner]",
@@ -102,7 +102,7 @@ WAITING_RECORDS = [
     question_file("Q-billing-9012", "Which printer is used?", {"status": "open", "module": BILLING,
                 "recorded_at": "2026-03-12T08:00:00Z"}),
     # A decision waiting for review.
-    record_file(DECISIONS, "D-L-9003", "Invoices carry a due date", {"status": "pending-review", "module": BILLING, "question": "Q-billing-9012",
+    record_file(DECISIONS, "D-T-9003", "Invoices carry a due date", {"status": "pending-review", "module": BILLING, "question": "Q-billing-9012",
                 "recorded_at": "2026-03-12T09:00:00Z"}, {"Decision": "Print a due date on every invoice."}),
     # On no live ticket, so Waiting for you leaves them out: owner questions on a pending and on a retired feature, and a decision
     # that names no question.
@@ -110,7 +110,7 @@ WAITING_RECORDS = [
                   "feature": "BIL-902", "recorded_at": "2026-03-13T09:00:00Z"}),
     question_file("Q-billing-9014", "Which tax rate applies?", {"status": "open", "module": BILLING, "tags": "[owner]",
                   "feature": "BIL-903", "recorded_at": "2026-03-13T10:00:00Z"}),
-    record_file(DECISIONS, "D-L-9005", "Invoices are archived yearly", {"status": "pending-review", "module": BILLING,
+    record_file(DECISIONS, "D-T-9005", "Invoices are archived yearly", {"status": "pending-review", "module": BILLING,
                 "recorded_at": "2026-03-13T11:00:00Z"}, {"Decision": "Archive the invoices once a year."}),
 ]
 WAITING_MEMORY_FILES = {"STANDARD.md": "# STANDARD\n", **WAITING_ROADMAPS, **dict(WAITING_RECORDS)}

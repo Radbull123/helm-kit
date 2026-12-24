@@ -422,7 +422,7 @@ def target_refusal(target: Path, payload: dict, environ: dict[str, str], memory:
         if parts[:2] != [MODULES_FOLDER, module.casefold()]:
             return (
                 f"{relative} is outside modules/{module}/; this session writes inside modules/{module}/ only "
-                "(STANDARD §11). Report the change to your lead, who records it or asks the module's lead."
+                "(STANDARD §3). Report the change to your lead, who records it or asks the module's lead."
             )
     return None
 

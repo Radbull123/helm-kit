@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 
 import pytest
 from pydantic import BaseModel
 
+from helm_kit.report import Report
 from kit.tests.helm_kit_runs import (
     CHANGED_RULES_TEXT,
     FIRST_RELEASE,
@@ -41,7 +43,7 @@ def no_claude_folder(project: Path, environ: dict[str, str]) -> None:
 
 
 # Red when a move leaves the file, its text, its record or its exclude line behind, or the host repo sees it, or a
-# release with other words is refused.
+# release with other words is refused, or a move's steps name a rules file it did not write.
 @pytest.mark.parametrize(
     "arrange",
     [a_tracked_claude_folder_with_its_own_rule, no_claude_folder],
@@ -64,8 +66,11 @@ def test_rules_file__when_the_project_moves_between_releases__then_it_holds_what
         (("upgrade",), CHANGED_RULES_TEXT),
     )
     for (command, *options), shipped in moves:
-        moved = run_helm_kit([command, "--project", str(host_project), *options], install_environ, kit)
+        shown = io.StringIO()
+        argv = [command, "--project", str(host_project), *options]
+        moved = run_helm_kit(argv, install_environ, kit, report=Report(shown))
         assert moved.exit_code == 0, moved.text
+        assert (RULES_FILE.as_posix() in shown.getvalue()) is (shipped is not None), shown.getvalue()
         rules_file = host_project / RULES_FILE
         assert (rules_file.read_text() if rules_file.is_file() else None) == shipped, command
         record = json.loads((host_project / ".harness" / "install.json").read_text())
@@ -179,7 +184,8 @@ def test_rules_file__when_it_is_no_longer_the_kits__then_uninstall_leaves_it_and
     assert survivor.file.read_text() == survivor.text
 
 
-# Red when upgrade at the installed release takes the wiring for applied without the file.
+# Red when upgrade at the installed release takes the wiring for applied without the file, or its last line leaves the
+# file it wrote unnamed.
 def test_rules_file__when_it_is_missing__then_upgrade_at_the_installed_release_writes_it_again(
     installed_host_project, released_kit, install_environ
 ):
@@ -188,6 +194,7 @@ def test_rules_file__when_it_is_missing__then_upgrade_at_the_installed_release_w
     outcome = run_helm_kit(["upgrade", "--project", str(project)], install_environ, released_kit)
     assert outcome.exit_code == 0, outcome.text
     assert (project / RULES_FILE).read_text() == RULES_TEXT
+    assert RULES_FILE.as_posix() in outcome.text.splitlines()[-1], outcome.text
 
 
 def as_an_older_helm_kit_left_it(project: Path) -> None:
