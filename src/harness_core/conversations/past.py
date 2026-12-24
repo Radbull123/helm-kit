@@ -13,7 +13,7 @@ from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
-from harness_core.conversations.models import OWNER_AUTHOR, SESSION_AUTHOR, STATUS_KIND, Author, PickedOption, ShownEntry
+from harness_core.conversations.models import OWNER_AUTHOR, SESSION_AUTHOR, STATUS_KIND, PickedOption, ShownAuthor, ShownEntry
 from harness_core.conversations.rules import MODULE_RECORD_FOLDERS, MODULE_RECORD_ID
 from harness_core.conversations.standing import StandingReader, written_at
 from harness_core.memory.commit_message import STATUS_MOVE
@@ -35,7 +35,7 @@ from harness_core.records.repository import answered_note
 from harness_core.records.rules import PARTIAL_LINE_PATTERN, labelled_option, lettered_options, unmarked_option
 from harness_core.text import as_list, refuse
 
-HARNESS_AUTHOR = Author(kind=SESSION_AUTHOR, label="harness")
+HARNESS_AUTHOR = ShownAuthor(kind=SESSION_AUTHOR, label="harness", agent=False)
 BY_HAND = "a commit by hand"
 FIRST_FEATURE_STATUS = "pending"
 SHORT_SHA_LENGTH = 9
@@ -68,18 +68,25 @@ def move_text(before: str | None, after: str) -> str:
     return STATUS_MOVE.format(from_status=before, to_status=after) if before else after
 
 
-def writer_of(commit: PaneCommit) -> Author:
-    """The owner only for a real write of the control plane; a commit that only names its channel is a session's."""
+def writer_of(commit: PaneCommit) -> ShownAuthor:
+    """The owner only for a real write of the control plane; a commit that only names its channel is a session's. A commit that names
+    its writer came from the command line, so an agent's unless it names a person."""
     if commit.is_pane_write:
-        return Author(kind=OWNER_AUTHOR, label=OWNER_NAME)
-    return Author(kind=SESSION_AUTHOR, label=commit.written_by or BY_HAND)
+        return ShownAuthor(kind=OWNER_AUTHOR, label=OWNER_NAME, agent=False)
+    return ShownAuthor(kind=SESSION_AUTHOR, label=commit.written_by or BY_HAND, agent=is_agent(commit.written_by))
 
 
-def speaker(name: object, recorder: object) -> Author:
+def is_agent(name: object) -> bool:
+    """A name with no `human:` before it is an agent's; no name at all is a hand's."""
+    return bool(name) and not str(name).startswith(OWNER_AUTHOR_PREFIX)
+
+
+def speaker(name: object, recorder: object) -> ShownAuthor:
     """Whose words a record holds, and who wrote a person's down when they did not do it in the control plane."""
     is_person = str(name).startswith(OWNER_AUTHOR_PREFIX)
     label = person_name(str(name)) if is_person else str(name or BY_HAND)
-    return Author(kind=OWNER_AUTHOR if name == OWNER else SESSION_AUTHOR, label=f"{label} · written by {recorder or BY_HAND}" if is_person and recorder != PANE_RECORDER else label)
+    label = f"{label} · written by {recorder or BY_HAND}" if is_person and recorder != PANE_RECORDER else label
+    return ShownAuthor(kind=OWNER_AUTHOR if name == OWNER else SESSION_AUTHOR, label=label, agent=is_agent(name))
 
 
 def question_of(record: RecordFile) -> str:
@@ -104,10 +111,10 @@ class PastReader:
         next((read_past for id_pattern, read_past in patterns if id_pattern.fullmatch(self.record_id)), self.of_feature)()
         return self.past
 
-    def add(self, entry_id: str, at: str, author: Author, text: str, source: str, **more: object) -> None:
+    def add(self, entry_id: str, at: str, author: ShownAuthor, text: str, source: str, **more: object) -> None:
         self.past.append(ShownEntry(id=entry_id, at=at, author=author, entry_kind=entry_id.partition(":")[0], text=text, source=source, **more))
 
-    def add_from(self, commit: PaneCommit, name: str, author: Author, text: str, source: str = "", at: str = "", **more: object) -> None:
+    def add_from(self, commit: PaneCommit, name: str, author: ShownAuthor, text: str, source: str = "", at: str = "", **more: object) -> None:
         self.add(f"{name}:{commit.sha}", at or utc_time(commit.committed_at), author, text, source or f"commit {commit.sha}", **more)
 
     def add_problems(self, commit: PaneCommit, name: str, what: str, problems: list[str]) -> None:
@@ -213,7 +220,7 @@ class PastReader:
         for commit, _, _ in self.versions(path):
             if (given := GIVEN_VERDICT.match(commit.verdict)) and given.group(1) == self.record_id:
                 word, writer, problems = given.group(2), writer_of(commit), []
-                author = writer if writer.kind == OWNER_AUTHOR else Author(kind=OWNER_AUTHOR, label=f"{OWNER_NAME} · written by {writer.label}")
+                author = writer if writer.kind == OWNER_AUTHOR else ShownAuthor(kind=OWNER_AUTHOR, label=f"{OWNER_NAME} · written by {writer.label}", agent=False)
                 successor = self.reader.read(lambda: self.successor_of(read_record(path)), problems, "the decision that replaced it") if word != "ok" else None
                 text, source = (successor.section("Decision"), self.memory.relative(successor.path)) if successor else (word, "")
                 confirmed_at = next((line.at for line in self.lines if line.after == "active"), "")  # an ok's line is written before its commit

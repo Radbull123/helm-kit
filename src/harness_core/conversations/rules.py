@@ -17,6 +17,7 @@ from harness_core.conversations.models import (
     Author,
     Entry,
     SessionKind,
+    ShownAuthor,
     ShownEntry,
     ThreadPage,
     Turn,
@@ -92,9 +93,11 @@ def entries_of(text: str, source: str) -> list[ShownEntry]:
 
 def shown_entry(entry: Entry, source: str) -> ShownEntry:
     """Before a session's lines had kinds, each was written as a comment; such a line reads as a reply. A status line says its two states."""
-    is_reply = entry.author.kind == SESSION_AUTHOR and entry.entry_kind == COMMENT_KIND
+    is_session = entry.author.kind == SESSION_AUTHOR
+    author = ShownAuthor(**dict(entry.author), agent=is_session)
     move = STATUS_LINE.fullmatch(entry.text) if entry.entry_kind == STATUS_KIND else None
-    return ShownEntry(**{**dict(entry), "entry_kind": SessionKind.REPLY.value if is_reply else entry.entry_kind, "source": source, **(move.groupdict() if move else {})})
+    entry_kind = SessionKind.REPLY.value if is_session and entry.entry_kind == COMMENT_KIND else entry.entry_kind
+    return ShownEntry(**{**dict(entry), "author": author, "entry_kind": entry_kind, "source": source, **(move.groupdict() if move else {})})
 
 
 def page_count(entry_count: int, limit: int) -> int:

@@ -260,7 +260,7 @@ def test_thread_show__when_the_record_has_chats__then_each_is_one_entry_at_the_t
     assert entries[-1]["text"] == QUESTION_ID  # a chat nobody can parse stands under its record's id
     first_file = f"conversations/{QUESTION_ID}/{FIRST_STAMP}.md"
     assert entries[1] == {
-        "id": f"chat:{FIRST_STAMP}", "at": "2026-10-01T08:00:00Z", "author": {"kind": "owner", "label": "Anna"}, "entry_kind": "chat", "text": TITLE, "source": first_file,
+        "id": f"chat:{FIRST_STAMP}", "at": "2026-10-01T08:00:00Z", "author": {"kind": "owner", "label": "Anna", "agent": False}, "entry_kind": "chat", "text": TITLE, "source": first_file,
         "picked": None, "decision": None, "verdict": None, "before": None, "after": None,
     }
     assert entries[2]["source"] == THREAD

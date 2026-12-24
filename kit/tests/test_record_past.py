@@ -13,6 +13,7 @@ import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -20,6 +21,7 @@ from kit.tests.conversation_runs import (
     ACTION_ID,
     ANSWERED_ID,
     DECISION_ID,
+    DECISION_TEXT,
     ESCALATION_ID,
     ESCALATION_TEXT,
     EVIDENCE_ID,
@@ -28,6 +30,7 @@ from kit.tests.conversation_runs import (
     QUESTION_ID,
     QUESTION_TEXT,
     RECORD_FILES,
+    TITLE,
     clicked,
     committed_at,
     conversations_of,
@@ -307,9 +310,9 @@ def test_thread_show__when_two_decisions_name_each_other_as_the_later_one__then_
 
 
 @pytest.mark.parametrize(("message", "author"), [
-    pytest.param("tidy", {"kind": "session", "label": BY_HAND}, id="a commit by hand"),
-    pytest.param(f"{MODULE}: tidy\n\nWhy.\n\nBy: codex (provenance observed)", {"kind": "session", "label": "codex"}, id="a commit that names its writer"),
-    pytest.param(f"{MODULE}: tidy\n\nWhy.\n\nBy: codex\nChannel: control-pane", {"kind": "session", "label": "codex"}, id="a commit that only names the control plane's channel"),
+    pytest.param("tidy", {"kind": "session", "label": BY_HAND, "agent": False}, id="a commit by hand"),
+    pytest.param(f"{MODULE}: tidy\n\nWhy.\n\nBy: codex (provenance observed)", {"kind": "session", "label": "codex", "agent": True}, id="a commit that names its writer"),
+    pytest.param(f"{MODULE}: tidy\n\nWhy.\n\nBy: codex\nChannel: control-pane", {"kind": "session", "label": "codex", "agent": True}, id="a commit that only names the control plane's channel"),
 ])
 def test_thread_show__when_a_commit_changed_a_state__then_its_author_is_a_session_unless_the_control_plane_wrote_it(tmp_path, git_environ, message, author):
     project = thread_project(tmp_path, git_environ)
@@ -331,7 +334,7 @@ def test_thread_show__when_another_person_answered__then_their_words_are_not_the
 
     [answer] = [entry for entry in stream(project, git_environ, QUESTION_ID) if entry["entry_kind"] == "answer"]
 
-    assert answer["author"] == {"kind": "session", "label": "Mia · written by claude-code"}
+    assert answer["author"] == {"kind": "session", "label": "Mia · written by claude-code", "agent": False}
 
 
 def test_thread_show__when_the_commit_that_moved_a_state_also_added_a_comment__then_the_move_is_still_shown(tmp_path, git_environ):
@@ -413,7 +416,7 @@ def test_thread_show__when_the_owner_clicked_an_item__then_the_feature_shows_it_
 
     [entry] = stream(project, git_environ, FEATURE_ID)
 
-    assert (entry["entry_kind"], entry["author"], entry["decision"]) == ("answer", {"kind": "owner", "label": "Anna"}, decision_id)
+    assert (entry["entry_kind"], entry["author"], entry["decision"]) == ("answer", {"kind": "owner", "label": "Anna", "agent": False}, decision_id)
     assert entry["text"].startswith("added → ") and entry["text"].endswith("Invoices are sent.")
 
 
@@ -439,7 +442,7 @@ def test_thread_show__when_an_action_that_may_be_the_outcome_cannot_be_read__the
 
     own, error = stream(project, git_environ, ACTION_ID)
 
-    assert (own["after"], error["entry_kind"], error["author"]) == ("requested", "error", {"kind": "session", "label": "harness"})
+    assert (own["after"], error["entry_kind"], error["author"]) == ("requested", "error", {"kind": "session", "label": "harness", "agent": False})
     assert f"A-{MODULE}-0002.md" in error["text"] and str(memory_of(project)) not in error["text"]
 
 
@@ -505,3 +508,71 @@ def test_thread_show__when_commits_a_chat_and_lines_stand_together__then_only_th
     assert plain == ["Comment 1.", "Comment 2.", "Comment 3."]
     assert {entry["id"].partition(":")[0] for entry in entries if ":" in entry["id"]} == {"status", "chat", "error"}
     assert len(entries) == 7
+
+
+class Voice(NamedTuple):
+    """An entry, found by its record, its author's label and how its words begin, and whether an agent wrote it."""
+
+    record_id: str
+    label: str
+    words: str
+    agent: bool
+
+
+UNNAMED_ID = f"Q-{MODULE}-0003"  # its answer note says nobody's name
+VOICES = {
+    "a session's line from before there were kinds": Voice(QUESTION_ID, "claude-code", "Comment 1.", True),
+    "a session's line whose label is the harness's own": Voice(QUESTION_ID, "harness", "Comment 2.", True),
+    "a session's line that says of itself that no agent wrote it": Voice(QUESTION_ID, "claude-code", "Comment 3.", True),
+    "the owner's comment, though the line says that an agent wrote it": Voice(QUESTION_ID, "Anna", "Comment 4.", False),
+    "a chat of the owner's": Voice(QUESTION_ID, "Anna", TITLE, False),
+    "a change of state by a commit by hand": Voice(QUESTION_ID, BY_HAND, "open", False),
+    "a change of state by a commit that names an agent": Voice(QUESTION_ID, "codex", "open → partial", True),
+    "a change of state by a commit whose writer's name is `a commit by hand`": Voice(QUESTION_ID, BY_HAND, "partial → open", True),
+    "a change of state by a commit that names a person": Voice(QUESTION_ID, "human:mia", "open → partial", False),
+    "a change of state by the control plane": Voice(QUESTION_ID, "Anna", "partial → answered", False),
+    "the owner's note that a session wrote down": Voice(QUESTION_ID, "Anna · written by claude-code", "Ask sales.", False),
+    "Helm's note": Voice(QUESTION_ID, "helm", "Sales agrees.", True),
+    "another person's answer": Voice(QUESTION_ID, "Mia · written by claude-code", "The first year.", False),
+    "Helm's answer": Voice(ANSWERED_ID, "helm", "The first year.", True),
+    "an answer that names nobody": Voice(UNNAMED_ID, BY_HAND, "The first year.", False),
+    "the harness's own error line": Voice(ANSWERED_ID, "harness", "inbox/helm/archive/", False),
+    "the owner's answer to an escalation": Voice(ESCALATION_ID, "Anna · written by claude-code", "The count starts", False),
+    "the owner's verdict that a session wrote down": Voice(DECISION_ID, "Anna · written by claude-code", "ok", False),
+    "the owner's click on a checklist": Voice(FEATURE_ID, "Anna · written by claude-code", "The count starts", False),
+    "a feature's move by an agent": Voice(FEATURE_ID, "codex", "pending → in_progress", True),
+    "an action's state, by the agent that recorded it": Voice(ACTION_ID, "claude-code", "requested", True),
+}
+
+
+def test_thread_show__when_an_entry_is_shown__then_its_author_says_whether_an_agent_wrote_it(tmp_path, git_environ):
+    lines = [thread_line(1), thread_line(2).replace("claude-code", "harness"), thread_line(3).replace('"session"', '"session", "agent": false'), thread_line(4).replace('"session", "label": "claude-code"', '"owner", "label": "Anna", "agent": true')]
+    archived = {f"inbox/helm/archive/{question_id}.md": QUESTION_TEXT.replace(QUESTION_ID, question_id).replace("status: open", "status: answered") for question_id in (ANSWERED_ID, UNNAMED_ID)}
+    project = thread_project(tmp_path, git_environ, {
+        **conversations_of(QUESTION_ID, [FIRST_STAMP]), thread_path(QUESTION_ID): "".join(lines), **archived,
+        f"outbox/{MODULE}/{ANSWERED_ID}.answered.md": NOTE.replace(QUESTION_ID, ANSWERED_ID).replace(OWNER, "helm"),
+        f"outbox/{MODULE}/{UNNAMED_ID}.answered.md": NOTE.replace(QUESTION_ID, UNNAMED_ID).replace(f"answered_by: {OWNER}\n", ""),
+        f"modules/{MODULE}/actions/{ACTION_ID}.md": f"---\nid: {ACTION_ID}\nrecorded_at: {LONG_AGO}\nrecorded_by: claude-code\nstatus: requested\n---\n",
+    })
+    partial, note = QUESTION_TEXT.replace("status: open", "status: partial"), "\n## Partial answer\n- 2026-12-02 · {} · {}\n"
+    archived_file = f"inbox/helm/archive/{ANSWERED_ID}.md"
+    pane = "Channel: control-pane\nRec-Tag: rec:1a2b3c4d"
+    for message, files in (
+        ("note\n\nBy: codex", {QUESTION_FILE: partial + note.format(OWNER, "Ask sales."), archived_file: NO_HEADER}),
+        (f"open\n\nBy: {BY_HAND}", {QUESTION_FILE: QUESTION_TEXT, archived_file: archived[archived_file]}),
+        ("note\n\nBy: human:mia", {QUESTION_FILE: partial + note.format("helm", "Sales agrees.")}),
+        (f"{MODULE}: {QUESTION_ID} answer — The first year.\n\n{pane}", {QUESTION_FILE: None, ARCHIVED_FILE: QUESTION_TEXT.replace("status: open", "status: answered"), NOTE_FILE: NOTE.replace(OWNER, "human:mia").replace(DECISION_ID, "D-T-0002")}),
+        ("close", {"decisions/D-T-0002.md": DECISION_TEXT.replace(DECISION_ID, "D-T-0002"), RECORD_FILES[ESCALATION_ID]: ESCALATION_TEXT.replace("status: open", f"status: closed\ndecision: {DECISION_ID}")}),
+        (f"ok\n\nBy: claude-code\nVerdict: {DECISION_ID} ok (digest/2026-12-01.md)", {RECORD_FILES[DECISION_ID]: f"{DECISION_TEXT}\nConfirmed.\n"}),
+        (f"{MODULE}: {FEATURE_ID} feature — status pending → in_progress\n\nBy: codex", {ROADMAP_FILE: moved_roadmap("in_progress")}),
+        (f"{MODULE}: {FEATURE_ID} checklist — AC-BIL-1 added, D-T-0002\n\nRecord: decisions/D-T-0002.md", {"tidy.md": "One file more.\n"}),
+    ):
+        committed(project, git_environ, message, files)
+    entries = {record_id: stream(project, git_environ, record_id) for record_id in {voice.record_id for voice in VOICES.values()}}
+
+    said = {}
+    for source, voice in VOICES.items():
+        found = [entry["author"]["agent"] for entry in entries[voice.record_id] if entry["author"]["label"] == voice.label and entry["text"].startswith(voice.words)]
+        said[source] = voice._replace(agent=found[0] if len(found) == 1 else found)
+
+    assert said == VOICES

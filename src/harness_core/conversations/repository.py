@@ -13,10 +13,10 @@ from harness_core.conversations.models import (
     CHAT_KIND,
     OWNER_AUTHOR,
     STATUS_KIND,
-    Author,
     ConversationState,
     Entry,
     PlannedLine,
+    ShownAuthor,
     ShownEntry,
     ThreadPage,
     Turn,
@@ -207,7 +207,7 @@ def history(memory: Memory, repo_root: Path, record_id: str) -> list[ShownEntry]
     files = record_files_in_head(memory, repo_root, record_id)
     thread = thread_file(memory, record_id)
     chats = [
-        ShownEntry(id=stamp.expand(CHAT_ID_FORM), at=stamp.expand(CHAT_START_FORM), author=Author(kind=OWNER_AUTHOR, label=OWNER_NAME), entry_kind=CHAT_KIND, text="", source=memory.relative(file))
+        ShownEntry(id=stamp.expand(CHAT_ID_FORM), at=stamp.expand(CHAT_START_FORM), author=ShownAuthor(kind=OWNER_AUTHOR, label=OWNER_NAME, agent=False), entry_kind=CHAT_KIND, text="", source=memory.relative(file))
         for file in files if (stamp := CONVERSATION_FILE_NAME.fullmatch(file.name))
     ]
     thread_entries = entries_of(text_in_head(repo_root, thread), memory.relative(thread)) if thread in files else []
@@ -232,7 +232,8 @@ def whose_turns(memory: Memory, record_ids: Iterable[str]) -> dict[str, Turn]:
 
 def waiting_turns(memory: Memory) -> dict[str, Turn]:
     """The records of the whole memory whose turn is the owner's, and those with a `problem`, each with the turn `whose_turns` gives it.
-    One that is left out is an agent's or nobody's, and certain. An action without a thread in `HEAD` is not opened, so a damaged one is not told."""
+    One that is left out is an agent's or nobody's, and certain. Evidence or an action without a thread in `HEAD` is not opened, so a damaged one is
+    not told."""
     return {record_id: turn for record_id, turn in turns_from(memory, None).items() if turn.whose == "owner" or turn.problem}
 
 
