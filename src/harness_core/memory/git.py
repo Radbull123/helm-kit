@@ -39,6 +39,7 @@ PORCELAIN_STATUS_WIDTH = 3
 TERMINAL_COLOUR_CODE = re.compile(r"\x1b\[[0-9;]*m")
 TRAILER_FIELD_SEPARATOR = "\x1f"
 COMMIT_TRAILER_KEYS = (CHANNEL_TRAILER_KEY, REC_TAG_TRAILER_KEY, RECORD_TRAILER_KEY, STATUS_TRAILER_KEY, VERDICT_TRAILER_KEY, AUTHOR_TRAILER_KEY)
+SHORT_SHA_LENGTH = 9  # of a commit, where a person reads it
 WITH_FILES = ("--raw", "--no-abbrev", "--no-renames")  # for `pane_commits`: each commit also says what files it left
 
 

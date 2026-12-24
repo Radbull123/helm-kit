@@ -78,6 +78,7 @@ from harness_core.memory.frontmatter import (
 from harness_core.memory.git import (
     GIT_IDENTITY_KEYS,
     LOG_RECORD_SEPARATOR,
+    SHORT_SHA_LENGTH,
     TRAILER_FIELD_SEPARATOR,
     git_config_value,
     git_timeout_seconds,
@@ -183,6 +184,7 @@ from harness_core.records.models import (
     HELD_UNTIL_FIELD,
     LEAD_ANSWER_FIELD,
     LIVE_DECISION_STATUSES,
+    NEW_FEATURE_STATUS,
     OPEN_ESCALATION_STATUS,
     OPEN_QUESTION_STATUSES,
     OWNER_ONLY_TAG,
@@ -335,7 +337,6 @@ ITEM_TEXT_PATTERN = re.compile(r"(?=\S)[^\x00-\x1f\x7f\x85\u2028\u2029]{1,2000}"
 CLICKED_ITEM_ID = re.compile(r"AC-[A-Za-z0-9._-]+")
 ITEM_TAG_PATTERN = re.compile(r"t[0-9a-f]{8}")
 NEXT_FEATURE = "next"
-NEW_FEATURE_STATUS = "pending"
 FEATURE_NUMBER_WIDTH = 3
 FEATURE_FIELDS = ("id", "iteration", "title", "status", "priority", "depends_on", "parallel_with", "acceptance", "decision_refs", "passes_review", "artifact_rev", "legacy_ids")
 # One lower-case word or kebab-case words; digits are allowed (oauth2, 2fa).
@@ -361,7 +362,6 @@ QUESTION_DEFAULTS = {"to": "architecture", "kind": "decision", "scope": "module"
 # A same-text revision may change these; the body sections change only with --reword.
 QUESTION_METADATA_FLAGS = ("priority", "category", "to", "kind", "scope")
 MAX_LISTED_UNCOMMITTED = 5
-SHORT_SHA_LENGTH = 9
 COMMIT_REFUSED_EXIT_CODE = 3
 DECISIONS_INDEX_HEADER = """# Decisions index
 
