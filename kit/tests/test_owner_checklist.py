@@ -24,6 +24,7 @@ from kit.tests.conversation_runs import (
     owner_records_rows,
     read_memory_file,
     record_tag,
+    run_owner_answer,
     run_owner_call,
     run_owner_checklist,
     run_owner_status,
@@ -242,7 +243,7 @@ def test_verdicts_decision__when_its_title_reads_like_a_clicks__then_it_still_re
     project = checklist_project(tmp_path, git_environ, acceptance=[HELD])
     helms_own = decided(project, git_environ, "BIL-001 keeps its list", "helm")
     ran(project, git_environ, "digest", "build")
-    verdict = run_owner_call(
+    verdict = run_owner_answer(
         project, git_environ, "verdict", helms_own, "--verdict=no", f"--rec-tag={record_tag(project, git_environ, helms_own)}", "--words=BIL-001: AC-BIL-1 rejected"
     )
     assert "# D-T-0002 · BIL-001: AC-BIL-1 rejected\n" in read_memory_file(project, "decisions/D-T-0002.md"), verdict

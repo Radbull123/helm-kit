@@ -9,7 +9,7 @@ import type { ClosedReason, ReplyChoice } from './replyOffer';
 /** The checks an owner route names when it refuses, as the generated document states them. */
 export type RefusalReason = NonNullable<components['schemas']['Problem']['reason']>;
 /** The chat's refusals carry their own sentence in `detail`, which the chat panel shows; no owner screen writes one for them. */
-const CHAT_REASONS = ['chat off', 'chat worker', 'turn running', 'conversation full', 'not written'] as const;
+const CHAT_REASONS = ['chat not open', 'chat worker', 'turn running', 'conversation full', 'not written'] as const;
 type ChatReason = (typeof CHAT_REASONS)[number];
 type GateReason = Exclude<RefusalReason, 'cli' | ChatReason>;
 const CHAT_REASON_SET: ReadonlySet<string> = new Set(CHAT_REASONS);
@@ -22,11 +22,9 @@ const NOTHING_WRITTEN_LINE = 'Nothing was written.';
 const MAY_BE_WRITTEN_MARK = 'may be written';
 // Reasons that already say what became of the write, or that nobody can know it: the page adds no claim of its own to them.
 const SAYS_WHAT_BECAME = [MAY_BE_WRITTEN_MARK, 'nothing was written', 'nothing is known', 'did not finish in time'];
-// How the CLI says that the text the owner replies to is not the one his page showed. Its own words name two tags and ask for a reload,
-// which would drop what he typed.
-const TEXT_CHANGED_MARK = 'changed after the page showed it: you saw';
-const TEXT_CHANGED_LINE = 'The text you reply to changed after this page was opened, so nothing was written. '
-  + 'Send your reply again: you see the new text before anything is recorded.';
+// Said when the CLI refuses a reply as stale: its own words name tags, or ask for a reload, which would drop what the owner typed.
+const REPLY_CHANGED_LINE = 'The text you reply to, or what your reply would record, changed after you saw it, so nothing was written. '
+  + 'Send it again: you see both as they are now before anything is written.';
 export const NO_ANSWER_LINE = "The Control Plane did not answer, so nothing is known about this attempt. Open this item's page to see its state.";
 const LOGIN_NO_ANSWER_LINE = 'The Control Plane did not answer, so nothing is known about this attempt. Reload the page to see whether you are unlocked.';
 const HTTP_SERVER_ERROR_FIRST = 500;
@@ -65,7 +63,6 @@ function gateSentences(ownerOrigin: string): Readonly<Record<GateReason, string>
 }
 
 function cliSentence(reason: string): string {
-  if (reason.includes(TEXT_CHANGED_MARK)) return TEXT_CHANGED_LINE;
   const sentence = reason === '' || /[.!?]$/.test(reason) ? reason : `${reason}.`;
   return SAYS_WHAT_BECAME.some((mark) => reason.includes(mark)) ? sentence : `${sentence} ${NOTHING_WRITTEN_LINE}`.trim();
 }
@@ -74,7 +71,7 @@ function cliSentence(reason: string): string {
 export function refusalSentence(problem: ApiProblem, ownerOrigin: string): string {
   if (problem.kind === 'server-down') return NO_ANSWER_LINE;
   if (problem.kind !== 'refused' || problem.reason === undefined) return problemSentence(problem);
-  if (problem.reason === 'cli') return cliSentence(problem.detail ?? '');
+  if (problem.reason === 'cli') return problem.refusal === 'stale' ? REPLY_CHANGED_LINE : cliSentence(problem.detail ?? '');
   if (CHAT_REASON_SET.has(problem.reason)) return problem.detail ?? problemSentence(problem);
   const sentences: Readonly<Record<string, string>> = gateSentences(ownerOrigin);
   const known = Object.hasOwn(sentences, problem.reason) ? sentences[problem.reason] : undefined;
@@ -199,11 +196,13 @@ const RECORDED_LINES: Readonly<Record<ReplyChoice, string>> = {
   no: 'Your verdict is recorded: your words are the new decision, and the old one is revoked.',
   clarify: 'Your verdict is recorded: your words are the new, narrower decision, and it replaces the old one.',
 };
-const DECISION_ONLY_LINE = 'Your answer is recorded as a decision, but the question is still open, because the last step failed. '
-  + 'Do not answer it again: tell Helm when you next talk to it.';
+const DECISION_ONLY_LINE = 'Your answer is saved as a decision, but the question is still open, because the last step failed. '
+  + "Send the same answer again on the question's own page to finish; another answer is refused.";
+const CLOSING_UNKNOWN_LINE = 'Your answer is saved as a decision, but it is not known whether the question was closed. '
+  + "If it is still open, send the same answer again on the question's own page to finish; another answer is refused.";
 const CLAIM_ONLY_LINE = 'Your reply is not recorded. The write stopped after its first step, which only marked the question as taken. Preview it again to send it.';
-const NO_RESULT_LINE = 'The command ended without an answer, so it is not known whether this was recorded. This page now shows what memory holds. '
-  + 'If the item still waits for you, do not answer it again: tell Helm when you next talk to it.';
+const NO_RESULT_LINE = 'It is not known whether this was recorded. This page now shows what memory holds. '
+  + 'If your reply is not there, open this item again and send the same one.';
 // The CLI's steps that write a decision: an answer's own, and a verdict, whose record is the decision that now holds.
 const DECIDING_STEPS: ReadonlySet<string> = new Set(['decide', 'verdict']);
 
@@ -213,19 +212,22 @@ export interface ReplyOutcome {
   readonly sentence: string;
   /** The decision the reply made or settled, to link. */
   readonly decision?: string;
-  /** Nothing the owner said was kept, so he may send it again. */
+  /** Whether the form offers to send it again: nothing the owner said was kept, or the same answer finishes with the decision already saved. */
   readonly again: boolean;
 }
 
-/** The steps the CLI wrote tell a stopped write's three cases apart: its decision, only the claim, or nothing known. */
+/** The steps the CLI wrote tell a stopped write's three cases apart: its decision, only the claim, or nothing known;
+ * they say nothing of a step whose commit may have landed. */
 export function replyOutcome(choice: ReplyChoice, reply: ReplyResult<CliResult>, ownerOrigin: string): ReplyOutcome {
   if (!reply.ok) {
     const unknown = writeOutcome(reply) === 'unknown';
     return { heading: unknown ? 'Outcome unknown' : 'Not written', sentence: failedWriteSentence(reply.problem, ownerOrigin), again: !unknown };
   }
-  const { status, records } = reply.value;
+  const { status, records, reason } = reply.value;
   const decision = records.find((record) => DECIDING_STEPS.has(record.step))?.id;
   if (status === 'written') return { heading: 'Recorded', sentence: RECORDED_LINES[choice], decision, again: false };
-  if (records.length === 0) return { heading: 'Outcome unknown', sentence: NO_RESULT_LINE, again: false };
-  return { heading: 'Not finished', sentence: decision ? DECISION_ONLY_LINE : CLAIM_ONLY_LINE, decision, again: decision === undefined };
+  if (records.length === 0 || reason.includes(MAY_BE_WRITTEN_MARK)) {
+    return { heading: 'Outcome unknown', sentence: decision ? CLOSING_UNKNOWN_LINE : NO_RESULT_LINE, decision, again: decision !== undefined };
+  }
+  return { heading: 'Not finished', sentence: decision ? DECISION_ONLY_LINE : CLAIM_ONLY_LINE, decision, again: true };
 }

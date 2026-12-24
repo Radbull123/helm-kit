@@ -29,6 +29,7 @@ class CliRecord(CliModel):
 class CliPreview(CliModel):
     statement: str = ""
     answer: str = ""
+    bottom_line: str = ""
     files: list[str] = []
     source: str = ""
 
@@ -48,7 +49,9 @@ class CliResult(CliModel):
     preview: CliPreview | None = None
 
     def preview_digest(self) -> str:
-        shown = self.preview.model_dump(mode="json") if self.preview else None
+        """What the owner saw of what will be written, hashed as `refuse_unshown_write` in the CLI hashes what it writes."""
+        words = self.preview.model_dump(mode="json", include={"answer", "bottom_line", "statement"}) if self.preview else {}
+        shown = {**words, "answered": self.answered, "released": self.released}
         return hashlib.sha256(json.dumps(shown, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
@@ -64,6 +67,6 @@ class ConverseCall(FrozenModel):
 
 @runtime_checkable
 class OwnerRunner(Protocol):
-    async def run(self, action: CliAction | ConverseCall, dry_run: bool, body: bytes = b"") -> CliResult: ...
+    async def run(self, action: CliAction | ConverseCall, dry_run: bool, body: bytes = b"", shown_sha256: str = "") -> CliResult: ...
 
     async def finish_writes(self) -> None: ...  # returns once no write child it started still runs

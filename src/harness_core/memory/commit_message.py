@@ -9,12 +9,12 @@ from harness_core.text import one_line
 
 SUBJECT_MAX_LENGTH = 72
 SUBJECT_ELLIPSIS = "…"
-UNSPECIFIED_JOB = "unspecified"
 PANE_CHANNEL = "control-pane"
 CHANNEL_TRAILER_KEY = "Channel"
 REC_TAG_TRAILER_KEY = "Rec-Tag"
 RECORD_TRAILER_KEY = "Record"
 STATUS_TRAILER_KEY = "Status"
+STATUS_MOVE = "{from_status} → {to_status}"
 
 
 def compose_commit_message(owner: str, record_label: str, summary: str, reason: str, trailers: list[str | None]) -> str:
@@ -26,4 +26,4 @@ def compose_commit_message(owner: str, record_label: str, summary: str, reason: 
 
 
 def job_trailer() -> str:
-    return f"Job: {os.environ.get('HARNESS_JOB') or UNSPECIFIED_JOB}"
+    return f"Job: {os.environ.get('HARNESS_JOB') or 'unspecified'}"

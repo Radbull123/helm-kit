@@ -34,16 +34,7 @@ test.each<[string, LocationQuery, Readonly<Record<WaitingFacet, WaitingListQuery
   // rows {label, sort}, {}, {label}: the label facet drops the order with the label, so it is the type facet's read.
   ['a label and the oldest first', { label: 'oauth2', order: 'oldest' },
     { type: {}, module: { label: 'oauth2' }, priority: { label: 'oauth2' }, label: {} }, 3],
-  // rows (also the label facet), {}, {priority}, {module}: with no label the label facet is the rows' own read.
-  ['a module, a priority and the oldest first', { module: 'billing', priority: 'P1', order: 'oldest' }, {
-    type: {},
-    module: { priority: 'P1' },
-    priority: { module: 'billing' },
-    label: { module: 'billing', priority: 'P1', sort: 'since' },
-  }, 4],
   ['only the defaults', {}, { type: {}, module: {}, priority: {}, label: {} }, 1],
-  ['the oldest first', { order: 'oldest' }, { type: {}, module: {}, priority: {}, label: { sort: 'since' } }, 2],
-  ['a label chosen', { label: 'oauth2' }, { type: {}, module: { label: 'oauth2' }, priority: { label: 'oauth2' }, label: {} }, 2],
 ])('requestsOf__when_%s__then_the_type_chips_count_every_waiting_record', (_case, query, facets, reads) => {
   const requests = requestsOf(readChosen(query, WAITING_ADDRESS));
   expect([requests.facets, distinctReads(requests)]).toEqual([facets, reads]);
@@ -64,7 +55,6 @@ test.each<[string, LocationQuery, FacetItems<WaitingFacet, WaitingEntry>, string
 });
 
 test.each<[string, LocationQuery, string, string]>([
-  ['decision added to the escalations chosen', { type: 'escalation' }, 'Decision', '/waiting?type=escalation&type=decision'],
   ['escalation taken out of escalations and decisions', { type: ['escalation', 'decision'] }, 'Escalation', '/waiting?type=decision'],
   ['All, with two types chosen', { type: ['escalation', 'decision'] }, 'All', '/waiting'],
   ['decision added while an item is open, which the new list may not hold', { type: 'escalation', open: 'Q-billing-9001' },

@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 
 from control_plane.tests.control_plane_runs import MEMORY_FOLDER, PUBLIC_PORT, REPOSITORY_ROOT, TEST_OWNER_KEY, memory_locations, opened
+from control_plane.tests.loop_runs import in_own_loop
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, SHOWN_TAG, VERDICT_ON
 from harness_control_plane.layout import HarnessLayout, ProjectLocations
 from harness_control_plane.main import create_app
@@ -137,6 +138,12 @@ def with_last_character_changed(text: str) -> str:
     return text[:-1] + ("1" if text[-1] != "1" else "2")
 
 
+def run_as_shown(runner: OwnerRunner, action: CliAction) -> CliResult:
+    """An answer or a verdict as the page sends one: previewed, then written with the digest of what that preview showed."""
+    previewed = in_own_loop(runner.run(action, dry_run=True))
+    return in_own_loop(runner.run(action, dry_run=False, shown_sha256=previewed.preview_digest()))
+
+
 class RunnerCall(FrozenModel):
     action: CliAction
     dry_run: bool
@@ -164,7 +171,7 @@ class ScriptedRunner:
         if not held:
             self.release_writes.set()
 
-    async def run(self, action: CliAction, dry_run: bool) -> CliResult:
+    async def run(self, action: CliAction, dry_run: bool, shown_sha256: str = "") -> CliResult:
         self.calls.append(RunnerCall(action=action, dry_run=dry_run))
         if dry_run:
             return self.previewed

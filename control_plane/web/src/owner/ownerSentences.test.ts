@@ -2,29 +2,29 @@
 import { expect, test } from 'vitest';
 import type { ApiProblem, ReplyResult } from '../api/client';
 import type { ChecklistClick, CliResult, StatusMove } from '../api/owner';
-import { checklistLine, commentLine, moveLine, refusalSentence, replyOutcome, VERDICT_WORDS, type RefusalReason, type ReplyOutcome } from './ownerSentences';
+import { checklistLine, commentLine, moveLine, refusalSentence, replyOutcome, VERDICT_WORDS, type ReplyOutcome } from './ownerSentences';
 import type { ReplyChoice } from './replyOffer';
 
 const OWNER_ORIGIN = 'http://helm-cp.localhost:18800';
 const CLI_REASON = 'harness web is not taking owner writes now, so nothing was sent; start harness web and try again';
-// The words each reason's sentence must carry: the next step it names, written out by hand. A reason the API adds without a row
-// here stops vue-tsc.
-const NEXT_STEP: Readonly<Record<RefusalReason, string>> = {
-  host: OWNER_ORIGIN, origin: OWNER_ORIGIN, 'fetch site': OWNER_ORIGIN, 'rate limit': 'Wait a minute', 'content type': 'Reload the page',
-  'length required': 'Reload the page', 'too large': 'Shorten your words', session: 'Unlock again', form: 'Reload the page',
-  csrf: 'you do not need to reload', confirm: 'Preview again', 'confirm spent': "this item's page", malformed: 'four groups',
-  forged: 'used or has expired', expired: 'used or has expired', used: 'used or has expired', 'login active': 'Lock it first',
-  cli: `${CLI_REASON}. Nothing was written.`,
-  // A chat refusal is the server's own sentence, as sent.
-  'chat off': CLI_REASON,
-  'conversation full': CLI_REASON,
-  'turn running': CLI_REASON,
-  'chat worker': CLI_REASON,
-  'not written': CLI_REASON,
-};
 
+// One reason per distinct sentence, with the next step it names, written out by hand; reasons that share a sentence share a row, and
+// GateReason in ownerSentences.ts stops vue-tsc when the API adds a reason without one.
 test.each<[string, string]>([
-  ...Object.entries(NEXT_STEP),
+  ['host', OWNER_ORIGIN],
+  ['rate limit', 'Wait a minute'],
+  ['content type', 'Reload the page'],
+  ['too large', 'Shorten your words'],
+  ['session', 'Unlock again'],
+  ['form', 'Reload the page'],
+  ['csrf', 'you do not need to reload'],
+  ['confirm', 'Preview again'],
+  ['confirm spent', "this item's page"],
+  ['malformed', 'four groups'],
+  ['forged', 'used or has expired'],
+  ['login active', 'Lock it first'],
+  ['cli', `${CLI_REASON}. Nothing was written.`],
+  ['chat not open', CLI_REASON],  // a chat refusal is the server's own sentence, as sent
   ['a reason this screen does not know', 'The Control Plane refused this request (403).'],
 ])('refusalSentence__when_the_api_refuses_for_%s__then_the_sentence_names_the_next_step', (reason, words) => {
   const problem: ApiProblem = { kind: 'refused', status: 403, reason, detail: CLI_REASON };
@@ -43,9 +43,6 @@ test.each<[string, string, string]>([
   ['says that nothing was written', 'git failed before the verdict was written: git exited with 128; nothing was written; send it again once git answers',
     'git failed before the verdict was written: git exited with 128; nothing was written; send it again once git answers.'],
   ['says that the command did not finish in time', 'the harness CLI did not finish in time; tell Helm', 'the harness CLI did not finish in time; tell Helm.'],
-  ['says that the text changed', 'D-T-9102 changed after the page showed it: you saw rec:dd0a9124; it is now rec:51ab66d6. Reload and read it again',
-    'The text you reply to changed after this page was opened, so nothing was written. '
-    + 'Send your reply again: you see the new text before anything is recorded.'],
 ])('refusalSentence__when_the_cli_s_reason_%s__then_the_page_says_once_and_truly_what_became_of_the_reply', (_case, reason, sentence) => {
   expect(refusalSentence({ kind: 'refused', status: 409, reason: 'cli', detail: reason }, OWNER_ORIGIN)).toBe(sentence);
 });
@@ -60,25 +57,22 @@ function refusedMove(status: number, members: { reason: string; detail?: string;
   return { ok: false, problem: { kind: 'refused', status, ...members } };
 }
 
-// What each line must carry, written out by hand; the whole sentence is the file's to word.
-test.each<[string, ReplyResult<CliResult>, string, boolean]>([
-  ['with no answer', { ok: false, problem: { kind: 'server-down' } }, 'may have landed. Reload the page', true],
-  ['refused by the CLI for another reason', refusedMove(409, { reason: 'cli', detail: 'billing has no feature BIL-9201', refusal: 'other' }),
-    'billing has no feature BIL-9201', true],
-  ['refused because the login ended', refusedMove(403, { reason: 'session' }), 'Unlock again', true],
-])('moveLine__when_a_move_settles_%s__then_its_line_says_what_happened_to_it', (_case, outcome, carries, alert) => {
-  const line = moveLine(MOVE, outcome, OWNER_ORIGIN);
-  expect({ carried: line.text.includes(carries), alert: line.alert }).toEqual({ carried: true, alert });
-});
-
 // The real CLI's reply when git failed after its status commit may have landed, word for word.
 const STATUS_MAY_BE_WRITTEN = "the status commit failed: git commit exited with -9; the memory's head moved, so the status may be written; "
   + 'reload the page to see the status now';
 
-test('moveLine__when_the_cli_says_the_status_may_be_written__then_its_line_never_says_nothing_was_written', () => {
-  const line = moveLine(MOVE, refusedMove(409, { reason: 'cli', detail: STATUS_MAY_BE_WRITTEN, refusal: 'other' }), OWNER_ORIGIN);
-  expect({ mayBeWritten: line.text.includes('the status may be written'), nothingWritten: line.text.includes('Nothing was written'), alert: line.alert })
-    .toEqual({ mayBeWritten: true, nothingWritten: false, alert: true });
+// What each line must carry, written out by hand; the whole sentence is the file's to word. Only a refusal that proves it may say nothing was written.
+test.each<[string, ReplyResult<CliResult>, string, boolean]>([
+  ['with no answer', { ok: false, problem: { kind: 'server-down' } }, 'may have landed. Reload the page', false],
+  ['refused by the CLI for another reason', refusedMove(409, { reason: 'cli', detail: 'billing has no feature BIL-9201', refusal: 'other' }),
+    'billing has no feature BIL-9201', true],
+  ['refused by the CLI, whose status may be written', refusedMove(409, { reason: 'cli', detail: STATUS_MAY_BE_WRITTEN, refusal: 'other' }),
+    'the status may be written', false],
+  ['refused because the login ended', refusedMove(403, { reason: 'session' }), 'Unlock again', false],
+])('moveLine__when_a_move_settles_%s__then_its_line_says_what_happened_to_it', (_case, outcome, carries, saysNothingWritten) => {
+  const line = moveLine(MOVE, outcome, OWNER_ORIGIN);
+  expect({ carried: line.text.includes(carries), nothingWritten: line.text.includes('Nothing was written'), alert: line.alert })
+    .toEqual({ carried: true, nothingWritten: saysNothingWritten, alert: true });
 });
 
 function answered(status: CliResult['status']): ReplyResult<CliResult> {
@@ -113,10 +107,19 @@ test.each<[string, ReplyResult<CliResult>, string]>([
 
 const NEW_DECISION = 'D-T-9110';
 
+// The real CLI's reason when git was cut off at the decision, after the claim.
+const DECISION_MAY_BE_WRITTEN = "the decide commit failed: git commit timed out after 30s; the memory's head moved, so it may be written; "
+  + 'read the record before you send anything again; committed: c0ffee1';
+const ANSWER_MAY_BE_WRITTEN = DECISION_MAY_BE_WRITTEN.replace('the decide commit', 'the answer commit');
+
 function reply(status: CliResult['status'], ...steps: readonly string[]): ReplyResult<CliResult> {
+  return stoppedReply(status, '', ...steps);
+}
+
+function stoppedReply(status: CliResult['status'], reason: string, ...steps: readonly string[]): ReplyResult<CliResult> {
   const result = answered(status);
   if (!result.ok) return result;
-  return { ok: true, value: { ...result.value, records: steps.map((step) => ({ step, id: step === 'claim' ? 'Q-billing-9101' : NEW_DECISION, commit: 'c0ffee1' })) } };
+  return { ok: true, value: { ...result.value, reason, records: steps.map((step) => ({ step, id: step === 'claim' ? 'Q-billing-9101' : NEW_DECISION, commit: 'c0ffee1' })) } };
 }
 
 // carries: what the sentence must say, written out by hand from what `harness owner` did in that case.
@@ -126,9 +129,13 @@ test.each<[string, ReplyChoice, ReplyResult<CliResult>, ReplyOutcome['heading'],
   ['an ok was written', 'ok', reply('written', 'verdict'), 'Recorded', 'now in force', NEW_DECISION, false],
   ['a no was written', 'no', reply('written', 'verdict'), 'Recorded', 'the old one is revoked', NEW_DECISION, false],
   ['a narrower rule was written', 'clarify', reply('written', 'verdict'), 'Recorded', 'it replaces the old one', NEW_DECISION, false],
-  ['an answer stopped after its decision', 'answer', reply('stopped', 'claim', 'decide'), 'Not finished', 'Do not answer it again', NEW_DECISION, false],
+  ['an answer stopped after its decision', 'answer', reply('stopped', 'claim', 'decide'), 'Not finished', "Send the same answer again on the question's own page to finish", NEW_DECISION, true],
   ['an answer stopped after its claim', 'answer', reply('stopped', 'claim'), 'Not finished', 'is not recorded', undefined, true],
-  ['the CLI gave no readable result', 'ok', reply('stopped'), 'Outcome unknown', 'it is not known whether this was recorded', undefined, false],
+  ['an answer stopped after its claim, though its decision may have landed', 'answer', stoppedReply('stopped', DECISION_MAY_BE_WRITTEN, 'claim'),
+    'Outcome unknown', 'If your reply is not there', undefined, false],
+  ['an answer stopped after its decision, though its last step may have landed', 'answer', stoppedReply('stopped', ANSWER_MAY_BE_WRITTEN, 'claim', 'decide'),
+    'Outcome unknown', "If it is still open, send the same answer again on the question's own page to finish", NEW_DECISION, true],
+  ['the CLI gave no readable result', 'ok', reply('stopped'), 'Outcome unknown', 'It is not known whether this was recorded', undefined, false],
   ['the server crashed', 'ok', { ok: false, problem: { kind: 'refused', status: 500 } }, 'Outcome unknown', 'nothing is known', undefined, false],
   ['the CLI refused, though its commit may have landed', 'ok', refusedMove(409, { reason: 'cli', detail: 'git exited with -9; the verdict may be written' }),
     'Outcome unknown', 'the verdict may be written', undefined, false],

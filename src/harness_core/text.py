@@ -6,7 +6,8 @@ from __future__ import annotations
 import re
 import textwrap
 from datetime import UTC, datetime
-from typing import NamedTuple
+
+from pydantic import BaseModel, ConfigDict
 
 BOTTOM_LINE_MAX_CHARACTERS = 300
 BOTTOM_LINE_MAX_SENTENCES = 3
@@ -17,10 +18,13 @@ LETTER_OR_DIGIT = re.compile(r"[^\W_]")
 SENTENCE_RULE = "a sentence ends at . ! or ? before a space"
 CUT_MARK = "…"
 END_MARKS = (".", "!", "?")
+UNESCAPED_PIPE_PATTERN = re.compile(r"(?<!\\)\|")
 
 
-class ShortTextRule(NamedTuple):
+class ShortTextRule(BaseModel):
     """The limits of one kind of short text, and the flag and words its refusal uses."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     flag: str
     max_characters: int
@@ -29,10 +33,10 @@ class ShortTextRule(NamedTuple):
 
 
 BOTTOM_LINE_RULE = ShortTextRule(
-    "--bottom-line",
-    BOTTOM_LINE_MAX_CHARACTERS,
-    BOTTOM_LINE_MAX_SENTENCES,
-    f"1 to {BOTTOM_LINE_MAX_SENTENCES} sentences of at most {BOTTOM_LINE_MAX_CHARACTERS} characters that a person reads first: "
+    flag="--bottom-line",
+    max_characters=BOTTOM_LINE_MAX_CHARACTERS,
+    max_sentences=BOTTOM_LINE_MAX_SENTENCES,
+    form=f"1 to {BOTTOM_LINE_MAX_SENTENCES} sentences of at most {BOTTOM_LINE_MAX_CHARACTERS} characters that a person reads first: "
     "the verdict first, in plain words, readable without any other record (STANDARD §5)",
 )
 
@@ -68,11 +72,6 @@ def refuse(message: str) -> SystemExit:
     return SystemExit(f"refused: {message}")
 
 
-def folded(text: str) -> str:
-    """The text on one line: what is measured, and what is stored."""
-    return " ".join(text.split())
-
-
 def sentences(text: str) -> list[str]:
     """The sentences of a folded text; a piece with no letter or digit is no sentence."""
     pieces, start = [], 0
@@ -92,7 +91,7 @@ def short_text_problem(text: str | None, rule: ShortTextRule, required: bool) ->
     """The refusal sentence for a text outside the rule, naming the first fault; None when it fits or may be absent."""
     if text is None:
         return f"{rule.flag} is missing, and this command writes a new record; give {rule.form}" if required else None
-    measured = folded(text)
+    measured = one_line(text)
     sentence_count = len(sentences(measured))
     if not measured:
         fault = "is empty"
@@ -111,7 +110,7 @@ def fitted_short_text(lead: str, words: str, rule: ShortTextRule) -> str:
     """A text that fits the rule by construction, for a writer who gave none. When it does not fit whole, it keeps the
     leading whole sentences that do and ends with " …", so a reader sees something was dropped; else it cuts inside the
     first one, at a word unless that would keep nothing after the lead. It is the lead alone only when there are no words."""
-    whole_text = folded(lead + words)
+    whole_text = one_line(lead + words)
     all_sentences = sentences(whole_text)
     if len(all_sentences) <= rule.max_sentences and len(whole_text) <= rule.max_characters:
         return whole_text
@@ -124,6 +123,6 @@ def fitted_short_text(lead: str, words: str, rule: ShortTextRule) -> str:
         return " ".join([*kept_sentences, CUT_MARK])
     # The whole text, not the first sentence: one that leaves no room for " …" must still be cut, or it ends unmarked.
     at_a_word = textwrap.shorten(whole_text, rule.max_characters, placeholder=CUT_MARK)
-    if len(at_a_word.removesuffix(CUT_MARK)) > len(folded(lead)):
+    if len(at_a_word.removesuffix(CUT_MARK)) > len(one_line(lead)):
         return at_a_word
     return whole_text[: rule.max_characters - len(CUT_MARK)] + CUT_MARK

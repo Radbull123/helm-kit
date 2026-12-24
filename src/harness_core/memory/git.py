@@ -30,7 +30,6 @@ PORCELAIN_STATUS_WIDTH = 3
 # Hooks such as gitleaks colour their output; warnings should be plain text.
 TERMINAL_COLOUR_CODE = re.compile(r"\x1b\[[0-9;]*m")
 TRAILER_FIELD_SEPARATOR = "\x1f"
-PANE_LOG_FIELDS = ("sha", "committed_at", "subject", "channel", "rec_tag", "records", "status_move")
 
 
 def git_timeout_seconds() -> float:
@@ -40,7 +39,7 @@ def git_timeout_seconds() -> float:
         return GIT_TIMEOUT_SECONDS
 
 
-def stop_process_group(process: subprocess.Popen[str]) -> None:
+def stop_process_group(process: subprocess.Popen[bytes]) -> None:
     """SIGTERM lets git remove its index.lock; hooks it started go down with the group."""
     with suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGTERM)
@@ -77,21 +76,27 @@ def agent_author_environment(repo_root: Path | None = None) -> dict[str, str]:
 
 
 def run_git(repo_dir: Path, *arguments: str, stdin_text: str | None = None, environment: dict[str, str] | None = None) -> str:
+    """git's reply as text, every line end read as a file on disk is."""
+    reply = run_git_bytes(repo_dir, *arguments, stdin=None if stdin_text is None else stdin_text.encode(), environment=environment)
+    return reply.decode().replace("\r\n", "\n").replace("\r", "\n")
+
+
+def run_git_bytes(repo_dir: Path, *arguments: str, stdin: bytes | None = None, environment: dict[str, str] | None = None) -> bytes:
     """git gets the given environment, or this process's own, without the two owner variables, which it does not use."""
     timeout_seconds = git_timeout_seconds()
     source = os.environ if environment is None else environment
     git_environment = {name: value for name, value in source.items() if name not in OWNER_VARIABLES}
     try:
-        process = subprocess.Popen(["git", "-C", str(repo_dir), *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True, env=git_environment)
+        process = subprocess.Popen(["git", "-C", str(repo_dir), *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True, env=git_environment)
     except FileNotFoundError:
         raise GitNotFound("git is not installed or not on PATH") from None
     try:
-        stdout, stderr = process.communicate(stdin_text, timeout=timeout_seconds)
+        stdout, stderr = process.communicate(stdin, timeout=timeout_seconds)
     except subprocess.TimeoutExpired:
         stop_process_group(process)
         raise GitTimeout(f"git {arguments[0]} timed out after {timeout_seconds:g}s") from None
     if process.returncode != 0:
-        output_lines = TERMINAL_COLOUR_CODE.sub("", stderr.strip() or stdout.strip()).splitlines()
+        output_lines = TERMINAL_COLOUR_CODE.sub("", (stderr.strip() or stdout.strip()).decode(errors="replace")).splitlines()
         raise GitFailure(output_lines[-1] if output_lines else f"git {arguments[0]} exited with {process.returncode}", "\n".join(output_lines))
     return stdout
 
@@ -173,10 +178,30 @@ def pane_commits(repo_root: Path, *log_arguments: str, every_channel: bool = Fal
     commits = []
     for entry in output.split(LOG_RECORD_SEPARATOR):
         cells = entry.strip("\n").split(TRAILER_FIELD_SEPARATOR)
-        if len(cells) != len(PANE_LOG_FIELDS):
+        if len(cells) != log_format.count(TRAILER_FIELD_SEPARATOR) + 1:
             continue
         sha, committed_at, subject, channel, tag, records, status_move = cells
         names_pane_channel = PANE_CHANNEL in comma_list(channel)
         if every_channel or names_pane_channel:
-            commits.append(PaneCommit(sha, committed_at, subject, tag.strip(), comma_list(records), names_pane_channel, status_move.strip()))
+            commits.append(PaneCommit(sha=sha, committed_at=committed_at, subject=subject, rec_tag=tag.strip(), records=comma_list(records), names_pane_channel=names_pane_channel, status_move=status_move.strip()))
     return commits
+
+
+def blobs_of(repo_root: Path, names: list[str]) -> list[bytes | None]:
+    """The content of each named object in one git call, None where the commit held none. git counts sizes in bytes, so the
+    reply is cut as bytes and never decoded whole: one file that is not UTF-8 must not cost the others."""
+    if not names:
+        return []
+    reply = run_git_bytes(repo_root, "cat-file", "--batch", stdin="".join(f"{name}\n" for name in names).encode())
+    blobs: list[bytes | None] = []
+    position = 0
+    for _ in names:
+        header_end = reply.index(b"\n", position)
+        header, position = reply[position:header_end], header_end + 1
+        if header.endswith(b" missing"):
+            blobs.append(None)
+            continue
+        size = int(header.split()[-1])
+        blobs.append(reply[position:position + size])
+        position += size + 1
+    return blobs

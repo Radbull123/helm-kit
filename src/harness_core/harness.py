@@ -14,23 +14,54 @@ import time
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager, nullcontext, suppress
-from contextvars import ContextVar
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from pathlib import Path
-from typing import NamedTuple, TypedDict
+from typing import NamedTuple
 
+from pydantic import BaseModel
+
+from harness_core.conversations.models import COMMENT_KIND, Entry, SessionKind, ThreadPage
+from harness_core.conversations.repository import (
+    committed_text,
+    conversation_files_in_head,
+    conversation_folder,
+    conversation_state,
+    entry_is_in_head,
+    require_record,
+    status_history,
+    thread_page,
+    turn_is_in_head,
+    waiting_turns,
+    whose_turns,
+    with_entry,
+)
+from harness_core.conversations.rules import (
+    CONVERSATIONS_FOLDER,
+    CONVERSATIONS_SECTION,
+    CONVERSATION_LINE,
+    MAX_COMMENT_CHARACTERS,
+    MODULE_RECORD_ID,
+    PAGE_SIZE,
+    TURN_MARKER,
+    comment_text,
+    new_entry,
+    record_modules,
+    record_with_lines,
+    render_thread,
+    with_conversation_line,
+    writing_author,
+)
 from harness_core.markdown import heading_levels, split_lines
 from harness_core.memory.commit_message import (
     CHANNEL_TRAILER_KEY,
     PANE_CHANNEL,
     REC_TAG_TRAILER_KEY,
+    STATUS_MOVE,
     STATUS_TRAILER_KEY,
     SUBJECT_ELLIPSIS,
-    compose_commit_message,
-    job_trailer,
 )
 from harness_core.memory.frontmatter import (
     MAYBE_ANSWERED_TAG_PREFIX,
@@ -57,15 +88,10 @@ from harness_core.memory.git import (
     uncommitted_paths,
 )
 from harness_core.memory.models import (
-    CHECKLIST_ACTION,
-    COMMENT_KIND,
-    CONVERSATION_KIND,
     PANE_COMMIT_LABEL,
-    PANE_STEP_KINDS,
     REC_TAG_HEX_LENGTH,
     REC_TAG_NONE,
     REC_TAG_PATTERN,
-    STATUS_ACTION,
     CommitOutOfTime,
     CommitRefused,
     FileChange,
@@ -73,6 +99,8 @@ from harness_core.memory.models import (
     GitNotFound,
     GitTimeout,
     PaneCommit,
+    PaneStep,
+    ProposedItem,
     RecordFile,
     is_pane_commit,
 )
@@ -80,20 +108,23 @@ from harness_core.memory.repository import (
     DECISION_ID_PATTERN,
     DECISION_PREFIX_ORDER,
     ESCALATION_ID_PATTERN,
+    FEATURE_STATUSES,
     FIXTURE_NUMBERS,
+    MIGRATION_STANDARD_VERSION,
+    OPEN_FEATURE_STATUSES,
     PROPOSED_FIELD,
+    QUESTION_ID_PATTERN,
     RECORD_NUMBER_WIDTH,
+    RETIRED_STATUS,
+    ROADMAP_FILE_NAME,
     Memory,
-    ProposedItem,
     Roadmap,
     acceptance_ids,
     apply_changes,
     commit_deadline,
     commit_files,
-    commit_record,
     decision_sort_key,
     disk_text,
-    ledger_lock,
     next_record_number,
     parse_record_text,
     proposed_items,
@@ -104,13 +135,14 @@ from harness_core.memory.repository import (
     uncommitted_states,
     universal_newlines,
 )
+from harness_core.process.repository import process_passages
 from harness_core.project import (
     BARE_PERSON_NAME,
     CONTROL_FOLDER,
     DECIDING_PEOPLE,
     HARNESS_ROOT,
-    MEMORY_DIR_ENV,
     MEMORY_FOLDER_NAME,
+    MEMORY_ROOT_ENV,
     OWNER,
     OWNER_AUTHOR_PREFIX,
     OWNER_KEY_NAME,
@@ -122,20 +154,95 @@ from harness_core.project import (
     PRODUCT_DECIDERS,
     PRODUCT_DECIDERS_PHRASE,
     PROJECT,
-    SESSION_ID_ENV,
     SHARED_WIRING_FILE,
     WHO_DECIDES,
     WORKSPACE_ROOT,
-    helm_session_file,
     lead_session,
     load_hook_module,
+    session_refusal,
+    stale_helm_id_hint,
+)
+from harness_core.records.knowledge import (
+    CLAIM_ANCHOR_PATTERN,
+    CLAIM_NUMBER_WIDTH,
+    CLAIM_RANGE_LINE_PATTERN,
+    DOMAIN_INDEX_HOLDS_CELL,
+    build_claim,
+    claim_anchors,
+    find_index_row,
+    index_scope_end,
+    row_claim_numbers,
+)
+from harness_core.records.models import (
+    ACTION_STATUSES,
+    AUTHORIZATION_KIND,
+    CATEGORIES,
+    DEFAULT_PROVENANCE,
+    EVIDENCE_RESULTS,
+    HELD_STATUS,
+    HELD_UNTIL_FIELD,
+    LEAD_ANSWER_FIELD,
+    LIVE_DECISION_STATUSES,
+    OPEN_ESCALATION_STATUS,
+    OPEN_QUESTION_STATUSES,
+    OWNER_ONLY_TAG,
+    PANE_RECORDER,
+    PRIORITIES,
+    PROVENANCES,
+    QUESTION_DESTINATIONS,
+    QUESTION_KINDS,
+    SCOPES,
+    SETTLED_ACTION_STATUSES,
+    TASTE_TAG,
+    CommitDetails,
+    LabelledOption,
+    OwnerChannel,
+    RecordWrite,
+    owner_channel,
+)
+from harness_core.records.repository import answered_note, build_action, build_evidence, outcomes_of, refuse_hand_edited_roadmap, write_record
+from harness_core.records.rules import (
+    BOTTOM_LINE_FIELD,
+    FORBIDDEN_ZONE_WORDS,
+    HELM_MODULE,
+    HTML_COMMENT,
+    MEETING_FORMAT,
+    NO_REASON,
+    OWNER_PREFIX,
+    PARTIAL_LINE_PATTERN,
+    PRODUCT_PREFIX,
+    RECORD_SCHEMAS,
+    REOPENED_FROM_FIELD,
+    REWORDED_FROM_FIELD,
+    ZONE_TAG_PREFIX,
+    answer_provenance,
+    attribution_text,
+    author_provenance,
+    default_author,
+    envelope,
+    feature_value,
+    has_bottom_line,
+    is_persons_decision,
+    labelled_option,
+    lettered_options,
+    normalised_tags,
+    owners_zone,
+    question_module,
+    question_team,
+    reason_text,
+    record_problems,
+    refuse_invalid,
+    require_meeting,
+    revised_fields,
+    unmarked_option,
+    zone_of,
 )
 from harness_core.text import (
     BOTTOM_LINE_RULE,
+    UNESCAPED_PIPE_PATTERN,
     as_list,
     comma_list,
     fitted_short_text,
-    folded,
     one_line,
     refuse,
     short_text_problem,
@@ -145,35 +252,11 @@ from harness_core.text import (
     with_sentence_end,
 )
 
-# The STANDARD version whose migration retired the old forms; the version a memory follows now is Memory.standard_label's.
-MIGRATION_STANDARD_VERSION = "1.0"
 # The migration commit adds this empty file; doctor compares roadmap items with that commit.
 MIGRATION_MARKER = "archive/.migrated"
 GENERATED_MARKER = "<!-- generated by harness"
-
-PROVENANCES = ("user-confirmed", "observed", "hypothesis")
-# Taken off the plan by the owner's decision: on no board, counted toward no iteration.
-RETIRED_STATUS = "retired"
-FEATURE_STATUSES = ("pending", "in_progress", "blocked", "done", RETIRED_STATUS)
-OPEN_FEATURE_STATUSES = ("pending", "in_progress", "blocked")
-QUESTION_KINDS = ("info", "decision", "authorization")
-QUESTION_STATUSES = ("open", "partial", "answered")
-OPEN_QUESTION_STATUSES = ("open", "partial")
-QUESTION_DESTINATIONS = ("architecture", "product")
-PRIORITIES = ("P0", "P1", "P2", "P3")
-ACTION_STATUSES = ("requested", "succeeded", "failed", "uncertain")
-SETTLED_ACTION_STATUSES = ("succeeded", "failed")
 CORRECTION_ACTION_KIND = "correction"
-EVIDENCE_RESULTS = ("pass", "fail", "inconclusive")
-SCOPES = ("module", "cross-module", "global")
-CATEGORIES = ("domain", "architecture", "api-contract", "data", "security", "money", "process", "product", "priority", "risk-accepted")
 RISK_ACCEPTED_CATEGORY = "risk-accepted"
-DESKS = ("owner", "architecture", "product")
-DECISION_STATUSES = ("pending-review", "active", "superseded", "revoked")
-LIVE_DECISION_STATUSES = ("pending-review", "active")
-ESCALATION_STATUSES = ("open", "closed")
-OPEN_ESCALATION_STATUS = "open"
-CORRECTION_CHANGES = ("superseded", "revoked")
 CRITERIA_FLAGS = ("precedent_same_scope", "no_material_difference", "outside_forbidden_zones", "precedent_active")
 FORBIDDEN_ZONES = ("security", "irreversible-data")
 FORBIDDEN_ZONE_REASON_PREFIX = "forbidden-zone:"
@@ -183,32 +266,16 @@ DECIDED_BY_HELP = f"{OWNER} makes a D-T; " + (
     f"{PRODUCT_DECIDERS_PHRASE} a D-P (category {' or '.join(PRODUCT_CATEGORIES)} only); "
     if PRODUCT_DECIDERS else "no D-P is possible until product_deciders in .harness/project.json names someone; "
 ) + "a session a D-CTO"
-DEFAULT_PROVENANCE = "observed"
 LEAD_SUFFIX = " (lead)"
 RESERVED_NAME_STARTS = ("helm", "default")
 OWNER_DESK = "owner"
 PRODUCT_DESK = "product"
-OWNER_PREFIX = "D-T"
-PRODUCT_PREFIX = "D-P"
-CLAIM_NUMBER_WIDTH = 3
-MEETING_PATTERN = re.compile(r"[^\s#]+#[0-9]{2}:[0-5][0-9]:[0-5][0-9]")
-MEETING_FORMAT = "<dump path>#<hh:mm:ss>"
-ZONE_TAG_PREFIX = "zone:"
 INFERRED_PREFIX = "inferred:"
 DEFAULT_AUTHOR_PREFIX = "default:"
 INFERRED_ANSWER_PATTERN = re.compile(r"inferred: owner-precedent \(([^()]*)\)")
 INFERRED_ANSWER_FORM = "inferred: owner-precedent (D-T-nnnn[, D-T-mmmm])"
-OWNER_ONLY_TAG = "owner-only"
-TASTE_TAG = "taste"
-AUTHORIZATION_KIND = "authorization"
-HELM_MODULE = "helm"
 PRECEDENT_OK_TAG = "precedent-ok"
 AUTHORISES_RECATEGORISE_TAG = "authorises:recategorise"
-FORBIDDEN_ZONE_WORDS = re.compile(
-    r"\b(security|secrets?|credentials?|passwords?|authenticat(?:e|ed|es|ing|ion|or|ors)|authori[sz]ations?|access|fraud(?:ulent)?"
-    r"|delet(?:e|ed|es|ing|ion|ions)|irreversible|(?:data|database) migrations?|migrat(?:e|es|ed|ing|ion|ions) (?:of )?(?:the )?(?:production|prod) data|production data)\b",
-    re.IGNORECASE,
-)
 NEGATED_APPROVAL = re.compile(
     r"\b(?:never|not|no|don't|do not|must not|mustn't|cannot|can't)\b(?:\W+\w+){0,6}?\W+recategori"
     r"|recategori\w*(?:\W+\w+){0,6}?\W+(?:is|are|be|was|stays?)\W+(?:forbidden|refused|rejected|prohibited|disallowed|not allowed)",
@@ -217,13 +284,10 @@ NEGATED_APPROVAL = re.compile(
 MARKERS_LIFTED_FIELD = "markers_lifted_by"
 PRECEDENT_OK_WHY_FIELD = "precedent_ok_why"
 HELM_PHASE_PATTERN = re.compile(r"phase-[0-4]")
-LEAD_ANSWER_FIELD = "lead_answer"
 P2P3_DEFAULT_AUTHOR = "default:recommended (P2/P3 rule; not shown first)"
 P2P3_PRIORITIES = ("P2", "P3")
 SWEEP_CRITERION = "sweep: P2/P3 questions for iterations not yet started"
-HELD_UNTIL_FIELD = "held_until"
 HELD_UNTIL_OK = "owner-ok"
-HELD_STATUS = "held"
 HELD_DEFAULT_MARKER = "[held until ok]"
 HELM_PHASE_HOLD_REASON = f"blocks a Helm phase, which settles only through {OWNER_NAME} (STANDARD §10)"
 HELD_NOTE_LINE = f"Held until {OWNER_NAME}'s ok in the digest: do not act on it yet."
@@ -252,14 +316,11 @@ CLAIM_AGE_LIMIT = timedelta(hours=24)
 OWNER_WORD_SUBJECTS = "an install, mod, plugin, extension, connector, MCP, hook, permission, standard, settings, AGENTS.md or CLAUDE subject"
 # These commands write prose or roadmap fields, not a §5 record, so `meeting` has no place to live.
 NO_ENVELOPE_COMMANDS = ("learn", "qa", "feature", "iteration")
-QUESTION_ID_PATTERN = re.compile(r"Q-([a-z0-9][a-z0-9-]*)-([0-9]+)")
-CLAIM_ANCHOR_PATTERN = re.compile(r'<a id="(K-[0-9]+)"></a>')
 # A brief keeps its feature's or question's id as an anchor in its heading; K- ids are claims, not briefs.
 BRIEF_ANCHOR_PATTERN = re.compile(r'<a id="((?!K-)[A-Za-z][A-Za-z0-9-]*-[0-9]+)"></a>')
 BRIEF_POINTER_PATTERN = re.compile(r"modules/([^/#]+)/domain/([^/#]+\.md)#([^#]+)")
 BRIEF_FIELD = "brief"
 BRIEF_HELP = "a brief in modules/<m>/domain/: <file>.md, <file>.md#<this record's id> or the full path; none clears it; needs no decision"
-BOTTOM_LINE_FIELD = "bottom_line"
 BRIEF_BOTTOM_LINE_PREFIX = "  Bottom line: "
 BOTTOM_LINE_HELP = f"the record's bottom line: {BOTTOM_LINE_RULE.form}; required on a new record; an update needs no decision"
 # Doctor's warnings for open records without one; each names how its records get it.
@@ -267,18 +328,6 @@ NO_BOTTOM_LINE_ASKED = 'open questions with no bottom line: {ids}; give each one
 NO_BOTTOM_LINE_HELD = "held questions with no bottom line: {ids}; a held question takes no revision until {owner}'s verdict, so this clears when the verdict settles it"
 NO_BOTTOM_LINE_FEATURES = 'features neither done nor retired with no bottom line: {ids}; give each one with harness feature {module} <id> --bottom-line "…"'
 NO_BOTTOM_LINE_ESCALATIONS = "open escalations with no bottom line: {ids}; an escalation gets one when it is written, so this clears when {owner}'s decision closes it"
-# A K-id or a range of them in a domain INDEX row: "K-nnn", "K-nnn–K-mmm", "K-nnn…K-mmm".
-CLAIM_RANGE_SEPARATOR = r"(?:–|…|—|\.\.\.|-)"
-CLAIM_SPAN = rf"K-[0-9]+(?:{CLAIM_RANGE_SEPARATOR}K-[0-9]+)?"
-CLAIM_SPAN_PATTERN = re.compile(rf"(?<![A-Za-z])K-([0-9]+)(?:({CLAIM_RANGE_SEPARATOR})K-([0-9]+))?")
-# The claim list opens a parenthesis and ends at its close or at a "; note".
-CLAIM_LIST_PATTERN = re.compile(rf"\(({CLAIM_SPAN}(?:, {CLAIM_SPAN})*)(?=[);])")
-CLAIM_RANGE_LINE_PATTERN = re.compile(r"\((K-[0-9]+) to K-([0-9]+)\)")
-UNESCAPED_PIPE_PATTERN = re.compile(r"(?<!\\)\|")
-FIRST_SECTION_PATTERN = re.compile(r"^## ", re.MULTILINE)
-DEFAULT_CLAIM_RANGE_SEPARATOR = "–"
-SHORTEST_LISTED_CLAIM_RANGE = 3
-DOMAIN_INDEX_HOLDS_CELL = 2
 ACCEPTANCE_ITEM_PATTERN = re.compile(r"(AC-[^\s:]+): \S.*")
 ACCEPTANCE_ITEM_FORM = '"AC-<id>: <text>"'
 # One line of 1 to 2,000 characters whose first is not white space; the control plane checks the same rule.
@@ -311,16 +360,7 @@ CLAIM_RELEASE_REASON = "Claim released; the question waits in the inbox again (S
 QUESTION_DEFAULTS = {"to": "architecture", "kind": "decision", "scope": "module"}
 # A same-text revision may change these; the body sections change only with --reword.
 QUESTION_METADATA_FLAGS = ("priority", "category", "to", "kind", "scope")
-REWORDED_FROM_FIELD = "reworded_from"
-REOPENED_FROM_FIELD = "reopened_from"
-# Fields that belong to one write: a revised question never inherits them from the revision before.
-PER_WRITE_FIELDS = ("recorded_at", "recorded_by", "provenance", "why", "meeting", REWORDED_FROM_FIELD, REOPENED_FROM_FIELD, "markers_lifted_by")
-ENVELOPE_FIELDS = ("id", "recorded_at", "recorded_by", "provenance", "why", "source", "meeting", "supersedes", "legacy_ids")
-NO_REASON = "No reason given."
 MAX_LISTED_UNCOMMITTED = 5
-UNTRACKED_STATUS = "??"
-ROADMAP_FILE_NAME = "roadmap.json"
-DOMAIN_INDEX_ROW_FORM = "| [{topic}]({topic}) | what it holds | open it when | date |"
 SHORT_SHA_LENGTH = 9
 COMMIT_REFUSED_EXIT_CODE = 3
 DECISIONS_INDEX_HEADER = """# Decisions index
@@ -377,16 +417,11 @@ LEAD_SETTLED_MARKER = "[lead-settled Helm phase]"
 DIGEST_REASON = "Daily digest of decisions pending review and open escalations (STANDARD §6.7)."
 VERDICT_REASON = f"{OWNER_NAME}'s digest verdict (STANDARD §6.7)."
 REC_TAG_PREFIX = "rec:"
-HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 ASCII_WHITESPACE_RUN = re.compile(r"[ \t\n\r\f\v]+")
 FRONTMATTER_FENCE = "---\n"
 QUESTION_TAG_SECTION = "What the team would do"
 ESCALATION_TAG_SECTION = "Recommendation"
 DECISION_TAG_SECTION = "Decision"
-OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
-BOLD_MARKER = "**"
-OPTION_BULLET = re.compile(r"^- (?:\*\*)?([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
-OPTION_LABEL = re.compile(r"([A-Z])(?:[.:]|,(?=\s|$))[ \t]*")  # an option's letter opening a text: "A: ..." or "A.Count", never "A,B"
 APPROVED_LEAD = "{owner} approved: "
 APPROVED_OPTION_LEAD = "{owner} approved option {letter}: "
 CHOSEN_OPTION_LEAD = "{owner} chose option {letter}: "
@@ -403,7 +438,6 @@ ENV_FILE_NAME = ".env"
 ENV_EXPORT_PREFIX = re.compile(r"export\s+")
 ENV_QUOTES = ("\"", "'")
 ENV_INLINE_COMMENT = " #"
-PANE_RECORDER = "control-pane"
 PANE_SOURCE_PREFIX = f"{OWNER_NAME} via control pane"
 PANE_WHY = f"{OWNER_NAME}'s own answer given in the control plane"
 PANE_CURSOR_FILE_NAME = "helm-pane-cursor"  # in the state folder; helm-ritual step 4a reads it
@@ -415,8 +449,9 @@ MAX_OWNER_WORDS = 2000
 OWNER_EXIT_CODES = {"written": 0, "preview": 0, "refused": 1, "stopped": COMMIT_REFUSED_EXIT_CODE}
 REFUSED_PREFIX = "refused: "
 CONVERSE_ACTION = "converse"
+STATUS_ACTION = PaneStep.STATUS.value
+CHECKLIST_ACTION = PaneStep.CHECKLIST.value
 STATUS_RECORD_LABEL = "{feature_id} status"
-STATUS_MOVE = "{from_status} → {to_status}"
 STATUS_REASON = "{owner}'s status change in the control plane (STANDARD section 6.10)."
 STATUS_ECHO = "Recorded via control plane: {feature_id} {move}"
 DONE_MOVE_END = " → done"  # how the Status trailer of a commit that set a feature done ends
@@ -431,16 +466,15 @@ GIT_FAILED_WRITE = "git failed before the {label} was written: {failure}; nothin
 STALE_REFUSAL = "stale"
 BUSY_REFUSAL = "busy"
 OTHER_REFUSAL = "other"
-CONVERSATIONS_FOLDER = "conversations"
-CONVERSATIONS_SECTION = "Conversations"
+SHOWN_SHA256_FLAG = "--shown-sha256"
 CONVERSATION_STEP = "converse"
 CLICK_SOURCE_END = "; checklist click"  # ends the source of a click's decision and of no other pane write, whose source ends in its rec tag
 CLICK_TITLE = re.compile(r"\S+: (AC-\S+) (approved|rejected)(?: \((Q-\S+)\))?")  # as `checklist_write` words it
-# What a guarded step tells the caller when git was cut off after its commit may have landed: what to do, which differs by step.
-# A step with no entry of its own is told what a conversation turn is.
-TURN_HEAD_MOVED_ADVICE = "the turn may be written; send the turn again, and it is reported written with no new commit if it was"
+# What a step tells the caller when git was cut off after its commit may have landed: what to do, which differs by step.
+# The steps of an answer or a verdict have no entry: `DEFAULT_HEAD_MOVED_ADVICE` serves them all.
+DEFAULT_HEAD_MOVED_ADVICE = "it may be written; read the record before you send anything again"
 HEAD_MOVED_ADVICE = {
-    CONVERSATION_STEP: TURN_HEAD_MOVED_ADVICE,
+    CONVERSATION_STEP: "the turn may be written; send the turn again, and it is reported written with no new commit if it was",
     STATUS_ACTION: "the status may be written; reload the page to see the status now",
     CHECKLIST_ACTION: "the change may be written; reload the page to see the checklist now",
     COMMENT_KIND: "the comment may be written; read the record's history before you send it again",
@@ -452,18 +486,13 @@ COMMENT_RECORD_LABEL = "{record_id} comment"
 COMMENT_REASON = "A comment in the record's history; it decides nothing (STANDARD section 6.16)."
 OWNER_COMMENT_ECHO = "Recorded via control plane: comment on {record_id}"
 OWNER_COMMENT_ALREADY_WRITTEN = "Recorded via control plane: this comment on {record_id} was already written; nothing new was committed"
-COMMENT_ADDED = "{record_id}: comment added to its history"
-ROLE_ENV = "HARNESS_ROLE"
-TEAM_ROLE_PREFIX = "team:"
-SHORT_SESSION_ID_LENGTH = 8
+LINE_ADDED = "{record_id}: {kind} added to its history"
 CONVERSATION_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 CONVERSATION_WHY = "{owner}'s conversation about {record_id} in the control plane, written turn by turn."
 CONVERSATION_REASON = "{owner}'s conversation turn, written through the control plane (STANDARD section 6.15)."
 CONVERSATION_RECORD_LABEL = "{record_id} conversation turn"
 CONVERSATION_PREVIEW = "conversation turn on {record_id}"
 CONVERSATION_ECHO = "Recorded via control plane: conversation turn on {record_id} ({rec_tag}) in {path}"
-CONVERSATION_LINE = "- {day} · {path} · {title}"
-CONVERSATION_LINE_PATTERN = re.compile(rf"^- \S+ · ({CONVERSATIONS_FOLDER}/\S+\.md) · ")  # one line, in the shape CONVERSATION_LINE writes it
 UNFINISHED_WRITE = "conversations/{record_id} holds an unfinished write; run harness doctor and the command it names, then send the turn again"
 CLEAR_COMMAND = "converse-clear"
 NOTHING_TO_CLEAR = "nothing to clear for {record_id}"
@@ -473,7 +502,6 @@ CLEARED_LINE = "cleared the uncommitted line in {path}: {line}"
 CLEARED_SUMMARY = "cleared {count} leftover(s) under conversations/{record_id}/; nothing was committed"
 CONVERSATION_ROW_WORDS = "{turns} turn(s): {title}"
 CONVERSATION_ALREADY_WRITTEN = "Recorded via control plane: this turn on {record_id} was already written; nothing new was committed"
-TURN_MARKER = "<!-- turn {turn_id} -->"
 TURN_ID_PATTERN = re.compile(r"[0-9a-f]{32}")
 BODY_DIGEST_PATTERN = re.compile(r"[0-9a-f]{64}")
 MAX_TURN_BYTES = 65536
@@ -483,7 +511,7 @@ INDEX_LOCK_POLL_SECONDS = 0.1
 INDEX_LOCKED = "the memory's git index is locked by another write; {again} in a minute"
 # Twelve digits reach past the year 30000, and keep int() far from Python's 4300-digit refusal to read a number.
 DEADLINE_PATTERN = re.compile(r"[0-9]{1,12}")
-PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
+PANE_STEP_KINDS = {step.value: step.value for step in PaneStep} | {PaneStep.ANSWER.value: "partial"}
 CLAIM_WORDS = "claimed"
 UNKNOWN_PANE_KIND = "pane commit"
 OWNER_RECORDS_SECTION = "Owner records"
@@ -502,38 +530,6 @@ DIGEST_INTRO = (
 QA_HEADER = "# {module} · answered questions\n\nAppend-only. The module team appends one block through the CLI when it reads an `answered` or `corrected` outbox file.\n"
 
 
-def default_author() -> str:
-    if OWNER_CHANNEL.get() is not None:
-        return PANE_RECORDER
-    return os.environ.get("HARNESS_AGENT", "claude-code")
-
-
-def is_helm_session(session_id: str) -> bool:
-    """Whether this is the session whose full id the project's role file holds, the rule the hooks know Helm by."""
-    id_file = helm_session_file() if session_id else None
-    if id_file is None:
-        return False
-    try:
-        return id_file.read_text().strip() == session_id
-    except (OSError, ValueError):
-        return False
-
-
-def writing_author() -> Author:
-    """Who a history entry says wrote it: the owner only inside the owner channel, whose proof was checked; any other call is a
-    session, named by its role and the start of its session id."""
-    if OWNER_CHANNEL.get() is not None:
-        return Author(kind=OWNER_AUTHOR, label=OWNER_NAME)
-    session_id, role = os.environ.get(SESSION_ID_ENV, ""), os.environ.get(ROLE_ENV, "")
-    if is_helm_session(session_id):
-        session_name = HELM_MODULE
-    elif role.startswith(TEAM_ROLE_PREFIX):
-        session_name = role.removeprefix(TEAM_ROLE_PREFIX)
-    else:
-        session_name = default_author()
-    return Author(kind=SESSION_AUTHOR, label=one_line(f"{session_name} · {session_id[:SHORT_SESSION_ID_LENGTH]}" if session_id else session_name))
-
-
 # ---------------------------------------------------------------- roadmap.json
 
 
@@ -544,79 +540,6 @@ def item_tag(item: str) -> str:
 
 
 # ---------------------------------------------------------------- record schemas
-
-
-@dataclass(frozen=True)
-class RecordSchema:
-    """The §6 fields a record kind carries after the §5 envelope, and the values each closed field allows."""
-
-    fields: tuple[str, ...]
-    allowed: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    has_id: bool = True
-
-
-RECORD_SCHEMAS = {
-    "decision": RecordSchema(
-        ("question", "modules", "scope", "category", "desk", "decided_by", "status", "precedents", "supersedes", "superseded_by", "criteria", "tags", "revisit_when"),
-        {"scope": SCOPES, "category": CATEGORIES, "desk": DESKS, "status": DECISION_STATUSES},
-    ),
-    "question": RecordSchema(
-        ("from", "to", "module", "scope", "category", "tags", "kind", "priority", "blocking", "feature", "status"),
-        {"to": QUESTION_DESTINATIONS, "scope": SCOPES, "category": CATEGORIES, "kind": QUESTION_KINDS, "priority": PRIORITIES, "status": QUESTION_STATUSES},
-    ),
-    "escalation": RecordSchema(("question", "desk", "modules", "blocking", "reason", "status", "decision"), {"desk": DESKS, "status": ESCALATION_STATUSES}),
-    "evidence": RecordSchema(("criterion", "feature", "checker", "artifact_rev", "result", "ref", "checked_at"), {"result": EVIDENCE_RESULTS}),
-    "action": RecordSchema(("kind", "target", "status", "receipt", "outcome_of"), {"status": ACTION_STATUSES}),
-    "answered": RecordSchema(("question", "decision", "status", "answered_by", "answered_at"), has_id=False),
-    "corrected": RecordSchema(("question", "decision", "replaces", "change", "answered_by", "answered_at"), {"change": CORRECTION_CHANGES}, has_id=False),
-    "escalated": RecordSchema(("question", "escalation", "status", "answered_by", "answered_at"), has_id=False),
-    HELD_STATUS: RecordSchema(("question", "decision", "status", "answered_by", "answered_at"), {"status": (HELD_STATUS,)}, has_id=False),
-}
-REQUIRED_VALUES = {
-    "decision": ("modules", "desk", "decided_by", "status"),
-    "question": ("from", "module", "kind", "priority", "status"),
-    "escalation": ("question", "reason", "status"),
-    "evidence": ("criterion", "checker", "artifact_rev", "result"),
-    "action": ("kind", "target", "status"),
-    "answered": ("question", "decision", "answered_by"),
-    "corrected": ("decision", "replaces", "change"),
-    "escalated": ("question", "escalation"),
-    HELD_STATUS: ("question", "decision", "answered_by"),
-}
-
-
-def envelope(
-    record_id: str | None, provenance: str, why: str | None = None, source: str | None = None, meeting: str | None = None, bottom_line: str | None = None,
-) -> dict:
-    """The §5 envelope a new record starts with; why, source, meeting and bottom_line only when given."""
-    fields: dict = {"id": record_id} if record_id else {}
-    fields.update({"recorded_at": utc_now(), "recorded_by": default_author(), "provenance": provenance})
-    if why and why.strip():
-        fields["why"] = why.strip()
-    if source:
-        fields["source"] = source
-    if meeting:
-        fields["meeting"] = meeting
-    fields["legacy_ids"] = []
-    if bottom_line:
-        fields[BOTTOM_LINE_FIELD] = bottom_line
-    return fields
-
-
-def revised_fields(previous: dict, provenance: str, why: str | None, source: str | None = None, meeting: str | None = None) -> dict:
-    """A new revision of a question: a fresh envelope for this write, then every other field of the previous one."""
-    fields = envelope(previous.get("id"), provenance, why, source or previous.get("source"), meeting)
-    del fields["legacy_ids"]
-    if previous.get("supersedes"):
-        fields["supersedes"] = previous["supersedes"]
-    fields["legacy_ids"] = previous.get("legacy_ids") or []
-    fields.update({key: value for key, value in previous.items() if key not in ENVELOPE_FIELDS and key not in PER_WRITE_FIELDS})
-    return fields
-
-
-def answer_provenance(answered_by: str) -> str:
-    """Only a person's answer or decision is user-confirmed; a lead agent's or a loop-policy default is observed."""
-    return "user-confirmed" if answered_by.startswith(OWNER_AUTHOR_PREFIX) else DEFAULT_PROVENANCE
 
 
 @dataclass(frozen=True)
@@ -677,7 +600,7 @@ def owner_words_decision(args: argparse.Namespace, session_id: str, stale_id_hin
         typed_line = typed_line_of_session(args.statement, session_id)
     except Refusal as refusal:
         raise not_recorded(str(refusal)) from None
-    statement = folded(args.statement)
+    statement = one_line(args.statement)
     made = {
         "statement": statement,
         "source": f"lead chat, relayed; {typed_line}",
@@ -692,9 +615,7 @@ def lead_decision(args: argparse.Namespace, modules: list[str], old_decisions: l
     of its own decision names the session, since the name is the lead's own word."""
     if len(modules) > 1 or args.scope not in (None, "module"):
         raise refuse("a lead records decisions of one module only (scope module); send Helm a choice that touches another lead")
-    id_file = helm_session_file()
-    shown_id_file = id_file.relative_to(WORKSPACE_ROOT) if id_file else "<state>/helm-session-id"
-    stale_id_hint = f"if this is Helm's session, its id is not the one in {shown_id_file}"
+    stale_id_hint = stale_helm_id_hint()
     if args.decided_by == OWNER:
         return owner_words_decision(args, session_id, stale_id_hint)
     name = args.decided_by.removesuffix(LEAD_SUFFIX).strip()
@@ -725,29 +646,11 @@ def with_article(word: str) -> str:
     return f"{'an' if word[:1].lower() in 'aeiou' else 'a'} {word}"
 
 
-def zone_of(fields: dict) -> str | None:
-    """The forbidden zone a question or decision touches (STANDARD §9), or None."""
-    if fields.get("category") == "security":
-        return "security"
-    tags = [str(tag).strip().casefold() for tag in as_list(fields.get("tags"))]
-    return next((tag[len(ZONE_TAG_PREFIX):] for tag in tags if tag.startswith(ZONE_TAG_PREFIX)), None)
-
-
-def owners_zone(fields: dict) -> str | None:
-    """What keeps a decision or a checklist with the owner: a forbidden zone, or money."""
-    return zone_of(fields) or ("money" if fields.get("category") == "money" else None)
-
-
 def is_escalated(memory: Memory, question: RecordFile) -> bool:
     team = question.fields.get("from")
     if team and (memory.outbox_dir(team) / f"{question.record_id}.escalated.md").exists():
         return True
     return any(escalation.fields.get("question") == question.record_id and escalation.fields.get("status") == "open" for escalation in memory.records_in(memory.escalations_dir, "E-"))
-
-
-def normalised_tags(fields: dict) -> set[str]:
-    """The form filters match against: the stored form, fully case-folded."""
-    return {tag.casefold() for tag in normalised_tag_list(fields.get("tags"))}
 
 
 def is_inferred_answer(answered_by: object) -> bool:
@@ -1066,7 +969,8 @@ def vetoed_answer_reopenings(memory: Memory, old_decisions: list[tuple[RecordFil
         fields = revised_fields(question.fields, DEFAULT_PROVENANCE, why, None, meeting)
         fields.update({"status": "open", REOPENED_FROM_FIELD: reopened_from_text(note)})
         target_path = memory.inbox_dir / f"{question.record_id}.md"
-        changes.extend([FileChange(target_path, render_record(fields, without_partial_answer(question.body)), new_record=True), FileChange(question.path, None)])
+        changes.extend([FileChange(path=target_path, text=render_record(fields, without_partial_answer(question.body)), new_record=True), FileChange(path=question.path, text=None)])
+        changes.extend(line.change for line in status_history(memory, question.record_id, "answered", "open"))
         reopened.append(question.record_id)
     return changes, reopened
 
@@ -1155,18 +1059,6 @@ def refuse_unsafe_agent_decision(memory: Memory, authority: DecisionAuthority, a
             raise refuse(f"precedent {precedent_id} is {status}, not active (precedent_active, STANDARD §8). Cite an active decision or escalate: {escalate_hint(module, args.question, f'{CRITERION_REASON_PREFIX}precedent_active')}")
 
 
-def meeting_problem(meeting: object) -> str | None:
-    if meeting is None or (isinstance(meeting, str) and MEETING_PATTERN.fullmatch(meeting)):
-        return None
-    return f"meeting {meeting!r} is not {MEETING_FORMAT}"
-
-
-def require_meeting(meeting: str | None) -> None:
-    problem = meeting_problem(meeting)
-    if problem:
-        raise refuse(f"--{problem}, for example <meeting dump>/transcript.md#00:47:18")
-
-
 class BottomLineNeed(Enum):
     """Whether a write must, may or must not carry --bottom-line: a new record must, an update may, a write that keeps none must not."""
 
@@ -1202,152 +1094,7 @@ def refuse_or_fold_bottom_line(args: argparse.Namespace) -> None:
     if problem:
         raise refuse(problem)
     if args.bottom_line is not None:
-        args.bottom_line = folded(args.bottom_line)
-
-
-def author_provenance(author: str, requested: str | None) -> str:
-    """The author sets the ceiling: --provenance may lower it to observed or hypothesis, never raise an agent to user-confirmed."""
-    if author == OWNER_AUTHOR_PREFIX:
-        raise refuse(f"{OWNER_AUTHOR_PREFIX} needs a name, for example {OWNER}")
-    derived = answer_provenance(author)
-    if requested == "user-confirmed" and derived != "user-confirmed":
-        raise refuse(f"provenance user-confirmed needs a human:* author, not {author!r}; an agent's or a default's record is observed")
-    return requested or derived
-
-
-def envelope_problems(fields: dict, needs_id: bool) -> list[str]:
-    required = ("id", "recorded_at", "recorded_by", "provenance") if needs_id else ("recorded_at", "recorded_by", "provenance")
-    problems = [f"missing {name}" for name in required if not fields.get(name)]
-    if fields.get("provenance") and fields["provenance"] not in PROVENANCES:
-        problems.append(f"provenance {fields['provenance']!r} not in {PROVENANCES}")
-    if "meeting" in fields and meeting_problem(fields["meeting"]):
-        problems.append(meeting_problem(fields["meeting"]))
-    return problems
-
-
-def record_problems(kind: str, fields: dict) -> list[str]:
-    schema = RECORD_SCHEMAS[kind]
-    problems = envelope_problems(fields, schema.has_id)
-    problems.extend(f"missing {name}" for name in schema.fields if name not in fields)
-    problems.extend(f"missing {name}" for name in REQUIRED_VALUES[kind] if name in fields and fields[name] in (None, "", []))
-    for field_name, allowed in schema.allowed.items():
-        if fields.get(field_name) and fields[field_name] not in allowed:
-            problems.append(f"{field_name} {fields[field_name]!r} not in {allowed}")
-    return problems
-
-
-def refuse_invalid(kind: str, fields: dict, label: str) -> None:
-    problems = record_problems(kind, fields)
-    if problems:
-        raise refuse(f"{label}: {'; '.join(problems)}")
-
-
-# ---------------------------------------------------------------- record writes
-
-
-@dataclass
-class CommitDetails:
-    """What the commit message says about one record write."""
-
-    owner: str
-    record_label: str
-    summary: str
-    record_path: str
-    modules: list[str]
-    author: str
-    attribution: str
-    reason: str
-    scope: str | None = None
-    source: str | None = None
-    reworded_from: str | None = None
-    meeting: str | None = None
-    extra_trailers: list[str] = field(default_factory=list)
-
-    def message(self) -> str:
-        trailers = [
-            f"Record: {self.record_path}",
-            f"Module: {', '.join(self.modules)}",
-            f"Scope: {self.scope}" if self.scope else None,
-            f"By: {self.author} ({self.attribution})" if self.attribution else f"By: {self.author}",
-            f"Source: {self.source}" if self.source else None,
-            f"Meeting: {self.meeting}" if self.meeting else None,
-            *self.extra_trailers,
-            *owner_channel_trailers(),
-            f"Reworded-from: {one_line(self.reworded_from)}" if self.reworded_from else None,
-            job_trailer(),
-        ]
-        return compose_commit_message(self.owner, self.record_label, self.summary, self.reason, trailers)
-
-
-@dataclass
-class RecordWrite:
-    """Every file one record write touches, committed together."""
-
-    record_id: str
-    changes: list[FileChange]
-    commit: CommitDetails
-    printed: str
-
-
-def reason_text(why: str | None, *fallbacks: str | None) -> str:
-    return next((text.strip() for text in (why, *fallbacks) if text and text.strip()), NO_REASON)
-
-
-def attribution_text(provenance: str, decided_by: str | None = None, answered_by: str | None = None) -> str:
-    attribution = f"provenance {provenance}"
-    if decided_by:
-        attribution += f", decided by {decided_by}"
-    elif answered_by:
-        attribution += f", answered by {answered_by}"
-    return attribution
-
-
-def roadmap_changes_by_hand(memory: Memory, roadmap_path: Path) -> list[str]:
-    """The iterations, features and top-level fields an uncommitted edit changed against HEAD; the whole file when HEAD has none to compare."""
-    try:
-        repo_root = memory_repo_root(memory.root)
-        committed = json.loads(run_git(repo_root, "show", f"HEAD:{roadmap_path.resolve().relative_to(repo_root)}"))
-        current = json.loads(roadmap_path.read_text())
-    except (GitFailure, GitNotFound, ValueError):
-        return ["the whole file"]
-    if not isinstance(committed, dict) or not isinstance(current, dict):
-        return ["the whole file"]
-
-    def items_by_id(roadmap: dict) -> dict[str, object]:
-        listed = {str(item.get("id")): item for kind in ("iterations", "features") for item in roadmap.get(kind) or [] if isinstance(item, dict)}
-        return {**{key: value for key, value in roadmap.items() if key not in ("iterations", "features")}, **listed}
-
-    before, after = items_by_id(committed), items_by_id(current)
-    return [name for name in dict.fromkeys([*before, *after]) if before.get(name) != after.get(name)] or ["its layout"]
-
-
-def refuse_hand_edited_roadmap(memory: Memory, changes: list[FileChange]) -> None:
-    """A commit stages the whole roadmap.json, so an uncommitted edit in it would land in this record's commit; the write is refused before anything is written."""
-    for change in changes:
-        if change.path.name != ROADMAP_FILE_NAME or change.path not in uncommitted_states(memory, [change.path]):
-            continue
-        relative = memory.relative(change.path)
-        raise refuse(
-            f"{relative} holds an uncommitted hand edit ({', '.join(roadmap_changes_by_hand(memory, change.path))}); a CLI write commits the whole file, so the edit would land "
-            f"in this record's commit. Commit it with its own why (git -C {memory.root} commit -m … -- {relative}) or undo it, then run the command again; a feature's new "
-            "status is committed with its line: git add conversations/<feature id>/thread.jsonl and commit both files together"
-        )
-
-
-def write_record(memory: Memory, build: Callable[[], RecordWrite], roadmap_module: str | None = None) -> RecordWrite:
-    """Assign ids, check, write and commit under the repo lock, so two writers can never take one id.
-
-    A roadmap write also holds its module's roadmap lock. Between CLI writers that lock is belt and braces, since the repo lock already spans build to commit;
-    the guard against a hand edit landing in the commit is refuse_hand_edited_roadmap.
-    """
-    with ledger_lock(memory.module_dir(roadmap_module)) if roadmap_module else nullcontext(), memory.lock():
-        record_write = build()
-        refuse_hand_edited_roadmap(memory, record_write.changes)
-        apply_changes(record_write.changes)
-        refusal = commit_record([change.path for change in record_write.changes], record_write.record_id, record_write.commit.message)
-        if refusal:
-            memory.commit_refusals.append(refusal)
-    return record_write
+        args.bottom_line = one_line(args.bottom_line)
 
 
 # ---------------------------------------------------------------- decisions
@@ -1443,7 +1190,7 @@ def corrected_note(memory: Memory, old: RecordFile, new_fields: dict, change: st
         path = memory.outbox_dir(module) / f"{old.record_id}.corrected.md"
         if path.exists():
             raise refuse(f"{memory.relative(path)} already exists")
-        changes.append(FileChange(path, render_record(note_fields, body), new_record=True))
+        changes.append(FileChange(path=path, text=render_record(note_fields, body), new_record=True))
     return changes
 
 
@@ -1454,7 +1201,7 @@ def closed_escalations(memory: Memory, question_id: str, decision_id: str, state
         if escalation.fields.get("question") == question_id and escalation.fields.get("status") == "open":
             escalation.fields.update({"status": "closed", "decision": decision_id})
             escalation.body = replace_section(escalation.body, "Owner's answer", f"{decision_id}: {one_line(statement)}")
-            changes.append(FileChange(escalation.path, escalation.render()))
+            changes.append(FileChange(path=escalation.path, text=escalation.render()))
     return changes
 
 
@@ -1540,17 +1287,17 @@ def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace)
     if args.category == RISK_ACCEPTED_CATEGORY and not args.revisit_when:
         raise refuse("a risk-accepted decision needs revisit_when (--revisit-when, STANDARD §6.1)")
     title = args.title or one_line(args.statement)
-    new_decision = RecordFile(memory.decisions_dir / f"{decision_id}.md", fields, decision_body(decision_id, title, args, question.section("Question") if question else ""))
-    changes = [FileChange(new_decision.path, new_decision.render(), new_record=True)]
+    new_decision = RecordFile(path=memory.decisions_dir / f"{decision_id}.md", fields=fields, body=decision_body(decision_id, title, args, question.section("Question") if question else ""))
+    changes = [FileChange(path=new_decision.path, text=new_decision.render(), new_record=True)]
     updated = {decision.record_id: decision for decision in memory.decisions()}
     updated[decision_id] = new_decision
     for old, change in old_decisions:
         old.fields["status"] = change
         old.fields["superseded_by"] = [*(old.fields.get("superseded_by") or []), decision_id]
         updated[old.record_id] = old
-        changes.append(FileChange(old.path, old.render()))
+        changes.append(FileChange(path=old.path, text=old.render()))
         changes.extend(corrected_note(memory, old, fields, change, args))
-    changes.append(FileChange(memory.decisions_dir / "INDEX.md", render_decisions_index(list(updated.values()))))
+    changes.append(FileChange(path=memory.decisions_dir / "INDEX.md", text=render_decisions_index(list(updated.values()))))
     if question and authority is OWNER_AUTHORITY:
         changes.extend(closed_escalations(memory, question.record_id, decision_id, args.statement))
     reopened: list[str] = []
@@ -1580,10 +1327,6 @@ def refuse_recategorising_a_vetoable_answer(memory: Memory, old: RecordFile) -> 
 def comparable_text(text: str) -> str:
     """Decision text with case, punctuation and spacing folded away, so a near-copy still counts as a copy."""
     return " ".join(re.sub(r"[\W_]+", " ", text).casefold().split())
-
-
-def is_persons_decision(decision_id: str) -> bool:
-    return decision_id.startswith((f"{OWNER_PREFIX}-", f"{PRODUCT_PREFIX}-"))
 
 
 def recategorisation_approval_problem(memory: Memory, old_id: str, old_by: object, approval_id: str, require_active: bool) -> str | None:
@@ -1682,7 +1425,7 @@ def build_recategorisation(memory: Memory, args: argparse.Namespace) -> RecordWr
     approval_note = f" with the approval of {' and '.join(approval_ids)}" if approval_ids else ""
     recategorised_line = f"Recategorised from {old.record_id} ({old_category or 'none'} → {args.category}){approval_note}."
     body = replace_section(body, "Why", recategorised_line if old_why in ("", NONE_GIVEN) else f"{old_why}\n\n{recategorised_line}")
-    new_decision = RecordFile(memory.decisions_dir / f"{decision_id}.md", fields, body)
+    new_decision = RecordFile(path=memory.decisions_dir / f"{decision_id}.md", fields=fields, body=body)
     change_note = f"category only: {old_category or 'none'} → {args.category}; the decision itself is unchanged"
     note_args = argparse.Namespace(why=args.why, source=old_fields.get("source"), meeting=old_fields.get("meeting"), decided_by=old_fields.get("decided_by"), statement=old.section("Decision"), consequence=[change_note])
     updated = {decision.record_id: decision for decision in memory.decisions()}
@@ -1690,10 +1433,10 @@ def build_recategorisation(memory: Memory, args: argparse.Namespace) -> RecordWr
     old_fields["superseded_by"] = [*(old_fields.get("superseded_by") or []), decision_id]
     updated.update({old.record_id: old, decision_id: new_decision})
     changes = [
-        FileChange(new_decision.path, new_decision.render(), new_record=True),
-        FileChange(old.path, old.render()),
+        FileChange(path=new_decision.path, text=new_decision.render(), new_record=True),
+        FileChange(path=old.path, text=old.render()),
         *corrected_note(memory, old, fields, "superseded", note_args),
-        FileChange(memory.decisions_dir / "INDEX.md", render_decisions_index(list(updated.values()))),
+        FileChange(path=memory.decisions_dir / "INDEX.md", text=render_decisions_index(list(updated.values()))),
     ]
     recategorised = f"{old.record_id} {old_category or 'none'} → {args.category}"
     commit = CommitDetails(
@@ -1705,12 +1448,6 @@ def build_recategorisation(memory: Memory, args: argparse.Namespace) -> RecordWr
 
 
 # ---------------------------------------------------------------- questions and answers
-
-
-def feature_value(item_ids: list[str]) -> str | list[str] | None:
-    if not item_ids:
-        return None
-    return item_ids[0] if len(item_ids) == 1 else item_ids
 
 
 def question_body(question_id: str, title: str, question_text: str, args: argparse.Namespace) -> str:
@@ -1782,11 +1519,11 @@ def build_question(memory: Memory, module: str, args: argparse.Namespace) -> Rec
         set_optional(fields, BRIEF_FIELD, stored_brief(memory, module, question_id, args.brief))
     refuse_invalid("question", fields, f"inbox/helm/{question_id}.md")
     body = question_body(question_id, args.title or one_line(args.question), args.question, args)
-    changes = [FileChange(memory.inbox_dir / f"{question_id}.md", render_record(fields, body), new_record=True)]
+    changes = [FileChange(path=memory.inbox_dir / f"{question_id}.md", text=render_record(fields, body), new_record=True)]
     items: list[str] = []
     if args.propose:
         roadmap, _, items = propose_items(memory, module, question_id, args)
-        changes.append(FileChange(roadmap.path, roadmap.text()))
+        changes.append(FileChange(path=roadmap.path, text=roadmap.text()))
     commit = CommitDetails(
         owner=module, record_label=f"{question_id} question", summary=args.question, record_path=f"inbox/helm/{question_id}.md", modules=[module],
         author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why), scope=question_scope(fields), source=args.source,
@@ -1804,19 +1541,8 @@ def propose_items(memory: Memory, module: str, question_id: str, args: argparse.
     if args.category == RISK_ACCEPTED_CATEGORY or args.kind == AUTHORIZATION_KIND:
         raise refuse(f"a {RISK_ACCEPTED_CATEGORY} or {AUTHORIZATION_KIND} question takes no --propose: a click on an item cannot settle it; ask it without --propose")
     items = new_items(memory, roadmap, feature, args.propose)
-    feature[PROPOSED_FIELD] = [*(feature.get(PROPOSED_FIELD) or []), *(ProposedItem(item=item, question=question_id) for item in items)]
+    feature[PROPOSED_FIELD] = [*(feature.get(PROPOSED_FIELD) or []), *(ProposedItem(item=item, question=question_id).model_dump() for item in items)]
     return WaitingItems(roadmap, feature, items)
-
-
-def question_team(question_id: object) -> str | None:
-    match = QUESTION_ID_PATTERN.fullmatch(str(question_id))
-    return match.group(1) if match else None
-
-
-def answered_note(memory: Memory, question_id: str) -> RecordFile | None:
-    team = question_team(question_id)
-    path = memory.outbox_dir(team) / f"{question_id}.answered.md" if team else None
-    return read_record(path) if path and path.exists() else None
 
 
 def refuse_unasked_revision(question_id: str, old_text: str, title_changes: bool, answer_note: RecordFile | None, answered: bool, other_changes: bool, args: argparse.Namespace) -> None:
@@ -1896,7 +1622,7 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
         fields[REWORDED_FROM_FIELD] = old_title
     if title_changes:
         body = re.sub(rf"^# {re.escape(question_id)} · .*$", f"# {question_id} · {args.title}", body, count=1, flags=re.MULTILINE)
-    refuse_owner_subject_drop(memory, question, RecordFile(question.path, fields, body), args.approved_by)
+    refuse_owner_subject_drop(memory, question, RecordFile(path=question.path, fields=fields, body=body), args.approved_by)
     changes = []
     target_path = question.path
     if answered:
@@ -1904,8 +1630,9 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
         fields[REOPENED_FROM_FIELD] = reopened_from_text(answer_note)
         body = without_partial_answer(body)
         target_path = memory.inbox_dir / f"{question_id}.md"
-        changes.append(FileChange(question.path, None))
-    changes.insert(0, FileChange(target_path, render_record(fields, body), new_record=target_path != question.path))
+        changes.append(FileChange(path=question.path, text=None))
+    changes.insert(0, FileChange(path=target_path, text=render_record(fields, body), new_record=target_path != question.path))
+    changes.extend(line.change for line in status_history(memory, question_id, str(question.fields.get("status")), fields["status"]))
     action = "reopened" if answered else "reworded" if text_changes else "revised"
     commit = CommitDetails(
         owner=module, record_label=f"{question_id} question", summary=f"{action}: {args.question}", record_path=memory.relative(target_path), modules=[module],
@@ -1951,8 +1678,8 @@ def partial_answer_changes(memory: Memory, question: RecordFile, fields: dict, b
     """A partial question goes back to inbox/helm/; an escalated one or one holding a lead answer stays in processing/ until the owner (STANDARD §7)."""
     text = render_record(fields, body)
     if is_escalated(memory, question) or fields.get(LEAD_ANSWER_FIELD):
-        return [FileChange(question.path, text)]
-    return [FileChange(memory.inbox_dir / question.path.name, text, new_record=True), FileChange(question.path, None)]
+        return [FileChange(path=question.path, text=text)]
+    return [FileChange(path=memory.inbox_dir / question.path.name, text=text, new_record=True), FileChange(path=question.path, text=None)]
 
 
 def helm_phase_owner_word(question: RecordFile) -> str | None:
@@ -2031,7 +1758,7 @@ def held_answer_write(memory: Memory, question: RecordFile, decision: RecordFile
     note_fields = envelope(None, fields["provenance"], args.why, args.source, args.meeting)
     note_fields.update({"question": question.record_id, "decision": decision.record_id, "status": HELD_STATUS, "answered_by": args.answered_by, "answered_at": now})
     refuse_invalid(HELD_STATUS, note_fields, held_path.name)
-    changes = [FileChange(held_path, render_record(note_fields, f"{args.answer}\n\n{HELD_NOTE_LINE}\n"), new_record=True), *partial_answer_changes(memory, question, fields, body)]
+    changes = [FileChange(path=held_path, text=render_record(note_fields, f"{args.answer}\n\n{HELD_NOTE_LINE}\n"), new_record=True), *partial_answer_changes(memory, question, fields, body)]
     commit.record_path = memory.relative(held_path)
     return RecordWrite(question.record_id, changes, commit, f"{question.record_id}: held until {OWNER_NAME}'s ok")
 
@@ -2103,7 +1830,7 @@ def build_answer(memory: Memory, args: argparse.Namespace, claimed: RecordFile |
     for hold_field in (LEAD_ANSWER_FIELD, HELD_UNTIL_FIELD):
         fields.pop(hold_field, None)
     item_changes = [] if decided else answered_items(memory, question, decision, args.approve_items)
-    archive_changes = [FileChange(archived_path, render_record(fields, question.body), new_record=True), FileChange(question.path, None), *item_changes]
+    archive_changes = [FileChange(path=archived_path, text=render_record(fields, question.body), new_record=True), FileChange(path=question.path, text=None), *item_changes]
     if earlier_note:
         earlier_decision = earlier_note.fields.get("decision")
         if earlier_decision not in (decision.fields.get("supersedes") or []):
@@ -2120,7 +1847,7 @@ def build_answer(memory: Memory, args: argparse.Namespace, claimed: RecordFile |
     refuse_invalid("answered", note_fields, f"{args.question}.answered.md")
     note_path = memory.outbox_dir(team) / f"{args.question}.answered.md"
     commit.record_path = memory.relative(note_path)
-    return RecordWrite(args.question, [FileChange(note_path, render_record(note_fields, f"{args.answer}\n"), new_record=True), *archive_changes], commit, f"{args.question}: answered")
+    return RecordWrite(args.question, [FileChange(path=note_path, text=render_record(note_fields, f"{args.answer}\n"), new_record=True), *archive_changes], commit, f"{args.question}: answered")
 
 
 def build_question_claim(memory: Memory, question_id: str, args: argparse.Namespace) -> RecordWrite:
@@ -2140,7 +1867,7 @@ def build_question_claim(memory: Memory, question_id: str, args: argparse.Namesp
         owner=team, record_label=f"{question_id} claim", summary=question.section("Question"), record_path=memory.relative(claimed_path), modules=[team],
         author=default_author(), attribution="", reason=reason_text(args.why, CLAIM_REASON),
     )
-    changes = [FileChange(claimed_path, question.path.read_text(), new_record=True), FileChange(question.path, None)]
+    changes = [FileChange(path=claimed_path, text=question.path.read_text(), new_record=True), FileChange(path=question.path, text=None)]
     return RecordWrite(question_id, changes, commit, f"{question_id}: claimed ({memory.relative(claimed_path)})")
 
 
@@ -2159,7 +1886,7 @@ def build_claim_release(memory: Memory, question_id: str, args: argparse.Namespa
         owner=team, record_label=f"{question_id} claim released", summary=question.section("Question"), record_path=memory.relative(released_path), modules=[team],
         author=default_author(), attribution="", reason=reason_text(args.why, CLAIM_RELEASE_REASON),
     )
-    changes = [FileChange(released_path, question.path.read_text(), new_record=True), FileChange(question.path, None)]
+    changes = [FileChange(path=released_path, text=question.path.read_text(), new_record=True), FileChange(path=question.path, text=None)]
     return RecordWrite(question_id, changes, commit, f"{question_id}: released ({memory.relative(released_path)})")
 
 
@@ -2191,7 +1918,7 @@ def build_qa_block(memory: Memory, module: str, record_id: str, args: argparse.N
         owner=module, record_label=f"{record_id} qa", summary=f"read {note_path.name}", record_path=f"modules/{module}/qa.md", modules=[module],
         author=default_author(), attribution="", reason=reason_text(args.why),
     )
-    return RecordWrite(record_id, [FileChange(qa_path, new_text)], commit, record_id)
+    return RecordWrite(record_id, [FileChange(path=qa_path, text=new_text)], commit, record_id)
 
 
 def refuse_second_escalation(memory: Memory, question: RecordFile) -> None:
@@ -2240,95 +1967,18 @@ def build_escalation(memory: Memory, modules: list[str], args: argparse.Namespac
     note_fields.update({"question": args.question, "escalation": escalation_id, "status": "escalated", "answered_by": fields["recorded_by"], "answered_at": fields["recorded_at"]})
     refuse_invalid("escalated", note_fields, f"{args.question}.escalated.md")
     changes = [
-        FileChange(memory.escalations_dir / f"{escalation_id}.md", escalation_text, new_record=True),
-        FileChange(memory.outbox_dir(team) / f"{args.question}.escalated.md", render_record(note_fields, f"{ESCALATED_NOTE}\n"), new_record=True),
+        FileChange(path=memory.escalations_dir / f"{escalation_id}.md", text=escalation_text, new_record=True),
+        FileChange(path=memory.outbox_dir(team) / f"{args.question}.escalated.md", text=render_record(note_fields, f"{ESCALATED_NOTE}\n"), new_record=True),
     ]
     if question.fields.get("status") != "open":
         reopened_fields = {**revised_fields(question.fields, provenance, args.why, None, args.meeting), "status": "open"}
-        changes.append(FileChange(question.path, render_record(reopened_fields, question.body)))
+        changes.append(FileChange(path=question.path, text=render_record(reopened_fields, question.body)))
     commit = CommitDetails(
         owner=modules[0], record_label=f"{escalation_id} escalation", summary=args.title, record_path=f"escalations/{escalation_id}.md", modules=modules,
         author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why, args.recommendation), scope=args.reason, source=args.source,
         meeting=args.meeting,
     )
     return RecordWrite(escalation_id, changes, commit, escalation_id)
-
-
-# ---------------------------------------------------------------- actions and evidence
-
-
-def outcomes_of(actions: list[RecordFile]) -> dict[str, list[RecordFile]]:
-    """Every outcome per action id, in record order; more than one is a broken link."""
-    outcome_lists: dict[str, list[RecordFile]] = {}
-    for action in actions:
-        if action.fields.get("outcome_of"):
-            outcome_lists.setdefault(action.fields["outcome_of"], []).append(action)
-    return outcome_lists
-
-
-def build_action(memory: Memory, module: str, args: argparse.Namespace) -> RecordWrite:
-    actions_dir = memory.module_dir(module) / "actions"
-    action_id = memory.next_id(f"A-{module}", [actions_dir])
-    provenance = args.provenance or DEFAULT_PROVENANCE
-    fields = envelope(action_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
-    if args.id:
-        previous_path = actions_dir / f"{args.id}.md"
-        if not previous_path.exists():
-            raise refuse(f"unknown action {args.id} in modules/{module}/actions/")
-        previous = read_record(previous_path).fields
-        if previous.get("status") in SETTLED_ACTION_STATUSES:
-            raise refuse(f"{args.id} is already {previous['status']}; record a correction instead")
-        earlier_outcomes = outcomes_of(memory.module_records(module, "actions")).get(args.id)
-        if earlier_outcomes:
-            outcome = earlier_outcomes[-1]
-            raise refuse(f"{args.id} already has outcome {outcome.record_id} ({outcome.fields['status']}); act on {outcome.record_id} instead")
-        fields.update({"kind": previous.get("kind"), "target": previous.get("target"), "status": args.status, "receipt": args.receipt or previous.get("receipt"), "outcome_of": args.id})
-    else:
-        if not args.kind or not args.target:
-            raise refuse("a new action needs --kind and --target (an outcome names --id instead)")
-        fields.update({"kind": args.kind, "target": args.target, "status": args.status, "receipt": args.receipt, "outcome_of": None})
-    refuse_invalid("action", fields, f"modules/{module}/actions/{action_id}.md")
-    commit = CommitDetails(
-        owner=module, record_label=f"{action_id} action", summary=f"{fields['kind']} → {fields['target']}: {fields['status']}", record_path=f"modules/{module}/actions/{action_id}.md",
-        modules=[module], author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why, args.receipt), source=args.source,
-        meeting=args.meeting,
-    )
-    return RecordWrite(action_id, [FileChange(actions_dir / f"{action_id}.md", render_record(fields, ""), new_record=True)], commit, action_id)
-
-
-def build_evidence(memory: Memory, module: str, args: argparse.Namespace) -> RecordWrite:
-    roadmap = memory.roadmap(module)
-    feature_ids = comma_list(args.feature)
-    for feature_id in feature_ids:
-        if roadmap.feature(feature_id) is None:
-            raise refuse(f"unknown feature {feature_id} in modules/{module}/roadmap.json")
-    evidence_dir = memory.module_dir(module) / "evidence"
-    evidence_id = memory.next_id(f"EV-{module}", [evidence_dir])
-    provenance = args.provenance or DEFAULT_PROVENANCE
-    fields = envelope(evidence_id, provenance, args.why, args.source, args.meeting, bottom_line=args.bottom_line)
-    fields.update({
-        "criterion": args.criterion,
-        "feature": feature_value(feature_ids),
-        "checker": args.checker,
-        "artifact_rev": args.artifact_rev,
-        "result": args.result,
-        "ref": args.ref,
-        "checked_at": fields["recorded_at"],
-    })
-    refuse_invalid("evidence", fields, f"modules/{module}/evidence/{evidence_id}.md")
-    changes = [FileChange(evidence_dir / f"{evidence_id}.md", render_record(fields, ""), new_record=True)]
-    before = roadmap.text()
-    for item in [*roadmap.iterations, *roadmap.features]:
-        if args.criterion in acceptance_ids(item.get("acceptance")):
-            item["artifact_rev"] = args.artifact_rev
-    if roadmap.text() != before:
-        changes.append(FileChange(roadmap.path, roadmap.text()))
-    commit = CommitDetails(
-        owner=module, record_label=f"{evidence_id} evidence", summary=f"{args.criterion}: {args.result}", record_path=f"modules/{module}/evidence/{evidence_id}.md",
-        modules=[module], author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why), source=args.source,
-        meeting=args.meeting,
-    )
-    return RecordWrite(evidence_id, changes, commit, evidence_id)
 
 
 # ---------------------------------------------------------------- the done rule (STANDARD §6.10)
@@ -2622,15 +2272,6 @@ def status_trailers(from_status: str, to_status: str | None) -> list[str]:
     return [f"{STATUS_TRAILER_KEY}: {STATUS_MOVE.format(from_status=from_status, to_status=to_status)}"]
 
 
-def status_history(memory: Memory, feature_id: str, from_status: str, to_status: str | None) -> list[PlannedLine]:
-    """The line a status move adds to the feature's history, none when it does not move; it goes into the commit that moves the
-    status, so a move whose line cannot be written is refused with it."""
-    if to_status is None or to_status == from_status:
-        return []
-    move = STATUS_MOVE.format(from_status=from_status, to_status=to_status)
-    return [with_entry(memory, feature_id, new_entry(STATUS_KIND, move, writing_author()))]
-
-
 def refuse_unless_done(memory: Memory, module: str, feature: dict) -> None:
     report = feature_report(feature, memory.module_records(module, "evidence"))
     if not report.complete:
@@ -2671,7 +2312,7 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
         owner=module, record_label=f"{feature_id} feature", summary=summary, record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
         author=default_author(), attribution="", reason=reason_text(why), extra_trailers=status_trailers(status_before, requested.status),
     )
-    changes_with_history = [FileChange(roadmap.path, roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, requested.status))]
+    changes_with_history = [FileChange(path=roadmap.path, text=roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, requested.status))]
     return RecordWrite(feature_id, changes_with_history, commit, f"{feature_id}: {summary}")
 
 
@@ -2818,7 +2459,7 @@ def build_feature_addition(memory: Memory, module: str, requested_id: str, new: 
         owner=module, record_label=f"{feature_id} feature", summary=f"add: {title}", record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
         author=default_author(), attribution="", reason=reason, extra_trailers=[f"Legacy-ids: {', '.join(new.legacy_ids)}"] if new.legacy_ids else [],
     )
-    return RecordWrite(feature_id, [FileChange(roadmap.path, roadmap.text())], commit, feature_id)
+    return RecordWrite(feature_id, [FileChange(path=roadmap.path, text=roadmap.text())], commit, feature_id)
 
 
 @dataclass
@@ -3037,7 +2678,7 @@ def answered_items(memory: Memory, question: RecordFile, decision: RecordFile, c
     if unknown:
         raise refuse(f"--approve-items names {', '.join(unknown)}, which {question.record_id} does not propose; it proposes {', '.join(offered)}")
     approved = [item for item in items if set(acceptance_ids([item])) & set(approved_ids)]
-    problem = leads_decision_problem(decision)  # asked for `none` too: an item that waits for the owner is not a lead's to drop
+    problem = leads_decision_problem(decision)  # asked for `none` too: an item that waits for an answer is not a lead's to drop
     if problem:
         raise refuse(f"{problem}: a lead's own decision neither approves nor drops proposed items; to withdraw a proposal, ask Helm")
     if approved:
@@ -3047,7 +2688,7 @@ def answered_items(memory: Memory, question: RecordFile, decision: RecordFile, c
         if problem:
             raise refuse(f"{problem}: to approve {', '.join(approved_ids)}, {checklist_rule(named_ids)}")
     settle_items(feature, items, approved)
-    return [FileChange(roadmap.path, roadmap.text())]
+    return [FileChange(path=roadmap.path, text=roadmap.text())]
 
 
 def feature_only_acceptance(memory: Memory, roadmap: Roadmap, feature: dict, items: list[str]) -> list[str]:
@@ -3199,7 +2840,7 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
         owner=module, record_label=f"{feature_id} feature", summary=summary, record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
         author=default_author(), attribution="", reason=reason, extra_trailers=[f"Decision: {decision.record_id}", *status_trailer, *released_trailers],
     )
-    changes = [FileChange(roadmap.path, roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, changed.get("status")))]
+    changes = [FileChange(path=roadmap.path, text=roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, changed.get("status")))]
     return RecordWrite(feature_id, changes, commit, f"{feature_id}: {summary}")
 
 
@@ -3272,182 +2913,7 @@ def build_acceptance_change(memory: Memory, module: str, iteration_id: str, requ
         owner=module, record_label=f"{iteration_id} iteration", summary=f"acceptance {summary}", record_path=f"modules/{module}/roadmap.json#{iteration_id}", modules=[module],
         author=default_author(), attribution="", reason=reason, extra_trailers=[f"Decision: {decision.record_id}"] if decision else [],
     )
-    return RecordWrite(iteration_id, [FileChange(roadmap.path, roadmap.text())], commit, iteration_id)
-
-
-# ---------------------------------------------------------------- knowledge (STANDARD §6.9)
-
-
-def claim_anchors(memory: Memory, module: str) -> dict[str, list[Path]]:
-    anchors: dict[str, list[Path]] = {}
-    for path in memory.domain_files(module):
-        for claim_id in CLAIM_ANCHOR_PATTERN.findall(path.read_text()):
-            anchors.setdefault(claim_id, []).append(path)
-    return anchors
-
-
-def listed_claim_numbers(text: str) -> set[int]:
-    numbers: set[int] = set()
-    for match in CLAIM_SPAN_PATTERN.finditer(text):
-        first = int(match.group(1))
-        numbers.update(range(first, int(match.group(3) or first) + 1))
-    return numbers
-
-
-def row_claim_numbers(holds: str) -> set[int]:
-    """The claims a row's Holds cell lists in its claim lists; ids named in notes do not count."""
-    return {number for claim_list in CLAIM_LIST_PATTERN.finditer(holds) for number in listed_claim_numbers(claim_list.group(1))}
-
-
-def index_scope_end(index_text: str) -> int:
-    """Where the scope paragraph, which holds the claim range line, ends: at the first section heading."""
-    first_section = FIRST_SECTION_PATTERN.search(index_text)
-    return first_section.start() if first_section else len(index_text)
-
-
-def render_claim_list(numbers: set[int], separator: str) -> str:
-    """Runs of three or more consecutive claims become a range, as the domain INDEX files write them."""
-    runs: list[list[int]] = []
-    for number in sorted(numbers):
-        if runs and number == runs[-1][-1] + 1:
-            runs[-1].append(number)
-        else:
-            runs.append([number])
-    spans = []
-    for run in runs:
-        if len(run) >= SHORTEST_LISTED_CLAIM_RANGE:
-            spans.append(f"K-{run[0]:0{CLAIM_NUMBER_WIDTH}d}{separator}K-{run[-1]:0{CLAIM_NUMBER_WIDTH}d}")
-        else:
-            spans.extend(f"K-{number:0{CLAIM_NUMBER_WIDTH}d}" for number in run)
-    return ", ".join(spans)
-
-
-@dataclass
-class IndexRow:
-    """A topic file's row in a domain INDEX table, split on its pipes."""
-
-    line_number: int
-    cells: list[str]
-
-
-def find_index_row(lines: list[str], topic: str) -> IndexRow | None:
-    for line_number, line in enumerate(lines):
-        cells = UNESCAPED_PIPE_PATTERN.split(line)
-        if line.startswith("|") and len(cells) > DOMAIN_INDEX_HOLDS_CELL + 1 and f"]({topic})" in cells[1]:
-            return IndexRow(line_number, cells)
-    return None
-
-
-def index_with_claim(index_text: str, topic: str, claim_id: str) -> str | None:
-    """The domain INDEX with claim_id in the topic's row and in the claim range line; None when the topic has no row."""
-    lines = index_text.splitlines()
-    row = find_index_row(lines, topic)
-    if row is None:
-        return None
-    holds = row.cells[DOMAIN_INDEX_HOLDS_CELL]
-    claim_lists = list(CLAIM_LIST_PATTERN.finditer(holds))
-    if claim_lists:
-        claim_list = claim_lists[-1]
-        separator = next((match.group(2) for match in CLAIM_SPAN_PATTERN.finditer(claim_list.group(1)) if match.group(2)), DEFAULT_CLAIM_RANGE_SEPARATOR)
-        rendered = render_claim_list(listed_claim_numbers(claim_list.group(1)) | {record_number(claim_id)}, separator)
-        holds = f"{holds[: claim_list.start(1)]}{rendered}{holds[claim_list.end(1) :]}"
-    else:
-        holds = f"{holds.rstrip()} ({claim_id}) "
-    row.cells[DOMAIN_INDEX_HOLDS_CELL] = holds
-    lines[row.line_number] = "|".join(row.cells)
-
-    def extend_range(match: re.Match[str]) -> str:
-        last = max(int(match.group(2)), record_number(claim_id))
-        return f"({match.group(1)} to K-{last:0{CLAIM_NUMBER_WIDTH}d})"
-
-    updated_text = "\n".join(lines) + "\n"
-    scope_end = index_scope_end(updated_text)
-    return CLAIM_RANGE_LINE_PATTERN.sub(extend_range, updated_text[:scope_end]) + updated_text[scope_end:]
-
-
-def insert_before_sources(lines: list[str], new_line: str) -> list[str]:
-    """A topic file ends with its Sources line; a new claim goes above it."""
-    sources_index = next((index for index in range(len(lines) - 1, -1, -1) if lines[index].startswith("Sources:")), None)
-    if sources_index is None:
-        return [*lines, new_line]
-    if sources_index > 0 and not lines[sources_index - 1].strip():
-        return [*lines[: sources_index - 1], new_line, *lines[sources_index - 1 :]]
-    return [*lines[:sources_index], new_line, "", *lines[sources_index:]]
-
-
-def adds_only_the_topic_row(memory: Memory, index_path: Path, topic: str) -> bool:
-    """The INDEX diff against HEAD adds one line, the topic's row, and removes nothing."""
-    try:
-        repo_root = memory_repo_root(memory.root)
-        diff = run_git(repo_root, "diff", "HEAD", "--unified=0", "--", str(index_path.resolve().relative_to(repo_root)))
-    except (GitFailure, GitNotFound, ValueError):
-        return False
-    changed = [line for line in diff.splitlines() if line[:1] in "+-" and not line.startswith(("+++", "---"))]
-    return len(changed) == 1 and changed[0].startswith("+") and find_index_row([changed[0][1:]], topic) is not None
-
-
-def new_topic_steps(memory: Memory, topic_path: Path, index_path: Path, states: dict[Path, str]) -> set[Path]:
-    """The steps the missing-topic refusal prescribes are this claim's own: an untracked new topic file, and an INDEX diff that only adds its row."""
-    accepted = {topic_path} if states.get(topic_path) == UNTRACKED_STATUS else set()
-    if index_path in states and states[index_path] != UNTRACKED_STATUS and adds_only_the_topic_row(memory, index_path, topic_path.name):
-        accepted.add(index_path)
-    return accepted
-
-
-def refuse_uncommitted_prose(memory: Memory, paths: list[Path], states: dict[Path, str], record_label: str, accepted: set[Path]) -> None:
-    """A commit stages whole files, so a file that already holds uncommitted prose (perhaps another session's) is refused, never swept into this record."""
-    for path in paths:
-        if path in states and path not in accepted:
-            raise refuse(
-                f"{memory.relative(path)} has uncommitted changes, perhaps another session's prose; {record_label} would commit them as its own. "
-                "Let the session that wrote them commit them (its Stop hook), or commit them with their own why, then run learn again"
-            )
-
-
-def build_claim(memory: Memory, module: str, args: argparse.Namespace) -> RecordWrite:
-    if not args.topic:
-        raise refuse(f"claims live in topic files since STANDARD v{MIGRATION_STANDARD_VERSION}. Use: harness learn {module} --topic <file> --claim … --source …")
-    domain = memory.module_dir(module) / "domain"
-    if Path(args.topic).name != args.topic or args.topic == "INDEX.md":
-        raise refuse(f"--topic must name a topic file inside modules/{module}/domain/, not {args.topic!r}")
-    topic_path = domain / args.topic
-    if not topic_path.is_file():
-        raise refuse(
-            f"no topic file modules/{module}/domain/{args.topic}; create it directly, add its row to domain/INDEX.md "
-            f"({DOMAIN_INDEX_ROW_FORM.format(topic=args.topic)}), then run learn again: the new file and its row are committed with the claim (STANDARD §6.9)"
-        )
-    anchors = claim_anchors(memory, module)
-    claim_id = f"K-{next_record_number([record_number(anchor) for anchor in anchors]):0{CLAIM_NUMBER_WIDTH}d}"
-    index_path = domain / "INDEX.md"
-    index_text = index_with_claim(index_path.read_text(), args.topic, claim_id) if index_path.is_file() else None
-    if index_text is None:
-        raise refuse(f"modules/{module}/domain/INDEX.md has no row for {args.topic}; add it ({DOMAIN_INDEX_ROW_FORM.format(topic=args.topic)}), then run learn again (STANDARD §6.9)")
-    texts = {path: path.read_text() for path in memory.domain_files(module)}
-    if args.supersedes:
-        if args.supersedes not in anchors:
-            raise refuse(f"unknown claim {args.supersedes} in modules/{module}/domain/")
-        old_path = anchors[args.supersedes][0]
-        anchor_text = f'<a id="{args.supersedes}"></a>'
-        old_lines = texts[old_path].splitlines()
-        old_index = next(index for index, line in enumerate(old_lines) if anchor_text in line)
-        if "~~" in old_lines[old_index]:
-            raise refuse(f"{args.supersedes} is already replaced")
-        bullet, claim_text = ("- ", old_lines[old_index][2:]) if old_lines[old_index].startswith("- ") else ("", old_lines[old_index])
-        link = f"#{claim_id}" if old_path == topic_path else f"{args.topic}#{claim_id}"
-        old_lines[old_index] = f"{bullet}~~{claim_text}~~ Replaced by [{claim_id}]({link})."
-        texts[old_path] = "\n".join(old_lines) + "\n"
-    observed = f"; observed at `{args.observed_rev}`" if args.observed_rev else ""
-    claim_line = f'- <a id="{claim_id}"></a>**{claim_id}** {one_line(args.claim)} (source: {args.source}{observed}; {utc_now()[:10]})'
-    texts[topic_path] = "\n".join(insert_before_sources(texts[topic_path].splitlines(), claim_line)) + "\n"
-    changed_paths = [topic_path] + ([anchors[args.supersedes][0]] if args.supersedes and anchors[args.supersedes][0] != topic_path else [])
-    checked_paths = [*changed_paths, index_path]
-    states = uncommitted_states(memory, checked_paths)
-    refuse_uncommitted_prose(memory, checked_paths, states, claim_id, new_topic_steps(memory, topic_path, index_path, states))
-    commit = CommitDetails(
-        owner=module, record_label=f"{claim_id} knowledge", summary=args.claim, record_path=f"modules/{module}/domain/{args.topic}#{claim_id}", modules=[module],
-        author=default_author(), attribution="", reason=reason_text(args.why), source=args.source,
-    )
-    return RecordWrite(claim_id, [FileChange(path, texts[path]) for path in changed_paths] + [FileChange(index_path, index_text)], commit, claim_id)
+    return RecordWrite(iteration_id, [FileChange(path=roadmap.path, text=roadmap.text())], commit, iteration_id)
 
 
 # ---------------------------------------------------------------- views
@@ -3700,11 +3166,6 @@ def matches_topic(text: str, topic_words: list[str]) -> bool:
     return not topic_words or any(word in lowered for word in topic_words)
 
 
-def has_bottom_line(value: object) -> bool:
-    """Only non-blank text counts: an older record has no key, and a hand edit may leave anything."""
-    return isinstance(value, str) and bool(value.strip())
-
-
 def open_question_lines(question: RecordFile) -> list[str]:
     """A question's line in a brief, and its bottom line under it, so a sub-agent knows what it says without opening it."""
     lines = [f"- {question.record_id} [{question.fields.get('priority')}]: {one_line(question.section('Question'))}"]
@@ -3882,10 +3343,6 @@ def text_tokens(text: str, module: str, feature_pattern: re.Pattern[str] | None)
         if len(stem) >= MIN_KEYWORD_LENGTH and stem not in STOP_WORDS and not any(character.isdigit() for character in stem):
             keywords.setdefault(stem, word.lower())
     return TextTokens(ids, features, keywords)
-
-
-def question_module(question: RecordFile) -> str:
-    return str(question.fields.get("from") or question.fields.get("module"))
 
 
 def question_text(question: RecordFile) -> str:
@@ -4112,12 +3569,11 @@ def render_related_sweep(memory: Memory, days: int) -> str:
     return "\n".join(lines)
 
 
-@dataclass
-class SearchSection:
+class SearchSection(BaseModel):
     """One kind of record in a search result: its heading and the matching lines."""
 
     heading: str
-    lines: list[str] = field(default_factory=list)
+    lines: list[str] = []
 
 
 def search_terms(text: str, module: str, feature_pattern: re.Pattern[str] | None) -> set[str]:
@@ -4146,20 +3602,24 @@ def decision_headline(decision: RecordFile) -> str:
     return title if not statement or statement == title else f"{title} — {statement}"
 
 
+# Answers (text, its module): None when it does not match, else the prefix its line carries.
+SearchMatch = Callable[[str, str], str | None]
+SHOWN_PASSAGES = 5
 SEARCH_SHARE = re.compile(r"^- \((\d+)/(\d+)\) ")
 
 
 def search_line_share(line: str) -> float:
-    """The share of the searched terms a `search --any` line holds, read from its prefix; a line without one sorts last."""
+    """The share of the searched terms a `search --any` or `--process` line holds, read from its prefix; a line without one sorts last."""
     share = SEARCH_SHARE.match(line)
     return int(share.group(1)) / int(share.group(2)) if share else 0.0
 
 
-def render_search(memory: Memory, words: list[str], active_only: bool, module: str | None, any_terms: bool = False) -> str:
+def render_search(memory: Memory, words: list[str], active_only: bool, module: str | None, any_terms: bool = False, process: bool = False) -> str:
     """Every decision, qa.md block and question whose tokens hold every searched term; --active keeps active decisions (and qa blocks resting on one) and open questions.
 
     With `any_terms` a record matches when it holds at least half the terms, and each section lists the closest first,
-    so a lead finds questions like its own, not only ones in the same words."""
+    so a lead finds questions like its own, not only ones in the same words. With `process` it looks through what tells how a
+    thing was done before instead, and shows only the closest of each kind."""
     feature_pattern = feature_token_pattern(memory)
     ignored = [word for word in words if not search_terms(word, module or "", feature_pattern)]
     if len(ignored) == len(words):
@@ -4172,12 +3632,40 @@ def render_search(memory: Memory, words: list[str], active_only: bool, module: s
         if text_module not in query_by_module:
             query_by_module[text_module] = search_terms(query_text, text_module, feature_pattern)
         query = query_by_module[text_module]
-        held = len(query & search_terms(text, text_module, feature_pattern))
+        found = search_terms(text, text_module, feature_pattern)
+        # How a thing was done is told in other forms of the word ("merged" for "merge"), so there a word finds them too.
+        held = sum(any(term.startswith(word) for term in found) if process and word.isalpha() else word in found for word in query)
         if not any_terms:
             return "" if held == len(query) else None
         return f"({held}/{len(query)}) " if held and held * 2 >= len(query) else None
 
-    decisions = SearchSection("Decisions")
+    sections = process_sections(memory, matches, module) if process else record_sections(memory, matches, active_only, module)
+    if any_terms:
+        for section in sections:
+            section.lines.sort(key=search_line_share, reverse=True)
+    total = sum(len(section.lines) for section in sections)
+    scope = ", ".join(filter(None, ["how it was done before" if process else "", "any half of the terms, closest first" if any_terms else "", "active only" if active_only else "", f"module {module}" if module else ""]))
+    title = f"Search {query_text!r}" + (f" ({scope})" if scope else "")
+    lines = [f"{title}: {total} match(es)" if total else f"{title}: no match."]
+    if ignored:
+        lines.append(f"ignored: {', '.join(ignored)} (shorter than {MIN_KEYWORD_LENGTH} letters, a stop word, or no letters)")
+    for section in sections:
+        if section.lines:
+            shown = section.lines[:SHOWN_PASSAGES] if process else section.lines
+            more = f"; the closest {len(shown)} are shown, add a word to narrow" if len(shown) < len(section.lines) else ""
+            lines += ["", f"## {section.heading} ({len(section.lines)}{more})", *shown]
+    return "\n".join(lines)
+
+
+def process_sections(memory: Memory, matches: SearchMatch, module: str | None) -> list[SearchSection]:
+    return [
+        SearchSection(heading=heading, lines=[f"- {share}{passage.shown}" for passage in passages if (share := matches(passage.text, passage.module)) is not None])
+        for heading, passages in process_passages(memory, WORKSPACE_ROOT, module).items()
+    ]
+
+
+def record_sections(memory: Memory, matches: SearchMatch, active_only: bool, module: str | None) -> list[SearchSection]:
+    decisions = SearchSection(heading="Decisions")
     for decision in memory.decisions():
         modules = as_list(decision.fields.get("modules"))
         if (module and module not in modules) or (active_only and decision.fields.get("status") != "active"):
@@ -4186,7 +3674,7 @@ def render_search(memory: Memory, words: list[str], active_only: bool, module: s
         text = "\n".join([decision_record(decision).text, *linked_ids])
         if (share := matches(text, modules[0] if modules else "")) is not None:
             decisions.lines.append(f"- {share}{decision.record_id} [{decision.fields.get('status')}, {', '.join(modules)}, {decision.fields.get('category')}] {decision_headline(decision)}")
-    answered = SearchSection("qa.md")
+    answered = SearchSection(heading="qa.md")
     active_ids = {decision.record_id for decision in memory.decisions() if decision.fields.get("status") == "active"} if active_only else set()
     for qa_module in [module] if module else memory.modules():
         for record_id, block in qa_blocks(memory, qa_module):
@@ -4194,26 +3682,13 @@ def render_search(memory: Memory, words: list[str], active_only: bool, module: s
                 continue
             if (share := matches(block, qa_module)) is not None:
                 answered.lines.append(f"- {share}qa {qa_module} {record_id} · {qa_line(block, 'Decision')} · {one_line(qa_line(block, 'Answer'))}")
-    questions = SearchSection("Questions")
+    questions = SearchSection(heading="Questions")
     for question in memory.questions():
         if (module and question.fields.get("from") != module) or (active_only and question.fields.get("status") not in OPEN_QUESTION_STATUSES):
             continue
         if (share := matches(question_text(question), question_module(question))) is not None:
             questions.lines.append(f"- {share}{question_heading(question).removeprefix('- ')}")
-    sections = [decisions, answered, questions]
-    if any_terms:
-        for section in sections:
-            section.lines.sort(key=search_line_share, reverse=True)
-    total = sum(len(section.lines) for section in sections)
-    scope = ", ".join(filter(None, ["any half of the terms, closest first" if any_terms else "", "active only" if active_only else "", f"module {module}" if module else ""]))
-    title = f"Search {query_text!r}" + (f" ({scope})" if scope else "")
-    lines = [f"{title}: {total} match(es)" if total else f"{title}: no match."]
-    if ignored:
-        lines.append(f"ignored: {', '.join(ignored)} (shorter than {MIN_KEYWORD_LENGTH} letters, a stop word, or no letters)")
-    for section in sections:
-        if section.lines:
-            lines += ["", f"## {section.heading} ({len(section.lines)})", *section.lines]
-    return "\n".join(lines)
+    return [decisions, answered, questions]
 
 
 # ---------------------------------------------------------------- digest and verdicts (STANDARD §6.7, §7)
@@ -4586,13 +4061,13 @@ def owner_record_rows(memory: Memory, day: date) -> list[OwnerRecordRow]:
             commit.sha[:SHORT_SHA_LENGTH] or EMPTY_TABLE_CELL,
         ))
     pane_rows = pane_write_rows(memory, repo_root, start, day, listed_commits) if repo_root else []
-    covered_ids.update(row.record_id for row in pane_rows if row.kind not in (PANE_STEP_KINDS["claim"], CONVERSATION_KIND, COMMENT_KIND) and row.channel == PANE_CHANNEL)
+    covered_ids.update(row.record_id for row in pane_rows if row.kind not in (PaneStep.CLAIM, PaneStep.CONVERSATION, PaneStep.COMMENT) and row.channel == PANE_CHANNEL)
     return [*rows, *(row for row in pane_rows if not is_folded_claim(row, covered_ids))]
 
 
 def is_folded_claim(row: OwnerRecordRow, covered_ids: set[str]) -> bool:
     """A real pane claim whose question another row already shows is part of that click; a flagged one always shows."""
-    return row.kind == PANE_STEP_KINDS["claim"] and row.channel == PANE_CHANNEL and row.record_id in covered_ids
+    return row.kind == PaneStep.CLAIM and row.channel == PANE_CHANNEL and row.record_id in covered_ids
 
 
 def owner_words_cell(words: str) -> str:
@@ -4626,7 +4101,7 @@ def pane_write_rows(memory: Memory, repo_root: Path, start: date, day: date, lis
             continue
         label = PANE_COMMIT_LABEL.match(commit.subject)
         record_id, kind = (label.group(1), PANE_STEP_KINDS[label.group(2)]) if label else (commit.sha[:SHORT_SHA_LENGTH], UNKNOWN_PANE_KIND)
-        if commit.is_pane_write and kind == CONVERSATION_KIND:
+        if commit.is_pane_write and kind == PaneStep.CONVERSATION:
             conversation = (conversation_file_of(memory, repo_root, commit), datetime.fromisoformat(commit.committed_at).astimezone(UTC).date().isoformat())
             turns_by_conversation.setdefault(conversation, []).append(commit)
         elif commit.is_pane_write:
@@ -4645,7 +4120,7 @@ def conversation_row(repo_root: Path, conversation_file: str, turns: list[PaneCo
         committed = run_git(repo_root, "show", f"{last_turn.sha}:{conversation_file}")
         title = str(parse_record_text(Path(conversation_file), committed).fields.get("title") or record_id)
     words = owner_words_cell(CONVERSATION_ROW_WORDS.format(turns=len(turns), title=title))
-    return OwnerRecordRow(table_cell(record_id), CONVERSATION_KIND, PANE_CHANNEL, words, last_turn.sha[:SHORT_SHA_LENGTH])
+    return OwnerRecordRow(table_cell(record_id), PaneStep.CONVERSATION, PANE_CHANNEL, words, last_turn.sha[:SHORT_SHA_LENGTH])
 
 
 def conversation_file_of(memory: Memory, repo_root: Path, commit: PaneCommit) -> str:
@@ -4659,9 +4134,9 @@ def conversation_file_of(memory: Memory, repo_root: Path, commit: PaneCommit) ->
 def pane_write_words(memory: Memory, repo_root: Path, commit: PaneCommit, kind: str) -> str:
     if kind == PANE_STEP_KINDS["answer"]:
         return partial_words(memory, repo_root, commit)
-    if kind == PANE_STEP_KINDS["verdict"]:
+    if kind == PaneStep.VERDICT:
         return OK_VERDICT
-    if kind == PANE_STEP_KINDS["claim"]:
+    if kind == PaneStep.CLAIM:
         return CLAIM_WORDS
     return commit.subject
 
@@ -4682,7 +4157,7 @@ def build_digest(memory: Memory, day: date, args: argparse.Namespace) -> RecordW
         owner=HELM_MODULE, record_label=f"digest {day.isoformat()}", summary=f"{pending_count} pending, {len(digest.escalations)} open escalations", record_path=relative,
         modules=[HELM_MODULE], author=default_author(), attribution=attribution_text(DEFAULT_PROVENANCE), reason=reason_text(args.why, DIGEST_REASON),
     )
-    return RecordWrite(relative, [FileChange(path, render_digest(digest, confirmed_unchanged_lines(memory, digest)))], commit, relative)
+    return RecordWrite(relative, [FileChange(path=path, text=render_digest(digest, confirmed_unchanged_lines(memory, digest)))], commit, relative)
 
 
 def parse_verdict(decision_id: str, words: list[str]) -> Verdict:
@@ -4734,7 +4209,8 @@ def confirmed_decision_write(memory: Memory, decision: RecordFile, args: argpars
     decisions = {record.record_id: record for record in memory.decisions()}
     decisions[decision.record_id] = decision
     modules = decision.fields.get("modules") or [HELM_MODULE]
-    changes = [FileChange(decision.path, decision.render()), FileChange(memory.decisions_dir / "INDEX.md", render_decisions_index(list(decisions.values())))]
+    changes = [FileChange(path=decision.path, text=decision.render()), FileChange(path=memory.decisions_dir / "INDEX.md", text=render_decisions_index(list(decisions.values())))]
+    changes.extend(line.change for line in status_history(memory, decision.record_id, "pending-review", "active"))
     commit = CommitDetails(
         owner=modules[0], record_label=f"{decision.record_id} verdict", summary=f"{OK_VERDICT}: {one_line(decision.section('Decision'))}", record_path=memory.relative(decision.path),
         modules=modules, author=default_author(), attribution=attribution_text(answer_provenance(OWNER), decided_by=OWNER), reason=reason_text(args.why, VERDICT_REASON), source=args.source,
@@ -4773,9 +4249,9 @@ def answered_hold_changes(memory: Memory, question: RecordFile, held_answer: Hel
     })
     refuse_invalid("answered", note_fields, f"{question.record_id}.answered.md")
     return [
-        FileChange(memory.outbox_dir(team) / f"{question.record_id}.answered.md", render_record(note_fields, f"{held_answer.text}\n"), new_record=True),
-        FileChange(memory.archive_dir / f"{question.record_id}.md", render_record(fields, question.body), new_record=True),
-        FileChange(question.path, None),
+        FileChange(path=memory.outbox_dir(team) / f"{question.record_id}.answered.md", text=render_record(note_fields, f"{held_answer.text}\n"), new_record=True),
+        FileChange(path=memory.archive_dir / f"{question.record_id}.md", text=render_record(fields, question.body), new_record=True),
+        FileChange(path=question.path, text=None),
     ]
 
 
@@ -4900,14 +4376,14 @@ def build_verdict(memory: Memory, decision_id: str, words: list[str], args: argp
             record_write.changes.extend(answered.changes)
             record_write.printed += f"; answered {', '.join(answered.question_ids)} with {record_write.record_id}"
             record_write.commit.extra_trailers.append(f"Answered: {', '.join(answered.question_ids)}")
-    record_write.changes.append(FileChange(path, render_digest(digest, confirmed_unchanged_lines(memory, digest))))
+    record_write.changes.append(FileChange(path=path, text=render_digest(digest, confirmed_unchanged_lines(memory, digest))))
     record_write.commit.extra_trailers.append(f"Verdict: {decision_id} {verdict.word} ({memory.relative(path)})")
     return record_write
 
 
 def run_digest_show(memory: Memory, args: argparse.Namespace) -> str:
     """The view as the Control Plane reads it, or, without --json, the lines a person reads first. Writes nothing."""
-    # The view's models need pydantic, which the CLI starts without, so it is imported only here.
+    # The view's modules import from this file, so it is imported only here.
     from harness_core.digest_day import digest_day_view
 
     day = digest_day(args.date)
@@ -5082,36 +4558,6 @@ class OwnerProofCheck:
         return None
 
 
-# ---------------------------------------------------------------- the control-plane channel
-
-
-@dataclass(frozen=True)
-class OwnerChannel:
-    """While set, every record says `recorded_by: control-pane` and every commit carries the channel and tag trailers."""
-
-    rec_tag: str
-
-    def trailers(self) -> list[str]:
-        return [f"{CHANNEL_TRAILER_KEY}: {PANE_CHANNEL}", f"{REC_TAG_TRAILER_KEY}: {self.rec_tag}"]
-
-
-OWNER_CHANNEL: ContextVar[OwnerChannel | None] = ContextVar("owner_channel", default=None)
-
-
-def owner_channel_trailers() -> list[str]:
-    channel = OWNER_CHANNEL.get()
-    return channel.trailers() if channel else []
-
-
-@contextmanager
-def owner_channel(channel: OwnerChannel) -> Iterator[None]:
-    token = OWNER_CHANNEL.set(channel)
-    try:
-        yield
-    finally:
-        OWNER_CHANNEL.reset(token)
-
-
 # ---------------------------------------------------------------- harness owner answer | verdict
 
 
@@ -5121,6 +4567,7 @@ class TagChanged(SystemExit):
     def __init__(self, bound: GoverningTag, seen_tag: str) -> None:
         super().__init__(f"refused: {bound.bound_id} changed after the page showed it: you saw {seen_tag}; it is now {bound.tag}. Reload and read it again")
         self.current_tag = bound.tag
+        self.refusal_kind = STALE_REFUSAL
 
 
 class OwnerStopped(Exception):
@@ -5145,6 +4592,7 @@ class OwnerRequest:
     rec_tag: str
     words: str
     dry_run: bool
+    shown_sha256: str
 
 
 @dataclass(frozen=True)
@@ -5170,6 +4618,7 @@ class OwnerPreview:
     answer: str
     files: list[str]
     source: str
+    bottom_line: str = ""  # of the decision the write makes; "" when it makes none
 
 
 @dataclass
@@ -5181,6 +4630,7 @@ class OwnerPlan:
     answer: str
     source: str
     echo_subject: str
+    bottom_line: str = ""
     decision_id: str | None = None
     released: list[str] = field(default_factory=list)
     answered: list[str] = field(default_factory=list)
@@ -5219,7 +4669,7 @@ class OwnerResult:
             "current_rec_tag": self.current_rec_tag,
             "current_status": self.current_status,
             "refusal": self.refusal,
-            "preview": None if self.preview is None else {"statement": self.preview.statement, "answer": self.preview.answer, "files": self.preview.files, "source": self.preview.source},
+            "preview": None if self.preview is None else {"statement": self.preview.statement, "answer": self.preview.answer, "bottom_line": self.preview.bottom_line, "files": self.preview.files, "source": self.preview.source},
         }, ensure_ascii=False)
 
 
@@ -5240,7 +4690,12 @@ def owner_request(args: argparse.Namespace) -> OwnerRequest:
         raise refuse(f"{choice} needs words: --words=<{OWNER_NAME}'s text>")
     if len(words) > MAX_OWNER_WORDS:
         raise refuse(f"the words are {len(words)} characters; at most {MAX_OWNER_WORDS}")
-    return OwnerRequest(kind, record_id, choice, args.rec_tag, words, args.dry_run)
+    if not args.dry_run and not args.shown_sha256:
+        raise refuse(  # a page of this release sends the flag with every write
+            "the Control Plane still runs the release from before the last upgrade or rollback, so nothing was written; "
+            "stop it with Ctrl-C in its terminal, start it again with harness/bin/harness web, then send your reply again"
+        )
+    return OwnerRequest(kind, record_id, choice, args.rec_tag, words, args.dry_run, args.shown_sha256)
 
 
 def owner_arguments(*argv: str) -> argparse.Namespace:
@@ -5248,19 +4703,26 @@ def owner_arguments(*argv: str) -> argparse.Namespace:
     return build_parser().parse_args(list(argv))
 
 
+def refuse_unshown_write(record_id: str, shown_sha256: str, **to_write: str | list[str]) -> None:
+    """What is written is what the preview showed: `to_write` holds the reply's own fields, and a page hashes the ones it was given the same way."""
+    if hashlib.sha256(json.dumps(to_write, sort_keys=True, separators=(",", ":")).encode()).hexdigest() != shown_sha256:
+        raise GuardedWriteRefused(f"{record_id} changed after the page showed it, so what would be written is not what you saw; preview it again", STALE_REFUSAL)
+
+
 def refuse_changed_tag(bound: GoverningTag, seen_tag: str) -> None:
     if bound.tag != seen_tag:
         raise TagChanged(bound, seen_tag)
 
 
-def pane_decision_for(memory: Memory, question: RecordFile, rec_tag: str) -> RecordFile | None:
-    """A D-T this channel already wrote for the question when an earlier run stopped before its answer."""
-    if answered_note(memory, question.record_id) is not None:
+def pane_decision_for(memory: Memory, question: RecordFile) -> RecordFile | None:
+    """A D-T this channel already wrote for the question when an earlier run stopped before its answer. It is known by the tag of the text it
+    settled, not by the tag of this call: the D-T closed its escalation, so the page now shows the question's own text and tag. An escalation opened since asks him anew."""
+    if answered_note(memory, question.record_id) is not None or open_escalation(memory, question.record_id) is not None:
         return None
     return next((
-        decision for decision in memory.decisions()
+        decision for decision in reversed(memory.decisions())  # the newest, when more than one escalation of the question was answered
         if decision.fields.get("question") == question.record_id and decision.fields.get("decided_by") == OWNER and decision.fields.get("status") == "active"
-        and decision.fields.get("recorded_by") == PANE_RECORDER and str(decision.fields.get("source") or "").endswith(f"; {rec_tag}")
+        and decision.fields.get("recorded_by") == PANE_RECORDER and str(decision.fields.get("source") or "").endswith(f"; {resumed_bound_tag(memory, question, decision).tag}")
     ), None)
 
 
@@ -5268,36 +4730,6 @@ def resumed_bound_tag(memory: Memory, question: RecordFile, decision: RecordFile
     """The text the stopped run bound to: the escalation its D-T closed, or the question itself."""
     closed = next((escalation for escalation in memory.records_in(memory.escalations_dir, "E-") if escalation.fields.get("decision") == decision.record_id), None)
     return tag_of_record(closed or question)
-
-
-def lettered_options(record: RecordFile) -> dict[str, str]:
-    """A question's or escalation's lettered options by letter, each on one line with its label, as a decision carries them."""
-    section_name = OPTION_SECTIONS.get(record.record_id[0])
-    if section_name is None:
-        return {}
-    section = HTML_COMMENT.sub("", record.section(section_name))  # a commented-out option is no option
-    return {bullet.group(1): unmarked_option(bullet.group(0)) for bullet in OPTION_BULLET.finditer(section)}
-
-
-class LabelledOption(NamedTuple):
-    """A choice's option letter, when it starts with one, and its own words."""
-
-    letter: str | None
-    words: str
-
-
-def unmarked_option(text: str) -> str:
-    """An option on one line, without its bullet or the bold around its label, as a decision carries it."""
-    unmarked = text.strip().removeprefix("- ")
-    if unmarked.startswith(BOLD_MARKER):
-        unmarked = unmarked.removeprefix(BOLD_MARKER).replace(BOLD_MARKER, "", 1)
-    return one_line(unmarked)
-
-
-def labelled_option(text: str) -> LabelledOption:
-    unmarked = unmarked_option(text)
-    label = OPTION_LABEL.match(unmarked)
-    return LabelledOption(label.group(1), unmarked[label.end():]) if label else LabelledOption(None, unmarked)
 
 
 NO_OPTION = LabelledOption(None, "")
@@ -5341,8 +4773,8 @@ def approved_choice(memory: Memory, bound: GoverningTag) -> LabelledOption:
 def owner_statement(request: OwnerRequest, question_id: str, bound: GoverningTag, option: str = "") -> str:
     named = bound.named_with(question_id)
     if request.choice == "approve":
-        return f"ok → answers {named} ({request.rec_tag}): {bound.section}"
-    return f"{request.words} → answers {named} ({request.rec_tag})" + (f": {option}" if option else "")
+        return f"ok → answers {named} ({bound.tag}): {bound.section}"
+    return f"{request.words} → answers {named} ({bound.tag})" + (f": {option}" if option else "")
 
 
 def refuse_held_question(question: RecordFile) -> None:
@@ -5381,14 +4813,18 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
     refuse_held_question(question)
     team = memory.require_module(str(question.fields.get("from")))
     refuse_unauthorised_answer(memory, question, OWNER, team)
-    resumed = pane_decision_for(memory, question, request.rec_tag) if request.choice != "partial" else None
-    bound = resumed_bound_tag(memory, question, resumed) if resumed else governing_tag(memory, question)
-    refuse_changed_tag(bound, request.rec_tag)
+    resumed = pane_decision_for(memory, question) if request.choice != "partial" else None
+    shown = governing_tag(memory, question)
+    bound = resumed_bound_tag(memory, question, resumed) if resumed else shown
+    if request.rec_tag != bound.tag:  # the same page sent again, else the page as it is now
+        refuse_changed_tag(shown, request.rec_tag)
     if bound.bound_id != question.record_id and question.path.parent != memory.processing_dir:
         raise refuse(f"{question.record_id} is escalated ({bound.bound_id}) but not in {memory.relative(memory.processing_dir)}/; tell Helm")
     echo_subject = bound.named_with(question.record_id)
     if request.choice == "partial":
         return OwnerPlan(plan_owner_partial(memory, request, question, source), "", request.words, source, echo_subject)
+    if earlier_answer := answered_note(memory, question.record_id):  # only a decision that supersedes the earlier one may answer it, and the page offers none
+        raise refuse(f"{question.record_id} was answered before by {earlier_answer.fields.get('decision')}, and only a decision that replaces it can answer it again; give it in Helm's chat")
     waiting = waiting_items(memory, question)
     if waiting and waiting.feature.get("status") in OPEN_FEATURE_STATUSES:
         raise refuse(f"{question.record_id} proposes {', '.join(acceptance_ids(waiting.items))}; approve or reject each on the page of {waiting.feature['id']}, and the last one answers the question")
@@ -5403,8 +4839,8 @@ def plan_owner_answer(memory: Memory, request: OwnerRequest, source: str) -> Own
             raise refuse(f"{resumed.record_id} was written from the control plane for {question.record_id} with other words; tell Helm before answering again")
         statement = held_statement  # the stopped run's statement, as its D-T holds it on one line
     chosen = approved_choice(memory, bound) if request.choice == "approve" else labelled_option(option)
-    bottom_line = owner_bottom_line(request, chosen)
-    plan = OwnerPlan([], statement, request.words or OK_VERDICT, source, echo_subject, decision_id=resumed.record_id if resumed else None)
+    bottom_line = str(resumed.fields.get(BOTTOM_LINE_FIELD) or "") if resumed else owner_bottom_line(request, chosen)
+    plan = OwnerPlan([], statement, request.words or OK_VERDICT, source, echo_subject, bottom_line, decision_id=resumed.record_id if resumed else None)
     decide = owner_arguments(
         "decide", team, f"--statement={statement}", f"--decided-by={OWNER}", f"--category={category}", f"--question={question.record_id}",
         f"--context={OWNER_NAME}'s own answer in the control plane on {bound.bound_id} ({request.rec_tag}).", f"--source={source}", f"--why={PANE_WHY}",
@@ -5439,10 +4875,11 @@ def plan_owner_verdict(memory: Memory, request: OwnerRequest, source: str) -> Ow
     if request.choice != OK_VERDICT and not decision.fields.get("category"):
         raise refuse(f"{request.record_id} has no category; give this verdict in Helm's chat; it needs a category")
     verdict_words = OK_VERDICT if request.choice == OK_VERDICT else f"{request.choice}: {request.words}"
-    bottom_line_flags = [] if request.choice == OK_VERDICT else [f"--bottom-line={owner_bottom_line(request)}"]  # `ok` writes no D-T
+    bottom_line = "" if request.choice == OK_VERDICT else owner_bottom_line(request)  # `ok` writes no D-T
+    bottom_line_flags = [f"--bottom-line={bottom_line}"] if bottom_line else []
     verdict = owner_arguments("verdict", request.record_id, verdict_words, f"--source={source}", f"--why={PANE_WHY}", *bottom_line_flags)
-    held_ids = [question.record_id for question in held_defaults(memory, request.record_id)]
-    plan = OwnerPlan([OwnerStep("verdict", lambda: build_verdict(memory, request.record_id, verdict.words, verdict))], verdict_words if request.choice == OK_VERDICT else request.words, "", source, request.record_id)
+    held_ids = sorted(question.record_id for question in held_defaults(memory, request.record_id))  # by id, so equal replies hash alike
+    plan = OwnerPlan([OwnerStep("verdict", lambda: build_verdict(memory, request.record_id, verdict.words, verdict))], verdict_words if request.choice == OK_VERDICT else request.words, "", source, request.record_id, bottom_line)
     if request.choice == OK_VERDICT:
         plan.released = held_ids
     else:
@@ -5481,18 +4918,18 @@ def last_output_line(output: str) -> str | None:
 
 
 def commit_stopped_text(step: OwnerStep, failure: Exception, head_moved: bool) -> str:
-    """Why a step's commit failed; a guarded write (a conversation turn, a status) says what git said and that nothing was written,
-    or, when the memory's HEAD moved, that it may be written and what to do about it (`HEAD_MOVED_ADVICE`).
+    """Why a step's commit failed; when the memory's HEAD moved, also that it may be written and what to do about it (`HEAD_MOVED_ADVICE`),
+    else a guarded write (a conversation turn, a status) also says that nothing was written.
 
     A pre-commit hook ends with its advice, after the findings that come first, so its reason is the hook's last line."""
-    if step.planned_from is None:
+    if step.planned_from is None and not head_moved:
         return f"the {step.label} commit failed: {failure}"
     if isinstance(failure, CommitOutOfTime):
         return str(failure)
     if isinstance(failure, CommitRefused) and failure.hook_rejected:
         return f"the memory's pre-commit check refused the commit: {last_output_line(failure.output) or failure}; nothing was written"
     if head_moved:
-        return f"the {step.label} commit failed: {failure}; the memory's head moved, so {HEAD_MOVED_ADVICE.get(step.label, TURN_HEAD_MOVED_ADVICE)}"
+        return f"the {step.label} commit failed: {failure}; the memory's head moved, so {HEAD_MOVED_ADVICE.get(step.label, DEFAULT_HEAD_MOVED_ADVICE)}"
     return f"the {step.label} commit failed: {failure}; nothing was written"
 
 
@@ -5529,7 +4966,7 @@ def owner_preview(memory: Memory, plan: OwnerPlan) -> OwnerPreview:
     for step in plan.steps:
         step_files = step.files if step.files is not None else [memory.relative(change.path) for change in step.build().changes]
         files.extend(path for path in step_files if path not in files)
-    return OwnerPreview(plan.statement, plan.answer, files, plan.source)
+    return OwnerPreview(plan.statement, plan.answer, files, plan.source, plan.bottom_line)
 
 
 def owner_echo(request: OwnerRequest, plan: OwnerPlan, records: list[OwnerRecord]) -> str:
@@ -5562,13 +4999,17 @@ def run_owner(memory: Memory, request: OwnerRequest) -> OwnerResult:
         if request.dry_run:
             result.preview = owner_preview(memory, plan)
             return result
+        refuse_unshown_write(
+            request.record_id, request.shown_sha256, statement=plan.statement, answer=plan.answer, bottom_line=plan.bottom_line, released=plan.released, answered=plan.answered,
+        )
         for step in plan.steps:
             try:
                 written = write_owner_step(memory, step)
-            except (OwnerStopped, SystemExit) as failure:
+            except (OwnerStopped, SystemExit, GitFailure, GitNotFound) as failure:
                 if not result.records:
                     raise refuse(refusal_text(failure)) from None
-                result.status, result.reason = "stopped", f"{refusal_text(failure)}; committed: {', '.join(record.commit for record in result.records)}; run the same call again to finish"
+                finish = "" if isinstance(failure, CommitMayHaveLanded) else "; run the same call again to finish"  # that one says what to do itself
+                result.status, result.reason = "stopped", f"{refusal_text(failure)}; committed: {', '.join(record.commit for record in result.records)}{finish}"
                 return result
             result.records.append(written)
             if step.label == "decide":
@@ -5600,7 +5041,7 @@ def print_owner_result(result: OwnerResult, as_json: bool) -> int:
 def run_owner_command(argv: list[str]) -> int:
     """The proof is checked before the arguments are parsed and before any record is read."""
     as_json = "--json" in argv[1:]
-    refusal_kind = OTHER_REFUSAL if argv[1:2] in ([STATUS_ACTION], [COMMENT_KIND], [CHECKLIST_ACTION]) else ""  # answer, verdict and converse carry no kind
+    refusal_kind = OTHER_REFUSAL if argv[1:2] in ([STATUS_ACTION], [COMMENT_KIND], [CHECKLIST_ACTION]) else ""  # converse carries no kind; an answer or a verdict only `stale`
     if PROJECT.problem:
         return print_owner_result(OwnerResult("refused", reason=PROJECT.problem, refusal=refusal_kind), as_json)
     check = OwnerProofCheck(owner_key(os.environ, WORKSPACE_ROOT / ENV_FILE_NAME), int(time.time()))
@@ -5632,7 +5073,7 @@ def run_owner_command(argv: list[str]) -> int:
 
 
 class GuardedWriteRefused(SystemExit):
-    """A status, a comment or a checklist click refused with the kind the page chooses its sentence by, and the status or the item's tag the CLI read under its lock."""
+    """A status, a comment, a checklist click, an answer or a verdict refused with the kind the page chooses its sentence by, and the status or the item's tag the CLI read under its lock."""
 
     def __init__(self, reason: str, kind: str, current_status: str = "", current_tag: str = "") -> None:
         super().__init__(f"{REFUSED_PREFIX}{reason}")
@@ -5711,7 +5152,7 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
             extra_trailers=status_trailers(current, args.to_status),
         )
         [line] = status_history(memory, args.feature_id, current, args.to_status)
-        changes = [FileChange(roadmap.path, roadmap.text()), line.change]
+        changes = [FileChange(path=roadmap.path, text=roadmap.text()), line.change]
         write = RecordWrite(args.feature_id, changes, commit, move)
         step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(change.path) for change in changes], {roadmap.path: planned_text, line.change.path: line.on_disk})
         if args.dry_run:
@@ -5810,7 +5251,7 @@ def checklist_write(memory: Memory, shown: ShownFeature, click: Click, source: s
         write.changes.extend(last_click_answer(memory, question, write, answer, source))
     feature["acceptance"] = [item for item in as_list(feature.get("acceptance")) if item != click.item]
     settle_items(feature, [click.item], [] if click.outcome == "rejected" else [click.item])
-    write.changes.insert(0, FileChange(roadmap.path, roadmap.text()))  # first, so a write killed part-way shows as an uncommitted roadmap
+    write.changes.insert(0, FileChange(path=roadmap.path, text=roadmap.text()))  # first, so a write killed part-way shows as an uncommitted roadmap
     write.commit.record_label = f"{feature_id} {CHECKLIST_ACTION}"
     write.commit.summary = f"{click.item_id} {click.outcome}, {write.record_id}"
     return write
@@ -5842,232 +5283,6 @@ def run_owner_checklist(memory: Memory, args: argparse.Namespace) -> OwnerResult
         return OwnerResult("written", records=[written], answered=[click.question_id] if click.is_last else [], echo=echo)
 
 
-# ---------------------------------------------------------------- record thread
-# What `conversations/<record id>/` holds of one record: the owner's chats, one file each, and `thread.jsonl`, its comments and a feature's status changes.
-# It says which records may have a history, builds the change that adds an entry and reads a page of all of it; who commits is the caller's.
-
-CONVERSATION_FILE_NAME = re.compile(r"(([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z)\.md")  # a chat, named by the second it started in
-CHAT_ID_FORM = r"chat:\1"
-CHAT_START_FORM = r"\2-\3-\4T\5:\6:\7Z"
-THREAD_FILE_NAME = "thread.jsonl"
-MODULE_RECORD_ID = re.compile(r"(EV|A)-([a-z0-9][a-z0-9-]*)-[0-9]+")
-MODULE_RECORD_FOLDERS = {"EV": "evidence", "A": "actions"}
-CHAT_KIND = "chat"
-STATUS_KIND = "status"
-OWNER_AUTHOR = "owner"
-SESSION_AUTHOR = "session"
-ENTRY_ID_BYTES = 16
-MAX_COMMENT_CHARACTERS = 2000
-PAGE_SIZE = 20
-NO_RECORD = "no record {record_id} in the memory; a history belongs to a question, escalation, decision, feature, evidence record or action"
-UNREADABLE_RECORD = "{record_id} cannot be read ({failure}); fix it by hand first"
-UNREADABLE_HISTORY_ROADMAP = "{path} cannot be read ({problem}); make it readable by the user the harness runs as"
-EMPTY_COMMENT = "the comment is empty; give its words in --text"
-LONG_COMMENT = "the comment is {length} characters; at most {limit}: shorten it or split it into two comments"
-NO_PAGE = "{record_id}'s history has {pages} page(s); --page {number} is not one of them"
-NO_ENTRY = "no entry {before} in {record_id}'s history; read it again from its newest page"
-GIT_CANNOT_READ = "git could not read {record_id}'s history: {failure}; try again once git answers"
-UNREADABLE_THREAD = "{path} cannot be read ({problem}); make it readable, or restore the file from git history"
-DAMAGED_THREAD = "{path} holds a line that is not an entry; restore the file from git history"
-NO_HISTORY = "{record_id} has no history yet"
-
-
-class Author(TypedDict):
-    """`kind` alone tells the owner from a session; `label` is only the name a reader sees."""
-
-    kind: str
-    label: str
-
-
-class Entry(TypedDict):
-    """One line of a thread file."""
-
-    id: str
-    at: str
-    author: Author
-    entry_kind: str
-    text: str
-
-
-class ShownEntry(Entry):
-    """An entry as a page gives it, with the memory path of the file that holds it."""
-
-    source: str
-
-
-class ThreadPage(TypedDict):
-    """Entries oldest first; `older` is what `before` takes for the page before this one, None on the oldest."""
-
-    record_id: str
-    total: int
-    entries: list[ShownEntry]
-    older: str | None
-
-
-class PlannedLine(NamedTuple):
-    """The change that adds a line, and the thread as the disk held it before `HEAD` was read: a guarded write plans from it."""
-
-    change: FileChange
-    on_disk: str | None
-
-
-def new_entry(entry_kind: str, text: str, author: Author, entry_id: str | None = None) -> Entry:
-    return Entry(id=entry_id or os.urandom(ENTRY_ID_BYTES).hex(), at=utc_now(), author=author, entry_kind=entry_kind, text=text)
-
-
-def comment_text(words: str) -> str:
-    """The words as they are kept: only the blank space around them is dropped."""
-    text = words.strip()
-    if not text:
-        raise refuse(EMPTY_COMMENT)
-    if len(text) > MAX_COMMENT_CHARACTERS:
-        raise refuse(LONG_COMMENT.format(length=len(text), limit=MAX_COMMENT_CHARACTERS))
-    return text
-
-
-def record_modules(record: RecordFile) -> list[str]:
-    """The modules a question, escalation or decision belongs to: a question names its own in `from`."""
-    return as_list(record.fields.get("modules")) or [str(record.fields.get("from") or HELM_MODULE)]
-
-
-def require_record(memory: Memory, record_id: str) -> list[str]:
-    """The modules of a record that may have a history, or a refusal. Its id is matched before any path is made of it."""
-    if match := MODULE_RECORD_ID.fullmatch(record_id):
-        prefix, module = match.groups()
-        if (memory.module_dir(module) / MODULE_RECORD_FOLDERS[prefix] / f"{record_id}.md").is_file():
-            return [module]
-    for id_pattern, find in ((QUESTION_ID_PATTERN, memory.question), (ESCALATION_ID_PATTERN, memory.escalation), (DECISION_ID_PATTERN, memory.decision)):
-        if id_pattern.fullmatch(record_id):
-            try:
-                record = find(record_id)
-            except (OSError, ValueError) as failure:
-                raise refuse(UNREADABLE_RECORD.format(record_id=record_id, failure=failure)) from None
-            if record is not None:
-                return record_modules(record)
-    for module in memory.modules():
-        roadmap_file = memory.module_dir(module) / ROADMAP_FILE_NAME
-        try:
-            if roadmap_file.exists() and memory.roadmap(module).feature(record_id) is not None:
-                return [module]
-        except OSError as failure:
-            raise refuse(UNREADABLE_HISTORY_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure)) from None
-    raise refuse(NO_RECORD.format(record_id=record_id))
-
-
-def thread_file(memory: Memory, record_id: str) -> Path:
-    return conversation_folder(memory, record_id) / THREAD_FILE_NAME
-
-
-def record_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
-    listed = run_git(repo_root, "ls-tree", "-z", "--name-only", "HEAD", f"{conversation_folder_in_repo(memory, repo_root, record_id)}/").split("\0")
-    return sorted(conversation_folder(memory, record_id) / Path(name).name for name in listed if name)
-
-
-@contextmanager
-def read_failures_refused(memory: Memory, record_id: str) -> Iterator[None]:
-    """Every way a read of the history fails, on disk or in `HEAD`, told as a refusal and never as a traceback."""
-    try:
-        yield
-    except (GitFailure, GitNotFound) as failure:
-        raise refuse(GIT_CANNOT_READ.format(record_id=record_id, failure=failure)) from None
-    except (OSError, UnicodeDecodeError) as failure:
-        problem = f"not UTF-8 text, {failure.reason}" if isinstance(failure, UnicodeDecodeError) else failure.strerror or failure
-        raise refuse(UNREADABLE_THREAD.format(path=memory.relative(thread_file(memory, record_id)), problem=problem)) from None
-
-
-def text_in_head(repo_root: Path, path: Path) -> str:
-    return run_git(repo_root, "show", f"HEAD:{path.resolve().relative_to(repo_root)}")
-
-
-def with_entry(memory: Memory, record_id: str, entry: Entry) -> PlannedLine:
-    """The thread as `HEAD` holds it plus one line: a line only the disk holds never reached its commit, and is dropped. The caller
-    holds the memory lock, so no other CLI write lands between this read and its own. The disk is read first, so a writer that does
-    not share the lock and lands between the two reads trips the guarded write, and its line is not written over."""
-    path = thread_file(memory, record_id)
-    with read_failures_refused(memory, record_id):
-        on_disk = disk_text(path)
-        repo_root = memory_repo_root(memory.root)
-        committed = text_in_head(repo_root, path) if path in record_files_in_head(memory, repo_root, record_id) else ""
-    return PlannedLine(FileChange(path, f"{committed}{json.dumps(entry, ensure_ascii=False)}\n"), on_disk)
-
-
-def entries_of(text: str, source: str) -> list[ShownEntry]:
-    """The entries of a thread's text. It is split at LF alone: `splitlines` would also break a line at U+2028, which JSON keeps as it is."""
-    try:
-        return [ShownEntry(**{name: line[name] for name in Entry.__annotations__}, source=source) for line in map(json.loads, filter(None, text.split("\n")))]
-    except (ValueError, TypeError, KeyError):
-        raise refuse(DAMAGED_THREAD.format(path=source)) from None
-
-
-def history(memory: Memory, repo_root: Path, record_id: str) -> list[ShownEntry]:
-    """Every entry `HEAD` holds, oldest first. A chat is one entry with no text yet: its title is read only for a page that shows it."""
-    files = record_files_in_head(memory, repo_root, record_id)
-    thread = thread_file(memory, record_id)
-    chats = [
-        ShownEntry(id=stamp.expand(CHAT_ID_FORM), at=stamp.expand(CHAT_START_FORM), author=Author(kind=OWNER_AUTHOR, label=OWNER_NAME), entry_kind=CHAT_KIND, text="", source=memory.relative(file))
-        for file in files if (stamp := CONVERSATION_FILE_NAME.fullmatch(file.name))
-    ]
-    thread_entries = entries_of(text_in_head(repo_root, thread), memory.relative(thread)) if thread in files else []
-    return sorted([*chats, *thread_entries], key=lambda entry: entry["at"])
-
-
-def entry_is_in_head(memory: Memory, record_id: str, entry_id: str) -> bool:
-    """Only `HEAD` counts: an entry on disk and not committed was never written."""
-    with read_failures_refused(memory, record_id):
-        return any(entry["id"] == entry_id for entry in history(memory, memory_repo_root(memory.root), record_id))
-
-
-def with_title(memory: Memory, repo_root: Path, record_id: str, chat: ShownEntry) -> ShownEntry:
-    path = memory.root / chat["source"]
-    try:
-        title = parse_record_text(path, text_in_head(repo_root, path)).fields.get("title")
-    except ValueError:  # a chat nobody can parse is still one entry, under its record's name
-        title = None
-    return {**chat, "text": str(title or record_id)}
-
-
-def thread_page(memory: Memory, record_id: str, before: str | None = None, limit: int = PAGE_SIZE, number: int = 1) -> ThreadPage:
-    """The newest `limit` entries of a record's history, or those before the entry `before` names; `number` counts pages back from
-    there. The control plane calls it in process. It refuses with `SystemExit`, as every command does."""
-    require_record(memory, record_id)
-    with read_failures_refused(memory, record_id):
-        repo_root = memory_repo_root(memory.root)
-        entries = history(memory, repo_root, record_id)
-        end = len(entries) if before is None else next((index for index, entry in enumerate(entries) if entry["id"] == before), None)
-        if end is None:
-            raise refuse(NO_ENTRY.format(before=before, record_id=record_id))
-        pages = page_count(end, limit)
-        if not 1 <= number <= pages:
-            raise refuse(NO_PAGE.format(record_id=record_id, pages=pages, number=number))
-        end -= (number - 1) * limit
-        start = max(end - limit, 0)
-        shown = [with_title(memory, repo_root, record_id, entry) if entry["entry_kind"] == CHAT_KIND else entry for entry in entries[start:end]]
-    return ThreadPage(record_id=record_id, total=len(entries), entries=shown, older=shown[0]["id"] if start else None)
-
-
-def page_count(entry_count: int, limit: int) -> int:
-    """How many pages hold this many entries; no entries still make one, empty, page."""
-    return max(1, math.ceil(entry_count / limit))
-
-
-def render_entry(entry: ShownEntry) -> str:
-    """An entry's own line, the author's kind before the label, which is only a name; a comment's words come under it, every line of
-    them indented, so none can pass for an entry."""
-    entry_line = f"{entry['at']} · {entry['author']['kind']} {entry['author']['label']} · {entry['entry_kind']}"
-    if entry["entry_kind"] == COMMENT_KIND:
-        return "\n".join([entry_line, *(f"    {line}" for line in entry["text"].splitlines())])
-    return f"{entry_line} · {entry['text']}" + (f" ({entry['source']})" if entry["entry_kind"] == CHAT_KIND else "")
-
-
-def render_thread(page: ThreadPage, number: int) -> str:
-    record_id, total = page["record_id"], page["total"]
-    if not total:
-        return NO_HISTORY.format(record_id=record_id)
-    heading = f"{record_id} · {total} {'entry' if total == 1 else 'entries'} · page {number} of {page_count(total, PAGE_SIZE)}, oldest first"
-    older = [f"older entries: harness thread show {record_id} --page {number + 1}"] if page["older"] else []
-    return "\n".join([heading, *map(render_entry, page["entries"]), *older])
-
-
 # ---------------------------------------------------------------- harness thread
 
 
@@ -6076,10 +5291,10 @@ def comment_step(memory: Memory, record_id: str, entry: Entry, source: str | Non
     modules = require_record(memory, record_id)
     line = with_entry(memory, record_id, entry)
     commit = CommitDetails(
-        owner=modules[0], record_label=COMMENT_RECORD_LABEL.format(record_id=record_id), summary=entry["text"], record_path=record_id, modules=modules,
+        owner=modules[0], record_label=COMMENT_RECORD_LABEL.format(record_id=record_id), summary=entry.text, record_path=record_id, modules=modules,
         author=default_author(), attribution="", reason=COMMENT_REASON, source=source,
     )
-    write = RecordWrite(record_id, [line.change], commit, COMMENT_ADDED.format(record_id=record_id))
+    write = RecordWrite(record_id, [line.change], commit, LINE_ADDED.format(record_id=record_id, kind=entry.entry_kind))
     return OwnerStep(COMMENT_KIND, lambda: write, [memory.relative(line.change.path)], {line.change.path: line.on_disk})
 
 
@@ -6087,11 +5302,11 @@ def run_thread(memory: Memory, args: argparse.Namespace) -> str:
     """`harness thread add` and `harness thread show`, open to every session."""
     if args.thread_action == THREAD_SHOW:
         page = thread_page(memory, args.record, number=args.page)
-        return json.dumps(page, ensure_ascii=False) if args.json else render_thread(page, args.page)
+        return json.dumps(page, ensure_ascii=False) if args.json else render_thread(ThreadPage.model_validate(page), args.page)
     text = comment_text(args.text)
     with memory.lock():
-        write_guarded_step(memory, comment_step(memory, args.record, new_entry(COMMENT_KIND, text, writing_author())))
-    return COMMENT_ADDED.format(record_id=args.record)
+        write_guarded_step(memory, comment_step(memory, args.record, new_entry(args.kind, text, writing_author())))
+    return LINE_ADDED.format(record_id=args.record, kind=args.kind)
 
 
 def run_owner_comment(memory: Memory, args: argparse.Namespace) -> OwnerResult:
@@ -6173,13 +5388,6 @@ def read_turn_block(request: ConverseRequest) -> str:
     return block
 
 
-def with_conversation_line(text: str, line: str) -> str:
-    """`text` with `line` ending its `## Conversations` section, which is made at the end of the body when it has none.
-
-    No other section's text changes, so the rec tag of the section the owner decides on is the same afterwards."""
-    return replace_section(text, CONVERSATIONS_SECTION, f"{section_text(text, CONVERSATIONS_SECTION)}\n{line}".strip())
-
-
 def new_conversation_text(request: ConverseRequest, rec_tag: str, source: str, block: str) -> str:
     """The file a new conversation starts as: the envelope without an id, the record it is about, and its first turn."""
     why = CONVERSATION_WHY.format(owner=OWNER_NAME, record_id=request.record_id)
@@ -6207,16 +5415,6 @@ def conversation_commit(record: RecordFile, title: str, source: str) -> CommitDe
     )
 
 
-def conversation_folder(memory: Memory, record_id: str) -> Path:
-    """Where a record's conversation files are on disk."""
-    return memory.root / CONVERSATIONS_FOLDER / record_id
-
-
-def conversation_folder_in_repo(memory: Memory, repo_root: Path, record_id: str) -> Path:
-    """The same folder as git names it, relative to the repo root: what `HEAD` and `git status` are asked about."""
-    return conversation_folder(memory, record_id).resolve().relative_to(repo_root)
-
-
 def new_conversation_step(memory: Memory, record: RecordFile, record_on_disk: str, request: ConverseRequest, block: str, rec_tag: str, source: str) -> OwnerStep:
     """A conversation's first turn: its file, and its line in the record, in one commit. `record_on_disk` is the record as it was read, line ends and all."""
     record_text = universal_newlines(record_on_disk)
@@ -6225,8 +5423,8 @@ def new_conversation_step(memory: Memory, record: RecordFile, record_on_disk: st
     relative = memory.relative(conversation)
     line = CONVERSATION_LINE.format(day=moment.date().isoformat(), path=relative, title=request.title)
     changes = [
-        FileChange(conversation, new_conversation_text(request, rec_tag, source, block), new_record=True),
-        FileChange(record.path, with_conversation_line(record_text, line)),
+        FileChange(path=conversation, text=new_conversation_text(request, rec_tag, source, block), new_record=True),
+        FileChange(path=record.path, text=with_conversation_line(record_text, line)),
     ]
     write = RecordWrite(request.record_id, changes, conversation_commit(record, request.title, source), relative)
     return OwnerStep(CONVERSATION_STEP, lambda: write, [relative, memory.relative(record.path)], {conversation: None, record.path: record_on_disk})
@@ -6240,74 +5438,8 @@ def appended_conversation_step(memory: Memory, record: RecordFile, request: Conv
     if len(text.encode("utf-8")) > MAX_CONVERSATION_BYTES:
         raise refuse(f"{relative} would pass {MAX_CONVERSATION_BYTES} bytes; start a new conversation with --new")
     title = str(memory.record(conversation).fields.get("title") or request.record_id)
-    write = RecordWrite(request.record_id, [FileChange(conversation, text)], conversation_commit(record, title, source), relative)
+    write = RecordWrite(request.record_id, [FileChange(path=conversation, text=text)], conversation_commit(record, title, source), relative)
     return OwnerStep(CONVERSATION_STEP, lambda: write, [relative], {conversation: existing})
-
-
-def conversation_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
-    """The record's chats as `HEAD` holds them, oldest first (their names are UTC stamps); the thread file beside them is none."""
-    return [file for file in record_files_in_head(memory, repo_root, record_id) if CONVERSATION_FILE_NAME.fullmatch(file.name)]
-
-
-def committed_text(repo_root: Path, path: Path) -> str | None:
-    """`path` as `HEAD` holds it, or None when `HEAD` has no such file."""
-    try:
-        return run_git(repo_root, "show", f"HEAD:{path.resolve().relative_to(repo_root)}")
-    except GitTimeout:
-        raise
-    except GitFailure:
-        return None
-
-
-@dataclass(frozen=True)
-class ConversationState:
-    """What a record's conversations hold that `HEAD` does not: the leftover of a write killed before its commit; and what `HEAD`
-    names that it does not hold, a residual, which never blocks a turn."""
-
-    files: list[Path]  # every path git status lists under conversations/<id>/, except a residual's file and the thread's, which its next write rebuilds
-    own_lines: dict[str, str]  # the file each names -> lines of the record's Conversations section, uncommitted, naming a file HEAD does not hold
-    residuals: list[str]  # files a line already in HEAD names and HEAD does not hold
-
-    @property
-    def unfinished(self) -> bool:
-        return bool(self.files or self.own_lines)
-
-
-def conversation_lines(text: str, record_id: str) -> dict[str, str]:
-    """The record's Conversations lines that name one of its conversation files, each under the path it names. The section is found
-    as `with_conversation_line` finds it, so a heading the writer does not take for the section is not read as one here either."""
-    prefix = f"{CONVERSATIONS_FOLDER}/{record_id}/"
-    named = (CONVERSATION_LINE_PATTERN.match(line) for line in section_text(text, CONVERSATIONS_SECTION).splitlines())
-    return {found.group(1): found.string for found in named if found and found.group(1).startswith(prefix)}
-
-
-def conversation_state(memory: Memory, repo_root: Path, record: RecordFile, record_text: str, files_in_head: list[Path]) -> ConversationState:
-    """The one reading of a record's conversations against `HEAD`, so converse, converse-clear and doctor agree on what is a leftover."""
-    record_id = record.record_id
-    held = {memory.relative(file) for file in files_in_head}
-    committed = conversation_lines(committed_text(repo_root, record.path) or "", record_id)
-    own_lines = {path: line for path, line in conversation_lines(record_text, record_id).items() if line not in committed.values() and path not in held}
-    residuals = sorted(path for path in committed if path not in held)
-    folder = conversation_folder(memory, record_id)
-    in_repo = conversation_folder_in_repo(memory, repo_root, record_id)
-    changed = (folder / Path(path).relative_to(in_repo) for path in uncommitted_paths(repo_root, str(in_repo), every_untracked_file=True))
-    leftovers = [file for file in changed if memory.relative(file) not in residuals and THREAD_FILE_NAME not in file.name]
-    return ConversationState(leftovers, own_lines, residuals)
-
-
-def turn_is_in_head(memory: Memory, repo_root: Path, record_id: str, turn_id: str) -> bool:
-    """Only `HEAD` counts: a turn on disk and not committed is a leftover, never a turn written. `git grep -q` exits 1 and prints
-    nothing for no match; anything it prints is an error."""
-    folder = conversation_folder_in_repo(memory, repo_root, record_id)
-    try:
-        run_git(repo_root, "grep", "-F", "-q", "-e", TURN_MARKER.format(turn_id=turn_id), "HEAD", "--", f"{folder}/")
-    except GitTimeout:
-        raise
-    except GitFailure as failure:
-        if failure.output:
-            raise
-        return False
-    return True
 
 
 def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerResult:
@@ -6344,14 +5476,6 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
             except (OwnerStopped, SystemExit) as failure:
                 raise refuse(refusal_text(failure)) from None
             return OwnerResult("written", rec_tag, records=[written], echo=CONVERSATION_ECHO.format(record_id=request.record_id, rec_tag=rec_tag, path=step.files[0]))
-
-
-def record_with_lines(committed: str | None, lines: list[str]) -> str | None:
-    """What the record would read like with only these Conversations lines added to what `HEAD` holds."""
-    text = committed
-    for line in lines:
-        text = None if text is None else with_conversation_line(text, line)
-    return text
 
 
 def run_converse_clear(memory: Memory, record_id: str) -> int:
@@ -6618,7 +5742,7 @@ class DoctorRun:
                 self.problem(f"{relative}: id {record.fields['id']} does not match the file name", module)
             owner = module or record.fields.get("from")
             if FIXTURE_TAG in normalised_tags(record.fields):
-                self.problem(f"{relative} is tagged {FIXTURE_TAG}: fixture records never live in this memory (remove it, or point {MEMORY_DIR_ENV} at the clone)", owner)
+                self.problem(f"{relative} is tagged {FIXTURE_TAG}: fixture records never live in this memory (remove it, or point {MEMORY_ROOT_ENV} at the clone)", owner)
             if record_number(path.stem) in FIXTURE_NUMBERS:
                 self.problem(f"{relative} has an id in the reserved fixture range {FIXTURE_RANGE_TEXT}: fixture records never live in this memory", owner)
             records.append(record)
@@ -6848,7 +5972,7 @@ class DoctorRun:
             data = json.loads(path.read_text())
         except ValueError:
             return None
-        return None if roadmap_shape_problem(data) else Roadmap(path, data)
+        return None if roadmap_shape_problem(data) else Roadmap(path=path, data=data)
 
     def check_roadmap(self, module: str) -> None:
         path = self.memory.module_dir(module) / "roadmap.json"
@@ -6862,7 +5986,7 @@ class DoctorRun:
         if shape_problem := roadmap_shape_problem(data):
             self.problem(f"{self.memory.relative(path)} {shape_problem}; fix it by hand first", module)
             return
-        roadmap = Roadmap(path, data)
+        roadmap = Roadmap(path=path, data=data)
         prefix = data.get("feature_prefix")
         for key in ("schema_version", "module", "feature_prefix", "iterations", "features"):
             if key not in data:
@@ -6954,7 +6078,7 @@ class DoctorRun:
         if not isinstance(data, dict):
             raise ValueError(f"{roadmap_path} at {commit_sha} is not a JSON object")
         features = [feature for feature in data.get("features") or [] if isinstance(feature, dict)]
-        return Roadmap(roadmap_path, {**data, "features": features})
+        return Roadmap(path=roadmap_path, data={**data, "features": features})
 
     def roadmap_in_repo(self, module: str) -> tuple[Path, Path] | None:
         """The memory repo root and the module's roadmap.json relative to it, once there is a migration commit."""
@@ -7598,7 +6722,7 @@ def doctor() -> DoctorReport:
     report = DoctorReport()
     memory = Memory.current()
     if not memory.root.is_dir():
-        report.problems.append(f"memory repo {memory.root} not found (set {MEMORY_DIR_ENV} to use another)")
+        report.problems.append(f"memory repo {memory.root} not found (set {MEMORY_ROOT_ENV} to use another)")
         return report
     DoctorRun(memory, report).run()
     if codex_adapter_checked():
@@ -7631,9 +6755,9 @@ def refuse_old_answer_form(memory: Memory, first: str, second: str | None) -> No
 
 def refuse_step(memory: Memory, task_name: str, step_id: str) -> None:
     home = memory.legacy_home(task_name)
-    feature_id = memory.legacy_feature(home.module, f"{task_name}/{step_id}") if home else None
+    feature_id = memory.legacy_feature(home, f"{task_name}/{step_id}") if home else None
     if home and feature_id:
-        raise refuse(f"steps became features in v{MIGRATION_STANDARD_VERSION}: {task_name}/{step_id} is {feature_id}. Use: harness feature {home.module} {feature_id} --status …")
+        raise refuse(f"steps became features in v{MIGRATION_STANDARD_VERSION}: {task_name}/{step_id} is {feature_id}. Use: harness feature {home} {feature_id} --status …")
     raise refuse(f"steps became features in modules/<module>/roadmap.json in v{MIGRATION_STANDARD_VERSION}. Use: harness feature <module> <feature-id> --status …")
 
 
@@ -7838,11 +6962,13 @@ def build_parser() -> argparse.ArgumentParser:
     related_cmd.add_argument("--days", type=int, help="instead of a record: check every claim, decision and evidence from the last N days (the daily sweep)")
     related_cmd.add_argument("--limit", type=int, help=f"with a record: list at most this many questions, 0 for all; default {DEFAULT_RELATED_LIMIT}")
 
-    search_cmd = commands.add_parser("search", help="find decisions, qa.md blocks and questions that hold every word or id (with --any, at least half of them); writes nothing")
-    search_cmd.add_argument("words", nargs="+", help="words (4 or more letters, word forms fold) and record or feature ids; every one must match, unless --any")
+    search_cmd = commands.add_parser("search", help="find decisions, qa.md blocks and questions that hold every word or id (with --any, at least half of them), or with --process how a thing was done before; writes nothing")
+    search_cmd.add_argument("words", nargs="+", help="words (4 or more letters, word forms fold) and record or feature ids; every one must match, unless --any or --process")
     search_cmd.add_argument("--any", dest="any_terms", action="store_true", help="find similar records: those holding at least half the words or ids, each line led by the share it holds, closest first")
-    search_cmd.add_argument("--active", action="store_true", help="only active decisions, qa blocks resting on one, and open or partial questions")
-    search_cmd.add_argument("--module", help="only this module's decisions, qa.md and questions")
+    searched_records = search_cmd.add_mutually_exclusive_group()
+    searched_records.add_argument("--active", action="store_true", help="only active decisions, qa blocks resting on one, and open or partial questions")
+    searched_records.add_argument("--process", action="store_true", help=f"find how a thing was done before: the {SHOWN_PASSAGES} closest progress blocks, evidence records and handoffs (the project's tmp/**/HANDOFF-*.md) instead, matched as --any does, a word also finding longer ones that start with it")
+    search_cmd.add_argument("--module", help="only this module's records; with --process no handoffs, which name no module")
 
     digest_cmd = commands.add_parser("digest", help="Helm's daily digest of decisions pending review and open escalations (STANDARD §6.7)")
     digest_actions = digest_cmd.add_subparsers(dest="digest_action", required=True)
@@ -7871,6 +6997,7 @@ def build_parser() -> argparse.ArgumentParser:
     owner_flags.add_argument("--dry-run", action="store_true", help="check everything and print what would be written; writes nothing")
     owner_options = argparse.ArgumentParser(add_help=False, parents=[owner_flags])
     owner_options.add_argument("--rec-tag", required=True, help="the rec:<8 hex> tag the page showed; refused when the bound text changed since")
+    owner_options.add_argument(SHOWN_SHA256_FLAG, default="", help="for a write: the sha256 of the preview's answer, answered, bottom_line, released and statement, as sorted compact JSON; refused when they changed since")
     owner_options.add_argument("--words", default="", help=f"the owner's own words, at most {MAX_OWNER_WORDS} characters; none for approve and ok")
     owner_answer_cmd = owner_actions.add_parser("answer", parents=[owner_options], help="answer one question as the owner: claim, decide and answer under one lock")
     owner_answer_cmd.add_argument("question", help="the Q-<team>-nnnn the page showed")
@@ -7908,15 +7035,16 @@ def build_parser() -> argparse.ArgumentParser:
     converse_clear_cmd = commands.add_parser(CLEAR_COMMAND, help="clear what a killed owner converse left of a conversation write in the working tree of the memory, as harness doctor names it; commits nothing")
     converse_clear_cmd.add_argument("record", help="the Q-<team>-nnnn, E-nnnn or D-… whose conversation write was killed")
 
-    thread_cmd = commands.add_parser(THREAD_COMMAND, help="a record's history: its comments, a feature's status changes and the owner's chats with it")
+    thread_cmd = commands.add_parser(THREAD_COMMAND, help="a record's history: its comments, the sessions' lines, its status changes and the owner's chats with it")
     thread_actions = thread_cmd.add_subparsers(dest="thread_action", required=True)
-    thread_add_cmd = thread_actions.add_parser(THREAD_ADD, help="add one comment to a record's history, one commit; a comment decides nothing")
+    thread_add_cmd = thread_actions.add_parser(THREAD_ADD, help="add one line to a record's history, one commit; it decides nothing")
     thread_add_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
-    thread_add_cmd.add_argument("--text", required=True, help=f"the comment, at most {MAX_COMMENT_CHARACTERS} characters; line breaks are kept")
+    thread_add_cmd.add_argument("--kind", choices=[kind.value for kind in SessionKind], default=SessionKind.REPLY.value, help="what the line is: a question gives the turn to the owner; a result, an error and a step never change whose turn it is")
+    thread_add_cmd.add_argument("--text", required=True, help=f"the words, at most {MAX_COMMENT_CHARACTERS} characters; line breaks are kept")
     thread_show_cmd = thread_actions.add_parser(THREAD_SHOW, help=f"print a record's history, the newest {PAGE_SIZE} entries, oldest first; writes nothing")
     thread_show_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
     thread_show_cmd.add_argument("--page", type=int, default=1, help=f"2 for the {PAGE_SIZE} entries before the newest page, and so on")
-    thread_show_cmd.add_argument("--json", action="store_true", help="print the page as one JSON object (record_id, total, entries, older)")
+    thread_show_cmd.add_argument("--json", action="store_true", help="print the page as one JSON object (record_id, total, entries, older, turn)")
 
     pane_log_cmd = commands.add_parser("pane-log", help="list the control-plane commits after a revision of the memory repo, or save how far Helm has echoed them")
     pane_log_action = pane_log_cmd.add_mutually_exclusive_group(required=True)
@@ -8030,6 +7158,9 @@ def run_doctor() -> int:
 
 
 def main(argv: list[str]) -> int:
+    refusal = session_refusal(argv)
+    if refusal:
+        raise refuse(refusal)
     if argv[:1] == [OWNER_COMMAND]:
         return run_owner_command(argv)
     if PROJECT.problem:
@@ -8074,7 +7205,7 @@ def main(argv: list[str]) -> int:
         build_claim_write = build_claim_release if args.release else build_question_claim
         print(write_record(memory, lambda: build_claim_write(memory, args.question, args)).printed)
     elif command == "search":
-        print(render_search(memory, args.words, args.active, args.module and memory.require_module(args.module), args.any_terms))
+        print(render_search(memory, args.words, args.active, args.module and memory.require_module(args.module), args.any_terms or args.process, args.process))
     elif command == "qa":
         module = memory.require_module(args.module)
         print(write_record(memory, lambda: build_qa_block(memory, module, args.record_id, args)).printed)

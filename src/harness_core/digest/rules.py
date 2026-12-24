@@ -24,19 +24,18 @@ from harness_core.digest.models import (
     Window,
 )
 from harness_core.harness import (
-    BOTTOM_LINE_FIELD,
     DIGEST_WINDOW_DAYS,
     FLAGGED_OTHER_CHANNEL,
     FLAGGED_PANE_CHANNEL,
-    RETIRED_STATUS,
     Digest,
     DigestDecisionRow,
     OwnerRecordRow,
     feature_report,
 )
 from harness_core.memory.frontmatter import NONE_GIVEN, body_title
-from harness_core.memory.models import COMMENT_KIND, CONVERSATION_KIND, RecordFile
-from harness_core.memory.repository import acceptance_ids, decision_sort_key, record_number
+from harness_core.memory.models import PaneStep, RecordFile
+from harness_core.memory.repository import RETIRED_STATUS, acceptance_ids, decision_sort_key, record_number
+from harness_core.records.rules import BOTTOM_LINE_FIELD
 from harness_core.text import CUT_MARK, comma_list, one_line
 
 STATEMENT_LINE_MAX_CHARACTERS = 256
@@ -132,10 +131,10 @@ def shown_record(row: OwnerRecordRow) -> DigestOwnerRecord:
     """The file's row as written, but the view's JSON crosses the open read route: a conversation keeps only its turn count, since
     its cell carries the chat's title, and a comment keeps no words, since its cell carries the owner's."""
     words = cell_text(row.words)
-    if row.kind == CONVERSATION_KIND:
+    if row.kind == PaneStep.CONVERSATION:
         counted = TURN_COUNT_PATTERN.match(words)
         words = counted[0] if counted else ""
-    elif row.kind == COMMENT_KIND:
+    elif row.kind == PaneStep.COMMENT:
         words = ""
     return DigestOwnerRecord(id=cell_text(row.record_id), kind=row.kind, channel=row.channel, words=words, commit=row.commit)
 

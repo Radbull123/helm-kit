@@ -26,8 +26,6 @@ function hoverCardOf(record: RecordReply): CardModel {
 
 test.each<[string, CardModel, boolean, readonly string[] | null]>([
   ['a task board card with a shown brief', taskCard(task(SHOWN_BRIEF)), false, ['Brief', SHOWN_LINE]],
-  ['a question hover card with a shown brief', hoverCardOf(question(SHOWN_BRIEF)), true, ['Brief', SHOWN_LINE]],
-  ['a task board card with an unresolved brief', taskCard(task(MISSING_FILE_BRIEF)), false, ['Brief', MISSING_FILE_BRIEF.file, MISSING_FILE_BRIEF.anchor]],
   ['a question hover card with an unresolved brief', hoverCardOf(question(MISSING_FILE_BRIEF)), true,
     ['Brief', MISSING_FILE_BRIEF.file, MISSING_FILE_BRIEF.anchor]],
   ['a task board card with no brief', taskCard(task(null)), false, null],

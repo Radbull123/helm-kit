@@ -24,7 +24,9 @@ Rules (STANDARD §11; the Bash reading is best effort, as in memory_guard):
   `--approved-by D-T-…` (and --why/--source).
 - Known Bash escapes are read too: `sed` scripts with a `w` command write their file, `find -delete` and
   `find -exec rm` delete under their start folders (and in any `.harness/` folder they name), and `rg --pre` is refused.
-This is a guardrail against agent mistakes, not a security boundary. Runs on Python 3.9+.
+This is a guardrail against agent mistakes, not a security boundary. Runs on Python 3.9+. The first two rules do not
+rest on it alone: the CLI refuses the same commands by the session that runs them (harness_core.project), whatever
+shell form carried them there.
 
 A command handed to another shell — `sh -c "…"`, `eval`, `env -S`, a heredoc or a quoted string piped into a shell —
 or run in a substitution — `$(…)`, backticks, `<(…)`, `>(…)` — is unwrapped by memory_shell.nested_shell_commands,
@@ -49,6 +51,10 @@ from memory_shell import (
 )
 from project_settings import (
     CONTROL_FOLDER,
+    HELM_ONLY_COMMANDS,
+    HELM_ONLY_MESSAGE,
+    OWNER_ONLY_CALLS,
+    OWNER_ONLY_MESSAGE,
     ProjectSettingsError,
     ProjectSettings,
     guarded_project_settings,
@@ -58,14 +64,11 @@ from project_settings import (
 )
 
 CHAT_QUEUE_PARTS = ("control-pane", "chat", "queue")
-HELM_ONLY_COMMANDS = {"recategorise", "escalate", "answer", "verdict", "claim", "digest"}
 # A lead's main session records decisions too; the CLI holds what it may record (lead_decision).
 MAIN_THREAD_COMMANDS = {"decide"}
 HARNESS_PROGRAMS = {"harness", "harness.py"}
 WEB_LAUNCHER_PROGRAMS = {"harness-web"}
-OWNER_ONLY_CALLS = (("owner",), ("web", "unlock"))
 WEB_LAUNCHER_OWNER_CALL = ("unlock",)
-OWNER_ONLY_MESSAGE = "harness {call}: Only the project's owner runs this, in their own terminal or through the control plane."
 ROLE_VARIABLE = "HARNESS_ROLE"
 SESSION_VARIABLES = rf"({ROLE_VARIABLE}|CLAUDE_CODE_SESSION_ID|CLAUDECODE)"
 ROLE_SETTING = re.compile(rf"(?:^|[^A-Za-z0-9_]){SESSION_VARIABLES}=|\b(?:export|declare|typeset|unset)\b[^;&|\n]*\b{SESSION_VARIABLES}\b")
@@ -274,10 +277,7 @@ def bash_refusals(command: str, payload: dict, environ: dict[str, str], new_layo
         return None
     for arguments in harness_calls(command):
         if arguments and arguments[0] in HELM_ONLY_COMMANDS and not is_helm_main_thread(payload):
-            return (
-                f"only Helm's main thread runs harness {arguments[0]} (STANDARD §11). Put the question to Helm "
-                "with harness ask <module> --question … instead."
-            )
+            return HELM_ONLY_MESSAGE.format(command=arguments[0])
         if arguments and arguments[0] in MAIN_THREAD_COMMANDS and payload.get("agent_id"):
             return (
                 f"only a lead's or Helm's main session runs harness {arguments[0]} (STANDARD §11). Report the decision "

@@ -15,6 +15,8 @@ Upgrade and rollback print the steps that apply to a project that is already ins
 
 Upgrade and rollback run `harness doctor` before and after. If the step fails or doctor finds more problems than before, `harness/` returns to the old commit and the settings entries follow it: `upgrade undone: …`, then `<project>/harness is back at <tag> (<commit>)`, or, when the undo could not put everything back, `the undo could not put everything back:` and one line for each part it could not. Before those lines, a `✗` line for the failed step with the reason and a `↩ undo          harness/ is back at <tag>` line are printed. The memory's STANDARD files are put back by a commit of their own, so when the release changed the STANDARD files and the command stopped after its `memory` step, the memory's history may keep the upgrade's commit and the undo's; when the release did not change them, neither commit is made.
 
+Restart the Control Plane after an upgrade or a rollback when it runs: press Ctrl-C in its terminal, start it again with `harness/bin/harness web`, and unlock it again. Until then it runs the release from before. After an upgrade it can refuse your answers and verdicts, and says what to do; after a rollback they can end as `Outcome unknown`, though nothing was written.
+
 ## When they refuse
 
 - `helm-kit <command> needs --project <path>; …`: add `--project`.

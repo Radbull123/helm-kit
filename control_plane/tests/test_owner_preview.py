@@ -22,7 +22,7 @@ UNKNOWN_TAG = "rec:00000000"  # no fixture text has this tag, so the CLI refuses
 APPROVED = VerdictAction(kind="verdict", decision_id=VERDICT_ON, verdict="ok", rec_tag=SHOWN_TAG)
 STALE = APPROVED.model_copy(update={"rec_tag": UNKNOWN_TAG})
 # Worked out by hand from the fixture: an ok rewrites the decision, the decisions index and the open digest's verdict cell.
-APPROVED_FILES = [f"decisions/{VERDICT_ON}.md", "decisions/INDEX.md", f"digest/{DIGEST_DAY}.md"]
+APPROVED_FILES = [f"decisions/{VERDICT_ON}.md", "decisions/INDEX.md", f"conversations/{VERDICT_ON}/thread.jsonl", f"digest/{DIGEST_DAY}.md"]
 
 
 @pytest.fixture
@@ -37,14 +37,12 @@ def owner_runner(tmp_path: Path, git_environ: dict[str, str], monkeypatch: pytes
                      timeout_seconds=PREVIEW_LIMIT_SECONDS)
 
 
-@pytest.mark.parametrize(("action", "expected"), [(APPROVED, ("preview", APPROVED_FILES, "")), (STALE, ("refused", [], SHOWN_TAG))],
-                         ids=["ok", "a stale tag"])
-def test_owner_preview__when_the_memory_lock_is_held__then_it_answers_without_waiting(owner_runner, action, expected):
+def test_owner_preview__when_the_memory_lock_is_held__then_it_answers_without_waiting(owner_runner):
     with open(owner_runner.memory_root / LOCK_FILE, "w") as lock_handle:
         fcntl.flock(lock_handle, fcntl.LOCK_EX)  # as a write in another process holds it; a preview that waits runs out its limit
-        result = in_own_loop(owner_runner.run(action, dry_run=True))
+        result = in_own_loop(owner_runner.run(APPROVED, dry_run=True))
 
-    assert (result.status, result.preview.files if result.preview else [], result.current_rec_tag) == expected
+    assert (result.status, result.preview.files if result.preview else []) == ("preview", APPROVED_FILES)
 
 
 def memory_state(memory: Path, git_environ: dict[str, str]) -> list[str]:
@@ -52,17 +50,15 @@ def memory_state(memory: Path, git_environ: dict[str, str]) -> list[str]:
             *git_lines(memory, git_environ, "rev-parse", "HEAD")]
 
 
-@pytest.mark.parametrize(("action", "status"), [(APPROVED, "preview"), (STALE, "refused")], ids=["ok", "a stale tag"])
-def test_owner_preview__when_run_on_an_unseeded_memory__then_git_status_and_head_are_unchanged(owner_runner, git_environ, action, status):
+def test_owner_preview__when_run_on_an_unseeded_memory__then_git_status_and_head_are_unchanged(owner_runner, git_environ):
     before = memory_state(owner_runner.memory_root, git_environ)
 
-    result = in_own_loop(owner_runner.run(action, dry_run=True))
+    result = in_own_loop(owner_runner.run(APPROVED, dry_run=True))
 
-    assert (result.status, memory_state(owner_runner.memory_root, git_environ)) == (status, before)
+    assert (result.status, memory_state(owner_runner.memory_root, git_environ)) == ("preview", before)
 
 
-def test_owner_preview__when_the_text_changed_after_the_page_showed_it__then_the_refusal_has_the_words_the_page_knows_it_by(owner_runner):
+def test_owner_preview__when_the_text_changed_after_the_page_showed_it__then_the_refusal_is_of_the_kind_the_page_knows_it_by(owner_runner):
     refused = in_own_loop(owner_runner.run(STALE, dry_run=True))
 
-    # TEXT_CHANGED_MARK in web/src/owner/ownerSentences.ts is a part of this sentence: when the CLI's words change, change the mark and its tests too.
-    assert refused.reason == f"{VERDICT_ON} changed after the page showed it: you saw {UNKNOWN_TAG}; it is now {SHOWN_TAG}. Reload and read it again"
+    assert (refused.status, refused.refusal, refused.current_rec_tag) == ("refused", "stale", SHOWN_TAG)

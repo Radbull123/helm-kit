@@ -94,7 +94,7 @@ def harness_project(tmp_path: Path, environ: Mapping[str, str], files: Mapping[s
 
 
 def run_harness(project: Path, environ: Mapping[str, str], arguments: list[str]) -> CommandResult:
-    return ToolRunner(environ).run([sys.executable, "-S", str(project / "harness/bin/harness.py"), *arguments], cwd=project)
+    return ToolRunner(environ).run([sys.executable, str(project / "harness/bin/harness.py"), *arguments], cwd=project)
 
 
 def ran(project: Path, environ: Mapping[str, str], *arguments: str) -> str:

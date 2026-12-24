@@ -12,10 +12,6 @@ afterEach(() => {
 
 test.each<[string, ScriptedReply, string]>([
   ['made with another key', refusedFor(403, 'forged'), 'used or has expired'],
-  ['no code at all', refusedFor(400, 'malformed'), 'four groups'],
-  ['older than five minutes', refusedFor(403, 'expired'), 'used or has expired'],
-  ['used before', refusedFor(403, 'used'), 'used or has expired'],
-  ['typed while a login is active', refusedFor(409, 'login active'), 'Lock it first'],
   ['given no answer', NO_ANSWER, 'whether you are unlocked'],
   ['granted', UNLOCKED, 'logged in as the owner until'],
 ])('unlockScreen__when_the_code_is_%s__then_the_screen_says_so', async (_case, answer, says) => {

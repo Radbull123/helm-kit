@@ -33,11 +33,8 @@ test.each<[string, RecordReply, string, CardTarget?]>([
   expect(glance.state === 'found' ? glance.card.description : glance.state).toBe(description);
 });
 
-test.each<[string, CardTarget]>([
-  ['a record', { kind: 'task', id: TASK.id }],
-  ['an acceptance item', { kind: 'acceptance', id: 'AC-billing-1', task: TASK.id }],
-])('glanceOf__when_built_for_%s__then_its_card_has_no_context_chips_foot_or_priority', (_case, target) => {
-  const glance = glanceOf(target, TASK, undefined);
+test('glanceOf__when_built__then_its_card_has_no_context_chips_foot_or_priority', () => {
+  const glance = glanceOf({ kind: 'acceptance', id: 'AC-billing-1', task: TASK.id }, TASK, undefined);
 
   const card = glance.state === 'found' ? glance.card : undefined;
 

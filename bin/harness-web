@@ -2,6 +2,11 @@
 # harness web: this project's Control Plane in Docker compose on 127.0.0.1, ports from HELM_WEB_PORT and HELM_API_PORT
 # (18766, 18767 unset), in the foreground until Ctrl-C. harness web unlock: one owner code, minted in the api container.
 set -eu
+# The code logs a browser in as the owner, so no Claude session gets one: refused before anything is read.
+if [ "$*" = unlock ] && [ -n "${CLAUDECODE:-}" ]; then
+  echo "refused: harness web unlock: Only the project's owner runs this, in their own terminal or through the control plane. CLAUDECODE is set here, as in a Claude session and in the terminal of an IDE that runs the Claude extension; open a terminal outside both." >&2
+  exit 1
+fi
 bin="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
 python="$(dirname "$bin")/.venv/bin/python"
 if [ ! -f "$python" ] || [ ! -x "$python" ]; then
@@ -40,7 +45,7 @@ case "$*" in
       env -i PATH="$PATH" HOME="$HOME" LANG="${LANG:-C.UTF-8}" ${profile:+CLAUDE_CONFIG_DIR="$profile"} \
         "$python" -I -m harness_control_plane.chat.worker "$HELM_STATE" &
       worker=$!
-      # A worker that already exited (the chat off) may have left its pid to another of the owner's processes.
+      # A worker that already exited (it refused to start) may have left its pid to another of the owner's processes.
       trap 'ps -p "$worker" -o command= | grep -q harness_control_plane.chat.worker && kill "$worker" 2>/dev/null || true' EXIT
       trap 'exit 130' INT
       trap 'exit 143' TERM

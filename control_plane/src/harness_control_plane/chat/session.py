@@ -173,6 +173,9 @@ async def run_turn(client_factory: ChatClientFactory, options: ClaudeAgentOption
         except TimeoutError:
             await drained(client)
             return TurnEnding(outcome=ChatOutcome(status="stopped", reason=NO_ANSWER_IN_TIME))
+        except asyncio.CancelledError:
+            await drained(client)  # without the interrupt the model writes on until the SDK gives up on its CLI, 5 seconds later
+            raise
     finally:
         with contextlib.suppress(Exception):  # nothing a disconnect raises changes how the turn ended
             await client.disconnect()

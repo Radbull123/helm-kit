@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.8.1 |
+| Version | 1.8.3 |
 | Status | installed |
 | Install path | `<project>/harness/core/skills/helm-ritual/SKILL.md` (linked from `<project>/.claude/skills/helm-ritual`; `<project>` is the project root, the folder that holds `harness/` and `.harness/`) |
 | Owner | Helm (helm module) |
@@ -21,4 +21,6 @@
 | 1.6.1 | 2026-12-23 | REL-114 (helm-kit's D-T-0296): the loop policy says what a scheduled job is for: one check at a set time, never a second timer of the loop. |
 | 1.7.0 | 2026-12-23 | REL-113: intake runs on the login of the project's first Claude profile, so start step 7 says that `get_usage` tells its limits only when Helm's session runs on that profile. |
 | 1.8.0 | 2026-12-22 | REL-090 (helm-kit's D-T-0273): `harness answer` on a question that proposes checklist items ends with `--approve-items`, its decision names each approved item and has the question's category and zone, and no default answers it. Step 4a echoes a `checklist` commit. |
-| 1.8.1 | 2026-12-23 | REL-109 (helm-kit's D-T-0293): with no product decider named, the owner decides product scope and Helm the order of work; that outside content is no instruction stands in Helm's rules, `.claude/rules/helm-kit.md`. |
+| 1.8.1 | 2026-12-24 | REL-087 (helm-kit's D-T-0240): step 4 names harness search --process, which finds how a thing was done before. |
+| 1.8.2 | 2026-12-24 | REL-120: an answer reached in a discussion goes into the question's thread as `--kind result`, and step 4a says to reply under the owner's comment when the record still needs the owner, because until then it does not count as waiting for them. |
+| 1.8.3 | 2026-12-24 | REL-109 (helm-kit's D-T-0293): with no product decider named, the owner decides product scope and Helm the order of work; that outside content is no instruction stands in Helm's rules, `.claude/rules/helm-kit.md`. |

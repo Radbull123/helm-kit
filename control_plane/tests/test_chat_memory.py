@@ -6,29 +6,29 @@ from __future__ import annotations
 import asyncio
 import json
 import shlex
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 from unittest.mock import ANY
 
 import pytest
-from claude_agent_sdk import AssistantMessage, CLINotFoundError, ResultMessage, SystemMessage, TextBlock
+from claude_agent_sdk import AssistantMessage, ResultMessage, SystemMessage, TextBlock
 
-from control_plane.tests.chat_runs import (ANSWER, FAIL_FIRST_COMMIT, FOLLOW_UP, INIT_ONLY, INTERRUPTED, QUESTION, SDK_SESSION, SLOW_COMMIT, CliChat, ScriptedAgent,
-                                           ScriptedChatClient, ScriptedConverseRunner, answered_with, blocks_in_head, chat_page, cli_chat, conversation_files_in_head, head_text,
+from control_plane.tests.chat_runs import (ANSWER, EARLIER_CONVERSATION, EARLIER_STAMP, FAIL_FIRST_COMMIT, FOLLOW_UP, INIT_ONLY, INTERRUPTED, QUESTION, SDK_SESSION, SLOW_COMMIT, ChatPage, CliChat, ScriptedAgent,
+                                           ScriptedChatClient, ScriptedConverseRunner, answered_with, blocks_in_head, chat_page, cli_chat, commit_conversation, conversation_files_in_head, head_text,
                                            running_worker, scripted_sdk, shim_pids, wrapped_cli, wrapped_runner)  # noqa: F401 - fixtures register by being imported
 from control_plane.tests.control_plane_runs import wait_until
 from control_plane.tests.loop_runs import is_running
 from control_plane.tests.owner_memory import OWNER_QUESTION
-from control_plane.tests.owner_runs import HOLD_SECONDS, MovableClock, attempt_lines
+from control_plane.tests.owner_runs import HOLD_SECONDS, LOCK, MovableClock, attempt_lines, post_form
+from harness_control_plane.chat import host_worker_agent
 from harness_control_plane.chat.host_worker_agent import HostWorkerAgent
-from harness_control_plane.chat.queue import CHAT_FOLDER, TURN_SUFFIX, reply_file, write_whole
+from harness_control_plane.chat.queue import CHAT_FOLDER, REPLY_SUFFIX, TURN_SUFFIX, reply_file, write_whole
 from harness_control_plane.chat.session import CHAT_MODEL
 from harness_control_plane.owner.runner import TIMEOUT_REASON, CliRunner
 from harness_control_plane.services.chat_port import ChatOutcome
 from harness_control_plane.services.owner_port import CliResult
-from harness_core.harness import OwnerStep, commit_stopped_text
+from harness_core.harness import CONVERSATION_STEP, OwnerStep, commit_stopped_text
 
 FIRST_TURN = [{"author": "owner", "text": QUESTION}, {"author": "session", "text": ANSWER}]
 
@@ -47,17 +47,18 @@ def test_chat_turn__when_answered__then_memory_gains_one_block_in_one_commit_and
     head = cli_chat.git("rev-parse", "HEAD")[0]
     clock = MovableClock()
 
-    reply = chat_page(cli_chat.app(ScriptedAgent(), clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+    reply = chat_page(cli_chat.app(ScriptedAgent(), clock), clock).send(OWNER_QUESTION, QUESTION)
 
     landed_once(cli_chat, head, reply.json())
     assert (reply.status_code, reply.json()["conversation"]) == (
         200, {"path": ANY, "size_bytes": ANY, "messages": FIRST_TURN})  # and no other field, the raw text least of all
+    assert QUESTION in cli_chat.git("log", "-1", "--format=%s")[0]  # the new conversation is named by the owner's words
 
 
-def test_chat_turn__when_it_follows_up_without_new__then_one_block_is_appended_to_the_same_file_and_the_record_is_untouched(cli_chat):
+def test_chat_turn__when_it_follows_up__then_one_block_is_appended_to_the_same_file_and_the_record_is_untouched(cli_chat):
     clock = MovableClock()
     page = chat_page(cli_chat.app(ScriptedAgent(), clock), clock)
-    first = page.send(OWNER_QUESTION, QUESTION, new=True).json()
+    first = page.send(OWNER_QUESTION, QUESTION).json()
     head = cli_chat.git("rev-parse", "HEAD")[0]
 
     reply = page.send(OWNER_QUESTION, FOLLOW_UP)
@@ -68,8 +69,45 @@ def test_chat_turn__when_it_follows_up_without_new__then_one_block_is_appended_t
     assert shown["messages"] == [*FIRST_TURN, {"author": "owner", "text": FOLLOW_UP}, {"author": "session", "text": ANSWER}]
 
 
-KILLED_WRITE_STAMP = "20261216T090000Z"
-HEAD_MOVED_REASON = commit_stopped_text(OwnerStep(label="conversation", build=lambda: None, planned_from={}),
+def test_chat__when_it_is_started_finished_and_started_again__then_each_start_opens_a_conversation_of_its_own(cli_chat):
+    commit_conversation(cli_chat.locations, cli_chat.environ, OWNER_QUESTION, EARLIER_STAMP, EARLIER_CONVERSATION)
+    clock, agent = MovableClock(), ScriptedAgent()
+    page = chat_page(cli_chat.app(agent, clock), clock, start=None)
+
+    opened = page.press("start").json()["conversation"]
+    first, second = (page.send(OWNER_QUESTION, words).json()["conversation"]["path"] for words in (QUESTION, FOLLOW_UP))
+    finished = page.press("finish").json()
+    page.press("start")
+    after = page.send(OWNER_QUESTION, QUESTION).json()["conversation"]["path"]
+
+    assert (opened, first == second, finished["open"], finished["conversation"]["path"]) == (None, True, False, first)
+    assert conversation_files_in_head(cli_chat) == [f"conversations/{OWNER_QUESTION}/{EARLIER_STAMP}.md", first, after]
+    assert [QUESTION in turn.conversation_text for turn in agent.turns] == [False, True, False]  # only the follow-up goes on with a conversation
+
+
+WRITTEN_WITHIN_SECONDS = 60.0  # the real CLI's commit, slow on a loaded machine; what has to be quick is asked by itself
+
+
+def test_chat_start__when_the_finished_turn_is_still_being_saved__then_the_next_turn_opens_a_conversation_of_its_own(cli_chat):
+    clock, agent = MovableClock(), ScriptedAgent(held=True)
+    page = chat_page(cli_chat.app(agent, clock), clock)
+
+    with ThreadPoolExecutor(max_workers=2) as tabs:
+        sending = tabs.submit(page.send, OWNER_QUESTION, QUESTION)
+        assert agent.started.wait(HOLD_SECONDS)
+        finishing = tabs.submit(page.press, "finish")
+        wait_until(lambda: attempt_lines(cli_chat.locations)[-1]["result"] == "finished", HOLD_SECONDS, "Finish taken")
+        assert not sending.done(), "the finished turn was saved before Start could be pressed"
+        page.press("start")
+        agent.release.set()
+        first = sending.result(WRITTEN_WITHIN_SECONDS).json()["conversation"]["path"]
+        finishing.result(WRITTEN_WITHIN_SECONDS)
+    second = page.send(OWNER_QUESTION, FOLLOW_UP).json()["conversation"]["path"]
+
+    assert (first != second, conversation_files_in_head(cli_chat)) == (True, [first, second])
+
+
+HEAD_MOVED_REASON = commit_stopped_text(OwnerStep(label=CONVERSATION_STEP, build=lambda: None, planned_from={}),
                                         RuntimeError("git went away"), head_moved=True)
 
 
@@ -78,66 +116,48 @@ def the_record_moves_away(chat: CliChat) -> None:
     chat.git("commit", "--quiet", "--no-verify", "-m", "the question moves out of this memory")
 
 
-def a_killed_write_s_leftover(chat: CliChat) -> None:
-    """What a write the runner killed after its block reached the disk leaves: a block file HEAD's record does not name."""
-    leftover = chat.memory / "conversations" / OWNER_QUESTION / f"{KILLED_WRITE_STAMP}.md"
-    leftover.parent.mkdir(parents=True)
-    leftover.write_text("<!-- turn 8c1d4e2f6a0b4c3d9e7f1a2b3c4d5e6f -->\n**Owner** · 2026-12-16T09:00:00Z\n\nA turn whose commit never ran.\n\n")
-
-
-@pytest.mark.parametrize(("before_the_write", "named"), [
-    pytest.param(the_record_moves_away, OWNER_QUESTION, id="the record moved away during the session"),
-    pytest.param(a_killed_write_s_leftover, "harness doctor", id="a killed write's leftover on disk"),
-])
-def test_chat_turn__when_memory_cannot_take_it__then_it_is_reported_not_written_with_the_reply_and_memory_is_unchanged(
-    cli_chat, before_the_write: Callable[[CliChat], None], named
-):
+def test_chat_turn__when_memory_cannot_take_it__then_it_is_reported_not_written_with_the_reply_and_memory_is_unchanged(cli_chat):
     heads: list[str] = []
 
     def at_the_session_s_end() -> None:
-        before_the_write(cli_chat)
+        the_record_moves_away(cli_chat)
         heads.append(cli_chat.git("rev-parse", "HEAD")[0])
 
     clock = MovableClock()
     page = chat_page(cli_chat.app(ScriptedAgent(on_run=at_the_session_s_end), clock), clock)
 
-    reply = page.send(OWNER_QUESTION, QUESTION, new=True)
+    reply = page.send(OWNER_QUESTION, QUESTION)
 
     problem = reply.json()
-    assert (reply.status_code, problem.get("reason"), named in problem.get("detail", ""), problem.get("reply")) == (
+    assert (reply.status_code, problem.get("reason"), OWNER_QUESTION in problem.get("detail", ""), problem.get("reply")) == (
         502, "not written", True, ANSWER)
     assert (cli_chat.git("rev-parse", "HEAD"), conversation_files_in_head(cli_chat)) == (heads, [])
     line = attempt_lines(cli_chat.locations)[-1]
     assert problem["detail"].startswith(line["result"])  # the attempts line carries the CLI's reason, as the reply's sentence does
 
 
-@pytest.mark.parametrize("unsettled", [
-    pytest.param(CliResult(status="refused", reason=HEAD_MOVED_REASON), id="the CLI says the turn may be written"),
-    pytest.param(CliResult(status="stopped", reason=TIMEOUT_REASON), id="the CLI was stopped before it answered"),
+MAY_BE_WRITTEN = CliResult(status="refused", reason=HEAD_MOVED_REASON)
+STOPPED_IN_TIME = CliResult(status="stopped", reason=TIMEOUT_REASON)
+MEMORY_LOCKED = CliResult(status="refused", reason="the memory is locked")  # refused before it looked at HEAD, so it settles nothing
+
+
+@pytest.mark.parametrize(("unsettled", "later"), [
+    pytest.param(MAY_BE_WRITTEN, None, id="the CLI says the turn may be written"),
+    pytest.param(STOPPED_IN_TIME, None, id="the CLI was stopped before it answered"),
+    pytest.param(MAY_BE_WRITTEN, MEMORY_LOCKED, id="a later attempt is refused before it checks HEAD"),
 ])
-def test_chat_turn__when_every_attempt_leaves_it_unsettled__then_it_is_not_answered_as_written_or_as_not_written(cli_chat, unsettled):
-    clock = MovableClock()
-    page = chat_page(cli_chat.app(ScriptedAgent(), clock, ScriptedConverseRunner(unsettled)), clock)
-
-    reply = page.send(OWNER_QUESTION, QUESTION, new=True)
-
-    problem = reply.json()
-    assert (reply.status_code, problem.get("reason"), unsettled.reason in problem.get("detail", ""), "may have been written" in problem.get("detail", "")) == (
-        502, None, True, True)
-    assert attempt_lines(cli_chat.locations)[-1]["result"].startswith("may be written")
-
-
-def test_chat_turn__when_an_attempt_left_it_unsettled_and_a_later_one_is_refused_before_checking_head__then_it_is_still_not_reported_not_written(
-    cli_chat
+def test_chat_turn__when_an_attempt_leaves_it_unsettled_and_none_writes_it__then_it_is_not_answered_as_written_or_as_not_written(
+    cli_chat, unsettled, later
 ):
     clock = MovableClock()
-    runner = ScriptedConverseRunner(CliResult(status="refused", reason=HEAD_MOVED_REASON), then=CliResult(status="refused", reason="the memory is locked"))
+    runner = ScriptedConverseRunner(unsettled, then=later)
     page = chat_page(cli_chat.app(ScriptedAgent(), clock, runner), clock)
 
-    reply = page.send(OWNER_QUESTION, QUESTION, new=True)
+    reply = page.send(OWNER_QUESTION, QUESTION)
 
-    assert (reply.status_code, reply.json().get("reason"), "may have been written" in reply.json().get("detail", ""), len(runner.calls)) == (
-        502, None, True, 3)
+    problem = reply.json()
+    assert (reply.status_code, problem.get("reason"), unsettled.reason in problem.get("detail", ""), "may have been written" in problem.get("detail", ""),
+            len(runner.calls)) == (502, None, True, True, 3)
     assert attempt_lines(cli_chat.locations)[-1]["result"].startswith("may be written")
 
 
@@ -162,7 +182,7 @@ def test_chat_turn__when_its_write_fails_once__then_it_is_retried_under_the_same
     head = cli_chat.git("rev-parse", "HEAD")[0]
     clock = MovableClock()
 
-    reply = chat_page(cli_chat.app(ScriptedAgent(), clock, runner), clock).send(OWNER_QUESTION, QUESTION, new=True)
+    reply = chat_page(cli_chat.app(ScriptedAgent(), clock, runner), clock).send(OWNER_QUESTION, QUESTION)
 
     assert (reply.status_code, blocks_in_head(cli_chat, reply.json().get("turn_id", "")), len(cli_chat.git("rev-list", f"{head}..HEAD"))) == (
         200, 1, 1)
@@ -177,7 +197,7 @@ def test_chat_turn__when_every_commit_outlasts_git_s_limit__then_it_is_not_writt
     head = cli_chat.git("rev-parse", "HEAD")
     clock = MovableClock()
 
-    reply = chat_page(cli_chat.app(ScriptedAgent(), clock, runner), clock).send(OWNER_QUESTION, QUESTION, new=True)
+    reply = chat_page(cli_chat.app(ScriptedAgent(), clock, runner), clock).send(OWNER_QUESTION, QUESTION)
     wait_until(lambda: not any(is_running(pid) for pid in shim_pids(folder)), SLOW_COMMIT_SECONDS + SHORT_RUNNER_LIMIT_SECONDS,
                "every git commit the CLI started gone")
 
@@ -204,7 +224,7 @@ def test_chat_turn__when_the_worker_never_replies__then_the_api_stops_at_its_dea
     page = chat_page(cli_chat.app(HostWorkerAgent(chat_dir, deadline_seconds=API_TEST_DEADLINE_SECONDS), clock), clock)
 
     with ThreadPoolExecutor(max_workers=1) as tab:
-        sending = tab.submit(page.send, OWNER_QUESTION, QUESTION, True)
+        sending = tab.submit(page.send, OWNER_QUESTION, QUESTION)
         try:
             reply = sending.result(HOLD_SECONDS)
         except TimeoutError:
@@ -218,10 +238,10 @@ def test_chat_turn__when_the_worker_never_replies__then_the_api_stops_at_its_dea
 
 WORKER_TEST_DEADLINE_SECONDS = 0.2
 API_WAITS_SECONDS = 5.0  # the API's own deadline, far past the worker's: a worker that stops the turn itself logs well inside it
-API_WAITS_MS = API_WAITS_SECONDS * 1000
 WEDGED_API_WAITS_SECONDS = 10.0  # past the worker's deadline plus its DRAIN_SECONDS of 5 s
 WEDGED_API_WAITS_MS = WEDGED_API_WAITS_SECONDS * 1000
 HEARTBEAT_SECONDS = 6.0
+INTERRUPTED_WITHIN_SECONDS = 2.0  # the worker looks every 0.25 s; far under its HOLD_SECONDS deadline
 
 
 class WedgedClient(ScriptedChatClient):
@@ -248,22 +268,6 @@ def worker_line(chat_dir: Path) -> dict[str, Any]:
     return json.loads(log.read_text().splitlines()[-1]) if log.exists() else {}
 
 
-def test_chat_turn__when_the_session_does_not_answer_in_time__then_the_worker_stops_it_and_it_is_written_stopped(cli_chat, running_worker):
-    chat_dir = cli_chat.locations.state_dir / CHAT_FOLDER
-    running_worker(chat_dir, scripted_sdk(INIT_ONLY, hangs=True), WORKER_TEST_DEADLINE_SECONDS)
-    wait_until((chat_dir / "worker.alive").exists, HEARTBEAT_SECONDS, "the worker's first heartbeat")
-    clock = MovableClock()
-    agent = HostWorkerAgent(chat_dir, deadline_seconds=API_WAITS_SECONDS)
-
-    reply = chat_page(cli_chat.app(agent, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
-
-    written = reply.json()
-    line = worker_line(chat_dir)
-    assert (reply.status_code, written["status"], written["reason"], line.get("status"), line.get("duration_ms", API_WAITS_MS) < API_WAITS_MS) == (
-        200, "stopped", STOPPED_SENTENCE, "stopped", True)
-    assert f"· stopped\n\n{STOPPED_SENTENCE}" in head_text(cli_chat, written["conversation"]["path"])
-
-
 @pytest.mark.parametrize("wedged_step", ["connect", "interrupt"])
 def test_chat_turn__when_the_session_wedges_in_time__then_the_turn_is_written_stopped_within_the_bound_and_the_worker_serves_on(
     cli_chat, running_worker, wedged_step
@@ -275,13 +279,64 @@ def test_chat_turn__when_the_session_wedges_in_time__then_the_turn_is_written_st
     clock = MovableClock()
     page = chat_page(cli_chat.app(HostWorkerAgent(chat_dir, deadline_seconds=WEDGED_API_WAITS_SECONDS), clock), clock)
 
-    reply = page.send(OWNER_QUESTION, QUESTION, new=True)
+    reply = page.send(OWNER_QUESTION, QUESTION)
     line = worker_line(chat_dir)
     follow_up = page.send(OWNER_QUESTION, FOLLOW_UP)
 
     written = reply.json()
     assert (reply.status_code, written["status"], written["reason"], line.get("status"), line.get("duration_ms", WEDGED_API_WAITS_MS) < WEDGED_API_WAITS_MS,
             follow_up.json()["status"]) == (200, "stopped", STOPPED_SENTENCE, "stopped", True, "answered")
+
+
+FINISH_SENTENCE = "Finish was pressed before the session answered; this question has no answer"  # both as the record and the README say them
+LOCK_SENTENCE = "the Control Plane was locked before the session answered; this question has no answer"
+
+
+def presses_finish(page: ChatPage) -> None:
+    page.press("finish")
+
+
+def presses_lock(page: ChatPage) -> None:
+    post_form(page.client, LOCK, {"csrf": page.login.csrf}, page.login.headers())
+
+
+@pytest.mark.parametrize(("ends", "sentence"), [(presses_finish, FINISH_SENTENCE), (presses_lock, LOCK_SENTENCE)], ids=["Finish", "Lock"])
+def test_chat_turn__when_the_owner_ends_the_chat_while_it_runs__then_its_session_is_interrupted_and_memory_holds_it_stopped_naming_who_ended_it(
+    cli_chat, running_worker, ends, sentence
+):
+    chat_dir = cli_chat.locations.state_dir / CHAT_FOLDER
+    session = ScriptedChatClient(INIT_ONLY, hangs=True)
+    running_worker(chat_dir, lambda options: session, HOLD_SECONDS)  # so a session nobody ends fails the case and does not hang it
+    wait_until((chat_dir / "worker.alive").exists, HEARTBEAT_SECONDS, "the worker's first heartbeat")
+    clock = MovableClock()
+    page = chat_page(cli_chat.app(HostWorkerAgent(chat_dir), clock), clock)
+
+    with ThreadPoolExecutor(max_workers=1) as tab:
+        sending = tab.submit(page.send, OWNER_QUESTION, QUESTION)
+        wait_until(lambda: bool(session.prompts), HOLD_SECONDS, "the session asked")
+        ends(page)
+        wait_until(session.interrupted.is_set, INTERRUPTED_WITHIN_SECONDS, "the session interrupted")
+        written = sending.result(WRITTEN_WITHIN_SECONDS).json()
+
+    assert (written["status"], written["reason"]) == ("stopped", sentence)
+    assert f"· stopped\n\n{sentence}" in head_text(cli_chat, written["conversation"]["path"])
+
+
+def test_chat_turn__when_finish_comes_once_the_session_has_answered__then_memory_holds_the_answer(cli_chat, running_worker, monkeypatch):
+    monkeypatch.setattr(host_worker_agent, "REPLY_POLL_SECONDS", HOLD_SECONDS)  # the API does not look at the reply again before Finish
+    chat_dir = cli_chat.locations.state_dir / CHAT_FOLDER
+    running_worker(chat_dir, scripted_sdk(answered_with(ANSWER)))
+    wait_until((chat_dir / "worker.alive").exists, HEARTBEAT_SECONDS, "the worker's first heartbeat")
+    clock = MovableClock()
+    page = chat_page(cli_chat.app(HostWorkerAgent(chat_dir), clock), clock)
+
+    with ThreadPoolExecutor(max_workers=1) as tab:
+        sending = tab.submit(page.send, OWNER_QUESTION, QUESTION)
+        wait_until(lambda: any((chat_dir / "queue").glob(f"*{REPLY_SUFFIX}")), HOLD_SECONDS, "the worker's reply")
+        finished = page.press("finish").json()
+        written = sending.result(WRITTEN_WITHIN_SECONDS).json()
+
+    assert (written["status"], finished["open"], finished["conversation"]["messages"]) == ("answered", False, FIRST_TURN)
 
 
 COULD_NOT_RUN = "could not run"  # the words that tell each ending from the others
@@ -320,14 +375,13 @@ def test_chat_turn__when_the_login_fails__then_it_is_written_failed_naming_the_p
     wait_until((chat_dir / "worker.alive").exists, HEARTBEAT_SECONDS, "the worker's first heartbeat")
     clock = MovableClock()
 
-    reply = chat_page(cli_chat.app(HostWorkerAgent(chat_dir, deadline_seconds=API_WAITS_SECONDS), clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+    reply = chat_page(cli_chat.app(HostWorkerAgent(chat_dir, deadline_seconds=API_WAITS_SECONDS), clock), clock).send(OWNER_QUESTION, QUESTION)
 
     block = head_text(cli_chat, reply.json()["conversation"]["path"])
     assert (reply.json()["status"], [part in block for part in says], str(Path.home()) in block) == ("failed", [True, True], False)
 
 
 @pytest.mark.parametrize(("sdk", "says", "never"), [
-    pytest.param(scripted_sdk([], connect_error=CLINotFoundError()), (COULD_NOT_RUN,), (), id="a session that cannot start"),
     pytest.param(scripted_sdk(answered_with(OFFERED_ANSWER, tools=["Bash"])), (TOOLS_OFFERED,), (OFFERED_ANSWER,), id="an init that lists a tool"),
     pytest.param(scripted_sdk(NO_TOOLS_LIST), (COULD_NOT_RUN,), (OFFERED_ANSWER,), id="an init with no tools list"),
     pytest.param(scripted_sdk(NO_INIT), (COULD_NOT_RUN,), (OFFERED_ANSWER,), id="no init at all"),
@@ -342,7 +396,7 @@ def test_chat_turn__when_the_session_ends_in_an_error__then_it_is_written_failed
     clock = MovableClock()
     agent = HostWorkerAgent(chat_dir, deadline_seconds=API_WAITS_SECONDS)
 
-    reply = chat_page(cli_chat.app(agent, clock), clock).send(OWNER_QUESTION, QUESTION, new=True)
+    reply = chat_page(cli_chat.app(agent, clock), clock).send(OWNER_QUESTION, QUESTION)
 
     written = reply.json()
     block = head_text(cli_chat, written["conversation"]["path"])

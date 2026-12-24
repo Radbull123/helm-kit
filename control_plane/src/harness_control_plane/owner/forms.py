@@ -179,10 +179,9 @@ def unlock_code(fields: dict[str, str]) -> str:
 
 
 class ChatForm(FrozenModel):
-    """One chat turn as the owner sends it: his words, and whether they start a new conversation on the record."""
+    """One chat turn as the owner sends it: his words."""
 
     text: Words
-    new: bool = False
 
     @model_validator(mode="after")
     def words_are_given(self) -> Self:

@@ -15,7 +15,7 @@ import pytest
 from claude_agent_sdk import ClaudeAgentOptions, ClaudeSDKClient, Message, SystemMessage
 from playwright.sync_api import Page, expect
 
-from control_plane.tests.chat_runs import running_worker, turn_on  # noqa: F401 - a fixture registers by being imported
+from control_plane.tests.chat_runs import running_worker  # noqa: F401 - a fixture registers by being imported
 from control_plane.tests.control_plane_runs import (LOOPBACK, MEMORY_FOLDER, PAGE_SECONDS, UNLOCK_CODE, control_plane_project, fetch,
                                                    memory_locations, run_unlock, wait_until)
 from control_plane.tests.owner_memory import OWNER_MEMORY_FILES, OWNER_QUESTION
@@ -83,7 +83,6 @@ def test_chat_panel__when_the_owner_asks__then_the_real_session_answers_with_no_
         pytest.fail(refusal)
     project = control_plane_project(tmp_path, git_environ, memory_files=OWNER_MEMORY_FILES)
     locations = memory_locations(project, project / MEMORY_FOLDER)
-    turn_on(locations)
     chat_dir = locations.state_dir / CHAT_FOLDER
     monkeypatch.setenv(CONFIG_DIR_VARIABLE, live_login)
     options: ClaudeAgentOptions = chat_options(chat_dir, system_prompt(HarnessLayout.of_this_copy().root))
@@ -103,6 +102,7 @@ def test_chat_panel__when_the_owner_asks__then_the_real_session_answers_with_no_
     page.goto(f"{origin}/questions/{OWNER_QUESTION}")
     chat = page.get_by_role("complementary", name="Chat")
     chat.get_by_role("button", name="Chat").click()
+    chat.get_by_role("button", name="Start").click()
     chat.get_by_label("Your words").fill(WHICH_RECORD)
     chat.get_by_role("button", name="Send").click()
     # The label over the session's answer: the owner's own words are on the panel from the moment he sends them.

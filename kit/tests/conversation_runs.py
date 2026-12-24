@@ -297,8 +297,8 @@ def run_converse(
 
 
 def owner_command(project: Path, tokens: Sequence[str], dry_run: bool) -> list[str]:
-    """The real `harness owner <tokens> --json` command line: this test's own interpreter (`sys.executable -S`) on the project's `harness/bin/harness.py`."""
-    return [sys.executable, "-S", str(project / "harness" / "bin" / "harness.py"), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
+    """The real `harness owner <tokens> --json` command line: this test's own interpreter on the project's `harness/bin/harness.py`."""
+    return [sys.executable, str(project / "harness" / "bin" / "harness.py"), "owner", *tokens, "--json", *(["--dry-run"] if dry_run else [])]
 
 
 def with_path_first(environ: Mapping[str, str], path_first: Path | None) -> dict[str, str]:
@@ -399,6 +399,22 @@ def run_owner_call(
     finished = ToolRunner(with_path_first(environ, path_first)).run(command, cwd=project, extra_environ=owner_call_environ(tokens, with_proof))
     assert "Traceback" not in finished.stderr, finished.stderr
     return reply_of(finished)
+
+
+def run_owner_answer(project: Path, environ: Mapping[str, str], *tokens: str, path_first: Path | None = None) -> Converse:
+    """An answer or a verdict as the page sends one: previewed, then written with the digest of what that preview showed."""
+    previewed = run_owner_call(project, environ, *tokens, dry_run=True)
+    return run_owner_call(project, environ, *tokens, shown_flag(previewed), path_first=path_first)
+
+
+def shown_flag(previewed: Converse) -> str:
+    """The digest the page sends back, worked out here so a test does not use the code that is under test."""
+    preview = previewed.answer.get("preview") or {}
+    shown = {
+        "answer": preview.get("answer", ""), "answered": previewed.answer.get("answered", []), "bottom_line": preview.get("bottom_line", ""),
+        "released": previewed.answer.get("released", []), "statement": preview.get("statement", ""),
+    }
+    return f"--shown-sha256={hashlib.sha256(json.dumps(shown, separators=(',', ':')).encode()).hexdigest()}"
 
 
 def shown_tag(item: str) -> str:

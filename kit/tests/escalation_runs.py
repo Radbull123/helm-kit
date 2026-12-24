@@ -20,6 +20,7 @@ OWNER = "human:anna"
 MODULE = "billing"
 MEMORY_FOLDER = "helm-memory"
 PROFILE_FOLDER = "profile"
+HARNESS_COMMAND = "harness.py"
 EMPTY_ROADMAP = {"module": MODULE, "iterations": [], "features": []}
 SESSION_FOLDER = "-tmp-project"
 OWNER_ORIGIN = {"kind": "human"}
@@ -60,6 +61,8 @@ def laid_out_project(tmp_path: Path, environ: Mapping[str, str]) -> Path:
 
 
 def run_project_script(project: Path, environ: Mapping[str, str], script: str, arguments: list[str]) -> CommandResult:
-    """A script of the project's harness copy, run as Helm runs it: from the project, by its installed path, on the bare
-    interpreter, so a third-party import in `bin/` fails here as it fails in a project."""
-    return ToolRunner(dict(environ)).run([sys.executable, "-S", str(project / "harness" / "bin" / script), *arguments], cwd=project)
+    """A script of the project's harness copy, run as Helm runs it: from the project, by its installed path. The harness command
+    has its packages, as on `harness/.venv`; any other script runs on the bare interpreter, so a third-party import fails here
+    as it fails in a project."""
+    bare = [] if script == HARNESS_COMMAND else ["-S"]
+    return ToolRunner(dict(environ)).run([sys.executable, *bare, str(project / "harness" / "bin" / script), *arguments], cwd=project)

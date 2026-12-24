@@ -38,6 +38,11 @@ def labelled_roadmap(hook_project):
     ("tool_name", "tool_input", "flag", "offence"),
     [
         pytest.param(
+            "Edit", {"old_string": '"status": "pending"', "new_string": '"status": "done"'}, "--status",
+            "status: 'pending' \u2192 'done'",
+            id="an existing feature's status edited",
+        ),
+        pytest.param(
             "Edit", {"old_string": '"severity": "minor"', "new_string": '"severity": "major"'}, "--severity",
             "severity: 'minor' \u2192 'major'",
             id="an existing feature's severity edited",
@@ -107,6 +112,15 @@ def test_roadmap_edit__when_it_sets_a_cli_only_field_of_a_feature__then_it_is_de
     reason = denial(run_hook(hook_project, GUARD_HOOK, call, git_environ))
 
     assert reason is not None and flag in reason and offence in reason, reason
+
+
+# Red when, in a scratch copy, `protected_field_problems` passes over a feature the edit no longer holds.
+def test_roadmap_edit__when_it_removes_a_feature__then_it_is_denied_naming_the_feature(hook_project, git_environ, labelled_roadmap):
+    without_the_first = {"file_path": str(labelled_roadmap), "content": roadmap_text(roadmap([BARE]))}
+
+    reason = denial(run_hook(hook_project, GUARD_HOOK, tool_call(hook_project, "Write", without_the_first), git_environ))
+
+    assert reason is not None and "removes BIL-001" in reason, reason
 
 
 def test_roadmap_edit__when_it_sets_no_cli_only_field_on_a_roadmap_whose_features_carry_them__then_it_is_allowed(

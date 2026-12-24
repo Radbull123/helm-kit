@@ -7,9 +7,9 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from harness_core.digest.models import Past, RoadmapFeature, Window
-from harness_core.harness import ROADMAP_FILE_NAME, Digest, digest_file_day, digest_files, digest_path, parse_digest
-from harness_core.memory.git import memory_repo_root, run_git
-from harness_core.memory.repository import Memory
+from harness_core.harness import Digest, digest_file_day, digest_files, digest_path, parse_digest
+from harness_core.memory.git import blobs_of, memory_repo_root, run_git
+from harness_core.memory.repository import ROADMAP_FILE_NAME, Memory
 from harness_core.text import refuse
 
 
@@ -44,26 +44,6 @@ def commit_before(repo_root: Path, first_day: date) -> str:
     """The last commit made before `first_day` began in UTC, or an empty string. git's --before counts its own second."""
     last_second = f"{(first_day - timedelta(days=1)).isoformat()}T23:59:59Z"
     return run_git(repo_root, "rev-list", "-1", f"--before={last_second}", "HEAD").strip()
-
-
-def blobs_of(repo_root: Path, names: list[str]) -> list[bytes | None]:
-    """The content of each named object in one git call, None where the commit held none. git counts sizes in bytes, so the
-    reply is cut as bytes."""
-    if not names:
-        return []
-    reply = run_git(repo_root, "cat-file", "--batch", stdin_text="".join(f"{name}\n" for name in names)).encode("utf-8")
-    blobs: list[bytes | None] = []
-    position = 0
-    for _ in names:
-        header_end = reply.index(b"\n", position)
-        header, position = reply[position:header_end], header_end + 1
-        if header.endswith(b" missing"):
-            blobs.append(None)
-            continue
-        size = int(header.split()[-1])
-        blobs.append(reply[position:position + size])
-        position += size + 1
-    return blobs
 
 
 def features_at(memory: Memory, repo_root: Path, commits: list[str]) -> list[dict[str, RoadmapFeature]]:

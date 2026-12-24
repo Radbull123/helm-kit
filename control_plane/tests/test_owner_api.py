@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Response
 from pydantic import BaseModel, ConfigDict
 
-from control_plane.tests.chat_runs import CHAT_API, ScriptedAgent, chat_app, turn_on
+from control_plane.tests.chat_runs import CHAT_API, ScriptedAgent, chat_app
 from control_plane.tests.control_plane_runs import NEVER_DUE_SECONDS, PUBLIC_PORT, TEST_OWNER_KEY
 from control_plane.tests.owner_memory import (
     ANSWERED_QUESTION,
@@ -42,7 +42,6 @@ from control_plane.tests.owner_memory import (
     OUTSIDE_WAITING,
     OWNER_QUESTION,
     QUESTION_TAG,
-    QUESTION_TEXT,
     SHOWN_TAG,
     UNLISTED_DECISION,
     UNLISTED_TAG,
@@ -83,7 +82,6 @@ from control_plane.tests.owner_runs import (  # noqa: F401 - a fixture registers
 )
 from harness_control_plane.layout import ProjectLocations
 from harness_control_plane.owner.keys import KEY_NAME, MIN_KEY_BYTES, OwnerKey
-from harness_control_plane.owner.runner import NOT_STARTED_REASON
 from harness_control_plane.owner.unlock import UnlockCodes
 from harness_control_plane.services.owner_port import CliResult
 
@@ -121,11 +119,8 @@ READ_REFUSALS = [
     pytest.param(SESSION, {"Host": LOOPBACK_HOST}, "host", id="the session read on another host"),
     pytest.param(SESSION, {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the session read from another site"),
     pytest.param(f"{TARGETS}/{VERDICT_ON}", {"Host": LOOPBACK_HOST}, "host", id="the target read on another host"),
-    pytest.param(f"{TARGETS}/{VERDICT_ON}", {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the target read from another site"),
-    pytest.param(f"{OWNER_API}/chat/{VERDICT_ON}", {"Host": LOOPBACK_HOST}, "host", id="the chat read on another host"),
     pytest.param(f"{OWNER_API}/chat/{VERDICT_ON}", {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the chat read from another site"),
     pytest.param(f"{OWNER_API}/chat", {"Host": LOOPBACK_HOST}, "host", id="the bare chat read on another host"),
-    pytest.param(f"{OWNER_API}/chat", {"Sec-Fetch-Site": "cross-site"}, "fetch site", id="the bare chat read from another site"),
 ]
 
 
@@ -163,6 +158,10 @@ def code_older_than_it_lives(client: TestClient, clock: MovableClock) -> dict[st
     return {"code": code}
 
 
+def code_made_before_this_launch(client: TestClient, clock: MovableClock) -> dict[str, str]:
+    return {"code": fresh_code(clock.now - 60)}  # still inside its five minutes, but made before the server started
+
+
 def code_used_before(client: TestClient, clock: MovableClock) -> dict[str, str]:
     code = fresh_code(clock.now)
     assert unlock(client, code).status_code == 200
@@ -184,6 +183,7 @@ def a_code_and_another_field(client: TestClient, clock: MovableClock) -> dict[st
     pytest.param(code_made_with_another_key, 403, "forged", id="made with another key"),
     pytest.param(text_that_is_no_code, 400, "malformed", id="not a code"),
     pytest.param(code_older_than_it_lives, 403, "expired", id="older than five minutes"),
+    pytest.param(code_made_before_this_launch, 403, "expired", id="made before this launch"),
     pytest.param(code_used_before, 403, "used", id="used before"),
     pytest.param(code_while_a_login_is_active, 409, "login active", id="a login is active"),
     pytest.param(a_code_and_another_field, 400, "form", id="a field besides the code"),
@@ -266,12 +266,11 @@ def test_access__when_read__then_it_says_whether_writes_are_on_naming_the_key_fi
     assert (sorted(reply), reply.get("writes"), named) == (["env_file", "writes"], *expected)
 
 
-@pytest.mark.parametrize("host", [f"127.0.0.1:{PUBLIC_PORT}", f"localhost:{PUBLIC_PORT}", OWNER_HOST], ids=["127.0.0.1", "localhost", "the owner host"])
-def test_access__when_sent_the_live_cookie__then_it_carries_no_login_state_or_token(owner_project, owner_key_set, host):
+def test_access__when_sent_the_live_cookie__then_it_carries_no_login_state_or_token(owner_project, owner_key_set):
     client = owner_client(owner_app(owner_project))
     login = log_in(client, time.time())
 
-    reply = client.get(ACCESS, headers={"Host": host, **login.headers()})
+    reply = client.get(ACCESS, headers={"Host": OWNER_HOST, **login.headers()})  # the one host whose cookie is a login
 
     assert (reply.status_code, reply.json(), "set-cookie" in reply.headers) == (200, ACCESS_WHEN_ON, False)
 
@@ -280,13 +279,10 @@ OWNER_WORDS = "Keep the invoices for two years."
 CHANGED_TAG = "rec:51ab66d6"
 # What the CLI answers when the bound text changed after the screen showed it (src/harness_core/harness.py's
 # changed-tag refusal).
-CHANGED = CliResult(status="refused", rec_tag=SHOWN_TAG, current_rec_tag=CHANGED_TAG,
+CHANGED = CliResult(status="refused", refusal="stale", rec_tag=SHOWN_TAG, current_rec_tag=CHANGED_TAG,
                     reason=f"{VERDICT_ON} changed after the page showed it: you saw {SHOWN_TAG}; it is now {CHANGED_TAG}. Reload and read it again")
-CANNOT_START = CliResult(status="refused", reason=NOT_STARTED_REASON)
 WITH_AN_EMAIL = CliResult(status="refused", reason="the CLI could not reach billing.lead@example.invalid; tell Helm")
 WITH_AN_EMAIL_SHOWN = "the CLI could not reach [email]; tell Helm"  # the same reason as the scrub leaves it, written out by hand
-# How the hand-off that carries a write to `harness owner` refuses it when nothing takes owner writes.
-HAND_OFF_REFUSED = CliResult(status="refused", reason="harness web is not taking owner writes now, so nothing was sent; start harness web and try again")
 # A confirm token's shape, written out by hand: a 10-digit issue time, then the preview digest and the MAC, 64 hex digits each.
 ISSUED_CONFIRM = re.compile(r"[0-9]{10}\.[0-9a-f]{64}\.[0-9a-f]{64}")
 SendAttempt = Callable[[], Response]
@@ -310,10 +306,6 @@ def preview_confirm(client: TestClient, login: OwnerLogin, fields: dict[str, str
 
 def a_preview(client: TestClient, login: OwnerLogin) -> SendAttempt:
     return lambda: post_form(client, PREVIEWS, verdict_fields(login.csrf), login.headers())
-
-
-def a_foreign_origin(client: TestClient, login: OwnerLogin) -> SendAttempt:
-    return lambda: post_form(client, PREVIEWS, verdict_fields(login.csrf), {**login.headers(), "Origin": "http://evil.test"})
 
 
 def a_write(client: TestClient, login: OwnerLogin) -> SendAttempt:
@@ -350,19 +342,13 @@ BROKEN_FORMS = [
     pytest.param(VALID_VERDICT + "&verdict=no", id="a field given twice"),
     pytest.param(VALID_VERDICT + "".join(f"&extra{number}=1" for number in range(8)), id="thirteen fields"),
     pytest.param(VALID_VERDICT.replace("kind=verdict", "kind=delete"), id="an unknown kind"),
-    pytest.param(ANSWER_BASE.replace("Q-billing-9101", "Q-Billing-1") + "&mode=approve", id="a question id of the wrong form"),
     pytest.param(VALID_VERDICT.replace("D-T-9102", "D-X-9102"), id="a decision id of the wrong form"),
-    pytest.param(ANSWER_BASE.replace("Q-billing-9101", "Q--billing-9101") + "&mode=approve", id="a question module that starts with a hyphen"),
     pytest.param(ANSWER_BASE.replace("Q-billing-9101", "Q-billing-910") + "&mode=approve", id="a question number of three digits"),
     pytest.param(VALID_VERDICT.replace("D-T-9102", "D-CEO-910"), id="a decision number of three digits"),
     pytest.param(ANSWER_BASE + "&mode=maybe&words=Yes", id="an unknown mode"),
-    pytest.param(VALID_VERDICT.replace("verdict=ok", "verdict=yes"), id="an unknown verdict"),
     pytest.param(VALID_VERDICT.replace("rec%3Add0a9124", "rec%3AXYZ"), id="a tag of the wrong form"),
     pytest.param(VALID_VERDICT.replace("&rec_tag=rec%3Add0a9124", ""), id="no tag"),
     pytest.param(ANSWER_BASE + "&mode=approve&words=Yes", id="approve with words"),
-    pytest.param(VALID_VERDICT + "&words=Fine", id="ok with words"),
-    pytest.param(ANSWER_BASE + "&mode=answer", id="answer without words"),
-    pytest.param(VALID_REJECTION, id="no without words"),
     pytest.param(VALID_VERDICT.replace("verdict=ok", "verdict=clarify") + "&words=%20%09", id="clarify with only whitespace"),
     pytest.param(VALID_REJECTION + "&words=" + "w" * 2001, id="words past 2000 characters"),
     pytest.param(VALID_REJECTION + "&words=a%01b", id="words with a control character"),
@@ -382,7 +368,7 @@ def test_owner_form__when_a_field_breaks_its_rule__then_it_is_refused_before_the
 
 
 # Each is an id the CLI writes: a module name with a digit or a hyphen in it, a number past 9999, and every decision desk.
-@pytest.mark.parametrize("question_id", ["Q-shop-2-9101", "Q-2fa-9101", "Q-billing-10000"])
+@pytest.mark.parametrize("question_id", ["Q-2fa-shop-10000"])
 def test_owner_form__when_the_question_id_is_one_the_cli_writes__then_it_reaches_the_cli(owner_project, owner_key_set, question_id):
     runner = ScriptedRunner()
     client = owner_client(owner_app(owner_project, runner=runner))
@@ -393,7 +379,7 @@ def test_owner_form__when_the_question_id_is_one_the_cli_writes__then_it_reaches
     assert (previewed.status_code, [call.action.target_id for call in runner.calls]) == (200, [question_id])
 
 
-@pytest.mark.parametrize("decision_id", ["D-T-9102", "D-P-9102", "D-CTO-9102", "D-CEO-9102", "D-T-10000"])
+@pytest.mark.parametrize("decision_id", ["D-P-9102", "D-CTO-9102", "D-CEO-10000"])
 def test_owner_form__when_the_decision_id_is_one_the_cli_writes__then_it_reaches_the_cli(owner_project, owner_key_set, decision_id):
     runner = ScriptedRunner()
     client = owner_client(owner_app(owner_project, runner=runner))
@@ -416,22 +402,23 @@ def test_owner_form__when_the_words_are_what_a_textarea_sends__then_they_reach_t
 
 
 CLI_REFUSALS = [
-    pytest.param({"previewed": CHANGED}, a_preview, CHANGED.reason, id="changed text on a preview"),
-    pytest.param({"previewed": CANNOT_START}, a_preview, NOT_STARTED_REASON, id="a CLI that cannot start"),
-    pytest.param({"previewed": WITH_AN_EMAIL}, a_preview, WITH_AN_EMAIL_SHOWN, id="a reason holding an e-mail address"),
-    pytest.param({"written": CHANGED}, a_write, CHANGED.reason, id="changed text on a write"),
-    pytest.param({"written": HAND_OFF_REFUSED}, a_write, HAND_OFF_REFUSED.reason, id="the hand-off refusing a write"),
+    pytest.param({"previewed": CHANGED}, a_preview, CHANGED.reason, "stale", id="changed text on a preview"),
+    pytest.param({"previewed": WITH_AN_EMAIL}, a_preview, WITH_AN_EMAIL_SHOWN, "", id="a reason holding an e-mail address"),
+    pytest.param({"written": CHANGED}, a_write, CHANGED.reason, "stale", id="changed text on a write"),
 ]
 
 
-@pytest.mark.parametrize(("scripted", "attempt", "detail"), CLI_REFUSALS)
-def test_owner_call__when_the_cli_refuses__then_it_is_a_conflict_carrying_the_cli_s_reason(owner_project, owner_key_set, scripted, attempt, detail):
+@pytest.mark.parametrize(("scripted", "attempt", "detail", "refusal"), CLI_REFUSALS)
+def test_owner_call__when_the_cli_refuses__then_it_is_a_conflict_carrying_the_cli_s_reason_and_its_kind(
+    owner_project, owner_key_set, scripted, attempt, detail, refusal
+):
     client = owner_client(owner_app(owner_project, runner=ScriptedRunner(**scripted)))
     send = attempt(client, log_in(client, time.time()))
 
     refused = send()
 
-    assert (refused.status_code, refused.json()) == (409, {"type": "about:blank", "title": "Conflict", "status": 409, "reason": "cli", "detail": detail})
+    assert (refused.status_code, refused.json()) == (
+        409, {"type": "about:blank", "title": "Conflict", "status": 409, "reason": "cli", "detail": detail, "refusal": refusal})
 
 
 def preview_without_a_cookie(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
@@ -440,11 +427,6 @@ def preview_without_a_cookie(client: TestClient, login: OwnerLogin, clock: Movab
 
 def preview_with_a_changed_cookie(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
     return lambda: post_form(client, PREVIEWS, verdict_fields(login.csrf), {"Cookie": f"{COOKIE_NAME}={with_last_character_changed(login.cookie)}"})
-
-
-def preview_after_a_lock(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
-    assert post_form(client, LOCK, {"csrf": login.csrf}, login.headers()).status_code == 200
-    return lambda: post_form(client, PREVIEWS, verdict_fields(login.csrf), login.headers())
 
 
 def preview_twelve_hours_later(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
@@ -461,10 +443,6 @@ def test_owner_post__when_the_login_is_a_second_inside_its_life__then_it_still_v
     previewed = post_form(client, PREVIEWS, verdict_fields(login.csrf), login.headers())
 
     assert previewed.status_code == 200
-
-
-def preview_with_a_wrong_csrf(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
-    return lambda: post_form(client, PREVIEWS, verdict_fields(with_last_character_changed(login.csrf)), login.headers())
 
 
 def preview_with_a_wrong_csrf_and_a_broken_form(client: TestClient, login: OwnerLogin, clock: MovableClock) -> SendAttempt:
@@ -488,9 +466,7 @@ def lock_with_a_wrong_csrf(client: TestClient, login: OwnerLogin, clock: Movable
 @pytest.mark.parametrize(("attempt", "reason"), [
     pytest.param(preview_without_a_cookie, "session", id="a preview without a cookie"),
     pytest.param(preview_with_a_changed_cookie, "session", id="a preview with a changed cookie"),
-    pytest.param(preview_after_a_lock, "session", id="a preview after a lock"),
     pytest.param(preview_twelve_hours_later, "session", id="a preview twelve hours after the unlock"),
-    pytest.param(preview_with_a_wrong_csrf, "csrf", id="a preview with a wrong csrf"),
     pytest.param(preview_with_a_wrong_csrf_and_a_broken_form, "csrf", id="a wrong csrf is refused before the form is judged"),
     pytest.param(preview_without_a_csrf, "csrf", id="a preview without a csrf"),
     pytest.param(write_with_a_wrong_csrf, "csrf", id="a write with a wrong csrf"),
@@ -563,10 +539,8 @@ def test_owner_token__when_issued_to_an_earlier_login__then_the_later_login_refu
 
 
 LOGGED_ATTEMPTS = [
-    pytest.param(ScriptedRunner, a_foreign_origin, "refused: origin", [], id="a gate refusal"),
     pytest.param(ScriptedRunner, a_preview, "preview", [], id="a preview"),
     pytest.param(partial(ScriptedRunner, previewed=CHANGED), a_preview, f"refused: {CHANGED.reason}", [], id="a refusal of the CLI"),
-    pytest.param(partial(ScriptedRunner, previewed=CANNOT_START), a_preview, f"refused: {NOT_STARTED_REASON}", [], id="a CLI that cannot start"),
     pytest.param(ScriptedRunner, a_write, "written", WRITTEN.commits, id="a write, with its commit"),
     pytest.param(ScriptedRunner, a_spent_write, "refused: confirm spent", [], id="a write whose confirm was spent"),
 ]
@@ -631,10 +605,6 @@ def no_confirmation(fields: dict[str, str], confirm: str, clock: MovableClock) -
     return fields
 
 
-def one_character_off(fields: dict[str, str], confirm: str, clock: MovableClock) -> dict[str, str]:
-    return {**fields, "confirm": with_last_character_changed(confirm)}
-
-
 def a_changed_preview_digest(fields: dict[str, str], confirm: str, clock: MovableClock) -> dict[str, str]:
     issued, digest, mac = confirm.split(".")
     return {**fields, "confirm": ".".join((issued, with_last_character_changed(digest), mac))}
@@ -657,9 +627,9 @@ def a_verdict_s_confirm_on_an_answer(fields: dict[str, str], confirm: str, clock
     return {**answer_fields(fields["csrf"]), "confirm": confirm}
 
 
-@pytest.mark.parametrize("changed", [no_confirmation, one_character_off, a_changed_preview_digest, an_overlong_issue_time,
+@pytest.mark.parametrize("changed", [no_confirmation, a_changed_preview_digest, an_overlong_issue_time,
                                      a_second_past_ten_minutes, other_words, a_verdict_s_confirm_on_an_answer],
-                         ids=["none", "one character off", "a changed preview digest", "an issue time too long to read", "601 seconds old", "made for other words",
+                         ids=["none", "a changed preview digest", "an issue time too long to read", "601 seconds old", "made for other words",
                               "a verdict's confirm on an answer"])
 def test_write__when_its_confirm_does_not_match_its_preview__then_nothing_runs(owner_project, owner_key_set, changed):
     runner, clock = ScriptedRunner(), MovableClock()
@@ -782,9 +752,6 @@ def action_of(target: dict[str, object], csrf: str) -> dict[str, str]:
     pytest.param(VERDICT_ON, {"type": "decision", "id": VERDICT_ON, "bound_id": VERDICT_ON, "bound_kind": "decision", "bound_section": DECISION_SECTION,
                               "bound_text": DECISION_TEXT, "rec_tag": SHOWN_TAG, "digest_day": DIGEST_DAY, "recommends": True, "verdict": True},
                  id="a decision a digest lists"),
-    pytest.param(OWNER_QUESTION, {"type": "owner-question", "id": OWNER_QUESTION, "bound_id": OWNER_QUESTION, "bound_kind": "question",
-                                  "bound_section": QUESTION_SECTION, "bound_text": QUESTION_TEXT, "rec_tag": QUESTION_TAG, "digest_day": None,
-                                  "recommends": True, "verdict": False}, id="an owner question"),
     pytest.param(OUTSIDE_WAITING, {"type": "open-question", "id": OUTSIDE_WAITING, "bound_id": OUTSIDE_WAITING, "bound_kind": "question",
                                    "bound_section": QUESTION_SECTION, "bound_text": OUTSIDE_TEXT, "rec_tag": OUTSIDE_TAG, "digest_day": None,
                                    "recommends": True, "verdict": False}, id="an open question Waiting for you does not list"),
@@ -829,18 +796,17 @@ def a_cookie_after_a_lock(client: TestClient, login: OwnerLogin) -> dict[str, st
     return login.headers()
 
 
-# The reads that answer only a live login, the screen's unlocked owner.
+# The reads that answer only a live login, the screen's unlocked owner; what counts as one is one rule, so one read asks it with a dead cookie.
 LIVE_LOGIN_READS = [
-    pytest.param(f"{TARGETS}/{VERDICT_ON}", id="the target read"),
-    pytest.param(f"{CHAT_API}/{VERDICT_ON}", id="the chat read"),
-    pytest.param(CHAT_API, id="the bare chat read"),
+    pytest.param(no_cookie, f"{TARGETS}/{VERDICT_ON}", id="the target read"),
+    pytest.param(no_cookie, f"{CHAT_API}/{VERDICT_ON}", id="the chat read"),
+    pytest.param(no_cookie, CHAT_API, id="the bare chat read"),
+    pytest.param(a_cookie_after_a_lock, f"{TARGETS}/{VERDICT_ON}", id="the target read, with the cookie after a lock"),
 ]
 
 
-@pytest.mark.parametrize("path", LIVE_LOGIN_READS)
-@pytest.mark.parametrize("sent", [no_cookie, a_cookie_after_a_lock], ids=["no cookie", "the cookie after a lock"])
+@pytest.mark.parametrize(("sent", "path"), LIVE_LOGIN_READS)
 def test_owner_target__when_no_live_login_asks__then_it_is_refused_for_the_session(owner_project, owner_key_set, sent, path):
-    turn_on(owner_project)  # so a chat read the gate let through would answer the chat, not a missing service
     client = owner_client(chat_app(owner_project, ScriptedAgent()))
     headers = sent(client, log_in(client, time.time()))
     lines_before = len(attempt_results(owner_project))

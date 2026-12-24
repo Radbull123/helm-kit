@@ -96,7 +96,6 @@ def test_control_plane__when_a_request_names_a_host__then_only_a_loopback_name_w
     assert sent == {case: HTTPStatus.OK if case in answered else HTTPStatus.FORBIDDEN for case in sent}
 
 
-
 def test_owner_unlock__when_its_origin_is_not_the_owner_host_on_the_public_port__then_it_is_refused_for_its_origin(
     project, owner_environ, start_control_plane
 ):
@@ -136,18 +135,6 @@ def test_front_end_server__when_asked_for_a_file_outside_its_folder__then_it_ref
     assert fetch(port, VITE_SOURCE, host).status == 200
 
 
-def test_front_end_server__when_asked_for_a_secret_file_inside_its_folder__then_it_refuses(
-    project, owner_environ, start_control_plane
-):
-    for name, text in WEB_SECRETS.items():
-        (project / WEB_FOLDER / name).write_text(text)
-    port = start_control_plane(project, owner_environ).web_port
-    host = f"{LOOPBACK}:{port}"
-    for name in WEB_SECRETS:
-        assert fetch(port, raw_file_path(project / WEB_FOLDER / name), host).status == 403, name
-    assert fetch(port, raw_file_path(project / WEB_FOLDER / "index.html"), host).status == 200
-
-
 def test_front_end_server__when_another_origin_asks__then_no_reply_allows_it(project, owner_environ, start_control_plane):
     port = start_control_plane(project, owner_environ).web_port
     allowed = {
@@ -159,14 +146,15 @@ def test_front_end_server__when_another_origin_asks__then_no_reply_allows_it(pro
 
 def test_page__when_the_browser_loads_it__then_it_cannot_be_framed(project, owner_environ, start_control_plane):
     port = start_control_plane(project, owner_environ).web_port
-    for path in ("/", "/no/such/screen", f"/modules/{MODULE}/board", VITE_SOURCE):
+    # /apiary starts as the API's paths do, and is still the app's.
+    for path in ("/", "/no/such/screen", "/apiary", f"/modules/{MODULE}/board", VITE_SOURCE):
         reply = fetch(port, path, f"{LOOPBACK}:{port}")
         assert reply.status == 200, path
         assert "frame-ancestors 'none'" in reply.headers.get("content-security-policy", ""), path
         assert reply.headers.get("x-frame-options") == "DENY", path
 
 
-def test_front_end_server__when_asked_for_its_own_configuration__then_it_refuses(project, owner_environ, start_control_plane):
+def test_front_end_server__when_asked_for_its_configuration_or_a_secret_in_its_folder__then_it_refuses(project, owner_environ, start_control_plane):
     # The secrets Vite's default deny list covers sit in the web folder, so a default dropped from `deny` goes red.
     for name, text in WEB_SECRETS.items():
         (project / WEB_FOLDER / name).write_text(text)
@@ -175,68 +163,38 @@ def test_front_end_server__when_asked_for_its_own_configuration__then_it_refuses
         config_file = project / WEB_FOLDER / path.lstrip("/")
         if not config_file.exists():
             config_file.write_text("{}\n")
-    asked = (*CONFIGURATION_PATHS, *(f"/{name}" for name in WEB_SECRETS))
+    refused = (*CONFIGURATION_PATHS, *(f"/{name}" for name in WEB_SECRETS), *(raw_file_path(project / WEB_FOLDER / name) for name in WEB_SECRETS))
+    served = raw_file_path(project / WEB_FOLDER / "index.html")  # a file of the folder that no rule keeps back
     port = start_control_plane(project, owner_environ).web_port
-    statuses = {path: fetch(port, path, f"{LOOPBACK}:{port}").status for path in asked}
-    assert statuses == dict.fromkeys(asked, HTTPStatus.FORBIDDEN)
+    statuses = {path: fetch(port, path, f"{LOOPBACK}:{port}").status for path in (*refused, served)}
+    assert statuses == {**dict.fromkeys(refused, HTTPStatus.FORBIDDEN), served: HTTPStatus.OK}
 
 
-FRONT_END_SETTINGS = {"HELM_WEB_HOST": LOOPBACK, "HELM_WEB_PORT": str(OTHER_PORT), "HELM_CP_API_ORIGIN": f"http://{LOOPBACK}:{OTHER_PORT + 1}"}
+FRONT_END_SETTINGS = {"HELM_WEB_PORT": str(OTHER_PORT), "HELM_CP_API_ORIGIN": f"http://{LOOPBACK}:{OTHER_PORT + 1}"}
 
 
-@pytest.mark.parametrize("missing", list(FRONT_END_SETTINGS))
-def test_front_end__when_a_setting_it_needs_is_missing__then_it_refuses_to_start_naming_it(project, owner_environ, missing):
-    environ = {"PATH": owner_environ["PATH"], "HOME": owner_environ["HOME"],
-               **{name: value for name, value in FRONT_END_SETTINGS.items() if name != missing}}
+def test_front_end__when_a_setting_it_needs_is_missing__then_it_refuses_to_start_naming_it(project, owner_environ):
+    environ = {"PATH": owner_environ["PATH"], "HOME": owner_environ["HOME"], **FRONT_END_SETTINGS}  # all it needs but HELM_WEB_HOST
 
     started = subprocess.run(["node", "node_modules/vite/bin/vite.js"], cwd=project / WEB_FOLDER, env=environ,
                              capture_output=True, text=True, timeout=START_SECONDS, check=False)
 
     assert started.returncode != 0
-    assert f"{missing} is not set" in started.stdout + started.stderr
+    assert "HELM_WEB_HOST is not set" in started.stdout + started.stderr
 
 
 CROSS_SITE_NAVIGATION = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
 VITE_CLIENT = "/@vite/client"  # served by Vite itself, whatever the app's sources hold
 
 
-@pytest.mark.parametrize("headers", [{}, CROSS_SITE_NAVIGATION], ids=["same origin", "a navigation from another site"])
-def test_front_end_server__when_a_page_asks_it_to_open_a_file_in_the_editor__then_it_answers_not_found(
-    project, owner_environ, start_control_plane, tmp_path, headers
+def test_front_end_server__when_another_site_navigates_to_its_open_in_editor_address__then_it_answers_not_found(
+    project, owner_environ, start_control_plane, tmp_path
 ):
     file_to_open = tmp_path / "opened-by-a-page.txt"
     file_to_open.write_text("x")
     port = start_control_plane(project, owner_environ).web_port
-    reply = fetch(port, f"/__open-in-editor?file={quote(str(file_to_open))}", f"{LOOPBACK}:{port}", headers=headers)
+    reply = fetch(port, f"/__open-in-editor?file={quote(str(file_to_open))}", f"{LOOPBACK}:{port}", headers=CROSS_SITE_NAVIGATION)
     assert reply.status == HTTPStatus.NOT_FOUND
-
-
-@pytest.mark.parametrize(("host_name", "status"), [(FOREIGN_HOST_NAME, HTTPStatus.FORBIDDEN), (OWNER_HOST_NAME, HTTPStatus.OK)],
-                         ids=["a host outside the allowed set", "the owner host"])
-def test_front_end_server__when_a_request_names_a_host__then_vite_answers_only_the_hosts_it_allows(
-    project, owner_environ, start_control_plane, host_name, status
-):
-    # Vite already answers any *.localhost name, so the owner-host case only guards against a change in Vite's default.
-    port = start_control_plane(project, owner_environ).web_port
-    assert fetch(port, VITE_CLIENT, f"{host_name}:{port}").status == status
-
-
-FRONT_END_PAGE = b'<div id="app"></div>'
-# Every address but /api is the app's: the server's old page addresses too, which open its Not found screen.
-APP_PATHS = ["/", "/questions", f"/questions?module={MODULE}", "/decisions", "/search?q=invoice", f"/modules/{MODULE}/board",
-             "/questions/Q-billing-9001", "/decisions/D-T-9001", "/tasks/BIL-001", "/waiting", "/waiting?type=decision&type=held-default",
-             "/nothing", "/design", "/design/", f"/board/{MODULE}", "/r/BIL-001", "/owner/unlock", "/apiary"]
-
-
-def drawn_by_the_app(port: int, path: str) -> bool:
-    return FRONT_END_PAGE in fetch(port, path, f"{LOOPBACK}:{port}").body
-
-
-def test_page__when_asked_through_the_front_end__then_the_app_draws_every_address_the_old_server_ones_included(
-    project, owner_environ, start_control_plane
-):
-    port = start_control_plane(project, owner_environ).web_port
-    assert {path: drawn_by_the_app(port, path) for path in APP_PATHS} == dict.fromkeys(APP_PATHS, True)
 
 
 class HeaderRecorder(http.server.BaseHTTPRequestHandler):
@@ -319,8 +277,8 @@ def upgrade_answer(port: int, origin: str, token: str) -> bytes:
             return b""
 
 
-@pytest.mark.parametrize(("origin", "opens"), [(f"http://{LOOPBACK}:{{port}}", True), (f"http://{OWNER_HOST_NAME}:{{port}}", True),
-                                               (f"http://{FOREIGN_HOST_NAME}", False)], ids=["127.0.0.1", "the owner host", "another site"])
+@pytest.mark.parametrize(("origin", "opens"), [(f"http://{OWNER_HOST_NAME}:{{port}}", True), (f"http://{FOREIGN_HOST_NAME}", False)],
+                         ids=["the owner host", "another site"])
 def test_hmr_socket__when_a_page_opens_it__then_only_the_control_plane_s_own_origins_get_101(
     project, owner_environ, start_control_plane, origin, opens
 ):

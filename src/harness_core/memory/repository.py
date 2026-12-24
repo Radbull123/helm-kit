@@ -12,10 +12,11 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, suppress
 from contextvars import ContextVar
-from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import TypedDict
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, InstanceOf
 
 from harness_core.memory.frontmatter import parse_frontmatter
 from harness_core.memory.git import (
@@ -37,7 +38,6 @@ from harness_core.memory.models import (
     GitFailure,
     GitNotFound,
     GitTimeout,
-    LegacyHome,
     PaneCommit,
     RecordFile,
 )
@@ -45,25 +45,28 @@ from harness_core.project import MEMORY_ENV_NAMES, MEMORY_FOLDER_NAME, WORKSPACE
 from harness_core.text import as_list, refuse
 
 STANDARD_FILE_NAME = "STANDARD.md"
-STANDARD_VERSION_TEXT = re.compile(r"[0-9]+\.[0-9]+")
 UNKNOWN_STANDARD_LABEL = f"STANDARD version unknown: no schema_version MAJOR.MINOR could be read from {MEMORY_FOLDER_NAME}/{STANDARD_FILE_NAME}"
+# The STANDARD version whose migration retired the old forms; the version a memory follows now is Memory.standard_label's.
+MIGRATION_STANDARD_VERSION = "1.0"
 LOCK_FILE_NAME = ".lock"
+ROADMAP_FILE_NAME = "roadmap.json"
+# Taken off the plan by the owner's decision: on no board, counted toward no iteration.
+RETIRED_STATUS = "retired"
+FEATURE_STATUSES = ("pending", "in_progress", "blocked", "done", RETIRED_STATUS)
+OPEN_FEATURE_STATUSES = ("pending", "in_progress", "blocked")
 # People's decisions first, then the agent desks (STANDARD §6.1 INDEX order).
 DECISION_PREFIX_ORDER = ("D-T", "D-P", "D-CTO", "D-CEO")
 RECORD_NUMBER_WIDTH = 4
 DECISION_ID_PATTERN = re.compile(r"(D-(?:T|P|CTO|CEO))-([0-9]+)")
 ESCALATION_ID_PATTERN = re.compile(r"E-[0-9]{4,}")
+QUESTION_ID_PATTERN = re.compile(r"Q-([a-z0-9][a-z0-9-]*)-([0-9]+)")
 # Fixture records own these numbers for every id kind: the CLI never assigns one, and doctor flags any it finds.
 FIXTURE_NUMBERS = range(9000, 10000)
-TRAILING_NUMBER_PATTERN = re.compile(r"([0-9]+)$")
-ACCEPTANCE_ID_PATTERN = re.compile(r"([^\s:]+):")
 PROPOSED_FIELD = "proposed_acceptance"
 INLINE_LIST_MAX_WIDTH = 100
 MEMORY_BRANCH = "main"
 HOOK_RULE_ID = re.compile(r"RuleID:\s+(\S+)")
-DIGEST_DIR_NAME = "digest"
 COMMIT_DEADLINE_MARGIN_SECONDS = 5
-COMMIT_OUT_OF_TIME = "the write ran out of time before its commit; nothing was written; send the turn again"
 
 
 def parse_record_text(path: Path, text: str) -> RecordFile:
@@ -74,7 +77,7 @@ def parse_record_text(path: Path, text: str) -> RecordFile:
         header, separator, body = text[len("---\n"):].partition("---\n")
     if not separator:
         raise ValueError(f"{path.name} has no closing frontmatter line")
-    return RecordFile(path, parse_frontmatter(header), body)
+    return RecordFile(path=path, fields=parse_frontmatter(header), body=body)
 
 
 def read_record(path: Path) -> RecordFile:
@@ -82,7 +85,7 @@ def read_record(path: Path) -> RecordFile:
 
 
 def record_number(record_id: str) -> int:
-    match = TRAILING_NUMBER_PATTERN.search(record_id)
+    match = re.search(r"([0-9]+)$", record_id)
     return int(match.group(1)) if match else 0
 
 
@@ -179,7 +182,7 @@ def refuse_commit_past_deadline() -> None:
     """Refuses a commit that git's own timeout and the margin could carry past the signed deadline, so a turn the pane has given up on is never written."""
     deadline = COMMIT_DEADLINE.get()
     if deadline is not None and time.time() + git_timeout_seconds() + COMMIT_DEADLINE_MARGIN_SECONDS > deadline:
-        raise CommitOutOfTime(COMMIT_OUT_OF_TIME)
+        raise CommitOutOfTime("the write ran out of time before its commit; nothing was written; send the turn again")
 
 
 def existing_paths_text(written_paths: list[Path]) -> str:
@@ -267,26 +270,21 @@ def format_json(value: object, indent: int = 0, line_prefix_width: int = 0) -> s
 
 
 def acceptance_ids(acceptance: list[str] | None) -> list[str]:
-    return [match.group(1) for item in acceptance or [] if (match := ACCEPTANCE_ID_PATTERN.match(item))]
-
-
-class ProposedItem(TypedDict):
-    """A checklist item that waits for the owner's answer, and the question that asks."""
-
-    item: str
-    question: str
+    return [match.group(1) for item in acceptance or [] if (match := re.match(r"([^\s:]+):", item))]
 
 
 def proposed_items(feature: dict, question_id: str | None = None) -> list[str]:
     """The items that wait on a feature: all of them, or those one question proposes."""
-    entries: list[ProposedItem] = feature.get(PROPOSED_FIELD) or []
-    return [entry["item"] for entry in entries if question_id in (None, entry["question"])]
+    return [entry["item"] for entry in feature.get(PROPOSED_FIELD) or [] if question_id in (None, entry["question"])]
 
 
-@dataclass
-class Roadmap:
+class Roadmap(BaseModel):
+    """A module's roadmap.json. A write changes `data` in place, so the model keeps the very dict it is given."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
     path: Path
-    data: dict
+    data: InstanceOf[dict]
 
     @cached_property
     def commits_touching(self) -> list[PaneCommit]:
@@ -317,8 +315,8 @@ class Roadmap:
     def item_ids(self) -> set[str]:
         return {item.get("id") for item in [*self.iterations, *self.features]}
 
-    def item(self, kind: str, item_id: str) -> dict | None:
-        """A feature or an iteration by id; kind is "feature" or "iteration"."""
+    def item(self, kind: Literal["feature", "iteration"], item_id: str) -> dict | None:
+        """A feature or an iteration by id."""
         return self.feature(item_id) if kind == "feature" else self.iteration(item_id)
 
     def checklist_ids(self) -> set[str]:
@@ -373,7 +371,7 @@ class Memory:
 
     @property
     def digest_dir(self) -> Path:
-        return self.root / DIGEST_DIR_NAME
+        return self.root / "digest"
 
     def outbox_dir(self, team: str) -> Path:
         return self.root / "outbox" / team
@@ -390,7 +388,7 @@ class Memory:
             version = read_record(self.root / STANDARD_FILE_NAME).fields.get("schema_version")
         except (OSError, ValueError):
             return UNKNOWN_STANDARD_LABEL
-        is_version = isinstance(version, str) and STANDARD_VERSION_TEXT.fullmatch(version)
+        is_version = isinstance(version, str) and re.fullmatch(r"[0-9]+\.[0-9]+", version)
         return f"STANDARD v{version}" if is_version else UNKNOWN_STANDARD_LABEL
 
     def lock(self) -> AbstractContextManager[None]:
@@ -412,7 +410,7 @@ class Memory:
             raise refuse(f"{self.relative(path)} is not valid JSON ({failure}); fix it by hand first") from None
         if not isinstance(data, dict):
             raise refuse(f"{self.relative(path)} is not a JSON object; fix it by hand first")
-        return Roadmap(path, data)
+        return Roadmap(path=path, data=data)
 
     def records_in(self, folder: Path, prefix: str = "") -> list[RecordFile]:
         if not folder.is_dir():
@@ -472,16 +470,17 @@ class Memory:
         domain = self.module_dir(module) / "domain"
         return sorted(path for path in domain.glob("*.md") if path.name != "INDEX.md") if domain.is_dir() else []
 
-    def legacy_home(self, old_name: str) -> LegacyHome | None:
+    def legacy_home(self, old_name: str) -> str | None:
+        """The module an old task's records live in since the v1.0 migration."""
         for module in self.modules():
             with suppress(SystemExit):
                 roadmap = self.roadmap(module)
                 for iteration in roadmap.iterations:
                     if old_name in (iteration.get("legacy_ids") or []):
-                        return LegacyHome(module, iteration.get("id"))
+                        return module
                 for item in [*roadmap.iterations, *roadmap.features]:
                     if any(str(legacy).startswith(f"{old_name}/") for legacy in item.get("legacy_ids") or []):
-                        return LegacyHome(module, item.get("iteration") or item.get("id"))
+                        return module
         return None
 
     def legacy_feature(self, module: str, legacy_id: str) -> str | None:

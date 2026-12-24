@@ -59,7 +59,7 @@ Control Plane: http://127.0.0.1:<port>/
 Owner: http://helm-cp.localhost:<port>/ (unlock with harness web unlock)
 ```
 
-Beside the two containers it starts the chat worker on this machine (see "Chat"); while the chat is off, the worker prints its off line and exits, and nothing else changes.
+Beside the two containers it starts the chat worker on this machine (see "Chat"). The worker waits, and starts no Claude session until the API hands it a turn; the API does so when you press Start in the chat panel and send a message.
 
 - The port is the front end's, 18766 unless `HELM_WEB_PORT` names another; the API's is 18767 unless `HELM_API_PORT` does: `HELM_WEB_PORT=19000 HELM_API_PORT=19001 harness/bin/harness web`. Both are published on 127.0.0.1 only.
 - The page is served by Vite in the front end's container; Vite hands `/api`, and nothing else, to the API's container.
@@ -124,7 +124,7 @@ Every error the API answers is its HTTP status with one body, sent as `applicati
 - 503 when harness cannot read a digest, with `detail` naming the command that shows why;
 - 500 when anything fails while answering; nothing of the error reaches the reply, and the API's terminal keeps it.
 
-The owner's routes are under `/api/owner` and answer only on `http://helm-cp.localhost:<port>`: `POST unlock`, `GET session`, `GET targets/{id}`, `POST previews`, `POST writes`, `POST changes` and `POST lock`. Each POST takes an `application/x-www-form-urlencoded` body, the form the API document names, and every POST is checked at the route, in this order: host, origin, `Sec-Fetch-Site`, rate (20 owner POSTs a minute), content type, length (8192 bytes at most), then, except on unlock, the login, then the body, the CSRF token (every POST but unlock) and, on a write, the one-time confirmation its preview gave, which is spent before `harness owner` runs. `POST changes` takes no confirmation: it runs `harness owner status` once, which refuses a change whose `from_status` is no longer the task's status, or, for a comment, `harness owner comment` once, which writes one turn id once, or, for a checklist click, `harness owner checklist` once, which refuses an item whose `tag` is no longer that of its text. The two reads check the host, then `Sec-Fetch-Site`, then, for `targets`, the login. A refused call is the problem body with a `reason`, the check's own word, such as `csrf` or `confirm spent`; a refusal of `harness owner` is a 409 with `reason` `cli` and the CLI's own reason in `detail`, and, on `changes`, `refusal` (`stale`, `busy`, `other`, or empty when the CLI could not start) and `current_status`, the task's status as the CLI read it. A CLI that started and gave no answer is a 200 with `status` `stopped`, since its write may have landed. Without a key, `lock`, `previews`, `writes`, `changes` and the chat's `turns` answer 405 and `unlock`, `session` and `targets` 404.
+The owner's routes are under `/api/owner` and answer only on `http://helm-cp.localhost:<port>`: `POST unlock`, `GET session`, `GET targets/{id}`, `POST previews`, `POST writes`, `POST changes` and `POST lock`. Each POST takes an `application/x-www-form-urlencoded` body, the form the API document names, and every POST is checked at the route, in this order: host, origin, `Sec-Fetch-Site`, rate (20 owner POSTs a minute), content type, length (8192 bytes at most), then, except on unlock, the login, then the body, the CSRF token (every POST but unlock) and, on a write, the one-time confirmation its preview gave, which is spent before `harness owner` runs. `POST changes` takes no confirmation: it runs `harness owner status` once, which refuses a change whose `from_status` is no longer the task's status, or, for a comment, `harness owner comment` once, which writes one turn id once, or, for a checklist click, `harness owner checklist` once, which refuses an item whose `tag` is no longer that of its text. The two reads check the host, then `Sec-Fetch-Site`, then, for `targets`, the login. A refused call is the problem body with a `reason`, the check's own word, such as `csrf` or `confirm spent`; a refusal of `harness owner` is a 409 with `reason` `cli`, the CLI's own reason in `detail` and its kind in `refusal` (`stale`, `busy`, `other`, or empty when the CLI named none or could not start), and, on `changes`, `current_status`, the task's status as the CLI read it. A CLI that started and gave no answer is a 200 with `status` `stopped`, since its write may have landed. Without a key, `lock`, `previews`, `writes`, `changes` and the chat's `start`, `finish` and `turns` answer 405 and `unlock`, `session` and `targets` 404.
 
 Three replies under `/api` come from Vite, not the API, so none of them is a problem body:
 
@@ -134,7 +134,7 @@ Three replies under `/api` come from Vite, not the API, so none of them is a pro
 
 ## Unlock
 
-In a second terminal:
+In a second terminal, outside Claude Code and outside an IDE that runs its extension:
 
 ```sh
 cd <project>
@@ -156,12 +156,12 @@ Open that address and type the code. Letter case, dashes and spaces do not matte
 - The command opens no browser and puts no code in a URL.
 - Without a key it prints no code, exit 1: `harness web unlock: no owner key: add HELM_CONTROL_PLANE_ENCRYPTION_KEY (32+ bytes) to <project>/.env, then start harness web again`.
 
-An answer or a Waiting-page verdict is a preview first. You confirm it within 10 minutes, and it runs once. The confirm step shows what you decide on and what you say; the bound tag, the statement, the source and the file names are under a closed Details. After the write the page says in one sentence what was recorded, links the decision it made or settled, and is read again, so the record on it shows as memory now holds it; the commits are under Details. When `harness owner` refuses, the page gives its reason and is read again too; when the text you answer changed meanwhile, the page says so in its own words, and what you typed stays. When a write stopped before its last step, the page says `Not finished` and which part is recorded: an answer whose decision is written while its question is still open must not be sent again (tell Helm), and one that only marked the question as taken can be. When the command gave no readable result, the page says `Outcome unknown`. A task's status change is written at once, with no preview; it is refused, and nothing is written, when the task's status is no longer the one the page showed. A comment on a record is written the same way. So is a click on a task's checklist. Every item on it is approved, except one marked `waiting for you`, which was proposed to you. On an unlocked page of a task that is neither `done` nor `retired`, Approve and Reject settle a waiting item, Reject takes an approved one off the list, and the field under the list adds one: a single line of at most 2000 characters whose whole form is at most 8192 bytes. A longer text is not sent and not cut, and the page says so. When an item changed or left after the page loaded, the click writes nothing and the page says so. Every write goes to the memory folder the pane shows.
+An answer or a Waiting-page verdict is a preview first. You confirm it within 10 minutes, and it runs once. The words written, and the questions settled, are those the preview showed: when they would be others, nothing is written. The confirm step shows what you decide on and what you say; the bound tag, the statement, the source and the file names are under a closed Details. After the write the page says in one sentence what was recorded, links the decision it made or settled, and is read again, so the record on it shows as memory now holds it; the commits are under Details. When `harness owner` refuses, the page gives its reason and is read again too; when the text you answer, or what your reply would record, changed meanwhile, the page says so in its own words, and what you typed stays. When a write stopped before its last step, the page says `Not finished` and which part is recorded: when an answer's decision is written and its question is still open, send the same answer again on the question's own page to finish (another answer is refused; an escalation's page links the question, because the decision closed the escalation); when only the question was marked as taken, nothing you said is recorded, and you can send any reply. When the command gave no readable result, or says that its last step may be written, the page says `Outcome unknown`, and links the decision when that one is known to be saved. A task's status change is written at once, with no preview; it is refused, and nothing is written, when the task's status is no longer the one the page showed. A comment on a record is written the same way. So is a click on a task's checklist. Every item on it is approved, except one marked `waiting for you`, which was proposed to you. On an unlocked page of a task that is neither `done` nor `retired`, Approve and Reject settle a waiting item, Reject takes an approved one off the list, and the field under the list adds one: a single line of at most 2000 characters whose whole form is at most 8192 bytes. A longer text is not sent and not cut, and the page says so. When an item changed or left after the page loaded, the click writes nothing and the page says so. Every write goes to the memory folder the pane shows.
 
 ## Lock and stop
 
-- **Lock:** press Lock in the line under the top bar, on any screen opened at `http://helm-cp.localhost:<port>`; the Unlock screen then says the login has ended. The login ends; the pane keeps running for reading.
-- **Stop:** press Ctrl-C in the terminal that runs `harness web`. Compose stops both containers. A stop ends the login. The next start needs a new code.
+- **Lock:** press Lock in the line under the top bar, on any screen opened at `http://helm-cp.localhost:<port>`; the Unlock screen then says the login has ended. The login ends, and an open chat with it; the pane keeps running for reading.
+- **Stop:** press Ctrl-C in the terminal that runs `harness web`. Compose stops both containers. A stop ends the login and an open chat. The next start needs a new code.
 
 ## Chat
 
@@ -170,47 +170,51 @@ what Helm knows (`harness/ENTRY.md` and Helm's rules, `harness/core/rules/helm-k
 nothing itself: each turn, yours and the session's, is written into that record's newest conversation in memory by
 `harness owner converse`, one commit per turn.
 
-The panel sits on the right of every screen; Chat opens it. It is bound to the question, escalation or decision you opened
-last, a list screen keeps that record, and it shows the record's newest conversation as memory's HEAD holds it: what each side said,
-in order, under `You` or `The session`, with the newest message in view. A line typed inside a message that reads exactly as the file's own `**Owner** · <time>` or
+The panel sits on the right of every screen. Chat opens it and Hide chat folds it; folding it ends nothing. It is bound to the
+question, escalation or decision you opened last, a list screen keeps that record, and it shows the record's newest conversation as
+memory's HEAD holds it: what each side said, in order, under `You` or `The session`, with the newest message in view. A line typed inside a message that reads exactly as the file's own `**Owner** · <time>` or
 `**Session** · <time>` line splits that message in two on the panel only; memory and the session keep it whole.
-A record's first turn starts its first conversation; New conversation starts another, and its first line becomes the conversation's title.
-Send shows your words and The session is answering… until the turn is in memory, then the conversation as memory holds it. A refused turn
-shows a sentence that names why and puts your words back in the box; a turn memory did not take also shows the session's reply,
-marked Not kept. When the API cannot say whether memory took the turn, the panel shows its sentence telling you to open the record's
-page before sending again, not a refusal, and leaves the box empty so one Send cannot write the turn twice. A turn whose answer
-arrives after you open another record shows nothing on the panel, and a turn memory kept shows in its own record's conversation
-when you go back to it. The session takes one turn at a time, so while a turn runs the box, Send and New conversation are off on
-every record's panel, and another record's panel says which record the session is still answering on. A reply too long for its
-block is kept cut and marked `[reply cut]`.
+
+Start opens the chat on that record. No setting and no restart is needed, and until you press it the chat takes no message. Your first message
+starts a new conversation, and its first line becomes the conversation's title. While the chat is open the panel stays on its record,
+whatever record you open, and its head says `Open chat: <id>`. One chat is open at a time in a Control Plane.
+
+Finish ends the chat at once and takes no message after it. The conversation stays in the record, and the next Start opens a new one.
+Lock and stopping harness web also end a question still being answered: it is kept, and the record says who ended it. When your login
+ends by itself, that question still gets its answer. The record's words for a question that was ended are one of these:
+
+- `Finish was pressed before the session answered; this question has no answer`
+- `the Control Plane was locked before the session answered; this question has no answer`
+- `the chat worker was stopped before the session answered, as it is when harness web stops; this question has no answer`
+
+Send shows your words and The session is answering… until the turn is in memory, then the conversation as memory holds it. The session
+takes one turn at a time, so the box and Send are off while a turn runs; Finish is not. A refused turn shows a sentence that names why
+and puts your words back in the box; a turn memory did not take also shows the session's reply, marked Not kept. When the API cannot
+say whether memory took the turn, the panel shows its sentence telling you to open the record's page before sending again, not a
+refusal, and leaves the box empty so one Send cannot write the turn twice. A reply too long for its block is kept cut and marked
+`[reply cut]`.
 
 Where the chat cannot be used the panel says why and how, and offers no box to write in. These are its sentences:
 
 - `Talking to the session works only on http://helm-cp.localhost:<port>. Open the page there.`
 - `Unlock as the owner to talk about a record: run harness web unlock.` With the owner writes off it says `Read-only. Answering here is off: ...` and names the `.env` file instead, because unlock needs that key.
 - `Open a question, escalation or decision to talk about it.`
-- `The chat is off: add the line "chat": "on" to <the resolved settings file> and start harness web again.` It shows whether or not a record is open.
 - `The chat worker is not running; stop the Control Plane and start it again with harness web.`
 
-### Off until you turn it on
+### Before your first Start
 
-The chat is off until the settings file harness web makes in the project's state folder, `.harness/state/harness-web.json`,
-holds this line, and you start harness web again:
+The chat runs on your own claude.ai login and never on an API key, as intake does. Each message you send uses your plan's limit. The
+[Agent SDK's page](https://code.claude.com/docs/en/agent-sdk/overview) says:
 
-    "chat": "on"
+> Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their
+> products, including agents built on the Claude Agent SDK. Use the API key authentication methods described in the Quickstart instead.
 
-The API and the chat worker read the switch from that file alone. `HARNESS_WEB_SETTINGS_FILE` may move the pane's other settings
-to another file; a `"chat"` line there does not turn the chat on.
+Read it and decide for yourself before your first Start.
 
-A `HARNESS_WEB_CHAT` variable does not turn it on either: the chat worker on the host never sees the pane's variables.
-
-The `"chat"` setting takes `"on"` or `"off"` and nothing else: a malformed one (`"chat": "On"`, or `HARNESS_WEB_CHAT=yes`) stops the pane at launch.
+A `"chat"` line in `.harness/state/harness-web.json` is from an earlier release and does nothing now. `"off"` no longer turns the chat
+off: without Start the chat takes no message. You can delete the line.
 
 ### The login
-
-The chat runs on the project owner's own claude.ai login and never on an API key, as intake does. The Agent SDK's terms say:
-"Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products". So the chat stays off
-until you, the project's owner, turn it on for your own login, and it uses your plan's quota.
 
 The chat has no login of its own. It uses the login of the project's first Claude profile, the first of `profiles` in
 `.harness/project.json`. If you are logged in there, there is nothing to do. When that login is missing or expired, every turn is
@@ -241,37 +245,43 @@ folder, then delete the folder.
 ### The chat's API
 
 `GET /api/owner/chat/<id>`, for the unlocked owner on `helm-cp.localhost:<port>`, as the target read is asked, and
-`GET /api/owner/chat`, the same read with no record bound, which the panel asks before you open one:
+`GET /api/owner/chat`, the same read with no record bound, answer
+`{"open", "record_id", "worker": "alive" | "missing", "conversation": {"path", "size_bytes", "messages": [{"author": "owner" | "session", "text"}]} | null}`:
 
-- While the chat is off: `{"chat": "off", "turn_on": "\"chat\": \"on\"", "settings_file": "<the resolved settings file>"}`, read
-  from nothing else.
-- While it is on: `{"chat": "on", "record_id", "worker": "alive" | "missing", "conversation": {"path", "size_bytes", "messages": [{"author": "owner" | "session", "text"}]} | null}`.
-  `messages` is what each side said, in order; the file's front matter, title and turn marks are in no reply.
-  `conversation` is the record's newest file under `conversations/<id>/` as memory's `HEAD` holds it, so a file a killed write
-  left uncommitted is never shown. `worker` is `missing` when the worker's heartbeat is more than 15 seconds older than the API's
-  own probe.
-- 404 for an id that is not a question, escalation or decision in memory. The bare read answers `record_id` and `conversation` null
-  while the chat is on.
+- While a chat is open, `open` is true and `record_id` is its record, whatever id was asked. `conversation` is this chat's own, null
+  until its first turn is in memory.
+- With no chat open, `open` is false and `conversation` is the newest one of the record asked for, as memory's `HEAD` holds it, so a
+  file a killed write left uncommitted is never shown. The bare read answers `record_id` and `conversation` null.
+- `messages` is what each side said, in order; the file's front matter, title and turn marks are in no reply.
+- `worker` is `missing` when the worker's heartbeat is more than 15 seconds older than the API's own probe.
+- 404 for an id that is not a question, escalation or decision in memory, unless a chat is open.
+
+A chat is open from Start to Finish, for the login that pressed Start and while the worker that ran then still runs. Only the API's
+process holds it, so no restart leaves one open.
+
+`POST /api/owner/chat/<id>/start` and `POST /api/owner/chat/<id>/finish` pass the owner gate as every owner POST does, take the form
+field `csrf` alone and answer as the read does. Start changes nothing when a chat is already open, on any record; it gets 503 `chat
+worker` when no worker runs. Finish ends the record's open chat and its running turn, and answers once memory holds that turn; with
+nothing open it changes nothing. Start answers 404 for a record the chat does not take; so does Finish when no chat is open. Each
+leaves one line in `attempts.jsonl` when it changed something: `started` or `finished`.
 
 `POST /api/owner/chat/<id>/turns` passes the owner gate as every owner POST does, except that its body may be up to 16 384 bytes;
 every other owner POST keeps 8192. It takes the form fields `csrf`, `text` (1 to 2000 characters, not all blank, within the
 body's 16 384 bytes as the form urlencodes them: a character takes 6 bytes there when UTF-8 writes it in 2, as Cyrillic, and 9 when
-in 3, as Chinese, so 2000 Cyrillic characters fit and only about 1 800 Chinese ones do; past it the turn is refused 413 `too large`)
-and, to start a new conversation on the record, `new=1`. It hands the turn to the session (your words, the record and the conversation so far,
+in 3, as Chinese, so 2000 Cyrillic characters fit and only about 1 800 Chinese ones do; past it the turn is refused 413 `too large`).
+It hands the turn to the session (your words, the record and the conversation so far,
 each scrubbed, after the chat's role, `harness/ENTRY.md` and `harness/core/rules/helm-kit.md`, scrubbed too). A file or folder your
 own words name with `@` is opened by the
 session and sent too, not scrubbed. Start its path at `/` or `~/`: a short path is looked up from the chat's own folder, `<state>/control-pane/chat`.
 The API then renders one turn block (your words and the session's ending, scrubbed, at most 65 536 bytes), and runs
-`harness owner converse` with it. Without new=1 the turn goes on with the
-record's newest conversation as HEAD holds it, which is also what the session is given as "the conversation so far"; a record
-with none in HEAD needs new=1 (400 form without it). The pane reads HEAD with git under PATH, HOME and LANG alone, never the
-owner key.
+`harness owner converse` with it. The first turn after Start begins a new conversation; every later one goes on with it, and the
+session is given it as "the conversation so far". The pane reads HEAD with git under PATH, HOME and LANG alone, never the owner key.
 
 - 200: `{"turn_id", "status": "answered" | "stopped" | "failed", "reason", "commit", "conversation"}`. `reason` is the session's sentence when it
   stopped or failed the turn. `commit` is null when a retry found the turn already written. A write that is not written is tried again under the same turn id, at most 3 attempts, 1 and 2 seconds apart; the CLI writes a turn id at most once, so a retry of a write that landed reports it written with no new commit. `conversation` is the record's newest conversation as HEAD holds it after the write, the new turn in it. A turn the worker does not answer in 150 seconds (its own 120, 5 to read a stopped session, 20 for the SDK to close it and 5 to hand the reply back) is written stopped, reason the session did not answer within 120 seconds; send again.
-- 409 `chat off`, with `detail`: `the chat is off; add "chat": "on" to <the resolved settings file> and start harness web again`.
-  Nothing is handed on or written.
-- 409 conversation full, detail this conversation is full; start a new conversation on this record: the conversation could pass 262 144 bytes with one more block. Nothing is handed on.
+- 409 `chat not open`, with `detail`: `the chat is not open; press Start to open one`: no chat is open on this record. Nothing is
+  handed on or written.
+- 409 conversation full, detail this conversation is full; press Finish, then Start to open a new one: the conversation could pass 262 144 bytes with one more block. Nothing is handed on.
 - 409 turn running, detail another turn of this chat is still running; send this one when its answer is in: one turn runs at a time in a pane, from its session to the end of its memory write. Nothing is written for the refused turn.
 - 502 `not written`, `detail` `not written: <the CLI's reason>; nothing was kept, send it again`, and `reply`, the session's part, which memory did not keep. Memory is unchanged. When a killed write's leftover is on disk the CLI's reason names harness doctor, which names `harness converse-clear <id>`; run it, then send again. A refusal that says the turn may be written (the memory's head moved while it committed) is not this: it is not reported as not written.
 - 502 with no `reason`, `detail` `this turn may have been written: <the CLI's reason>; open this record's page to see what memory holds before you send it again`: an attempt was refused with that sentence, or the CLI was stopped or gave no readable answer, and no later attempt wrote it, so memory may or may not hold the turn. There is no `reply`; the record's page shows what HEAD holds.
@@ -282,10 +292,9 @@ owner key.
 
 ### The chat worker
 
-`harness web` starts the chat worker on your machine beside the two containers. Its sentences, on harness web's terminal:
+`harness web` starts the chat worker on your machine beside the two containers, and it waits there until harness web stops. It starts
+no Claude session until the API hands it a turn. What it does and says:
 
-- The chat is off: `the chat is off; add "chat": "on" to <state>/harness-web.json and start harness web again`. Exit 0; the stack
-  starts as usual.
 - `harness web` starts the worker under `env -i` with `PATH`, `HOME` and `LANG`, and with `CLAUDE_CONFIG_DIR` when the first profile is
   not `~/.claude`, so none of intake's credential variables reaches it: `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`,
   `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY` and `ANTHROPIC_PROFILE`.
@@ -293,17 +302,19 @@ owner key.
   and start harness web again`.
 - An Anthropic profile, exit 2: `the chat worker refuses to start: <home>/.config/anthropic/active_config holds an Anthropic profile,
   which would outrank the chat's Claude login; remove it or log it out with ant auth logout` (or a file under `configs/`).
-- Running, it writes `<state>/control-pane/chat/worker.alive`, holding its process id, every 5 seconds.
+- Running, it writes `<state>/control-pane/chat/worker.alive`, holding its process id, every 5 seconds. When it finds another worker's
+  id there, a newer harness web serves this project, and it stops itself. For those 5 seconds a turn can run in both; it is written
+  once, and may be written as stopped.
 - The API hands it each turn through `<state>/control-pane/chat/queue/`: `<turn>.turn.json` from the API, `<turn>.reply.json` from
   the worker, both deleted when the turn ends; the worker clears the folder when it starts and drops a file that is not a turn.
   Before each turn the API stamps `<state>/control-pane/chat/probe` and counts the worker alive while `worker.alive` is no more
-  than 15 seconds older; otherwise the turn gets 503 `chat worker`, `detail`
+  than 15 seconds older; otherwise Start or the turn gets 503 `chat worker`, `detail`
   `the chat worker is not running; stop the Control Plane and start it again with harness web`, and nothing is handed on or written.
-  A turn whose request is dropped, or whose API stops, while it waits for the worker leaves no turn file in the queue and writes
-  nothing. One dropped during the memory write may still land, because `harness owner converse` runs on: reload the record to see
-  before you send it again. Either way its line in `attempts.jsonl` reads `stopped`. If the worker had already taken a turn dropped
-  while it waited for the worker, it still writes `<turn>.reply.json`, holding the session's answer; nobody reads it, and it stays in the queue until the worker next starts
-  and clears the folder.
+- A turn's file stays in the queue while its session runs. The API takes it away at Finish and at Lock; the worker then interrupts the
+  session and closes it. Closing the page ends nothing: the turn runs on, and its answer is written to the record.
+- Ctrl-C in harness web's terminal, closing that terminal, and a normal kill of the worker stop it. It hands a running turn back as
+  stopped, then ends its session. `kill -9` gives it no time: a session already running reads its one answer to the end, on your plan,
+  and the turn is written stopped, the session did not answer within 120 seconds.
 - A turn its session does not finish in 120 seconds is interrupted and written stopped: the session did not answer within 120 seconds; send again.
 - A turn whose session ends in an error is written `failed`, with one of these sentences:
   - a missing or expired login: `the Claude login of the profile ~/.claude is missing or expired; in a terminal run env -u CLAUDE_CONFIG_DIR claude auth login, then send again`,
@@ -413,6 +424,7 @@ What `harness web`, the page and the `harness` commands behind it print, and wha
 | A project the kit did not install, with no `.harness/project.json` | Docker refuses to mount it and names `.harness/project.json` |
 | A port is taken | Docker refuses to start the stack; choose another with `HELM_WEB_PORT` or `HELM_API_PORT` |
 | One container exits while the Control Plane runs | Compose stops the other; the API's last line shows above |
+| `harness web unlock` where `CLAUDECODE` is set: in a Claude session, or in the terminal of an IDE that runs the Claude extension | Refused before anything is read, exit 1: `refused: harness web unlock: Only the project's owner runs this, in their own terminal or through the control plane. CLAUDECODE is set here, as in a Claude session and in the terminal of an IDE that runs the Claude extension; open a terminal outside both.` |
 | `harness web unlock` while the stack is down | Docker's `service "api" is not running` |
 | `harness web unlock`, and the settings file is not JSON, is JSON but not an object, or holds a value the Control Plane refuses | No code, exit 1: `harness web unlock: the settings file <file> is not JSON (<json's reason>); correct it, or remove it to use the defaults`, or `… is not a JSON object; …`, or `harness web unlock: ` followed by pydantic's list of the refused settings |
 | The front end started without its settings, outside `harness web` | `<NAME> is not set; start the Control Plane with harness/bin/harness web` |
@@ -443,18 +455,23 @@ The owner writes in the control plane only with the key `HELM_CONTROL_PLANE_ENCR
 | `harness converse-clear <id>` finds another writer's uncommitted change in the record, or nothing to clear | Refused, nothing touched: `<id> has uncommitted changes from another harness write; wait for it to commit, then run harness converse-clear <id> again`; or `<id> changed while its leftovers were being cleared; run harness converse-clear <id> again`, when the record changes after the command read it, the other change kept; or `no record <id> in the memory; use the id harness doctor names`; or `nothing to clear for <id>`, exit 0. When git's index lock is held it waits for it (up to `HARNESS_GIT_TIMEOUT_SECONDS`, 30 by default), then refuses, nothing touched: `the memory's git index is locked by another write; run harness converse-clear <id> again in a minute`. It never commits. |
 | `harness doctor` finds a `Conversations` line in `HEAD` whose file `HEAD` does not hold | A warning, not a problem: `<id>'s Conversations line names <file>, which is not in the memory; it is not repaired in slice 1, and a turn found lost reopens D-T-0190`. It never blocks a turn. A conversation folder whose record is not in the memory, and each leftover of a killed write (with `run harness converse-clear <id>`), are problems. |
 | `harness doctor` cannot ask git about one record's conversations (a git call fails or times out) | A problem naming that record, and doctor goes on to the next one: `git could not read the conversations of <id>: <git's reason>; run harness doctor again once git answers, so a leftover is not missed`. A git call that times out is the same problem, with git's timeout as the reason. |
-| `harness thread add <id> --text=…` gets a comment it cannot keep | Refused, exit 1, nothing written: `no record <id> in the memory; a history belongs to a question, escalation, decision, feature, evidence record or action`, `<id> cannot be read (<reason>); fix it by hand first`, for a comment on a feature or on an id no record has `modules/<m>/roadmap.json is not valid JSON (<reason>); fix it by hand first` or `modules/<m>/roadmap.json is not a JSON object; fix it by hand first` or `modules/<m>/roadmap.json cannot be read (<reason>); make it readable by the user the harness runs as` (the roadmaps are read in module name order until one holds the id, so a broken one of any module that sorts before the feature's stops the comment, and for an id no record has any broken one does), `the comment is empty; give its words in --text`, `the comment is <n> characters; at most 2000: shorten it or split it into two comments`, `the memory's pre-commit check refused the commit: <the hook's last line, its advice>; nothing was written`, `the comment commit failed: <reason>; nothing was written`, `git could not read <id>'s history: <git's reason>; try again once git answers`, `git failed before the comment was written: <git's line>; nothing was written; send it again once git answers`, or, when the thread is not UTF-8 text or the harness may not read it, `conversations/<id>/thread.jsonl cannot be read (<reason>); make it readable, or restore the file from git history`. |
+| `harness thread add <id> --text=…` gets a line it cannot keep | Refused, exit 1, nothing written: `no record <id> in the memory; a history belongs to a question, escalation, decision, feature, evidence record or action`, `<id> cannot be read (<reason>); fix it by hand first`, for a comment on a feature or on an id no record has `modules/<m>/roadmap.json is not valid JSON (<reason>); fix it by hand first` or `modules/<m>/roadmap.json is not a JSON object; fix it by hand first` or `modules/<m>/roadmap.json cannot be read (<reason>); make it readable by the user the harness runs as` (the roadmaps are read in module name order until one holds the id, so a broken one of any module that sorts before the feature's stops the comment, and for an id no record has any broken one does), `the comment is empty; give its words in --text`, `the comment is <n> characters; at most 2000: shorten it or split it into two comments`, `the memory's pre-commit check refused the commit: <the hook's last line, its advice>; nothing was written`, `the comment commit failed: <reason>; nothing was written`, `git could not read <id>'s history: <git's reason>; try again once git answers`, `git failed before the comment was written: <git's line>; nothing was written; send it again once git answers`, or, when the thread is not UTF-8 text or the harness may not read it, `conversations/<id>/thread.jsonl cannot be read (<reason>); make it readable, or restore the file from git history`. |
 | A record's thread changes while a comment is being written, or git is cut off by its timeout after the comment's commit may have landed | Refused, exit 1. The first writes nothing and keeps the other line: `conversations/<id>/thread.jsonl changed while the comment was being written; try again`. The second puts nothing back over a commit that may stand: `the comment commit failed: <git's reason>; the memory's head moved, so the comment may be written; read the record's history before you send it again`. Two harness commands on one machine never meet here: the memory lock makes them take turns, and both comments are kept. |
-| `harness thread show <id>`, or the control plane's read of the same history, cannot give the page | Refused, exit 1. As in `thread add`: the unknown id, the record, the roadmap or the thread that cannot be read, and git that cannot read the history. Its own: `<id>'s history has <n> page(s); --page <p> is not one of them`, `no entry <entry id> in <id>'s history; read it again from its newest page`, and `conversations/<id>/thread.jsonl holds a line that is not an entry; restore the file from git history`. A record without a history is no refusal: `<id> has no history yet`, exit 0. |
+| `harness thread show <id>`, or the control plane's read of the same history, cannot give the page | Refused, exit 1. As in `thread add`: the unknown id, the record, the roadmap or the thread that cannot be read, and git that cannot read the history. Its own: `<id>'s history has <n> page(s); --page <p> is not one of them`, `no entry <entry id> in <id>'s history; read it again from its newest page`, and `conversations/<id>/thread.jsonl holds a line that is not an entry; restore the file from git history`. Working out whose turn it is can refuse the page too: a question's page when the escalations folder cannot be read, `the folder escalations cannot be read (<the system's reason>), so nobody can say what waits in it; make it readable by the user the harness runs as`, and any page when git fails at that point, `git could not read the records' histories; try again in a minute, and run harness doctor if it stays`. A record without a history is no refusal: `<id> has no history yet` and whose turn it is, exit 0. Nor is another record that the turn rests on and that cannot be read: the page stands, and its `turn` line ends in `; not certain: <the file and the reason>`. |
 | A comment reached the disk and its commit never landed (the write was killed) | It is not shown, and it stops no chat. `harness doctor` lists the file with the memory's uncommitted changes. The next `harness thread add` on that record writes what `HEAD` holds plus its own line, so the unfinished one is gone: send it again. |
 | The owner comments on a record in the control plane (`harness owner comment <id> --turn-id=<32 hex> --text=… --json`, started only by the pane, with the owner proof) | One commit `<module>: <id> comment — <first words>` carrying `Channel: control-pane` and `Rec-Tag: rec:none`; it prints `Recorded via control plane: comment on <id>`. The same turn id again is reported written with no records and no commits: `Recorded via control plane: this comment on <id> was already written; nothing new was committed`. There is no `--dry-run`. When a module's name is so long that the 72-character subject cuts the word `comment` (the name comes twice, in the prefix and in a question's, evidence record's or action's id), `harness pane-log` flags the commit. |
 | `harness owner comment` is refused | One JSON line with `refusal` `busy` or `other`. `busy`: `conversations/<id>/thread.jsonl changed while the comment was being written; try again`, and the other writer's line stays. `other`: every refusal of `harness thread add`, a thread with a damaged line, `--turn-id '<x>' is not 32 lowercase hex characters`, and the proof refusals above. Nothing is written, except that `the comment may be written` when git was cut off after its commit may have landed; the same turn id sent again then says whether it was. |
-| A feature's status cannot get its line: git cannot say what `HEAD` holds, the thread cannot be read, or its folder takes no write | `harness feature … --status` and `harness owner status` are refused, exit 1, and the status does not move: `git could not read <id>'s history: <git's reason>; try again once git answers`, `conversations/<id>/thread.jsonl cannot be read (<reason>); make it readable, or restore the file from git history`, or `<the system's reason>; the write was rolled back and nothing was changed`. |
-| A `harness feature … --status` commit is refused by the pre-commit check, or git times out on it | `roadmap.json` and `conversations/<feature id>/thread.jsonl` stay on disk, uncommitted, and the next write to that `roadmap.json` is refused as a hand edit that says: `a feature's new status is committed with its line: git add conversations/<feature id>/thread.jsonl and commit both files together`. After an uncommitted status change, commit both files together, or undo both, before any other write on that feature: a comment on it starts again from `HEAD` and drops the line. A host write and a pane write on one record do not share a lock across the Docker Desktop VM, so in the same moment they can lose a line, as for `roadmap.json`. |
+| `whose_turns`, or `waiting_turns` for the whole memory, of `harness_core` is asked and git fails | Refused as a whole: `git could not read the records' histories; try again in a minute, and run harness doctor if it stays`. The same when a folder of records cannot be listed: `the folder <its path in the memory> cannot be read (<the system's reason>), so nobody can say what waits in it; make it readable by the user the harness runs as`. One file that cannot be read costs only itself: it stays in the answer with a `problem`, a record under the id its file name gives, a roadmap under its path inside the memory. |
+| A feature's status cannot get its line: git cannot say what `HEAD` holds, the thread cannot be read, or its folder takes no write | `harness feature … --status` and `harness owner status` are refused, exit 1, and the status does not move: `git could not read <id>'s history: <git's reason>; try again once git answers`, `conversations/<id>/thread.jsonl cannot be read (<reason>); make it readable, or restore the file from git history`, or `<the system's reason>; the write was rolled back and nothing was changed`. A write that adds such a line for a decision or a question is refused the same way, and none of it is recorded: an ok on a decision (`harness verdict` or the pane), `harness ask … --reopen`, and a veto that would open a question again. |
+| A commit that carries a status line is refused by the pre-commit check, or git times out on it: a `harness feature … --status`, or an ok on a decision, a reopening or a veto made on the host | A feature's move leaves `roadmap.json` and `conversations/<feature id>/thread.jsonl` on disk, uncommitted, and the next write to that `roadmap.json` is refused as a hand edit that says: `a feature's new status is committed with its line: git add conversations/<feature id>/thread.jsonl and commit both files together`. `harness verdict`, `harness ask … --reopen` and a veto by `harness decide` leave every file they wrote on disk the same way, `conversations/<record id>/thread.jsonl` among them; a verdict given in the pane puts its files back. After such an uncommitted change, commit all its files together, or undo them all, before any other write on that feature or record: a comment on it starts again from `HEAD` and drops the line. A host write and a pane write on one record (an owner's ok, a reopening or a veto as much as a feature's move) do not share a lock across the Docker Desktop VM, so in the same moment they can lose a line, as for `roadmap.json`. |
 | The owner moves a feature's status in the control plane (`harness owner status <module> <id> --to=<S> --from=<F>`, started only by the pane, with the owner proof) | One commit `<module>: <id> status — <F> → <S>` carrying `Channel: control-pane`, `Rec-Tag: rec:none` and `Status: <F> → <S>`, from any status to any status, `done` and `retired` included, with no review, evidence or decision. The commit holds `roadmap.json` and the feature's `conversations/<id>/thread.jsonl`, with the line `<F> → <S>`. It prints `Recorded via control plane: <id> <F> → <S>`. Its JSON adds `current_status` (the status after the write; in a preview, the status now) and `refusal` (`""` when written). `--dry-run` writes nothing and previews `<id> <F> → <S>`. |
 | `harness owner status` is refused | Nothing is written, except in the head-moved case below, where the commit may stand. With `--json`, every refusal is one JSON line naming the kind in `refusal` (without it, a refusal is `refused: <reason>` on stderr): `stale` with `current_status` the status now and `<id> is <now>, not <F>: it changed after the page showed it; reload and choose again` (the pane sent the same move twice, or someone moved it after the page loaded); otherwise `other`, among them `<id> is already <S>; nothing to change`, `--to '<x>' is not a feature status; use one of pending, in_progress, blocked, done, retired`, `unknown feature <id> in modules/<module>/roadmap.json`, `git failed before the status was written: <git's line>; nothing was written; send it again once git answers`, `modules/<module>/roadmap.json cannot be read: <the system's reason>; make it readable and writable by the user the harness runs as, then send it again`, `modules/<module>/roadmap.json is not valid UTF-8 text (<the decoder's reason>); fix it by hand first`, the hand-edit refusal of every roadmap write, the refusals of a status that cannot get its line, above, `the status commit failed: <reason>; nothing was written`, `the status commit failed: <git's reason>; the memory's head moved, so the status may be written; reload the page to see the status now` (git was cut off by its timeout after the commit may have landed, and the commit stays; its `current_status` is empty, as the status read before the write may be stale), and the proof refusals above. When git could not even report the memory's head after the failed commit, the head counts as moved: if `git -C <memory> log -1` does not show the status commit, the new status is still on disk uncommitted and later roadmap writes are refused as a hand edit, so run `git -C <memory> checkout HEAD -- modules/<module>/roadmap.json` to put the roadmap back (it is staged too, and a plain `checkout --` restores from the index and leaves it), then send the status again; the line left in `conversations/<id>/thread.jsonl` needs nothing: the next write drops it. An argv the parser cannot read (a missing `--to`, an unknown flag) exits 2 with usage text, as for the other owner verbs. |
 | `roadmap.json` or the feature's `thread.jsonl` changes while an owner status write is being made (another writer, or a lock not shared across the Docker Desktop VM) | Refused with `refusal` `busy`, nothing written; the other change is kept when it lands before the write is compared, and a hand edit in the instant after the compare and before `git add` can be swept into the owner's commit or overwritten: `modules/<module>/roadmap.json, conversations/<id>/thread.jsonl changed while the status was being written; try again`. |
 | A feature the owner set `done` in the control plane has no review or evidence | `harness doctor` reports no problem for it, its iteration counts it done (the iteration's own acceptance still needs `pass` evidence), and `harness complete <module> <id>` prints `status: done` and `done by the owner's status write in the control plane, in place of review and evidence`, exit 0. It counts only while the newest commit that moved the feature's status is that write. Every CLI status change, the owner's and a lead's `harness feature … --status` with or without `--decision`, carries a `Status: <from> → <to>` trailer, and that trailer, not the commit subject, says which commit moved the status last; so a long title, or a long module name and id, that cuts the subject at 72 characters does not hide a status move. The owner's write still needs the word `status` inside its cut subject to count as a pane write: when the module name and the feature id together pass 62 characters it stops counting, and `harness doctor` and `harness pane-log` both flag it. A lead's status move after the owner's write ends it, and so does a newer commit with `Status` and `Record` trailers for the feature that `harness pane-log` flags (one claiming the channel by hand, with no `Rec-Tag: rec:none`). |
+| What an answer or a verdict would write, or the questions a verdict settles, changed between the preview and the confirm | Refused, nothing written, `refusal` `stale`: `<id> changed after the page showed it, so what would be written is not what you saw; preview it again`. |
+| git is cut off after the commit of an answer or a verdict may have landed | Nothing is put back over the commit: `the <step> commit failed: <git's reason>; the memory's head moved, so it may be written; read the record before you send anything again`. The page says `Outcome unknown`. If only an answer's decision landed, send the same answer again on the question's own page to finish, also when the question was escalated; another answer is refused. A verdict has one step: when it landed, the decision no longer waits, and the same verdict sent again is refused. |
+| The Control Plane still runs the release from before an upgrade or a rollback | It shows pages as before. After an upgrade across the release that added `--shown-sha256`, each answer, note and verdict is refused, nothing written: `the Control Plane still runs the release from before the last upgrade or rollback, so nothing was written; stop it with Ctrl-C in its terminal, start it again with harness/bin/harness web, then send your reply again`. After a rollback across it, each ends as `Outcome unknown`, though nothing was written. A stop ends the login, so unlock it again after the start. |
+| The owner answers, in the control plane, a question that was answered before and reopened | Refused before anything is written: `<Q-id> was answered before by <D-id>, and only a decision that replaces it can answer it again; give it in Helm's chat`. A note is still taken. |
 | A question that proposes checklist items gets a default, or an answer in the control plane | Refused, nothing written. `harness decide` and `harness answer` by any `default:` author: `<Q-id> proposes checklist items, and no default settles those; <owner> or Helm answers it`. The control plane's own answer, in its preview too: `<Q-id> proposes <AC-ids>; approve or reject each on the page of <id>, and the last one answers the question`. A note is still taken. On a done or retired feature, whose page has no buttons, the answer is written and the items leave the list. |
 | The owner approves, rejects or adds a checklist item in the control plane (`harness owner checklist <module> <id>` with `--approve=<AC-id> --seen=<tag>`, `--reject=<AC-id> --seen=<tag>` or `--add=<text>`, and `--json`, started only by the pane, with the owner proof) | One commit `<module>: <id> checklist — <AC-id> approved, <D-T>` (or `rejected`, `added`) carrying `Channel: control-pane` and `Rec-Tag: rec:none`. It holds the owner's decision, `decisions/INDEX.md` and `roadmap.json`, and on a question's last item also the answer, `approved: <AC-ids>; rejected: <AC-ids>`, which lists each item by its latest click that still stands. It prints `Recorded via control plane: <AC-id> of <id> approved by <D-T>`. There is no `--dry-run`. The page shows the item and not the question, so a question reworded meanwhile is answered all the same; evidence recorded while an item waited counts once it is approved. |
 | `harness owner checklist` is refused | One JSON line with `refusal` `stale`, `busy` or `other`, and nothing written, except where `the change may be written`. `stale`: `<AC-id> changed after the page showed it; reload the page`, with the item's tag now in `current_rec_tag`, or `<AC-id> was settled after the page showed it; reload the page`, with none. `busy`: `modules/<module>/roadmap.json changed while the checklist was being written; try again`. `other`: the done-or-retired, same-text and item-text sentences of the `--propose` row in [Troubleshooting](../docs/troubleshooting.md#the-project-file-and-the-hook-files), `--approve and --reject take an AC-<id>, and --seen the t<8 hex> tag the page showed, not '<id>' and '<tag>'`, `<Q-id> is risk-accepted now, and its decision needs a revisit date, which a click cannot give; answer it in Helm's chat`, `<Q-id> is already answered`, a record or `roadmap.json` that cannot be read, naming the file, `git failed before the checklist was written: <git's line>; nothing was written; send it again once git answers`, `the checklist commit failed: <reason>; nothing was written`, `the checklist commit failed: <reason>; the memory's head moved, so the change may be written; reload the page to see the checklist now`, and the proof refusals above. |
@@ -462,4 +479,4 @@ The owner writes in the control plane only with the key `HELM_CONTROL_PLANE_ENCR
 | The memory folder of the pane is missing, or has neither a `modules/` folder nor a `STANDARD.md` | There is no `--memory` any more: the pane shows the project's own memory. A missing memory folder stops `harness web` before compose runs: `harness web: no memory folder at <memory>; restore the memory there, or set memory_dir in <project>/.harness/project.json to its folder`, exit 1; a folder that is no memory stops the API as it starts, and its last lines name `memory_root` and the reason. |
 
 - A key exported in the shell reaches no container: only `<project>/.env` gives the pane its key.
-- No agent session may run `harness owner` or `harness web unlock`. A guard hook refuses both.
+- No agent session may run `harness owner` or `harness web unlock`. A guard hook refuses both, and so do the commands themselves where the session's variables are set.
