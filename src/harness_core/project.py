@@ -21,7 +21,7 @@ SETTINGS_MODULE_FILE = "project_settings.py"
 SETTINGS_MODULE_DIRS = (HARNESS_ROOT / "hooks", WORKSPACE_ROOT / ".claude" / "hooks")
 SETTINGS_MODULE_NAME = "helm_project_settings"
 SHARED_WIRING_FILE = "settings.json"
-# The owner of a project that names none, and what STANDARD and its templates call the owner of any project.
+# The owner of a project that names none, and what STANDARD's record templates call the owner of any project.
 GENERIC_OWNER = "human:owner"
 
 

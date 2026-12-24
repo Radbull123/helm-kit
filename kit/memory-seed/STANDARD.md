@@ -474,6 +474,6 @@ behind every section is one you can open.
   Minor bump: no format changes (§12).
 - 1.17 — `access`, `delete`, `install` and `hook` alone no longer keep a question with the owner (§8, §10), and an
   unmarked P2/P3 question about deleting data nobody can bring back, or about who gets access, goes to the owner before
-  any default (§8), helm-kit's D-T-0226 and D-T-0321. Minor bump.
+  any default (§8), helm-kit's D-T-0226 and the owner's decision on these three sentences, D-T-0321. Minor bump.
 
 Every later version is this project's own: add a line here, and name the decision that approved it.
