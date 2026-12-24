@@ -114,7 +114,7 @@ class DesiredWiring(BaseModel):
     marketplaces: JsonObject
     plugins: JsonObject
     values: JsonObject
-    rules: dict[RuleList, list[str]]
+    permission_rules: dict[RuleList, list[str]]
 
 
 @dataclass(frozen=True)
@@ -154,7 +154,7 @@ class ProjectWiring:
             marketplaces={MARKETPLACE_NAME: marketplace_entry()},
             plugins={plugin_id: True for plugin_id in PLUGIN_IDS},
             values=values,
-            rules={
+            permission_rules={
                 RuleList.ASK: [*tree.wiring_template.ask_rules],
                 RuleList.DENY: [*tree.wiring_template.deny_rules],
             },
@@ -273,7 +273,7 @@ class ProjectWiring:
             settings.remove_hooks(record.kit_hooks)
             settings.remove_plugins(record.kit_plugins)
             settings.remove_values(record.kit_values)
-            for rule_list, kit_rules in record.kit_rules.items():
+            for rule_list, kit_rules in record.kit_permission_rules.items():
                 settings.remove_rules(rule_list, kit_rules)
             if record.created_settings_file and not settings.document:
                 self.settings_path.unlink()
@@ -445,13 +445,15 @@ class ProjectWiring:
         settings.remove_hooks(record.kit_hooks)
         settings.remove_plugins(record.kit_plugins)
         settings.remove_values(record.kit_values)
-        for rule_list, kit_rules in record.kit_rules.items():
+        for rule_list, kit_rules in record.kit_permission_rules.items():
             settings.remove_rules(rule_list, kit_rules)
         self.make_folder(self.settings_path.parent, record)
         added_hooks = settings.add_hooks(desired.hook_entries)
         added_plugins = settings.add_plugins(desired.marketplaces, desired.plugins)
         added_values = settings.add_values(desired.values)
-        added_rules = {rule_list: settings.add_rules(rule_list, rules) for rule_list, rules in desired.rules.items()}
+        added_rules = {
+            rule_list: settings.add_rules(rule_list, rules) for rule_list, rules in desired.permission_rules.items()
+        }
         record.created_settings_file = record.created_settings_file or not settings.existed
         record.settings_file = self.settings_file
         settings.save()

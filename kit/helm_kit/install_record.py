@@ -166,7 +166,7 @@ class InstallRecord(BaseModel):
         return KitValues(values=self.settings_values)
 
     @property
-    def kit_rules(self) -> dict[RuleList, KitRules]:
+    def kit_permission_rules(self) -> dict[RuleList, KitRules]:
         recorded = {RuleList.ASK: self.ask_rules, RuleList.DENY: self.deny_rules}
         return {
             rule_list: KitRules(rules=rules, created_keys=self.created_settings_keys)

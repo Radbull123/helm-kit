@@ -109,6 +109,7 @@ def test_rules_file__when_a_session_starts_dispatches_and_compacts__then_each_mo
         "ANTHROPIC_API_KEY": DUMMY_KEY, "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{scripted_api.server_port}",
         "CLAUDE_CODE_MAX_RETRIES": "0", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+        "CLAUDE_CODE_TMPDIR": str(tmp_path),
     }
     command = [BUNDLED_CLAUDE, "-p", DISPATCH, "--plugin-dir", REPOSITORY_ROOT, *options]
     finished = ToolRunner(environ).run(command, cwd=tmp_path / "project", stdin_text="")

@@ -37,6 +37,7 @@ class OneBashCall(ScriptedAnswer):
 
 # Red when a shipped rule no longer covers its text, when the kit writes it where Claude Code does not read it, or when
 # a later `claude` lets `bypassPermissions` pass a deny rule.
+@pytest.mark.skipif(os.geteuid() == 0, reason="claude refuses bypassPermissions to root, so no session starts")
 @pytest.mark.parametrize(
     ("command", "refused"),
     [
@@ -59,6 +60,7 @@ def test_deny_rules__when_claude_asks_to_run_a_command_in_bypass_mode__then_only
             "PATH": os.environ["PATH"], "HOME": str(tmp_path), "CLAUDE_CONFIG_DIR": str(tmp_path / "config"),
             "ANTHROPIC_API_KEY": DUMMY_KEY, "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{api.server_port}",
             "CLAUDE_CODE_MAX_RETRIES": "0", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+            "CLAUDE_CODE_TMPDIR": str(tmp_path),
         }
         claude = [BUNDLED_CLAUDE, "-p", "go", "--permission-mode", "bypassPermissions"]
         finished = ToolRunner(environ).run(claude, cwd=tmp_path / "project", stdin_text="")

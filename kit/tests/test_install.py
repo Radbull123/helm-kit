@@ -187,10 +187,22 @@ def test_install__when_it_succeeds__then_install_json_is_todays_bytes(host_proje
     assert (host_project / ".harness" / "install.json").read_text(encoding="ascii") == expected
 
 
-def owner_settings_before(project: Path) -> None:
+def write_local_settings(project: Path, document: dict) -> None:
     settings = project / ".claude" / "settings.local.json"
     settings.parent.mkdir()
-    settings.write_text(json.dumps(OWNER_SETTINGS, indent=2) + "\n")
+    settings.write_text(json.dumps(document, indent=2) + "\n")
+
+
+def owner_settings_before(project: Path) -> None:
+    write_local_settings(project, OWNER_SETTINGS)
+
+
+def owner_empty_deny_list_before(project: Path) -> None:
+    write_local_settings(project, {"permissions": {"deny": []}})
+
+
+def owner_empty_permissions_before(project: Path) -> None:
+    write_local_settings(project, {"permissions": {}})
 
 
 def nothing_before(project: Path) -> None:
@@ -199,8 +211,20 @@ def nothing_before(project: Path) -> None:
 
 @pytest.mark.parametrize(
     ("prepare", "codex_options", "recorded_codex_paths"),
-    [(owner_settings_before, (), []), (nothing_before, (), []), (nothing_before, ("--codex",), ["AGENTS.md"])],
-    ids=["the owner's settings before", "nothing before", "--codex"],
+    [
+        (owner_settings_before, (), []),
+        (owner_empty_deny_list_before, (), []),
+        (owner_empty_permissions_before, (), []),
+        (nothing_before, (), []),
+        (nothing_before, ("--codex",), ["AGENTS.md"]),
+    ],
+    ids=[
+        "the owner's settings before",
+        "the owner's empty deny list before",
+        "the owner's empty permissions before",
+        "nothing before",
+        "--codex",
+    ],
 )
 def test_uninstall__when_run_after_install__then_only_the_memory_is_left(
     host_project, released_kit, install_environ, prepare, codex_options, recorded_codex_paths
