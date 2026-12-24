@@ -50,10 +50,11 @@ from kit.tests.roadmap_runs import MODULE, OWNER, decided, decision_file, featur
 LONG_AGO = "2026-09-01T08:00:00Z"
 OPTIONS = {"A": "Count from the first invoice.", "B": "Count from the year the ledger opened."}
 ESCALATED_OPTIONS = {"A": "Count from last year.", "B": "Do not count.", "C": "Ask the auditor."}
+ANSWERED_AT = "2026-12-12T08:00:00Z"  # after the fixtures' escalation was written
 # what the question's escalation holds when the history is read, after an answer that D-T-0002 gave
 CLOSED_BY_THE_ANSWER = "status: closed\ndecision: D-T-0002"
 CLOSED_EARLIER = "status: closed\ndecision: D-T-0001"
-STILL_OPEN = "status: open\ndecision: null"
+WRITTEN_LATER = "the escalation is written after the answer"
 DAMAGED_NOTE = "the note of the escalation is damaged"
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
 QUESTION_FILE = RECORD_FILES[QUESTION_ID]
@@ -172,8 +173,8 @@ def statement(bound: str, after_tag: str) -> str:
     pytest.param("The owner agrees.", f"{QUESTION_ID} A", CLOSED_BY_THE_ANSWER, None, id="a chat answer names the question, whose escalation words the letter otherwise"),
     pytest.param("The owner agrees.", f"{QUESTION_ID} A", None, ("A", OPTIONS["A"]), id="a chat answer names a question that was not escalated"),
     pytest.param("The owner agrees.", "0001 B", CLOSED_BY_THE_ANSWER, ("B", ESCALATED_OPTIONS["B"]), id="a chat answer gives the number of an escalated question"),
-    pytest.param("The owner agrees.", "0001 B", STILL_OPEN, ("B", OPTIONS["B"]), id="the question was escalated after this answer"),
-    pytest.param("The owner agrees.", "0001 B", CLOSED_EARLIER, ("B", OPTIONS["B"]), id="the escalation was closed by an earlier answer"),
+    pytest.param("The owner agrees.", "0001 B", WRITTEN_LATER, ("B", OPTIONS["B"]), id="the question was escalated after this answer"),
+    pytest.param("The owner agrees.", "0001 B", CLOSED_EARLIER, None, id="the escalation was closed by an earlier answer"),
     pytest.param("The owner agrees.", "0001 B", DAMAGED_NOTE, None, id="the note of the escalation cannot be read"),
     pytest.param("The owner agrees.", "0001 B", None, ("B", OPTIONS["B"]), id="a chat answer gives the question's number"),
     pytest.param("The owner agrees.", "A, but shorter", None, ("A", OPTIONS["A"]), id="the words change the option"),
@@ -187,7 +188,9 @@ def test_thread_show__when_an_answer_chose_an_option__then_it_shows_the_letter_w
     question = with_options(QUESTION_TEXT, "Options the team sees", "What the team would do", OPTIONS)
     note = f"---\nquestion: {QUESTION_ID}\ndecision: D-T-0002\nanswered_by: {OWNER}\nrecorded_by: claude-code\n---\n{answer}\n"
     escalation = with_options(ESCALATION_TEXT, "Options", "Recommendation", ESCALATED_OPTIONS)
-    if escalated not in (None, DAMAGED_NOTE):
+    if escalated == WRITTEN_LATER:
+        escalation = escalation.replace("recorded_at: 2026-12-10T09:30:00Z", f"recorded_at: {MUCH_LATER}")
+    elif escalated not in (None, DAMAGED_NOTE):
         escalation = escalation.replace("status: open", escalated)
     escalation_note = NO_HEADER if escalated == DAMAGED_NOTE else f"---\nquestion: {QUESTION_ID}\nescalation: {ESCALATION_ID}\n---\n"
     project = thread_project(tmp_path, git_environ, {
@@ -195,7 +198,7 @@ def test_thread_show__when_an_answer_chose_an_option__then_it_shows_the_letter_w
         f"inbox/helm/archive/{ANSWERED_ID}.md": with_options(QUESTION_TEXT.replace(QUESTION_ID, ANSWERED_ID), "Options the team sees", "What the team would do", ESCALATED_OPTIONS),
         "decisions/D-T-0002.md": decision_file("D-T-0002", MODULE, "", "The count starts", decision),
     })
-    committed(project, git_environ, "answered", {QUESTION_FILE: None, ARCHIVED_FILE: question.replace("status: open", "status: answered"), NOTE_FILE: note})
+    committed(project, committed_at(git_environ, ANSWERED_AT), "answered", {QUESTION_FILE: None, ARCHIVED_FILE: question.replace("status: open", "status: answered"), NOTE_FILE: note})
 
     [entry] = [entry for entry in stream(project, git_environ, QUESTION_ID) if entry["entry_kind"] == "answer"]
 
