@@ -79,6 +79,7 @@ def test_module_command__when_its_roadmap_is_json_but_not_an_object__then_it_is_
     ("damaged_file", "damage", "problem_start"),
     [
         pytest.param(DIGEST_FILE, lambda file: file.write_bytes(NOT_UTF_8_DIGEST), f"PROBLEM {DIGEST_FILE}: ", id="a digest not in UTF-8"),
+        pytest.param(UNREADABLE_DECISION, lambda file: file.symlink_to("nowhere.md"), f"PROBLEM {UNREADABLE_DECISION}: ", id="a record that is a link to nowhere"),
         pytest.param(ROADMAP_FILE, lambda file: file.write_text(NOT_AN_OBJECT), NOT_AN_OBJECT_PROBLEM, id="a roadmap that is not an object"),
         pytest.param(
             ROADMAP_FILE, lambda file: file.write_text(FEATURE_NOT_AN_OBJECT), f"PROBLEM module {MODULE}: {ROADMAP_FILE} ",

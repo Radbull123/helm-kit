@@ -5694,14 +5694,16 @@ def same_pre_standard_item(original: dict, revision: dict, kind: str) -> bool:
     return original.get("status") == revision.get("status") if kind == "feature" else not revision.get("artifact_rev")
 
 
-def claim_time(path: Path) -> datetime:
-    """When the question entered processing/: the commit that added it there, or the file time when it is not committed."""
+def claim_time(path: Path) -> datetime | None:
+    """When the question entered processing/: the commit that added it there, or the file time when it is not committed; None when it is not committed and has left."""
     with suppress(GitFailure, GitNotFound, ValueError):
         repo_root = memory_repo_root(path.parent)
         committed = run_git(repo_root, "log", "-1", "--diff-filter=A", "--format=%ct", "--", str(path.resolve().relative_to(repo_root))).strip()
         if committed:
             return datetime.fromtimestamp(int(committed), UTC)
-    return datetime.fromtimestamp(path.stat().st_mtime, UTC)
+    with suppress(FileNotFoundError):
+        return datetime.fromtimestamp(path.stat().st_mtime, UTC)
+    return None
 
 
 def roadmap_shape_problem(data: object) -> str | None:
@@ -5743,7 +5745,7 @@ class DoctorRun:
         records = []
         for path in sorted(folder.glob(f"{prefix}*.md")) if folder.is_dir() else []:
             relative = self.memory.relative(path)
-            record = self.read_or_report(path, read_record, module)
+            record = self.read_or_report(path, self.memory.record_now, module)
             if record is None:
                 continue
             for record_problem in record_problems(kind, record.fields):
@@ -5884,7 +5886,8 @@ class DoctorRun:
     def check_questions(self, modules: list[str]) -> list[RecordFile]:
         roadmaps = {module: self.roadmap_or_none(module) for module in modules}
         open_by_text: dict[tuple[str, str], list[RecordFile]] = {}
-        questions = [question for folder in self.memory.question_dirs for question in self.load(folder, "Q-", "question", None)]
+        with self.memory.lock():  # every command that moves a question holds it, so none is read twice or missed
+            questions = [question for folder in self.memory.question_dirs for question in self.load(folder, "Q-", "question", None)]
         for question in questions:
             team = question.fields.get("from")
             roadmap = roadmaps.get(team)
@@ -5934,7 +5937,7 @@ class DoctorRun:
         if question.fields.get(LEAD_ANSWER_FIELD) or is_escalated(self.memory, question):
             return
         claimed_at = claim_time(question.path)
-        if datetime.now(UTC) - claimed_at > CLAIM_AGE_LIMIT:
+        if claimed_at and datetime.now(UTC) - claimed_at > CLAIM_AGE_LIMIT:
             self.report.notes.append(
                 f"module {question.fields.get('from')}: {question.record_id} was claimed more than {CLAIM_AGE_LIMIT // timedelta(hours=1)} hours ago ({claimed_at:%Y-%m-%dT%H:%MZ}) and is not answered; "
                 f"answer it, or hand it back with harness claim --release {question.record_id}"
@@ -6226,7 +6229,8 @@ class DoctorRun:
                 self.problem(f"{relative}: inferred answer rests on unknown decision {note.fields.get('decision')}", team)
                 continue
             awaiting = decision.fields.get("status") == "pending-review"
-            question = self.memory.question(question_id)
+            with self.memory.lock():  # the question may not move between the look for its file and the read
+                question = self.memory.question(question_id)
             for answer_problem in inferred_answer_problems(self.memory, answered_by, decision, require_active=awaiting, stale_hint=f"re-answer {question_id} or ask {OWNER_NAME}", question=question):
                 self.problem(f"{relative}: inferred answer {answer_problem}", team)
             if not str(note.fields.get("differences") or "").strip():
@@ -6394,6 +6398,7 @@ class DoctorRun:
         module_folders = [self.memory.module_dir(module) / kind for module in modules for kind in ("evidence", "actions")]
         record_folders = [*self.memory.question_dirs, self.memory.escalations_dir, self.memory.decisions_dir, *module_folders]
         record_ids = {path.stem for folder in record_folders if folder.is_dir() for path in folder.glob("*.md")}  # by file name, unparsed: an unreadable record is reported by load, and is still in the memory
+        record_ids.update(record.path.stem for record in records)  # a question that moved between those listings
         roadmaps = [self.roadmap_or_none(module) for module in modules if (self.memory.module_dir(module) / ROADMAP_FILE_NAME).exists()]
         record_ids.update(str(feature.get("id")) for roadmap in roadmaps if roadmap for feature in roadmap.features)
         for record_id in folders:
@@ -6411,8 +6416,11 @@ class DoctorRun:
                 except GitFailure as failure:  # a timeout too: nothing above doctor catches it, and the later records still need checking
                     self.problem(f"git could not read the conversations of {record.record_id}: {failure}; run harness doctor again once git answers, so a leftover is not missed")
 
-    def check_conversation_state(self, repo_root: Path, record: RecordFile) -> None:
-        state = conversation_state(self.memory, repo_root, record, record.path.read_text(), conversation_files_in_head(self.memory, repo_root, record.record_id))
+    def check_conversation_state(self, repo_root: Path, loaded: RecordFile) -> None:
+        record = self.read_or_report(loaded.path, self.memory.record_now)
+        if record is None:
+            return
+        state = conversation_state(self.memory, repo_root, record, record.body, conversation_files_in_head(self.memory, repo_root, record.record_id))
         clear = f"run harness {CLEAR_COMMAND} {record.record_id}"
         for file in state.files:
             self.problem(f"{self.memory.relative(file)} is left from a killed conversation write; {clear}")
