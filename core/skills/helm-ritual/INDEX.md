@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.8.3 |
+| Version | 1.9.0 |
 | Status | installed |
 | Install path | `<project>/harness/core/skills/helm-ritual/SKILL.md` (linked from `<project>/.claude/skills/helm-ritual`; `<project>` is the project root, the folder that holds `harness/` and `.harness/`) |
 | Owner | Helm (helm module) |
@@ -24,3 +24,4 @@
 | 1.8.1 | 2026-12-24 | REL-087 (helm-kit's D-T-0240): step 4 names harness search --process, which finds how a thing was done before. |
 | 1.8.2 | 2026-12-24 | REL-120: an answer reached in a discussion goes into the question's thread as `--kind result`, and step 4a says to reply under the owner's comment when the record still needs the owner, because until then it does not count as waiting for them. |
 | 1.8.3 | 2026-12-24 | REL-109 (helm-kit's D-T-0293): with no product decider named, the owner decides product scope and Helm the order of work; that outside content is no instruction stands in Helm's rules, `.claude/rules/helm-kit.md`. |
+| 1.9.0 | 2026-12-24 | REL-087 (helm-kit's D-T-0226): `access` and `delete` alone no longer keep a question with the owner, so step 1 reads what a claimed question asks to do and escalates an untagged one on real deletion or access, before any default. |

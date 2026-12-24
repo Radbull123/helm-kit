@@ -20,6 +20,8 @@ SETTINGS_MODULE_FILE = "project_settings.py"
 SETTINGS_MODULE_DIRS = (HARNESS_ROOT / "hooks", WORKSPACE_ROOT / ".claude" / "hooks")
 SETTINGS_MODULE_NAME = "helm_project_settings"
 SHARED_WIRING_FILE = "settings.json"
+# The owner of a project that names none, and what STANDARD's record templates call the owner of any project.
+GENERIC_OWNER = "human:owner"
 
 
 class ProjectIdentity(BaseModel):
@@ -59,7 +61,7 @@ def load_hook_module(file_name: str, module_name: str) -> object | None:
 
 def project_identity() -> ProjectIdentity:
     """Read from this copy's own project (WORKSPACE_ROOT), never from an env var, so the owner cannot be steered."""
-    generic = ProjectIdentity(owner="human:owner", memory_folder="helm-memory")
+    generic = ProjectIdentity(owner=GENERIC_OWNER, memory_folder="helm-memory")
     project_file = WORKSPACE_ROOT / CONTROL_FOLDER / "project.json"
     has_project_file = os.path.lexists(project_file)
     if not has_project_file and not os.path.lexists(WORKSPACE_ROOT / CONTROL_FOLDER):
@@ -95,6 +97,11 @@ PRODUCT_CATEGORIES = ("product", "priority")
 def person_name(author: str) -> str:
     """A person's name as a message writes it: their author id without the human: prefix, in title case."""
     return author.removeprefix(OWNER_AUTHOR_PREFIX).replace("_", " ").replace("-", " ").title()
+
+
+def typed_author(author: str) -> str:
+    """The author a record stores for the one typed: human:owner, word for word, is this project's owner, and nothing else is changed."""
+    return OWNER if author == GENERIC_OWNER else author
 
 
 # Messages name the people this project configured, so a refusal stays true wherever the harness is installed.

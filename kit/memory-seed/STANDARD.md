@@ -1,10 +1,10 @@
 ---
-schema_version: "1.16"
+schema_version: "1.17"
 status: approved         # a later change goes through an RFC (section 12)
 updated: 2026-12-24
 approved_by: human:owner
 ---
-# STANDARD v1.16 — memory layout and record formats
+# STANDARD v1.17 — memory layout and record formats
 ## 1. Purpose
 - The memory is the project's memory repository, the single source of truth for every Helm and team session. This file fixes where each thing lives there and what each record looks like. Every team, Helm and every sub-agent follows it.
 - `schema_version` is `MAJOR.MINOR` (section 12). Each dossier names the version it follows.
@@ -314,10 +314,10 @@ Any flag false → escalation with options and a recommendation.
   - A `global` D-T counts as a precedent for every module.
   - The answer records `differences`: what differs from the precedent, or `none`.
   - The tag `taste` and `kind: authorization` are hard limits. The tag `owner-only` marks a subject of part 3 and holds a default; alone it does not bar Helm's own answer. On a question tagged `owner-only`, `precedent-ok` does not help: one that names a subject of the next line stays the owner's.
-  - The CLI also refuses such an answer when the question's title, text, context or options name STANDARD, settings.json, CLAUDE.md, a cutover, a mod install, a plugin install or a forbidden-zone word, unless the lead tagged it `precedent-ok` with a why, which the veto list shows.
+  - The CLI also refuses such an answer when the question's title, text, context or options name STANDARD, settings.json, CLAUDE.md, a cutover, a mod install, a plugin install or a forbidden-zone word (`access` and `delete` do not count), unless the lead tagged it `precedent-ok` with a why, which the veto list shows.
   - Helm's own answer meets the same limits as an answer from precedent; a default meets them, the `owner-only` tag and category `money`. On money the CLI refuses only a default.
   - A veto is the owner's own decision that supersedes or revokes the answering decision, and the CLI then reopens the question, recording the earlier answer in `reopened_from`.
-- P2/P3 default: a P2/P3 question gets the asking lead's recommendation at once as a `pending-review` default D-CTO, before the escalation step and whatever the four flags say. Its author reads `default:recommended`. P0/P1 keep the rules above.
+- P2/P3 default: a P2/P3 question gets the asking lead's recommendation at once as a `pending-review` default D-CTO, before the escalation step and whatever the four flags say, except one that would delete data nobody can bring back, or decides who gets access, and is not marked so: that one goes to the owner at once. Its author reads `default:recommended`. P0/P1 keep the rules above.
   - Outside the limits above, the team acts on it at once. Inside them (section 9, money, STANDARD, `settings.json`, `CLAUDE.md`, taste, authorization, `owner-only`) it is held: the question stays `partial` in `processing/` with `lead_answer` and `held_until: owner-ok`, the team gets `<Q-id>.held.md` and does not act on it. The owner's digest `ok` releases it as `<Q-id>.answered.md`; `no` and `clarify` follow the correction path.
   - *Lead additions (not owner-approved; need the owner's OK):*
  - The CLI refuses this default without `pass` evidence ` sweep: P2/P3 questions for iterations not yet started` in the team's module, on a P0/P1 question, on a question already escalated, and with `--supersedes` or `--revokes` (a `corrected` file would reach the teams before the owner's ok).
@@ -340,7 +340,7 @@ Any flag false → escalation with options and a recommendation.
 - A question that blocks a Helm phase is also settled by Helm's own answer when all four section 8 criteria are true, the list of what always goes to the owner does not apply, and the owner does not veto it. That D-CTO stays `pending-review` until the owner confirms it in the digest.
 - *Lead additions (not owner-approved; need the owner's OK):*
  - A default answer on such a question is kept as a partial answer with `lead_answer`, and `harness status` lists it under "Lead answers awaiting the owner". A D-CTO with a criterion false is refused at `decide`, and the refusal names `escalate`; it is never held. Helm's own answer whose decision has no criteria, no precedent, or a precedent that is no longer `active` is kept the same way as a default.
-  - Helm's own answer is kept the same way when the question's title, text, context or options name, in any form, an install, enable, mod, plugin, extension, MCP, hook, permission, allowlist, standard, settings, AGENTS.md, CLAUDE.md, "Claude settings" or "Claude plugin", or a hook event name, unless the lead tagged it `precedent-ok` with a why. An answer from the owner's precedent is refused there. The word match is broad on purpose.
+  - Helm's own answer is kept the same way when the question's title, text, context or options name, in any form, an enable, mod, plugin, extension, MCP, permission, allowlist, standard, settings, AGENTS.md, CLAUDE.md, "Claude settings" or "Claude plugin", or a hook event name, unless the lead tagged it `precedent-ok` with a why. An answer from the owner's precedent is refused there. The word match is broad on purpose.
   - A settled answer by Helm is listed under "Lead-settled Helm-phase answers awaiting veto" while its decision is `pending-review`.
  - A P2/P3 default (section 8, author `default:recommended`) on such a question, fenced or not, is held with `held_until: owner-ok` and `<Q-id>.held.md`, and the owner's digest `ok` releases it as `<Q-id>.answered.md`; it is not acted on at once, because a Helm-phase question settles only through the owner.
 - Inside a module, a question that blocks an iteration is also settled when Helm answers it with all four section 8 criteria true. That D-CTO stays `pending-review` until the owner confirms it in the digest.
@@ -472,5 +472,8 @@ behind every section is one you can open.
   an item to a feature's checklist, never reword or remove one (§6.10); a proposed item is settled by any decision
   that may add one, Helm's included (§6.10); the owner is written `human:<owner>` (§6.1, §6.7), helm-kit's D-T-0293.
   Minor bump: no format changes (§12).
+- 1.17 — `access`, `delete`, `install` and `hook` alone no longer keep a question with the owner (§8, §10), and an
+  unmarked P2/P3 question about deleting data nobody can bring back, or about who gets access, goes to the owner before
+  any default (§8), helm-kit's D-T-0226 and the owner's decision on these three sentences, D-T-0321. Minor bump.
 
 Every later version is this project's own: add a line here, and name the decision that approved it.
