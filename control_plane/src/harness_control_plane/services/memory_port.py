@@ -148,14 +148,37 @@ class ThreadModel(BaseModel):
 class ThreadAuthor(ThreadModel):
     kind: Literal["owner", "session"]
     label: str
+    agent: bool  # an agent wrote the words, as harness tells it; the label is only a name
+
+
+class PickedOption(ThreadModel):
+    letter: str
+    text: str
 
 
 class ThreadEntry(ThreadModel):
+    """One entry; the fields after `text` are null where its kind has none."""
+
     id: str
     at: str
     author: ThreadAuthor
     entry_kind: str
     text: str
+    picked: PickedOption | None
+    decision: str | None
+    verdict: str | None
+    before: str | None
+    after: str | None
+
+
+class Turn(ThreadModel):
+    """Whose turn a record is, as harness works it out: `record` is the one it follows from, `entry` the line that passed it, and
+    `problem` why it is not certain. `nobody` with a problem is "cannot tell", never "settled"."""
+
+    whose: Literal["owner", "agent", "nobody"]
+    record: str
+    entry: str | None
+    problem: str | None
 
 
 class ThreadPage(ThreadModel):
@@ -164,11 +187,19 @@ class ThreadPage(ThreadModel):
     total: int
     entries: list[ThreadEntry]
     older: str | None
+    turn: Turn
+
+
+class TurnsRefused(Exception):
+    """harness would not say who waits; its message is harness's own sentence, which the screen shows."""
 
 
 @runtime_checkable
 class ThreadReader(Protocol):
     async def page(self, record_id: str, before: str | None) -> ThreadPage: ...
+
+    async def turns(self, index: MemoryIndex) -> dict[str, Turn]:
+        """TurnsRefused when harness refuses to answer for the whole memory."""
 
 
 @runtime_checkable

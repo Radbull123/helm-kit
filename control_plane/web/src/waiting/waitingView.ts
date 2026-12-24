@@ -83,7 +83,7 @@ export function chipsOf(chosen: WaitingChosen, facets: FacetItems<WaitingFacet, 
 }
 
 function namedRowOf(items: readonly WaitingEntry[], open: string): number {
-  return open === '' ? -1 : items.findIndex((entry) => entry.record.id === open || (entry.verdict && entry.bound.id === open));
+  return open === '' ? -1 : items.findIndex((entry) => entry.record.id === open || (entry.verdict && entry.bound?.id === open));
 }
 
 /** Whether the address names a listed row, so a narrow window may hide the list for its pane. */
@@ -113,8 +113,8 @@ export function stepsOf(items: readonly WaitingEntry[], position: number): Waiti
 
 const NO_PLACE = '';  // an item kept open after it left the list has no place in it
 
-/** The opened item and its neighbours as the address names them; once a reply was sent from an item, that item's, and when
- * a re-read has dropped it from the list it stays shown, with the first row next. */
+/** The opened item and its neighbours as the address names them; once the owner typed in an item or sent from it, that item's, and
+ * when the list no longer holds it, it stays shown, with the first row next. */
 export function shownSteps(items: readonly WaitingEntry[], open: string, kept: WaitingEntry | null): WaitingSteps | null {
   if (kept === null) {
     const opened = openedOf(items, open);
@@ -147,12 +147,12 @@ export function optionsOf(entry: WaitingEntry): SourcedText | null {
 
 /** What an answer or a verdict approves: the bound record's own section, as the server names it. */
 export function approvedOf(entry: WaitingEntry): SourcedText | null {
-  const bound = [entry.record, entry.escalation, entry.held_answer].find((candidate) => candidate?.id === entry.bound.id);
-  return sectionIn(bound, entry.bound_section);
+  const bound = [entry.record, entry.escalation, entry.held_answer].find((candidate) => candidate !== null && candidate?.id === entry.bound?.id);
+  return sectionIn(bound, entry.bound_section ?? undefined);
 }
 
 /** A lead's held answer, unless the reply binds to it, when the approved text already shows it. */
 export function heldOf(entry: WaitingEntry): SourcedText | null {
   const held = entry.held_answer;
-  return held === null || held.id === entry.bound.id ? null : sectionIn(held, DECISION_SECTION);
+  return held === null || held.id === entry.bound?.id ? null : sectionIn(held, DECISION_SECTION);
 }

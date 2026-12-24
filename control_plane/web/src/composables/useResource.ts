@@ -11,6 +11,11 @@ export interface ResourceState<Value> {
   readonly problem: ComputedRef<ApiProblem | undefined>;
 }
 
+/** What a count may be made of: nothing once the last read was refused, though the value before it stays on screen. */
+export function countable<Value>({ value, problem }: ResourceState<Value>): Value | undefined {
+  return problem.value?.kind === 'refused' ? undefined : value.value;
+}
+
 /** Vue Query learns of a failure only from a rejection, so a problem is thrown. */
 export async function readOrThrow<Value>(call: Promise<ReplyOutcome<Value>>): Promise<Value> {
   const result = await settle(call);

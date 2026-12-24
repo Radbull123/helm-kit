@@ -14,9 +14,9 @@ WAITING = [
     ("escalation", "Q-billing-9001", "E-9001", None, "E-9001", RECOMMENDATION, False),
     ("escalation", "E-9003", None, None, "E-9003", RECOMMENDATION, False),
     ("escalation", "Q-billing-9011", "E-9004", None, "E-9004", RECOMMENDATION, False),
-    ("held-default", "Q-billing-9002", None, "D-L-9001", "D-L-9001", DECISION, True),
-    ("lead-answer", "Q-shipping-9003", None, "D-L-9002", "Q-shipping-9003", OWN, False),
-    ("owner-question", "Q-billing-9003", None, None, "Q-billing-9003", OWN, False),
+    ("held-default", "Q-billing-9002", None, "D-T-9001", "D-T-9001", DECISION, True),
+    ("lead-answer", "Q-shipping-9003", None, "D-T-9002", "Q-shipping-9003", OWN, False),
+    ("owner-question", "Q-billing-9003", None, None, None, None, False),  # held for a decision memory lacks, so no reply is offered
     ("owner-question", "Q-billing-9005", None, None, "Q-billing-9005", OWN, False),
     ("owner-question", "Q-shipping-9001", None, None, "Q-shipping-9001", OWN, False),
     ("owner-question", "Q-billing-9006", None, None, "Q-billing-9006", OWN, False),
@@ -26,10 +26,10 @@ WAITING = [
     ("owner-question", "Q-billing-9010", None, None, "Q-billing-9010", OWN, False),
     ("owner-question", "Q-helm-9002", None, None, "Q-helm-9002", OWN, False),
     ("helm-question", "Q-helm-9001", None, None, "Q-helm-9001", OWN, False),
-    ("decision", "D-L-9003", None, None, "D-L-9003", DECISION, True),
+    ("decision", "D-T-9003", None, None, "D-T-9003", DECISION, True),
 ]
 WAITS_SINCE = {"Q-billing-9001": "2026-03-03T09:00:00Z",  # E-9001's, not the question's own 2026-03-01
-               "Q-billing-9005": "2026-03-05T10:00:00Z", "D-L-9003": "2026-03-12T09:00:00Z", "Q-shipping-9002": None}
+               "Q-billing-9005": "2026-03-05T10:00:00Z", "D-T-9003": "2026-03-12T09:00:00Z", "Q-shipping-9002": None}
 
 
 def items_of(reply) -> list[dict]:
@@ -42,7 +42,7 @@ def id_of(record: dict | None) -> str | None:
 
 def entry_row(entry: dict) -> tuple:
     return (entry["reason"], entry["record"]["id"], id_of(entry["escalation"]), id_of(entry["held_answer"]),
-            entry["bound"]["id"], entry["bound_section"], entry["verdict"])
+            id_of(entry["bound"]), entry["bound_section"], entry["verdict"])
 
 
 def by_record(rows: list[tuple]) -> list[tuple]:
@@ -71,9 +71,9 @@ PROBLEM_MEDIA_TYPE = "application/problem+json"
 # The shown records' order with no sort: P0, P1, P2, P3, then none (P7 and no priority), each oldest wait first, undated last of its own group.
 PRIORITY_ORDER = ["Q-billing-9002", "Q-billing-9001", "Q-billing-9005", "Q-shipping-9003", "Q-shipping-9001", "Q-billing-909",
                   "Q-billing-9010", "Q-shipping-9002", "Q-billing-9003", "E-9003", "Q-billing-9011", "Q-billing-9006", "Q-helm-9001",
-                  "Q-helm-9002", "Q-billing-9008", "D-L-9003"]
+                  "Q-helm-9002", "Q-billing-9008", "D-T-9003"]
 NO_PRIORITY = ["Q-billing-9003", "E-9003", "Q-billing-9011", "Q-billing-9006", "Q-helm-9001", "Q-helm-9002", "Q-billing-9008",
-               "D-L-9003"]
+               "D-T-9003"]
 
 
 def record_ids(reply) -> list[str]:
@@ -81,7 +81,7 @@ def record_ids(reply) -> list[str]:
 
 
 FILTERED = [
-    pytest.param({"reason": ["lead-answer", "decision"] * 5}, ["Q-shipping-9003", "D-L-9003"], id="two reasons, named ten times: the most"),
+    pytest.param({"reason": ["lead-answer", "decision"] * 5}, ["Q-shipping-9003", "D-T-9003"], id="two reasons, named ten times: the most"),
     pytest.param({"module": "shipping"}, ["Q-shipping-9003", "Q-shipping-9001", "Q-shipping-9002", "E-9003"],
                  id="a module, the shown record's and not its escalation's"),
     pytest.param({"priority": "none"}, NO_PRIORITY, id="none, which P7 and no priority fall in"),

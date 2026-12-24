@@ -28,7 +28,6 @@ TURN_RESPONSES = problem_responses((*POST_REFUSALS, HTTP_404_NOT_FOUND, HTTP_409
 
 def chat_router(gates: GateDependencies) -> APIRouter:
     ChatDep = Annotated[ChatService, Depends(gates.chat_service)]
-    TurnRequestDep = Annotated[OwnerRequest, Depends(gates.chat_write_gate)]
     OwnerRequestDep = Annotated[OwnerRequest, Depends(gates.write_gate)]
     LoginDep = Annotated[OwnerSession, Depends(gates.owner_target_gate)]
     OwnerGateDep = Annotated[OwnerGate, Depends(gates.require_owner_gate)]
@@ -62,7 +61,7 @@ def chat_router(gates: GateDependencies) -> APIRouter:
         return chat_reply(await chat.finish(request.url.path, record_id, owner.session))
 
     @router.post(f"{CHAT}/{{record_id}}/turns", response_model=ChatTurnReply, responses=TURN_RESPONSES, openapi_extra=form_body(CHAT_FORM))
-    async def send_turn(request: Request, record_id: str, owner: TurnRequestDep, owner_gate: OwnerGateDep, chat: ChatDep) -> Response:
+    async def send_turn(request: Request, record_id: str, owner: OwnerRequestDep, owner_gate: OwnerGateDep, chat: ChatDep) -> Response:
         """One turn, handed to the chat's session, then written into the record's newest conversation in memory; a refusal writes nothing."""
         form = await owner_gate.parsed(request, chat_form, owner.fields)
         reply = await chat.turn(request.url.path, record_id, form, owner.session)

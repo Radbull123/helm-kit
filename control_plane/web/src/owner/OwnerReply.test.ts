@@ -4,9 +4,10 @@ import { computed } from 'vue';
 import type { Router } from 'vue-router';
 import type { CliResult, PreviewReply, ReplyTargetReply } from '../api/owner';
 import { problemSentence } from '../api/problems';
-import type { OwnerDecidesReply, RecordReply, ThreadPage, WaitingEntry } from '../api/resources';
+import type { OwnerDecidesReply, RecordReply, WaitingEntry } from '../api/resources';
 import Pill from '../components/Pill.vue';
 import { FRAME_PROBLEM_SENTENCE } from '../frameProblem';
+import { threadPage } from '../history/threadFixtures';
 import { RECORD_COLLECTIONS, WAITING_PATH } from '../paths';
 import { relatedRecord, reply } from '../record/replyFixtures';
 import RecordScreen from '../screens/RecordScreen.vue';
@@ -63,7 +64,7 @@ const WAITING_READ = 'GET /api/waiting';
 const SETTINGS_READ = 'GET /api/settings';
 const DECIDES_READ = 'GET /api/waiting/decides/{record_id}';
 const THREAD_READ = 'GET /api/records/{record_id}/thread';
-const NO_THREAD = ok({ total: 0, entries: [], older: null } satisfies ThreadPage);
+const NO_THREAD = ok(threadPage());
 const OWNER_DECIDES = ok({ decides: true } satisfies OwnerDecidesReply);
 const NOTHING_TO_DECIDE = ok({ decides: false } satisfies OwnerDecidesReply);
 const NARROW_HIDDEN = 'max-wide:hidden';
@@ -834,5 +835,5 @@ test.each<[string, WaitingEntry, ScriptedReply, string, string, readonly string[
   await queryClient.invalidateQueries();
 
   await vi.waitFor(() => expect(page.get(PICK_BLOCK).text()).toContain(decided));
-  expect([page.findAll(`${PICK_BLOCK} li`).map((row) => row.text()), page.findAll('textarea').map((box) => box.element.value)]).toEqual([options, words]);
+  expect([page.findAll(`${PICK_BLOCK} li`).map((row) => row.text()), page.findAll<HTMLTextAreaElement>('textarea[name="words"]').map((box) => box.element.value)]).toEqual([options, words]);
 });

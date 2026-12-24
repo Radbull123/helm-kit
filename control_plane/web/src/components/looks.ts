@@ -37,6 +37,8 @@ export const PILL_LOOKS: Readonly<Record<string, string>> = {
   partial: 'bg-t-amber text-s-amber',
   requested: 'bg-t-amber text-s-amber',
   'waiting for you': 'bg-t-amber text-s-amber',
+  'waits for you': 'bg-t-amber text-s-amber before:bg-current',
+  'waits for the agent': 'bg-t-blue text-ink',
   superseded: 'bg-raised text-faint line-through',
   revoked: 'bg-raised text-faint line-through',
   retired: 'bg-raised text-faint line-through',

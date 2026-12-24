@@ -68,6 +68,7 @@ const opened = computed(() => {
       <h1 :class="TITLE_LOOK"><RecordText :text="shownTitle(reply)" :named="reply" :linking="linking" /></h1>
       <div :class="ROW_LOOK">
         <Pri v-if="priority" :priority="priority" />
+        <slot name="turn" />
         <slot name="state"><RecordState :summary="reply" /></slot>
         <Label v-for="(label, position) in labelsOf(reply)" :key="position" :text="label.text" :hue="label.hue" />
         <span v-if="created">created {{ created }}</span>
@@ -112,6 +113,7 @@ const opened = computed(() => {
           </DataTable>
         </template>
       </details>
+      <slot name="history" />
     </div>
     <aside :class="['rounded-xl border border-line bg-card p-4', stacked ? '' : 'sticky top-[62px] max-wide:static']">
       <Facts :rows="factsOf(reply)">

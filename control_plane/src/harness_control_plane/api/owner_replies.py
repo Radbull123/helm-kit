@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from harness_control_plane.api.replies import WaitingReason
+from harness_control_plane.api.replies import ReplyReason
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.chat_port import ChatStatus, Conversation
 from harness_control_plane.services.memory_port import Kind
@@ -17,7 +17,7 @@ from harness_control_plane.services.owner_port import CliResult
 OwnerState = Literal["locked", "unlocked"]
 OpenQuestion = Literal["open-question"]
 # The waiting rule's reasons, then an open question it does not list; kept as two literals so the API document stays as it was.
-ReplyType = WaitingReason | OpenQuestion
+ReplyType = ReplyReason | OpenQuestion
 OPEN_QUESTION: OpenQuestion = "open-question"
 
 

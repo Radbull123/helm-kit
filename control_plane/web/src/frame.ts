@@ -1,5 +1,5 @@
 // What the frame draws from the memory reply: the top bar's links and the foot's lines.
-import type { MemoryReply } from './api/resources';
+import type { MemoryReply, WaitingReply } from './api/resources';
 import { withLabel } from './lists/listAddress';
 import { boardPath, DECISIONS_PATH, DESIGN_PATH, DIGEST_PATH, QUESTIONS_PATH, WAITING_PATH } from './paths';
 
@@ -24,14 +24,14 @@ export function boardNav(module: string): string {
   return `board:${module}`;
 }
 
-// The waiting link carries how many records wait for the owner, once that is known; links between the four list screens keep the label.
-export function navigationFor(memory: MemoryReply | undefined, waitingCount?: number, keptLabel = ''): readonly NavItem[] {
+// The waiting link carries how many records wait for the owner or cannot be read, once that is known; links between the four list screens keep the label.
+export function navigationFor(memory: MemoryReply | undefined, waiting?: WaitingReply, keptLabel = ''): readonly NavItem[] {
   const boards = (memory?.modules ?? []).map((module) => ({ key: boardNav(module), to: withLabel(boardPath(module), keptLabel), label: `${capitalised(module)} board` }));
   return [
     ...boards,
     { key: QUESTIONS_NAV, to: withLabel(QUESTIONS_PATH, keptLabel), label: 'Questions' },
     { key: DECISIONS_NAV, to: withLabel(DECISIONS_PATH, keptLabel), label: 'Decisions' },
-    { key: WAITING_NAV, to: withLabel(WAITING_PATH, keptLabel), label: 'Waiting for you', count: waitingCount },
+    { key: WAITING_NAV, to: withLabel(WAITING_PATH, keptLabel), label: 'Waiting for you', count: waiting && waiting.items.length + waiting.unread.length },
     { key: DIGEST_NAV, to: DIGEST_PATH, label: 'Digest' },
     { key: DESIGN_NAV, to: DESIGN_PATH, label: 'Design book' },
   ];
