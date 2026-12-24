@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, get_args
 
 from pydantic import BaseModel
 
@@ -172,11 +172,8 @@ from harness_core.records.knowledge import (
     row_claim_numbers,
 )
 from harness_core.records.models import (
-    ACTION_STATUSES,
     AUTHORIZATION_KIND,
-    CATEGORIES,
     DEFAULT_PROVENANCE,
-    EVIDENCE_RESULTS,
     HELD_STATUS,
     HELD_UNTIL_FIELD,
     LEAD_ANSWER_FIELD,
@@ -186,17 +183,20 @@ from harness_core.records.models import (
     OPEN_QUESTION_STATUSES,
     OWNER_ONLY_TAG,
     PANE_RECORDER,
-    PRIORITIES,
-    PROVENANCES,
-    QUESTION_DESTINATIONS,
-    QUESTION_KINDS,
-    SCOPES,
     SETTLED_ACTION_STATUSES,
     TASTE_TAG,
+    ActionStatus,
+    Category,
     CommitDetails,
+    EvidenceResult,
     LabelledOption,
     OwnerChannel,
+    Priority,
+    Provenance,
+    QuestionDestination,
+    QuestionKind,
     RecordWrite,
+    Scope,
     owner_channel,
 )
 from harness_core.records.repository import (
@@ -1110,7 +1110,7 @@ def refuse_or_fold_bottom_line(args: argparse.Namespace) -> None:
 def require_category(category: str | None, record_kind: str) -> str:
     """Only migrated records may lack a category (STANDARD §15); a new one names it."""
     if not category:
-        raise refuse(f"a new {record_kind} needs --category, one of {', '.join(CATEGORIES)}")
+        raise refuse(f"a new {record_kind} needs --category, one of {', '.join(get_args(Category))}")
     return category
 
 
@@ -1500,7 +1500,7 @@ def refuse_precedent_ok_without_why(tags: list[str], why: str | None) -> None:
 
 def build_question(memory: Memory, module: str, args: argparse.Namespace) -> RecordWrite:
     if not args.priority:
-        raise refuse(f"a new question needs --priority, one of {', '.join(PRIORITIES)}")
+        raise refuse(f"a new question needs --priority, one of {', '.join(get_args(Priority))}")
     refuse_precedent_ok_without_why(comma_list(args.tags), args.why)
     refuse_unknown_maybe_answered(memory, module, [], comma_list(args.tags))
     links = feature_links(memory, module, args.blocks, args.feature)
@@ -4314,7 +4314,7 @@ def corrected_category(old: RecordFile, form: str, args: argparse.Namespace) -> 
         raise refuse(f"{decision_id} already has category {old_category}; a verdict is not a recategorisation: drop --category, or use harness recategorise {decision_id} --category {args.category}")
     category = old_category or args.category
     if not category:
-        raise refuse(f"{decision_id} has no category, so the new D-T needs one: {form} --category <c> (one of {', '.join(CATEGORIES)})")
+        raise refuse(f"{decision_id} has no category, so the new D-T needs one: {form} --category <c> (one of {', '.join(get_args(Category))})")
     return category
 
 
@@ -6791,7 +6791,7 @@ def build_parser() -> argparse.ArgumentParser:
     why_option.add_argument("--why", help="1-2 sentences: why this record, and in what scope; stored as `why` and used as the memory commit message body")
     record_options = argparse.ArgumentParser(add_help=False, parents=[why_option])
     record_options.add_argument("--source", help="where it came from: chat and date, meeting timestamp, file, PR")
-    record_options.add_argument("--provenance", choices=PROVENANCES)
+    record_options.add_argument("--provenance", choices=get_args(Provenance))
     record_options.add_argument("--meeting", help=f"optional: the meeting moment this record comes from, {MEETING_FORMAT}")
     bottom_line_option = argparse.ArgumentParser(add_help=False)
     bottom_line_option.add_argument("--bottom-line", help=BOTTOM_LINE_HELP)
@@ -6813,14 +6813,14 @@ def build_parser() -> argparse.ArgumentParser:
     decide_cmd.add_argument("modules", help="module, or comma-separated modules")
     decide_cmd.add_argument("--statement", required=True, help="the Decision section, 1-2 sentences")
     decide_cmd.add_argument("--decided-by", required=True, help=DECIDED_BY_HELP)
-    decide_cmd.add_argument("--category", help=f"required: one of {', '.join(CATEGORIES)}")
+    decide_cmd.add_argument("--category", help=f"required: one of {', '.join(get_args(Category))}")
     decide_cmd.add_argument("--title")
     decide_cmd.add_argument("--question", help="the Q-… id this decision answers, or the E-… id of its open escalation")
     decide_cmd.add_argument("--context")
     decide_cmd.add_argument("--rationale", help="the Why section")
     decide_cmd.add_argument("--differences", help="the Differences from precedents section")
     decide_cmd.add_argument("--consequence", action="append", default=[], help="repeatable")
-    decide_cmd.add_argument("--scope", help=f"one of {', '.join(SCOPES)}; default module, or cross-module for several modules")
+    decide_cmd.add_argument("--scope", help=f"one of {', '.join(get_args(Scope))}; default module, or cross-module for several modules")
     decide_cmd.add_argument("--tags", help="comma-separated; zone:<slug> marks a forbidden zone")
     decide_cmd.add_argument("--precedents", help="comma-separated decision ids")
     decide_cmd.add_argument("--criteria", help="precedent_same_scope=true,no_material_difference=true,outside_forbidden_zones=true,precedent_active=true")
@@ -6830,7 +6830,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     recategorise_cmd = commands.add_parser("recategorise", parents=[why_option, bottom_line_option], help="set a decision's category: a new decision by the same author, same text, superseding the old one")
     recategorise_cmd.add_argument("decision", help="the D-… whose category changes")
-    recategorise_cmd.add_argument("--category", required=True, help=f"the new category: one of {', '.join(CATEGORIES)}")
+    recategorise_cmd.add_argument("--category", required=True, help=f"the new category: one of {', '.join(get_args(Category))}")
     recategorise_cmd.add_argument(
         "--approved-by",
         help=f"required for a D-T or D-P, and for a move into or out of security: the owner's active D-T tagged {AUTHORISES_RECATEGORISE_TAG} and {TARGET_TAG_PREFIX}<this decision>; "
@@ -6846,11 +6846,11 @@ def build_parser() -> argparse.ArgumentParser:
         "new text or title needs --reword, an answered question --reopen",
     )
     ask_cmd.add_argument("--question", required=True)
-    ask_cmd.add_argument("--priority", choices=PRIORITIES, help="required for a new question")
-    ask_cmd.add_argument("--category", help=f"required for a new question: one of {', '.join(CATEGORIES)}")
-    ask_cmd.add_argument("--to", choices=QUESTION_DESTINATIONS, help="default architecture")
-    ask_cmd.add_argument("--kind", choices=QUESTION_KINDS, help=f"default decision; {AUTHORIZATION_KIND} (permission for an external action, a live cutover) is never answered from the owner's precedent")
-    ask_cmd.add_argument("--scope", help=f"one of {', '.join(SCOPES)}; default module")
+    ask_cmd.add_argument("--priority", choices=get_args(Priority), help="required for a new question")
+    ask_cmd.add_argument("--category", help=f"required for a new question: one of {', '.join(get_args(Category))}")
+    ask_cmd.add_argument("--to", choices=get_args(QuestionDestination), help="default architecture")
+    ask_cmd.add_argument("--kind", choices=get_args(QuestionKind), help=f"default decision; {AUTHORIZATION_KIND} (permission for an external action, a live cutover) is never answered from the owner's precedent")
+    ask_cmd.add_argument("--scope", help=f"one of {', '.join(get_args(Scope))}; default module")
     ask_cmd.add_argument("--tags", help=f"comma-separated; zone:<slug> marks a forbidden zone; {OWNER_ONLY_TAG} (a STANDARD, settings.json or CLAUDE.md change, a live cutover) marks a subject the owner settles and holds a default; {TASTE_TAG} keeps the question for the owner; {PRECEDENT_OK_TAG} (with --why) marks a question that only cites such a subject")
     ask_cmd.add_argument("--title")
     ask_cmd.add_argument("--blocks", help="comma-separated features or iterations this question blocks (blocking: true)")
@@ -6902,7 +6902,7 @@ def build_parser() -> argparse.ArgumentParser:
     act_cmd.add_argument("--id", help="the action this record is the outcome of")
     act_cmd.add_argument("--kind")
     act_cmd.add_argument("--target")
-    act_cmd.add_argument("--status", choices=ACTION_STATUSES, required=True)
+    act_cmd.add_argument("--status", choices=get_args(ActionStatus), required=True)
     act_cmd.add_argument("--receipt")
 
     evidence_cmd = commands.add_parser("evidence", parents=[record_options, bottom_line_option], help="write modules/<m>/evidence/EV-….md and set artifact_rev on matching items")
@@ -6910,7 +6910,7 @@ def build_parser() -> argparse.ArgumentParser:
     evidence_cmd.add_argument("--criterion", required=True)
     evidence_cmd.add_argument("--checker", required=True)
     evidence_cmd.add_argument("--artifact-rev", required=True)
-    evidence_cmd.add_argument("--result", choices=EVIDENCE_RESULTS, required=True)
+    evidence_cmd.add_argument("--result", choices=get_args(EvidenceResult), required=True)
     evidence_cmd.add_argument("--ref")
     evidence_cmd.add_argument("--feature", help="comma-separated feature ids")
 
@@ -6993,7 +6993,7 @@ def build_parser() -> argparse.ArgumentParser:
     verdict_cmd.add_argument("decision", help="the pending-review D-… a digest lists with an empty Verdict cell")
     verdict_cmd.add_argument("words", nargs="+", metavar="verdict", help=f"{VERDICT_FORMS}; the text of no or clarify becomes the owner's new D-T, and --bottom-line is required for it; ok writes no new decision and refuses --bottom-line")
     verdict_cmd.add_argument("--source", required=True, help="where the owner gave the verdict: chat and date; it reaches the new D-T and the commit")
-    verdict_cmd.add_argument("--category", choices=CATEGORIES, help="no or clarify on a decision without a category only: the new D-T's category")
+    verdict_cmd.add_argument("--category", choices=get_args(Category), help="no or clarify on a decision without a category only: the new D-T's category")
     verdict_cmd.add_argument("--revisit-when", help="no or clarify on a risk-accepted decision without revisit_when only: the new D-T's revisit_when")
 
     owner_cmd = commands.add_parser("owner", help="the owner's own answer, verdict, chat turn, status change or comment from the control plane; refused without HARNESS_OWNER_PROOF made with the key")

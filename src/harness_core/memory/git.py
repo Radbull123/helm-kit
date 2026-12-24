@@ -21,7 +21,7 @@ from harness_core.memory.commit_message import (
 )
 from harness_core.memory.models import GitFailure, GitNotFound, GitTimeout, PaneCommit
 from harness_core.project import HARNESS_ROOT, OWNER_VARIABLES
-from harness_core.text import comma_list
+from harness_core.text import comma_list, universal_newlines
 
 GIT_TIMEOUT_SECONDS = 30.0
 GIT_TIMEOUT_ENV = "HARNESS_GIT_TIMEOUT_SECONDS"
@@ -89,7 +89,7 @@ def agent_author_environment(repo_root: Path | None = None) -> dict[str, str]:
 def run_git(repo_dir: Path, *arguments: str, stdin_text: str | None = None, environment: dict[str, str] | None = None) -> str:
     """git's reply as text, every line end read as a file on disk is."""
     reply = run_git_bytes(repo_dir, *arguments, stdin=None if stdin_text is None else stdin_text.encode(), environment=environment)
-    return reply.decode().replace("\r\n", "\n").replace("\r", "\n")
+    return universal_newlines(reply.decode())
 
 
 def run_git_bytes(repo_dir: Path, *arguments: str, stdin: bytes | None = None, environment: dict[str, str] | None = None) -> bytes:
@@ -133,7 +133,7 @@ def text_in_head(repo_root: Path, path: Path) -> str:
 def committed_text(repo_root: Path, path: Path) -> str | None:
     """`path` as `HEAD` holds it, or None when `HEAD` has no such file."""
     try:
-        return run_git(repo_root, "show", f"HEAD:{path.resolve().relative_to(repo_root)}")
+        return text_in_head(repo_root, path)
     except GitTimeout:
         raise
     except GitFailure:
