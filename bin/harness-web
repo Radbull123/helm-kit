@@ -28,6 +28,8 @@ HELM_STATE="$(printf '%s\n' "$folders" | sed -n 3p)"
 profile="$(printf '%s\n' "$folders" | sed -n 4p)"
 [ -d "$HELM_MEMORY" ] || { echo "harness web: no memory folder at $HELM_MEMORY; restore the memory there, or set memory_dir in $HELM_PROJECT/.harness/project.json to its folder" >&2; exit 1; }
 HELM_USER="$(id -u):$(id -g)"
+# Taken here: inside the worker's command it delays the worker's start, and a harness web that ends at once can leave it running.
+user_name="$(id -un || true)"
 HELM_WEB_PORT="${HELM_WEB_PORT:-18766}"
 HELM_API_PORT="${HELM_API_PORT:-18767}"
 # The identity git on this host would commit to the memory with, its global and includeIf rules applied.
@@ -42,7 +44,7 @@ case "$*" in
   '') mkdir -p "$HELM_STATE"   # the owner's, made before compose mounts it; an argument refused below writes nothing
       # Only these variables reach the worker: no key, token or cloud flag can take the owner's login's place. Claude Code finds
       # that login in the macOS keychain only with USER. CLAUDE_CONFIG_DIR is left out, never empty, for the default profile.
-      env -i PATH="$PATH" HOME="$HOME" USER="$(id -un)" LANG="${LANG:-C.UTF-8}" ${profile:+CLAUDE_CONFIG_DIR="$profile"} \
+      env -i PATH="$PATH" HOME="$HOME" USER="$user_name" LANG="${LANG:-C.UTF-8}" ${profile:+CLAUDE_CONFIG_DIR="$profile"} \
         "$python" -I -m harness_control_plane.chat.worker "$HELM_STATE" &
       worker=$!
       # A worker that already exited (it refused to start) may have left its pid to another of the owner's processes.
