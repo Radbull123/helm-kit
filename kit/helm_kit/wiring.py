@@ -26,6 +26,7 @@ from helm_kit.claude_settings import (
     ClaudeSettings,
     HookEntries,
     JsonObject,
+    RuleList,
     SettingsFileError,
 )
 from helm_kit.exclude_file import exclude_pattern, remove_block, write_block
@@ -104,7 +105,7 @@ def _runs_gate(group: object) -> bool:
 
 class DesiredWiring(BaseModel):
     """What one release wants in the project's settings file: the hook entries, the plugin entries, the top-level
-    values and the permission ask rules. The auto-compact unit is in both the hook entries and the values, or in
+    values and the permission rules. The auto-compact unit is in both the hook entries and the values, or in
     neither."""
 
     model_config = ConfigDict(frozen=True)
@@ -113,7 +114,7 @@ class DesiredWiring(BaseModel):
     marketplaces: JsonObject
     plugins: JsonObject
     values: JsonObject
-    ask_rules: list[str]
+    rules: dict[RuleList, list[str]]
 
 
 @dataclass(frozen=True)
@@ -153,7 +154,10 @@ class ProjectWiring:
             marketplaces={MARKETPLACE_NAME: marketplace_entry()},
             plugins={plugin_id: True for plugin_id in PLUGIN_IDS},
             values=values,
-            ask_rules=[*tree.wiring_template.ask_rules],
+            rules={
+                RuleList.ASK: [*tree.wiring_template.ask_rules],
+                RuleList.DENY: [*tree.wiring_template.deny_rules],
+            },
         )
 
     def rules_stand(self, record: InstallRecord) -> bool:
@@ -269,13 +273,14 @@ class ProjectWiring:
             settings.remove_hooks(record.kit_hooks)
             settings.remove_plugins(record.kit_plugins)
             settings.remove_values(record.kit_values)
-            settings.remove_ask_rules(record.kit_ask_rules)
+            for rule_list, kit_rules in record.kit_rules.items():
+                settings.remove_rules(rule_list, kit_rules)
             if record.created_settings_file and not settings.document:
                 self.settings_path.unlink()
             else:
                 settings.save()
         # Saved right after the settings write: a rerun on the old record would remove the owner's equal copies too.
-        record.keep_kit_entries(settings_hooks=None, settings_plugins=None, settings_values=None, settings_ask_rules=None)
+        record.keep_kit_entries(settings_hooks=None, settings_plugins=None, settings_values=None, settings_rules=None)
         record.created_settings_file = False
         # An install that failed early has no record on disk, and its undo must not try to create one.
         if record.path.is_file():
@@ -440,12 +445,13 @@ class ProjectWiring:
         settings.remove_hooks(record.kit_hooks)
         settings.remove_plugins(record.kit_plugins)
         settings.remove_values(record.kit_values)
-        settings.remove_ask_rules(record.kit_ask_rules)
+        for rule_list, kit_rules in record.kit_rules.items():
+            settings.remove_rules(rule_list, kit_rules)
         self.make_folder(self.settings_path.parent, record)
         added_hooks = settings.add_hooks(desired.hook_entries)
         added_plugins = settings.add_plugins(desired.marketplaces, desired.plugins)
         added_values = settings.add_values(desired.values)
-        added_ask_rules = settings.add_ask_rules(desired.ask_rules)
+        added_rules = {rule_list: settings.add_rules(rule_list, rules) for rule_list, rules in desired.rules.items()}
         record.created_settings_file = record.created_settings_file or not settings.existed
         record.settings_file = self.settings_file
         settings.save()
@@ -454,7 +460,7 @@ class ProjectWiring:
             settings_hooks=added_hooks,
             settings_plugins=added_plugins,
             settings_values=added_values,
-            settings_ask_rules=added_ask_rules,
+            settings_rules=added_rules,
         )
 
     def _shipped_rules(self) -> str | None:

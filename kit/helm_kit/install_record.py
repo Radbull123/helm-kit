@@ -20,10 +20,11 @@ from helm_kit.claude_settings import (
     KIT_VALUE_KEYS,
     HookEntries,
     JsonObject,
-    KitAskRules,
     KitHooks,
     KitPlugins,
+    KitRules,
     KitValues,
+    RuleList,
 )
 from helm_kit.plugin import ENABLED_PLUGINS_KEY, KNOWN_MARKETPLACES_KEY
 from helm_kit.project_layout import INSTALL_RECORD_PATH, LOCAL_SETTINGS_PATH, SETTINGS_PATH_BY_SCOPE
@@ -88,8 +89,9 @@ class InstallRecord(BaseModel):
     plugin_entries: dict[str, JsonObject] = Field(default_factory=empty_plugin_entries)
     # The top-level settings keys the kit wrote, each with its value: the auto-compact window and the precompute switch.
     settings_values: JsonObject = Field(default_factory=dict)
-    # The permission rules the kit added to `permissions.ask`; one the owner already had is not among them.
+    # The permission rules the kit added to `permissions.ask` and `.deny`; one the owner already had is not among them.
     ask_rules: list[str] = Field(default_factory=list)
+    deny_rules: list[str] = Field(default_factory=list)
     # What the kit wrote into RULES_FILE_PATH; None while the installed release ships no such file.
     rules_text: str | None = None
     created_settings_keys: list[str] = Field(default_factory=list)
@@ -164,25 +166,31 @@ class InstallRecord(BaseModel):
         return KitValues(values=self.settings_values)
 
     @property
-    def kit_ask_rules(self) -> KitAskRules:
-        return KitAskRules(rules=self.ask_rules, created_keys=self.created_settings_keys)
+    def kit_rules(self) -> dict[RuleList, KitRules]:
+        recorded = {RuleList.ASK: self.ask_rules, RuleList.DENY: self.deny_rules}
+        return {
+            rule_list: KitRules(rules=rules, created_keys=self.created_settings_keys)
+            for rule_list, rules in recorded.items()
+        }
 
     def keep_kit_entries(
         self,
         settings_hooks: KitHooks | None,
         settings_plugins: KitPlugins | None,
         settings_values: KitValues | None,
-        settings_ask_rules: KitAskRules | None,
+        settings_rules: dict[RuleList, KitRules] | None,
     ) -> None:
         """What the kit now holds in the settings file; None for any kind means it holds none of that kind."""
         hooks = settings_hooks if settings_hooks is not None else KitHooks()
         plugins = settings_plugins if settings_plugins is not None else KitPlugins()
         values = settings_values if settings_values is not None else KitValues()
-        kit_ask_rules = settings_ask_rules if settings_ask_rules is not None else KitAskRules()
+        rules = settings_rules or {}
         self.settings_values = values.values
-        self.ask_rules = kit_ask_rules.rules
+        self.ask_rules = rules.get(RuleList.ASK, KitRules()).rules
+        self.deny_rules = rules.get(RuleList.DENY, KitRules()).rules
         self.settings_entries = {HOOKS_KEY: hooks.entries}
-        self.created_settings_keys = [*hooks.created_keys, *kit_ask_rules.created_keys]
+        rule_keys = [key for kit_rules in rules.values() for key in kit_rules.created_keys]
+        self.created_settings_keys = [*hooks.created_keys, *rule_keys]
         self.plugin_entries = {
             KNOWN_MARKETPLACES_KEY: plugins.marketplaces,
             ENABLED_PLUGINS_KEY: plugins.plugins,

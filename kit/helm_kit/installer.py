@@ -79,7 +79,7 @@ MEMORY_CREATED = "{folder}/ created"
 MEMORY_CREATED_WITH_MODULES = "{folder}/ created with modules {names}"
 MEMORY_KEPT = "{folder}/ kept as it was"
 STANDARD_AS_RELEASE = "STANDARD files as in {tag}"
-HOOKS_WRITTEN = "{groups} hook group(s), {rules} ask rule(s) and the Helm plugin in {settings}"
+HOOKS_WRITTEN = "{groups} hook group(s), {asks} ask rule(s), {denies} deny rule(s) and the Helm plugin in {settings}"
 RULES_WRITTEN = "Helm's rules written to {path}"
 AUTO_COMPACT_ON = (
     "; auto-compact is on: a session compacts itself at {point:,} tokens (window {window:,}) once its handoff exists, "
@@ -593,7 +593,10 @@ class Installer:
         project.wiring.reconcile(tree, project.record)
         hook_groups = sum(len(groups) for groups in project.record.kit_hooks.entries.values())
         line = HOOKS_WRITTEN.format(
-            groups=hook_groups, rules=len(project.record.ask_rules), settings=project.record.settings_file
+            groups=hook_groups,
+            asks=len(project.record.ask_rules),
+            denies=len(project.record.deny_rules),
+            settings=project.record.settings_file,
         )
         if project.record.rules_text is not None:
             line = FACT_JOINER.join((line, RULES_WRITTEN.format(path=RULES_FILE_PATH)))

@@ -41,9 +41,11 @@ CARRIES_UV_SETTINGS_FILE = (
 )
 AUTO_COMPACT_KEY = "auto_compact"
 ASK_RULES_KEY = "ask_rules"
+DENY_RULES_KEY = "deny_rules"
 TEMPLATE_SHAPE = (
     '{origin}: {release_path} must be one object with "{hooks_key}": event → list of objects, and optionally '
-    '"{unit_key}": an object holding "{hooks_key}": event → list of objects, and "{ask_rules_key}": a list of text'
+    '"{unit_key}": an object holding "{hooks_key}": event → list of objects, and "{ask_rules_key}" and '
+    '"{deny_rules_key}": lists of text'
 )
 
 
@@ -65,7 +67,7 @@ class AutoCompactWiring(BaseModel):
 
 class WiringTemplate(BaseModel):
     """Hook entries, the optional auto-compact unit, and the permission rules under which a command waits for the
-    owner; the project file alone tells the harness where the memory is.
+    owner or is refused; the project file alone tells the harness where the memory is.
 
     A release cut before the unit or the rules has none, and wires none. The hooks are typed as the settings file holds
     them, so a group that is not an object is refused here, in the template-shape sentence, and not later as a pydantic
@@ -76,6 +78,7 @@ class WiringTemplate(BaseModel):
     hooks: HookEntries
     auto_compact: AutoCompactWiring | None = None
     ask_rules: list[str] = Field(default_factory=list)
+    deny_rules: list[str] = Field(default_factory=list)
 
 
 class ReleaseProject(BaseModel):
@@ -116,7 +119,7 @@ def json_document(text: str, origin: str, release_path: str) -> object:
 
 def parse_wiring_template(template_text: str, origin: str) -> WiringTemplate:
     """A release's wiring template, refused in one sentence unless it is one object holding hook events, each a list
-    of objects, and at most the auto-compact unit and a list of ask rules."""
+    of objects, and at most the auto-compact unit and the lists of ask and deny rules."""
     document = json_document(template_text, origin, WIRING_TEMPLATE_PATH)
     try:
         return WiringTemplate.model_validate(document)
@@ -128,6 +131,7 @@ def parse_wiring_template(template_text: str, origin: str) -> WiringTemplate:
                 hooks_key=HOOKS_KEY,
                 unit_key=AUTO_COMPACT_KEY,
                 ask_rules_key=ASK_RULES_KEY,
+                deny_rules_key=DENY_RULES_KEY,
             )
         ) from error
 

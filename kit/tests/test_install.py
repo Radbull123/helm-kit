@@ -94,12 +94,16 @@ INSTALL_RECORD = r"""{
     "Bash(sh -*)",
     "Bash(eval *)"
   ],
+  "deny_rules": [
+    "Bash(*launch*codes*)"
+  ],
   "rules_text": "# Rules\n\nThe test release's one rule.\n",
   "created_settings_keys": [
     "hooks",
     "hooks/SessionStart",
     "permissions",
-    "permissions/ask"
+    "permissions/ask",
+    "permissions/deny"
   ],
   "created_plugin_keys": [
     "extraKnownMarketplaces",
@@ -125,8 +129,12 @@ INSTALL_RECORD = r"""{
 }
 """
 OWNER_SETTINGS = {
-    # The first ask rule equals one the test release wires: it was the owner's first and stays theirs.
-    "permissions": {"allow": ["Bash(ls)"], "ask": ["Bash(eval *)", "Bash(git push *)"]},
+    # The first ask and deny rules equal ones the test release wires: they were the owner's first and stay theirs.
+    "permissions": {
+        "allow": ["Bash(ls)"],
+        "ask": ["Bash(eval *)", "Bash(git push *)"],
+        "deny": ["Bash(*launch*codes*)", "Bash(curl *)"],
+    },
     "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]},
     # The kit enables superpowers too; the owner's own entry under that name is theirs and must survive.
     "enabledPlugins": {"other@market": True, "superpowers@anthropic-plugin-directory": False},
@@ -137,7 +145,8 @@ SEED_STANDARD_PATH = "kit/memory-seed/STANDARD.md"
 SECRET_SCAN_MARKER = "# helm-kit: memory secret scan"
 TEMPLATE_REFUSAL = (
     'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list of objects, and '
-    'optionally "auto_compact": an object holding "hooks": event → list of objects, and "ask_rules": a list of text'
+    'optionally "auto_compact": an object holding "hooks": event → list of objects, and "ask_rules" and '
+    '"deny_rules": lists of text'
 )
 # One case: the folder that must stay as it was, the options after `install`, and the whole text expected.
 RefusedCase = tuple[Path, list[str], str]
