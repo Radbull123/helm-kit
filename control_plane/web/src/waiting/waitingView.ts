@@ -83,7 +83,7 @@ export function chipsOf(chosen: WaitingChosen, facets: FacetItems<WaitingFacet, 
 }
 
 function namedRowOf(items: readonly WaitingEntry[], open: string): number {
-  return open === '' ? -1 : items.findIndex((entry) => entry.record.id === open || (entry.verdict && entry.bound.id === open));
+  return open === '' ? -1 : items.findIndex((entry) => entry.record.id === open || (entry.verdict && entry.bound?.id === open));
 }
 
 /** Whether the address names a listed row, so a narrow window may hide the list for its pane. */
@@ -147,12 +147,12 @@ export function optionsOf(entry: WaitingEntry): SourcedText | null {
 
 /** What an answer or a verdict approves: the bound record's own section, as the server names it. */
 export function approvedOf(entry: WaitingEntry): SourcedText | null {
-  const bound = [entry.record, entry.escalation, entry.held_answer].find((candidate) => candidate?.id === entry.bound.id);
-  return sectionIn(bound, entry.bound_section);
+  const bound = [entry.record, entry.escalation, entry.held_answer].find((candidate) => candidate !== null && candidate?.id === entry.bound?.id);
+  return sectionIn(bound, entry.bound_section ?? undefined);
 }
 
 /** A lead's held answer, unless the reply binds to it, when the approved text already shows it. */
 export function heldOf(entry: WaitingEntry): SourcedText | null {
   const held = entry.held_answer;
-  return held === null || held.id === entry.bound.id ? null : sectionIn(held, DECISION_SECTION);
+  return held === null || held.id === entry.bound?.id ? null : sectionIn(held, DECISION_SECTION);
 }

@@ -1243,7 +1243,7 @@ export interface components {
             current_status?: string | null;
             /**
              * Detail
-             * @description The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a chat reason, with not written the CLI's reason in it, and with no reason, on a 502, the sentence that says the turn may have been written, or, on a digest read's 503, the command that shows why; left out otherwise.
+             * @description The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a chat reason, with not written the CLI's reason in it, and with no reason, on a 502, the sentence that says the turn may have been written, or, on a digest read's 503, the command that shows why, or, on the waiting list's 503, harness's own reason; left out otherwise.
              */
             detail?: string | null;
             /**
@@ -1566,6 +1566,19 @@ export interface components {
             /** Code */
             code: string;
         };
+        /**
+         * UnreadFile
+         * @description What harness could not read and no record here stands for: a roadmap, or a record whose id is not its file's name.
+         */
+        UnreadFile: {
+            /**
+             * Name
+             * @description The id its file name gives, or the file's path inside the memory; it names no page.
+             */
+            name: string;
+            /** Problem */
+            problem: string;
+        };
         /** VerdictForm */
         VerdictForm: {
             /** Csrf */
@@ -1589,24 +1602,25 @@ export interface components {
         };
         /** WaitingEntry */
         WaitingEntry: {
-            /** @description The record whose own text the owner's answer or verdict binds to. */
-            bound: components["schemas"]["RecordRef"];
+            /** @description The record whose own text the owner's answer or verdict binds to; null when no reply would bind: the owner answers in the history or on the task's checklist. */
+            bound: components["schemas"]["RecordRef"] | null;
             /**
              * Bound Section
              * @description The name of the bound record's own section, the text the answer or verdict binds to.
              */
-            bound_section: string;
+            bound_section: string | null;
             /** @description The open escalation the record waits under; null when there is none or the escalation is the record itself. */
             escalation: components["schemas"]["RecordReply"] | null;
             /** @description The decision a lead's answer or held default names; null when there is none. */
             held_answer: components["schemas"]["RecordReply"] | null;
             /**
              * Reason
-             * @description Why the record waits for the owner: the first of the waiting rule's six reasons that holds for it.
+             * @description Why the record waits for the owner: the first reason that holds for it.
              * @enum {string}
              */
-            reason: "escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision";
+            reason: "escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision" | "agent-question" | "proposed-item" | "unreadable";
             record: components["schemas"]["RecordReply"];
+            turn: components["schemas"]["Turn"];
             /**
              * Verdict
              * @description Whether the owner's reply is a verdict on the bound decision rather than an answer to the question.
@@ -1622,6 +1636,11 @@ export interface components {
         WaitingReply: {
             /** Items */
             items: components["schemas"]["WaitingEntry"][];
+            /**
+             * Unread
+             * @description Files that may hold a waiting record and cannot be read, whatever the filters.
+             */
+            unread: components["schemas"]["UnreadFile"][];
         };
         /** WriteAnswerForm */
         WriteAnswerForm: {
@@ -4005,7 +4024,7 @@ export interface operations {
     waiting_api_waiting_get: {
         parameters: {
             query?: {
-                reason?: ("escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision")[];
+                reason?: ("escalation" | "held-default" | "lead-answer" | "owner-question" | "helm-question" | "decision" | "agent-question" | "proposed-item" | "unreadable")[];
                 module?: string | null;
                 priority?: ("P0" | "P1" | "P2" | "P3" | "none") | null;
                 /** @description Only the records whose labels (a task's) or tags (any other record's) carry this label, compared in lower case. */
@@ -4056,6 +4075,15 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

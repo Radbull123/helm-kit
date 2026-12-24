@@ -88,7 +88,7 @@ function metaOf(entry: WaitingEntry): string {
         </Toolbar>
         <Note v-if="rows !== undefined && shown.length === 0">{{ NOTHING_WAITING }}</Note>
         <div class="border-t border-line">
-          <TextLink v-for="entry in shown" :id="`${ROW_ID_PREFIX}${entry.record.id}`" :key="`${entry.reason}/${entry.bound.id}/${entry.record.id}`"
+          <TextLink v-for="entry in shown" :id="`${ROW_ID_PREFIX}${entry.record.id}`" :key="`${entry.reason}/${entry.bound?.id}/${entry.record.id}`"
             :to="waitingHref(chosen, { open: entry.record.id })" :look="entry === steps?.shown ? OPENED_ROW_LOOK : WAITING_ROW_LOOK">
             <Pri :priority="priorityOf(entry.record)" class="mt-px" />
             <span class="truncate text-[14px] text-strong">{{ shownTitle(entry.record) }}</span>

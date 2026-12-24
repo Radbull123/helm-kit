@@ -56,7 +56,7 @@ def test_waiting_screen__when_opened_at_its_address__then_vue_draws_it_from_the_
     expect(ask).not_to_contain_text(STRAY_OPTIONS)
 
     page.goto(f"{origin}/waiting?open=Q-shipping-9003")
-    expect(page.locator("details", has_text="Held answer D-L-9002")).to_contain_text("Ship on Mondays.", timeout=WAIT_MS)
+    expect(page.locator("details", has_text="Held answer D-T-9002")).to_contain_text("Ship on Mondays.", timeout=WAIT_MS)
 
     page.goto(f"{origin}/waiting?module=nothing")
     expect(page).to_have_url(f"{origin}/waiting", timeout=WAIT_MS)

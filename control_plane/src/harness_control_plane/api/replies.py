@@ -9,7 +9,7 @@ from pydantic import Field, JsonValue
 
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.digest_port import DigestListed
-from harness_control_plane.services.memory_port import MENTIONED_IN, RELATION_OF_KIND, BriefReason, CreatedSource, Kind, ThreadPage
+from harness_control_plane.services.memory_port import MENTIONED_IN, RELATION_OF_KIND, BriefReason, CreatedSource, Kind, ThreadPage, Turn
 
 # Built from the index's own relation names, so a relation the index adds is never refused as a 500.
 RELATION_NAMES = (*RELATION_OF_KIND.values(), MENTIONED_IN)
@@ -123,26 +123,39 @@ class ThreadReply(ThreadPage):
     acceptance_mentions: list[AcceptanceRef]
 
 
-# Why a record waits for the owner, in the waiting rule's order of precedence.
-WaitingReason = Literal["escalation", "held-default", "lead-answer", "owner-question", "helm-question", "decision"]
+# Why a reply of the owner's would bind to a record, in the walk's order of precedence.
+ReplyReason = Literal["escalation", "held-default", "lead-answer", "owner-question", "helm-question", "decision"]
+# Why a record is on Waiting for you: one of those, or what harness's turn alone tells: a question an agent put in the history, an item
+# proposed for a task's checklist, and a record whose turn cannot be told.
+WaitingReason = Literal[ReplyReason, "agent-question", "proposed-item", "unreadable"]
 
 
 class WaitingEntry(FrozenModel):
-    reason: WaitingReason = Field(description="Why the record waits for the owner: the first of the waiting rule's six reasons that holds for it.")
+    reason: WaitingReason = Field(description="Why the record waits for the owner: the first reason that holds for it.")
+    turn: Turn
     record: RecordReply
     escalation: RecordReply | None = Field(description="The open escalation the record waits under; null when there is none or "
                                                        "the escalation is the record itself.")
     held_answer: RecordReply | None = Field(description="The decision a lead's answer or held default names; null when there is none.")
-    bound: RecordRef = Field(description="The record whose own text the owner's answer or verdict binds to.")
-    bound_section: str = Field(description="The name of the bound record's own section, the text the answer or verdict binds to.")
+    bound: RecordRef | None = Field(description="The record whose own text the owner's answer or verdict binds to; null when no reply "
+                                                "would bind: the owner answers in the history or on the task's checklist.")
+    bound_section: str | None = Field(description="The name of the bound record's own section, the text the answer or verdict binds to.")
     verdict: bool = Field(description="Whether the owner's reply is a verdict on the bound decision rather than an answer to the "
                                       "question.")
     waits_since: str | None = Field(description="The created time of the record the wait counts from: the escalation's for an "
                                                 "escalated question, else the record's own; null when it has none.")
 
 
+class UnreadFile(FrozenModel):
+    """What harness could not read and no record here stands for: a roadmap, or a record whose id is not its file's name."""
+
+    name: str = Field(description="The id its file name gives, or the file's path inside the memory; it names no page.")
+    problem: str
+
+
 class WaitingReply(FrozenModel):
     items: list[WaitingEntry]
+    unread: list[UnreadFile] = Field(description="Files that may hold a waiting record and cannot be read, whatever the filters.")
 
 
 class OwnerDecidesReply(FrozenModel):

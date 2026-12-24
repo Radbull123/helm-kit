@@ -191,9 +191,16 @@ class ThreadPage(ThreadModel):
     turn: Turn
 
 
+class TurnsRefused(Exception):
+    """harness would not say who waits; its message is harness's own sentence, which the screen shows."""
+
+
 @runtime_checkable
 class ThreadReader(Protocol):
     async def page(self, record_id: str, before: str | None) -> ThreadPage: ...
+
+    async def turns(self, index: MemoryIndex) -> dict[str, Turn]:
+        """TurnsRefused when harness refuses to answer for the whole memory."""
 
 
 @runtime_checkable

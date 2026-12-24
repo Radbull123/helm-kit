@@ -1,6 +1,6 @@
 """The one error body, RFC 9457 with about:blank: every refusal reads the same, and the document names one error schema. The front
 end writes the sentence for each reason, except where `detail` carries the server's own: the CLI's reason, the chat's refusals,
-and a digest harness cannot read."""
+and what harness cannot read."""
 
 from __future__ import annotations
 
@@ -51,8 +51,8 @@ class Problem(FrozenModel):
                                          json_schema_extra=without_default)
     detail: str | None = Field(None, description="The refusal's own sentence: the CLI's reason with reason cli, the chat's sentence with a "
                                                  "chat reason, with not written the CLI's reason in it, and with no reason, on a 502, the sentence that says the turn "
-                                                 "may have been written, or, on a digest read's 503, the command that shows why; left out "
-                                                 "otherwise.", json_schema_extra=without_default)
+                                                 "may have been written, or, on a digest read's 503, the command that shows why, or, on the waiting list's 503, "
+                                                 "harness's own reason; left out otherwise.", json_schema_extra=without_default)
     reply: str | None = Field(None, description="The session's reply that memory did not keep; sent only with reason not written.",
                               json_schema_extra=without_default)
     refusal: str | None = Field(None, description="The kind of the CLI's refusal: stale, busy, other, or empty when it named none "
