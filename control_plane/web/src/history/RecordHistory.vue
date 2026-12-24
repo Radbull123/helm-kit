@@ -108,7 +108,7 @@ const line = computed(() => [
             <RecordLink v-if="first.decision" :target="{ kind: 'decision', id: first.decision }" mono>{{ first.decision }}</RecordLink>
             <span>{{ readTime(first.at) }}</span>
           </div>
-          <p v-if="first.picked" class="m-0 mt-1 font-semibold text-strong wrap-anywhere">{{ first.picked.letter }}. <RecordText :text="first.picked.text" :named="named" :linking="linking" /></p>
+          <p v-if="first.picked" class="m-0 mt-1 line-clamp-2 font-semibold text-strong wrap-anywhere">{{ first.picked.letter }}. <RecordText :text="first.picked.text" :named="named" :linking="linking" /></p>
           <p v-if="first.entry_kind !== 'status' && first.text" class="m-0 mt-1 max-w-[76ch] whitespace-pre-wrap wrap-anywhere">
             <RecordText :text="first.text" :named="named" :linking="linking" />
           </p>
