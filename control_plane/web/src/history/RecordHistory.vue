@@ -2,9 +2,9 @@
 // A record's history under its Details, oldest first: what was said, tried and changed, neighbouring steps folded, the older entries a
 // press away; and Post, the owner's field for a comment. Every word in it is somebody's text, drawn as text.
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
-import { computed, inject, ref } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
 import { newTurnId, postChange, wordsFit, type OwnerComment } from '../api/owner';
-import { threadKey, type RecordReply, type ThreadEntry } from '../api/resources';
+import { threadKey, WAITING_KEY, type RecordReply, type ThreadEntry } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS, FOCUS_LOOK, HEADING_COUNT_LOOK, ROW_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
 import RecordLink from '../components/RecordLink.vue';
@@ -20,6 +20,8 @@ import RecordText from '../record/RecordText.vue';
 import { changeOf, isAgent, rowsOf } from './historyRows';
 
 const props = defineProps<{ record: Pick<RecordReply, 'id' | 'kind'>; linking: PrLinking }>();
+// sent: the field holds words, so a list that shows this record keeps it shown whatever its next reads say.
+const emit = defineEmits<{ sent: [] }>();
 const HISTORY_UNREAD = 'The history could not be read. Reload the page to try again.';
 // What stands out beside the words: the owner's own, and what of an agent's must not be passed over.
 const EDGE_LOOKS: Readonly<Record<string, string>> = { question: 'border-s-amber', error: 'border-s-red' };
@@ -62,7 +64,13 @@ const { mutate: send, isPending: sending, data: outcome } = useMutation({
       typed.value = '';
     }
   },
-  onSettled: () => queryClient.invalidateQueries({ queryKey: threadKey(collection, props.record.id) }),
+  onSettled: () => {
+    void queryClient.invalidateQueries({ queryKey: WAITING_KEY });  // a comment passes the turn; the line waits for the history alone
+    return queryClient.invalidateQueries({ queryKey: threadKey(collection, props.record.id) });
+  },
+});
+watch(() => text.value !== '', (holdsWords) => {
+  if (holdsWords) emit('sent');
 });
 // A written outcome speaks of words that left the field: under new ones it would read as theirs.
 const writtenUnderNewWords = computed(() => typed.value !== '' && outcome.value !== undefined && writeOutcome(outcome.value) === 'written');

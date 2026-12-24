@@ -835,5 +835,5 @@ test.each<[string, WaitingEntry, ScriptedReply, string, string, readonly string[
   await queryClient.invalidateQueries();
 
   await vi.waitFor(() => expect(page.get(PICK_BLOCK).text()).toContain(decided));
-  expect([page.findAll(`${PICK_BLOCK} li`).map((row) => row.text()), page.findAll('textarea').map((box) => box.element.value)]).toEqual([options, words]);
+  expect([page.findAll(`${PICK_BLOCK} li`).map((row) => row.text()), page.findAll<HTMLTextAreaElement>('textarea[name="words"]').map((box) => box.element.value)]).toEqual([options, words]);
 });

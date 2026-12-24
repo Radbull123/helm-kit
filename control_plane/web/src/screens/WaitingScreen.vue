@@ -43,6 +43,11 @@ const shown = computed(() => rows.value ?? []);
 // Chip hrefs come from the address, not from what is asked: while the every-read loads, asked.module is '' and a chip clicked then would drop the module.
 const toolbar = computed(() => chipsOf(chosen.value, facets.value));
 const kept = shallowRef<WaitingEntry | null>(null);
+// The server puts what cannot be told last; it stands apart, under a heading of its own.
+const waits = computed(() => shown.value.filter((entry) => entry.reason !== 'unreadable'));
+const unreadable = computed(() => shown.value.filter((entry) => entry.reason === 'unreadable'));
+const unread = computed(() => every.value?.unread ?? []);  // files no record stands for: no filter can say anything of them
+const unreadCount = computed(() => unreadable.value.length + unread.value.length);
 const steps = computed(() => shownSteps(shown.value, chosen.value.open, kept.value));
 // A kept item the list no longer holds is still the one open, so a narrow window shows its pane and not the list.
 const isOpen = computed(() => isNamedRow(shown.value, chosen.value.open) || (kept.value !== null && steps.value?.shown === kept.value));
@@ -71,7 +76,8 @@ function keepShown(): void {
 }
 
 function metaOf(entry: WaitingEntry): string {
-  return [entry.record.id, REASON_LABELS[entry.reason], waited(entry.waits_since, new Date())].filter((part) => part !== '').join(META_SEPARATOR);
+  return [entry.record.id, REASON_LABELS[entry.reason], waited(entry.waits_since, new Date()),
+    entry.turn.problem !== null && entry.reason !== 'unreadable' ? 'not certain' : ''].filter((part) => part !== '').join(META_SEPARATOR);
 }
 </script>
 
@@ -80,20 +86,24 @@ function metaOf(entry: WaitingEntry): string {
   <Page>
     <div class="grid grid-cols-[minmax(330px,410px)_minmax(0,1fr)] items-start gap-8 max-wide:block">
       <div :class="{ 'max-wide:hidden': isOpen }">
-        <h1>Waiting for you<span :class="HEADING_COUNT_LOOK">{{ shown.length }}</span></h1>
+        <h1>Waiting for you<span :class="HEADING_COUNT_LOOK">{{ waits.length }}<template v-if="unreadCount"> · {{ unreadCount }} cannot be read</template></span></h1>
         <Toolbar>
           <ToolRow v-for="row in toolbar" :key="row.label" :label="row.label">
             <Tool v-for="(chip, position) in row.chips" :key="position" :text="chip.text" :to="chip.href" :active="chip.active" :count="chip.count" />
           </ToolRow>
         </Toolbar>
-        <Note v-if="rows !== undefined && shown.length === 0">{{ NOTHING_WAITING }}</Note>
-        <div class="border-t border-line">
-          <TextLink v-for="entry in shown" :id="`${ROW_ID_PREFIX}${entry.record.id}`" :key="`${entry.reason}/${entry.bound?.id}/${entry.record.id}`"
+        <Note v-if="rows !== undefined && shown.length + unread.length === 0">{{ NOTHING_WAITING }}</Note>
+        <div v-for="(entries, place) in [waits, unreadable]" :key="place" class="border-t border-line">
+          <h2 v-if="place > 0 && unreadCount">{{ REASON_LABELS.unreadable }}</h2>
+          <TextLink v-for="entry in entries" :id="`${ROW_ID_PREFIX}${entry.record.id}`" :key="`${entry.reason}/${entry.bound?.id}/${entry.record.id}`"
             :to="waitingHref(chosen, { open: entry.record.id })" :look="entry === steps?.shown ? OPENED_ROW_LOOK : WAITING_ROW_LOOK">
             <Pri :priority="priorityOf(entry.record)" class="mt-px" />
             <span class="truncate text-[14px] text-strong">{{ shownTitle(entry.record) }}</span>
             <span class="col-start-2 truncate text-[12px] text-muted">{{ metaOf(entry) }}</span>
           </TextLink>
+          <template v-if="place > 0">
+            <p v-for="file in unread" :key="file.name" class="m-0 border-b border-line py-2.5 pr-4 pl-4 text-[12px] text-muted wrap-anywhere"><span class="block text-[14px] text-strong">{{ file.name }}</span>{{ file.problem }}</p>
+          </template>
         </div>
       </div>
       <WaitingPane v-if="steps" :class="{ 'max-wide:hidden': !isOpen }" :steps="steps" :chosen="chosen" @sent="keepShown" />

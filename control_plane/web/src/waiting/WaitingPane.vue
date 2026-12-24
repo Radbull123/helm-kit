@@ -1,16 +1,19 @@
 <script setup lang="ts">
 // The opened waiting item: the steps to the list and to its neighbours, then the record as its own screen draws it, the reply in
 // it, its rail stacked under the text.
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { recordResource, settingsResource } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS, BTN_SHAPE } from '../components/looks';
+import Note from '../components/Note.vue';
 import RecordLink from '../components/RecordLink.vue';
 import TextLink from '../components/TextLink.vue';
 import { useResource } from '../composables/useResource';
+import RecordHistory from '../history/RecordHistory.vue';
 import OwnerReply from '../owner/OwnerReply.vue';
 import { RECORD_COLLECTIONS } from '../paths';
 import RecordPanel from '../record/RecordPanel.vue';
 import { NO_PR_LINKS, type PrLinking } from '../record/recordParts';
+import RecordTurn from '../record/RecordTurn.vue';
 import { escalatedAs } from '../record/teamPick';
 import { approvedOf, heldOf, optionsOf, waitingHref, type WaitingChosen, type WaitingSteps } from './waitingView';
 
@@ -33,6 +36,17 @@ function noteSent(): void {
   repliedTo.value = listedRecord.value.id;
   emit('sent');
 }
+// A reply form the owner has used stays, with the words and what became of them, though a later read may offer none; the next item starts anew.
+const answering = ref(false);
+watch(() => listedRecord.value.id, () => {
+  answering.value = false;
+});
+function noteAnswering(): void {
+  answering.value = true;
+  noteSent();
+}
+// An item with no place has left the list, so its history alone says whose turn it is now.
+const listedTurn = computed(() => (props.steps.place ? props.steps.shown.turn : undefined));
 // What the reply binds to, or an empty text where that record writes none; and a lead's answer the reply does not bind to.
 const pick = computed(() => approvedOf(props.steps.shown) ?? { text: '', source: props.steps.shown.record });
 const others = computed(() => {
@@ -54,9 +68,12 @@ const openHref = (id: string): string => waitingHref(props.chosen, { open: id })
       <RecordLink :target="steps.shown.record" class="ml-auto" mono>{{ steps.shown.record.id }} ↗</RecordLink>
     </div>
     <RecordPanel :reply="record" :linking="linking" :others="others" stacked>
-      <!-- Every Waiting item waits on the owner, and the pane's own Next moves on, so the form links no next item of its own. -->
-      <OwnerReply :key="steps.shown.record.id" :id="steps.shown.record.id" decidable :next-link="false" :pick="pick"
-        :options="optionsOf(steps.shown)" :escalated-as="escalatedAs(record)" :linking="linking" @sent="noteSent" />
+      <template #turn><RecordTurn :key="record.id" :record="record" :listed="listedTurn" /></template>
+      <template #history><RecordHistory :key="record.id" :record="record" :linking="linking" @sent="noteSent" /></template>
+      <!-- A reply is offered where one binds, and the pane's own Next moves on, so the form links no next item of its own. -->
+      <OwnerReply v-if="steps.shown.bound || answering" :key="steps.shown.record.id" :id="steps.shown.record.id" decidable :next-link="false" :pick="pick"
+        :options="optionsOf(steps.shown)" :escalated-as="escalatedAs(record)" :linking="linking" @sent="noteAnswering" />
+      <Note v-else-if="listedTurn?.problem">You cannot answer here until this is put right.</Note>
     </RecordPanel>
   </section>
 </template>

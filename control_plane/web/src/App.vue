@@ -21,7 +21,7 @@ const route = useRoute();
 const { value: memory, problem } = useResource(memoryResource);
 // The waiting list's default read, the key the Waiting screen asks first, so on that screen the count costs no request.
 const { value: waiting } = useResource(() => waitingResource({}));
-const links = computed(() => navigationFor(memory.value, waiting.value?.items.length, chosenLabel(route.query)));
+const links = computed(() => navigationFor(memory.value, waiting.value, chosenLabel(route.query)));
 const sentence = computed(() => (problem.value ? problemSentence(problem.value) : undefined));
 const note = computed(() => (memory.value ? reloadNote(memory.value) : null));
 provide(FRAME_PROBLEM_SENTENCE, sentence);

@@ -47,6 +47,7 @@ BILLING_ROADMAP = {"module": "billing", "features": [{"id": BILLING_FEATURE, "ti
 ANSWERABLE_QUESTION = owner_question(
     OWNER_QUESTION, OWNER_QUESTION_TITLE, OWNER_QUESTION_ASKED, QUESTION_TEXT,
     {"from": "billing", "category": "process", "feature": BILLING_FEATURE})
+COMMENT = "Ask <b>the desk</b> first."  # shown as typed: words in a history are never markup
 REPLY_MEMORY_FILES: dict[str, str] = {
     **OWNER_MEMORY_FILES, "modules/billing/dossier.md": "# billing\n", f"inbox/helm/{OWNER_QUESTION}.md": ANSWERABLE_QUESTION,
     "modules/billing/roadmap.json": json.dumps(BILLING_ROADMAP) + "\n",
@@ -116,6 +117,29 @@ def test_owner__when_unlocked_in_a_browser__then_a_reply_from_a_record_page_and_
             for subject, step in zip_longest(answer_written, ANSWER_STEPS, fillvalue="")] == [True] * len(ANSWER_STEPS), answer_written
 
 
+def test_owner__when_a_comment_is_posted_under_a_waiting_item__then_the_cli_writes_it_and_the_turn_passes_to_the_agent_with_no_reload(
+    tmp_path, git_environ, owner_environ, start_control_plane, page: Page
+):
+    project = control_plane_project(tmp_path, git_environ, memory_files=REPLY_MEMORY_FILES)
+    web = start_control_plane(project, owner_environ)
+    origin = owner_origin(web)
+    unlock_in_browser(page, origin, run_unlock(project, owner_environ, web.web_port))
+    row = page.locator(f"#r-{OWNER_QUESTION}")
+    history = page.get_by_role("region", name="History")
+    page.goto(f"{origin}/waiting?open={OWNER_QUESTION}")
+    expect(row).to_be_visible(timeout=PAGE_MS)
+    expect(page.locator("article").get_by_text("waits for you", exact=True)).to_be_visible(timeout=PAGE_MS)
+
+    history.get_by_label("Your comment").fill(COMMENT)
+    history.get_by_role("button", name="Post").click()
+
+    expect(history).to_contain_text("Your comment is written.", timeout=PAGE_MS)
+    expect(history.get_by_text(COMMENT, exact=True)).to_be_visible(timeout=PAGE_MS)
+    expect(page.locator("article").get_by_text("waits for the agent", exact=True)).to_be_visible(timeout=PAGE_MS)
+    expect(row).to_have_count(0, timeout=PAGE_MS)
+    assert f"{OWNER_QUESTION} comment" in memory_subjects(project, git_environ)[0]
+
+
 def test_owner__when_a_phone_shows_a_reply_to_be_confirmed__then_every_value_of_its_rows_has_the_width_to_be_read(
     tmp_path, git_environ, owner_environ, start_control_plane, page: Page
 ):
@@ -128,7 +152,7 @@ def test_owner__when_a_phone_shows_a_reply_to_be_confirmed__then_every_value_of_
 
     page.goto(f"{origin}/waiting?open={OWNER_QUESTION}")
     item.get_by_role("button", name="Answer in my own words").click()
-    item.get_by_role("textbox").fill("Wait for the new printer first.")
+    item.get_by_label("Your words").fill("Wait for the new printer first.")
     item.get_by_role("button", name="Send as note, keep open").click()  # the longest row name a confirm step has
     expect(item.get_by_role("button", name="Record it")).to_be_visible(timeout=PAGE_MS)
     item.get_by_text("Details", exact=True).click()
