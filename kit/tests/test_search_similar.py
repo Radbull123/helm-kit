@@ -15,7 +15,7 @@ QUERY = ["invoice", "currency", "rounding", "ledger"]
 DECISIONS = {
     "decisions/D-T-0002.md": decision_file("D-T-0002", MODULE, "", "Invoice currency shown on totals"),  # 2 of 4: half
     "decisions/D-T-0003.md": decision_file("D-T-0003", MODULE, "", "Invoice currency rounding goes to the ledger"),  # 4 of 4
-    "decisions/D-T-0004.md": decision_file("D-T-0004", MODULE, "", "Invoice dates follow the calendar"),  # 1 of 4
+    "decisions/D-T-0004.md": decision_file("D-T-0004", MODULE, "", "Invoice dates are ledgered by the calendar"),  # 1 of 4: a longer form counts under --process only
 }
 
 
@@ -32,9 +32,10 @@ def test_search_any__when_records_hold_some_of_the_terms__then_it_lists_those_wi
     assert "D-T-0004" not in finished.stdout
 
 
-def evidence_file(number: int, day: str, why: str) -> dict[str, str]:
+def evidence_file(number: int, day: str, why: str, **other_fields: str) -> dict[str, str]:
     evidence_id = f"EV-{MODULE}-{number:04}"
-    return {f"modules/{MODULE}/evidence/{evidence_id}.md": f'---\nid: {evidence_id}\nrecorded_at: {day}T10:00:00Z\ncriterion: AC-BIL-1\nresult: pass\nwhy: "{why}"\n---\n'}
+    others = "".join(f'{name}: "{value}"\n' for name, value in other_fields.items())
+    return {f"modules/{MODULE}/evidence/{evidence_id}.md": f'---\nid: {evidence_id}\nrecorded_at: {day}T10:00:00Z\ncriterion: AC-BIL-1\nresult: pass\nwhy: "{why}"\n{others}---\n'}
 
 
 def found_places(printed: str) -> list[str]:
@@ -51,8 +52,8 @@ def test_search_process__when_passages_hold_some_of_the_words__then_each_kind_li
     )
     evidence = {
         **evidence_file(1, "2026-01-07", "Invoice currency rounding goes to the ledger"),
-        **evidence_file(2, "2026-01-08", "Invoice dates"),
-        **evidence_file(3, "2026-01-08", "Invoice currency"),
+        **evidence_file(2, "2026-01-08", "Invoice dates", bottom_line="The ledger is settled."),
+        **evidence_file(3, "2026-01-08", "Invoice currency", ref="the rounding sheet"),
     }
     project = harness_project(tmp_path, git_environ, memory_files({f"modules/{MODULE}/progress.md": progress, **evidence}))
     handoff = project / "tmp" / "billing-lead" / "HANDOFF-billing-lead-2026-01-09.md"
@@ -65,7 +66,8 @@ def test_search_process__when_passages_hold_some_of_the_words__then_each_kind_li
 
     assert found_places(finished.stdout) == [
         f"- (2/4) modules/{MODULE}/progress.md:7", f"- (2/4) modules/{MODULE}/progress.md:4",
-        f"- (4/4) modules/{MODULE}/evidence/EV-{MODULE}-0001.md", f"- (2/4) modules/{MODULE}/evidence/EV-{MODULE}-0003.md",
+        f"- (4/4) modules/{MODULE}/evidence/EV-{MODULE}-0001.md", f"- (3/4) modules/{MODULE}/evidence/EV-{MODULE}-0003.md",
+        f"- (2/4) modules/{MODULE}/evidence/EV-{MODULE}-0002.md",
         "- (3/4) tmp/billing-lead/HANDOFF-billing-lead-2026-01-09.md:3",
         "- (3/4) tmp/billing-lead/HANDOFF-billing-lead-2026-01-03.md:2",
     ], finished
