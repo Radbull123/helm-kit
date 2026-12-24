@@ -225,10 +225,20 @@ def test_thread_show__when_there_are_21_comments__then_page_1_is_the_newest_20_a
     assert (past_the_end.exit_code, "2 page(s); --page 3" in past_the_end.stderr) == (1, True), past_the_end
 
 
-def test_thread_show__when_the_record_has_no_history__then_it_says_so(project, git_environ):
-    shown = run_harness(project, git_environ, ["thread", "show", FEATURE_ID])
+@pytest.mark.parametrize(("record_id", "broken", "turn"), [
+    pytest.param(FEATURE_ID, {}, f"turn: agent, because {FEATURE_ID} is pending", id="a feature"),
+    pytest.param(
+        QUESTION_ID, {RECORD_FILES[ESCALATION_ID]: "---\nid: broken\nno closing line\n"},
+        f"turn: agent, because {QUESTION_ID} is open; not certain: {RECORD_FILES[ESCALATION_ID]} cannot be read", id="a question beside an escalation that cannot be read",
+    ),
+])
+def test_thread_show__when_the_record_has_no_history__then_it_says_so(tmp_path, git_environ, record_id, broken, turn):
+    project = thread_project(tmp_path, git_environ, broken)
 
-    assert (shown.exit_code, shown.stdout) == (0, f"{FEATURE_ID} has no history yet\nturn: agent, because {FEATURE_ID} is pending\n"), shown
+    shown = run_harness(project, git_environ, ["thread", "show", record_id])
+
+    heading, turn_line = shown.stdout.splitlines()
+    assert (shown.exit_code, heading, turn_line.partition(" (")[0]) == (0, f"{record_id} has no history yet", turn), shown  # the reason in brackets is the parser's
 
 
 def test_thread_show__when_the_record_has_chats__then_each_is_one_entry_at_the_time_it_started(tmp_path, git_environ):

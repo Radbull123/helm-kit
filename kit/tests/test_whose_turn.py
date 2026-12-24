@@ -259,6 +259,7 @@ def test_whose_turns__when_one_record_cannot_be_read__then_it_names_the_problem_
         {"modules/notes/roadmap.json": '{"features": ["NOT-001"]}', "modules/sales/roadmap.json": '{"features": [{"id": "SAL-001", "proposed_acceptance": "AC-SAL-1"}]}'},
         question(8, tags=["owner"]), {f"outbox/{MODULE}/Q-billing-0008.answered.md": BROKEN_FILE},
         question(9), thread("Q-billing-0009", said(1, SESSIONS, "question", text="Its object is taken away below.")),
+        escalation(2, "Q-billing-0099", "closed", decision="D-T-0098"), thread("E-0002", said(1, SESSIONS, "question"), said(2, SESSIONS, "reply")),  # a reply beside a problem passes nothing
     )
     not_text = memory.root / thread_path("Q-billing-0002")
     not_text.parent.mkdir(parents=True)
@@ -286,7 +287,8 @@ def test_whose_turns__when_one_record_cannot_be_read__then_it_names_the_problem_
         "modules/sales/roadmap.json": ("nobody", "modules/sales/roadmap.json cannot be read"),
         "Q-billing-0008": ("owner", "Q-billing-0008.answered.md"),
         "Q-billing-0009": ("agent", thread_path("Q-billing-0009")),
-        "OPS-001": ("nobody", "modules/ops/roadmap.json"),
+        "E-0002": ("owner", "D-T-0098"),
+        "OPS-001":("nobody", "modules/ops/roadmap.json"),
         "Q-billing-0099": ("nobody", "Q-billing-0099"),
         "../../STANDARD": ("nobody", "../../STANDARD"),
         "Q-billing-0006": ("agent", ""),
@@ -315,15 +317,19 @@ def test_whose_turns__when_an_escalation_cannot_be_read__then_every_open_questio
     assert turns["Q-billing-0002"].entry is None  # the owner's comment passed nothing: it is the agent's by its state
 
 
-def test_whose_turns__when_the_owner_comments_on_a_question_put_to_them__then_it_passes_to_the_agent_with_what_put_it(tmp_path, git_environ):
+@pytest.mark.parametrize("commented", [
+    pytest.param((QUESTION_ID, "Q-billing-0003"), id="on the questions"),
+    pytest.param((ESCALATION_ID, "D-CTO-0001"), id="on what puts them to the owner"),
+])
+def test_whose_turns__when_the_owner_comments_on_a_question_or_on_what_puts_it_to_them__then_both_pass_to_the_agent(tmp_path, git_environ, commented):
     held = {**question(3, lead_answer="D-CTO-0001", held_until="owner-ok"), **decision("D-CTO-0001", "pending-review", question="Q-billing-0003")}
     asked_earlier = thread(ESCALATION_ID, said(1, SESSIONS, "question", "2026-12-10T10:00:00Z"))  # under the escalation, before the comment
     project = thread_project(tmp_path, git_environ, {**held, **asked_earlier})
     memory, asked = Memory(memory_of(project)), [QUESTION_ID, ESCALATION_ID, "Q-billing-0003", "D-CTO-0001"]
     before = [turn.whose for turn in whose_turns(memory, asked).values()]
 
-    for question_id in (QUESTION_ID, "Q-billing-0003"):
-        assert run_owner_comment(project, git_environ, question_id, "Which year do the reports use?").status == "written"
+    for record_id in commented:
+        assert run_owner_comment(project, git_environ, record_id, "Which year do the reports use?").status == "written"
 
     assert (before, [turn.whose for turn in whose_turns(memory, asked).values()]) == (["owner"] * 4, ["agent"] * 4)
 
