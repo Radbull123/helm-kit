@@ -51,10 +51,23 @@ class Entry(ThreadModel):
     text: str
 
 
+class PickedOption(ThreadModel):
+    """The lettered option an answer chose, and that option's own words."""
+
+    letter: str
+    text: str
+
+
 class ShownEntry(Entry):
-    """An entry as a page gives it, with the memory path of the file that holds it."""
+    """An entry as a page gives it: `source` is the memory path of the file that holds its words, or `commit <sha>` when only a commit
+    says it. The other fields are None where the kind has none."""
 
     source: str
+    picked: PickedOption | None = None
+    decision: str | None = None  # what an answer wrote, or what replaced a rejected or narrowed decision
+    verdict: Literal["confirm", "reject", "clarify"] | None = None
+    before: str | None = None
+    after: str | None = None
 
 
 class Turn(ThreadModel):

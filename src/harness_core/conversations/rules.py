@@ -38,6 +38,7 @@ TEAM_ROLE_PREFIX = "team:"
 SHORT_SESSION_ID_LENGTH = 8
 ENTRY_ID_BYTES = 16
 MAX_COMMENT_CHARACTERS = 2000
+STATUS_LINE = re.compile(r"(?P<before>\S+) → (?P<after>\S+)")  # in the shape STATUS_MOVE writes it
 PAGE_SIZE = 20
 EMPTY_COMMENT = "the comment is empty; give its words in --text"
 LONG_COMMENT = "the comment is {length} characters; at most {limit}: shorten it or split it into two comments"
@@ -90,9 +91,10 @@ def entries_of(text: str, source: str) -> list[ShownEntry]:
 
 
 def shown_entry(entry: Entry, source: str) -> ShownEntry:
-    """Before a session's lines had kinds, each was written as a comment; such a line reads as a reply."""
+    """Before a session's lines had kinds, each was written as a comment; such a line reads as a reply. A status line says its two states."""
     is_reply = entry.author.kind == SESSION_AUTHOR and entry.entry_kind == COMMENT_KIND
-    return ShownEntry(**{**dict(entry), "entry_kind": SessionKind.REPLY.value if is_reply else entry.entry_kind, "source": source})
+    move = STATUS_LINE.fullmatch(entry.text) if entry.entry_kind == STATUS_KIND else None
+    return ShownEntry(**{**dict(entry), "entry_kind": SessionKind.REPLY.value if is_reply else entry.entry_kind, "source": source, **(move.groupdict() if move else {})})
 
 
 def page_count(entry_count: int, limit: int) -> int:
@@ -103,7 +105,8 @@ def page_count(entry_count: int, limit: int) -> int:
 def render_entry(entry: ShownEntry) -> str:
     """An entry's own line, the author's kind before the label, which is only a name. Its words come under it, every line of them
     indented, so none can pass for an entry; a status change and a chat's title are the CLI's own one line."""
-    entry_line = f"{entry.at} · {entry.author.kind} {entry.author.label} · {entry.entry_kind}"
+    details = [entry.verdict, entry.picked and f"picked {entry.picked.letter}", entry.decision]
+    entry_line = " · ".join(filter(None, [entry.at, f"{entry.author.kind} {entry.author.label}", entry.entry_kind, *details]))
     if entry.entry_kind not in (STATUS_KIND, CHAT_KIND):
         return "\n".join([entry_line, *(f"    {line}" for line in entry.text.splitlines())])
     return f"{entry_line} · {entry.text}" + (f" ({entry.source})" if entry.entry_kind == CHAT_KIND else "")

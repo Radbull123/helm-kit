@@ -10,7 +10,15 @@ import sys
 from contextlib import suppress
 from pathlib import Path
 
-from harness_core.memory.commit_message import CHANNEL_TRAILER_KEY, PANE_CHANNEL, RECORD_TRAILER_KEY, REC_TAG_TRAILER_KEY, STATUS_TRAILER_KEY
+from harness_core.memory.commit_message import (
+    AUTHOR_TRAILER_KEY,
+    CHANNEL_TRAILER_KEY,
+    PANE_CHANNEL,
+    REC_TAG_TRAILER_KEY,
+    RECORD_TRAILER_KEY,
+    STATUS_TRAILER_KEY,
+    VERDICT_TRAILER_KEY,
+)
 from harness_core.memory.models import GitFailure, GitNotFound, GitTimeout, PaneCommit
 from harness_core.project import HARNESS_ROOT, OWNER_VARIABLES
 from harness_core.text import comma_list
@@ -30,6 +38,8 @@ PORCELAIN_STATUS_WIDTH = 3
 # Hooks such as gitleaks colour their output; warnings should be plain text.
 TERMINAL_COLOUR_CODE = re.compile(r"\x1b\[[0-9;]*m")
 TRAILER_FIELD_SEPARATOR = "\x1f"
+COMMIT_TRAILER_KEYS = (CHANNEL_TRAILER_KEY, REC_TAG_TRAILER_KEY, RECORD_TRAILER_KEY, STATUS_TRAILER_KEY, VERDICT_TRAILER_KEY, AUTHOR_TRAILER_KEY)
+WITH_FILES = ("--raw", "--no-abbrev", "--no-renames")  # for `pane_commits`: each commit also says what files it left
 
 
 def git_timeout_seconds() -> float:
@@ -172,19 +182,28 @@ def index_lock_path(repo_root: Path) -> Path:
 def pane_commits(repo_root: Path, *log_arguments: str, every_channel: bool = False) -> list[PaneCommit]:
     """The commits `git log` selects with these arguments, oldest first, whose trailer block names the control plane's channel `control-pane`;
     with `every_channel`, every commit it selects, each saying whether it names that channel."""
-    trailer_fields = TRAILER_FIELD_SEPARATOR.join(f"%(trailers:key={key},valueonly,separator=%x2C)" for key in (CHANNEL_TRAILER_KEY, REC_TAG_TRAILER_KEY, RECORD_TRAILER_KEY, STATUS_TRAILER_KEY))
-    log_format = TRAILER_FIELD_SEPARATOR.join(("%H", "%cI", "%s", trailer_fields)) + LOG_RECORD_SEPARATOR
-    output = run_git(repo_root, "log", "--reverse", f"--format={log_format}", *log_arguments)
+    trailer_fields = [f"%(trailers:key={key},valueonly,separator=%x2C)" for key in COMMIT_TRAILER_KEYS]
+    log_format = LOG_RECORD_SEPARATOR + TRAILER_FIELD_SEPARATOR.join(("%H", "%cI", "%s", *trailer_fields))
+    output = run_git(repo_root, "log", "--reverse", "-z", f"--format={log_format}", *log_arguments)
     commits = []
     for entry in output.split(LOG_RECORD_SEPARATOR):
-        cells = entry.strip("\n").split(TRAILER_FIELD_SEPARATOR)
+        described, _, listed = entry.partition("\0")
+        cells = described.strip("\n").split(TRAILER_FIELD_SEPARATOR)
         if len(cells) != log_format.count(TRAILER_FIELD_SEPARATOR) + 1:
             continue
-        sha, committed_at, subject, channel, tag, records, status_move = cells
+        sha, committed_at, subject, channel, tag, records, status_move, verdict, author = cells
         names_pane_channel = PANE_CHANNEL in comma_list(channel)
         if every_channel or names_pane_channel:
-            commits.append(PaneCommit(sha=sha, committed_at=committed_at, subject=subject, rec_tag=tag.strip(), records=comma_list(records), names_pane_channel=names_pane_channel, status_move=status_move.strip()))
+            commits.append(PaneCommit(
+                sha=sha, committed_at=committed_at, subject=subject, rec_tag=tag.strip(), records=comma_list(records), names_pane_channel=names_pane_channel,
+                status_move=status_move.strip(), verdict=verdict.strip(), written_by=author.partition(" (")[0].strip(), files=files_left(listed)))
     return commits
+
+
+def files_left(listed: str) -> dict[str, str]:
+    """The object of each file a commit left, from `git log --raw -z`: `:<modes> <object before> <object after> <letter>`, then the path."""
+    entries = listed.strip("\n\0").split("\0")
+    return {path: change.split()[3] for change, path in zip(entries[::2], entries[1::2], strict=False) if not change.endswith("D")}
 
 
 def blobs_of(repo_root: Path, names: list[str]) -> list[bytes | None]:

@@ -21,6 +21,7 @@ from harness_core.conversations.models import (
     ThreadPage,
     Turn,
 )
+from harness_core.conversations.past import PastReader
 from harness_core.conversations.rules import (
     CONVERSATIONS_FOLDER,
     GIT_CANNOT_READ_THREADS,
@@ -276,10 +277,12 @@ def turns_from(memory: Memory, record_ids: Iterable[str] | None) -> dict[str, Tu
 def thread_page(memory: Memory, record_id: str, before: str | None = None, limit: int = PAGE_SIZE, number: int = 1) -> dict[str, object]:
     """The newest `limit` entries of a record's history, or those before the entry `before` names; `number` counts pages back from
     there. The control plane calls it in process, so the page is plain values. It refuses with `SystemExit`, as every command does."""
-    require_record(memory, record_id)
+    module = require_record(memory, record_id)[0]
     with read_failures_refused(memory, record_id):
         repo_root = memory_repo_root(memory.root)
-        entries = history(memory, repo_root, record_id)
+        lines = history(memory, repo_root, record_id)
+        past = PastReader(memory, repo_root, record_id, module, thread_file(memory, record_id), lines).entries()
+        entries = sorted([*past, *lines], key=lambda entry: entry.at)  # at one second the past stands first
         end = len(entries) if before is None else next((index for index, entry in enumerate(entries) if entry.id == before), None)
         if end is None:
             raise refuse(NO_ENTRY.format(before=before, record_id=record_id))
