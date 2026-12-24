@@ -23,7 +23,7 @@ from harness_core.memory.repository import (
     uncommitted_states,
 )
 from harness_core.records.models import DEFAULT_PROVENANCE, SETTLED_ACTION_STATUSES, CommitDetails, RecordWrite
-from harness_core.records.rules import attribution_text, envelope, feature_value, reason_text, refuse_invalid
+from harness_core.records.rules import attribution_text, envelope, feature_value, question_team, reason_text, refuse_invalid
 from harness_core.text import comma_list, refuse
 
 
@@ -147,3 +147,9 @@ def build_evidence(memory: Memory, module: str, args: argparse.Namespace) -> Rec
         meeting=args.meeting,
     )
     return RecordWrite(evidence_id, changes, commit, evidence_id)
+
+
+def answered_note(memory: Memory, question_id: str) -> RecordFile | None:
+    team = question_team(question_id)
+    path = memory.outbox_dir(team) / f"{question_id}.answered.md" if team else None
+    return read_record(path) if path and path.exists() else None

@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 from harness_core.memory.commit_message import CHANNEL_TRAILER_KEY, PANE_CHANNEL, REC_TAG_TRAILER_KEY, compose_commit_message, job_trailer
 from harness_core.memory.models import FileChange
@@ -32,6 +33,11 @@ EVIDENCE_RESULTS = ("pass", "fail", "inconclusive")
 CORRECTION_CHANGES = ("superseded", "revoked")
 HELD_STATUS = "held"
 PANE_RECORDER = "control-pane"
+AUTHORIZATION_KIND = "authorization"
+OWNER_ONLY_TAG = "owner-only"
+TASTE_TAG = "taste"
+LEAD_ANSWER_FIELD = "lead_answer"
+HELD_UNTIL_FIELD = "held_until"
 
 
 @dataclass(frozen=True)
@@ -112,3 +118,10 @@ class RecordWrite:
     changes: list[FileChange]
     commit: CommitDetails
     printed: str
+
+
+class LabelledOption(NamedTuple):
+    """A choice's option letter, when it starts with one, and its own words."""
+
+    letter: str | None
+    words: str
