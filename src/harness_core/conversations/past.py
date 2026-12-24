@@ -11,9 +11,8 @@ from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from typing import NamedTuple
 
-from harness_core.conversations.models import OWNER_AUTHOR, SESSION_AUTHOR, STATUS_KIND, PickedOption, ShownAuthor, ShownEntry
+from harness_core.conversations.models import OWNER_AUTHOR, SESSION_AUTHOR, STATUS_KIND, PickedOption, ShownAuthor, ShownEntry, Version
 from harness_core.conversations.rules import MODULE_RECORD_FOLDERS, MODULE_RECORD_ID
 from harness_core.conversations.standing import StandingReader, written_at
 from harness_core.memory.commit_message import STATUS_MOVE
@@ -50,14 +49,6 @@ VERDICTS = {"ok": "confirm", "no": "reject", "clarify": "clarify"}
 NOT_SHOWN = "{what} cannot be shown in full: {problem}"
 OUTCOME_OF = re.compile(rb"^outcome_of: (\S+)", re.MULTILINE)
 UNSAID_MOVE = "{record_id} went from {before} to {after}, and no commit says so"
-
-
-class Version(NamedTuple):
-    """The record as one commit left it, None when that cannot be read, and the state it was in before."""
-
-    commit: PaneCommit
-    record: RecordFile | None
-    before: str | None
 
 
 def utc_time(committed_at: str) -> str:
@@ -140,31 +131,31 @@ class PastReader:
             problems: list[str] = []
             record = version_in(held[name], blob, problems)
             self.add_problems(commit, "version", f"{self.memory.relative(held[name])} as commit {{commit}} left it", problems)
-            yield Version(commit, record, before)
+            yield Version(commit=commit, record=record, before=before)
             if record and (after := str(record.fields["status"])) != before:
                 self.add_move(commit, before, after)
                 before = after
 
     def of_question(self) -> None:
         noted, was_answered = Counter(), False
-        for commit, question, before in self.versions(*(folder / f"{self.record_id}.md" for folder in self.memory.question_dirs)):
-            if question is None:
+        for version in self.versions(*(folder / f"{self.record_id}.md" for folder in self.memory.question_dirs)):
+            if (question := version.record) is None:
                 continue
             notes = Counter(PARTIAL_LINE_PATTERN.findall(question.section("Partial answer")))
             if gained := list((notes - noted).elements()):
                 people = {name for name, _ in gained}
                 said = [words if len(people) == 1 else f"{speaker(name, PANE_RECORDER).label}: {words}" for name, words in gained]
-                self.add_from(commit, "note", speaker(min(people - {OWNER}, default=OWNER), question.fields.get("recorded_by")), "\n".join(said))
+                self.add_from(version.commit, "note", speaker(min(people - {OWNER}, default=OWNER), question.fields.get("recorded_by")), "\n".join(said))
             noted = notes
-            if question.fields["status"] == "answered" != before:
+            if question.fields["status"] == "answered" != version.before:
                 problems: list[str] = []
                 note = self.reader.read(partial(answered_note, self.memory, self.record_id), problems, f"{self.record_id}.answered.md")
                 if note is None and not problems:
                     problems.append(f"{self.record_id}.answered.md is not in the memory")
                 decision_id = str(note.fields.get("decision")) if note else None
                 if note and was_answered:  # a second answer writes no note: its words are the decision's that stood by then
-                    decision_id = self.reader.read(partial(self.decision_in_force, decision_id, utc_time(commit.committed_at)), problems, decision_id)
-                self.add_answer(commit, question, decision_id, note, problems)
+                    decision_id = self.reader.read(partial(self.decision_in_force, decision_id, utc_time(version.commit.committed_at)), problems, decision_id)
+                self.add_answer(version.commit, question, decision_id, note, problems)
                 was_answered = True
 
     def successor_of(self, decision: RecordFile) -> RecordFile | None:
@@ -218,15 +209,16 @@ class PastReader:
         return None
 
     def of_escalation(self) -> None:
-        for commit, escalation, before in self.versions(self.memory.escalations_dir / f"{self.record_id}.md"):
-            if escalation and escalation.fields["status"] == "closed" != before:
+        for version in self.versions(self.memory.escalations_dir / f"{self.record_id}.md"):
+            if (escalation := version.record) and escalation.fields["status"] == "closed" != version.before:
                 question_id, problems = str(escalation.fields.get("question")), []
                 note = self.reader.read(partial(answered_note, self.memory, question_id), problems, f"{question_id}.answered.md")
-                self.add_answer(commit, escalation, str(escalation.fields.get("decision")), note, problems)
+                self.add_answer(version.commit, escalation, str(escalation.fields.get("decision")), note, problems)
 
     def of_decision(self) -> None:
         path = self.memory.decisions_dir / f"{self.record_id}.md"
-        for commit, _, _ in self.versions(path):
+        for version in self.versions(path):
+            commit = version.commit
             if (given := GIVEN_VERDICT.match(commit.verdict)) and given.group(1) == self.record_id:
                 word, writer, problems = given.group(2), writer_of(commit), []
                 author = writer if writer.kind == OWNER_AUTHOR else ShownAuthor(kind=OWNER_AUTHOR, label=f"{OWNER_NAME} · written by {writer.label}", agent=False)

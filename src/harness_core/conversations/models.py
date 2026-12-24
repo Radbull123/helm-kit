@@ -9,7 +9,7 @@ from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict
 
-from harness_core.memory.models import FileChange, PaneStep
+from harness_core.memory.models import FileChange, PaneCommit, PaneStep, RecordFile
 
 COMMENT_KIND = PaneStep.COMMENT.value
 CHAT_KIND = "chat"
@@ -76,6 +76,16 @@ class ShownEntry(Entry):
     verdict: Literal["confirm", "reject", "clarify"] | None = None
     before: str | None = None
     after: str | None = None
+
+
+class Version(BaseModel):
+    """A record as one commit left it, None when that cannot be read, and the state it was in before."""
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    commit: PaneCommit
+    record: RecordFile | None
+    before: str | None
 
 
 class Turn(ThreadModel):
