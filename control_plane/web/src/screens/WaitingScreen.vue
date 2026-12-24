@@ -57,7 +57,7 @@ const isKeptInSight = ref(false);
 const isKeptSettled = ref(false);
 const isOpen = computed(() => isNamedRow(shown.value, chosen.value.open) || isKeptNamed.value || (isKeptInSight.value && steps.value?.shown === kept.value));
 
-// The address the screen itself moves to: not the owner's change, so it keeps the pane in sight.
+// The address the screen itself moves to: not the owner's change, so it lets nothing go.
 let ownAddress: string | null = null;
 // replace, not push: the address loses a module no waiting record has, as the old page ignored it, with no history entry.
 watch(sentModule, (checked) => {
@@ -72,8 +72,10 @@ watch(() => chosen.value.open, (open) => {
 }, { flush: 'post' });
 // Another item's address lets the kept one go; one that names no item, as a chip's, does so only when no words in it wait to be sent.
 watch(() => route.fullPath, (address) => {
-  if (address !== ownAddress) isKeptInSight.value = false;
+  const isOwnMove = address === ownAddress;
   ownAddress = null;
+  if (isOwnMove) return;
+  isKeptInSight.value = false;
   if (!isKeptNamed.value && (chosen.value.open !== '' || isKeptSettled.value)) kept.value = null;
 });
 

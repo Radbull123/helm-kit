@@ -20,7 +20,7 @@ import RecordText from '../record/RecordText.vue';
 import { changeOf, isAgent, rowsOf } from './historyRows';
 
 const props = defineProps<{ record: Pick<RecordReply, 'id' | 'kind'>; linking: PrLinking }>();
-// sent: the field holds words, so a list that shows this record keeps it shown whatever its next reads say. settled: they are written.
+// sent: the field holds words, so a list that shows this record keeps it shown whatever its next reads say. settled: it is empty again.
 const emit = defineEmits<{ sent: []; settled: [] }>();
 const HISTORY_UNREAD = 'The history could not be read. Reload the page to try again.';
 // What stands out beside the words: the owner's own, and what of an agent's must not be passed over.
@@ -62,7 +62,6 @@ const { mutate: send, isPending: sending, data: outcome } = useMutation({
     else if (reply.value.status === 'written') {
       turnIds.delete(words.text);
       typed.value = '';
-      emit('settled');
     }
   },
   onSettled: () => {
@@ -72,6 +71,7 @@ const { mutate: send, isPending: sending, data: outcome } = useMutation({
 });
 watch(() => text.value !== '', (holdsWords) => {
   if (holdsWords) emit('sent');
+  else emit('settled');
 });
 // A written outcome speaks of words that left the field: under new ones it would read as theirs.
 const writtenUnderNewWords = computed(() => typed.value !== '' && outcome.value !== undefined && writeOutcome(outcome.value) === 'written');

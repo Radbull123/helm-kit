@@ -113,6 +113,33 @@ test.each([
   expect([screen.get('section').attributes('aria-label'), typed]).toEqual([openedId, [answer, comment].filter((words) => words !== '')]);
 });
 
+test('waitingScreen__when_typed_words_are_erased__then_a_chip_opens_the_first_row_again', async () => {
+  const { replies, screen } = await typedInTheFirst();
+  await screen.get(FIELD).setValue('');
+  replies[WAITING_READ] = FEWER;
+
+  await screen.vm.$router.push('/waiting?type=owner-question');
+  await flushPromises();
+
+  expect(screen.get('section').attributes('aria-label')).toBe(HELD.record.id);
+});
+
+test('waitingScreen__when_a_comment_empties_the_chosen_module__then_the_filter_falls_away_and_the_page_still_says_it_is_written', async () => {
+  const { replies, screen, queryClient } = await opened('/waiting');
+  const shipped = entry('agent-question', { ...ASKED, module: 'shipping' }, { bound: null, bound_section: null });
+  replies[WAITING_READ] = ok({ items: [shipped, HELD], unread: [] } satisfies WaitingReply);
+  await queryClient.invalidateQueries();
+  await screen.vm.$router.push('/waiting?module=shipping');
+  await screen.get(FIELD).setValue('A dash.');
+  replies[WAITING_READ] = FEWER;
+
+  await buttonNamed(screen, 'Post').trigger('click');
+
+  await vi.waitFor(() => expect(screen.vm.$route.fullPath).toBe('/waiting'));
+  await flushPromises();
+  expect([screen.get('article h1').text(), screen.text().includes('Your comment is written.')]).toEqual([ASKED.title, true]);
+});
+
 test('waitingScreen__when_the_list_is_asked_for_over_typed_words__then_a_narrow_window_shows_it_and_the_item_s_address_brings_the_words_back', async () => {
   const { replies, screen, queryClient } = await typedInTheFirst();
   const listIsHidden = (): boolean => screen.get('h1').element.parentElement!.classList.contains('max-wide:hidden');
