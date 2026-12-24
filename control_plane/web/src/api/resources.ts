@@ -19,7 +19,8 @@ export type DigestsReply = Schemas['DigestsReply'];
 export type DigestListed = Schemas['DigestListed'];
 export type DigestDayView = Schemas['DayView'];
 export type RecordKind = RecordRef['kind'];
-export type ThreadPage = Schemas['ThreadPage'];
+export type ThreadPage = Schemas['ThreadReply'];
+export type Turn = Schemas['Turn'];
 export type ThreadEntry = Schemas['ThreadEntry'];
 // The server's RecordSummary is a base class, which the document does not name; a related row and a record both are one.
 export type RecordSummary = Omit<RecordReply, 'sections' | 'answer' | 'related' | 'mentions' | 'acceptance_mentions' | 'prs' | 'checklist' | 'brief'>;

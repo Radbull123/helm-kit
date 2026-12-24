@@ -3,9 +3,10 @@
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { OWNER_SESSION_KEY, type OwnerComment } from '../api/owner';
-import type { ThreadEntry, ThreadPage } from '../api/resources';
+import type { ThreadEntry } from '../api/resources';
 import Page from '../components/Page.vue';
 import { readTime } from '../frame';
+import { threadEntry, threadPage } from '../history/threadFixtures';
 import {
   buttonNamed, CSRF, heldReply, LOCKED, NO_ANSWER, ok, OWNER_PLACE, paramsSentTo, refusedFor, screenSetup, scriptApi, sentTo, UNLOCKED, WRITES_ON,
   WRITTEN_CHANGE, type ScriptedReply,
@@ -25,10 +26,7 @@ const WRITTEN_AT = '2026-12-21T10:14:26Z';
 const CRASHED: ScriptedReply = { status: 500, body: { type: 'about:blank', title: 'Internal Server Error', status: 500 } };
 
 function notes(first: number, last: number): ThreadEntry[] {
-  return Array.from({ length: last - first + 1 }, (_, index) => ({
-    id: `e${first + index}`, at: WRITTEN_AT, author: { kind: 'owner' as const, label: 'Anna' }, entry_kind: 'comment',
-    text: `Note ${first + index}`,
-  }));
+  return Array.from({ length: last - first + 1 }, (_, index) => threadEntry(`e${first + index}`));
 }
 
 const textsOf = (first: number, last: number): string[] => notes(first, last).map((entry) => entry.text);
@@ -36,9 +34,9 @@ const shownTexts = (screen: VueWrapper): string[] => screen.findAll(`${BLOCK} ar
 
 const SESSION_ENTRY: ThreadEntry = { ...notes(4, 4)[0]!, author: { kind: 'session', label: 'claude-code · 0a1b2c3d' } };
 const STATUS_ENTRY: ThreadEntry = { ...notes(5, 5)[0]!, entry_kind: 'status' };
-const NEWEST = ok({ total: 23, entries: [SESSION_ENTRY, STATUS_ENTRY, ...notes(6, 23)], older: 'e4' } satisfies ThreadPage);
-const OLDER = ok({ total: 23, entries: notes(1, 3), older: null } satisfies ThreadPage);
-const EMPTY = ok({ total: 0, entries: [], older: null } satisfies ThreadPage);
+const NEWEST = ok(threadPage([SESSION_ENTRY, STATUS_ENTRY, ...notes(6, 23)], { total: 23, older: 'e4' }));
+const OLDER = ok(threadPage(notes(1, 3), { total: 23 }));
+const EMPTY = ok(threadPage());
 
 function pageReplies(thread: ScriptedReply): Record<string, ScriptedReply> {
   return {
@@ -153,7 +151,7 @@ test('recordComments__when_a_comment_is_written__then_one_change_is_posted_and_t
   const posted = heldReply(WRITTEN);
   const { replies, sent, screen, field, press } = await openedUnlocked(posted.reply);
   await field.setValue('  Start with\u0001the command line half.\nThe page can wait. ');
-  const nextRead = heldReply(ok({ total: 1, entries: [{ ...notes(1, 1)[0]!, text: WORDS }], older: null } satisfies ThreadPage));
+  const nextRead = heldReply(ok(threadPage([threadEntry('e1', { text: WORDS })])));
   Object.assign(replies, { [THREAD_READ]: nextRead.reply, 'GET /api/settings': heldReply(ok({})).reply });  // the second, a read a comment must not wait for
 
   await press();

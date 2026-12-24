@@ -1,5 +1,5 @@
-"""A record's history is read by harness_core, which owns its file: this module only asks it for a page, one read at a time;
-any failure becomes one the server can answer."""
+"""A record's history, and whose turn each record is, are worked out by harness_core: this module only asks it, one read at a time,
+and scrubs the answer; any failure becomes one the server can answer."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from types import ModuleType
 from typing import Self
 
 from harness_control_plane.memory.checklist import same
+from harness_control_plane.memory.redact import scrub_value
 from harness_control_plane.offloop import run_locked
 from harness_control_plane.services.memory_port import ThreadPage
 
@@ -35,7 +36,7 @@ class HarnessThreads:
     def read_page(self, record_id: str, before: str | None) -> ThreadPage:
         try:
             memory = self.rule.Memory(self.memory_root)
-            return ThreadPage.model_validate(self.rule.thread_page(memory, record_id, before=before, limit=PAGE_SIZE))
+            return ThreadPage.model_validate(scrub_value(self.rule.thread_page(memory, record_id, before=before, limit=PAGE_SIZE)))
         except (Exception, SystemExit) as error:
             # A SystemExit would end the event loop, and a message may quote memory: only the type leaves this thread.
             raise RuntimeError(type(error).__name__) from None

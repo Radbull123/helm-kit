@@ -150,12 +150,36 @@ class ThreadAuthor(ThreadModel):
     label: str
 
 
+class PickedOption(ThreadModel):
+    letter: str
+    text: str
+
+
 class ThreadEntry(ThreadModel):
+    """One entry; the fields after `text` are null where its kind has none."""
+
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
     id: str
     at: str
     author: ThreadAuthor
     entry_kind: str
     text: str
+    picked: PickedOption | None = None
+    decision: str | None = None
+    verdict: str | None = None
+    before: str | None = None
+    after: str | None = None
+
+
+class Turn(ThreadModel):
+    """Whose turn a record is, as harness works it out: `record` is the one it follows from, `entry` the line that passed it, and
+    `problem` why it is not certain. `nobody` with a problem is "cannot tell", never "settled"."""
+
+    whose: Literal["owner", "agent", "nobody"]
+    record: str
+    entry: str | None
+    problem: str | None
 
 
 class ThreadPage(ThreadModel):
@@ -164,6 +188,7 @@ class ThreadPage(ThreadModel):
     total: int
     entries: list[ThreadEntry]
     older: str | None
+    turn: Turn
 
 
 @runtime_checkable

@@ -3,7 +3,8 @@
 import { enableAutoUnmount, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import type { ReplyTargetReply } from '../api/owner';
-import type { RecordReply, ThreadPage } from '../api/resources';
+import type { RecordReply } from '../api/resources';
+import { threadEntry, threadPage } from '../history/threadFixtures';
 import { buttonNamed, LOCKED, ok, OWNER_PLACE, screenSetup, scriptApi, UNLOCKED, WRITES_ON, type ScriptedReply } from '../owner/screenRuns';
 import { RECORD_COLLECTIONS } from '../paths';
 import { checklistRow, reply } from '../record/replyFixtures';
@@ -14,9 +15,8 @@ enableAutoUnmount(afterEach);
 const TASK_READ = 'GET /api/tasks/{record_id}';
 const CHANGES = 'POST /api/owner/changes';
 const THREAD_READ = 'GET /api/records/{record_id}/thread';
-const NO_THREAD = ok({ total: 0, entries: [], older: null } satisfies ThreadPage);
-const MOVED = ok({ total: 1, entries: [{ id: 'e1', at: '2026-12-21T10:14:26Z', author: { kind: 'session', label: 'claude-code · 0a1b2c3d' },
-  entry_kind: 'status', text: 'in_progress → blocked' }], older: null } satisfies ThreadPage);
+const NO_THREAD = ok(threadPage());
+const MOVED = ok(threadPage([threadEntry('e1', { entry_kind: 'status', text: 'in_progress → blocked' })]));
 const TRIGGER = 'button[aria-haspopup="dialog"]';
 const IN_PROGRESS = reply('task', {}, { id: 'BIL-9201', module: 'billing', status: 'in_progress' });
 const BLOCKED = reply('task', {}, { id: 'BIL-9201', module: 'billing', status: 'blocked' });

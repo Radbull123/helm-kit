@@ -1217,6 +1217,13 @@ export interface components {
              */
             state: "locked" | "unlocked";
         };
+        /** PickedOption */
+        PickedOption: {
+            /** Letter */
+            letter: string;
+            /** Text */
+            text: string;
+        };
         PreviewForm: components["schemas"]["AnswerForm"] | components["schemas"]["VerdictForm"];
         /** PreviewReply */
         PreviewReply: {
@@ -1495,29 +1502,64 @@ export interface components {
             /** Label */
             label: string;
         };
-        /** ThreadEntry */
+        /**
+         * ThreadEntry
+         * @description One entry; the fields after `text` are null where its kind has none.
+         */
         ThreadEntry: {
+            /** After */
+            after: string | null;
             /** At */
             at: string;
             author: components["schemas"]["ThreadAuthor"];
+            /** Before */
+            before: string | null;
+            /** Decision */
+            decision: string | null;
             /** Entry Kind */
             entry_kind: string;
             /** Id */
             id: string;
+            picked: components["schemas"]["PickedOption"] | null;
             /** Text */
             text: string;
+            /** Verdict */
+            verdict: string | null;
         };
         /**
-         * ThreadPage
-         * @description One page of a record's history, oldest first; `older` is the cursor to the page before, or None.
+         * ThreadReply
+         * @description A page of a record's history, and the ids its texts name, as a record's reply names its own.
          */
-        ThreadPage: {
+        ThreadReply: {
+            /** Acceptance Mentions */
+            acceptance_mentions: components["schemas"]["AcceptanceRef"][];
             /** Entries */
             entries: components["schemas"]["ThreadEntry"][];
+            /** Mentions */
+            mentions: components["schemas"]["RecordRef"][];
             /** Older */
             older: string | null;
             /** Total */
             total: number;
+            turn: components["schemas"]["Turn"];
+        };
+        /**
+         * Turn
+         * @description Whose turn a record is, as harness works it out: `record` is the one it follows from, `entry` the line that passed it, and
+         *     `problem` why it is not certain. `nobody` with a problem is "cannot tell", never "settled".
+         */
+        Turn: {
+            /** Entry */
+            entry: string | null;
+            /** Problem */
+            problem: string | null;
+            /** Record */
+            record: string;
+            /**
+             * Whose
+             * @enum {string}
+             */
+            whose: "owner" | "agent" | "nobody";
         };
         /** UnlockForm */
         UnlockForm: {
@@ -3729,7 +3771,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ThreadPage"];
+                    "application/json": components["schemas"]["ThreadReply"];
                 };
             };
             /** @description Forbidden */

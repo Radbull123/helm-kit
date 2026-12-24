@@ -9,7 +9,7 @@ from pydantic import Field, JsonValue
 
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.digest_port import DigestListed
-from harness_control_plane.services.memory_port import MENTIONED_IN, RELATION_OF_KIND, BriefReason, CreatedSource, Kind
+from harness_control_plane.services.memory_port import MENTIONED_IN, RELATION_OF_KIND, BriefReason, CreatedSource, Kind, ThreadPage
 
 # Built from the index's own relation names, so a relation the index adds is never refused as a 500.
 RELATION_NAMES = (*RELATION_OF_KIND.values(), MENTIONED_IN)
@@ -114,6 +114,13 @@ class RecordReply(RecordSummary):
 
 class CollectionReply(FrozenModel):
     items: list[RecordReply]
+
+
+class ThreadReply(ThreadPage):
+    """A page of a record's history, and the ids its texts name, as a record's reply names its own."""
+
+    mentions: list[RecordRef]
+    acceptance_mentions: list[AcceptanceRef]
 
 
 # Why a record waits for the owner, in the waiting rule's order of precedence.

@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 from typing import Any
 
 from harness_control_plane.api.replies import (AcceptanceRef, AnswerReply, ChecklistItemReply, CollectionReply, MemoryReply, RecordRef, RecordReply,
-                                              RecordSummary, RelatedRecord, ReloadFailureReply, Section, SettingsReply)
+                                              RecordSummary, RelatedRecord, ReloadFailureReply, Section, SettingsReply, ThreadReply)
 from harness_control_plane.models import FrozenModel
 from harness_control_plane.services.listing import ListingRules, listed
 from harness_control_plane.services.memory_port import (ACCEPTANCE_ID_IN_TEXT, SETTLING_KIND, ChecklistReader, Kind, MemoryIndex, MemoryReader, Record,
-                                                        ReloadFailure, ThreadPage, ThreadReader)
+                                                        ReloadFailure, ThreadReader)
 from harness_control_plane.services.record_keys import ticket_key
 from harness_control_plane.settings import WebSettings
 
@@ -69,8 +69,8 @@ def own_texts(record: Record, answer: AnswerReply | None) -> list[str]:
     return texts
 
 
-def mentions_of(index: MemoryIndex, record: Record, answer: AnswerReply | None) -> list[RecordRef]:
-    named = {found for text in own_texts(record, answer) for found in index.vocabulary.record_id.findall(text)}
+def mentions_of(index: MemoryIndex, record: Record, texts: list[str]) -> list[RecordRef]:
+    named = {found for text in texts for found in index.vocabulary.record_id.findall(text)}
     return [RecordRef(id=record_id, kind=index.records[record_id].kind)
             for record_id in sorted(named - {record.id}) if record_id in index.records]
 
@@ -81,9 +81,9 @@ def holder_of(index: MemoryIndex, record: Record, holders: list[str]) -> str:
     return min(in_module or holders, key=ticket_key)
 
 
-def acceptance_mentions_of(index: MemoryIndex, record: Record, answer: AnswerReply | None) -> list[AcceptanceRef]:
+def acceptance_mentions_of(index: MemoryIndex, record: Record, texts: list[str]) -> list[AcceptanceRef]:
     """An acceptance id the record holds itself is its own, as its own id is left out of mentions."""
-    named = {found for text in own_texts(record, answer) for found in ACCEPTANCE_ID_IN_TEXT.findall(text)}
+    named = {found for text in texts for found in ACCEPTANCE_ID_IN_TEXT.findall(text)}
     return [AcceptanceRef(id=acceptance_id, task=holder_of(index, record, index.acceptance[acceptance_id]))
             for acceptance_id in sorted(named)
             if acceptance_id in index.acceptance and record.id not in index.acceptance[acceptance_id]]
@@ -91,9 +91,10 @@ def acceptance_mentions_of(index: MemoryIndex, record: Record, answer: AnswerRep
 
 def record_reply(index: MemoryIndex, record: Record, checklist: list[ChecklistItemReply] | None = None) -> RecordReply:
     answer = answer_of(index, record)
+    texts = own_texts(record, answer)
     return RecordReply(**dict(summary_of(record)), sections=[Section(name=section.name, text=section.text) for section in record.sections],
-                       answer=answer, related=related_of(index, record), mentions=mentions_of(index, record, answer),
-                       acceptance_mentions=acceptance_mentions_of(index, record, answer),
+                       answer=answer, related=related_of(index, record), mentions=mentions_of(index, record, texts),
+                       acceptance_mentions=acceptance_mentions_of(index, record, texts),
                        prs=pr_numbers_of(index, record), checklist=checklist,
                        brief=None if record.brief is None else record.brief.model_dump())
 
@@ -143,11 +144,15 @@ class RecordService:
         self.checklists = checklists
         self.threads = threads
 
-    async def thread(self, record_id: str, before: str | None) -> ThreadPage | None:
+    async def thread(self, record_id: str, before: str | None) -> ThreadReply | None:
         """None for an id memory does not hold, so harness is never asked about it."""
-        if record_id not in (await self.reader.current()).records:
+        index = await self.reader.current()
+        record = index.records.get(record_id)
+        if record is None:
             return None
-        return await self.threads.page(record_id, before)
+        page = await self.threads.page(record_id, before)
+        texts = [text for entry in page.entries for text in (entry.text, entry.picked.text if entry.picked else "")]
+        return ThreadReply(**dict(page), mentions=mentions_of(index, record, texts), acceptance_mentions=acceptance_mentions_of(index, record, texts))
 
     async def collection(self, kind: Kind, query: FrozenModel, rules: ListingRules) -> CollectionReply:
         return collection_reply(await self.reader.current(), kind, query, rules)
