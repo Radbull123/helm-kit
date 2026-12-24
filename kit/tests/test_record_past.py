@@ -50,6 +50,11 @@ from kit.tests.roadmap_runs import MODULE, OWNER, decided, decision_file, featur
 LONG_AGO = "2026-09-01T08:00:00Z"
 OPTIONS = {"A": "Count from the first invoice.", "B": "Count from the year the ledger opened."}
 ESCALATED_OPTIONS = {"A": "Count from last year.", "B": "Do not count.", "C": "Ask the auditor."}
+# what the question's escalation holds when the history is read, after an answer that D-T-0002 gave
+CLOSED_BY_THE_ANSWER = "status: closed\ndecision: D-T-0002"
+CLOSED_EARLIER = "status: closed\ndecision: D-T-0001"
+STILL_OPEN = "status: open\ndecision: null"
+DAMAGED_NOTE = "the note of the escalation is damaged"
 ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
 QUESTION_FILE = RECORD_FILES[QUESTION_ID]
 ARCHIVED_FILE = f"inbox/helm/archive/{QUESTION_ID}.md"
@@ -154,26 +159,35 @@ def statement(bound: str, after_tag: str) -> str:
     return f"{after_tag or 'My words'} → answers {bound} (rec:1a2b3c4d){after_tag and ': '}{after_tag}"
 
 
-@pytest.mark.parametrize(("decision", "answer", "escalated_note", "picked"), [
-    pytest.param(statement(QUESTION_ID, "A. The first invoice is the record."), "ok", False, ("A", OPTIONS["A"]), id="the approved text opens with it"),
-    pytest.param(statement(f"{ESCALATION_ID} / {QUESTION_ID}", "A. It is simpler."), "ok", False, ("A", ESCALATED_OPTIONS["A"]), id="the escalation the answer was bound to has other options"),
-    pytest.param("The owner agrees.", f"{ESCALATION_ID} B", True, ("B", ESCALATED_OPTIONS["B"]), id="a chat answer names the escalation of the question"),
-    pytest.param("The owner agrees.", f"{QUESTION_ID} A", True, None, id="a chat answer names the question, whose escalation words the letter otherwise"),
-    pytest.param("The owner agrees.", "0001 B", True, ("B", ESCALATED_OPTIONS["B"]), id="a chat answer gives the number of an escalated question"),
-    pytest.param("The owner agrees.", "0001 B", False, ("B", OPTIONS["B"]), id="a chat answer gives the question's number"),
-    pytest.param("The owner agrees.", "A, but shorter", False, ("A", OPTIONS["A"]), id="the words change the option"),
-    pytest.param("The owner agrees.", "C", False, None, id="a letter the question does not offer"),
-    pytest.param("The owner agrees.", "0002 A, 0001 B", False, None, id="one message for two questions, the other one first"),
-    pytest.param(statement(ANSWERED_ID, "A. The other question's choice."), "B", True, ("B", ESCALATED_OPTIONS["B"]), id="the decision was given for another question"),
-    pytest.param("The owner agrees.", "A, B and C are all wrong", False, None, id="two letters"),
-    pytest.param("The owner agrees.", "A year is enough.", False, None, id="a word that is one letter long"),
+@pytest.mark.parametrize(("decision", "answer", "escalated", "picked"), [
+    pytest.param(statement(QUESTION_ID, "A. The first invoice is the record."), "ok", None, ("A", OPTIONS["A"]), id="the approved text opens with it"),
+    pytest.param(statement(QUESTION_ID, "A. The first invoice is the record."), "B", None, ("A", OPTIONS["A"]), id="the approved text stands before the answer"),
+    pytest.param(statement(f"{ESCALATION_ID} / {QUESTION_ID}", "A. It is simpler."), "ok", None, ("A", ESCALATED_OPTIONS["A"]), id="the escalation the answer was bound to has other options"),
+    pytest.param(f"ok → approves {ESCALATION_ID} recommendation (rec:1a2b3c4d): A. It is simpler.", "ok", CLOSED_BY_THE_ANSWER, ("A", ESCALATED_OPTIONS["A"]), id="an approved recommendation"),
+    pytest.param("The owner agrees.", f"{ESCALATION_ID} B", CLOSED_BY_THE_ANSWER, ("B", ESCALATED_OPTIONS["B"]), id="a chat answer names the escalation of the question"),
+    pytest.param("The owner agrees.", f"{QUESTION_ID} A", CLOSED_BY_THE_ANSWER, None, id="a chat answer names the question, whose escalation words the letter otherwise"),
+    pytest.param("The owner agrees.", f"{QUESTION_ID} A", None, ("A", OPTIONS["A"]), id="a chat answer names a question that was not escalated"),
+    pytest.param("The owner agrees.", "0001 B", CLOSED_BY_THE_ANSWER, ("B", ESCALATED_OPTIONS["B"]), id="a chat answer gives the number of an escalated question"),
+    pytest.param("The owner agrees.", "0001 B", STILL_OPEN, ("B", OPTIONS["B"]), id="the question was escalated after this answer"),
+    pytest.param("The owner agrees.", "0001 B", CLOSED_EARLIER, ("B", OPTIONS["B"]), id="the escalation was closed by an earlier answer"),
+    pytest.param("The owner agrees.", "0001 B", DAMAGED_NOTE, None, id="the note of the escalation cannot be read"),
+    pytest.param("The owner agrees.", "0001 B", None, ("B", OPTIONS["B"]), id="a chat answer gives the question's number"),
+    pytest.param("The owner agrees.", "A, but shorter", None, ("A", OPTIONS["A"]), id="the words change the option"),
+    pytest.param("The owner agrees.", "C", None, None, id="a letter the question does not offer"),
+    pytest.param("The owner agrees.", "0002 A, 0001 B", None, None, id="one message for two questions, the other one first"),
+    pytest.param(statement(ANSWERED_ID, "A. The other question's choice."), "B", CLOSED_BY_THE_ANSWER, ("B", ESCALATED_OPTIONS["B"]), id="the decision was given for another question"),
+    pytest.param("The owner agrees.", "A, B and C are all wrong", None, None, id="two letters"),
+    pytest.param("The owner agrees.", "A year is enough.", None, None, id="a word that is one letter long"),
 ])
-def test_thread_show__when_an_answer_chose_an_option__then_it_shows_the_letter_with_the_option_s_words(tmp_path, git_environ, decision, answer, escalated_note, picked):
+def test_thread_show__when_an_answer_chose_an_option__then_it_shows_the_letter_with_the_option_s_words(tmp_path, git_environ, decision, answer, escalated, picked):
     question = with_options(QUESTION_TEXT, "Options the team sees", "What the team would do", OPTIONS)
     note = f"---\nquestion: {QUESTION_ID}\ndecision: D-T-0002\nanswered_by: {OWNER}\nrecorded_by: claude-code\n---\n{answer}\n"
-    escalated = {f"outbox/{MODULE}/{QUESTION_ID}.escalated.md": f"---\nquestion: {QUESTION_ID}\nescalation: {ESCALATION_ID}\n---\n"} if escalated_note else {}
+    escalation = with_options(ESCALATION_TEXT, "Options", "Recommendation", ESCALATED_OPTIONS)
+    if escalated not in (None, DAMAGED_NOTE):
+        escalation = escalation.replace("status: open", escalated)
+    escalation_note = NO_HEADER if escalated == DAMAGED_NOTE else f"---\nquestion: {QUESTION_ID}\nescalation: {ESCALATION_ID}\n---\n"
     project = thread_project(tmp_path, git_environ, {
-        QUESTION_FILE: question, RECORD_FILES[ESCALATION_ID]: with_options(ESCALATION_TEXT, "Options", "Recommendation", ESCALATED_OPTIONS), **escalated,
+        QUESTION_FILE: question, RECORD_FILES[ESCALATION_ID]: escalation, **({f"outbox/{MODULE}/{QUESTION_ID}.escalated.md": escalation_note} if escalated else {}),
         f"inbox/helm/archive/{ANSWERED_ID}.md": with_options(QUESTION_TEXT.replace(QUESTION_ID, ANSWERED_ID), "Options the team sees", "What the team would do", ESCALATED_OPTIONS),
         "decisions/D-T-0002.md": decision_file("D-T-0002", MODULE, "", "The count starts", decision),
     })

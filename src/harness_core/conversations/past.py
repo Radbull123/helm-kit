@@ -41,7 +41,7 @@ FIRST_FEATURE_STATUS = "pending"
 SHORT_SHA_LENGTH = 9
 FEATURE_COMMIT = re.compile(r"[^:]+: (\S+) (feature|status|checklist) — (.*)")
 FEATURE_MOVE = re.compile(r"(?:^|\bstatus )([\w-]+) → ([\w-]+)(?=,|$)")  # a subject that was cut inside a state says nothing
-BOUND_ANSWER = re.compile(r"→ answers ([EQ]-[\w-]+)[^()]*\(rec:[0-9a-f]+\)(?:: )?(.*)", re.DOTALL)
+BOUND_ANSWER = re.compile(r"→ (?:answers|approves) ([EQ]-[\w-]+)[^()]*\(rec:[0-9a-f]+\)(?:: )?(.*)", re.DOTALL)
 # "A, but shorter", or "E-0004 A" as a chat has it; "A, B and C are wrong" chooses none
 CHOSEN_LETTER = re.compile(r"(?:(?P<of>[A-Z]+-[\w-]+|[0-9]{4})(?::\s*|\s+))?(?P<letter>[A-Z])(?=[.:]|[,;]\s(?![A-Z]\b)|\s*$)")
 GIVEN_VERDICT = re.compile(r"(\S+) (ok|no|clarify)\b")
@@ -184,7 +184,7 @@ class PastReader:
         if holder := note if from_note else decision:
             words = holder.body.strip() if from_note else statement
             author = speaker(holder.fields.get("answered_by" if from_note else "decided_by"), holder.fields.get("recorded_by"))
-            picked = self.picked(asked, statement, words, problems) if asked else None
+            picked = self.picked(asked, decision_id, statement, words, problems) if asked else None
             self.add_from(commit, "answer", author, words, self.memory.relative(holder.path), picked=picked, decision=decision_id)
         self.add_problems(commit, "answer", "the answer of commit {commit}", problems)
 
@@ -193,14 +193,16 @@ class PastReader:
         named = asked if record_id == asked.record_id else self.reader.read(lambda: self.memory.escalation(record_id) or self.memory.question(record_id), problems, record_id)
         return named if named and question_of(named) == question_of(asked) else None
 
-    def picked(self, asked: RecordFile, statement: str, words: str, problems: list[str]) -> PickedOption | None:
+    def picked(self, asked: RecordFile, decision_id: str, statement: str, words: str, problems: list[str]) -> PickedOption | None:
         """The option whose letter opens the text after the rec tag, else the answer, when the record the answer was bound to offers it. In doubt
         none: the words say it themselves."""
         bound, escalated = BOUND_ANSWER.search(statement), self.memory.outbox_dir(self.module) / f"{asked.record_id}.escalated.md"
         offered = self.offering(bound.group(1), asked, problems) if bound else None
         after_tag = bound.group(2) if offered else ""
         if offered is None and escalated.exists() and (note := self.reader.read(partial(read_record, escalated), problems, escalated.name)):
-            offered = self.offering(str(note.fields.get("escalation")), asked, problems)
+            escalation = self.offering(str(note.fields.get("escalation")), asked, problems)
+            # This answer replied to the escalation only when its decision closed it: a later or an earlier one asked something else.
+            offered = escalation if escalation and escalation.fields.get("decision") == decision_id else None
         bound_record, question_id = offered or asked, question_of(asked)
         options = {} if problems else lettered_options(bound_record)
         own = [f"-{record_id}" for record_id in (question_id, bound_record.record_id)]
