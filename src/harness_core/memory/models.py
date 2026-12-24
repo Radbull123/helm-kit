@@ -9,6 +9,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, InstanceOf
 
 from harness_core.memory.frontmatter import render_record, section_text
+from harness_core.models import FrozenModel
 
 REC_TAG_NONE = "rec:none"
 REC_TAG_HEX_LENGTH = 8
@@ -52,30 +53,24 @@ class RecordFile(BaseModel):
         return render_record(self.fields, self.body)
 
 
-class FileChange(BaseModel):
+class FileChange(FrozenModel):
     """One file a record write creates, replaces or removes (text None)."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     path: Path
     text: str | None
     new_record: bool = False
 
 
-class ProposedItem(BaseModel):
+class ProposedItem(FrozenModel):
     """A checklist item that waits for the owner's answer, and the question that asks."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     item: str
     question: str
 
 
-class PaneCommit(BaseModel):
+class PaneCommit(FrozenModel):
     """A commit `git log` selected, and whether its trailer block names the control plane's channel `control-pane`; a real pane write
     names it and also has a valid tag and a CLI subject."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     sha: str
     committed_at: str

@@ -6,11 +6,13 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
-from typing import Literal, NamedTuple
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
 
 from harness_core.memory.commit_message import CHANNEL_TRAILER_KEY, PANE_CHANNEL, REC_TAG_TRAILER_KEY, compose_commit_message, job_trailer
 from harness_core.memory.models import FileChange
+from harness_core.models import FrozenModel
 from harness_core.text import one_line
 
 # Literals, not enums: a value is compared, stored and printed as the plain text a file holds, and get_args is the tuple a refusal prints.
@@ -42,17 +44,15 @@ LEAD_ANSWER_FIELD = "lead_answer"
 HELD_UNTIL_FIELD = "held_until"
 
 
-@dataclass(frozen=True)
-class RecordSchema:
+class RecordSchema(FrozenModel):
     """The §6 fields a record kind carries after the §5 envelope, and the values each closed field allows."""
 
     fields: tuple[str, ...]
-    allowed: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    allowed: dict[str, tuple[str, ...]] = {}
     has_id: bool = True
 
 
-@dataclass(frozen=True)
-class OwnerChannel:
+class OwnerChannel(FrozenModel):
     """While set, every record says `recorded_by: control-pane` and every commit carries the channel and tag trailers."""
 
     rec_tag: str
@@ -78,9 +78,10 @@ def owner_channel(channel: OwnerChannel) -> Iterator[None]:
         OWNER_CHANNEL.reset(token)
 
 
-@dataclass
-class CommitDetails:
-    """What the commit message says about one record write."""
+class CommitDetails(BaseModel):
+    """What the commit message says about one record write; the write may still add to it before it is committed."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
 
     owner: str
     record_label: str
@@ -94,7 +95,7 @@ class CommitDetails:
     source: str | None = None
     reworded_from: str | None = None
     meeting: str | None = None
-    extra_trailers: list[str] = field(default_factory=list)
+    extra_trailers: list[str] = []
 
     def message(self) -> str:
         trailers = [
@@ -112,9 +113,10 @@ class CommitDetails:
         return compose_commit_message(self.owner, self.record_label, self.summary, self.reason, trailers)
 
 
-@dataclass
-class RecordWrite:
-    """Every file one record write touches, committed together."""
+class RecordWrite(BaseModel):
+    """Every file one record write touches, committed together. A verdict or a click adds its own files to a decision's."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
 
     record_id: str
     changes: list[FileChange]
@@ -122,15 +124,14 @@ class RecordWrite:
     printed: str
 
 
-class LabelledOption(NamedTuple):
+class LabelledOption(FrozenModel):
     """A choice's option letter, when it starts with one, and its own words."""
 
     letter: str | None
     words: str
 
 
-@dataclass
-class IndexRow:
+class IndexRow(FrozenModel):
     """A topic file's row in a domain INDEX table, split on its pipes."""
 
     line_number: int

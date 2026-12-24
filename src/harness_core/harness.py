@@ -1315,12 +1315,12 @@ def build_decision(memory: Memory, modules: list[str], args: argparse.Namespace)
         reopen_changes, reopened = vetoed_answer_reopenings(memory, old_decisions, args.why, args.meeting)
         changes.extend(reopen_changes)
     commit = CommitDetails(
-        owner=modules[0], record_label=f"{decision_id} decision", summary=args.statement, record_path=f"decisions/{decision_id}.md", modules=modules,
+        owner=modules[0], record_label=f"{decision_id} decision", summary=args.statement, record_path=f"decisions/{decision_id}.md", modules=[*modules],
         author=fields["recorded_by"], attribution=attribution_text(provenance, decided_by=args.decided_by), reason=reason_text(args.why, args.rationale),
         scope=scope if scope != "module" else None, source=args.source, meeting=args.meeting,
         extra_trailers=[f"Reopened: {', '.join(reopened)}"] if reopened else [],
     )
-    return RecordWrite(decision_id, changes, commit, decision_id)
+    return RecordWrite(record_id=decision_id, changes=changes, commit=commit, printed=decision_id)
 
 
 def refuse_recategorising_a_vetoable_answer(memory: Memory, old: RecordFile) -> None:
@@ -1454,7 +1454,7 @@ def build_recategorisation(memory: Memory, args: argparse.Namespace) -> RecordWr
         modules=modules, author=fields["recorded_by"], attribution=attribution_text(fields["provenance"], decided_by=str(old_fields.get("decided_by"))), reason=args.why.strip(),
         extra_trailers=[f"Recategorised: {recategorised}", *([f"Approved-by: {', '.join(approval_ids)}"] if approval_ids else [])],
     )
-    return RecordWrite(decision_id, changes, commit, decision_id)
+    return RecordWrite(record_id=decision_id, changes=changes, commit=commit, printed=decision_id)
 
 
 # ---------------------------------------------------------------- questions and answers
@@ -1539,7 +1539,7 @@ def build_question(memory: Memory, module: str, args: argparse.Namespace) -> Rec
         author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why), scope=question_scope(fields), source=args.source,
         meeting=args.meeting,
     )
-    return RecordWrite(question_id, changes, commit, "\n".join([question_id, *items]))
+    return RecordWrite(record_id=question_id, changes=changes, commit=commit, printed="\n".join([question_id, *items]))
 
 
 def propose_items(memory: Memory, module: str, question_id: str, args: argparse.Namespace) -> WaitingItems:
@@ -1649,7 +1649,7 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
         author=default_author(), attribution=attribution_text(provenance), reason=reason_text(args.why), scope=question_scope(fields),
         reworded_from=fields.get(REWORDED_FROM_FIELD), meeting=args.meeting,
     )
-    return RecordWrite(question_id, changes, commit, question_id)
+    return RecordWrite(record_id=question_id, changes=changes, commit=commit, printed=question_id)
 
 
 def require_answering_decision(decision: RecordFile, team: str) -> RecordFile:
@@ -1770,13 +1770,13 @@ def held_answer_write(memory: Memory, question: RecordFile, decision: RecordFile
     refuse_invalid(HELD_STATUS, note_fields, held_path.name)
     changes = [FileChange(path=held_path, text=render_record(note_fields, f"{args.answer}\n\n{HELD_NOTE_LINE}\n"), new_record=True), *partial_answer_changes(memory, question, fields, body)]
     commit.record_path = memory.relative(held_path)
-    return RecordWrite(question.record_id, changes, commit, f"{question.record_id}: held until {OWNER_NAME}'s ok")
+    return RecordWrite(record_id=question.record_id, changes=changes, commit=commit, printed=f"{question.record_id}: held until {OWNER_NAME}'s ok")
 
 
 def build_answer(memory: Memory, args: argparse.Namespace, claimed: RecordFile | None = None, decided: RecordFile | None = None) -> RecordWrite:
     """`claimed` and `decided` are the question and the decision of a click's one write, not on disk yet: both meet every check a read one meets, and that write settles the item itself."""
     question = claimed or memory.require_question(args.question)
-    team = question.fields.get("from")
+    team = str(question.fields.get("from"))
     if question.fields.get("status") == "answered":
         raise refuse(f"{args.question} is already answered")
     provenance = author_provenance(args.answered_by, args.provenance)
@@ -1801,7 +1801,7 @@ def build_answer(memory: Memory, args: argparse.Namespace, claimed: RecordFile |
     commit = CommitDetails(
         owner=team, record_label=f"{args.question} answer", summary=question.section("Question"), record_path="", modules=[team],
         author=default_author(), attribution=attribution_text(provenance, answered_by=args.answered_by), reason=reason_text(args.why, args.answer),
-        scope=question_scope(question.fields), source=source, meeting=args.meeting,
+        scope=question_scope(question.fields), source=str(source) if source else None, meeting=args.meeting,
     )
     fields = revised_fields(question.fields, provenance, args.why, None, args.meeting)
     if args.partial:
@@ -1813,7 +1813,7 @@ def build_answer(memory: Memory, args: argparse.Namespace, claimed: RecordFile |
         body = with_partial_answer_line(question.body, partial_line)
         changes = partial_answer_changes(memory, question, fields, body)
         commit.record_path = memory.relative(changes[0].path)
-        return RecordWrite(args.question, changes, commit, f"{args.question}: partial")
+        return RecordWrite(record_id=args.question, changes=changes, commit=commit, printed=f"{args.question}: partial")
     if not args.decision:
         raise refuse("an answer needs --decision D-… (STANDARD §6.3), or --partial")
     decision = require_answering_decision(decided or memory.require_decision(args.decision), team)
@@ -1833,7 +1833,7 @@ def build_answer(memory: Memory, args: argparse.Namespace, claimed: RecordFile |
         body = with_partial_answer_line(question.body, lead_line)
         changes = partial_answer_changes(memory, question, fields, body)
         commit.record_path = memory.relative(changes[0].path)
-        return RecordWrite(args.question, changes, commit, f"{args.question}: recorded, open for {OWNER_NAME} ({held_because})")
+        return RecordWrite(record_id=args.question, changes=changes, commit=commit, printed=f"{args.question}: recorded, open for {OWNER_NAME} ({held_because})")
     earlier_note = answered_note(memory, args.question)
     archived_path = memory.archive_dir / f"{args.question}.md"
     fields["status"] = "answered"
@@ -1849,7 +1849,7 @@ def build_answer(memory: Memory, args: argparse.Namespace, claimed: RecordFile |
                 f"(its correction reaches the team as {earlier_decision}.corrected.md)"
             )
         commit.record_path = memory.relative(archived_path)
-        return RecordWrite(args.question, archive_changes, commit, f"{args.question}: answered (the change reached the team as outbox/{team}/{earlier_decision}.corrected.md)")
+        return RecordWrite(record_id=args.question, changes=archive_changes, commit=commit, printed=f"{args.question}: answered (the change reached the team as outbox/{team}/{earlier_decision}.corrected.md)")
     note_fields = envelope(None, provenance, args.why, args.source, args.meeting)
     note_fields.update({"question": args.question, "decision": args.decision, "status": "answered", "answered_by": args.answered_by, "answered_at": now})
     if inferred:
@@ -1857,7 +1857,7 @@ def build_answer(memory: Memory, args: argparse.Namespace, claimed: RecordFile |
     refuse_invalid("answered", note_fields, f"{args.question}.answered.md")
     note_path = memory.outbox_dir(team) / f"{args.question}.answered.md"
     commit.record_path = memory.relative(note_path)
-    return RecordWrite(args.question, [FileChange(path=note_path, text=render_record(note_fields, f"{args.answer}\n"), new_record=True), *archive_changes], commit, f"{args.question}: answered")
+    return RecordWrite(record_id=args.question, changes=[FileChange(path=note_path, text=render_record(note_fields, f"{args.answer}\n"), new_record=True), *archive_changes], commit=commit, printed=f"{args.question}: answered")
 
 
 def build_question_claim(memory: Memory, question_id: str, args: argparse.Namespace) -> RecordWrite:
@@ -1872,13 +1872,13 @@ def build_question_claim(memory: Memory, question_id: str, args: argparse.Namesp
     if question.fields.get(LEAD_ANSWER_FIELD):
         raise refuse(f"{question_id} holds the lead answer {question.fields[LEAD_ANSWER_FIELD]} and waits for {OWNER_NAME}; the inbox loop does not claim it again")
     claimed_path = memory.processing_dir / question.path.name
-    team = question.fields.get("from")
+    team = str(question.fields.get("from"))
     commit = CommitDetails(
         owner=team, record_label=f"{question_id} claim", summary=question.section("Question"), record_path=memory.relative(claimed_path), modules=[team],
         author=default_author(), attribution="", reason=reason_text(args.why, CLAIM_REASON),
     )
     changes = [FileChange(path=claimed_path, text=question.path.read_text(), new_record=True), FileChange(path=question.path, text=None)]
-    return RecordWrite(question_id, changes, commit, f"{question_id}: claimed ({memory.relative(claimed_path)})")
+    return RecordWrite(record_id=question_id, changes=changes, commit=commit, printed=f"{question_id}: claimed ({memory.relative(claimed_path)})")
 
 
 def build_claim_release(memory: Memory, question_id: str, args: argparse.Namespace) -> RecordWrite:
@@ -1891,13 +1891,13 @@ def build_claim_release(memory: Memory, question_id: str, args: argparse.Namespa
     if question.fields.get(LEAD_ANSWER_FIELD):
         raise refuse(f"{question_id} holds the lead answer {question.fields[LEAD_ANSWER_FIELD]} and waits for {OWNER_NAME} in processing/; a release would let the inbox loop claim it again")
     released_path = memory.inbox_dir / question.path.name
-    team = question.fields.get("from")
+    team = str(question.fields.get("from"))
     commit = CommitDetails(
         owner=team, record_label=f"{question_id} claim released", summary=question.section("Question"), record_path=memory.relative(released_path), modules=[team],
         author=default_author(), attribution="", reason=reason_text(args.why, CLAIM_RELEASE_REASON),
     )
     changes = [FileChange(path=released_path, text=question.path.read_text(), new_record=True), FileChange(path=question.path, text=None)]
-    return RecordWrite(question_id, changes, commit, f"{question_id}: released ({memory.relative(released_path)})")
+    return RecordWrite(record_id=question_id, changes=changes, commit=commit, printed=f"{question_id}: released ({memory.relative(released_path)})")
 
 
 def build_qa_block(memory: Memory, module: str, record_id: str, args: argparse.Namespace) -> RecordWrite:
@@ -1928,7 +1928,7 @@ def build_qa_block(memory: Memory, module: str, record_id: str, args: argparse.N
         owner=module, record_label=f"{record_id} qa", summary=f"read {note_path.name}", record_path=f"modules/{module}/qa.md", modules=[module],
         author=default_author(), attribution="", reason=reason_text(args.why),
     )
-    return RecordWrite(record_id, [FileChange(path=qa_path, text=new_text)], commit, record_id)
+    return RecordWrite(record_id=record_id, changes=[FileChange(path=qa_path, text=new_text)], commit=commit, printed=record_id)
 
 
 def refuse_second_escalation(memory: Memory, question: RecordFile) -> None:
@@ -1988,7 +1988,7 @@ def build_escalation(memory: Memory, modules: list[str], args: argparse.Namespac
         author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why, args.recommendation), scope=args.reason, source=args.source,
         meeting=args.meeting,
     )
-    return RecordWrite(escalation_id, changes, commit, escalation_id)
+    return RecordWrite(record_id=escalation_id, changes=changes, commit=commit, printed=escalation_id)
 
 
 # ---------------------------------------------------------------- the done rule (STANDARD §6.10)
@@ -2323,7 +2323,7 @@ def build_feature_change(memory: Memory, module: str, feature_id: str, requested
         author=default_author(), attribution="", reason=reason_text(why), extra_trailers=status_trailers(status_before, requested.status),
     )
     changes_with_history = [FileChange(path=roadmap.path, text=roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, requested.status))]
-    return RecordWrite(feature_id, changes_with_history, commit, f"{feature_id}: {summary}")
+    return RecordWrite(record_id=feature_id, changes=changes_with_history, commit=commit, printed=f"{feature_id}: {summary}")
 
 
 @dataclass
@@ -2469,7 +2469,7 @@ def build_feature_addition(memory: Memory, module: str, requested_id: str, new: 
         owner=module, record_label=f"{feature_id} feature", summary=f"add: {title}", record_path=f"modules/{module}/roadmap.json#{feature_id}", modules=[module],
         author=default_author(), attribution="", reason=reason, extra_trailers=[f"Legacy-ids: {', '.join(new.legacy_ids)}"] if new.legacy_ids else [],
     )
-    return RecordWrite(feature_id, [FileChange(path=roadmap.path, text=roadmap.text())], commit, feature_id)
+    return RecordWrite(record_id=feature_id, changes=[FileChange(path=roadmap.path, text=roadmap.text())], commit=commit, printed=feature_id)
 
 
 @dataclass
@@ -2851,7 +2851,7 @@ def build_decided_change(memory: Memory, module: str, feature_id: str, requested
         author=default_author(), attribution="", reason=reason, extra_trailers=[f"Decision: {decision.record_id}", *status_trailer, *released_trailers],
     )
     changes = [FileChange(path=roadmap.path, text=roadmap.text()), *(line.change for line in status_history(memory, feature_id, status_before, changed.get("status")))]
-    return RecordWrite(feature_id, changes, commit, f"{feature_id}: {summary}")
+    return RecordWrite(record_id=feature_id, changes=changes, commit=commit, printed=f"{feature_id}: {summary}")
 
 
 @dataclass
@@ -2923,7 +2923,7 @@ def build_acceptance_change(memory: Memory, module: str, iteration_id: str, requ
         owner=module, record_label=f"{iteration_id} iteration", summary=f"acceptance {summary}", record_path=f"modules/{module}/roadmap.json#{iteration_id}", modules=[module],
         author=default_author(), attribution="", reason=reason, extra_trailers=[f"Decision: {decision.record_id}"] if decision else [],
     )
-    return RecordWrite(iteration_id, [FileChange(path=roadmap.path, text=roadmap.text())], commit, iteration_id)
+    return RecordWrite(record_id=iteration_id, changes=[FileChange(path=roadmap.path, text=roadmap.text())], commit=commit, printed=iteration_id)
 
 
 # ---------------------------------------------------------------- views
@@ -4167,7 +4167,7 @@ def build_digest(memory: Memory, day: date, args: argparse.Namespace) -> RecordW
         owner=HELM_MODULE, record_label=f"digest {day.isoformat()}", summary=f"{pending_count} pending, {len(digest.escalations)} open escalations", record_path=relative,
         modules=[HELM_MODULE], author=default_author(), attribution=attribution_text(DEFAULT_PROVENANCE), reason=reason_text(args.why, DIGEST_REASON),
     )
-    return RecordWrite(relative, [FileChange(path=path, text=render_digest(digest, confirmed_unchanged_lines(memory, digest)))], commit, relative)
+    return RecordWrite(record_id=relative, changes=[FileChange(path=path, text=render_digest(digest, confirmed_unchanged_lines(memory, digest)))], commit=commit, printed=relative)
 
 
 def parse_verdict(decision_id: str, words: list[str]) -> Verdict:
@@ -4223,9 +4223,9 @@ def confirmed_decision_write(memory: Memory, decision: RecordFile, args: argpars
     changes.extend(line.change for line in status_history(memory, decision.record_id, "pending-review", "active"))
     commit = CommitDetails(
         owner=modules[0], record_label=f"{decision.record_id} verdict", summary=f"{OK_VERDICT}: {one_line(decision.section('Decision'))}", record_path=memory.relative(decision.path),
-        modules=modules, author=default_author(), attribution=attribution_text(answer_provenance(OWNER), decided_by=OWNER), reason=reason_text(args.why, VERDICT_REASON), source=args.source,
+        modules=[*modules], author=default_author(), attribution=attribution_text(answer_provenance(OWNER), decided_by=OWNER), reason=reason_text(args.why, VERDICT_REASON), source=args.source,
     )
-    return RecordWrite(decision.record_id, changes, commit, f"{decision.record_id}: {OK_VERDICT}")
+    return RecordWrite(record_id=decision.record_id, changes=changes, commit=commit, printed=f"{decision.record_id}: {OK_VERDICT}")
 
 
 @dataclass
@@ -4742,7 +4742,7 @@ def resumed_bound_tag(memory: Memory, question: RecordFile, decision: RecordFile
     return tag_of_record(closed or question)
 
 
-NO_OPTION = LabelledOption(None, "")
+NO_OPTION = LabelledOption(letter=None, words="")
 
 
 def owner_bottom_line(request: OwnerRequest, chosen: LabelledOption = NO_OPTION) -> str:
@@ -4775,9 +4775,9 @@ def approved_choice(memory: Memory, bound: GoverningTag) -> LabelledOption:
     recommendation = labelled_option(bound.section)
     options = lettered_options(tagged_record(memory, bound.bound_id))
     if recommendation.letter not in options:
-        return LabelledOption(None, unmarked_option(bound.section))
+        return LabelledOption(letter=None, words=unmarked_option(bound.section))
     option_words = labelled_option(options[recommendation.letter]).words
-    return LabelledOption(recommendation.letter, f"{with_sentence_end(option_words)} {recommendation.words}")
+    return LabelledOption(letter=recommendation.letter, words=f"{with_sentence_end(option_words)} {recommendation.words}")
 
 
 def owner_statement(request: OwnerRequest, question_id: str, bound: GoverningTag, option: str = "") -> str:
@@ -5003,7 +5003,7 @@ def run_owner(memory: Memory, request: OwnerRequest) -> OwnerResult:
 
     A preview takes no lock: it writes nothing, so it never waits behind a write, and the write that follows re-plans under the lock."""
     source = f"{PANE_SOURCE_PREFIX}; {utc_now()}; {request.rec_tag}"
-    with nullcontext() if request.dry_run else memory.lock(), owner_channel(OwnerChannel(request.rec_tag)):
+    with nullcontext() if request.dry_run else memory.lock(), owner_channel(OwnerChannel(rec_tag=request.rec_tag)):
         plan = plan_owner_answer(memory, request, source) if request.kind == "answer" else plan_owner_verdict(memory, request, source)
         result = OwnerResult("preview", request.rec_tag, released=plan.released, answered=plan.answered)
         if request.dry_run:
@@ -5146,7 +5146,7 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
 
     A preview takes no lock, as `run_owner`'s: it writes nothing."""
     refuse_unknown_status(args)
-    with nullcontext() if args.dry_run else memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
+    with nullcontext() if args.dry_run else memory.lock(), owner_channel(OwnerChannel(rec_tag=REC_TAG_NONE)):
         module, roadmap, feature, planned_text = shown_feature(memory, args)
         current = str(feature.get("status"))
         if current != args.from_status:
@@ -5163,7 +5163,7 @@ def run_owner_status(memory: Memory, args: argparse.Namespace) -> OwnerResult:
         )
         [line] = status_history(memory, args.feature_id, current, args.to_status)
         changes = [FileChange(path=roadmap.path, text=roadmap.text()), line.change]
-        write = RecordWrite(args.feature_id, changes, commit, move)
+        write = RecordWrite(record_id=args.feature_id, changes=changes, commit=commit, printed=move)
         step = OwnerStep(STATUS_ACTION, lambda: write, [memory.relative(change.path) for change in changes], {roadmap.path: planned_text, line.change.path: line.on_disk})
         if args.dry_run:
             return OwnerResult("preview", preview=OwnerPreview(f"{args.feature_id} {move}", "", step.files, source), current_status=current)
@@ -5282,7 +5282,7 @@ def last_click_answer(memory: Memory, question: RecordFile, decision_write: Reco
 
 def run_owner_checklist(memory: Memory, args: argparse.Namespace) -> OwnerResult:
     """The owner's Approve, Reject or Add on a feature's checklist (STANDARD §6.10): one decision and the change, one commit."""
-    with memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
+    with memory.lock(), owner_channel(OwnerChannel(rec_tag=REC_TAG_NONE)):
         shown = shown_feature(memory, args)
         refuse_unfinished_click(memory, shown.roadmap)
         click = owner_click(memory, shown, args)
@@ -5304,7 +5304,7 @@ def comment_step(memory: Memory, record_id: str, entry: Entry, source: str | Non
         owner=modules[0], record_label=COMMENT_RECORD_LABEL.format(record_id=record_id), summary=entry.text, record_path=record_id, modules=modules,
         author=default_author(), attribution="", reason=COMMENT_REASON, source=source,
     )
-    write = RecordWrite(record_id, [line.change], commit, LINE_ADDED.format(record_id=record_id, kind=entry.entry_kind))
+    write = RecordWrite(record_id=record_id, changes=[line.change], commit=commit, printed=LINE_ADDED.format(record_id=record_id, kind=entry.entry_kind))
     return OwnerStep(COMMENT_KIND, lambda: write, [memory.relative(line.change.path)], {line.change.path: line.on_disk})
 
 
@@ -5323,7 +5323,7 @@ def run_owner_comment(memory: Memory, args: argparse.Namespace) -> OwnerResult:
     """The owner's comment from the control plane: `harness thread add` inside the owner channel, written once for one turn id."""
     refuse_unfit_turn_id(args.turn_id)
     text = comment_text(args.text)
-    with memory.lock(), owner_channel(OwnerChannel(REC_TAG_NONE)):
+    with memory.lock(), owner_channel(OwnerChannel(rec_tag=REC_TAG_NONE)):
         entry = new_entry(COMMENT_KIND, text, writing_author(), args.turn_id)
         step = comment_step(memory, args.record, entry, f"{PANE_SOURCE_PREFIX}; {utc_now()}")  # refuses an unknown id before any path is made of it
         if entry_is_in_head(memory, args.record, args.turn_id):
@@ -5436,7 +5436,7 @@ def new_conversation_step(memory: Memory, record: RecordFile, record_on_disk: st
         FileChange(path=conversation, text=new_conversation_text(request, rec_tag, source, block), new_record=True),
         FileChange(path=record.path, text=with_conversation_line(record_text, line)),
     ]
-    write = RecordWrite(request.record_id, changes, conversation_commit(record, request.title, source), relative)
+    write = RecordWrite(record_id=request.record_id, changes=changes, commit=conversation_commit(record, request.title, source), printed=relative)
     return OwnerStep(CONVERSATION_STEP, lambda: write, [relative, memory.relative(record.path)], {conversation: None, record.path: record_on_disk})
 
 
@@ -5448,7 +5448,7 @@ def appended_conversation_step(memory: Memory, record: RecordFile, request: Conv
     if len(text.encode("utf-8")) > MAX_CONVERSATION_BYTES:
         raise refuse(f"{relative} would pass {MAX_CONVERSATION_BYTES} bytes; start a new conversation with --new")
     title = str(memory.record(conversation).fields.get("title") or request.record_id)
-    write = RecordWrite(request.record_id, [FileChange(path=conversation, text=text)], conversation_commit(record, title, source), relative)
+    write = RecordWrite(record_id=request.record_id, changes=[FileChange(path=conversation, text=text)], commit=conversation_commit(record, title, source), printed=relative)
     return OwnerStep(CONVERSATION_STEP, lambda: write, [relative], {conversation: existing})
 
 
@@ -5464,7 +5464,7 @@ def run_converse(memory: Memory, request: ConverseRequest, block: str) -> OwnerR
         source = f"{PANE_SOURCE_PREFIX}; {utc_now()}; {rec_tag}"
         record_on_disk = read_exact_text(record.path)
         record_text = universal_newlines(record_on_disk)
-        with owner_channel(OwnerChannel(rec_tag)), commit_deadline(request.deadline):
+        with owner_channel(OwnerChannel(rec_tag=rec_tag)), commit_deadline(request.deadline):
             files_in_head = conversation_files_in_head(memory, repo_root, request.record_id)
             if conversation_state(memory, repo_root, record, record_text, files_in_head).unfinished:
                 raise refuse(UNFINISHED_WRITE.format(record_id=request.record_id))

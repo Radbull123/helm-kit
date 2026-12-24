@@ -62,7 +62,7 @@ def find_index_row(lines: list[str], topic: str) -> IndexRow | None:
     for line_number, line in enumerate(lines):
         cells = UNESCAPED_PIPE_PATTERN.split(line)
         if line.startswith("|") and len(cells) > DOMAIN_INDEX_HOLDS_CELL + 1 and f"]({topic})" in cells[1]:
-            return IndexRow(line_number, cells)
+            return IndexRow(line_number=line_number, cells=cells)
     return None
 
 
@@ -81,8 +81,7 @@ def index_with_claim(index_text: str, topic: str, claim_id: str) -> str | None:
         holds = f"{holds[: claim_list.start(1)]}{rendered}{holds[claim_list.end(1) :]}"
     else:
         holds = f"{holds.rstrip()} ({claim_id}) "
-    row.cells[DOMAIN_INDEX_HOLDS_CELL] = holds
-    lines[row.line_number] = "|".join(row.cells)
+    lines[row.line_number] = "|".join([*row.cells[:DOMAIN_INDEX_HOLDS_CELL], holds, *row.cells[DOMAIN_INDEX_HOLDS_CELL + 1 :]])
 
     def extend_range(match: re.Match[str]) -> str:
         last = max(int(match.group(2)), record_number(claim_id))

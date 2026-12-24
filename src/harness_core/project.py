@@ -10,7 +10,7 @@ import sys
 from itertools import dropwhile
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from harness_core.models import FrozenModel
 
 HARNESS_ROOT = Path(__file__).resolve().parents[2]
 WORKSPACE_ROOT = HARNESS_ROOT.parent
@@ -24,11 +24,9 @@ SHARED_WIRING_FILE = "settings.json"
 GENERIC_OWNER = "human:owner"
 
 
-class ProjectIdentity(BaseModel):
+class ProjectIdentity(FrozenModel):
     """Who owns this project, who else decides product priority and scope, and where its memory folder is; a problem
     makes every command refuse."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
 
     owner: str
     memory_folder: str

@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import ConfigDict
 
 from harness_core.memory.models import FileChange, PaneCommit, PaneStep, RecordFile
+from harness_core.models import FrozenModel
 
 COMMENT_KIND = PaneStep.COMMENT.value
 CHAT_KIND = "chat"
@@ -28,10 +28,10 @@ class SessionKind(StrEnum):
     STEP = "step"
 
 
-class ThreadModel(BaseModel):
+class ThreadModel(FrozenModel):
     """Read strictly, but a field that a later harness adds to a line is left out, not refused."""
 
-    model_config = ConfigDict(frozen=True, extra="ignore", strict=True)
+    model_config = ConfigDict(extra="ignore")
 
 
 class Author(ThreadModel):
@@ -78,10 +78,8 @@ class ShownEntry(Entry):
     after: str | None = None
 
 
-class Version(BaseModel):
+class Version(FrozenModel):
     """A record as one commit left it, None when that cannot be read, and the state it was in before."""
-
-    model_config = ConfigDict(frozen=True, strict=True)
 
     commit: PaneCommit
     record: RecordFile | None
@@ -119,15 +117,14 @@ class ThreadPage(ThreadModel):
     turn: Turn
 
 
-class PlannedLine(NamedTuple):
+class PlannedLine(FrozenModel):
     """The change that adds a line, and the thread as the disk held it before `HEAD` was read: a guarded write plans from it."""
 
     change: FileChange
     on_disk: str | None
 
 
-@dataclass(frozen=True)
-class ConversationState:
+class ConversationState(FrozenModel):
     """What a record's conversations hold that `HEAD` does not: the leftover of a write killed before its commit; and what `HEAD`
     names that it does not hold, a residual, which never blocks a turn."""
 

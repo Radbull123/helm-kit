@@ -118,7 +118,7 @@ def build_action(memory: Memory, module: str, args: argparse.Namespace) -> Recor
         modules=[module], author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why, args.receipt), source=args.source,
         meeting=args.meeting,
     )
-    return RecordWrite(action_id, [FileChange(path=actions_dir / f"{action_id}.md", text=render_record(fields, ""), new_record=True)], commit, action_id)
+    return RecordWrite(record_id=action_id, changes=[FileChange(path=actions_dir / f"{action_id}.md", text=render_record(fields, ""), new_record=True)], commit=commit, printed=action_id)
 
 
 def build_evidence(memory: Memory, module: str, args: argparse.Namespace) -> RecordWrite:
@@ -153,7 +153,7 @@ def build_evidence(memory: Memory, module: str, args: argparse.Namespace) -> Rec
         modules=[module], author=fields["recorded_by"], attribution=attribution_text(provenance), reason=reason_text(args.why), source=args.source,
         meeting=args.meeting,
     )
-    return RecordWrite(evidence_id, changes, commit, evidence_id)
+    return RecordWrite(record_id=evidence_id, changes=changes, commit=commit, printed=evidence_id)
 
 
 def answered_note(memory: Memory, question_id: str) -> RecordFile | None:
@@ -242,4 +242,5 @@ def build_claim(memory: Memory, module: str, args: argparse.Namespace) -> Record
         owner=module, record_label=f"{claim_id} knowledge", summary=args.claim, record_path=f"modules/{module}/domain/{args.topic}#{claim_id}", modules=[module],
         author=default_author(), attribution="", reason=reason_text(args.why), source=args.source,
     )
-    return RecordWrite(claim_id, [FileChange(path=path, text=texts[path]) for path in changed_paths] + [FileChange(path=index_path, text=index_text)], commit, claim_id)
+    changes = [*(FileChange(path=path, text=texts[path]) for path in changed_paths), FileChange(path=index_path, text=index_text)]
+    return RecordWrite(record_id=claim_id, changes=changes, commit=commit, printed=claim_id)
