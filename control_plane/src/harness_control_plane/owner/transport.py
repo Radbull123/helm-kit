@@ -17,8 +17,7 @@ from harness_control_plane.owner.refusal import (
 
 FORM_TYPE = "application/x-www-form-urlencoded"
 SAME_ORIGIN = "same-origin"
-MAX_BODY_BYTES = 8192
-CHAT_MAX_BODY_BYTES = 16384  # the chat route's alone: 2000 Cyrillic characters urlencode to 12 000 bytes
+MAX_BODY_BYTES = 24576  # 2000 characters, the most words a form holds, urlencode to at most 24 000 bytes; the rest is its other fields
 WRITES_PER_MINUTE = 20
 RATE_WINDOW_SECONDS = 60
 HOST_REFUSED = Refusal(status_code=HTTP_FORBIDDEN, reason="host")
@@ -57,7 +56,7 @@ class TransportCheck:
         """An absent Sec-Fetch-Site passes, as an older browser sends none."""
         return headers.get("sec-fetch-site", SAME_ORIGIN) == SAME_ORIGIN
 
-    def verdict(self, headers: Mapping[str, str], now: float, max_bytes: int = MAX_BODY_BYTES) -> Refusal | None:
+    def verdict(self, headers: Mapping[str, str], now: float) -> Refusal | None:
         if not self.names_owner_host(headers):
             return HOST_REFUSED
         if headers.get("origin") != self.origin.owner_origin():
@@ -71,6 +70,6 @@ class TransportCheck:
         declared_length = headers.get("content-length", "")
         if "transfer-encoding" in headers or not (declared_length.isascii() and declared_length.isdigit()):
             return Refusal(status_code=HTTP_LENGTH_REQUIRED, reason="length required")
-        if int(declared_length) > max_bytes:
+        if int(declared_length) > MAX_BODY_BYTES:
             return Refusal(status_code=HTTP_TOO_LARGE, reason="too large")
         return None

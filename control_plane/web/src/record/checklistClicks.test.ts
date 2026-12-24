@@ -74,7 +74,7 @@ test.each<[string, string, object, readonly ChecklistRow[], string]>([
   ['Add', ADD, { kind: 'add', text: 'Paper copies are kept' }, [APPROVED, ADDED, WAITING], 'The new item is on the checklist.'],
 ])('checklist__when_%s_is_pressed__then_one_change_is_posted_and_the_page_shows_the_next_read', async (_case, button, fields, next, line) => {
   const { page, sent, replies, queryClient } = await openTask(taskWith([APPROVED, WAITING]));
-  queryClient.setQueryData(waitingResource({}).key, { items: [] });
+  queryClient.setQueryData(waitingResource({}).key, { items: [], unread: [] });
   await page.get(FIELD).setValue('  Paper\tcopies\u0001 are kept ');
   const nextRead = heldReply(taskWith(next));
   replies[TASK_READ] = nextRead.reply;
@@ -170,10 +170,9 @@ test('checklist__when_a_click_settles_while_the_typed_item_is_too_long__then_the
   expect(shownLine(page)).toContain('too long to send');
 });
 
-// For BIL-9201 the form takes 119 bytes besides the text and a Cyrillic letter takes 6, so 1345 of them and 3 Latin letters make 8192.
 test.each<[string, string, boolean]>([
-  ['a form of 8192 bytes', `${'я'.repeat(1345)}abc`, false],
-  ['a form of 8193 bytes', `${'я'.repeat(1345)}abcd`, true],
+  ['2000 characters', '😀'.repeat(2000), false],
+  ['2001 characters', '😀'.repeat(2001), true],
 ])('checklist__when_the_new_item_makes_%s__then_only_one_past_a_limit_is_held_whole_and_the_page_says_so', async (_case, text, tooLong) => {
   const { page } = await openTask(taskWith([APPROVED]));
 

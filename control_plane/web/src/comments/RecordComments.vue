@@ -2,7 +2,7 @@
 // The last part of a record's page: its history, oldest first, with the older entries a press away, and the owner's field for a comment.
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { computed, inject, ref } from 'vue';
-import { formFits, newTurnId, postChange, type OwnerComment } from '../api/owner';
+import { newTurnId, postChange, wordsFit, type OwnerComment } from '../api/owner';
 import { threadKey, type RecordReply } from '../api/resources';
 import { BTN_BASE, BTN_LOOKS, HEADING_COUNT_LOOK, ROW_LOOK } from '../components/looks';
 import Note from '../components/Note.vue';
@@ -33,7 +33,7 @@ const text = computed(() => typed.value.replace(REFUSED_CHARACTER, ' ').trim());
 // The id of each text sent and not yet written: harness writes one id once and keeps its first words, so a text goes out again under its own.
 const turnIds = new Map<string, string>();
 const draft = computed<OwnerComment>(() => ({ kind: 'comment', record_id: props.record.id, turn_id: turnIds.get(text.value) ?? newTurnId(), text: text.value }));
-const tooLong = computed(() => canWrite.value && !formFits({ ...draft.value, csrf: session.value?.csrf ?? '' }, text.value));
+const tooLong = computed(() => canWrite.value && !wordsFit(text.value));
 // No mutation key: useStatusMoves reads every running change under its own key as a status move.
 const { mutate: send, isPending: sending, data: outcome } = useMutation({
   mutationFn: (words: OwnerComment) => {

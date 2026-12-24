@@ -3,7 +3,7 @@
 // Every item on it is approved but a proposed one, which has no state yet; where the owner may write, each click here is written at once.
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
-import { formFits, postChange, type ChecklistClick } from '../api/owner';
+import { postChange, wordsFit, type ChecklistClick } from '../api/owner';
 import { recordPageResource, WAITING_KEY, type RecordReply } from '../api/resources';
 import DataTable from '../components/DataTable.vue';
 import { FOCUS_LOOK, HEADING_COUNT_LOOK, MONO_LOOK, ROW_LOOK } from '../components/looks';
@@ -33,7 +33,7 @@ const editable = computed(() => canWrite.value && !['done', 'retired'].includes(
 const feature = computed(() => ({ module: props.reply.module, feature_id: props.reply.id }));
 const typed = ref('');
 const newItem = computed(() => ({ kind: 'add', ...feature.value, text: typed.value.replace(WHITE_SPACE_RUN, ' ').trim() }) as const);
-const tooLong = computed(() => editable.value && !formFits({ ...newItem.value, csrf: session.value?.csrf ?? '' }, newItem.value.text));
+const tooLong = computed(() => editable.value && !wordsFit(newItem.value.text));
 // No mutation key: useStatusMoves reads every running change under its own key as a status move.
 const { mutate: send, isPending: sending, data: outcome, variables: sent } = useMutation({
   mutationFn: (click: ChecklistClick) => postChange(click, session.value?.csrf ?? ''),

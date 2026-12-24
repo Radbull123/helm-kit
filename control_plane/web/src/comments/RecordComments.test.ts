@@ -246,17 +246,16 @@ test('recordComments__when_words_grow_too_long_after_a_send__then_the_page_still
   expect([shownLine(screen).includes('too long to send'), shownLine(screen).includes('may have been written')]).toEqual([true, true]);
 });
 
-// For EV-billing-9101 the form takes 155 bytes besides the text and a Cyrillic letter takes 6, so 1339 of them and 3 Latin letters make 8192.
-test.each<[string, string, boolean]>([
-  ['2000 characters, one an emoji', `😀${'a'.repeat(1999)}`, false],  // one character, two UTF-16 units
-  ['2001 characters', 'a'.repeat(2001), true],
-  ['a form of 8192 bytes', `${'я'.repeat(1339)}abc`, false],
-  ['a form of 8193 bytes', `${'я'.repeat(1339)}abcd`, true],
-])('recordComments__when_a_comment_makes_%s__then_only_one_past_a_limit_is_held_whole_and_the_page_says_so', async (_case, words, tooLong) => {
-  const { screen, field } = await openedUnlocked(WRITTEN);
+const FOUR_BYTES = '😀';  // one character, two UTF-16 units and four bytes, the most a character takes
+test.each<[number, boolean]>([[2000, false], [2001, true]])('recordComments__when_a_comment_has_%i_characters_of_four_bytes__then_only_more_than_2000_are_held_whole', async (count, tooLong) => {
+  const { sent, screen, field, press } = await openedUnlocked(WRITTEN);
+  const words = FOUR_BYTES.repeat(count);
 
   await field.setValue(words);
+  const said = shownLine(screen).includes('too long to send');
+  await press();
+  await flushPromises();
 
-  expect({ held: buttonNamed(screen, 'Write comment').attributes('disabled') !== undefined, said: shownLine(screen).includes('too long to send'),
-    whole: field.attributes('maxlength') === undefined }).toEqual({ held: tooLong, said: tooLong, whole: true });
+  expect([said, (sentTo(sent, CHANGES) as readonly OwnerComment[]).map((comment) => comment.text === words)]).toEqual(tooLong ? [true, []] : [false, [true]]);
+  if (tooLong) expect(field.element.value).toBe(words);
 });
