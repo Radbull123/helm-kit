@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import pwd
 import re
 import shutil
 import sys
@@ -219,19 +220,21 @@ else:
 
 @pytest.mark.parametrize(("profiles", "folder"), [(["~/.claude", "~/.claude-work"], None), (["~/.claude-work", "~/.claude"], ".claude-work")],
                          ids=["the default profile first", "another profile first"])
-def test_harness_web__when_started__then_the_chat_worker_gets_the_first_profile_s_folder_or_no_variable_for_the_default(
+def test_harness_web__when_started__then_the_chat_worker_gets_the_variables_that_find_the_first_profile_s_login(
     tmp_path, stand_in_docker, profiles, folder
 ):
     project = script_project(tmp_path, project_file=json.dumps({**json.loads(PROJECT_FILE), "profiles": profiles}))
     record = tmp_path / "worker.json"
     give_environment(project, KEEPS_WORKER_ENVIRONMENT.format(python=sys.executable, record=str(record)))
 
-    started = run_harness_web(project, {**stand_in_docker.environ, "CLAUDE_CONFIG_DIR": "/the/launching/shell/s"})
+    started = run_harness_web(project, {**stand_in_docker.environ, "CLAUDE_CONFIG_DIR": "/the/launching/shell/s", "USER": "the-launching-shell-s"})
 
     assert started.exit_code == 0, started
     wait_until(record.exists, WORKER_SECONDS, "the chat worker started")
+    worker_environ = json.loads(record.read_text())
     expected = None if folder is None else f"{stand_in_docker.environ['HOME']}/{folder}"
-    assert json.loads(record.read_text()).get("CLAUDE_CONFIG_DIR") == expected
+    assert worker_environ.get("CLAUDE_CONFIG_DIR") == expected
+    assert worker_environ.get("USER") == pwd.getpwuid(os.getuid()).pw_name  # without it no login is found on macOS
     assert not (project / ".harness" / "chat-claude").exists()
 
 

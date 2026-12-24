@@ -40,9 +40,9 @@ name="helm-cp-$slug-$(printf '%s' "$HELM_PROJECT" | cksum | cut -d ' ' -f 1)"
 compose() { docker compose --project-name "$name" --file "$HELM_PROJECT/harness/control_plane/compose.yaml" "$@"; }
 case "$*" in
   '') mkdir -p "$HELM_STATE"   # the owner's, made before compose mounts it; an argument refused below writes nothing
-      # Only these variables reach the worker: no key, token or cloud flag can take the owner's login's place. CLAUDE_CONFIG_DIR
-      # is left out, never empty, for the default profile.
-      env -i PATH="$PATH" HOME="$HOME" LANG="${LANG:-C.UTF-8}" ${profile:+CLAUDE_CONFIG_DIR="$profile"} \
+      # Only these variables reach the worker: no key, token or cloud flag can take the owner's login's place. Claude Code finds
+      # that login in the macOS keychain only with USER. CLAUDE_CONFIG_DIR is left out, never empty, for the default profile.
+      env -i PATH="$PATH" HOME="$HOME" USER="$(id -un)" LANG="${LANG:-C.UTF-8}" ${profile:+CLAUDE_CONFIG_DIR="$profile"} \
         "$python" -I -m harness_control_plane.chat.worker "$HELM_STATE" &
       worker=$!
       # A worker that already exited (it refused to start) may have left its pid to another of the owner's processes.
