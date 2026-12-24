@@ -209,14 +209,15 @@ def test_thread_show__when_the_options_changed_after_an_answer__then_its_pick_sh
     assert answer["picked"] == {"letter": "A", "text": OPTIONS["A"]}
 
 
-def test_thread_show__when_one_commit_adds_the_notes_of_two_people__then_each_note_has_its_speaker_and_none_is_the_owner_s(tmp_path, git_environ):
+@pytest.mark.parametrize("other", [pytest.param("helm", id="Helm"), pytest.param("Billing (lead)", id="a name with a space")])
+def test_thread_show__when_one_commit_adds_the_notes_of_two_people__then_each_note_has_its_speaker_and_none_is_the_owner_s(tmp_path, git_environ, other):
     project = thread_project(tmp_path, git_environ)
-    notes = f"\n## Partial answer\n- 2026-12-02 · helm · Sales agrees.\n- 2026-12-02 · {OWNER} · Ask the auditor.\n"
+    notes = f"\n## Partial answer\n- 2026-12-02 · {other} · Sales agrees.\n- 2026-12-02 · {OWNER} · Ask the auditor.\n"
     committed(project, git_environ, "two notes", {QUESTION_FILE: QUESTION_TEXT + notes})
 
     [note] = [entry for entry in stream(project, git_environ, QUESTION_ID) if entry["entry_kind"] == "note"]
 
-    assert (note["author"]["kind"], note["author"]["label"], note["text"]) == ("session", "helm", "helm: Sales agrees.\nAnna: Ask the auditor.")
+    assert (note["author"]["kind"], note["author"]["label"], note["text"]) == ("session", other, f"{other}: Sales agrees.\nAnna: Ask the auditor.")
 
 
 @pytest.mark.parametrize(("word", "verdict", "words", "after", "in_pane"), [
@@ -381,6 +382,9 @@ def test_thread_show__when_a_feature_moved_before_and_after_threads__then_each_m
     committed(project, git_environ, f"{MODULE}: BIL-002 feature — status pending → in_progress, priority 2 → 1\n\nIt is urgent.\n\nBy: codex", with_status(held, "in_progress"))
     cut_subject = f"{MODULE}: BIL-002 feature — title \"A long title that took the room of the state it was…"
     committed(project, git_environ, f"{cut_subject}\n\nIt waits.\n\nBy: codex\nStatus: in_progress → blocked", with_status(held, "blocked"))
+    # a title and a cut bottom line that quote a change of state move nothing
+    committed(project, git_environ, f'{MODULE}: BIL-002 feature — title x → "The 5\\" screen: status open → closed, in one click"\n\nBy: codex', {"tidy.md": "1"})
+    committed(project, git_environ, f'{MODULE}: BIL-002 feature — bottom_line none → "Its status open → closed, as the…\n\nBy: codex', {"tidy.md": "2"})
     ran(project, git_environ, "feature", MODULE, "BIL-002", "--status", "pending", "--why", "It waits no more.")
     assert run_owner_status(project, git_environ, "BIL-002", "in_progress", "pending").status == "written"
 

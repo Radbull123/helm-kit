@@ -39,6 +39,7 @@ HARNESS_AUTHOR = ShownAuthor(kind=SESSION_AUTHOR, label="harness", agent=False)
 BY_HAND = "a commit by hand"
 FIRST_FEATURE_STATUS = "pending"
 SHORT_SHA_LENGTH = 9
+QUOTED_VALUE = re.compile(r'"(?:[^"\\]|\\.)*(?:"|$)')  # as `yaml_value` quotes one, left open where the subject was cut inside it
 FEATURE_COMMIT = re.compile(r"[^:]+: (\S+) (feature|status|checklist) — (.*)")
 FEATURE_MOVE = re.compile(r"(?:^|\bstatus )([\w-]+) → ([\w-]+)(?=,|$)")  # a subject that was cut inside a state says nothing
 BOUND_ANSWER = re.compile(r"→ (?:answers|approves) ([EQ]-[\w-]+)[^()]*\(rec:[0-9a-f]+\)(?:: )?(.*)", re.DOTALL)
@@ -243,7 +244,7 @@ class PastReader:
                 self.add_answer(commit, None, Path(*commit.records).stem, None, [])
             elif summary.startswith("add: "):
                 self.add_move(commit, None, FIRST_FEATURE_STATUS)
-            elif move := FEATURE_MOVE.search(commit.status_move or summary):
+            elif move := FEATURE_MOVE.search(commit.status_move or QUOTED_VALUE.sub("", summary)):
                 self.add_move(commit, *move.groups())
         self.add_unsaid_moves()
 
