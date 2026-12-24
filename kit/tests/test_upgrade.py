@@ -207,15 +207,19 @@ def test_upgrade__when_doctor_finds_more_problems__then_it_is_undone(
 
 
 # Red when the undo leaves a rule of the failed release, loses one of the old release's, or drops the owner's.
-def test_upgrade__when_it_is_undone__then_the_ask_list_holds_only_the_owners_rule_beside_the_old_releases(
+def test_upgrade__when_it_is_undone__then_each_rule_list_holds_the_old_releases_and_the_owners_own(
     installed_host_project, released_kit, install_environ
 ):
     project = installed_host_project
     settings_file = project / ".claude" / "settings.local.json"
     settings = json.loads(settings_file.read_text())
-    settings.setdefault("permissions", {}).setdefault("ask", []).append(OWNER_ASK_RULE)
+    permissions = settings.setdefault("permissions", {})
+    permissions.setdefault("ask", []).append(OWNER_ASK_RULE)
+    permissions.setdefault("deny", []).append("Bash(curl *)")
     settings_file.write_text(json.dumps(settings, indent=2) + "\n")
-    failing = release_files(doctor_problems=1, standard="# STANDARD 2\n", ask_rules=("Bash(zsh -*)",))
+    failing = release_files(
+        doctor_problems=1, standard="# STANDARD 2\n", ask_rules=("Bash(zsh -*)",), deny_rules=("Bash(*scp*)",)
+    )
     tag_release(released_kit, install_environ, failing, NEXT_RELEASE)
     outcome = upgrade(project, install_environ, released_kit)
     assert outcome.exit_code == 1, outcome.text
@@ -223,6 +227,9 @@ def test_upgrade__when_it_is_undone__then_the_ask_list_holds_only_the_owners_rul
     # The whole list, order aside: a leftover of the failed release must show.
     assert sorted(asked) == sorted([OWNER_ASK_RULE, "Bash(sh -*)", "Bash(eval *)"])
     assert install_record(project)["ask_rules"] == ["Bash(sh -*)", "Bash(eval *)"]
+    denied = json.loads(settings_file.read_text())["permissions"]["deny"]
+    assert sorted(denied) == sorted(["Bash(curl *)", "Bash(*launch*codes*)"])
+    assert install_record(project)["deny_rules"] == ["Bash(*launch*codes*)"]
 
 
 class FirstSettingsSaveFails(ToolRunner):

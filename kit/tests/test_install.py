@@ -95,12 +95,16 @@ INSTALL_RECORD = r"""{
     "Bash(sh -*)",
     "Bash(eval *)"
   ],
+  "deny_rules": [
+    "Bash(*launch*codes*)"
+  ],
   "rules_text": "# Rules\n\nThe test release's one rule.\n",
   "created_settings_keys": [
     "hooks",
     "hooks/SessionStart",
     "permissions",
-    "permissions/ask"
+    "permissions/ask",
+    "permissions/deny"
   ],
   "created_plugin_keys": [
     "extraKnownMarketplaces",
@@ -126,8 +130,12 @@ INSTALL_RECORD = r"""{
 }
 """
 OWNER_SETTINGS = {
-    # The first ask rule equals one the test release wires: it was the owner's first and stays theirs.
-    "permissions": {"allow": ["Bash(ls)"], "ask": ["Bash(eval *)", "Bash(git push *)"]},
+    # The first ask and deny rules equal ones the test release wires: they were the owner's first and stay theirs.
+    "permissions": {
+        "allow": ["Bash(ls)"],
+        "ask": ["Bash(eval *)", "Bash(git push *)"],
+        "deny": ["Bash(*launch*codes*)", "Bash(curl *)"],
+    },
     "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo mine"}]}]},
     # The kit enables superpowers too; the owner's own entry under that name is theirs and must survive.
     "enabledPlugins": {"other@market": True, "superpowers@anthropic-plugin-directory": False},
@@ -138,7 +146,8 @@ SEED_STANDARD_PATH = "kit/memory-seed/STANDARD.md"
 SECRET_SCAN_MARKER = "# helm-kit: memory secret scan"
 TEMPLATE_REFUSAL = (
     'release v2026.01.01.2: kit/wiring.template.json must be one object with "hooks": event → list of objects, and '
-    'optionally "auto_compact": an object holding "hooks": event → list of objects, and "ask_rules": a list of text'
+    'optionally "auto_compact": an object holding "hooks": event → list of objects, and "ask_rules" and '
+    '"deny_rules": lists of text'
 )
 # One case: the folder that must stay as it was, the options after `install`, and the whole text expected.
 RefusedCase = tuple[Path, list[str], str]
@@ -179,10 +188,22 @@ def test_install__when_it_succeeds__then_install_json_is_todays_bytes(host_proje
     assert (host_project / ".harness" / "install.json").read_text(encoding="ascii") == expected
 
 
-def owner_settings_before(project: Path) -> None:
+def write_local_settings(project: Path, document: dict) -> None:
     settings = project / ".claude" / "settings.local.json"
     settings.parent.mkdir()
-    settings.write_text(json.dumps(OWNER_SETTINGS, indent=2) + "\n")
+    settings.write_text(json.dumps(document, indent=2) + "\n")
+
+
+def owner_settings_before(project: Path) -> None:
+    write_local_settings(project, OWNER_SETTINGS)
+
+
+def owner_empty_deny_list_before(project: Path) -> None:
+    write_local_settings(project, {"permissions": {"deny": []}})
+
+
+def owner_empty_permissions_before(project: Path) -> None:
+    write_local_settings(project, {"permissions": {}})
 
 
 def nothing_before(project: Path) -> None:
@@ -191,8 +212,20 @@ def nothing_before(project: Path) -> None:
 
 @pytest.mark.parametrize(
     ("prepare", "codex_options", "recorded_codex_paths"),
-    [(owner_settings_before, (), []), (nothing_before, (), []), (nothing_before, ("--codex",), ["AGENTS.md"])],
-    ids=["the owner's settings before", "nothing before", "--codex"],
+    [
+        (owner_settings_before, (), []),
+        (owner_empty_deny_list_before, (), []),
+        (owner_empty_permissions_before, (), []),
+        (nothing_before, (), []),
+        (nothing_before, ("--codex",), ["AGENTS.md"]),
+    ],
+    ids=[
+        "the owner's settings before",
+        "the owner's empty deny list before",
+        "the owner's empty permissions before",
+        "nothing before",
+        "--codex",
+    ],
 )
 def test_uninstall__when_run_after_install__then_only_the_memory_is_left(
     host_project, released_kit, install_environ, prepare, codex_options, recorded_codex_paths

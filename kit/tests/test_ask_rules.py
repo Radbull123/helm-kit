@@ -1,5 +1,5 @@
-"""The permission ask rules as the owner meets them: what install, upgrade, rollback and uninstall write into the
-settings file and the install record, and which commands the shipped rules cover.
+"""The permission ask and deny rules as the owner meets them: what install, upgrade, rollback and uninstall write
+into the settings file and the install record, and which commands the shipped rules cover.
 
 Nothing here drives Claude Code: whether it prompts is checked in a live session, not by this suite.
 """
@@ -39,6 +39,16 @@ SHIPPED_RULES = [
     "Bash(*claude plugin*)",
     "Edit(//**/helm-session-id)",
 ]
+SHIPPED_DENY_RULES = ["Bash(*harness*web*unlock*)", "Bash(*harness_control_plane.owner.mint*)"]
+# Each row: the command, and whether a shipped deny rule must cover it.
+DENY_CASES = [
+    ("harness web unlock", True),
+    ("bin/harness-web unlock", True),
+    ("./harness/bin/harness web unlock", True),
+    ("docker compose exec -T api python -m harness_control_plane.owner.mint", True),
+    ("harness web", False),
+    ("uv run pytest control_plane/tests/test_harness_web.py", False),
+]
 # The next release drops one shipped rule and adds one, so a list left as it was would show.
 NEXT_RULES = [*(rule for rule in SHIPPED_RULES if rule != "Bash(zsh -*)"), "Bash(dash -*)"]
 EDITED_RULE = "Bash(env -S *)"  # the owner's edit of the kit's `env -S` rule
@@ -71,31 +81,41 @@ def test_shipped_ask_rules__when_read_against_the_forms_the_owner_named__then_on
     assert covered == {command: expected for command, _, expected in COMMAND_CASES}
 
 
-class AskState(NamedTuple):
+# Red when a shipped deny rule is narrowed or mistyped.
+def test_shipped_deny_rules__when_read_against_the_unlock_commands_forms__then_they_and_no_other_command_are_covered():
+    """The rule text the kit ships; test_deny_rules_live.py shows Claude Code refusing a covered command."""
+    patterns = [rule.removeprefix("Bash(").removesuffix(")") for rule in release_wiring_template().deny_rules]
+    covered = {command: any(fnmatchcase(command, pattern) for pattern in patterns) for command, _ in DENY_CASES}
+    assert covered == dict(DENY_CASES)
+
+
+class RulesState(NamedTuple):
     """The settings file's `permissions` object, None when there is none, and the rules the record lists."""
 
     permissions: object
-    recorded: list[str]
+    recorded_ask: list[str]
+    recorded_deny: list[str]
 
 
-NO_RULES = AskState(None, [])
+NO_RULES = RulesState(None, [], [])
 
 
-def wired(rules: list[str]) -> AskState:
-    return AskState({"ask": rules}, rules)
+def wired(rules: list[str], deny_rules: list[str] = SHIPPED_DENY_RULES) -> RulesState:
+    return RulesState({"ask": rules, "deny": deny_rules}, rules, deny_rules)
 
 
-def ask_state(project: Path) -> AskState:
+def rules_state(project: Path) -> RulesState:
     settings_file = project / SETTINGS_FILE
     record_file = project / ".harness" / "install.json"
     settings = json.loads(settings_file.read_text()) if settings_file.is_file() else {}
     record = json.loads(record_file.read_text()) if record_file.is_file() else {}
-    return AskState(settings.get("permissions"), record.get("ask_rules", []))
+    return RulesState(settings.get("permissions"), record.get("ask_rules", []), record.get("deny_rules", []))
 
 
 def a_shipped_release(kit: Path, environ: dict[str, str], tag: str = NEXT_RELEASE) -> None:
-    """A release wiring the list this repository's own template ships."""
-    files = release_files(ask_rules=release_wiring_template().ask_rules, standard="# STANDARD 3\n")
+    """A release wiring the lists this repository's own template ships."""
+    template = release_wiring_template()
+    files = release_files(ask_rules=template.ask_rules, deny_rules=template.deny_rules, standard="# STANDARD 3\n")
     tag_release(kit, environ, files, tag)
 
 
@@ -106,31 +126,32 @@ def edit_asked(project: Path, edit: Callable[[list[str]], None]) -> None:
     settings_file.write_text(json.dumps(settings, indent=2) + "\n")
 
 
-def moved(command: str, project: Path, kit: Path, environ: dict[str, str]) -> AskState:
+def moved(command: str, project: Path, kit: Path, environ: dict[str, str]) -> RulesState:
     outcome = run_helm_kit([command, "--project", str(project)], environ, kit)
     assert outcome.exit_code == 0, outcome.text
-    return ask_state(project)
+    return rules_state(project)
 
 
-def installed_with_the_shipped_list(project: Path, kit: Path, environ: dict[str, str]) -> AskState:
+def installed_with_the_shipped_list(project: Path, kit: Path, environ: dict[str, str]) -> RulesState:
     a_shipped_release(kit, environ)
     assert install(project, environ, kit, *INSTALL_OPTIONS).exit_code == 0
-    return ask_state(project)
+    return rules_state(project)
 
 
-def uninstalled(project: Path, kit: Path, environ: dict[str, str]) -> AskState:
+def uninstalled(project: Path, kit: Path, environ: dict[str, str]) -> RulesState:
     assert installed_with_the_shipped_list(project, kit, environ) == wired(SHIPPED_RULES)
     return moved("uninstall", project, kit, environ)
 
 
-def upgraded_from_a_release_without_rules(project: Path, kit: Path, environ: dict[str, str]) -> AskState:
+def upgraded_from_a_release_without_rules(project: Path, kit: Path, environ: dict[str, str]) -> RulesState:
     """The installed record lacks the field, as one written by an older helm-kit does."""
-    tag_release(kit, environ, release_files(ask_rules=(), standard="# STANDARD 2\n"), NEXT_RELEASE)
+    tag_release(kit, environ, release_files(ask_rules=(), deny_rules=(), standard="# STANDARD 2\n"), NEXT_RELEASE)
     assert install(project, environ, kit, *INSTALL_OPTIONS).exit_code == 0
-    assert ask_state(project) == NO_RULES
+    assert rules_state(project) == NO_RULES
     record_file = project / ".harness" / "install.json"
     record = json.loads(record_file.read_text())
     record.pop("ask_rules", None)
+    record.pop("deny_rules", None)
     record_file.write_text(json.dumps(record, indent=2) + "\n")
     a_shipped_release(kit, environ, THIRD_RELEASE)
     return moved("upgrade", project, kit, environ)
@@ -138,7 +159,7 @@ def upgraded_from_a_release_without_rules(project: Path, kit: Path, environ: dic
 
 def upgraded_after_the_owner_removed_one_rule_and_edited_another(
     project: Path, kit: Path, environ: dict[str, str]
-) -> AskState:
+) -> RulesState:
     assert installed_with_the_shipped_list(project, kit, environ) == wired(SHIPPED_RULES)
 
     def remove_one_and_edit_another(asked: list[str]) -> None:
@@ -146,41 +167,42 @@ def upgraded_after_the_owner_removed_one_rule_and_edited_another(
         asked[asked.index("Bash(env -S*)")] = EDITED_RULE
 
     edit_asked(project, remove_one_and_edit_another)
-    tag_release(kit, environ, release_files(ask_rules=NEXT_RULES, standard="# STANDARD 4\n"), THIRD_RELEASE)
+    files = release_files(ask_rules=NEXT_RULES, deny_rules=SHIPPED_DENY_RULES, standard="# STANDARD 4\n")
+    tag_release(kit, environ, files, THIRD_RELEASE)
     return moved("upgrade", project, kit, environ)
 
 
-def rolled_back_to_a_release_without_rules(project: Path, kit: Path, environ: dict[str, str]) -> AskState:
+def rolled_back_to_a_release_without_rules(project: Path, kit: Path, environ: dict[str, str]) -> RulesState:
     assert upgraded_from_a_release_without_rules(project, kit, environ) == wired(SHIPPED_RULES)
     return moved("rollback", project, kit, environ)
 
 
 def uninstalled_after_the_owner_copied_a_rule_of_the_kits(
     project: Path, kit: Path, environ: dict[str, str]
-) -> AskState:
+) -> RulesState:
     assert installed_with_the_shipped_list(project, kit, environ) == wired(SHIPPED_RULES)
     edit_asked(project, lambda asked: asked.append("Bash(sh)"))
     return moved("uninstall", project, kit, environ)
 
 
 # Install, and the upgrade from a release without rules, are asserted inside the scenarios that start from them.
-ASK_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], AskState], AskState]] = [
+RULES_CASES: list[tuple[Callable[[Path, Path, dict[str, str]], RulesState], RulesState]] = [
     (uninstalled, NO_RULES),
     (
         upgraded_after_the_owner_removed_one_rule_and_edited_another,
-        AskState({"ask": [EDITED_RULE, *NEXT_RULES]}, NEXT_RULES),
+        RulesState({"ask": [EDITED_RULE, *NEXT_RULES], "deny": SHIPPED_DENY_RULES}, NEXT_RULES, SHIPPED_DENY_RULES),
     ),
     (rolled_back_to_a_release_without_rules, NO_RULES),
-    (uninstalled_after_the_owner_copied_a_rule_of_the_kits, AskState({"ask": ["Bash(sh)"]}, [])),
+    (uninstalled_after_the_owner_copied_a_rule_of_the_kits, RulesState({"ask": ["Bash(sh)"]}, [], [])),
 ]
 
 
 # Red when the template loses a shipped rule, when `_reconcile_settings` stops taking the recorded rules out or putting
 # the release's in, or when `remove_all` forgets them.
 @pytest.mark.parametrize(
-    ("scenario", "expected"), ASK_CASES, ids=[scenario.__name__.replace("_", " ") for scenario, _ in ASK_CASES]
+    ("scenario", "expected"), RULES_CASES, ids=[scenario.__name__.replace("_", " ") for scenario, _ in RULES_CASES]
 )
-def test_ask_rules__when_the_project_moves_between_releases__then_the_settings_file_and_the_record_follow_its_release(
+def test_permission_rules__when_the_project_moves_between_releases__then_the_settings_file_and_the_record_follow_its_release(
     host_project, released_kit, install_environ, scenario, expected
 ):
     assert scenario(host_project, released_kit, install_environ) == expected
@@ -188,12 +210,12 @@ def test_ask_rules__when_the_project_moves_between_releases__then_the_settings_f
 
 # Red when `ClaudeSettings.load` stops checking the shape of `permissions`.
 @pytest.mark.parametrize(
-    "permissions",
-    [{"ask": "Bash(ls)"}, None],
-    ids=["ask is text", "permissions is null"],
+    ("permissions", "named_list"),
+    [({"ask": "Bash(ls)"}, "ask"), ({"deny": "Bash(ls)"}, "deny"), (None, "ask")],
+    ids=["ask is text", "deny is text", "permissions is null"],
 )
 def test_install__when_the_kit_cannot_merge_into_permissions__then_refused_before_writing(
-    host_project, released_kit, install_environ, permissions
+    host_project, released_kit, install_environ, permissions, named_list
 ):
     settings_file = host_project / SETTINGS_FILE
     settings_file.parent.mkdir()
@@ -201,6 +223,6 @@ def test_install__when_the_kit_cannot_merge_into_permissions__then_refused_befor
     before = project_files(host_project)
     outcome = install(host_project, install_environ, released_kit, *INSTALL_OPTIONS)
     assert outcome.exit_code == 2, outcome.text
-    for fragment in (str(settings_file), "permissions must be an object", "ask a list"):
+    for fragment in (str(settings_file), "permissions must be an object", f"{named_list} a list"):
         assert fragment in outcome.text, outcome.text
     assert project_files(host_project) == before

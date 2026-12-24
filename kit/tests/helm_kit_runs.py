@@ -85,6 +85,7 @@ GATE_GROUP = {"matcher": "auto", "hooks": [{"type": "command", "command": GATE_C
 AUTO_COMPACT_UNIT = {"hooks": {"PreCompact": [GATE_GROUP]}}
 # What a test release asks about: two of the shipped rules, so every install, upgrade and uninstall test carries some.
 ASK_RULES = ("Bash(sh -*)", "Bash(eval *)")
+DENY_RULES = ("Bash(*launch*codes*)",)
 TEMPLATE_INDENT = 2
 PLUGIN_MANIFEST = '{"name": "helm"}\n'
 HARNESS_COMMAND = "bin/harness"
@@ -300,16 +301,19 @@ def release_files(
     hooks: Mapping[str, list[object]] = RELEASE_HOOKS,
     auto_compact: Mapping[str, object] | None = None,
     ask_rules: Sequence[str] = ASK_RULES,
+    deny_rules: Sequence[str] = DENY_RULES,
     rules: str | None = RULES_TEXT,
 ) -> dict[str, str]:
     """The files a release needs for install to take it: the plugin's two manifests, the wiring template, a memory seed,
     the harness command, and a Python project with no dependency, so uv locks and syncs it offline.
     `auto_compact` is the template's auto-compact unit, for a release that ships the gate; empty `ask_rules` makes a
-    release that wires none. `rules=None` is a release cut before the rules file existed."""
+    release that wires none of that list; `deny_rules` likewise. `rules=None` is a release cut before the rules file
+    existed."""
     template = {
         "hooks": hooks,
         **({} if auto_compact is None else {"auto_compact": auto_compact}),
         **({"ask_rules": list(ask_rules)} if ask_rules else {}),
+        **({"deny_rules": list(deny_rules)} if deny_rules else {}),
     }
     return {
         ".claude-plugin/plugin.json": PLUGIN_MANIFEST,

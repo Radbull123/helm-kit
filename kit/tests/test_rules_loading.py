@@ -28,17 +28,20 @@ FULL_CONTEXT_TOKENS = 990_000
 CHILD = {"description": "child", "prompt": CHILD_PROMPT, "subagent_type": "helm:architecture-adviser"}
 
 
-def answer_events(said: str | None) -> list[dict]:
-    """One streamed answer: the text `said`, or, for None, a dispatch of the sub-agent."""
+def answer_events(
+    said: str | None, tool: str = "Agent", tool_input: dict = CHILD, used_tokens: int = FULL_CONTEXT_TOKENS
+) -> list[dict]:
+    """One streamed answer: the text `said`, or, for None, a call of `tool`, by default the sub-agent's dispatch."""
     dispatches = said is None
-    block = {"type": "tool_use", "id": "toolu_1", "name": "Agent", "input": {}} if dispatches else {"type": "text", "text": ""}
+    tool_use = {"type": "tool_use", "id": "toolu_1", "name": tool, "input": {}}
+    block = tool_use if dispatches else {"type": "text", "text": ""}
     delta = (
-        {"type": "input_json_delta", "partial_json": json.dumps(CHILD)}
+        {"type": "input_json_delta", "partial_json": json.dumps(tool_input)}
         if dispatches
         else {"type": "text_delta", "text": said}
     )
     message = {"id": "msg_1", "type": "message", "role": "assistant", "model": "m", "content": [], "stop_reason": None,
-               "stop_sequence": None, "usage": {"input_tokens": FULL_CONTEXT_TOKENS if dispatches else 1, "output_tokens": 1}}
+               "stop_sequence": None, "usage": {"input_tokens": used_tokens if dispatches else 1, "output_tokens": 1}}
     stop = {"stop_reason": "tool_use" if dispatches else "end_turn", "stop_sequence": None}
     return [
         {"type": "message_start", "message": message},
@@ -58,9 +61,9 @@ def texts_of(request: dict) -> str:
 
 
 class ScriptedApi(ThreadingHTTPServer):
-    def __init__(self) -> None:
-        super().__init__(("127.0.0.1", 0), ScriptedAnswer)
-        self.requests: list[str] = []
+    def __init__(self, handler: type[BaseHTTPRequestHandler] | None = None) -> None:
+        super().__init__(("127.0.0.1", 0), handler or ScriptedAnswer)
+        self.requests: list = []
 
 
 class ScriptedAnswer(BaseHTTPRequestHandler):
@@ -71,10 +74,13 @@ class ScriptedAnswer(BaseHTTPRequestHandler):
             answer = None
         else:
             answer = CHILD_ANSWER if CHILD_PROMPT in said else f"<summary>{SUMMARY}</summary>"
+        self.stream(answer_events(answer))
+
+    def stream(self, events: list[dict]) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        for event in answer_events(answer):
+        for event in events:
             self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
 
     def log_message(self, *arguments: object) -> None:
@@ -103,6 +109,7 @@ def test_rules_file__when_a_session_starts_dispatches_and_compacts__then_each_mo
         "ANTHROPIC_API_KEY": DUMMY_KEY, "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{scripted_api.server_port}",
         "CLAUDE_CODE_MAX_RETRIES": "0", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
         "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+        "CLAUDE_CODE_TMPDIR": str(tmp_path),
     }
     command = [BUNDLED_CLAUDE, "-p", DISPATCH, "--plugin-dir", REPOSITORY_ROOT, *options]
     finished = ToolRunner(environ).run(command, cwd=tmp_path / "project", stdin_text="")

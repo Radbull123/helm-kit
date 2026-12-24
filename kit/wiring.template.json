@@ -188,5 +188,9 @@
     "Bash(env -S*)",
     "Bash(*claude plugin*)",
     "Edit(//**/helm-session-id)"
+  ],
+  "deny_rules": [
+    "Bash(*harness*web*unlock*)",
+    "Bash(*harness_control_plane.owner.mint*)"
   ]
 }

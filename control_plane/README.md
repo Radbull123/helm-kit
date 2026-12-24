@@ -479,4 +479,4 @@ The owner writes in the control plane only with the key `HELM_CONTROL_PLANE_ENCR
 | The memory folder of the pane is missing, or has neither a `modules/` folder nor a `STANDARD.md` | There is no `--memory` any more: the pane shows the project's own memory. A missing memory folder stops `harness web` before compose runs: `harness web: no memory folder at <memory>; restore the memory there, or set memory_dir in <project>/.harness/project.json to its folder`, exit 1; a folder that is no memory stops the API as it starts, and its last lines name `memory_root` and the reason. |
 
 - A key exported in the shell reaches no container: only `<project>/.env` gives the pane its key.
-- No agent session may run `harness owner` or `harness web unlock`. A guard hook refuses both, and so do the commands themselves where the session's variables are set.
+- No agent session may run `harness owner` or `harness web unlock`. A guard hook refuses both, and so do the commands themselves where the session's variables are set. In Claude Code, the `deny` rules helm-kit writes into the settings also refuse Claude's own `harness web unlock` ([install](../docs/install.md)).
