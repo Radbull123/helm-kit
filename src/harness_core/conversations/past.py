@@ -14,34 +14,41 @@ from pathlib import Path
 from typing import NamedTuple
 
 from harness_core.conversations.models import OWNER_AUTHOR, SESSION_AUTHOR, STATUS_KIND, Author, PickedOption, ShownEntry
+from harness_core.conversations.rules import MODULE_RECORD_FOLDERS, MODULE_RECORD_ID
 from harness_core.conversations.standing import StandingReader, written_at
 from harness_core.memory.commit_message import STATUS_MOVE
-from harness_core.memory.git import WITH_FILES, blobs_of, pane_commits
+from harness_core.memory.git import WITH_FILES, blobs_of, pane_commits, run_git
 from harness_core.memory.models import PaneCommit, RecordFile
 from harness_core.memory.repository import (
     DECISION_ID_PATTERN,
     ESCALATION_ID_PATTERN,
     QUESTION_ID_PATTERN,
+    ROADMAP_FILE_NAME,
     Memory,
     parse_record_text,
     read_record,
     universal_newlines,
 )
 from harness_core.project import OWNER, OWNER_AUTHOR_PREFIX, OWNER_NAME, person_name
-from harness_core.records.models import PANE_RECORDER
+from harness_core.records.models import PANE_RECORDER, SETTLED_ACTION_STATUSES
 from harness_core.records.repository import answered_note
 from harness_core.records.rules import PARTIAL_LINE_PATTERN, labelled_option, lettered_options, unmarked_option
-from harness_core.text import as_list
+from harness_core.text import as_list, refuse
 
 HARNESS_AUTHOR = Author(kind=SESSION_AUTHOR, label="harness")
 BY_HAND = "a commit by hand"
+FIRST_FEATURE_STATUS = "pending"
 SHORT_SHA_LENGTH = 9
+FEATURE_COMMIT = re.compile(r"[^:]+: (\S+) (feature|status|checklist) — (.*)")
+FEATURE_MOVE = re.compile(r"(?:^|\bstatus )([\w-]+) → ([\w-]+)(?=,|$)")  # a subject that was cut inside a state says nothing
 BOUND_ANSWER = re.compile(r"→ answers ([EQ]-[\w-]+)[^()]*\(rec:[0-9a-f]+\)(?:: )?(.*)", re.DOTALL)
 # "A, but shorter", or "E-0004 A" as a chat has it; "A, B and C are wrong" chooses none
 CHOSEN_LETTER = re.compile(r"(?:(?P<of>[A-Z]+-[\w-]+|[0-9]{4})(?::\s*|\s+))?(?P<letter>[A-Z])(?=[.:]|[,;]\s(?![A-Z]\b)|\s*$)")
 GIVEN_VERDICT = re.compile(r"(\S+) (ok|no|clarify)\b")
 VERDICTS = {"ok": "confirm", "no": "reject", "clarify": "clarify"}
 NOT_SHOWN = "{what} cannot be shown in full: {problem}"
+OUTCOME_OF = re.compile(rb"^outcome_of: (\S+)", re.MULTILINE)
+UNSAID_MOVE = "{record_id} went from {before} to {after}, and no commit says so"
 
 
 class Version(NamedTuple):
@@ -93,8 +100,8 @@ class PastReader:
         return (self.memory.root.resolve().relative_to(self.repo_root) / self.memory.relative(path)).as_posix()
 
     def entries(self) -> list[ShownEntry]:
-        patterns = ((QUESTION_ID_PATTERN, self.of_question), (ESCALATION_ID_PATTERN, self.of_escalation), (DECISION_ID_PATTERN, self.of_decision))
-        next((read_past for id_pattern, read_past in patterns if id_pattern.fullmatch(self.record_id)), lambda: None)()
+        patterns = ((QUESTION_ID_PATTERN, self.of_question), (ESCALATION_ID_PATTERN, self.of_escalation), (DECISION_ID_PATTERN, self.of_decision), (MODULE_RECORD_ID, self.of_module_record))
+        next((read_past for id_pattern, read_past in patterns if id_pattern.fullmatch(self.record_id)), self.of_feature)()
         return self.past
 
     def add(self, entry_id: str, at: str, author: Author, text: str, source: str, **more: object) -> None:
@@ -212,6 +219,56 @@ class PastReader:
                 confirmed_at = next((line.at for line in self.lines if line.after == "active"), "")  # an ok's line is written before its commit
                 self.add_from(commit, "verdict", author, text, source, confirmed_at, verdict=VERDICTS[word], decision=successor.record_id if successor else None)
                 self.add_problems(commit, "verdict", "the verdict of commit {commit}", problems)
+
+    def of_feature(self) -> None:
+        for commit in pane_commits(self.repo_root, *WITH_FILES, "--fixed-strings", f"--grep=: {self.record_id} ", every_channel=True):
+            named = FEATURE_COMMIT.match(commit.subject)
+            if named is None or named.group(1) != self.record_id:
+                continue
+            _, step, summary = named.groups()
+            if step == "checklist":
+                self.add_answer(commit, None, Path(*commit.records).stem, None, [])
+            elif summary.startswith("add: "):
+                self.add_move(commit, None, FIRST_FEATURE_STATUS)
+            elif move := FEATURE_MOVE.search(commit.status_move or summary):
+                self.add_move(commit, *move.groups())
+        self.add_unsaid_moves()
+
+    def add_unsaid_moves(self) -> None:
+        """Each move must begin where the last one ended, and the last end where the roadmap stands: a gap is told, never passed over.
+        A feature that no command added has no known first state, so its chain begins at its first move."""
+        known, moves, self.past = None, sorted([*self.past, *self.lines], key=lambda entry: entry.at), []
+        for entry in moves:
+            if known and entry.after and entry.before != known:
+                text = UNSAID_MOVE.format(record_id=self.record_id, before=known, after=entry.before)
+                self.add(f"error:move:{entry.id.rpartition(':')[2]}", entry.at, HARNESS_AUTHOR, text, entry.source)
+            known = entry.after or known
+            self.past += [] if entry in self.lines else [entry]
+        now = str(self.memory.roadmap(self.module).feature(self.record_id).get("status"))
+        if known and now != known:
+            newest = utc_time(run_git(self.repo_root, "log", "-1", "--format=%cI", "HEAD").strip())  # it speaks of now
+            text = UNSAID_MOVE.format(record_id=self.record_id, before=known, after=now)
+            self.add(f"error:now:{self.record_id}", newest, HARNESS_AUTHOR, text, f"modules/{self.module}/{ROADMAP_FILE_NAME}")
+
+    def of_module_record(self) -> None:
+        """An action's own state, then each outcome in turn, to the last. Evidence has no state."""
+        if self.record_id.startswith("EV-"):
+            return
+        folder, problems, before = self.memory.module_dir(self.module) / MODULE_RECORD_FOLDERS["A"], [], None
+        action = own = self.reader.read(partial(read_record, folder / f"{self.record_id}.md"), problems, self.record_id)
+        if own is None:
+            raise refuse(problems[0])
+        # Every other file may be the outcome of an action that has not ended, so all are read, once. A file names one action, so only a circle leads back to this one.
+        others = [] if own.fields.get("status") in SETTLED_ACTION_STATUSES else [path for path in self.reader.listed(folder, "A-*.md") if path != own.path]
+        named = {path: OUTCOME_OF.search(self.reader.read(path.read_bytes, problems, path.name) or b"") for path in reversed(others)}
+        endings = {found.group(1).decode(errors="replace"): path for path, found in named.items() if found}
+        while action:
+            after, author = str(action.fields.get("status")), speaker(action.fields.get("recorded_by"), PANE_RECORDER)
+            self.add(f"{STATUS_KIND}:{action.path.stem}", written_at(action), author, move_text(before, after), self.memory.relative(action.path), before=before, after=after)
+            before, ending = after, endings.get(action.path.stem)
+            action = self.reader.read(partial(read_record, ending), problems, ending.name) if ending else None
+        if problems:
+            self.add(f"error:outcome:{self.record_id}", written_at(own), HARNESS_AUTHOR, NOT_SHOWN.format(what="how it ended", problem="; ".join(problems)), self.memory.relative(folder))
 
 
 def version_in(path: Path, blob: bytes | None, problems: list[str]) -> RecordFile | None:

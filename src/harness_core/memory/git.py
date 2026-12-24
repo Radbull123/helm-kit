@@ -184,7 +184,7 @@ def pane_commits(repo_root: Path, *log_arguments: str, every_channel: bool = Fal
     with `every_channel`, every commit it selects, each saying whether it names that channel."""
     trailer_fields = [f"%(trailers:key={key},valueonly,separator=%x2C)" for key in COMMIT_TRAILER_KEYS]
     log_format = LOG_RECORD_SEPARATOR + TRAILER_FIELD_SEPARATOR.join(("%H", "%cI", "%s", *trailer_fields))
-    output = run_git(repo_root, "log", "--reverse", "-z", f"--format={log_format}", *log_arguments)
+    output = run_git_bytes(repo_root, "log", "--reverse", "-z", f"--format={log_format}", *log_arguments).decode(errors="replace")  # a file name may be any bytes
     commits = []
     for entry in output.split(LOG_RECORD_SEPARATOR):
         described, _, listed = entry.partition("\0")

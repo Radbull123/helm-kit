@@ -8,6 +8,7 @@ wrote are committed here by hand. Each stream is read by the real `harness threa
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -16,28 +17,37 @@ from pathlib import Path
 import pytest
 
 from kit.tests.conversation_runs import (
+    ACTION_ID,
     ANSWERED_ID,
     DECISION_ID,
     ESCALATION_ID,
     ESCALATION_TEXT,
+    EVIDENCE_ID,
+    FEATURE_ID,
+    FIRST_STAMP,
     QUESTION_ID,
     QUESTION_TEXT,
     RECORD_FILES,
+    clicked,
     committed_at,
+    conversations_of,
     head_sha,
     memory_of,
     quoted_folder_project,
     record_tag,
     run_owner_answer,
+    run_owner_status,
     thread_line,
     thread_path,
     thread_project,
 )
 from kit.tests.helm_kit_runs import git_lines
-from kit.tests.roadmap_runs import MODULE, OWNER, decided, decision_file, ran, run_harness
+from kit.tests.roadmap_runs import MODULE, OWNER, decided, decision_file, feature, ran, roadmap, roadmap_text, run_harness
 
+LONG_AGO = "2026-09-01T08:00:00Z"
 OPTIONS = {"A": "Count from the first invoice.", "B": "Count from the year the ledger opened."}
 ESCALATED_OPTIONS = {"A": "Count from last year.", "B": "Do not count.", "C": "Ask the auditor."}
+ROADMAP_FILE = f"modules/{MODULE}/roadmap.json"
 QUESTION_FILE = RECORD_FILES[QUESTION_ID]
 ARCHIVED_FILE = f"inbox/helm/archive/{QUESTION_ID}.md"
 NOTE_FILE = f"outbox/{MODULE}/{QUESTION_ID}.answered.md"
@@ -329,3 +339,169 @@ def test_thread_show__when_the_commit_that_moved_a_state_also_added_a_comment__t
     committed(project, git_environ, "tidy", {QUESTION_FILE: QUESTION_TEXT.replace("status: open", "status: partial"), thread_path(QUESTION_ID): thread_line(1)})
 
     assert [entry["text"] for entry in stream(project, git_environ, QUESTION_ID)] == ["Comment 1.", "open", "open → partial"]
+
+
+def moved_roadmap(status: str) -> str:
+    return roadmap_text(roadmap([feature(FEATURE_ID, status=status)]))
+
+
+def added_feature(project: Path, environ: Mapping[str, str]) -> dict:
+    """The roadmap after the real command added BIL-002, for a test to move it by hand."""
+    ran(project, environ, "feature", MODULE, "BIL-002", "--add", "--iteration", "I1", "--title", "Invoices are sent", "--why", "They wait.", "--bottom-line", "Invoices go out.")
+    return json.loads((memory_of(project) / ROADMAP_FILE).read_text())
+
+
+def with_status(held: dict, status: str) -> dict[str, str]:
+    held["features"][1]["status"] = status
+    return {ROADMAP_FILE: roadmap_text(held)}
+
+
+def test_thread_show__when_a_feature_moved_before_and_after_threads__then_each_move_stands_once(tmp_path, git_environ):
+    project = thread_project(tmp_path, git_environ)
+    held = added_feature(project, git_environ)
+    committed(project, git_environ, f"{MODULE}: BIL-002 feature — status pending → in_progress, priority 2 → 1\n\nIt is urgent.\n\nBy: codex", with_status(held, "in_progress"))
+    cut_subject = f"{MODULE}: BIL-002 feature — title \"A long title that took the room of the state it was…"
+    committed(project, git_environ, f"{cut_subject}\n\nIt waits.\n\nBy: codex\nStatus: in_progress → blocked", with_status(held, "blocked"))
+    ran(project, git_environ, "feature", MODULE, "BIL-002", "--status", "pending", "--why", "It waits no more.")
+    assert run_owner_status(project, git_environ, "BIL-002", "in_progress", "pending").status == "written"
+
+    entries = stream(project, git_environ, "BIL-002")
+
+    assert told(entries) == [
+        ("status", "pending", "claude-code"), ("status", "pending → in_progress", "codex"), ("status", "in_progress → blocked", "codex"),
+        ("status", "blocked → pending", "claude-code"), ("status", "pending → in_progress", "Anna"),
+    ]
+    assert [(entry["before"], entry["after"]) for entry in entries][-2:] == [("blocked", "pending"), ("pending", "in_progress")]
+
+
+NAMES_ANOTHER = f"{MODULE}: {FEATURE_ID} feature — status pending → blocked\n\nNot: BIL-002 this time."
+
+
+@pytest.mark.parametrize(("message", "next_mover"), [
+    pytest.param(NAMES_ANOTHER, "claude-code", id="the commit names another feature, before a move of today"),
+    pytest.param(NAMES_ANOTHER, "codex", id="the commit names another feature, before a move from before threads"),
+    pytest.param(NAMES_ANOTHER, "", id="the commit names another feature, as the last change"),
+    pytest.param(f"{MODULE}: BIL-002 feature — status pending → bloc…", "", id="the subject was cut inside the state"),
+])
+def test_thread_show__when_no_commit_says_that_a_feature_moved__then_one_error_line_stands_there(tmp_path, git_environ, message, next_mover):
+    project = thread_project(tmp_path, git_environ)
+    held = added_feature(project, git_environ)
+    committed(project, git_environ, message, with_status(held, "blocked"))
+    if next_mover == "codex":
+        committed(project, git_environ, f"{MODULE}: BIL-002 feature — status blocked → in_progress\n\nBy: codex", with_status(held, "in_progress"))
+    elif next_mover:
+        ran(project, git_environ, "feature", MODULE, "BIL-002", "--status", "in_progress", "--why", "It goes on.")
+
+    entries = stream(project, git_environ, "BIL-002")
+
+    gap = ("error", "BIL-002 went from pending to blocked, and no commit says so", "harness")
+    assert told(entries) == [("status", "pending", "claude-code"), gap, *([("status", "blocked → in_progress", next_mover)] if next_mover else [])]
+
+
+def test_thread_show__when_no_command_added_a_feature__then_nothing_is_claimed_of_its_first_state(tmp_path, git_environ):
+    project = thread_project(tmp_path, git_environ, {ROADMAP_FILE: moved_roadmap("blocked")})
+    assert stream(project, git_environ, FEATURE_ID) == []
+
+    ran(project, git_environ, "feature", MODULE, FEATURE_ID, "--status", "in_progress", "--why", "It goes on.")
+
+    assert told(stream(project, git_environ, FEATURE_ID)) == [("status", "blocked → in_progress", "claude-code")]
+
+
+def test_thread_show__when_the_owner_clicked_an_item__then_the_feature_shows_it_with_its_decision(tmp_path, git_environ):
+    project = thread_project(tmp_path, git_environ)
+    decision_id = clicked(project, git_environ, "add", "Invoices are sent.")
+
+    [entry] = stream(project, git_environ, FEATURE_ID)
+
+    assert (entry["entry_kind"], entry["author"], entry["decision"]) == ("answer", {"kind": "owner", "label": "Anna"}, decision_id)
+    assert entry["text"].startswith("added → ") and entry["text"].endswith("Invoices are sent.")
+
+
+def act(project: Path, environ: Mapping[str, str], *words: str) -> str:
+    return ran(project, environ, "act", MODULE, "--bottom-line", "The page goes out.", "--why", "It is due.", *words)
+
+
+def test_thread_show__when_an_action_has_outcomes__then_it_shows_each_move_to_the_last(tmp_path, git_environ):
+    project = thread_project(tmp_path, git_environ)
+    requested = act(project, git_environ, "--kind", "wiki-page", "--target", "Release notes", "--status", "requested")
+    uncertain = act(project, git_environ, "--id", requested, "--status", "uncertain")
+    failed = act(project, git_environ, "--id", uncertain, "--status", "failed", "--receipt", "no page 12")
+
+    entries = stream(project, git_environ, requested)
+
+    assert told(entries) == [("status", "requested", "claude-code"), ("status", "requested → uncertain", "claude-code"), ("status", "uncertain → failed", "claude-code")]
+    assert [(entry["id"], entry["source"]) for entry in entries] == [(f"status:{action}", f"modules/{MODULE}/actions/{action}.md") for action in (requested, uncertain, failed)]
+
+
+def test_thread_show__when_an_action_that_may_be_the_outcome_cannot_be_read__then_an_error_line_names_it(tmp_path, git_environ):
+    damaged = f"modules/{MODULE}/actions/A-{MODULE}-0002.md"
+    project = thread_project(tmp_path, git_environ, {damaged: f"---\noutcome_of: {ACTION_ID}\n"})
+
+    own, error = stream(project, git_environ, ACTION_ID)
+
+    assert (own["after"], error["entry_kind"], error["author"]) == ("requested", "error", {"kind": "session", "label": "harness"})
+    assert f"A-{MODULE}-0002.md" in error["text"] and str(memory_of(project)) not in error["text"]
+
+
+def action_file(action_id: str, status: str, outcome_of: str) -> dict[str, str]:
+    return {f"modules/{MODULE}/actions/{action_id}.md": f"---\nid: {action_id}\nrecorded_at: {LONG_AGO}\nrecorded_by: claude-code\nstatus: {status}\noutcome_of: {outcome_of}\n---\n"}
+
+
+def test_thread_show__when_an_action_ended_by_its_own_state__then_no_other_file_is_asked(tmp_path, git_environ):
+    damaged = {f"modules/{MODULE}/actions/A-{MODULE}-0002.md": f"---\noutcome_of: {ACTION_ID}\n"}
+    project = thread_project(tmp_path, git_environ, {**action_file(ACTION_ID, "succeeded", "null"), **damaged})
+
+    assert told(stream(project, git_environ, ACTION_ID)) == [("status", "succeeded", "claude-code")]
+
+
+def test_thread_show__when_two_actions_name_each_other_as_the_outcome__then_each_stands_once(tmp_path, git_environ):
+    other = f"A-{MODULE}-0002"
+    project = thread_project(tmp_path, git_environ, {**action_file(ACTION_ID, "requested", other), **action_file(other, "uncertain", ACTION_ID)})
+
+    assert [entry["text"] for entry in stream(project, git_environ, ACTION_ID)] == ["requested", "requested → uncertain"]
+
+
+def test_thread_show__when_the_action_itself_cannot_be_read__then_refused_naming_it(tmp_path, git_environ):
+    project = thread_project(tmp_path, git_environ, {f"modules/{MODULE}/actions/{ACTION_ID}.md": NO_HEADER})
+
+    refused = run_harness(project, git_environ, ["thread", "show", ACTION_ID])
+
+    assert (refused.exit_code, refused.stdout) == (1, ""), refused
+    assert ACTION_ID in refused.stderr and "no frontmatter" in refused.stderr and str(memory_of(project)) not in refused.stderr, refused.stderr
+
+
+@pytest.mark.parametrize("held", [pytest.param('["BIL-001"]', id="features that are no objects"), pytest.param("7", id="features that are no list")])
+def test_thread_show__when_a_roadmap_is_valid_json_of_another_shape__then_a_feature_s_page_is_refused_naming_the_file(tmp_path, git_environ, held):
+    project = thread_project(tmp_path, git_environ, {ROADMAP_FILE: f'{{"features": {held}}}'})
+
+    refused = run_harness(project, git_environ, ["thread", "show", FEATURE_ID])
+
+    assert (refused.exit_code, refused.stdout) == (1, ""), refused
+    assert refused.stderr == f"refused: {ROADMAP_FILE} cannot be read (its features are not a list of objects); fix it by hand first\n"
+
+
+def test_thread_show__when_a_commit_that_names_a_feature_also_moved_other_files__then_its_move_is_shown(tmp_path, git_environ):
+    project = thread_project(tmp_path, git_environ)
+    memory = memory_of(project)
+    (memory / ROADMAP_FILE).write_text(moved_roadmap("blocked"))
+    git_lines(memory, git_environ, "mv", f"modules/{MODULE}/evidence/{EVIDENCE_ID}.md", f"modules/{MODULE}/evidence/EV-{MODULE}-0002.md")
+    git_lines(memory, git_environ, "add", "--all")
+    blob = git_lines(memory, git_environ, "rev-parse", f":{ROADMAP_FILE}")[0]
+    git_lines(memory, git_environ, "update-index", "--add", "--cacheinfo", f"100644,{blob},notes/\udcff.md")  # into git's index alone, since a disk may refuse the name
+    git_lines(memory, git_environ, "commit", "--quiet", "-m", f"{MODULE}: {FEATURE_ID} feature — status pending → blocked")
+
+    assert told(stream(project, git_environ, FEATURE_ID)) == [("status", "pending → blocked", BY_HAND)]
+
+
+def test_thread_show__when_commits_a_chat_and_lines_stand_together__then_only_the_lines_have_plain_ids(tmp_path, git_environ):
+    lines = "".join(thread_line(number) for number in (1, 2))
+    project = thread_project(tmp_path, committed_at(git_environ, LONG_AGO), {**conversations_of(QUESTION_ID, [FIRST_STAMP]), thread_path(QUESTION_ID): lines, thread_path(FEATURE_ID): thread_line(3)})
+    committed(project, git_environ, "tidy", {ROADMAP_FILE: moved_roadmap("done"), QUESTION_FILE: NO_HEADER})
+    committed(project, git_environ, "tidy", {QUESTION_FILE: QUESTION_TEXT})
+    entries = [entry for record_id in (QUESTION_ID, FEATURE_ID, ACTION_ID) for entry in stream(project, git_environ, record_id)]
+
+    plain = [entry["text"] for entry in entries if re.fullmatch(r"[0-9a-f]{32}", entry["id"])]
+
+    assert plain == ["Comment 1.", "Comment 2.", "Comment 3."]
+    assert {entry["id"].partition(":")[0] for entry in entries if ":" in entry["id"]} == {"status", "chat", "error"}
+    assert len(entries) == 7

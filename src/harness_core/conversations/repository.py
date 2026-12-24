@@ -140,6 +140,8 @@ def require_record(memory: Memory, record_id: str) -> list[str]:
                 return [module]
         except OSError as failure:
             raise refuse(UNREADABLE_HISTORY_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure)) from None
+        except (AttributeError, TypeError):  # valid JSON may still hold anything
+            raise refuse(UNREADABLE_RECORD.format(record_id=memory.relative(roadmap_file), failure="its features are not a list of objects")) from None
     raise refuse(NO_RECORD.format(record_id=record_id))
 
 
