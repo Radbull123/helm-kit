@@ -1,6 +1,6 @@
 # Troubleshooting
 
-What you see when a tool, the project file or a hook file is missing or broken, tool by tool. Search the page for the words of your message. What a `helm-kit` command prints when it refuses is on that command's page: [install](install.md#when-install-refuses), [upgrade, rollback, uninstall, status](upgrade.md#when-they-refuse), [release](releasing.md#when-release-refuses-exit-2). The Control Plane's messages are in [its own guide](../control_plane/README.md#when-something-fails).
+What you see when a tool, the project file or a hook file is missing or broken, tool by tool. Search the page for the words of your message. What a `helm-kit` command prints when it refuses is on that command's page: [install](install.md#when-install-refuses), [upgrade, rollback, uninstall, status](upgrade.md#when-they-refuse), [release](releasing.md#when-release-refuses-exit-2). The Control Plane's messages, and those of `harness thread`, `harness converse-clear` and a feature's `--status`, are in [its own guide](../control_plane/README.md#when-something-fails). Those of `harness` outside a project are under [The harness command](install.md#the-harness-command).
 
 ## Assumptions and failure modes
 
