@@ -1,6 +1,6 @@
 # Releasing and developing helm-kit
 
-For maintainers: how a release is cut, what it prints when it refuses or fails, and how to develop helm-kit itself.
+For maintainers: how a release is cut, what it prints when it refuses or fails, and how to develop helm-kit itself. Exit codes, and what a cancelled command leaves, are in [Before you start](install.md#before-you-start).
 
 ## Release
 

@@ -19,6 +19,7 @@ import pytest
 from helm_kit.report import Report
 from helm_kit.runner import ToolRunner, git, git_output
 from kit.tests.helm_kit_runs import (
+    CHAT_LINE,
     CommandOutcome,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
@@ -1041,6 +1042,7 @@ def test_install__when_it_succeeds__then_its_result_names_what_it_did(
         f"start Helm under the profile: cd {host_project} && {start_command}",
     ]
     assert [line for line in expected_lines if line not in lines] == []
+    assert lines[-1] == CHAT_LINE
     # What these lines said moved onto the steps' own lines: the memory and the plugin each report it.
     assert [line for line in lines if line.startswith("memory: ")] == []
 

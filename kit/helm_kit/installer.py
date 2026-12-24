@@ -100,6 +100,10 @@ CODEX_WRITTEN = "AGENTS.md and {links} skill link(s)"
 DOCTOR_COUNT = "{count} problem(s)"
 DOCTOR_COUNT_AFTER_MOVE = "{after} problem(s), {before} before"
 RECORD_WRITTEN = "{path} records {tag}"
+CONTROL_PLANE_CHAT_LINE = (
+    "the Control Plane has a chat with Claude: open a question, escalation or decision there and press Start in the "
+    "Chat panel; it uses your Claude plan only between Start and Finish"
+)
 INSTALL_UNDONE = "everything install wrote is removed"
 MOVE_UNDONE = "harness/ is back at {tag}"
 UNDO_NOTES = "{count} part(s) could not be put back; they are listed below"
@@ -275,6 +279,7 @@ class Installer:
             f"start Helm under the profile: cd {project.root} && {start_command}",
             *host_notes,
             *project.wiring.cannot_load_notes(project.record),
+            CONTROL_PLANE_CHAT_LINE,
         )
 
     @refusal_is_the_result
@@ -709,6 +714,8 @@ class Installer:
             *host_notes,
             *project.wiring.cannot_load_notes(record),
             *self.preflight.secret_scan_warnings(),
+            # Not on rollback: the earlier release may have no chat to start.
+            *([CONTROL_PLANE_CHAT_LINE] if verb == UPGRADE_VERB else []),
         )
 
     def _existing_memory_scan_notes(self, project: ProjectParts) -> list[str]:

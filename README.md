@@ -82,6 +82,16 @@ In Helm's session, type `/helm:helm-ritual`. Helm asks to write a small file wit
 
 To remove Helm from the demo, run `helm-kit uninstall --project ~/helm-demo`. The records in `helm-memory/` stay.
 
+## See it in use
+
+<img src="docs/images/explain.gif" width="360" alt="A recording: a person selects a hard sentence in a decision, presses Start in the chat beside it, pastes the sentence, asks for two plain sentences, and reads the answer.">
+
+*You do not understand a sentence? Paste it into the chat beside the record and ask. The shop is invented; the answer is the chat's own; waiting time is cut.*
+
+<img src="docs/images/answer.gif" width="360" alt="A recording: a person opens the question &quot;Which countries do we ship to first?&quot; in the list Waiting for you, types an answer in their own words, confirms it, and sees the question marked answered with those words in it.">
+
+*A question waits for you: open it and answer. The shop is invented; waiting time is cut.*
+
 ## What it does and what it does not do
 
 It does:
