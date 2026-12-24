@@ -540,6 +540,8 @@ class Voice(NamedTuple):
 
 
 UNNAMED_ID = f"Q-{MODULE}-0003"  # its answer note says nobody's name
+INFERRED_ID = f"Q-{MODULE}-0004"
+DEFAULTED_ID = f"Q-{MODULE}-0005"
 VOICES = {
     "a session's line from before there were kinds": Voice(QUESTION_ID, "claude-code", "Comment 1.", True),
     "a session's line whose label is the harness's own": Voice(QUESTION_ID, "harness", "Comment 2.", True),
@@ -556,6 +558,8 @@ VOICES = {
     "another person's answer": Voice(QUESTION_ID, "Mia · written by claude-code", "The first year.", False),
     "Helm's answer": Voice(ANSWERED_ID, "helm", "The first year.", True),
     "an answer that names nobody": Voice(UNNAMED_ID, BY_HAND, "The first year.", False),
+    "an answer Helm inferred from a precedent": Voice(INFERRED_ID, "helm", "The first year.", True),
+    "a default of Helm's that the control plane released": Voice(DEFAULTED_ID, "helm", "The first year.", True),
     "the harness's own error line": Voice(ANSWERED_ID, "harness", "inbox/helm/archive/", False),
     "the owner's answer to an escalation": Voice(ESCALATION_ID, "Anna · written by claude-code", "The count starts", False),
     "the owner's verdict that a session wrote down": Voice(DECISION_ID, "Anna · written by claude-code", "ok", False),
@@ -567,11 +571,13 @@ VOICES = {
 
 def test_thread_show__when_an_entry_is_shown__then_its_author_says_whether_an_agent_wrote_it(tmp_path, git_environ):
     lines = [thread_line(1), thread_line(2).replace("claude-code", "harness"), thread_line(3).replace('"session"', '"session", "agent": false'), thread_line(4).replace('"session", "label": "claude-code"', '"owner", "label": "Anna", "agent": true')]
-    archived = {f"inbox/helm/archive/{question_id}.md": QUESTION_TEXT.replace(QUESTION_ID, question_id).replace("status: open", "status: answered") for question_id in (ANSWERED_ID, UNNAMED_ID)}
+    archived = {f"inbox/helm/archive/{question_id}.md": QUESTION_TEXT.replace(QUESTION_ID, question_id).replace("status: open", "status: answered") for question_id in (ANSWERED_ID, UNNAMED_ID, INFERRED_ID, DEFAULTED_ID)}
     project = thread_project(tmp_path, git_environ, {
         **conversations_of(QUESTION_ID, [FIRST_STAMP]), thread_path(QUESTION_ID): "".join(lines), **archived,
         f"outbox/{MODULE}/{ANSWERED_ID}.answered.md": NOTE.replace(QUESTION_ID, ANSWERED_ID).replace(OWNER, "helm"),
         f"outbox/{MODULE}/{UNNAMED_ID}.answered.md": NOTE.replace(QUESTION_ID, UNNAMED_ID).replace(f"answered_by: {OWNER}\n", ""),
+        f"outbox/{MODULE}/{INFERRED_ID}.answered.md": NOTE.replace(QUESTION_ID, INFERRED_ID).replace(OWNER, '"inferred: owner-precedent (D-T-0001)"'),
+        f"outbox/{MODULE}/{DEFAULTED_ID}.answered.md": NOTE.replace(QUESTION_ID, DEFAULTED_ID).replace(OWNER, '" Default:recommended (P2/P3 rule; not shown first)"').replace("recorded_by: claude-code", "recorded_by: control-pane"),
         f"modules/{MODULE}/actions/{ACTION_ID}.md": f"---\nid: {ACTION_ID}\nrecorded_at: {LONG_AGO}\nrecorded_by: claude-code\nstatus: requested\n---\n",
     })
     partial, note = QUESTION_TEXT.replace("status: open", "status: partial"), "\n## Partial answer\n- 2026-12-02 · {} · {}\n"

@@ -203,9 +203,11 @@ from harness_core.records.models import (
 from harness_core.records.repository import answered_note, build_action, build_evidence, outcomes_of, refuse_hand_edited_roadmap, write_record
 from harness_core.records.rules import (
     BOTTOM_LINE_FIELD,
+    DEFAULT_AUTHOR_PREFIX,
     FORBIDDEN_ZONE_WORDS,
     HELM_MODULE,
     HTML_COMMENT,
+    INFERRED_PREFIX,
     MEETING_FORMAT,
     NO_REASON,
     OWNER_PREFIX,
@@ -270,8 +272,6 @@ LEAD_SUFFIX = " (lead)"
 RESERVED_NAME_STARTS = ("helm", "default")
 OWNER_DESK = "owner"
 PRODUCT_DESK = "product"
-INFERRED_PREFIX = "inferred:"
-DEFAULT_AUTHOR_PREFIX = "default:"
 INFERRED_ANSWER_PATTERN = re.compile(r"inferred: owner-precedent \(([^()]*)\)")
 INFERRED_ANSWER_FORM = "inferred: owner-precedent (D-T-nnnn[, D-T-mmmm])"
 PRECEDENT_OK_TAG = "precedent-ok"

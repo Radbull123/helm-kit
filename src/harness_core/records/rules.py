@@ -34,6 +34,9 @@ from harness_core.records.models import (
 from harness_core.text import as_list, one_line, refuse, utc_now
 
 HELM_MODULE = "helm"
+# what `answered_by` and `decided_by` open with when only Helm may write them
+INFERRED_PREFIX = "inferred:"
+DEFAULT_AUTHOR_PREFIX = "default:"
 OWNER_PREFIX = "D-T"
 PRODUCT_PREFIX = "D-P"
 ZONE_TAG_PREFIX = "zone:"

@@ -32,7 +32,7 @@ from harness_core.memory.repository import (
 from harness_core.project import OWNER, OWNER_AUTHOR_PREFIX, OWNER_NAME, person_name
 from harness_core.records.models import PANE_RECORDER, SETTLED_ACTION_STATUSES
 from harness_core.records.repository import answered_note
-from harness_core.records.rules import PARTIAL_LINE_PATTERN, labelled_option, lettered_options, unmarked_option
+from harness_core.records.rules import DEFAULT_AUTHOR_PREFIX, HELM_MODULE, INFERRED_PREFIX, PARTIAL_LINE_PATTERN, labelled_option, lettered_options, unmarked_option
 from harness_core.text import as_list, refuse
 
 HARNESS_AUTHOR = ShownAuthor(kind=SESSION_AUTHOR, label="harness", agent=False)
@@ -84,6 +84,8 @@ def is_agent(name: object) -> bool:
 
 def speaker(name: object, recorder: object) -> ShownAuthor:
     """Whose words a record holds, and who wrote a person's down when they did not do it in the control plane."""
+    if str(name).strip().casefold().startswith((DEFAULT_AUTHOR_PREFIX, INFERRED_PREFIX)):  # Helm's words, whoever recorded them
+        name = HELM_MODULE
     is_person = str(name).startswith(OWNER_AUTHOR_PREFIX)
     label = person_name(str(name)) if is_person else str(name or BY_HAND)
     label = f"{label} · written by {recorder or BY_HAND}" if is_person and recorder != PANE_RECORDER else label
