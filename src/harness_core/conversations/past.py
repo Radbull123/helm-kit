@@ -201,9 +201,13 @@ class PastReader:
         after_tag = bound.group(2) if offered else ""
         if offered is None and escalated.exists() and (note := self.reader.read(partial(read_record, escalated), problems, escalated.name)):
             offered = self.offering(str(note.fields.get("escalation")), asked, problems)
-        options = {} if problems else lettered_options(offered or asked)
-        own = [f"-{record_id}" for record_id in (question_of(asked), (offered or asked).record_id)]
+        bound_record, question_id = offered or asked, question_of(asked)
+        options = {} if problems else lettered_options(bound_record)
+        own = [f"-{record_id}" for record_id in (question_id, bound_record.record_id)]
         for chosen in filter(None, (CHOSEN_LETTER.match(unmarked_option(text)) for text in (after_tag, words))):
+            # An escalation may word a letter differently from its question, so the question's own id does not say which words were chosen.
+            if chosen["of"] == question_id != bound_record.record_id:
+                return None
             if chosen["letter"] in options and (chosen["of"] is None or any(record_id.endswith(f"-{chosen['of']}") for record_id in own)):
                 return PickedOption(letter=chosen["letter"], text=labelled_option(options[chosen["letter"]]).words)
         return None
