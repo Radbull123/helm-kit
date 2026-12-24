@@ -69,7 +69,7 @@ The paths inside `<project>`:
 | `<project>/harness/` | A git clone of one release. Its push address is a fixed address that no transport serves. |
 | `<project>/.harness/project.json` | Owner, memory folder, profile folders, and the `auto_compact` block: the switch and the soft limit, compaction point and ceiling of the automatic compaction. |
 | `<project>/.harness/install.json` | The list of what the kit wrote. Upgrade and uninstall use it. |
-| `<project>/.claude/settings.local.json` or `.claude/settings.json` | The one file `--scope` chose: the Helm plugin's marketplace and `enabledPlugins` entries, the guard hooks as commands naming `harness/hooks/*.py`, and the permission `ask` rules in `permissions.ask`. A release that ships the auto-compact unit also writes two top-level keys, `autoCompactWindow` and `precomputeCompactionEnabled`, and the PreCompact gate hook; the kit never writes through a value it did not write. |
+| `<project>/.claude/settings.local.json` or `.claude/settings.json` | The one file `--scope` chose: the Helm plugin's marketplace and `enabledPlugins` entries, the guard hooks as commands naming `harness/hooks/*.py`, and the permission rules in `permissions.ask` and `permissions.deny`. A release that ships the auto-compact unit also writes two top-level keys, `autoCompactWindow` and `precomputeCompactionEnabled`, and the PreCompact gate hook; the kit never writes through a value it did not write. |
 | `<project>/.claude/settings.local.json` | The kit's hook entries, added to the entries that were there. |
 | `<project>/.claude/rules/helm-kit.md` | Helm's rules, a copy of the release's `core/rules/helm-kit.md`. Claude Code loads it by itself into every session started in the project, and into its sub-agents. The built-in Explore, Plan and `web-fetch` agents do not get it, and neither does a session opened inside another git worktree of the project. Your own files in that folder are never touched. |
 | `.git/info/exclude` of the host repo | One marked block that hides the paths above. |
@@ -209,7 +209,7 @@ Note on roles. `HARNESS_AGENT` sets the name in the `By` line of a commit and in
 | Intake run log | `<out>/<source>/run.json` | The parameters, start and end time, the status of the source connector, the other connectors that were denied, counts, warnings, errors, the exit code | Intake |
 | Intake fan-out log | `<out>/fanout.json` | The exit code of each source, for a run with `--source all` | Intake |
 | Intake fetch state | `<project>/tmp/intake/state/last-fetch-<source>.json`, `seen-<source>.json`, `LAST-FETCH.md` | The last fetch time, the window, the run folder, the item count, the exit code; SHA-256 keys of rows seen in the last 7 days | Intake |
-| Install record | `<project>/.harness/install.json` | The installed and the previous release (commit and tag), the hook entries, the ask rules and the exclude lines that the kit wrote | `helm-kit` |
+| Install record | `<project>/.harness/install.json` | The installed and the previous release (commit and tag), the hook entries, the ask and deny rules and the exclude lines that the kit wrote | `helm-kit` |
 | Release history | `git -C <kit repo> log` and the tags `vYYYY.MM.DD.N` | One annotated tag per release, on a commit of the kit repo | `helm-kit release`, by hand or in the release workflow |
 
 How to use the logs:
