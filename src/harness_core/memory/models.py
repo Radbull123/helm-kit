@@ -84,6 +84,9 @@ class PaneCommit(BaseModel):
     records: list[str]
     names_pane_channel: bool
     status_move: str  # the `Status` trailer, `<from> → <to>`, of a commit that moved a feature's status; empty for any other
+    verdict: str  # the `Verdict` trailer, `<decision id> <word> (<digest file>)`; empty for any other commit
+    written_by: str  # the name in the `By` trailer; empty for a commit made by hand
+    files: dict[str, str]  # the git object of each file it left, by path in the repo; only when `git log` was asked for them
 
     @property
     def is_pane_write(self) -> bool:

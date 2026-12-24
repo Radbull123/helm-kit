@@ -34,6 +34,9 @@ from harness_core.records.models import (
 from harness_core.text import as_list, one_line, refuse, utc_now
 
 HELM_MODULE = "helm"
+# what `answered_by` and `decided_by` open with when only Helm may write them
+INFERRED_PREFIX = "inferred:"
+DEFAULT_AUTHOR_PREFIX = "default:"
 OWNER_PREFIX = "D-T"
 PRODUCT_PREFIX = "D-P"
 ZONE_TAG_PREFIX = "zone:"
@@ -45,7 +48,7 @@ FORBIDDEN_ZONE_WORDS = re.compile(
 BOTTOM_LINE_FIELD = "bottom_line"
 MEETING_PATTERN = re.compile(r"[^\s#]+#[0-9]{2}:[0-5][0-9]:[0-5][0-9]")
 MEETING_FORMAT = "<dump path>#<hh:mm:ss>"
-PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (\S+) · (.*)$", re.MULTILINE)
+PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (.+?) · (.*)$", re.MULTILINE)
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
 BOLD_MARKER = "**"

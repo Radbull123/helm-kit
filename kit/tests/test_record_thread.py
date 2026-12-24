@@ -29,6 +29,7 @@ from kit.tests.conversation_runs import (
     QUESTION_ID,
     RECORD_FILES,
     TITLE,
+    committed_at,
     conversations_of,
     git_shim,
     head_sha,
@@ -99,7 +100,7 @@ def test_thread_add__when_a_session_names_a_kind__then_its_entry_has_it(project,
     added = add(project, git_environ, QUESTION_ID, COMMENT, f"--kind={kind}")
 
     assert (added.exit_code, added.stdout) == (0, f"{QUESTION_ID}: {kind} added to its history\n"), added
-    assert [(entry["entry_kind"], entry["text"]) for entry in shown_page(project, git_environ, QUESTION_ID)["entries"]] == [(kind, COMMENT)]
+    assert [(entry["entry_kind"], entry["text"]) for entry in lines_shown(project, git_environ, QUESTION_ID)] == [(kind, COMMENT)]
 
 
 @pytest.mark.parametrize("kind", [
@@ -161,7 +162,7 @@ def leave_line(project: Path) -> None:
 def test_thread_add__when_a_line_is_only_on_disk__then_it_is_not_shown_and_the_comment_is_added_to_what_head_holds(tmp_path, git_environ):
     project = thread_project(tmp_path, git_environ, {THREAD: thread_line(1)})
     leave_line(project)
-    assert [entry["text"] for entry in shown_page(project, git_environ, QUESTION_ID)["entries"]] == ["Comment 1."]
+    assert [entry["text"] for entry in lines_shown(project, git_environ, QUESTION_ID)] == ["Comment 1."]
 
     assert add(project, git_environ, QUESTION_ID, COMMENT).exit_code == 0
 
@@ -191,6 +192,11 @@ def shown_page(project: Path, environ: Mapping[str, str], record_id: str, *optio
     return json.loads(shown.stdout)
 
 
+def lines_shown(project: Path, environ: Mapping[str, str], record_id: str) -> list[dict]:
+    """The entries of a page that are lines of the thread, without what git says of the record."""
+    return [entry for entry in shown_page(project, environ, record_id)["entries"] if ":" not in entry["id"]]
+
+
 @pytest.mark.parametrize("text", [
     pytest.param("First line.\n\n  Third line.\r\nFourth.\rFifth\u2028sixth\u0085seventh", id="every kind of line break"),
     pytest.param(f"See:\n{thread_line(1)}2026-12-01T00:00:00Z · owner Anna · comment", id="lines that look like entries"),
@@ -198,29 +204,30 @@ def shown_page(project: Path, environ: Mapping[str, str], record_id: str, *optio
 def test_thread_show__when_a_comment_was_added__then_its_text_comes_back_exactly(project, git_environ, text):
     assert add(project, git_environ, QUESTION_ID, text).exit_code == 0
 
-    page = shown_page(project, git_environ, QUESTION_ID)
+    shown = lines_shown(project, git_environ, QUESTION_ID)
     printed = run_harness(project, git_environ, ["thread", "show", QUESTION_ID])
 
-    assert [entry["text"] for entry in page["entries"]] == [text]
+    assert [entry["text"] for entry in shown] == [text]
     entry_lines = [line for line in printed.stdout.splitlines()[1:-1] if not line.startswith("    ")]
-    assert len(entry_lines) == 1, printed  # every line of the words is indented, so none passes for an entry
+    assert len(entry_lines) == 2, printed  # the question's `open` and the comment: every line of the words is indented, so none passes for an entry
 
 
 TURN_LINE = f"turn: owner, because {ESCALATION_ID} is open"
+ASKED_AT = "2026-09-01T08:00:00Z"  # before every chat and line of these tests
 
 
-def test_thread_show__when_there_are_21_comments__then_page_1_is_the_newest_20_and_page_2_the_one_before_them(tmp_path, git_environ):
-    project = thread_project(tmp_path, git_environ, {THREAD: "".join(map(thread_line, range(1, 22)))})
+def test_thread_show__when_there_are_21_comments__then_page_1_is_the_newest_20_and_page_2_what_stands_before_them(tmp_path, git_environ):
+    project = thread_project(tmp_path, committed_at(git_environ, ASKED_AT), {THREAD: "".join(map(thread_line, range(1, 22)))})
 
     pages = [shown_page(project, git_environ, QUESTION_ID, f"--page={number}") for number in (1, 2)]
     printed = [run_harness(project, git_environ, ["thread", "show", QUESTION_ID, "--page", number]).stdout.splitlines() for number in ("1", "2")]
     past_the_end = run_harness(project, git_environ, ["thread", "show", QUESTION_ID, "--page", "3"])
 
-    assert [[entry["text"] for entry in page["entries"]] for page in pages] == [[f"Comment {number}." for number in range(2, 22)], ["Comment 1."]]
-    assert [(page["record_id"], page["total"], page["older"]) for page in pages] == [(QUESTION_ID, 21, f"{2:032x}"), (QUESTION_ID, 21, None)]
-    assert printed[0][:3] == [f"{QUESTION_ID} · 21 entries · page 1 of 2, oldest first", "2026-12-01T00:02:00Z · session claude-code · reply", "    Comment 2."]
+    assert [[entry["text"] for entry in page["entries"]] for page in pages] == [[f"Comment {number}." for number in range(2, 22)], ["open", "Comment 1."]]
+    assert [(page["record_id"], page["total"], page["older"]) for page in pages] == [(QUESTION_ID, 22, f"{2:032x}"), (QUESTION_ID, 22, None)]
+    assert printed[0][:3] == [f"{QUESTION_ID} · 22 entries · page 1 of 2, oldest first", "2026-12-01T00:02:00Z · session claude-code · reply", "    Comment 2."]
     assert printed[0][-2:] == [TURN_LINE, f"older entries: harness thread show {QUESTION_ID} --page 2"]
-    assert printed[1][1:] == ["2026-12-01T00:01:00Z · session claude-code · reply", "    Comment 1.", TURN_LINE]
+    assert printed[1][1:] == [f"{ASKED_AT} · session a commit by hand · status · open", "2026-12-01T00:01:00Z · session claude-code · reply", "    Comment 1.", TURN_LINE]
     assert pages[0]["turn"] == {"whose": "owner", "record": ESCALATION_ID, "entry": None, "state": "open", "problem": None}
     assert (past_the_end.exit_code, "2 page(s); --page 3" in past_the_end.stderr) == (1, True), past_the_end
 
@@ -228,8 +235,8 @@ def test_thread_show__when_there_are_21_comments__then_page_1_is_the_newest_20_a
 @pytest.mark.parametrize(("record_id", "broken", "turn"), [
     pytest.param(FEATURE_ID, {}, f"turn: agent, because {FEATURE_ID} is pending", id="a feature"),
     pytest.param(
-        QUESTION_ID, {RECORD_FILES[ESCALATION_ID]: "---\nid: broken\nno closing line\n"},
-        f"turn: agent, because {QUESTION_ID} is open; not certain: {RECORD_FILES[ESCALATION_ID]} cannot be read", id="a question beside an escalation that cannot be read",
+        EVIDENCE_ID, {f"modules/{MODULE}/evidence/{EVIDENCE_ID}.md": "---\nid: broken\nno closing line\n"},
+        f"turn: nobody, because {EVIDENCE_ID} has no state; not certain: modules/{MODULE}/evidence/{EVIDENCE_ID}.md cannot be read", id="evidence that cannot be read",
     ),
 ])
 def test_thread_show__when_the_record_has_no_history__then_it_says_so(tmp_path, git_environ, record_id, broken, turn):
@@ -244,19 +251,20 @@ def test_thread_show__when_the_record_has_no_history__then_it_says_so(tmp_path, 
 def test_thread_show__when_the_record_has_chats__then_each_is_one_entry_at_the_time_it_started(tmp_path, git_environ):
     between = thread_line(1, at="2026-10-15T00:00:00Z")
     unparsable = {f"conversations/{QUESTION_ID}/{UNPARSABLE_STAMP}.md": "---\nrecorded_at: 2026-12-01T08:00:00Z\nno closing line\n"}
-    project = thread_project(tmp_path, git_environ, {**conversations_of(QUESTION_ID, [FIRST_STAMP, NEWEST_STAMP]), **unparsable, THREAD: between})
+    project = thread_project(tmp_path, committed_at(git_environ, ASKED_AT), {**conversations_of(QUESTION_ID, [FIRST_STAMP, NEWEST_STAMP]), **unparsable, THREAD: between})
 
     entries = shown_page(project, git_environ, QUESTION_ID)["entries"]
     printed = run_harness(project, git_environ, ["thread", "show", QUESTION_ID]).stdout.splitlines()
 
-    assert [entry["entry_kind"] for entry in entries] == ["chat", "reply", "chat", "chat"]
+    assert [entry["entry_kind"] for entry in entries] == ["status", "chat", "reply", "chat", "chat"]
     assert entries[-1]["text"] == QUESTION_ID  # a chat nobody can parse stands under its record's id
     first_file = f"conversations/{QUESTION_ID}/{FIRST_STAMP}.md"
-    assert entries[0] == {
-        "id": f"chat:{FIRST_STAMP}", "at": "2026-10-01T08:00:00Z", "author": {"kind": "owner", "label": "Anna"}, "entry_kind": "chat", "text": TITLE, "source": first_file,
+    assert entries[1] == {
+        "id": f"chat:{FIRST_STAMP}", "at": "2026-10-01T08:00:00Z", "author": {"kind": "owner", "label": "Anna", "agent": False}, "entry_kind": "chat", "text": TITLE, "source": first_file,
+        "picked": None, "decision": None, "verdict": None, "before": None, "after": None,
     }
-    assert entries[1]["source"] == THREAD
-    assert printed[1] == f"2026-10-01T08:00:00Z · owner Anna · chat · {TITLE} ({first_file})"
+    assert entries[2]["source"] == THREAD
+    assert printed[2] == f"2026-10-01T08:00:00Z · owner Anna · chat · {TITLE} ({first_file})"
 
 
 def test_thread_show__when_a_session_is_labelled_with_the_owners_name__then_its_line_says_session(project, git_environ):
@@ -264,14 +272,14 @@ def test_thread_show__when_a_session_is_labelled_with_the_owners_name__then_its_
 
     printed = run_harness(project, git_environ, ["thread", "show", QUESTION_ID]).stdout.splitlines()
 
-    assert printed[1].endswith(" · session Anna · reply"), printed
+    assert printed[2].endswith(" · session Anna · reply"), printed
 
 
 def test_thread_show__when_a_session_commented_before_kinds__then_it_reads_as_a_reply(tmp_path, git_environ):
     project = thread_project(tmp_path, git_environ, {THREAD: thread_line(1)})
     assert run_owner_comment(project, git_environ, QUESTION_ID, COMMENT).status == "written"
 
-    entries = shown_page(project, git_environ, QUESTION_ID)["entries"]
+    entries = lines_shown(project, git_environ, QUESTION_ID)
 
     assert [(entry["author"]["kind"], entry["entry_kind"]) for entry in entries] == [("session", "reply"), ("owner", "comment")]
     assert [entry["entry_kind"] for entry in thread_entries(project, QUESTION_ID)] == ["comment", "comment"]  # the file keeps what was written
@@ -280,22 +288,33 @@ def test_thread_show__when_a_session_commented_before_kinds__then_it_reads_as_a_
 def test_thread_show__when_a_line_has_a_kind_nobody_knows__then_it_is_shown_as_written(tmp_path, git_environ):
     project = thread_project(tmp_path, git_environ, {THREAD: thread_line(1, "First.\nSecond.").replace('"comment"', '"poll", "asked": "Which year?"')})  # and a field nobody knows
 
-    [entry] = shown_page(project, git_environ, QUESTION_ID)["entries"]
+    [entry] = lines_shown(project, git_environ, QUESTION_ID)
     printed = run_harness(project, git_environ, ["thread", "show", QUESTION_ID]).stdout.splitlines()
 
     assert (entry["entry_kind"], entry["text"]) == ("poll", "First.\nSecond.")
     assert printed[1:4] == ["2026-12-01T00:01:00Z · session claude-code · poll", "    First.", "    Second."]
 
 
-def test_thread_page__when_older_is_followed__then_it_leads_back_to_the_first_entry(tmp_path, git_environ):
-    project = thread_project(tmp_path, git_environ, {THREAD: "".join(map(thread_line, range(1, 6)))})
-    memory, seen, before = Memory(memory_of(project)), [], None
-    while not seen or before:
-        page = thread_page(memory, QUESTION_ID, before=before, limit=2)
-        seen.append([entry["text"] for entry in page["entries"]])
+def pages_back(memory: Memory, record_id: str) -> list[list[tuple[str, str]]]:
+    """The id and words of every entry, two to a page, newest page first, as `older` leads from one to the next."""
+    pages, before = [], None
+    while not pages or before:
+        page = thread_page(memory, record_id, before=before, limit=2)
+        pages.append([(entry["id"], entry["text"]) for entry in page["entries"]])
         before = page["older"]
+    return pages
 
-    assert seen == [["Comment 4.", "Comment 5."], ["Comment 2.", "Comment 3."], ["Comment 1."]]
+
+def test_thread_page__when_older_is_followed__then_it_leads_through_old_and_new_back_to_the_first_entry(tmp_path, git_environ):
+    started = "2026-10-01T08:00:00Z"  # FIRST_STAMP's second, in which the question is asked, the chat starts and the first lines are written
+    lines = [thread_line(1, at=started), thread_line(2, at=started), thread_line(3)]
+    project = thread_project(tmp_path, committed_at(git_environ, started), {**conversations_of(QUESTION_ID, [FIRST_STAMP]), THREAD: "".join(lines)})
+    memory = Memory(memory_of(project))
+
+    seen = pages_back(memory, QUESTION_ID)
+
+    assert [[words for _, words in page] for page in seen] == [["Comment 2.", "Comment 3."], [TITLE, "Comment 1."], ["open"]]
+    assert pages_back(memory, QUESTION_ID) == seen
     with pytest.raises(SystemExit, match="no entry chat:20200101T000000Z in Q-billing-0001's history"):
         thread_page(memory, QUESTION_ID, before="chat:20200101T000000Z")
 
@@ -309,6 +328,7 @@ def commit_bad_byte(project: Path, environ: Mapping[str, str], path: str) -> Non
     git_lines(memory_of(project), environ, "commit", "--quiet", "-m", "a bad byte")
 
 
+FAILING_LOG = '[ "$3" = "log" ] && echo "fatal: the stand-in git has no log" >&2 && exit 128'
 FAILING_LISTING = '[ "$3" = "ls-tree" ] && echo "fatal: the stand-in git cannot read HEAD" >&2 && exit 128'
 
 
@@ -322,6 +342,7 @@ def bad_byte_in_the_thread(project: Path, environ: Mapping[str, str]) -> None:
     pytest.param({RECORD_FILES[QUESTION_ID]: "---\nid: Q-billing-0001\nno closing line\n"}, "", None, (QUESTION_ID, "cannot be read", "fix it by hand"), id="a malformed record"),
     pytest.param({}, "", bad_byte_in_the_thread, (THREAD, "cannot be read", "not UTF-8 text", "from git history"), id="a byte no text holds"),
     pytest.param({}, FAILING_LISTING, None, ("git could not read", "the stand-in git cannot read HEAD", "try again"), id="git cannot read HEAD"),
+    pytest.param({}, FAILING_LOG, None, ("git could not read", "the stand-in git has no log", "try again"), id="git cannot list the commits"),
 ])
 def test_thread_show__when_the_history_cannot_be_read__then_it_is_refused_naming_the_fix(tmp_path, git_environ, files, shim_body, damage, named):
     project = thread_project(tmp_path / "memory", git_environ, files)

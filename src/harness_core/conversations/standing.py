@@ -115,10 +115,10 @@ class StandingReader:
 
     def every_id(self, held: Iterable[str]) -> list[str]:
         """What stands for each record of the memory: the id its file name gives, a feature's id, and the path of a roadmap that cannot
-        be read. An action is one only when it is among `held`, the ids that have a thread: nothing else can give it a turn."""
+        be read. Evidence and actions count only when they are among `held`, the ids that have a thread: nothing else can give them a turn."""
         folders = [*((folder, "Q-*.md") for folder in self.memory.question_dirs), (self.memory.escalations_dir, "E-*.md"), (self.memory.decisions_dir, "D-*.md")]
-        without_file = [*self.features, *self.unread_roadmaps, *(record_id for record_id in held if record_id.startswith("A-"))]
-        paths = [path for folder, pattern in folders for path in self.listed(folder, pattern)] + self.in_modules(MODULE_RECORD_FOLDERS["EV"], "EV-*.md")
+        without_file = [*self.features, *self.unread_roadmaps, *(record_id for record_id in held if MODULE_RECORD_ID.fullmatch(record_id))]
+        paths = [path for folder, pattern in folders for path in self.listed(folder, pattern)]
         return without_file + [path.stem for path in paths]
 
     def of(self, record_id: str) -> Standing:

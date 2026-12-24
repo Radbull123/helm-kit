@@ -13,14 +13,15 @@ from harness_core.conversations.models import (
     CHAT_KIND,
     OWNER_AUTHOR,
     STATUS_KIND,
-    Author,
     ConversationState,
     Entry,
     PlannedLine,
+    ShownAuthor,
     ShownEntry,
     ThreadPage,
     Turn,
 )
+from harness_core.conversations.past import PastReader
 from harness_core.conversations.rules import (
     CONVERSATIONS_FOLDER,
     GIT_CANNOT_READ_THREADS,
@@ -139,6 +140,8 @@ def require_record(memory: Memory, record_id: str) -> list[str]:
                 return [module]
         except OSError as failure:
             raise refuse(UNREADABLE_HISTORY_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure)) from None
+        except (AttributeError, TypeError):  # valid JSON may still hold anything
+            raise refuse(UNREADABLE_RECORD.format(record_id=memory.relative(roadmap_file), failure="its features are not a list of objects")) from None
     raise refuse(NO_RECORD.format(record_id=record_id))
 
 
@@ -204,7 +207,7 @@ def history(memory: Memory, repo_root: Path, record_id: str) -> list[ShownEntry]
     files = record_files_in_head(memory, repo_root, record_id)
     thread = thread_file(memory, record_id)
     chats = [
-        ShownEntry(id=stamp.expand(CHAT_ID_FORM), at=stamp.expand(CHAT_START_FORM), author=Author(kind=OWNER_AUTHOR, label=OWNER_NAME), entry_kind=CHAT_KIND, text="", source=memory.relative(file))
+        ShownEntry(id=stamp.expand(CHAT_ID_FORM), at=stamp.expand(CHAT_START_FORM), author=ShownAuthor(kind=OWNER_AUTHOR, label=OWNER_NAME, agent=False), entry_kind=CHAT_KIND, text="", source=memory.relative(file))
         for file in files if (stamp := CONVERSATION_FILE_NAME.fullmatch(file.name))
     ]
     thread_entries = entries_of(text_in_head(repo_root, thread), memory.relative(thread)) if thread in files else []
@@ -229,7 +232,8 @@ def whose_turns(memory: Memory, record_ids: Iterable[str]) -> dict[str, Turn]:
 
 def waiting_turns(memory: Memory) -> dict[str, Turn]:
     """The records of the whole memory whose turn is the owner's, and those with a `problem`, each with the turn `whose_turns` gives it.
-    One that is left out is an agent's or nobody's, and certain. An action without a thread in `HEAD` is not opened, so a damaged one is not told."""
+    One that is left out is an agent's or nobody's, and certain. Evidence or an action without a thread in `HEAD` is not opened, so a damaged one is
+    not told."""
     return {record_id: turn for record_id, turn in turns_from(memory, None).items() if turn.whose == "owner" or turn.problem}
 
 
@@ -276,10 +280,12 @@ def turns_from(memory: Memory, record_ids: Iterable[str] | None) -> dict[str, Tu
 def thread_page(memory: Memory, record_id: str, before: str | None = None, limit: int = PAGE_SIZE, number: int = 1) -> dict[str, object]:
     """The newest `limit` entries of a record's history, or those before the entry `before` names; `number` counts pages back from
     there. The control plane calls it in process, so the page is plain values. It refuses with `SystemExit`, as every command does."""
-    require_record(memory, record_id)
+    module = require_record(memory, record_id)[0]
     with read_failures_refused(memory, record_id):
         repo_root = memory_repo_root(memory.root)
-        entries = history(memory, repo_root, record_id)
+        lines = history(memory, repo_root, record_id)
+        past = PastReader(memory, repo_root, record_id, module, thread_file(memory, record_id), lines).entries()
+        entries = sorted([*past, *lines], key=lambda entry: entry.at)  # at one second the past stands first
         end = len(entries) if before is None else next((index for index, entry in enumerate(entries) if entry.id == before), None)
         if end is None:
             raise refuse(NO_ENTRY.format(before=before, record_id=record_id))
