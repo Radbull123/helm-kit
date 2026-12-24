@@ -156,6 +156,12 @@ class ProjectWiring:
             ask_rules=[*tree.wiring_template.ask_rules],
         )
 
+    def rules_stand(self, record: InstallRecord) -> bool:
+        """Whether the rules file and the record's copy are as the release in `harness/` ships them; for a release that
+        ships none, whether the record names none."""
+        shipped = self._shipped_rules()
+        return record.rules_text == shipped and (shipped is None or self._holds_kit_rules(record))
+
     def is_applied(self, tree: WiringTree, record: InstallRecord) -> bool:
         """Whether the record already holds what the project file asks of this release's unit, groups and values, the
         settings file still holds the values and the unit's gate groups the record says the kit wrote, and the rules file
@@ -166,10 +172,8 @@ class ProjectWiring:
         unit_groups = [(event, group) for event, groups in (unit.hooks.items() if unit else ()) for group in groups]
         groups_match = all((group in recorded_hooks.get(event, [])) is bool(values) for event, group in unit_groups)
         recorded_unit_groups = [(event, group) for event, group in unit_groups if group in recorded_hooks.get(event, [])]
-        shipped = self._shipped_rules()
-        rules_stand = record.rules_text == shipped and (shipped is None or self._holds_kit_rules(record))
         return (
-            rules_stand
+            self.rules_stand(record)
             and groups_match
             and record.settings_values == values
             and self._holds_recorded_unit(record, recorded_unit_groups)

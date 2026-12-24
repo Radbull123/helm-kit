@@ -168,8 +168,9 @@ An answer or a Waiting-page verdict is a preview first. You confirm it within 10
 ## Chat
 
 The chat is a Claude session that works like a lightweight lead for the question, escalation or decision you have open. It knows
-what Helm knows (`harness/ENTRY.md`), has no tool of any kind, and writes nothing itself: each turn, yours and the session's, is
-written into that record's newest conversation in memory by `harness owner converse`, one commit per turn.
+what Helm knows (`harness/ENTRY.md` and Helm's rules, `harness/core/rules/helm-kit.md`), has no tool of any kind, and writes
+nothing itself: each turn, yours and the session's, is written into that record's newest conversation in memory by
+`harness owner converse`, one commit per turn.
 
 The panel sits on the right of every screen. Chat opens it and Hide chat folds it; folding it ends nothing. It is bound to the
 question, escalation or decision you opened last, a list screen keeps that record, and it shows the record's newest conversation as
@@ -268,7 +269,8 @@ leaves one line in `attempts.jsonl` when it changed something: `started` or `fin
 
 `POST /api/owner/chat/<id>/turns` passes the owner gate as every owner POST does. It takes the form fields `csrf` and `text` (1 to 2000 characters, not all blank).
 It hands the turn to the session (your words, the record and the conversation so far,
-each scrubbed, after the chat's role and `harness/ENTRY.md`, scrubbed too). A file or folder your own words name with `@` is opened by the
+each scrubbed, after the chat's role, `harness/ENTRY.md` and `harness/core/rules/helm-kit.md`, scrubbed too). A file or folder your
+own words name with `@` is opened by the
 session and sent too, not scrubbed. Start its path at `/` or `~/`: a short path is looked up from the chat's own folder, `<state>/control-pane/chat`.
 The API then renders one turn block (your words and the session's ending, scrubbed, at most 65 536 bytes), and runs
 `harness owner converse` with it. The first turn after Start begins a new conversation; every later one goes on with it, and the

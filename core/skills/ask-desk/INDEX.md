@@ -2,11 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Version | 0.4.2 |
+| Version | 0.4.3 |
 | Status | sandbox draft; not installed |
 | Install path (`<project>` is the project root, the folder that holds `harness/` and `.harness/`) | `<project>/harness/core/skills/ask-desk/SKILL.md` |
 | Owner | Helm build lead |
-| Sources | STANDARD v1.15 §6.2, §6.4, §6.11, §7, §8, §10, §11 · `harness/ENTRY.md` ("Before you ask", "Ask") · this file · the rule that sub-agents never ask |
+| Sources | STANDARD v1.16 §6.2, §6.4, §6.11, §7, §8, §10, §11 · `harness/ENTRY.md` ("Before you ask", "Ask") · this file · the rule that sub-agents never ask |
 | Linked from | `team-start` ("After the report") |
 
 ## Change log
@@ -21,3 +21,4 @@
 | 0.4.0 | 2026-12-22 | REL-090 (helm-kit's D-T-0273): new checklist items go in with the question, `--propose`, one per item and with no id, and such a question asks about nothing else. A rewording or a removal is a question of its own. |
 | 0.4.1 | 2026-12-24 | REL-087 (helm-kit's D-T-0240): step 1 finds how a thing was done before with harness search --process, instead of reading the last progress blocks and handoffs. |
 | 0.4.2 | 2026-12-24 | REL-120: what a lead discussed with the owner about its question goes into the question's thread as `--kind result`, which does not change whose turn it is. |
+| 0.4.3 | 2026-12-24 | REL-109 (helm-kit's D-T-0293): the cases a lead takes to Helm stand in Helm's rules, `.claude/rules/helm-kit.md`, and no longer here. |

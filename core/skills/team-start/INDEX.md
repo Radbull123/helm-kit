@@ -2,11 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.6.1 |
+| Version | 1.6.2 |
 | Status | installed |
 | Install path (`<project>` is the project root, the folder that holds `harness/` and `.harness/`) | `<project>/harness/core/skills/team-start/SKILL.md` (with `review-step-before-pr.md`) |
 | Owner | Helm build lead |
-| Sources | STANDARD v1.15 §11 · `harness/ENTRY.md` ("Before you work on a module") |
+| Sources | STANDARD v1.16 §11 · `harness/ENTRY.md` ("Before you work on a module") |
 
 ## Change log
 | Version | Date | Change |
@@ -19,3 +19,4 @@
 | 1.5.0 | 2026-12-22 | REL-104 (helm-kit's D-T-0269): when no decision names a link of an existing feature, the lead records its own (`ask-desk` 2b) and asks Helm only its exceptions (2c). |
 | 1.6.0 | 2026-12-22 | REL-086: "Starting the session": a lead starts with `claude --agent helm:lead`; a plain session that loads the skill still leads. |
 | 1.6.1 | 2026-12-23 | REL-114 (helm-kit's D-T-0296): "The lead's loop" says what a scheduled job is for, and a job for one check at a set time may stay after the loop stops. |
+| 1.6.2 | 2026-12-23 | REL-109 (helm-kit's D-T-0293): who asks whom stands in Helm's rules, `.claude/rules/helm-kit.md`; the bullet on questions only names `ask-desk`. The ready rule: a `pending` feature is ready only when the owner has agreed to it. A job's turn is a tick too. |
