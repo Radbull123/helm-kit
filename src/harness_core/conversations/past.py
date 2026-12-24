@@ -26,13 +26,12 @@ from harness_core.memory.repository import (
     Memory,
     parse_record_text,
     read_record,
-    universal_newlines,
 )
 from harness_core.project import OWNER, OWNER_AUTHOR_PREFIX, OWNER_NAME, person_name
 from harness_core.records.models import NEW_FEATURE_STATUS, PANE_RECORDER, SETTLED_ACTION_STATUSES
 from harness_core.records.repository import answered_note
 from harness_core.records.rules import DEFAULT_AUTHOR_PREFIX, HELM_MODULE, INFERRED_PREFIX, PARTIAL_LINE_PATTERN, labelled_option, lettered_options, unmarked_option
-from harness_core.text import as_list, refuse
+from harness_core.text import as_list, refuse, universal_newlines
 
 HARNESS_AUTHOR = ShownAuthor(kind=SESSION_AUTHOR, label="harness", agent=False)
 BY_HAND = "a commit by hand"

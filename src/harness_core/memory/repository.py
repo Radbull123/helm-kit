@@ -116,11 +116,6 @@ def read_exact_text(path: Path) -> str:
         return handle.read()
 
 
-def universal_newlines(text: str) -> str:
-    """`text` as `read_text` returns it: every CRLF and lone CR is an LF."""
-    return text.replace("\r\n", "\n").replace("\r", "\n")
-
-
 def replace_file_text(path: Path, text: str) -> None:
     """Replace a file in one step, so a reader never sees half a file."""
     path.parent.mkdir(parents=True, exist_ok=True)

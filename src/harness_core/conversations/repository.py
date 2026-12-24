@@ -41,7 +41,7 @@ from harness_core.conversations.rules import (
 from harness_core.conversations.standing import StandingReader
 from harness_core.conversations.turn import turn_after
 from harness_core.memory.commit_message import STATUS_MOVE
-from harness_core.memory.git import blobs_of, memory_repo_root, run_git, run_git_bytes, uncommitted_paths
+from harness_core.memory.git import blobs_of, committed_text, memory_repo_root, run_git, run_git_bytes, text_in_head, uncommitted_paths
 from harness_core.memory.models import FileChange, GitFailure, GitNotFound, GitTimeout, RecordFile
 from harness_core.memory.repository import (
     DECISION_ID_PATTERN,
@@ -91,20 +91,6 @@ def record_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> lis
 def conversation_files_in_head(memory: Memory, repo_root: Path, record_id: str) -> list[Path]:
     """The record's chats as `HEAD` holds them, oldest first (their names are UTC stamps); the thread file beside them is none."""
     return [file for file in record_files_in_head(memory, repo_root, record_id) if CONVERSATION_FILE_NAME.fullmatch(file.name)]
-
-
-def text_in_head(repo_root: Path, path: Path) -> str:
-    return run_git(repo_root, "show", f"HEAD:{path.resolve().relative_to(repo_root)}")
-
-
-def committed_text(repo_root: Path, path: Path) -> str | None:
-    """`path` as `HEAD` holds it, or None when `HEAD` has no such file."""
-    try:
-        return run_git(repo_root, "show", f"HEAD:{path.resolve().relative_to(repo_root)}")
-    except GitTimeout:
-        raise
-    except GitFailure:
-        return None
 
 
 @contextmanager

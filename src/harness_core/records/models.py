@@ -126,3 +126,11 @@ class LabelledOption(NamedTuple):
 
     letter: str | None
     words: str
+
+
+@dataclass
+class IndexRow:
+    """A topic file's row in a domain INDEX table, split on its pipes."""
+
+    line_number: int
+    cells: list[str]

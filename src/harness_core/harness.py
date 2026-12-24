@@ -25,7 +25,6 @@ from pydantic import BaseModel
 
 from harness_core.conversations.models import COMMENT_KIND, Entry, SessionKind, ThreadPage
 from harness_core.conversations.repository import (
-    committed_text,
     conversation_files_in_head,
     conversation_folder,
     conversation_state,
@@ -80,6 +79,7 @@ from harness_core.memory.git import (
     LOG_RECORD_SEPARATOR,
     SHORT_SHA_LENGTH,
     TRAILER_FIELD_SEPARATOR,
+    committed_text,
     git_config_value,
     git_timeout_seconds,
     index_lock_path,
@@ -134,7 +134,6 @@ from harness_core.memory.repository import (
     record_number,
     replace_file_text,
     uncommitted_states,
-    universal_newlines,
 )
 from harness_core.process.repository import process_passages
 from harness_core.project import (
@@ -168,8 +167,6 @@ from harness_core.records.knowledge import (
     CLAIM_NUMBER_WIDTH,
     CLAIM_RANGE_LINE_PATTERN,
     DOMAIN_INDEX_HOLDS_CELL,
-    build_claim,
-    claim_anchors,
     find_index_row,
     index_scope_end,
     row_claim_numbers,
@@ -202,7 +199,16 @@ from harness_core.records.models import (
     RecordWrite,
     owner_channel,
 )
-from harness_core.records.repository import answered_note, build_action, build_evidence, outcomes_of, refuse_hand_edited_roadmap, write_record
+from harness_core.records.repository import (
+    answered_note,
+    build_action,
+    build_claim,
+    build_evidence,
+    claim_anchors,
+    outcomes_of,
+    refuse_hand_edited_roadmap,
+    write_record,
+)
 from harness_core.records.rules import (
     BOTTOM_LINE_FIELD,
     DEFAULT_AUTHOR_PREFIX,
@@ -252,6 +258,7 @@ from harness_core.text import (
     short_text_problem,
     table_cell,
     table_row,
+    universal_newlines,
     utc_now,
     with_sentence_end,
 )

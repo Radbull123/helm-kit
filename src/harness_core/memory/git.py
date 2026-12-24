@@ -126,6 +126,20 @@ def memory_repo_root(folder: Path) -> Path:
     return repo_root
 
 
+def text_in_head(repo_root: Path, path: Path) -> str:
+    return run_git(repo_root, "show", f"HEAD:{path.resolve().relative_to(repo_root)}")
+
+
+def committed_text(repo_root: Path, path: Path) -> str | None:
+    """`path` as `HEAD` holds it, or None when `HEAD` has no such file."""
+    try:
+        return run_git(repo_root, "show", f"HEAD:{path.resolve().relative_to(repo_root)}")
+    except GitTimeout:
+        raise
+    except GitFailure:
+        return None
+
+
 def current_branch(repo_root: Path) -> str | None:
     try:
         return run_git(repo_root, "symbolic-ref", "--quiet", "--short", "HEAD").strip()
