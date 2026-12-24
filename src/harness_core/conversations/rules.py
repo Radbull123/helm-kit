@@ -43,6 +43,13 @@ EMPTY_COMMENT = "the comment is empty; give its words in --text"
 LONG_COMMENT = "the comment is {length} characters; at most {limit}: shorten it or split it into two comments"
 DAMAGED_THREAD = "{path} holds a line that is not an entry; restore the file from git history"
 NO_HISTORY = "{record_id} has no history yet"
+MODULE_RECORD_ID = re.compile(r"(EV|A)-([a-z0-9][a-z0-9-]*)-[0-9]+")
+MODULE_RECORD_FOLDERS = {"EV": "evidence", "A": "actions"}
+NO_RECORD = "no record {record_id} in the memory; a history belongs to a question, escalation, decision, feature, evidence record or action"
+UNREADABLE_RECORD = "{record_id} cannot be read ({failure}); fix it by hand first"
+# The control plane shows these two to the owner as they are, so they carry no path outside the memory and no words of git's own.
+GIT_CANNOT_READ_THREADS = "git could not read the records' histories; try again in a minute, and run harness doctor if it stays"
+UNREADABLE_FOLDER = "the folder {path} cannot be read ({problem}), so nobody can say what waits in it; make it readable by the user the harness runs as"
 
 
 def writing_author() -> Author:

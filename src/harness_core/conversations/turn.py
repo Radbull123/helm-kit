@@ -1,4 +1,4 @@
-"""Whose turn a record is after the words of its thread. The state it starts from is read in repository.py; here no file is opened."""
+"""Whose turn a record is after the words of its thread. The state it starts from is read in standing.py; here no file is opened."""
 
 from __future__ import annotations
 

@@ -23,7 +23,6 @@ from typing import NamedTuple
 
 from harness_core.conversations.models import COMMENT_KIND, Entry, SessionKind, ThreadPage
 from harness_core.conversations.repository import (
-    MODULE_RECORD_ID,
     committed_text,
     conversation_files_in_head,
     conversation_folder,
@@ -42,6 +41,7 @@ from harness_core.conversations.rules import (
     CONVERSATIONS_SECTION,
     CONVERSATION_LINE,
     MAX_COMMENT_CHARACTERS,
+    MODULE_RECORD_ID,
     PAGE_SIZE,
     TURN_MARKER,
     comment_text,
