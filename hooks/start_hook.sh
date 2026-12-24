@@ -1,8 +1,8 @@
 # Starts one hook on harness/.venv; shell, because it has to speak when harness/.venv cannot start. A settings entry
 # reads this file in and calls `start_hook <hook file> [<what to say> [<guard's name> [skip]]]`, which always exits.
 # <what to say>, %s for the reason, is said at every call when the hook did not run. Without it the hook is a check:
-# skipped then, with one warning per session. A guard ends with 98 to let the call through, or 99 once it said why not;
-# its entry blocks on any other code, so a broken copy of this file blocks. `skip`: a missing guard file is a skip.
+# skipped then, with one warning per session. A guard ends with 98 once its hook answered, or 99 once it said why it blocks;
+# its entry blocks on any other code, so a broken copy of this file blocks. `skip`: a missing guard file gets that warning.
 
 set +eu  # not the caller's: an exported SHELLOPTS reaches this shell
 

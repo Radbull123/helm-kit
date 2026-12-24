@@ -67,7 +67,7 @@ def script_empty(script: Path) -> None:
 
 
 def script_ends_early(script: Path) -> None:
-    """What a copy with Windows line ends does where `sh` is dash: it ends with 0 and starts nothing."""
+    """A broken copy that ends with 0 before it starts a hook."""
     script.write_text("exit 0\n")
 
 
@@ -183,7 +183,7 @@ def test_env_hook_command__when_its_hook_file_is_missing__then_the_call_is_block
 
 
 # Red when, in a scratch copy, the memory guard's entry loses `skip`.
-def test_memory_guard_command__when_its_hook_file_is_missing__then_the_call_goes_through_with_a_warning(tmp_path, git_environ):
+def test_memory_guard_command__when_its_hook_file_is_missing__then_the_warning_names_the_file(tmp_path, git_environ):
     command = guard_command_of(MEMORY_GUARD)
     project = project_with_start_script(tmp_path / "project")
     give_environment(project)
