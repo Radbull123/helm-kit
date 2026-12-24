@@ -1,17 +1,21 @@
 """The commands the release wires for each hook, run as Claude Code runs them: through `sh -c`, in the project.
 
-Which interpreter a command starts, and what it does when `harness/.venv` has no python that can start, is decided in
-the command's own shell text, so only a run of that text shows it. Each hook's file is an empty stub here: nothing
-below asks what a hook decides.
+Which interpreter a command starts, and what it does when its hook cannot run, is decided in the command's own shell
+text and in `start_hook.sh`, so only a run of that text shows it. Each hook's file is an empty stub here, but
+for the one test that sends the two guards real calls.
 """
 
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 import pytest
 
 from kit.tests.hook_runs import (
+    MEMORY_FOLDER,
+    START_SCRIPT,
+    denial,
     environment_exits_one,
     environment_folder,
     environment_missing,
@@ -20,29 +24,47 @@ from kit.tests.hook_runs import (
     hook_file_of,
     hook_path_of,
     project_holding_hook,
+    project_with_start_script,
     python3_first_on_path,
     run_shell,
+    tool_call,
     wired_commands,
 )
 
 COMMANDS = wired_commands()
 ENV_HOOK = "block_env_access.py"
-GUARD_HOOKS = (ENV_HOOK, "memory_guard.py")
+MEMORY_GUARD = "memory_guard.py"
+GUARD_HOOKS = (ENV_HOOK, MEMORY_GUARD)
 GUARDS = [command for command in COMMANDS if any(hook in command for hook in GUARD_HOOKS)]
 OTHERS = [command for command in COMMANDS if command not in GUARDS]
 SILENT_HOOK = "session_names_check.py"
-READABILITY_TEST = '[ -r "$f" ]'
 RECORDS_ITS_START = '#!/bin/sh\necho started >> "{record}"\nexec "{interpreter}" "$@"\n'
+# Options a person exported: bash as `sh` takes them from the environment, dash does not.
+EXPORTED_SHELL_OPTIONS = {"SHELLOPTS": "errexit:nounset"}
 FAILS_AND_RECORDS_ITS_START = '#!/bin/sh\necho started >> "{record}"\nexit 1\n'
 
 
 def ids_of(commands: list[str]) -> list[str]:
-    """The hook's file name, and which file test its command makes where two commands start the same file."""
-    files = [hook_file_of(command) for command in commands]
-    return [
-        file if files.count(file) == 1 else f"{file} ({'readable' if READABILITY_TEST in command else 'exists'})"
-        for file, command in zip(files, commands)
-    ]
+    return [hook_file_of(command) for command in commands]
+
+
+def guard_command_of(hook: str) -> str:
+    """The one command the guard's entries wire: its matchers share it."""
+    [command] = [command for command in GUARDS if hook_file_of(command) == hook]
+    return command
+
+
+def script_missing(script: Path) -> None:
+    script.unlink()
+
+
+def script_empty(script: Path) -> None:
+    script.write_text("")
+
+
+def script_ends_early(script: Path) -> None:
+    """What a copy with Windows line ends does where `sh` is dash: it ends with 0 and starts nothing."""
+    script.write_text("exit 0\n")
 
 
 @pytest.mark.parametrize("command", COMMANDS, ids=ids_of(COMMANDS))
@@ -62,6 +84,7 @@ def test_hook_command__when_its_hook_runs__then_it_starts_on_the_harness_environ
     assert not path_starts.exists()
 
 
+# Red when, in a scratch copy, a guard's entry loses `set +e`: every case, and only where `sh` is bash.
 @pytest.mark.parametrize(
     "spoil", [environment_missing, environment_exits_one], ids=["missing", "an interpreter that exits 1"]
 )
@@ -74,18 +97,68 @@ def test_guard_hook_command__when_its_hook_does_not_run_to_an_answer__then_the_c
     project = project_holding_hook(tmp_path / "project", command)
     spoil(project)
 
-    run = run_shell(command, project, git_environ)
+    run = run_shell(command, project, {**git_environ, **EXPORTED_SHELL_OPTIONS})
 
     assert run.exit_code == 2, run
     assert "helm-kit upgrade" in run.output["systemMessage"]
     assert "helm-kit upgrade" in run.errors
 
 
-# Red when, in a scratch copy, the command lets the call through when it finds no hook file. The memory guard's command does
-# that on purpose, with a warning, so it is not asked here.
+# Red when, in a scratch copy, `start_hook` ends an allowed call with 0, or a guard's own output does not reach stdout; and,
+# only where `sh` is bash, when a guard's entry loses `set +e` or the script its `set +eu`.
+@pytest.mark.parametrize(("hook", "tool_name", "guarded_file"), [
+    (ENV_HOOK, "Read", ".env"),
+    (MEMORY_GUARD, "Write", f"{MEMORY_FOLDER}/decisions/D-T-0001.md"),
+], ids=GUARD_HOOKS)
+def test_guard_hook_command__when_its_hook_answers__then_claude_code_gets_that_answer(
+    hook_project, git_environ, hook, tool_name, guarded_file
+):
+    give_environment(hook_project)
+    command = guard_command_of(hook)
+
+    def ask(file_name):
+        call = tool_call(hook_project, tool_name, {"file_path": str(hook_project / file_name)})
+        return run_shell(command, hook_project, {**git_environ, **EXPORTED_SHELL_OPTIONS}, call)
+
+    refused, allowed = ask(guarded_file), ask("notes.md")
+
+    assert refused.exit_code == 0 and denial(refused) is not None, refused
+    assert allowed.exit_code == 0 and denial(allowed) is None, allowed
+
+
+# Red when, in a scratch copy, a guard's entry ends with the start script's own exit code, or lets through any code but 98.
+@pytest.mark.parametrize("spoil", [script_missing, script_empty, script_ends_early], ids=["missing", "empty", "ends early"])
+@pytest.mark.parametrize("command", GUARDS, ids=ids_of(GUARDS))
+def test_guard_hook_command__when_the_start_script_does_not_do_its_work__then_the_call_is_blocked_naming_the_way_out(
+    tmp_path, git_environ, command, spoil
+):
+    project = project_holding_hook(tmp_path / "project", command)
+    give_environment(project)
+    spoil(project / START_SCRIPT)
+
+    run = run_shell(command, project, git_environ)
+
+    assert run.exit_code == 2, run
+    assert ".claude/settings.json" in run.errors and "helm-kit upgrade" in run.errors
+
+
+# Red when, in a scratch copy, an entry ends with 2: both cases; or with the code of the shell that found no script, which
+# is 2 where `sh` is dash: the missing case.
+@pytest.mark.parametrize("spoil", [script_missing, script_empty], ids=["missing", "empty"])
+@pytest.mark.parametrize("command", OTHERS, ids=ids_of(OTHERS))
+def test_hook_command__when_the_start_script_does_not_do_its_work__then_nothing_is_blocked(
+    tmp_path, git_environ, command, spoil
+):
+    project = project_with_start_script(tmp_path / "project")
+    spoil(project / START_SCRIPT)
+
+    assert run_shell(command, project, git_environ).exit_code != 2
+
+
+# Red when, in a scratch copy, the env hook's entry gains `skip`, or the memory guard's loses it.
 def test_env_hook_command__when_its_hook_file_is_missing__then_the_call_is_blocked_naming_the_file(tmp_path, git_environ):
-    [command] = [command for command in GUARDS if hook_file_of(command) == ENV_HOOK]
-    project = tmp_path / "project"
+    command = guard_command_of(ENV_HOOK)
+    project = project_with_start_script(tmp_path / "project")
     give_environment(project)
 
     run = run_shell(command, project, git_environ)
@@ -93,6 +166,17 @@ def test_env_hook_command__when_its_hook_file_is_missing__then_the_call_is_block
     assert run.exit_code == 2, run
     assert str(project / hook_path_of(command)) in run.output["systemMessage"]
     assert str(project / hook_path_of(command)) in run.errors
+
+
+def test_memory_guard_command__when_its_hook_file_is_missing__then_the_call_goes_through_with_a_warning(tmp_path, git_environ):
+    command = guard_command_of(MEMORY_GUARD)
+    project = project_with_start_script(tmp_path / "project")
+    give_environment(project)
+
+    run = run_shell(command, project, git_environ)
+
+    assert run.exit_code == 0, run
+    assert str(project / hook_path_of(command)) in run.output["systemMessage"]
 
 
 @pytest.mark.parametrize("command", OTHERS, ids=ids_of(OTHERS))
@@ -103,8 +187,7 @@ def test_hook_command__when_harness_venv_cannot_start__then_it_does_what_it_does
     stands where the python should be, because it passes `-x`: a command that asks only that goes red too."""
     project = project_holding_hook(tmp_path / "project", command)
     environment_folder(project)
-    oracle = tmp_path / "oracle"
-    oracle.mkdir()
+    oracle = project_with_start_script(tmp_path / "oracle")
 
     run = run_shell(command, project, git_environ)
     expected = run_shell(command, oracle, git_environ)

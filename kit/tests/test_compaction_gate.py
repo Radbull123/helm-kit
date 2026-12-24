@@ -19,6 +19,7 @@ from kit.tests.hook_runs import (
     hook_file_of,
     installed_project,
     main_agent_fields,
+    project_with_start_script,
     run_blocking_hook,
     run_shell,
     template_entries,
@@ -390,8 +391,8 @@ def an_unreadable_file(hook_file) -> None:
     hook_file.chmod(0o000)
 
 
-# Red when, in a scratch copy, a PreCompact command runs `"$p" "$f"` with no file test, or tests `-f` where it needs
-# `-r`: the interpreter then exits 2 on the file it cannot open, which blocks the compaction.
+# Red when, in a scratch copy, `start_hook` does not ask of a check whether its file can be read (`-r`): the interpreter
+# then exits 2 on the file it cannot open, which blocks the compaction.
 @pytest.mark.parametrize("hook_command", PRECOMPACT_COMMANDS, ids=[hook_file_of(command) for command in PRECOMPACT_COMMANDS])
 @pytest.mark.parametrize("prepare", [
     a_missing_file,
@@ -400,9 +401,8 @@ def an_unreadable_file(hook_file) -> None:
 def test_precompact_command__when_its_hook_file_cannot_run__then_the_compaction_goes_through_and_the_file_is_named(
     tmp_path, git_environ, hook_command, prepare
 ):
-    project = tmp_path / "project"
+    project = project_with_start_script(tmp_path / "project")
     hook_file = project / "harness" / "hooks" / hook_file_of(hook_command)
-    hook_file.parent.mkdir(parents=True)
     give_environment(project)
     prepare(hook_file)
     outcome = run_shell(hook_command, project, git_environ)

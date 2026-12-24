@@ -26,6 +26,7 @@ LEAD_AGENT = "helm:lead"
 HELM_AGENT = "helm:helm"
 ENVIRONMENT_PYTHON_PARTS = ("harness", ".venv", "bin", "python")
 EXITS_ONE = "#!/bin/sh\nexit 1\n"
+START_SCRIPT = Path("harness", "hooks", "start_hook.sh")
 HOOK_FILE_IN_COMMAND = re.compile(r"(harness/(?:hooks|bin)/(\w+\.py))")
 ROLE_FILE_NAME = "helm-session-id"
 DEFAULT_STATE_FOLDER = ".harness/state"
@@ -137,13 +138,15 @@ def run_blocking_hook(project: Path, hook_file: str, payload: Mapping[str, objec
     return HookRun(finished.exit_code, finished.stdout, finished.stderr)
 
 
-def run_shell(command: str, project: Path, environ: Mapping[str, str]) -> HookOutcome:
-    """Not checked for a clean run, unlike `run_hook`: the wrapper hides its hook's stderr on purpose."""
+def run_shell(
+    command: str, project: Path, environ: Mapping[str, str], payload: Mapping[str, object] | None = None
+) -> HookOutcome:
+    """Not checked for a clean run, unlike `run_hook`: a test asks what the command does when its hook cannot run."""
     finished = ToolRunner(environ).run(
         ["sh", "-c", command],
         cwd=project,
         extra_environ={"CLAUDE_PROJECT_DIR": str(project)},
-        stdin_text="",
+        stdin_text="" if payload is None else json.dumps(payload),
     )
     return _outcome(finished.exit_code, finished.stdout, finished.stderr)
 
@@ -259,10 +262,18 @@ def hook_file_of(command: str) -> str:
     return HOOK_FILE_IN_COMMAND.search(command).group(2)
 
 
+def project_with_start_script(folder: Path) -> Path:
+    """A folder that holds the one file every wired command reads first, and no hook."""
+    script = folder / START_SCRIPT
+    script.parent.mkdir(parents=True)
+    shutil.copy(HOOKS_SOURCE / script.name, script)
+    return folder
+
+
 def project_holding_hook(folder: Path, command: str) -> Path:
     """A folder with an empty file where `command` looks for its hook, so its file test passes and the next thing it
     asks is whether the environment's python can start."""
-    hook_file = folder / hook_path_of(command)
-    hook_file.parent.mkdir(parents=True)
+    hook_file = project_with_start_script(folder) / hook_path_of(command)
+    hook_file.parent.mkdir(exist_ok=True)
     hook_file.write_text("")
     return folder
