@@ -58,7 +58,8 @@ class WorkerPlace(FrozenModel):
 
     def environ(self, added: dict[str, str]) -> dict[str, str]:
         """What harness web's `env -i` passes, and what a case adds to it."""
-        return {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C.UTF-8", "CLAUDE_CONFIG_DIR": str(self.profile), **added}
+        return {"PATH": os.environ["PATH"], "HOME": str(self.home), "LANG": "C.UTF-8", "USER": "mira",
+                "CLAUDE_CONFIG_DIR": str(self.profile), **added}
 
 
 @pytest.fixture

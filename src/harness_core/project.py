@@ -7,7 +7,6 @@ import importlib.util
 import os
 import re
 import sys
-from contextlib import suppress
 from itertools import dropwhile
 from pathlib import Path
 
@@ -136,7 +135,7 @@ def is_helm_session(session_id: str) -> bool:
     if id_file is None:
         return False
     try:
-        return id_file.read_text().strip() == session_id
+        return id_file.read_text(encoding="utf-8").strip() == session_id
     except (OSError, ValueError):
         return False
 
@@ -146,12 +145,7 @@ def lead_session() -> str | None:
     session_id = os.environ.get(SESSION_ID_ENV, "")
     if not (session_id or os.environ.get(CLAUDE_SESSION_MARK)):
         return None
-    helm_session_id = ""
-    id_file = helm_session_file()
-    if id_file:
-        with suppress(OSError, UnicodeDecodeError):
-            helm_session_id = id_file.read_text(encoding="utf-8").strip()
-    return None if session_id and session_id == helm_session_id else session_id or "unknown"
+    return None if is_helm_session(session_id) else session_id or "unknown"
 
 
 def stale_helm_id_hint() -> str:

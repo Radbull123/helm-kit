@@ -5,31 +5,32 @@ from __future__ import annotations
 
 import os
 import re
+from typing import get_args
 
 from harness_core.memory.frontmatter import normalised_tag_list
 from harness_core.memory.models import RecordFile
 from harness_core.memory.repository import QUESTION_ID_PATTERN
 from harness_core.project import OWNER, OWNER_AUTHOR_PREFIX
 from harness_core.records.models import (
-    ACTION_STATUSES,
-    CATEGORIES,
-    CORRECTION_CHANGES,
-    DECISION_STATUSES,
     DEFAULT_PROVENANCE,
-    DESKS,
-    ESCALATION_STATUSES,
-    EVIDENCE_RESULTS,
     HELD_STATUS,
     OWNER_CHANNEL,
     PANE_RECORDER,
-    PRIORITIES,
-    PROVENANCES,
-    QUESTION_DESTINATIONS,
-    QUESTION_KINDS,
-    QUESTION_STATUSES,
-    SCOPES,
+    ActionStatus,
+    Category,
+    CorrectionChange,
+    DecisionStatus,
+    Desk,
+    EscalationStatus,
+    EvidenceResult,
     LabelledOption,
+    Priority,
+    Provenance,
+    QuestionDestination,
+    QuestionKind,
+    QuestionStatus,
     RecordSchema,
+    Scope,
 )
 from harness_core.text import as_list, one_line, refuse, utc_now
 
@@ -52,7 +53,6 @@ MEETING_PATTERN = re.compile(r"[^\s#]+#[0-9]{2}:[0-5][0-9]:[0-5][0-9]")
 MEETING_FORMAT = "<dump path>#<hh:mm:ss>"
 PARTIAL_LINE_PATTERN = re.compile(r"^- [0-9]{4}-[0-9]{2}-[0-9]{2} · (.+?) · (.*)$", re.MULTILINE)
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-OPTION_SECTIONS = {"Q": "Options the team sees", "E": "Options"}
 BOLD_MARKER = "**"
 OPTION_BULLET = re.compile(r"^- (?:\*\*)?([A-Z])[.:][ \t]*.+?(?=^\S|^[ \t]*$|\Z)", re.MULTILINE | re.DOTALL)  # only an indented line continues an option
 OPTION_LABEL = re.compile(r"([A-Z])(?:[.:]|,(?=\s|$))[ \t]*")  # an option's letter opening a text: "A: ..." or "A.Count", never "A,B"
@@ -65,17 +65,17 @@ ENVELOPE_FIELDS = ("id", "recorded_at", "recorded_by", "provenance", "why", "sou
 RECORD_SCHEMAS = {
     "decision": RecordSchema(
         ("question", "modules", "scope", "category", "desk", "decided_by", "status", "precedents", "supersedes", "superseded_by", "criteria", "tags", "revisit_when"),
-        {"scope": SCOPES, "category": CATEGORIES, "desk": DESKS, "status": DECISION_STATUSES},
+        {"scope": get_args(Scope), "category": get_args(Category), "desk": get_args(Desk), "status": get_args(DecisionStatus)},
     ),
     "question": RecordSchema(
         ("from", "to", "module", "scope", "category", "tags", "kind", "priority", "blocking", "feature", "status"),
-        {"to": QUESTION_DESTINATIONS, "scope": SCOPES, "category": CATEGORIES, "kind": QUESTION_KINDS, "priority": PRIORITIES, "status": QUESTION_STATUSES},
+        {"to": get_args(QuestionDestination), "scope": get_args(Scope), "category": get_args(Category), "kind": get_args(QuestionKind), "priority": get_args(Priority), "status": get_args(QuestionStatus)},
     ),
-    "escalation": RecordSchema(("question", "desk", "modules", "blocking", "reason", "status", "decision"), {"desk": DESKS, "status": ESCALATION_STATUSES}),
-    "evidence": RecordSchema(("criterion", "feature", "checker", "artifact_rev", "result", "ref", "checked_at"), {"result": EVIDENCE_RESULTS}),
-    "action": RecordSchema(("kind", "target", "status", "receipt", "outcome_of"), {"status": ACTION_STATUSES}),
+    "escalation": RecordSchema(("question", "desk", "modules", "blocking", "reason", "status", "decision"), {"desk": get_args(Desk), "status": get_args(EscalationStatus)}),
+    "evidence": RecordSchema(("criterion", "feature", "checker", "artifact_rev", "result", "ref", "checked_at"), {"result": get_args(EvidenceResult)}),
+    "action": RecordSchema(("kind", "target", "status", "receipt", "outcome_of"), {"status": get_args(ActionStatus)}),
     "answered": RecordSchema(("question", "decision", "status", "answered_by", "answered_at"), has_id=False),
-    "corrected": RecordSchema(("question", "decision", "replaces", "change", "answered_by", "answered_at"), {"change": CORRECTION_CHANGES}, has_id=False),
+    "corrected": RecordSchema(("question", "decision", "replaces", "change", "answered_by", "answered_at"), {"change": get_args(CorrectionChange)}, has_id=False),
     "escalated": RecordSchema(("question", "escalation", "status", "answered_by", "answered_at"), has_id=False),
     HELD_STATUS: RecordSchema(("question", "decision", "status", "answered_by", "answered_at"), {"status": (HELD_STATUS,)}, has_id=False),
 }
@@ -157,8 +157,8 @@ def require_meeting(meeting: str | None) -> None:
 def envelope_problems(fields: dict, needs_id: bool) -> list[str]:
     required = ("id", "recorded_at", "recorded_by", "provenance") if needs_id else ("recorded_at", "recorded_by", "provenance")
     problems = [f"missing {name}" for name in required if not fields.get(name)]
-    if fields.get("provenance") and fields["provenance"] not in PROVENANCES:
-        problems.append(f"provenance {fields['provenance']!r} not in {PROVENANCES}")
+    if fields.get("provenance") and fields["provenance"] not in get_args(Provenance):
+        problems.append(f"provenance {fields['provenance']!r} not in {get_args(Provenance)}")
     if "meeting" in fields and meeting_problem(fields["meeting"]):
         problems.append(meeting_problem(fields["meeting"]))
     return problems
@@ -238,7 +238,7 @@ def normalised_tags(fields: dict) -> set[str]:
 
 def lettered_options(record: RecordFile) -> dict[str, str]:
     """A question's or escalation's lettered options by letter, each on one line with its label, as a decision carries them."""
-    section_name = OPTION_SECTIONS.get(record.record_id[0])
+    section_name = {"Q": "Options the team sees", "E": "Options"}.get(record.record_id[0])
     if section_name is None:
         return {}
     section = HTML_COMMENT.sub("", record.section(section_name))  # a commented-out option is no option

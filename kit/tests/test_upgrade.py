@@ -19,6 +19,7 @@ from helm_kit.report import Report
 from helm_kit.runner import CommandResult, ToolRunner
 from kit.tests.helm_kit_runs import (
     CHANGED_RULES_TEXT,
+    CHAT_LINE,
     EXECUTABLE_MODE,
     FIRST_RELEASE,
     INSTALL_OPTIONS,
@@ -93,12 +94,14 @@ def test_rollback__when_the_project_was_upgraded__then_it_returns_to_the_release
     without_environment(project)
     upgraded = upgrade(project, install_environ, released_kit)
     assert upgraded.exit_code == 0, upgraded.text
+    assert upgraded.text.splitlines()[-1] == CHAT_LINE
     assert harness_head(project, install_environ) == second
     assert recorded_releases(project) == (NEXT_RELEASE, second, FIRST_RELEASE, first)
     assert (project / "harness" / ".venv" / "pyvenv.cfg").is_file()
     without_environment(project)
     rolled_back = run_helm_kit(["rollback", "--project", str(project)], install_environ, released_kit)
     assert rolled_back.exit_code == 0, rolled_back.text
+    assert CHAT_LINE not in rolled_back.text.splitlines()
     assert harness_head(project, install_environ) == first
     assert recorded_releases(project) == (FIRST_RELEASE, first, NEXT_RELEASE, second)
     assert (project / "harness" / ".venv" / "pyvenv.cfg").is_file()

@@ -124,7 +124,10 @@ installed v2026.11.16.1 (<commit>) into /Users/you/work/shop
 secret scan: every commit to /Users/you/work/shop/helm-memory runs gitleaks (/Users/you/work/shop/helm-memory/.git/hooks/pre-commit)
 superpowers@anthropic-plugin-directory is enabled in .claude/settings.local.json, but a settings entry never fetches a plugin; run it once in the project: claude plugin install superpowers@anthropic-plugin-directory --scope local
 start Helm under the profile: cd /Users/you/work/shop && claude
+the Control Plane has a chat with Claude: open a question, escalation or decision there and press Start in the Chat panel; it uses your Claude plan only between Start and Finish
 ```
+
+The last line says the Control Plane has a chat; press Start in its Chat panel to open it and Finish to end it.
 
 The numbers and names are this run's. Each fact is what the step found or did, never a fixed text: `tools` lists the tools found on `PATH` (`gitleaks` is missing from the list on a run that does not need it and does not have it), `python3` with its version (the `python3` install checks, which uv may build `harness/.venv` from; the `harness` CLI never runs on it); `release` the tag cloned; `project file` the owner and profiles written; `memory` the folder created (with the modules seeded), or `kept as it was` for a memory that existed; `hooks` the hook groups recorded in the settings file, the ask rules the kit wrote there (a rule you already had is not counted), Helm's rules file when the release ships one and, on the run that first writes the auto-compact unit, its numbers (that line is marked `!`), or `auto-compact is off` on the run that removes it; `skills` the profiles the plugin was registered in (they are used as `helm:<name>`, and the line names no count because the kit does not read Claude Code's manifests); `packages` the groups `uv sync` installed; `codex` (only with `--codex`) the files it wrote; `doctor` its problem count; `record` the tag recorded. The `superpowers@anthropic-plugin-directory` line names the one command to run once per project: three of Helm's agents use that plugin, and a settings entry does not fetch it.
 

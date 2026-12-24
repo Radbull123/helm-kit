@@ -24,7 +24,6 @@ from harness_core.conversations.models import (
 from harness_core.conversations.past import PastReader
 from harness_core.conversations.rules import (
     CONVERSATIONS_FOLDER,
-    GIT_CANNOT_READ_THREADS,
     MODULE_RECORD_FOLDERS,
     MODULE_RECORD_ID,
     NO_RECORD,
@@ -62,11 +61,6 @@ CONVERSATION_FILE_NAME = re.compile(r"(([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})
 CHAT_ID_FORM = r"chat:\1"
 CHAT_START_FORM = r"\2-\3-\4T\5:\6:\7Z"
 THREAD_FILE_NAME = "thread.jsonl"
-UNREADABLE_HISTORY_ROADMAP = "{path} cannot be read ({problem}); make it readable by the user the harness runs as"
-NO_PAGE = "{record_id}'s history has {pages} page(s); --page {number} is not one of them"
-NO_ENTRY = "no entry {before} in {record_id}'s history; read it again from its newest page"
-GIT_CANNOT_READ = "git could not read {record_id}'s history: {failure}; try again once git answers"
-UNREADABLE_THREAD = "{path} cannot be read ({problem}); make it readable, or restore the file from git history"
 
 
 def conversation_folder(memory: Memory, record_id: str) -> Path:
@@ -99,10 +93,10 @@ def read_failures_refused(memory: Memory, record_id: str) -> Iterator[None]:
     try:
         yield
     except (GitFailure, GitNotFound) as failure:
-        raise refuse(GIT_CANNOT_READ.format(record_id=record_id, failure=failure)) from None
+        raise refuse(f"git could not read {record_id}'s history: {failure}; try again once git answers") from None
     except (OSError, UnicodeDecodeError) as failure:
         problem = f"not UTF-8 text, {failure.reason}" if isinstance(failure, UnicodeDecodeError) else failure.strerror or failure
-        raise refuse(UNREADABLE_THREAD.format(path=memory.relative(thread_file(memory, record_id)), problem=problem)) from None
+        raise refuse(f"{memory.relative(thread_file(memory, record_id))} cannot be read ({problem}); make it readable, or restore the file from git history") from None
 
 
 def require_record(memory: Memory, record_id: str) -> list[str]:
@@ -125,7 +119,7 @@ def require_record(memory: Memory, record_id: str) -> list[str]:
             if roadmap_file.exists() and memory.roadmap(module).feature(record_id) is not None:
                 return [module]
         except OSError as failure:
-            raise refuse(UNREADABLE_HISTORY_ROADMAP.format(path=memory.relative(roadmap_file), problem=failure.strerror or failure)) from None
+            raise refuse(f"{memory.relative(roadmap_file)} cannot be read ({failure.strerror or failure}); make it readable by the user the harness runs as") from None
         except (AttributeError, TypeError):  # valid JSON may still hold anything
             raise refuse(UNREADABLE_RECORD.format(record_id=memory.relative(roadmap_file), failure="its features are not a list of objects")) from None
     raise refuse(NO_RECORD.format(record_id=record_id))
@@ -251,7 +245,8 @@ def turns_from(memory: Memory, record_ids: Iterable[str] | None) -> dict[str, Tu
         thread_ids = [thread_id for thread_id in dict.fromkeys(thread_id for standing in standings.values() for thread_id in standing.threads) if thread_id in held]
         blobs = blobs_of(repo_root, [held[thread_id] for thread_id in thread_ids])
     except (GitFailure, GitNotFound) as failure:
-        raise refuse(GIT_CANNOT_READ_THREADS) from failure
+        # The control plane shows this to the owner as it is, so it holds no words of git's own.
+        raise refuse("git could not read the records' histories; try again in a minute, and run harness doctor if it stays") from failure
     threads, damage = {}, {}
     for thread_id, blob in zip(thread_ids, blobs, strict=True):
         path, damage[thread_id] = memory.relative(thread_file(memory, thread_id)), []
@@ -274,10 +269,10 @@ def thread_page(memory: Memory, record_id: str, before: str | None = None, limit
         entries = sorted([*past, *lines], key=lambda entry: entry.at)  # at one second the past stands first
         end = len(entries) if before is None else next((index for index, entry in enumerate(entries) if entry.id == before), None)
         if end is None:
-            raise refuse(NO_ENTRY.format(before=before, record_id=record_id))
+            raise refuse(f"no entry {before} in {record_id}'s history; read it again from its newest page")
         pages = page_count(end, limit)
         if not 1 <= number <= pages:
-            raise refuse(NO_PAGE.format(record_id=record_id, pages=pages, number=number))
+            raise refuse(f"{record_id}'s history has {pages} page(s); --page {number} is not one of them")
         end -= (number - 1) * limit
         start = max(end - limit, 0)
         shown = [with_title(memory, repo_root, record_id, entry) if entry.entry_kind == CHAT_KIND else entry for entry in entries[start:end]]
