@@ -64,6 +64,11 @@ RULES_FILE = Path(".claude", "rules", "helm-kit.md")
 RULES_TEXT = "# Rules\n\nThe test release's one rule.\n"
 CHANGED_RULES_TEXT = "# Rules\n\nThe next release's rule.\n"
 INSTALL_OPTIONS = ("--profile", "~/.claude-test", "--owner", "human:anna", "--scope", "local")
+# The last line of a completed install and of a completed upgrade to a newer release.
+CHAT_LINE = (
+    "the Control Plane has a chat with Claude: open a question, escalation or decision there and press Start in the "
+    "Chat panel; it uses your Claude plan only between Start and Finish"
+)
 # The refusals of the two inputs install cannot default, written out by hand.
 OWNER_NEEDED = "helm-kit install needs --owner human:<name>: the person who owns the project's decisions"
 NO_SCOPE = (
