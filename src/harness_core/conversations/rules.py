@@ -8,7 +8,18 @@ import math
 import os
 import re
 
-from harness_core.conversations.models import CHAT_KIND, COMMENT_KIND, OWNER_AUTHOR, SESSION_AUTHOR, Author, Entry, ShownEntry, ThreadPage
+from harness_core.conversations.models import (
+    CHAT_KIND,
+    COMMENT_KIND,
+    OWNER_AUTHOR,
+    SESSION_AUTHOR,
+    STATUS_KIND,
+    Author,
+    Entry,
+    SessionKind,
+    ShownEntry,
+    ThreadPage,
+)
 from harness_core.memory.frontmatter import replace_section, section_text
 from harness_core.memory.models import RecordFile
 from harness_core.project import OWNER_NAME, SESSION_ID_ENV, is_helm_session
@@ -65,9 +76,15 @@ def comment_text(words: str) -> str:
 def entries_of(text: str, source: str) -> list[ShownEntry]:
     """The entries of a thread's text. It is split at LF alone: `splitlines` would also break a line at U+2028, which JSON keeps as it is."""
     try:
-        return [ShownEntry(**{name: line[name] for name in Entry.__annotations__}, source=source) for line in map(json.loads, filter(None, text.split("\n")))]
-    except (ValueError, TypeError, KeyError):
+        return [shown_entry(Entry.model_validate(json.loads(line)), source) for line in text.split("\n") if line]
+    except ValueError:  # pydantic's own refusal is one too
         raise refuse(DAMAGED_THREAD.format(path=source)) from None
+
+
+def shown_entry(entry: Entry, source: str) -> ShownEntry:
+    """Before a session's lines had kinds, each was written as a comment; such a line reads as a reply."""
+    is_reply = entry.author.kind == SESSION_AUTHOR and entry.entry_kind == COMMENT_KIND
+    return ShownEntry(**{**dict(entry), "entry_kind": SessionKind.REPLY.value if is_reply else entry.entry_kind, "source": source})
 
 
 def page_count(entry_count: int, limit: int) -> int:
@@ -76,21 +93,21 @@ def page_count(entry_count: int, limit: int) -> int:
 
 
 def render_entry(entry: ShownEntry) -> str:
-    """An entry's own line, the author's kind before the label, which is only a name; a comment's words come under it, every line of
-    them indented, so none can pass for an entry."""
-    entry_line = f"{entry['at']} · {entry['author']['kind']} {entry['author']['label']} · {entry['entry_kind']}"
-    if entry["entry_kind"] == COMMENT_KIND:
-        return "\n".join([entry_line, *(f"    {line}" for line in entry["text"].splitlines())])
-    return f"{entry_line} · {entry['text']}" + (f" ({entry['source']})" if entry["entry_kind"] == CHAT_KIND else "")
+    """An entry's own line, the author's kind before the label, which is only a name. Its words come under it, every line of them
+    indented, so none can pass for an entry; a status change and a chat's title are the CLI's own one line."""
+    entry_line = f"{entry.at} · {entry.author.kind} {entry.author.label} · {entry.entry_kind}"
+    if entry.entry_kind not in (STATUS_KIND, CHAT_KIND):
+        return "\n".join([entry_line, *(f"    {line}" for line in entry.text.splitlines())])
+    return f"{entry_line} · {entry.text}" + (f" ({entry.source})" if entry.entry_kind == CHAT_KIND else "")
 
 
 def render_thread(page: ThreadPage, number: int) -> str:
-    record_id, total = page["record_id"], page["total"]
+    record_id, total = page.record_id, page.total
     if not total:
         return NO_HISTORY.format(record_id=record_id)
     heading = f"{record_id} · {total} {'entry' if total == 1 else 'entries'} · page {number} of {page_count(total, PAGE_SIZE)}, oldest first"
-    older = [f"older entries: harness thread show {record_id} --page {number + 1}"] if page["older"] else []
-    return "\n".join([heading, *map(render_entry, page["entries"]), *older])
+    older = [f"older entries: harness thread show {record_id} --page {number + 1}"] if page.older else []
+    return "\n".join([heading, *map(render_entry, page.entries), *older])
 
 
 def record_modules(record: RecordFile) -> list[str]:

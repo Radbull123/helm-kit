@@ -146,7 +146,7 @@ def with_entry(memory: Memory, record_id: str, entry: Entry) -> PlannedLine:
         on_disk = disk_text(path)
         repo_root = memory_repo_root(memory.root)
         committed = text_in_head(repo_root, path) if path in record_files_in_head(memory, repo_root, record_id) else ""
-    return PlannedLine(FileChange(path=path, text=f"{committed}{json.dumps(entry, ensure_ascii=False)}\n"), on_disk)
+    return PlannedLine(FileChange(path=path, text=f"{committed}{json.dumps(entry.model_dump(), ensure_ascii=False)}\n"), on_disk)
 
 
 def status_history(memory: Memory, feature_id: str, from_status: str, to_status: str | None) -> list[PlannedLine]:
@@ -161,7 +161,7 @@ def status_history(memory: Memory, feature_id: str, from_status: str, to_status:
 def entry_is_in_head(memory: Memory, record_id: str, entry_id: str) -> bool:
     """Only `HEAD` counts: an entry on disk and not committed was never written."""
     with read_failures_refused(memory, record_id):
-        return any(entry["id"] == entry_id for entry in history(memory, memory_repo_root(memory.root), record_id))
+        return any(entry.id == entry_id for entry in history(memory, memory_repo_root(memory.root), record_id))
 
 
 def conversation_state(memory: Memory, repo_root: Path, record: RecordFile, record_text: str, files_in_head: list[Path]) -> ConversationState:
@@ -202,26 +202,26 @@ def history(memory: Memory, repo_root: Path, record_id: str) -> list[ShownEntry]
         for file in files if (stamp := CONVERSATION_FILE_NAME.fullmatch(file.name))
     ]
     thread_entries = entries_of(text_in_head(repo_root, thread), memory.relative(thread)) if thread in files else []
-    return sorted([*chats, *thread_entries], key=lambda entry: entry["at"])
+    return sorted([*chats, *thread_entries], key=lambda entry: entry.at)
 
 
 def with_title(memory: Memory, repo_root: Path, record_id: str, chat: ShownEntry) -> ShownEntry:
-    path = memory.root / chat["source"]
+    path = memory.root / chat.source
     try:
         title = parse_record_text(path, text_in_head(repo_root, path)).fields.get("title")
     except ValueError:  # a chat nobody can parse is still one entry, under its record's name
         title = None
-    return {**chat, "text": str(title or record_id)}
+    return chat.model_copy(update={"text": str(title or record_id)})
 
 
-def thread_page(memory: Memory, record_id: str, before: str | None = None, limit: int = PAGE_SIZE, number: int = 1) -> ThreadPage:
+def thread_page(memory: Memory, record_id: str, before: str | None = None, limit: int = PAGE_SIZE, number: int = 1) -> dict[str, object]:
     """The newest `limit` entries of a record's history, or those before the entry `before` names; `number` counts pages back from
-    there. The control plane calls it in process. It refuses with `SystemExit`, as every command does."""
+    there. The control plane calls it in process, so the page is plain values. It refuses with `SystemExit`, as every command does."""
     require_record(memory, record_id)
     with read_failures_refused(memory, record_id):
         repo_root = memory_repo_root(memory.root)
         entries = history(memory, repo_root, record_id)
-        end = len(entries) if before is None else next((index for index, entry in enumerate(entries) if entry["id"] == before), None)
+        end = len(entries) if before is None else next((index for index, entry in enumerate(entries) if entry.id == before), None)
         if end is None:
             raise refuse(NO_ENTRY.format(before=before, record_id=record_id))
         pages = page_count(end, limit)
@@ -229,5 +229,5 @@ def thread_page(memory: Memory, record_id: str, before: str | None = None, limit
             raise refuse(NO_PAGE.format(record_id=record_id, pages=pages, number=number))
         end -= (number - 1) * limit
         start = max(end - limit, 0)
-        shown = [with_title(memory, repo_root, record_id, entry) if entry["entry_kind"] == CHAT_KIND else entry for entry in entries[start:end]]
-    return ThreadPage(record_id=record_id, total=len(entries), entries=shown, older=shown[0]["id"] if start else None)
+        shown = [with_title(memory, repo_root, record_id, entry) if entry.entry_kind == CHAT_KIND else entry for entry in entries[start:end]]
+    return ThreadPage(record_id=record_id, total=len(entries), entries=shown, older=shown[0].id if start else None).model_dump()

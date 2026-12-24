@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
-from typing import NamedTuple, TypedDict
+from typing import Literal, NamedTuple
+
+from pydantic import BaseModel, ConfigDict
 
 from harness_core.memory.models import FileChange, PaneStep
 
@@ -15,15 +18,31 @@ OWNER_AUTHOR = "owner"
 SESSION_AUTHOR = "session"
 
 
-class Author(TypedDict):
+class SessionKind(StrEnum):
+    """What a session says its line is; a line that names no kind is a reply. The owner's own lines are comments."""
+
+    REPLY = "reply"
+    QUESTION = "question"
+    RESULT = "result"
+    ERROR = "error"
+    STEP = "step"
+
+
+class ThreadModel(BaseModel):
+    """What a thread file holds is read strictly; a field a later harness adds is left out, not refused."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore", strict=True)
+
+
+class Author(ThreadModel):
     """`kind` alone tells the owner from a session; `label` is only the name a reader sees."""
 
-    kind: str
+    kind: Literal["owner", "session"]
     label: str
 
 
-class Entry(TypedDict):
-    """One line of a thread file."""
+class Entry(ThreadModel):
+    """One line of a thread file. A kind this harness does not know is kept as it is written."""
 
     id: str
     at: str
@@ -38,7 +57,7 @@ class ShownEntry(Entry):
     source: str
 
 
-class ThreadPage(TypedDict):
+class ThreadPage(ThreadModel):
     """Entries oldest first; `older` is what `before` takes for the page before this one, None on the oldest."""
 
     record_id: str

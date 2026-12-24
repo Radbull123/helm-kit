@@ -21,7 +21,7 @@ from enum import Enum
 from pathlib import Path
 from typing import NamedTuple
 
-from harness_core.conversations.models import COMMENT_KIND, Entry
+from harness_core.conversations.models import COMMENT_KIND, Entry, SessionKind, ThreadPage
 from harness_core.conversations.repository import (
     MODULE_RECORD_ID,
     committed_text,
@@ -481,7 +481,7 @@ COMMENT_RECORD_LABEL = "{record_id} comment"
 COMMENT_REASON = "A comment in the record's history; it decides nothing (STANDARD section 6.16)."
 OWNER_COMMENT_ECHO = "Recorded via control plane: comment on {record_id}"
 OWNER_COMMENT_ALREADY_WRITTEN = "Recorded via control plane: this comment on {record_id} was already written; nothing new was committed"
-COMMENT_ADDED = "{record_id}: comment added to its history"
+LINE_ADDED = "{record_id}: {kind} added to its history"
 CONVERSATION_STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 CONVERSATION_WHY = "{owner}'s conversation about {record_id} in the control plane, written turn by turn."
 CONVERSATION_REASON = "{owner}'s conversation turn, written through the control plane (STANDARD section 6.15)."
@@ -5265,10 +5265,10 @@ def comment_step(memory: Memory, record_id: str, entry: Entry, source: str | Non
     modules = require_record(memory, record_id)
     line = with_entry(memory, record_id, entry)
     commit = CommitDetails(
-        owner=modules[0], record_label=COMMENT_RECORD_LABEL.format(record_id=record_id), summary=entry["text"], record_path=record_id, modules=modules,
+        owner=modules[0], record_label=COMMENT_RECORD_LABEL.format(record_id=record_id), summary=entry.text, record_path=record_id, modules=modules,
         author=default_author(), attribution="", reason=COMMENT_REASON, source=source,
     )
-    write = RecordWrite(record_id, [line.change], commit, COMMENT_ADDED.format(record_id=record_id))
+    write = RecordWrite(record_id, [line.change], commit, LINE_ADDED.format(record_id=record_id, kind=entry.entry_kind))
     return OwnerStep(COMMENT_KIND, lambda: write, [memory.relative(line.change.path)], {line.change.path: line.on_disk})
 
 
@@ -5276,11 +5276,11 @@ def run_thread(memory: Memory, args: argparse.Namespace) -> str:
     """`harness thread add` and `harness thread show`, open to every session."""
     if args.thread_action == THREAD_SHOW:
         page = thread_page(memory, args.record, number=args.page)
-        return json.dumps(page, ensure_ascii=False) if args.json else render_thread(page, args.page)
+        return json.dumps(page, ensure_ascii=False) if args.json else render_thread(ThreadPage.model_validate(page), args.page)
     text = comment_text(args.text)
     with memory.lock():
-        write_guarded_step(memory, comment_step(memory, args.record, new_entry(COMMENT_KIND, text, writing_author())))
-    return COMMENT_ADDED.format(record_id=args.record)
+        write_guarded_step(memory, comment_step(memory, args.record, new_entry(args.kind, text, writing_author())))
+    return LINE_ADDED.format(record_id=args.record, kind=args.kind)
 
 
 def run_owner_comment(memory: Memory, args: argparse.Namespace) -> OwnerResult:
@@ -7009,9 +7009,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     thread_cmd = commands.add_parser(THREAD_COMMAND, help="a record's history: its comments, a feature's status changes and the owner's chats with it")
     thread_actions = thread_cmd.add_subparsers(dest="thread_action", required=True)
-    thread_add_cmd = thread_actions.add_parser(THREAD_ADD, help="add one comment to a record's history, one commit; a comment decides nothing")
+    thread_add_cmd = thread_actions.add_parser(THREAD_ADD, help="add one line to a record's history, one commit; it decides nothing")
     thread_add_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
-    thread_add_cmd.add_argument("--text", required=True, help=f"the comment, at most {MAX_COMMENT_CHARACTERS} characters; line breaks are kept")
+    thread_add_cmd.add_argument("--kind", choices=[kind.value for kind in SessionKind], default=SessionKind.REPLY.value, help="what the line is: a question gives the turn to the owner; a result, an error and a step never change whose turn it is")
+    thread_add_cmd.add_argument("--text", required=True, help=f"the words, at most {MAX_COMMENT_CHARACTERS} characters; line breaks are kept")
     thread_show_cmd = thread_actions.add_parser(THREAD_SHOW, help=f"print a record's history, the newest {PAGE_SIZE} entries, oldest first; writes nothing")
     thread_show_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
     thread_show_cmd.add_argument("--page", type=int, default=1, help=f"2 for the {PAGE_SIZE} entries before the newest page, and so on")
