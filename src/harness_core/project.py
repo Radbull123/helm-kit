@@ -111,7 +111,7 @@ DECIDING_PEOPLE = (OWNER, *PRODUCT_DECIDERS)
 PRODUCT_DECIDERS_PHRASE = " or ".join(PRODUCT_DECIDERS) or "nobody (product_deciders in .harness/project.json is empty)"
 WHO_DECIDES = (
     f"only {OWNER} decides as owner, and {' and '.join(PRODUCT_DECIDERS)} {'decides' if len(PRODUCT_DECIDERS) == 1 else 'decide'} product priority and scope"
-    if PRODUCT_DECIDERS else f"only {OWNER} decides, product priority and scope included, because product_deciders in .harness/project.json is empty; the owner lists a person there to let them decide product priority and scope"
+    if PRODUCT_DECIDERS else f"only {OWNER} decides, product scope included, because product_deciders in .harness/project.json is empty; the owner lists a person there to let them decide product priority and scope"
 )
 # A person named without human: would be recorded as a session; the CLI refuses it.
 PERSON_NAMES = tuple(person.removeprefix(OWNER_AUTHOR_PREFIX) for person in DECIDING_PEOPLE)

@@ -1,4 +1,4 @@
-"""Turns an unknown path, a refused request, an owner refusal, a digest harness cannot read and a crash into the one problem body,
+"""Turns an unknown path, a refused request, an owner refusal, what harness cannot read and a crash into the one problem body,
 on every path: the server draws no page, so nothing it answers is HTML."""
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from starlette.status import HTTP_422_UNPROCESSABLE_CONTENT, HTTP_500_INTERNAL_S
 from harness_control_plane.api.problems import problem_response
 from harness_control_plane.owner.refusal import OwnerRefused
 from harness_control_plane.services.digest_port import DigestUnreadable
+from harness_control_plane.services.memory_port import TurnsRefused
 
 
 async def http_error(request: Request, error: HTTPException) -> Response:
@@ -28,8 +29,8 @@ async def owner_refused(request: Request, error: OwnerRefused) -> Response:
     return problem_response(refusal.status_code, reason=refusal.reason, detail=refusal.detail)
 
 
-async def digest_unreadable(request: Request, error: DigestUnreadable) -> Response:
-    """The problem's detail names the command that shows why."""
+async def harness_unreadable(request: Request, error: DigestUnreadable | TurnsRefused) -> Response:
+    """The problem's detail is the error's own sentence: the command that shows why, or harness's reason."""
     return problem_response(HTTP_503_SERVICE_UNAVAILABLE, detail=str(error))
 
 
@@ -42,5 +43,6 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(HTTPException, http_error)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, invalid_request)  # type: ignore[arg-type]
     app.add_exception_handler(OwnerRefused, owner_refused)  # type: ignore[arg-type]
-    app.add_exception_handler(DigestUnreadable, digest_unreadable)  # type: ignore[arg-type]
+    app.add_exception_handler(DigestUnreadable, harness_unreadable)  # type: ignore[arg-type]
+    app.add_exception_handler(TurnsRefused, harness_unreadable)  # type: ignore[arg-type]
     app.add_exception_handler(Exception, server_error)

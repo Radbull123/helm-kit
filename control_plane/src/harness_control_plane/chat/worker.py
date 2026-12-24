@@ -36,7 +36,6 @@ PROFILE_FILES = ("active_config", "configs/*")
 QUEUE_POLL_SECONDS = 0.25
 LOG_FILE = "worker.log"
 LOG_LINES_KEPT = 1000
-ENTRY_FILE = "ENTRY.md"
 MILLISECONDS_PER_SECOND = 1000
 STOPPED = "the chat worker was stopped before the session answered, as it is when harness web stops; this question has no answer"
 STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)  # Ctrl-C, harness web's own kill, a closed terminal
@@ -163,7 +162,7 @@ def main(arguments: list[str] | None = None) -> int:
         return REFUSED_EXIT
     chat_dir = state_dir / CHAT_FOLDER
     cleared_queue(chat_dir)
-    options = chat_options(chat_dir, system_prompt(HarnessLayout.of_this_copy().root / ENTRY_FILE))
+    options = chat_options(chat_dir, system_prompt(HarnessLayout.of_this_copy().root))
     asyncio.run(serve_until_told(chat_dir, options))
     return 0
 

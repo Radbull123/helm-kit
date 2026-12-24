@@ -286,7 +286,7 @@ def checked_owner(owner: object, project_file: Path) -> str:
 
 
 def checked_product_deciders(product_deciders: object, owner: str, project_file: Path) -> tuple[str, ...]:
-    """The people besides the owner who decide product priority and scope; none named, the owner decides those too."""
+    """The people besides the owner who decide product priority and scope."""
     if not isinstance(product_deciders, list):
         raise ProjectSettingsError(f"{project_file}: product_deciders must be a list of person ids like {DEFAULT_OWNER!r}")
     for decider in product_deciders:

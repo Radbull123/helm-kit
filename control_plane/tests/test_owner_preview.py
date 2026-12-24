@@ -22,7 +22,7 @@ UNKNOWN_TAG = "rec:00000000"  # no fixture text has this tag, so the CLI refuses
 APPROVED = VerdictAction(kind="verdict", decision_id=VERDICT_ON, verdict="ok", rec_tag=SHOWN_TAG)
 STALE = APPROVED.model_copy(update={"rec_tag": UNKNOWN_TAG})
 # Worked out by hand from the fixture: an ok rewrites the decision, the decisions index and the open digest's verdict cell.
-APPROVED_FILES = [f"decisions/{VERDICT_ON}.md", "decisions/INDEX.md", f"digest/{DIGEST_DAY}.md"]
+APPROVED_FILES = [f"decisions/{VERDICT_ON}.md", "decisions/INDEX.md", f"conversations/{VERDICT_ON}/thread.jsonl", f"digest/{DIGEST_DAY}.md"]
 
 
 @pytest.fixture

@@ -12,7 +12,7 @@
 | After-write check (frontmatter, `roadmap.json`, domain INDEX) | Claude Code uses `memory_frontmatter.py` | **Unsupported.** Run `harness doctor` after direct writes |
 | Prose commits and progress-block check | Claude Code uses the Stop hook `memory_stop.py` | **Unsupported.** Commit prose by hand with a why, staging only your own files (STANDARD §3); `harness doctor` reports anything left uncommitted |
 | Change notice | Claude Code only | **Unsupported.** Rerun `harness status <m>` before acting on a decision |
-| Helm's rules | Claude Code loads `<project>/.claude/rules/helm-kit.md` itself | **Unsupported.** Codex does not load the rules file |
+| Helm's rules | Claude Code loads `<project>/.claude/rules/helm-kit.md` itself | **Unsupported.** Codex does not load the rules file; `AGENTS.md` tells it to read it before it works |
 | Completion gate | `harness feature <m> <id> --status done` and `harness complete <m> <item>`, as in Claude Code | CLI-enforced |
 
 ## Loading proof

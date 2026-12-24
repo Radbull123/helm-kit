@@ -28,6 +28,7 @@ from kit.tests.helm_kit_runs import (
     GATE_GROUP,
     INSTALL_OPTIONS,
     NEXT_RELEASE,
+    RULES_FILE,
     THIRD_RELEASE,
     install,
     project_files,
@@ -417,6 +418,8 @@ def test_upgrade__when_the_release_is_the_installed_one__then_the_project_file_s
     applied = scenario(host_project, released_kit, install_environ)
     assert applied.outcome.exit_code == exit_code, applied.outcome.text
     assert said in applied.outcome.text
+    # The rules file stood in every case, so the last line has none to name.
+    assert RULES_FILE.as_posix() not in applied.outcome.text.splitlines()[-1], applied.outcome.text
     if said == "is not the group the kit wrote":
         assert [name for name in EDITED_GATE_NAMES if name not in applied.outcome.text] == [], applied.outcome.text
     if said == "is already at":  # a run that applied nothing does not say the project file was applied

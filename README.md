@@ -6,7 +6,7 @@
 
 Helm keeps every decision in a folder on your machine and shows you the ones that wait for your approval. helm-kit is the tool that installs Helm into a project. It works with [Claude Code](https://code.claude.com/docs/en/overview).
 
-<img src="docs/images/control-plane.png" width="720" alt="The Control Plane page showing a decision an agent wrote down, &quot;Keep a shopper's cart for 30 days&quot;, marked pending review, with buttons for a person to confirm it, reject it or ask to clarify.">
+<img src="docs/images/control-plane.png" width="720" alt="The Control Plane page showing a decision an agent wrote down, &quot;Keep a shopper's cart for 30 days&quot;, marked pending review, with buttons for a person to agree with the team or answer in their own words.">
 
 *The Control Plane, Helm's local web page. The shop and its data are invented.*
 
@@ -87,7 +87,7 @@ To remove Helm from the demo, run `helm-kit uninstall --project ~/helm-demo`. Th
 It does:
 
 - **Keep decisions.** Each decision is a text file with its author and its status. A new decision can replace an old one, but the old one stays readable.
-- **Show who decided.** An agent's decision is marked `pending-review`. The **Decisions** page of the Control Plane shows it under "waiting for approval". Once a day, while Helm runs, it puts the new ones into one list, the digest. After that you choose Confirm, Reject or Ask to clarify on the decision's page, or tell Helm in its chat.
+- **Show who decided.** An agent's decision is marked `pending-review`. The **Decisions** page of the Control Plane shows it under "waiting for approval". Once a day, while Helm runs, it puts the new ones into one list, the digest. After that, on the decision's page, you press Agree with the team, or answer in your own words to reject it or ask to clarify. You can also tell Helm in its chat.
 - **Divide the work.** Each module has a lead session. A lead decides inside its own task. When it cannot, it asks Helm, and Helm answers from your earlier decisions or brings the question to you.
 - **Leave the big choices to you.** The agents' rules say that new tasks, security, money and actions that cannot be undone are yours to decide.
 - **Ask for proof.** An agent can mark a task done only after a review passed and each point of its checklist has a recorded check.

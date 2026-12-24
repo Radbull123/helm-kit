@@ -13,6 +13,6 @@ export function record(kind: RecordKind, id: string, module = 'billing', priorit
 export function entry(reason: WaitingReason, shown: RecordReply, rest: Partial<WaitingEntry> = {}): WaitingEntry {
   return {
     reason, record: shown, escalation: null, held_answer: null, bound: { id: shown.id, kind: shown.kind },
-    bound_section: OWN_SECTION, verdict: false, waits_since: null, ...rest,
+    bound_section: OWN_SECTION, verdict: false, waits_since: null, turn: { whose: 'owner', record: shown.id, entry: null, problem: null }, ...rest,
   };
 }

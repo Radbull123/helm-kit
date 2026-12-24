@@ -3,14 +3,14 @@
 // Every item on it is approved but a proposed one, which has no state yet; where the owner may write, each click here is written at once.
 import { useMutation, useQueryClient } from '@tanstack/vue-query';
 import { computed, ref } from 'vue';
-import { formFits, postChange, type ChecklistClick } from '../api/owner';
+import { postChange, wordsFit, type ChecklistClick } from '../api/owner';
 import { recordPageResource, WAITING_KEY, type RecordReply } from '../api/resources';
 import DataTable from '../components/DataTable.vue';
 import { FOCUS_LOOK, HEADING_COUNT_LOOK, MONO_LOOK, ROW_LOOK } from '../components/looks';
 import Pill from '../components/Pill.vue';
 import RecordLink from '../components/RecordLink.vue';
 import SortHeader from '../components/SortHeader.vue';
-import { saysLoginGone, useOwnerSession } from '../composables/useOwnerSession';
+import { useOwnerSession } from '../composables/useOwnerSession';
 import { PRIMARY_BUTTON_LOOK, QUIET_BUTTON_LOOK } from '../owner/ownerLooks';
 import { checklistLine, TOO_LONG_LINE, writeOutcome } from '../owner/ownerSentences';
 import type { PrLinking } from './recordParts';
@@ -27,13 +27,13 @@ const ADD_LABEL = 'Add an item: one line';
 const ADD_FIELD_LOOK = `min-w-0 flex-1 rounded-full border border-line bg-card px-3 py-[5px] text-[13px] text-ink read-only:opacity-50 ${FOCUS_LOOK}`;
 const WHITE_SPACE_RUN = /[\s\p{Cc}]+/gu;  // a pasted control character counts as white space too
 const queryClient = useQueryClient();
-const { session, canWrite, ownerOrigin, noteRefusal } = useOwnerSession();
+const { session, canWrite, ownerOrigin, loginRenewed, noteRefusal } = useOwnerSession();
 const rows = computed(() => props.reply.checklist ?? []);
 const editable = computed(() => canWrite.value && !['done', 'retired'].includes(props.reply.status ?? ''));
 const feature = computed(() => ({ module: props.reply.module, feature_id: props.reply.id }));
 const typed = ref('');
 const newItem = computed(() => ({ kind: 'add', ...feature.value, text: typed.value.replace(WHITE_SPACE_RUN, ' ').trim() }) as const);
-const tooLong = computed(() => editable.value && !formFits({ ...newItem.value, csrf: session.value?.csrf ?? '' }, newItem.value.text));
+const tooLong = computed(() => editable.value && !wordsFit(newItem.value.text));
 // No mutation key: useStatusMoves reads every running change under its own key as a status move.
 const { mutate: send, isPending: sending, data: outcome, variables: sent } = useMutation({
   mutationFn: (click: ChecklistClick) => postChange(click, session.value?.csrf ?? ''),
@@ -46,13 +46,12 @@ const { mutate: send, isPending: sending, data: outcome, variables: sent } = use
     return queryClient.invalidateQueries({ queryKey: recordPageResource('tasks', click.feature_id).key });
   },
 });
-// The refusal asks to unlock, which is no longer needed once the login is back.
-const loginRenewed = computed(() => canWrite.value && outcome.value?.ok === false && saysLoginGone(outcome.value.problem));
 // A written Add speaks of the item that left the field: over a second one it would read as that item's.
 const writtenUnderNewItem = computed(() => typed.value !== '' && sent.value?.kind === 'add' && outcome.value !== undefined && writeOutcome(outcome.value) === 'written');
 const line = computed(() => {
   if (!sent.value || !outcome.value || writtenUnderNewItem.value) return '';
-  return loginRenewed.value ? 'Nothing was written. Your login is live again: try again.' : checklistLine(sent.value, outcome.value, ownerOrigin);
+  // The refusal asks to unlock, which is no longer needed once the login is back.
+  return loginRenewed(outcome.value) ? 'Nothing was written. Your login is live again: try again.' : checklistLine(sent.value, outcome.value, ownerOrigin);
 });
 </script>
 

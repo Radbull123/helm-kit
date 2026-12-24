@@ -14,6 +14,8 @@ CHANNEL_TRAILER_KEY = "Channel"
 REC_TAG_TRAILER_KEY = "Rec-Tag"
 RECORD_TRAILER_KEY = "Record"
 STATUS_TRAILER_KEY = "Status"
+VERDICT_TRAILER_KEY = "Verdict"
+AUTHOR_TRAILER_KEY = "By"
 STATUS_MOVE = "{from_status} → {to_status}"
 
 

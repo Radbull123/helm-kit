@@ -27,7 +27,6 @@ from harness_core.harness import (
     DIGEST_WINDOW_DAYS,
     FLAGGED_OTHER_CHANNEL,
     FLAGGED_PANE_CHANNEL,
-    RETIRED_STATUS,
     Digest,
     DigestDecisionRow,
     OwnerRecordRow,
@@ -35,7 +34,7 @@ from harness_core.harness import (
 )
 from harness_core.memory.frontmatter import NONE_GIVEN, body_title
 from harness_core.memory.models import PaneStep, RecordFile
-from harness_core.memory.repository import acceptance_ids, decision_sort_key, record_number
+from harness_core.memory.repository import RETIRED_STATUS, acceptance_ids, decision_sort_key, record_number
 from harness_core.records.rules import BOTTOM_LINE_FIELD
 from harness_core.text import CUT_MARK, comma_list, one_line
 

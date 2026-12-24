@@ -34,7 +34,6 @@ export function isFeatureStatus(status: string | null): status is FeatureStatus 
 // With this type openapi-fetch's default body serializer writes URLSearchParams, the form the server's strict reader takes.
 export const FORM_HEADERS = { 'Content-Type': 'application/x-www-form-urlencoded' } as const;
 export const WORDS_MAX_LENGTH = 2000;  // owner/forms.py's MAX_WORDS, the limit of any words the owner sends
-const FORM_MAX_BYTES = 8192;  // owner/transport.py's MAX_BODY_BYTES, the limit of a preview, a write and a change
 const TURN_ID_BYTES = 16;
 /** One key for the login's state, so an unlock or a lock puts its reply where every part reads it. */
 export const OWNER_SESSION_KEY = ['owner-session'] as const;
@@ -80,7 +79,7 @@ export function postChange(change: OwnerComment | ChecklistClick, csrf: string):
   return settle(api.POST('/api/owner/changes', { body: { ...change, csrf }, headers: FORM_HEADERS }));
 }
 
-/** Whether the server takes this form: its words in characters, as Python counts them, and the whole form in the bytes it is sent as. */
-export function formFits(form: Readonly<Record<string, string>>, words: string): boolean {
-  return [...words].length <= WORDS_MAX_LENGTH && new URLSearchParams(form).toString().length <= FORM_MAX_BYTES;
+/** Whether the server takes these words, counted in characters as Python counts them; a form with the most of them is within its size limit. */
+export function wordsFit(words: string): boolean {
+  return [...words].length <= WORDS_MAX_LENGTH;
 }
