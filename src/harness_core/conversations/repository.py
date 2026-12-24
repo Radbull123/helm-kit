@@ -64,8 +64,8 @@ from harness_core.records.repository import answered_note
 from harness_core.records.rules import HELM_MODULE, normalised_tags, question_team
 from harness_core.text import as_list, refuse
 
-# What `conversations/<record id>/` holds of one record: the owner's chats, one file each, and `thread.jsonl`, its comments and a feature's status changes.
-# It says which records may have a history, builds the change that adds an entry and reads a page of all of it; who commits is the caller's.
+# What `conversations/<record id>/` holds of one record: the owner's chats, one file each, and `thread.jsonl`, its comments, the sessions' lines and its status changes.
+# It says which records may have a history, builds the change that adds an entry, reads a page of all of it and whose turn a record is; who commits is the caller's.
 
 CONVERSATION_FILE_NAME = re.compile(r"(([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z)\.md")  # a chat, named by the second it started in
 CHAT_ID_FORM = r"chat:\1"
@@ -174,13 +174,14 @@ def with_entry(memory: Memory, record_id: str, entry: Entry) -> PlannedLine:
     return PlannedLine(FileChange(path=path, text=f"{committed}{json.dumps(entry.model_dump(), ensure_ascii=False)}\n"), on_disk)
 
 
-def status_history(memory: Memory, feature_id: str, from_status: str, to_status: str | None) -> list[PlannedLine]:
-    """The line a status move adds to the feature's history, none when it does not move; it goes into the commit that moves the
-    status, so a move whose line cannot be written is refused with it."""
+def status_history(memory: Memory, record_id: str, from_status: str, to_status: str | None) -> list[PlannedLine]:
+    """The line a status move adds to the record's history, none when it does not move; it goes into the commit that moves the
+    status, so a move whose line cannot be written is refused with it. A feature's every move has one; so do a decision the owner
+    confirms and a question that opens again, whose own fields do not say when."""
     if to_status is None or to_status == from_status:
         return []
     move = STATUS_MOVE.format(from_status=from_status, to_status=to_status)
-    return [with_entry(memory, feature_id, new_entry(STATUS_KIND, move, writing_author()))]
+    return [with_entry(memory, record_id, new_entry(STATUS_KIND, move, writing_author()))]
 
 
 def entry_is_in_head(memory: Memory, record_id: str, entry_id: str) -> bool:

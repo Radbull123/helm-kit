@@ -1,7 +1,8 @@
 """Whose turn a record is, the owner's or an agent's, worked out from what the records say of themselves and the last words of
-their threads.
+their threads; and the lines that the CLI adds so that this can be told.
 
-`whose_turns` is entered in process, as the control plane enters it, over a real git memory written out here by hand.
+`whose_turns` is entered in process, as the control plane enters it, over a real git memory written out here by hand. The lines
+are added by the real commands.
 """
 
 from __future__ import annotations
@@ -20,17 +21,22 @@ from harness_control_plane.services.waiting import waiting_records
 from harness_control_plane.settings import IdVocabulary
 from harness_core.harness import Memory, waiting_turns, whose_turns
 from kit.tests.conversation_runs import (
+    DECISION_TEXT,
     ESCALATION_ID,
     QUESTION_ID,
+    QUESTION_TEXT,
     TITLE,
+    conversation_project,
     git_shim,
+    head_sha,
     memory_of,
     run_owner_comment,
+    thread_entries,
     thread_path,
     thread_project,
 )
 from kit.tests.helm_kit_runs import EXECUTABLE_MODE, git_lines, make_repo
-from kit.tests.roadmap_runs import MODULE, feature, roadmap, roadmap_text
+from kit.tests.roadmap_runs import MODULE, OWNER, feature, memory_commit_count, ran, roadmap, roadmap_text
 
 ASKED_AT = "2026-12-10T09:00:00Z"
 BEFORE = "2026-12-14T11:59:59Z"  # one second before MOMENT
@@ -359,3 +365,35 @@ def test_whose_turns__when_what_every_turn_rests_on_cannot_be_read__then_the_lis
             assert str(refused.value) == f"refused: {named}"
     finally:
         folder.chmod(EXECUTABLE_MODE)
+
+
+ANSWERED_QUESTION = f"Q-{MODULE}-0002"
+HELMS_DECISION = "D-CTO-0001"
+CHANGING_MEMORY = {
+    f"inbox/helm/archive/{ANSWERED_QUESTION}.md": QUESTION_TEXT.replace(QUESTION_ID, ANSWERED_QUESTION).replace("status: open", "tags: []\nstatus: answered"),
+    f"outbox/{MODULE}/{ANSWERED_QUESTION}.answered.md": (
+        f"---\nrecorded_at: {ASKED_AT}\nrecorded_by: claude-code\nprovenance: observed\nlegacy_ids: []\nquestion: {ANSWERED_QUESTION}\ndecision: {HELMS_DECISION}\n"
+        f'status: answered\nanswered_by: "inferred: owner-precedent (D-T-0001)"\nanswered_at: {ASKED_AT}\n---\nCount from the first invoice.\n'
+    ),
+    f"decisions/{HELMS_DECISION}.md": DECISION_TEXT.replace("D-T-0001", HELMS_DECISION).replace(f"decided_by: {OWNER}", "decided_by: helm").replace("status: active", "status: pending-review"),
+    **features(feature("BIL-001")),
+}
+
+
+@pytest.mark.parametrize(("setup", "write", "record_id", "move"), [
+    pytest.param([["digest", "build"]], ["verdict", HELMS_DECISION, "ok", "--source", "Helm chat"], HELMS_DECISION, "pending-review → active", id="the owner confirms a decision"),
+    pytest.param([], ["ask", MODULE, ANSWERED_QUESTION, "--question", TITLE, "--reopen", "--why", "The first year changed."], ANSWERED_QUESTION, "answered → open", id="a lead reopens a question"),
+    pytest.param([], ["decide", MODULE, "--supersedes", HELMS_DECISION, "--statement", "Count from the ledger's year.", "--decided-by", OWNER, "--category", "product",
+                      "--bottom-line", "The ledger's year counts."], ANSWERED_QUESTION, "answered → open", id="the owner's veto reopens a question"),
+])
+def test_status_line__when_a_write_changes_a_state_its_record_does_not_date__then_the_same_commit_adds_it(tmp_path, git_environ, setup, write, record_id, move):
+    project = conversation_project(tmp_path, git_environ, CHANGING_MEMORY)
+    for command in setup:
+        ran(project, git_environ, *command)
+    commits_before, head_before = memory_commit_count(project, git_environ), head_sha(project, git_environ)
+
+    ran(project, git_environ, *write)
+
+    assert memory_commit_count(project, git_environ) == commits_before + 1
+    assert thread_path(record_id) in git_lines(memory_of(project), git_environ, "diff", "--name-only", head_before, "HEAD")
+    assert [(line["entry_kind"], line["text"], line["author"]["kind"]) for line in thread_entries(project, record_id)] == [("status", move, "session")]

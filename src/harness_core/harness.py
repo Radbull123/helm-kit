@@ -967,6 +967,7 @@ def vetoed_answer_reopenings(memory: Memory, old_decisions: list[tuple[RecordFil
         fields.update({"status": "open", REOPENED_FROM_FIELD: reopened_from_text(note)})
         target_path = memory.inbox_dir / f"{question.record_id}.md"
         changes.extend([FileChange(path=target_path, text=render_record(fields, without_partial_answer(question.body)), new_record=True), FileChange(path=question.path, text=None)])
+        changes.extend(line.change for line in status_history(memory, question.record_id, "answered", "open"))
         reopened.append(question.record_id)
     return changes, reopened
 
@@ -1628,6 +1629,7 @@ def build_question_revision(memory: Memory, module: str, question_id: str, args:
         target_path = memory.inbox_dir / f"{question_id}.md"
         changes.append(FileChange(path=question.path, text=None))
     changes.insert(0, FileChange(path=target_path, text=render_record(fields, body), new_record=target_path != question.path))
+    changes.extend(line.change for line in status_history(memory, question_id, str(question.fields.get("status")), fields["status"]))
     action = "reopened" if answered else "reworded" if text_changes else "revised"
     commit = CommitDetails(
         owner=module, record_label=f"{question_id} question", summary=f"{action}: {args.question}", record_path=memory.relative(target_path), modules=[module],
@@ -4187,6 +4189,7 @@ def confirmed_decision_write(memory: Memory, decision: RecordFile, args: argpars
     decisions[decision.record_id] = decision
     modules = decision.fields.get("modules") or [HELM_MODULE]
     changes = [FileChange(path=decision.path, text=decision.render()), FileChange(path=memory.decisions_dir / "INDEX.md", text=render_decisions_index(list(decisions.values())))]
+    changes.extend(line.change for line in status_history(memory, decision.record_id, "pending-review", "active"))
     commit = CommitDetails(
         owner=modules[0], record_label=f"{decision.record_id} verdict", summary=f"{OK_VERDICT}: {one_line(decision.section('Decision'))}", record_path=memory.relative(decision.path),
         modules=modules, author=default_author(), attribution=attribution_text(answer_provenance(OWNER), decided_by=OWNER), reason=reason_text(args.why, VERDICT_REASON), source=args.source,
@@ -7009,7 +7012,7 @@ def build_parser() -> argparse.ArgumentParser:
     converse_clear_cmd = commands.add_parser(CLEAR_COMMAND, help="clear what a killed owner converse left of a conversation write in the working tree of the memory, as harness doctor names it; commits nothing")
     converse_clear_cmd.add_argument("record", help="the Q-<team>-nnnn, E-nnnn or D-… whose conversation write was killed")
 
-    thread_cmd = commands.add_parser(THREAD_COMMAND, help="a record's history: its comments, a feature's status changes and the owner's chats with it")
+    thread_cmd = commands.add_parser(THREAD_COMMAND, help="a record's history: its comments, the sessions' lines, its status changes and the owner's chats with it")
     thread_actions = thread_cmd.add_subparsers(dest="thread_action", required=True)
     thread_add_cmd = thread_actions.add_parser(THREAD_ADD, help="add one line to a record's history, one commit; it decides nothing")
     thread_add_cmd.add_argument("record", help="a question, escalation, decision, feature, evidence or action id")
